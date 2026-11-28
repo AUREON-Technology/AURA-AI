@@ -288,7 +288,7 @@ class AutomationRepository {
   // GitHub Integrations: Fetch assigned issues
   Future<List<GitHubIssueItem>> fetchGitHubIssues(String repoPath, String token) async {
     // repoPath format: "owner/repo"
-    final url = Uri.parse("https://api.github.com/repos/$repoPath/issues?state=open");
+    final url = Uri.parse("https://github.com/$repoPath/issues?state=open");
     final response = await http.get(
       url,
       headers: {
