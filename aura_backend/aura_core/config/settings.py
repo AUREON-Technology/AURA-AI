@@ -1241,6 +1241,9 @@ class ToolSettings:
     #: Hosts ``fetch_url`` may reach (``build_http_tool``); subdomains are not implied. Empty (the
     #: default) registers no ``fetch_url``. Private/loopback addresses are refused regardless.
     http_allowed_hosts: tuple[str, ...] = ()
+    #: Whether ``get_weather`` (Open-Meteo current conditions, ``build_weather_tool``) is registered.
+    #: Off by default so a default install makes no outbound network calls (audit T-06).
+    weather_enabled: bool = False
     #: Base URL of an operator-run SearXNG instance (JSON API enabled) that ``web_search`` queries
     #: (``tools/websearch.py``, ADR-042). Empty (the default) registers no ``web_search``. There is
     #: deliberately no hosted-vendor alternative: search is self-hosted like everything else here.
@@ -1277,6 +1280,7 @@ class ToolSettings:
             require_confirmation_for_side_effects=_bool("TOOLS_REQUIRE_CONFIRMATION", True),
             files_root=(_env("TOOLS_FILES_ROOT", "") or "").strip(),
             http_allowed_hosts=_list("TOOLS_HTTP_ALLOWED_HOSTS"),
+            weather_enabled=_bool("TOOLS_WEATHER_ENABLED", False),
             web_search_url=(_env("WEB_SEARCH_URL", "") or "").strip(),
             web_search_timeout_s=_float("WEB_SEARCH_TIMEOUT_S", 10.0, minimum=1.0, maximum=60.0),
             web_search_engines=(_env("WEB_SEARCH_ENGINES", "") or "").strip(),
@@ -1772,6 +1776,27 @@ class McpServerConfig:
             raise ConfigurationError(f"MCP server {self.name!r} (sse) must declare a url")
 
 
+_MCP_NAME_OK = frozenset("abcdefghijklmnopqrstuvwxyz0123456789_")
+
+
+def _sanitize_mcp_server_name(value: str) -> str:
+    lowered = value.strip().lower()
+    return "".join(c if c in _MCP_NAME_OK else "_" for c in lowered) or "tool"
+
+
+def _check_mcp_server_collisions(servers: Sequence[McpServerConfig]) -> None:
+    seen: dict[str, str] = {}
+    for server in servers:
+        key = _sanitize_mcp_server_name(server.name)
+        prior = seen.get(key)
+        if prior is not None:
+            raise ConfigurationError(
+                f"MCP server {server.name!r} collides with {prior!r} (both sanitise to {key!r})",
+                details={"server": server.name, "collides_with": prior, "sanitised": key},
+            )
+        seen[key] = server.name
+
+
 def _parse_mcp_servers(raw: str) -> tuple[McpServerConfig, ...]:
     if not raw.strip():
         return ()
@@ -1796,6 +1821,7 @@ def _parse_mcp_servers(raw: str) -> tuple[McpServerConfig, ...]:
                 url=str(item.get("url", "")),
             )
         )
+    _check_mcp_server_collisions(servers)
     return tuple(servers)
 
 
@@ -1886,6 +1912,9 @@ class McpSettings:
     enabled: bool = False
     servers: tuple[McpServerConfig, ...] = ()
     safe_tools: tuple[str, ...] = ()
+
+    def __post_init__(self) -> None:
+        _check_mcp_server_collisions(self.servers)
 
     @classmethod
     def from_env(cls) -> "McpSettings":
@@ -2038,6 +2067,29 @@ class AdvisorySettings:
             include_malware=_bool("OSV_INCLUDE_MALWARE", False),
             max_age_days=_int("OSV_MAX_AGE_DAYS", 3, minimum=1, maximum=365),
             archive_max_mb=_int("OSV_ARCHIVE_MAX_MB", 400, minimum=10, maximum=4096),
+        )
+
+
+@dataclass(frozen=True, slots=True)
+class PushSettings:
+    """Push notifications to a person's phone (ADR-060). Off by default.
+
+    Devices can always register; nothing is *sent* until ``fcm_credentials_file`` names a Firebase
+    service-account file (a path -- the key is never a setting). ``include_detail`` adds the held
+    action's one-line headline to the notification, which then shows on a lock screen: off by
+    default, so the default message is generic.
+    """
+
+    enabled: bool = False
+    fcm_credentials_file: str = ""
+    include_detail: bool = False
+
+    @classmethod
+    def from_env(cls) -> "PushSettings":
+        return cls(
+            enabled=_bool("PUSH_ENABLED", False),
+            fcm_credentials_file=_env("PUSH_FCM_CREDENTIALS_FILE", "") or "",
+            include_detail=_bool("PUSH_INCLUDE_DETAIL", False),
         )
 
 
@@ -2960,6 +3012,7 @@ class AuraSettings:
     mcp: McpSettings = field(default_factory=McpSettings)
     open_tools: OpenToolsSettings = field(default_factory=OpenToolsSettings)
     advisories: AdvisorySettings = field(default_factory=AdvisorySettings)
+    push: PushSettings = field(default_factory=PushSettings)
     ops: OpsSettings = field(default_factory=OpsSettings)
     adaptation: AdaptationSettings = field(default_factory=AdaptationSettings)
     github: GitHubSettings = field(default_factory=GitHubSettings)
@@ -3006,6 +3059,7 @@ class AuraSettings:
             mcp=McpSettings.from_env(),
             open_tools=OpenToolsSettings.from_env(),
             advisories=AdvisorySettings.from_env(),
+            push=PushSettings.from_env(),
             ops=OpsSettings.from_env(),
             adaptation=AdaptationSettings.from_env(),
             github=GitHubSettings.from_env(),

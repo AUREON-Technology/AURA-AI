@@ -286,6 +286,7 @@ class Container:
 
         # INT-004: pins live in a store every gateway worker reads, not in this worker's memory.
         self.advisory_store = self._build_advisory_store()
+        self.push_notifier = self._build_push_notifier()
         self.prompt_pins = self._build_prompt_pins()
         self.prompts = build_default_registry(pins=self.prompt_pins)
         self._prompt_pin_sync_task: asyncio.Task[None] | None = None
@@ -506,6 +507,8 @@ class Container:
         self._github_clients_by_user: dict[str, Any] = {}
         self.github_client_resolver = self._build_github_client_resolver()
         self.mcp_client = self._build_mcp_client()
+        # Filled by startup() once MCP tools are discovered; empty when MCP is off.
+        self.mcp_tool_collisions: tuple[dict[str, str], ...] = ()
         # ADR-038: None unless AURA_ALLOW_EXTRACTION_INFERENCE is on. Before the tools, which
         # register ``extract_structured`` only when there is an extractor to call.
         self.structured_extractor = self._build_structured_extractor()
@@ -736,6 +739,7 @@ class Container:
                 reasoner=self.reasoner,
                 executor=self.executor,
                 agentic_executor=self.agentic_executor,
+                push_notifier=self.push_notifier,
                 engineer_runs=self.engineer_runs,
                 engineer_consent=self.engineer_consent,
                 episodic=self.episodic,
@@ -749,6 +753,7 @@ class Container:
                 settings=settings,
                 models=self.models,
                 host_agent_registry=self.host_agent_registry,
+                sandbox_runner=self.sandbox_runner,
                 # F-04: pending tool confirmations live in the shared cache (Redis in
                 # production), so any replica can resume the exact turn the user approved.
                 tool_confirmations=self.tool_confirmations,
@@ -760,6 +765,10 @@ class Container:
                 audit=self.audit,
             )
         )
+        # ADR-059: with a cache every worker shares (Redis), stop / pause / redirect reach a turn another
+        # worker runs. An in-memory cache is one process's, so it is left unwired and the routes say so.
+        if getattr(self.cache_backend, "shared_across_processes", False):
+            self.kernel.active_turns.shared = self.cache_backend
         # ADR-043: user agent tasks. The queue runs each task through `self.kernel` -- the same
         # path as /chat -- so it can only exist once the kernel does. `None` is the kill switch
         # (AURA_AGENT_TASKS_ENABLED=false): the routes then answer 503.
@@ -2016,6 +2025,28 @@ class Container:
 
         return InMemoryAdvisoryStore()
 
+    def _build_push_notifier(self) -> Any:
+        """Push notifications (ADR-060). Tokens are stored whenever the app registers one; a sender
+        exists only when push is enabled *and* a Firebase service-account file is configured."""
+        push = self.settings.push
+        if self.settings.infrastructure.document_backend == "postgres":
+            from .adapters.postgres_push import PostgresPushDeviceStore
+
+            store: Any = PostgresPushDeviceStore(
+                self.settings.infrastructure.database_url, pool=self._postgres_pool())
+        else:
+            from .adapters.push_memory import InMemoryPushDeviceStore
+
+            store = InMemoryPushDeviceStore()
+        sender: Any = None
+        if push.enabled and push.fcm_credentials_file:
+            from .adapters.fcm_push import FcmPushSender
+
+            sender = FcmPushSender(push.fcm_credentials_file)
+        from .push import PushNotifier
+
+        return PushNotifier(store, sender, include_detail=push.include_detail)
+
     def _build_prompt_pins(self) -> Any:
         """Prompt-version pins (INT-004). Postgres-backed with the other stores, so a pin reaches
         every gateway worker within ``PIN_SYNC_INTERVAL_S`` and survives a restart."""
@@ -2203,11 +2234,13 @@ class Container:
                 host_git=self.host_git,
                 github_token_resolver=self._github_token_resolver,
                 host_agent_registry=self.host_agent_registry,
-                # Both default to empty, which registers nothing (list_files/read_file/fetch_url were
-                # implemented but could never be switched on: audit T-06). An operator opts in with
-                # AURA_TOOLS_FILES_ROOT / AURA_TOOLS_HTTP_ALLOWED_HOSTS; personas still need a grant.
+                # Both default to empty (and weather_enabled to False), which registers nothing
+                # (list_files/read_file/fetch_url/get_weather were implemented but could never be
+                # switched on: audit T-06). An operator opts in with AURA_TOOLS_FILES_ROOT /
+                # AURA_TOOLS_HTTP_ALLOWED_HOSTS / AURA_TOOLS_WEATHER_ENABLED; personas still need a grant.
                 workspace=self.settings.tools.files_root or None,
                 allowed_http_hosts=self.settings.tools.http_allowed_hosts,
+                enable_weather=self.settings.tools.weather_enabled,
                 web_search_url=self.settings.tools.web_search_url,
                 web_search_timeout_s=self.settings.tools.web_search_timeout_s,
                 web_search_engines=self.settings.tools.web_search_engines,
@@ -2568,11 +2601,18 @@ class Container:
             from .tools.coding import build_mcp_bridge_tools
 
             try:
+                collisions: list[dict[str, str]] = []
                 mcp_tools = await build_mcp_bridge_tools(
-                    self.mcp_client, safe_tools=self.settings.mcp.safe_tools
+                    self.mcp_client,
+                    safe_tools=self.settings.mcp.safe_tools,
+                    collisions=collisions,
                 )
+                self.mcp_tool_collisions = tuple(collisions)
                 self.tools.register_all(mcp_tools)
-                logger.info("MCP tools registered", extra={"count": len(mcp_tools)})
+                logger.info(
+                    "MCP tools registered",
+                    extra={"count": len(mcp_tools), "collisions": len(collisions)},
+                )
             except Exception:
                 logger.exception("MCP tool discovery failed; continuing without MCP tools")
         if self.blueprint_deployment is not None:
