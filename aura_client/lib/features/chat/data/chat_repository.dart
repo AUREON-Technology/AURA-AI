@@ -697,9 +697,14 @@ class ChatRepository {
     return PlanFeedbackOutcome(PlanFeedbackStatus.revised, note: note, calls: fresh);
   }
 
-  /// Rejects pending calls locally -- no request is sent. The backend never receives their
-  /// approval ids, so nothing runs and the held turn simply expires server-side. The answer is
-  /// persisted on the held turn, so a restart does not offer the calls again (G-14a).
+  /// Rejects pending calls: locally first (the card clears at once, and the answer is persisted on
+  /// the held turn so a restart does not offer the calls again, G-14a), then on the server with
+  /// `POST /api/v3/approvals/{id}/reject` (COMP-010), so the refusal is in its ledger and a later
+  /// approval of the same id is refused at once instead of the hold lingering for an hour.
+  ///
+  /// The server discards a whole held turn on one reject, so it is sent once per turn. Best
+  /// effort: offline, or for a hold that has already expired or been used (404/409), the local
+  /// answer stands -- nothing runs without an approval either way.
   Future<void> rejectPendingCalls(List<PendingToolCall> calls) async {
     final notifier = _ref.read(pendingConfirmationProvider.notifier);
     for (final call in calls) {
@@ -715,6 +720,23 @@ class ChatRepository {
         if (row.id == turnId || TurnMeta.decode(row.turnMetaJson).turnId == turnId) {
           await _resolveHeldCalls(row, calls.where((c) => c.turnId == turnId).map((c) => c.approvalId));
         }
+      }
+    }
+    final onePerTurn = <String, String>{};
+    for (final call in calls) {
+      final id = call.approvalId;
+      if (id != null) onePerTurn.putIfAbsent(call.turnId ?? id, () => id);
+    }
+    final api = _ref.read(auraApiClientProvider);
+    for (final id in onePerTurn.values) {
+      try {
+        await api.request(
+          method: 'POST',
+          path: '/api/v3/approvals/${Uri.encodeComponent(id)}/reject',
+          timeout: const Duration(seconds: 15),
+        );
+      } catch (_) {
+        // See above: the local answer stands.
       }
     }
   }
