@@ -1,0 +1,81 @@
+"""Where a project task's finished code goes, and the branch the agents work on.
+
+Owner decisions (audit report ``audit-reports/engineer-task-to-delivery-objective-compliance-audit.md``,
+§10):
+
+* D-2: the agents' branch is ``aura/<task-id>-<short-name>``;
+* D-4: with a repository the code is delivered as a pull request (always a draft, D-1); without
+  one, a cloud run delivers a ZIP and a desktop run leaves the code in the user's own folder.
+
+This module only *names* those things. Nothing here opens a pull request or writes an archive.
+Standard library only (``domain`` layer).
+"""
+
+from __future__ import annotations
+
+import re
+from dataclasses import dataclass
+from typing import Any, Mapping
+
+__all__ = ["BRANCH_PATTERN", "REPO_PATTERN", "TARGETS", "Delivery", "agent_branch_name"]
+
+#: ``owner/name`` on GitHub.
+REPO_PATTERN = r"^[A-Za-z0-9_.-]{1,100}/[A-Za-z0-9_.-]{1,100}$"
+#: A plain branch name: no leading ``-`` (option injection), no ``..``, no trailing ``/`` or ``.``.
+BRANCH_PATTERN = r"^(?!-)(?!.*\.\.)[A-Za-z0-9._/-]{1,200}(?<![./])$"
+#: Where the Engineer runs (D-3).
+TARGETS = ("cloud", "desktop")
+
+_TASK_ID_CHARS = 8
+_SHORT_NAME_CHARS = 40
+
+
+def agent_branch_name(task_id: str, goal: str) -> str:
+    """``aura/<first 8 of the task id>-<slug of the goal's first line>`` (D-2).
+
+    The slug keeps ``[a-z0-9]``, joins everything else into single dashes, is cut to 40
+    characters without a trailing dash, and is ``task`` when nothing is left (a goal written
+    entirely in another script, for example)."""
+    ident = re.sub(r"[^0-9a-z]", "", task_id.lower())[:_TASK_ID_CHARS]
+    if not ident:
+        raise ValueError("a task id must contain letters or digits")
+    first_line = next((line for line in goal.splitlines() if line.strip()), "")
+    slug = re.sub(r"[^a-z0-9]+", "-", first_line.lower()).strip("-")
+    slug = slug[:_SHORT_NAME_CHARS].rstrip("-") or "task"
+    return f"aura/{ident}-{slug}"
+
+
+@dataclass(frozen=True, slots=True)
+class Delivery:
+    """A task's delivery intent: the repository and base branch, if any, and where it runs."""
+
+    repo: str | None
+    base: str | None
+    target: str = "cloud"
+
+    def __post_init__(self) -> None:
+        if self.target not in TARGETS:
+            raise ValueError(f"target must be one of {TARGETS}")
+
+    @property
+    def mode(self) -> str:
+        """``pull_request`` with a repository; else ``zip`` (cloud) or ``folder`` (desktop)."""
+        if self.repo:
+            return "pull_request"
+        return "zip" if self.target == "cloud" else "folder"
+
+    def to_dict(self, task_id: str, goal: str) -> dict[str, Any]:
+        body: dict[str, Any] = {
+            "repo": self.repo, "base": self.base, "target": self.target, "mode": self.mode,
+        }
+        if self.repo:
+            body["agent_branch"] = agent_branch_name(task_id, goal)
+        return body
+
+    @classmethod
+    def from_dict(cls, data: Mapping[str, Any]) -> "Delivery":
+        return cls(
+            repo=data.get("repo") or None,
+            base=data.get("base") or None,
+            target=str(data.get("target") or "cloud"),
+        )
