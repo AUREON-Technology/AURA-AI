@@ -582,7 +582,15 @@ const state = {
     { id: "docs", type: "web", uri: "https://example.com/docs", enabled: true, trust_tier: 2, last_success_at: null },
     // PATCH on this one fails the way a store outage does, for the console's error banner.
     { id: "flaky", type: "web", uri: "https://example.com/flaky", enabled: true, trust_tier: 2, last_success_at: null },
+    // Deleted by the source-delete spec (audit A3); has live documents, so the gateway
+    // refuses (409) a delete that does not say what happens to them.
+    { id: "old-wiki", type: "web", uri: "https://example.com/old-wiki", enabled: true, trust_tier: 2, last_success_at: null },
   ],
+  sourceDocumentCounts: { "old-wiki": 3 },
+  // Raw paths (with query) of every DELETE /admin/sources/..., for the specs to read.
+  sourceDeletes: [],
+  // When set, GET /admin/me answers this status (an outage), set by /__test/me-outage.
+  meOutage: null,
   localModels: [{ name: "qwen2.5:3b" }, { name: "library/llama3:8b" }],
   // Raw request paths of DELETE /admin/local-models/..., to check the proxy kept the encoding.
   localModelDeletes: [],
@@ -755,6 +763,18 @@ const server = http.createServer(async (request, response) => {
     return;
   }
 
+  if (method === "POST" && path === "/__test/me-outage") {
+    const body = await readBody(request);
+    state.meOutage = body.status ?? null;
+    json(response, 200, { status: state.meOutage });
+    return;
+  }
+
+  if (method === "GET" && path === "/__test/source-deletes") {
+    json(response, 200, { deletes: state.sourceDeletes });
+    return;
+  }
+
   if (method === "GET" && path === "/__test/refresh-replays") {
     json(response, 200, { replays: Object.values(refreshReplays).reduce((a, b) => a + b, 0) });
     return;
@@ -851,6 +871,10 @@ const server = http.createServer(async (request, response) => {
   }
 
   if (method === "GET" && path === "/api/v3/admin/me") {
+    if (state.meOutage) {
+      auraError(response, state.meOutage, "unavailable", "the gateway is unavailable", true);
+      return;
+    }
     if (!platformGate(response, who, "Developer")) return;
     json(response, 200, {
       uid: who.uid,
@@ -1686,6 +1710,29 @@ const server = http.createServer(async (request, response) => {
   if (method === "GET" && path === "/api/v3/admin/refresh/latest") {
     if (!coreGate(response, who, "Admin")) return;
     json(response, 200, { report: null, run: null });
+    return;
+  }
+
+  // aura_core/api/admin.py: a source with live documents is not deleted until the caller says
+  // what happens to them (?documents=retire|keep); otherwise 409.
+  const sourceDocs = path.match(/^\/api\/v3\/admin\/sources\/([^/]+)\/documents$/);
+  if (method === "GET" && sourceDocs) {
+    if (!coreGate(response, who, "Admin")) return;
+    json(response, 200, { count: state.sourceDocumentCounts[decodeURIComponent(sourceDocs[1])] ?? 0 });
+    return;
+  }
+  const sourceRow = path.match(/^\/api\/v3\/admin\/sources\/([^/]+)$/);
+  if (method === "DELETE" && sourceRow) {
+    if (!coreGate(response, who, "SuperAdmin")) return;
+    const id = decodeURIComponent(sourceRow[1]);
+    const choice = url.searchParams.get("documents");
+    if ((state.sourceDocumentCounts[id] ?? 0) > 0 && choice !== "retire" && choice !== "keep") {
+      auraError(response, 409, "conflict", "say whether to retire or keep its documents", false);
+      return;
+    }
+    state.sourceDeletes.push(`${path}${url.search}`);
+    state.sources = state.sources.filter((row) => row.id !== id);
+    json(response, 200, { deleted: id, documents: choice ?? "none" });
     return;
   }
 

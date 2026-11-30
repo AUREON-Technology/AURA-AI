@@ -59,6 +59,9 @@ export const en = {
   "status.down": "down",
   "grafana.open": "Open in Grafana",
 
+  "console.outageTitle": "The gateway is unavailable",
+  "console.outageBody": "The console could not reach the AURA gateway. You are still signed in. Reload this page in a moment.",
+
   // Errors from the gateway, by `error` kind (shown in Arabic; English keeps the gateway's text)
   "errors.requestFailed": "Request failed",
   "errors.unauthenticated": "Your session expired. Sign in again.",
@@ -117,6 +120,7 @@ export const en = {
   "models.launchTitle": "Launch train for {id}",
   "models.launchWord": "launch",
   "models.launch": "Launch train",
+  "models.launchQueued": "Job {id} is {status}. It runs when the training worker (compose profile `training`) picks it up; the Learning page shows its progress.",
   "models.colModel": "Model",
   "models.colStage": "Stage",
   "models.colCanary": "Canary",
@@ -177,8 +181,11 @@ export const en = {
   "knowledge.refreshTotals": "Ingested {ingested}, unchanged {skipped}, failed {failed}, held {held}.",
   "knowledge.refreshHeld": "held back",
   "knowledge.refreshSourceOk": "fetched {fetched}, ingested {ingested}",
-  "knowledge.retireDocsPrompt":
-    "This source has {count} live documents in the corpus. Also remove them from the corpus? OK removes them now; Cancel keeps them live and only deletes the source.",
+  "knowledge.retireDocsLegend": "If this source still has live documents in the corpus:",
+  "knowledge.retireDocsRetire": "Remove them from the corpus too",
+  "knowledge.retireDocsKeep": "Keep them live; delete only the source",
+  "knowledge.retireDocsChoose": "This source has {count} live documents. Choose whether to remove them or keep them, then confirm.",
+  "knowledge.deleteSourceLabel": "Delete source {id}",
   "knowledge.idHint": "Letters, digits, '.', '_', ':' or '-', starting with a letter or digit",
 
   // Prompts

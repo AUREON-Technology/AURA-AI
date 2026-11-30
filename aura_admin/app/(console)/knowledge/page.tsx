@@ -40,6 +40,8 @@ export default function KnowledgePage() {
   const [uri, setUri] = useState("https://");
   const [error, setError] = useState<unknown>(null);
   const [loaded, setLoaded] = useState(false);
+  // What a source's delete does to its live documents, chosen in the dialog (audit A3).
+  const [docChoice, setDocChoice] = useState<Record<string, "retire" | "keep">>({});
 
   async function load() {
     const [meRow, sourceBody, indexBody, refreshBody] = await Promise.all([
@@ -203,17 +205,37 @@ export default function KnowledgePage() {
                         danger
                         title={t("common.deleteTitle", { name: source.id })}
                         confirmText={source.id}
+                        label={t("knowledge.deleteSourceLabel", { id: source.id })}
+                        body={
+                          <fieldset className="mb-3 grid gap-1.5 text-[13.5px]">
+                            <legend className="mb-1 text-muted">{t("knowledge.retireDocsLegend")}</legend>
+                            {(["retire", "keep"] as const).map((option) => (
+                              <label key={option} className="flex items-center gap-2">
+                                <input
+                                  type="radio"
+                                  name={`docs-${source.id}`}
+                                  className="size-4 accent-brand"
+                                  checked={docChoice[source.id] === option}
+                                  onChange={() => setDocChoice((c) => ({ ...c, [source.id]: option }))}
+                                />
+                                {option === "retire" ? t("knowledge.retireDocsRetire") : t("knowledge.retireDocsKeep")}
+                              </label>
+                            ))}
+                          </fieldset>
+                        }
                         onConfirm={async () => {
                           const path = `/admin/sources/${encodeURIComponent(source.id)}`;
                           // A global source's documents stay live in the corpus unless they are
                           // retired with it, and the gateway will not decide that silently: it
-                          // answers 409 until a choice is made. Ask here, with the count.
+                          // answers 409 until a choice is made. The choice is made in this dialog;
+                          // closing it deletes nothing (it used to be a native confirm whose Cancel
+                          // still deleted the source, keeping its documents -- audit A3).
                           const { count } = await api<{ count: number }>(`${path}/documents`);
                           let choice = "";
                           if (count > 0) {
-                            choice = window.confirm(t("knowledge.retireDocsPrompt", { count }))
-                              ? "?documents=retire"
-                              : "?documents=keep";
+                            const picked = docChoice[source.id];
+                            if (!picked) throw new Error(t("knowledge.retireDocsChoose", { count }));
+                            choice = `?documents=${picked}`;
                           }
                           await api(`${path}${choice}`, { method: "DELETE" });
                           await load();

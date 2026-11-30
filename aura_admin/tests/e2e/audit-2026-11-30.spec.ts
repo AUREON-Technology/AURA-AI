@@ -1,0 +1,61 @@
+import { expect, test, type Page } from "@playwright/test";
+
+// Console fixes from docs/reports/integration-audit-2026-11-30.md, against the mock gateway.
+
+const gateway = process.env.AURA_API_URL!;
+
+async function loginAs(page: Page, button: string) {
+  await page.goto("/login");
+  await page.getByRole("button", { name: button }).click();
+  await expect(page.getByRole("navigation").first()).toBeVisible();
+}
+
+async function deletes(page: Page): Promise<string[]> {
+  const body = await (await page.request.get(`${gateway}/__test/source-deletes`)).json();
+  return body.deletes;
+}
+
+// A3: the "retire its documents?" question was a native confirm whose Cancel still deleted the
+// source (keeping the documents). The choice is now in the dialog, and closing it deletes nothing.
+test("deleting a source asks in the dialog what happens to its documents, and Cancel deletes nothing", async ({
+  page,
+}) => {
+  await loginAs(page, "SuperAdmin mock login");
+  await page.getByRole("link", { name: "Knowledge" }).click();
+  const row = page.getByRole("row").filter({ hasText: "old-wiki" });
+
+  await row.getByRole("button", { name: "Delete source old-wiki" }).click();
+  await page.getByRole("button", { name: "Cancel" }).click();
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  expect(await deletes(page)).toEqual([]);
+
+  // Confirming without a choice is refused in the dialog, with the count.
+  await row.getByRole("button", { name: "Delete source old-wiki" }).click();
+  await page.getByLabel("Type old-wiki").fill("old-wiki");
+  await page.getByRole("button", { name: "Confirm" }).click();
+  await expect(page.getByRole("dialog")).toContainText("3 live documents");
+  expect(await deletes(page)).toEqual([]);
+
+  await page.getByLabel("Remove them from the corpus too").check();
+  await page.getByRole("button", { name: "Confirm" }).click();
+  // The open dialog hides the table from the accessibility tree, so wait for it to close first.
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await expect(page.getByRole("row").filter({ hasText: "old-wiki" })).toHaveCount(0);
+  expect(await deletes(page)).toEqual(["/api/v3/admin/sources/old-wiki?documents=retire"]);
+});
+
+// A4: any non-OK /admin/me used to redirect to the login page, so a gateway outage read as a
+// sign-out (and signing in again failed too). Only 401/403 sign out now.
+test("a gateway outage shows an outage page, not the login page", async ({ page }) => {
+  await loginAs(page, "SuperAdmin mock login");
+  await page.request.post(`${gateway}/__test/me-outage`, { data: { status: 503 } });
+  try {
+    await page.goto("/");
+    await expect(page.getByRole("heading", { name: "The gateway is unavailable" })).toBeVisible();
+    await expect(page).not.toHaveURL(/\/login/);
+  } finally {
+    await page.request.post(`${gateway}/__test/me-outage`, { data: { status: null } });
+  }
+  await page.goto("/");
+  await expect(page.getByRole("navigation").first()).toBeVisible();
+});
