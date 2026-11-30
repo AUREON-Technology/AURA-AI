@@ -853,7 +853,35 @@ Plan: `docs/superpowers/plans/2026-11-30-engineer-projects-phase1.md`. Decision 
 | UX-04 | **Partly closed.** The plan screen has Approve / Request changes / Reject, and no false "incomplete" warning appears while calls await approval. Still open: the complexity badge (COMP-013). |
 | Bug found in passing | A task's stored request dropped `plan_mode`. Fixed in `4c2dab60`. |
 
-**Not started:** COMP-001, COMP-002, COMP-004, COMP-006, COMP-009, COMP-013, UX-01, UX-02, UX-05, UX-06, UX-07, UX-09, UX-10.
+### Phase 2 progress (2026-11-30, same branch)
+
+Plan: `docs/superpowers/plans/2026-11-30-engineer-projects-phase2.md`. Decision record: `docs/architecture/062-engineer-file-authoring-and-complexity-routing.md`.
+
+**Status:** tested locally; not CI-run, not deployed, no migration. **No real model has authored a project.**
+
+**COMP-002 — Built, not proven.** The Engineer now writes each file in its own model call (a `generate` step followed by a `write_file` step).
+- Each call is capped at 700 tokens, or up to 4,096 on a fast provider.
+- The Engineer's plan can hold 48 steps in total, up from 12.
+- An empty answer fails the step and nothing is written.
+- The test plan writes a module and a unit test, then really runs the test.
+
+Still open:
+- No real-model end-to-end test exists yet.
+- A 24-file project can hit the per-turn limit of 32 model calls.
+- The self-hosted CPU tier stays too slow for project-sized builds.
+
+**COMP-013 — Built, not proven.** The analyst's complexity rating travels to the Engineer task. A `high` rating makes the Engineer prefer the `reasoning` pool, falling back if it isn't available. The plan screen shows the complexity and the model tier it implies.
+
+Still open: no strong-model slot is configured live (COMP-001).
+
+**Bugs found in passing:**
+- A replan with the step budget used up raised an error instead of stopping cleanly. Fixed in `b3c512df`.
+- Three full-suite failures from Phase 1 work. Fixed in `23543d9b`:
+  - the plan routes had no IDOR test;
+  - the API reachability matrix was stale;
+  - a race in a test.
+
+**Not started:** COMP-001, COMP-004, COMP-006, COMP-009, UX-01, UX-02, UX-05, UX-06, UX-07, UX-09, UX-10.
 
 **UI/UX track.** Build the six-screen Projects flow in §8b alongside the matching backend action above, not after it. Each backend capability in actions 3–5 is wired to its screen in the same change, to avoid repeating the pattern this audit found (a backend gate with no client caller):
 
