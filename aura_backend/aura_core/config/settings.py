@@ -2122,6 +2122,17 @@ class OpsSettings:
     railway_environment_id: str = ""
     railway_token_env: str = ""
 
+    @property
+    def reads_operator_telemetry(self) -> bool:
+        """Whether ``query_telemetry`` is registered: any telemetry endpoint, or Railway's ids.
+
+        It reads the operator's own stack with the operator's token, so what it returns is every
+        tenant's logs and metrics -- exactly what a customer's Engineer must not be handed."""
+        return bool(
+            self.loki_url or self.prometheus_url or self.tempo_url
+            or any((self.railway_project_id, self.railway_service_id, self.railway_environment_id))
+        )
+
     @classmethod
     def from_env(cls) -> "OpsSettings":
         # One literal variable name per field, so the control center can list each setting's variable.
@@ -3106,6 +3117,22 @@ class AuraSettings:
             if not self.tools.require_confirmation_for_side_effects:
                 problems.append("AURA_ENGINEER_FOR_CUSTOMERS needs AURA_TOOLS_REQUIRE_CONFIRMATION=true: "
                                 "per-call confirmation stays mandatory for customers (ADR-006)")
+            # Tools that exist only because the operator configured something. A customer's plan
+            # grants `engineer_agent`, which is all the Engineer persona's grant asks for, so each of
+            # these would be offered to every paying customer (audit AG-006).
+            if self.ops.reads_operator_telemetry:
+                problems.append("AURA_ENGINEER_FOR_CUSTOMERS needs AURA_OPS_LOKI_URL, AURA_OPS_PROMETHEUS_URL, "
+                                "AURA_OPS_TEMPO_URL and AURA_OPS_RAILWAY_* unset: query_telemetry reads the "
+                                "operator's logs and metrics with the operator's token, and those hold every "
+                                "other customer's data")
+            if self.open_tools.exec_enabled:
+                problems.append("AURA_ENGINEER_FOR_CUSTOMERS needs AURA_OPEN_EXEC_TOOLS_ENABLED=false: "
+                                "generate_and_run_tests runs code in a child of the gateway process, as the "
+                                "gateway's user, with its environment and secrets in reach")
+            if self.tools.files_root:
+                problems.append("AURA_ENGINEER_FOR_CUSTOMERS needs AURA_TOOLS_FILES_ROOT unset: list_files, "
+                                "read_file and the workspace readers would show every customer the one "
+                                "operator directory")
 
         if self.email.enabled and not (self.email.smtp_host and self.email.from_address and self.email.app_base_url):
             problems.append("AURA_EMAIL_ENABLED needs AURA_SMTP_HOST, AURA_EMAIL_FROM and AURA_APP_BASE_URL")
