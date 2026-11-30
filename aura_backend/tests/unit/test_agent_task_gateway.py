@@ -591,3 +591,139 @@ class TestLifecycleAndRecovery:
             assert container.task_queue.stats()["running"] == 0
             assert client.get(TASKS, headers=AUTH_A).json() == {"tasks": [], "count": 0}
         assert not container.task_queue.running
+
+
+# -- a custom agent keeps its narrowing when it runs as a task (audit AG-005) --------------------------
+#
+# A custom agent is a built-in persona plus what its owner adds: a tool list and a risk ceiling that
+# can only narrow. `to_turn` resolves its id to `agent=<base>` + `custom_agent=<the agent>`, but a
+# task stores only the base, so the stored request rebuilt a turn on the *base* persona's wider
+# grant while the task record still named the custom id. The agent's restrictions silently did not
+# apply to anything it ran in the background.
+
+
+class TestACustomAgentKeepsItsNarrowingAsATask:
+    def _make_agent(self, client, headers=AUTH_A, **body) -> str:
+        made = client.post("/api/v3/agents", headers=headers,
+                           json={"name": "Narrow", "base_agent": "orchestrator", **body})
+        assert made.status_code == 201, made.text
+        return made.json()["id"]
+
+    @pytest.fixture
+    def seen(self, container, monkeypatch) -> list:
+        """Every turn the task runner hands the kernel, run for real afterwards."""
+        turns: list = []
+        original = container.kernel.run
+
+        async def recording_run(turn):
+            turns.append(turn)
+            return await original(turn)
+
+        monkeypatch.setattr(container.kernel, "run", recording_run)
+        return turns
+
+    def test_the_task_runs_as_the_custom_agent_not_its_base(self, container, seen) -> None:
+        container.router.get("echo").queue(ScriptedTurn(text="done"))
+        with TestClient(_app(container)) as client:
+            agent_id = self._make_agent(client, allowed_tools=[])
+            task = _submit(client, persona=agent_id).json()["task"]
+            done = _wait(client, task["id"], AUTH_A, {"succeeded", "failed"})
+
+        assert done["status"] == "succeeded", done
+        [turn] = seen
+        assert turn.agent == "orchestrator"
+        assert turn.custom_agent is not None and turn.custom_agent.id == agent_id
+        assert done["result"]["resolved_agent"] == f"custom:{agent_id}"
+
+    async def test_an_empty_tool_list_means_the_task_is_offered_no_tools(
+        self, container, seen
+    ) -> None:
+        container.router.get("echo").queue(ScriptedTurn(text="done"))
+        with TestClient(_app(container)) as client:
+            agent_id = self._make_agent(client, allowed_tools=[])
+            task = _submit(client, persona=agent_id, use_tools=True).json()["task"]
+            _wait(client, task["id"], AUTH_A, {"succeeded", "failed"})
+
+        [turn] = seen
+        assert await container.kernel._tool_declarations(turn) == ()
+        # The control: the same request without the narrowing really is offered tools.
+        from dataclasses import replace as _replace
+
+        assert await container.kernel._tool_declarations(_replace(turn, custom_agent=None))
+
+    def test_the_stored_request_names_the_agent_so_a_requeue_keeps_it(self, container) -> None:
+        container.router.get("echo").queue(ScriptedTurn(text="done"))
+        with TestClient(_app(container)) as client:
+            agent_id = self._make_agent(client)
+            task = _submit(client, persona=agent_id).json()["task"]
+            _wait(client, task["id"], AUTH_A, {"succeeded"})
+        spec = asyncio.run(container.agent_task_store.spec(ALICE, task["id"]))
+        assert spec["custom_agent"] == agent_id and spec["agent"] == "orchestrator"
+
+    def test_a_plain_task_carries_no_custom_agent(self, container) -> None:
+        container.router.get("echo").queue(ScriptedTurn(text="done"))
+        with TestClient(_app(container)) as client:
+            task = _submit(client).json()["task"]
+            _wait(client, task["id"], AUTH_A, {"succeeded"})
+        spec = asyncio.run(container.agent_task_store.spec(ALICE, task["id"]))
+        assert spec["custom_agent"] is None
+
+    def test_an_agent_deleted_before_the_task_runs_fails_it_instead_of_widening_it(
+        self, container, seen
+    ) -> None:
+        with TestClient(_app(container)) as client:
+            agent_id = self._make_agent(client, allowed_tools=[])
+            later = (datetime.now(timezone.utc) + timedelta(seconds=1.5)).isoformat()
+            task = _submit(client, persona=agent_id, run_at=later).json()["task"]
+            assert client.delete(f"/api/v3/agents/{agent_id}", headers=AUTH_A).status_code in (200, 204)
+            done = _wait(client, task["id"], AUTH_A, {"succeeded", "failed"}, timeout=20.0)
+
+        assert done["status"] == "failed", done
+        assert done["error"]["kind"] == "agent_not_found" and done["error"]["retryable"] is False
+        assert seen == [], "the task must not have run on the base persona"
+
+    def test_a_task_stored_before_this_fix_is_repaired_from_its_persona(
+        self, container, seen
+    ) -> None:
+        """A queued or scheduled task from before the spec carried the agent: its record still
+        names the custom id as `persona`, which is enough to run it as that agent."""
+        container.router.get("echo").queue(ScriptedTurn(text="done"))
+        with TestClient(_app(container)) as client:
+            agent_id = self._make_agent(client, allowed_tools=[])
+            later = (datetime.now(timezone.utc) + timedelta(seconds=1.5)).isoformat()
+            task = _submit(client, persona=agent_id, run_at=later).json()["task"]
+            spec = asyncio.run(container.agent_task_store.spec(ALICE, task["id"]))
+            spec.pop("custom_agent")  # what an older gateway wrote
+            asyncio.run(container.agent_task_store.set_spec(ALICE, task["id"], spec))
+            done = _wait(client, task["id"], AUTH_A, {"succeeded", "failed"}, timeout=20.0)
+
+        assert done["status"] == "succeeded", done
+        assert seen[0].custom_agent is not None and seen[0].custom_agent.id == agent_id
+
+    def test_another_persons_agent_id_is_not_found_at_submission(self, container) -> None:
+        with TestClient(_app(container)) as client:
+            agent_id = self._make_agent(client, headers=AUTH_B)
+            refused = _submit(client, persona=agent_id, headers=AUTH_A)
+        assert refused.status_code == 404
+
+    def test_approval_resumes_the_task_still_as_the_custom_agent(self, container) -> None:
+        ran = _Ran()
+        container.tools.register_all([_gated_tool(ran)])
+        with TestClient(_app(container)) as client:
+            agent_id = self._make_agent(client)  # orchestrator-based, all tools: delete_record is in reach
+            container.router.get("echo").queue(_plan("A"), ScriptedTurn(text="I need your approval."))
+            tid = client.post(TASKS, json={"goal": "delete A", "plan": True, "persona": agent_id},
+                              headers=AUTH_A).json()["task"]["id"]
+            held = _wait(client, tid, AUTH_A, {"awaiting_approval", "succeeded", "failed"})
+            assert held["status"] == "awaiting_approval", held
+
+            container.router.get("echo").queue(ScriptedTurn(text="Deleted A."))
+            approved = client.post(f"{TASKS}/{tid}/approve", headers=AUTH_A, json={
+                "approval_ids": [held["result"]["pending_tool_calls"][0]["approval_id"]]})
+            assert approved.status_code == 202, approved.text
+            done = _wait(client, tid, AUTH_A, {"succeeded", "failed"})
+
+        spec = asyncio.run(container.agent_task_store.spec(ALICE, tid))
+        assert spec["custom_agent"] == agent_id
+        assert done["result"]["resolved_agent"] == f"custom:{agent_id}"
+        assert ran.targets == ["A"]

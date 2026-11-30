@@ -47,13 +47,16 @@ from ..history.run_search import parse_bound
 from ..observability.logging import get_logger
 from ..tasks import (
     AgentTask,
+    CustomAgentGone,
     IdempotencyInProgressError,
     IdempotencyKeyReusedError,
     TaskPriority,
     TaskStatus,
+    custom_agent_id_of,
     is_stale,
     spec_to_turn,
     turn_to_spec,
+    with_custom_agent,
 )
 from .idempotency import IDEMPOTENCY_HEADER, REPLAYED_HEADER, parse_idempotency_key
 
@@ -299,7 +302,8 @@ def register_agent_task_ops(
                 },
                 caller, request,
             )
-            reservation, turn = await admit_turn(caller, payload.persona, turn)
+            # `turn.agent`, as /chat does: the persona the turn runs on (a custom agent's base).
+            reservation, turn = await admit_turn(caller, turn.agent, turn)
             try:
                 # Consent is refused here, at submission, not discovered later in a failed task.
                 # After admission, because admission can grant a customer's Engineer capability
@@ -444,7 +448,16 @@ def register_agent_task_ops(
             if spec is None:
                 raise NotFoundError("the task's request is no longer stored; submit it again")
             turn = spec_to_turn({**spec, "approval_ids": list(payload.approval_ids)}, task=task)
-            reservation, turn = await admit_turn(caller, task.persona, turn)
+            try:
+                # The spec is rewritten below from this turn, so the custom agent has to be on it
+                # (audit AG-005). One that is gone is refused, not approved onto its base persona.
+                turn = await with_custom_agent(turn, spec, task, getattr(container, "custom_agents", None))
+            except CustomAgentGone:
+                raise NotFoundError(
+                    "the custom agent this task was submitted with no longer exists",
+                    details={"agent_id": custom_agent_id_of(spec, task)},
+                ) from None
+            reservation, turn = await admit_turn(caller, turn.agent, turn)
             try:
                 now = _now()
                 queued = task.with_(
