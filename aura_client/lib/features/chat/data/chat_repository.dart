@@ -697,10 +697,34 @@ class ChatRepository {
     return PlanFeedbackOutcome(PlanFeedbackStatus.revised, note: note, calls: fresh);
   }
 
-  /// Rejects pending calls locally -- no request is sent. The backend never receives their
-  /// approval ids, so nothing runs and the held turn simply expires server-side. The answer is
-  /// persisted on the held turn, so a restart does not offer the calls again (G-14a).
+  /// Rejects pending calls: resolved on this device first (persisted on the held turn, so a
+  /// restart does not offer them again; G-14a), then refused on the server with
+  /// `POST /approvals/{id}/reject`, so another device can no longer approve them and the ledger
+  /// records "rejected" rather than an expiry (audit E2). Refusing one call discards its whole
+  /// held turn on the server, so one request per turn is enough. The server call is best-effort:
+  /// offline, or already resolved elsewhere (409), the held turn still expires as before.
   Future<void> rejectPendingCalls(List<PendingToolCall> calls) async {
+    await _rejectLocally(calls);
+    final perTurn = <String, String>{};
+    for (final call in calls) {
+      final approvalId = call.approvalId;
+      if (approvalId == null) continue;
+      perTurn.putIfAbsent(call.turnId ?? approvalId, () => approvalId);
+    }
+    for (final approvalId in perTurn.values) {
+      try {
+        await _ref.read(auraApiClientProvider).json(
+              method: 'POST',
+              path: '/api/v3/approvals/${Uri.encodeComponent(approvalId)}/reject',
+              timeout: const Duration(seconds: 15),
+            );
+      } catch (e) {
+        debugPrint('[Chat] server-side reject of $approvalId failed: $e');
+      }
+    }
+  }
+
+  Future<void> _rejectLocally(List<PendingToolCall> calls) async {
     final notifier = _ref.read(pendingConfirmationProvider.notifier);
     for (final call in calls) {
       if (call.approvalId != null) {
