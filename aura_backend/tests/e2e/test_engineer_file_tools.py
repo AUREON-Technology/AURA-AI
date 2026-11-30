@@ -161,6 +161,17 @@ async def test_a_path_outside_the_workspace_is_refused(rig) -> None:
     assert not (rig.root.parent / "escape.txt").exists()
 
 
+async def _consent_engineer(container, user) -> None:
+    """Engineer tools are reachable only as that persona, with consent on record (ADR-058)."""
+    from datetime import datetime, timezone
+
+    from aura_core.domain.engineering import ENGINEER_CONSENT_NOTICE_VERSION
+
+    await container.engineer_consent.accept(
+        user, ENGINEER_CONSENT_NOTICE_VERSION, at=datetime(2026, 11, 30, tzinfo=timezone.utc))
+
+
+
 async def test_the_same_tools_run_inside_a_real_kernel_turn(container) -> None:
     """A planned turn reaches the file through the kernel's own execution path, not just the registry."""
     await container.startup()
@@ -170,8 +181,9 @@ async def test_the_same_tools_run_inside_a_real_kernel_turn(container) -> None:
     container.kernel._deps.planner = ScriptedPlanner(
         "write_file", {"path": "report/summary.md", "content": "# ملخص\nتم ✓\n"}
     )
+    await _consent_engineer(container, ALICE)
     result = await container.kernel.run(
-        TurnRequest(message="write the summary", user_id=ALICE, capabilities=CAPS)
+        TurnRequest(message="write the summary", user_id=ALICE, capabilities=CAPS, agent="engineer")
     )
     assert result.tool_calls == ("write_file",) and result.needs_confirmation == ()
     (root,) = runner._scratch_dirs.values()
