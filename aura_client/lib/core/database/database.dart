@@ -134,15 +134,6 @@ class Messages extends Table {
   Set<Column> get primaryKey => {id};
 }
 
-class AgentConfigurations extends Table {
-  TextColumn get agentId => text()(); // orchestrator, task_planner, finance_advisor, health_companion, academic_coach
-  TextColumn get systemInstruction => text()();
-  DateTimeColumn get updatedAt => dateTime()();
-
-  @override
-  Set<Column> get primaryKey => {agentId};
-}
-
 class UserMemories extends Table {
   TextColumn get id => text()();
   TextColumn get fact => text().map(const EncryptedTextConverter())();
@@ -355,7 +346,7 @@ class DesktopAgentState extends Table {
 // Database Connection & Class
 // ----------------------------------------------------
 
-@DriftDatabase(tables: [Tasks, CalendarEvents, FinanceRecords, HealthRecords, Messages, AgentConfigurations, UserMemories, Projects, Goals, PendingDeletes, LearningLogs, OfflineModelWeights, TelemetryLogs, OutboxEntries, SyncMetadata, DesktopWorkspaces, DesktopEditorState, DesktopTerminalState, DesktopLayoutState, DesktopAgentState, DesktopUnsavedBuffers])
+@DriftDatabase(tables: [Tasks, CalendarEvents, FinanceRecords, HealthRecords, Messages, UserMemories, Projects, Goals, PendingDeletes, LearningLogs, OfflineModelWeights, TelemetryLogs, OutboxEntries, SyncMetadata, DesktopWorkspaces, DesktopEditorState, DesktopTerminalState, DesktopLayoutState, DesktopAgentState, DesktopUnsavedBuffers])
 class AppDatabase extends _$AppDatabase {
   AppDatabase() : super(openConnection());
 
@@ -371,7 +362,7 @@ class AppDatabase extends _$AppDatabase {
   static const Uuid _outboxIds = Uuid();
 
   @override
-  int get schemaVersion => 16;
+  int get schemaVersion => 17;
 
   Future<List<TelemetryLog>> getTelemetry() => select(telemetryLogs).get();
   Future<void> insertTelemetry(TelemetryLogsCompanion log) => into(telemetryLogs).insert(log);
@@ -511,7 +502,6 @@ class AppDatabase extends _$AppDatabase {
       await delete(financeRecords).go();
       await delete(healthRecords).go();
       await delete(messages).go();
-      await delete(agentConfigurations).go();
       await delete(userMemories).go();
       await delete(projects).go();
       await delete(goals).go();
@@ -582,7 +572,6 @@ class AppDatabase extends _$AppDatabase {
         },
         onUpgrade: (m, from, to) async {
           if (from < 2) {
-            await m.createTable(agentConfigurations);
             await m.createTable(userMemories);
           }
           if (from < 3) {
@@ -665,6 +654,13 @@ class AppDatabase extends _$AppDatabase {
             // into `sessions_json` changed.
             await customStatement('DELETE FROM desktop_terminal_state');
           }
+          if (from < 17) {
+            // `agent_configurations` held per-persona custom system instructions that nothing ever
+            // read or sent: the backend takes a persona's prompt from its own registry, and the
+            // repository over this table had no caller (agent audit F13). Dropped rather than kept
+            // as an orphan table; the rows were never used by any feature.
+            await m.deleteTable('agent_configurations');
+          }
         },
         beforeOpen: (details) async {
           // Perform a decryption integrity check (detect key mismatch/loss from backup restore)
@@ -693,7 +689,6 @@ class AppDatabase extends _$AppDatabase {
               await delete(financeRecords).go();
               await delete(healthRecords).go();
               await delete(messages).go();
-              await delete(agentConfigurations).go();
               await delete(userMemories).go();
               await delete(projects).go();
               await delete(goals).go();

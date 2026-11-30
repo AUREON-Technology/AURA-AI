@@ -13,7 +13,7 @@ import 'package:aura_client/core/sync/sync_payloads.dart';
 import 'package:aura_client/core/undo/undoable_deletes.dart';
 import 'package:aura_client/core/network/aura_api_error.dart';
 import 'package:aura_client/core/ai/engineer/engineer_consent_repository.dart';
-import 'agent_config_repository.dart';
+import 'active_agent.dart';
 import 'chat_connection_error.dart';
 import 'turn_meta.dart';
 
