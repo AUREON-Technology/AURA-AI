@@ -16,25 +16,50 @@ class AgentTask {
     this.queuePosition,
     this.errorMessage,
     this.runId,
+    this.resultMessage,
+    this.resultTruncated = false,
+    this.delivery,
+    this.handoff,
   });
 
   final String id;
   final String goal;
   final String persona;
 
-  /// queued | running | awaiting_approval | succeeded | failed | cancelled; an unknown status is
-  /// kept as the server sent it.
+  /// queued | running | awaiting_approval | succeeded | failed | cancelled, and for an analyst's
+  /// project plan plan_ready | plan_approved | plan_revised | plan_rejected (ADR-061); an unknown
+  /// status is kept as the server sent it.
   final String status;
   final DateTime createdAt;
   final int? queuePosition;
   final String? errorMessage;
   final String? runId;
 
+  /// `result.message`: the answer, or for `plan_ready` the analyst's plan. Only `GET` of one task
+  /// carries it; the list carries a summary instead.
+  final String? resultMessage;
+
+  /// The answer was cut short by the server (a truncated plan cannot be approved).
+  final bool resultTruncated;
+
+  /// `{repo, base, target, mode, agent_branch?}` for a project task; null otherwise.
+  final Map<String, dynamic>? delivery;
+
+  /// `{to_task_id, kind}` on a decided plan, `{from_task_id, kind}` on the task it led to.
+  final Map<String, dynamic>? handoff;
+
   bool get isFailed => status == 'failed';
+  bool get isPlanReady => status == 'plan_ready';
+
+  /// Still moving on the server: worth refreshing while someone looks at it.
+  bool get isActive => status == 'queued' || status == 'running';
 
   factory AgentTask.fromJson(Map<String, dynamic> json, {Map<String, dynamic>? queue}) {
     final error = json['error'];
     final position = queue?['position'];
+    final result = json['result'];
+    final delivery = json['delivery'];
+    final handoff = json['handoff'];
     return AgentTask(
       id: json['id']?.toString() ?? '',
       goal: json['goal']?.toString() ?? '',
@@ -44,6 +69,10 @@ class AgentTask {
       queuePosition: position is int ? position : null,
       errorMessage: error is Map ? error['message']?.toString() : null,
       runId: json['run_id']?.toString(),
+      resultMessage: result is Map ? result['message']?.toString() : null,
+      resultTruncated: result is Map && result['truncated'] == true,
+      delivery: delivery is Map ? _asMap(delivery) : null,
+      handoff: handoff is Map ? _asMap(handoff) : null,
     );
   }
 }
@@ -57,6 +86,14 @@ class AgentTaskAccepted {
   /// True when the server had already accepted this `client_request_id` (HTTP 200): the earlier
   /// attempt got through and only its answer was lost, so nothing ran a second time.
   final bool idempotentReplay;
+}
+
+/// What a plan action answered: the task it created (`task`) and the plan task as it now is.
+class PlanActionResult {
+  const PlanActionResult({required this.task, this.planTask});
+
+  final AgentTask task;
+  final AgentTask? planTask;
 }
 
 Map<String, dynamic> _asMap(Object? value) =>
@@ -111,6 +148,51 @@ class AgentTaskRepository {
     );
   }
 
+  /// `GET /agents/tasks/{id}`: one of the caller's tasks, with its full result. Throws
+  /// [AuraApiError] (404 for a task that expired or is not the caller's).
+  Future<AgentTask> get(String id) async {
+    final decoded = await _api.json(method: 'GET', path: '/api/v3/agents/tasks/${Uri.encodeComponent(id)}');
+    return AgentTask.fromJson(_asMap(decoded['task']), queue: _asMap(decoded['queue']));
+  }
+
+  /// `POST /agents/tasks/{id}/plan/approve`: the plan becomes an Engineer task (ADR-061). The
+  /// same [clientRequestId] on a retry returns the same Engineer task instead of a second one.
+  Future<PlanActionResult> approvePlan(String id, {String? clientRequestId}) =>
+      _planAction(id, 'approve', {'client_request_id': ?clientRequestId}, clientRequestId);
+
+  /// `POST /agents/tasks/{id}/plan/feedback`: a revised plan is written as a new analyst task.
+  Future<PlanActionResult> sendPlanFeedback(String id, String feedback, {String? clientRequestId}) =>
+      _planAction(id, 'feedback', {'feedback': feedback, 'client_request_id': ?clientRequestId}, clientRequestId);
+
+  /// `POST /agents/tasks/{id}/plan/reject`: nothing runs.
+  Future<AgentTask> rejectPlan(String id) async {
+    final decoded = await _api.json(
+      method: 'POST',
+      path: '/api/v3/agents/tasks/${Uri.encodeComponent(id)}/plan/reject',
+      body: const {},
+    );
+    return AgentTask.fromJson(_asMap(decoded['task']));
+  }
+
+  Future<PlanActionResult> _planAction(
+    String id,
+    String action,
+    Map<String, dynamic> body,
+    String? clientRequestId,
+  ) async {
+    final decoded = await _api.json(
+      method: 'POST',
+      path: '/api/v3/agents/tasks/${Uri.encodeComponent(id)}/plan/$action',
+      body: body,
+      idempotencyKey: clientRequestId,
+    );
+    final plan = decoded['plan_task'];
+    return PlanActionResult(
+      task: AgentTask.fromJson(_asMap(decoded['task']), queue: _asMap(decoded['queue'])),
+      planTask: plan is Map ? AgentTask.fromJson(_asMap(plan)) : null,
+    );
+  }
+
   /// `GET /agents/tasks`: the caller's own tasks, newest first.
   Future<List<AgentTask>> list({int limit = 20}) async {
     final decoded = await _api.json(method: 'GET', path: '/api/v3/agents/tasks?limit=$limit');
@@ -126,4 +208,9 @@ final agentTaskRepositoryProvider = Provider<AgentTaskRepository>(
 /// Recent tasks the server holds for this person; `autoDispose` so the screen always reads fresh.
 final agentTasksProvider = FutureProvider.autoDispose<List<AgentTask>>(
   (ref) => ref.read(agentTaskRepositoryProvider).list(),
+);
+
+/// One task by id, with its full result (the plan, for an analyst task).
+final agentTaskProvider = FutureProvider.autoDispose.family<AgentTask, String>(
+  (ref, id) => ref.read(agentTaskRepositoryProvider).get(id),
 );

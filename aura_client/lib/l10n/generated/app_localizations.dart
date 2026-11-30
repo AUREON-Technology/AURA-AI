@@ -9096,6 +9096,168 @@ abstract class AppLocalizations {
   /// **'Cancelled'**
   String get agentTaskStatusCancelled;
 
+  /// Agent task status: the analyst's plan waits for the person
+  ///
+  /// In en, this message translates to:
+  /// **'Plan ready for review'**
+  String get agentTaskStatusPlanReady;
+
+  /// Agent task status: the plan was approved and handed to the Engineer
+  ///
+  /// In en, this message translates to:
+  /// **'Plan approved'**
+  String get agentTaskStatusPlanApproved;
+
+  /// Agent task status: changes were requested; a revised plan is another task
+  ///
+  /// In en, this message translates to:
+  /// **'Plan revised'**
+  String get agentTaskStatusPlanRevised;
+
+  /// Agent task status: the plan was rejected; nothing ran
+  ///
+  /// In en, this message translates to:
+  /// **'Plan rejected'**
+  String get agentTaskStatusPlanRejected;
+
+  /// Task detail page title
+  ///
+  /// In en, this message translates to:
+  /// **'Task'**
+  String get agentTaskDetailTitle;
+
+  /// Task detail: heading above the analyst's plan
+  ///
+  /// In en, this message translates to:
+  /// **'Plan'**
+  String get agentTaskPlanHeading;
+
+  /// Task detail: heading above a finished task's answer
+  ///
+  /// In en, this message translates to:
+  /// **'Result'**
+  String get agentTaskResultHeading;
+
+  /// Task detail: what approving a plan does and does not do
+  ///
+  /// In en, this message translates to:
+  /// **'Approving starts the Engineer. Each push, commit and pull request will still ask you first.'**
+  String get agentTaskPlanNote;
+
+  /// Task detail: approve the plan button
+  ///
+  /// In en, this message translates to:
+  /// **'Approve plan'**
+  String get agentTaskApprovePlan;
+
+  /// Task detail: ask for a revised plan
+  ///
+  /// In en, this message translates to:
+  /// **'Request changes'**
+  String get agentTaskRequestChanges;
+
+  /// Task detail: reject the plan button
+  ///
+  /// In en, this message translates to:
+  /// **'Reject'**
+  String get agentTaskRejectPlan;
+
+  /// Task detail: hint in the feedback field
+  ///
+  /// In en, this message translates to:
+  /// **'What should change?'**
+  String get agentTaskFeedbackHint;
+
+  /// Task detail: send the requested changes
+  ///
+  /// In en, this message translates to:
+  /// **'Send changes'**
+  String get agentTaskSendFeedback;
+
+  /// Task detail: reject confirmation title
+  ///
+  /// In en, this message translates to:
+  /// **'Reject this plan?'**
+  String get agentTaskRejectConfirmTitle;
+
+  /// Task detail: reject confirmation body
+  ///
+  /// In en, this message translates to:
+  /// **'Nothing will be built. You can submit the task again later.'**
+  String get agentTaskRejectConfirmBody;
+
+  /// Snackbar after approving a plan
+  ///
+  /// In en, this message translates to:
+  /// **'Plan approved. The Engineer has started.'**
+  String get agentTaskPlanApprovedSnack;
+
+  /// Snackbar after requesting changes
+  ///
+  /// In en, this message translates to:
+  /// **'Asked for a revised plan.'**
+  String get agentTaskPlanRevisingSnack;
+
+  /// Snackbar after rejecting a plan
+  ///
+  /// In en, this message translates to:
+  /// **'Plan rejected. Nothing was built.'**
+  String get agentTaskPlanRejectedSnack;
+
+  /// Task detail: link to the task an approved plan became
+  ///
+  /// In en, this message translates to:
+  /// **'Open the Engineer task'**
+  String get agentTaskOpenEngineerTask;
+
+  /// Task detail: link to the revised plan's task
+  ///
+  /// In en, this message translates to:
+  /// **'Open the revised plan'**
+  String get agentTaskOpenRevisedPlan;
+
+  /// Task detail: link back to the plan task
+  ///
+  /// In en, this message translates to:
+  /// **'Open the plan this came from'**
+  String get agentTaskOpenSourcePlan;
+
+  /// Task detail: the task expired or does not exist
+  ///
+  /// In en, this message translates to:
+  /// **'This task is no longer stored'**
+  String get agentTaskNotFoundTitle;
+
+  /// Task detail: explanation for an expired task
+  ///
+  /// In en, this message translates to:
+  /// **'Tasks are kept for a limited time. Submit it again if you still need it.'**
+  String get agentTaskNotFoundMessage;
+
+  /// Task detail: delivery by pull request
+  ///
+  /// In en, this message translates to:
+  /// **'Draft pull request from {branch} into {repo} ({base})'**
+  String agentTaskDeliveryPullRequest(String branch, String repo, String base);
+
+  /// Task detail: delivery when there is no repository and it runs in the cloud
+  ///
+  /// In en, this message translates to:
+  /// **'Delivered as a ZIP download'**
+  String get agentTaskDeliveryZip;
+
+  /// Task detail: delivery when there is no repository and it runs on the desktop
+  ///
+  /// In en, this message translates to:
+  /// **'Left in your folder on this computer'**
+  String get agentTaskDeliveryFolder;
+
+  /// Task detail: shown when no base branch was chosen
+  ///
+  /// In en, this message translates to:
+  /// **'default branch'**
+  String get agentTaskDefaultBranch;
+
   /// Run search screen title
   ///
   /// In en, this message translates to:

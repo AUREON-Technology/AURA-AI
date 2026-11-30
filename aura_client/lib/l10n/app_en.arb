@@ -7244,6 +7244,125 @@
   "@agentTaskStatusCancelled": {
     "description": "Agent task status"
   },
+  "agentTaskStatusPlanReady": "Plan ready for review",
+  "@agentTaskStatusPlanReady": {
+    "description": "Agent task status: the analyst's plan waits for the person"
+  },
+  "agentTaskStatusPlanApproved": "Plan approved",
+  "@agentTaskStatusPlanApproved": {
+    "description": "Agent task status: the plan was approved and handed to the Engineer"
+  },
+  "agentTaskStatusPlanRevised": "Plan revised",
+  "@agentTaskStatusPlanRevised": {
+    "description": "Agent task status: changes were requested; a revised plan is another task"
+  },
+  "agentTaskStatusPlanRejected": "Plan rejected",
+  "@agentTaskStatusPlanRejected": {
+    "description": "Agent task status: the plan was rejected; nothing ran"
+  },
+  "agentTaskDetailTitle": "Task",
+  "@agentTaskDetailTitle": {
+    "description": "Task detail page title"
+  },
+  "agentTaskPlanHeading": "Plan",
+  "@agentTaskPlanHeading": {
+    "description": "Task detail: heading above the analyst's plan"
+  },
+  "agentTaskResultHeading": "Result",
+  "@agentTaskResultHeading": {
+    "description": "Task detail: heading above a finished task's answer"
+  },
+  "agentTaskPlanNote": "Approving starts the Engineer. Each push, commit and pull request will still ask you first.",
+  "@agentTaskPlanNote": {
+    "description": "Task detail: what approving a plan does and does not do"
+  },
+  "agentTaskApprovePlan": "Approve plan",
+  "@agentTaskApprovePlan": {
+    "description": "Task detail: approve the plan button"
+  },
+  "agentTaskRequestChanges": "Request changes",
+  "@agentTaskRequestChanges": {
+    "description": "Task detail: ask for a revised plan"
+  },
+  "agentTaskRejectPlan": "Reject",
+  "@agentTaskRejectPlan": {
+    "description": "Task detail: reject the plan button"
+  },
+  "agentTaskFeedbackHint": "What should change?",
+  "@agentTaskFeedbackHint": {
+    "description": "Task detail: hint in the feedback field"
+  },
+  "agentTaskSendFeedback": "Send changes",
+  "@agentTaskSendFeedback": {
+    "description": "Task detail: send the requested changes"
+  },
+  "agentTaskRejectConfirmTitle": "Reject this plan?",
+  "@agentTaskRejectConfirmTitle": {
+    "description": "Task detail: reject confirmation title"
+  },
+  "agentTaskRejectConfirmBody": "Nothing will be built. You can submit the task again later.",
+  "@agentTaskRejectConfirmBody": {
+    "description": "Task detail: reject confirmation body"
+  },
+  "agentTaskPlanApprovedSnack": "Plan approved. The Engineer has started.",
+  "@agentTaskPlanApprovedSnack": {
+    "description": "Snackbar after approving a plan"
+  },
+  "agentTaskPlanRevisingSnack": "Asked for a revised plan.",
+  "@agentTaskPlanRevisingSnack": {
+    "description": "Snackbar after requesting changes"
+  },
+  "agentTaskPlanRejectedSnack": "Plan rejected. Nothing was built.",
+  "@agentTaskPlanRejectedSnack": {
+    "description": "Snackbar after rejecting a plan"
+  },
+  "agentTaskOpenEngineerTask": "Open the Engineer task",
+  "@agentTaskOpenEngineerTask": {
+    "description": "Task detail: link to the task an approved plan became"
+  },
+  "agentTaskOpenRevisedPlan": "Open the revised plan",
+  "@agentTaskOpenRevisedPlan": {
+    "description": "Task detail: link to the revised plan's task"
+  },
+  "agentTaskOpenSourcePlan": "Open the plan this came from",
+  "@agentTaskOpenSourcePlan": {
+    "description": "Task detail: link back to the plan task"
+  },
+  "agentTaskNotFoundTitle": "This task is no longer stored",
+  "@agentTaskNotFoundTitle": {
+    "description": "Task detail: the task expired or does not exist"
+  },
+  "agentTaskNotFoundMessage": "Tasks are kept for a limited time. Submit it again if you still need it.",
+  "@agentTaskNotFoundMessage": {
+    "description": "Task detail: explanation for an expired task"
+  },
+  "agentTaskDeliveryPullRequest": "Draft pull request from {branch} into {repo} ({base})",
+  "@agentTaskDeliveryPullRequest": {
+    "description": "Task detail: delivery by pull request",
+    "placeholders": {
+      "branch": {
+        "type": "String"
+      },
+      "repo": {
+        "type": "String"
+      },
+      "base": {
+        "type": "String"
+      }
+    }
+  },
+  "agentTaskDeliveryZip": "Delivered as a ZIP download",
+  "@agentTaskDeliveryZip": {
+    "description": "Task detail: delivery when there is no repository and it runs in the cloud"
+  },
+  "agentTaskDeliveryFolder": "Left in your folder on this computer",
+  "@agentTaskDeliveryFolder": {
+    "description": "Task detail: delivery when there is no repository and it runs on the desktop"
+  },
+  "agentTaskDefaultBranch": "default branch",
+  "@agentTaskDefaultBranch": {
+    "description": "Task detail: shown when no base branch was chosen"
+  },
   "runSearchTitle": "Run history",
   "@runSearchTitle": {
     "description": "Run search screen title"

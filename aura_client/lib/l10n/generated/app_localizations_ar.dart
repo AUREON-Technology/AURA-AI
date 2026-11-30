@@ -5449,6 +5449,92 @@ class AppLocalizationsAr extends AppLocalizations {
   String get agentTaskStatusCancelled => 'اتلغت';
 
   @override
+  String get agentTaskStatusPlanReady => 'الخطة جاهزة للمراجعة';
+
+  @override
+  String get agentTaskStatusPlanApproved => 'الخطة اتوافق عليها';
+
+  @override
+  String get agentTaskStatusPlanRevised => 'الخطة اتعدّلت';
+
+  @override
+  String get agentTaskStatusPlanRejected => 'الخطة اترفضت';
+
+  @override
+  String get agentTaskDetailTitle => 'المهمة';
+
+  @override
+  String get agentTaskPlanHeading => 'الخطة';
+
+  @override
+  String get agentTaskResultHeading => 'النتيجة';
+
+  @override
+  String get agentTaskPlanNote =>
+      'الموافقة بتشغّل المهندس. كل push وcommit وpull request هيستأذنك الأول برضه.';
+
+  @override
+  String get agentTaskApprovePlan => 'وافق على الخطة';
+
+  @override
+  String get agentTaskRequestChanges => 'اطلب تعديلات';
+
+  @override
+  String get agentTaskRejectPlan => 'ارفض';
+
+  @override
+  String get agentTaskFeedbackHint => 'إيه اللي محتاج يتغيّر؟';
+
+  @override
+  String get agentTaskSendFeedback => 'ابعت التعديلات';
+
+  @override
+  String get agentTaskRejectConfirmTitle => 'ترفض الخطة دي؟';
+
+  @override
+  String get agentTaskRejectConfirmBody =>
+      'مش هيتبني حاجة. تقدر تبعت المهمة تاني بعدين.';
+
+  @override
+  String get agentTaskPlanApprovedSnack => 'الخطة اتوافق عليها. المهندس بدأ.';
+
+  @override
+  String get agentTaskPlanRevisingSnack => 'طلبت خطة معدّلة.';
+
+  @override
+  String get agentTaskPlanRejectedSnack => 'الخطة اترفضت. مفيش حاجة اتبنت.';
+
+  @override
+  String get agentTaskOpenEngineerTask => 'افتح مهمة المهندس';
+
+  @override
+  String get agentTaskOpenRevisedPlan => 'افتح الخطة المعدّلة';
+
+  @override
+  String get agentTaskOpenSourcePlan => 'افتح الخطة اللي جت منها';
+
+  @override
+  String get agentTaskNotFoundTitle => 'المهمة دي مبقتش متخزنة';
+
+  @override
+  String get agentTaskNotFoundMessage =>
+      'المهام بتتحفظ لفترة محدودة. ابعتها تاني لو لسه محتاجها.';
+
+  @override
+  String agentTaskDeliveryPullRequest(String branch, String repo, String base) {
+    return 'Pull request مسودة من $branch على $repo ($base)';
+  }
+
+  @override
+  String get agentTaskDeliveryZip => 'هتتسلّم كملف ZIP تنزّله';
+
+  @override
+  String get agentTaskDeliveryFolder => 'هتفضل في الفولدر بتاعك على الجهاز ده';
+
+  @override
+  String get agentTaskDefaultBranch => 'الفرع الأساسي';
+
+  @override
   String get runSearchTitle => 'سجل التشغيلات';
 
   @override

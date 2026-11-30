@@ -17,6 +17,7 @@ import '../../features/chat/presentation/widgets/capture_sheet.dart';
 import '../../features/command_palette/command_palette.dart';
 import '../platform/browser_address.dart';
 import '../sync/sync_alert_banner.dart';
+import '../../features/engineering/presentation/agent_task_detail_page.dart';
 import '../../features/engineering/presentation/agent_tasks_page.dart';
 import '../../features/engineering/presentation/engineer_history_page.dart';
 import '../../features/engineering/presentation/run_history_page.dart';
@@ -758,6 +759,10 @@ final routerProvider = Provider<GoRouter>((ref) {
           GoRoute(
             path: '/engineer-tasks',
             builder: (context, state) => const AgentTasksPage(),
+          ),
+          GoRoute(
+            path: '/engineer-tasks/:id',
+            builder: (context, state) => AgentTaskDetailPage(taskId: state.pathParameters['id']!),
           ),
           GoRoute(
             path: '/engineer-runs',

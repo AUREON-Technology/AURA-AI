@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 import 'package:intl/intl.dart';
 
 import 'package:aura_client/core/design_system/design_system.dart';
@@ -40,7 +41,9 @@ class _AgentTasksPageState extends ConsumerState<AgentTasksPage> {
     if (text.isEmpty || _submitting) return;
     setState(() => _submitting = true);
     final outbox = ref.read(agentTaskOutboxProvider.notifier);
-    final entry = await outbox.enqueue(text);
+    // A project starts with the analyst, who writes the plan the person approves before the
+    // Engineer builds anything (owner decision D-6, ADR-061).
+    final entry = await outbox.enqueue(text, persona: 'analyst');
     if (!mounted) return;
     setState(() => _submitting = false);
     final messenger = ScaffoldMessenger.of(context);
@@ -218,6 +221,10 @@ String agentTaskStatusLabel(AppLocalizations l10n, String status) => switch (sta
       'succeeded' => l10n.agentTaskStatusSucceeded,
       'failed' => l10n.agentTaskStatusFailed,
       'cancelled' => l10n.agentTaskStatusCancelled,
+      'plan_ready' => l10n.agentTaskStatusPlanReady,
+      'plan_approved' => l10n.agentTaskStatusPlanApproved,
+      'plan_revised' => l10n.agentTaskStatusPlanRevised,
+      'plan_rejected' => l10n.agentTaskStatusPlanRejected,
       _ => status,
     };
 
@@ -235,13 +242,17 @@ class _TaskTile extends StatelessWidget {
         ? palette.danger
         : switch (task.status) {
             'succeeded' => palette.success,
-            'awaiting_approval' => palette.warning,
+            'awaiting_approval' || 'plan_ready' => palette.warning,
+            'plan_approved' => palette.success,
             _ => palette.textSecondary,
           };
     final word = agentTaskStatusLabel(l10n, task.status);
     return Semantics(
       label: '$word: ${task.goal}',
+      button: true,
       child: AuraCard(
+        // Opens the task: its plan and the plan actions, its result, where it led (UX-03).
+        onTap: () => context.push('/engineer-tasks/${task.id}'),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [

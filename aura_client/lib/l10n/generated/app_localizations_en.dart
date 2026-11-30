@@ -5426,6 +5426,93 @@ class AppLocalizationsEn extends AppLocalizations {
   String get agentTaskStatusCancelled => 'Cancelled';
 
   @override
+  String get agentTaskStatusPlanReady => 'Plan ready for review';
+
+  @override
+  String get agentTaskStatusPlanApproved => 'Plan approved';
+
+  @override
+  String get agentTaskStatusPlanRevised => 'Plan revised';
+
+  @override
+  String get agentTaskStatusPlanRejected => 'Plan rejected';
+
+  @override
+  String get agentTaskDetailTitle => 'Task';
+
+  @override
+  String get agentTaskPlanHeading => 'Plan';
+
+  @override
+  String get agentTaskResultHeading => 'Result';
+
+  @override
+  String get agentTaskPlanNote =>
+      'Approving starts the Engineer. Each push, commit and pull request will still ask you first.';
+
+  @override
+  String get agentTaskApprovePlan => 'Approve plan';
+
+  @override
+  String get agentTaskRequestChanges => 'Request changes';
+
+  @override
+  String get agentTaskRejectPlan => 'Reject';
+
+  @override
+  String get agentTaskFeedbackHint => 'What should change?';
+
+  @override
+  String get agentTaskSendFeedback => 'Send changes';
+
+  @override
+  String get agentTaskRejectConfirmTitle => 'Reject this plan?';
+
+  @override
+  String get agentTaskRejectConfirmBody =>
+      'Nothing will be built. You can submit the task again later.';
+
+  @override
+  String get agentTaskPlanApprovedSnack =>
+      'Plan approved. The Engineer has started.';
+
+  @override
+  String get agentTaskPlanRevisingSnack => 'Asked for a revised plan.';
+
+  @override
+  String get agentTaskPlanRejectedSnack => 'Plan rejected. Nothing was built.';
+
+  @override
+  String get agentTaskOpenEngineerTask => 'Open the Engineer task';
+
+  @override
+  String get agentTaskOpenRevisedPlan => 'Open the revised plan';
+
+  @override
+  String get agentTaskOpenSourcePlan => 'Open the plan this came from';
+
+  @override
+  String get agentTaskNotFoundTitle => 'This task is no longer stored';
+
+  @override
+  String get agentTaskNotFoundMessage =>
+      'Tasks are kept for a limited time. Submit it again if you still need it.';
+
+  @override
+  String agentTaskDeliveryPullRequest(String branch, String repo, String base) {
+    return 'Draft pull request from $branch into $repo ($base)';
+  }
+
+  @override
+  String get agentTaskDeliveryZip => 'Delivered as a ZIP download';
+
+  @override
+  String get agentTaskDeliveryFolder => 'Left in your folder on this computer';
+
+  @override
+  String get agentTaskDefaultBranch => 'default branch';
+
+  @override
   String get runSearchTitle => 'Run history';
 
   @override
