@@ -7559,5 +7559,233 @@
   "agentResumeDone": "Resumed.",
   "agentRedirectDone": "Sent. The agent replans with it before its next step.",
   "agentControlNothing": "Nothing is running on this server.",
-  "agentStopAllSignalled": "Nothing was running on the server that answered; the stop was also sent to the other server workers."
+  "agentStopAllSignalled": "Nothing was running on the server that answered; the stop was also sent to the other server workers.",
+  "notifApprovalPendingTitle": "Approval needed",
+  "@notifApprovalPendingTitle": {
+    "description": "Notifications: server notification, a tool call waits for approval"
+  },
+  "notifApprovalPendingMessage": "A tool call is waiting for your approval.",
+  "@notifApprovalPendingMessage": {
+    "description": "Notifications: approval pending, message"
+  },
+  "notifRunFailedTitle": "An agent run didn't finish",
+  "@notifRunFailedTitle": {
+    "description": "Notifications: server notification, an agent run ended without finishing"
+  },
+  "notifRunFailedMessage": "Open Engineer's run history to see what happened.",
+  "@notifRunFailedMessage": {
+    "description": "Notifications: run failed, message"
+  },
+  "notifPaymentReceivedTitle": "Payment received",
+  "@notifPaymentReceivedTitle": {
+    "description": "Notifications: subscription payment applied"
+  },
+  "notifPaymentReceivedMessage": "Your subscription payment was applied.",
+  "@notifPaymentReceivedMessage": {
+    "description": "Notifications: payment received, message"
+  },
+  "notifRenewalDueTitle": "Renewal coming up",
+  "@notifRenewalDueTitle": {
+    "description": "Notifications: plan renewal is near"
+  },
+  "notifRenewalDueMessage": "Your plan renews soon.",
+  "@notifRenewalDueMessage": {
+    "description": "Notifications: renewal due, message"
+  },
+  "notifPaymentPastDueTitle": "Payment missed",
+  "@notifPaymentPastDueTitle": {
+    "description": "Notifications: a payment was missed"
+  },
+  "notifPaymentPastDueMessage": "Pay before the grace period ends to keep your plan.",
+  "@notifPaymentPastDueMessage": {
+    "description": "Notifications: past due, message"
+  },
+  "notifUsageLimitReachedTitle": "Plan limit reached",
+  "@notifUsageLimitReachedTitle": {
+    "description": "Notifications: plan allowance used up"
+  },
+  "notifUsageLimitReachedMessage": "You've used your plan's allowance for now.",
+  "@notifUsageLimitReachedMessage": {
+    "description": "Notifications: usage limit, message"
+  },
+  "notifUnknownTitle": "New notification",
+  "@notifUnknownTitle": {
+    "description": "Notifications: a kind this app version does not know"
+  },
+  "notifUnknownMessage": "Update the app to see the details.",
+  "@notifUnknownMessage": {
+    "description": "Notifications: unknown kind, message"
+  },
+  "coreEngineerWorkspaceStart": "Start",
+  "@coreEngineerWorkspaceStart": {
+    "description": "Engineer workspace card: start a stopped workspace"
+  },
+  "coreEngineerWorkspaceStop": "Stop",
+  "@coreEngineerWorkspaceStop": {
+    "description": "Engineer workspace card: stop a running workspace, keeping its files"
+  },
+  "coreEngineerWorkspaceRestart": "Restart",
+  "@coreEngineerWorkspaceRestart": {
+    "description": "Engineer workspace card: stop then start a workspace"
+  },
+  "coreEngineerWorkspaceStarted": "Workspace started.",
+  "@coreEngineerWorkspaceStarted": {
+    "description": "Snackbar after a workspace was started"
+  },
+  "coreEngineerWorkspaceStopped": "Workspace stopped. Its files are kept.",
+  "@coreEngineerWorkspaceStopped": {
+    "description": "Snackbar after a workspace was stopped"
+  },
+  "coreEngineerWorkspaceAlready": "It was already in that state.",
+  "@coreEngineerWorkspaceAlready": {
+    "description": "Snackbar when start/stop changed nothing"
+  },
+  "coreEngineerWorkspaceCapacity": "The server is at its limit for running workspaces. Try again in a moment, or stop another workspace.",
+  "@coreEngineerWorkspaceCapacity": {
+    "description": "Snackbar: start refused because the host is at capacity"
+  },
+  "coreEngineerWorkspaceActionFailed": "Could not change that workspace.",
+  "@coreEngineerWorkspaceActionFailed": {
+    "description": "Snackbar: a start/stop/restart failed"
+  },
+  "coreEngineerWorkspacePausedMine": "Paused to make room: {repos}",
+  "@coreEngineerWorkspacePausedMine": {
+    "description": "Snackbar note: the person's own workspaces that were paused to fit the started one",
+    "placeholders": {
+      "repos": {
+        "type": "String"
+      }
+    }
+  },
+  "coreEngineerWorkspaceDisk": "Disk: {used} of {quota} ({percent}%)",
+  "@coreEngineerWorkspaceDisk": {
+    "description": "Workspace card: disk use against the quota",
+    "placeholders": {
+      "used": {
+        "type": "String"
+      },
+      "quota": {
+        "type": "String"
+      },
+      "percent": {
+        "type": "String"
+      }
+    }
+  },
+  "coreEngineerWorkspaceDiskFull": "Disk is full. Free space or delete the workspace.",
+  "@coreEngineerWorkspaceDiskFull": {
+    "description": "Workspace card: disk use is over the quota"
+  },
+  "knowledgeUploadFileInstead": "Upload a file instead",
+  "@knowledgeUploadFileInstead": {
+    "description": "Knowledge: button that attaches a PDF, Markdown, text or HTML file"
+  },
+  "knowledgeGraphTitle": "Knowledge graph",
+  "@knowledgeGraphTitle": {
+    "description": "Knowledge graph page title"
+  },
+  "knowledgeGraphOpen": "Knowledge graph",
+  "@knowledgeGraphOpen": {
+    "description": "Knowledge page: link to the knowledge graph"
+  },
+  "knowledgeGraphSearchHint": "Search people, places, things…",
+  "@knowledgeGraphSearchHint": {
+    "description": "Knowledge graph: search field hint"
+  },
+  "knowledgeGraphLoadFailed": "Couldn't load the knowledge graph",
+  "@knowledgeGraphLoadFailed": {
+    "description": "Knowledge graph: load error title"
+  },
+  "knowledgeGraphOffTitle": "The knowledge graph is off",
+  "@knowledgeGraphOffTitle": {
+    "description": "Knowledge graph: the deployment has it switched off"
+  },
+  "knowledgeGraphOffMessage": "This server isn't building a graph from your documents.",
+  "@knowledgeGraphOffMessage": {
+    "description": "Knowledge graph: off message"
+  },
+  "knowledgeGraphEmptyTitle": "Nothing here yet",
+  "@knowledgeGraphEmptyTitle": {
+    "description": "Knowledge graph: no entities"
+  },
+  "knowledgeGraphEmptyMessage": "As AURA reads your documents, the people, places and things in them show up here.",
+  "@knowledgeGraphEmptyMessage": {
+    "description": "Knowledge graph: empty message"
+  },
+  "knowledgeGraphMentions": "{count, plural, =1{1 mention} other{{count} mentions}}",
+  "@knowledgeGraphMentions": {
+    "description": "Knowledge graph: how often an entity is mentioned",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "knowledgeGraphLinks": "{count, plural, =1{1 link} other{{count} links}}",
+  "@knowledgeGraphLinks": {
+    "description": "Knowledge graph: how many relations an entity has",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "knowledgeGraphAliases": "Also known as: {names}",
+  "@knowledgeGraphAliases": {
+    "description": "Knowledge graph: an entity's aliases",
+    "placeholders": {
+      "names": {
+        "type": "String"
+      }
+    }
+  },
+  "knowledgeGraphSources": "{count, plural, =1{From 1 document} other{From {count} documents}}",
+  "@knowledgeGraphSources": {
+    "description": "Knowledge graph: how many documents an entity came from",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "knowledgeGraphNoRelations": "No links to other things yet.",
+  "@knowledgeGraphNoRelations": {
+    "description": "Knowledge graph: entity without relations"
+  },
+  "chatPlanFeedbackAction": "Request changes",
+  "@chatPlanFeedbackAction": {
+    "description": "Confirmation card: opens a box to tell the held plan what to change"
+  },
+  "chatPlanFeedbackHint": "What should change? e.g. “do the migration first, skip the docs step”",
+  "@chatPlanFeedbackHint": {
+    "description": "Plan feedback box hint"
+  },
+  "chatPlanFeedbackSend": "Send",
+  "@chatPlanFeedbackSend": {
+    "description": "Plan feedback box: send the note"
+  },
+  "chatPlanFeedbackRevised": "Plan updated. Review it, then confirm.",
+  "@chatPlanFeedbackRevised": {
+    "description": "Snackbar: the planner revised the held plan"
+  },
+  "chatPlanFeedbackApproved": "That reads as an approval. Press Confirm to run the plan.",
+  "@chatPlanFeedbackApproved": {
+    "description": "Snackbar: the note was an approval; nothing changed"
+  },
+  "chatPlanFeedbackUnchanged": "Your note didn't change the plan. It is still waiting for you.",
+  "@chatPlanFeedbackUnchanged": {
+    "description": "Snackbar: the note was a question or no change"
+  },
+  "chatPlanFeedbackExpired": "This plan has expired or was already used. Ask again to get a new one.",
+  "@chatPlanFeedbackExpired": {
+    "description": "Snackbar: the held plan is gone"
+  },
+  "chatPlanFeedbackNotRevisable": "The plan can't be revised any more. You can still confirm or cancel it.",
+  "@chatPlanFeedbackNotRevisable": {
+    "description": "Snackbar: revision allowance used or planner failed"
+  },
+  "chatPlanFeedbackFailed": "Couldn't send your note. Try again.",
+  "@chatPlanFeedbackFailed": {
+    "description": "Snackbar: plan feedback failed"
+  }
 }

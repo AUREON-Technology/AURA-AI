@@ -3,6 +3,7 @@ import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_markdown/flutter_markdown.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
@@ -377,6 +378,22 @@ class MessageBubble extends ConsumerWidget {
                               prompt: userPrompt,
                               response: message.content,
                             ),
+                          ),
+                        // Copy what the bubble shows (the localized notice for a withheld or
+                        // blocked answer, not the internal marker text).
+                        if (!isStreaming && message.content.trim().isNotEmpty)
+                          IconButton(
+                            tooltip: context.l10n.commonCopy,
+                            visualDensity: VisualDensity.compact,
+                            icon: Icon(Icons.content_copy_outlined, size: 18, color: palette.textSecondary),
+                            onPressed: () async {
+                              final text = _displayContent(context, message.content);
+                              final copied = context.l10n.commonCopied;
+                              await Clipboard.setData(ClipboardData(text: text));
+                              if (context.mounted) {
+                                AuraSnackbar.show(context, message: copied, kind: AuraSnackbarKind.success);
+                              }
+                            },
                           ),
                         if (!isStreaming && message.content.trim().isNotEmpty)
                           VoicePlaybackButton(text: message.content),

@@ -5686,4 +5686,195 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get agentStopAllSignalled =>
       'Nothing was running on the server that answered; the stop was also sent to the other server workers.';
+
+  @override
+  String get notifApprovalPendingTitle => 'Approval needed';
+
+  @override
+  String get notifApprovalPendingMessage =>
+      'A tool call is waiting for your approval.';
+
+  @override
+  String get notifRunFailedTitle => 'An agent run didn\'t finish';
+
+  @override
+  String get notifRunFailedMessage =>
+      'Open Engineer\'s run history to see what happened.';
+
+  @override
+  String get notifPaymentReceivedTitle => 'Payment received';
+
+  @override
+  String get notifPaymentReceivedMessage =>
+      'Your subscription payment was applied.';
+
+  @override
+  String get notifRenewalDueTitle => 'Renewal coming up';
+
+  @override
+  String get notifRenewalDueMessage => 'Your plan renews soon.';
+
+  @override
+  String get notifPaymentPastDueTitle => 'Payment missed';
+
+  @override
+  String get notifPaymentPastDueMessage =>
+      'Pay before the grace period ends to keep your plan.';
+
+  @override
+  String get notifUsageLimitReachedTitle => 'Plan limit reached';
+
+  @override
+  String get notifUsageLimitReachedMessage =>
+      'You\'ve used your plan\'s allowance for now.';
+
+  @override
+  String get notifUnknownTitle => 'New notification';
+
+  @override
+  String get notifUnknownMessage => 'Update the app to see the details.';
+
+  @override
+  String get coreEngineerWorkspaceStart => 'Start';
+
+  @override
+  String get coreEngineerWorkspaceStop => 'Stop';
+
+  @override
+  String get coreEngineerWorkspaceRestart => 'Restart';
+
+  @override
+  String get coreEngineerWorkspaceStarted => 'Workspace started.';
+
+  @override
+  String get coreEngineerWorkspaceStopped =>
+      'Workspace stopped. Its files are kept.';
+
+  @override
+  String get coreEngineerWorkspaceAlready => 'It was already in that state.';
+
+  @override
+  String get coreEngineerWorkspaceCapacity =>
+      'The server is at its limit for running workspaces. Try again in a moment, or stop another workspace.';
+
+  @override
+  String get coreEngineerWorkspaceActionFailed =>
+      'Could not change that workspace.';
+
+  @override
+  String coreEngineerWorkspacePausedMine(String repos) {
+    return 'Paused to make room: $repos';
+  }
+
+  @override
+  String coreEngineerWorkspaceDisk(String used, String quota, String percent) {
+    return 'Disk: $used of $quota ($percent%)';
+  }
+
+  @override
+  String get coreEngineerWorkspaceDiskFull =>
+      'Disk is full. Free space or delete the workspace.';
+
+  @override
+  String get knowledgeUploadFileInstead => 'Upload a file instead';
+
+  @override
+  String get knowledgeGraphTitle => 'Knowledge graph';
+
+  @override
+  String get knowledgeGraphOpen => 'Knowledge graph';
+
+  @override
+  String get knowledgeGraphSearchHint => 'Search people, places, things…';
+
+  @override
+  String get knowledgeGraphLoadFailed => 'Couldn\'t load the knowledge graph';
+
+  @override
+  String get knowledgeGraphOffTitle => 'The knowledge graph is off';
+
+  @override
+  String get knowledgeGraphOffMessage =>
+      'This server isn\'t building a graph from your documents.';
+
+  @override
+  String get knowledgeGraphEmptyTitle => 'Nothing here yet';
+
+  @override
+  String get knowledgeGraphEmptyMessage =>
+      'As AURA reads your documents, the people, places and things in them show up here.';
+
+  @override
+  String knowledgeGraphMentions(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count mentions',
+      one: '1 mention',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String knowledgeGraphLinks(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count links',
+      one: '1 link',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String knowledgeGraphAliases(String names) {
+    return 'Also known as: $names';
+  }
+
+  @override
+  String knowledgeGraphSources(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'From $count documents',
+      one: 'From 1 document',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get knowledgeGraphNoRelations => 'No links to other things yet.';
+
+  @override
+  String get chatPlanFeedbackAction => 'Request changes';
+
+  @override
+  String get chatPlanFeedbackHint =>
+      'What should change? e.g. “do the migration first, skip the docs step”';
+
+  @override
+  String get chatPlanFeedbackSend => 'Send';
+
+  @override
+  String get chatPlanFeedbackRevised =>
+      'Plan updated. Review it, then confirm.';
+
+  @override
+  String get chatPlanFeedbackApproved =>
+      'That reads as an approval. Press Confirm to run the plan.';
+
+  @override
+  String get chatPlanFeedbackUnchanged =>
+      'Your note didn\'t change the plan. It is still waiting for you.';
+
+  @override
+  String get chatPlanFeedbackExpired =>
+      'This plan has expired or was already used. Ask again to get a new one.';
+
+  @override
+  String get chatPlanFeedbackNotRevisable =>
+      'The plan can\'t be revised any more. You can still confirm or cancel it.';
+
+  @override
+  String get chatPlanFeedbackFailed => 'Couldn\'t send your note. Try again.';
 }

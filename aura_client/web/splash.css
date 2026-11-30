@@ -11,3 +11,12 @@ html, body { margin: 0; height: 100%; background: #0a0f1f; }
 .aura-splash-bar span { display: block; width: 40%; height: 100%; background: #7c8cff; animation: aura-load 1.1s ease-in-out infinite; }
 @keyframes aura-load { 0% { transform: translateX(-100%); } 100% { transform: translateX(300%); } }
 @media (prefers-reduced-motion: reduce) { .aura-splash-bar span { animation: none; width: 100%; } }
+
+/* A light-theme visitor sees the light splash, not a dark flash before the app paints. The app's
+   own first frame follows the same preference unless the user chose a theme in Settings. */
+@media (prefers-color-scheme: light) {
+  html, body { background: #f8fafc; }
+  #aura-splash { background: #f8fafc; color: #0f172a; }
+  .aura-splash-bar { background: rgba(15,23,42,.12); }
+  .aura-splash-bar span { background: #4f46e5; }
+}

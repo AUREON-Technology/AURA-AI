@@ -5708,4 +5708,192 @@ class AppLocalizationsAr extends AppLocalizations {
   @override
   String get agentStopAllSignalled =>
       'ماكانش في حاجة شغّالة على السيرفر اللي ردّ؛ وأتبعت الإيقاف لباقي السيرفرات كمان.';
+
+  @override
+  String get notifApprovalPendingTitle => 'محتاج موافقتك';
+
+  @override
+  String get notifApprovalPendingMessage =>
+      'في أداة مستنية موافقتك عشان تتنفذ.';
+
+  @override
+  String get notifRunFailedTitle => 'تشغيل وكيل ما خلصش';
+
+  @override
+  String get notifRunFailedMessage =>
+      'افتح سجل تشغيلات المهندس عشان تشوف إيه اللي حصل.';
+
+  @override
+  String get notifPaymentReceivedTitle => 'تم استلام الدفع';
+
+  @override
+  String get notifPaymentReceivedMessage => 'تم تطبيق دفعة اشتراكك.';
+
+  @override
+  String get notifRenewalDueTitle => 'التجديد قرّب';
+
+  @override
+  String get notifRenewalDueMessage => 'خطتك هتتجدد قريب.';
+
+  @override
+  String get notifPaymentPastDueTitle => 'الدفع متأخر';
+
+  @override
+  String get notifPaymentPastDueMessage =>
+      'ادفع قبل ما فترة السماح تخلص عشان خطتك تفضل شغالة.';
+
+  @override
+  String get notifUsageLimitReachedTitle => 'وصلت لحد الخطة';
+
+  @override
+  String get notifUsageLimitReachedMessage =>
+      'استهلكت المسموح في خطتك لحد دلوقتي.';
+
+  @override
+  String get notifUnknownTitle => 'إشعار جديد';
+
+  @override
+  String get notifUnknownMessage => 'حدّث التطبيق عشان تشوف التفاصيل.';
+
+  @override
+  String get coreEngineerWorkspaceStart => 'شغّل';
+
+  @override
+  String get coreEngineerWorkspaceStop => 'أوقف';
+
+  @override
+  String get coreEngineerWorkspaceRestart => 'أعد التشغيل';
+
+  @override
+  String get coreEngineerWorkspaceStarted => 'مساحة العمل اشتغلت.';
+
+  @override
+  String get coreEngineerWorkspaceStopped => 'مساحة العمل وقفت. ملفاتك محفوظة.';
+
+  @override
+  String get coreEngineerWorkspaceAlready => 'كانت في الحالة دي أصلًا.';
+
+  @override
+  String get coreEngineerWorkspaceCapacity =>
+      'السيرفر وصل للحد الأقصى لمساحات العمل الشغالة. جرّب كمان شوية، أو أوقف مساحة تانية.';
+
+  @override
+  String get coreEngineerWorkspaceActionFailed =>
+      'ماقدرناش نغيّر مساحة العمل دي.';
+
+  @override
+  String coreEngineerWorkspacePausedMine(String repos) {
+    return 'اتوقفت عشان نفضّي مكان: $repos';
+  }
+
+  @override
+  String coreEngineerWorkspaceDisk(String used, String quota, String percent) {
+    return 'المساحة: $used من $quota ($percent%)';
+  }
+
+  @override
+  String get coreEngineerWorkspaceDiskFull =>
+      'المساحة اتملت. فضّي مكان أو امسح مساحة العمل.';
+
+  @override
+  String get knowledgeUploadFileInstead => 'ارفع ملف بدل كده';
+
+  @override
+  String get knowledgeGraphTitle => 'خريطة المعرفة';
+
+  @override
+  String get knowledgeGraphOpen => 'خريطة المعرفة';
+
+  @override
+  String get knowledgeGraphSearchHint => 'دوّر على ناس، أماكن، حاجات…';
+
+  @override
+  String get knowledgeGraphLoadFailed => 'ماقدرناش نحمّل خريطة المعرفة';
+
+  @override
+  String get knowledgeGraphOffTitle => 'خريطة المعرفة مقفولة';
+
+  @override
+  String get knowledgeGraphOffMessage =>
+      'السيرفر ده مش بيبني خريطة من مستنداتك.';
+
+  @override
+  String get knowledgeGraphEmptyTitle => 'لسه مفيش حاجة';
+
+  @override
+  String get knowledgeGraphEmptyMessage =>
+      'كل ما AURA يقرا مستنداتك، الناس والأماكن والحاجات اللي فيها هتظهر هنا.';
+
+  @override
+  String knowledgeGraphMentions(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count ذكر',
+      one: 'ذكر واحد',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String knowledgeGraphLinks(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count روابط',
+      one: 'رابط واحد',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String knowledgeGraphAliases(String names) {
+    return 'معروف كمان باسم: $names';
+  }
+
+  @override
+  String knowledgeGraphSources(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'من $count مستندات',
+      one: 'من مستند واحد',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get knowledgeGraphNoRelations => 'مفيش روابط بحاجات تانية لسه.';
+
+  @override
+  String get chatPlanFeedbackAction => 'اطلب تعديل';
+
+  @override
+  String get chatPlanFeedbackHint =>
+      'إيه اللي عايزه يتغيّر؟ مثلًا «ابدأ بالـ migration وسيب خطوة التوثيق»';
+
+  @override
+  String get chatPlanFeedbackSend => 'ابعت';
+
+  @override
+  String get chatPlanFeedbackRevised => 'الخطة اتعدّلت. راجعها وبعدين أكّد.';
+
+  @override
+  String get chatPlanFeedbackApproved =>
+      'ده شكله موافقة. دوس تأكيد عشان الخطة تتنفذ.';
+
+  @override
+  String get chatPlanFeedbackUnchanged =>
+      'ملاحظتك ماغيّرتش الخطة. لسه مستنياك.';
+
+  @override
+  String get chatPlanFeedbackExpired =>
+      'الخطة دي انتهت أو اتستخدمت قبل كده. اطلب تاني عشان تاخد واحدة جديدة.';
+
+  @override
+  String get chatPlanFeedbackNotRevisable =>
+      'الخطة ماينفعش تتعدّل أكتر. لسه تقدر تأكّدها أو تلغيها.';
+
+  @override
+  String get chatPlanFeedbackFailed => 'ماقدرناش نبعت ملاحظتك. جرّب تاني.';
 }

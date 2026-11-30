@@ -187,12 +187,16 @@ class KnowledgeViewModel extends Notifier<KnowledgeUiState> {
     if (_reportSaved(result, pdf: false)) await refresh();
   }
 
+  /// Uploads a file: a PDF or, by extension, a Markdown, text or HTML file (the server chooses the
+  /// parser from [filename], and a name with no extension is a PDF). Named `uploadPdf` for its
+  /// first use; messages say "PDF" only for a PDF.
   Future<void> uploadPdf({
     required String title,
     required List<int> bytes,
     String filename = 'document.pdf',
   }) async {
-    final pending = _keyFor(_pendingUpload, _fingerprint(['pdf', title, filename], bytes));
+    final pdf = isPdfFileName(filename);
+    final pending = _keyFor(_pendingUpload, _fingerprint(['upload', title, filename], bytes));
     final result = await ref.read(knowledgeCenterProvider).uploadPdf(
           title: title,
           bytes: bytes,
@@ -202,12 +206,12 @@ class KnowledgeViewModel extends Notifier<KnowledgeUiState> {
     _pendingUpload = !result.ok && result.retryWithSameKey ? pending : null;
     if (!result.ok) {
       state = state.copyWith(
-        ingestMessage: _failureMessage(result, pdf: true),
+        ingestMessage: _failureMessage(result, pdf: pdf),
         ingestError: true,
       );
       return;
     }
-    if (_reportSaved(result, pdf: true)) await refresh();
+    if (_reportSaved(result, pdf: pdf)) await refresh();
   }
 
   Future<void> search(String query) async {
@@ -252,3 +256,11 @@ class KnowledgeViewModel extends Notifier<KnowledgeUiState> {
 
 final knowledgeViewModelProvider =
     NotifierProvider<KnowledgeViewModel, KnowledgeUiState>(KnowledgeViewModel.new);
+
+/// Whether the server reads [filename] as a PDF: a `.pdf` extension, or none (backend
+/// `upload_kind`).
+bool isPdfFileName(String filename) {
+  final name = filename.split('/').last.split(r'\').last;
+  if (!name.contains('.')) return true;
+  return name.split('.').last.toLowerCase() == 'pdf';
+}
