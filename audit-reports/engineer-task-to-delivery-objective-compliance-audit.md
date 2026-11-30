@@ -836,6 +836,25 @@ The largest risks are COMP-001 (nothing runs live) and COMP-002 (the architectur
    - push, commit and draft PR, each confirmed;
    - a ZIP only for cloud runs with no repo, and the folder path for desktop runs with no repo.
 
+### Phase 1 progress (2026-11-30, branch `anas/pensive-edison-9kb8we`)
+
+Plan: `docs/superpowers/plans/2026-11-30-engineer-projects-phase1.md`. Decision record: `docs/architecture/061-project-tasks-analyst-handoff.md`.
+
+**Status:** tested locally; not CI-run, not deployed, no migration. "Built and tested" is not "proven": no real model has written a plan.
+
+| Finding | Phase 1 result |
+|---|---|
+| COMP-005 | **Partly closed.** There is now an `analyst` persona (read-only, with fixed plan sections), and its task ends in `plan_ready`. Still open: a durable project-plan entity (tasks stay in the cache). |
+| COMP-003 | **Partly closed** for project tasks. Nothing runs until the person approves the analyst's plan, and approval hands the plan to the Engineer as DATA. Still open: the chat path (`plan_mode: review` from the client). |
+| COMP-007 | **Closed.** The task page submits to the `analyst`. Its attach button belongs to COMP-006. |
+| COMP-008 | **Partly closed.** Tasks record `delivery` and the agent branch `aura/<task-id>-<short-name>`; PRs stay draft. Still open: forcing the GitHub tools onto that branch and base, a repo picker, and the delivery step at completion. |
+| COMP-010 / UX-08 | **Closed.** Cancel now rejects on the server. |
+| UX-03 | **Partly closed.** Tasks open a detail page with links both ways, and it refreshes while open. Still open: the merged Projects list. |
+| UX-04 | **Partly closed.** The plan screen has Approve / Request changes / Reject, and no false "incomplete" warning appears while calls await approval. Still open: the complexity badge (COMP-013). |
+| Bug found in passing | A task's stored request dropped `plan_mode`. Fixed in `4c2dab60`. |
+
+**Not started:** COMP-001, COMP-002, COMP-004, COMP-006, COMP-009, COMP-013, UX-01, UX-02, UX-05, UX-06, UX-07, UX-09, UX-10.
+
 **UI/UX track.** Build the six-screen Projects flow in §8b alongside the matching backend action above, not after it. Each backend capability in actions 3–5 is wired to its screen in the same change, to avoid repeating the pattern this audit found (a backend gate with no client caller):
 
 | Action | Screens |
