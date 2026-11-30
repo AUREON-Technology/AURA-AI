@@ -242,3 +242,33 @@ class TestAWholeTurnNeverPutsPrivateDataInFrontOfTheModel:
         prompt = await self._sent(container, echo, team=True, delegation_depth=1)
         assert self._FACT not in prompt
         assert seeded.asked == []
+
+
+class TestBackgroundAgentTasks:
+    """``list_agent_tasks`` enumerates the person's background tasks with the text of each delegated
+    subtask, which can carry what they said in a personal conversation. It is registered only when
+    background delegation is on, so the default registry above never shows it."""
+
+    @pytest.fixture
+    def task_tools(self):
+        from aura_core.tools.delegation import _build_task_tools
+
+        return {t.spec.name: t for t in _build_task_tools(tasks=None, handoffs=None)}
+
+    def test_the_listing_is_a_private_read(self, task_tools) -> None:
+        assert PERSONAL_DATA_TAG in task_tools["list_agent_tasks"].spec.tags
+
+    def test_reading_one_task_by_the_id_this_turn_was_given_is_not(self, task_tools) -> None:
+        # So a team turn can still read the result of the task it started itself.
+        assert PERSONAL_DATA_TAG not in task_tools["get_agent_task"].spec.tags
+        assert PERSONAL_DATA_TAG not in task_tools["cancel_agent_task"].spec.tags
+
+    def test_a_team_turn_may_not_list_them(self, task_tools) -> None:
+        decision = ToolPolicy().evaluate(
+            task_tools["list_agent_tasks"].spec, context=_context(team=True))
+        assert decision.allowed is False and decision.reason == "team_scope_private_data"
+
+    def test_a_personal_turn_may(self, task_tools) -> None:
+        decision = ToolPolicy().evaluate(
+            task_tools["list_agent_tasks"].spec, context=_context(team=False))
+        assert decision.reason != "team_scope_private_data"

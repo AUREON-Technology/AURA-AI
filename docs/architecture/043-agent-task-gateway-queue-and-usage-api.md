@@ -53,6 +53,13 @@ are per-request: connector sign-ins (`X-Aura-Connector-Token`) and images/`respo
 (refused by the route with a 422). `run_at` may be at most `AURA_AGENT_TASKS_MAX_SCHEDULE_AHEAD_S`
 away (24 h), which also bounds how stale the stored grant can get.
 
+A task submitted as a **custom agent** keeps it. The spec stores the agent's *id* (not the agent),
+and `KernelTaskRunner` looks it up again, under the task's owner, when the task runs, so an edit made
+after submission applies and the agent only ever narrows its base persona. If the agent no longer
+exists the task fails (`agent_not_found`, not retryable) rather than run as the wider base persona;
+approving a task whose agent is gone answers 404. A task stored before the spec carried the id still
+has it as `persona`, which is enough to run it as that agent.
+
 `AgentTaskQueue` (`aura_core/tasks/queue.py`) decides *when* a task may start and hands it to
 `KernelTaskRunner`, which calls `kernel.run`:
 
