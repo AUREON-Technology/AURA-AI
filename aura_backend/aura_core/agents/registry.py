@@ -63,6 +63,10 @@ class AgentSpec:
     #: ``> 1`` enables the replanning loop, with this many replans allowed after the first pass
     #: (the meaning ``PlanningEngine.can_replan(limit=...)`` has always given it).
     max_plan_iterations: int = 1
+    #: The most plan steps this persona's turn may hold in total across its replans, when that is
+    #: more than one planning call writes (``PLANNING_MAX_STEPS``). ``None`` -- every persona but
+    #: ``engineer`` -- keeps the deployment's figure. Capped at 64 by the planner whatever is set.
+    max_plan_steps: int | None = None
     #: The loop's other four bounds (GAP-024), as data. ``None`` means "not bounded by this
     #: budget" -- the execution engine's per-pass step cap and the loop deadline still apply.
     #: ``time_budget_s`` never loosens ``settings.reasoning.engineer_loop_deadline_s``.
@@ -247,7 +251,9 @@ _RESEARCH_TOOLS = frozenset({"research_topic"})
 _SESSION_TOOLS = frozenset({"save_session_checkpoint", "recall_session_checkpoint"})
 
 
-def build_default_agent_registry(*, engineer_token_budget: int | None = None) -> AgentRegistry:
+def build_default_agent_registry(
+    *, engineer_token_budget: int | None = None, engineer_max_plan_steps: int = 48,
+) -> AgentRegistry:
     """The seven personas :data:`AGENT_PROMPT_IDS` used to define, now with real grants.
 
     Prompt template ids are read from ``AGENT_PROMPT_IDS`` rather than repeated here, so which
@@ -390,6 +396,9 @@ def build_default_agent_registry(*, engineer_token_budget: int | None = None) ->
                 required_capabilities=frozenset({"engineer_agent"}),
                 risk_ceiling=ToolSensitivity.SYSTEM,  # run_command needs SYSTEM
                 max_plan_iterations=8,
+                # A project is built file by file -- a generate step and a write_file step each
+                # (ADR-062) -- so 12 steps is six files. PLANNING_ENGINEER_MAX_STEPS, default 48.
+                max_plan_steps=engineer_max_plan_steps,
                 # The loop's tool and risk ceilings, made explicit at exactly the values the
                 # pre-GAP-024 loop already implied, so moving the engineer onto the standard loop
                 # changes nothing: 8 replans + the first pass = 9 passes, each capped at the

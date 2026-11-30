@@ -2704,12 +2704,17 @@ class AIKernel:
         agent = self._resolve_agent(request)
         # Only an agentic persona asks for the larger planner-prompt cap; everyone else calls
         # `plan` exactly as before. A planner without that argument is called without it.
-        extra = (
+        extra: dict[str, Any] = (
             {"agentic": True}
             if agent is not None and agent.max_plan_iterations > 1
             and _accepts(deps.planner.plan, "agentic")
             else {}
         )
+        # A persona that builds more than one planning call's worth of steps says so; the plan
+        # then carries that total across its replans (ADR-062).
+        total = getattr(agent, "max_plan_steps", None) if agent is not None else None
+        if total and _accepts(deps.planner.plan, "total_steps"):
+            extra["total_steps"] = total
         plan = await deps.planner.plan(goal, available_tools=tools, **extra)
         if plan.fallback_reason:
             # The planner already answered "respond directly" for us, but only because its own

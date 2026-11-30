@@ -291,7 +291,8 @@ class Container:
         self.prompts = build_default_registry(pins=self.prompt_pins)
         self._prompt_pin_sync_task: asyncio.Task[None] | None = None
         self.agents = build_default_agent_registry(
-            engineer_token_budget=settings.reasoning.engineer_token_budget
+            engineer_token_budget=settings.reasoning.engineer_token_budget,
+            engineer_max_plan_steps=settings.reasoning.engineer_max_plan_steps,
         )
         if settings.adaptation.enabled:
             # Track AP7: the same registry interface, over a snapshot a blueprint deploy can swap

@@ -84,6 +84,10 @@ def follow_up_goal(message: str, previous_reply: str | None) -> str:
 
 logger = get_logger("planning")
 
+#: The most steps any plan may hold in total, whatever a persona asks for (``PLANNING_MAX_STEPS``
+#: and ``PLANNING_ENGINEER_MAX_STEPS`` share this ceiling).
+_HARD_MAX_STEPS = 64
+
 # Signals that a request is multi-step. Deliberately narrow: a false positive costs a wasted
 # planning generation on every simple question, which is the more common case by far.
 _MULTI_STEP_MARKERS = (
@@ -363,6 +367,7 @@ class PlanningEngine:
         max_steps: int | None = None,
         prompt_max_chars: int | None = None,
         agentic: bool = False,
+        total_steps: int | None = None,
     ) -> Plan:
         """Decompose a goal into a step DAG.
 
@@ -372,6 +377,10 @@ class PlanningEngine:
         """
         started = time.perf_counter()
         limit = min(max_steps or self._max_steps, self._max_steps)
+        # The plan's own budget across every replan: a persona that builds more than one call's
+        # worth of steps (the Engineer, `AgentSpec.max_plan_steps`) says so with `total_steps`;
+        # one planning call still writes at most `limit`.
+        budget = min(_HARD_MAX_STEPS, max(limit, total_steps or self._max_steps))
         generation_tokens = 0
         fallback_reason: str | None = None
 
@@ -437,7 +446,7 @@ class PlanningEngine:
             ]
 
         plan = Plan(
-            id=PlanId.new(), goal=goal, steps=tuple(steps[:limit]), max_steps=self._max_steps,
+            id=PlanId.new(), goal=goal, steps=tuple(steps[:limit]), max_steps=budget,
             generation_tokens=generation_tokens, fallback_reason=fallback_reason,
         )
         if self._metrics is not None:
@@ -592,6 +601,14 @@ class PlanningEngine:
             )
 
         completed = [s for s in plan.steps if s.status is StepStatus.SUCCEEDED]
+        remaining = plan.max_steps - len(completed)
+        if remaining <= 0:
+            # Every budgeted step is done. Before this check, `max_steps=0` below read as "no
+            # limit", a full plan came back, and the merge raised in `Plan.__post_init__`.
+            raise PlanningError(
+                "the plan's step budget is used up",
+                details={"reason": "step_budget_exhausted", "max_steps": plan.max_steps},
+            )
         failed = plan.failed_steps
         # A replan is only useful if it can see *what* the finished steps found, not just that
         # they ran. Each result is clipped, the total is bounded, and it is labelled as data:
@@ -647,7 +664,7 @@ class PlanningEngine:
         fresh = await self.plan(
             revised_goal,
             available_tools=available_tools,
-            max_steps=self._max_steps - len(completed),
+            max_steps=min(self._max_steps, remaining),
             **extra,
         )
         # Renumber the new steps after the highest preserved id, not after how many were kept:
