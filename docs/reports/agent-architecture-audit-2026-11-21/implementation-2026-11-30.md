@@ -90,8 +90,14 @@ tool result or pending confirmation backs the turn. The fallback reply is still 
 - `coding_agent`: prompt and description now say what it can do (analysis tools over text it is
   given; no files, commands, tests or repository; the Engineer for that). Previous prompt kept
   registered.
-- Client `AgentConfigRepository` and the Drift `agent_configurations` table: see the section added
-  by the client change below.
+- Client `AgentConfigRepository` and the Drift `agent_configurations` table (F13): **PRESENT, now
+  removed**. Checked first: the class, its four methods and both providers have no caller outside
+  their own file; nothing in the backend, the sync models or the docs depends on the table. The file
+  also held `ActiveAgent` (imported in 12 places), which moved to `active_agent.dart`. Schema 17
+  drops the table (`m.deleteTable`); **upgrading deletes any rows in it**, which nothing read.
+  Verified with the pinned toolchain (Flutter 3.44.6 / Dart 3.12.2): codegen, `flutter analyze` (no
+  issues), and `flutter test` 1481 passed, 4 skipped (baseline 1479 passed, plus the 2 new migration
+  tests, which build a real version-16 database).
 
 ## Remaining suspected issues
 
