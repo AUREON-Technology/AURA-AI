@@ -51,7 +51,8 @@ _AFFIRMATION = re.compile(
 _OFFER = re.compile(
     r"\b(?:shall i|should i|do you want me to|would you like me to|want me to|"
     r"i can (?:add|create|schedule|log|book|set|save|send))\b"
-    r"|هل\s+(?:تريد|تود|تحب|تريدني|اضيف|اسجل|احجز|انشئ)|تحب\s+ان|تريدني\s+ان",
+    r"|هل\s+(?:تريد|تود|تحب|تريدني|اضيف|اسجل|احجز|انشئ)|تحب\s+(?:ان|اضيف|اسجل|احجز|انشئ|اعمل)"
+    r"|تريدني\s+ان",
     re.I,
 )
 #: A follow-up is short; anything longer states its own request.

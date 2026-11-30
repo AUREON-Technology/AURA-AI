@@ -112,7 +112,9 @@ _INTENT_PATTERNS: tuple[tuple[re.Pattern[str], str], ...] = (
     ),
     (re.compile(r"مهمه\s+جديده"), "propose_task"),
     (
-        re.compile(r"(?:احجز|حدد|اضف|ضيف|جدول|سجل)\S*\s.{0,40}(?:موعد|اجتماع|مقابله|حدث)"),
+        re.compile(
+            r"(?:احجز|حدد|اضف|ضيف|جدول|سجل|انشئ|اعمل)\S*\s.{0,40}(?:موعد|اجتماع|مقابله|حدث|مناسبه)"
+        ),
         "propose_event",
     ),
     (
@@ -123,9 +125,33 @@ _INTENT_PATTERNS: tuple[tuple[re.Pattern[str], str], ...] = (
         re.compile(r"(?:سجل|اضف|ضيف)\S*\s.{0,40}(?:مصروف|مصاريف|نفقه|مشتريات)"),
         "propose_expense",
     ),
-    (re.compile(r"(?:سجل|اضف|ضيف)\S*\s.{0,40}(?:دخل|راتب|ايراد)"), "propose_income"),
+    # "اشتريت قهوة بـ 40 جنيه": a purchase only counts with an amount and a currency, so a plain
+    # "اشتريت كتابا" (no amount) is not read as a request to log an expense.
     (
-        re.compile(r"(?:سجل|تتبع)\S*\s.{0,40}(?:ماء|مياه|نوم|وزن|سعرات|تمرين|رياضه)"),
+        re.compile(r"اشتريت\s.{0,40}(?:\d|[٠-٩])\s*(?:جنيه|دولار|ريال|درهم|يورو)"),
+        "propose_expense",
+    ),
+    (re.compile(r"(?:سجل|اضف|ضيف)\S*\s.{0,40}(?:دخل|راتب|ايراد)"), "propose_income"),
+    # "استلمت راتبي 8000 جنيه" / "قبضت 300 جنيه": received money, with an amount.
+    (
+        re.compile(
+            r"(?:استلمت|قبضت|حصلت\s+على|كسبت|ربحت)\s.{0,32}"
+            r"(?:\d|[٠-٩]|جنيه|دولار|ريال|درهم|يورو)"
+        ),
+        "propose_income",
+    ),
+    (
+        re.compile(
+            r"(?:سجل|تتبع)\S*\s.{0,40}"
+            r"(?:ماء|مياه|نوم|وزن|سعرات|تمرين|رياضه|ضغط|خطوات|جري|مشي|سكر|نبض)"
+        ),
+        "propose_health_log",
+    ),
+    # "أضف" is also cooking and shopping language, so it only counts with the unambiguous nouns.
+    (
+        re.compile(
+            r"(?:اضف|ضيف)\S*\s.{0,40}(?:تمرين|ضغط|خطوات|جري|مشي|وزن|نوم|سعرات)"
+        ),
         "propose_health_log",
     ),
     (re.compile(r"(?:^|\s)(?:شربت|نمت)(?=\s|$)"), "propose_health_log"),
@@ -158,7 +184,11 @@ _READ_PATTERNS: tuple[tuple[re.Pattern[str], str], ...] = (
     (
         re.compile(
             r"\b(?:show|list|what are|what's|whats|do i have|any)\b.{0,24}"
-            r"\b(?:tasks|to-?dos|reminders)\b",
+            r"\b(?:tasks|to-?dos|reminders)\b"
+            # "what tasks do I have today?", "what's on my to-do list?"
+            r"|\bwhat\b.{0,12}\b(?:tasks|to-?dos|reminders)\b.{0,12}\b(?:do )?i have\b"
+            r"|\b(?:on|in) my (?:to-?do|task|todo)(?: list)?\b"
+            r"|\bmy (?:to-?do|task|todo) list\b",
             re.I,
         ),
         "list_tasks",
@@ -176,12 +206,25 @@ _READ_PATTERNS: tuple[tuple[re.Pattern[str], str], ...] = (
     (
         re.compile(
             r"\bhow (?:much|long|many hours) did i (?:sleep|drink)\b"
-            r"|\bmy (?:health|sleep|weight|water) (?:log|logs|records|history)\b",
+            r"|\bmy (?:health|sleep|weight|water) (?:log|logs|records|history)\b"
+            # "how many steps did I log today?", "what did I log for sleep?"
+            r"|\bhow many (?:steps|calories|glasses|litres|liters|hours|workouts)\b.{0,24}"
+            r"\b(?:did i|have i|i)\b.{0,12}\b(?:log|logged|record|recorded|walk|walked|burn|burned|"
+            r"sleep|slept|drink|drank)\b"
+            r"|\bwhat (?:did|have) i (?:log|logged|record|recorded)\b",
             re.I,
         ),
         "list_health_records",
     ),
-    (re.compile(r"كم\s+(?:نمت|شربت)"), "list_health_records"),
+    (
+        re.compile(
+            r"كم\s+(?:نمت|شربت)"
+            # "اعرض سجلاتي الصحية", "كم خطوة مشيت"
+            r"|سجلاتي|سجلي\s+الصحي|بياناتي\s+الصحيه"
+            r"|كم\s+(?:خطوه|سعره|كوب|ساعه)\s.{0,16}(?:مشيت|حرقت|شربت|نمت|سجلت)"
+        ),
+        "list_health_records",
+    ),
 )
 
 
