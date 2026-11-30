@@ -4640,6 +4640,18 @@ abstract class AppLocalizations {
   /// **'Roll back to {version}'**
   String ideStatusRollBackTo(String version);
 
+  /// Desktop IDE status bar: the update channel could not be checked (tap to retry)
+  ///
+  /// In en, this message translates to:
+  /// **'Update check failed'**
+  String get ideStatusUpdateCheckFailed;
+
+  /// Desktop IDE status bar: tooltip on a failed update check; reason is the error, untranslated
+  ///
+  /// In en, this message translates to:
+  /// **'AURA could not check for updates: {reason}. Tap to try again.'**
+  String ideStatusUpdateCheckFailedTooltip(String reason);
+
   /// Desktop IDE status bar: update offer
   ///
   /// In en, this message translates to:

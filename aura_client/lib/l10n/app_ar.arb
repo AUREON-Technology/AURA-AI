@@ -756,6 +756,8 @@
   "ideStatusRolledBackTooltip": "النسخة دي اترجعت لـ {version}",
   "ideStatusUpdateAvailableTooltip": "AURA {version} متاح",
   "ideStatusRollBackTo": "ارجع لـ {version}",
+  "ideStatusUpdateCheckFailed": "فشل التحقق من التحديثات",
+  "ideStatusUpdateCheckFailedTooltip": "AURA مقدرش يتحقق من التحديثات: {reason}. دوس علشان تجرّب تاني.",
   "ideStatusUpdateTo": "حدّث لـ {version}",
   "ideStatusLineColumn": "سطر {line}، عمود {column}",
   "ideStatusLineEndingMixed": "مختلط",

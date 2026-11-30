@@ -3526,6 +3526,19 @@
       }
     }
   },
+  "ideStatusUpdateCheckFailed": "Update check failed",
+  "@ideStatusUpdateCheckFailed": {
+    "description": "Desktop IDE status bar: the update channel could not be checked (tap to retry)"
+  },
+  "ideStatusUpdateCheckFailedTooltip": "AURA could not check for updates: {reason}. Tap to try again.",
+  "@ideStatusUpdateCheckFailedTooltip": {
+    "description": "Desktop IDE status bar: tooltip on a failed update check; reason is the error, untranslated",
+    "placeholders": {
+      "reason": {
+        "type": "String"
+      }
+    }
+  },
   "ideStatusUpdateTo": "Update to {version}",
   "@ideStatusUpdateTo": {
     "description": "Desktop IDE status bar: update offer",

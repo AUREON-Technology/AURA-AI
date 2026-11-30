@@ -2589,6 +2589,14 @@ class AppLocalizationsAr extends AppLocalizations {
   }
 
   @override
+  String get ideStatusUpdateCheckFailed => 'فشل التحقق من التحديثات';
+
+  @override
+  String ideStatusUpdateCheckFailedTooltip(String reason) {
+    return 'AURA مقدرش يتحقق من التحديثات: $reason. دوس علشان تجرّب تاني.';
+  }
+
+  @override
   String ideStatusUpdateTo(String version) {
     return 'حدّث لـ $version';
   }

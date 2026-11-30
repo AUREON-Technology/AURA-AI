@@ -2589,6 +2589,14 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
+  String get ideStatusUpdateCheckFailed => 'Update check failed';
+
+  @override
+  String ideStatusUpdateCheckFailedTooltip(String reason) {
+    return 'AURA could not check for updates: $reason. Tap to try again.';
+  }
+
+  @override
   String ideStatusUpdateTo(String version) {
     return 'Update to $version';
   }
