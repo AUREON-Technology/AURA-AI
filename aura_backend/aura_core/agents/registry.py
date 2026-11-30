@@ -332,6 +332,19 @@ def build_default_agent_registry(*, engineer_token_budget: int | None = None) ->
                 risk_ceiling=ToolSensitivity.PERSONAL, memory_scope="shared",
             ),
             AgentSpec(
+                id="analyst", name="Analyst",
+                prompt_template_id=AGENT_PROMPT_IDS["analyst"],
+                # Owner decision D-6: the analyst studies a project and writes the plan the user
+                # approves; the Engineer builds it only after that. Reading, analysis and planning
+                # tools only -- no side-effecting tool, `remember_fact` included (FSA-017) -- so
+                # nothing changes before the user has approved anything.
+                allowed_tools=(
+                    _READ_TOOLS | _OPEN_PURE_PLANNING_TOOLS | _OPEN_PURE_RESEARCH_TOOLS
+                    | _CODE_ANALYSIS_TOOLS
+                ),
+                risk_ceiling=ToolSensitivity.PERSONAL, memory_scope="shared",
+            ),
+            AgentSpec(
                 id="engineer", name="Engineer",
                 prompt_template_id=AGENT_PROMPT_IDS["engineer"],
                 # Sandboxed filesystem/command/git tools and GitHub read+write (tools/coding.py),

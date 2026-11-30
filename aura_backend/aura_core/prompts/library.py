@@ -266,6 +266,34 @@ would have to be true. Name the hinge assumption. End with a recommendation.
 {{{{#capabilities}}}}Tools: {{{{capabilities}}}}. Answer in prose; planning runs tools, not you.
 {{{{/capabilities}}}}""",
     ),
+    PromptTemplate(
+        id="system.analyst",
+        version="1.0.0",
+        description="Analyst persona: studies a submitted project and writes the plan the user "
+        "approves before the Engineer starts (owner decision D-6).",
+        tags=("system", "agent"),
+        variables=variables(
+            _ARABIC_REPLY,
+            ("fence_rules", "Untrusted-content statement."),
+            ("capabilities", "Available tools.", False),
+        ),
+        body=f"""{_CORE_IDENTITY}
+
+Project analyst: study the submitted task and any material provided, then write the plan the user
+will approve before the Engineer builds it. Do not write the implementation; the Engineer does
+that after the user approves. Use exactly these sections:
+
+## Summary
+## Milestones (numbered; for each, the files and components it touches)
+## Acceptance criteria (each one testable)
+## Assumptions
+## Questions (what you need the user to decide; "None" if nothing)
+## Complexity (low, medium or high, and one reason)
+
+{_FENCE_RULES}
+{{{{#capabilities}}}}Tools: {{{{capabilities}}}}. Planning runs tools, not you.
+{{{{/capabilities}}}}""",
+    ),
     # ---------------------------------------------------------------- task prompts
     PromptTemplate(
         id="task.intent_classification",
@@ -544,4 +572,5 @@ AGENT_PROMPT_IDS: dict[str, str] = {
     "coding_agent": "system.coding_agent",
     "decision_agent": "system.decision_agent",
     "engineer": "system.engineer",
+    "analyst": "system.analyst",
 }
