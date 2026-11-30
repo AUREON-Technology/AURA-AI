@@ -5708,4 +5708,50 @@ class AppLocalizationsAr extends AppLocalizations {
   @override
   String get agentStopAllSignalled =>
       'ماكانش في حاجة شغّالة على السيرفر اللي ردّ؛ وأتبعت الإيقاف لباقي السيرفرات كمان.';
+
+  @override
+  String get notifApprovalPendingTitle => 'محتاج موافقتك';
+
+  @override
+  String get notifApprovalPendingMessage =>
+      'في أداة مستنية موافقتك عشان تتنفذ.';
+
+  @override
+  String get notifRunFailedTitle => 'تشغيل وكيل ما خلصش';
+
+  @override
+  String get notifRunFailedMessage =>
+      'افتح سجل تشغيلات المهندس عشان تشوف إيه اللي حصل.';
+
+  @override
+  String get notifPaymentReceivedTitle => 'تم استلام الدفع';
+
+  @override
+  String get notifPaymentReceivedMessage => 'تم تطبيق دفعة اشتراكك.';
+
+  @override
+  String get notifRenewalDueTitle => 'التجديد قرّب';
+
+  @override
+  String get notifRenewalDueMessage => 'خطتك هتتجدد قريب.';
+
+  @override
+  String get notifPaymentPastDueTitle => 'الدفع متأخر';
+
+  @override
+  String get notifPaymentPastDueMessage =>
+      'ادفع قبل ما فترة السماح تخلص عشان خطتك تفضل شغالة.';
+
+  @override
+  String get notifUsageLimitReachedTitle => 'وصلت لحد الخطة';
+
+  @override
+  String get notifUsageLimitReachedMessage =>
+      'استهلكت المسموح في خطتك لحد دلوقتي.';
+
+  @override
+  String get notifUnknownTitle => 'إشعار جديد';
+
+  @override
+  String get notifUnknownMessage => 'حدّث التطبيق عشان تشوف التفاصيل.';
 }

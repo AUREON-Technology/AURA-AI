@@ -9563,6 +9563,90 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Nothing was running on the server that answered; the stop was also sent to the other server workers.'**
   String get agentStopAllSignalled;
+
+  /// Notifications: server notification, a tool call waits for approval
+  ///
+  /// In en, this message translates to:
+  /// **'Approval needed'**
+  String get notifApprovalPendingTitle;
+
+  /// Notifications: approval pending, message
+  ///
+  /// In en, this message translates to:
+  /// **'A tool call is waiting for your approval.'**
+  String get notifApprovalPendingMessage;
+
+  /// Notifications: server notification, an agent run ended without finishing
+  ///
+  /// In en, this message translates to:
+  /// **'An agent run didn\'t finish'**
+  String get notifRunFailedTitle;
+
+  /// Notifications: run failed, message
+  ///
+  /// In en, this message translates to:
+  /// **'Open Engineer\'s run history to see what happened.'**
+  String get notifRunFailedMessage;
+
+  /// Notifications: subscription payment applied
+  ///
+  /// In en, this message translates to:
+  /// **'Payment received'**
+  String get notifPaymentReceivedTitle;
+
+  /// Notifications: payment received, message
+  ///
+  /// In en, this message translates to:
+  /// **'Your subscription payment was applied.'**
+  String get notifPaymentReceivedMessage;
+
+  /// Notifications: plan renewal is near
+  ///
+  /// In en, this message translates to:
+  /// **'Renewal coming up'**
+  String get notifRenewalDueTitle;
+
+  /// Notifications: renewal due, message
+  ///
+  /// In en, this message translates to:
+  /// **'Your plan renews soon.'**
+  String get notifRenewalDueMessage;
+
+  /// Notifications: a payment was missed
+  ///
+  /// In en, this message translates to:
+  /// **'Payment missed'**
+  String get notifPaymentPastDueTitle;
+
+  /// Notifications: past due, message
+  ///
+  /// In en, this message translates to:
+  /// **'Pay before the grace period ends to keep your plan.'**
+  String get notifPaymentPastDueMessage;
+
+  /// Notifications: plan allowance used up
+  ///
+  /// In en, this message translates to:
+  /// **'Plan limit reached'**
+  String get notifUsageLimitReachedTitle;
+
+  /// Notifications: usage limit, message
+  ///
+  /// In en, this message translates to:
+  /// **'You\'ve used your plan\'s allowance for now.'**
+  String get notifUsageLimitReachedMessage;
+
+  /// Notifications: a kind this app version does not know
+  ///
+  /// In en, this message translates to:
+  /// **'New notification'**
+  String get notifUnknownTitle;
+
+  /// Notifications: unknown kind, message
+  ///
+  /// In en, this message translates to:
+  /// **'Update the app to see the details.'**
+  String get notifUnknownMessage;
 }
 
 class _AppLocalizationsDelegate

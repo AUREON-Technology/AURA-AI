@@ -7559,5 +7559,61 @@
   "agentResumeDone": "Resumed.",
   "agentRedirectDone": "Sent. The agent replans with it before its next step.",
   "agentControlNothing": "Nothing is running on this server.",
-  "agentStopAllSignalled": "Nothing was running on the server that answered; the stop was also sent to the other server workers."
+  "agentStopAllSignalled": "Nothing was running on the server that answered; the stop was also sent to the other server workers.",
+  "notifApprovalPendingTitle": "Approval needed",
+  "@notifApprovalPendingTitle": {
+    "description": "Notifications: server notification, a tool call waits for approval"
+  },
+  "notifApprovalPendingMessage": "A tool call is waiting for your approval.",
+  "@notifApprovalPendingMessage": {
+    "description": "Notifications: approval pending, message"
+  },
+  "notifRunFailedTitle": "An agent run didn't finish",
+  "@notifRunFailedTitle": {
+    "description": "Notifications: server notification, an agent run ended without finishing"
+  },
+  "notifRunFailedMessage": "Open Engineer's run history to see what happened.",
+  "@notifRunFailedMessage": {
+    "description": "Notifications: run failed, message"
+  },
+  "notifPaymentReceivedTitle": "Payment received",
+  "@notifPaymentReceivedTitle": {
+    "description": "Notifications: subscription payment applied"
+  },
+  "notifPaymentReceivedMessage": "Your subscription payment was applied.",
+  "@notifPaymentReceivedMessage": {
+    "description": "Notifications: payment received, message"
+  },
+  "notifRenewalDueTitle": "Renewal coming up",
+  "@notifRenewalDueTitle": {
+    "description": "Notifications: plan renewal is near"
+  },
+  "notifRenewalDueMessage": "Your plan renews soon.",
+  "@notifRenewalDueMessage": {
+    "description": "Notifications: renewal due, message"
+  },
+  "notifPaymentPastDueTitle": "Payment missed",
+  "@notifPaymentPastDueTitle": {
+    "description": "Notifications: a payment was missed"
+  },
+  "notifPaymentPastDueMessage": "Pay before the grace period ends to keep your plan.",
+  "@notifPaymentPastDueMessage": {
+    "description": "Notifications: past due, message"
+  },
+  "notifUsageLimitReachedTitle": "Plan limit reached",
+  "@notifUsageLimitReachedTitle": {
+    "description": "Notifications: plan allowance used up"
+  },
+  "notifUsageLimitReachedMessage": "You've used your plan's allowance for now.",
+  "@notifUsageLimitReachedMessage": {
+    "description": "Notifications: usage limit, message"
+  },
+  "notifUnknownTitle": "New notification",
+  "@notifUnknownTitle": {
+    "description": "Notifications: a kind this app version does not know"
+  },
+  "notifUnknownMessage": "Update the app to see the details.",
+  "@notifUnknownMessage": {
+    "description": "Notifications: unknown kind, message"
+  }
 }

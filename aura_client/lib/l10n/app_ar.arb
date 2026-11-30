@@ -1576,5 +1576,19 @@
   "agentResumeDone": "كمّل.",
   "agentRedirectDone": "اتبعتت. الوكيل هيعيد الخطة بيها قبل خطوته الجاية.",
   "agentControlNothing": "مفيش حاجة شغّالة على السيرفر ده.",
-  "agentStopAllSignalled": "ماكانش في حاجة شغّالة على السيرفر اللي ردّ؛ وأتبعت الإيقاف لباقي السيرفرات كمان."
+  "agentStopAllSignalled": "ماكانش في حاجة شغّالة على السيرفر اللي ردّ؛ وأتبعت الإيقاف لباقي السيرفرات كمان.",
+  "notifApprovalPendingTitle": "محتاج موافقتك",
+  "notifApprovalPendingMessage": "في أداة مستنية موافقتك عشان تتنفذ.",
+  "notifRunFailedTitle": "تشغيل وكيل ما خلصش",
+  "notifRunFailedMessage": "افتح سجل تشغيلات المهندس عشان تشوف إيه اللي حصل.",
+  "notifPaymentReceivedTitle": "تم استلام الدفع",
+  "notifPaymentReceivedMessage": "تم تطبيق دفعة اشتراكك.",
+  "notifRenewalDueTitle": "التجديد قرّب",
+  "notifRenewalDueMessage": "خطتك هتتجدد قريب.",
+  "notifPaymentPastDueTitle": "الدفع متأخر",
+  "notifPaymentPastDueMessage": "ادفع قبل ما فترة السماح تخلص عشان خطتك تفضل شغالة.",
+  "notifUsageLimitReachedTitle": "وصلت لحد الخطة",
+  "notifUsageLimitReachedMessage": "استهلكت المسموح في خطتك لحد دلوقتي.",
+  "notifUnknownTitle": "إشعار جديد",
+  "notifUnknownMessage": "حدّث التطبيق عشان تشوف التفاصيل."
 }

@@ -5686,4 +5686,51 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get agentStopAllSignalled =>
       'Nothing was running on the server that answered; the stop was also sent to the other server workers.';
+
+  @override
+  String get notifApprovalPendingTitle => 'Approval needed';
+
+  @override
+  String get notifApprovalPendingMessage =>
+      'A tool call is waiting for your approval.';
+
+  @override
+  String get notifRunFailedTitle => 'An agent run didn\'t finish';
+
+  @override
+  String get notifRunFailedMessage =>
+      'Open Engineer\'s run history to see what happened.';
+
+  @override
+  String get notifPaymentReceivedTitle => 'Payment received';
+
+  @override
+  String get notifPaymentReceivedMessage =>
+      'Your subscription payment was applied.';
+
+  @override
+  String get notifRenewalDueTitle => 'Renewal coming up';
+
+  @override
+  String get notifRenewalDueMessage => 'Your plan renews soon.';
+
+  @override
+  String get notifPaymentPastDueTitle => 'Payment missed';
+
+  @override
+  String get notifPaymentPastDueMessage =>
+      'Pay before the grace period ends to keep your plan.';
+
+  @override
+  String get notifUsageLimitReachedTitle => 'Plan limit reached';
+
+  @override
+  String get notifUsageLimitReachedMessage =>
+      'You\'ve used your plan\'s allowance for now.';
+
+  @override
+  String get notifUnknownTitle => 'New notification';
+
+  @override
+  String get notifUnknownMessage => 'Update the app to see the details.';
 }
