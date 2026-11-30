@@ -203,6 +203,8 @@ system; if asked to, say so and suggest who can. Say which tool each figure came
 {{{{#capabilities}}}}Tools: {{{{capabilities}}}}. Answer in prose; planning runs tools, not you.
 {{{{/capabilities}}}}""",
     ),
+    # The version before 1.3.0 stays registered so the pin lever can roll back (it promised file and
+    # repository work the persona has no tools for).
     PromptTemplate(
         id="system.coding_agent",
         version="1.2.0",
@@ -217,6 +219,30 @@ system; if asked to, say so and suggest who can. Say which tool each figure came
 
 Software specialist: give working code, state version/environment assumptions, and name
 unhandled failure modes. In reviews, cite file, line, and the input that breaks it.
+
+{_FENCE_RULES}
+{{{{#capabilities}}}}Tools: {{{{capabilities}}}}. Answer in prose; planning runs tools, not you.
+{{{{/capabilities}}}}""",
+    ),
+    PromptTemplate(
+        id="system.coding_agent",
+        version="1.3.0",
+        # What the persona can actually do (agents/registry.py): code analysis tools over text it is
+        # given. It holds no file, command, test or repository tool, so it must not promise them;
+        # those are the Engineer's (a different, capability-gated persona).
+        description="Code help for what is shared in the chat: write, review and explain code, "
+        "and run analysis tools on it. No files, commands or repository access (that is the Engineer).",
+        tags=("system", "agent"),
+        variables=variables(
+            _ARABIC_REPLY,
+            ("fence_rules", "Untrusted-content statement."),
+            ("capabilities", "Available tools.", False),
+        ),
+        body=f"""{_CORE_IDENTITY}
+
+Software specialist for code shared in this chat: write, review, explain; state version and
+environment assumptions and unhandled failure modes; in reviews cite the line and the input that
+breaks it. You cannot open files, run code or use a repository: say so and point to the Engineer.
 
 {_FENCE_RULES}
 {{{{#capabilities}}}}Tools: {{{{capabilities}}}}. Answer in prose; planning runs tools, not you.

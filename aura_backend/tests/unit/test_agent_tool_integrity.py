@@ -247,3 +247,49 @@ class TestEngineerToolsDoNotRideOnTheOrchestrator:
         names = {d["name"] for d in await container.kernel._tool_declarations(sub)}
         assert "edit_file" in names
         assert container.kernel._workload_hint(sub).workload.value == "engineer"
+
+
+class TestCodingAgentIsHonestAboutWhatItCanDo:
+    """Audit F10: the persona's prompt and description must match its tools. It holds code analysis
+    tools over text it is given; it has no file, command, test or repository tool."""
+
+    FILE_OR_COMMAND = {
+        "read_file", "write_file", "write_files", "edit_file", "delete_file", "rename_file",
+        "list_files", "run_command", "clone_repository", "git_status", "git_diff", "git_commit",
+        "git_push", "git_checkout_branch", "open_workspace", "generate_and_run_tests",
+    }
+
+    def test_it_holds_no_file_command_or_repository_tool(self) -> None:
+        from aura_core.agents import build_default_agent_registry
+
+        granted = build_default_agent_registry().get("coding_agent").allowed_tools
+        assert not (granted & self.FILE_OR_COMMAND), sorted(granted & self.FILE_OR_COMMAND)
+        assert not any(t.startswith("github_") for t in granted)
+
+    def test_it_holds_no_engineer_bound_tool(self, container) -> None:
+        spec = container.agents.get("coding_agent")
+        registered = {n for n in container.tools.names()
+                      if container.tools.spec(n).required_capability in PERSONA_BOUND_CAPABILITIES}
+        assert not (set(spec.allowed_tools) & registered)
+
+    def test_the_prompt_states_the_limit_and_points_to_the_engineer(self) -> None:
+        from aura_core.prompts import build_default_registry
+
+        registry = build_default_registry()
+        template = registry.get("system.coding_agent")
+        text = template.render({"fence_rules": "", "capabilities": "calculator"}).text
+        assert template.version == "1.3.0"
+        assert "cannot open files, run code or use a repository" in text
+        assert "Engineer" in text
+        assert "No files, commands or repository access" in template.description
+
+    def test_the_description_is_what_the_agents_endpoint_shows(self, container) -> None:
+        coding = _agents(container)["coding_agent"]
+        assert "No files, commands or repository access" in coding["description"]
+        assert "Engineer" in coding["description"]
+        assert coding["allowed_tools"] and "analyze_python_ast" in coding["allowed_tools"]
+
+    def test_the_previous_prompt_stays_registered_for_rollback(self) -> None:
+        from aura_core.prompts import build_default_registry
+
+        assert "1.2.0" in build_default_registry().versions("system.coding_agent")
