@@ -137,7 +137,25 @@ AURA_LLM_TIMEOUT_S=60
 
 AURA_DOMAIN=<railway-issued or custom domain>
 ALLOWED_ORIGINS=https://<AURA_DOMAIN>
+
+# Who may use the Engineer persona (decision D-04). Empty by default in code, which grants it to
+# nobody: without this line the Engineer silently answers as the Orchestrator for everyone.
+AURA_ENGINEER_AGENT_ROLES=Developer,Admin,SuperAdmin
 ```
+
+### Who gets the Engineer
+
+`AURA_ENGINEER_AGENT_ROLES` is a comma-separated list of role names, and a role is matched
+**exactly**: `Admin` does not include `SuperAdmin`, and neither includes `Developer`. List every role
+that should have it. The value above is the recorded decision (D-04, in
+`docs/module-readiness/engineer-agent/desktop-github/2026-11-17/02-business-interview-and-decisions.md`).
+A plain `User` is deliberately not in it: the persona can run commands and open pull requests.
+
+This is a **service variable on Railway**, so changing the repository does not change it. After
+setting it, ask a Developer account and an Admin account for `GET /api/v3/agents` and confirm the
+`engineer` entry says `"usable": true` for both. The VPS stack gets the same default from
+`deploy/scripts/vps-update.sh`, which now writes all three roles on a fresh host and, on a host
+that already has a value, names any of the three that value leaves out.
 
 ### Why `AURA_PROVIDER_HFSPACE_HEALTH_TIMEOUT_S` is not left at its default
 

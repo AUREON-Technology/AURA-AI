@@ -10,6 +10,7 @@ import '../../data/agents_repository.dart';
 import '../../data/chat_repository.dart';
 import '../chat_view_model.dart';
 import 'enter_to_send.dart';
+import 'chat_document_upload.dart';
 import 'chat_image_attachments.dart';
 import 'voice_recorder_button.dart';
 import 'package:aura_client/l10n/l10n.dart';
@@ -82,6 +83,7 @@ class ChatComposer extends ConsumerWidget {
             crossAxisAlignment: CrossAxisAlignment.end,
             children: [
               AttachImageButton(enabled: !locked),
+              AttachDocumentButton(enabled: !locked),
               Expanded(
                 // Arabic typed into an English app reads right-to-left, and English or code typed
                 // into an Arabic app left-to-right: the field follows its own first strong letter.
