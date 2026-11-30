@@ -46,11 +46,23 @@ class TaskStatus:
     SUCCEEDED = "succeeded"
     FAILED = "failed"
     CANCELLED = "cancelled"
+    #: An ``analyst`` task finished its project plan (``result.message``) and waits for the
+    #: person: ``POST /agents/tasks/{id}/plan/approve`` hands it to the Engineer,
+    #: ``.../plan/feedback`` asks for a revision, ``.../plan/reject`` closes it (owner decision D-6).
+    PLAN_READY = "plan_ready"
+    #: The plan was approved; ``handoff.to_task_id`` is the Engineer task it became.
+    PLAN_APPROVED = "plan_approved"
+    #: Changes were requested; ``handoff.to_task_id`` is the analyst task writing the revision.
+    PLAN_REVISED = "plan_revised"
+    PLAN_REJECTED = "plan_rejected"
 
-    TERMINAL = frozenset({SUCCEEDED, FAILED, CANCELLED})
+    TERMINAL = frozenset({SUCCEEDED, FAILED, CANCELLED, PLAN_APPROVED, PLAN_REVISED, PLAN_REJECTED})
     #: States a live process of ours must be vouching for (heartbeat).
     LIVE = frozenset({QUEUED, RUNNING})
-    ALL = (QUEUED, RUNNING, AWAITING_APPROVAL, SUCCEEDED, FAILED, CANCELLED)
+    ALL = (
+        QUEUED, RUNNING, AWAITING_APPROVAL, SUCCEEDED, FAILED, CANCELLED,
+        PLAN_READY, PLAN_APPROVED, PLAN_REVISED, PLAN_REJECTED,
+    )
 
 
 class TaskPriority:

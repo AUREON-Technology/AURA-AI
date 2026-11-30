@@ -462,7 +462,9 @@ class AgentTaskQueue:
             await asyncio.wait({entry.runner_task}, timeout=5.0)
             return await self._store.get(task.owner, task.id) or task.with_(status=TaskStatus.CANCELLED)
         pending = self._pending.pop(task.id, None)
-        if pending is not None or task.status in (TaskStatus.QUEUED, TaskStatus.AWAITING_APPROVAL):
+        if pending is not None or task.status in (
+            TaskStatus.QUEUED, TaskStatus.AWAITING_APPROVAL, TaskStatus.PLAN_READY,
+        ):
             cancelled = task.with_(status=TaskStatus.CANCELLED, finished_at=now, updated_at=now,
                                    cancel_requested=True)
             await self._store.save(cancelled)

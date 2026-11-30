@@ -170,7 +170,16 @@ class KernelTaskRunner:
                                "acceptance": result.agent_loop.get("acceptance")}}
                if turn.success_criteria and result.agent_loop is not None else {}),
         }
+        if pending:
+            status = TaskStatus.AWAITING_APPROVAL
+        elif result.resolved_agent == "analyst":
+            # The analyst's answer is a project plan the person must approve before any Engineer
+            # work starts (D-6). Keyed on the persona that actually ran, not the one requested:
+            # a turn that fell back to another persona produced no plan to approve.
+            status = TaskStatus.PLAN_READY
+        else:
+            status = TaskStatus.SUCCEEDED
         return TaskOutcome(
-            status=TaskStatus.AWAITING_APPROVAL if pending else TaskStatus.SUCCEEDED,
+            status=status,
             result=body, run_id=result.agent_run_id, turn_id=turn_id,
         )

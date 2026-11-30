@@ -5,6 +5,9 @@
 * ``GET    /api/v3/agents/tasks/{id}``            status and result
 * ``POST   /api/v3/agents/tasks/{id}/cancel``     cancel
 * ``POST   /api/v3/agents/tasks/{id}/approve``    approve the held tool calls and resume
+* ``POST   /api/v3/agents/tasks/{id}/plan/approve``   approve an analyst's plan: an Engineer task
+* ``POST   /api/v3/agents/tasks/{id}/plan/feedback``  ask the analyst to revise its plan
+* ``POST   /api/v3/agents/tasks/{id}/plan/reject``    close an analyst's plan; nothing runs
 
 A task is one ``/chat`` turn that runs server-side. Submitting one is validated by the *same code*
 ``/chat`` uses -- the rate limit, ``to_turn`` (capability grant, caller context, session id),
@@ -64,6 +67,24 @@ logger = get_logger("api.agent_tasks")
 
 #: How long a retry waits for the request that holds the same key to finish being accepted.
 _IN_PROGRESS_WAIT_S = 2.0
+
+
+class TaskNotPlanReadyError(ConflictError):
+    """409: plan actions apply only to an analyst task whose plan awaits the person."""
+
+    kind = "task_not_plan_ready"
+
+
+class PlanActionTakenError(ConflictError):
+    """409: this plan was already approved, revised or rejected (or that is in progress)."""
+
+    kind = "plan_action_taken"
+
+
+class PlanTruncatedError(ValidationError):
+    """422: the analyst's answer was cut short, so there is no whole plan to approve."""
+
+    kind = "plan_truncated"
 
 
 class TaskNotAwaitingApprovalError(ConflictError):
@@ -155,6 +176,15 @@ def register_agent_task_ops(
         approval_ids: list[str] = Field(min_length=1, max_length=32)
         client_request_id: str | None = Field(default=None, max_length=255)
         idempotency_key: str | None = Field(default=None, max_length=255)
+
+    class PlanActionRequest(BaseModel):
+        model_config = ConfigDict(extra="forbid")
+
+        client_request_id: str | None = Field(default=None, max_length=255)
+        idempotency_key: str | None = Field(default=None, max_length=255)
+
+    class PlanFeedbackRequest(PlanActionRequest):
+        feedback: str = Field(min_length=1, max_length=4000)
 
     store = container.agent_task_store
     settings = container.settings.agent_tasks
@@ -265,6 +295,42 @@ def register_agent_task_ops(
             headers={REPLAYED_HEADER: "true"},
         )
 
+    async def _submit_task(
+        request: Any, caller: Any, *, goal: str, persona: str, priority: str,
+        session_id: str | None, run_at: datetime | None, fields: dict[str, Any],
+        delivery: Delivery | None = None, handoff: dict[str, Any] | None = None,
+    ) -> AgentTask:
+        """Validate, admit and queue one task -- the path every new task takes, whether a person
+        submitted it or an approved plan created it, so the checks are the same for both."""
+        queue = _queue()
+        now = _now()
+        turn = await build_turn(
+            {**fields, "message": goal, "agent": persona, "session_id": session_id},
+            caller, request,
+        )
+        reservation, turn = await admit_turn(caller, persona, turn)
+        try:
+            # Consent is refused here, at submission, not discovered later in a failed task.
+            # After admission, because admission can grant a customer's Engineer capability
+            # (their plan), and consent is asked of whoever will actually run as the Engineer.
+            await container.kernel.preflight(turn)
+            task_id = str(uuid.uuid4())
+            task = AgentTask(
+                id=task_id, owner=caller.user_id.value, goal=goal,
+                delivery=delivery.to_dict(task_id, goal) if delivery is not None else None,
+                handoff=handoff,
+                persona=persona, status=TaskStatus.QUEUED, priority=priority,
+                created_at=now, updated_at=now, run_at=run_at, heartbeat_at=now,
+                correlation_id=CorrelationId.new().value, attempts=1,
+                session_id=session_id,
+            )
+            await queue.submit(task, turn_to_spec(turn), reservation=reservation,
+                               release=release_turn)
+        except BaseException:
+            await release_turn(reservation)
+            raise
+        return task
+
     # -- submit --------------------------------------------------------------------------
 
     @router.post("/agents/tasks")
@@ -277,7 +343,7 @@ def register_agent_task_ops(
         with ``Retry-After``), ``403`` (Engineer consent, plan entitlement), ``409``
         (``idempotency_key_reused`` / ``idempotency_in_progress``), ``422`` (invalid request),
         ``503`` (tasks disabled)."""
-        queue = _queue()
+        _queue()  # 503 before any work when tasks are off
         owner = caller.user_id.value
         key = _idempotency_key(request, payload.client_request_id, payload.idempotency_key)
         run_at = payload.run_at
@@ -306,10 +372,12 @@ def register_agent_task_ops(
             if existing is not None:
                 return _replay_response(existing)
         try:
-            turn = await build_turn(
-                {
-                    "message": payload.goal, "agent": payload.persona,
-                    "session_id": payload.session_id, "use_knowledge": payload.use_knowledge,
+            task = await _submit_task(
+                request, caller,
+                goal=payload.goal, persona=payload.persona, priority=payload.priority,
+                session_id=payload.session_id, run_at=run_at,
+                fields={
+                    "use_knowledge": payload.use_knowledge,
                     "use_memory": payload.use_memory, "use_tools": payload.use_tools,
                     "plan": payload.plan, "plan_mode": payload.plan_mode,
                     "success_criteria": payload.success_criteria,
@@ -321,32 +389,11 @@ def register_agent_task_ops(
                     "workspace_root": payload.workspace_root,
                     "context": [c.model_dump() for c in payload.context],
                 },
-                caller, request,
-            )
-            reservation, turn = await admit_turn(caller, payload.persona, turn)
-            try:
-                # Consent is refused here, at submission, not discovered later in a failed task.
-                # After admission, because admission can grant a customer's Engineer capability
-                # (their plan), and consent is asked of whoever will actually run as the Engineer.
-                await container.kernel.preflight(turn)
-                task_id = str(uuid.uuid4())
-                delivery = (
+                delivery=(
                     Delivery(payload.delivery.repo, payload.delivery.base, payload.delivery.target)
-                    .to_dict(task_id, payload.goal)
                     if payload.delivery is not None else None
-                )
-                task = AgentTask(
-                    id=task_id, owner=owner, goal=payload.goal, delivery=delivery,
-                    persona=payload.persona, status=TaskStatus.QUEUED, priority=payload.priority,
-                    created_at=now, updated_at=now, run_at=run_at, heartbeat_at=now,
-                    correlation_id=CorrelationId.new().value, attempts=1,
-                    session_id=payload.session_id,
-                )
-                await queue.submit(task, turn_to_spec(turn), reservation=reservation,
-                                   release=release_turn)
-            except BaseException:
-                await release_turn(reservation)
-                raise
+                ),
+            )
         except BaseException:
             if key:
                 try:
@@ -496,3 +543,171 @@ def register_agent_task_ops(
         if key:
             await store.store_idempotency(owner, scope, key, {"fp": fingerprint, "task_id": task.id})
         return JSONResponse(status_code=202, content=_view(queued, with_queue=True, replay=False))
+
+    # -- plan review (owner decision D-6) --------------------------------------------------
+
+    #: Context entries the plan may fill; one more is kept free for revision feedback.
+    max_plan_entries = 15
+
+    def _plan_context(task: AgentTask) -> list[dict[str, Any]]:
+        """The analyst's plan as caller context: DATA, fenced like any other evidence, never an
+        instruction (ADR-006). Split in order into entries of at most ``MAX_UNTRUSTED_CHARS``."""
+        result = task.result or {}
+        if result.get("truncated"):
+            raise PlanTruncatedError(
+                "the plan was cut short, so it cannot be approved as it is; ask for a shorter "
+                "revision instead", details={"reason": "plan_truncated"},
+            )
+        text = str(result.get("message") or "")
+        if not text.strip():
+            raise PlanTruncatedError("the analyst produced no plan to approve",
+                                     details={"reason": "plan_empty"})
+        chunks = [text[i:i + MAX_UNTRUSTED_CHARS] for i in range(0, len(text), MAX_UNTRUSTED_CHARS)]
+        if len(chunks) > max_plan_entries:
+            raise PlanTruncatedError("the plan is too long to hand over",
+                                     details={"reason": "plan_too_long"})
+        return [{"id": f"plan-{n}", "text": chunk, "source": "approved_plan"}
+                for n, chunk in enumerate(chunks, start=1)]
+
+    async def _plan_ready(caller: Any, task_id: str) -> AgentTask:
+        task = await _owned(caller, task_id)
+        if task.status != TaskStatus.PLAN_READY:
+            raise TaskNotPlanReadyError(
+                f"the task is {task.status}; only a plan awaiting review can be acted on",
+                details={"status": task.status},
+            )
+        return task
+
+    async def _lock_plan(owner: str, task_id: str) -> None:
+        """One decision per plan, even from two devices at once: the first claim wins."""
+        if not await store.claim_idempotency(owner, "plan-decision", task_id):
+            raise PlanActionTakenError("this plan has already been decided",
+                                       details={"task_id": task_id})
+
+    async def _unlock_plan(owner: str, task_id: str) -> None:
+        try:
+            await store.release_idempotency(owner, "plan-decision", task_id)
+        except Exception:
+            logger.debug("could not release a plan decision lock", exc_info=True)
+
+    def _plan_response(new: AgentTask, plan_task: AgentTask | None, *, replay: bool) -> Any:
+        content = {**_view(new, with_queue=True, replay=replay),
+                   "plan_task": plan_task.public() if plan_task is not None else None}
+        if replay:
+            return JSONResponse(status_code=200, content=content, headers={REPLAYED_HEADER: "true"})
+        return JSONResponse(status_code=202, content=content)
+
+    async def _hand_off(
+        request: Any, caller: Any, task_id: str, payload: Any, *, kind: str,
+        feedback: str | None = None,
+    ) -> Any:
+        """``approved``: an Engineer task with the plan as context. ``revised``: a new analyst
+        task with the plan and the person's feedback. Either way the plan task records where it
+        led, and is changed only once the new task is queued: a refusal on the way (consent,
+        quota, a full queue) leaves the plan awaiting review, to be tried again."""
+        owner = caller.user_id.value
+        key = _idempotency_key(request, payload.client_request_id, payload.idempotency_key)
+        scope = f"plan:{task_id}"
+        fingerprint = _fingerprint({"kind": kind, "feedback": feedback})
+        await _owned(caller, task_id)  # 404 for another person's task, before anything else
+
+        if key:
+            known = await store.idempotency_value(owner, scope, key)
+            if known is not None:
+                new = await _replay(owner, known, fingerprint)
+                return _plan_response(new, await store.get(owner, task_id), replay=True)
+
+        await enforce_rate_limit(request, caller, "chat")
+        if key:
+            existing = await _claim(owner, scope, key, fingerprint)
+            if existing is not None:
+                return _plan_response(existing, await store.get(owner, task_id), replay=True)
+        locked = False
+        try:
+            task = await _plan_ready(caller, task_id)
+            context = _plan_context(task)
+            await _lock_plan(owner, task_id)
+            locked = True
+            spec = await store.spec(owner, task.id) or {}
+            if kind == "approved":
+                persona = "engineer"
+                fields: dict[str, Any] = {"use_tools": True}
+            else:
+                persona = "analyst"
+                context.append({"id": "feedback", "text": feedback, "source": "plan_feedback"})
+                fields = {"use_tools": bool(spec.get("use_tools", True)), "plan": spec.get("plan"),
+                          "plan_mode": spec.get("plan_mode"),
+                          "max_output_tokens": spec.get("max_output_tokens") or 1024}
+            fields.update({
+                "use_knowledge": bool(spec.get("use_knowledge", True)),
+                "use_memory": bool(spec.get("use_memory", True)),
+                "desktop_task_isolation": bool(spec.get("desktop_task_isolation", False)),
+                "workspace_root": spec.get("workspace_root"),
+                "context": context,
+            })
+            new = await _submit_task(
+                request, caller, goal=task.goal, persona=persona, priority=task.priority,
+                session_id=task.session_id, run_at=None, fields=fields,
+                delivery=Delivery.from_dict(task.delivery) if task.delivery else None,
+                handoff={"from_task_id": task.id, "kind": kind},
+            )
+            now = _now()
+            done = task.with_(
+                status=TaskStatus.PLAN_APPROVED if kind == "approved" else TaskStatus.PLAN_REVISED,
+                updated_at=now, handoff={"to_task_id": new.id, "kind": kind},
+            )
+            await store.save(done)
+        except BaseException:
+            if locked:
+                await _unlock_plan(owner, task_id)
+            if key:
+                try:
+                    await store.release_idempotency(owner, scope, key)
+                except Exception:
+                    logger.debug("could not release an idempotency claim", exc_info=True)
+            raise
+        if key:
+            await store.store_idempotency(owner, scope, key, {"fp": fingerprint, "task_id": new.id})
+        return _plan_response(new, done, replay=False)
+
+    @router.post("/agents/tasks/{task_id}/plan/approve")
+    async def approve_plan(
+        request: Request, task_id: str, payload: PlanActionRequest,
+        caller: Any = Depends(principal),
+    ) -> JSONResponse:
+        """Approve an analyst's plan: ``202`` with the Engineer task it became (``task``) and the
+        plan task (``plan_task``, now ``plan_approved``). The plan travels to the Engineer as
+        DATA context. Approving the plan approves no tool call: every push, commit and pull
+        request is still confirmed on its own (owner decision D-7). Refusals: ``409``
+        ``task_not_plan_ready`` / ``plan_action_taken``, ``422`` ``plan_truncated``, ``403``
+        (Engineer consent or plan entitlement), ``429``."""
+        return await _hand_off(request, caller, task_id, payload, kind="approved")
+
+    @router.post("/agents/tasks/{task_id}/plan/feedback")
+    async def plan_feedback(
+        request: Request, task_id: str, payload: PlanFeedbackRequest,
+        caller: Any = Depends(principal),
+    ) -> JSONResponse:
+        """Ask for a revised plan: ``202`` with a new analyst task given the plan and
+        ``feedback``; the plan task becomes ``plan_revised``."""
+        return await _hand_off(request, caller, task_id, payload, kind="revised",
+                               feedback=payload.feedback)
+
+    @router.post("/agents/tasks/{task_id}/plan/reject")
+    async def reject_plan(
+        request: Request, task_id: str, payload: PlanActionRequest,
+        caller: Any = Depends(principal),
+    ) -> JSONResponse:
+        """Close a plan without running anything: the task becomes ``plan_rejected``."""
+        await enforce_rate_limit(request, caller, "read")
+        owner = caller.user_id.value
+        task = await _plan_ready(caller, task_id)
+        await _lock_plan(owner, task_id)
+        now = _now()
+        rejected = task.with_(status=TaskStatus.PLAN_REJECTED, updated_at=now)
+        try:
+            await store.save(rejected)
+        except BaseException:
+            await _unlock_plan(owner, task_id)
+            raise
+        return JSONResponse(content=_view(rejected))
