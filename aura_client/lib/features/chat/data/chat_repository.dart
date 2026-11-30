@@ -210,13 +210,27 @@ class ChatRepository {
     return query.watch().map((rows) => rows.reversed.toList());
   }
 
-  // Watch all active conversations (grouped by conversationId, ordering by latest)
+  // Watch all active conversations (grouped by conversationId), the one with the newest message
+  // first. The comment used to say "ordering by latest" while the query had no ORDER BY, so the
+  // sidebar listed conversations in whatever order SQLite grouped them.
   Stream<List<String>> watchConversations() {
+    final newest = _db.messages.createdAt.max();
     final query = _db.selectOnly(_db.messages)
-      ..addColumns([_db.messages.conversationId])
-      ..groupBy([_db.messages.conversationId]);
+      ..addColumns([_db.messages.conversationId, newest])
+      ..groupBy([_db.messages.conversationId])
+      ..orderBy([OrderingTerm.desc(newest)]);
 
     return query.map((row) => row.read(_db.messages.conversationId)!).watch();
+  }
+
+  /// What to call [conversationId] in a list: its first message, so a conversation is known by
+  /// what it was about rather than by an id. Null while it has no user message yet.
+  Stream<String?> watchConversationTitle(String conversationId) {
+    final query = _db.select(_db.messages)
+      ..where((m) => m.conversationId.equals(conversationId) & m.role.equals('user'))
+      ..orderBy([(m) => OrderingTerm(expression: m.createdAt, mode: OrderingMode.asc)])
+      ..limit(1);
+    return query.watchSingleOrNull().map((row) => row == null ? null : conversationTitleFrom(row.content));
   }
 
   /// Same as [watchConversations], scoped to conversations that have at least one assistant
@@ -1152,6 +1166,21 @@ Stream<List<String>> _withoutPendingDeletes(Ref ref, Stream<List<String>> sessio
     (list) => list.where((s) => !pendingDeletes.contains(chatSessionUndoKey(s))).toList(),
   );
 }
+
+/// The title a conversation list shows for a first message [content]: its text (not the
+/// "[N images attached]" marker), on one line, at most [maxLength] characters. Null when nothing
+/// readable is left.
+String? conversationTitleFrom(String content, {int maxLength = 48}) {
+  final text = splitImagesNote(content).text.replaceAll(RegExp(r'\s+'), ' ').trim();
+  if (text.isEmpty) return null;
+  if (text.length <= maxLength) return text;
+  return '${text.substring(0, maxLength - 1).trimRight()}…';
+}
+
+/// One conversation's list title; null until it has a message of the user's own.
+final conversationTitleProvider = StreamProvider.autoDispose.family<String?, String>((ref, conversationId) {
+  return ref.watch(chatRepositoryProvider).watchConversationTitle(conversationId);
+});
 
 // Conversations list stream provider
 final conversationsStreamProvider = StreamProvider.autoDispose<List<String>>((ref) {

@@ -5,11 +5,20 @@ import 'package:aura_client/core/ai/ai_router/aura_ai_router.dart';
 import 'package:aura_client/core/design_system/design_system.dart';
 import 'package:aura_client/core/undo/undoable_deletes.dart';
 
+import '../../data/chat_repository.dart';
 import '../chat_view_model.dart';
 import 'persona_picker.dart';
 import 'package:aura_client/core/network/aura_failure.dart';
 import 'package:aura_client/core/network/aura_failure_view.dart';
 import 'package:aura_client/l10n/l10n.dart';
+
+/// The short tail of a session id, for the one place an id is still shown (a conversation with no
+/// message of the user's own yet). The id's last `_` segment, at most five characters: it used to
+/// be `substring(0, 5)`, which throws on a segment shorter than that.
+String shortSessionId(String session) {
+  final tail = session.split('_').last;
+  return tail.length <= 5 ? tail : tail.substring(0, 5);
+}
 
 class ChatSidebar extends ConsumerWidget {
   final String activeSessionId;
@@ -72,9 +81,11 @@ class ChatSidebar extends ConsumerWidget {
                 itemBuilder: (context, index) {
                   final session = allSessions[index];
                   final isActive = session == activeSessionId;
+                  // A conversation is known by its first message; the id is the last resort.
+                  final title = session == 'default_session' ? null : ref.watch(conversationTitleProvider(session)).value;
                   final label = session == 'default_session'
                       ? context.l10n.chatDefaultSession
-                      : context.l10n.chatSessionLabel(session.split('_').last.substring(0, 5));
+                      : (title ?? context.l10n.chatSessionLabel(shortSessionId(session)));
 
                   return Padding(
                     padding: const EdgeInsets.only(bottom: 6.0),
