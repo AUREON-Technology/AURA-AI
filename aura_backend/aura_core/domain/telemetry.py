@@ -30,6 +30,11 @@ __all__ = [
 
 class TurnOutcome(str, enum.Enum):
     SUCCESS = "success"
+    #: The turn ended with a reply the person can read, but not the one it was meant to produce:
+    #: the model returned nothing and nothing the turn did could stand in for an answer
+    #: (``error_kind="empty_generation"``). Delivered like a success (HTTP 200, the fallback text),
+    #: counted apart from one, and never written to history as the assistant's answer.
+    DEGRADED = "degraded"
     BLOCKED = "blocked"
     ERROR = "error"
     RATE_LIMITED = "rate_limited"

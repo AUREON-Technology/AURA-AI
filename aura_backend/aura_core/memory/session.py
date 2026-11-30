@@ -322,10 +322,14 @@ class EpisodicMemory:
         owner_id: UserId,
         *,
         user_message: str,
-        assistant_message: str,
+        assistant_message: str | None,
         tainted: bool = False,
     ) -> SessionState:
         """Record one exchange, summarising older turns when the window overflows.
+
+        ``assistant_message=None`` records the person's message alone: the turn produced no answer
+        (an empty generation, audit C1), and an empty or invented assistant turn must not stand in
+        history as something the assistant said.
 
         ``tainted`` says the turn that produced the exchange was tainted (ADR-006). Both its
         messages carry the mark, and a summary that folds either of them in inherits it
@@ -352,7 +356,10 @@ class EpisodicMemory:
                 messages=(
                     *loaded.messages,
                     _marked(Message.user(user_message), tainted),
-                    _marked(Message.assistant(assistant_message), tainted),
+                    *(
+                        (_marked(Message.assistant(assistant_message), tainted),)
+                        if assistant_message is not None else ()
+                    ),
                 ),
                 summary=loaded.summary,
                 turn_count=loaded.turn_count + 1,

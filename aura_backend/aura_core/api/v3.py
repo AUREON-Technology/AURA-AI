@@ -895,7 +895,7 @@ def build_router(container: Any, *, authenticator: Any, rate_limiter: Any = None
         except BaseException:
             await release_turn(reservation)
             raise
-        if result.telemetry.outcome.value != "success":
+        if result.telemetry.outcome.value not in ("success", "degraded"):
             # A failed turn does not use up the month: the same rule as /chat/stream, where a
             # message counts once its first token is sent -- a failed turn sends this caller
             # no answer text at all (F6).
@@ -920,7 +920,7 @@ def build_router(container: Any, *, authenticator: Any, rate_limiter: Any = None
                     "correlation_id": result.telemetry.correlation_id.value,
                 },
             )
-        if result.telemetry.outcome.value != "success":
+        if result.telemetry.outcome.value not in ("success", "degraded"):
             # The kernel already produced telemetry for the failure; surface the domain error's
             # status rather than a generic 500.
             status = {"blocked": 400, "budget_exceeded": 429, "rate_limited": 429}.get(
