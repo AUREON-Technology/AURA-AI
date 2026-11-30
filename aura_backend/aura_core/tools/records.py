@@ -28,6 +28,7 @@ import math
 from dataclasses import replace
 from datetime import datetime, timezone
 from typing import Any, Mapping, Sequence
+from zoneinfo import ZoneInfo
 
 from ..domain.errors import ToolExecutionError
 from ..domain.identifiers import PersonalOsRecordId
@@ -35,6 +36,7 @@ from ..domain.personal_os import PersonalOsRecord, RecordKind
 from ..domain.tools import ParameterSpec, ToolCategory, ToolSensitivity
 from ..ports.runtime import ToolContext
 from ..ports.storage import PersonalOsStore
+from ..text.timezone import normalize_timezone
 from .base import param, tool
 from .personal_os import parse_iso, require_title
 
@@ -44,7 +46,53 @@ __all__ = ["build_personal_os_crud_tools"]
 #: description each overflow the result and the registry drops whole records off the end.
 _SHOWN_FIELD_CHARS = 200
 _DATE_FIELDS = ("due_date", "start_time", "end_time", "occurred_at", "record_date")
+#: The date fields that are instants, which the app shows in local time. ``record_date`` is not
+#: one: a health day is that calendar date's UTC midnight on every device and is never converted
+#: (``aura_client/lib/core/database/health_day.dart``), so it is stored and listed as written.
+_INSTANT_FIELDS = ("due_date", "start_time", "end_time", "occurred_at")
 _METRIC_FIELDS = ("weight_kg", "water_ml", "sleep_minutes", "exercise_minutes", "calories")
+
+
+def _user_zone(context: ToolContext) -> ZoneInfo | None:
+    """The user's own zone for this turn, or ``None`` -- an older app, a service key, a bad name --
+    in which case values are stored and listed exactly as written, as before audit AG-002."""
+    name = normalize_timezone(context.timezone)
+    return ZoneInfo(name) if name else None
+
+
+def _to_utc_iso(value: str, zone: ZoneInfo, field: str, tool_name: str) -> str:
+    """``value`` as an aware UTC ISO string, reading one with no offset in the user's ``zone``.
+
+    "2026-09-01T14:30:00" is the user's 14:30, and a bare date is the start of their day -- the
+    instant the app itself stores for a day the user picked (local midnight, ``.toUtc()``), so
+    the task lands on the same calendar day on every device. A value that carries an offset (or
+    ``Z``) says which instant it means and is only normalised.
+    """
+    parsed = parse_iso(value, field, tool_name)
+    if parsed.tzinfo is None:
+        parsed = parsed.replace(tzinfo=zone)
+    return parsed.astimezone(timezone.utc).isoformat()
+
+
+def _in_zone(field: str, value: Any, zone: ZoneInfo | None) -> Any:
+    """An instant field as the user's wall clock with its offset, for the model to read aloud.
+
+    The store hands back UTC; a model told "2026-09-01T11:30:00+00:00" reads out 11:30. Anything
+    that is not a timestamp with an offset (a bare date, a legacy naive value) is left alone.
+    """
+    if zone is None or field not in _INSTANT_FIELDS:
+        return value
+    if isinstance(value, datetime):
+        parsed = value
+    elif isinstance(value, str):
+        text = value.strip()
+        try:
+            parsed = datetime.fromisoformat(text[:-1] + "+00:00" if text[-1:] in "Zz" else text)
+        except ValueError:
+            return value
+    else:
+        return value
+    return parsed.astimezone(zone).isoformat() if parsed.tzinfo is not None else value
 
 
 def _shown(value: Any) -> str:
@@ -54,17 +102,23 @@ def _shown(value: Any) -> str:
     return text if len(text) <= _SHOWN_FIELD_CHARS else text[:_SHOWN_FIELD_CHARS] + "..."
 
 
-def _list_summary(records: list[PersonalOsRecord], *, empty: str) -> str:
+def _list_summary(
+    records: list[PersonalOsRecord], *, empty: str, zone: ZoneInfo | None = None
+) -> str:
     if not records:
         return empty
     lines = []
     for r in records:
-        summary = ", ".join(f"{k}={_shown(v)}" for k, v in r.fields.items() if v is not None)
+        summary = ", ".join(
+            f"{k}={_shown(_in_zone(k, v, zone))}" for k, v in r.fields.items() if v is not None
+        )
         lines.append(f"- [{r.id.value}] {summary} (created {r.created_at.date().isoformat()})")
     return "\n".join(lines)
 
 
-def _checked(kind: RecordKind, fields: Mapping[str, Any], tool_name: str) -> dict[str, Any]:
+def _checked(
+    kind: RecordKind, fields: Mapping[str, Any], tool_name: str, zone: ZoneInfo | None = None,
+) -> dict[str, Any]:
     """The fields as they may be stored, or a :class:`ToolExecutionError` the model can act on.
 
     The in-memory store accepts anything and the Postgres one rejects some of it late, so the
@@ -83,6 +137,10 @@ def _checked(kind: RecordKind, fields: Mapping[str, Any], tool_name: str) -> dic
     for key in _DATE_FIELDS:
         if key in out:
             parse_iso(out[key], key, tool_name)
+    if zone is not None:
+        for key in _INSTANT_FIELDS:
+            if key in out:
+                out[key] = _to_utc_iso(out[key], zone, key, tool_name)
     return out
 
 
@@ -141,7 +199,10 @@ def _domain(
         async def create(context: ToolContext, **kwargs: Any) -> str:
             now = datetime.now(timezone.utc)
             name = f"create_{noun}"
-            fields = _checked(kind, {k: v for k, v in kwargs.items() if v is not None}, name)
+            fields = _checked(
+                kind, {k: v for k, v in kwargs.items() if v is not None}, name,
+                _user_zone(context),
+            )
             if kind is RecordKind.CALENDAR_EVENT:
                 _event_order(fields, name)
             if kind is RecordKind.HEALTH_RECORD and not any(k in fields for k in _METRIC_FIELDS):
@@ -171,7 +232,10 @@ def _domain(
             records = await builder.store.list_for_owner(
                 context.user_id, kind=kind, limit=limit
             )
-            return _list_summary(records, empty=f"No {plural.replace('_', ' ')} recorded yet.")
+            return _list_summary(
+                records, empty=f"No {plural.replace('_', ' ')} recorded yet.",
+                zone=_user_zone(context),
+            )
 
         record_id_param = param(
             "record_id", "string", f"The {noun}'s id, from create_{noun} or list_{plural}.",
@@ -190,7 +254,10 @@ def _domain(
             if existing is None:
                 return f"No {noun} found with id {_shown(record_id)[:64]}."
             name = f"update_{noun}"
-            changes = _checked(kind, {k: v for k, v in kwargs.items() if v is not None}, name)
+            changes = _checked(
+                kind, {k: v for k, v in kwargs.items() if v is not None}, name,
+                _user_zone(context),
+            )
             if not changes:
                 return f"Nothing to update for {noun} {record_id}."
             updated = existing.with_fields(changes, updated_at=datetime.now(timezone.utc))
@@ -236,7 +303,7 @@ _DOMAINS = (
         create_params=(
             param("title", "string", "The task title.", max_length=200),
             param("description", "string", "Optional detail.", required=False, max_length=2000),
-            param("due_date", "string", "ISO 8601 date, e.g. '2026-09-01'.", required=False),
+            param("due_date", "string", "ISO 8601 date, e.g. '2026-09-01' (the user's own calendar day).", required=False),
             param("priority", "string", "Task priority.", required=False,
                   enum=["low", "medium", "high"], default="medium"),
             param("completed", "boolean", "Whether the task is done.", required=False),
@@ -246,8 +313,9 @@ _DOMAINS = (
         kind=RecordKind.CALENDAR_EVENT, noun="calendar_event", plural="calendar_events",
         create_params=(
             param("title", "string", "The event title.", max_length=200),
-            param("start_time", "string", "ISO 8601 datetime the event starts."),
-            param("end_time", "string", "ISO 8601 datetime the event ends."),
+            param("start_time", "string", "ISO 8601 datetime the event starts. With no UTC offset it is "
+                  "the user's own local time, e.g. '2026-09-01T14:30:00'."),
+            param("end_time", "string", "ISO 8601 datetime the event ends, in the same convention."),
             param("description", "string", "Optional detail.", required=False, max_length=2000),
         ),
     ),

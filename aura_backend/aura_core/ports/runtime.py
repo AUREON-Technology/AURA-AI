@@ -118,6 +118,17 @@ class ToolContext:
         """Whether this turn's agent-level grant (names and prefixes) permits ``name``."""
         return tool_grant_permits(name, self.allowed_tools, self.allowed_tool_prefixes)
 
+    @property
+    def timezone(self) -> str | None:
+        """The user's IANA zone name for this turn, or ``None`` when the client sent none.
+
+        Caller data rather than a policy input, so it rides ``metadata`` (like ``origin``) and not
+        a dedicated slot. The kernel validates it before it gets here; a tool that turns it into a
+        ``ZoneInfo`` should still go through ``aura_core.text.timezone.resolve_timezone``.
+        """
+        value = self.metadata.get("timezone")
+        return value if isinstance(value, str) and value else None
+
 
 @runtime_checkable
 class Tool(Protocol):

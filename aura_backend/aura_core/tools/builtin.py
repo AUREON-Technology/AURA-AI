@@ -28,6 +28,7 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any, Callable, Sequence
 from urllib.parse import urlparse
+from zoneinfo import ZoneInfo
 
 from ..domain.errors import ToolExecutionError
 from ..domain.memory import SHARED_MEMORY_SCOPE, MemoryKind, MemoryQuery, readable_scopes
@@ -37,6 +38,7 @@ from ..ports.runtime import Tool, ToolContext
 from .fact_grounding import check_fact_support
 from ..domain.safety import GuardAction, GuardStage
 from ..safety.guards import SecretGuard
+from ..text.timezone import normalize_timezone
 from .analysis import build_analysis_tools
 from .open_pure import build_open_pure_tools
 from .base import param, tool
@@ -223,12 +225,23 @@ async def calculator(expression: str) -> str:
     "current_datetime",
     "Get the current date and time. Call this before any reasoning about 'today', 'tomorrow', "
     "'this week', or relative deadlines -- do not assume the date.",
-    param("timezone_offset_hours", "number", "UTC offset in hours, e.g. 2 for UTC+2. Defaults to UTC.",
+    param("timezone_offset_hours", "number",
+          "UTC offset in hours, e.g. 2 for UTC+2. Defaults to the user's own timezone when it is "
+          "known, otherwise UTC.",
           required=False, minimum=-12, maximum=14),
     category=ToolCategory.UTILITY,
     timeout_s=1.0,
 )
-async def current_datetime(timezone_offset_hours: float | None = None) -> str:
+async def current_datetime(
+    context: ToolContext, timezone_offset_hours: float | None = None
+) -> str:
+    if timezone_offset_hours is None:
+        # The user's own clock (X-Client-Timezone): "today" and "tomorrow" are their days, and
+        # the record tools read a time with no offset in this same zone (audit AG-002).
+        name = normalize_timezone(context.timezone)
+        if name:
+            now = datetime.now(timezone.utc).astimezone(ZoneInfo(name))
+            return f"{now.strftime('%A, %d %B %Y, %H:%M')} {name} (ISO: {now.isoformat()})"
     hours = timezone_offset_hours or 0.0
     if not math.isfinite(hours):
         raise ToolExecutionError("timezone_offset_hours must be a finite number", tool="current_datetime")

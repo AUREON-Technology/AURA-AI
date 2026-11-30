@@ -252,6 +252,9 @@ def build_delegation_tools(
             # WP8: a delegated sub-turn acts for the same device as its parent, so a phone cannot
             # reach the desktop unheld by going through the orchestrator.
             origin=(context.metadata or {}).get("origin"),
+            # The same person's clock: a delegated sub-turn writing a calendar event reads "14:30"
+            # in the user's zone, not the server's.
+            timezone=context.timezone,
             # The same person's delegated-connector tokens (AP10): a sub-turn reads as its caller.
             connector_tokens={key.removeprefix(CONNECTOR_TOKEN_PREFIX): token
                               for key, token in context.credentials.items()

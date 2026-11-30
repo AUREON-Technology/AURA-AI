@@ -268,6 +268,11 @@ class TurnRequest:
     #: when the message has no clear language (a link, a number, code). ``None`` -- an old app,
     #: a service key -- leaves such a message to the model, as before.
     preferred_language: str | None = None
+    #: The user's IANA timezone (``"Asia/Riyadh"``), from ``X-Client-Timezone``, already validated.
+    #: The personal-OS tools read a time written without an offset in this zone and show instants
+    #: back in it (``ToolContext.timezone``; audit AG-002). ``None`` -- an old app, a service key --
+    #: leaves such a value exactly as written, as before.
+    timezone: str | None = None
     #: The agent task (``aura_core/tasks``, ADR-043) this turn runs for, set only by the task
     #: queue. It changes nothing about how the turn runs; it is carried onto the turn's usage
     #: record so spend can be grouped by task.
@@ -2683,6 +2688,8 @@ class AIKernel:
                 "desktop_task_isolation": request.desktop_task_isolation,
                 "workspace_root": request.workspace_root,
                 "origin": request.origin,
+                # The user's IANA zone, for the record tools (`ToolContext.timezone`, AG-002).
+                "timezone": request.timezone,
                 # The user's own words for this turn, for `remember_fact` to check a fact against
                 # (tools/fact_grounding.py). A delegated turn's message is another agent's task
                 # text, not something the user said, so it carries none.

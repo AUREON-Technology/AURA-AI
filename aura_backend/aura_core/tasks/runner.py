@@ -67,6 +67,9 @@ def turn_to_spec(turn: TurnRequest) -> dict[str, Any]:
             {"id": c.id, "text": c.text.raw(), "source": c.source} for c in turn.caller_context
         ],
         "preferred_language": turn.preferred_language,
+        # The user's clock for the record tools: a task can run hours after the request that
+        # carried the header, so it travels with the spec (older specs simply lack it).
+        "timezone": turn.timezone,
     }
 
 
@@ -100,6 +103,7 @@ def spec_to_turn(spec: Mapping[str, Any], *, task: AgentTask) -> TurnRequest:
             for c in spec.get("caller_context") or ()
         ),
         preferred_language=spec.get("preferred_language"),
+        timezone=spec.get("timezone"),
         task_id=task.id,
     )
 
