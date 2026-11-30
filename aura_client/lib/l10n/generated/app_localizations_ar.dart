@@ -5864,4 +5864,36 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String get knowledgeGraphNoRelations => 'مفيش روابط بحاجات تانية لسه.';
+
+  @override
+  String get chatPlanFeedbackAction => 'اطلب تعديل';
+
+  @override
+  String get chatPlanFeedbackHint =>
+      'إيه اللي عايزه يتغيّر؟ مثلًا «ابدأ بالـ migration وسيب خطوة التوثيق»';
+
+  @override
+  String get chatPlanFeedbackSend => 'ابعت';
+
+  @override
+  String get chatPlanFeedbackRevised => 'الخطة اتعدّلت. راجعها وبعدين أكّد.';
+
+  @override
+  String get chatPlanFeedbackApproved =>
+      'ده شكله موافقة. دوس تأكيد عشان الخطة تتنفذ.';
+
+  @override
+  String get chatPlanFeedbackUnchanged =>
+      'ملاحظتك ماغيّرتش الخطة. لسه مستنياك.';
+
+  @override
+  String get chatPlanFeedbackExpired =>
+      'الخطة دي انتهت أو اتستخدمت قبل كده. اطلب تاني عشان تاخد واحدة جديدة.';
+
+  @override
+  String get chatPlanFeedbackNotRevisable =>
+      'الخطة ماينفعش تتعدّل أكتر. لسه تقدر تأكّدها أو تلغيها.';
+
+  @override
+  String get chatPlanFeedbackFailed => 'ماقدرناش نبعت ملاحظتك. جرّب تاني.';
 }

@@ -7751,5 +7751,41 @@
   "knowledgeGraphNoRelations": "No links to other things yet.",
   "@knowledgeGraphNoRelations": {
     "description": "Knowledge graph: entity without relations"
+  },
+  "chatPlanFeedbackAction": "Request changes",
+  "@chatPlanFeedbackAction": {
+    "description": "Confirmation card: opens a box to tell the held plan what to change"
+  },
+  "chatPlanFeedbackHint": "What should change? e.g. “do the migration first, skip the docs step”",
+  "@chatPlanFeedbackHint": {
+    "description": "Plan feedback box hint"
+  },
+  "chatPlanFeedbackSend": "Send",
+  "@chatPlanFeedbackSend": {
+    "description": "Plan feedback box: send the note"
+  },
+  "chatPlanFeedbackRevised": "Plan updated. Review it, then confirm.",
+  "@chatPlanFeedbackRevised": {
+    "description": "Snackbar: the planner revised the held plan"
+  },
+  "chatPlanFeedbackApproved": "That reads as an approval. Press Confirm to run the plan.",
+  "@chatPlanFeedbackApproved": {
+    "description": "Snackbar: the note was an approval; nothing changed"
+  },
+  "chatPlanFeedbackUnchanged": "Your note didn't change the plan. It is still waiting for you.",
+  "@chatPlanFeedbackUnchanged": {
+    "description": "Snackbar: the note was a question or no change"
+  },
+  "chatPlanFeedbackExpired": "This plan has expired or was already used. Ask again to get a new one.",
+  "@chatPlanFeedbackExpired": {
+    "description": "Snackbar: the held plan is gone"
+  },
+  "chatPlanFeedbackNotRevisable": "The plan can't be revised any more. You can still confirm or cancel it.",
+  "@chatPlanFeedbackNotRevisable": {
+    "description": "Snackbar: revision allowance used or planner failed"
+  },
+  "chatPlanFeedbackFailed": "Couldn't send your note. Try again.",
+  "@chatPlanFeedbackFailed": {
+    "description": "Snackbar: plan feedback failed"
   }
 }

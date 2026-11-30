@@ -1615,5 +1615,14 @@
   "knowledgeGraphLinks": "{count, plural, =1{رابط واحد} other{{count} روابط}}",
   "knowledgeGraphAliases": "معروف كمان باسم: {names}",
   "knowledgeGraphSources": "{count, plural, =1{من مستند واحد} other{من {count} مستندات}}",
-  "knowledgeGraphNoRelations": "مفيش روابط بحاجات تانية لسه."
+  "knowledgeGraphNoRelations": "مفيش روابط بحاجات تانية لسه.",
+  "chatPlanFeedbackAction": "اطلب تعديل",
+  "chatPlanFeedbackHint": "إيه اللي عايزه يتغيّر؟ مثلًا «ابدأ بالـ migration وسيب خطوة التوثيق»",
+  "chatPlanFeedbackSend": "ابعت",
+  "chatPlanFeedbackRevised": "الخطة اتعدّلت. راجعها وبعدين أكّد.",
+  "chatPlanFeedbackApproved": "ده شكله موافقة. دوس تأكيد عشان الخطة تتنفذ.",
+  "chatPlanFeedbackUnchanged": "ملاحظتك ماغيّرتش الخطة. لسه مستنياك.",
+  "chatPlanFeedbackExpired": "الخطة دي انتهت أو اتستخدمت قبل كده. اطلب تاني عشان تاخد واحدة جديدة.",
+  "chatPlanFeedbackNotRevisable": "الخطة ماينفعش تتعدّل أكتر. لسه تقدر تأكّدها أو تلغيها.",
+  "chatPlanFeedbackFailed": "ماقدرناش نبعت ملاحظتك. جرّب تاني."
 }

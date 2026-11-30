@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import '../aura_palette.dart';
 import '../tokens.dart';
 
@@ -29,6 +30,10 @@ class AuraTextField extends StatelessWidget {
   /// Platform autofill hints, e.g. [AutofillHints.email] / [AutofillHints.password].
   final Iterable<String>? autofillHints;
 
+  /// The most characters the field takes (a server limit the person would otherwise only meet
+  /// as a refused request). Null is no limit; the counter stays hidden.
+  final int? maxLength;
+
   const AuraTextField({
     super.key,
     this.controller,
@@ -46,6 +51,7 @@ class AuraTextField extends StatelessWidget {
     this.obscureText = false,
     this.keyboardType,
     this.autofillHints,
+    this.maxLength,
   });
 
   @override
@@ -60,6 +66,7 @@ class AuraTextField extends StatelessWidget {
       obscureText: obscureText,
       keyboardType: keyboardType,
       autofillHints: autofillHints,
+      inputFormatters: maxLength == null ? null : [LengthLimitingTextInputFormatter(maxLength)],
       autocorrect: !obscureText,
       enableSuggestions: !obscureText,
       textInputAction: textInputAction,

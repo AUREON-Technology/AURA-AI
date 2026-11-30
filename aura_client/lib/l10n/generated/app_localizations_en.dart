@@ -5844,4 +5844,37 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get knowledgeGraphNoRelations => 'No links to other things yet.';
+
+  @override
+  String get chatPlanFeedbackAction => 'Request changes';
+
+  @override
+  String get chatPlanFeedbackHint =>
+      'What should change? e.g. “do the migration first, skip the docs step”';
+
+  @override
+  String get chatPlanFeedbackSend => 'Send';
+
+  @override
+  String get chatPlanFeedbackRevised =>
+      'Plan updated. Review it, then confirm.';
+
+  @override
+  String get chatPlanFeedbackApproved =>
+      'That reads as an approval. Press Confirm to run the plan.';
+
+  @override
+  String get chatPlanFeedbackUnchanged =>
+      'Your note didn\'t change the plan. It is still waiting for you.';
+
+  @override
+  String get chatPlanFeedbackExpired =>
+      'This plan has expired or was already used. Ask again to get a new one.';
+
+  @override
+  String get chatPlanFeedbackNotRevisable =>
+      'The plan can\'t be revised any more. You can still confirm or cancel it.';
+
+  @override
+  String get chatPlanFeedbackFailed => 'Couldn\'t send your note. Try again.';
 }

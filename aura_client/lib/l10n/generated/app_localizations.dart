@@ -9797,6 +9797,60 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'No links to other things yet.'**
   String get knowledgeGraphNoRelations;
+
+  /// Confirmation card: opens a box to tell the held plan what to change
+  ///
+  /// In en, this message translates to:
+  /// **'Request changes'**
+  String get chatPlanFeedbackAction;
+
+  /// Plan feedback box hint
+  ///
+  /// In en, this message translates to:
+  /// **'What should change? e.g. “do the migration first, skip the docs step”'**
+  String get chatPlanFeedbackHint;
+
+  /// Plan feedback box: send the note
+  ///
+  /// In en, this message translates to:
+  /// **'Send'**
+  String get chatPlanFeedbackSend;
+
+  /// Snackbar: the planner revised the held plan
+  ///
+  /// In en, this message translates to:
+  /// **'Plan updated. Review it, then confirm.'**
+  String get chatPlanFeedbackRevised;
+
+  /// Snackbar: the note was an approval; nothing changed
+  ///
+  /// In en, this message translates to:
+  /// **'That reads as an approval. Press Confirm to run the plan.'**
+  String get chatPlanFeedbackApproved;
+
+  /// Snackbar: the note was a question or no change
+  ///
+  /// In en, this message translates to:
+  /// **'Your note didn\'t change the plan. It is still waiting for you.'**
+  String get chatPlanFeedbackUnchanged;
+
+  /// Snackbar: the held plan is gone
+  ///
+  /// In en, this message translates to:
+  /// **'This plan has expired or was already used. Ask again to get a new one.'**
+  String get chatPlanFeedbackExpired;
+
+  /// Snackbar: revision allowance used or planner failed
+  ///
+  /// In en, this message translates to:
+  /// **'The plan can\'t be revised any more. You can still confirm or cancel it.'**
+  String get chatPlanFeedbackNotRevisable;
+
+  /// Snackbar: plan feedback failed
+  ///
+  /// In en, this message translates to:
+  /// **'Couldn\'t send your note. Try again.'**
+  String get chatPlanFeedbackFailed;
 }
 
 class _AppLocalizationsDelegate
