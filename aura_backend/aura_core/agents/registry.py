@@ -43,6 +43,9 @@ CONDITIONAL_TOOLS: dict[str, str] = {
     # Network (settings.tools)
     "fetch_url": "AURA_TOOLS_HTTP_ALLOWED_HOSTS is non-empty",
     "web_search": "AURA_WEB_SEARCH_URL is set",
+    # The confined files directory (ADR-042): without a root neither file tool is registered
+    "list_files": "AURA_TOOLS_FILES_ROOT is set",
+    "read_file": "AURA_TOOLS_FILES_ROOT is set",
     # Readers over the confined files directory (ADR-042)
     "compare_images": "AURA_TOOLS_FILES_ROOT is set",
     "inspect_spreadsheet": "AURA_TOOLS_FILES_ROOT is set",
@@ -64,7 +67,6 @@ CONDITIONAL_TOOLS: dict[str, str] = {
     "analyze_test_quality": "AURA_OPEN_EXEC_TOOLS_ENABLED=true",
     # Code host and persistent workspaces (ADR-013/014)
     "clone_repository": "a code host is configured (AURA_GITHUB_ENABLED)",
-    "git_push": "a code host is configured (AURA_GITHUB_ENABLED)",
     "github_commit_files": "a code host is configured (AURA_GITHUB_ENABLED)",
     "github_create_branch": "a code host is configured (AURA_GITHUB_ENABLED)",
     "github_create_draft_pull_request": "a code host is configured (AURA_GITHUB_ENABLED)",
@@ -265,7 +267,9 @@ _ENGINEER_OPEN_TOOLS = frozenset({
 # (AURA_TOOLS_FILES_ROOT for the file readers, AURA_WEB_SEARCH_URL for search), so naming them here
 # is a grant, not a guarantee.
 _ENGINEER_DEVTOOLS = frozenset({"lint_code", "check_format", "scan_security", "gpu_status"})
-_DOCUMENT_READING_TOOLS = frozenset({"parse_document", "inspect_spreadsheet", "ocr_image", "compare_images"})
+_DOCUMENT_READING_TOOLS = frozenset({
+    "list_files", "read_file", "parse_document", "inspect_spreadsheet", "ocr_image", "compare_images",
+})
 _ENGINEER_READING_TOOLS = _DOCUMENT_READING_TOOLS | frozenset({
     "web_search", "fetch_url", "analyze_image_requirements", "transcribe_audio",
 })

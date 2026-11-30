@@ -86,6 +86,8 @@ def _alice_can_still_find_her_document(client) -> bool:
 
 #: (method, path) -> the test(s) in this file that prove the IDOR property for it.
 COVERED = {
+    ("DELETE", "/api/v3/push/devices/{device_id}"):
+        "TestPushDevices::test_bob_cannot_remove_alices_push_device",
     ("DELETE", "/api/v3/knowledge/documents/{document_id}"):
         "TestKnowledgeDocuments::test_bob_cannot_delete_alices_document",
     ("GET", "/api/v3/knowledge/documents/{document_id}"):
@@ -649,6 +651,30 @@ class TestNotifications:
         assert read_all.json()["marked"] == 0, "Bob's read-all touched Alice's"
         (mine,) = still["notifications"]
         assert mine["id"] == notification_id and mine["read"] is False and still["unread_count"] == 1
+
+
+class TestPushDevices:
+    """A push registration is the person's own: another account's delete of the same device id must
+    neither remove it nor reveal that it exists (ADR-060)."""
+
+    def test_bob_cannot_remove_alices_push_device(self, container) -> None:
+        from fastapi.testclient import TestClient
+
+        with TestClient(_app(container)) as client:
+            registered = client.post(
+                "/api/v3/push/devices", headers=AUTH_A,
+                json={"device_id": "alice-phone", "token": "tok-alice-1234567890", "platform": "android"},
+            )
+            assert registered.status_code == 200
+            theirs = client.delete("/api/v3/push/devices/alice-phone", headers=AUTH_B)
+            missing = client.delete("/api/v3/push/devices/no-such-device", headers=AUTH_B)
+            still = asyncio.run(container.push_notifier._store.for_user(ALICE))
+            mine = client.delete("/api/v3/push/devices/alice-phone", headers=AUTH_A)
+
+        assert theirs.json() == {"removed": False} and theirs.json() == missing.json(), (
+            "Bob can tell Alice's device id from a missing one")
+        assert [d.device_id for d in still] == ["alice-phone"], "Bob's delete removed Alice's device"
+        assert mine.json() == {"removed": True}
 
 
 class TestApprovals:

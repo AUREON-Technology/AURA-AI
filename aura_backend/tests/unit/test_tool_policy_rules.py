@@ -386,6 +386,8 @@ class TestThroughARealKernelTurn:
         runner = InMemorySandboxRunner()
         for tool in build_sandbox_tools(runner):
             container.tools.register(tool, overwrite=True)
+        # The kernel hides write tools when no runner is available (audit T-13); this one is.
+        container.kernel._deps.sandbox_runner = runner
         container.kernel._deps.planner = planner
         self.runner = runner
         # Engineer tools are reachable only as the Engineer persona (ADR-058), consent on record.

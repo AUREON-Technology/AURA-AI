@@ -405,6 +405,8 @@ class TestThroughTheKernel:
         runner = InMemorySandboxRunner()
         for tool in build_sandbox_tools(runner):
             container.tools.register(tool, overwrite=True)
+        # The kernel hides write tools when no runner is available (audit T-13); this one is.
+        container.kernel._deps.sandbox_runner = runner
         container.kernel._deps.planner = _Steps([
             ("run_command", {"command": "git init -q -b main && printf 'a\\n' > f.txt"}),
             ("workspace_snapshot", {"label": "start"}),

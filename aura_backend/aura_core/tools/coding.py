@@ -39,6 +39,7 @@ import posixpath
 import re
 import unicodedata
 import shlex
+import tempfile
 import time
 import weakref
 from collections import OrderedDict
@@ -55,6 +56,7 @@ from ..ports.coding import (
     TOOL_CALL_CONFIRMED,
     FileWriteOp,
     McpToolDescriptor,
+    RepositoryTransferRunner,
     SandboxResult,
     StreamingSandboxRunner,
 )
@@ -820,6 +822,20 @@ class _SessionAdapter:
     def bound_repo(self, correlation_id: str) -> str | None:
         return self._resolver.bound_repo(correlation_id) if self._resolver else None
 
+
+def _transfer_runner(runner: Any, handle: Any) -> Any:
+    """The runner behind ``handle`` when its files are not on this host, else ``None``.
+
+    Such a runner (``RepositoryTransferRunner``) is handed a checkout made here and gives back a
+    bundle; the others are worked on at ``workspace_path``. A runner that routes between several
+    (``CompositeSandboxRunner``) says which one serves this handle.
+    """
+    choose = getattr(runner, "transfer_for", None)
+    if choose is not None:
+        return choose(handle)
+    return runner if isinstance(runner, RepositoryTransferRunner) else None
+
+
 async def _drain_streaming_run(
     runner: StreamingSandboxRunner, handle: Any, command: Sequence[str], *, timeout_s: float
 ) -> SandboxResult:
@@ -923,7 +939,10 @@ def build_sandbox_tools(
     else:
         # No manager: per-turn sandboxes, exactly as before. This is the local/dev shape and the
         # one every pre-workspace caller still gets.
-        sessions = _SessionAdapter(cache=_SandboxSessionCache(sandbox_runner))
+        sessions = _SessionAdapter(
+            cache=_SandboxSessionCache(sandbox_runner),
+            host_agent_registry=host_agent_registry,
+        )
 
     @tool(
         "write_file",
@@ -1426,6 +1445,26 @@ def build_sandbox_tools(
         )
         return probe.exit_code == 0
 
+    async def _scan_checkouts(handle: Any) -> list[str]:
+        """Folders one or two levels below the root that hold a ``.git``."""
+        scan = await sandbox_runner.run(handle, ["sh", "-c", _REPO_SCAN], timeout_s=10.0)
+        return sorted({
+            line.strip() for line in scan.stdout.splitlines()
+            if line.strip() and not line.startswith(("/", "-"))
+        })[:50]
+
+    async def _find_checkout_in_workspace(handle: Any, slug: str) -> str | None:
+        """:func:`_find_checkout_dir` for a workspace that can only be asked: the folder a clone
+        lands in, else the one named after the repository, else the only checkout there is."""
+        default = _clone_dir(slug, None)
+        if await _is_checkout(handle, default):
+            return default
+        found = await _scan_checkouts(handle)
+        named = [d for d in found if d.rsplit("/", 1)[-1].lower() == default.lower()]
+        if len(named) == 1:
+            return named[0]
+        return found[0] if len(found) == 1 else None
+
     async def _checkout_args(
         context: ToolContext, handle: Any, repo_path: str | None = None, *, tool_name: str = "git",
     ) -> list[str]:
@@ -1446,11 +1485,7 @@ def build_sandbox_tools(
         inside = await _git(handle, ["git", "rev-parse", "--is-inside-work-tree"], timeout_s=10.0)
         if inside.exit_code == 0 and inside.stdout.strip() == "true":
             return []
-        scan = await sandbox_runner.run(handle, ["sh", "-c", _REPO_SCAN], timeout_s=10.0)
-        found = sorted({
-            line.strip() for line in scan.stdout.splitlines()
-            if line.strip() and not line.startswith(("/", "-"))
-        })[:50]
+        found = await _scan_checkouts(handle)
         if not found:
             cloned = await _auto_clone_bound_repository(context, tool_name)
             # Nothing to clone either: the caller's own "not a git repository" message applies.
@@ -1512,22 +1547,35 @@ def build_sandbox_tools(
         by the git tools' own clone when a workspace has no checkout yet."""
         opened = await sessions.opened(context, slug)
         await sessions.enforce_quota(opened, tool_name=tool_name)
-        checkout = Path(await sandbox_runner.workspace_path(opened.handle)) / subdir
-        # Belt and braces under `_workspace_subdir`: whatever was joined, the checkout must
-        # still be inside the workspace, because this is the gateway's own filesystem.
-        workspace_root = Path(await sandbox_runner.workspace_path(opened.handle)).resolve()
-        if workspace_root not in checkout.resolve().parents:
-            raise ToolExecutionError(
-                f"destination {destination!r} is outside the workspace", tool=tool_name
-            )
+        transfer = _transfer_runner(sandbox_runner, opened.handle)
         # The token travels on its own channel rather than being dug out of the code-host
         # client: a private attribute would tie this to one adapter and silently yield None
         # for any other, turning a private clone into a confusing auth failure.
         token = await token_resolver(context.user_id) if token_resolver else None
 
-        await host_git.clone(slug, dest=checkout, token=token, ref=ref)
-        log = await host_git.log(checkout, limit=5)
-        branch = await host_git.current_branch(checkout)
+        if transfer is None:
+            checkout = Path(await sandbox_runner.workspace_path(opened.handle)) / subdir
+            # Belt and braces under `_workspace_subdir`: whatever was joined, the checkout must
+            # still be inside the workspace, because this is the gateway's own filesystem.
+            workspace_root = Path(await sandbox_runner.workspace_path(opened.handle)).resolve()
+            if workspace_root not in checkout.resolve().parents:
+                raise ToolExecutionError(
+                    f"destination {destination!r} is outside the workspace", tool=tool_name
+                )
+            await host_git.clone(slug, dest=checkout, token=token, ref=ref)
+            log = await host_git.log(checkout, limit=5)
+            branch = await host_git.current_branch(checkout)
+        else:
+            # The workspace is not on this host: clone into a folder only this process writes
+            # to, then move the checkout in. The token stays behind.
+            with tempfile.TemporaryDirectory(
+                prefix="aura-clone-", ignore_cleanup_errors=True
+            ) as staging:
+                checkout = Path(staging) / "checkout"
+                await host_git.clone(slug, dest=checkout, token=token, ref=ref)
+                log = await host_git.log(checkout, limit=5)
+                branch = await host_git.current_branch(checkout)
+                await transfer.import_repository(opened.handle, checkout, subdir)
         note = "\nNote: " + "; ".join(opened.evicted) if opened.evicted else ""
         return (
             f"Cloned {slug} into {subdir}/ with full git history "
@@ -1559,10 +1607,14 @@ def build_sandbox_tools(
         async with lock:
             # Another call may have cloned it while this one waited.
             opened = await sessions.opened(context, slug)
-            root = Path(await sandbox_runner.workspace_path(opened.handle))
-            existing = _find_checkout_dir(root, slug)
-            if existing is not None:
-                return ["-C", existing.relative_to(root).as_posix()]
+            if _transfer_runner(sandbox_runner, opened.handle) is None:
+                root = Path(await sandbox_runner.workspace_path(opened.handle))
+                existing = _find_checkout_dir(root, slug)
+                found = None if existing is None else existing.relative_to(root).as_posix()
+            else:
+                found = await _find_checkout_in_workspace(opened.handle, slug)
+            if found is not None:
+                return ["-C", found]
             client = await code_host_resolver(context.user_id) if code_host_resolver else None
             if client is None:
                 raise ToolExecutionError(
@@ -1747,7 +1799,7 @@ def build_sandbox_tools(
         if not message.strip():
             raise ToolExecutionError("commit message must not be empty", tool="git_commit")
         selected = _clean_paths(paths, "git_commit")
-        handle = await sessions.handle(context)
+        handle = await sessions.write_handle(context, tool_name="git_commit")
         where = await _checkout_args(context, handle, repo_path, tool_name="git_commit")
         await _refuse_default_branch_commit(handle, where)
         added = await _git(handle, ["git", *where, "add", "-A", *(["--", *selected] if selected else [])])
@@ -1801,7 +1853,7 @@ def build_sandbox_tools(
                 tool="git_checkout_branch",
             )
         start = _valid_revision(start_point, "start_point", "git_checkout_branch") if start_point else None
-        handle = await sessions.handle(context)
+        handle = await sessions.write_handle(context, tool_name="git_checkout_branch")
         where = await _checkout_args(context, handle, repo_path, tool_name="git_checkout_branch")
         exists = await _git(
             handle, ["git", *where, "rev-parse", "--verify", "--quiet", f"refs/heads/{branch}"], timeout_s=10.0
@@ -1932,69 +1984,57 @@ def build_sandbox_tools(
             )
         return _with_clone_note(context, result.stdout or "(clean)")
 
-    @tool(
-        "git_push",
-        "Push a branch of the workspace to GitHub. The user is always asked to confirm first, "
-        "and the repository's default branch is refused -- open a pull request from a feature "
-        "branch instead. Commit with git_commit before pushing.",
-        param("branch", "string", "Branch to push; must not be the default branch.",
-              max_length=200),
-        param("repo", "string", "Repository as 'owner/name'. Defaults to the one you cloned.",
-              required=False, max_length=400, format="github_repo"),
-        category=ToolCategory.DEVELOPMENT,
-        # The one tool here that publishes anything. CONFIDENTIAL + side_effecting makes
-        # confirmation mandatory (ToolSpec.__post_init__), and it is deliberately not
-        # workspace_local: this is precisely the boundary ADR-014 keeps the gate for.
-        sensitivity=ToolSensitivity.CONFIDENTIAL,
-        side_effecting=True,
-        required_capability=_ENGINEER_CAPABILITY,
-        timeout_s=300.0,
-        tags=(NETWORK_TAG,),
+    _GITHUB_REMOTE_URL = re.compile(
+        r"^(?:https?://|ssh://(?:[^@]+@)?|git@)github\.com[:/]([A-Za-z0-9_.-]+)/([A-Za-z0-9_.-]+?)(?:\.git)?/?$"
     )
-    async def git_push(branch: str, context: ToolContext, repo: str | None = None) -> str:
-        if host_git is None or not sessions.durable:
-            raise ToolExecutionError(
-                "pushing is not available on this deployment; propose the change with "
-                "github_create_draft_pull_request instead",
-                tool="git_push",
-            )
-        slug = _strict_slug(repo, "git_push") if repo else sessions.bound_repo(context.correlation_id)
-        if not slug or slug == _WorkspaceResolver.SCRATCH:
-            raise ToolExecutionError(
-                "no repository is associated with this workspace; clone one first",
-                tool="git_push",
-            )
-        opened = await sessions.opened(context, slug)
-        workspace_root = Path(await sandbox_runner.workspace_path(opened.handle))
-        checkout = workspace_root / _clone_dir(slug, None)
-        if not await host_git.is_repository(checkout):
-            # Cloned under a `destination` of the caller's choosing, or one level further down:
-            # find the checkout by what is on disk rather than by the name it would have had.
-            checkout = _find_checkout_dir(workspace_root, slug) or checkout
-        if not await host_git.is_repository(checkout):
-            raise ToolExecutionError(
-                f"{checkout.name} is not a git checkout; clone the repository first",
-                tool="git_push",
-            )
 
+    async def _desktop_git_push(
+        branch: str, context: ToolContext, *, repo: str | None = None, repo_path: str | None = None,
+    ) -> str:
+        """Push ``branch`` from a paired desktop workspace via the host-agent runner (audit T-14).
+
+        Applies the same branch validation and default-branch protection as server-side ``git_push``
+        before invoking ``git push --set-upstream -- origin refs/heads/<branch>:refs/heads/<branch>``
+        on the desktop checkout.
+        """
+        explicit_slug = _strict_slug(repo, "git_push") if repo else None
         if not _is_plain_branch_name(branch):
-            # The default-branch check below compares *names*; a refspec (`HEAD:main`,
-            # `+x:main`, `:main`) or an option (`--mirror`) would pass it and still write to or
-            # delete the default branch (tests/security/test_workspace_boundaries.py).
             raise ToolExecutionError(
                 f"{branch!r} is not a plain branch name; pass just the branch to push, "
                 "e.g. 'feature/login-fix'",
                 tool="git_push",
             )
-        # Refused here rather than left to the forge's branch protection: not every repository
-        # has any, and "the agent pushed straight to main" is not a thing to discover afterwards.
-        default_branch = await host_git.default_branch(checkout)
-        refused = {default_branch}
-        if code_host_resolver is not None:
-            # The checkout's idea of the default branch is a ref (`refs/remotes/origin/HEAD`) that
-            # commands in the workspace can rewrite or delete, after which `main` would stop being
-            # refused. GitHub's own answer cannot be edited from there, so it is asked as well and
-            # both names are refused.
+        handle = await sessions.handle(context)
+        where = await _checkout_args(context, handle, repo_path, tool_name="git_push")
+        inside = await _git(handle, ["git", *where, "rev-parse", "--is-inside-work-tree"], timeout_s=10.0)
+        if inside.exit_code != 0 or inside.stdout.strip() != "true":
+            raise ToolExecutionError(
+                "the workspace is not a git repository; clone one (clone_repository) or run "
+                "`git init` first",
+                tool="git_push",
+            )
+        remote_res = await _git(handle, ["git", *where, "remote", "get-url", "origin"], timeout_s=10.0)
+        if remote_res.exit_code != 0 or not remote_res.stdout.strip():
+            raise ToolExecutionError(
+                "the workspace repository has no 'origin' remote configured to push to",
+                tool="git_push",
+            )
+        remote_url = remote_res.stdout.strip()
+
+        refused: set[str] = {"main", "master"}
+        origin_head = await _git(
+            handle,
+            ["git", *where, "symbolic-ref", "--quiet", "--short", "refs/remotes/origin/HEAD"],
+            timeout_s=10.0,
+        )
+        if origin_head.exit_code == 0 and origin_head.stdout.strip():
+            refused.add(origin_head.stdout.strip().split("/", 1)[-1])
+        slug = explicit_slug
+        if slug is None:
+            matched = _GITHUB_REMOTE_URL.match(remote_url)
+            if matched and matched.group(1) not in (".", "..") and matched.group(2) not in (".", ".."):
+                slug = f"{matched.group(1)}/{matched.group(2)}"
+        if code_host_resolver is not None and slug is not None:
             client = await code_host_resolver(context.user_id)
             if client is not None:
                 try:
@@ -2012,6 +2052,126 @@ def build_sandbox_tools(
                 tool="git_push",
             )
 
+        ref = f"refs/heads/{branch}"
+        result = await _git(
+            handle,
+            ["git", *where, "push", "--set-upstream", "--", "origin", f"{ref}:{ref}"],
+            timeout_s=300.0,
+        )
+        if result.exit_code != 0:
+            raise ToolExecutionError(
+                f"git push failed: {_git_failure(result)}",
+                tool="git_push",
+            )
+        return _with_clone_note(context, f"Pushed {branch} to {slug or remote_url}.")
+
+    @tool(
+        "git_push",
+        "Push a branch of the workspace to GitHub. The user is always asked to confirm first, "
+        "and the repository's default branch is refused -- open a pull request from a feature "
+        "branch instead. Commit with git_commit before pushing.",
+        param("branch", "string", "Branch to push; must not be the default branch.",
+              max_length=200),
+        param("repo", "string", "Repository as 'owner/name'. Defaults to the one you cloned.",
+              required=False, max_length=400, format="github_repo"),
+        param("repo_path", "string", "Repository directory inside the workspace, when it holds more than one "
+              "or the repository is not at the root (default: the root, else the repository found below it).",
+              required=False, max_length=200),
+        category=ToolCategory.DEVELOPMENT,
+        # The one tool here that publishes anything. CONFIDENTIAL + side_effecting makes
+        # confirmation mandatory (ToolSpec.__post_init__), and it is deliberately not
+        # workspace_local: this is precisely the boundary ADR-014 keeps the gate for.
+        sensitivity=ToolSensitivity.CONFIDENTIAL,
+        side_effecting=True,
+        required_capability=_ENGINEER_CAPABILITY,
+        timeout_s=300.0,
+        tags=(NETWORK_TAG,),
+    )
+    async def git_push(
+        branch: str, context: ToolContext, repo: str | None = None, repo_path: str | None = None,
+    ) -> str:
+        if await sessions._desktop_active(context):
+            return await _desktop_git_push(branch, context, repo=repo, repo_path=repo_path)
+        if host_git is None or not sessions.durable:
+            raise ToolExecutionError(
+                "pushing is not available on this deployment; propose the change with "
+                "github_create_draft_pull_request instead",
+                tool="git_push",
+            )
+        slug = _strict_slug(repo, "git_push") if repo else sessions.bound_repo(context.correlation_id)
+        if not slug or slug == _WorkspaceResolver.SCRATCH:
+            raise ToolExecutionError(
+                "no repository is associated with this workspace; clone one first",
+                tool="git_push",
+            )
+        opened = await sessions.opened(context, slug)
+        transfer = _transfer_runner(sandbox_runner, opened.handle)
+        if transfer is not None:
+            await _push_from_bundle(context, opened.handle, transfer, slug, branch)
+            return f"Pushed {branch} to {slug}."
+
+        workspace_root = Path(await sandbox_runner.workspace_path(opened.handle))
+        checkout = workspace_root / _clone_dir(slug, None)
+        if not await host_git.is_repository(checkout):
+            # Cloned under a `destination` of the caller's choosing, or one level further down:
+            # find the checkout by what is on disk rather than by the name it would have had.
+            checkout = _find_checkout_dir(workspace_root, slug) or checkout
+        if not await host_git.is_repository(checkout):
+            raise ToolExecutionError(
+                f"{checkout.name} is not a git checkout; clone the repository first",
+                tool="git_push",
+            )
+
+        _require_plain_branch(branch)
+        # The checkout's idea of the default branch is a ref (`refs/remotes/origin/HEAD`) that
+        # commands in the workspace can rewrite or delete, after which `main` would stop being
+        # refused. GitHub's own answer cannot be edited from there, so it is asked as well and
+        # both names are refused.
+        default_branch = await host_git.default_branch(checkout)
+        _refuse_default(branch, {default_branch} | await _forge_default(context, slug))
+
+        token = await _push_token(context)
+        await host_git.push(checkout, branch=branch, token=token, repo=slug)
+        return f"Pushed {branch} to {slug}."
+
+    def _require_plain_branch(branch: str) -> None:
+        if not _is_plain_branch_name(branch):
+            # The default-branch check compares *names*; a refspec (`HEAD:main`, `+x:main`,
+            # `:main`) or an option (`--mirror`) would pass it and still write to or delete the
+            # default branch (tests/security/test_workspace_boundaries.py).
+            raise ToolExecutionError(
+                f"{branch!r} is not a plain branch name; pass just the branch to push, "
+                "e.g. 'feature/login-fix'",
+                tool="git_push",
+            )
+
+    async def _forge_default(context: ToolContext, slug: str) -> set[str]:
+        """The default branch according to GitHub's API, when there is a client to ask."""
+        if code_host_resolver is None:
+            return set()
+        client = await code_host_resolver(context.user_id)
+        if client is None:
+            return set()
+        try:
+            return {await client.default_branch(slug)}
+        except Exception as exc:
+            raise ToolExecutionError(
+                f"could not confirm {slug}'s default branch with GitHub ({exc}); not pushing "
+                "without knowing which branch is protected",
+                tool="git_push",
+            ) from exc
+
+    def _refuse_default(branch: str, defaults: set[str]) -> None:
+        # Refused here rather than left to the forge's branch protection: not every repository
+        # has any, and "the agent pushed straight to main" is not a thing to discover afterwards.
+        if branch in defaults:
+            raise ToolExecutionError(
+                f"refusing to push to {branch!r}, the default branch. Push a feature "
+                "branch and open a pull request from it.",
+                tool="git_push",
+            )
+
+    async def _push_token(context: ToolContext) -> str | None:
         token = await token_resolver(context.user_id) if token_resolver else None
         if token_resolver is not None and not token:
             raise ToolExecutionError(
@@ -2019,8 +2179,66 @@ def build_sandbox_tools(
                 "connect an account via /api/v3/integrations/github/connect",
                 tool="git_push",
             )
-        await host_git.push(checkout, branch=branch, token=token, repo=slug)
-        return f"Pushed {branch} to {slug}."
+        return token
+
+    async def _push_from_bundle(
+        context: ToolContext, handle: Any, transfer: Any, slug: str, branch: str
+    ) -> None:
+        """``git_push`` for a workspace that is not on this host.
+
+        Only a bundle leaves the sandbox. It is checked and added to a clone made here, and the
+        push runs from that clone, so nothing the sandbox configured takes part in a command that
+        carries the credential. The default branch is the fresh clone's own answer.
+        """
+        directory = await _find_checkout_in_workspace(handle, slug)
+        if directory is None:
+            raise ToolExecutionError(
+                f"{_clone_dir(slug, None)} is not a git checkout; clone the repository first",
+                tool="git_push",
+            )
+        _require_plain_branch(branch)
+        _refuse_default(branch, await _forge_default(context, slug))
+        token = await _push_token(context)
+        try:
+            with tempfile.TemporaryDirectory(
+                prefix="aura-push-", ignore_cleanup_errors=True
+            ) as staging:
+                # The branch comes out first: it is quick, and a branch that is not there is
+                # found out before a full clone has been paid for.
+                export = await transfer.export_branch(
+                    handle, directory, branch, Path(staging) / "branch.bundle"
+                )
+                bare = Path(staging) / "push.git"
+                await host_git.clone_for_push(slug, dest=bare, token=token)
+                _refuse_default(branch, {await host_git.default_branch_of(bare)})
+                if export.bundle is not None:
+                    tip = await host_git.import_bundle(bare, export.bundle, branch=branch)
+                elif await host_git.has_commit(bare, export.tip):
+                    tip = export.tip
+                else:
+                    raise ToolExecutionError(
+                        f"{branch} points at a commit the remote does not have, and the "
+                        "workspace sent none; fetch in the workspace and rebase, or clone again",
+                        tool="git_push",
+                    )
+                await host_git.push_commit(bare, tip=tip, branch=branch, repo=slug, token=token)
+        except ToolExecutionError:
+            raise
+        except Exception as exc:
+            raise ToolExecutionError(f"could not push {branch}: {exc}", tool="git_push") from exc
+        # So the workspace's own git sees what is now on the remote. The push has happened either
+        # way, so a failure here is not the call's failure.
+        try:
+            await sandbox_runner.run(
+                handle,
+                ["sh", "-c",
+                 'git -C "$1" update-ref "refs/remotes/origin/$2" "$3" && '
+                 'git -C "$1" branch --quiet --set-upstream-to="origin/$2" "$2"',
+                 "aura-pushed", directory, branch, tip],
+                timeout_s=20.0,
+            )
+        except Exception:
+            logger.warning("could not record a push in the workspace", exc_info=True)
 
 
     # -- snapshots (ADR-041) --------------------------------------------------------------
@@ -2105,7 +2323,7 @@ def build_sandbox_tools(
     async def workspace_snapshot(label: str, context: ToolContext) -> str:
         if not label.strip():
             raise ToolExecutionError("label must not be empty", tool="workspace_snapshot")
-        handle = await sessions.handle(context)
+        handle = await sessions.write_handle(context, tool_name="workspace_snapshot")
         snapshot_id = await _take_snapshot(handle, label, "workspace_snapshot")
         return (
             f"Saved snapshot {snapshot_id} ({' '.join(label.split())[:_SNAPSHOT_LABEL_MAX]}). Nothing in "
@@ -2168,7 +2386,7 @@ def build_sandbox_tools(
                 "list_workspace_snapshots shows them",
                 tool="workspace_restore",
             )
-        handle = await sessions.handle(context)
+        handle = await sessions.write_handle(context, tool_name="workspace_restore")
         status = await _git(handle, ["git", "status", "--porcelain"], timeout_s=20.0)
         if status.exit_code != 0:
             raise _snapshot_failure(status, "workspace_restore")
@@ -2199,7 +2417,7 @@ def build_sandbox_tools(
         git_commit, git_checkout_branch, git_status, workspace_snapshot,
         list_workspace_snapshots, workspace_restore,
     ]
-    if host_git is not None:
+    if host_git is not None or host_agent_registry is not None:
         tools.append(git_push)
     if workspace_manager is not None:
         tools += [open_workspace, list_workspaces, destroy_workspace]
@@ -2821,6 +3039,10 @@ def build_github_tools(client_resolver: Any, *, default_repo: str = "") -> list[
 _NAME_OK = frozenset("abcdefghijklmnopqrstuvwxyz0123456789_")
 
 
+#: Providers cap a function name at 64 characters (the blueprint tools cap theirs lower, at 48, to leave room).
+_MAX_TOOL_NAME_CHARS = 64
+
+
 def _sanitize_name_part(value: str) -> str:
     """Tool names are pinned to lowercase snake_case (``ToolSpec._NAME_OK``); an MCP server or
     tool name is arbitrary text an operator configured, not guaranteed to already conform."""
@@ -2914,7 +3136,10 @@ class _McpTool:
 
 
 async def build_mcp_bridge_tools(
-    mcp_client: Any, *, safe_tools: Sequence[str] = ()
+    mcp_client: Any,
+    *,
+    safe_tools: Sequence[str] = (),
+    collisions: list[dict[str, str]] | None = None,
 ) -> list[Tool]:
     """Discover every tool every configured MCP server advertises and wrap each as a tool.
 
@@ -2924,24 +3149,50 @@ async def build_mcp_bridge_tools(
     in which case it registers as ``PERSONAL``/non-side-effecting instead. An MCP server an
     operator has not individually reviewed is therefore inert-but-confirmable, never silently
     trusted, regardless of what the server itself claims about its own tools.
+
+    If ``collisions`` is given, each skipped descriptor whose sanitised name collided with an
+    earlier tool appends ``{"tool", "server", "mcp_name", "collides_with_server",
+    "collides_with_name"}`` so callers (startup logging, tests) can report both sides.
     """
     safe = frozenset(safe_tools)
     descriptors: Sequence[McpToolDescriptor] = await mcp_client.list_tools()
     tools: list[Tool] = []
-    taken: set[str] = set()
+    taken: dict[str, McpToolDescriptor] = {}
     for descriptor in descriptors:
         qualified_name = (
             f"mcp_{_sanitize_name_part(descriptor.server)}_{_sanitize_name_part(descriptor.name)}"
         )
-        # `a-b` and `a_b` sanitise to the same name; the registry refuses a duplicate, and one
-        # odd name must not cost the operator every other tool.
-        if qualified_name in taken:
+        # `a-b` and `a_b` sanitise to the same name (as do server `a` + tool `b_c` and server
+        # `a_b` + tool `c`); the registry refuses a duplicate, and one odd name must not cost
+        # the operator every other tool.
+        if len(qualified_name) > _MAX_TOOL_NAME_CHARS:
+            # Providers cap a function name at 64 characters and reject the *whole* request when one tool's
+            # name is longer, so one long MCP name would break every turn that is offered it.
+            record = {
+                "tool": qualified_name, "server": descriptor.server, "mcp_name": descriptor.name,
+                "reason": "name_too_long", "length": str(len(qualified_name)),
+            }
+            if collisions is not None:
+                collisions.append(record)
+            logger.warning("MCP tool skipped: its qualified name is longer than providers accept", extra=record)
+            continue
+        winner = taken.get(qualified_name)
+        if winner is not None:
+            record = {
+                "tool": qualified_name,
+                "server": descriptor.server,
+                "mcp_name": descriptor.name,
+                "collides_with_server": winner.server,
+                "collides_with_name": winner.name,
+            }
+            if collisions is not None:
+                collisions.append(record)
             logger.warning(
                 "MCP tool skipped: its sanitised name collides with another tool's",
-                extra={"tool": qualified_name, "server": descriptor.server, "mcp_name": descriptor.name},
+                extra=record,
             )
             continue
-        taken.add(qualified_name)
+        taken[qualified_name] = descriptor
         is_safe = qualified_name in safe
         try:
             params = tuple(_params_from_json_schema(descriptor.input_schema))

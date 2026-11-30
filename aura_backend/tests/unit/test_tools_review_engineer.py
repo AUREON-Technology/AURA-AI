@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import asyncio
 import base64
+import json
 import os
 import re
 import subprocess
@@ -1279,6 +1280,78 @@ class TestGitPush:
         with pytest.raises(ToolExecutionError, match="not a valid GitHub repository"):
             await built["git_push"].execute({"branch": "x", "repo": "acme/.."}, _ctx())
 
+    async def test_paired_desktop_can_push_a_feature_branch_without_docker_or_host_git(
+        self, tmp_path
+    ) -> None:
+        """Audit T-14: on a deployment without Docker (`workspace_manager=None, host_git=None`),
+        `git_push` registers when `host_agent_registry` is wired and pushes from the paired
+        desktop checkout while still refusing refspecs and the default branch."""
+        from aura_core.adapters.host_agent import HostAgentRegistry, HostAgentSession
+
+        runner = InMemorySandboxRunner()
+        registry = HostAgentRegistry()
+
+        async def _noop_send(_frame):
+            return None
+
+        await registry.register(HostAgentSession(_ALICE, _noop_send))
+        built = _by_name(
+            build_sandbox_tools(runner, workspace_manager=None, host_git=None, host_agent_registry=registry)
+        )
+        assert "git_push" in built
+
+        ctx = _ctx()
+        origin = tmp_path / "origin.git"
+        git = HostGitService(timeout_s=60.0)
+        await git._checked(["init", "--bare", "-b", "main", str(origin)], cwd=tmp_path)
+
+        await _run(built, f"git init -b main && git remote add origin {origin}", ctx)
+        await built["write_file"].execute({"path": "README.md", "content": "# hello\n"}, ctx)
+        await built["git_checkout_branch"].execute({"branch": "feature/desktop-push"}, ctx)
+        await built["git_commit"].execute({"message": "initial commit"}, ctx)
+
+        for refused_branch in ("main", "master", "HEAD:main", "--mirror"):
+            with pytest.raises(ToolExecutionError):
+                await built["git_push"].execute({"branch": refused_branch}, ctx)
+
+        pushed = await built["git_push"].execute({"branch": "feature/desktop-push"}, ctx)
+        assert "Pushed feature/desktop-push" in pushed
+        assert _heads(origin) == ["refs/heads/feature/desktop-push"]
+
+    async def test_paired_desktop_push_also_respects_github_default_branch(self, tmp_path) -> None:
+        from aura_core.adapters.host_agent import HostAgentRegistry, HostAgentSession
+
+        forge = InMemoryGitHubClient()
+        forge.set_default_branch("acme/widgets", "develop")
+
+        async def resolver(user_id):
+            return forge
+
+        runner = InMemorySandboxRunner()
+        registry = HostAgentRegistry()
+
+        async def _noop_send(_frame):
+            return None
+
+        await registry.register(HostAgentSession(_ALICE, _noop_send))
+        built = _by_name(
+            build_sandbox_tools(
+                runner,
+                code_host_resolver=resolver,
+                workspace_manager=None,
+                host_git=None,
+                host_agent_registry=registry,
+            )
+        )
+        ctx = _ctx()
+        await _run(
+            built,
+            "git init -b develop && git remote add origin https://github.com/acme/widgets.git",
+            ctx,
+        )
+        with pytest.raises(ToolExecutionError, match="refusing to push to 'develop'"):
+            await built["git_push"].execute({"branch": "develop"}, ctx)
+
 
 # --------------------------------------------------------------------------------------
 # host-side git: the workspace's .git is writable by the container
@@ -1511,11 +1584,60 @@ class TestMcpBridgeSchemas:
             tools=[
                 McpToolDescriptor(server="s", name="a-b", description="first"),
                 McpToolDescriptor(server="s", name="a_b", description="second"),
+                McpToolDescriptor(server="a", name="b_c", description="cross-1"),
+                McpToolDescriptor(server="a_b", name="c", description="cross-2"),
                 McpToolDescriptor(server="s", name="other", description="third"),
             ],
         )
-        names = [t.spec.name for t in await build_mcp_bridge_tools(client)]
-        assert names == ["mcp_s_a_b", "mcp_s_other"]
+        collisions: list[dict[str, str]] = []
+        names = [t.spec.name for t in await build_mcp_bridge_tools(client, collisions=collisions)]
+        assert names == ["mcp_s_a_b", "mcp_a_b_c", "mcp_s_other"]
+        assert collisions == [
+            {
+                "tool": "mcp_s_a_b",
+                "server": "s",
+                "mcp_name": "a_b",
+                "collides_with_server": "s",
+                "collides_with_name": "a-b",
+            },
+            {
+                "tool": "mcp_a_b_c",
+                "server": "a_b",
+                "mcp_name": "c",
+                "collides_with_server": "a",
+                "collides_with_name": "b_c",
+            },
+        ]
+
+    async def test_a_tool_name_longer_than_providers_accept_is_skipped_and_reported(self) -> None:
+        client = InMemoryMcpClient(
+            tools=[
+                McpToolDescriptor(server="s" * 40, name="n" * 40, description="too long"),
+                McpToolDescriptor(server="s", name="short", description="fine"),
+            ],
+        )
+        collisions: list[dict[str, str]] = []
+        tools = await build_mcp_bridge_tools(client, collisions=collisions)
+        assert [t.spec.name for t in tools] == ["mcp_s_short"]
+        assert [(c["reason"], c["mcp_name"]) for c in collisions] == [("name_too_long", "n" * 40)]
+        assert all(len(t.spec.name) <= 64 for t in tools)
+
+    def test_mcp_servers_whose_names_sanitise_alike_are_refused(self) -> None:
+        from aura_core.config.settings import ConfigurationError, McpServerConfig, McpSettings, _parse_mcp_servers
+
+        with pytest.raises(ConfigurationError, match="collides with 'My-Server'"):
+            _parse_mcp_servers(json.dumps([
+                {"name": "My-Server", "transport": "stdio", "command": "x"},
+                {"name": "my_server", "transport": "stdio", "command": "y"},
+            ]))
+        with pytest.raises(ConfigurationError, match="both sanitise to 'my_server'"):
+            McpSettings(
+                enabled=True,
+                servers=(
+                    McpServerConfig(name="My-Server", transport="stdio", command="x"),
+                    McpServerConfig(name="my_server", transport="stdio", command="y"),
+                ),
+            )
 
     async def test_a_server_failure_becomes_a_tool_error_not_a_crash(self) -> None:
         def boom(args):
@@ -1660,6 +1782,10 @@ class TestWorkspaces:
             ("write_file", {"path": "a.txt", "content": "x"}),
             ("edit_file", {"path": "a.txt", "find": "x", "replace": "y"}),
             ("write_files", {"operations": [{"path": "a.txt", "content": "x"}]}),
+            ("git_commit", {"message": "feat: add a"}),
+            ("git_checkout_branch", {"branch": "feature/a"}),
+            ("workspace_snapshot", {"label": "before change"}),
+            ("workspace_restore", {"snapshot_id": "snap-0123456789ab"}),
         ):
             with pytest.raises(WorkspaceCapacityError, match="disk quota"):
                 await built[name].execute(args, ctx)

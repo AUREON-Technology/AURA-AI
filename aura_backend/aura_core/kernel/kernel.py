@@ -88,8 +88,9 @@ from ..domain.telemetry import (
     TurnOutcome,
     TurnTelemetry,
 )
+from ..domain.agent_runs import AgentBudget
 from ..execution.acceptance import AcceptanceReport, check_acceptance
-from ..execution.agentic_loop import AgentRunContext, _accepts
+from ..execution.agentic_loop import AgentRunContext, RunBudgetGate, _accepts
 from ..execution.confirmations import PendingCall, PendingConfirmationStore, ResumedTurn
 from ..execution.critic import critique_answer
 from ..execution.engine import ExecutionOutcome, StepEvent
@@ -296,6 +297,11 @@ class TurnResult:
     #: same tool must surface as two separate pending calls, not collapse into one.
     pending_tool_calls: tuple[Mapping[str, Any], ...] = ()
     plan_summary: tuple[Mapping[str, Any], ...] = ()
+    #: Personal-OS proposals this turn made (`propose_task`, ...), as the streamed `actions` frame carries
+    #: them: `{"type", "params"}` entries the client applies after the user approves. Empty when the turn
+    #: proposed nothing. Added so the non-streaming `POST /chat` is not the one route that drops them (tool
+    #: audit T-12).
+    actions: tuple[Mapping[str, Any], ...] = ()
     #: The persona id `AgentRegistry.resolve()` actually used -- may differ from
     #: `TurnRequest.agent` when the caller lacked that persona's `required_capabilities` and the
     #: registry silently fell back to `orchestrator` (see `AgentRegistry.resolve()`'s docstring).
@@ -357,6 +363,9 @@ class KernelDependencies:
     #: instead of the single `executor.execute()` call when the turn's resolved agent declares
     #: `max_plan_iterations > 1`. `None` preserves the pre-agentic-loop behaviour exactly.
     agentic_executor: Any = None
+    #: `PushNotifier` (`push/notifier.py`, ADR-060): nudges the person's phone when a turn holds a call
+    #: for approval. `None` sends nothing.
+    push_notifier: Any = None
     #: `EngineerRunStore` (`ports/coding.py`) -- `None` disables recording engineer-agent tool
     #: outcomes entirely (matching every other optional dependency's "absent means off" contract).
     #: Per-run agent state (GAP-024) is recorded by `agentic_executor` itself, through the
@@ -386,6 +395,11 @@ class KernelDependencies:
     #: entirely, so `_tool_declarations` behaves exactly as before (matching every other optional
     #: dependency's "absent means off" contract).
     host_agent_registry: Any = None
+    #: `SandboxRunner` (`CompositeSandboxRunner` in `Container`): when present and its server-side
+    #: fallback (`_fallback`) is `None`, sandbox-backed tools and desktop-only tools are hidden on
+    #: turns where `_desktop_active` is false so the model is never offered tools whose runner is
+    #: absent (audit T-13).
+    sandbox_runner: Any = None
     #: `PendingConfirmationStore` (`execution/confirmations.py`) holding confirm-gated turns
     #: until the user approves them. `None` falls back to a process-local store, which is
     #: correct for one process; the container wires one over the shared cache (Redis).
@@ -556,6 +570,9 @@ class AIKernel:
         #: The turns each user has running here, so ``POST /agents/stop-all`` can cancel them
         #: (ADR-041). Process-local, like the host-agent registry without its relay.
         self.active_turns = ActiveTurns()
+        # ADR-059: the agent loop's checkpoints read pause / redirect requests from here.
+        if deps.agentic_executor is not None and hasattr(deps.agentic_executor, "turn_controls"):
+            deps.agentic_executor.turn_controls = self.active_turns
         #: Work a streamed turn does after its ``done`` frame (KAN-110), held so it is neither
         #: garbage-collected nor lost on shutdown, and indexed by session so the session's next
         #: turn can wait for it before reading history.
@@ -969,6 +986,7 @@ class AIKernel:
             needs_confirmation=tuple(dict.fromkeys(needs_confirmation)),
             pending_tool_calls=tuple(pending_tool_calls),
             plan_summary=tuple(plan_summary),
+            actions=tuple(actions_from_tool_results(tool_results)),
             resolved_agent=resolved_agent,
             agent_run_id=agent_run_id,
             data=data,
@@ -2392,6 +2410,32 @@ class AIKernel:
     #: has nothing repository-shaped to give `open_workspace`'s required `repo` argument, and the
     #: folder it already has needs no explicit "open" step at all.
     _DESKTOP_ONLY_UNAVAILABLE = frozenset({"open_workspace", "list_workspaces", "destroy_workspace"})
+    #: Tools that run only on a paired desktop (`tools/desktop_ops.py`, ADR-036 group C): never run
+    #: on the server, even when a Docker sandbox is available.
+    _REQUIRES_PAIRED_DESKTOP = frozenset({"docker_build", "docker_compose", "profile_python"})
+    #: Tools that require either a paired desktop or a server-side sandbox runner (`tools/coding.py`,
+    #: `tools/devtools.py`). When neither is available for this user's turn (e.g. Railway with no
+    #: paired desktop, audit T-13), advertising them only produces calls that always fail.
+    _REQUIRES_SANDBOX_OR_DESKTOP = frozenset({
+        "write_file", "write_files", "edit_file", "run_command", "clone_repository",
+        "git_diff", "git_commit", "git_checkout_branch", "git_status", "git_push",
+        "workspace_snapshot", "list_workspace_snapshots", "workspace_restore",
+        "lint_code", "check_format", "scan_security",
+    }) | _REQUIRES_PAIRED_DESKTOP
+
+    def _has_server_sandbox(self) -> bool:
+        """Whether a server-side sandbox runner is available when no desktop is paired.
+
+        ``deps.sandbox_runner`` is ``None`` on a bare test kernel (which leaves declarations
+        unfiltered, matching ``host_agent_registry=None``). On a real ``Container`` it is a
+        ``CompositeSandboxRunner`` whose ``_fallback`` is the Docker runner (or ``None`` when
+        Docker is disabled or unreachable); a test that swaps ``sandbox_runner`` for an
+        ``InMemorySandboxRunner`` has no ``_fallback`` attribute and counts as available.
+        """
+        runner = self._deps.sandbox_runner
+        if runner is None:
+            return True
+        return getattr(runner, "_fallback", runner) is not None
 
     async def _desktop_active(self, user_id: Any) -> bool:
         """Whether ``user_id`` has a paired desktop session, resolved once per turn (KAN-109).
@@ -2424,11 +2468,21 @@ class AIKernel:
             max_sensitivity=max_sensitivity if max_sensitivity is not None else ToolSensitivity.SYSTEM,
         )
         if await self._desktop_active(getattr(request, "user_id", None)):
+            unavailable = self._DESKTOP_ONLY_UNAVAILABLE
+        elif self._deps.host_agent_registry is not None:
+            unavailable = (
+                self._REQUIRES_PAIRED_DESKTOP
+                if self._has_server_sandbox()
+                else self._REQUIRES_SANDBOX_OR_DESKTOP
+            )
+        else:
+            unavailable = frozenset()
+        if unavailable:
             declarations = tuple(
-                d for d in declarations if d.get("name") not in self._DESKTOP_ONLY_UNAVAILABLE
+                d for d in declarations if d.get("name") not in unavailable
             )
             if allowed_tools is not None:
-                allowed_tools = allowed_tools - self._DESKTOP_ONLY_UNAVAILABLE
+                allowed_tools = allowed_tools - unavailable
         # A capability bound to another persona (the Engineer's) is not advertised either: the
         # policy would refuse the call (ADR-058), so offering it only teaches the model a tool it
         # cannot use. Applied before the grant check so the unrestricted orchestrator is covered.
@@ -2655,13 +2709,20 @@ class AIKernel:
         allowed_tools, allowed_prefixes, max_sensitivity = self._delegation_grant(request, agent)
         deadline_s = 60.0
         reasoning = getattr(self._deps.settings, "reasoning", None)
-        if agent is not None and agent.max_plan_iterations > 1:
-            # An agentic persona (today: `engineer`) runs builds and test suites: `run_command`
-            # declares 605 s, and on a paired desktop the daemon may also wait for a human's
-            # approval first. The flat 60 s cut those off long before their own budgets
-            # (`ToolRegistry.call_timeout`, tool audit T-01). The loop's own deadline is the
-            # right ceiling: it is sized for the longest such call plus the approval window, and
-            # no single call can usefully outlive the loop that made it.
+        can_run_engineer_tools = (
+            _ENGINEER_AGENT_CAPABILITY in request.capabilities
+            and (agent is None or agent.permits_tool("run_command"))
+        )
+        if (agent is not None and agent.max_plan_iterations > 1) or can_run_engineer_tools:
+            # An agentic persona (today: `engineer`), or an unrestricted turn (`orchestrator`)
+            # whose caller holds `engineer_agent` and can therefore invoke those same tools
+            # directly, runs builds and test suites: `run_command` declares 605 s, and on a
+            # paired desktop the daemon may also wait for a human's approval first. The flat
+            # 60 s (or the orchestrator's 180 s `delegation_deadline_s`) cut those off long
+            # before their own budgets (`ToolRegistry.call_timeout`, tool audit T-01). The
+            # loop's own deadline is the right ceiling: it is sized for the longest such call
+            # plus the approval window, and no single call can usefully outlive the loop that
+            # made it.
             deadline_s = getattr(reasoning, "engineer_loop_deadline_s", 960.0)
         elif agent is not None and agent.permits_tool("delegate_to_agent"):
             # A turn whose persona can delegate may itself be dispatching a recursive kernel.run()
@@ -2750,6 +2811,32 @@ class AIKernel:
             getattr(getattr(self._deps.settings, "reasoning", None), "engineer_loop_deadline_s", 600.0)
         )
 
+    def _turn_budget_and_gate(self, request: TurnRequest) -> tuple[AgentBudget, RunBudgetGate]:
+        """The effective ``AgentBudget`` for this turn and a ``RunBudgetGate`` linked to any
+        enclosing parent turn's gate (audit T-08).
+
+        Used both by the standard agent loop (:meth:`_loop_arguments`) and by the direct
+        ``executor.execute`` / ``executor.stream`` fallback (when no ``AgentRegistry`` or no
+        ``agentic_executor`` is wired), and chained across ``delegate_to_agent`` sub-turns via
+        :class:`~aura_core.kernel.turn_scope.TurnLookups` so delegation cannot reset the root
+        turn's ``TOOLS_MAX_CALLS_PER_TURN`` cap.
+        """
+        deps = self._deps
+        agent = self._resolve_agent(request)
+        budget = agent.budget if agent is not None else AgentBudget(max_iterations=0)
+        # TOOLS_MAX_CALLS_PER_TURN (audit FSA-112 / T-08): the per-turn tool cap for a persona
+        # that declares no tool_budget of its own; 0 keeps "not bounded by this". A persona's
+        # own figure (engineer: 216) is never overridden.
+        per_turn = int(getattr(getattr(deps.settings, "tools", None), "max_calls_per_turn", 0) or 0)
+        if budget.tool_budget is None and per_turn > 0:
+            budget = replace(budget, tool_budget=per_turn)
+        lookups = current_turn_lookups()
+        parent_gate = lookups.parent_tool_gate if (lookups is not None and request.delegation_depth > 0) else None
+        gate = RunBudgetGate(budget, parent=parent_gate)
+        if lookups is not None:
+            lookups.tool_gate = gate
+        return budget, gate
+
     def _loop_arguments(
         self,
         request: TurnRequest,
@@ -2770,17 +2857,12 @@ class AIKernel:
         agent = self._resolve_agent(request)
         if agent is None or deps.agentic_executor is None:
             return None
-        budget = agent.budget
-        # TOOLS_MAX_CALLS_PER_TURN (audit FSA-112): the per-turn tool cap for a persona that
-        # declares no tool_budget of its own; 0 keeps "not bounded by this". A persona's own
-        # figure (engineer: 216) is never overridden.
-        per_turn = int(getattr(getattr(deps.settings, "tools", None), "max_calls_per_turn", 0) or 0)
-        if budget.tool_budget is None and per_turn > 0:
-            budget = replace(budget, tool_budget=per_turn)
+        budget, gate = self._turn_budget_and_gate(request)
         return {
             "max_iterations": budget.max_iterations,
             "deadline_s": self._agentic_loop_deadline_s(),
             "budget": budget,
+            "gate": gate,
             "run_context": AgentRunContext(
                 user_id=request.user_id,
                 agent_id=agent.id,
@@ -2824,11 +2906,13 @@ class AIKernel:
                 available_tools=tools,
                 **loop,
             )
+        _, gate = self._turn_budget_and_gate(request)
         return await deps.executor.execute(
             plan,
             context=context,
             capabilities=request.capabilities,
             confirmations=confirmations,
+            gate=gate,
         )
 
     async def _iter_execution(
@@ -2863,6 +2947,7 @@ class AIKernel:
             ):
                 yield item
             return
+        _, gate = self._turn_budget_and_gate(request)
         stream = getattr(deps.executor, "stream", None)
         if callable(stream):
             async for item in stream(
@@ -2870,6 +2955,7 @@ class AIKernel:
                 context=context,
                 capabilities=request.capabilities,
                 confirmations=confirmations,
+                gate=gate,
             ):
                 yield item
             return
@@ -2878,6 +2964,7 @@ class AIKernel:
             context=context,
             capabilities=request.capabilities,
             confirmations=confirmations,
+            gate=gate,
         )
 
     async def _hold_plan_for_review(
@@ -3038,7 +3125,20 @@ class AIKernel:
             if approval_id:
                 entry["approval_id"] = approval_id
             pending.append(entry)
+        self._push_approval_needed(request, turn_id, pending)
         return pending
+
+    def _push_approval_needed(self, request: TurnRequest, turn_id: TurnId, pending: Sequence[Mapping[str, Any]]) -> None:
+        """Nudge the person's phone that a call is waiting (ADR-060). Fire-and-forget: held so it is
+        not collected mid-flight, and a failure never reaches the turn."""
+        notifier = self._deps.push_notifier
+        if notifier is None or not pending or not getattr(notifier, "delivering", False):
+            return
+        task = asyncio.ensure_future(notifier.notify_approval_needed(
+            request.user_id.value, headline=str(pending[0].get("headline") or ""),
+            turn_id=turn_id.value, session_id=request.session_id.value if request.session_id else ""))
+        self._lesson_tasks.add(task)
+        task.add_done_callback(self._lesson_tasks.discard)
 
     @staticmethod
     def _format_tool_capabilities(

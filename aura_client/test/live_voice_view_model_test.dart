@@ -20,6 +20,7 @@ import 'package:aura_client/core/ai/voice/live/live_mic_source.dart';
 import 'package:aura_client/core/ai/voice/live/live_voice_socket.dart';
 import 'package:aura_client/core/ai/voice/voice_language.dart';
 import 'package:aura_client/core/auth/token_manager.dart';
+import 'package:aura_client/features/chat/data/chat_repository.dart';
 import 'package:aura_client/features/voice_live/presentation/live_voice_view_model.dart';
 import 'package:aura_client/l10n/l10n.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -487,5 +488,55 @@ void main() {
       expect((jsonDecode(sent.last as String) as Map)['type'], 'commit');
       expect(sent.indexOf(audio.last), sent.length - 2, reason: 'the audio precedes the commit');
     });
+  });
+
+  test('an actions frame populates pendingActionsProvider for the approval card', () async {
+    await readySession();
+    channel.incoming.add(jsonEncode({
+      'type': 'actions',
+      'actions': [
+        {
+          'type': 'add_task',
+          'params': {'title': 'Buy milk', 'priority': 'medium', 'category': 'personal'},
+        },
+      ],
+    }));
+    await _settle();
+
+    final actions = container.read(pendingActionsProvider);
+    expect(actions, hasLength(1));
+    expect((actions.single as Map)['type'], 'add_task');
+  });
+
+  test('a confirmation_invalid error clears pending confirmation, returns to listening, and shows chatApprovalExpiredNotice', () async {
+    await readySession();
+    channel.incoming.add(jsonEncode({
+      'type': 'confirmation',
+      'tools': ['run_command'],
+      'calls': [
+        {
+          'approval_id': 'appr-1',
+          'call_id': 'step_1',
+          'tool': 'run_command',
+          'arguments': {'command': 'pytest'},
+        },
+      ],
+    }));
+    await _settle();
+    expect(container.read(liveVoiceViewModelProvider).phase, 'awaiting_confirmation');
+    expect(container.read(liveVoicePendingProvider), hasLength(1));
+
+    channel.incoming.add(jsonEncode({
+      'type': 'error',
+      'error': 'confirmation_invalid',
+      'message': 'There is nothing pending to confirm.',
+    }));
+    await _settle();
+
+    final state = container.read(liveVoiceViewModelProvider);
+    expect(state.phase, 'listening');
+    expect(state.pendingTools, isEmpty);
+    expect(state.error, currentL10n.chatApprovalExpiredNotice);
+    expect(container.read(liveVoicePendingProvider), isEmpty);
   });
 }
