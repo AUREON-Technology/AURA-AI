@@ -74,7 +74,12 @@ from ..domain.messages import Conversation, Message, Role
 from ..domain.text import restates
 from ..domain.planning import StepKind, StepStatus
 from ..domain.reasoning import ReasoningStrategy
-from ..domain.tools import ToolSensitivity, intersect_tool_grants, tool_grant_permits
+from ..domain.tools import (
+    ToolSensitivity,
+    intersect_tool_grants,
+    tool_grant_permits,
+    withheld_capabilities,
+)
 from ..domain.telemetry import (
     CacheOutcome,
     RetrievalTelemetry,
@@ -2411,6 +2416,16 @@ class AIKernel:
             )
             if allowed_tools is not None:
                 allowed_tools = allowed_tools - self._DESKTOP_ONLY_UNAVAILABLE
+        # A capability bound to another persona (the Engineer's) is not advertised either: the
+        # policy would refuse the call (ADR-058), so offering it only teaches the model a tool it
+        # cannot use. Applied before the grant check so the unrestricted orchestrator is covered.
+        if agent is not None:
+            withheld = withheld_capabilities(agent.required_capabilities)
+            if withheld:
+                declarations = tuple(
+                    d for d in declarations
+                    if not self._capability_withheld(str(d.get("name", "")), withheld)
+                )
         if allowed_tools is None:
             return declarations
         # Not advertised, not requested: a tool outside the agent's grant should not appear in
@@ -2573,6 +2588,14 @@ class AIKernel:
             return False
         return claims_completed_action(answer)
 
+    def _capability_withheld(self, name: str, withheld: frozenset[str]) -> bool:
+        """Whether tool ``name`` is gated by a capability this persona may not reach."""
+        try:
+            required = self._deps.tools.spec(name).required_capability
+        except Exception:
+            return False  # unknown here: the registry refuses it at dispatch
+        return bool(required) and required in withheld
+
     def _tool_is_side_effecting(self, name: str) -> bool:
         """Whether tool ``name`` changes state outside AURA; ``True`` when that is unknown."""
         tools = self._deps.tools
@@ -2621,6 +2644,10 @@ class AIKernel:
             memory_scope=agent.memory_scope if agent is not None else "shared",
             capabilities=request.capabilities,
             delegation_depth=request.delegation_depth,
+            withheld_capabilities=(
+                withheld_capabilities(agent.required_capabilities) if agent is not None
+                else frozenset()
+            ),
             session_id=request.session_id.value if request.session_id else None,
             autonomy=autonomy,
             credentials={connector_token_key(c): token for c, token in (request.connector_tokens or {}).items()},

@@ -31,7 +31,9 @@ __all__ = [
     "ToolSpec",
     "ToolPolicyDecision",
     "ToolInvocation",
+    "PERSONA_BOUND_CAPABILITIES",
     "tool_grant_permits",
+    "withheld_capabilities",
     "intersect_tool_grants",
     "NESTED_DISPATCH_TAG",
     "NETWORK_TAG",
@@ -289,6 +291,20 @@ class ToolInvocation:
 
 
 # --------------------------------------------------------------------------- agent tool grants
+
+
+#: Capabilities whose tools belong to one persona. A tool gated by one of these is reachable only
+#: by a persona that itself requires the capability (``AgentSpec.required_capabilities``), never by
+#: the unrestricted orchestrator on the strength of the *caller's* capability alone. The Engineer's
+#: consent (the Anthropic notice), workload class, memory scope and loop budget are all decided from
+#: the resolved persona at turn start, before any tool runs, so a tool reached through another
+#: persona would run with none of them (ADR-058).
+PERSONA_BOUND_CAPABILITIES: frozenset[str] = frozenset({"engineer_agent"})
+
+
+def withheld_capabilities(required_capabilities: frozenset[str]) -> frozenset[str]:
+    """The persona-bound capabilities a persona may not reach, given what it requires itself."""
+    return PERSONA_BOUND_CAPABILITIES - frozenset(required_capabilities)
 
 
 def tool_grant_permits(

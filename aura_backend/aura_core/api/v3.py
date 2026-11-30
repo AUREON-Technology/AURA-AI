@@ -50,7 +50,9 @@ from ..llm.workload import workload_class_for_turn
 from ..text.language import CLIENT_LANGUAGE_HEADER, normalize_language
 from ..domain.memory import MemoryKind, MemoryQuery
 from ..domain.output_schema import check_output_schema
+from ..agents.registry import CONDITIONAL_TOOLS
 from ..domain.reasoning import ReasoningStrategy
+from ..domain.tools import withheld_capabilities
 from ..domain.tenancy import WorkspaceContext, WorkspaceKind, workspace_scope
 from ..domain.tenancy import can as can_in_workspace
 from ..domain.untrusted import MAX_UNTRUSTED_CHARS
@@ -2326,6 +2328,41 @@ def build_router(container: Any, *, authenticator: Any, rate_limiter: Any = None
         # D-03: whether this caller must agree to the Anthropic notice before the persona runs,
         # so a client can show the notice before the first send instead of after a refusal.
         consent_current = await _engineer_consent_current(caller)
+
+        def _agent_tools(spec: Any) -> tuple[list[str], list[dict[str, str]]]:
+            """What this persona can actually use for this caller, and what its grant names but
+            the caller cannot (audit F-tools, ADR-058).
+
+            A grant is a ceiling, not a promise: a tool that is not registered here (a deployment
+            opt-in, ``CONDITIONAL_TOOLS``) or that the caller's capabilities or the persona's risk
+            ceiling exclude must not be advertised as usable, or the client offers a capability
+            the turn will refuse.
+            """
+            withheld = withheld_capabilities(spec.required_capabilities)
+            usable = sorted(
+                t.name for t in container.tools.available(
+                    capabilities=caps, max_sensitivity=spec.risk_ceiling
+                )
+                if spec.permits_tool(t.name)
+                and not (t.required_capability and t.required_capability in withheld)
+            )
+            if spec.allowed_tools is None:
+                return usable, []
+            have = set(usable)
+            unavailable: list[dict[str, str]] = []
+            for name in sorted(spec.allowed_tools):
+                if name in have:
+                    continue
+                if name in container.tools:
+                    unavailable.append({"name": name, "reason": "not_permitted"})
+                    continue
+                entry = {"name": name, "reason": "not_registered"}
+                if name in CONDITIONAL_TOOLS:
+                    entry["condition"] = CONDITIONAL_TOOLS[name]
+                unavailable.append(entry)
+            return usable, unavailable
+
+        agent_tools = {spec.id: _agent_tools(spec) for spec in container.agents}
         return JSONResponse(
             content={
                 "agents": [
@@ -2338,8 +2375,12 @@ def build_router(container: Any, *, authenticator: Any, rate_limiter: Any = None
                         # None means "no restriction beyond your own capabilities" (the
                         # orchestrator); a list is this persona's actual tool grant (Phase C1).
                         "allowed_tools": (
-                            sorted(spec.allowed_tools) if spec.allowed_tools is not None else None
+                            agent_tools[spec.id][0] if spec.allowed_tools is not None else None
                         ),
+                        # What this caller can use as this persona, and what the grant names but
+                        # is not usable here (not registered on this deployment, or not permitted).
+                        "available_tools": agent_tools[spec.id][0],
+                        "unavailable_tools": agent_tools[spec.id][1],
                         # Name prefixes extending that grant (the engineer's `mcp_`, audit T-03).
                         "allowed_tool_prefixes": sorted(spec.allowed_tool_prefixes),
                         "risk_ceiling": spec.risk_ceiling.name,
