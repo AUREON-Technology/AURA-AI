@@ -166,7 +166,7 @@ Every route the production gateway (`aura_service.app`) mounts, and where the Fl
 | POST | `/api/v3/auth/desktop/pair/approve` | `aura_client/lib/features/engineering/presentation/hostd_pairing_flow.dart:78` | — | — | called |  |
 | POST | `/api/v3/auth/desktop/pair/poll` | — | — | `aura_hostd/lib/src/pairing_client.dart:131` | called |  |
 | POST | `/api/v3/auth/desktop/pair/start` | — | — | `aura_hostd/lib/src/pairing_client.dart:100` | called |  |
-| POST | `/api/v3/auth/nonce` | `aura_client/lib/core/security/device_validation_service.dart:162` | — | — | called |  |
+| POST | `/api/v3/auth/nonce` | `aura_client/lib/core/security/device_validation_service.dart:167` | — | — | called |  |
 | POST | `/api/v3/auth/refresh` | `aura_client/lib/core/auth/token_manager.dart:111`, `aura_client/lib/core/auth/token_manager.dart:127` (+4) | `aura_admin/src/lib/refresh.ts:107` | — | called |  |
 | POST | `/api/v3/auth/revoke` | `aura_client/lib/core/auth/desktop_devices_client.dart:41`, `aura_client/lib/core/auth/desktop_devices_client.dart:82` (+1) | `aura_admin/app/api/auth/login/route.ts:10`, `aura_admin/app/api/auth/logout/route.ts:25` | — | called |  |
 | POST | `/api/v3/auth/token` | `aura_client/lib/core/auth/desktop_oauth_client_io.dart:91`, `aura_client/lib/core/auth/platform_login_support.dart:19` (+12) | — | — | called |  |
