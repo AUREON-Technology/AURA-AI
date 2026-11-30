@@ -89,7 +89,7 @@ MAX_REDIRECT_PASSES = 5
 _TERMINAL_BLOCKS = frozenset(
     {
         "deadline_exceeded", "step_budget_exceeded", "budget_exceeded", "needs_confirmation",
-        "tool_budget_exceeded", "risk_budget_exceeded",
+        "tool_budget_exceeded", "risk_budget_exceeded", "run_cancelled",
     }
 )
 
@@ -156,6 +156,9 @@ class RunBudgetGate:
         self.risk_spent = 0
         self.costs: dict[str, int] = {}
         self._refusals: list[BudgetRefusal] = []
+        #: Set by the loop to the run's cancel watch. Consulted before every dispatch: once the
+        #: owner has asked the run to stop, no further tool call is admitted.
+        self.cancelled: Callable[[], bool] | None = None
 
     def _chain(self) -> list["RunBudgetGate"]:
         chain: list[RunBudgetGate] = []
@@ -173,16 +176,19 @@ class RunBudgetGate:
         cost = risk_cost(sensitivity, side_effecting=side_effecting) if spec is not None else 0
         reason: str | None = None
         chain = self._chain()
-        for gate in chain:
-            if gate._budget.tool_budget is not None and gate.tools_used + 1 > gate._budget.tool_budget:
-                reason = "tool_budget_exceeded"
-                break
-            if (
-                gate._budget.risk_budget is not None
-                and gate.risk_spent + cost > gate._budget.risk_budget
-            ):
-                reason = "risk_budget_exceeded"
-                break
+        if self.cancelled is not None and self.cancelled():
+            reason = "run_cancelled"
+        else:
+            for gate in chain:
+                if gate._budget.tool_budget is not None and gate.tools_used + 1 > gate._budget.tool_budget:
+                    reason = "tool_budget_exceeded"
+                    break
+                if (
+                    gate._budget.risk_budget is not None
+                    and gate.risk_spent + cost > gate._budget.risk_budget
+                ):
+                    reason = "risk_budget_exceeded"
+                    break
         call_id = f"step_{step.id.value}"
         if reason is not None:
             self._refusals.append(BudgetRefusal(
@@ -226,10 +232,17 @@ class AgenticExecutor:
         test_signals: bool = False,
         pressure_threshold: float = 0.8,
         turn_controls: Any = None,
+        cancellation: Any = None,
+        inbox: Any = None,
     ) -> None:
         #: ``ActiveTurns`` (ADR-059): where a pause or redirect from the person is waiting. The
         #: kernel binds it; ``None`` means the loop has no checkpoints (it is then exactly as before).
         self.turn_controls = turn_controls
+        #: The in-app ``Inbox``: told when a run ends failed or out of budget (``run_recorder.py``).
+        self._inbox = inbox
+        #: ``RunCancellation`` (``execution/cancellation.py``); ``None`` means runs cannot be
+        #: cancelled by id (a client closing its connection still ends the turn).
+        self._cancellation = cancellation
         self._planner = planner
         self._executor = executor
         self._metrics = metrics
@@ -248,6 +261,8 @@ class AgenticExecutor:
         self._replan_takes_feedback = _accepts(getattr(planner, "replan", None), "feedback")
         self._hold_execute = _accepts(getattr(executor, "execute", None), "hold")
         self._hold_stream = _accepts(getattr(executor, "stream", None), "hold")
+        self._deadline_execute = _accepts(getattr(executor, "execute", None), "deadline_s")
+        self._deadline_stream = _accepts(getattr(executor, "stream", None), "deadline_s")
 
     def _monotonic(self) -> float:
         if self._clock is not None and hasattr(self._clock, "monotonic"):
@@ -322,6 +337,7 @@ class AgenticExecutor:
         confirmations: ConfirmationGrant | None,
         on_event: Callable[[StepEvent], Any] | None,
         run_context: AgentRunContext | None = None,
+        pass_deadline_s: float | None = None,
     ) -> AsyncIterator[StepEvent | ExecutionOutcome]:
         common = dict(
             context=context, capabilities=capabilities,
@@ -341,6 +357,8 @@ class AgenticExecutor:
                 common["gate"] = gate
             if hold is not None and self._hold_stream:
                 common["hold"] = hold
+            if self._deadline_stream and pass_deadline_s is not None:
+                common["deadline_s"] = pass_deadline_s
             async for item in stream(plan, **common):
                 yield item
             return
@@ -348,6 +366,8 @@ class AgenticExecutor:
             common["gate"] = gate
         if hold is not None and self._hold_execute:
             common["hold"] = hold
+        if self._deadline_execute and pass_deadline_s is not None:
+            common["deadline_s"] = pass_deadline_s
         yield await self._executor.execute(plan, on_event=on_event, **common)
 
     # -- observation helpers -------------------------------------------------------------------
@@ -485,7 +505,7 @@ class AgenticExecutor:
         recorder = (
             RunRecorder(
                 context=run_context, budget=budget, store=self._runs, clock=self._clock,
-                metrics=self._metrics,
+                metrics=self._metrics, inbox=self._inbox,
             )
             if run_context is not None else None
         )
@@ -517,7 +537,17 @@ class AgenticExecutor:
             report.events.append(event.as_frame())
             return event
 
+        # A run that records itself can be cancelled by id; the watch is how the gate and this
+        # loop learn of it. Closed on every way out (below).
+        watch = (
+            self._cancellation.watch(run_context.user_id.value, recorder.run.id.value)
+            if recorder is not None and self._cancellation is not None else None
+        )
+        if watch is not None:
+            gate.cancelled = lambda: watch.cancelled
         tokens_used = int(plan.generation_tokens)
+        tools_ms = 0.0
+        replan_ms = 0.0
         stop_reason: str | None = None
         exhausted: str | None = None
         outcome: ExecutionOutcome | None = None
@@ -541,11 +571,14 @@ class AgenticExecutor:
                     blocking and plan_revisions < critic.max_plan_revisions
                     and self._planner.can_replan(current, limit=max_iterations)
                     and not (budget.token_budget is not None and tokens_used >= budget.token_budget)
+                    and not (watch is not None and watch.cancelled)
                 ):
+                    replan_started = time.perf_counter()
                     revised = await self._replan(
                         current, reason="critic_review", available_tools=available_tools,
                         max_iterations=max_iterations, feedback=feedback_lines(blocking),
                     )
+                    replan_ms += (time.perf_counter() - replan_started) * 1000.0
                     if revised is not None:
                         plan_revisions += 1
                         go("critic_revise")
@@ -590,6 +623,9 @@ class AgenticExecutor:
                     current, streaming=streaming, gate=gate, context=context,
                     capabilities=capabilities, confirmations=confirmations,
                     on_event=on_event, run_context=run_context,
+                    # The pass may use whatever the loop has left (already the min of the loop
+                    # deadline and the run's time budget), not the engine's flat default.
+                    pass_deadline_s=max(0.0, deadline - self._monotonic()),
                 ):
                     if isinstance(item, StepEvent):
                         yield item
@@ -598,6 +634,7 @@ class AgenticExecutor:
                 if outcome is None:
                     stop_reason = "no_outcome"
                     break
+                tools_ms += float(getattr(outcome, "duration_ms", 0.0) or 0.0)
                 if outcome.blocked_reason == "redirected" and redirect_passes < MAX_REDIRECT_PASSES:
                     # The person sent an instruction mid-pass (ADR-059): keep what already ran, and
                     # let the checkpoint at the top replan with their words. Not a failure, so the
@@ -626,6 +663,15 @@ class AgenticExecutor:
                 stop_kind, surface_kind, escalate_kind, recovery_notes, unknown_kinds = (
                     self._recovery_signals(outcome, replans_by_kind)
                 )
+                # The owner asked the run to stop. Once a pass has not succeeded, nothing more is
+                # planned or dispatched: the gate has already refused the rest of this pass.
+                cancelled = watch is not None and watch.cancelled
+                if cancelled and not outcome.succeeded:
+                    go("escalate")
+                    stop_reason, exhausted = "run_cancelled", None
+                    if recorder is not None:
+                        await recorder.evaluated(iteration=iteration, stop_reason=stop_reason)
+                    break
 
                 status = monitor.status(
                     outcome.plan, generation_tokens=tokens_used, iteration=iteration
@@ -669,7 +715,12 @@ class AgenticExecutor:
                     tokens_exhausted=(
                         budget.token_budget is not None and tokens_used >= budget.token_budget
                     ),
-                    can_replan=self._planner.can_replan(outcome.plan, limit=max_iterations),
+                    # A single pass never replans (classify() decides that first), so the
+                    # planner is only asked when there are iterations to spend.
+                    can_replan=(
+                        max_iterations > 0
+                        and self._planner.can_replan(outcome.plan, limit=max_iterations)
+                    ),
                 )
                 verdict = classify(signals)
                 feedback: list[str] = []
@@ -690,7 +741,7 @@ class AgenticExecutor:
                         blocking and critic is not None
                         and corrective_passes < critic.max_corrective_passes
                         and signals.can_replan and not signals.tokens_exhausted
-                        and self._monotonic() <= deadline
+                        and self._monotonic() <= deadline and not cancelled
                     ):
                         corrective_passes += 1
                         go("corrective")  # VERIFY -> REPLAN: one more pass, with the critic's words
@@ -732,13 +783,14 @@ class AgenticExecutor:
                     if recorder is not None:
                         await recorder.evaluated(iteration=iteration, stop_reason=stop_reason)
                     break
-
                 if recorder is not None:
                     await recorder.evaluated(iteration=iteration, stop_reason=None)
+                replan_started = time.perf_counter()
                 revised = await self._replan(
                     outcome.plan, reason=replan_reason, available_tools=available_tools,
                     max_iterations=max_iterations, feedback=feedback,
                 )
+                replan_ms += (time.perf_counter() - replan_started) * 1000.0
                 if revised is None:
                     go("replan_failed")
                     stop_reason, exhausted = "replan_failed", None
@@ -756,6 +808,8 @@ class AgenticExecutor:
                     await recorder.crashed(exc)
                 except Exception:  # pragma: no cover - recording must never mask the error
                     logger.debug("recording a crashed run failed", exc_info=True)
+            if watch is not None:
+                await watch.close()
             raise
 
         if outcome is not None:
@@ -777,7 +831,15 @@ class AgenticExecutor:
             await recorder.finish(outcome, stop_reason=stop_reason, exhausted_budget=exhausted)
             if outcome is not None:
                 outcome.run_id = recorder.run.id.value
+        if watch is not None:
+            await watch.close()
         if outcome is not None:
+            # The outcome describes the last pass; the turn's timings cover every pass.
+            try:
+                outcome.tools_ms = tools_ms
+                outcome.replan_ms = replan_ms
+            except AttributeError:  # an executor double whose outcome has no timing slots
+                pass
             yield outcome
 
     async def run(

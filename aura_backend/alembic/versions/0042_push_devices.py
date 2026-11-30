@@ -1,7 +1,7 @@
 """devices registered for push notifications
 
-Revision ID: 0035
-Revises: 0034
+Revision ID: 0042
+Revises: 0041
 Create Date: 2026-11-25
 
 One row per (user, device). ``token`` is unique: a push token identifies one app install, so
@@ -12,8 +12,8 @@ from typing import Sequence, Union
 
 from alembic import op
 
-revision: str = "0035"
-down_revision: Union[str, None] = "0034"
+revision: str = "0042"
+down_revision: Union[str, None] = "0041"
 branch_labels: Union[str, Sequence[str], None] = None
 depends_on: Union[str, Sequence[str], None] = None
 

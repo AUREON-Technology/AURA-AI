@@ -19,6 +19,7 @@ from pathlib import Path
 from typing import Any
 
 from .adapters.memory_stores import (
+    InMemoryCloudSandboxStore,
     InMemoryDocumentStore,
     InMemoryEngineerRunStore,
     InMemoryWorkspaceStore,
@@ -88,6 +89,8 @@ from .ports.runtime import Closeable
 from .prompts import PIN_SYNC_INTERVAL_S, build_default_registry
 from .reasoning.engine import ReasoningEngine
 from .safety.pipeline import SafetyPipeline
+from .execution.cancellation import RunCancellation
+from .execution.runtime_presence import RuntimePresence
 from .security.owner_ref import owner_ref_maker
 from .tools.builtin import default_tools
 from .tools.policy import ToolPolicy
@@ -187,6 +190,28 @@ class Container:
         self.engineer_runs = self._build_engineer_run_store()
         # Module readiness D-03 (WP1): who agreed to the Engineer sending code to Anthropic.
         self.engineer_consent = self._build_engineer_consent_store()
+        self.custom_agents = self._build_custom_agent_store()
+        # Durable, content-free record of held tool calls and how each was decided
+        # (``domain/approvals.py``); the pending turn itself stays in the cache.
+        self.approval_ledger = self._build_approval_ledger()
+        # A person's standing defaults for how their chats are answered (``domain/model_settings.py``).
+        self.model_settings = self._build_model_settings_store()
+        # A person's in-app notification inbox and which kinds they switched off
+        # (``domain/notifications.py``). ``self.inbox.notify`` is what producers call; it never raises.
+        self.notification_store, self.notification_settings = self._build_notification_stores()
+        from .notifications.inbox import Inbox
+
+        self.inbox = Inbox(self.notification_store, self.notification_settings, self.clock)
+        # One store for the kernel (holds and approvals) and the approvals routes (rejection), both
+        # over the shared cache, so any worker can act on a hold another worker made.
+        self.tool_confirmations = PendingConfirmationStore(
+            self.cache_backend, ledger=self.approval_ledger, clock=lambda: self.clock.now(), inbox=self.inbox,
+        )
+        # Cancel-by-id for live agent runs: a request is a cache key every worker polls for the
+        # runs it is executing (``execution/cancellation.py``).
+        self.run_cancellation = RunCancellation(self.cache_backend)
+        # Which paired computer is connected, visible to every worker (best-effort; see the module).
+        self.runtime_presence = RuntimePresence(self.cache_backend)
         # GAP-024: the same store, under the name of the port it now fully implements
         # (`AgentRunStore` extends `EngineerRunStore`) -- one adapter, one pool, both ledgers.
         self.agent_runs = self.engineer_runs
@@ -527,6 +552,7 @@ class Container:
                 RecoveryPolicy(backoff_base_s=settings.reasoning.loop_recovery_backoff_s)
                 if settings.reasoning.loop_recovery_policy_enabled else None
             ),
+            clock=self.clock.monotonic,
         )
         # The engineer agent's bounded plan-execute-observe-replan loop (execution/agentic_loop.py)
         # -- `None` when planning itself is disabled, since there is nothing to loop.
@@ -535,6 +561,7 @@ class Container:
             AgenticExecutor(
                 planner=self.planner, executor=self.executor, metrics=self.metrics,
                 clock=self.clock, runs=self.agent_runs,
+                cancellation=self.run_cancellation, inbox=self.inbox,
                 # ADR-039. Each piece is settings-driven; the loop only applies them to a
                 # persona that replans (today: engineer), so single-pass personas are untouched.
                 stuck=StuckConfig(
@@ -729,7 +756,7 @@ class Container:
                 sandbox_runner=self.sandbox_runner,
                 # F-04: pending tool confirmations live in the shared cache (Redis in
                 # production), so any replica can resume the exact turn the user approved.
-                tool_confirmations=PendingConfirmationStore(self.cache_backend),
+                tool_confirmations=self.tool_confirmations,
                 vision=self.vision,
                 lesson_sink=self.lesson_sink,
                 autonomy=self.autonomy,
@@ -1443,6 +1470,69 @@ class Container:
 
         return InMemoryEngineerConsentStore()
 
+    def _build_notification_stores(self) -> tuple[Any, Any]:
+        """The notification inbox and its settings. Postgres with the other per-user stores, so a
+        notification written on one gateway worker is listed from any other."""
+        backend = self.settings.infrastructure.memory_backend
+        if backend == "postgres":
+            from .adapters.postgres_notifications import PostgresNotificationSettingsStore, PostgresNotificationStore
+
+            url, pool = self.settings.infrastructure.database_url, self._postgres_pool()
+            return PostgresNotificationStore(url, pool=pool), PostgresNotificationSettingsStore(url, pool=pool)
+        if backend != "memory":
+            raise ConfigurationError(f"unknown memory backend {backend!r}")
+        from .adapters.notifications import InMemoryNotificationSettingsStore, InMemoryNotificationStore
+
+        return InMemoryNotificationStore(), InMemoryNotificationSettingsStore()
+
+    def _build_model_settings_store(self) -> Any:
+        """A person's standing model preferences. Postgres with the other per-user stores, so a
+        preference set on one gateway worker applies to the next chat on any other."""
+        backend = self.settings.infrastructure.memory_backend
+        if backend == "postgres":
+            from .adapters.postgres_model_settings import PostgresModelSettingsStore
+
+            return PostgresModelSettingsStore(
+                self.settings.infrastructure.database_url, pool=self._postgres_pool()
+            )
+        if backend != "memory":
+            raise ConfigurationError(f"unknown memory backend {backend!r}")
+        from .adapters.model_settings import InMemoryModelSettingsStore
+
+        return InMemoryModelSettingsStore()
+
+    def _build_approval_ledger(self) -> Any:
+        """The record of held tool calls (``domain/approvals.py``). Postgres with the other per-user
+        stores, so a call held on one worker is listed and refused from any other."""
+        backend = self.settings.infrastructure.memory_backend
+        if backend == "postgres":
+            from .adapters.postgres_tool_approvals import PostgresApprovalLedger
+
+            return PostgresApprovalLedger(
+                self.settings.infrastructure.database_url, pool=self._postgres_pool()
+            )
+        if backend != "memory":
+            raise ConfigurationError(f"unknown memory backend {backend!r}")
+        from .adapters.approvals import InMemoryApprovalLedger
+
+        return InMemoryApprovalLedger()
+
+    def _build_custom_agent_store(self) -> Any:
+        """A person's own agents (``domain/custom_agents.py``). Postgres with the other per-user
+        stores, so an agent made on one request is there for the next, on any gateway worker."""
+        backend = self.settings.infrastructure.memory_backend
+        if backend == "postgres":
+            from .adapters.postgres_custom_agents import PostgresCustomAgentStore
+
+            return PostgresCustomAgentStore(
+                self.settings.infrastructure.database_url, pool=self._postgres_pool()
+            )
+        if backend != "memory":
+            raise ConfigurationError(f"unknown memory backend {backend!r}")
+        from .adapters.custom_agents import InMemoryCustomAgentStore
+
+        return InMemoryCustomAgentStore()
+
     async def _github_token_resolver(self, user_id: Any) -> str | None:
         """The caller's forge token, for host-side git only.
 
@@ -1456,20 +1546,22 @@ class Container:
         return getattr(client, "token", None) or getattr(client, "_token", None)
 
     def _build_host_git(self) -> Any:
-        """Real `git`, run by *this* process against a workspace directory.
+        """Real `git`, run by *this* process: against a Docker workspace directory, or for a
+        cloud workspace in folders of its own (`adapters/host_git.py`).
 
-        Host-side so a private clone's token never enters the container: the workspace gets a
+        Host-side so a private clone's token never enters the sandbox: the workspace gets a
         complete checkout -- history, branches, tags -- and no credential in any file a
-        model-chosen command could read. `None` without a sandbox runner, since there would be no
-        workspace to run it against.
+        model-chosen command could read. `None` without a server-side runner, since there would
+        be no workspace to run it for.
 
         `AURA_SANDBOX_IN_CONTAINER_GIT` is the opt-out for operators who would rather have git
-        inside the container and accept that a command can then read the credential; it is off by
-        default and deliberately not the recommended path.
+        inside the *Docker* container and accept that a command can then read the credential; it
+        is off by default and deliberately not the recommended path. It does not apply to cloud
+        sandboxes, where the token never enters.
         """
-        if (
-            getattr(self, "docker_sandbox_runner", None) is None
-            or self.settings.sandbox.in_container_git
+        if self.server_sandbox_runner is None or (
+            getattr(self, "docker_sandbox_runner", None) is not None
+            and self.settings.sandbox.in_container_git
         ):
             return None
         from .adapters.host_git import HostGitService
@@ -1483,28 +1575,32 @@ class Container:
         `CompositeSandboxRunner`: it routes a task to the caller's desktop or to the server-side
         sandbox, and can pause or reap neither. Building a manager on it would produce a
         workspace that appears to persist and is never reclaimed -- worse than not offering the
-        feature. The Docker runner is the one that can, so the manager is built against it
-        directly.
+        feature. The server-side runners (Docker, cloud) are the ones that can, so the manager is
+        built against one of those directly.
         """
-        runner = getattr(self, "docker_sandbox_runner", None)
+        runner = self.server_sandbox_runner
         if runner is None or not hasattr(runner, "open_workspace"):
             return None
         from .tools.workspaces import WorkspaceManager
 
         sandbox = self.settings.sandbox
+        cloud = runner is getattr(self, "cloud_sandbox_runner", None)
         return WorkspaceManager(
             runner=runner,
             store=self.workspaces,
-            host_root=sandbox.host_root,
-            memory_limit=sandbox.memory_limit,
+            host_root="" if cloud else sandbox.host_root,
+            # A cloud sandbox uses none of this host's memory, so there is none to check before
+            # starting one (its own size is what the runner reports in `workspace_stats`).
+            memory_limit="0" if cloud else sandbox.memory_limit,
             max_workspaces=sandbox.max_workspaces,
             max_running=sandbox.max_running,
             ttl_hours=sandbox.workspace_ttl_hours,
             hot_idle_s=sandbox.hot_idle_s,
             disk_quota_mb=sandbox.workspace_disk_quota_mb,
-            min_free_memory_mb=sandbox.min_free_memory_mb,
+            min_free_memory_mb=0 if cloud else sandbox.min_free_memory_mb,
             clock=self.clock,
             metrics=self.metrics,
+            provider="railway" if cloud else "docker",
         )
 
     def _build_workspace_store(self) -> Any:
@@ -1847,7 +1943,7 @@ class Container:
             subscriptions=subscriptions, payments=payments, provider=provider, plans=self.plans,
             tenancy=self.tenancy, clock=self.clock, audit=self.audit, settings=billing,
             prices=load_prices(billing.prices_json), locks=locks, contacts=contacts, notifier=self.notifier,
-            heartbeat=self.cache_backend,
+            heartbeat=self.cache_backend, inbox=self.inbox,
         )
 
     def _build_sharing(self) -> Any:
@@ -2268,12 +2364,59 @@ class Container:
 
         # Kept as its own attribute as well as the composite's fallback: durable workspaces are
         # a server-side feature and need the runner that implements them. The composite routes
-        # per-task between a user's desktop and this, and cannot pause or reap anything.
+        # per-task between a user's desktop and this, and cannot pause or reap anything. At most
+        # one of the two server-side runners exists (`AURA_SANDBOX_PROVIDER`).
         self.docker_sandbox_runner = self._build_docker_sandbox_runner()
+        self.cloud_sandbox_runner = self._build_cloud_sandbox_runner()
         return CompositeSandboxRunner(
             host_runner=HostAgentSandboxRunner(self.host_agent_registry),
-            fallback=self.docker_sandbox_runner,
+            fallback=self.server_sandbox_runner,
         )
+
+    @property
+    def server_sandbox_runner(self) -> Any:
+        """The sandbox this deployment runs for users without a desktop: Docker, the cloud, or
+        ``None``."""
+        return (
+            getattr(self, "docker_sandbox_runner", None)
+            or getattr(self, "cloud_sandbox_runner", None)
+        )
+
+    def _build_cloud_sandbox_runner(self) -> Any:
+        """`None` unless opted in (`sandbox.enabled`, `AURA_SANDBOX_PROVIDER=railway`) and the
+        broker is configured. Nothing is contacted here: the first tool call is what reaches the
+        broker."""
+        sandbox = self.settings.sandbox
+        if not sandbox.enabled or sandbox.provider != "railway":
+            return None
+        if sandbox.broker_problems():
+            # `validate()` refuses to start on this; a caller that skipped it gets no sandbox
+            # rather than one that would send the secret somewhere it should not go.
+            logger.warning(
+                "cloud sandboxes are enabled but the broker is not configured; the server-side "
+                "sandbox is off",
+                extra={"problems": sandbox.broker_problems()},
+            )
+            return None
+        from .adapters.railway_sandbox import RailwaySandboxRunner
+
+        return RailwaySandboxRunner(
+            broker_url=sandbox.broker_url,
+            token=sandbox.broker_token,
+            store=self._build_cloud_sandbox_store(),
+            clock=self.clock,
+        )
+
+    def _build_cloud_sandbox_store(self) -> Any:
+        """The same backend switch as the workspace store: a deployment that kept workspaces in
+        Postgres and their sandboxes in memory would destroy them at the next startup."""
+        if self.settings.infrastructure.memory_backend == "postgres":
+            from .adapters.postgres_cloud_sandboxes import PostgresCloudSandboxStore
+
+            return PostgresCloudSandboxStore(
+                self.settings.infrastructure.database_url, pool=self._postgres_pool()
+            )
+        return InMemoryCloudSandboxStore()
 
     def _build_docker_sandbox_runner(self) -> Any:
         """`None` unless both opted in (`sandbox.enabled`) and a Docker daemon is actually
@@ -2281,7 +2424,7 @@ class Container:
         `_build_stt_engine`. This is only the `CompositeSandboxRunner` fallback now; a `None`
         here just means no shared server-side sandbox, not "no engineer-agent tools" -- a
         connected desktop app still works."""
-        if not self.settings.sandbox.enabled:
+        if not self.settings.sandbox.enabled or self.settings.sandbox.provider != "docker":
             return None
         from .adapters.docker_sandbox import DockerSandboxRunner, docker_available
 
@@ -2582,6 +2725,10 @@ class Container:
             # first, before the cache they report to (and the providers they call) are closed.
             await self._close_quietly("agent tasks", self.agent_tasks.shutdown)
         await self._stop_control_reconciler()
+        if getattr(self, "cloud_sandbox_runner", None) is not None:
+            # Before the closers: a boot or save still in progress records its result in
+            # Postgres, so the pool must still be open while it finishes.
+            await self._close_quietly("cloud sandbox", self.cloud_sandbox_runner.close)
         try:
             await self.kernel.wait_for_post_turn(timeout_s=POST_TURN_DRAIN_S)
         except Exception:  # pragma: no cover - defensive; shutdown never raises

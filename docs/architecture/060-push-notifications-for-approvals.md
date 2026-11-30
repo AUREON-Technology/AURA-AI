@@ -9,7 +9,7 @@ the app. On a phone that means a run can sit for hours.
 
 ## Decision
 - A device registers its push token: `POST /api/v3/push/devices`, `DELETE /api/v3/push/devices/{id}`
-  (owner-scoped, service keys refused). Table `aura_push_devices` (migration 0035). A token identifies
+  (owner-scoped, service keys refused). Table `aura_push_devices` (migration 0042). A token identifies
   one install: registering it under another account moves it, so a phone that changed hands never
   notifies the old account. At most 10 devices per user, newest kept.
 - `PushNotifier` (`aura_core/push/`) sends one nudge per user per 20 s when `_hold_for_confirmation`

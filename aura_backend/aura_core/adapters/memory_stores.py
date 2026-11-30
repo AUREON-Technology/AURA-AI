@@ -22,7 +22,7 @@ from __future__ import annotations
 
 import asyncio
 from datetime import datetime, timezone
-from typing import Any, AsyncIterator, Mapping, Sequence
+from typing import Any, AsyncIterator, Callable, Mapping, Sequence
 
 from ..domain.agent_runs import AgentRun, AgentStep
 from ..domain.engineering import AgentWorkspace, EngineerRun
@@ -31,6 +31,7 @@ from ..domain.github_identity import GitHubIdentity
 from ..domain.goals import GoalSnapshot
 from ..domain.identifiers import DocumentId, MemoryId, PersonalOsRecordId, UserId, WorkspaceId
 from ..domain.knowledge import (
+    DocumentStats,
     Chunk,
     Document,
     DocumentStatus,
@@ -44,6 +45,7 @@ from ..domain.memory import BASE_CONFIDENCE_METADATA_KEY, MemoryKind, MemoryReco
 from ..domain.personal_os import PersonalOsRecord, RecordKind
 from dataclasses import replace as _dc_replace
 from ..llm.embeddings import cosine_similarity
+from ..ports.coding import CloudSandbox
 from ..ports.storage import GLOBAL_OWNER, VectorPoint, require_point_owner
 
 __all__ = [
@@ -56,6 +58,7 @@ __all__ = [
     "InMemoryInsightSink",
     "InMemoryGitHubIdentityPort",
     "InMemoryWorkspaceStore",
+    "InMemoryCloudSandboxStore",
 ]
 
 
@@ -275,6 +278,18 @@ class InMemoryDocumentStore:
         ]
         active.sort(key=lambda d: (d.id.value, -d.version))
         return active[offset : offset + limit]
+
+    async def owner_stats(self, *, owner_id: UserId | None) -> DocumentStats:
+        owner = owner_id.value if owner_id else None
+        mine = [
+            d for d in self._documents.values()
+            if d.status is DocumentStatus.ACTIVE and ((d.owner_id.value if d.owner_id else None) == owner)
+        ]
+        return DocumentStats(
+            documents=len(mine),
+            content_bytes=sum(len(d.content.encode("utf-8")) for d in mine),
+            pinned=sum(1 for d in mine if d.cag_pinned),
+        )
 
     async def set_cag_pin(
         self, document_id: DocumentId, *, owner_id: UserId | None, pinned: bool
@@ -572,6 +587,11 @@ class InMemoryEngineerRunStore:
         async with self._lock:
             self._agent_steps.setdefault(step.run_id.value, []).append(step)
 
+    async def append_steps(self, steps: Sequence[AgentStep]) -> None:
+        async with self._lock:
+            for step in steps:
+                self._agent_steps.setdefault(step.run_id.value, []).append(step)
+
     async def get_run(self, run_id: Any, *, user_id: UserId) -> AgentRun | None:
         run = self._agent_runs.get(run_id.value)
         if run is None or run.user_id != user_id:
@@ -585,22 +605,31 @@ class InMemoryEngineerRunStore:
         agent_id: str | None = None,
         status: str | None = None,
         limit: int = 50,
+        since: datetime | None = None,
+        until: datetime | None = None,
+        retry_of: str | None = None,
+        before: tuple[datetime, str] | None = None,
     ) -> list[AgentRun]:
         matches = [
             r for r in self._agent_runs.values()
             if r.user_id == user_id
             and (agent_id is None or r.agent_id == agent_id)
             and (status is None or r.status == status)
+            and (since is None or r.created_at >= since)
+            and (until is None or r.created_at < until)
+            and (retry_of is None or r.retry_of == retry_of)
+            and (before is None or (r.created_at, r.id.value) < before)
         ]
         matches.sort(key=lambda r: (r.created_at, r.id.value), reverse=True)
         return matches[:limit]
 
     async def list_steps(
-        self, run_id: Any, *, user_id: UserId, limit: int = 500,
+        self, run_id: Any, *, user_id: UserId, limit: int = 500, after_seq: int = -1,
     ) -> list[AgentStep]:
         if await self.get_run(run_id, user_id=user_id) is None:
             return []
-        steps = [s for s in self._agent_steps.get(run_id.value, []) if s.user_id == user_id]
+        steps = [s for s in self._agent_steps.get(run_id.value, [])
+                 if s.user_id == user_id and s.seq > after_seq]
         steps.sort(key=lambda s: s.seq)
         return steps[:limit]
 
@@ -609,6 +638,10 @@ class InMemoryEngineerRunStore:
     async def record(self, run: EngineerRun) -> None:
         async with self._lock:
             self._runs.append(run)
+
+    async def record_many(self, runs: Sequence[EngineerRun]) -> None:
+        async with self._lock:
+            self._runs.extend(runs)
 
     async def list_for_user(
         self, user_id: UserId, *, since: datetime | None = None, limit: int = 200,
@@ -701,6 +734,118 @@ class InMemoryWorkspaceStore:
     async def delete(self, workspace_id: WorkspaceId) -> None:
         async with self._lock:
             self._by_id.pop(workspace_id.value, None)
+
+
+class InMemoryCloudSandboxStore:
+    """Reference implementation of :class:`~aura_core.ports.coding.CloudSandboxStore`.
+
+    Each method checks its condition and writes without awaiting in between, which on one event
+    loop is the same all-or-nothing step the Postgres adapter gets from a conditional ``UPDATE``.
+    """
+
+    def __init__(self) -> None:
+        self._rows: dict[str, CloudSandbox] = {}
+
+    def _change(self, key: str, applies: Callable[[CloudSandbox], bool], **changes: Any) -> bool:
+        row = self._rows.get(key)
+        if row is None or not applies(row):
+            return False
+        self._rows[key] = _dc_replace(row, **changes)
+        return True
+
+    async def ensure(self, key: str, kind: str, *, at: datetime) -> CloudSandbox:
+        return self._rows.setdefault(key, CloudSandbox(key=key, kind=kind))
+
+    async def get(self, key: str) -> CloudSandbox | None:
+        return self._rows.get(key)
+
+    async def list_keys(self, *, kind: str) -> list[str]:
+        return sorted(key for key, row in self._rows.items() if row.kind == kind)
+
+    async def attach(
+        self, key: str, sandbox_id: str, *, expected_checkpoint: str | None, at: datetime
+    ) -> bool:
+        return self._change(
+            key,
+            lambda r: r.sandbox_id is None and r.checkpoint_name == expected_checkpoint,
+            sandbox_id=sandbox_id, booted_at=at, in_use=0, in_use_until=None,
+            saving_name=None, saving_until=None,
+        )
+
+    async def detach(self, key: str, sandbox_id: str, *, lost: bool = False) -> bool:
+        row = self._rows.get(key)
+        if row is None:
+            return False
+        return self._change(
+            key, lambda r: r.sandbox_id == sandbox_id,
+            sandbox_id=None, booted_at=None, in_use=0, in_use_until=None,
+            saving_name=None, saving_until=None, lost=row.lost or lost,
+        )
+
+    async def take_loss(self, key: str) -> bool:
+        return self._change(key, lambda r: r.lost, lost=False)
+
+    @staticmethod
+    def _saving(row: CloudSandbox, at: datetime) -> bool:
+        return row.saving_until is not None and row.saving_until > at
+
+    @staticmethod
+    def _busy(row: CloudSandbox, at: datetime) -> bool:
+        return row.in_use > 0 and row.in_use_until is not None and row.in_use_until > at
+
+    async def begin_use(self, key: str, sandbox_id: str, *, at: datetime, until: datetime) -> bool:
+        row = self._rows.get(key)
+        if row is None:
+            return False
+        busy = self._busy(row, at)
+        return self._change(
+            key,
+            lambda r: r.sandbox_id == sandbox_id and not self._saving(r, at),
+            in_use=row.in_use + 1 if busy else 1,
+            in_use_until=max(row.in_use_until, until) if busy else until,
+        )
+
+    async def end_use(self, key: str, sandbox_id: str) -> None:
+        row = self._rows.get(key)
+        if row is not None:
+            self._change(
+                key, lambda r: r.sandbox_id == sandbox_id, in_use=max(0, row.in_use - 1)
+            )
+
+    async def begin_save(
+        self, key: str, sandbox_id: str, name: str, *, at: datetime, until: datetime
+    ) -> bool:
+        return self._change(
+            key,
+            lambda r: (
+                r.sandbox_id == sandbox_id and not self._saving(r, at) and not self._busy(r, at)
+            ),
+            saving_name=name, saving_until=until,
+        )
+
+    async def commit_save(self, key: str, name: str, *, used_bytes: int | None) -> bool:
+        row = self._rows.get(key)
+        if row is None:
+            return False
+        return self._change(
+            key, lambda r: r.saving_name == name, checkpoint_name=name,
+            used_bytes=row.used_bytes if used_bytes is None else used_bytes,
+        )
+
+    async def release_save(self, key: str, name: str) -> None:
+        self._change(key, lambda r: r.saving_name == name, saving_name=None, saving_until=None)
+
+    async def record_usage(self, key: str, used_bytes: int) -> None:
+        self._change(key, lambda r: True, used_bytes=used_bytes)
+
+    async def delete(
+        self, key: str, *, sandbox_id: str | None, checkpoint_name: str | None
+    ) -> bool:
+        row = self._rows.get(key)
+        if row is None or (row.sandbox_id, row.checkpoint_name) != (sandbox_id, checkpoint_name):
+            return False
+        del self._rows[key]
+        return True
 
 
 _FAR_FUTURE = datetime(9999, 12, 31, tzinfo=timezone.utc)

@@ -1,3 +1,4 @@
+import 'dart:math';
 // Integration test for HostAgentClient's wire protocol against a real local WebSocket server --
 // no mocking of dart:io, so this exercises the exact frame shapes the backend
 // (aura_backend/aura_core/api/host_agent.py, adapters/host_agent.py) sends and expects:
@@ -58,6 +59,25 @@ Future<void> _settle(bool Function() condition) async {
 }
 
 void main() {
+  // AUD-16: every paired computer reconnects at the same moment after each gateway redeploy.
+  group('reconnect jitter', () {
+    test('a wait is between half of the backoff and all of it', () {
+      const backoff = Duration(seconds: 8);
+      for (final draw in [0.0, 0.25, 0.5, 0.999]) {
+        final wait = HostAgentClient.jittered(backoff, _FixedRandom(draw));
+        expect(wait, greaterThanOrEqualTo(const Duration(seconds: 4)));
+        expect(wait, lessThanOrEqualTo(backoff), reason: 'maxBackoff must still bound it');
+      }
+      expect(HostAgentClient.jittered(backoff, _FixedRandom(0)), const Duration(seconds: 4));
+    });
+
+    test('different draws give different waits, so a fleet does not return together', () {
+      const backoff = Duration(seconds: 8);
+      final waits = {for (final d in [0.1, 0.4, 0.7, 0.95]) HostAgentClient.jittered(backoff, _FixedRandom(d))};
+      expect(waits.length, greaterThan(1));
+    });
+  });
+
   late _FakeServer server;
 
   setUp(() async {
@@ -250,6 +270,49 @@ void main() {
 
     expect(response['type'], 'error');
     expect(response['id'], 'w1');
+  });
+
+  test('rename_file and delete_file are served over the wire and answer with a result frame',
+      () async {
+    final tempDir = Directory.systemTemp.createTempSync('aura_hostd_rpc_fileops_test_');
+    addTearDown(() => tempDir.deleteSync(recursive: true));
+    final roots = WorkspaceRoots(const []);
+    roots.addRoot(tempDir.path, trusted: true);
+    File('${roots.all.single.canonicalPath}/old.txt').writeAsStringSync('content');
+    final client = HostAgentClient(
+      wsUrl: server.wsUrl,
+      authToken: 't',
+      taskHandler: TaskHandler(roots),
+      logger: (_) {},
+    );
+    unawaited(client.run());
+    addTearDown(client.stop);
+
+    final socket = await server.clientSocket;
+    final frames = StreamQueue(socket.map((m) => jsonDecode(m as String) as Map<String, dynamic>));
+    await frames.next; // auth frame
+
+    socket.add(jsonEncode({
+      'type': 'call',
+      'id': 'm1',
+      'method': 'rename_file',
+      'params': {'path': 'old.txt', 'new_path': 'new.txt'},
+    }));
+    final renamed = await frames.next;
+    expect(renamed['type'], 'result');
+    expect(renamed['id'], 'm1');
+    expect(renamed['result'], {'renamed': 'old.txt', 'to': 'new.txt'});
+
+    socket.add(jsonEncode({
+      'type': 'call',
+      'id': 'd1',
+      'method': 'delete_file',
+      'params': {'path': 'new.txt'},
+    }));
+    final deleted = await frames.next;
+    expect(deleted['type'], 'result');
+    expect(deleted['result'], {'deleted': 'new.txt'});
+    expect(Directory(roots.all.single.canonicalPath).listSync(), isEmpty);
   });
 
   test('a refused command carries its policy code next to the English message', () async {
@@ -552,4 +615,16 @@ class _RecordingHandler extends TaskHandler {
     cancelled.add(callId);
     super.cancel(callId);
   }
+}
+
+/// A [Random] whose `nextDouble` is fixed, for the jitter tests.
+class _FixedRandom implements Random {
+  _FixedRandom(this.value);
+  final double value;
+  @override
+  double nextDouble() => value;
+  @override
+  bool nextBool() => false;
+  @override
+  int nextInt(int max) => 0;
 }

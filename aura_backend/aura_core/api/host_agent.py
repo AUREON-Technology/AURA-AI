@@ -18,6 +18,9 @@ reason ``voice_live.py`` documents.
 
 import asyncio
 import json
+import time
+import uuid
+from datetime import datetime, timezone
 from typing import Any, Callable, Mapping
 
 from ..adapters.host_agent import HostAgentSession
@@ -40,6 +43,8 @@ _CLOSE_BAD_REQUEST = 4400
 _CLOSE_STOPPED = 4409
 
 _AUTH_TIMEOUT_S = 5.0
+#: How often a connected socket re-writes its presence record (the record lives longer than this).
+_PRESENCE_REFRESH_S = 30.0
 
 
 class _HeaderCarrier:
@@ -80,9 +85,16 @@ def _host_check(container: Any) -> Callable[[Any], Any]:
         try:
             admitted = await plans.engineer_entitled(principal.user_id.value)
         except Exception:
-            # Admission fails closed; a blip at a later recheck keeps a daemon already admitted
-            # until the next recheck answers (Plan E review #1).
             logger.warning("could not re-check a customer's plan for their daemon", exc_info=True)
+            if not admitted:
+                # Not yet admitted: the lookup failing is the absence of an answer, not a "no".
+                # Returning False here closed the socket 4401, which makes the daemon unpair for
+                # good over a database blip (e.g. the reconnect right after a deploy). Raise so
+                # the caller answers "retry" (1011 at connect, UNAVAILABLE at a recheck), the
+                # same rule the authentication step applies.
+                raise
+            # Already admitted: a blip at a later recheck keeps the daemon until the next recheck
+            # answers (Plan E review #1).
             return admitted
         return admitted
 
@@ -128,7 +140,14 @@ def register_host_agent(
             await websocket.close(code=_CLOSE_SERVER_ERROR)
             return
 
-        if not await host_allowed(principal):
+        try:
+            hosting_allowed = await host_allowed(principal)
+        except Exception:
+            # The plan lookup could not run (database blip). That is not a verdict on the account:
+            # 1011 makes the daemon reconnect with backoff instead of unpairing (see `_host_check`).
+            await websocket.close(code=_CLOSE_SERVER_ERROR)
+            return
+        if not hosting_allowed:
             # A daemon can only ever be usefully paired to an account the server would actually
             # route engineer-agent tool calls to -- refuse it here rather than registering a
             # session nothing will ever call.
@@ -148,8 +167,21 @@ def register_host_agent(
         )
         await registry.register(session)
         logger.info("host agent connected", extra={"user_id": principal.user_id.value})
+        # Which computer this is, for ``GET /runtime/status`` on any worker. A hint: every call
+        # below swallows its own failures, so a cache blip never touches the socket.
+        presence = getattr(container, "runtime_presence", None)
+        connection_id = uuid.uuid4().hex
+        if presence is not None:
+            await presence.announce(
+                principal.user_id.value, connection_id=connection_id,
+                device_id=getattr(principal, "device_id", None), connected_at=datetime.now(timezone.utc),
+            )
+        last_refresh = time.monotonic()
         try:
             while True:
+                if presence is not None and time.monotonic() - last_refresh >= _PRESENCE_REFRESH_S:
+                    await presence.refresh(principal.user_id.value, connection_id)
+                    last_refresh = time.monotonic()
                 try:
                     message = await asyncio.wait_for(
                         websocket.receive(), timeout=credential.seconds_until_due() or 0.001
@@ -213,6 +245,8 @@ def register_host_agent(
             logger.exception("host agent session failed")
         finally:
             await registry.unregister(session)
+            if presence is not None:
+                await presence.clear(principal.user_id.value, connection_id)
             try:
                 await websocket.close()
             except Exception:

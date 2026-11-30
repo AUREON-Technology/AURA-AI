@@ -1,4 +1,4 @@
-"""Postgres :class:`~aura_core.ports.push.PushDeviceStore` over ``aura_push_devices`` (revision 0035;
+"""Postgres :class:`~aura_core.ports.push.PushDeviceStore` over ``aura_push_devices`` (revision 0042;
 no DDL here, CB-20). Shares the container's ``PostgresPool``."""
 
 from __future__ import annotations
