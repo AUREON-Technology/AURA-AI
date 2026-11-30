@@ -6,7 +6,9 @@ the real queue and store, and the real kernel running each task on the scripted 
 
 from __future__ import annotations
 
+import asyncio
 import time
+from datetime import datetime, timezone
 
 import pytest
 
@@ -98,3 +100,25 @@ class TestPlanMode:
         with TestClient(_app(container)) as client:
             assert _submit(client, plan_mode="fast").status_code == 202
             assert _submit(client, plan_mode="whenever").status_code == 422
+
+    def test_plan_mode_survives_the_queue(self, container) -> None:
+        """The queue runs a task from its stored request; a field missing there is silently
+        dropped between submission and the run."""
+        container.router.get("echo").queue(ScriptedTurn(text="ok"))
+        with TestClient(_app(container)) as client:
+            task = _submit(client, plan_mode="fast").json()["task"]
+            spec = asyncio.run(container.agent_task_store.spec(ALICE, task["id"]))
+            assert spec["plan_mode"] == "fast"
+
+
+def test_the_stored_request_round_trips_plan_mode() -> None:
+    from aura_core.domain.identifiers import UserId as _UserId
+    from aura_core.kernel.kernel import TurnRequest
+    from aura_core.tasks import AgentTask, spec_to_turn, turn_to_spec
+
+    turn = TurnRequest(message="m", user_id=_UserId("u"), plan_mode="review")
+    spec = turn_to_spec(turn)
+    now = datetime.now(timezone.utc)
+    task = AgentTask(id="t1", owner="u", goal="m", persona="orchestrator", status="queued",
+                     priority="normal", created_at=now, updated_at=now)
+    assert spec_to_turn(spec, task=task).plan_mode == "review"
