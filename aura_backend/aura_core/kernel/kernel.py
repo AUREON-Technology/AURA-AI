@@ -358,6 +358,9 @@ class KernelDependencies:
     #: instead of the single `executor.execute()` call when the turn's resolved agent declares
     #: `max_plan_iterations > 1`. `None` preserves the pre-agentic-loop behaviour exactly.
     agentic_executor: Any = None
+    #: `FileAuthor` (`execution/authoring.py`, ADR-062): writes one file's contents for an Engineer
+    #: `generate` step. `None` keeps every persona's `generate` steps unhandled, as before.
+    file_author: Any = None
     #: `PushNotifier` (`push/notifier.py`, ADR-060): nudges the person's phone when a turn holds a call
     #: for approval. `None` sends nothing.
     push_notifier: Any = None
@@ -759,6 +762,7 @@ class AIKernel:
                             request, planner_message, tool_declarations, tainted,
                             turn_id=turn_id, correlation=correlation, resume=resume,
                             precomposed=held.plan if held is not None else None,
+                            caller_context=caller_context,
                     )
             except Exception:
                 logger.warning("planning or execution failed; answering directly", exc_info=True)
@@ -1156,6 +1160,7 @@ class AIKernel:
                                     request, planner_message, tool_declarations, tainted,
                                     turn_id=turn_id, correlation=correlation, resume=resume,
                                     precomposed=held.plan if held is not None else None,
+                                    caller_context=caller_context,
                                 ):
                                     if isinstance(item, StepEvent):
                                         yield {"type": "step", **item.as_dict()}
@@ -2715,6 +2720,8 @@ class AIKernel:
         total = getattr(agent, "max_plan_steps", None) if agent is not None else None
         if total and _accepts(deps.planner.plan, "total_steps"):
             extra["total_steps"] = total
+        if self._authors_files(agent) and _accepts(deps.planner.plan, "authoring"):
+            extra["authoring"] = True
         plan = await deps.planner.plan(goal, available_tools=tools, **extra)
         if plan.fallback_reason:
             # The planner already answered "respond directly" for us, but only because its own
@@ -2731,6 +2738,37 @@ class AIKernel:
             # executor for it costs latency and buys nothing.
             return None
         return plan
+
+    def _authors_files(self, agent: Any) -> bool:
+        """An Engineer turn with a file author wired writes files through ``generate`` steps
+        (ADR-062). Every other persona's ``generate`` steps stay unhandled, as before."""
+        return (
+            self._deps.file_author is not None and agent is not None
+            and getattr(agent, "id", None) == "engineer"
+        )
+
+    def _authoring_handlers(
+        self, request: TurnRequest, message: str, plan: Any,
+        caller_context: Sequence[CallerContext],
+    ) -> dict[StepKind, Any] | None:
+        """The ``generate`` handler for an Engineer turn: one file's contents per step, from the
+        turn's message and its guarded caller context (an approved plan rides there, ADR-061).
+        ``None`` for every other turn."""
+        if not self._authors_files(self._resolve_agent(request)):
+            return None
+        author = self._deps.file_author
+        context = tuple(
+            (c.source or "context", c.content()) for c in caller_context if c.content()
+        )
+        planned = tuple(
+            str(s.arguments.get("path")) for s in getattr(plan, "steps", ())
+            if s.kind is StepKind.GENERATE and s.arguments.get("path")
+        )
+
+        async def generate(step: Any) -> str:
+            return await author.author(step, goal=message, planned_paths=planned, context=context)
+
+        return {StepKind.GENERATE: generate}
 
     def _agentic_loop_deadline_s(self) -> float:
         return float(
@@ -2812,6 +2850,7 @@ class AIKernel:
         correlation: CorrelationId | None = None,
         resume: ResumedTurn | None = None,
         precomposed: Any = None,
+        caller_context: Sequence[CallerContext] = (),
     ) -> Any:
         """The execution outcome, or ``None`` when the turn needs no plan. Raises when planning
         or execution fails; ``_run_turn`` turns that into a degraded direct answer."""
@@ -2822,6 +2861,8 @@ class AIKernel:
         if plan is None:
             return None
         context = self._tool_context(request, tainted, await self._user_autonomy(request))
+        handlers = self._authoring_handlers(request, message, plan, caller_context)
+        extra: dict[str, Any] = {"handlers": handlers} if handlers else {}
         loop = self._loop_arguments(request, message, tools, tainted, turn_id, correlation)
         if loop is not None:
             return await deps.agentic_executor.run(
@@ -2831,6 +2872,7 @@ class AIKernel:
                 confirmations=confirmations,
                 available_tools=tools,
                 **loop,
+                **extra,
             )
         _, gate = self._turn_budget_and_gate(request)
         return await deps.executor.execute(
@@ -2839,6 +2881,7 @@ class AIKernel:
             capabilities=request.capabilities,
             confirmations=confirmations,
             gate=gate,
+            **extra,
         )
 
     async def _iter_execution(
@@ -2852,6 +2895,7 @@ class AIKernel:
         correlation: CorrelationId | None = None,
         resume: ResumedTurn | None = None,
         precomposed: Any = None,
+        caller_context: Sequence[CallerContext] = (),
     ) -> AsyncIterator[StepEvent | LoopEvent | ExecutionOutcome]:
         """Yield step progress, then the outcome. Prefer ``executor.stream``."""
         deps = self._deps
@@ -2861,6 +2905,8 @@ class AIKernel:
         if plan is None:
             return
         context = self._tool_context(request, tainted, await self._user_autonomy(request))
+        handlers = self._authoring_handlers(request, message, plan, caller_context)
+        extra: dict[str, Any] = {"handlers": handlers} if handlers else {}
         loop = self._loop_arguments(request, message, tools, tainted, turn_id, correlation)
         if loop is not None:
             async for item in deps.agentic_executor.stream(
@@ -2870,6 +2916,7 @@ class AIKernel:
                 confirmations=confirmations,
                 available_tools=tools,
                 **loop,
+                **extra,
             ):
                 yield item
             return
@@ -2882,6 +2929,7 @@ class AIKernel:
                 capabilities=request.capabilities,
                 confirmations=confirmations,
                 gate=gate,
+                **extra,
             ):
                 yield item
             return
@@ -2891,6 +2939,7 @@ class AIKernel:
             capabilities=request.capabilities,
             confirmations=confirmations,
             gate=gate,
+            **extra,
         )
 
     async def _hold_plan_for_review(

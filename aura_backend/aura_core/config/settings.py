@@ -1312,6 +1312,9 @@ class ReasoningSettings:
     #: tools/registry.py HOST_APPROVAL_WINDOW_S), or an approved command is cut off mid-run
     #: (audit FSA-041).
     engineer_loop_deadline_s: float = 960.0
+    #: The most tokens one Engineer `generate` step may write for one file (ADR-062), on a provider
+    #: that declares it can finish them in time; every other provider gets 700, as the planner does.
+    engineer_author_max_tokens: int = 4096
     #: How many `delegate_to_agent` hops a call tree may contain (`aura_core/tools/delegation.py`).
     #: `1` means a delegating persona's own sub-turn cannot itself delegate further -- the default
     #: ceiling, combined with only `orchestrator` holding the tool, caps recursion at exactly one
@@ -1385,6 +1388,7 @@ class ReasoningSettings:
             tot_depth=_int("REASONING_TOT_DEPTH", 3, minimum=1, maximum=6),
             tot_max_nodes=_int("REASONING_TOT_MAX_NODES", 12, minimum=2, maximum=64),
             verification_enabled=_bool("REASONING_VERIFICATION_ENABLED", True),
+            engineer_author_max_tokens=_int("ENGINEER_AUTHOR_MAX_TOKENS", 4096, minimum=700, maximum=16384),
             engineer_loop_deadline_s=_float(
                 "REASONING_ENGINEER_LOOP_DEADLINE_S", 960.0, minimum=10.0, maximum=3600.0
             ),

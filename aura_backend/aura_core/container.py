@@ -52,6 +52,7 @@ from .context.tokenizer import get_tokenizer, tokenizer_for
 from .domain.errors import ConfigurationError
 from .domain.identifiers import SessionId
 from .execution.agentic_loop import AgenticExecutor
+from .execution.authoring import FileAuthor
 from .execution.critic import Critic, LLMCritic
 from .execution.recovery import RecoveryPolicy
 from .execution.stuck import StuckConfig
@@ -531,6 +532,18 @@ class Container:
             if settings.reasoning.planning_enabled
             else None
         )
+        # ADR-062: the Engineer's generate steps write one file each. Nothing to call until a
+        # step asks; without planning there are no steps to ask.
+        self.file_author = (
+            FileAuthor(
+                self.router, self.prompts,
+                max_tokens=700,
+                preferred_max_tokens=settings.reasoning.engineer_author_max_tokens,
+                timeout_s=settings.llm.request_timeout_s,
+            )
+            if settings.reasoning.planning_enabled
+            else None
+        )
         self.reasoner = ReasoningEngine(
             router=self.router,
             prompts=self.prompts,
@@ -740,6 +753,7 @@ class Container:
                 reasoner=self.reasoner,
                 executor=self.executor,
                 agentic_executor=self.agentic_executor,
+                file_author=self.file_author,
                 push_notifier=self.push_notifier,
                 engineer_runs=self.engineer_runs,
                 engineer_consent=self.engineer_consent,

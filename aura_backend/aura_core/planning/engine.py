@@ -336,7 +336,8 @@ class PlanningEngine:
     # -- planning ----------------------------------------------------------------------
 
     def _render_prompt(
-        self, goal_text: str, tools: Sequence[Mapping[str, Any]], limit: int, cap: int
+        self, goal_text: str, tools: Sequence[Mapping[str, Any]], limit: int, cap: int,
+        authoring: bool = False,
     ) -> Any:
         """Render ``task.plan_decomposition`` within ``cap`` characters.
 
@@ -344,7 +345,7 @@ class PlanningEngine:
         usable floor, and the tool block gets what is left, filled with the tools most relevant
         to the goal.
         """
-        variables = {"max_steps": str(limit)}
+        variables = {"max_steps": str(limit), "authoring": "true" if authoring else ""}
         base = len(self._prompts.render(
             "task.plan_decomposition", {"goal": "", "tools": "", **variables}
         ).text)
@@ -368,6 +369,7 @@ class PlanningEngine:
         prompt_max_chars: int | None = None,
         agentic: bool = False,
         total_steps: int | None = None,
+        authoring: bool = False,
     ) -> Plan:
         """Decompose a goal into a step DAG.
 
@@ -388,6 +390,7 @@ class PlanningEngine:
             _goal_text(goal), available_tools, limit,
             prompt_max_chars
             or (self._agentic_prompt_chars if agentic else self._max_prompt_chars),
+            authoring,
         )
 
         try:
@@ -447,6 +450,7 @@ class PlanningEngine:
 
         plan = Plan(
             id=PlanId.new(), goal=goal, steps=tuple(steps[:limit]), max_steps=budget,
+            authoring=authoring,
             generation_tokens=generation_tokens, fallback_reason=fallback_reason,
         )
         if self._metrics is not None:
@@ -661,6 +665,8 @@ class PlanningEngine:
             params = inspect.signature(self.plan).parameters.values()
             if any(p.name == "agentic" or p.kind is inspect.Parameter.VAR_KEYWORD for p in params):
                 extra["agentic"] = True
+        if plan.authoring:
+            extra["authoring"] = True
         fresh = await self.plan(
             revised_goal,
             available_tools=available_tools,
