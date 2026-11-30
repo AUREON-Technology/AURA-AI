@@ -5877,4 +5877,15 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get chatPlanFeedbackFailed => 'Couldn\'t send your note. Try again.';
+
+  @override
+  String get chatAttachDocument => 'Add a document to Knowledge';
+
+  @override
+  String get chatDocumentUploading => 'Uploading document';
+
+  @override
+  String chatDocumentResult(String name, String message) {
+    return '$name: $message';
+  }
 }

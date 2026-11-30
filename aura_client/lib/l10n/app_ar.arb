@@ -1624,5 +1624,8 @@
   "chatPlanFeedbackUnchanged": "ملاحظتك ماغيّرتش الخطة. لسه مستنياك.",
   "chatPlanFeedbackExpired": "الخطة دي انتهت أو اتستخدمت قبل كده. اطلب تاني عشان تاخد واحدة جديدة.",
   "chatPlanFeedbackNotRevisable": "الخطة ماينفعش تتعدّل أكتر. لسه تقدر تأكّدها أو تلغيها.",
-  "chatPlanFeedbackFailed": "ماقدرناش نبعت ملاحظتك. جرّب تاني."
+  "chatPlanFeedbackFailed": "ماقدرناش نبعت ملاحظتك. جرّب تاني.",
+  "chatAttachDocument": "ضيف مستند للمعرفة",
+  "chatDocumentUploading": "جاري رفع المستند",
+  "chatDocumentResult": "{name}: {message}"
 }

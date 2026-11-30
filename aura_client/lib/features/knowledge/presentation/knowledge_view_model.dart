@@ -142,6 +142,10 @@ class KnowledgeViewModel extends Notifier<KnowledgeUiState> {
     return const KnowledgeUiState(loading: true);
   }
 
+  /// Forgets the last upload or save message. The chat box's uploader reads the outcome and then
+  /// clears it, so the Knowledge screen does not open later on a message about a file it never saw.
+  void clearIngestMessage() => state = state.copyWith(clearIngest: true, ingestError: false);
+
   Future<void> refresh() async {
     state = state.copyWith(loading: true, clearError: true);
     try {

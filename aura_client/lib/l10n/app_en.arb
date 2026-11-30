@@ -7787,5 +7787,25 @@
   "chatPlanFeedbackFailed": "Couldn't send your note. Try again.",
   "@chatPlanFeedbackFailed": {
     "description": "Snackbar: plan feedback failed"
+  },
+  "chatAttachDocument": "Add a document to Knowledge",
+  "@chatAttachDocument": {
+    "description": "Chat composer: button that uploads a PDF, Markdown, text or HTML file to Knowledge"
+  },
+  "chatDocumentUploading": "Uploading document",
+  "@chatDocumentUploading": {
+    "description": "Chat composer: screen-reader label while a document uploads"
+  },
+  "chatDocumentResult": "{name}: {message}",
+  "@chatDocumentResult": {
+    "description": "Chat: the outcome of uploading one document, e.g. 'plan.pdf: Uploaded.'",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      },
+      "message": {
+        "type": "String"
+      }
+    }
   }
 }
