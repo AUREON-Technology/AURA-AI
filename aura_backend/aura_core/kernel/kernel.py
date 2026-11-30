@@ -773,6 +773,7 @@ class AIKernel:
                             name=report.tool, ok=report.ok,
                             duration_ms=report.duration_ms,
                             error_kind=report.error_kind, allowed=report.allowed,
+                            side_effecting=self._tool_is_side_effecting(report.tool),
                         )
                     )
                     if report.needs_confirmation:
@@ -1173,6 +1174,7 @@ class AIKernel:
                                 name=report.tool, ok=report.ok,
                                 duration_ms=report.duration_ms,
                                 error_kind=report.error_kind, allowed=report.allowed,
+                                side_effecting=self._tool_is_side_effecting(report.tool),
                             )
                         )
                         if report.needs_confirmation:
@@ -2558,15 +2560,28 @@ class AIKernel:
     ) -> bool:
         """The answer claims a completed action, and nothing this turn did could back it (A1).
 
-        Backed means any tool ran and succeeded, or something awaits the person's confirmation.
-        Deliberately generous: a succeeded read-only tool also counts, so the check fires only
-        when no tool ran at all -- the case the audit found, and one with no false "backing".
+        Backed means a *side-effecting* tool step succeeded (``propose_*``, ``create_*``,
+        ``remember_fact``, ...), or something awaits the person's confirmation. A read that
+        succeeded (``list_tasks``) does not back "I've added the task": the planner may have run
+        the wrong tool, and the model then reports the write it was asked for rather than the
+        read it got. A tool whose spec could not be read counts as side-effecting, so an unknown
+        tool never produces a false hit.
         """
         if needs_confirmation or pending_tool_calls:
             return False
-        if any(t.ok and t.allowed for t in tools):
+        if any(t.ok and t.allowed and t.side_effecting for t in tools):
             return False
         return claims_completed_action(answer)
+
+    def _tool_is_side_effecting(self, name: str) -> bool:
+        """Whether tool ``name`` changes state outside AURA; ``True`` when that is unknown."""
+        tools = self._deps.tools
+        if tools is None:
+            return True
+        try:
+            return bool(tools.spec(name).side_effecting)
+        except Exception:
+            return True
 
     @staticmethod
     def _with_unbacked_note(request: TurnRequest, answer: str) -> str:

@@ -133,6 +133,10 @@ class ToolTelemetry:
     duration_ms: float
     error_kind: str | None = None
     allowed: bool = True
+    #: Whether the tool changes state outside AURA. What backs an action claim (audit A1) is a
+    #: successful *side-effecting* step: a read that succeeded says nothing about a write. Unknown
+    #: counts as side-effecting, so a tool whose spec cannot be read never causes a false hit.
+    side_effecting: bool = True
 
 
 @dataclass(frozen=True, slots=True)
