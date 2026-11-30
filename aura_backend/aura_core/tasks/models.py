@@ -115,6 +115,8 @@ class AgentTask:
     #: The link between a plan and the task it led to: ``{"to_task_id", "kind"}`` on an analyst
     #: task whose plan was approved or revised, ``{"from_task_id", "kind"}`` on the task it made.
     handoff: Mapping[str, Any] | None = None
+    #: ``low`` / ``medium`` / ``high`` from the approved plan (ADR-062); ``None`` otherwise.
+    complexity: str | None = None
 
     @property
     def is_terminal(self) -> bool:
@@ -140,6 +142,7 @@ class AgentTask:
             "error": dict(self.error) if self.error is not None else None,
             "delivery": dict(self.delivery) if self.delivery is not None else None,
             "handoff": dict(self.handoff) if self.handoff is not None else None,
+            "complexity": self.complexity,
         }
 
     @classmethod
@@ -162,6 +165,7 @@ class AgentTask:
             cancel_requested=bool(data.get("cancel_requested")),
             result=data.get("result"), error=data.get("error"),
             delivery=data.get("delivery"), handoff=data.get("handoff"),
+            complexity=data.get("complexity"),
         )
 
     def public(self) -> dict[str, Any]:

@@ -34,6 +34,7 @@ import asyncio
 import hashlib
 import json
 import uuid
+from dataclasses import replace
 from datetime import datetime, timedelta, timezone
 from typing import Any, Awaitable, Callable, Literal
 
@@ -45,6 +46,7 @@ from ..domain.errors import (
     ValidationError,
 )
 from ..domain.delivery import REPO_PATTERN, Delivery, is_valid_branch
+from ..domain.project import plan_complexity
 from ..domain.identifiers import CorrelationId
 from ..domain.untrusted import MAX_UNTRUSTED_CHARS
 from ..history.run_search import parse_bound
@@ -299,6 +301,7 @@ def register_agent_task_ops(
         request: Any, caller: Any, *, goal: str, persona: str, priority: str,
         session_id: str | None, run_at: datetime | None, fields: dict[str, Any],
         delivery: Delivery | None = None, handoff: dict[str, Any] | None = None,
+        complexity: str | None = None,
     ) -> AgentTask:
         """Validate, admit and queue one task -- the path every new task takes, whether a person
         submitted it or an approved plan created it, so the checks are the same for both."""
@@ -308,6 +311,8 @@ def register_agent_task_ops(
             {**fields, "message": goal, "agent": persona, "session_id": session_id},
             caller, request,
         )
+        if complexity is not None:
+            turn = replace(turn, complexity=complexity)
         reservation, turn = await admit_turn(caller, persona, turn)
         try:
             # Consent is refused here, at submission, not discovered later in a failed task.
@@ -318,7 +323,7 @@ def register_agent_task_ops(
             task = AgentTask(
                 id=task_id, owner=caller.user_id.value, goal=goal,
                 delivery=delivery.to_dict(task_id, goal) if delivery is not None else None,
-                handoff=handoff,
+                handoff=handoff, complexity=complexity,
                 persona=persona, status=TaskStatus.QUEUED, priority=priority,
                 created_at=now, updated_at=now, run_at=run_at, heartbeat_at=now,
                 correlation_id=CorrelationId.new().value, attempts=1,
@@ -650,6 +655,11 @@ def register_agent_task_ops(
                 session_id=task.session_id, run_at=None, fields=fields,
                 delivery=Delivery.from_dict(task.delivery) if task.delivery else None,
                 handoff={"from_task_id": task.id, "kind": kind},
+                # The analyst's rating picks the Engineer's model tier (D-3, ADR-062).
+                complexity=(
+                    plan_complexity(str((task.result or {}).get("message") or ""))
+                    if kind == "approved" else None
+                ),
             )
             now = _now()
             done = task.with_(

@@ -262,6 +262,26 @@ class TestPlanReview:
             assert cancelled.json()["task"]["status"] == "cancelled"
 
 
+class TestComplexity:
+    def test_approve_carries_the_plans_complexity_to_the_engineer_task_and_turn(self, container) -> None:
+        with TestClient(_app(container)) as client:
+            _engineer_ready(container, client)
+            plan_task = _plan_ready(container, client, plan=PLAN.replace("low: one resource", "high: many services"))
+            engineer = client.post(f"{TASKS}/{plan_task['id']}/plan/approve", headers=AUTH_E,
+                                   json={}).json()["task"]
+            assert engineer["complexity"] == "high"
+            spec = asyncio.run(container.agent_task_store.spec(ENG, engineer["id"]))
+            assert spec["complexity"] == "high"
+
+    def test_a_plan_without_a_rating_leaves_it_unset(self, container) -> None:
+        with TestClient(_app(container)) as client:
+            _engineer_ready(container, client)
+            plan_task = _plan_ready(container, client, plan="## Summary\nA todo API.")
+            engineer = client.post(f"{TASKS}/{plan_task['id']}/plan/approve", headers=AUTH_E,
+                                   json={}).json()["task"]
+            assert engineer["complexity"] is None
+
+
 class TestPlanReviewFocus:
     def test_approving_twice_with_one_key_makes_one_engineer_task(self, container) -> None:
         with TestClient(_app(container)) as client:

@@ -181,6 +181,9 @@ class TurnRequest:
     #: over ``plan``; both ``None`` is today's behaviour. ``review`` plans and then holds the plan
     #: for the user's approval instead of executing it.
     plan_mode: str | None = None
+    #: A project task's complexity (`low`/`medium`/`high`) from the plan the person approved
+    #: (ADR-062). `high` makes an Engineer turn prefer the `reasoning` pool; `None` changes nothing.
+    complexity: str | None = None
     #: ADR-047 (row 41): acceptance criteria the caller wants the run checked against (at most
     #: 20 of 300 characters, ``execution/acceptance.py``). Empty is today's behaviour exactly.
     #: With criteria the planner is told them, and ``agent_loop.acceptance`` reports
@@ -1991,6 +1994,7 @@ class AIKernel:
             workload=request.workload,
             message=request.message,
             complexity_threshold=threshold,
+            complexity=request.complexity,
         )
 
     async def _require_engineer_consent(self, request: TurnRequest) -> None:

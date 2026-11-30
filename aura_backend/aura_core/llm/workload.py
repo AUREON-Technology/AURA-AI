@@ -77,6 +77,7 @@ def workload_for_turn(
     workload: WorkloadClass | None = None,
     message: str | None = None,
     complexity_threshold: float | None = None,
+    complexity: str | None = None,
 ) -> WorkloadHint:
     """The hint for one kernel turn. ``workload`` overrides the route/persona derivation.
 
@@ -91,6 +92,11 @@ def workload_for_turn(
     """
     cls = workload or workload_class_for_turn(route, agent)
     pool = _POOL_FOR_WORKLOAD[cls]
+    if cls is WorkloadClass.ENGINEER and complexity == "high":
+        # ADR-062 / owner decision D-3: a project the analyst rated high is built on the
+        # strongest model -- the `reasoning` pool (where, e.g., the ADR-033 `claude` slot is
+        # declared). A preference like every pool here: with none eligible the router falls back.
+        pool = ModelPool.REASONING
     if (
         complexity_threshold is not None
         and workload is None
