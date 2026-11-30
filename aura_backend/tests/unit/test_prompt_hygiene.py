@@ -60,14 +60,29 @@ class TestOrchestratorPrompt:
         assert "1.2.0" in registry.versions("system.orchestrator")
         assert registry.get("system.orchestrator", version="1.2.0").version == "1.2.0"
 
-    def test_delegation_guidance_names_the_read_only_limit(self) -> None:
+    def test_the_orchestrator_prompt_carries_no_delegation_text(self) -> None:
+        """Pinned prompt text is reserved before packing, so on the 400-token default cap every token
+        competes with tool output. The planner, not this prompt, chooses `delegate_to_agent`; its
+        guidance lives in the tool's description (see ``TestDelegationGuidance``)."""
         template = build_default_registry().get("system.orchestrator")
-        text = template.render({"fence_rules": "", "capabilities": "delegate_to_agent, calculator"}).text
-        assert "delegate_to_agent" in text
-        assert "read-only" in text
-        assert "needs confirmation is refused" in text
-        assert "standalone instruction" in text
+        text = template.render({"fence_rules": "", "capabilities": "delegate_to_agent"}).text
+        assert "delegate_to_agent" in text  # only the tool list names it
+        assert "read-only" not in text
 
-    def test_the_guidance_is_absent_on_a_turn_with_no_tools(self) -> None:
-        template = build_default_registry().get("system.orchestrator")
-        assert "delegate_to_agent" not in template.render({"fence_rules": ""}).text
+    def test_the_prompt_is_no_larger_than_before_the_audit(self) -> None:
+        registry = build_default_registry()
+        values = {"fence_rules": "", "capabilities": "delegate_to_agent, calculator"}
+        before = registry.get("system.orchestrator", version="1.2.0").render(values).text
+        now = registry.get("system.orchestrator").render(values).text
+        assert len(now) <= len(before)
+
+
+class TestDelegationGuidance:
+    def test_the_limit_leads_the_tool_description_so_a_clipped_line_still_shows_it(self, container) -> None:
+        description = container.tools.spec("delegate_to_agent").description
+        assert description.startswith("Read-only sub-tasks only")
+        head = description[:100]  # the planner's per-tool line is clipped to ~100 characters
+        assert "refused" in head and "confirmation" in head
+
+    def test_it_still_says_to_write_a_standalone_instruction(self, container) -> None:
+        assert "standalone instruction" in container.tools.spec("delegate_to_agent").description

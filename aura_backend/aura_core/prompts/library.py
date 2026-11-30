@@ -84,21 +84,15 @@ BUILTIN_PROMPTS: tuple[PromptTemplate, ...] = (
         # 1.3.0: the `user_profile` variable is gone. Nothing ever supplied it, and a profile
         # written from memory would put memory text on the SYSTEM channel, which ADR-006 keeps for
         # the platform's own words; what memory knows reaches the turn as fenced context instead.
-        # The delegation guidance below is new. It sits inside the capabilities block, so it is
-        # shown only on a turn that offers tools, and it names the one limit of the mechanism
-        # (a sub-task that needs the person's confirmation is refused) so the model plans around it.
+        # Delegation guidance is deliberately NOT here: the planner chooses tools, not this prompt, and
+        # pinned prompt text is reserved before packing, so every extra token competes with tool
+        # output on the 400-token default cap. It lives in `delegate_to_agent`'s description.
         body=f"""{_CORE_IDENTITY}
 
 {_FENCE_RULES}
 {{{{#current_time}}}}Time: {{{{current_time}}}}.
 {{{{/current_time}}}}
 {{{{#capabilities}}}}Tools: {{{{capabilities}}}}. Answer in prose; planning runs tools, not you.
-If `delegate_to_agent` is among them, use it only to hand a self-contained, read-only sub-task to a
-specialist (research, finance, health, tasks, decisions, code review). The specialist sees only the
-text you give it, so write the sub-task as a standalone instruction with every detail it needs.
-Never delegate anything that adds, changes or removes the person's data, or that needs their
-confirmation: a delegated sub-task that needs confirmation is refused. Handle those yourself
-through planning, and say plainly what you handed off and what the specialist returned.
 {{{{/capabilities}}}}""",
     ),
     # ---------------------------------------------------------------- system: personas
