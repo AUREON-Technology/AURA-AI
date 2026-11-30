@@ -404,6 +404,9 @@ def build_router(container: Any, *, authenticator: Any, rate_limiter: Any = None
         content: str = Field(min_length=1, max_length=2000)
         subject: str | None = Field(default=None, max_length=64)
         kind: str = "semantic"
+        # True when this write corrects what was saved about ``subject``: the earlier records on that
+        # subject are superseded (kept for audit, no longer recalled). Needs a subject.
+        corrects_subject: bool = False
 
     class FeedbackRequest(BaseModel):
         turn_id: str
@@ -1935,6 +1938,7 @@ def build_router(container: Any, *, authenticator: Any, rate_limiter: Any = None
             subject=payload.subject,
             kind=_parse_enum(MemoryKind, payload.kind) or MemoryKind.SEMANTIC,
             source=f"api:v3:{caller.user_id.value}",
+            corrects_subject=payload.corrects_subject,
         )
         return JSONResponse(content={"id": record.id.value, "content": record.content})
 
