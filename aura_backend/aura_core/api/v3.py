@@ -2475,6 +2475,7 @@ def build_router(container: Any, *, authenticator: Any, rate_limiter: Any = None
         router, container, principal=principal, enforce_rate_limit=enforce_rate_limit,
         idempotent=idempotent, Depends=Depends, HTTPException=HTTPException,
         JSONResponse=JSONResponse, Request=Request,
+        engineer_granted=engineer_granted, AuthorizationError=AuthorizationError,
     )
 
     class EngineerConsentRequest(BaseModel):
