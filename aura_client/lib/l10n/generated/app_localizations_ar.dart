@@ -5896,4 +5896,15 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String get chatPlanFeedbackFailed => 'ماقدرناش نبعت ملاحظتك. جرّب تاني.';
+
+  @override
+  String get chatAttachDocument => 'ضيف مستند للمعرفة';
+
+  @override
+  String get chatDocumentUploading => 'جاري رفع المستند';
+
+  @override
+  String chatDocumentResult(String name, String message) {
+    return '$name: $message';
+  }
 }

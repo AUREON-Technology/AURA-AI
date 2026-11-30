@@ -227,9 +227,9 @@ Every route the production gateway (`aura_service.app`) mounts, and where the Fl
 | DELETE | `/api/v3/knowledge/documents` | `aura_client/lib/core/ai/knowledge/knowledge_center.dart:29`, `aura_client/lib/core/ai/knowledge/knowledge_center.dart:50` (+3) | — | — | called |  |
 | GET | `/api/v3/knowledge/documents` | `aura_client/lib/core/ai/knowledge/knowledge_center.dart:29`, `aura_client/lib/core/ai/knowledge/knowledge_center.dart:50` (+3) | — | — | called |  |
 | POST | `/api/v3/knowledge/documents` | `aura_client/lib/core/ai/knowledge/knowledge_center.dart:29`, `aura_client/lib/core/ai/knowledge/knowledge_center.dart:50` (+3) | — | — | called |  |
-| POST | `/api/v3/knowledge/documents/upload` | `aura_client/lib/core/ai/knowledge/knowledge_center.dart:347`, `aura_client/lib/core/ai/knowledge/knowledge_center.dart:371` (+1) | — | — | called |  |
-| DELETE | `/api/v3/knowledge/documents/{document_id}` | `aura_client/lib/core/ai/knowledge/knowledge_center.dart:442`, `aura_client/lib/features/knowledge/presentation/knowledge_center_page.dart:11` | — | — | called |  |
-| GET | `/api/v3/knowledge/documents/{document_id}` | `aura_client/lib/core/ai/knowledge/knowledge_center.dart:442`, `aura_client/lib/features/knowledge/presentation/knowledge_center_page.dart:11` | — | — | called |  |
+| POST | `/api/v3/knowledge/documents/upload` | `aura_client/lib/core/ai/knowledge/knowledge_center.dart:347`, `aura_client/lib/core/ai/knowledge/knowledge_center.dart:371` (+2) | — | — | called |  |
+| DELETE | `/api/v3/knowledge/documents/{document_id}` | `aura_client/lib/core/ai/knowledge/knowledge_center.dart:442`, `aura_client/lib/features/chat/presentation/widgets/chat_document_upload.dart:20` (+1) | — | — | called |  |
+| GET | `/api/v3/knowledge/documents/{document_id}` | `aura_client/lib/core/ai/knowledge/knowledge_center.dart:442`, `aura_client/lib/features/chat/presentation/widgets/chat_document_upload.dart:20` (+1) | — | — | called |  |
 | DELETE | `/api/v3/knowledge/documents/{document_id}/cag-pin` | `aura_client/lib/core/ai/knowledge/knowledge_center.dart:459` | — | — | called |  |
 | POST | `/api/v3/knowledge/documents/{document_id}/cag-pin` | `aura_client/lib/core/ai/knowledge/knowledge_center.dart:459` | — | — | called |  |
 | GET | `/api/v3/knowledge/graph` | `aura_client/lib/core/ai/knowledge/knowledge_graph_client.dart:2`, `aura_client/lib/core/ai/knowledge/knowledge_graph_client.dart:94` (+2) | — | — | called |  |

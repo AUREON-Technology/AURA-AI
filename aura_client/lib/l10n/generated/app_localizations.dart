@@ -9851,6 +9851,24 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Couldn\'t send your note. Try again.'**
   String get chatPlanFeedbackFailed;
+
+  /// Chat composer: button that uploads a PDF, Markdown, text or HTML file to Knowledge
+  ///
+  /// In en, this message translates to:
+  /// **'Add a document to Knowledge'**
+  String get chatAttachDocument;
+
+  /// Chat composer: screen-reader label while a document uploads
+  ///
+  /// In en, this message translates to:
+  /// **'Uploading document'**
+  String get chatDocumentUploading;
+
+  /// Chat: the outcome of uploading one document, e.g. 'plan.pdf: Uploaded.'
+  ///
+  /// In en, this message translates to:
+  /// **'{name}: {message}'**
+  String chatDocumentResult(String name, String message);
 }
 
 class _AppLocalizationsDelegate
