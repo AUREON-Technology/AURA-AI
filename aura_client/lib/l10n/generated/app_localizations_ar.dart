@@ -5461,6 +5461,24 @@ class AppLocalizationsAr extends AppLocalizations {
   String get agentTaskStatusRunning => 'شغّالة';
 
   @override
+  String get agentTaskReview => 'راجع ووافق';
+
+  @override
+  String get agentTaskReviewTitle => 'المهمة دي مستنية موافقتك';
+
+  @override
+  String get agentTaskReviewNothingPending => 'مبقتش مستنية حاجة خلاص.';
+
+  @override
+  String get agentTaskReviewLater => 'مش دلوقتي';
+
+  @override
+  String get agentTaskApprove => 'وافق وشغّل';
+
+  @override
+  String get agentTaskCancelTask => 'ألغِ المهمة';
+
+  @override
   String get agentTaskStatusAwaitingApproval => 'مستنية موافقتك';
 
   @override

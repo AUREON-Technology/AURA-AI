@@ -5438,6 +5438,25 @@ class AppLocalizationsEn extends AppLocalizations {
   String get agentTaskStatusRunning => 'Running';
 
   @override
+  String get agentTaskReview => 'Review and approve';
+
+  @override
+  String get agentTaskReviewTitle => 'This task is waiting for your approval';
+
+  @override
+  String get agentTaskReviewNothingPending =>
+      'It is not waiting on anything any more.';
+
+  @override
+  String get agentTaskReviewLater => 'Not now';
+
+  @override
+  String get agentTaskApprove => 'Approve and run';
+
+  @override
+  String get agentTaskCancelTask => 'Cancel task';
+
+  @override
   String get agentTaskStatusAwaitingApproval => 'Needs your approval';
 
   @override

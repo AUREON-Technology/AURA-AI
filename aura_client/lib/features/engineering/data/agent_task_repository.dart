@@ -48,6 +48,27 @@ class AgentTask {
   }
 }
 
+/// A confirm-gated tool call a task stopped on (`result.pending_tool_calls`, audit E4).
+class AgentTaskPendingCall {
+  const AgentTaskPendingCall({required this.approvalId, required this.tool, this.arguments = const {}});
+
+  final String approvalId;
+  final String tool;
+  final Map<String, dynamic> arguments;
+
+  static AgentTaskPendingCall? fromJson(Object? raw) {
+    if (raw is! Map) return null;
+    final approvalId = raw['approval_id']?.toString();
+    if (approvalId == null || approvalId.isEmpty) return null;
+    final args = raw['arguments'];
+    return AgentTaskPendingCall(
+      approvalId: approvalId,
+      tool: raw['tool']?.toString() ?? '',
+      arguments: args is Map ? args.map((k, v) => MapEntry(k.toString(), v)) : const {},
+    );
+  }
+}
+
 /// What the server said to a submission that it accepted.
 class AgentTaskAccepted {
   const AgentTaskAccepted({required this.task, required this.idempotentReplay});
@@ -109,6 +130,31 @@ class AgentTaskRepository {
       task: AgentTask.fromJson(_asMap(map['task']), queue: _asMap(map['queue'])),
       idempotentReplay: map['idempotent_replay'] == true || response.statusCode == 200,
     );
+  }
+
+  /// The calls a task awaiting approval is waiting on, from `GET /agents/tasks/{id}` (the list
+  /// carries only a summary of each result).
+  Future<List<AgentTaskPendingCall>> pendingCalls(String taskId) async {
+    final decoded = await _api.json(method: 'GET', path: '/api/v3/agents/tasks/${Uri.encodeComponent(taskId)}');
+    final result = _asMap(_asMap(decoded['task'])['result']);
+    final raw = result['pending_tool_calls'];
+    return (raw is List ? raw : const []).map(AgentTaskPendingCall.fromJson).whereType<AgentTaskPendingCall>().toList();
+  }
+
+  /// `POST /agents/tasks/{id}/approve`: runs the approved calls, once. [clientRequestId] makes a
+  /// retry after a lost answer return the same task instead of `409 confirmation_invalid`.
+  Future<void> approve(String taskId, List<String> approvalIds, {required String clientRequestId}) async {
+    await _api.json(
+      method: 'POST',
+      path: '/api/v3/agents/tasks/${Uri.encodeComponent(taskId)}/approve',
+      idempotencyKey: clientRequestId,
+      body: {'approval_ids': approvalIds, 'client_request_id': clientRequestId},
+    );
+  }
+
+  /// `POST /agents/tasks/{id}/cancel`. Idempotent on the server: a finished task is unchanged.
+  Future<void> cancel(String taskId) async {
+    await _api.json(method: 'POST', path: '/api/v3/agents/tasks/${Uri.encodeComponent(taskId)}/cancel');
   }
 
   /// `GET /agents/tasks`: the caller's own tasks, newest first.

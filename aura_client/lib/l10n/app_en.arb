@@ -7257,6 +7257,30 @@
   "@agentTaskStatusRunning": {
     "description": "Agent task status"
   },
+  "agentTaskReview": "Review and approve",
+  "@agentTaskReview": {
+    "description": "Agent tasks: button on a task awaiting approval that opens what it wants to do"
+  },
+  "agentTaskReviewTitle": "This task is waiting for your approval",
+  "@agentTaskReviewTitle": {
+    "description": "Agent tasks: title of the dialog listing the tool calls a task is waiting on"
+  },
+  "agentTaskReviewNothingPending": "It is not waiting on anything any more.",
+  "@agentTaskReviewNothingPending": {
+    "description": "Agent tasks: the task no longer has pending calls"
+  },
+  "agentTaskReviewLater": "Not now",
+  "@agentTaskReviewLater": {
+    "description": "Agent tasks: close the approval dialog without deciding"
+  },
+  "agentTaskApprove": "Approve and run",
+  "@agentTaskApprove": {
+    "description": "Agent tasks: approve the listed calls; the task runs them once"
+  },
+  "agentTaskCancelTask": "Cancel task",
+  "@agentTaskCancelTask": {
+    "description": "Agent tasks: cancel a queued, running or waiting task"
+  },
   "agentTaskStatusAwaitingApproval": "Needs your approval",
   "@agentTaskStatusAwaitingApproval": {
     "description": "Agent task status"

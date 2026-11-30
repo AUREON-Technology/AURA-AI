@@ -9108,6 +9108,42 @@ abstract class AppLocalizations {
   /// **'Running'**
   String get agentTaskStatusRunning;
 
+  /// Agent tasks: button on a task awaiting approval that opens what it wants to do
+  ///
+  /// In en, this message translates to:
+  /// **'Review and approve'**
+  String get agentTaskReview;
+
+  /// Agent tasks: title of the dialog listing the tool calls a task is waiting on
+  ///
+  /// In en, this message translates to:
+  /// **'This task is waiting for your approval'**
+  String get agentTaskReviewTitle;
+
+  /// Agent tasks: the task no longer has pending calls
+  ///
+  /// In en, this message translates to:
+  /// **'It is not waiting on anything any more.'**
+  String get agentTaskReviewNothingPending;
+
+  /// Agent tasks: close the approval dialog without deciding
+  ///
+  /// In en, this message translates to:
+  /// **'Not now'**
+  String get agentTaskReviewLater;
+
+  /// Agent tasks: approve the listed calls; the task runs them once
+  ///
+  /// In en, this message translates to:
+  /// **'Approve and run'**
+  String get agentTaskApprove;
+
+  /// Agent tasks: cancel a queued, running or waiting task
+  ///
+  /// In en, this message translates to:
+  /// **'Cancel task'**
+  String get agentTaskCancelTask;
+
   /// Agent task status
   ///
   /// In en, this message translates to:
