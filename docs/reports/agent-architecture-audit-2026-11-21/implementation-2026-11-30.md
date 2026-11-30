@@ -123,5 +123,5 @@ tool result or pending confirmation backs the turn. The fallback reply is still 
   of `origin/main`. `claude/exec-lifecycle-integration` is a stale combination branch (541 commits behind
   `main`) with nothing left to merge. The audit branch contains all of it and merges into current
   `main` without conflicts (`git merge-tree`).
-- **Problem 8** (one tool semaphore shared by all users): fixed by ADR-059, `AURA_TOOLS_USER_MAX_PARALLEL`
+- **Problem 8** (one tool semaphore shared by all users): fixed by ADR-061, `AURA_TOOLS_USER_MAX_PARALLEL`
   (default `0` = off; the value is an open decision). Tests: `tests/unit/test_per_user_tool_concurrency.py`.

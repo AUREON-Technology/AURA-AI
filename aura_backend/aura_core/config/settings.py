@@ -1237,7 +1237,7 @@ class ToolSettings:
     #: calls run at once in this process; the rest wait, and wait *without* holding a shared slot,
     #: so one user's burst can no longer fill every slot and starve everyone else. ``0`` (the
     #: default) keeps the old single shared pool. No value is chosen here: it is a capacity
-    #: decision (see docs/architecture/059-per-user-tool-concurrency.md). Must be <= max_parallel.
+    #: decision (see docs/architecture/061-per-user-tool-concurrency.md). Must be <= max_parallel.
     user_max_parallel: int = 0
     require_confirmation_for_side_effects: bool = True
     #: Directory ``list_files`` / ``read_file`` are confined to (``tools/builtin.py::build_file_tools``).

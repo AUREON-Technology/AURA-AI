@@ -1,4 +1,4 @@
-"""One user cannot fill the shared tool pool (audit problem 8, ADR-059).
+"""One user cannot fill the shared tool pool (audit problem 8, ADR-061).
 
 ``ToolRegistry`` has one semaphore per worker (``AURA_TOOLS_MAX_PARALLEL``, 4). Before this, a user
 with a burst of slow calls held every slot and everyone else waited. ``AURA_TOOLS_USER_MAX_PARALLEL``

@@ -1,4 +1,4 @@
-# ADR-059 — A per-user share of the shared tool pool
+# ADR-061 — A per-user share of the shared tool pool
 
 **Status:** Accepted (mechanism); the production value is an open decision · **Date:** 2026-11-30 ·
 **Related:** ADR-058, audit problem 8 of the Execution Lifecycle ticket (KAN-11)
