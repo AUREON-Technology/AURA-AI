@@ -9563,6 +9563,294 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Nothing was running on the server that answered; the stop was also sent to the other server workers.'**
   String get agentStopAllSignalled;
+
+  /// Notifications: server notification, a tool call waits for approval
+  ///
+  /// In en, this message translates to:
+  /// **'Approval needed'**
+  String get notifApprovalPendingTitle;
+
+  /// Notifications: approval pending, message
+  ///
+  /// In en, this message translates to:
+  /// **'A tool call is waiting for your approval.'**
+  String get notifApprovalPendingMessage;
+
+  /// Notifications: server notification, an agent run ended without finishing
+  ///
+  /// In en, this message translates to:
+  /// **'An agent run didn\'t finish'**
+  String get notifRunFailedTitle;
+
+  /// Notifications: run failed, message
+  ///
+  /// In en, this message translates to:
+  /// **'Open Engineer\'s run history to see what happened.'**
+  String get notifRunFailedMessage;
+
+  /// Notifications: subscription payment applied
+  ///
+  /// In en, this message translates to:
+  /// **'Payment received'**
+  String get notifPaymentReceivedTitle;
+
+  /// Notifications: payment received, message
+  ///
+  /// In en, this message translates to:
+  /// **'Your subscription payment was applied.'**
+  String get notifPaymentReceivedMessage;
+
+  /// Notifications: plan renewal is near
+  ///
+  /// In en, this message translates to:
+  /// **'Renewal coming up'**
+  String get notifRenewalDueTitle;
+
+  /// Notifications: renewal due, message
+  ///
+  /// In en, this message translates to:
+  /// **'Your plan renews soon.'**
+  String get notifRenewalDueMessage;
+
+  /// Notifications: a payment was missed
+  ///
+  /// In en, this message translates to:
+  /// **'Payment missed'**
+  String get notifPaymentPastDueTitle;
+
+  /// Notifications: past due, message
+  ///
+  /// In en, this message translates to:
+  /// **'Pay before the grace period ends to keep your plan.'**
+  String get notifPaymentPastDueMessage;
+
+  /// Notifications: plan allowance used up
+  ///
+  /// In en, this message translates to:
+  /// **'Plan limit reached'**
+  String get notifUsageLimitReachedTitle;
+
+  /// Notifications: usage limit, message
+  ///
+  /// In en, this message translates to:
+  /// **'You\'ve used your plan\'s allowance for now.'**
+  String get notifUsageLimitReachedMessage;
+
+  /// Notifications: a kind this app version does not know
+  ///
+  /// In en, this message translates to:
+  /// **'New notification'**
+  String get notifUnknownTitle;
+
+  /// Notifications: unknown kind, message
+  ///
+  /// In en, this message translates to:
+  /// **'Update the app to see the details.'**
+  String get notifUnknownMessage;
+
+  /// Engineer workspace card: start a stopped workspace
+  ///
+  /// In en, this message translates to:
+  /// **'Start'**
+  String get coreEngineerWorkspaceStart;
+
+  /// Engineer workspace card: stop a running workspace, keeping its files
+  ///
+  /// In en, this message translates to:
+  /// **'Stop'**
+  String get coreEngineerWorkspaceStop;
+
+  /// Engineer workspace card: stop then start a workspace
+  ///
+  /// In en, this message translates to:
+  /// **'Restart'**
+  String get coreEngineerWorkspaceRestart;
+
+  /// Snackbar after a workspace was started
+  ///
+  /// In en, this message translates to:
+  /// **'Workspace started.'**
+  String get coreEngineerWorkspaceStarted;
+
+  /// Snackbar after a workspace was stopped
+  ///
+  /// In en, this message translates to:
+  /// **'Workspace stopped. Its files are kept.'**
+  String get coreEngineerWorkspaceStopped;
+
+  /// Snackbar when start/stop changed nothing
+  ///
+  /// In en, this message translates to:
+  /// **'It was already in that state.'**
+  String get coreEngineerWorkspaceAlready;
+
+  /// Snackbar: start refused because the host is at capacity
+  ///
+  /// In en, this message translates to:
+  /// **'The server is at its limit for running workspaces. Try again in a moment, or stop another workspace.'**
+  String get coreEngineerWorkspaceCapacity;
+
+  /// Snackbar: a start/stop/restart failed
+  ///
+  /// In en, this message translates to:
+  /// **'Could not change that workspace.'**
+  String get coreEngineerWorkspaceActionFailed;
+
+  /// Snackbar note: the person's own workspaces that were paused to fit the started one
+  ///
+  /// In en, this message translates to:
+  /// **'Paused to make room: {repos}'**
+  String coreEngineerWorkspacePausedMine(String repos);
+
+  /// Workspace card: disk use against the quota
+  ///
+  /// In en, this message translates to:
+  /// **'Disk: {used} of {quota} ({percent}%)'**
+  String coreEngineerWorkspaceDisk(String used, String quota, String percent);
+
+  /// Workspace card: disk use is over the quota
+  ///
+  /// In en, this message translates to:
+  /// **'Disk is full. Free space or delete the workspace.'**
+  String get coreEngineerWorkspaceDiskFull;
+
+  /// Knowledge: button that attaches a PDF, Markdown, text or HTML file
+  ///
+  /// In en, this message translates to:
+  /// **'Upload a file instead'**
+  String get knowledgeUploadFileInstead;
+
+  /// Knowledge graph page title
+  ///
+  /// In en, this message translates to:
+  /// **'Knowledge graph'**
+  String get knowledgeGraphTitle;
+
+  /// Knowledge page: link to the knowledge graph
+  ///
+  /// In en, this message translates to:
+  /// **'Knowledge graph'**
+  String get knowledgeGraphOpen;
+
+  /// Knowledge graph: search field hint
+  ///
+  /// In en, this message translates to:
+  /// **'Search people, places, things…'**
+  String get knowledgeGraphSearchHint;
+
+  /// Knowledge graph: load error title
+  ///
+  /// In en, this message translates to:
+  /// **'Couldn\'t load the knowledge graph'**
+  String get knowledgeGraphLoadFailed;
+
+  /// Knowledge graph: the deployment has it switched off
+  ///
+  /// In en, this message translates to:
+  /// **'The knowledge graph is off'**
+  String get knowledgeGraphOffTitle;
+
+  /// Knowledge graph: off message
+  ///
+  /// In en, this message translates to:
+  /// **'This server isn\'t building a graph from your documents.'**
+  String get knowledgeGraphOffMessage;
+
+  /// Knowledge graph: no entities
+  ///
+  /// In en, this message translates to:
+  /// **'Nothing here yet'**
+  String get knowledgeGraphEmptyTitle;
+
+  /// Knowledge graph: empty message
+  ///
+  /// In en, this message translates to:
+  /// **'As AURA reads your documents, the people, places and things in them show up here.'**
+  String get knowledgeGraphEmptyMessage;
+
+  /// Knowledge graph: how often an entity is mentioned
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{1 mention} other{{count} mentions}}'**
+  String knowledgeGraphMentions(int count);
+
+  /// Knowledge graph: how many relations an entity has
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{1 link} other{{count} links}}'**
+  String knowledgeGraphLinks(int count);
+
+  /// Knowledge graph: an entity's aliases
+  ///
+  /// In en, this message translates to:
+  /// **'Also known as: {names}'**
+  String knowledgeGraphAliases(String names);
+
+  /// Knowledge graph: how many documents an entity came from
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{From 1 document} other{From {count} documents}}'**
+  String knowledgeGraphSources(int count);
+
+  /// Knowledge graph: entity without relations
+  ///
+  /// In en, this message translates to:
+  /// **'No links to other things yet.'**
+  String get knowledgeGraphNoRelations;
+
+  /// Confirmation card: opens a box to tell the held plan what to change
+  ///
+  /// In en, this message translates to:
+  /// **'Request changes'**
+  String get chatPlanFeedbackAction;
+
+  /// Plan feedback box hint
+  ///
+  /// In en, this message translates to:
+  /// **'What should change? e.g. “do the migration first, skip the docs step”'**
+  String get chatPlanFeedbackHint;
+
+  /// Plan feedback box: send the note
+  ///
+  /// In en, this message translates to:
+  /// **'Send'**
+  String get chatPlanFeedbackSend;
+
+  /// Snackbar: the planner revised the held plan
+  ///
+  /// In en, this message translates to:
+  /// **'Plan updated. Review it, then confirm.'**
+  String get chatPlanFeedbackRevised;
+
+  /// Snackbar: the note was an approval; nothing changed
+  ///
+  /// In en, this message translates to:
+  /// **'That reads as an approval. Press Confirm to run the plan.'**
+  String get chatPlanFeedbackApproved;
+
+  /// Snackbar: the note was a question or no change
+  ///
+  /// In en, this message translates to:
+  /// **'Your note didn\'t change the plan. It is still waiting for you.'**
+  String get chatPlanFeedbackUnchanged;
+
+  /// Snackbar: the held plan is gone
+  ///
+  /// In en, this message translates to:
+  /// **'This plan has expired or was already used. Ask again to get a new one.'**
+  String get chatPlanFeedbackExpired;
+
+  /// Snackbar: revision allowance used or planner failed
+  ///
+  /// In en, this message translates to:
+  /// **'The plan can\'t be revised any more. You can still confirm or cancel it.'**
+  String get chatPlanFeedbackNotRevisable;
+
+  /// Snackbar: plan feedback failed
+  ///
+  /// In en, this message translates to:
+  /// **'Couldn\'t send your note. Try again.'**
+  String get chatPlanFeedbackFailed;
 }
 
 class _AppLocalizationsDelegate

@@ -21,6 +21,9 @@ name: Web App Main Channel
 #             FIREBASE_WEB_AUTH_DOMAIN, FIREBASE_WEB_MESSAGING_SENDER_ID: the Firebase web app's
 #             public config. Without them the app still deploys; web sign-in says it is unavailable.
 #
+# A merge that touches this file also runs the workflow, so a docs-only or workflow-only PR can be
+# used to republish /app/ from the current main without changing the client.
+#
 # Not a gate on Railway's own GitHub auto-deploy of main (CB-44): it ships whatever main holds, with
 # or without this workflow. This workflow only decides whether /app/ is refreshed.
 
