@@ -913,7 +913,8 @@ class AIKernel:
             session_id=request.session_id,
             owner_ref=self._owner_ref(request),
             route=request.route,
-            agent=request.agent,
+            agent=resolved_agent,
+            requested_agent=request.agent,
             strategy=str(strategy),
             outcome=TurnOutcome.SUCCESS,
             provider=provider,
@@ -1389,7 +1390,8 @@ class AIKernel:
                     session_id=request.session_id,
                     owner_ref=self._owner_ref(request),
                     route=request.route,
-                    agent=request.agent,
+                    agent=resolved_agent,
+                    requested_agent=request.agent,
                     outcome=TurnOutcome.SUCCESS,
                     provider=provider,
                     model=model,
@@ -2588,6 +2590,14 @@ class AIKernel:
             return False
         return claims_completed_action(answer)
 
+    def _resolved_agent_id(self, request: TurnRequest) -> str:
+        """The persona that runs ``request`` (the registry's answer), else the one it named."""
+        try:
+            spec = self._resolve_agent(request)
+        except Exception:
+            spec = None
+        return spec.id if spec is not None else request.agent
+
     def _capability_withheld(self, name: str, withheld: frozenset[str]) -> bool:
         """Whether tool ``name`` is gated by a capability this persona may not reach."""
         try:
@@ -3710,7 +3720,8 @@ class AIKernel:
             session_id=request.session_id,
             owner_ref=self._owner_ref(request),
             route=request.route,
-            agent=request.agent,
+            agent=self._resolved_agent_id(request),
+            requested_agent=request.agent,
             outcome=outcome,
             error_kind=exc.kind,
             total_ms=(time.perf_counter() - started) * 1000.0,

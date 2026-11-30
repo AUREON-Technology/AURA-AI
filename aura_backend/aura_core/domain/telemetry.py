@@ -152,7 +152,14 @@ class TurnTelemetry:
     #: (no log line, no metric label, no payload JSON).
     owner_ref: str | None = None
     route: str = "chat"
+    #: The persona that actually ran the turn: the *resolved* agent. A caller who asks for a persona
+    #: they lack the capability for (or an unknown id) is answered by the orchestrator, and that is
+    #: what this records, so per-persona dashboards describe what ran, not what was asked for.
     agent: str = "orchestrator"
+    #: The persona the request named. Differs from ``agent`` exactly when the turn fell back
+    #: (an Engineer request from a caller without ``engineer_agent`` runs as the orchestrator).
+    #: Empty means "not recorded", read as "the same as ``agent``".
+    requested_agent: str = ""
     strategy: str = "direct"
     outcome: TurnOutcome = TurnOutcome.SUCCESS
     error_kind: str | None = None
@@ -273,6 +280,7 @@ class TurnTelemetry:
             "session_id": self.session_id.value if self.session_id else None,
             "route": self.route,
             "agent": self.agent,
+            "requested_agent": self.requested_agent or self.agent,
             "strategy": self.strategy,
             "outcome": str(self.outcome),
             "error_kind": self.error_kind,
