@@ -6480,6 +6480,18 @@ abstract class AppLocalizations {
   /// **'AURA did not answer this request: it was stopped by a safety check.'**
   String get chatBlockedNotice;
 
+  /// Chat: an Engineer turn the server refused because no model may receive its (sensitive) content (capability_unavailable)
+  ///
+  /// In en, this message translates to:
+  /// **'The Engineer can\'t work on this server yet: it has no model that is allowed to handle your code. Ask whoever runs your AURA server to set one up.'**
+  String get engineerUnavailableNotice;
+
+  /// Chat: a turn refused because it carried sensitive content and no eligible model may receive it (capability_unavailable, data_classification sensitive)
+  ///
+  /// In en, this message translates to:
+  /// **'This server has no model that may read private content, and this message used some (your documents, memories or a tool\'s results). Turn off Knowledge, Memory and Tools for it and ask again.'**
+  String get chatPrivateContentUnavailableNotice;
+
   /// Chat: shown in place of an answer the server refused because a needed capability is unavailable
   ///
   /// In en, this message translates to:

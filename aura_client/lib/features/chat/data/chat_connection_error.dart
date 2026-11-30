@@ -82,11 +82,23 @@ String formatLimitReset(DateTime local, {required DateTime now}) {
   return sameDay ? DateFormat.jm('en_US').format(local) : DateFormat('EEE', 'en_US').add_jm().format(local);
 }
 
+/// Assistant-row text for a turn refused with `capability_unavailable` (audit E1/C4). The
+/// server's `details.data_classification` says why: a `sensitive` turn (every Engineer turn, and
+/// any turn carrying documents, memories or tool output) has no model allowed to receive it, which
+/// the generic "coming soon" notice misdescribed. Anything else keeps [kChatFeatureUnavailableText].
+String chatUnavailableText(Object? details, {String? agentId}) {
+  final classification = details is Map ? details['data_classification'] : null;
+  if (classification != 'sensitive') return kChatFeatureUnavailableText;
+  return agentId == 'engineer' ? _en.engineerUnavailableNotice : _en.chatPrivateContentUnavailableNotice;
+}
+
 /// The Engineer refusal rows above are stored in English (they are persisted and synced as the
 /// turn's text); this is the same notice in the language on screen, or null when [content] is
 /// not one of them. The limit row keeps its stored reset time and only rewraps it.
 String? localizedEngineerRefusal(String content, AppLocalizations l10n) {
   if (content == kChatEngineerConsentNeededText) return l10n.engineerConsentNeededNotice;
+  if (content == _en.engineerUnavailableNotice) return l10n.engineerUnavailableNotice;
+  if (content == _en.chatPrivateContentUnavailableNotice) return l10n.chatPrivateContentUnavailableNotice;
   if (content == _en.engineerLimitReachedNoTime) return l10n.engineerLimitReachedNoTime;
   const marker = '\u0000';
   final template = _en.engineerLimitReached(marker);

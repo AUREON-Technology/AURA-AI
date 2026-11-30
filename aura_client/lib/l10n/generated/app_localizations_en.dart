@@ -3840,6 +3840,14 @@ class AppLocalizationsEn extends AppLocalizations {
       'AURA did not answer this request: it was stopped by a safety check.';
 
   @override
+  String get engineerUnavailableNotice =>
+      'The Engineer can\'t work on this server yet: it has no model that is allowed to handle your code. Ask whoever runs your AURA server to set one up.';
+
+  @override
+  String get chatPrivateContentUnavailableNotice =>
+      'This server has no model that may read private content, and this message used some (your documents, memories or a tool\'s results). Turn off Knowledge, Memory and Tools for it and ask again.';
+
+  @override
   String get chatFeatureUnavailableNotice =>
       'This needs a feature that isn\'t available yet. AURA can answer plain questions right now. Answers that use your memory, documents, tools or images are coming soon.';
 

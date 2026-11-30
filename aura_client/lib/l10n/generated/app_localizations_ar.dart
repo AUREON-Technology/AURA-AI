@@ -3881,6 +3881,14 @@ class AppLocalizationsAr extends AppLocalizations {
   String get chatBlockedNotice => 'AURA مردّش على الطلب ده: فحص أمان وقّفه.';
 
   @override
+  String get engineerUnavailableNotice =>
+      'المهندس مش هيقدر يشتغل على السيرفر ده لسه: مفيش نموذج مسموح له يتعامل مع الكود بتاعك. اطلب من اللي بيشغّل سيرفر AURA بتاعك يجهّز واحد.';
+
+  @override
+  String get chatPrivateContentUnavailableNotice =>
+      'السيرفر ده مفيهوش نموذج مسموح له يقرا المحتوى الخاص، والرسالة دي استخدمت منه (مستنداتك أو ذكرياتك أو نتايج أداة). اقفل المعرفة والذاكرة والأدوات للرسالة دي واسأل تاني.';
+
+  @override
   String get chatFeatureUnavailableNotice =>
       'ده محتاج ميزة لسه مش متاحة. AURA يقدر يرد على الأسئلة العادية دلوقتي. الردود اللي بتستخدم الذاكرة أو المستندات أو الأدوات أو الصور جاية قريب.';
 

@@ -403,7 +403,7 @@ class ChatRepository {
       } else if (sseOutcome.outcome == _SseSendOutcome.unavailable) {
         // Deliberately without `kChatConnectionErrorPrefix`: that prefix is what puts a Retry
         // card on the row, and retrying this turn reaches the same refusal.
-        await _updateMessageText(assistantMsgId, kChatFeatureUnavailableText);
+        await _updateMessageText(assistantMsgId, chatUnavailableText(sseOutcome.details, agentId: activeAgentId));
       } else if (sseOutcome.outcome == _SseSendOutcome.consentRequired) {
         // Consent was withdrawn elsewhere, or the notice changed: what this app knew is stale.
         await _updateMessageText(assistantMsgId, kChatEngineerConsentNeededText);
@@ -871,7 +871,7 @@ class ChatRepository {
                 modelUsed: "server-sse",
                 errorMessage: 'capability_unavailable',
               );
-              return const _SseResult(_SseSendOutcome.unavailable);
+              return _SseResult(_SseSendOutcome.unavailable, null, event.details);
             }
             await _logTelemetry(
               eventType: "error",
