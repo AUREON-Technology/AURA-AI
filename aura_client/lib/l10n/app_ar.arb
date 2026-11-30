@@ -1039,6 +1039,7 @@
   "chatTurnEmptyReply": "النموذج مرجّعش أي رد في الدور ده.",
   "chatTurnToolOutputTrimmed": "نتيجة أداة كانت طويلة أوي ومتستخدمتش كلها.",
   "chatTurnKnowledgeUnavailable": "بحث المعرفة بيتحدّث دلوقتي، فالإجابة دي مش بتستخدم مستنداتك ولا المكتبة المشتركة.",
+  "chatTurnPrivateContextSkipped": "الإجابة دي مستخدمتش مستنداتك ولا ذكرياتك: السيرفر ده لسه مش بيقدر يبعتهم للنموذج بتاعه.",
   "chatMoreLines": "… {count, plural, =0{مفيش سطور تانية} =1{سطر كمان} =2{سطرين كمان} few{{count} سطور كمان} many{{count} سطر كمان} other{{count} سطر كمان}}",
   "chatImageReadFailed": "معرفناش نقرا {name}.",
   "chatImageTooMany": "تقدر ترفق لحد {max} صور في الرسالة الواحدة.",

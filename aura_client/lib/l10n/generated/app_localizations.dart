@@ -6338,6 +6338,12 @@ abstract class AppLocalizations {
   /// **'Knowledge search is being updated, so this answer doesn\'t use your documents or the shared library.'**
   String get chatTurnKnowledgeUnavailable;
 
+  /// Chat: note when the server left the person's documents, memories and goals out of the turn because no eligible model may receive them (degraded reason private_context_skipped)
+  ///
+  /// In en, this message translates to:
+  /// **'This answer didn\'t use your documents or memories: this server can\'t send them to its model yet.'**
+  String get chatTurnPrivateContextSkipped;
+
   /// Chat: note under a truncated code, file, diff or terminal preview
   ///
   /// In en, this message translates to:

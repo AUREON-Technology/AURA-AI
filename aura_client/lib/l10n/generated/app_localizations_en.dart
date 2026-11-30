@@ -3720,6 +3720,10 @@ class AppLocalizationsEn extends AppLocalizations {
       'Knowledge search is being updated, so this answer doesn\'t use your documents or the shared library.';
 
   @override
+  String get chatTurnPrivateContextSkipped =>
+      'This answer didn\'t use your documents or memories: this server can\'t send them to its model yet.';
+
+  @override
   String chatMoreLines(int count) {
     String _temp0 = intl.Intl.pluralLogic(
       count,
