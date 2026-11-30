@@ -97,6 +97,12 @@ class AgentTask:
     result: Mapping[str, Any] | None = None
     #: ``{"kind", "message", "retryable", "details"}``.
     error: Mapping[str, Any] | None = None
+    #: A project task's delivery intent (``domain/delivery.py``): ``{"repo", "base", "target",
+    #: "mode"}`` plus ``"agent_branch"`` when there is a repository. ``None`` for any other task.
+    delivery: Mapping[str, Any] | None = None
+    #: The link between a plan and the task it led to: ``{"to_task_id", "kind"}`` on an analyst
+    #: task whose plan was approved or revised, ``{"from_task_id", "kind"}`` on the task it made.
+    handoff: Mapping[str, Any] | None = None
 
     @property
     def is_terminal(self) -> bool:
@@ -120,6 +126,8 @@ class AgentTask:
             "cancel_requested": self.cancel_requested,
             "result": dict(self.result) if self.result is not None else None,
             "error": dict(self.error) if self.error is not None else None,
+            "delivery": dict(self.delivery) if self.delivery is not None else None,
+            "handoff": dict(self.handoff) if self.handoff is not None else None,
         }
 
     @classmethod
@@ -141,6 +149,7 @@ class AgentTask:
             attempts=int(data.get("attempts") or 0),
             cancel_requested=bool(data.get("cancel_requested")),
             result=data.get("result"), error=data.get("error"),
+            delivery=data.get("delivery"), handoff=data.get("handoff"),
         )
 
     def public(self) -> dict[str, Any]:

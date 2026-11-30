@@ -32,7 +32,7 @@ import hashlib
 import json
 import uuid
 from datetime import datetime, timedelta, timezone
-from typing import Any, Awaitable, Callable
+from typing import Any, Awaitable, Callable, Literal
 
 from ..domain.errors import (
     ConfirmationInvalidError,
@@ -41,6 +41,7 @@ from ..domain.errors import (
     NotFoundError,
     ValidationError,
 )
+from ..domain.delivery import REPO_PATTERN, Delivery, is_valid_branch
 from ..domain.identifiers import CorrelationId
 from ..domain.untrusted import MAX_UNTRUSTED_CHARS
 from ..history.run_search import parse_bound
@@ -90,12 +91,30 @@ def register_agent_task_ops(
     Query: Any,
     Request: Any,
 ) -> None:
-    from pydantic import BaseModel, ConfigDict, Field
+    from pydantic import BaseModel, ConfigDict, Field, field_validator
 
     class ContextEntry(BaseModel):
         id: str = Field(min_length=1, max_length=128)
         text: str = Field(min_length=1, max_length=MAX_UNTRUSTED_CHARS)
         source: str = Field(default="", max_length=128)
+
+    class DeliveryRequest(BaseModel):
+        """Where a project task's code goes (owner decisions D-1..D-4): a draft pull request on
+        ``repo`` against ``base`` (the repository's default branch when omitted), or, with no
+        repository, a ZIP (``cloud``) or the user's own folder (``desktop``)."""
+
+        model_config = ConfigDict(extra="forbid")
+
+        repo: str | None = Field(default=None, pattern=REPO_PATTERN)
+        base: str | None = Field(default=None, max_length=200)
+        target: Literal["cloud", "desktop"] = "cloud"
+
+        @field_validator("base")
+        @classmethod
+        def _plain_branch(cls, value: str | None) -> str | None:
+            if value is not None and not is_valid_branch(value):
+                raise ValueError("base must be a plain branch name")
+            return value
 
     class TaskCreateRequest(BaseModel):
         # Unknown fields are a 422, not silently dropped: a field this route does not support
@@ -112,6 +131,10 @@ def register_agent_task_ops(
         use_memory: bool = True
         use_tools: bool = True
         plan: bool | None = None
+        #: ADR-040 plan modes, as on ``/chat``: ``review`` holds the plan for approval.
+        plan_mode: Literal["auto", "plan", "fast", "review"] | None = None
+        #: A project task's delivery intent; stored on the task, never sent to the model.
+        delivery: DeliveryRequest | None = None
         #: ADR-047 (row 41): what "done" means, at most 20 statements of 300 characters; the
         #: task's ``result.agent_loop.acceptance`` reports which the run's tool results support.
         success_criteria: list[str] = Field(default_factory=list, max_length=20)
@@ -288,7 +311,8 @@ def register_agent_task_ops(
                     "message": payload.goal, "agent": payload.persona,
                     "session_id": payload.session_id, "use_knowledge": payload.use_knowledge,
                     "use_memory": payload.use_memory, "use_tools": payload.use_tools,
-                    "plan": payload.plan, "success_criteria": payload.success_criteria,
+                    "plan": payload.plan, "plan_mode": payload.plan_mode,
+                    "success_criteria": payload.success_criteria,
                     "strategy": payload.strategy,
                     "routing_policy": payload.routing_policy, "require_local": payload.require_local,
                     "max_output_tokens": payload.max_output_tokens,
@@ -305,8 +329,14 @@ def register_agent_task_ops(
                 # After admission, because admission can grant a customer's Engineer capability
                 # (their plan), and consent is asked of whoever will actually run as the Engineer.
                 await container.kernel.preflight(turn)
+                task_id = str(uuid.uuid4())
+                delivery = (
+                    Delivery(payload.delivery.repo, payload.delivery.base, payload.delivery.target)
+                    .to_dict(task_id, payload.goal)
+                    if payload.delivery is not None else None
+                )
                 task = AgentTask(
-                    id=str(uuid.uuid4()), owner=owner, goal=payload.goal,
+                    id=task_id, owner=owner, goal=payload.goal, delivery=delivery,
                     persona=payload.persona, status=TaskStatus.QUEUED, priority=payload.priority,
                     created_at=now, updated_at=now, run_at=run_at, heartbeat_at=now,
                     correlation_id=CorrelationId.new().value, attempts=1,

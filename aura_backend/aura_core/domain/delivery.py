@@ -17,12 +17,23 @@ import re
 from dataclasses import dataclass
 from typing import Any, Mapping
 
-__all__ = ["BRANCH_PATTERN", "REPO_PATTERN", "TARGETS", "Delivery", "agent_branch_name"]
+__all__ = [
+    "BRANCH_PATTERN", "REPO_PATTERN", "TARGETS", "Delivery", "agent_branch_name", "is_valid_branch",
+]
 
 #: ``owner/name`` on GitHub.
 REPO_PATTERN = r"^[A-Za-z0-9_.-]{1,100}/[A-Za-z0-9_.-]{1,100}$"
 #: A plain branch name: no leading ``-`` (option injection), no ``..``, no trailing ``/`` or ``.``.
 BRANCH_PATTERN = r"^(?!-)(?!.*\.\.)[A-Za-z0-9._/-]{1,200}(?<![./])$"
+_BRANCH_RE = re.compile(BRANCH_PATTERN)
+
+
+def is_valid_branch(name: str) -> bool:
+    """Whether ``name`` is a plain branch name (Python ``re``: the pattern uses look-arounds, which
+    pydantic's Rust regex engine refuses, so request models check with this instead)."""
+    return bool(_BRANCH_RE.fullmatch(name))
+
+
 #: Where the Engineer runs (D-3).
 TARGETS = ("cloud", "desktop")
 
