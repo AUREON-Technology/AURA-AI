@@ -26,6 +26,7 @@ import '../../features/engineering/presentation/host_daemon_page.dart';
 import '../../features/engineering/presentation/host_file_browser_page.dart';
 import '../../features/feedback/presentation/feedback_page.dart';
 import '../../features/knowledge/presentation/knowledge_center_page.dart';
+import '../../features/knowledge/presentation/knowledge_graph_page.dart';
 import '../../features/memory/presentation/memory_page.dart';
 import '../../features/models/presentation/model_manager_page.dart';
 import '../../features/onboarding/presentation/onboarding_gate.dart';
@@ -717,6 +718,10 @@ final routerProvider = Provider<GoRouter>((ref) {
           GoRoute(
             path: '/knowledge',
             builder: (context, state) => const KnowledgeCenterPage(),
+          ),
+          GoRoute(
+            path: '/knowledge/graph',
+            builder: (context, state) => const KnowledgeGraphPage(),
           ),
           GoRoute(
             path: '/memory',

@@ -9,6 +9,7 @@ import '../../data/active_agent.dart';
 import '../../data/agents_repository.dart';
 import '../../data/chat_repository.dart';
 import '../chat_view_model.dart';
+import 'enter_to_send.dart';
 import 'chat_image_attachments.dart';
 import 'voice_recorder_button.dart';
 import 'package:aura_client/l10n/l10n.dart';
@@ -39,9 +40,11 @@ class ChatComposer extends ConsumerWidget {
     final locked = chat.composerLocked(isStreaming: isStreaming);
     final (personaLabel, _) = personaDisplay(ref.watch(activeAgentIdProvider));
     final l10n = context.l10n;
+    final enterSends = enterSendsMessage(width: MediaQuery.of(context).size.width);
 
     return Container(
-      padding: const EdgeInsets.all(AuraSpacing.xl),
+      // Phones give the conversation the room: the composer is already three rows tall there.
+      padding: EdgeInsets.all(isMobile ? AuraSpacing.md : AuraSpacing.xl),
       decoration: BoxDecoration(border: Border(top: BorderSide(color: palette.border, width: 1))),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -75,6 +78,8 @@ class ChatComposer extends ConsumerWidget {
           PendingImagesStrip(enabled: !locked),
           const SizedBox(height: AuraSpacing.md),
           Row(
+            // Send stays at the bottom edge as the field grows to several lines.
+            crossAxisAlignment: CrossAxisAlignment.end,
             children: [
               AttachImageButton(enabled: !locked),
               Expanded(
@@ -82,20 +87,31 @@ class ChatComposer extends ConsumerWidget {
                 // into an Arabic app left-to-right: the field follows its own first strong letter.
                 child: ValueListenableBuilder<TextEditingValue>(
                   valueListenable: controller,
-                  builder: (context, value, _) => TextField(
-                  controller: controller,
-                  textDirection: directionOfText(value.text) ?? Directionality.of(context),
-                  enabled: !locked,
-                  decoration: InputDecoration(
-                    hintText: locked
-                        ? l10n.chatComposerWaiting(personaLabel)
-                        : (isMobile
-                            ? l10n.chatComposerHintShort(personaLabel)
-                            : l10n.chatComposerHint(personaLabel)),
+                  builder: (context, value, _) => EnterToSend(
+                    controller: controller,
+                    enabled: !locked && enterSends,
+                    onSend: onSend,
+                    child: TextField(
+                      controller: controller,
+                      textDirection: directionOfText(value.text) ?? Directionality.of(context),
+                      enabled: !locked,
+                      // A prompt can run to several paragraphs (pasted code, a spec): the field
+                      // grows to six lines and then scrolls. Where Enter sends, Shift+Enter
+                      // breaks the line; elsewhere Enter breaks it and Send sends.
+                      minLines: 1,
+                      maxLines: 6,
+                      keyboardType: TextInputType.multiline,
+                      textInputAction: enterSends ? TextInputAction.send : TextInputAction.newline,
+                      decoration: InputDecoration(
+                        hintText: locked
+                            ? l10n.chatComposerWaiting(personaLabel)
+                            : (enterSends
+                                ? l10n.chatComposerHint(personaLabel)
+                                : l10n.chatComposerHintShort(personaLabel)),
+                      ),
+                      style: TextStyle(color: palette.textPrimary),
+                    ),
                   ),
-                  style: TextStyle(color: palette.textPrimary),
-                  onSubmitted: locked ? null : (_) => onSend(),
-                ),
                 ),
               ),
               if (voiceNoteAvailable())

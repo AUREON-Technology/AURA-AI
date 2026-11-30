@@ -12,6 +12,7 @@ import '../../engineering/presentation/engineer_consent_sheet.dart';
 import '../data/active_agent.dart';
 import '../data/chat_repository.dart';
 import '../data/engineer_remote_folder.dart';
+import 'chat_scroll.dart';
 import 'chat_view_model.dart';
 import 'widgets/chat_composer.dart';
 import 'widgets/chat_header.dart';
@@ -41,7 +42,7 @@ class ChatPage extends ConsumerStatefulWidget {
 
 class _ChatPageState extends ConsumerState<ChatPage> {
   final _messageController = TextEditingController();
-  final _scrollController = ScrollController();
+  final _scrollController = StickyBottomController();
   final _scaffoldKey = GlobalKey<ScaffoldState>();
 
   @override
@@ -74,15 +75,7 @@ class _ChatPageState extends ConsumerState<ChatPage> {
     super.dispose();
   }
 
-  void _scrollToBottom() {
-    if (_scrollController.hasClients) {
-      _scrollController.animateTo(
-        _scrollController.position.maxScrollExtent,
-        duration: const Duration(milliseconds: 300),
-        curve: Curves.easeOut,
-      );
-    }
-  }
+  void _scrollToBottom() => _scrollController.scrollToEnd();
 
   /// WP8 (D-10): an Engineer turn from here works in the folder the desktop bar shows, on the
   /// user's own computer. Null for any other persona, and whenever the computer offers none.
@@ -147,7 +140,12 @@ class _ChatPageState extends ConsumerState<ChatPage> {
         final previousLast = (previousMessages != null && previousMessages.isNotEmpty)
             ? previousMessages.last
             : null;
-        if (previousLast != null && previousLast.id == messages.last.id) return;
+        if (previousLast != null && previousLast.id == messages.last.id) {
+          // The newest message grew (a streamed answer): follow it, unless the reader has
+          // scrolled up to read something earlier.
+          _scrollController.followIfPinned();
+          return;
+        }
         WidgetsBinding.instance.addPostFrameCallback((_) {
           if (mounted) _scrollToBottom();
         });
@@ -207,7 +205,9 @@ class _ChatPageState extends ConsumerState<ChatPage> {
                           final hasMoreHistory = messages.length >= visibleLimit;
                           final itemCount = messages.length + (hasMoreHistory ? 1 : 0);
 
-                          return ListView.builder(
+                          // Selectable, so any part of an answer can be copied (a browser and a
+                          // desktop window have no other way to get text out of the app).
+                          return SelectionArea(child: ListView.builder(
                             controller: _scrollController,
                             padding: const EdgeInsets.symmetric(horizontal: AuraSpacing.xl, vertical: AuraSpacing.lg),
                             itemCount: itemCount,
@@ -241,7 +241,7 @@ class _ChatPageState extends ConsumerState<ChatPage> {
                                 userPrompt: userPrompt,
                               );
                             },
-                          );
+                          ));
                         },
                         loading: () => Center(child: CircularProgressIndicator(color: palette.brand)),
                         error: (err, _) => Center(

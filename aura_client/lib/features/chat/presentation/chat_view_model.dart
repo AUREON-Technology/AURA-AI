@@ -182,6 +182,16 @@ class ChatViewModel extends Notifier<ChatUiState> {
         );
   }
 
+  /// Sends free-text feedback on the held plan the given calls belong to; see
+  /// [ChatRepository.revisePendingPlan].
+  Future<PlanFeedbackOutcome> revisePlan(List<PendingToolCall> calls, String feedback) {
+    return ref.read(chatRepositoryProvider).revisePendingPlan(
+          conversationId: ref.read(activeConversationIdProvider),
+          calls: calls,
+          feedback: feedback,
+        );
+  }
+
   /// Declines the given pending calls without sending anything to the backend -- their approval
   /// ids are never sent, so they never run, and the held turn expires server-side.
   void rejectTools(List<PendingToolCall> calls) {

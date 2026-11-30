@@ -11,6 +11,7 @@ import 'package:aura_client/core/ai/vision/chat_images.dart';
 import 'package:aura_client/core/sync/remote_deletes.dart';
 import 'package:aura_client/core/sync/sync_payloads.dart';
 import 'package:aura_client/core/undo/undoable_deletes.dart';
+import 'package:aura_client/core/network/aura_api_client.dart';
 import 'package:aura_client/core/network/aura_api_error.dart';
 import 'package:aura_client/core/ai/engineer/engineer_consent_repository.dart';
 import 'active_agent.dart';
@@ -58,6 +59,41 @@ _SseSendOutcome? _engineerRefusal(String? errorKind) => switch (errorKind) {
 /// How long the server keeps a held turn's approval ids (its confirmation TTL): a held call older
 /// than this cannot be approved any more, so it is not offered again after a restart.
 const kHeldTurnTtl = Duration(hours: 1);
+
+/// How a plan-feedback comment (`POST /api/v3/chat/plan-feedback`) ended.
+enum PlanFeedbackStatus {
+  /// The planner rewrote the plan; the held calls were replaced and carry new approval ids.
+  revised,
+
+  /// Nothing changed (an approval, or a question): the held calls and their ids are as they were.
+  unchanged,
+
+  /// The held plan is gone: expired, already used, or not this person's (`409
+  /// confirmation_invalid`). Approving it would fail the same way.
+  expired,
+
+  /// The plan cannot be revised (the revision allowance is used, or the planner could not do it).
+  /// The original is untouched and can still be approved.
+  notRevisable,
+
+  /// Anything else: no network, a server error, a bad request. The original is untouched.
+  failed,
+}
+
+class PlanFeedbackOutcome {
+  const PlanFeedbackOutcome(this.status, {this.note, this.approved = false, this.calls = const []});
+
+  final PlanFeedbackStatus status;
+
+  /// The server's own English sentence for the outcome; the UI uses its own localized words.
+  final String? note;
+
+  /// The comment read as an approval of the plan as written ([PlanFeedbackStatus.unchanged]).
+  final bool approved;
+
+  /// The calls now awaiting approval, with their new ids ([PlanFeedbackStatus.revised]).
+  final List<PendingToolCall> calls;
+}
 
 class PendingActions extends Notifier<List<dynamic>> {
   @override
@@ -174,13 +210,27 @@ class ChatRepository {
     return query.watch().map((rows) => rows.reversed.toList());
   }
 
-  // Watch all active conversations (grouped by conversationId, ordering by latest)
+  // Watch all active conversations (grouped by conversationId), the one with the newest message
+  // first. The comment used to say "ordering by latest" while the query had no ORDER BY, so the
+  // sidebar listed conversations in whatever order SQLite grouped them.
   Stream<List<String>> watchConversations() {
+    final newest = _db.messages.createdAt.max();
     final query = _db.selectOnly(_db.messages)
-      ..addColumns([_db.messages.conversationId])
-      ..groupBy([_db.messages.conversationId]);
+      ..addColumns([_db.messages.conversationId, newest])
+      ..groupBy([_db.messages.conversationId])
+      ..orderBy([OrderingTerm.desc(newest)]);
 
     return query.map((row) => row.read(_db.messages.conversationId)!).watch();
+  }
+
+  /// What to call [conversationId] in a list: its first message, so a conversation is known by
+  /// what it was about rather than by an id. Null while it has no user message yet.
+  Stream<String?> watchConversationTitle(String conversationId) {
+    final query = _db.select(_db.messages)
+      ..where((m) => m.conversationId.equals(conversationId) & m.role.equals('user'))
+      ..orderBy([(m) => OrderingTerm(expression: m.createdAt, mode: OrderingMode.asc)])
+      ..limit(1);
+    return query.watchSingleOrNull().map((row) => row == null ? null : conversationTitleFrom(row.content));
   }
 
   /// Same as [watchConversations], scoped to conversations that have at least one assistant
@@ -573,6 +623,78 @@ class ChatRepository {
       if (messages[i].role == 'assistant') own = false;
     }
     return null;
+  }
+
+  /// Tells a held plan what to change (`POST /api/v3/chat/plan-feedback`, ADR-047). Nothing runs.
+  ///
+  /// [calls] are one turn's held calls; their approval ids name the held plan. When the planner
+  /// revises it, the server issues **new** approval ids and the old ones stop working, so the held
+  /// calls are replaced here in memory and in the saved turn (a restart then offers the revised
+  /// plan, not the dead one). A comment that is an approval or a question leaves everything as it
+  /// was. A failure leaves the original plan held and approvable.
+  Future<PlanFeedbackOutcome> revisePendingPlan({
+    required String conversationId,
+    required List<PendingToolCall> calls,
+    required String feedback,
+  }) async {
+    final text = feedback.trim();
+    final approvable = calls.where((c) => c.canConfirm && c.turnId != null).toList();
+    if (text.isEmpty || approvable.isEmpty) return const PlanFeedbackOutcome(PlanFeedbackStatus.failed);
+    final turnId = approvable.first.turnId!;
+    if (approvable.any((c) => c.turnId != turnId)) return const PlanFeedbackOutcome(PlanFeedbackStatus.failed);
+
+    final Map<String, dynamic> json;
+    try {
+      json = await _ref.read(auraApiClientProvider).json(
+            method: 'POST',
+            path: '/api/v3/chat/plan-feedback',
+            body: {
+              'approval_ids': [for (final c in approvable) c.approvalId!],
+              'feedback': text,
+              'session_id': conversationId,
+            },
+            // The planner writes the revised plan: a model call, as slow as planning a turn.
+            timeout: const Duration(seconds: 200),
+          );
+    } on AuraApiError catch (e) {
+      if (e.statusCode == 409) return PlanFeedbackOutcome(PlanFeedbackStatus.expired, note: e.message);
+      if (e.statusCode == 500 && e.error == 'planning_error') {
+        return PlanFeedbackOutcome(PlanFeedbackStatus.notRevisable, note: e.message);
+      }
+      return PlanFeedbackOutcome(PlanFeedbackStatus.failed, note: e.message);
+    }
+
+    final note = json['note']?.toString();
+    if (json['revised'] != true) {
+      return PlanFeedbackOutcome(PlanFeedbackStatus.unchanged, note: note, approved: json['approved'] == true);
+    }
+
+    final fresh = [
+      for (final raw in (json['pending_tool_calls'] as List? ?? const []))
+        if (raw is Map) PendingToolCall.fromJson(Map<String, dynamic>.from(raw)).copyWith(turnId: turnId),
+    ];
+    final steps = [
+      for (final raw in (json['plan'] as List? ?? const []))
+        if (raw is Map) PlanStep.fromJson(Map<String, dynamic>.from(raw)),
+    ];
+    // The old ids are dead on the server: swap them for the new ones before anything can send them.
+    final notifier = _ref.read(pendingConfirmationProvider.notifier);
+    notifier.removeByTurnId(turnId);
+    notifier.addPending(fresh);
+    final held = await _heldTurn(conversationId, turnId);
+    if (held != null) {
+      final meta = TurnMeta.decode(held.assistant.turnMetaJson);
+      await _updateMessageTurnMeta(
+        held.assistant.id,
+        meta.copyWith(
+          pendingToolCalls: fresh,
+          plan: steps.isEmpty ? null : steps,
+          revised: true,
+          confirmationResolved: fresh.isEmpty,
+        ),
+      );
+    }
+    return PlanFeedbackOutcome(PlanFeedbackStatus.revised, note: note, calls: fresh);
   }
 
   /// Rejects pending calls locally -- no request is sent. The backend never receives their
@@ -1044,6 +1166,21 @@ Stream<List<String>> _withoutPendingDeletes(Ref ref, Stream<List<String>> sessio
     (list) => list.where((s) => !pendingDeletes.contains(chatSessionUndoKey(s))).toList(),
   );
 }
+
+/// The title a conversation list shows for a first message [content]: its text (not the
+/// "[N images attached]" marker), on one line, at most [maxLength] characters. Null when nothing
+/// readable is left.
+String? conversationTitleFrom(String content, {int maxLength = 48}) {
+  final text = splitImagesNote(content).text.replaceAll(RegExp(r'\s+'), ' ').trim();
+  if (text.isEmpty) return null;
+  if (text.length <= maxLength) return text;
+  return '${text.substring(0, maxLength - 1).trimRight()}…';
+}
+
+/// One conversation's list title; null until it has a message of the user's own.
+final conversationTitleProvider = StreamProvider.autoDispose.family<String?, String>((ref, conversationId) {
+  return ref.watch(chatRepositoryProvider).watchConversationTitle(conversationId);
+});
 
 // Conversations list stream provider
 final conversationsStreamProvider = StreamProvider.autoDispose<List<String>>((ref) {

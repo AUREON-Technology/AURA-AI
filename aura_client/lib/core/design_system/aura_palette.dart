@@ -73,7 +73,9 @@ class AuraPalette extends ThemeExtension<AuraPalette> {
     border: Color(0x1F94A3B8),
     textPrimary: Color(0xFFF8FAFC),
     textSecondary: Color(0xFF94A3B8),
-    textDisabled: Color(0xFF64748B),
+    // slate-400 on dark: 5.1:1 on surface, 4.6:1 on surfaceVariant. The old slate-500 measured
+    // 3.7:1, below AA for the small hint/section text this token is used for.
+    textDisabled: Color(0xFF7C8BA1),
     brand: Color(0xFF6366F1),
     brandOnSurfaceText: Color(0xFF818CF8), // indigo-400: brighter for AA on dark surfaces
     onBrand: Colors.white,
@@ -101,7 +103,8 @@ class AuraPalette extends ThemeExtension<AuraPalette> {
     border: Color(0x14000000),
     textPrimary: Color(0xFF0F172A),
     textSecondary: Color(0xFF334155), // slate-700: safe AA margin on white
-    textDisabled: Color(0xFF94A3B8),
+    // 5.4:1 on white, 5.2:1 on the page background. The old slate-400 measured 2.6:1.
+    textDisabled: Color(0xFF5B6B82),
     brand: Color(0xFF6366F1),
     brandOnSurfaceText: Color(0xFF4F46E5), // indigo-600: AA-safe as text/links on light
     onBrand: Colors.white,
@@ -204,5 +207,9 @@ class AuraPalette extends ThemeExtension<AuraPalette> {
         (danger, surface, 'danger/surface'),
         (info, surface, 'info/surface'),
         (pending, surface, 'pending/surface'),
+        // Hint and section-label text (rail section header, timestamps, empty panels).
+        (textDisabled, background, 'textDisabled/background'),
+        (textDisabled, surface, 'textDisabled/surface'),
+        (textDisabled, surfaceVariant, 'textDisabled/surfaceVariant'),
       ];
 }
