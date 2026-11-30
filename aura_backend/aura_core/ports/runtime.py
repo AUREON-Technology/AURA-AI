@@ -119,6 +119,14 @@ class ToolContext:
         return tool_grant_permits(name, self.allowed_tools, self.allowed_tool_prefixes)
 
     @property
+    def team_scoped(self) -> bool:
+        """Whether this turn runs in a team workspace (ADR-034): its shareable-data owner is a
+        ``workspace:`` scope, not the person. A team turn's answer is read by teammates, so it may
+        not draw on the person's never-shared data -- memory, goals, Personal-OS records, session
+        history, agent runs (``PERSONAL_DATA_TAG``)."""
+        return self.knowledge_owner is not None and self.knowledge_owner != self.user_id
+
+    @property
     def timezone(self) -> str | None:
         """The user's IANA zone name for this turn, or ``None`` when the client sent none.
 

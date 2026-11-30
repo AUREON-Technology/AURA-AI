@@ -74,7 +74,9 @@ from ..domain.messages import Conversation, Message, Role
 from ..domain.text import restates
 from ..domain.planning import StepKind, StepStatus
 from ..domain.reasoning import ReasoningStrategy
-from ..domain.tools import ToolSensitivity, intersect_tool_grants, tool_grant_permits
+from ..domain.tools import (
+    PERSONAL_DATA_TAG, ToolSensitivity, intersect_tool_grants, tool_grant_permits,
+)
 from ..domain.telemetry import (
     CacheOutcome,
     RetrievalTelemetry,
@@ -1633,9 +1635,14 @@ class AIKernel:
         skip_private = self._private_context_unservable(request)
         if skip_private:
             self._note_private_context_skipped(request)
+        # ADR-034 §2/§5: a team turn's answer is read by teammates, so it draws on the team's corpus
+        # and never on the person's memory or goals. Decided by the scope, not by `use_memory`: a
+        # delegated sub-turn is built without that flag (it defaults on) yet carries the parent's
+        # `knowledge_owner`, and a flag nobody remembers to copy is how it leaked (audit AG-004).
+        team_scoped = self._team_scoped(request)
 
         async def recall() -> list[MemoryHit]:
-            if skip_private or not (request.use_memory and deps.memory is not None):
+            if team_scoped or skip_private or not (request.use_memory and deps.memory is not None):
                 return []
             try:
                 return await deps.memory.recall(
@@ -1689,7 +1696,7 @@ class AIKernel:
                 return Conversation(), "", False
 
         async def load_goals() -> Sequence[GoalSnapshot]:
-            if skip_private or deps.goals is None:
+            if team_scoped or skip_private or deps.goals is None:
                 return ()
             try:
                 return await deps.goals.active_summaries(request.user_id)
@@ -2442,6 +2449,13 @@ class AIKernel:
             lookups.desktop[key] = active
         return active
 
+    @staticmethod
+    def _team_scoped(request: TurnRequest) -> bool:
+        """Whether the turn runs in a team workspace: its shareable-data owner is not the person
+        (``ToolContext.team_scoped`` is the same fact for a tool)."""
+        owner = request.knowledge_owner
+        return owner is not None and owner != request.user_id
+
     async def _tool_declarations(self, request: TurnRequest) -> tuple[Mapping[str, Any], ...]:
         deps = self._deps
         if not (request.use_tools and deps.tools is not None):
@@ -2468,6 +2482,13 @@ class AIKernel:
             )
             if allowed_tools is not None:
                 allowed_tools = allowed_tools - unavailable
+        if self._team_scoped(request):
+            # Not offered, not requested: `ToolPolicy` refuses these in a team turn anyway
+            # (ADR-034 §5), so offering them only invites a call that comes back denied.
+            declarations = tuple(
+                d for d in declarations
+                if PERSONAL_DATA_TAG not in self._tool_tags(str(d.get("name", "")))
+            )
         if allowed_tools is None:
             return declarations
         # Not advertised, not requested: a tool outside the agent's grant should not appear in
@@ -2477,6 +2498,12 @@ class AIKernel:
             d for d in declarations
             if tool_grant_permits(str(d.get("name", "")), allowed_tools, allowed_prefixes)
         )
+
+    def _tool_tags(self, name: str) -> tuple[str, ...]:
+        try:
+            return tuple(self._deps.tools.spec(name).tags)
+        except Exception:
+            return ()
 
     def _is_side_effecting(self, name: str) -> bool:
         try:

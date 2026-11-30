@@ -18,7 +18,7 @@ from typing import Any
 
 from ..domain.errors import ToolExecutionError
 from ..domain.identifiers import SessionId
-from ..domain.tools import ToolCategory, ToolSensitivity
+from ..domain.tools import PERSONAL_DATA_TAG, ToolCategory, ToolSensitivity
 from ..ports.runtime import Tool, ToolContext
 from .base import param, tool
 
@@ -77,6 +77,9 @@ def build_session_tools(episodic: Any) -> list[Tool]:
         category=ToolCategory.MEMORY,
         sensitivity=ToolSensitivity.PERSONAL,
         timeout_s=10.0,
+        # It can read *another* of the person's conversations by session id, which a team turn
+        # must never do (ADR-034 §5).
+        tags=(PERSONAL_DATA_TAG,),
     )
     async def recall_session_checkpoint(context: ToolContext, session_id: str | None = None) -> str:
         session = _session(context, session_id, tool_name="recall_session_checkpoint")

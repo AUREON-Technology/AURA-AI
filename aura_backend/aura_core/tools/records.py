@@ -33,7 +33,7 @@ from zoneinfo import ZoneInfo
 from ..domain.errors import ToolExecutionError
 from ..domain.identifiers import PersonalOsRecordId
 from ..domain.personal_os import PersonalOsRecord, RecordKind
-from ..domain.tools import ParameterSpec, ToolCategory, ToolSensitivity
+from ..domain.tools import PERSONAL_DATA_TAG, ParameterSpec, ToolCategory, ToolSensitivity
 from ..ports.runtime import ToolContext
 from ..ports.storage import PersonalOsStore
 from ..text.timezone import normalize_timezone
@@ -237,6 +237,8 @@ def _domain(
                   minimum=1, maximum=50, default=20),
             category=ToolCategory.PRODUCTIVITY,
             sensitivity=ToolSensitivity.PERSONAL,
+            # The person's own records: never read in a team turn (ADR-034 §5).
+            tags=(PERSONAL_DATA_TAG,),
         )
         async def list_records(context: ToolContext, limit: int = 20) -> str:
             records = await builder.store.list_for_owner(

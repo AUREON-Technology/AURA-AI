@@ -33,7 +33,7 @@ from zoneinfo import ZoneInfo
 from ..domain.errors import ToolExecutionError
 from ..domain.memory import SHARED_MEMORY_SCOPE, MemoryKind, MemoryQuery, readable_scopes
 from ..domain.network import is_internal_address
-from ..domain.tools import NETWORK_TAG, ToolCategory, ToolSensitivity
+from ..domain.tools import NETWORK_TAG, PERSONAL_DATA_TAG, ToolCategory, ToolSensitivity
 from ..ports.runtime import Tool, ToolContext
 from .fact_grounding import check_fact_support
 from ..domain.safety import GuardAction, GuardStage
@@ -319,6 +319,8 @@ def build_memory_tools(memory_engine: Any) -> list[Tool]:
         category=ToolCategory.MEMORY,
         sensitivity=ToolSensitivity.PERSONAL,
         timeout_s=10.0,
+        # The person's own memory: never read in a team turn (ADR-034 §5).
+        tags=(PERSONAL_DATA_TAG,),
     )
     async def recall_memory(query: str, context: ToolContext, limit: int = 5) -> str:
         hits = await memory_engine.recall(

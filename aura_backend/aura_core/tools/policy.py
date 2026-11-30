@@ -45,7 +45,9 @@ from typing import Sequence
 
 from typing import Any, Mapping
 
-from ..domain.tools import NETWORK_TAG, ToolPolicyDecision, ToolSensitivity, ToolSpec
+from ..domain.tools import (
+    NETWORK_TAG, PERSONAL_DATA_TAG, ToolPolicyDecision, ToolSensitivity, ToolSpec,
+)
 from ..ports.runtime import ToolContext
 from .policy_rules import PolicyRuleSet, load_policy_rules
 
@@ -113,6 +115,15 @@ class ToolPolicy:
         ``CompositeSandboxRunner`` performs. The registry works it out; it changes what
         ``workspace_local`` can promise (see below)."""
         profile = self.effective_autonomy(context)
+        if PERSONAL_DATA_TAG in spec.tags and context.team_scoped:
+            # ADR-034 §5: a team turn's answer is read by teammates, so it may not read the
+            # person's never-shared data. A refusal, not a confirmation: the person approving
+            # would not be the people who then read what it returned.
+            return ToolPolicyDecision.deny(
+                "team_scope_private_data", tool=spec.name, sensitivity=spec.sensitivity.name,
+                side_effecting=spec.side_effecting, tainted=context.tainted,
+                host_routed=host_routed, autonomy=profile,
+            )
         verdict = None
         if self._rules:
             verdict = self._rules.evaluate(
