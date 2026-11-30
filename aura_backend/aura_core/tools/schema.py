@@ -36,7 +36,12 @@ _FALSE = {"false", "no", "0", "off"}
 #: surviving unresolved here (the referenced step never ran, or the model emitted a token that
 #: does not name a real step) is a placeholder that must never reach a tool call -- this is the
 #: same failure class as ``repo_for_README``: LLM-authored text standing in for real data.
-_TEMPLATE_TOKEN = re.compile(r"\$\{[^}]*\}")
+#:
+#: Only that exact shape is a placeholder (the same grammar as ``execution/engine.py``'s
+#: ``_OUTPUT_TOKEN``). Any other ``${...}`` is ordinary content -- shell ``${HOME}``, a JS/TS
+#: template literal, Dart/Kotlin interpolation, GitHub Actions ``${{ ... }}`` -- and refusing it
+#: made the Engineer unable to run or write most real code (audit AG-001).
+_TEMPLATE_TOKEN = re.compile(r"\$\{\s*[A-Za-z0-9_.\-]+\.output\s*\}")
 
 
 def _validation_error(message: str, *, kind: str) -> ValidationError:
@@ -224,21 +229,49 @@ def validate_arguments(tool: ToolSpec, arguments: Mapping[str, Any]) -> dict[str
             raise
         if isinstance(value, str):
             _check_unresolved(spec, value)
+        elif isinstance(value, (list, tuple, Mapping)):
+            _check_nested_tokens(spec, value)
         validated[name] = value
 
     return validated
 
 
 def _has_template_token(value: str) -> bool:
-    """Whether ``value`` contains something :data:`_TEMPLATE_TOKEN` matches, in linear time.
+    """Whether ``value`` contains a step reference (:data:`_TEMPLATE_TOKEN`), in linear time.
 
-    ``_TEMPLATE_TOKEN.search`` is quadratic on a string of repeated ``${`` with no closing brace
-    (each start scans to the end): 160 000 characters took seven seconds of event loop, and a
-    megabyte-sized argument minutes. The pattern matches exactly when some ``${`` is followed,
-    anywhere later, by a ``}`` -- so the first ``${`` is the only start worth testing.
+    The cheap ``"${"`` test first keeps the common case (no interpolation at all) off the regex.
+    The pattern itself cannot go quadratic: its character class excludes ``$``, so a match
+    attempt that starts at one ``${`` never reads past the next one -- 160 000 repeated openers
+    were seven seconds of event loop under the old ``\\$\\{[^}]*\\}`` pattern and are not now.
     """
-    start = value.find("${")
-    return start != -1 and value.find("}", start + 2) != -1
+    return "${" in value and _TEMPLATE_TOKEN.search(value) is not None
+
+
+def _check_nested_tokens(spec: ParameterSpec, value: Any) -> None:
+    """Reject a surviving step reference in any string *value* inside an array or object.
+
+    Iterative, so a deeply nested argument cannot exhaust the interpreter's stack. Dictionary
+    keys are structure, not model-authored data, and are not scanned.
+    """
+    stack = [value]
+    while stack:
+        current = stack.pop()
+        if isinstance(current, str):
+            if _has_template_token(current):
+                raise _unresolved_reference(spec, current)
+        elif isinstance(current, Mapping):
+            stack.extend(current.values())
+        elif isinstance(current, (list, tuple)):
+            stack.extend(current)
+
+
+def _unresolved_reference(spec: ParameterSpec, value: str) -> ValidationError:
+    return _validation_error(
+        f"parameter '{spec.name}' still contains an unresolved reference "
+        f"({value!r}); it should have been replaced with an earlier step's actual output "
+        "before this tool was called",
+        kind="unresolved_argument",
+    )
 
 
 def _check_unresolved(spec: ParameterSpec, value: str) -> None:
@@ -256,12 +289,7 @@ def _check_unresolved(spec: ParameterSpec, value: str) -> None:
       network round trip that comes back 404/400.
     """
     if _has_template_token(value):
-        raise _validation_error(
-            f"parameter '{spec.name}' still contains an unresolved reference "
-            f"({value!r}); it should have been replaced with an earlier step's actual output "
-            "before this tool was called",
-            kind="unresolved_argument",
-        )
+        raise _unresolved_reference(spec, value)
     if spec.format == "github_repo" and RepositoryIdentity.parse_or_none(value) is None:
         raise _validation_error(
             f"parameter '{spec.name}' does not look like a GitHub repository "
