@@ -4720,6 +4720,10 @@ class AppLocalizationsAr extends AppLocalizations {
       'الـ Host Daemon معرفش الطلب ده جاي منين، علشان كده رفضه. حدّث التطبيق وجرّب تاني.';
 
   @override
+  String get hostdCodeUnknownTask =>
+      'الـ daemon بتاع AURA على الكمبيوتر ده اتعمله restart في نص المهمة، فمبقاش عارفها. اسأل تاني علشان تبدأ واحدة جديدة.';
+
+  @override
   String get hostdCodeDiagnosticsUntrusted =>
       'المشاكل بتتفحص في الفولدرات الموثوقة بس. خلّي الفولدر ده موثوق علشان تفحصه.';
 

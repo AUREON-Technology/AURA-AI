@@ -4688,6 +4688,10 @@ class AppLocalizationsEn extends AppLocalizations {
       'The Host Daemon couldn\'t tell where this request came from, so it refused it. Update the app and try again.';
 
   @override
+  String get hostdCodeUnknownTask =>
+      'The AURA daemon on this computer restarted during this task, so it no longer knows it. Ask again to start a new one.';
+
+  @override
   String get hostdCodeDiagnosticsUntrusted =>
       'Problems runs only in trusted folders. Trust this folder to check it.';
 

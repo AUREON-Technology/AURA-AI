@@ -6258,7 +6258,11 @@
   "hostdCodeInvalidOrigin": "The Host Daemon couldn't tell where this request came from, so it refused it. Update the app and try again.",
   "@hostdCodeInvalidOrigin": {
     "description": "aura_hostd error code invalid_origin (hostd_error_codes.dart)"
+  },  "hostdCodeUnknownTask": "The AURA daemon on this computer restarted during this task, so it no longer knows it. Ask again to start a new one.",
+  "@hostdCodeUnknownTask": {
+    "description": "aura_hostd error code unknown_task (hostd_error_codes.dart)"
   },
+
   "hostdCodeDiagnosticsUntrusted": "Problems runs only in trusted folders. Trust this folder to check it.",
   "@hostdCodeDiagnosticsUntrusted": {
     "description": "aura_hostd error code diagnostics_untrusted (hostd_error_codes.dart)"

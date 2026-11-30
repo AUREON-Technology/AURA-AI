@@ -62,6 +62,7 @@ String hostdCodeMessage(String? code, String fallback, {String? detail, AppLocal
     'invalid_task_key' => t.hostdCodeInvalidTaskKey,
     'isolated_task_unresolved' => t.hostdCodeIsolatedTaskUnresolved,
     'invalid_origin' => t.hostdCodeInvalidOrigin,
+    'unknown_task' => t.hostdCodeUnknownTask,
     'diagnostics_untrusted' => t.hostdCodeDiagnosticsUntrusted,
     'invalid_request_body' => t.hostdCodeInvalidRequestBody,
     // Isolation needs git (WP4, D-13) and the bounded approval queue (WP9).

@@ -7830,6 +7830,12 @@ abstract class AppLocalizations {
   /// **'The Host Daemon couldn\'t tell where this request came from, so it refused it. Update the app and try again.'**
   String get hostdCodeInvalidOrigin;
 
+  /// aura_hostd error code unknown_task (hostd_error_codes.dart)
+  ///
+  /// In en, this message translates to:
+  /// **'The AURA daemon on this computer restarted during this task, so it no longer knows it. Ask again to start a new one.'**
+  String get hostdCodeUnknownTask;
+
   /// aura_hostd error code diagnostics_untrusted (hostd_error_codes.dart)
   ///
   /// In en, this message translates to:

@@ -1288,6 +1288,7 @@
   "hostdCodeInvalidTaskKey": "الـ Host Daemon معرفش المهمة دي. حدّث التطبيق وجرّب تاني.",
   "hostdCodeIsolatedTaskUnresolved": "مقدرناش نجهّز نسخة معزولة من الفولدر للمهمة دي.",
   "hostdCodeInvalidOrigin": "الـ Host Daemon معرفش الطلب ده جاي منين، علشان كده رفضه. حدّث التطبيق وجرّب تاني.",
+  "hostdCodeUnknownTask": "الـ daemon بتاع AURA على الكمبيوتر ده اتعمله restart في نص المهمة، فمبقاش عارفها. اسأل تاني علشان تبدأ واحدة جديدة.",
   "hostdCodeDiagnosticsUntrusted": "المشاكل بتتفحص في الفولدرات الموثوقة بس. خلّي الفولدر ده موثوق علشان تفحصه.",
   "hostdCodeInvalidRequestBody": "الطلب اللي راح للـ Host Daemon مكانش بالشكل اللي مستنيه. حدّث التطبيق وجرّب تاني.",
   "gitInitBannerTitle": "الفولدر ده مش ريبو Git",

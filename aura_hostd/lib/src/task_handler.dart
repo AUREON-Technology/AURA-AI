@@ -311,8 +311,20 @@ class TaskHandler {
   /// Whether [params]' task is a remote task -- refusing the call if it is and remote control has
   /// been switched off since (WP8, D-10b). Called first thing in every task RPC, after the grants
   /// are re-read, so the switch stops the very next call of a conversation already under way.
+  ///
+  /// A `task_id` this daemon never created is refused (audit D4): ids live only in memory, so a
+  /// daemon restarted or re-paired mid-turn would otherwise treat a remote task as a desktop one
+  /// (no `confirmed` floor) with no bound folder (the first granted root). No `task_id` at all is
+  /// an older backend's call and keeps its old meaning.
   bool _checkRemote(Map<String, dynamic> params) {
     final taskId = params['task_id'];
+    if (taskId is String && !_activeTaskIds.contains(taskId)) {
+      throw RpcError(
+        'unknown task_id $taskId: this computer\'s AURA daemon restarted since the task was '
+        'created -- start the task again',
+        code: HostdErrorCode.unknownTask,
+      );
+    }
     if (taskId is! String || !_remoteTasks.contains(taskId)) return false;
     if (!_remoteControlEnabled()) throw RpcError(remoteControlDisabledMessage, code: HostdErrorCode.remoteControlDisabled);
     return true;
