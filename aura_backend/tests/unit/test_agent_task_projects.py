@@ -302,6 +302,10 @@ class TestPlanReviewFocus:
             context = _context(container, ENG, engineer["id"])
             assert [c["id"] for c in context] == ["plan-1", "plan-2", "plan-3"]
             assert "".join(c["text"] for c in context) == long_plan
+            # The Engineer task runs in the background on the same scripted provider: let it
+            # finish first, or it can take the next scripted reply (the plan below) itself.
+            _wait(client, engineer["id"], AUTH_E,
+                  {"succeeded", "failed", "awaiting_approval", "cancelled"})
 
             cut = _plan_ready(container, client, plan="x" * 17_000)
             assert cut["result"]["truncated"] is True

@@ -158,11 +158,19 @@ class AgentTaskRepository {
   /// `POST /agents/tasks/{id}/plan/approve`: the plan becomes an Engineer task (ADR-061). The
   /// same [clientRequestId] on a retry returns the same Engineer task instead of a second one.
   Future<PlanActionResult> approvePlan(String id, {String? clientRequestId}) =>
-      _planAction(id, 'approve', {'client_request_id': ?clientRequestId}, clientRequestId);
+      _planAction(
+        '/api/v3/agents/tasks/${Uri.encodeComponent(id)}/plan/approve',
+        {'client_request_id': ?clientRequestId},
+        clientRequestId,
+      );
 
   /// `POST /agents/tasks/{id}/plan/feedback`: a revised plan is written as a new analyst task.
   Future<PlanActionResult> sendPlanFeedback(String id, String feedback, {String? clientRequestId}) =>
-      _planAction(id, 'feedback', {'feedback': feedback, 'client_request_id': ?clientRequestId}, clientRequestId);
+      _planAction(
+        '/api/v3/agents/tasks/${Uri.encodeComponent(id)}/plan/feedback',
+        {'feedback': feedback, 'client_request_id': ?clientRequestId},
+        clientRequestId,
+      );
 
   /// `POST /agents/tasks/{id}/plan/reject`: nothing runs.
   Future<AgentTask> rejectPlan(String id) async {
@@ -174,15 +182,16 @@ class AgentTaskRepository {
     return AgentTask.fromJson(_asMap(decoded['task']));
   }
 
+  /// [path] is written out at each call site (not assembled here) so the API reachability scan
+  /// (`aura_backend/scripts/api_reachability.py`) can see which routes the app calls.
   Future<PlanActionResult> _planAction(
-    String id,
-    String action,
+    String path,
     Map<String, dynamic> body,
     String? clientRequestId,
   ) async {
     final decoded = await _api.json(
       method: 'POST',
-      path: '/api/v3/agents/tasks/${Uri.encodeComponent(id)}/plan/$action',
+      path: path,
       body: body,
       idempotencyKey: clientRequestId,
     );

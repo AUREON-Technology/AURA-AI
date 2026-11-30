@@ -125,6 +125,12 @@ COVERED = {
         "TestAgentTasks::test_bob_cannot_cancel_alices_task",
     ("POST", "/api/v3/agents/tasks/{task_id}/approve"):
         "TestAgentTasks::test_bob_cannot_approve_alices_task",
+    ("POST", "/api/v3/agents/tasks/{task_id}/plan/approve"):
+        "TestAgentTasks::test_bob_cannot_approve_revise_or_reject_alices_plan",
+    ("POST", "/api/v3/agents/tasks/{task_id}/plan/feedback"):
+        "TestAgentTasks::test_bob_cannot_approve_revise_or_reject_alices_plan",
+    ("POST", "/api/v3/agents/tasks/{task_id}/plan/reject"):
+        "TestAgentTasks::test_bob_cannot_approve_revise_or_reject_alices_plan",
     ("POST", "/api/v3/engineering/workspaces/{workspace_id}/start"):
         "TestEngineeringLifecycle::test_bob_cannot_start_stop_restart_or_stat_alices_workspace",
     ("POST", "/api/v3/engineering/workspaces/{workspace_id}/stop"):
@@ -610,6 +616,16 @@ class TestAgentTasks:
         refused = client.post(f"/api/v3/agents/tasks/{task_id}/approve", headers=AUTH_B,
                               json={"approval_ids": ["x"]})
         assert refused.status_code == 404
+
+    def test_bob_cannot_approve_revise_or_reject_alices_plan(self, client) -> None:
+        """ADR-061: ownership is checked before the plan's state, so Bob learns nothing -- not
+        even whether the task has a plan awaiting review -- and Alice's task is untouched."""
+        task_id = self._alice_task(client)
+        for action, body in (("approve", {}), ("feedback", {"feedback": "x"}), ("reject", {})):
+            refused = client.post(f"/api/v3/agents/tasks/{task_id}/plan/{action}", headers=AUTH_B,
+                                  json=body)
+            assert refused.status_code == 404, (action, refused.text)
+        assert client.get(f"/api/v3/agents/tasks/{task_id}", headers=AUTH_A).json()["task"]["status"] == "queued"
 
     def test_bob_cannot_replay_alices_idempotency_key_into_her_task(self, client) -> None:
         from datetime import datetime, timedelta, timezone
