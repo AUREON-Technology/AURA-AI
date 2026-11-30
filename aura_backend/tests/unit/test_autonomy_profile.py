@@ -13,6 +13,10 @@ engineer tools -- not a stub of the policy:
 
 from __future__ import annotations
 
+from datetime import datetime, timezone
+
+from aura_core.domain.engineering import ENGINEER_CONSENT_NOTICE_VERSION
+
 import itertools
 
 import pytest
@@ -316,8 +320,13 @@ class TestRealKernelTurn:
             container.tools.register(tool, overwrite=True)
         container.kernel._deps.planner = ScriptedPlanner(
             "write_file", {"path": "note.txt", "content": "hello"})
+        # `write_file` is an Engineer tool, reachable only as the Engineer persona (ADR-058), so
+        # this turn is one, with the user's consent on record.
+        await container.engineer_consent.accept(
+            user, ENGINEER_CONSENT_NOTICE_VERSION,
+            at=datetime(2026, 11, 30, tzinfo=timezone.utc))
         return await container.kernel.run(TurnRequest(
-            message="write a note", user_id=user, capabilities=CAPS))
+            message="write a note", user_id=user, agent="engineer", capabilities=CAPS))
 
     async def test_standard_writes_without_asking(self, container) -> None:
         result = await self._turn(container, UserId("std-user"))

@@ -388,8 +388,16 @@ class TestThroughARealKernelTurn:
             container.tools.register(tool, overwrite=True)
         container.kernel._deps.planner = planner
         self.runner = runner
-        return await container.kernel.run(
-            TurnRequest(message="do it", user_id=ALICE, use_tools=True, capabilities=CAPS))
+        # Engineer tools are reachable only as the Engineer persona (ADR-058), consent on record.
+        from datetime import datetime, timezone
+
+        from aura_core.domain.engineering import ENGINEER_CONSENT_NOTICE_VERSION
+
+        await container.engineer_consent.accept(
+            ALICE, ENGINEER_CONSENT_NOTICE_VERSION,
+            at=datetime(2026, 11, 30, tzinfo=timezone.utc))
+        return await container.kernel.run(TurnRequest(
+            message="do it", user_id=ALICE, use_tools=True, agent="engineer", capabilities=CAPS))
 
     @pytest.fixture
     def container(self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Container:

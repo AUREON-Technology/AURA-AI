@@ -411,8 +411,17 @@ class TestThroughTheKernel:
             ("write_file", {"path": "f.txt", "content": "b\n"}),
             ("workspace_restore", {"snapshot_id": "snap-0123456789ab"}),
         ])
+        # Engineer tools are reachable only as the Engineer persona (ADR-058), consent on record.
+        from datetime import datetime, timezone
+
+        from aura_core.domain.engineering import ENGINEER_CONSENT_NOTICE_VERSION
+
+        await container.engineer_consent.accept(
+            ALICE, ENGINEER_CONSENT_NOTICE_VERSION,
+            at=datetime(2026, 11, 30, tzinfo=timezone.utc))
         result = await container.kernel.run(
-            TurnRequest(message="try something and roll back", user_id=ALICE, use_tools=True, capabilities=CAPS))
+            TurnRequest(message="try something and roll back", user_id=ALICE, use_tools=True,
+                        agent="engineer", capabilities=CAPS))
         assert result.tool_calls[:3] == ("run_command", "workspace_snapshot", "write_file")
         assert result.needs_confirmation == ("workspace_restore",)
         assert [p["tool"] for p in result.pending_tool_calls] == ["workspace_restore"]
