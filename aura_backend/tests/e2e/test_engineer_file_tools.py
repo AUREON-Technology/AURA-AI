@@ -39,6 +39,8 @@ async def rig(container):
     runner = InMemorySandboxRunner()
     for tool in build_sandbox_tools(runner):
         container.tools.register(tool, overwrite=True)
+    # The kernel hides write tools when no runner is available (audit T-13); this one is.
+    container.kernel._deps.sandbox_runner = runner
 
     class Rig:
         registry = container.tools
@@ -178,6 +180,8 @@ async def test_the_same_tools_run_inside_a_real_kernel_turn(container) -> None:
     runner = InMemorySandboxRunner()
     for tool in build_sandbox_tools(runner):
         container.tools.register(tool, overwrite=True)
+    # The kernel hides write tools when no runner is available (audit T-13); this one is.
+    container.kernel._deps.sandbox_runner = runner
     container.kernel._deps.planner = ScriptedPlanner(
         "write_file", {"path": "report/summary.md", "content": "# ملخص\nتم ✓\n"}
     )

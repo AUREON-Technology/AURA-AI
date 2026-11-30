@@ -22,6 +22,7 @@ from aura_core.domain.identifiers import PlanId, StepId, UserId
 from aura_core.domain.planning import Goal, Plan, PlanStep, StepKind
 from aura_core.domain.tools import PERSONA_BOUND_CAPABILITIES, ToolSensitivity
 from aura_core.kernel import TurnRequest
+from aura_core.adapters.coding_fakes import InMemorySandboxRunner
 from aura_core.ports.runtime import ToolContext
 
 CORE = Path(__file__).resolve().parents[2] / "aura_core"
@@ -242,6 +243,9 @@ class TestEngineerToolsDoNotRideOnTheOrchestrator:
         """The supported route to Engineer work stays open: the sub-turn *is* the Engineer, so its
         consent and workload checks run (``_require_engineer_consent`` keys on the resolved persona)."""
         await container.startup()
+        # With neither a paired desktop nor a server sandbox the kernel hides write tools (audit
+        # T-13); this container has one, as a deployment that runs Engineer work does.
+        container.kernel._deps.sandbox_runner = InMemorySandboxRunner()
         sub = TurnRequest(message="x", user_id=UserId("u"), agent="engineer",
                           capabilities=ENGINEER_CAPS, delegation_depth=1)
         names = {d["name"] for d in await container.kernel._tool_declarations(sub)}

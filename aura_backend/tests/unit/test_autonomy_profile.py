@@ -320,6 +320,8 @@ class TestRealKernelTurn:
             container.tools.register(tool, overwrite=True)
         container.kernel._deps.planner = ScriptedPlanner(
             "write_file", {"path": "note.txt", "content": "hello"})
+        # The kernel hides write tools when no runner is available (audit T-13); this one is.
+        container.kernel._deps.sandbox_runner = self.runner
         # `write_file` is an Engineer tool, reachable only as the Engineer persona (ADR-058), so
         # this turn is one, with the user's consent on record.
         await container.engineer_consent.accept(

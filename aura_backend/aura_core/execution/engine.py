@@ -220,6 +220,7 @@ class ExecutionEngine:
         handlers: Mapping[StepKind, Callable[[PlanStep], Any]] | None = None,
         on_event: Callable[[StepEvent], Any] | None = None,
         gate: Any = None,
+        hold: Callable[[], Any] | None = None,
         deadline_s: float | None = None,
     ) -> ExecutionOutcome:
         """Run the plan to completion, blockage, or budget exhaustion.
@@ -235,6 +236,9 @@ class ExecutionEngine:
         admits a call only if it is identical to the one the user approved, and only once. There
         is no name- or position-based confirmation (F-04).
 
+        ``hold`` (optional, ADR-059) is awaited before each batch is dispatched -- never during one.
+        It returns once the run is not paused, and a true result means "the person sent a new
+        instruction": the pass then stops with ``blocked_reason="redirected"`` and nothing further runs.
         ``deadline_s`` overrides the engine's default wall-clock bound for this pass only. The
         agent loop passes the time it has left, so a long Engineer step cannot use up a flat
         default and leave its dependents ``deadline_exceeded`` while the loop still has time.
@@ -402,6 +406,16 @@ class ExecutionEngine:
                         stop = True
                     elif steps_run + len(in_flight) >= self._max_steps:
                         blocked_reason = "step_budget_exceeded"
+                        stop = True
+
+                if not stop and hold is not None and current.ready_steps():
+                    # ADR-059: awaited between dispatches, never inside a tool call; steps already
+                    # in flight keep running as tasks while the run waits here.
+                    paused = hold()
+                    if asyncio.iscoroutine(paused):
+                        paused = await paused
+                    if paused:
+                        blocked_reason = "redirected"
                         stop = True
 
                 if not stop:
@@ -691,6 +705,7 @@ class ExecutionEngine:
         confirmations: ConfirmationGrant | None = None,
         handlers: Mapping[StepKind, Callable[[PlanStep], Any]] | None = None,
         gate: Any = None,
+        hold: Callable[[], Any] | None = None,
         deadline_s: float | None = None,
     ) -> AsyncIterator[StepEvent | ExecutionOutcome]:
         """Execute while yielding progress, then yield the final outcome.
@@ -715,6 +730,7 @@ class ExecutionEngine:
                     handlers=handlers,
                     on_event=emit,
                     gate=gate,
+                    hold=hold,
                     deadline_s=deadline_s,
                 )
                 await queue.put(outcome)

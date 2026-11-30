@@ -70,6 +70,8 @@ async def rig(container):
     runner = InMemorySandboxRunner()
     for tool in build_sandbox_tools(runner):
         container.tools.register(tool, overwrite=True)
+    # The kernel hides write tools when no runner is available (audit T-13); this one is.
+    container.kernel._deps.sandbox_runner = runner
     return Rig(container.tools, runner)
 
 
@@ -183,6 +185,8 @@ async def test_row3_11_docker_leg_one_hardened_throwaway_container_per_command_n
     runner._client = fake
     for tool in build_sandbox_tools(runner):
         container.tools.register(tool, overwrite=True)
+    # The kernel hides write tools when no runner is available (audit T-13); this one is.
+    container.kernel._deps.sandbox_runner = runner
 
     written, _ = await call(container.tools, "write_file", path="hello.py", content="print('hi from the sandbox')\n")
     assert written.ok, written.content
@@ -445,6 +449,8 @@ async def test_row62_a_stored_strict_profile_reaches_a_real_kernel_turn(containe
     runner = InMemorySandboxRunner()
     for tool in build_sandbox_tools(runner):
         container.tools.register(tool, overwrite=True)
+    # The kernel hides write tools when no runner is available (audit T-13); this one is.
+    container.kernel._deps.sandbox_runner = runner
     user = UserId("strict-sim")
     await container.autonomy.put(user, "strict", at="2026-11-23T00:00:00+00:00")
     container.kernel._deps.planner = ScriptedPlanner("write_file", {"path": "note.txt", "content": "hello"})

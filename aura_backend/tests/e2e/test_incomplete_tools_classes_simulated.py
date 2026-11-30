@@ -596,6 +596,8 @@ async def test_row65_kernel_stream_emits_step_frames_then_tokens_then_done(conta
     runner = InMemorySandboxRunner()
     for tool in build_sandbox_tools(runner):
         container.tools.register(tool, overwrite=True)
+    # The kernel hides write tools when no runner is available (audit T-13); this one is.
+    container.kernel._deps.sandbox_runner = runner
     container.kernel._deps.planner = ScriptedPlanner("write_file", {"path": "note.txt", "content": "hello"})
     await _consent_engineer(container, UserId("stream-sim"))
     frames = [f async for f in container.kernel.stream(TurnRequest(message="write a note", user_id=UserId("stream-sim"), capabilities=ENGINEER, agent="engineer"))]

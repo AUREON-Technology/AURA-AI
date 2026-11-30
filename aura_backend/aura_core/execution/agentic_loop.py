@@ -75,6 +75,9 @@ __all__ = ["AgenticExecutor", "AgentRunContext", "RunBudgetGate", "BudgetRefusal
 
 logger = get_logger("agentic_loop")
 
+#: Mid-pass redirects one run honours; past it a redirected pass is treated like any other.
+MAX_REDIRECT_PASSES = 5
+
 # Reasons ExecutionOutcome.blocked_reason can carry that mean "budget exhausted for this pass",
 # not "something failed that a revised plan could fix" -- replanning again would just spend
 # another generation to produce a plan that hits the same wall. "needs_confirmation" belongs here
@@ -139,10 +142,16 @@ class RunBudgetGate:
     Charged at admission, per dispatch attempt (a retried step is a second dispatch and pays
     again). Also records each admitted call's risk cost by call id, so the run record can show
     what every call spent even when neither budget is set.
+
+    When ``parent`` is given (a delegated sub-turn inside an outer turn), every dispatch is
+    checked and charged against this gate *and* every ancestor gate in the chain -- the same
+    anti-reset rule :class:`~aura_core.llm.router.TurnBudget` applies to cost and engine
+    generations across delegation (audit T-08).
     """
 
-    def __init__(self, budget: AgentBudget) -> None:
+    def __init__(self, budget: AgentBudget, *, parent: "RunBudgetGate | None" = None) -> None:
         self._budget = budget
+        self.parent = parent
         self.tools_used = 0
         self.risk_spent = 0
         self.costs: dict[str, int] = {}
@@ -151,6 +160,14 @@ class RunBudgetGate:
         #: owner has asked the run to stop, no further tool call is admitted.
         self.cancelled: Callable[[], bool] | None = None
 
+    def _chain(self) -> list["RunBudgetGate"]:
+        chain: list[RunBudgetGate] = []
+        node: RunBudgetGate | None = self
+        while node is not None:
+            chain.append(node)
+            node = node.parent
+        return chain
+
     def admit(self, step: PlanStep, spec: Any) -> str | None:
         sensitivity = int(getattr(spec, "sensitivity", 0) or 0) if spec is not None else 0
         # An unknown tool is refused by the registry anyway; for budgeting assume the worst
@@ -158,15 +175,20 @@ class RunBudgetGate:
         side_effecting = bool(getattr(spec, "side_effecting", True)) if spec is not None else True
         cost = risk_cost(sensitivity, side_effecting=side_effecting) if spec is not None else 0
         reason: str | None = None
+        chain = self._chain()
         if self.cancelled is not None and self.cancelled():
             reason = "run_cancelled"
-        elif self._budget.tool_budget is not None and self.tools_used + 1 > self._budget.tool_budget:
-            reason = "tool_budget_exceeded"
-        elif (
-            self._budget.risk_budget is not None
-            and self.risk_spent + cost > self._budget.risk_budget
-        ):
-            reason = "risk_budget_exceeded"
+        else:
+            for gate in chain:
+                if gate._budget.tool_budget is not None and gate.tools_used + 1 > gate._budget.tool_budget:
+                    reason = "tool_budget_exceeded"
+                    break
+                if (
+                    gate._budget.risk_budget is not None
+                    and gate.risk_spent + cost > gate._budget.risk_budget
+                ):
+                    reason = "risk_budget_exceeded"
+                    break
         call_id = f"step_{step.id.value}"
         if reason is not None:
             self._refusals.append(BudgetRefusal(
@@ -174,8 +196,9 @@ class RunBudgetGate:
                 risk=cost, side_effecting=side_effecting,
             ))
             return reason
-        self.tools_used += 1
-        self.risk_spent += cost
+        for gate in chain:
+            gate.tools_used += 1
+            gate.risk_spent += cost
         self.costs[call_id] = cost
         return None
 
@@ -208,9 +231,13 @@ class AgenticExecutor:
         critic: Critic | None = None,
         test_signals: bool = False,
         pressure_threshold: float = 0.8,
+        turn_controls: Any = None,
         cancellation: Any = None,
         inbox: Any = None,
     ) -> None:
+        #: ``ActiveTurns`` (ADR-059): where a pause or redirect from the person is waiting. The
+        #: kernel binds it; ``None`` means the loop has no checkpoints (it is then exactly as before).
+        self.turn_controls = turn_controls
         #: The in-app ``Inbox``: told when a run ends failed or out of budget (``run_recorder.py``).
         self._inbox = inbox
         #: ``RunCancellation`` (``execution/cancellation.py``); ``None`` means runs cannot be
@@ -232,6 +259,8 @@ class AgenticExecutor:
         self._gate_execute = _accepts(getattr(executor, "execute", None), "gate")
         self._gate_stream = _accepts(getattr(executor, "stream", None), "gate")
         self._replan_takes_feedback = _accepts(getattr(planner, "replan", None), "feedback")
+        self._hold_execute = _accepts(getattr(executor, "execute", None), "hold")
+        self._hold_stream = _accepts(getattr(executor, "stream", None), "hold")
         self._deadline_execute = _accepts(getattr(executor, "execute", None), "deadline_s")
         self._deadline_stream = _accepts(getattr(executor, "stream", None), "deadline_s")
 
@@ -307,16 +336,27 @@ class AgenticExecutor:
         capabilities: Sequence[str],
         confirmations: ConfirmationGrant | None,
         on_event: Callable[[StepEvent], Any] | None,
+        run_context: AgentRunContext | None = None,
         pass_deadline_s: float | None = None,
     ) -> AsyncIterator[StepEvent | ExecutionOutcome]:
         common = dict(
             context=context, capabilities=capabilities,
             confirmations=confirmations,
         )
+        controls = self.turn_controls
+        hold = None
+        if controls is not None and run_context is not None:
+            user, turn = run_context.user_id.value, run_context.turn_id
+
+            def hold() -> Any:  # noqa: F811 - bound to this run
+                return controls.hold(user, turn)
+
         stream = getattr(self._executor, "stream", None)
         if streaming and callable(stream):
             if self._gate_stream:
                 common["gate"] = gate
+            if hold is not None and self._hold_stream:
+                common["hold"] = hold
             if self._deadline_stream and pass_deadline_s is not None:
                 common["deadline_s"] = pass_deadline_s
             async for item in stream(plan, **common):
@@ -324,6 +364,8 @@ class AgenticExecutor:
             return
         if self._gate_execute:
             common["gate"] = gate
+        if hold is not None and self._hold_execute:
+            common["hold"] = hold
         if self._deadline_execute and pass_deadline_s is not None:
             common["deadline_s"] = pass_deadline_s
         yield await self._executor.execute(plan, on_event=on_event, **common)
@@ -452,13 +494,14 @@ class AgenticExecutor:
         on_event: Callable[[StepEvent], Any] | None,
         budget: AgentBudget | None,
         run_context: AgentRunContext | None,
+        gate: RunBudgetGate | None = None,
     ) -> AsyncIterator[StepEvent | LoopEvent | ExecutionOutcome]:
         budget = budget or AgentBudget(max_iterations=max(0, max_iterations))
         time_limit = deadline_s
         if budget.time_budget_s is not None:
             time_limit = min(deadline_s, budget.time_budget_s)
         deadline = self._monotonic() + time_limit
-        gate = RunBudgetGate(budget)
+        gate = gate or RunBudgetGate(budget)
         recorder = (
             RunRecorder(
                 context=run_context, budget=budget, store=self._runs, clock=self._clock,
@@ -479,6 +522,7 @@ class AgenticExecutor:
         report.trace.append(state.value)
         replans_by_kind: dict[str, int] = {}
         plan_revisions = corrective_passes = 0
+        redirect_passes = 0
         verdict_stuck: StuckVerdict | None = None
         unresolved: list[tuple[str, Any]] = []
 
@@ -550,6 +594,26 @@ class AgenticExecutor:
 
             while True:
                 iteration += 1
+                # CHECKPOINT (ADR-059): between passes, hold if the person paused the run, and take
+                # any instruction they sent. Never mid-tool-call, so nothing is left half-applied.
+                if iteration > 1 and self.turn_controls is not None and run_context is not None:
+                    redirects, pause_note = await self.turn_controls.checkpoint(
+                        run_context.user_id.value, run_context.turn_id)
+                    if pause_note:
+                        yield emit("pause_timeout", detail=pause_note)
+                    if redirects:
+                        yield emit("redirected", instructions=redirects, iteration=iteration)
+                        revised = await self._replan(
+                            current, reason="user_redirect", available_tools=available_tools,
+                            max_iterations=max_iterations,
+                            feedback=["The person running you sent this instruction while you worked; it "
+                                      "replaces the remaining plan where they conflict: " + " | ".join(redirects)],
+                        )
+                        if revised is not None:
+                            tokens_used += int(revised.generation_tokens)
+                            if recorder is not None:
+                                await recorder.planned(revised, iteration=iteration, replan_reason="user_redirect")
+                            current = revised
                 before = current
                 succeeded_before = frozenset(
                     s.id.value for s in current.steps if s.status is StepStatus.SUCCEEDED
@@ -558,7 +622,7 @@ class AgenticExecutor:
                 async for item in self._pass(
                     current, streaming=streaming, gate=gate, context=context,
                     capabilities=capabilities, confirmations=confirmations,
-                    on_event=on_event,
+                    on_event=on_event, run_context=run_context,
                     # The pass may use whatever the loop has left (already the min of the loop
                     # deadline and the run's time budget), not the engine's flat default.
                     pass_deadline_s=max(0.0, deadline - self._monotonic()),
@@ -571,6 +635,13 @@ class AgenticExecutor:
                     stop_reason = "no_outcome"
                     break
                 tools_ms += float(getattr(outcome, "duration_ms", 0.0) or 0.0)
+                if outcome.blocked_reason == "redirected" and redirect_passes < MAX_REDIRECT_PASSES:
+                    # The person sent an instruction mid-pass (ADR-059): keep what already ran, and
+                    # let the checkpoint at the top replan with their words. Not a failure, so the
+                    # recovery and stuck machinery below never sees this pass.
+                    redirect_passes += 1
+                    current = outcome.plan
+                    continue
                 go("executed")
                 if recorder is not None:
                     await recorder.observed(
@@ -784,6 +855,7 @@ class AgenticExecutor:
         on_event: Callable[[StepEvent], Any] | None = None,
         budget: AgentBudget | None = None,
         run_context: AgentRunContext | None = None,
+        gate: RunBudgetGate | None = None,
     ) -> ExecutionOutcome | None:
         """Run ``plan`` to completion, replanning on failure up to ``max_iterations`` times."""
         outcome: ExecutionOutcome | None = None
@@ -792,6 +864,7 @@ class AgenticExecutor:
             confirmations=confirmations,
             available_tools=available_tools, max_iterations=max_iterations,
             deadline_s=deadline_s, on_event=on_event, budget=budget, run_context=run_context,
+            gate=gate,
         ):
             if isinstance(item, ExecutionOutcome):
                 outcome = item
@@ -809,6 +882,7 @@ class AgenticExecutor:
         deadline_s: float = 600.0,
         budget: AgentBudget | None = None,
         run_context: AgentRunContext | None = None,
+        gate: RunBudgetGate | None = None,
     ) -> AsyncIterator[StepEvent | LoopEvent | ExecutionOutcome]:
         """Stream step progress across every iteration, then yield the final outcome.
 
@@ -824,5 +898,6 @@ class AgenticExecutor:
             confirmations=confirmations,
             available_tools=available_tools, max_iterations=max_iterations,
             deadline_s=deadline_s, on_event=None, budget=budget, run_context=run_context,
+            gate=gate,
         ):
             yield item
