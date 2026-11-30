@@ -140,3 +140,47 @@ class TestAnApprovedTurnKeepsTheRootItWasProposedIn:
         assert replace(pinned, workspace_root=None) == replace(
             resend, message="reset it", agent="engineer", workspace_root=None
         )
+
+
+class TestTheComputerTravelsWithTheTurn:
+    """Audit D1 (2026-11-30): the desktop app names the paired computer it runs on, and that name
+    follows the turn exactly as the workspace root does -- request, tool context, held approval --
+    so an approved command runs on the computer it was proposed for."""
+
+    def test_the_device_reaches_the_turn_request(self, client, seen_turns) -> None:
+        response = client.post("/api/v3/chat", json={**_TURN, "host_device_id": "dev_laptop-1"})
+        assert response.status_code == 200, response.text
+        assert [turn.host_device_id for turn in seen_turns] == ["dev_laptop-1"]
+
+    def test_a_malformed_device_is_refused(self, client, seen_turns) -> None:
+        response = client.post("/api/v3/chat", json={**_TURN, "host_device_id": "a b/../c"})
+        assert response.status_code == 422
+        assert seen_turns == []
+
+    def test_the_device_rides_tool_context_metadata(self, container) -> None:
+        request = TurnRequest(message="hi", user_id=UserId("desktop-user"), host_device_id="dev-1")
+        context = container.kernel._tool_context(request, tainted=False)
+        assert context.metadata["host_device_id"] == "dev-1"
+
+    async def test_an_approved_turn_keeps_its_computer(self, container) -> None:
+        from aura_core.domain.identifiers import PlanId, StepId
+        from aura_core.domain.planning import Goal, Plan, PlanStep, StepKind
+        from aura_core.execution.confirmations import PendingCall, PendingConfirmationStore
+        from aura_core.llm.cache import InMemoryCache
+
+        held = PlanStep(
+            id=StepId("s1"), kind=StepKind.TOOL, tool="run_command", description="reset",
+            arguments={"command": "git reset --hard"},
+        ).blocked("needs_confirmation")
+        store = PendingConfirmationStore(InMemoryCache())
+        ids = await store.issue(
+            user_id="desktop-user", session_id="s-1", agent="engineer", message="reset it",
+            plan=Plan(id=PlanId.new(), goal=Goal(description="g"), steps=(held,)), tainted=False,
+            calls=[PendingCall("s1", "call_s1", "run_command", {"command": "git reset --hard"})],
+            host_device_id="dev-laptop",
+        )
+        resumed = await store.claim([ids["call_s1"]], user_id="desktop-user", session_id="s-1")
+        assert resumed.host_device_id == "dev-laptop"
+
+        resend = TurnRequest(message="approve", user_id=UserId("desktop-user"), host_device_id="dev-desktop")
+        assert container.kernel._resumed_request(resend, resumed).host_device_id == "dev-laptop"

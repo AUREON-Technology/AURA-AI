@@ -195,3 +195,21 @@ Directory resolveConfigDir() {
   }
   return Directory.systemTemp.createTempSync('aura_hostd_');
 }
+
+/// The `device_id` claim of this daemon's device token, or `null` (no token, or one that names
+/// no device). The backend keys a paired computer's session by it (audit D1), and the desktop app
+/// sends it with each turn so the Engineer acts on this computer and no other one the person
+/// paired. Read, not verified: it is this daemon's own token, and the backend checks it anyway.
+String? deviceIdFromToken(String? token) {
+  if (token == null) return null;
+  final parts = token.split('.');
+  if (parts.length != 3) return null;
+  try {
+    final payload = jsonDecode(utf8.decode(base64Url.decode(base64Url.normalize(parts[1]))));
+    final id = payload is Map ? payload['device_id'] : null;
+    return id is String && id.isNotEmpty ? id : null;
+  } catch (_) {
+    return null;
+  }
+}
+

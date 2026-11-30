@@ -98,4 +98,12 @@ void main() {
     expect(parseHostdStatusBody({'authenticated': true}).remoteControl, isFalse);
     expect(HostdStatusSnapshot(reachable: false).remoteControl, isFalse);
   });
+
+  // Audit D1 (2026-11-30): the app routes a desktop turn to this computer by the daemon's id.
+  test('device_id is read; absent or empty is null', () {
+    expect(parseHostdStatusBody({'authenticated': true, 'device_id': 'dev-laptop'}).deviceId, 'dev-laptop');
+    expect(parseHostdStatusBody({'authenticated': true}).deviceId, isNull);
+    expect(parseHostdStatusBody({'authenticated': true, 'device_id': ''}).deviceId, isNull);
+  });
 }
+

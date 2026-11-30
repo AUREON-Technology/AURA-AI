@@ -323,6 +323,8 @@ class ControlServer {
       body['backend_url'] = config.backendUrl;
       body['roots'] = workspaceStore.load().all.map((r) => r.toJson()).toList();
       body['remote_control'] = config.remoteControl;
+      // Which paired computer this is (audit D1): the app sends it with each turn.
+      body['device_id'] = deviceIdFromToken(config.authToken);
     }
     await _respond(request, 200, body);
   }

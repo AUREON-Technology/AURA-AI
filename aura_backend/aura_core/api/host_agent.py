@@ -160,7 +160,10 @@ def register_host_agent(
         async def close_for_stop() -> None:
             await websocket.close(code=_CLOSE_STOPPED)
 
-        session = HostAgentSession(principal.user_id, send, close=close_for_stop)
+        # Keyed by (user, device) so a second paired computer does not replace this one (audit D1).
+        session = HostAgentSession(
+            principal.user_id, send, close=close_for_stop, device_id=getattr(principal, "device_id", None)
+        )
         credential = LiveCredential(
             token=token, principal=principal, recheck_s=recheck_s or ws_auth.DEFAULT_RECHECK_S,
             check=lambda t: _authenticate_frame({"token": t}, authenticator),

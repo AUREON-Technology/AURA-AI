@@ -227,8 +227,13 @@ class SandboxRunner(Protocol):
         session_id: str | None = None,
         isolate: bool = False,
         workspace_root: str | None = None,
+        host_device_id: str | None = None,
     ) -> SandboxHandle:
-        """``workspace_root`` is the Desktop IDE's active workspace root (audit FSA-006), in the
+        """``host_device_id`` names the paired computer the desktop app runs on (audit D1): a
+        host-agent runner sends the task only to that computer, never to another one the person
+        paired. Runners that do not reach a desktop ignore it.
+
+        ``workspace_root`` is the Desktop IDE's active workspace root (audit FSA-006), in the
         *user's machine's* path syntax, and binds the task to that root for every call made on the
         handle -- run, write, read, git -- so a user with several granted roots gets the Engineer
         in the one the IDE shows, not in whichever root was granted first. The host-agent bridge

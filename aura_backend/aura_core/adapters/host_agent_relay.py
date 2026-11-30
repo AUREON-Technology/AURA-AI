@@ -8,10 +8,13 @@ the user no desktop was connected, while the desktop app showed itself as connec
 
 The relay lets any worker reach the session wherever it lives:
 
-* The worker holding the socket **owns** it: a short-lived record ``owner:<user>`` names that
-  worker, refreshed by a heartbeat and dropped on disconnect. The newest connection always takes
-  ownership, the same "a second pairing replaces the first" rule the registry already applies
-  in-process; the previous owner is told its session was superseded.
+* The worker holding the socket **owns** it: a short-lived record ``owner:<user>`` (a daemon
+  whose token names no device) or ``owner:<user>:device:<id>`` names that worker, refreshed by a
+  heartbeat and dropped on disconnect. A reconnect of the same computer takes ownership, the same
+  "the newest socket replaces the old" rule the registry applies in-process; the previous owner is
+  told its session was superseded. Different computers of one person are separate records (audit
+  D1), and ``latest:<user>`` names the most recently connected one, for callers that do not say
+  which computer they mean.
 * A worker that does not own the session gets a :class:`RemoteHostAgentSession` with the same
   ``call``/``call_streaming`` surface as a local
   :class:`~aura_core.adapters.host_agent.HostAgentSession`. Each call is published to the owner's
@@ -76,6 +79,9 @@ _MAX_MESSAGE_AGE_S = 30.0
 _REPLY_SLACK_S = 2.0
 
 _KEY_LABEL = b"aura-host-agent-relay/v1"
+
+#: The ``latest:<user>`` value for a daemon whose token names no device (a bus value is never "").
+_NO_DEVICE = "~"
 
 #: How long a caller waits for this worker's own subscription before giving up. The listener
 #: keeps retrying behind it; this only bounds how long one request blocks on a bus outage.
@@ -217,14 +223,17 @@ class RemoteHostAgentSession:
     single-shot ``call`` has an overall deadline, a streaming call an idle timeout between frames.
     """
 
-    def __init__(self, relay: "HostAgentRelay", user_id: UserId, owner: str) -> None:
+    def __init__(self, relay: "HostAgentRelay", user_id: UserId, owner: str,
+                 device_id: str | None = None) -> None:
         self.user_id = user_id
+        self.device_id = device_id or None
         self.owner = owner
         self._relay = relay
 
     async def call(self, method: str, params: Mapping[str, Any], *, timeout_s: float) -> Any:
         async with self._relay._remote_call(
-            self.owner, self.user_id, method, params, timeout_s=timeout_s, stream=False
+            self.owner, self.user_id, method, params, timeout_s=timeout_s, stream=False,
+            device_id=self.device_id,
         ) as replies:
             deadline = asyncio.get_running_loop().time() + timeout_s + _REPLY_SLACK_S
             while True:
@@ -243,7 +252,8 @@ class RemoteHostAgentSession:
         self, method: str, params: Mapping[str, Any], *, timeout_s: float
     ) -> AsyncIterator[Mapping[str, Any]]:
         async with self._relay._remote_call(
-            self.owner, self.user_id, method, params, timeout_s=timeout_s, stream=True
+            self.owner, self.user_id, method, params, timeout_s=timeout_s, stream=True,
+            device_id=self.device_id,
         ) as replies:
             while True:
                 frame = await _next_reply(replies, method, timeout_s + _REPLY_SLACK_S, timeout_s)
@@ -333,20 +343,21 @@ class HostAgentRelay:
         self._serving: set["asyncio.Task[None]"] = set()
         #: Relayed calls this worker is serving right now, so a caller's cancel can stop one.
         self._serving_calls: dict[str, "asyncio.Task[None]"] = {}
-        self._owned: set[str] = set()
+        #: (user, device key) slots this worker owns; device key ``""`` names no device.
+        self._owned: set[tuple[str, str]] = set()
         self._listener: "asyncio.Task[None] | None" = None
         self._heartbeat: "asyncio.Task[None] | None" = None
         self._subscribed = asyncio.Event()
         self._start_lock = asyncio.Lock()
         self._closed = False
-        self._local_session: Callable[[UserId], Awaitable[Any]] | None = None
-        self._superseded: Callable[[UserId], Awaitable[None]] | None = None
+        self._local_session: Callable[..., Awaitable[Any]] | None = None
+        self._superseded: Callable[..., Awaitable[None]] | None = None
 
     def bind(
         self,
         *,
-        local_session: Callable[[UserId], Awaitable[Any]],
-        superseded: Callable[[UserId], Awaitable[None]],
+        local_session: Callable[..., Awaitable[Any]],
+        superseded: Callable[..., Awaitable[None]],
     ) -> None:
         self._local_session = local_session
         self._superseded = superseded
@@ -354,40 +365,64 @@ class HostAgentRelay:
     # -- ownership ----------------------------------------------------------------------------
 
     @staticmethod
-    def _owner_key(user_id: UserId) -> str:
-        return f"{_PREFIX}:owner:{user_id.value}"
+    def _owner_key(user_id: UserId, device_id: str | None = None) -> str:
+        # A daemon whose token names no device keeps the original key, so workers of the previous
+        # release and this one agree on it during a rolling deploy.
+        if not device_id:
+            return f"{_PREFIX}:owner:{user_id.value}"
+        return f"{_PREFIX}:owner:{user_id.value}:device:{device_id}"
+
+    @staticmethod
+    def _latest_key(user_id: UserId) -> str:
+        return f"{_PREFIX}:latest:{user_id.value}"
 
     @staticmethod
     def _channel(worker_id: str) -> str:
         return f"{_PREFIX}:worker:{worker_id}"
 
-    async def claim(self, user_id: UserId) -> None:
-        """Take ownership of ``user_id``'s session for this worker; tell a previous owner on
-        another worker that its session was replaced."""
+    async def claim(self, user_id: UserId, device_id: str | None = None) -> None:
+        """Take ownership of this computer's session for this worker; tell a previous owner on
+        another worker that its session was replaced. Also records it as the person's most
+        recently connected computer."""
         await self._ensure_listening()
-        previous = await self._bus.claim(self._owner_key(user_id), self.worker_id, self._owner_ttl_s)
-        self._owned.add(user_id.value)
+        device = device_id or ""
+        previous = await self._bus.claim(self._owner_key(user_id, device_id), self.worker_id, self._owner_ttl_s)
+        self._owned.add((user_id.value, device))
+        try:
+            await self._bus.claim(self._latest_key(user_id), device or _NO_DEVICE, self._owner_ttl_s)
+        except Exception:
+            logger.warning("could not record the newest host-agent device", exc_info=True)
         if previous is not None and previous != self.worker_id:
             try:
-                await self._publish(previous, {"op": "superseded", "user_id": user_id.value})
+                await self._publish(previous, {"op": "superseded", "user_id": user_id.value, "device_id": device})
             except Exception:
                 # The previous owner also learns from its own heartbeat (refresh fails once the
                 # record names someone else), so a lost notice only delays it.
                 logger.warning("could not notify the previous host-agent owner", exc_info=True)
 
-    async def release(self, user_id: UserId) -> None:
-        self._owned.discard(user_id.value)
+    async def release(self, user_id: UserId, device_id: str | None = None) -> None:
+        device = device_id or ""
+        self._owned.discard((user_id.value, device))
         try:
-            await self._bus.release(self._owner_key(user_id), self.worker_id)
+            await self._bus.release(self._owner_key(user_id, device_id), self.worker_id)
+            await self._bus.release(self._latest_key(user_id), device or _NO_DEVICE)
         except Exception:
-            # The record expires on its own within the TTL.
+            # The records expire on their own within the TTL.
             logger.warning("could not release host-agent ownership", exc_info=True)
 
-    async def owner(self, user_id: UserId) -> str | None:
-        return await self._bus.owner(self._owner_key(user_id))
+    async def owner(self, user_id: UserId, device_id: str | None = None) -> str | None:
+        return await self._bus.owner(self._owner_key(user_id, device_id))
 
-    def remote_session(self, user_id: UserId, owner: str) -> RemoteHostAgentSession:
-        return RemoteHostAgentSession(self, user_id, owner)
+    async def latest_device(self, user_id: UserId) -> str | None:
+        """The most recently connected computer: its device id, ``""`` for a daemon whose token
+        names none, or ``None`` when no record is live."""
+        value = await self._bus.owner(self._latest_key(user_id))
+        if value is None:
+            return None
+        return "" if value == _NO_DEVICE else value
+
+    def remote_session(self, user_id: UserId, owner: str, device_id: str | None = None) -> RemoteHostAgentSession:
+        return RemoteHostAgentSession(self, user_id, owner, device_id)
 
     # -- messages -----------------------------------------------------------------------------
 
@@ -444,11 +479,13 @@ class HostAgentRelay:
         *,
         timeout_s: float,
         stream: bool,
+        device_id: str | None = None,
     ) -> _CallContext:
         message = {
             "op": "call",
             "call_id": uuid.uuid4().hex,
             "user_id": user_id.value,
+            "device_id": device_id or "",
             "method": method,
             "params": dict(params),
             "timeout_s": timeout_s,
@@ -524,9 +561,10 @@ class HostAgentRelay:
                 task.cancel()
         elif op == "superseded":
             user = str(message.get("user_id") or "")
+            device = str(message.get("device_id") or "")
             if user and self._superseded is not None:
-                self._owned.discard(user)
-                task = asyncio.create_task(self._superseded(UserId(user)))
+                self._owned.discard((user, device))
+                task = asyncio.create_task(self._superseded(UserId(user), device or None))
                 self._serving.add(task)
                 task.add_done_callback(self._serving.discard)
 
@@ -540,7 +578,9 @@ class HostAgentRelay:
 
         session = None
         if self._local_session is not None:
-            session = await self._local_session(UserId(str(message.get("user_id") or "")))
+            session = await self._local_session(
+                UserId(str(message.get("user_id") or "")), str(message.get("device_id") or "") or None
+            )
         if session is None:
             await reply({"type": "error", "message": "the desktop app disconnected -- reconnect and try again"})
             return
@@ -564,19 +604,22 @@ class HostAgentRelay:
         interval = self._owner_ttl_s / 3
         while not self._closed:
             await asyncio.sleep(interval)
-            for user in list(self._owned):
+            for user, device in list(self._owned):
                 try:
                     still_ours = await self._bus.refresh(
-                        self._owner_key(UserId(user)), self.worker_id, self._owner_ttl_s
+                        self._owner_key(UserId(user), device or None), self.worker_id, self._owner_ttl_s
                     )
+                    # Keeps "newest computer" alive while it still names this one; a newer
+                    # computer's claim replaced the value, so this refresh then does nothing.
+                    await self._bus.refresh(self._latest_key(UserId(user)), device or _NO_DEVICE, self._owner_ttl_s)
                 except Exception:
                     logger.warning("host-agent ownership heartbeat failed", exc_info=True)
                     continue
                 if not still_ours:
                     # Another worker took the session without our hearing the notice.
-                    self._owned.discard(user)
+                    self._owned.discard((user, device))
                     if self._superseded is not None:
-                        await self._superseded(UserId(user))
+                        await self._superseded(UserId(user), device or None)
 
     async def close(self) -> None:
         """Stop listening, release what this worker owns, and close the bus. Idempotent."""
@@ -591,6 +634,6 @@ class HostAgentRelay:
                 await task
             except (asyncio.CancelledError, Exception):
                 pass
-        for user in list(self._owned):
-            await self.release(UserId(user))
+        for user, device in list(self._owned):
+            await self.release(UserId(user), device or None)
         await self._bus.close()

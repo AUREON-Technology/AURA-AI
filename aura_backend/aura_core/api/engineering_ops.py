@@ -181,6 +181,8 @@ def register_engineering_ops(
         entry: dict[str, Any] = {
             "kind": "desktop", "connected": True, "remote_control": None, "roots": [],
             "reachable": True,
+            # Which paired computer this is (audit D1): the most recently connected one.
+            "device_id": getattr(session, "device_id", None),
         }
         try:
             result = await session.call("list_roots", {}, timeout_s=10.0)

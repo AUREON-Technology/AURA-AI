@@ -638,6 +638,11 @@ class _SandboxSessionCache:
                 origin = (context.metadata or {}).get("origin")
                 if origin:
                     extra["origin"] = origin
+                # Audit D1: the paired computer the desktop app runs on, so the task reaches that
+                # computer and no other one this person paired. Passed only when known.
+                device = (context.metadata or {}).get("host_device_id")
+                if device:
+                    extra["host_device_id"] = device
                 handle = await self._runner.create_task(
                     user_id=context.user_id,
                     session_id=context.metadata.get("session_id"),

@@ -104,8 +104,12 @@ class HostAgentSession:
         send: Callable[[Mapping[str, Any]], Awaitable[None]],
         *,
         close: Callable[[], Awaitable[None]] | None = None,
+        device_id: str | None = None,
     ) -> None:
         self.user_id = user_id
+        #: The paired computer this socket is (its device token's ``device_id``); ``None`` for a
+        #: token that names none. Sessions are keyed by (user, device): see HostAgentRegistry.
+        self.device_id = device_id or None
         self._send = send
         #: Closes the underlying socket (``None`` for a session with no socket to close).
         self._close = close
@@ -237,92 +241,146 @@ class HostAgentSession:
             queue.put_nowait(_STREAM_DISCONNECTED)
 
 
+def device_key(device_id: str | None) -> str:
+    """The registry's key for a computer: its device id, or ``""`` for a token that names none."""
+    return device_id or ""
+
+
 class HostAgentRegistry:
-    """Live host-agent sessions, keyed by user. One connection per user at a time -- a second
-    desktop pairing the same account replaces the first (matching the intent of "your own
-    machine", not a pool of workers).
+    """Live host-agent sessions, keyed by (user, device).
+
+    A person may pair several computers (audit D1, 2026-11-30). Each paired daemon is its own
+    session, and a reconnect of the *same* computer replaces only that computer's previous socket.
+    Callers say which computer they mean:
+
+    * ``resolve(user, device_id=...)`` returns that computer's session or ``None`` -- never
+      another computer's. The desktop app sends its own daemon's id with each turn, so its work
+      lands on the machine in front of the person, not on whichever connected last.
+    * ``resolve(user)`` (no device: phone and web, internal callers, older apps) returns the most
+      recently connected computer, which was the only behaviour before devices were keyed.
+
+    A token that names no device keys as ``""``, so a daemon paired before this behaves exactly
+    as before: one session per user, the newest replacing the old.
 
     Sessions are held per process: the daemon's socket lives in exactly one gateway worker. With
     a ``relay`` (``adapters/host_agent_relay.py``), :meth:`resolve` also finds a session another
     worker holds and returns a proxy for it, so a deployment can run several workers (ADR-011,
-    "Deployment constraint"). Without one, behaviour is exactly the single-process registry: only
-    the worker holding the socket can see it.
+    "Deployment constraint"). Without one, only the worker holding the socket can see it.
 
     The relay never makes a local session unreachable. If the bus errors, resolution falls back
     to this process's own sessions.
     """
 
     def __init__(self, *, relay: Any = None) -> None:
-        self._sessions: dict[str, HostAgentSession] = {}
+        #: user -> device key -> session, each user's dict in connection order (newest last).
+        self._sessions: dict[str, dict[str, HostAgentSession]] = {}
         self._lock = asyncio.Lock()
         self._relay = relay
         if relay is not None:
             relay.bind(local_session=self._local, superseded=self._drop_superseded)
 
-    async def _local(self, user_id: UserId) -> HostAgentSession | None:
+    async def _local(self, user_id: UserId, device_id: str | None = None, *, latest: bool = False) -> HostAgentSession | None:
+        """This worker's session for ``user_id`` on ``device_id``; with ``latest``, the most
+        recently connected one this worker holds, whichever computer it is."""
         async with self._lock:
-            return self._sessions.get(user_id.value)
+            devices = self._sessions.get(user_id.value) or {}
+            if latest:
+                return next(reversed(devices.values()), None)
+            return devices.get(device_key(device_id))
 
-    async def _drop_superseded(self, user_id: UserId) -> None:
-        """Another worker now holds this user's session: drop ours, failing its in-flight calls
-        the same way an in-process replacement does."""
+    async def _drop_superseded(self, user_id: UserId, device_id: str | None = None) -> None:
+        """Another worker now holds this computer's session: drop ours, failing its in-flight
+        calls the same way an in-process replacement does."""
         async with self._lock:
-            previous = self._sessions.pop(user_id.value, None)
+            devices = self._sessions.get(user_id.value) or {}
+            previous = devices.pop(device_key(device_id), None)
+            if not devices:
+                self._sessions.pop(user_id.value, None)
         if previous is not None:
             previous.fail_all_pending("replaced by a new desktop connection")
 
     async def register(self, session: HostAgentSession) -> None:
+        key = device_key(session.device_id)
         async with self._lock:
-            previous = self._sessions.get(session.user_id.value)
-            self._sessions[session.user_id.value] = session
+            devices = self._sessions.setdefault(session.user_id.value, {})
+            previous = devices.pop(key, None)  # re-inserted last: the newest connection
+            devices[key] = session
         if previous is not None and previous is not session:
             previous.fail_all_pending("replaced by a new desktop connection")
         if self._relay is not None:
             try:
-                await self._relay.claim(session.user_id)
+                await self._relay.claim(session.user_id, session.device_id)
             except Exception:
                 # Still reachable from this worker; other workers just cannot see it until the
                 # heartbeat's refresh succeeds.
                 logger.warning("host-agent relay claim failed; session is local-only", exc_info=True)
 
     async def unregister(self, session: HostAgentSession) -> None:
+        key = device_key(session.device_id)
         async with self._lock:
-            current = self._sessions.get(session.user_id.value)
-            was_current = current is session
+            devices = self._sessions.get(session.user_id.value) or {}
+            was_current = devices.get(key) is session
             if was_current:
-                del self._sessions[session.user_id.value]
+                del devices[key]
+                if not devices:
+                    self._sessions.pop(session.user_id.value, None)
         session.fail_all_pending("desktop app disconnected")
         if was_current and self._relay is not None:
-            await self._relay.release(session.user_id)
+            await self._relay.release(session.user_id, session.device_id)
 
     async def stop_user(self, user_id: UserId, *, reason: str) -> int:
-        """Stop and close this worker's session for ``user_id``; how many (0 or 1).
+        """Stop and close this worker's sessions for ``user_id``, every computer; how many.
 
         A session another worker holds is not reachable from here; the device revocation the
         kill switch can also perform reaches it at its next credential re-check."""
-        session = await self._local(user_id)
-        if session is None:
-            return 0
-        await session.stop(reason)
-        return 1
+        async with self._lock:
+            sessions = list((self._sessions.get(user_id.value) or {}).values())
+        for session in sessions:
+            await session.stop(reason)
+        return len(sessions)
 
-    async def resolve(self, user_id: UserId) -> Any:
-        """This worker's session for ``user_id``, a relay proxy to another worker's, or ``None``.
+    async def local_devices(self, user_id: UserId) -> list[str | None]:
+        """The computers this worker holds a session for, oldest connection first."""
+        async with self._lock:
+            return [s.device_id for s in (self._sessions.get(user_id.value) or {}).values()]
 
-        Returns an object with ``user_id``, ``call`` and ``call_streaming`` either way."""
-        local = await self._local(user_id)
+    async def resolve(self, user_id: UserId, device_id: str | None = None) -> Any:
+        """The session for ``user_id`` on ``device_id`` -- this worker's, a relay proxy to
+        another worker's, or ``None``. Without ``device_id``, the most recently connected
+        computer. A named computer that is not connected is ``None``: never another computer.
+
+        Returns an object with ``user_id``, ``device_id``, ``call`` and ``call_streaming``."""
+        if device_id is not None:
+            return await self._resolve_device(user_id, device_id)
+        local = await self._local(user_id, latest=True)
         if self._relay is None:
             return local
         try:
-            owner = await self._relay.owner(user_id)
+            latest = await self._relay.latest_device(user_id)
+        except Exception:
+            logger.warning("host-agent relay lookup failed; resolving locally", exc_info=True)
+            return local
+        if latest is None:
+            return local
+        session = await self._resolve_device(user_id, latest or None)
+        # The newest computer has gone since; another one this worker holds still serves.
+        return session if session is not None else local
+
+    async def _resolve_device(self, user_id: UserId, device_id: str | None) -> Any:
+        """One computer's session (``None`` device: a token that names none)."""
+        local = await self._local(user_id, device_id)
+        if self._relay is None:
+            return local
+        try:
+            owner = await self._relay.owner(user_id, device_id)
         except Exception:
             logger.warning("host-agent relay lookup failed; resolving locally", exc_info=True)
             return local
         if owner is None or owner == self._relay.worker_id:
             return local
-        # Another worker holds the newest connection. A local session here is a stale one the
-        # superseded notice has not reached yet; the owner is authoritative.
-        return self._relay.remote_session(user_id, owner)
+        # Another worker holds the newest connection of this computer. A local session here is a
+        # stale one the superseded notice has not reached yet; the owner is authoritative.
+        return self._relay.remote_session(user_id, owner, device_id)
 
     @property
     def relay(self) -> Any:
@@ -341,10 +399,13 @@ class HostAgentSandboxRunner:
     def __init__(self, registry: HostAgentRegistry, *, call_timeout_s: float = _DEFAULT_CALL_TIMEOUT_S) -> None:
         self._registry = registry
         self._call_timeout_s = call_timeout_s
-        self._handle_owners: dict[str, UserId] = {}
+        #: task id -> (owner, the computer the task was created on). Every later call on the
+        #: handle goes to that same computer (audit D1): another computer connecting meanwhile
+        #: must not receive the rest of a task it never started.
+        self._handle_owners: dict[str, tuple[UserId, str | None]] = {}
 
-    async def has_session(self, user_id: UserId) -> bool:
-        return await self._registry.resolve(user_id) is not None
+    async def has_session(self, user_id: UserId, device_id: str | None = None) -> bool:
+        return await self._registry.resolve(user_id, device_id) is not None
 
     async def create_task(
         self,
@@ -354,11 +415,19 @@ class HostAgentSandboxRunner:
         isolate: bool = False,
         workspace_root: str | None = None,
         origin: str | None = None,
+        host_device_id: str | None = None,
     ) -> SandboxHandle:
         if user_id is None:
             raise SandboxError("the host-agent sandbox requires a caller identity")
-        session = await self._registry.resolve(user_id)
+        # The desktop app names its own computer (audit D1): only that computer may receive the
+        # task, never another one this person paired. Without a name, the newest connection.
+        session = await self._registry.resolve(user_id, host_device_id)
         if session is None:
+            if host_device_id:
+                raise SandboxError(
+                    "this computer's AURA daemon is not connected -- check the Host panel and "
+                    "reconnect it"
+                )
             raise SandboxError(
                 "no desktop app is connected for this account -- open AURA Desktop and pair it"
             )
@@ -390,14 +459,15 @@ class HostAgentSandboxRunner:
             params["origin"] = origin
         result = await session.call("create_task", params, timeout_s=self._call_timeout_s)
         task_id = str((result or {}).get("task_id") or uuid.uuid4().hex)
-        self._handle_owners[task_id] = user_id
+        self._handle_owners[task_id] = (user_id, getattr(session, "device_id", None))
         return SandboxHandle(task_id=task_id)
 
     async def _session_for(self, handle: SandboxHandle) -> HostAgentSession:
-        user_id = self._handle_owners.get(handle.task_id)
-        if user_id is None:
+        owner = self._handle_owners.get(handle.task_id)
+        if owner is None:
             raise SandboxError(f"unknown host-agent task {handle.task_id!r}")
-        session = await self._registry.resolve(user_id)
+        user_id, device_id = owner
+        session = await self._registry._resolve_device(user_id, device_id)
         if session is None:
             raise SandboxError("the desktop app disconnected -- reconnect and try again")
         return session
@@ -591,6 +661,7 @@ class CompositeSandboxRunner:
         isolate: bool = False,
         workspace_root: str | None = None,
         origin: str | None = None,
+        host_device_id: str | None = None,
     ) -> SandboxHandle:
         if user_id is not None and await self._host.has_session(user_id):
             # `workspace_root` (FSA-006) is a path on the user's machine: meaningful to the paired
@@ -598,6 +669,10 @@ class CompositeSandboxRunner:
             extra: dict[str, Any] = {"workspace_root": workspace_root} if workspace_root else {}
             if origin:
                 extra["origin"] = origin
+            # Audit D1: the computer the turn came from. Another of this person's computers being
+            # connected does not make it a stand-in: the host runner refuses instead.
+            if host_device_id:
+                extra["host_device_id"] = host_device_id
             handle = await self._host.create_task(
                 user_id=user_id, session_id=session_id, isolate=isolate, **extra
             )

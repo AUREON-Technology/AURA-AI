@@ -348,6 +348,11 @@ def build_router(container: Any, *, authenticator: Any, rate_limiter: Any = None
         #: of every `run_command`, which runs there only if it lies inside a granted root. Ignored
         #: by the server-side sandbox; absent, the daemon uses its first granted root as before.
         workspace_root: str | None = Field(default=None, max_length=1024)
+        #: Desktop IDE only (audit D1): the device id of the daemon paired on this computer, from
+        #: its `/status`. The task then reaches that computer and no other one this person paired
+        #: (a request can only ever name the caller's own computers: sessions are per user).
+        #: Absent: the most recently connected computer, as before.
+        host_device_id: str | None = Field(default=None, max_length=128, pattern=r"^[A-Za-z0-9._:-]+$")
         #: AR-5: evidence for this turn, carried on the DATA channel (fenced, guarded, tainting)
         #: -- never in `message`, which is the USER channel and is read as instructions.
         context: list[ContextEntry] = Field(default_factory=list, max_length=MAX_CALLER_CONTEXT)
@@ -807,6 +812,7 @@ def build_router(container: Any, *, authenticator: Any, rate_limiter: Any = None
             temperature=_first(payload.temperature, preferences.temperature, SERVER_DEFAULTS["temperature"]),
             desktop_task_isolation=payload.desktop_task_isolation,
             workspace_root=payload.workspace_root,
+            host_device_id=payload.host_device_id,
             # WP8: from the token's signed claim, never from the request body.
             origin=caller.origin,
             # Defence in depth behind use_tools=False: an empty grant intersects to no tools.

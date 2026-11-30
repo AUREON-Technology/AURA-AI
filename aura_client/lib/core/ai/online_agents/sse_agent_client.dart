@@ -6,6 +6,8 @@ import 'package:http/http.dart' as http;
 import 'package:uuid/uuid.dart';
 import '../../auth/token_manager.dart';
 import '../../config/backend_url_provider.dart';
+import '../../hostd/hostd_providers.dart';
+import '../../platform/aura_platform.dart';
 import '../../network/aura_api_error.dart';
 import '../../security/device_validation_service.dart';
 import '../vision/chat_images.dart';
@@ -155,6 +157,7 @@ Map<String, dynamic> chatStreamBody({
   List<ChatImageAttachment> images = const [],
   String? workspaceRoot,
   bool desktopTaskIsolation = false,
+  String? hostDeviceId,
 }) {
   return {
     "message": message,
@@ -171,6 +174,9 @@ Map<String, dynamic> chatStreamBody({
     // WP4 (D-09): an Engineer turn on the user's computer works in its own git worktree, keyed
     // by `session_id` (branch `aura/task-…`), never in the live checkout. Omitted when false.
     if (desktopTaskIsolation) "desktop_task_isolation": true,
+    // Audit D1: the paired computer this desktop app runs on, so the Engineer acts here and on
+    // no other computer the person paired. Omitted when unknown (phone, web, older daemons).
+    "host_device_id": ?hostDeviceId,
   };
 }
 
@@ -304,6 +310,7 @@ class SseAgentClient {
         images: images,
         workspaceRoot: workspaceRoot,
         desktopTaskIsolation: desktopTaskIsolation,
+        hostDeviceId: isDesktopApp ? localHostDeviceId(_ref, appBackendUrl: _backendUrl) : null,
       ));
 
       var response = await client.send(request).timeout(kLlmConnectTimeout);
