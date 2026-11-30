@@ -127,7 +127,7 @@ class ToolPolicy:
         verdict = None
         if self._rules:
             verdict = self._rules.evaluate(
-                spec.name, arguments, persona=context.agent_id,
+                spec.name, arguments, persona=context.persona_ids,
                 sensitivity=spec.sensitivity.name, host_routed=host_routed,
             )
         if verdict is not None and verdict.action == "deny":

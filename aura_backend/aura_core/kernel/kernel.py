@@ -2499,6 +2499,13 @@ class AIKernel:
             if tool_grant_permits(str(d.get("name", "")), allowed_tools, allowed_prefixes)
         )
 
+    def _base_agent_id(self, request: TurnRequest, agent: Any) -> str | None:
+        """The built-in persona the turn runs on: itself, or what its custom agent is built on --
+        resolved as the turn resolves it, so a base the caller may not use is the orchestrator."""
+        if request.custom_agent is None or self._deps.agents is None:
+            return agent.id if agent is not None else None
+        return self._deps.agents.resolve(request.agent, capabilities=request.capabilities).id
+
     def _tool_tags(self, name: str) -> tuple[str, ...]:
         try:
             return tuple(self._deps.tools.spec(name).tags)
@@ -2715,6 +2722,9 @@ class AIKernel:
                 "desktop_task_isolation": request.desktop_task_isolation,
                 "workspace_root": request.workspace_root,
                 "origin": request.origin,
+                # The built-in persona a custom agent is built on, so an operator's persona-scoped
+                # policy rule governs the custom agent too (`ToolContext.persona_ids`, AG-007).
+                "base_agent_id": self._base_agent_id(request, agent),
                 # The user's IANA zone, for the record tools (`ToolContext.timezone`, AG-002).
                 "timezone": request.timezone,
                 # The user's own words for this turn, for `remember_fact` to check a fact against
