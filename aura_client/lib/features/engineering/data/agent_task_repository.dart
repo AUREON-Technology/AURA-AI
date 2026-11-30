@@ -20,6 +20,7 @@ class AgentTask {
     this.resultTruncated = false,
     this.delivery,
     this.handoff,
+    this.complexity,
   });
 
   final String id;
@@ -48,6 +49,13 @@ class AgentTask {
   /// `{to_task_id, kind}` on a decided plan, `{from_task_id, kind}` on the task it led to.
   final Map<String, dynamic>? handoff;
 
+  /// `low` / `medium` / `high` from the approved plan (ADR-062); null otherwise.
+  final String? complexity;
+
+  /// The rating to show: the task's own, or for a plan awaiting review, read from the plan, so
+  /// the person sees which model tier will build it before approving.
+  String? get shownComplexity => complexity ?? (isPlanReady ? planComplexity(resultMessage ?? '') : null);
+
   bool get isFailed => status == 'failed';
   bool get isPlanReady => status == 'plan_ready';
 
@@ -73,6 +81,7 @@ class AgentTask {
       resultTruncated: result is Map && result['truncated'] == true,
       delivery: delivery is Map ? _asMap(delivery) : null,
       handoff: handoff is Map ? _asMap(handoff) : null,
+      complexity: const {'low', 'medium', 'high'}.contains(json['complexity']) ? json['complexity'] as String : null,
     );
   }
 }
@@ -86,6 +95,19 @@ class AgentTaskAccepted {
   /// True when the server had already accepted this `client_request_id` (HTTP 200): the earlier
   /// attempt got through and only its answer was lost, so nothing ran a second time.
   final bool idempotentReplay;
+}
+
+/// `low` / `medium` / `high` from a plan's Complexity section, read the way the server reads it
+/// (`aura_core/domain/project.py`): any case, a `## Complexity` heading or a `Complexity:` label,
+/// the first word after it. Anything else is null -- never a guessed tier.
+String? planComplexity(String plan) {
+  final match = RegExp(
+    r'(?:^\s{0,3}#{1,6}\s*complexity\b[^\n]*\n|\bcomplexity\s*:)\s*\W*([A-Za-z]+)',
+    caseSensitive: false,
+    multiLine: true,
+  ).firstMatch(plan);
+  final word = match?.group(1)?.toLowerCase();
+  return const {'low', 'medium', 'high'}.contains(word) ? word : null;
 }
 
 /// What a plan action answered: the task it created (`task`) and the plan task as it now is.

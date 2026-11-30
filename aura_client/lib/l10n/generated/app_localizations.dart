@@ -9258,6 +9258,24 @@ abstract class AppLocalizations {
   /// **'default branch'**
   String get agentTaskDefaultBranch;
 
+  /// Task detail: a high-complexity plan and what it means
+  ///
+  /// In en, this message translates to:
+  /// **'Complexity: high. The Engineer will use the strongest model available.'**
+  String get agentTaskComplexityHigh;
+
+  /// Task detail: a medium-complexity plan and what it means
+  ///
+  /// In en, this message translates to:
+  /// **'Complexity: medium. The Engineer will use the standard coding model.'**
+  String get agentTaskComplexityMedium;
+
+  /// Task detail: a low-complexity plan and what it means
+  ///
+  /// In en, this message translates to:
+  /// **'Complexity: low. The Engineer will use the standard coding model.'**
+  String get agentTaskComplexityLow;
+
   /// Run search screen title
   ///
   /// In en, this message translates to:

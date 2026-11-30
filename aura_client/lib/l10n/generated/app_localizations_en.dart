@@ -5513,6 +5513,18 @@ class AppLocalizationsEn extends AppLocalizations {
   String get agentTaskDefaultBranch => 'default branch';
 
   @override
+  String get agentTaskComplexityHigh =>
+      'Complexity: high. The Engineer will use the strongest model available.';
+
+  @override
+  String get agentTaskComplexityMedium =>
+      'Complexity: medium. The Engineer will use the standard coding model.';
+
+  @override
+  String get agentTaskComplexityLow =>
+      'Complexity: low. The Engineer will use the standard coding model.';
+
+  @override
   String get runSearchTitle => 'Run history';
 
   @override

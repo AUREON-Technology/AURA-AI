@@ -179,6 +179,10 @@ class _AgentTaskDetailPageState extends ConsumerState<AgentTaskDetailPage> {
             const SizedBox(height: AuraSpacing.sm),
             Text(task.errorMessage!, style: text.bodyMedium?.copyWith(color: AuraPalette.of(context).danger)),
           ],
+          if (task.shownComplexity != null) ...[
+            const SizedBox(height: AuraSpacing.sm),
+            _ComplexityLine(complexity: task.shownComplexity!),
+          ],
           ..._handoffLinks(context, task),
           if ((task.resultMessage ?? '').isNotEmpty) ...[
             const SizedBox(height: AuraSpacing.lg),
@@ -346,6 +350,35 @@ class _DeliveryLine extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Icon(icon, size: 18, color: palette.textSecondary),
+        const SizedBox(width: AuraSpacing.xs),
+        Expanded(
+          child: Text(label, style: Theme.of(context).textTheme.bodyMedium?.copyWith(color: palette.textSecondary)),
+        ),
+      ],
+    );
+  }
+}
+
+/// The plan's complexity and the model tier it implies (owner decision D-3, ADR-062).
+class _ComplexityLine extends StatelessWidget {
+  const _ComplexityLine({required this.complexity});
+
+  final String complexity;
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = context.l10n;
+    final palette = AuraPalette.of(context);
+    final label = switch (complexity) {
+      'high' => l10n.agentTaskComplexityHigh,
+      'medium' => l10n.agentTaskComplexityMedium,
+      _ => l10n.agentTaskComplexityLow,
+    };
+    return Row(
+      key: const ValueKey('agent-task-complexity'),
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Icon(complexity == 'high' ? Icons.bolt : Icons.speed, size: 18, color: palette.textSecondary),
         const SizedBox(width: AuraSpacing.xs),
         Expanded(
           child: Text(label, style: Theme.of(context).textTheme.bodyMedium?.copyWith(color: palette.textSecondary)),

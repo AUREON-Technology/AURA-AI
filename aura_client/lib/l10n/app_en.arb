@@ -7363,6 +7363,18 @@
   "@agentTaskDefaultBranch": {
     "description": "Task detail: shown when no base branch was chosen"
   },
+  "agentTaskComplexityHigh": "Complexity: high. The Engineer will use the strongest model available.",
+  "@agentTaskComplexityHigh": {
+    "description": "Task detail: a high-complexity plan and what it means"
+  },
+  "agentTaskComplexityMedium": "Complexity: medium. The Engineer will use the standard coding model.",
+  "@agentTaskComplexityMedium": {
+    "description": "Task detail: a medium-complexity plan and what it means"
+  },
+  "agentTaskComplexityLow": "Complexity: low. The Engineer will use the standard coding model.",
+  "@agentTaskComplexityLow": {
+    "description": "Task detail: a low-complexity plan and what it means"
+  },
   "runSearchTitle": "Run history",
   "@runSearchTitle": {
     "description": "Run search screen title"

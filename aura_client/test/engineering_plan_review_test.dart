@@ -58,7 +58,7 @@ class _DirectApi extends AuraApiClient {
   }
 }
 
-const _plan = '## Summary\nA todo API.\n## Milestones\n1. Models';
+const _plan = '## Summary\nA todo API.\n## Milestones\n1. Models\n## Complexity\nhigh: many services';
 
 Map<String, dynamic> _task(
   String id,
@@ -172,6 +172,17 @@ Widget _app(http.Client client, {String initial = '/engineer-tasks/p1'}) {
   );
 }
 
+/// Scrolls the detail page until [key] is built and visible, then taps it: on a test-sized
+/// screen the plan actions sit below the fold, and the list builds them only once scrolled to.
+Future<void> _tapKey(WidgetTester tester, String key) async {
+  final finder = find.byKey(ValueKey(key));
+  await tester.scrollUntilVisible(finder, 200, scrollable: find.byType(Scrollable).first);
+  await tester.ensureVisible(finder);
+  await tester.pumpAndSettle();
+  await tester.tap(finder);
+  await tester.pumpAndSettle();
+}
+
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   setUp(() => SharedPreferences.setMockInitialValues({}));
@@ -213,6 +224,16 @@ void main() {
       final rejected = await repo.rejectPlan('p1');
       expect(gateway.posts('/plan/reject'), hasLength(1));
       expect(rejected.status, 'plan_rejected');
+    });
+
+    test('planComplexity reads the heading and ignores unknown values', () {
+      expect(planComplexity('## Complexity\nhigh: many services'), 'high');
+      expect(planComplexity('## Complexity\n\nMedium -- one service'), 'medium');
+      expect(planComplexity('Complexity: LOW'), 'low');
+      expect(planComplexity('## Summary\nA high-traffic API\n## Complexity\nlow: a stub'), 'low');
+      expect(planComplexity('## Complexity\nextreme'), isNull);
+      expect(planComplexity('no section'), isNull);
+      expect(AgentTask.fromJson({..._task('e1', 'running', persona: 'engineer'), 'complexity': 'medium'}).complexity, 'medium');
     });
 
     test('a task carries its plan, delivery and handoff from GET', () async {
@@ -266,12 +287,18 @@ void main() {
       expect(find.byKey(const ValueKey('agent-task-reject-plan')), findsOneWidget);
     });
 
+    testWidgets('the plan screen shows the complexity and what it means, before approving', (tester) async {
+      await tester.pumpWidget(_app(_Gateway().client()));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const ValueKey('agent-task-complexity')), findsOneWidget);
+      expect(find.text('Complexity: high. The Engineer will use the strongest model available.'), findsOneWidget);
+    });
+
     testWidgets('approve calls approvePlan once and opens the Engineer task', (tester) async {
       final gateway = _Gateway();
       await tester.pumpWidget(_app(gateway.client()));
       await tester.pumpAndSettle();
-      await tester.tap(find.byKey(const ValueKey('agent-task-approve-plan')));
-      await tester.pumpAndSettle();
+      await _tapKey(tester, 'agent-task-approve-plan');
       expect(gateway.posts('/plan/approve'), hasLength(1));
       expect(gateway.posts('/plan/approve').single.headers['Idempotency-Key'], startsWith('approve-p1-'));
       expect(find.text('Plan approved. The Engineer has started.'), findsOneWidget);
@@ -284,8 +311,7 @@ void main() {
       final gateway = _Gateway();
       await tester.pumpWidget(_app(gateway.client()));
       await tester.pumpAndSettle();
-      await tester.tap(find.byKey(const ValueKey('agent-task-request-changes')));
-      await tester.pumpAndSettle();
+      await _tapKey(tester, 'agent-task-request-changes');
       final send = find.byKey(const ValueKey('agent-task-send-feedback'));
       // Below the fold on a test-sized screen; the list builds it once scrolled to.
       await tester.scrollUntilVisible(send, 200, scrollable: find.byType(Scrollable).first);
@@ -304,15 +330,13 @@ void main() {
       final gateway = _Gateway();
       await tester.pumpWidget(_app(gateway.client()));
       await tester.pumpAndSettle();
-      await tester.tap(find.byKey(const ValueKey('agent-task-reject-plan')));
-      await tester.pumpAndSettle();
+      await _tapKey(tester, 'agent-task-reject-plan');
       expect(find.text('Reject this plan?'), findsOneWidget);
       await tester.tap(find.text('Cancel'));
       await tester.pumpAndSettle();
       expect(gateway.posts('/plan/reject'), isEmpty);
 
-      await tester.tap(find.byKey(const ValueKey('agent-task-reject-plan')));
-      await tester.pumpAndSettle();
+      await _tapKey(tester, 'agent-task-reject-plan');
       await tester.tap(find.byKey(const ValueKey('agent-task-reject-confirm')));
       await tester.pumpAndSettle();
       expect(gateway.posts('/plan/reject'), hasLength(1));

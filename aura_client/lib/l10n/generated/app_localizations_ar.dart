@@ -5535,6 +5535,18 @@ class AppLocalizationsAr extends AppLocalizations {
   String get agentTaskDefaultBranch => 'الفرع الأساسي';
 
   @override
+  String get agentTaskComplexityHigh =>
+      'التعقيد: عالي. المهندس هيستخدم أقوى موديل متاح.';
+
+  @override
+  String get agentTaskComplexityMedium =>
+      'التعقيد: متوسط. المهندس هيستخدم موديل البرمجة العادي.';
+
+  @override
+  String get agentTaskComplexityLow =>
+      'التعقيد: بسيط. المهندس هيستخدم موديل البرمجة العادي.';
+
+  @override
   String get runSearchTitle => 'سجل التشغيلات';
 
   @override
