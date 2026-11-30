@@ -1,11 +1,18 @@
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 
 import 'package:aura_client/core/design_system/design_system.dart';
 
 import 'knowledge_view_model.dart';
 import 'package:aura_client/l10n/l10n.dart';
+
+/// What `POST /api/v3/knowledge/documents/upload` accepts, by extension (backend `UPLOAD_TYPES`
+/// and `upload_kind`): PDF, Markdown, plain text and HTML. The server picks the parser from the
+/// file name, so the name must be sent as it is. `GET /api/v3/knowledge` lists the same set as
+/// `upload_types`.
+const List<String> kKnowledgeUploadExtensions = ['pdf', 'md', 'markdown', 'txt', 'text', 'html', 'htm'];
 
 class KnowledgeCenterPage extends ConsumerStatefulWidget {
   const KnowledgeCenterPage({super.key});
@@ -28,13 +35,13 @@ class _KnowledgeCenterPageState extends ConsumerState<KnowledgeCenterPage> {
     super.dispose();
   }
 
-  /// Attaches a PDF and sends it to `/knowledge/documents/upload` -- scanned pages go through
+  /// Attaches a PDF, Markdown, text or HTML file and sends it to `/knowledge/documents/upload` -- scanned pages go through
   /// server-side OCR when the deployment has an engine configured (Phase F1). The title field
   /// doubles as the upload's title when filled in; otherwise the file name is used.
   Future<void> _pickAndUploadPdf() async {
     final picked = await FilePicker.platform.pickFiles(
       type: FileType.custom,
-      allowedExtensions: ['pdf'],
+      allowedExtensions: kKnowledgeUploadExtensions,
       withData: true,
     );
     final files = picked?.files ?? const <PlatformFile>[];
@@ -78,6 +85,13 @@ class _KnowledgeCenterPageState extends ConsumerState<KnowledgeCenterPage> {
       body: ListView(
         padding: const EdgeInsets.all(AuraSpacing.lg),
         children: [
+          AuraListTile(
+            icon: Icons.hub_outlined,
+            title: context.l10n.knowledgeGraphOpen,
+            trailing: const Icon(Icons.chevron_right),
+            onTap: () => context.push('/knowledge/graph'),
+          ),
+          const SizedBox(height: AuraSpacing.sm),
           AuraCard(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -112,7 +126,7 @@ class _KnowledgeCenterPageState extends ConsumerState<KnowledgeCenterPage> {
                 ),
                 const SizedBox(height: AuraSpacing.sm),
                 AuraButton(
-                  label: _uploading ? context.l10n.knowledgeUploading : context.l10n.knowledgeUploadPdfInstead,
+                  label: _uploading ? context.l10n.knowledgeUploading : context.l10n.knowledgeUploadFileInstead,
                   icon: Icons.attach_file,
                   variant: AuraButtonVariant.secondary,
                   expand: true,

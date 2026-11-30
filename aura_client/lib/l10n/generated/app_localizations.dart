@@ -9647,6 +9647,156 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Update the app to see the details.'**
   String get notifUnknownMessage;
+
+  /// Engineer workspace card: start a stopped workspace
+  ///
+  /// In en, this message translates to:
+  /// **'Start'**
+  String get coreEngineerWorkspaceStart;
+
+  /// Engineer workspace card: stop a running workspace, keeping its files
+  ///
+  /// In en, this message translates to:
+  /// **'Stop'**
+  String get coreEngineerWorkspaceStop;
+
+  /// Engineer workspace card: stop then start a workspace
+  ///
+  /// In en, this message translates to:
+  /// **'Restart'**
+  String get coreEngineerWorkspaceRestart;
+
+  /// Snackbar after a workspace was started
+  ///
+  /// In en, this message translates to:
+  /// **'Workspace started.'**
+  String get coreEngineerWorkspaceStarted;
+
+  /// Snackbar after a workspace was stopped
+  ///
+  /// In en, this message translates to:
+  /// **'Workspace stopped. Its files are kept.'**
+  String get coreEngineerWorkspaceStopped;
+
+  /// Snackbar when start/stop changed nothing
+  ///
+  /// In en, this message translates to:
+  /// **'It was already in that state.'**
+  String get coreEngineerWorkspaceAlready;
+
+  /// Snackbar: start refused because the host is at capacity
+  ///
+  /// In en, this message translates to:
+  /// **'The server is at its limit for running workspaces. Try again in a moment, or stop another workspace.'**
+  String get coreEngineerWorkspaceCapacity;
+
+  /// Snackbar: a start/stop/restart failed
+  ///
+  /// In en, this message translates to:
+  /// **'Could not change that workspace.'**
+  String get coreEngineerWorkspaceActionFailed;
+
+  /// Snackbar note: the person's own workspaces that were paused to fit the started one
+  ///
+  /// In en, this message translates to:
+  /// **'Paused to make room: {repos}'**
+  String coreEngineerWorkspacePausedMine(String repos);
+
+  /// Workspace card: disk use against the quota
+  ///
+  /// In en, this message translates to:
+  /// **'Disk: {used} of {quota} ({percent}%)'**
+  String coreEngineerWorkspaceDisk(String used, String quota, String percent);
+
+  /// Workspace card: disk use is over the quota
+  ///
+  /// In en, this message translates to:
+  /// **'Disk is full. Free space or delete the workspace.'**
+  String get coreEngineerWorkspaceDiskFull;
+
+  /// Knowledge: button that attaches a PDF, Markdown, text or HTML file
+  ///
+  /// In en, this message translates to:
+  /// **'Upload a file instead'**
+  String get knowledgeUploadFileInstead;
+
+  /// Knowledge graph page title
+  ///
+  /// In en, this message translates to:
+  /// **'Knowledge graph'**
+  String get knowledgeGraphTitle;
+
+  /// Knowledge page: link to the knowledge graph
+  ///
+  /// In en, this message translates to:
+  /// **'Knowledge graph'**
+  String get knowledgeGraphOpen;
+
+  /// Knowledge graph: search field hint
+  ///
+  /// In en, this message translates to:
+  /// **'Search people, places, things…'**
+  String get knowledgeGraphSearchHint;
+
+  /// Knowledge graph: load error title
+  ///
+  /// In en, this message translates to:
+  /// **'Couldn\'t load the knowledge graph'**
+  String get knowledgeGraphLoadFailed;
+
+  /// Knowledge graph: the deployment has it switched off
+  ///
+  /// In en, this message translates to:
+  /// **'The knowledge graph is off'**
+  String get knowledgeGraphOffTitle;
+
+  /// Knowledge graph: off message
+  ///
+  /// In en, this message translates to:
+  /// **'This server isn\'t building a graph from your documents.'**
+  String get knowledgeGraphOffMessage;
+
+  /// Knowledge graph: no entities
+  ///
+  /// In en, this message translates to:
+  /// **'Nothing here yet'**
+  String get knowledgeGraphEmptyTitle;
+
+  /// Knowledge graph: empty message
+  ///
+  /// In en, this message translates to:
+  /// **'As AURA reads your documents, the people, places and things in them show up here.'**
+  String get knowledgeGraphEmptyMessage;
+
+  /// Knowledge graph: how often an entity is mentioned
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{1 mention} other{{count} mentions}}'**
+  String knowledgeGraphMentions(int count);
+
+  /// Knowledge graph: how many relations an entity has
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{1 link} other{{count} links}}'**
+  String knowledgeGraphLinks(int count);
+
+  /// Knowledge graph: an entity's aliases
+  ///
+  /// In en, this message translates to:
+  /// **'Also known as: {names}'**
+  String knowledgeGraphAliases(String names);
+
+  /// Knowledge graph: how many documents an entity came from
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{From 1 document} other{From {count} documents}}'**
+  String knowledgeGraphSources(int count);
+
+  /// Knowledge graph: entity without relations
+  ///
+  /// In en, this message translates to:
+  /// **'No links to other things yet.'**
+  String get knowledgeGraphNoRelations;
 }
 
 class _AppLocalizationsDelegate

@@ -47,6 +47,64 @@ class EngineerWorkspace {
   Duration timeUntilExpiry(DateTime now) => expiresAt.difference(now);
 }
 
+/// What a start, stop or restart answered (`POST .../workspaces/{id}/{action}`).
+class WorkspaceLifecycleResult {
+  const WorkspaceLifecycleResult({
+    required this.workspace,
+    required this.changed,
+    required this.pausedToMakeRoom,
+    required this.pausedYours,
+  });
+
+  /// The workspace as it is now.
+  final EngineerWorkspace workspace;
+
+  /// False when the call found it already in the asked state (the routes are idempotent).
+  final bool changed;
+
+  /// How many workspaces were paused to fit this one (the running limit is host-wide, so some may
+  /// be other people's, and only a number is told for those).
+  final int pausedToMakeRoom;
+
+  /// The repositories of this person's own workspaces that were paused to make room.
+  final List<String> pausedYours;
+}
+
+/// Why a start or restart was refused: the host is at its running limit or short of memory
+/// (`409 workspace_capacity`, retryable). Nothing was started; it clears as others stop.
+class WorkspaceCapacityRefused implements Exception {
+  const WorkspaceCapacityRefused(this.message);
+  final String message;
+  @override
+  String toString() => message;
+}
+
+/// `GET .../workspaces/{id}/stats`, reduced to what a card shows. Disk is null when the runner
+/// cannot read it (the server says so with a reason; it is never reported as zero).
+class WorkspaceDiskUsage {
+  const WorkspaceDiskUsage({required this.usedMb, required this.quotaMb, required this.percent, required this.overQuota});
+
+  final double usedMb;
+  final double quotaMb;
+  final double percent;
+  final bool overQuota;
+
+  static WorkspaceDiskUsage? fromStats(Map<String, dynamic> json) {
+    final disk = json['disk'];
+    if (disk is! Map) return null;
+    final used = disk['used_mb'];
+    final quota = disk['quota_mb'];
+    final percent = disk['percent'];
+    if (used is! num || quota is! num || percent is! num) return null;
+    return WorkspaceDiskUsage(
+      usedMb: used.toDouble(),
+      quotaMb: quota.toDouble(),
+      percent: percent.toDouble(),
+      overQuota: disk['over_quota'] == true,
+    );
+  }
+}
+
 /// What `GET /api/v3/engineering/workspaces` returned.
 ///
 /// [enabled] is false on a deployment that has not switched the engineer agent on. That is a
@@ -111,6 +169,38 @@ class EngineerWorkspacesClient {
     }
   }
 
+  /// Starts (resumes) a workspace, or stops it keeping its files, or both in turn. [action] is
+  /// `start`, `stop` or `restart`. Throws [WorkspaceCapacityRefused] on `409 workspace_capacity`
+  /// and [AuraApiError] on any other failure.
+  Future<WorkspaceLifecycleResult> lifecycle(String workspaceId, String action) async {
+    assert(const {'start', 'stop', 'restart'}.contains(action));
+    try {
+      final body = await _api.json(
+        method: 'POST',
+        path: '$_path/${Uri.encodeComponent(workspaceId)}/$action',
+      );
+      final paused = body['paused_to_make_room'];
+      final yours = body['paused_yours'];
+      return WorkspaceLifecycleResult(
+        workspace: EngineerWorkspace.fromJson(body['workspace'] as Map<String, dynamic>),
+        changed: body['changed'] == true,
+        pausedToMakeRoom: paused is int ? paused : 0,
+        pausedYours: [if (yours is List) for (final r in yours) '$r'],
+      );
+    } on AuraApiError catch (e) {
+      if (e.statusCode == 409 && e.error == 'workspace_capacity') {
+        throw WorkspaceCapacityRefused(e.message);
+      }
+      rethrow;
+    }
+  }
+
+  /// Disk use against the quota, or null when the runner cannot say. Reading never starts a
+  /// stopped workspace.
+  Future<WorkspaceDiskUsage?> diskUsage(String workspaceId) async => WorkspaceDiskUsage.fromStats(
+        await _api.json(method: 'GET', path: '$_path/${Uri.encodeComponent(workspaceId)}/stats'),
+      );
+
   /// Deletes a workspace and everything in it, including uncommitted work.
   ///
   /// Returns whether the server actually deleted it. The caller is expected to have confirmed
@@ -129,6 +219,14 @@ class EngineerWorkspacesClient {
     }
   }
 }
+
+final workspaceDiskUsageProvider = FutureProvider.autoDispose.family<WorkspaceDiskUsage?, String>((ref, id) async {
+  try {
+    return await ref.read(engineerWorkspacesClientProvider).diskUsage(id);
+  } on AuraApiError {
+    return null; // a secondary readout: no figure beats an error on the card
+  }
+});
 
 final engineerWorkspacesClientProvider = Provider<EngineerWorkspacesClient>((ref) {
   return EngineerWorkspacesClient(ref);
