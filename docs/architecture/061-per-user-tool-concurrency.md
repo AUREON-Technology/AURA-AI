@@ -66,6 +66,50 @@ the table does not grow with the number of users ever seen (tested).
   (below), not something to hardcode.
 - The pool itself is still first come first served among users who are under their share.
 
+## Effective limit with several workers
+
+The share and the pool are **per process**; nothing is shared between processes (no Redis counter).
+The gateway runs `AURA_WORKERS` uvicorn processes (default 4 in `docker-compose.prod.yml`, the image
+`CMD` and therefore Railway; 2 in `docker-compose.dev.yml`; the bootstrap script suggests 2 on a
+16 GB host and 4 from 24 GB). Background delegation (`delegate_to_agent background=true`) runs as an
+asyncio task *inside the gateway process* that started it, so it uses that process's share. The Celery
+workers (`worker-realtime -c 4`, `worker-ingestion -c 2`) build their own registries, and what they run
+is scheduled jobs (insights, briefings, ingestion, consolidation), not a user's chat turns; whether any
+of those calls user-facing tools was not traced and is not counted below.
+
+With pool `P = AURA_TOOLS_MAX_PARALLEL` (4), share `S = AURA_TOOLS_USER_MAX_PARALLEL` and `W` gateway
+workers, in the worst case, when one user's requests land on different workers:
+
+| | per process | across the gateway |
+|---|---|---|
+| Pool (all users) | `P` | `P x W` |
+| One user, share off (`S = 0`) | up to `P` | up to `P x W` |
+| One user, share on | up to `S` | up to `S x W` |
+
+Examples: `W = 4, P = 4` gives a pool of 16 for everyone; `S = 2` lets one user take at most 8 of them
+(half), `S = 1` at most 4 (a quarter). Requests of one user are not pinned to a worker, so the
+aggregate is the figure to plan with; it is the *per-process* figure only if `W = 1`. The LLM
+admission controller deals with the same arithmetic by dividing the declared cap by
+`AURA_LLM_ADMISSION_PROCESSES`; that is not possible here, because a share cannot go below 1.
+
+### Starting values (not measured, not applied)
+
+Nothing in the repository sets `AURA_TOOLS_MAX_PARALLEL` or `AURA_TOOLS_USER_MAX_PARALLEL` for any
+target, so both run on code defaults (4 and 0). These are starting points to load-test, not decisions:
+
+| Target | Workers (from the repo) | `AURA_TOOLS_MAX_PARALLEL` | `AURA_TOOLS_USER_MAX_PARALLEL` | Aggregate for one user |
+|---|---|---|---|---|
+| VPS (`docker-compose.prod.yml`) | `AURA_WORKERS`, default 4 (2 on a 16 GB host) | keep 4 | 2 | 8 of 16 (4 of 8 with 2 workers) |
+| Railway gateway | image default `AURA_WORKERS` 4; **the actual value is set in the dashboard and is not in the repo** | keep 4 | 2, once the real worker count is known | `2 x W` |
+
+Why 2 and not 1: a planned turn may have up to `max_parallel` independent ready steps, and a share of
+1 would run them one after another, which costs latency on legitimate multi-step turns. Why not 3-4:
+the point is that no single user can take the whole pool of a worker. Missing information that would
+change this: the Railway service's `AURA_WORKERS`, instance CPU and memory, the number of concurrently
+active users in production, and the measured duration of the slowest tools (the share matters only
+when calls are slow enough to overlap). A load test with `tests/load` against a real stack would
+settle it; it was not run.
+
 ## Open decisions for the owner
 
 1. The production value of `AURA_TOOLS_USER_MAX_PARALLEL` (and whether the VPS and Railway targets
