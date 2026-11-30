@@ -21,7 +21,12 @@ from typing import Any, Mapping
 
 from .identifiers import PersonalOsRecordId, UserId
 
-__all__ = ["RecordKind", "PersonalOsRecord"]
+__all__ = ["ADDITIVE_HEALTH_FIELDS", "RecordKind", "PersonalOsRecord"]
+
+#: The health metrics that run up through a day -- the app's own ``logWater``/``logSleep``/
+#: ``logExercise``/``logCalories`` add to them. A second entry for a day that already has a record
+#: adds to these (audit AG-003); ``weight_kg`` is a reading, not a running total, and is replaced.
+ADDITIVE_HEALTH_FIELDS = ("water_ml", "sleep_minutes", "exercise_minutes", "calories")
 
 
 class RecordKind(str, enum.Enum):

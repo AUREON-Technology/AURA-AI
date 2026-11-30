@@ -272,11 +272,80 @@ class TestPersonalOsSyncIntegration(unittest.TestCase):
         first = self._tool("create_health_record", "ivy-1", record_date="2026-10-30", water_ml=500)
         second = self._tool("create_health_record", "ivy-1", record_date="2026-10-30",
                             sleep_minutes=420)
-        self.assertEqual(first.rsplit(" ", 1)[-1], second.rsplit(" ", 1)[-1])
+        # The first call creates the day's row; the second is merged onto it, under its id.
+        row_id = first.rsplit(" ", 1)[-1].rstrip(".")
+        self.assertIn(f"Added to health_record {row_id}", second)
         rows, _ = self._rows(self._client("ivy-1"), "health_records")
         self.assertEqual(len(rows), 1)
         (row,) = rows.values()
         self.assertEqual((row["water_ml"], row["sleep_minutes"]), (500, 420))
+
+    # -- AG-003: a second entry for a day adds to its running totals ----------------------
+
+    def _health_rows(self, subject):
+        rows, _ = self._rows(self._client(subject), "health_records")
+        return rows
+
+    def test_the_same_metric_for_an_existing_day_adds_to_the_total(self):
+        self._tool("create_health_record", "kai-1", record_date="2026-10-31", water_ml=1500)
+        said = self._tool("create_health_record", "kai-1", record_date="2026-10-31", water_ml=500)
+        (row,) = self._health_rows("kai-1").values()
+        self.assertEqual(row["water_ml"], 2000)
+        self.assertIn("water_ml=2000", said)
+
+    def test_every_running_total_adds_and_weight_is_replaced(self):
+        self._tool("create_health_record", "kai-2", record_date="2026-10-31", water_ml=250,
+                   sleep_minutes=360, exercise_minutes=20, calories=800, weight_kg=70.0)
+        self._tool("create_health_record", "kai-2", record_date="2026-10-31", water_ml=250,
+                   sleep_minutes=60, exercise_minutes=25, calories=700, weight_kg=72.5)
+        (row,) = self._health_rows("kai-2").values()
+        self.assertEqual(
+            (row["water_ml"], row["sleep_minutes"], row["exercise_minutes"], row["calories"]),
+            (500, 420, 45, 1500))
+        self.assertEqual(row["weight"], 72.5)
+
+    def test_an_update_sets_the_total_it_is_given(self):
+        created = self._tool("create_health_record", "kai-3", record_date="2026-10-31",
+                             water_ml=1500)
+        row_id = created.rsplit(" ", 1)[-1].rstrip(".")
+        self._tool("update_health_record", "kai-3", record_id=row_id, water_ml=300)
+        (row,) = self._health_rows("kai-3").values()
+        self.assertEqual(row["water_ml"], 300)
+
+    def test_a_deleted_day_starts_over_instead_of_adding_to_what_was_deleted(self):
+        created = self._tool("create_health_record", "kai-4", record_date="2026-10-31",
+                             water_ml=1000, sleep_minutes=420)
+        row_id = created.rsplit(" ", 1)[-1].rstrip(".")
+        self._tool("delete_health_record", "kai-4", record_id=row_id)
+
+        self._tool("create_health_record", "kai-4", record_date="2026-10-31", water_ml=500)
+
+        rows = self._health_rows("kai-4")
+        live = [r for r in rows.values() if not r.get("deleted_at")]
+        self.assertEqual(len(live), 1)
+        self.assertEqual(live[0]["water_ml"], 500)       # not 1500
+        self.assertEqual(live[0]["sleep_minutes"], 0)    # the deleted day's sleep is gone
+
+    def test_putting_the_same_record_again_replaces_so_a_replay_cannot_double_count(self):
+        from datetime import datetime, timezone
+
+        from aura_core.domain.identifiers import PersonalOsRecordId, UserId
+        from aura_core.domain.personal_os import PersonalOsRecord, RecordKind
+
+        record_id = PersonalOsRecordId.new()
+        now = datetime.now(timezone.utc)
+
+        async def work(keys, store, pool):
+            record = PersonalOsRecord(
+                id=record_id, owner_id=UserId("kai-5"), kind=RecordKind.HEALTH_RECORD,
+                fields={"record_date": "2026-10-31", "water_ml": 500},
+                created_at=now, updated_at=now)
+            await store.put(record)
+            await store.put(record)
+
+        self._with_stores(work)
+        (row,) = self._health_rows("kai-5").values()
+        self.assertEqual(row["water_ml"], 500)
 
     def test_the_old_store_moves_idempotently(self):
         import importlib.util

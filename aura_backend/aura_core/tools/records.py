@@ -165,6 +165,7 @@ def _as_optional(params: Sequence[ParameterSpec]) -> tuple[ParameterSpec, ...]:
 
 def _domain(
     *, kind: RecordKind, noun: str, plural: str, create_params, extra_fields=(),
+    create_note: str = "", update_note: str = "",
 ):
     """The (create, list, update, delete) tool quartet for a personal-OS record kind.
 
@@ -190,7 +191,7 @@ def _domain(
 
         @tool(
             f"create_{noun}", f"Create a new {noun.replace('_', ' ')} for this user, "
-            f"stored immediately -- not a proposal the user must approve.",
+            f"stored immediately -- not a proposal the user must approve." + create_note,
             *create_params,
             category=ToolCategory.PRODUCTIVITY,
             sensitivity=ToolSensitivity.PERSONAL,
@@ -217,8 +218,17 @@ def _domain(
                 source=f"agent:{context.agent_id}" if context.agent_id else "kernel",
             )
             stored = await builder.store.put(record)
-            # A store may keep the record under another id (a health record merged onto that
-            # day's existing row); report the id the record can actually be found under.
+            if stored is not None and kind is RecordKind.HEALTH_RECORD:
+                # Merged onto that day's existing row: say so, with what the day now holds, so the
+                # model does not report "logged 500 ml" over a day that now reads 2,000.
+                merged = await builder.store.get(stored.id, owner_id=context.user_id)
+                shown = ", ".join(
+                    f"{k}={merged.fields[k]}" for k in _METRIC_FIELDS
+                    if merged is not None and merged.fields.get(k) is not None
+                )
+                return (f"Added to {noun} {stored.id.value}: that day now shows {shown}."
+                        if shown else f"Added to {noun} {stored.id.value}.")
+            # A store may keep the record under another id; report the id it can be found under.
             return f"Created {noun} {(stored or record).id.value}."
 
         @tool(
@@ -243,7 +253,8 @@ def _domain(
 
         @tool(
             f"update_{noun}", f"Change one or more fields on an existing {noun.replace('_', ' ')} "
-            f"this user owns. Only the fields supplied are changed; the rest are left as they are.",
+            f"this user owns. Only the fields supplied are changed; the rest are left as they are."
+            + update_note,
             record_id_param, *_as_optional(create_params),
             category=ToolCategory.PRODUCTIVITY,
             sensitivity=ToolSensitivity.PERSONAL,
@@ -334,6 +345,14 @@ _DOMAINS = (
     ),
     _domain(
         kind=RecordKind.HEALTH_RECORD, noun="health_record", plural="health_records",
+        create_note=(
+            " A day has one record: a create for a date that already has one adds to its water, "
+            "sleep, exercise and calorie totals (weight is replaced by the new reading)."
+        ),
+        update_note=(
+            " A total given here replaces the stored one; it is not added to -- use "
+            "create_health_record to log more."
+        ),
         create_params=(
             param("record_date", "string", "ISO 8601 date this entry is for.", required=False),
             param("weight_kg", "number", "Body weight in kg.", required=False, minimum=0),
