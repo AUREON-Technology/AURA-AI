@@ -114,3 +114,14 @@ tool result or pending confirmation backs the turn. The fallback reply is still 
    turns.
 5. Pattern coverage of the planning gate is what someone wrote down; `unbacked_action_claim` is the
    backstop and the signal to extend it.
+
+## Follow-up: Execution Lifecycle ticket (2026-11-30)
+
+- **Status of the lifecycle work:** the five PRs (#307 scheduling, #308 deadlines, #309 answer budget,
+  #310 planner prompt, #311 writes) and #317 (telemetry) are already in `main` (merge commits
+  `2ee20f0f`, `7932e1d3`, `79c41d7c`, `1889129b`, `8b5985b9`, `b32b115c`); every branch tip is an ancestor
+  of `origin/main`. `claude/exec-lifecycle-integration` is a stale combination branch (541 commits behind
+  `main`) with nothing left to merge. The audit branch contains all of it and merges into current
+  `main` without conflicts (`git merge-tree`).
+- **Problem 8** (one tool semaphore shared by all users): fixed by ADR-059, `AURA_TOOLS_USER_MAX_PARALLEL`
+  (default `0` = off; the value is an open decision). Tests: `tests/unit/test_per_user_tool_concurrency.py`.

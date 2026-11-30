@@ -2173,6 +2173,7 @@ class Container:
             allowlist=self.settings.tools.allowlist,
             denylist=self.settings.tools.denylist,
             max_parallel=self.settings.tools.max_parallel,
+            user_max_parallel=self.settings.tools.user_max_parallel,
             default_timeout_s=self.settings.tools.default_timeout_s,
             metrics=self.metrics,
             event_bus=self.events,
