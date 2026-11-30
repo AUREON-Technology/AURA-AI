@@ -120,13 +120,25 @@ operator sign-in; `main` unprotected and Railway deploys every push without CI.
 
 ## Remediation status
 
-| ID | Status | Where |
+On branch `anas/zen-mayer-cyb4qf` (PR #335). Evidence is local (not CI-run, not deployed) unless
+a row says otherwise: `flutter test` 1,572 passed / 4 skipped; `flutter analyze` clean; hostd
+`dart analyze --fatal-infos` clean and `dart test` all green but the known `debugpy` case; console
+`tsc`, `lint` clean and Playwright e2e 119 passed (+2 new specs); backend suites in the PR body.
+
+| ID | Status | What changed |
 |---|---|---|
-| E1 | open (owner: Claude slot) | |
-| D1 | open | |
-| D2 | open (owner: signing key) | |
-| C2 | open | |
-| E2–E7 | open | |
-| D3–D10 | open | |
-| C1, C3, C4, C6–C8 | open | |
-| A1–A11 | open | |
+| E1 | **partly fixed** (copy); owner: Claude slot | An Engineer turn refused for content says the Engineer cannot work on this server yet (`chatUnavailableText`). A servable flag on `/agents` is still open. |
+| C4 | **fixed** (copy) | `capability_unavailable` reads `details.data_classification`: sensitive turns say what was refused and to turn off Knowledge/Memory/Tools. Tools-before-refusal is still open. |
+| C1 | **fixed** | `private_context_skipped` has its own note (EN/AR). |
+| C2 | **fixed** | Knowledge rebuilds on team switch; sign-out invalidates it and the Gmail/GitHub/Drive view models; stale loads are dropped. |
+| E2 | **fixed** | Reject also posts `/approvals/{id}/reject` once per held turn (best-effort). |
+| E4 | **fixed** | Task tile: Review and approve (lists pending calls), Cancel task. |
+| E5 | **partly fixed** | `start`/`restart` need `engineer_granted` (after the ownership check); stop/stats/delete stay open. The Engineer tab gate and GitHub `/connect` are open (product decision: GitHub may serve more than the Engineer). |
+| D2 | **partly fixed**; owner: signing key | Failed update checks show in the status bar (tap retries); `publish-release` refuses a placeholder key. |
+| D4 | **fixed** | Unknown `task_id` refused with `unknown_task` (hostd + app translation). |
+| D6 | **fixed** | The commit message is kept unless a commit was made. (The audit's "every failure reads nothing staged" was wrong: a git failure shows git's own message.) |
+| A1 | **fixed** | Launch train queues for the training worker and shows the job. |
+| A3 | **fixed** | Retire/keep is a required choice inside the delete dialog; closing it deletes nothing. |
+| A4 | **fixed** | Only 401/403 sign out; other failures render an outage page. |
+| D1 | **open: needs a decision** | Route by device (client sends the daemon's device id; registry and relay keyed by it) or allow one paired daemon per user. Closing the superseded socket alone would make two daemons supersede each other in a loop. |
+| E3, E6, E7, D3, D5, D7–D10, C3, C6–C8, A2, A5–A11, E8 | open | |
