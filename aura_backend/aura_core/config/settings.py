@@ -2398,6 +2398,8 @@ class AgentTaskSettings:
     task_timeout_s: float = 900.0
     #: How long a task's record (status and result) is kept after its last update.
     record_ttl_s: int = 7 * 86_400
+    #: How long a project task's downloadable ZIP is kept (ADR-063).
+    artifact_ttl_s: int = 7 * 86_400
     #: How often the owning process refreshes a live task's heartbeat, and how long a silent one
     #: is believed. A queued/running task whose heartbeat is older reads as ``failed``
     #: (``interrupted``): its process died.
@@ -2432,6 +2434,7 @@ class AgentTaskSettings:
             ),
             task_timeout_s=_float("AGENT_TASKS_TIMEOUT_S", 900.0, minimum=5.0, maximum=86_400.0),
             record_ttl_s=_int("AGENT_TASKS_RECORD_TTL_S", 7 * 86_400, minimum=3600, maximum=90 * 86_400),
+            artifact_ttl_s=_int("AGENT_TASKS_ARTIFACT_TTL_S", 7 * 86_400, minimum=3600, maximum=30 * 86_400),
             heartbeat_s=_float("AGENT_TASKS_HEARTBEAT_S", 10.0, minimum=0.2, maximum=300.0),
             stale_after_s=_float("AGENT_TASKS_STALE_AFTER_S", 90.0, minimum=1.0, maximum=3600.0),
             aging_s=_float("AGENT_TASKS_AGING_S", 120.0, minimum=1.0, maximum=86_400.0),

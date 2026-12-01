@@ -53,6 +53,7 @@ from .domain.errors import ConfigurationError
 from .domain.identifiers import SessionId
 from .execution.agentic_loop import AgenticExecutor
 from .execution.authoring import FileAuthor
+from .tasks.artifacts import TaskArtifactStore
 from .execution.critic import Critic, LLMCritic
 from .execution.recovery import RecoveryPolicy
 from .execution.stuck import StuckConfig
@@ -514,6 +515,11 @@ class Container:
         # ADR-038: None unless AURA_ALLOW_EXTRACTION_INFERENCE is on. Before the tools, which
         # register ``extract_structured`` only when there is an extractor to call.
         self.structured_extractor = self._build_structured_extractor()
+        # ADR-063: a project task's downloadable ZIP, in the shared cache. Built before the tools,
+        # which file into it (`package_workspace`), and read by the task routes.
+        self.task_artifacts = TaskArtifactStore(
+            self.cache_backend, ttl_s=settings.agent_tasks.artifact_ttl_s,
+        )
         self.tools = self._build_tools()
         self.planner = (
             PlanningEngine(
@@ -2243,6 +2249,7 @@ class Container:
                 knowledge_engine=self.knowledge, memory_engine=self.memory,
                 personal_os_store=self.personal_os_store,
                 sandbox_runner=self.sandbox_runner,
+                task_artifacts=self.task_artifacts,
                 github_client_resolver=self.github_client_resolver,
                 github_default_repo=github_default_repo,
                 workspace_manager=self.workspace_manager,

@@ -30,7 +30,8 @@ def _engineer_tool_builders():
     from aura_core.adapters.coding_fakes import InMemorySandboxRunner
 
     return (
-        build_sandbox_tools(InMemorySandboxRunner(), desktop_ops=True, host_agent_registry=_PairedDesktop())
+        build_sandbox_tools(InMemorySandboxRunner(), desktop_ops=True, host_agent_registry=_PairedDesktop(),
+                            task_artifacts=object())  # registers package_workspace (ADR-063)
         + build_open_exec_tools()
     )
 

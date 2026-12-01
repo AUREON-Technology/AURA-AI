@@ -13,12 +13,14 @@ Standard library only (``domain`` layer).
 
 from __future__ import annotations
 
+import io
 import re
+import zipfile
 from dataclasses import dataclass
-from typing import Any, Mapping
+from typing import Any, Mapping, Sequence
 
 __all__ = [
-    "BRANCH_PATTERN", "REPO_PATTERN", "TARGETS", "Delivery", "agent_branch_name", "is_valid_branch",
+    "BRANCH_PATTERN", "REPO_PATTERN", "TARGETS", "Delivery", "agent_branch_name", "build_workspace_zip", "is_valid_branch",
 ]
 
 #: ``owner/name`` on GitHub.
@@ -90,3 +92,19 @@ class Delivery:
             base=data.get("base") or None,
             target=str(data.get("target") or "cloud"),
         )
+
+
+#: ZIP entries carry a fixed timestamp so the same files always give the same bytes.
+_FIXED_TIME = (1980, 1, 1, 0, 0, 0)
+
+
+def build_workspace_zip(files: Sequence[tuple[str, str]]) -> bytes:
+    """A deflated ZIP of ``(path, text)`` pairs, in path order, UTF-8, deterministic."""
+    buffer = io.BytesIO()
+    with zipfile.ZipFile(buffer, "w", zipfile.ZIP_DEFLATED) as archive:
+        for path, text in sorted(files):
+            info = zipfile.ZipInfo(path, date_time=_FIXED_TIME)
+            info.compress_type = zipfile.ZIP_DEFLATED
+            info.external_attr = 0o644 << 16
+            archive.writestr(info, text.encode("utf-8"))
+    return buffer.getvalue()
