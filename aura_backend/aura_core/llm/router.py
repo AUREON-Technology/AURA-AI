@@ -184,6 +184,12 @@ def _exhausted(
     return AllProvidersFailedError(message, attempts=list(attempts))
 
 
+def _quota_user(hint: WorkloadHint) -> str | None:
+    """Whose per-user daily allowance a request counts against: the hint's user, or nobody for
+    a person exempt from it (an Admin). Fair queueing still uses ``hint.user_key``."""
+    return None if hint.user_quota_exempt else hint.user_key
+
+
 def _attempt_summary(attempts: Sequence[Mapping[str, Any]]) -> str:
     """Compact `` (name:error, ...)`` suffix so SSE error text names the failure, not just the count."""
     if not attempts:
@@ -870,7 +876,7 @@ class ProviderRouter:
                 excluded[name] = "circuit_open"
                 continue
             refusal = self._quota.refusal(
-                name, self._estimated_tokens(request, provider), user_key=hint.user_key
+                name, self._estimated_tokens(request, provider), user_key=_quota_user(hint)
             )
             if refusal is not None:
                 excluded[name] = refusal
@@ -938,7 +944,7 @@ class ProviderRouter:
     def _reserve(self, name: str, request: CompletionRequest) -> tuple[QuotaReservation | None, str | None]:
         return self._quota.try_reserve(
             name, self._estimated_tokens(request, self._providers[name]),
-            user_key=effective_workload(request).user_key,
+            user_key=_quota_user(effective_workload(request)),
         )
 
     @property
