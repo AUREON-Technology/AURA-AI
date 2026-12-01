@@ -9,6 +9,7 @@ import 'package:aura_client/core/network/aura_api_client.dart';
 import 'package:aura_client/core/network/aura_api_error.dart';
 import 'package:aura_client/core/security/device_validation_service.dart';
 import 'package:aura_client/core/workspaces/active_workspace.dart';
+import 'package:aura_client/l10n/l10n.dart';
 import 'package:http/http.dart' as http;
 import 'package:aura_client/features/chat/data/turn_meta.dart' show PendingToolCall;
 import 'package:file_picker/file_picker.dart';
@@ -59,6 +60,8 @@ class AgentTask {
     required this.createdAt,
     this.queuePosition,
     this.errorMessage,
+    this.errorKind,
+    this.errorDetails = const {},
     this.errorRetryable = false,
     this.startedAt,
     this.runId,
@@ -84,6 +87,11 @@ class AgentTask {
   final DateTime createdAt;
   final int? queuePosition;
   final String? errorMessage;
+
+  /// `error.kind` (e.g. `capability_unavailable`), so the page can say why in the person's words
+  /// rather than the server's generic "The turn did not complete."
+  final String? errorKind;
+  final Map<String, dynamic> errorDetails;
 
   /// The failure is worth retrying (a restart's `interrupted`, a busy provider): Try again.
   final bool errorRetryable;
@@ -153,6 +161,8 @@ class AgentTask {
       createdAt: DateTime.tryParse(json['created_at']?.toString() ?? '') ?? DateTime.now(),
       queuePosition: position is int ? position : null,
       errorMessage: error is Map ? error['message']?.toString() : null,
+      errorKind: error is Map ? error['kind']?.toString() : null,
+      errorDetails: error is Map && error['details'] is Map ? _asMap(error['details']) : const {},
       errorRetryable: error is Map && error['retryable'] == true,
       startedAt: DateTime.tryParse(json['started_at']?.toString() ?? ''),
       runId: json['run_id']?.toString(),
@@ -506,6 +516,19 @@ List<AgentProject> groupProjects(List<AgentTask> tasks) {
   }
   projects.sort((a, b) => b.latest.createdAt.compareTo(a.latest.createdAt));
   return projects;
+}
+
+/// Why [task] failed, in the person's words: a known `error.kind` gets a real reason (a task the
+/// server refused because no model may read its private content says so), anything else the
+/// server's own message. Null when it did not fail.
+String? agentTaskErrorText(AppLocalizations l10n, AgentTask task) {
+  final kind = task.errorKind;
+  if (kind == 'capability_unavailable' && task.errorDetails['data_classification'] == 'sensitive') {
+    return l10n.agentTaskPrivateContentUnavailable;
+  }
+  if (kind == 'user_quota_exhausted') return l10n.agentTaskAllowanceSpent;
+  if (kind == 'all_providers_failed' || kind == 'capability_unavailable') return l10n.agentTaskModelUnavailable;
+  return task.errorMessage;
 }
 
 /// Recent tasks the server holds for this person; `autoDispose` so the screen always reads fresh.

@@ -6768,4 +6768,16 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get historySeeAllProjects => 'See all projects';
+
+  @override
+  String get agentTaskPrivateContentUnavailable =>
+      'No model on this server may read this task\'s private content (attached files, your documents or code) right now. Try again once the server\'s private model is back, or ask whoever runs your AURA server.';
+
+  @override
+  String get agentTaskModelUnavailable =>
+      'No model on this server answered. Try again in a few minutes.';
+
+  @override
+  String get agentTaskAllowanceSpent =>
+      'Today\'s model allowance for your account is used up. Try again after it resets.';
 }

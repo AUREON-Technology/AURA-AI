@@ -8619,5 +8619,17 @@
   "historySeeAllProjects": "See all projects",
   "@historySeeAllProjects": {
     "description": "Engineer page: open the projects list"
+  },
+  "agentTaskPrivateContentUnavailable": "No model on this server may read this task's private content (attached files, your documents or code) right now. Try again once the server's private model is back, or ask whoever runs your AURA server.",
+  "@agentTaskPrivateContentUnavailable": {
+    "description": "Task failed: no provider may receive sensitive content (capability_unavailable, data_classification sensitive)"
+  },
+  "agentTaskModelUnavailable": "No model on this server answered. Try again in a few minutes.",
+  "@agentTaskModelUnavailable": {
+    "description": "Task failed: every provider failed or none is available"
+  },
+  "agentTaskAllowanceSpent": "Today's model allowance for your account is used up. Try again after it resets.",
+  "@agentTaskAllowanceSpent": {
+    "description": "Task failed: the user's daily token allowance is spent"
   }
 }
