@@ -883,6 +883,39 @@ Still open: no strong-model slot is configured live (COMP-001).
 
 **Not started:** COMP-001, COMP-004, COMP-006, COMP-009, UX-01, UX-02, UX-05, UX-06, UX-07, UX-09, UX-10.
 
+### Phase 3 progress (2026-12-01, same branch)
+
+Plan: `docs/superpowers/plans/2026-11-30-engineer-projects-phase3.md`. Decision record: `docs/architecture/063-task-delivery.md`.
+
+**Status:** tested locally; not CI-run, not deployed, no migration. **No real pull request has been opened by a task.**
+
+**COMP-008 — Built, not proven.** A task's GitHub writes now go only where the task says:
+- They accept only the recorded repository, the branch `aura/<task-id>-<short-name>`, and the chosen base for the PR.
+- When the model leaves out the repository, the task's repository is used, never the deployment default.
+- A task with no repository cannot write to GitHub at all.
+- Refusals name the expected value, so the loop can correct itself.
+- The planner gets a delivery paragraph written by the server.
+
+Still open: no live PR yet.
+
+**COMP-004 — Built, not proven.**
+- **The ZIP is built.** `package_workspace` produces a ZIP of the workspace's text files (limits 500 files, 20 MB of source, 10 MB zipped). Skipped files are listed. The ZIP is kept 7 days.
+- **Downloading.** `GET /agents/tasks/{id}/artifact` serves it to its owner only.
+- **Desktop is refused.** On a desktop run the code is already in the person's folder (D-4).
+
+Still open:
+- Nothing forces packaging at the end of a task.
+- The ZIP lives in the cache, not a blob store.
+
+**UX-06, UX-07, COMP-011 — Built (UI tested with a mock gateway).** The task page shows:
+- each held call with its own **Approve** (D-7) and **Stop task**;
+- the delivery steps (Push → Draft PR, or Package), each Done / Waiting for you / Not yet;
+- the result: **Open pull request** and copy, **Download ZIP**, or "in your folder".
+
+**Found in passing:** `POST /agents/tasks/{id}/approve` and `/cancel` had no client caller. A background Engineer task that stopped on a held push or PR could never continue. Both are now called by the app.
+
+**Not started:** COMP-001, COMP-006, COMP-009, UX-01, UX-02, UX-05, UX-09, UX-10.
+
 **UI/UX track.** Build the six-screen Projects flow in §8b alongside the matching backend action above, not after it. Each backend capability in actions 3–5 is wired to its screen in the same change, to avoid repeating the pattern this audit found (a backend gate with no client caller):
 
 | Action | Screens |
