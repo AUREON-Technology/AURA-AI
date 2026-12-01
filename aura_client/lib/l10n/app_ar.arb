@@ -433,6 +433,7 @@
   "hostStatusReconnecting": "شغّال، وبيحاول يتصل تاني...",
   "hostStatusPairedUpdateDaemon": "شغّال ومتربط (حدّث aura_hostd)",
   "hostBackendLabel": "السيرفر: {url}",
+  "hostOrphanedCommandsNotice": "{count, plural, =1{لا يزال أمر من اتصال منقطع يعمل على هذا الحاسوب. لن تصل مخرجاته إلى المهندس.} other{لا تزال {count} أوامر من اتصال منقطع تعمل على هذا الحاسوب. لن تصل مخرجاتها إلى المهندس.}}",
   "hostOtherServerNotice": "التطبيق ده مسجّل دخول على {url}. اربطه تاني عشان تنقل الـ daemon هناك.",
   "hostStarting": "بيشتغل...",
   "hostStartNow": "شغّل دلوقتي",

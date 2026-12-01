@@ -64,4 +64,25 @@ void main() {
     expect(find.text('Running, not paired'), findsOneWidget);
     expect(find.text('Pair'), findsOneWidget);
   });
+
+  testWidgets('commands left running by a dropped connection are named (audit D7)', (tester) async {
+    await _pump(
+      tester,
+      HostdStatusSnapshot(
+        reachable: true,
+        authenticated: true,
+        backendConnected: true,
+        orphanedCommands: const [HostdOrphanedCommand(command: 'npm install')],
+      ),
+    );
+
+    expect(find.byKey(const Key('host-orphaned-commands')), findsOneWidget);
+    expect(find.textContaining('still running on this computer'), findsOneWidget);
+    expect(find.text('npm install'), findsOneWidget);
+  });
+
+  testWidgets('no note when nothing was left running', (tester) async {
+    await _pump(tester, HostdStatusSnapshot(reachable: true, authenticated: true, backendConnected: true));
+    expect(find.byKey(const Key('host-orphaned-commands')), findsNothing);
+  });
 }

@@ -26,6 +26,15 @@ class HostdRoot {
       );
 }
 
+/// A command still running on this computer from a connection that dropped (audit D7). The text
+/// is already redacted by the daemon.
+class HostdOrphanedCommand {
+  const HostdOrphanedCommand({required this.command, this.cwd, this.startedAt});
+  final String command;
+  final String? cwd;
+  final DateTime? startedAt;
+}
+
 class HostdStatusSnapshot {
   HostdStatusSnapshot({
     required this.reachable,
@@ -38,7 +47,13 @@ class HostdStatusSnapshot {
     this.lastCloseCode,
     this.remoteControl = false,
     this.deviceId,
+    this.orphanedCommands = const [],
   });
+
+  /// Commands the daemon is still running from a connection to the server that dropped (audit
+  /// D7). They are left running on purpose, but nothing will read their output any more, so the
+  /// Host panel names them. Empty from an older daemon or one whose connection never dropped.
+  final List<HostdOrphanedCommand> orphanedCommands;
 
   /// The device id of this daemon's pairing (its device token's claim), when the daemon reports
   /// it (`/status`, audit D1). Sent with each desktop turn so the Engineer acts on this computer
@@ -173,6 +188,15 @@ HostdStatusSnapshot parseHostdStatusBody(Map<String, dynamic> body) {
     credentialsRejected: body['credentials_rejected'] as bool? ?? false,
     lastCloseCode: (body['last_close_code'] as num?)?.toInt(),
     remoteControl: body['remote_control'] == true,
+    orphanedCommands: [
+      for (final entry in body['orphaned_commands'] as List? ?? const [])
+        if (entry is Map && entry['command'] is String)
+          HostdOrphanedCommand(
+            command: entry['command'] as String,
+            cwd: entry['cwd'] as String?,
+            startedAt: DateTime.tryParse('${entry['started_at']}'),
+          ),
+    ],
     deviceId: body['device_id'] is String && (body['device_id'] as String).isNotEmpty
         ? body['device_id'] as String
         : null,

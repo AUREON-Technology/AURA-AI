@@ -57,6 +57,7 @@ class ControlServer {
     bool Function()? isBackendConnected,
     bool Function()? isCredentialsRejected,
     int? Function()? lastCloseCode,
+    List<Map<String, Object?>> Function()? orphanedCommands,
     Duration minPairingPollInterval = const Duration(seconds: 1),
     GitService? gitService,
     DiagnosticsService? diagnosticsService,
@@ -65,6 +66,7 @@ class ControlServer {
   })  : isBackendConnected = isBackendConnected ?? (() => false),
         isCredentialsRejected = isCredentialsRejected ?? (() => false),
         lastCloseCode = lastCloseCode ?? (() => null),
+        orphanedCommands = orphanedCommands ?? (() => const []),
         _minPairingPollInterval = minPairingPollInterval,
         // F45: the repository's own hooks and fsmonitor run only in a folder the person trusts.
         gitService = gitService ??
@@ -128,6 +130,9 @@ class ControlServer {
   /// The close code of the daemon's most recent backend connection, reported as
   /// `last_close_code` -- `null` before any connection has closed.
   final int? Function() lastCloseCode;
+
+  /// Commands still running from a connection that dropped (audit D7), reported with the token.
+  final List<Map<String, Object?>> Function() orphanedCommands;
 
   /// The floor under the backend's advised poll interval for the daemon's own background
   /// pairing poll (INT-038). Injected so a test need not wait a second per poll.
@@ -325,6 +330,7 @@ class ControlServer {
       body['remote_control'] = config.remoteControl;
       // Which paired computer this is (audit D1): the app sends it with each turn.
       body['device_id'] = deviceIdFromToken(config.authToken);
+      body['orphaned_commands'] = orphanedCommands();
     }
     await _respond(request, 200, body);
   }

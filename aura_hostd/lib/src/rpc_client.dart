@@ -245,6 +245,8 @@ class HostAgentClient {
       // INT-007: the backend has already failed every call on this connection; nothing still
       // waiting for a human's approval may run after the drop.
       taskHandler.cancelAll();
+      // Audit D7: commands it started keep running, and the Host panel says so.
+      taskHandler.markRunningOrphaned();
     }
     logger('disconnected');
     return socket.closeCode;

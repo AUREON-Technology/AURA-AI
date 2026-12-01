@@ -196,6 +196,15 @@ class TaskHandler {
 
   /// Every command process tree currently running, so [stopRunningCommands] can end them all.
   final Set<ProcessTree> _runningTrees = {};
+
+  /// What each running command is, for the desktop to show (audit D7): its redacted text, where
+  /// it runs and since when.
+  final Map<ProcessTree, Map<String, Object?>> _commandInfo = {};
+
+  /// Commands still running whose connection to the server dropped. Kept running on purpose (a
+  /// half-finished install or build is worse than one that finishes unseen; decided 2026-12-01),
+  /// but nothing will ever read their output, so the Host panel names them.
+  final Set<ProcessTree> _orphaned = {};
   final Map<String, WorkspaceRoot> _boundRoots = {};
   final Set<String> _activeTaskIds = {};
 
@@ -924,6 +933,11 @@ class TaskHandler {
 
     final process = tree.process;
     _runningTrees.add(tree);
+    _commandInfo[tree] = {
+      'command': redactForDisplay(commandForPolicy),
+      'cwd': cwd,
+      'started_at': DateTime.now().toUtc().toIso8601String(),
+    };
     final stdoutBuf = StringBuffer();
     final stderrBuf = StringBuffer();
     var capturedChars = 0;
@@ -982,6 +996,8 @@ class TaskHandler {
       if (timedOut || cancelled) exitCode = -1;
     } finally {
       _runningTrees.remove(tree);
+      _commandInfo.remove(tree);
+      _orphaned.remove(tree);
       timer.cancel();
       if (callId != null) _runningByCall.remove(callId);
       // A command that exits normally can still leave a background child holding the
@@ -1036,6 +1052,16 @@ class TaskHandler {
   /// commands -- a dev server, a long build -- running as the user with nothing left to read their
   /// output or stop them. A dropped *socket* deliberately does not do this (see [cancelAll]); only
   /// the daemon going away does.
+  /// The connection that started the running commands has dropped (audit D7): they keep running,
+  /// and [orphanedCommands] names them until they end.
+  void markRunningOrphaned() => _orphaned.addAll(_runningTrees);
+
+  /// Commands from a dropped connection that are still running, oldest first.
+  List<Map<String, Object?>> orphanedCommands() => [
+        for (final tree in _orphaned)
+          if (_commandInfo[tree] != null) Map.of(_commandInfo[tree]!),
+      ]..sort((a, b) => '${a['started_at']}'.compareTo('${b['started_at']}'));
+
   Future<void> stopRunningCommands() async {
     await Future.wait([for (final tree in _runningTrees.toList()) tree.kill()]);
   }

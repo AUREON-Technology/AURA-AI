@@ -1934,6 +1934,15 @@
       }
     }
   },
+  "hostOrphanedCommandsNotice": "{count, plural, =1{A command from a dropped connection is still running on this computer. Its output will not reach the Engineer.} other{{count} commands from a dropped connection are still running on this computer. Their output will not reach the Engineer.}}",
+  "@hostOrphanedCommandsNotice": {
+    "description": "IDE Host panel: commands still running after the connection to the server dropped (audit D7)",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
   "hostOtherServerNotice": "This app is signed in to {url}. Pair again to move the daemon there.",
   "@hostOtherServerNotice": {
     "description": "IDE Host panel: daemon paired to another server",

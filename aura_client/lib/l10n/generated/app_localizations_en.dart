@@ -1443,6 +1443,19 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
+  String hostOrphanedCommandsNotice(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other:
+          '$count commands from a dropped connection are still running on this computer. Their output will not reach the Engineer.',
+      one:
+          'A command from a dropped connection is still running on this computer. Its output will not reach the Engineer.',
+    );
+    return '$_temp0';
+  }
+
+  @override
   String hostOtherServerNotice(String url) {
     return 'This app is signed in to $url. Pair again to move the daemon there.';
   }

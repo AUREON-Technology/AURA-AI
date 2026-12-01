@@ -156,8 +156,8 @@ CI-proven yet, not deployed, not proven live.
 | A9 | **fixed** | Proxy forwards PUT. |
 | A10 | **fixed** | Customers nav Super Admin only; Rollback only on archived versions. |
 | A11 | **fixed** | Row actions in Approvals and Access are named. |
-| D7 | **decision needed** | Keeping commands alive after a dropped socket is documented as deliberate: killing them would interrupt work whose side effects matter (a half-finished install). A grace-period kill was written and reverted. |
-| D9 | **decision needed** | Whether reads of `.env`/keys in untrusted folders need approval or tagging as sensitive. |
+| D7 | **fixed** (#336) | Decided 2026-12-01: keep running. The daemon now marks commands that outlive their connection, `/status` lists them (with the token only), and the IDE's Host panel names them with a warning that their output will not reach the Engineer. Tests: `task_handler_test` (left running, listed, cleared when it ends), `control_server_test`, `host_panel_test`, `hostd_status_test`. |
+| D9 | **fixed** (#336) | Decided 2026-12-01: ask first. In an untrusted folder, reading a secrets file (`.env`, `*.pem`, `id_*`, `.npmrc`, cloud credentials, …; `isSecretFile`) waits for approval on the desktop and is refused (`secret_read_remote`) for a remote task. |
 | D5 | **fixed** | The daemon sends `hello` (protocol, capabilities); a remote task is refused unless the daemon declared `confirmed`, checked on the worker holding the socket so relayed calls meet it too. ADR-011 amended. |
 | A6 | **fixed** | Model pull and index rebuild take `?background=true` (202 + operation, polled at `/admin/operations/{id}`, shared across workers); the console uses it. |
 | C7 | open (product) | Backend features with no app screen (profile/password, model settings, usage, export, run history, policy, lessons, custom agents). |

@@ -333,6 +333,32 @@ void main() {
       expect(Process.runSync('pgrep', ['-f', marker]).exitCode, 1, reason: 'something survived');
     });
 
+    test('a command from a dropped connection keeps running and is listed until it ends', () async {
+      // Audit D7 (decided 2026-12-01): a dropped connection does not kill what it started; the
+      // Host panel names it instead. Nothing is listed while the connection is still up.
+      if (Platform.isWindows) return; // sh.
+      roots.setTrusted(workspaceDir.path, true);
+      final gate = File('${workspaceDir.path}/release');
+      final running = handler.run({
+        'command': ['sh', '-c', 'while [ ! -f release ]; do sleep 0.05; done; echo done TOKEN=abc'],
+        'timeout_s': 30,
+      });
+      await Future<void>.delayed(const Duration(milliseconds: 200));
+      expect(handler.orphanedCommands(), isEmpty);
+
+      handler.markRunningOrphaned();
+      final listed = handler.orphanedCommands();
+      expect(listed, hasLength(1));
+      expect(listed.single['command'], contains('release'));
+      expect(listed.single['cwd'], isNotNull);
+      expect(listed.single['started_at'], isA<String>());
+
+      gate.writeAsStringSync('');
+      final result = await running.timeout(const Duration(seconds: 10));
+      expect(result['exit_code'], 0, reason: 'the command was left running, not killed');
+      expect(handler.orphanedCommands(), isEmpty);
+    });
+
     test('output that is not valid UTF-8 comes back (U+FFFD) instead of failing the call', () async {
       // Found by driving the real daemon through the real gateway: `cat some.pdf` -- any command
       // printing a byte that is not UTF-8 -- failed the whole run with "Invalid UTF-8 byte".

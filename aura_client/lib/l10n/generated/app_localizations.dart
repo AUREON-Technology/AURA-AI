@@ -2702,6 +2702,12 @@ abstract class AppLocalizations {
   /// **'Backend: {url}'**
   String hostBackendLabel(String url);
 
+  /// IDE Host panel: commands still running after the connection to the server dropped (audit D7)
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{A command from a dropped connection is still running on this computer. Its output will not reach the Engineer.} other{{count} commands from a dropped connection are still running on this computer. Their output will not reach the Engineer.}}'**
+  String hostOrphanedCommandsNotice(int count);
+
   /// IDE Host panel: daemon paired to another server
   ///
   /// In en, this message translates to:

@@ -205,6 +205,36 @@ void main() {
     expect(body['last_close_code'], 4401);
   });
 
+  test('GET /status lists commands left running by a dropped connection, only with the token '
+      '(audit D7)', () async {
+    final server = ControlServer(
+      workspaceStore: workspaceStore,
+      configStore: configStore,
+      onPaired: (_) {},
+      terminalSessions: TerminalSessionManager(workspaceStore),
+      debugSessions: DebugSessionManager(workspaceStore),
+      approvalQueue: approvalQueue,
+      isolatedTasks: IsolatedTaskRegistry(workspaceStore.load()),
+      orphanedCommands: () => [
+        {'command': 'npm install', 'cwd': workspaceRoot, 'started_at': '2026-12-01T10:00:00Z'},
+      ],
+      logger: (_) {},
+    );
+    await server.start(configDir);
+    addTearDown(server.stop);
+    final controlFile = jsonDecode(File('${configDir.path}/control.json').readAsStringSync())
+        as Map<String, dynamic>;
+    final c = _ControlClient(controlFile['port'] as int, controlFile['token'] as String);
+    addTearDown(c.close);
+
+    final (_, anonymous) = await c.request('GET', '/status', withToken: false);
+    expect(anonymous.containsKey('orphaned_commands'), isFalse);
+    final (_, body) = await c.request('GET', '/status');
+    final listed = body['orphaned_commands'] as List;
+    expect(listed, hasLength(1));
+    expect((listed.single as Map)['command'], 'npm install');
+  });
+
   test('a request whose Host is not loopback is refused, token or not (DNS rebinding, INT-037)',
       () async {
     final http = HttpClient();

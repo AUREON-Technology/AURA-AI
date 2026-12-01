@@ -1439,6 +1439,19 @@ class AppLocalizationsAr extends AppLocalizations {
   }
 
   @override
+  String hostOrphanedCommandsNotice(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other:
+          'لا تزال $count أوامر من اتصال منقطع تعمل على هذا الحاسوب. لن تصل مخرجاتها إلى المهندس.',
+      one:
+          'لا يزال أمر من اتصال منقطع يعمل على هذا الحاسوب. لن تصل مخرجاته إلى المهندس.',
+    );
+    return '$_temp0';
+  }
+
+  @override
   String hostOtherServerNotice(String url) {
     return 'التطبيق ده مسجّل دخول على $url. اربطه تاني عشان تنقل الـ daemon هناك.';
   }
