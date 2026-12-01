@@ -916,6 +916,36 @@ Still open:
 
 **Not started:** COMP-001, COMP-006, COMP-009, UX-01, UX-02, UX-05, UX-09, UX-10.
 
+### Phase 4 progress (2026-12-01, same branch)
+
+Plan: `docs/superpowers/plans/2026-12-01-engineer-projects-phase4.md`. Decision record: `docs/architecture/064-project-intake.md`.
+
+**Status:** tested locally; not CI-run, not deployed, no migration.
+
+**COMP-006 — Built, not proven.** Files of any type can be attached to a project.
+- **Read in full:** PDF, Word, PowerPoint, Excel and any text.
+- **ZIP:** opened one level deep, within limits.
+- **Images, audio and other binaries:** accepted and named as "attached, not readable", never guessed or silently dropped.
+- **The analyst receives each attachment's whole text**, in order, as fenced DATA, up to about 120k characters. Beyond that, the person is told which files to drop. This replaces the two retrieved chunks.
+- **Attachments travel to the Engineer** when the plan is approved.
+
+Still open:
+- no OCR for images or transcription for audio during intake;
+- the raw bytes of unreadable files are not kept for the workspace.
+
+**UX-01, UX-02, UX-09 — Built (UI tested with mocks).**
+- **New project screen:** spec with counter; attachments with a status each; Cloud or This computer; a GitHub repository picker from the linked account (Connect GitHub inline when none is linked); a validated base branch.
+- **Entry points:** a labelled New project action on the Engineer page, the tasks page and the command palette.
+
+Still open: "This computer" is not checked against an actual desktop pairing.
+
+**Found in passing:**
+- Context chunks lost whitespace at their seams.
+- A file name with parentheses, or in Arabic, would have been refused as a context label.
+- Both fixed (ADR-064).
+
+**Not started:** COMP-001 (owner's Railway configuration and a live proof run), COMP-009 (durable tasks, notifications), UX-05 (live progress), UX-10 (design-system drift).
+
 **UI/UX track.** Build the six-screen Projects flow in §8b alongside the matching backend action above, not after it. Each backend capability in actions 3–5 is wired to its screen in the same change, to avoid repeating the pattern this audit found (a backend gate with no client caller):
 
 | Action | Screens |
