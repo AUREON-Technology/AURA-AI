@@ -1027,7 +1027,7 @@ A quarantined attachment is not written, and a resumed turn writes nothing. Stil
 
 Run search stays its own page: it searches runs, not projects.
 
-**Evidence:** Full local suites are running on this head; counts are added when they finish.
+**Evidence:** Backend `pytest` (from a separate checkout at `4abe4cdc`): 12,789 passed, 232 skipped, 3 xfailed, 1 failed. The failure is the same existing OCR test as in Phase 7 (`TestUploadScannedPdf`, the `ara+eng` misread), which this branch does not touch. Legacy `unittest`: 148 OK, 39 skipped. Flutter 3.44.6: `flutter analyze` clean, `flutter test` 1,616 passed, 4 skipped.
 
 **Still open overall:** COMP-001 (the owner's Railway configuration and live proof runs); tasks and ZIPs in the cache rather than Postgres or a blob store (ADR-043); no real push delivered; binary attachments in the workspace.
 

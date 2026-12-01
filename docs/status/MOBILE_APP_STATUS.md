@@ -22,7 +22,7 @@ Evidence scale and refresh steps: [README.md](README.md).
 - **Arabic at 360 px:** every project screen is checked by a layout test; two overflows were fixed.
 - EN and AR strings.
 
-Full `flutter test` is running on this head; counts are added when it finishes. `flutter analyze` is clean. **Not shown:** a run against a real server, screen-reader output, and the right-to-left layout by eye on a device.
+Flutter 3.44.6 on the Phase 8 head: `flutter analyze` clean, `flutter test` 1,616 passed, 4 skipped. Windows CI ran all 1,608 tests green; its build step fails identically on `main`. **Not shown:** a run against a real server, screen-reader output, and the right-to-left layout by eye on a device.
 
 ## Update 2026-11-22 (web app, PR #288, checked on `ee9f9fc`, merged as `aa0a391`)
 
