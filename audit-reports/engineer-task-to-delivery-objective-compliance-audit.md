@@ -1045,6 +1045,16 @@ Arabic is read as before. On a rendered corpus, word accuracy rose from 0.905 to
 
 **Evidence:** Backend `pytest` (from a separate checkout at `76f2bdf8`, Tesseract installed): 12,799 passed, 232 skipped, 3 xfailed, **0 failed**. The OCR test that failed in Phases 7 and 8 now passes. Legacy `unittest`: 148 OK, 39 skipped. The 27 OCR-related test files: 1,251 passed, 20 skipped. No client code changed in this phase.
 
+**Still open overall:** see Phase 10.
+
+### Phase 10 progress (2026-12-01, same branch)
+
+Decision record: `docs/architecture/070-structured-ocr-corrections.md`. This phase finishes Phase 9's remaining no-trade-off item; the larger items still wait for the owner's choice.
+
+**Structured OCR — Fixed.** The `ocr_image` tool's words-with-boxes path now gets Phase 9's corrections too, with every box mapped back to the original image's pixels. On the same corpus its word accuracy rose from 0.905 to 0.949. The plain-text path is unchanged.
+
+**Evidence:** Full local suites are running on this head; counts are added when they finish. The OCR-related and architecture tests pass: 1,629 passed, 20 skipped.
+
 **Still open overall:** COMP-001 (the owner's Railway configuration and live proof runs); tasks and ZIPs in the cache rather than Postgres or a blob store (ADR-043); no real push delivered; binary attachments in the workspace; tiny-font word spacing in OCR.
 
 **UI/UX track.** Build the six-screen Projects flow in §8b alongside the matching backend action above, not after it. Each backend capability in actions 3–5 is wired to its screen in the same change, to avoid repeating the pattern this audit found (a backend gate with no client caller):

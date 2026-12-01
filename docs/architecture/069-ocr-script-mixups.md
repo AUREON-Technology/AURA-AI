@@ -85,6 +85,6 @@ Tests:
 
 - **Tiny-font word spacing.** In the tiny bitmap font some English words still run together
   ("hasa"). That is Tesseract's segmentation, not a script mix-up.
-- **The structured path** (`ocr_image`'s words and boxes) has neither correction.
+- ~~The structured path (`ocr_image`'s words and boxes) has neither correction.~~ Done in ADR-070, with boxes mapped back to the original pixels.
 - **The corpus is rendered,** not photographed or scanned. Real scans at 200–300 dpi have larger
   glyphs and were already read well.
