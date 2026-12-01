@@ -1299,6 +1299,8 @@ class ReasoningSettings:
     max_plan_steps: int = 12
     #: The Engineer's total step budget across its replans (``AgentSpec.max_plan_steps``).
     engineer_max_plan_steps: int = 48
+    #: The Engineer's per-turn model-call allowance (ADR-066): planning plus one call per file.
+    engineer_max_engine_generations: int = 72
     max_replans: int = 2
     self_consistency_samples: int = 3
     tot_breadth: int = 3
@@ -1382,6 +1384,7 @@ class ReasoningSettings:
             planning_enabled=_bool("PLANNING_ENABLED", True),
             max_plan_steps=_int("PLANNING_MAX_STEPS", 12, minimum=1, maximum=64),
             engineer_max_plan_steps=_int("PLANNING_ENGINEER_MAX_STEPS", 48, minimum=1, maximum=64),
+            engineer_max_engine_generations=_int("ENGINEER_MAX_ENGINE_GENERATIONS", 72, minimum=0, maximum=512),
             max_replans=_int("PLANNING_MAX_REPLANS", 2, minimum=0, maximum=10),
             self_consistency_samples=_int("REASONING_SELF_CONSISTENCY_SAMPLES", 3, minimum=2, maximum=9),
             tot_breadth=_int("REASONING_TOT_BREADTH", 3, minimum=2, maximum=6),

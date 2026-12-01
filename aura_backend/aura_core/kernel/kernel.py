@@ -634,7 +634,7 @@ class AIKernel:
                     *self._baseline_classification(request)
                 ) as scope, generation_budget(
                     self._turn_generation_budget_s(request)
-                ), turn_budget_scope(self._new_turn_budget()) as budget:
+                ), turn_budget_scope(self._new_turn_budget(request)) as budget:
                     result = await self._run_turn(
                         request, correlation, turn_id, started, budget
                     )
@@ -1068,7 +1068,7 @@ class AIKernel:
             self._workload_hint(request)
         ), data_scope(*self._baseline_classification(request)) as scope, generation_budget(
             self._turn_generation_budget_s(request)
-        ), turn_budget_scope(self._new_turn_budget()) as budget:
+        ), turn_budget_scope(self._new_turn_budget(request)) as budget:
             try:
                 deps = self._deps
                 timings: dict[str, float] = {}
@@ -3245,7 +3245,7 @@ class AIKernel:
                                      details={"errors": errors, "repaired": True})
         return repaired, value, response.usage or TokenUsage(), response.cost_usd
 
-    def _new_turn_budget(self) -> TurnBudget:
+    def _new_turn_budget(self, request: TurnRequest | None = None) -> TurnBudget:
         """This turn's generation and cost ceiling (F30).
 
         Charged by every generation made inside the turn, not only the kernel's own: the router
@@ -3254,10 +3254,17 @@ class AIKernel:
         generations (planner, reasoning, summaries) have their own ceiling (KAN-107).
         """
         llm = getattr(self._deps.settings, "llm", None)
+        engine_cap = int(getattr(llm, "max_engine_generations_per_turn", 32) or 0)
+        agent = self._resolve_agent(request) if request is not None else None
+        if engine_cap and getattr(agent, "id", None) == "engineer":
+            # ADR-066: the Engineer writes a project one model call per file (ADR-062) on top of
+            # its planning calls; 32 stopped a 24-file project on its last file. Never lower.
+            reasoning = getattr(self._deps.settings, "reasoning", None)
+            engine_cap = max(engine_cap, int(getattr(reasoning, "engineer_max_engine_generations", 0) or 0))
         return TurnBudget(
             max_generations=getattr(llm, "max_generations_per_turn", 8),
             max_cost_usd=float(getattr(llm, "max_cost_per_turn_usd", 0.0) or 0.0),
-            max_engine_generations=int(getattr(llm, "max_engine_generations_per_turn", 32) or 0),
+            max_engine_generations=engine_cap,
             parent=current_turn_budget(),
         )
 
