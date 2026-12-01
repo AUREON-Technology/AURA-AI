@@ -120,25 +120,48 @@ operator sign-in; `main` unprotected and Railway deploys every push without CI.
 
 ## Remediation status
 
-On branch `anas/zen-mayer-cyb4qf` (PR #335). Evidence is local (not CI-run, not deployed) unless
-a row says otherwise: `flutter test` 1,572 passed / 4 skipped; `flutter analyze` clean; hostd
-`dart analyze --fatal-infos` clean and `dart test` all green but the known `debugpy` case; console
-`tsc`, `lint` clean and Playwright e2e 119 passed (+2 new specs); backend suites in the PR body.
+On branch `anas/zen-mayer-cyb4qf` (PR #335). Evidence is local unless a row says otherwise: not
+CI-proven yet, not deployed, not proven live.
 
 | ID | Status | What changed |
 |---|---|---|
-| E1 | **partly fixed** (copy); owner: Claude slot | An Engineer turn refused for content says the Engineer cannot work on this server yet (`chatUnavailableText`). A servable flag on `/agents` is still open. |
-| C4 | **fixed** (copy) | `capability_unavailable` reads `details.data_classification`: sensitive turns say what was refused and to turn off Knowledge/Memory/Tools. Tools-before-refusal is still open. |
-| C1 | **fixed** | `private_context_skipped` has its own note (EN/AR). |
-| C2 | **fixed** | Knowledge rebuilds on team switch; sign-out invalidates it and the Gmail/GitHub/Drive view models; stale loads are dropped. |
-| E2 | **fixed** | Reject also posts `/approvals/{id}/reject` once per held turn (best-effort). |
-| E4 | **fixed** | Task tile: Review and approve (lists pending calls), Cancel task. |
-| E5 | **partly fixed** | `start`/`restart` need `engineer_granted` (after the ownership check); stop/stats/delete stay open. The Engineer tab gate and GitHub `/connect` are open (product decision: GitHub may serve more than the Engineer). |
-| D2 | **partly fixed**; owner: signing key | Failed update checks show in the status bar (tap retries); `publish-release` refuses a placeholder key. |
-| D4 | **fixed** | Unknown `task_id` refused with `unknown_task` (hostd + app translation). |
-| D6 | **fixed** | The commit message is kept unless a commit was made. (The audit's "every failure reads nothing staged" was wrong: a git failure shows git's own message.) |
-| A1 | **fixed** | Launch train queues for the training worker and shows the job. |
-| A3 | **fixed** | Retire/keep is a required choice inside the delete dialog; closing it deletes nothing. |
-| A4 | **fixed** | Only 401/403 sign out; other failures render an outage page. |
-| D1 | **open: needs a decision** | Route by device (client sends the daemon's device id; registry and relay keyed by it) or allow one paired daemon per user. Closing the superseded socket alone would make two daemons supersede each other in a loop. |
-| E3, E6, E7, D3, D5, D7–D10, C3, C6–C8, A2, A5–A11, E8 | open | |
+| E1 | **fixed in code**; owner: a provider permitted SENSITIVE content (Claude slot) | Router `serves_sensitive`; `/agents` reports `servable`; the Engineer tab says it cannot run on this server; a refused Engineer turn says why. |
+| C4 | **fixed** (copy) | `capability_unavailable` reads `details.data_classification`. Tools that ran before a refusal still can (owner decision: default Tools off where `restricts_data_classification`). |
+| C1 | **fixed** | `private_context_skipped` has its own note. |
+| C2 | **fixed** | Knowledge rebuilds on team switch; sign-out invalidates it and Gmail/GitHub/Drive; stale loads dropped. |
+| C3 | **fixed** (mostly) | Web tabs re-read the shared refresh token before renewing. Two renewals at the same instant can still collide. |
+| C5 | **fixed** | An `approval_pending` notification opens its chat. |
+| C6 | **fixed** | Failed search and unreachable inbox say so. |
+| C8 | **fixed** | Upload client closed; 401 bodies drained. |
+| E2 | **fixed** | Reject posts `/approvals/{id}/reject`. |
+| E3 | **fixed** | Per-chat banner of server-held approvals (Approve and run / Reject). |
+| E4 | **fixed** | Task tile: Review and approve, Cancel task. |
+| E5 | **fixed** (app + lifecycle routes) | Tab says when the account has no Engineer; start/restart need the Engineer. GitHub `/connect` left open: product decision (GitHub may serve more than the Engineer). |
+| E7 | **fixed** | A refused re-approval checks `GET /approvals/{id}` and says the action already ran. |
+| E8 | **partly fixed** | Workspace list refreshes after a failed delete. Open: OAuth deep link back to the app; consent copy naming Anthropic without a slot (owner/legal). |
+| D1 | **fixed** | Sessions keyed by (user, device); the desktop app names its computer; ADR-011 amended. |
+| D2 | **fixed in code**; owner: signing key | Failed update checks shown; release refuses a placeholder key. |
+| D3 | **fixed** | Daemon renews its device token over the socket in its last week. |
+| D4 | **fixed** | Unknown `task_id` refused (`unknown_task`). |
+| D6 | **fixed** | Commit message kept unless a commit was made. |
+| D8 | **fixed** | Config and grants written atomically. Agent writes to project files stay in place (a rename would reset modes, break hard links). |
+| D10 | **fixed** | macOS `network.client` entitlement. |
+| A1 | **fixed** | Launch train queues for the training worker. |
+| A2 | **fixed** | Confirmed writes carry `Idempotency-Key`, reused on retry. |
+| A3 | **fixed** | Retire/keep chosen inside the delete dialog. |
+| A4 | **fixed** | Only 401/403 sign out; outages render an outage page. |
+| A5 | **fixed** | Audit paging (`before`/`next_before`, checked on real Postgres 16); approvals status filter. |
+| A7 | **fixed** | Export ChatML downloads a file. |
+| A8 | **fixed** | Successful reloads clear stale errors. (`local-models available:false` still ignored.) |
+| A9 | **fixed** | Proxy forwards PUT. |
+| A10 | **fixed** | Customers nav Super Admin only; Rollback only on archived versions. |
+| A11 | **fixed** | Row actions in Approvals and Access are named. |
+| D7 | **decision needed** | Keeping commands alive after a dropped socket is documented as deliberate: killing them would interrupt work whose side effects matter (a half-finished install). A grace-period kill was written and reverted. |
+| D9 | **decision needed** | Whether reads of `.env`/keys in untrusted folders need approval or tagging as sensitive. |
+| D5 | open | Protocol `hello` frame. Requiring it for remote tasks needs the relay to carry daemon capabilities. |
+| A6 | open | Long synchronous admin operations (model pull, index rebuild) to 202 + job. |
+| C7 | open (product) | Backend features with no app screen (profile/password, model settings, usage, export, run history, policy, lessons, custom agents). |
+| E6 | owner | Set the Engineer roles variable in the Railway dashboard; verify `/agents` as Developer and Admin. |
+
+Also fixed on the way: `tests/unit/test_usage_api.py` compared periods across a month boundary
+(5 failures in a run crossing 2026-12-01 00:00 UTC); its clock is now pinned.
