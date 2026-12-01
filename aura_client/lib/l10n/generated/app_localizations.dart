@@ -2018,6 +2018,24 @@ abstract class AppLocalizations {
   /// **'Look up a passage'**
   String get knowledgeSearchLabel;
 
+  /// Knowledge: the server refused or failed the search (not the same as no results)
+  ///
+  /// In en, this message translates to:
+  /// **'Search didn\'t run: {reason}'**
+  String knowledgeSearchFailed(String reason);
+
+  /// Knowledge: the search could not reach the server
+  ///
+  /// In en, this message translates to:
+  /// **'Search didn\'t run: AURA\'s server couldn\'t be reached. Check your connection and try again.'**
+  String get knowledgeSearchUnreachable;
+
+  /// Notification centre: the server inbox could not be loaded
+  ///
+  /// In en, this message translates to:
+  /// **'Couldn\'t reach the server, so only this device\'s notifications are shown.'**
+  String get notificationsServerUnreachable;
+
   /// Knowledge page: search returned no results
   ///
   /// In en, this message translates to:

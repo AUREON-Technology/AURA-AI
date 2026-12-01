@@ -1062,6 +1062,19 @@ class AppLocalizationsAr extends AppLocalizations {
   String get knowledgeSearchLabel => 'دوّر على جزء';
 
   @override
+  String knowledgeSearchFailed(String reason) {
+    return 'البحث ماتمّش: $reason';
+  }
+
+  @override
+  String get knowledgeSearchUnreachable =>
+      'البحث ماتمّش: مقدرناش نوصل لسيرفر AURA. اتأكد من الاتصال وجرّب تاني.';
+
+  @override
+  String get notificationsServerUnreachable =>
+      'مقدرناش نوصل للسيرفر، فاللي ظاهر هو إشعارات الجهاز ده بس.';
+
+  @override
   String get knowledgeSearchEmpty => 'دوّرنا في مكتبتك — مفيش حاجة ليها علاقة.';
 
   @override

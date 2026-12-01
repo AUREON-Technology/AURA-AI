@@ -169,7 +169,13 @@ class _KnowledgeCenterPageState extends ConsumerState<KnowledgeCenterPage> {
                 ),
                 if (state.search != null) ...[
                   const SizedBox(height: AuraSpacing.md),
-                  if (state.search!.searchedButEmpty || state.search!.results.isEmpty)
+                  if (state.search!.failure != null)
+                    Text(
+                      state.search!.failure!,
+                      key: const ValueKey('knowledge-search-failed'),
+                      style: TextStyle(color: AuraPalette.of(context).danger),
+                    )
+                  else if (state.search!.searchedButEmpty || state.search!.results.isEmpty)
                     Text(context.l10n.knowledgeSearchEmpty)
                   else
                     for (final hit in state.search!.results)

@@ -1064,6 +1064,19 @@ class AppLocalizationsEn extends AppLocalizations {
   String get knowledgeSearchLabel => 'Look up a passage';
 
   @override
+  String knowledgeSearchFailed(String reason) {
+    return 'Search didn\'t run: $reason';
+  }
+
+  @override
+  String get knowledgeSearchUnreachable =>
+      'Search didn\'t run: AURA\'s server couldn\'t be reached. Check your connection and try again.';
+
+  @override
+  String get notificationsServerUnreachable =>
+      'Couldn\'t reach the server, so only this device\'s notifications are shown.';
+
+  @override
   String get knowledgeSearchEmpty =>
       'Searched your library — nothing relevant turned up.';
 

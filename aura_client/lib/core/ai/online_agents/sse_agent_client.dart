@@ -316,6 +316,7 @@ class SseAgentClient {
       var response = await client.send(request).timeout(kLlmConnectTimeout);
       if (response.statusCode == 401) {
         _ref.read(tokenManagerProvider).invalidateAccessToken();
+        await response.stream.drain<void>(); // free the refused answer before re-sending (audit C8)
         final retry = http.Request('POST', Uri.parse(_url));
         await applyAuth(retry);
         retry.body = request.body;

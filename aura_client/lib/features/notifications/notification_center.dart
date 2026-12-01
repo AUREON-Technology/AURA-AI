@@ -213,6 +213,7 @@ class _NotificationSheet extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final notificationsAsync = ref.watch(notificationsProvider);
+    final serverUnreachable = ref.watch(serverInboxProvider).value?.unreachable ?? false;
 
     return Theme(
       data: AuraThemeV2.dark,
@@ -244,6 +245,15 @@ class _NotificationSheet extends ConsumerWidget {
                     ),
                   ),
                   const Divider(height: 1),
+                  if (serverUnreachable)
+                    Padding(
+                      key: const ValueKey('notifications-server-unreachable'),
+                      padding: const EdgeInsets.fromLTRB(AuraSpacing.lg, AuraSpacing.sm, AuraSpacing.lg, 0),
+                      child: Text(
+                        context.l10n.notificationsServerUnreachable,
+                        style: TextStyle(fontSize: 12, color: palette.textSecondary),
+                      ),
+                    ),
                   Flexible(
                     child: notificationsAsync.when(
                       data: (items) => items.isEmpty

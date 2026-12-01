@@ -427,4 +427,30 @@ void main() {
       expect(fresh.loading, isTrue);
     });
   });
+
+  // Audit C6 (2026-11-30): a failed search read as "nothing relevant turned up".
+  group('search failures', () {
+    test('a refused search says why, not "no results"', () async {
+      final client = MockClient((request) async => http.Response(
+          jsonEncode({'error': 'unavailable', 'message': 'the index is rebuilding', 'retryable': true}), 503));
+      final result = await _container(client).read(knowledgeCenterProvider).searchKnowledge('q');
+      expect(result.failure, contains('the index is rebuilding'));
+    });
+
+    test('an unreachable server is a failure too', () async {
+      final client = MockClient((request) async => throw http.ClientException('offline'));
+      final result = await _container(client).read(knowledgeCenterProvider).searchKnowledge('q');
+      expect(result.failure, isNotNull);
+      expect(result.results, isEmpty);
+    });
+
+    test('a search that ran and found nothing has no failure', () async {
+      final client = MockClient((request) async =>
+          http.Response(jsonEncode({'results': [], 'searched_but_empty': true}), 200));
+      final result = await _container(client).read(knowledgeCenterProvider).searchKnowledge('q');
+      expect(result.failure, isNull);
+      expect(result.searchedButEmpty, isTrue);
+    });
+  });
 }
+
