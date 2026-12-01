@@ -10313,6 +10313,348 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Messages by month'**
   String get usageHistoryTitle;
+
+  /// No description provided for @accountDataTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Your data'**
+  String get accountDataTitle;
+
+  /// No description provided for @accountDataExplainer.
+  ///
+  /// In en, this message translates to:
+  /// **'Download what this server keeps about you: your custom agents, settings, notifications, approvals, memories and the titles of your documents. Chat history is encrypted on your devices and is not in the file.'**
+  String get accountDataExplainer;
+
+  /// No description provided for @accountDataDownload.
+  ///
+  /// In en, this message translates to:
+  /// **'Download my data'**
+  String get accountDataDownload;
+
+  /// No description provided for @accountDataSaved.
+  ///
+  /// In en, this message translates to:
+  /// **'Saved {fileName}.'**
+  String accountDataSaved(String fileName);
+
+  /// No description provided for @accountDataTooSoon.
+  ///
+  /// In en, this message translates to:
+  /// **'You downloaded your data a moment ago. Try again later.'**
+  String get accountDataTooSoon;
+
+  /// No description provided for @engineerPrefsTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Engineer preferences'**
+  String get engineerPrefsTitle;
+
+  /// No description provided for @settingsEngineerPrefsSubtitle.
+  ///
+  /// In en, this message translates to:
+  /// **'How much it asks, and lessons to review'**
+  String get settingsEngineerPrefsSubtitle;
+
+  /// No description provided for @reviewProfileTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'How much the Engineer asks'**
+  String get reviewProfileTitle;
+
+  /// No description provided for @reviewProfileExplainer.
+  ///
+  /// In en, this message translates to:
+  /// **'Choose when the Engineer stops to ask before it changes something. It always asks when what it read could be untrusted, and for tasks started from another device.'**
+  String get reviewProfileExplainer;
+
+  /// No description provided for @reviewProfileStrict.
+  ///
+  /// In en, this message translates to:
+  /// **'Strict'**
+  String get reviewProfileStrict;
+
+  /// No description provided for @reviewProfileStrictHelp.
+  ///
+  /// In en, this message translates to:
+  /// **'Asks before every change, and never uses network tools.'**
+  String get reviewProfileStrictHelp;
+
+  /// No description provided for @reviewProfileStandard.
+  ///
+  /// In en, this message translates to:
+  /// **'Standard'**
+  String get reviewProfileStandard;
+
+  /// No description provided for @reviewProfileStandardHelp.
+  ///
+  /// In en, this message translates to:
+  /// **'Asks before changes that write, send or delete.'**
+  String get reviewProfileStandardHelp;
+
+  /// No description provided for @reviewProfileAutonomous.
+  ///
+  /// In en, this message translates to:
+  /// **'Autonomous'**
+  String get reviewProfileAutonomous;
+
+  /// No description provided for @reviewProfileAutonomousHelp.
+  ///
+  /// In en, this message translates to:
+  /// **'Acts without asking where that is safe. It still asks whenever a tool requires it.'**
+  String get reviewProfileAutonomousHelp;
+
+  /// No description provided for @reviewProfileAutonomousOff.
+  ///
+  /// In en, this message translates to:
+  /// **'Not enabled on this server.'**
+  String get reviewProfileAutonomousOff;
+
+  /// No description provided for @reviewProfileRunsAs.
+  ///
+  /// In en, this message translates to:
+  /// **'You chose {chosen}, which this server has not enabled, so the Engineer works as {effective}.'**
+  String reviewProfileRunsAs(String chosen, String effective);
+
+  /// No description provided for @reviewProfileSaved.
+  ///
+  /// In en, this message translates to:
+  /// **'Saved. New Engineer turns use it.'**
+  String get reviewProfileSaved;
+
+  /// No description provided for @lessonsTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Lessons waiting for you'**
+  String get lessonsTitle;
+
+  /// No description provided for @lessonsExplainer.
+  ///
+  /// In en, this message translates to:
+  /// **'After a task, the Engineer notes what it learned. A lesson is used only after you approve it.'**
+  String get lessonsExplainer;
+
+  /// No description provided for @lessonsEmpty.
+  ///
+  /// In en, this message translates to:
+  /// **'No lessons are waiting.'**
+  String get lessonsEmpty;
+
+  /// No description provided for @lessonsUnavailable.
+  ///
+  /// In en, this message translates to:
+  /// **'Lessons are not available on this server.'**
+  String get lessonsUnavailable;
+
+  /// No description provided for @lessonApprove.
+  ///
+  /// In en, this message translates to:
+  /// **'Approve'**
+  String get lessonApprove;
+
+  /// No description provided for @lessonReject.
+  ///
+  /// In en, this message translates to:
+  /// **'Discard'**
+  String get lessonReject;
+
+  /// No description provided for @lessonApproved.
+  ///
+  /// In en, this message translates to:
+  /// **'Approved. The Engineer will remember it.'**
+  String get lessonApproved;
+
+  /// No description provided for @lessonRejected.
+  ///
+  /// In en, this message translates to:
+  /// **'Discarded.'**
+  String get lessonRejected;
+
+  /// No description provided for @lessonExpires.
+  ///
+  /// In en, this message translates to:
+  /// **'Discarded on {date} unless you approve it.'**
+  String lessonExpires(String date);
+
+  /// No description provided for @customAgentsTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Custom agents'**
+  String get customAgentsTitle;
+
+  /// No description provided for @settingsCustomAgentsSubtitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Your own versions of the assistants'**
+  String get settingsCustomAgentsSubtitle;
+
+  /// No description provided for @customAgentsExplainer.
+  ///
+  /// In en, this message translates to:
+  /// **'Your own versions of AURA\'s assistants: a name, an extra instruction, and how far they may go. Each one runs on a built-in assistant and can only narrow it. Pick one in chat like any other assistant.'**
+  String get customAgentsExplainer;
+
+  /// No description provided for @customAgentsEmpty.
+  ///
+  /// In en, this message translates to:
+  /// **'You have no custom agents yet.'**
+  String get customAgentsEmpty;
+
+  /// No description provided for @customAgentNew.
+  ///
+  /// In en, this message translates to:
+  /// **'New agent'**
+  String get customAgentNew;
+
+  /// No description provided for @customAgentEditTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Edit agent'**
+  String get customAgentEditTitle;
+
+  /// No description provided for @customAgentEdit.
+  ///
+  /// In en, this message translates to:
+  /// **'Edit'**
+  String get customAgentEdit;
+
+  /// No description provided for @customAgentDuplicate.
+  ///
+  /// In en, this message translates to:
+  /// **'Duplicate'**
+  String get customAgentDuplicate;
+
+  /// No description provided for @customAgentActions.
+  ///
+  /// In en, this message translates to:
+  /// **'Actions'**
+  String get customAgentActions;
+
+  /// No description provided for @customAgentName.
+  ///
+  /// In en, this message translates to:
+  /// **'Name'**
+  String get customAgentName;
+
+  /// No description provided for @customAgentNameRequired.
+  ///
+  /// In en, this message translates to:
+  /// **'Give the agent a name.'**
+  String get customAgentNameRequired;
+
+  /// No description provided for @customAgentNameTaken.
+  ///
+  /// In en, this message translates to:
+  /// **'You already have an agent with this name.'**
+  String get customAgentNameTaken;
+
+  /// No description provided for @customAgentDescription.
+  ///
+  /// In en, this message translates to:
+  /// **'Description'**
+  String get customAgentDescription;
+
+  /// No description provided for @customAgentBase.
+  ///
+  /// In en, this message translates to:
+  /// **'Built on'**
+  String get customAgentBase;
+
+  /// No description provided for @customAgentBuiltOn.
+  ///
+  /// In en, this message translates to:
+  /// **'Built on {base}'**
+  String customAgentBuiltOn(String base);
+
+  /// No description provided for @customAgentInstruction.
+  ///
+  /// In en, this message translates to:
+  /// **'Instructions'**
+  String get customAgentInstruction;
+
+  /// No description provided for @customAgentInstructionHint.
+  ///
+  /// In en, this message translates to:
+  /// **'For example: answer in short bullet points, and always cite the document you used.'**
+  String get customAgentInstructionHint;
+
+  /// No description provided for @customAgentRisk.
+  ///
+  /// In en, this message translates to:
+  /// **'Most sensitive data its tools may reach'**
+  String get customAgentRisk;
+
+  /// No description provided for @customAgentRiskSameAs.
+  ///
+  /// In en, this message translates to:
+  /// **'Same as {base}'**
+  String customAgentRiskSameAs(String base);
+
+  /// No description provided for @riskCeilingPublic.
+  ///
+  /// In en, this message translates to:
+  /// **'Public information only'**
+  String get riskCeilingPublic;
+
+  /// No description provided for @riskCeilingPersonal.
+  ///
+  /// In en, this message translates to:
+  /// **'Up to your personal data'**
+  String get riskCeilingPersonal;
+
+  /// No description provided for @riskCeilingConfidential.
+  ///
+  /// In en, this message translates to:
+  /// **'Up to confidential data'**
+  String get riskCeilingConfidential;
+
+  /// No description provided for @riskCeilingSystem.
+  ///
+  /// In en, this message translates to:
+  /// **'Up to system actions'**
+  String get riskCeilingSystem;
+
+  /// No description provided for @customAgentSaved.
+  ///
+  /// In en, this message translates to:
+  /// **'Agent saved.'**
+  String get customAgentSaved;
+
+  /// No description provided for @customAgentDuplicated.
+  ///
+  /// In en, this message translates to:
+  /// **'Agent duplicated.'**
+  String get customAgentDuplicated;
+
+  /// No description provided for @customAgentDeleted.
+  ///
+  /// In en, this message translates to:
+  /// **'Agent deleted.'**
+  String get customAgentDeleted;
+
+  /// No description provided for @customAgentDeleteTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Delete {name}?'**
+  String customAgentDeleteTitle(String name);
+
+  /// No description provided for @customAgentDeleteBody.
+  ///
+  /// In en, this message translates to:
+  /// **'Chats that used it keep their messages. New messages in them go to the main assistant.'**
+  String get customAgentDeleteBody;
+
+  /// No description provided for @customAgentLimit.
+  ///
+  /// In en, this message translates to:
+  /// **'You have {max} agents, the most allowed. Delete one to add another.'**
+  String customAgentLimit(int max);
+
+  /// No description provided for @customAgentFallbackName.
+  ///
+  /// In en, this message translates to:
+  /// **'Custom agent'**
+  String get customAgentFallbackName;
 }
 
 class _AppLocalizationsDelegate

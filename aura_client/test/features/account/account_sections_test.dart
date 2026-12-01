@@ -1,5 +1,8 @@
 // Audit C7: the person's own account on this server -- profile and password, model preferences,
 // usage -- driven against a fake AccountClient (the parsing is covered against plain maps below).
+import 'dart:convert';
+import 'dart:typed_data';
+
 import 'package:aura_client/core/account/account_client.dart';
 import 'package:aura_client/core/account/password_reauth.dart';
 import 'package:aura_client/core/auth/identity_service.dart';
@@ -85,6 +88,16 @@ class _FakeAccount implements AccountClient {
 
   @override
   Future<AccountUsage> usage() async => usageValue;
+
+  Object? exportError;
+  int exports = 0;
+
+  @override
+  Future<({String fileName, Uint8List bytes})> exportMyData() async {
+    exports++;
+    if (exportError != null) throw exportError!;
+    return (fileName: 'aura-data-2026-12-01.json', bytes: Uint8List.fromList(utf8.encode('{"version": 1}')));
+  }
 }
 
 class _SignedIn extends AuthNotifier {
@@ -104,6 +117,7 @@ Future<void> _pump(
   _SignedIn? auth,
   bool hasPassword = true,
   FreshPasswordToken? reauth,
+  SaveDownload? save,
 }) async {
   tester.view.physicalSize = const Size(1200, 2400);
   tester.view.devicePixelRatio = 1;
@@ -115,6 +129,7 @@ Future<void> _pump(
         accountHasPasswordProvider.overrideWithValue(hasPassword),
         authProvider.overrideWith(() => auth ?? _SignedIn()),
         freshPasswordTokenProvider.overrideWithValue(reauth ?? (_) async => 'fresh-token'),
+        saveDownloadProvider.overrideWithValue(save ?? ({required fileName, required bytes, dialogTitle}) async => true),
       ],
       child: MaterialApp(
         theme: AuraThemeV2.dark,
@@ -300,6 +315,52 @@ void main() {
       await _pump(tester, const AccountUsageCard(), account: account);
       expect(find.text('Your account has no usage limits.'), findsOneWidget);
       expect(find.textContaining('Messages:'), findsNothing);
+    });
+  });
+
+  group('download my data', () {
+    testWidgets('saves the server bundle under the name it suggests', (tester) async {
+      final account = _FakeAccount();
+      final saved = <String, Uint8List>{};
+      await _pump(
+        tester,
+        const AccountDataCard(),
+        account: account,
+        save: ({required fileName, required bytes, dialogTitle}) async {
+          saved[fileName] = bytes;
+          return true;
+        },
+      );
+
+      await tester.tap(find.byKey(const Key('account-data-download')));
+      await tester.pumpAndSettle();
+
+      expect(saved.keys, ['aura-data-2026-12-01.json']);
+      expect(utf8.decode(saved.values.single), '{"version": 1}');
+      expect(find.text('Saved aura-data-2026-12-01.json.'), findsOneWidget);
+    });
+
+    testWidgets('a second download too soon is told to wait, not shown a raw error', (tester) async {
+      final account = _FakeAccount()
+        ..exportError = const AuraApiError(error: 'rate_limited', message: 'rate_limited', retryable: true, statusCode: 429);
+      await _pump(tester, const AccountDataCard(), account: account);
+
+      await tester.tap(find.byKey(const Key('account-data-download')));
+      await tester.pumpAndSettle();
+
+      expect(find.textContaining('a moment ago'), findsOneWidget);
+    });
+
+    testWidgets('a cancelled save dialog says nothing', (tester) async {
+      await _pump(
+        tester,
+        const AccountDataCard(),
+        account: _FakeAccount(),
+        save: ({required fileName, required bytes, dialogTitle}) async => false,
+      );
+      await tester.tap(find.byKey(const Key('account-data-download')));
+      await tester.pumpAndSettle();
+      expect(find.textContaining('Saved'), findsNothing);
     });
   });
 

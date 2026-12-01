@@ -32,6 +32,8 @@ List<_Destination> _destinations(AppLocalizations l10n) => [
   _Destination(l10n.settingsAutomationsTitle, Icons.bolt_outlined, '/automations'),
   _Destination(l10n.settingsUsageTitle, Icons.phone_iphone_outlined, '/analytics'),
   _Destination(l10n.settingsProfileTitle, Icons.person_outline, '/profile'),
+  _Destination(l10n.engineerPrefsTitle, Icons.rule_outlined, '/engineer-preferences'),
+  _Destination(l10n.customAgentsTitle, Icons.tune, '/custom-agents'),
 ];
 
 Future<void> showCommandPalette(BuildContext context, WidgetRef ref) {

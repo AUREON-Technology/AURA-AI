@@ -16,6 +16,7 @@ summary is the *only* thing that carries an earlier turn into the next one.
 from __future__ import annotations
 
 import json
+from dataclasses import replace
 
 from aura_core.domain.caller_context import CallerContext
 from aura_core.domain.identifiers import SessionId, UserId
@@ -70,6 +71,15 @@ def _install(container, summariser=None, *, window: int = 0, summarise_after: in
     )
     container.episodic = episodic
     container.kernel._deps.episodic = episodic
+    # Room for the summary. Under the default 400-token prompt cap the follow-up turn packs ~305
+    # tokens into a ~323 budget. The render-time cap fit then counts the fence wrappers, whose
+    # per-turn random nonce varies in token count; about 1 run in 30 that pushed the prompt over,
+    # and the fit replaced the summary -- the lowest-priority item -- with "[A summary of the
+    # earlier conversation is not shown here.]". The turn was still tainted (taint comes from the
+    # stored summary), which is right, but the assertion that the model saw the summary failed in
+    # CI now and then. These tests are about taint, not about budget pressure.
+    deps = container.kernel._deps
+    deps.settings = replace(deps.settings, llm=replace(deps.settings.llm, max_prompt_tokens=4000))
     return episodic
 
 
@@ -116,9 +126,7 @@ class TestRun:
         later = await container.kernel.run(_follow_up())
         assert later.telemetry.tainted, "a summary of a tainted turn did not taint the turn"
         assert "propose_task" in later.needs_confirmation
-        # The summary really was in what the model saw -- in one of this turn's generations, not
-        # necessarily the last call: a background generation can land after the turn's own and
-        # made this assertion fail now and then in CI.
+        # The summary really was in what the model saw, in one of this turn's generations.
         shown = ["\n".join(m.content for m in call.conversation) for call in echo.calls[before:]]
         assert any("Earlier in this conversation: summary of" in text for text in shown)
 
