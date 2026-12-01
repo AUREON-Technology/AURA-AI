@@ -277,7 +277,7 @@ class _AgentTaskDetailPageState extends ConsumerState<AgentTaskDetailPage> {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(call.headline ?? call.tool, style: Theme.of(context).textTheme.titleSmall),
-                for (final line in _callFacts(call))
+                for (final line in _callFacts(context.l10n, call))
                   Text(line, style: Theme.of(context).textTheme.bodySmall?.copyWith(color: palette.textSecondary)),
                 const SizedBox(height: AuraSpacing.xs),
                 AuraButton(
@@ -295,17 +295,17 @@ class _AgentTaskDetailPageState extends ConsumerState<AgentTaskDetailPage> {
   }
 
   /// The few arguments that say where a delivery call goes; never file contents.
-  static List<String> _callFacts(PendingToolCall call) {
+  static List<String> _callFacts(AppLocalizations l10n, PendingToolCall call) {
     final a = call.arguments;
     final files = a['files'];
     return [
-      if (a['repo'] != null) 'repo: ${a['repo']}',
-      if (a['branch'] != null) 'branch: ${a['branch']}',
-      if (a['base'] != null) 'base: ${a['base']}',
-      if (a['title'] != null) 'title: ${a['title']}',
-      if (files is Map) 'files: ${files.length}',
-      if (a['command'] != null) 'command: ${a['command']}',
-      if (a['path'] != null && files is! Map) 'path: ${a['path']}',
+      if (a['repo'] != null) l10n.agentTaskCallRepo('${a['repo']}'),
+      if (a['branch'] != null) l10n.agentTaskCallBranch('${a['branch']}'),
+      if (a['base'] != null) l10n.agentTaskCallBase('${a['base']}'),
+      if (a['title'] != null) l10n.agentTaskCallTitle('${a['title']}'),
+      if (files is Map) l10n.agentTaskCallFiles(files.length),
+      if (a['command'] != null) l10n.agentTaskCallCommand('${a['command']}'),
+      if (a['path'] != null && files is! Map) l10n.agentTaskCallPath('${a['path']}'),
     ];
   }
 
@@ -641,6 +641,7 @@ class _DeliveryStep extends StatelessWidget {
   Widget build(BuildContext context) {
     final palette = AuraPalette.of(context);
     final l10n = context.l10n;
+    final numbered = '$index. $label';
     final (icon, color, word) = switch (state) {
       _StepState.done => (Icons.check_circle, palette.success, l10n.agentTaskStepDone),
       _StepState.waiting => (Icons.pending_actions, palette.warning, l10n.agentTaskStepWaiting),
@@ -655,7 +656,7 @@ class _DeliveryStep extends StatelessWidget {
           children: [
             Icon(icon, size: 20, color: color),
             const SizedBox(width: AuraSpacing.sm),
-            Expanded(child: Text('$index. $label', style: Theme.of(context).textTheme.bodyMedium)),
+            Expanded(child: Text(numbered, style: Theme.of(context).textTheme.bodyMedium)),
             Text(word, key: ValueKey('agent-task-step-$index-state'), style: Theme.of(context).textTheme.labelMedium?.copyWith(color: color)),
           ],
         ),

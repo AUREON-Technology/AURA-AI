@@ -5631,6 +5631,41 @@ class AppLocalizationsAr extends AppLocalizations {
   String get agentTaskCouldNotOpen => 'معرفتش أفتح اللينك.';
 
   @override
+  String agentTaskCallRepo(String value) {
+    return 'المستودع: $value';
+  }
+
+  @override
+  String agentTaskCallBranch(String value) {
+    return 'الفرع: $value';
+  }
+
+  @override
+  String agentTaskCallBase(String value) {
+    return 'إلى: $value';
+  }
+
+  @override
+  String agentTaskCallTitle(String value) {
+    return 'العنوان: $value';
+  }
+
+  @override
+  String agentTaskCallFiles(int count) {
+    return 'الملفات: $count';
+  }
+
+  @override
+  String agentTaskCallCommand(String value) {
+    return 'الأمر: $value';
+  }
+
+  @override
+  String agentTaskCallPath(String value) {
+    return 'الملف: $value';
+  }
+
+  @override
   String get runSearchTitle => 'سجل التشغيلات';
 
   @override

@@ -5609,6 +5609,41 @@ class AppLocalizationsEn extends AppLocalizations {
   String get agentTaskCouldNotOpen => 'Could not open the link.';
 
   @override
+  String agentTaskCallRepo(String value) {
+    return 'Repository: $value';
+  }
+
+  @override
+  String agentTaskCallBranch(String value) {
+    return 'Branch: $value';
+  }
+
+  @override
+  String agentTaskCallBase(String value) {
+    return 'Into: $value';
+  }
+
+  @override
+  String agentTaskCallTitle(String value) {
+    return 'Title: $value';
+  }
+
+  @override
+  String agentTaskCallFiles(int count) {
+    return 'Files: $count';
+  }
+
+  @override
+  String agentTaskCallCommand(String value) {
+    return 'Command: $value';
+  }
+
+  @override
+  String agentTaskCallPath(String value) {
+    return 'File: $value';
+  }
+
+  @override
   String get runSearchTitle => 'Run history';
 
   @override

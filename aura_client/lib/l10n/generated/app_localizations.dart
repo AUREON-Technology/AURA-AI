@@ -9420,6 +9420,48 @@ abstract class AppLocalizations {
   /// **'Could not open the link.'**
   String get agentTaskCouldNotOpen;
 
+  /// Held call fact
+  ///
+  /// In en, this message translates to:
+  /// **'Repository: {value}'**
+  String agentTaskCallRepo(String value);
+
+  /// Held call fact
+  ///
+  /// In en, this message translates to:
+  /// **'Branch: {value}'**
+  String agentTaskCallBranch(String value);
+
+  /// Held call fact: the PR's base
+  ///
+  /// In en, this message translates to:
+  /// **'Into: {value}'**
+  String agentTaskCallBase(String value);
+
+  /// Held call fact
+  ///
+  /// In en, this message translates to:
+  /// **'Title: {value}'**
+  String agentTaskCallTitle(String value);
+
+  /// Held call fact
+  ///
+  /// In en, this message translates to:
+  /// **'Files: {count}'**
+  String agentTaskCallFiles(int count);
+
+  /// Held call fact
+  ///
+  /// In en, this message translates to:
+  /// **'Command: {value}'**
+  String agentTaskCallCommand(String value);
+
+  /// Held call fact
+  ///
+  /// In en, this message translates to:
+  /// **'File: {value}'**
+  String agentTaskCallPath(String value);
+
   /// Run search screen title
   ///
   /// In en, this message translates to:

@@ -7494,6 +7494,69 @@
   "@agentTaskCouldNotOpen": {
     "description": "Snackbar when the PR link cannot be opened"
   },
+  "agentTaskCallRepo": "Repository: {value}",
+  "@agentTaskCallRepo": {
+    "description": "Held call fact",
+    "placeholders": {
+      "value": {
+        "type": "String"
+      }
+    }
+  },
+  "agentTaskCallBranch": "Branch: {value}",
+  "@agentTaskCallBranch": {
+    "description": "Held call fact",
+    "placeholders": {
+      "value": {
+        "type": "String"
+      }
+    }
+  },
+  "agentTaskCallBase": "Into: {value}",
+  "@agentTaskCallBase": {
+    "description": "Held call fact: the PR's base",
+    "placeholders": {
+      "value": {
+        "type": "String"
+      }
+    }
+  },
+  "agentTaskCallTitle": "Title: {value}",
+  "@agentTaskCallTitle": {
+    "description": "Held call fact",
+    "placeholders": {
+      "value": {
+        "type": "String"
+      }
+    }
+  },
+  "agentTaskCallFiles": "Files: {count}",
+  "@agentTaskCallFiles": {
+    "description": "Held call fact",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "agentTaskCallCommand": "Command: {value}",
+  "@agentTaskCallCommand": {
+    "description": "Held call fact",
+    "placeholders": {
+      "value": {
+        "type": "String"
+      }
+    }
+  },
+  "agentTaskCallPath": "File: {value}",
+  "@agentTaskCallPath": {
+    "description": "Held call fact",
+    "placeholders": {
+      "value": {
+        "type": "String"
+      }
+    }
+  },
   "runSearchTitle": "Run history",
   "@runSearchTitle": {
     "description": "Run search screen title"
