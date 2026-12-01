@@ -72,6 +72,7 @@ from ..domain.memory import MemoryHit, MemoryKind, MemoryQuery, readable_scopes
 from ..domain.output_schema import parse_structured
 from ..domain.messages import Conversation, Message, Role
 from ..domain.text import restates
+from ..domain.delivery import delivery_note
 from ..domain.planning import StepKind, StepStatus
 from ..domain.reasoning import ReasoningStrategy
 from ..domain.tools import ToolSensitivity, intersect_tool_grants, tool_grant_permits
@@ -2716,8 +2717,12 @@ class AIKernel:
         # A planner failure propagates: the caller answers directly *and* marks the turn
         # degraded (CB-14). Swallowing it here made "no plan was needed" and "planning broke"
         # the same ``None``, so the turn reported plain success either way.
-        goal = deps.planner.goal_from_message(message, criteria=request.success_criteria)
         agent = self._resolve_agent(request)
+        if request.delivery and agent is not None and getattr(agent, "id", None) == "engineer":
+            # ADR-063: how this project task is delivered, in the server's words (the tools
+            # enforce it either way). Part of the goal, so every replan keeps it.
+            message = f"{message}\n\n{delivery_note(request.delivery)}"
+        goal = deps.planner.goal_from_message(message, criteria=request.success_criteria)
         # Only an agentic persona asks for the larger planner-prompt cap; everyone else calls
         # `plan` exactly as before. A planner without that argument is called without it.
         extra: dict[str, Any] = (

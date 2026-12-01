@@ -8,6 +8,7 @@
 * ``POST   /api/v3/agents/tasks/{id}/plan/approve``   approve an analyst's plan: an Engineer task
 * ``POST   /api/v3/agents/tasks/{id}/plan/feedback``  ask the analyst to revise its plan
 * ``POST   /api/v3/agents/tasks/{id}/plan/reject``    close an analyst's plan; nothing runs
+* ``GET    /api/v3/agents/tasks/{id}/artifact``       download a project task's ZIP (ADR-063)
 
 A task is one ``/chat`` turn that runs server-side. Submitting one is validated by the *same code*
 ``/chat`` uses -- the rate limit, ``to_turn`` (capability grant, caller context, session id),
@@ -33,6 +34,7 @@ reused key is 409 ``idempotency_key_reused``; a key still being processed is 409
 import asyncio
 import hashlib
 import json
+import re
 import uuid
 from dataclasses import replace
 from datetime import datetime, timedelta, timezone
@@ -455,7 +457,55 @@ def register_agent_task_ops(
         in this server's queue. A task survives a dropped connection; it does not survive a
         server restart (it then reads ``failed`` / ``interrupted`` and may be resubmitted)."""
         await enforce_rate_limit(request, caller, "read")
-        return JSONResponse(content=_view(await _owned(caller, task_id), with_queue=True))
+        task = await _owned(caller, task_id)
+        body = _view(task, with_queue=True)
+        if task.delivery is not None:
+            body["task"]["delivered"] = await _delivered(caller, task)
+        return JSONResponse(content=body)
+
+    async def _delivered(caller: Any, task: AgentTask) -> dict[str, Any]:
+        """What a project task has delivered so far (ADR-063): the draft PR its Engineer opened
+        -- found in the Engineer run records by the task's correlation id, which every turn of
+        the task carries, resumes included -- and the ZIP it packaged, if it is still kept."""
+        owner = caller.user_id.value
+        pr_url = None
+        runs_store = getattr(container, "engineer_runs", None)
+        if runs_store is not None and task.correlation_id:
+            try:
+                runs = await runs_store.list_for_user(caller.user_id, since=task.created_at)
+            except Exception:
+                logger.debug("could not read engineer runs for a task", exc_info=True)
+                runs = ()
+            for run in runs:
+                if run.correlation_id == task.correlation_id and run.pr_url:
+                    pr_url = run.pr_url
+        artifacts = getattr(container, "task_artifacts", None)
+        artifact = await artifacts.meta(owner, task.id) if artifacts is not None else None
+        return {"pr_url": pr_url, "artifact": artifact}
+
+    @router.get("/agents/tasks/{task_id}/artifact")
+    async def download_artifact(
+        request: Request, task_id: str, caller: Any = Depends(principal),
+    ) -> Any:
+        """The ZIP a project task with no repository was delivered as (ADR-063, decision D-4).
+        ``404`` for another person's task, a task with no package, or one whose package expired
+        (``AGENT_TASKS_ARTIFACT_TTL_S``)."""
+        from starlette.responses import Response
+
+        await enforce_rate_limit(request, caller, "read")
+        task = await _owned(caller, task_id)
+        artifacts = getattr(container, "task_artifacts", None)
+        found = await artifacts.get(caller.user_id.value, task.id) if artifacts is not None else None
+        if found is None:
+            raise NotFoundError("this task has no download, or it has expired",
+                                details={"reason": "artifact_not_found"})
+        data, meta = found
+        name = re.sub(r"[^A-Za-z0-9._-]", "", str(meta.get("name") or "project.zip")) or "project.zip"
+        return Response(
+            content=data, media_type="application/zip",
+            headers={"Content-Disposition": f'attachment; filename="{name}"',
+                     "Cache-Control": "no-store"},
+        )
 
     # -- cancel --------------------------------------------------------------------------
 

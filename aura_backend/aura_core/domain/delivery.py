@@ -20,7 +20,8 @@ from dataclasses import dataclass
 from typing import Any, Mapping, Sequence
 
 __all__ = [
-    "BRANCH_PATTERN", "REPO_PATTERN", "TARGETS", "Delivery", "agent_branch_name", "build_workspace_zip", "is_valid_branch",
+    "BRANCH_PATTERN", "REPO_PATTERN", "TARGETS", "Delivery", "agent_branch_name", "build_workspace_zip", "delivery_note",
+    "is_valid_branch",
 ]
 
 #: ``owner/name`` on GitHub.
@@ -108,3 +109,32 @@ def build_workspace_zip(files: Sequence[tuple[str, str]]) -> bytes:
             info.external_attr = 0o644 << 16
             archive.writestr(info, text.encode("utf-8"))
     return buffer.getvalue()
+
+
+def delivery_note(delivery: Mapping[str, Any] | None) -> str:
+    """The server's own instruction to the Engineer's planner on how this task is delivered
+    (ADR-063). Written here, not by a model, and enforced by the tools whatever the plan says."""
+    if not delivery:
+        return ""
+    mode = delivery.get("mode")
+    if mode == "pull_request":
+        branch = delivery.get("agent_branch") or "the task's branch"
+        base = delivery.get("base")
+        into = base or "the repository's default branch"
+        start = base or "the default branch"
+        return (
+            f"Delivery: when the work is done and its tests pass, put it on the branch {branch} "
+            f"in {delivery.get('repo')} (create it from {start} if it does not exist), with "
+            f"github_commit_files or git_push to {branch}, then open a draft pull request from "
+            f"{branch} into {into} with github_create_draft_pull_request. The person confirms "
+            "each push, commit and pull request."
+        )
+    if mode == "zip":
+        return (
+            "Delivery: when the work is done and verified, call package_workspace as the last step, "
+            "so the person can download the project as a ZIP."
+        )
+    return (
+        "Delivery: the files are written straight into the person's own folder on their computer; "
+        "there is nothing to push or package."
+    )

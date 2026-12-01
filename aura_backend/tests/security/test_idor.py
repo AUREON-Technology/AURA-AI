@@ -131,6 +131,8 @@ COVERED = {
         "TestAgentTasks::test_bob_cannot_approve_revise_or_reject_alices_plan",
     ("POST", "/api/v3/agents/tasks/{task_id}/plan/reject"):
         "TestAgentTasks::test_bob_cannot_approve_revise_or_reject_alices_plan",
+    ("GET", "/api/v3/agents/tasks/{task_id}/artifact"):
+        "TestAgentTasks::test_bob_cannot_download_alices_project",
     ("POST", "/api/v3/engineering/workspaces/{workspace_id}/start"):
         "TestEngineeringLifecycle::test_bob_cannot_start_stop_restart_or_stat_alices_workspace",
     ("POST", "/api/v3/engineering/workspaces/{workspace_id}/stop"):
@@ -626,6 +628,18 @@ class TestAgentTasks:
                                   json=body)
             assert refused.status_code == 404, (action, refused.text)
         assert client.get(f"/api/v3/agents/tasks/{task_id}", headers=AUTH_A).json()["task"]["status"] == "queued"
+
+    def test_bob_cannot_download_alices_project(self, client, container) -> None:
+        """ADR-063: the ZIP lives under Alice's owner digest; Bob's request for her task id reads
+        as absent, exactly like a task that never existed."""
+        from aura_core.domain.delivery import build_workspace_zip
+
+        task_id = self._alice_task(client)
+        asyncio.run(container.task_artifacts.put(
+            "alice", task_id, data=build_workspace_zip([("secret.py", "PELICAN = 7731\n")]),
+            meta={"name": "project.zip", "files": 1, "skipped": []}))
+        assert client.get(f"/api/v3/agents/tasks/{task_id}/artifact", headers=AUTH_B).status_code == 404
+        assert client.get(f"/api/v3/agents/tasks/{task_id}/artifact", headers=AUTH_A).status_code == 200
 
     def test_bob_cannot_replay_alices_idempotency_key_into_her_task(self, client) -> None:
         from datetime import datetime, timedelta, timezone
