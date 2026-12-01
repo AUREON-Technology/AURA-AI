@@ -6780,4 +6780,48 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get agentTaskAllowanceSpent =>
       'Today\'s model allowance for your account is used up. Try again after it resets.';
+
+  @override
+  String get planTokensTitle => 'Tokens per member';
+
+  @override
+  String planTokensPerMember(String allowed) {
+    return 'Each member can use $allowed tokens a month in this workspace.';
+  }
+
+  @override
+  String get planTokensUnlimited => 'This plan sets no token limit.';
+
+  @override
+  String get planTokensExplainer =>
+      'Tokens are what the model reads and writes for each message. A member who reaches the limit can send again when the month resets; teammates keep their own share.';
+
+  @override
+  String get planTokensYou => 'You';
+
+  @override
+  String planTokensUsedOf(String used, String allowed) {
+    return '$used of $allowed';
+  }
+
+  @override
+  String planTokensUsed(String used) {
+    return '$used used';
+  }
+
+  @override
+  String get planTokensYouReached =>
+      'You have used your tokens for this month.';
+
+  @override
+  String get planTokensMemberReached => 'Has used this month\'s tokens.';
+
+  @override
+  String get planTokensOnlyYours =>
+      'Owners and admins see every member\'s usage.';
+
+  @override
+  String usagePlanTokens(String used, String allowed) {
+    return 'Tokens: $used of $allowed';
+  }
 }

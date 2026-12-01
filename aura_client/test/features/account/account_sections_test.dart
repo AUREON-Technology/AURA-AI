@@ -42,6 +42,7 @@ class _FakeAccount implements AccountClient {
       'messages': {'used': 40, 'allowed': 100},
       'storage': {'used_bytes': 3 << 20, 'allowed_bytes': 1 << 30},
       'tokens': {'available': true, 'turns': 12, 'total_tokens': 3456},
+      'plan_tokens': {'used': 150000, 'allowed': 200000},
     },
     {
       'messages': [
@@ -305,6 +306,7 @@ void main() {
       expect(find.text('Messages: 40 of 100'), findsOneWidget);
       expect(find.text('Storage: 3.0 MB of 1.0 GB'), findsOneWidget);
       expect(find.text('3456 tokens over 12 replies this month'), findsOneWidget);
+      expect(find.text('Tokens: 150,000 of 200,000'), findsOneWidget);
       expect(find.text('2026-11'), findsOneWidget);
     });
 

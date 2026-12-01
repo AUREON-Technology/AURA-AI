@@ -6789,4 +6789,47 @@ class AppLocalizationsAr extends AppLocalizations {
   @override
   String get agentTaskAllowanceSpent =>
       'رصيد الموديل بتاع حسابك النهارده خلص. جرّب تاني بعد ما يتجدد.';
+
+  @override
+  String get planTokensTitle => 'الرموز لكل عضو';
+
+  @override
+  String planTokensPerMember(String allowed) {
+    return 'يمكن لكل عضو استخدام $allowed رمز شهريًا في مساحة العمل هذه.';
+  }
+
+  @override
+  String get planTokensUnlimited => 'لا تضع هذه الخطة حدًا للرموز.';
+
+  @override
+  String get planTokensExplainer =>
+      'الرموز هي ما يقرؤه النموذج ويكتبه في كل رسالة. يمكن للعضو الذي يبلغ الحد أن يرسل مجددًا عند بداية الشهر التالي، ويحتفظ زملاؤه بحصصهم.';
+
+  @override
+  String get planTokensYou => 'أنت';
+
+  @override
+  String planTokensUsedOf(String used, String allowed) {
+    return '$used من $allowed';
+  }
+
+  @override
+  String planTokensUsed(String used) {
+    return 'استُخدم $used';
+  }
+
+  @override
+  String get planTokensYouReached => 'استخدمت رموزك لهذا الشهر.';
+
+  @override
+  String get planTokensMemberReached => 'استخدم رموز هذا الشهر.';
+
+  @override
+  String get planTokensOnlyYours =>
+      'يرى المالكون والمشرفون استخدام كل الأعضاء.';
+
+  @override
+  String usagePlanTokens(String used, String allowed) {
+    return 'الرموز: $used من $allowed';
+  }
 }

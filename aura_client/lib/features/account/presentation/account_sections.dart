@@ -7,6 +7,7 @@ import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:intl/intl.dart';
 import 'package:go_router/go_router.dart';
 
 import 'package:aura_client/core/account/account_client.dart';
@@ -577,6 +578,8 @@ class _ModelPreferencesSectionState extends ConsumerState<ModelPreferencesSectio
 // ---------------------------------------------------------------------------------------------
 // Usage
 
+String _tokens(int value) => NumberFormat.decimalPattern().format(value);
+
 String _bytes(int b) {
   if (b >= 1 << 30) return '${(b / (1 << 30)).toStringAsFixed(1)} GB';
   if (b >= 1 << 20) return '${(b / (1 << 20)).toStringAsFixed(1)} MB';
@@ -625,6 +628,19 @@ class AccountUsageCard extends ConsumerWidget {
               if (u.storageUsedBytes != null && u.storageAllowedBytes != null) ...[
                 const SizedBox(height: AuraSpacing.sm),
                 Text(l10n.usageStorage(_bytes(u.storageUsedBytes!), _bytes(u.storageAllowedBytes!)), style: style),
+              ],
+              if ((u.planTokensAllowed ?? 0) > 0 && u.planTokensUsed != null) ...[
+                const SizedBox(height: AuraSpacing.sm),
+                Text(
+                  l10n.usagePlanTokens(_tokens(u.planTokensUsed!), _tokens(u.planTokensAllowed!)),
+                  key: const Key('usage-plan-tokens'),
+                  style: style,
+                ),
+                const SizedBox(height: AuraSpacing.xs),
+                LinearProgressIndicator(
+                  value: (u.planTokensUsed! / u.planTokensAllowed!).clamp(0.0, 1.0),
+                  color: u.planTokensUsed! >= u.planTokensAllowed! ? palette.danger : null,
+                ),
               ],
               if (u.tokensAvailable && u.totalTokens != null) ...[
                 const SizedBox(height: AuraSpacing.sm),

@@ -30,7 +30,7 @@ import re
 import time
 from dataclasses import dataclass, replace
 from datetime import datetime, timezone
-from typing import Any, AsyncIterator, Callable, Mapping, Sequence
+from typing import Any, AsyncIterator, Awaitable, Callable, Mapping, Sequence
 
 from ..context.engine import ContextEngine, ContextRequest, AssembledContext
 from ..domain.errors import (
@@ -293,6 +293,11 @@ class TurnRequest:
     #: queue. It changes nothing about how the turn runs; it is carried onto the turn's usage
     #: record so spend can be grouped by task.
     task_id: str | None = None
+    #: Called once with the turn's total tokens after it is recorded, by the API layer to count
+    #: them against the plan's per-member monthly allowance. A sub-turn it delegates inherits it
+    #: (tools/delegation.py), since its tokens are the same person's. Its failure never fails the
+    #: turn. Never persisted.
+    on_tokens: Callable[[int], Awaitable[None]] | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -2717,6 +2722,8 @@ class AIKernel:
                 # ADR-063: which task this turn works for and where its code must go.
                 "task_id": request.task_id,
                 "delivery": dict(request.delivery) if request.delivery else None,
+                # Counts a delegated sub-turn's tokens against the same person's plan allowance.
+                "on_tokens": request.on_tokens,
                 # The user's own words for this turn, for `remember_fact` to check a fact against
                 # (tools/fact_grounding.py). A delegated turn's message is another agent's task
                 # text, not something the user said, so it carries none.
@@ -4063,6 +4070,11 @@ class AIKernel:
                 await self._deps.telemetry_sink.record_turn(telemetry)
             except Exception:
                 logger.debug("telemetry sink failed", exc_info=True)
+        if request is not None and request.on_tokens is not None and telemetry.total_tokens > 0:
+            try:
+                await request.on_tokens(int(telemetry.total_tokens))
+            except Exception:
+                logger.warning("could not count a turn's tokens against the plan", exc_info=True)
         await self._publish(
             TurnCompleted(
                 correlation_id=telemetry.correlation_id,

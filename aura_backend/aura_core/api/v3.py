@@ -519,10 +519,18 @@ def build_router(container: Any, *, authenticator: Any, rate_limiter: Any = None
             if "engineer_agent" in turn.capabilities:
                 turn = replace(turn, capabilities=tuple(c for c in turn.capabilities if c != "engineer_agent"))
         try:
-            return await plans.admit_message(workspace_id), turn
+            # Tokens first: a person over their monthly tokens must not use up a message too.
+            user = caller.user_id.value
+            period = await plans.admit_tokens(workspace_id, user)
+            reservation = await plans.admit_message(workspace_id)
         except PlanLimitError as exc:
             await notify_plan_limit(caller, exc)
             raise
+
+        async def count_tokens(tokens: int, _ws: str = workspace_id, _user: str = user, _period: str = period) -> None:
+            await plans.record_tokens(_ws, _user, _period, tokens)
+
+        return reservation, replace(turn, on_tokens=count_tokens)
 
     async def engineer_granted(caller: Principal) -> bool:
         """Whether the caller has the Engineer outside a turn: by role (``granted``) or, with

@@ -8631,5 +8631,20 @@
   "agentTaskAllowanceSpent": "Today's model allowance for your account is used up. Try again after it resets.",
   "@agentTaskAllowanceSpent": {
     "description": "Task failed: the user's daily token allowance is spent"
-  }
+  },
+  "planTokensTitle": "Tokens per member",
+  "planTokensPerMember": "Each member can use {allowed} tokens a month in this workspace.",
+  "@planTokensPerMember": {"placeholders": {"allowed": {"type": "String"}}},
+  "planTokensUnlimited": "This plan sets no token limit.",
+  "planTokensExplainer": "Tokens are what the model reads and writes for each message. A member who reaches the limit can send again when the month resets; teammates keep their own share.",
+  "planTokensYou": "You",
+  "planTokensUsedOf": "{used} of {allowed}",
+  "@planTokensUsedOf": {"placeholders": {"used": {"type": "String"}, "allowed": {"type": "String"}}},
+  "planTokensUsed": "{used} used",
+  "@planTokensUsed": {"placeholders": {"used": {"type": "String"}}},
+  "planTokensYouReached": "You have used your tokens for this month.",
+  "planTokensMemberReached": "Has used this month's tokens.",
+  "planTokensOnlyYours": "Owners and admins see every member's usage.",
+  "usagePlanTokens": "Tokens: {used} of {allowed}",
+  "@usagePlanTokens": {"placeholders": {"used": {"type": "String"}, "allowed": {"type": "String"}}}
 }
