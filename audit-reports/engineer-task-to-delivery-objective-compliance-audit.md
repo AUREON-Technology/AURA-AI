@@ -1004,7 +1004,32 @@ Not done: a look by eye on a device, and screen-reader output.
 
 **Evidence:** Full local suites are running on this head; counts are added when they finish.
 
-**Still open overall:** COMP-001 (the owner's Railway configuration and live proof runs); tasks and ZIPs in the cache rather than Postgres or a blob store (ADR-043); no real push delivered; no real OCR engine wired.
+**Still open overall:** COMP-001 (the owner's Railway configuration and live proof runs); tasks and ZIPs in the cache rather than Postgres or a blob store (ADR-043); no real push delivered.
+
+### Phase 8 progress (2026-12-01, same branch)
+
+Plan: `docs/superpowers/plans/2026-12-01-engineer-projects-phase8.md`. Decision record: `docs/architecture/068-attachment-files-in-the-workspace-and-projects.md`. The owner chose this scope: "Projects list + files" and "OCR engine (Tesseract)".
+
+**Status:** tested locally; not CI-run, not deployed, no migration.
+
+**COMP-006 — "The raw bytes of unreadable files are not kept" partly closed.** Attached files now land in the Engineer's workspace under `attachments/`, before its first step:
+- text files under their own names;
+- other documents' extracted text as `<name>.txt`;
+- an archive's text members under its folder.
+
+A quarantined attachment is not written, and a resumed turn writes nothing. Still open: binary files (images, fonts). The owner did not choose that change for this phase.
+
+**OCR — Corrected.** Earlier phases said no production OCR engine ships. That was wrong: the Tesseract adapter exists and the backend image installs it. A real Tesseract 5.3.4 read an uploaded image's text in a local test.
+
+**UX-03 — Closed in code.**
+- A plan, its revisions and its build are one row on the Projects list.
+- The Engineer page shows the projects in progress, with See all.
+
+Run search stays its own page: it searches runs, not projects.
+
+**Evidence:** Full local suites are running on this head; counts are added when they finish.
+
+**Still open overall:** COMP-001 (the owner's Railway configuration and live proof runs); tasks and ZIPs in the cache rather than Postgres or a blob store (ADR-043); no real push delivered; binary attachments in the workspace.
 
 **UI/UX track.** Build the six-screen Projects flow in §8b alongside the matching backend action above, not after it. Each backend capability in actions 3–5 is wired to its screen in the same change, to avoid repeating the pattern this audit found (a backend gate with no client caller):
 
