@@ -946,6 +946,30 @@ Still open: "This computer" is not checked against an actual desktop pairing.
 
 **Not started:** COMP-001 (owner's Railway configuration and a live proof run), COMP-009 (durable tasks, notifications), UX-05 (live progress), UX-10 (design-system drift).
 
+### Phase 5 progress (2026-12-01, same branch)
+
+Plan: `docs/superpowers/plans/2026-12-01-engineer-projects-phase5.md`. Decision record: `docs/architecture/065-task-reliability-and-notifications.md`.
+
+**Status:** tested locally; not CI-run, not deployed, no migration.
+
+**COMP-009 — Partly closed.**
+- **Approval window:** a background task's held push, commit or PR now waits 24 h, not the chat turn's hour. Approving the next morning works.
+- **Retry:** a task interrupted by a restart, or by a busy provider, can be retried as the same task, keeping its delivery, plan link and attachments.
+- **Notifications:** "Plan ready" and "Project finished / stopped" reach the inbox and push, with generic wording, and open the task.
+
+Still open:
+- tasks still live in the cache (ADR-043), not Postgres;
+- no real push has been delivered.
+
+**UX-05 — Partly closed.**
+- The task page shows the place in line or the elapsed time, says it can be left, and refreshes while waiting for approval.
+
+Still open: step-by-step progress of a background task. It needs the task runner on the streaming path.
+
+**UX-10 — Partly closed.** The engineering pages use the typography tokens. The wide-window list-and-detail view for tasks, and a right-to-left visual check, are not done.
+
+**Still open overall:** COMP-001. It needs the owner's Railway configuration (Engineer model slots and a sandbox) and live proof runs; it cannot be closed from code alone.
+
 **UI/UX track.** Build the six-screen Projects flow in §8b alongside the matching backend action above, not after it. Each backend capability in actions 3–5 is wired to its screen in the same change, to avoid repeating the pattern this audit found (a backend gate with no client caller):
 
 | Action | Screens |
