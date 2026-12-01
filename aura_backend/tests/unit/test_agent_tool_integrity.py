@@ -47,6 +47,10 @@ def opted_in(tmp_path, monkeypatch):
     monkeypatch.setenv("AURA_TOOLS_FILES_ROOT", str(tmp_path))
     for key, value in OPT_INS.items():
         monkeypatch.setenv(key, value)
+    # ``ocr_image`` also needs an OCR engine, and ``Container._build_ocr_engine`` builds one only when
+    # the host has the ``tesseract`` binary. Pin "absent" so this fixture means the same on a laptop
+    # and on CI's image (which installs tesseract); the engine-present case has its own test below.
+    monkeypatch.setattr("aura_core.adapters.tesseract_ocr.tesseract_available", lambda: False)
     return Container(load_settings(refresh=True, validate=False))
 
 
@@ -94,6 +98,25 @@ class TestEveryGrantedToolIsRegisteredOrClassified:
         # The conditions that need more than a setting stay unregistered here, as documented.
         for t in ("ocr_image", "analyze_image_requirements", "clone_repository", "deploy_release"):
             assert t not in registered and t in CONDITIONAL_TOOLS
+
+    @pytest.mark.parametrize("engine_present", [False, True])
+    async def test_ocr_image_is_registered_exactly_when_an_ocr_engine_is_built(
+        self, tmp_path, monkeypatch, engine_present
+    ) -> None:
+        # The documented condition is "a files root AND an OCR engine". Both halves are exercised
+        # without depending on the host: availability is pinned, and a stand-in engine replaces
+        # ``TesseractOcrEngine`` (whose constructor would otherwise need the real binary).
+        monkeypatch.setenv("AURA_TOOLS_FILES_ROOT", str(tmp_path))
+        monkeypatch.setattr(
+            "aura_core.adapters.tesseract_ocr.tesseract_available", lambda: engine_present
+        )
+        monkeypatch.setattr(
+            "aura_core.adapters.tesseract_ocr.TesseractOcrEngine", lambda **_: object()
+        )
+        container = Container(load_settings(refresh=True, validate=False))
+        await container.startup()
+        assert ("ocr_image" in set(container.tools.names())) is engine_present
+        assert "ocr_image" in CONDITIONAL_TOOLS
 
 
 def _app(container, caps=()):
