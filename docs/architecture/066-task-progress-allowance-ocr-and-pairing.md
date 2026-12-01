@@ -1,7 +1,7 @@
 # ADR-066: a task reports its steps, the Engineer can afford a whole project, images are read, and "This computer" is checked
 
 Status: Proposed (built and tested on the in-memory substrate; nothing is deployed, no CI run has
-executed it, and no real OCR engine has read an upload)
+executed it; a real Tesseract 5.3.4 read an uploaded image in a local test, see ADR-068)
 
 ## Problem
 
@@ -62,8 +62,9 @@ The New project composer reads `GET /api/v3/runtime/status`:
 
 ## Not built (stated, not hidden)
 
-- **No production OCR adapter ships.** `container.ocr_engine` is `None` unless a deployment wires
-  one, so on today's deployments an image is still `unreadable`.
+- ~~No production OCR adapter ships.~~ **Corrected by ADR-068:** that was wrong. The Tesseract
+  adapter exists (`adapters/tesseract_ocr.py`) and the backend image installs it, so image reading
+  is on wherever that image runs with `KNOWLEDGE_OCR_ENABLED` (the default).
 - **Progress is written every 10 s**, so the page can lag a step behind. The streaming path is not
   used for background tasks.
 - **The pairing check is a snapshot** taken when the composer opens. A computer that disconnects

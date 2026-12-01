@@ -151,3 +151,25 @@ def test_without_an_ocr_engine_an_image_stays_unreadable(container) -> None:
     with TestClient(_app(container)) as client:
         att = _upload(client, "mockup.png", b"\x89PNG\r\n\x1a\n" + b"\x00" * 30).json()["attachment"]
         assert att["status"] == "unreadable"
+
+
+def test_a_real_tesseract_reads_an_uploaded_image(container) -> None:
+    """ADR-066 with the real engine the backend image installs (``tesseract-ocr``), not a fake."""
+    import io
+
+    from aura_core.adapters.tesseract_ocr import TesseractOcrEngine, tesseract_available
+
+    if not tesseract_available():
+        pytest.skip("tesseract binary not on PATH in this environment")
+    from PIL import Image, ImageDraw
+
+    image = Image.new("RGB", (600, 100), color="white")
+    ImageDraw.Draw(image).text((10, 35), "Login page with a Sign in button", fill="black")
+    buf = io.BytesIO()
+    image.save(buf, format="PNG")
+    container.ocr_engine = TesseractOcrEngine(lang="eng")
+    with TestClient(_app(container)) as client:
+        att = _upload(client, "wireframe.png", buf.getvalue()).json()["attachment"]
+    assert att["status"] == "read" and att["kind"] == "image", att
+    stored = asyncio.run(container.task_attachments.get("alice", att["id"]))
+    assert "sign in" in stored["text"].lower(), stored["text"]

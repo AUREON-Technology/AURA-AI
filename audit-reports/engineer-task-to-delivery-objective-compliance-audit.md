@@ -980,7 +980,7 @@ Plan: `docs/superpowers/plans/2026-12-01-engineer-projects-phase6.md`. Decision 
 
 **ADR-062's 24-file limit — Closed in code.** An Engineer turn may make up to 72 model calls (`AURA_ENGINEER_MAX_ENGINE_GENERATIONS`), enough for 9 planning calls and 48 authored files. Other personas keep the deployment's cap. No real-model run has shown a large project finishing inside the timeouts.
 
-**ADR-064's image limit — Closed in code, not in production.** An uploaded image is read through the container's OCR engine when one is wired. No production OCR adapter ships, so on today's deployments an image is still `unreadable`.
+**ADR-064's image limit — Closed in code.** An uploaded image is read through the container's OCR engine. *Corrected in Phase 8:* this said no production OCR adapter ships, which was wrong. The Tesseract adapter exists and the backend image installs it (`tesseract-ocr`, `tesseract-ocr-ara`), so this works wherever that image runs, once deployed.
 
 **ADR-064's desktop limit — Closed.** The composer reads `/runtime/status` and disables "This computer", with the reason, when no computer is connected. When the status is unknown nothing is blocked.
 
