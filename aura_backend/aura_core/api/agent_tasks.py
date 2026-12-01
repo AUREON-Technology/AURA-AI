@@ -438,6 +438,24 @@ def register_agent_task_ops(
         view = {k: v for k, v in record.items() if k != "text"}
         return JSONResponse(status_code=201, content={"attachment": {"id": attachment_id, **view}})
 
+    class GitHubNotConnectedError(ConflictError):
+        kind = "github_not_connected"
+
+    @router.get("/integrations/github/repos")
+    async def list_github_repositories(
+        request: Request, caller: Any = Depends(principal),
+    ) -> JSONResponse:
+        """The repositories the person's linked GitHub account can push to, newest push first --
+        what the New project composer offers as a delivery target (ADR-064, UX-09). ``409
+        github_not_connected`` when no account is linked (the app offers Connect GitHub)."""
+        await enforce_rate_limit(request, caller, "read")
+        resolver = getattr(container, "github_client_resolver", None)
+        client = await resolver(caller.user_id) if resolver is not None else None
+        if client is None or not hasattr(client, "list_repositories"):
+            raise GitHubNotConnectedError("connect a GitHub account to choose a repository")
+        repos = await client.list_repositories(limit=100)
+        return JSONResponse(content={"repositories": list(repos)})
+
     # -- submit --------------------------------------------------------------------------
 
     @router.post("/agents/tasks")
