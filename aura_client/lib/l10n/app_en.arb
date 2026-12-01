@@ -7983,7 +7983,5 @@
   "@usageTokens": {"placeholders": {"tokens": {"type": "int"}, "turns": {"type": "int"}}},
   "usageResets": "Resets on {date}",
   "@usageResets": {"placeholders": {"date": {"type": "String"}}},
-  "usageHistoryTitle": "Messages by month",
-  "accountLanguageEnglish": "English",
-  "accountLanguageArabic": "العربية"
+  "usageHistoryTitle": "Messages by month"
 }

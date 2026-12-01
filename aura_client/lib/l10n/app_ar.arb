@@ -1701,7 +1701,5 @@
   "usageStorage": "التخزين: {used} من {allowed}",
   "usageTokens": "{tokens} رمزًا عبر {turns} ردًا هذا الشهر",
   "usageResets": "يُعاد التعيين في {date}",
-  "usageHistoryTitle": "الرسائل حسب الشهر",
-  "accountLanguageEnglish": "English",
-  "accountLanguageArabic": "العربية"
+  "usageHistoryTitle": "الرسائل حسب الشهر"
 }

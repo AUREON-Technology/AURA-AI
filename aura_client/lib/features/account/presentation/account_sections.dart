@@ -26,6 +26,9 @@ final accountHasPasswordProvider = Provider.autoDispose<bool>(
   (ref) => ref.watch(identityServiceProvider).linkedProviders().contains('password'),
 );
 
+/// Each language in its own name, whatever the app's language (as the Appearance picker does).
+const _nativeNames = {'en': 'English', 'ar': 'العربية'};
+
 class AccountDetailsCard extends ConsumerStatefulWidget {
   const AccountDetailsCard({super.key});
 
@@ -128,8 +131,8 @@ class _AccountDetailsCardState extends ConsumerState<AccountDetailsCard> {
                 initialValue: _language,
                 decoration: InputDecoration(labelText: l10n.accountLanguageLabel),
                 items: [
-                  DropdownMenuItem(value: 'en', child: Text(l10n.accountLanguageEnglish)),
-                  DropdownMenuItem(value: 'ar', child: Text(l10n.accountLanguageArabic)),
+                  DropdownMenuItem(value: 'en', child: Text(_nativeNames['en']!)),
+                  DropdownMenuItem(value: 'ar', child: Text(_nativeNames['ar']!)),
                 ],
                 onChanged: (v) => setState(() => _language = v ?? _language),
               ),

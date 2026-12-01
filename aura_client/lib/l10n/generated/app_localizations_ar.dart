@@ -6180,10 +6180,4 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String get usageHistoryTitle => 'الرسائل حسب الشهر';
-
-  @override
-  String get accountLanguageEnglish => 'English';
-
-  @override
-  String get accountLanguageArabic => 'العربية';
 }

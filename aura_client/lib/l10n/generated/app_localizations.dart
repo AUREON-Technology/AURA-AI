@@ -10313,18 +10313,6 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Messages by month'**
   String get usageHistoryTitle;
-
-  /// No description provided for @accountLanguageEnglish.
-  ///
-  /// In en, this message translates to:
-  /// **'English'**
-  String get accountLanguageEnglish;
-
-  /// No description provided for @accountLanguageArabic.
-  ///
-  /// In en, this message translates to:
-  /// **'العربية'**
-  String get accountLanguageArabic;
 }
 
 class _AppLocalizationsDelegate

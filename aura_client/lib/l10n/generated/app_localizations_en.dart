@@ -6164,10 +6164,4 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get usageHistoryTitle => 'Messages by month';
-
-  @override
-  String get accountLanguageEnglish => 'English';
-
-  @override
-  String get accountLanguageArabic => 'العربية';
 }
