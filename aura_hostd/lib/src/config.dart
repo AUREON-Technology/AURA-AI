@@ -151,20 +151,37 @@ class ConfigStore {
   }
 }
 
-/// Writes [content] to [file] readable by the owner only. `config.json` holds the 30-day device
-/// token and `control.json` the control server's bearer token, and the default umask would leave
-/// both world-readable. The mode is set on the empty file *before* the secret is written, so there
-/// is no window in which the secret sits in a readable file. Windows has no POSIX mode bits; the
-/// per-user `%APPDATA%` ACL is what protects the file there.
-void writePrivateFile(File file, String content) {
-  if (!Platform.isWindows) {
-    file.writeAsStringSync('');
-    final result = Process.runSync('chmod', ['600', file.path]);
-    if (result.exitCode != 0) {
-      throw FileSystemException('could not restrict permissions: ${result.stderr}', file.path);
+/// Writes [content] to [file] readable by the owner only, atomically. `config.json` holds the
+/// 30-day device token and `control.json` the control server's bearer token, and the default
+/// umask would leave both world-readable. The content goes to a temporary file in the same
+/// directory whose mode is set *before* the secret is written, so there is no window in which the
+/// secret sits in a readable file; the temporary file then replaces [file] by rename. A crash at
+/// any point leaves either the old file or the new one, never an empty one (audit D8: the old
+/// truncate-then-write could lose the pairing and every folder grant). Windows has no POSIX mode
+/// bits; the per-user `%APPDATA%` ACL is what protects the file there.
+void writePrivateFile(File file, String content) => writeFileAtomically(file, content, private: true);
+
+/// Replaces [file]'s content with [content] by writing a sibling temporary file and renaming it
+/// over [file], so a reader or a crash never sees a half-written file. With [private], the
+/// temporary file is made owner-only before anything is written to it.
+void writeFileAtomically(File file, String content, {bool private = false}) {
+  final temp = File('${file.path}.tmp-$pid');
+  try {
+    if (private && !Platform.isWindows) {
+      temp.writeAsStringSync('');
+      final result = Process.runSync('chmod', ['600', temp.path]);
+      if (result.exitCode != 0) {
+        throw FileSystemException('could not restrict permissions: ${result.stderr}', temp.path);
+      }
     }
+    temp.writeAsStringSync(content, flush: true);
+    temp.renameSync(file.path);
+  } catch (_) {
+    try {
+      if (temp.existsSync()) temp.deleteSync();
+    } catch (_) {}
+    rethrow;
   }
-  file.writeAsStringSync(content);
 }
 
 /// The daemon's per-user config/state directory: `$XDG_CONFIG_HOME/aura_hostd` on Linux,

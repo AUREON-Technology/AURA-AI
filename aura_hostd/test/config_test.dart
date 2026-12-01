@@ -153,5 +153,34 @@ void main() {
       expect(deviceIdFromToken('a.%%%.c'), isNull);
     });
   });
+
+  // Audit D8 (2026-11-30): truncate-then-write could leave config.json empty after a crash,
+  // losing the pairing token and the folder grants.
+  group('writeFileAtomically', () {
+    late Directory dir;
+    setUp(() => dir = Directory.systemTemp.createTempSync('hostd_atomic'));
+    tearDown(() => dir.deleteSync(recursive: true));
+
+    test('replaces the content and leaves no temporary file behind', () {
+      final file = File(p.join(dir.path, 'config.json'))..writeAsStringSync('old');
+      writeFileAtomically(file, 'new');
+      expect(file.readAsStringSync(), 'new');
+      expect(dir.listSync().map((e) => p.basename(e.path)), ['config.json']);
+    });
+
+    test('a write that fails leaves the old content intact', () {
+      final file = File(p.join(dir.path, 'config.json'))..writeAsStringSync('old');
+      // A directory where the temporary file would go makes the write fail.
+      Directory('${file.path}.tmp-$pid').createSync();
+      expect(() => writeFileAtomically(file, 'new'), throwsA(isA<FileSystemException>()));
+      expect(file.readAsStringSync(), 'old');
+    });
+
+    test('a private file is owner-only', () {
+      final file = File(p.join(dir.path, 'config.json'));
+      writePrivateFile(file, 'secret');
+      expect(file.statSync().mode & 0x1FF, 0x180);
+    }, testOn: '!windows');
+  });
 }
 
