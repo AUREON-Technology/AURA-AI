@@ -984,7 +984,7 @@ Plan: `docs/superpowers/plans/2026-12-01-engineer-projects-phase6.md`. Decision 
 
 **ADR-064's desktop limit — Closed.** The composer reads `/runtime/status` and disables "This computer", with the reason, when no computer is connected. When the status is unknown nothing is blocked.
 
-**Evidence:** Full local suites are running on this head; counts are added when they finish.
+**Evidence:** Flutter 3.44.6: `flutter analyze` clean, `flutter test` 1,602 passed, 4 skipped. Legacy `unittest`: 148 tests OK, 39 skipped. Backend `pytest`: 1 failure, `test_unexecuted_plan_steps.py::…test_the_kernel_passes_notes_as_scratchpad_not_tool_results`. That test reads the kernel's source text, and the kernel file was edited while the run was in progress. It passes on its own on the same code, and the Phase 7 run below, made from a separate checkout that nothing changed during the run, passed it. (The run's totals line was not printed.)
 
 **Still open overall:** COMP-001 (the owner's Railway configuration and live proof runs); tasks in the cache rather than Postgres (ADR-043); no real push delivered; the wide-window list-and-detail view and a right-to-left visual check (UX-10).
 
@@ -1002,7 +1002,7 @@ Plan: `docs/superpowers/plans/2026-12-01-engineer-projects-phase7.md`. Decision 
 
 Not done: a look by eye on a device, and screen-reader output.
 
-**Evidence:** Full local suites are running on this head; counts are added when they finish.
+**Evidence:** Backend `pytest` (from a separate checkout at `b5459e32`): 12,781 passed, 232 skipped, 3 xfailed, 1 failed. The failure is `test_knowledge_upload_endpoint.py::TestUploadScannedPdf`, an existing test that runs only where Tesseract is installed. Tesseract was installed here for Phase 8, so this was its first run here. It fails because, with the deployment's `ara+eng`, Tesseract misreads small English text as Arabic. It is unrelated to this branch and has been suggested as a separate task. Legacy `unittest`: 148 OK, 39 skipped. Flutter: 1,609 passed, 4 skipped.
 
 **Still open overall:** COMP-001 (the owner's Railway configuration and live proof runs); tasks and ZIPs in the cache rather than Postgres or a blob store (ADR-043); no real push delivered.
 
