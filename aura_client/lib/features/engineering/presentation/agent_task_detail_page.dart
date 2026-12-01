@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_markdown/flutter_markdown.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -10,6 +11,8 @@ import 'package:aura_client/core/network/aura_api_error.dart';
 import 'package:aura_client/core/network/aura_failure.dart';
 import 'package:aura_client/core/network/aura_failure_view.dart';
 import 'package:aura_client/l10n/l10n.dart';
+
+import 'package:aura_client/features/chat/data/turn_meta.dart' show PendingToolCall;
 
 import '../data/agent_task_repository.dart';
 import 'agent_tasks_page.dart' show agentTaskStatusLabel;
@@ -196,9 +199,246 @@ class _AgentTaskDetailPageState extends ConsumerState<AgentTaskDetailPage> {
             ),
           ],
           if (task.isPlanReady) ..._planActions(context, task),
+          if (task.status == 'awaiting_approval' && task.pendingCalls.isNotEmpty) ..._waiting(context, task),
+          if (task.deliveryMode != null && task.persona == 'engineer') ..._deliverySteps(context, task),
+          if (task.prUrl != null || task.artifact != null || (task.deliveryMode == 'folder' && task.status == 'succeeded'))
+            ..._result(context, task),
+          if (const {'queued', 'running', 'awaiting_approval'}.contains(task.status)) ...[
+            const SizedBox(height: AuraSpacing.lg),
+            AuraButton(
+              key: const ValueKey('agent-task-stop'),
+              label: context.l10n.agentTaskStopTask,
+              icon: Icons.stop_circle_outlined,
+              variant: AuraButtonVariant.ghost,
+              onPressed: _busy ? null : _stop,
+            ),
+          ],
         ],
       ),
     );
+  }
+
+  // -- held calls (D-7: each confirmed on its own) ------------------------------------------
+
+  Future<void> _approveCall(String approvalId) => _run(() async {
+        await ref.read(agentTaskRepositoryProvider).approveCalls(
+              widget.taskId,
+              [approvalId],
+              clientRequestId: 'approve-${widget.taskId}-$approvalId',
+            );
+        ref.invalidate(agentTaskProvider(widget.taskId));
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(context.l10n.agentTaskApprovedSnack)));
+        }
+      });
+
+  Future<void> _stop() async {
+    final l10n = context.l10n;
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: Text(l10n.agentTaskStopConfirmTitle),
+        content: Text(l10n.agentTaskStopConfirmBody),
+        actions: [
+          TextButton(onPressed: () => Navigator.of(dialogContext).pop(false), child: Text(l10n.cancel)),
+          TextButton(
+            key: const ValueKey('agent-task-stop-confirm'),
+            onPressed: () => Navigator.of(dialogContext).pop(true),
+            child: Text(l10n.agentTaskStopTask),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true) return;
+    await _run(() async {
+      await ref.read(agentTaskRepositoryProvider).cancel(widget.taskId);
+      ref.invalidate(agentTaskProvider(widget.taskId));
+      ref.invalidate(agentTasksProvider);
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(context.l10n.agentTaskStoppedSnack)));
+      }
+    });
+  }
+
+  List<Widget> _waiting(BuildContext context, AgentTask task) {
+    final l10n = context.l10n;
+    final palette = AuraPalette.of(context);
+    return [
+      const SizedBox(height: AuraSpacing.lg),
+      AuraSectionHeader(title: l10n.agentTaskWaitingHeading),
+      Text(l10n.agentTaskWaitingNote, style: Theme.of(context).textTheme.bodySmall?.copyWith(color: palette.textSecondary)),
+      const SizedBox(height: AuraSpacing.sm),
+      for (final call in task.pendingCalls)
+        Padding(
+          padding: const EdgeInsets.only(bottom: AuraSpacing.sm),
+          child: AuraCard(
+            key: ValueKey('agent-task-held-${call.approvalId ?? call.tool}'),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(call.headline ?? call.tool, style: Theme.of(context).textTheme.titleSmall),
+                for (final line in _callFacts(call))
+                  Text(line, style: Theme.of(context).textTheme.bodySmall?.copyWith(color: palette.textSecondary)),
+                const SizedBox(height: AuraSpacing.xs),
+                AuraButton(
+                  key: ValueKey('agent-task-approve-${call.approvalId}'),
+                  label: l10n.agentTaskApproveCall,
+                  icon: Icons.check,
+                  // A call the server gave no approval id cannot be confirmed (F-04).
+                  onPressed: _busy || call.approvalId == null ? null : () => _approveCall(call.approvalId!),
+                ),
+              ],
+            ),
+          ),
+        ),
+    ];
+  }
+
+  /// The few arguments that say where a delivery call goes; never file contents.
+  static List<String> _callFacts(PendingToolCall call) {
+    final a = call.arguments;
+    final files = a['files'];
+    return [
+      if (a['repo'] != null) 'repo: ${a['repo']}',
+      if (a['branch'] != null) 'branch: ${a['branch']}',
+      if (a['base'] != null) 'base: ${a['base']}',
+      if (a['title'] != null) 'title: ${a['title']}',
+      if (files is Map) 'files: ${files.length}',
+      if (a['command'] != null) 'command: ${a['command']}',
+      if (a['path'] != null && files is! Map) 'path: ${a['path']}',
+    ];
+  }
+
+  // -- delivery steps (UX-07) and the result (UX-06) ------------------------------------------
+
+  List<Widget> _deliverySteps(BuildContext context, AgentTask task) {
+    final l10n = context.l10n;
+    final pending = task.pendingCalls.map((c) => c.tool).toSet();
+    final used = task.toolsUsed.toSet();
+    _StepState state({required bool done, required Set<String> tools}) =>
+        done ? _StepState.done : (pending.intersection(tools).isNotEmpty ? _StepState.waiting : _StepState.todo);
+    final steps = switch (task.deliveryMode) {
+      'pull_request' => [
+          (
+            l10n.agentTaskStepPush(task.delivery?['agent_branch']?.toString() ?? ''),
+            state(
+              done: used.intersection(const {'git_push', 'github_commit_files'}).isNotEmpty || task.prUrl != null,
+              tools: const {'git_push', 'github_commit_files', 'github_create_branch'},
+            ),
+          ),
+          (
+            l10n.agentTaskStepPullRequest,
+            state(done: task.prUrl != null, tools: const {'github_create_draft_pull_request'}),
+          ),
+        ],
+      'zip' => [
+          (l10n.agentTaskStepPackage, state(done: task.artifact != null, tools: const {'package_workspace'})),
+        ],
+      _ => <(String, _StepState)>[],
+    };
+    if (steps.isEmpty) return const [];
+    return [
+      const SizedBox(height: AuraSpacing.lg),
+      AuraSectionHeader(title: l10n.agentTaskDeliveryHeading),
+      for (final (i, step) in steps.indexed) _DeliveryStep(index: i + 1, label: step.$1, state: step.$2),
+    ];
+  }
+
+  Future<void> _openPr(String url) async {
+    final opened = await ref.read(taskLinkOpenerProvider)(Uri.parse(url));
+    if (!opened && mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(context.l10n.agentTaskCouldNotOpen)));
+    }
+  }
+
+  Future<void> _download(AgentTask task) => _run(() async {
+        final l10n = context.l10n;
+        final name = task.artifact?['name']?.toString() ?? 'project.zip';
+        final Uint8List bytes;
+        try {
+          bytes = await ref.read(agentTaskRepositoryProvider).downloadArtifact(widget.taskId);
+        } on ArtifactExpired {
+          ref.invalidate(agentTaskProvider(widget.taskId));
+          if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(l10n.agentTaskZipExpired)));
+          return;
+        }
+        final saved = await ref.read(taskFileSaverProvider)(name, bytes);
+        if (saved != null && mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(l10n.agentTaskZipSaved(name))));
+        }
+      });
+
+  List<Widget> _result(BuildContext context, AgentTask task) {
+    final l10n = context.l10n;
+    final palette = AuraPalette.of(context);
+    final artifact = task.artifact;
+    final skipped = artifact?['skipped'];
+    return [
+      const SizedBox(height: AuraSpacing.lg),
+      AuraSectionHeader(title: l10n.agentTaskDeliveredHeading),
+      AuraCard(
+        key: const ValueKey('agent-task-result'),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            if (task.prUrl != null) ...[
+              SelectableText(task.prUrl!, style: Theme.of(context).textTheme.bodyMedium?.copyWith(color: palette.brand)),
+              const SizedBox(height: AuraSpacing.sm),
+              Wrap(
+                spacing: AuraSpacing.sm,
+                runSpacing: AuraSpacing.xs,
+                children: [
+                  AuraButton(
+                    key: const ValueKey('agent-task-open-pr'),
+                    label: l10n.agentTaskOpenPullRequest,
+                    icon: Icons.open_in_new,
+                    onPressed: () => _openPr(task.prUrl!),
+                  ),
+                  AuraButton(
+                    label: l10n.engineeringCopyLink,
+                    icon: Icons.copy,
+                    variant: AuraButtonVariant.secondary,
+                    onPressed: () async {
+                      await Clipboard.setData(ClipboardData(text: task.prUrl!));
+                      if (context.mounted) {
+                        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(l10n.engineeringLinkCopied)));
+                      }
+                    },
+                  ),
+                ],
+              ),
+            ],
+            if (artifact != null) ...[
+              Text(
+                l10n.agentTaskZipDetails((artifact['files'] as num?)?.toInt() ?? 0, _size((artifact['bytes'] as num?)?.toInt() ?? 0)),
+                style: Theme.of(context).textTheme.bodyMedium,
+              ),
+              if (skipped is List && skipped.isNotEmpty)
+                Text(
+                  l10n.agentTaskZipSkipped(skipped.take(10).join(', ')),
+                  style: Theme.of(context).textTheme.bodySmall?.copyWith(color: palette.textSecondary),
+                ),
+              const SizedBox(height: AuraSpacing.sm),
+              AuraButton(
+                key: const ValueKey('agent-task-download'),
+                label: l10n.agentTaskDownloadZip,
+                icon: Icons.download,
+                loading: _busy,
+                onPressed: _busy ? null : () => _download(task),
+              ),
+            ],
+            if (task.prUrl == null && artifact == null && task.deliveryMode == 'folder')
+              Text(l10n.agentTaskFolderResult, style: Theme.of(context).textTheme.bodyMedium),
+          ],
+        ),
+      ),
+    ];
+  }
+
+  static String _size(int bytes) {
+    if (bytes >= 1024 * 1024) return '${(bytes / (1024 * 1024)).toStringAsFixed(1)} MB';
+    if (bytes >= 1024) return '${(bytes / 1024).toStringAsFixed(0)} KB';
+    return '$bytes B';
   }
 
   List<Widget> _handoffLinks(BuildContext context, AgentTask task) {
@@ -384,6 +624,42 @@ class _ComplexityLine extends StatelessWidget {
           child: Text(label, style: Theme.of(context).textTheme.bodyMedium?.copyWith(color: palette.textSecondary)),
         ),
       ],
+    );
+  }
+}
+
+enum _StepState { done, waiting, todo }
+
+class _DeliveryStep extends StatelessWidget {
+  const _DeliveryStep({required this.index, required this.label, required this.state});
+
+  final int index;
+  final String label;
+  final _StepState state;
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = AuraPalette.of(context);
+    final l10n = context.l10n;
+    final (icon, color, word) = switch (state) {
+      _StepState.done => (Icons.check_circle, palette.success, l10n.agentTaskStepDone),
+      _StepState.waiting => (Icons.pending_actions, palette.warning, l10n.agentTaskStepWaiting),
+      _StepState.todo => (Icons.radio_button_unchecked, palette.textSecondary, l10n.agentTaskStepToDo),
+    };
+    return Semantics(
+      label: '$index. $label: $word',
+      child: Padding(
+        key: ValueKey('agent-task-step-$index'),
+        padding: const EdgeInsets.symmetric(vertical: AuraSpacing.xs),
+        child: Row(
+          children: [
+            Icon(icon, size: 20, color: color),
+            const SizedBox(width: AuraSpacing.sm),
+            Expanded(child: Text('$index. $label', style: Theme.of(context).textTheme.bodyMedium)),
+            Text(word, key: ValueKey('agent-task-step-$index-state'), style: Theme.of(context).textTheme.labelMedium?.copyWith(color: color)),
+          ],
+        ),
+      ),
     );
   }
 }

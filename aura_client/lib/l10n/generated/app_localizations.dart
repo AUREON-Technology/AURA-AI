@@ -9276,6 +9276,150 @@ abstract class AppLocalizations {
   /// **'Complexity: low. The Engineer will use the standard coding model.'**
   String get agentTaskComplexityLow;
 
+  /// Task detail: held tool calls section
+  ///
+  /// In en, this message translates to:
+  /// **'Waiting for you'**
+  String get agentTaskWaitingHeading;
+
+  /// Task detail: what a held call means
+  ///
+  /// In en, this message translates to:
+  /// **'The Engineer stopped before doing this. Nothing happens until you approve it.'**
+  String get agentTaskWaitingNote;
+
+  /// Task detail: approve one held call
+  ///
+  /// In en, this message translates to:
+  /// **'Approve'**
+  String get agentTaskApproveCall;
+
+  /// Snackbar after approving a held call
+  ///
+  /// In en, this message translates to:
+  /// **'Approved. The Engineer continues.'**
+  String get agentTaskApprovedSnack;
+
+  /// Task detail: cancel the task
+  ///
+  /// In en, this message translates to:
+  /// **'Stop task'**
+  String get agentTaskStopTask;
+
+  /// Task detail: stop confirmation title
+  ///
+  /// In en, this message translates to:
+  /// **'Stop this task?'**
+  String get agentTaskStopConfirmTitle;
+
+  /// Task detail: stop confirmation body
+  ///
+  /// In en, this message translates to:
+  /// **'The Engineer stops, and nothing that is waiting for your approval runs.'**
+  String get agentTaskStopConfirmBody;
+
+  /// Snackbar after stopping a task
+  ///
+  /// In en, this message translates to:
+  /// **'Task stopped.'**
+  String get agentTaskStoppedSnack;
+
+  /// Task detail: delivery steps heading
+  ///
+  /// In en, this message translates to:
+  /// **'Delivery'**
+  String get agentTaskDeliveryHeading;
+
+  /// Delivery step: push to the agents' branch
+  ///
+  /// In en, this message translates to:
+  /// **'Push the work to {branch}'**
+  String agentTaskStepPush(String branch);
+
+  /// Delivery step: open the draft PR
+  ///
+  /// In en, this message translates to:
+  /// **'Open the draft pull request'**
+  String get agentTaskStepPullRequest;
+
+  /// Delivery step: package for download
+  ///
+  /// In en, this message translates to:
+  /// **'Package the project as a ZIP'**
+  String get agentTaskStepPackage;
+
+  /// Delivery step state
+  ///
+  /// In en, this message translates to:
+  /// **'Done'**
+  String get agentTaskStepDone;
+
+  /// Delivery step state
+  ///
+  /// In en, this message translates to:
+  /// **'Waiting for you'**
+  String get agentTaskStepWaiting;
+
+  /// Delivery step state
+  ///
+  /// In en, this message translates to:
+  /// **'Not yet'**
+  String get agentTaskStepToDo;
+
+  /// Task detail: result heading
+  ///
+  /// In en, this message translates to:
+  /// **'Delivered'**
+  String get agentTaskDeliveredHeading;
+
+  /// Task detail: open the PR
+  ///
+  /// In en, this message translates to:
+  /// **'Open pull request'**
+  String get agentTaskOpenPullRequest;
+
+  /// Task detail: download the project
+  ///
+  /// In en, this message translates to:
+  /// **'Download ZIP'**
+  String get agentTaskDownloadZip;
+
+  /// Task detail: what the ZIP holds
+  ///
+  /// In en, this message translates to:
+  /// **'{files} files, {size}'**
+  String agentTaskZipDetails(int files, String size);
+
+  /// Task detail: files left out of the ZIP
+  ///
+  /// In en, this message translates to:
+  /// **'Not included (not text): {names}'**
+  String agentTaskZipSkipped(String names);
+
+  /// Snackbar after saving the ZIP
+  ///
+  /// In en, this message translates to:
+  /// **'Saved {name}.'**
+  String agentTaskZipSaved(String name);
+
+  /// Task detail: the ZIP is gone
+  ///
+  /// In en, this message translates to:
+  /// **'This download has expired. Ask the Engineer to package the project again.'**
+  String get agentTaskZipExpired;
+
+  /// Task detail: desktop delivery result
+  ///
+  /// In en, this message translates to:
+  /// **'The files are in the folder you chose on your computer.'**
+  String get agentTaskFolderResult;
+
+  /// Snackbar when the PR link cannot be opened
+  ///
+  /// In en, this message translates to:
+  /// **'Could not open the link.'**
+  String get agentTaskCouldNotOpen;
+
   /// Run search screen title
   ///
   /// In en, this message translates to:

@@ -5547,6 +5547,90 @@ class AppLocalizationsAr extends AppLocalizations {
       'التعقيد: بسيط. المهندس هيستخدم موديل البرمجة العادي.';
 
   @override
+  String get agentTaskWaitingHeading => 'مستني موافقتك';
+
+  @override
+  String get agentTaskWaitingNote =>
+      'المهندس وقف قبل ما يعمل ده. مفيش حاجة هتحصل غير لما توافق.';
+
+  @override
+  String get agentTaskApproveCall => 'وافق';
+
+  @override
+  String get agentTaskApprovedSnack => 'تمت الموافقة. المهندس مكمّل.';
+
+  @override
+  String get agentTaskStopTask => 'وقّف المهمة';
+
+  @override
+  String get agentTaskStopConfirmTitle => 'توقّف المهمة دي؟';
+
+  @override
+  String get agentTaskStopConfirmBody =>
+      'المهندس هيقف، ومفيش حاجة مستنية موافقتك هتتنفذ.';
+
+  @override
+  String get agentTaskStoppedSnack => 'المهمة وقفت.';
+
+  @override
+  String get agentTaskDeliveryHeading => 'التسليم';
+
+  @override
+  String agentTaskStepPush(String branch) {
+    return 'ارفع الشغل على $branch';
+  }
+
+  @override
+  String get agentTaskStepPullRequest => 'افتح الـ pull request المسودة';
+
+  @override
+  String get agentTaskStepPackage => 'اعمل المشروع ملف ZIP';
+
+  @override
+  String get agentTaskStepDone => 'خلص';
+
+  @override
+  String get agentTaskStepWaiting => 'مستني موافقتك';
+
+  @override
+  String get agentTaskStepToDo => 'لسه';
+
+  @override
+  String get agentTaskDeliveredHeading => 'اتسلّم';
+
+  @override
+  String get agentTaskOpenPullRequest => 'افتح الـ pull request';
+
+  @override
+  String get agentTaskDownloadZip => 'نزّل ملف ZIP';
+
+  @override
+  String agentTaskZipDetails(int files, String size) {
+    return '$files ملف، $size';
+  }
+
+  @override
+  String agentTaskZipSkipped(String names) {
+    return 'مش متضمّن (مش نص): $names';
+  }
+
+  @override
+  String agentTaskZipSaved(String name) {
+    return 'اتحفظ $name.';
+  }
+
+  @override
+  String get agentTaskZipExpired =>
+      'التنزيل ده انتهت صلاحيته. اطلب من المهندس يعمل المشروع ZIP تاني.';
+
+  @override
+  String get agentTaskFolderResult =>
+      'الملفات في الفولدر اللي اخترته على جهازك.';
+
+  @override
+  String get agentTaskCouldNotOpen => 'معرفتش أفتح اللينك.';
+
+  @override
   String get runSearchTitle => 'سجل التشغيلات';
 
   @override

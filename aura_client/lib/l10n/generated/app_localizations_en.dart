@@ -5525,6 +5525,90 @@ class AppLocalizationsEn extends AppLocalizations {
       'Complexity: low. The Engineer will use the standard coding model.';
 
   @override
+  String get agentTaskWaitingHeading => 'Waiting for you';
+
+  @override
+  String get agentTaskWaitingNote =>
+      'The Engineer stopped before doing this. Nothing happens until you approve it.';
+
+  @override
+  String get agentTaskApproveCall => 'Approve';
+
+  @override
+  String get agentTaskApprovedSnack => 'Approved. The Engineer continues.';
+
+  @override
+  String get agentTaskStopTask => 'Stop task';
+
+  @override
+  String get agentTaskStopConfirmTitle => 'Stop this task?';
+
+  @override
+  String get agentTaskStopConfirmBody =>
+      'The Engineer stops, and nothing that is waiting for your approval runs.';
+
+  @override
+  String get agentTaskStoppedSnack => 'Task stopped.';
+
+  @override
+  String get agentTaskDeliveryHeading => 'Delivery';
+
+  @override
+  String agentTaskStepPush(String branch) {
+    return 'Push the work to $branch';
+  }
+
+  @override
+  String get agentTaskStepPullRequest => 'Open the draft pull request';
+
+  @override
+  String get agentTaskStepPackage => 'Package the project as a ZIP';
+
+  @override
+  String get agentTaskStepDone => 'Done';
+
+  @override
+  String get agentTaskStepWaiting => 'Waiting for you';
+
+  @override
+  String get agentTaskStepToDo => 'Not yet';
+
+  @override
+  String get agentTaskDeliveredHeading => 'Delivered';
+
+  @override
+  String get agentTaskOpenPullRequest => 'Open pull request';
+
+  @override
+  String get agentTaskDownloadZip => 'Download ZIP';
+
+  @override
+  String agentTaskZipDetails(int files, String size) {
+    return '$files files, $size';
+  }
+
+  @override
+  String agentTaskZipSkipped(String names) {
+    return 'Not included (not text): $names';
+  }
+
+  @override
+  String agentTaskZipSaved(String name) {
+    return 'Saved $name.';
+  }
+
+  @override
+  String get agentTaskZipExpired =>
+      'This download has expired. Ask the Engineer to package the project again.';
+
+  @override
+  String get agentTaskFolderResult =>
+      'The files are in the folder you chose on your computer.';
+
+  @override
+  String get agentTaskCouldNotOpen => 'Could not open the link.';
+
+  @override
   String get runSearchTitle => 'Run history';
 
   @override

@@ -7375,6 +7375,125 @@
   "@agentTaskComplexityLow": {
     "description": "Task detail: a low-complexity plan and what it means"
   },
+  "agentTaskWaitingHeading": "Waiting for you",
+  "@agentTaskWaitingHeading": {
+    "description": "Task detail: held tool calls section"
+  },
+  "agentTaskWaitingNote": "The Engineer stopped before doing this. Nothing happens until you approve it.",
+  "@agentTaskWaitingNote": {
+    "description": "Task detail: what a held call means"
+  },
+  "agentTaskApproveCall": "Approve",
+  "@agentTaskApproveCall": {
+    "description": "Task detail: approve one held call"
+  },
+  "agentTaskApprovedSnack": "Approved. The Engineer continues.",
+  "@agentTaskApprovedSnack": {
+    "description": "Snackbar after approving a held call"
+  },
+  "agentTaskStopTask": "Stop task",
+  "@agentTaskStopTask": {
+    "description": "Task detail: cancel the task"
+  },
+  "agentTaskStopConfirmTitle": "Stop this task?",
+  "@agentTaskStopConfirmTitle": {
+    "description": "Task detail: stop confirmation title"
+  },
+  "agentTaskStopConfirmBody": "The Engineer stops, and nothing that is waiting for your approval runs.",
+  "@agentTaskStopConfirmBody": {
+    "description": "Task detail: stop confirmation body"
+  },
+  "agentTaskStoppedSnack": "Task stopped.",
+  "@agentTaskStoppedSnack": {
+    "description": "Snackbar after stopping a task"
+  },
+  "agentTaskDeliveryHeading": "Delivery",
+  "@agentTaskDeliveryHeading": {
+    "description": "Task detail: delivery steps heading"
+  },
+  "agentTaskStepPush": "Push the work to {branch}",
+  "@agentTaskStepPush": {
+    "description": "Delivery step: push to the agents' branch",
+    "placeholders": {
+      "branch": {
+        "type": "String"
+      }
+    }
+  },
+  "agentTaskStepPullRequest": "Open the draft pull request",
+  "@agentTaskStepPullRequest": {
+    "description": "Delivery step: open the draft PR"
+  },
+  "agentTaskStepPackage": "Package the project as a ZIP",
+  "@agentTaskStepPackage": {
+    "description": "Delivery step: package for download"
+  },
+  "agentTaskStepDone": "Done",
+  "@agentTaskStepDone": {
+    "description": "Delivery step state"
+  },
+  "agentTaskStepWaiting": "Waiting for you",
+  "@agentTaskStepWaiting": {
+    "description": "Delivery step state"
+  },
+  "agentTaskStepToDo": "Not yet",
+  "@agentTaskStepToDo": {
+    "description": "Delivery step state"
+  },
+  "agentTaskDeliveredHeading": "Delivered",
+  "@agentTaskDeliveredHeading": {
+    "description": "Task detail: result heading"
+  },
+  "agentTaskOpenPullRequest": "Open pull request",
+  "@agentTaskOpenPullRequest": {
+    "description": "Task detail: open the PR"
+  },
+  "agentTaskDownloadZip": "Download ZIP",
+  "@agentTaskDownloadZip": {
+    "description": "Task detail: download the project"
+  },
+  "agentTaskZipDetails": "{files} files, {size}",
+  "@agentTaskZipDetails": {
+    "description": "Task detail: what the ZIP holds",
+    "placeholders": {
+      "files": {
+        "type": "int"
+      },
+      "size": {
+        "type": "String"
+      }
+    }
+  },
+  "agentTaskZipSkipped": "Not included (not text): {names}",
+  "@agentTaskZipSkipped": {
+    "description": "Task detail: files left out of the ZIP",
+    "placeholders": {
+      "names": {
+        "type": "String"
+      }
+    }
+  },
+  "agentTaskZipSaved": "Saved {name}.",
+  "@agentTaskZipSaved": {
+    "description": "Snackbar after saving the ZIP",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "agentTaskZipExpired": "This download has expired. Ask the Engineer to package the project again.",
+  "@agentTaskZipExpired": {
+    "description": "Task detail: the ZIP is gone"
+  },
+  "agentTaskFolderResult": "The files are in the folder you chose on your computer.",
+  "@agentTaskFolderResult": {
+    "description": "Task detail: desktop delivery result"
+  },
+  "agentTaskCouldNotOpen": "Could not open the link.",
+  "@agentTaskCouldNotOpen": {
+    "description": "Snackbar when the PR link cannot be opened"
+  },
   "runSearchTitle": "Run history",
   "@runSearchTitle": {
     "description": "Run search screen title"

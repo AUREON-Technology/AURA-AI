@@ -1,9 +1,13 @@
 import 'dart:convert';
+import 'dart:typed_data';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'package:aura_client/core/network/aura_api_client.dart';
 import 'package:aura_client/core/network/aura_api_error.dart';
+import 'package:aura_client/features/chat/data/turn_meta.dart' show PendingToolCall;
+import 'package:file_picker/file_picker.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 /// One task as `GET /api/v3/agents/tasks` and `POST /api/v3/agents/tasks` return it (ADR-043).
 class AgentTask {
@@ -21,6 +25,9 @@ class AgentTask {
     this.delivery,
     this.handoff,
     this.complexity,
+    this.pendingCalls = const [],
+    this.toolsUsed = const [],
+    this.delivered,
   });
 
   final String id;
@@ -52,6 +59,23 @@ class AgentTask {
   /// `low` / `medium` / `high` from the approved plan (ADR-062); null otherwise.
   final String? complexity;
 
+  /// The calls the Engineer stopped on (`result.pending_tool_calls`): each is confirmed on its
+  /// own (owner decision D-7) through `POST /agents/tasks/{id}/approve`.
+  final List<PendingToolCall> pendingCalls;
+
+  /// `result.tools_used`: what the task's turn ran.
+  final List<String> toolsUsed;
+
+  /// `{pr_url, artifact}`: what a project task has delivered so far (ADR-063).
+  final Map<String, dynamic>? delivered;
+
+  String? get deliveryMode => delivery?['mode']?.toString();
+  String? get prUrl => delivered?['pr_url']?.toString();
+  Map<String, dynamic>? get artifact {
+    final value = delivered?['artifact'];
+    return value is Map ? value.map((k, v) => MapEntry(k.toString(), v)) : null;
+  }
+
   /// The rating to show: the task's own, or for a plan awaiting review, read from the plan, so
   /// the person sees which model tier will build it before approving.
   String? get shownComplexity => complexity ?? (isPlanReady ? planComplexity(resultMessage ?? '') : null);
@@ -82,6 +106,16 @@ class AgentTask {
       delivery: delivery is Map ? _asMap(delivery) : null,
       handoff: handoff is Map ? _asMap(handoff) : null,
       complexity: const {'low', 'medium', 'high'}.contains(json['complexity']) ? json['complexity'] as String : null,
+      pendingCalls: result is Map && result['pending_tool_calls'] is List
+          ? (result['pending_tool_calls'] as List)
+              .whereType<Map>()
+              .map((c) => PendingToolCall.fromJson(_asMap(c)))
+              .toList()
+          : const [],
+      toolsUsed: result is Map && result['tools_used'] is List
+          ? (result['tools_used'] as List).map((t) => t.toString()).toList()
+          : const [],
+      delivered: json['delivered'] is Map ? _asMap(json['delivered']) : null,
     );
   }
 }
@@ -109,6 +143,22 @@ String? planComplexity(String plan) {
   final word = match?.group(1)?.toLowerCase();
   return const {'low', 'medium', 'high'}.contains(word) ? word : null;
 }
+
+/// The task's download is gone: never packaged, or past its keep time.
+class ArtifactExpired implements Exception {
+  const ArtifactExpired();
+}
+
+/// Opens a link outside the app (a pull request). A provider so tests can see what would open.
+final taskLinkOpenerProvider = Provider<Future<bool> Function(Uri)>(
+  (ref) => (uri) => launchUrl(uri, mode: LaunchMode.externalApplication),
+);
+
+/// Saves bytes to a file the person picks; returns where, or null when they cancelled. On the web
+/// this is a browser download. A provider so tests can see what would be saved.
+final taskFileSaverProvider = Provider<Future<String?> Function(String name, Uint8List bytes)>(
+  (ref) => (name, bytes) => FilePicker.platform.saveFile(fileName: name, bytes: bytes),
+);
 
 /// What a plan action answered: the task it created (`task`) and the plan task as it now is.
 class PlanActionResult {
@@ -222,6 +272,47 @@ class AgentTaskRepository {
       task: AgentTask.fromJson(_asMap(decoded['task']), queue: _asMap(decoded['queue'])),
       planTask: plan is Map ? AgentTask.fromJson(_asMap(plan)) : null,
     );
+  }
+
+  /// `POST /agents/tasks/{id}/approve` with exactly [approvalIds]: the task resumes and runs only
+  /// those calls, once (ADR-006). [clientRequestId] makes a retried approval return the same task.
+  Future<AgentTask> approveCalls(String id, List<String> approvalIds, {String? clientRequestId}) async {
+    final decoded = await _api.json(
+      method: 'POST',
+      path: '/api/v3/agents/tasks/${Uri.encodeComponent(id)}/approve',
+      body: {'approval_ids': approvalIds, 'client_request_id': ?clientRequestId},
+      idempotencyKey: clientRequestId,
+    );
+    return AgentTask.fromJson(_asMap(decoded['task']), queue: _asMap(decoded['queue']));
+  }
+
+  /// `POST /agents/tasks/{id}/cancel`: stops the task; nothing held runs.
+  Future<AgentTask> cancel(String id) async {
+    final decoded = await _api.json(
+      method: 'POST',
+      path: '/api/v3/agents/tasks/${Uri.encodeComponent(id)}/cancel',
+      body: const {},
+    );
+    return AgentTask.fromJson(_asMap(decoded['task']));
+  }
+
+  /// `GET /agents/tasks/{id}/artifact`: the project's ZIP (ADR-063). Throws [ArtifactExpired] when
+  /// the server no longer has it, [AuraApiError] for any other refusal.
+  Future<Uint8List> downloadArtifact(String id) async {
+    final response = await _api.request(
+      method: 'GET',
+      path: '/api/v3/agents/tasks/${Uri.encodeComponent(id)}/artifact',
+      timeout: const Duration(seconds: 120),
+    );
+    if (response.statusCode == 404) throw const ArtifactExpired();
+    if (response.statusCode != 200) {
+      throw AuraApiError.fromResponse(
+        statusCode: response.statusCode,
+        body: response.body,
+        correlationId: response.headers['x-correlation-id'],
+      );
+    }
+    return response.bodyBytes;
   }
 
   /// `GET /agents/tasks`: the caller's own tasks, newest first.
