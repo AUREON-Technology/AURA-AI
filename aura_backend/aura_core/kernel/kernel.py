@@ -74,7 +74,8 @@ from ..domain.messages import Conversation, Message, Role
 from ..domain.text import restates
 from ..domain.delivery import delivery_note
 from ..execution.progress import progress_sink
-from ..domain.planning import StepKind, StepStatus
+from ..domain.identifiers import PlanId, StepId
+from ..domain.planning import Plan, PlanStep, StepKind, StepStatus
 from ..domain.reasoning import ReasoningStrategy
 from ..domain.tools import ToolSensitivity, intersect_tool_grants, tool_grant_permits
 from ..domain.telemetry import (
@@ -2897,7 +2898,7 @@ class AIKernel:
             extra["on_event"] = sink
         loop = self._loop_arguments(request, message, tools, tainted, turn_id, correlation)
         if loop is not None:
-            return await deps.agentic_executor.run(
+            outcome = await deps.agentic_executor.run(
                 plan,
                 context=context,
                 capabilities=request.capabilities,
@@ -2906,15 +2907,59 @@ class AIKernel:
                 **loop,
                 **extra,
             )
+        else:
+            _, gate = self._turn_budget_and_gate(request)
+            outcome = await deps.executor.execute(
+                plan,
+                context=context,
+                capabilities=request.capabilities,
+                confirmations=confirmations,
+                gate=gate,
+                **extra,
+            )
+        return await self._package_if_missing(request, outcome, tools, context, sink)
+
+    async def _package_if_missing(
+        self, request: TurnRequest, outcome: Any, tools: Sequence[Mapping[str, Any]],
+        context: Any, sink: Any,
+    ) -> Any:
+        """ADR-067: a project task delivered as a ZIP that ran to success without packaging is
+        packaged once, here, in the same turn and workspace, through the same executor (so the
+        capability grant and the tool's own refusals apply). The planner was told to package
+        last (ADR-063); this makes the deliverable not depend on it remembering. Any other turn,
+        a failed or held one, or one whose plan already packaged, is returned as it was. A
+        packaging failure is recorded as a failed step; the work itself still succeeded."""
+        name = "package_workspace"
+        delivery = request.delivery or {}
+        if (
+            outcome is None or not request.task_id or delivery.get("mode") != "zip"
+            or not getattr(outcome, "succeeded", False) or getattr(outcome, "pending_calls", None)
+            or getattr(self._resolve_agent(request), "id", None) != "engineer"
+            or not any(t.get("name") == name for t in tools)
+            or any(r.tool == name and r.ok for r in outcome.tool_reports)
+            # A plan that ran no tool at all (a replan that fell back to just answering) built
+            # nothing: there is nothing to package, and a failed step would only mislead.
+            or not any(r.ok for r in outcome.tool_reports)
+        ):
+            return outcome
+        step_id = "deliver_zip"
+        existing = {s.id.value for s in outcome.plan.steps}
+        while step_id in existing:
+            step_id = f"{step_id}_"
+        step = PlanStep(id=StepId(step_id), kind=StepKind.TOOL, tool=name,
+                        description="Package the project for download")
+        extra: dict[str, Any] = {"on_event": sink} if sink is not None else {}
         _, gate = self._turn_budget_and_gate(request)
-        return await deps.executor.execute(
-            plan,
-            context=context,
-            capabilities=request.capabilities,
-            confirmations=confirmations,
-            gate=gate,
-            **extra,
+        done = await self._deps.executor.execute(
+            Plan(id=PlanId.new(), goal=outcome.plan.goal, steps=(step,), max_steps=1),
+            context=context, capabilities=request.capabilities, gate=gate, **extra,
         )
+        steps = (*outcome.plan.steps, *done.plan.steps)
+        outcome.plan = replace(outcome.plan, steps=steps, max_steps=max(outcome.plan.max_steps, len(steps)))
+        outcome.results.update(done.results)
+        outcome.tool_reports.extend(done.tool_reports)
+        outcome.steps_run += done.steps_run
+        return outcome
 
     async def _iter_execution(
         self,
