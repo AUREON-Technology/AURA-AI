@@ -131,6 +131,8 @@ logger = get_logger("kernel")
 # Matches `tools/coding.py::_ENGINEER_CAPABILITY` -- not imported directly since `kernel/` sits
 # above `tools/` in the layering and must not import a concrete tool module.
 _ENGINEER_AGENT_CAPABILITY = "engineer_agent"
+#: What an Admin or SuperAdmin role carries (``security/role_capabilities.py``).
+_ADMIN_CAPABILITY = "admin.act"
 _URL_RE = re.compile(r"https?://\S+")
 #: One line of a replanned goal's "Progress so far" block (`PlanningEngine.replan`).
 _FAILED_LINE = re.compile(r"^Failed: (.{1,200}?) \(([a-z_]{1,48})\)\s*$", re.M)
@@ -2011,6 +2013,9 @@ class AIKernel:
             message=request.message,
             complexity_threshold=threshold,
             complexity=request.complexity,
+            # Admins (AURA_ADMIN_ROLES) are not held to a provider's per-user daily allowance:
+            # the owner's full Engineer access for Admin accounts (2026-12-01).
+            user_quota_exempt=_ADMIN_CAPABILITY in request.capabilities,
         )
 
     async def _require_engineer_consent(self, request: TurnRequest) -> None:
