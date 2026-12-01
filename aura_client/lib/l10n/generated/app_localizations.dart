@@ -10019,6 +10019,312 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'{name}: {message}'**
   String chatDocumentResult(String name, String message);
+
+  /// No description provided for @accountDetailsTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Your details'**
+  String get accountDetailsTitle;
+
+  /// No description provided for @accountRoleLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Role: {role}'**
+  String accountRoleLabel(String role);
+
+  /// No description provided for @accountDisplayNameLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Display name'**
+  String get accountDisplayNameLabel;
+
+  /// No description provided for @accountLanguageLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Language'**
+  String get accountLanguageLabel;
+
+  /// No description provided for @accountTimezoneLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Time zone'**
+  String get accountTimezoneLabel;
+
+  /// No description provided for @accountTimezoneHint.
+  ///
+  /// In en, this message translates to:
+  /// **'For example Africa/Cairo'**
+  String get accountTimezoneHint;
+
+  /// No description provided for @accountInvalidTimezone.
+  ///
+  /// In en, this message translates to:
+  /// **'That is not a time zone name. Use one like Africa/Cairo.'**
+  String get accountInvalidTimezone;
+
+  /// No description provided for @accountSave.
+  ///
+  /// In en, this message translates to:
+  /// **'Save'**
+  String get accountSave;
+
+  /// No description provided for @accountSaved.
+  ///
+  /// In en, this message translates to:
+  /// **'Your details are saved.'**
+  String get accountSaved;
+
+  /// No description provided for @accountChangePassword.
+  ///
+  /// In en, this message translates to:
+  /// **'Change password'**
+  String get accountChangePassword;
+
+  /// No description provided for @accountPasswordCurrent.
+  ///
+  /// In en, this message translates to:
+  /// **'Current password'**
+  String get accountPasswordCurrent;
+
+  /// No description provided for @accountPasswordNew.
+  ///
+  /// In en, this message translates to:
+  /// **'New password'**
+  String get accountPasswordNew;
+
+  /// No description provided for @accountPasswordConfirm.
+  ///
+  /// In en, this message translates to:
+  /// **'Confirm new password'**
+  String get accountPasswordConfirm;
+
+  /// No description provided for @accountPasswordRules.
+  ///
+  /// In en, this message translates to:
+  /// **'At least 12 characters, with upper and lower case letters, a digit and a symbol.'**
+  String get accountPasswordRules;
+
+  /// No description provided for @accountPasswordMismatch.
+  ///
+  /// In en, this message translates to:
+  /// **'The new passwords do not match.'**
+  String get accountPasswordMismatch;
+
+  /// No description provided for @accountPasswordWeak.
+  ///
+  /// In en, this message translates to:
+  /// **'That password is too weak. It needs at least 12 characters, with upper and lower case letters, a digit and a symbol.'**
+  String get accountPasswordWeak;
+
+  /// No description provided for @accountPasswordWrongCurrent.
+  ///
+  /// In en, this message translates to:
+  /// **'The current password is not right.'**
+  String get accountPasswordWrongCurrent;
+
+  /// No description provided for @accountPasswordNotEnabled.
+  ///
+  /// In en, this message translates to:
+  /// **'This account signs in without a password, so there is none to change. Add one under Sign-in methods.'**
+  String get accountPasswordNotEnabled;
+
+  /// No description provided for @accountPasswordUnavailable.
+  ///
+  /// In en, this message translates to:
+  /// **'Password changes are not available on this server right now.'**
+  String get accountPasswordUnavailable;
+
+  /// No description provided for @accountPasswordTooMany.
+  ///
+  /// In en, this message translates to:
+  /// **'Too many attempts. Try again in a few minutes.'**
+  String get accountPasswordTooMany;
+
+  /// No description provided for @accountPasswordFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'The password was not changed. Try again in a minute.'**
+  String get accountPasswordFailed;
+
+  /// No description provided for @accountPasswordChanged.
+  ///
+  /// In en, this message translates to:
+  /// **'Your password is changed. Sign in again on each of your devices.'**
+  String get accountPasswordChanged;
+
+  /// No description provided for @modelPrefsTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Model preferences'**
+  String get modelPrefsTitle;
+
+  /// No description provided for @modelPrefsExplainer.
+  ///
+  /// In en, this message translates to:
+  /// **'Choose how your chats are routed. Which model may see your content is still decided by how sensitive it is; these preferences work inside those limits.'**
+  String get modelPrefsExplainer;
+
+  /// No description provided for @modelPrefsPolicyLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Routing'**
+  String get modelPrefsPolicyLabel;
+
+  /// No description provided for @modelPrefsPolicyDefault.
+  ///
+  /// In en, this message translates to:
+  /// **'Server default ({policy})'**
+  String modelPrefsPolicyDefault(String policy);
+
+  /// No description provided for @modelPolicyLocalFirst.
+  ///
+  /// In en, this message translates to:
+  /// **'Local first'**
+  String get modelPolicyLocalFirst;
+
+  /// No description provided for @modelPolicyCheapest.
+  ///
+  /// In en, this message translates to:
+  /// **'Cheapest'**
+  String get modelPolicyCheapest;
+
+  /// No description provided for @modelPolicyFastest.
+  ///
+  /// In en, this message translates to:
+  /// **'Fastest'**
+  String get modelPolicyFastest;
+
+  /// No description provided for @modelPolicyQualityFirst.
+  ///
+  /// In en, this message translates to:
+  /// **'Best quality'**
+  String get modelPolicyQualityFirst;
+
+  /// No description provided for @modelPolicyBalanced.
+  ///
+  /// In en, this message translates to:
+  /// **'Balanced'**
+  String get modelPolicyBalanced;
+
+  /// No description provided for @modelPrefsRequireLocal.
+  ///
+  /// In en, this message translates to:
+  /// **'Only use models on this server\'s own hardware'**
+  String get modelPrefsRequireLocal;
+
+  /// No description provided for @modelPrefsRequireLocalNone.
+  ///
+  /// In en, this message translates to:
+  /// **'No local model is configured on this server, so this cannot be turned on.'**
+  String get modelPrefsRequireLocalNone;
+
+  /// No description provided for @modelPrefsReset.
+  ///
+  /// In en, this message translates to:
+  /// **'Reset to defaults'**
+  String get modelPrefsReset;
+
+  /// No description provided for @modelPrefsSaved.
+  ///
+  /// In en, this message translates to:
+  /// **'Preferences saved.'**
+  String get modelPrefsSaved;
+
+  /// No description provided for @modelsCatalogTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Models on this server'**
+  String get modelsCatalogTitle;
+
+  /// No description provided for @modelsCatalogEmpty.
+  ///
+  /// In en, this message translates to:
+  /// **'This server lists no models.'**
+  String get modelsCatalogEmpty;
+
+  /// No description provided for @modelLocal.
+  ///
+  /// In en, this message translates to:
+  /// **'Self-hosted'**
+  String get modelLocal;
+
+  /// No description provided for @modelThirdParty.
+  ///
+  /// In en, this message translates to:
+  /// **'Hosted by a third party'**
+  String get modelThirdParty;
+
+  /// No description provided for @modelUnavailable.
+  ///
+  /// In en, this message translates to:
+  /// **'Not answering right now'**
+  String get modelUnavailable;
+
+  /// No description provided for @modelTrainsOnPrompts.
+  ///
+  /// In en, this message translates to:
+  /// **'May train on prompts'**
+  String get modelTrainsOnPrompts;
+
+  /// No description provided for @usageServerTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Your plan this month'**
+  String get usageServerTitle;
+
+  /// No description provided for @usageNotMetered.
+  ///
+  /// In en, this message translates to:
+  /// **'Your account has no usage limits.'**
+  String get usageNotMetered;
+
+  /// No description provided for @usagePlan.
+  ///
+  /// In en, this message translates to:
+  /// **'Plan: {plan}'**
+  String usagePlan(String plan);
+
+  /// No description provided for @usageMessages.
+  ///
+  /// In en, this message translates to:
+  /// **'Messages: {used} of {allowed}'**
+  String usageMessages(int used, int allowed);
+
+  /// No description provided for @usageStorage.
+  ///
+  /// In en, this message translates to:
+  /// **'Storage: {used} of {allowed}'**
+  String usageStorage(String used, String allowed);
+
+  /// No description provided for @usageTokens.
+  ///
+  /// In en, this message translates to:
+  /// **'{tokens} tokens over {turns} replies this month'**
+  String usageTokens(int tokens, int turns);
+
+  /// No description provided for @usageResets.
+  ///
+  /// In en, this message translates to:
+  /// **'Resets on {date}'**
+  String usageResets(String date);
+
+  /// No description provided for @usageHistoryTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Messages by month'**
+  String get usageHistoryTitle;
+
+  /// No description provided for @accountLanguageEnglish.
+  ///
+  /// In en, this message translates to:
+  /// **'English'**
+  String get accountLanguageEnglish;
+
+  /// No description provided for @accountLanguageArabic.
+  ///
+  /// In en, this message translates to:
+  /// **'العربية'**
+  String get accountLanguageArabic;
 }
 
 class _AppLocalizationsDelegate
