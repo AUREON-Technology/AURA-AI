@@ -24,6 +24,8 @@ _ENV = {
     "AURA_GITHUB_OAUTH_CLIENT_ID": "client-id",
     "AURA_GITHUB_OAUTH_CLIENT_SECRET": "client-secret",
     "AURA_GITHUB_OAUTH_CALLBACK_URL": "https://aura.example/api/v3/integrations/github/callback",
+    # Connecting GitHub needs the Engineer (audit E5); these accounts are Developers who have it.
+    "AURA_ENGINEER_AGENT_ROLES": "Developer",
 }
 
 
@@ -114,7 +116,7 @@ class TestGitHubLinkIntegration(unittest.TestCase):
         app.include_router(router)
         return TestClient(app)
 
-    def _account(self, client, email):
+    def _account(self, client, email, role="Developer"):
         from infrastructure.db.base import get_session_factory
         from infrastructure.db.models import User
         from services.jwt_auth import issue_token_pair
@@ -127,7 +129,7 @@ class TestGitHubLinkIntegration(unittest.TestCase):
                 await db.commit()
 
         client.portal.call(create)
-        token = issue_token_pair({"uid": subject, "email": email})["access_token"]
+        token = issue_token_pair({"uid": subject, "email": email, "role": role})["access_token"]
         return subject, {"Authorization": f"Bearer {token}"}
 
     def _linked_to(self, client, subject):
@@ -149,6 +151,13 @@ class TestGitHubLinkIntegration(unittest.TestCase):
     @staticmethod
     def _state(authorize_url):
         return re.search(r"state=([^&]+)", authorize_url).group(1)
+
+    def test_an_account_without_the_engineer_cannot_connect(self):
+        """Audit E5 (2026-11-30): it stored a GitHub token it could never use."""
+        with self._client() as client:
+            _, auth = self._account(client, f"user-{uuid.uuid4().hex[:4]}@example.com", role="User")
+            response = client.get("/api/v3/integrations/github/connect", headers=auth)
+            self.assertEqual(response.status_code, 403)
 
     def test_the_callback_alone_links_nothing_and_names_the_account(self):
         """The attack: the attacker's link opened in the victim's browser."""
