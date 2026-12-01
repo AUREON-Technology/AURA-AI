@@ -117,22 +117,26 @@ jobs:
           test -f app-artifact/app-version.json
 
       # aura_web/Dockerfile builds from the repository root. The staged tree has the same layout.
+      # Staged OUTSIDE the checkout: `railway up` honours the repository's .gitignore, whose `*.exe`
+      # dropped the installer from the upload while latest.json went through, so the install page
+      # offered a download that answered 404 (found on main at 39e688fa, the first deploy with a
+      # Windows build).
       - name: Stage the web service
         run: |
           set -euo pipefail
-          mkdir -p stage/scripts
-          cp -r aura_web stage/aura_web
-          cp scripts/AURA-Desktop-Setup.cmd stage/scripts/
-          rm -rf stage/aura_web/app-build
-          mkdir -p stage/aura_web/app-build
-          cp -r app-artifact/. stage/aura_web/app-build/
+          mkdir -p "$RUNNER_TEMP"/web-stage/scripts
+          cp -r aura_web "$RUNNER_TEMP"/web-stage/aura_web
+          cp scripts/AURA-Desktop-Setup.cmd "$RUNNER_TEMP"/web-stage/scripts/
+          rm -rf "$RUNNER_TEMP"/web-stage/aura_web/app-build
+          mkdir -p "$RUNNER_TEMP"/web-stage/aura_web/app-build
+          cp -r app-artifact/. "$RUNNER_TEMP"/web-stage/aura_web/app-build/
 
       # Keep the installer that is live. A first deploy (nothing published yet, 404) simply has
       # none to keep. A manifest that does not match its installer is not carried forward.
       - name: Carry the live desktop installer into this deploy
         run: |
           set -euo pipefail
-          dest=stage/aura_web/build-assets
+          dest="$RUNNER_TEMP"/web-stage/aura_web/build-assets
           status="$(curl -sS -o live-latest.json -w '%{http_code}' "${SITE_URL}/desktop-ide/download/latest.json" || true)"
           if [ "$status" != "200" ]; then
             echo "::notice::No desktop installer is published yet (latest.json answered ${status}); nothing to carry."
@@ -143,7 +147,12 @@ jobs:
           case "$name" in
             *[!A-Za-z0-9._-]*|'') echo "::error::unexpected installer name '${name}' in the live latest.json"; exit 1 ;;
           esac
-          curl -fsS -o "installer.bin" "${SITE_URL}/desktop-ide/download/${name}"
+          # A manifest whose installer is not served (a broken earlier deploy) is not carried: a
+          # page offering a download that 404s is worse than one saying none is published yet.
+          if ! curl -fsS -o "installer.bin" "${SITE_URL}/desktop-ide/download/${name}"; then
+            echo "::warning::latest.json names ${name}, but the live site does not serve it; carrying no installer. The next Desktop Main Channel run publishes one."
+            exit 0
+          fi
           have="$(sha256sum installer.bin | cut -d' ' -f1)"
           if [ "$want" != "$have" ]; then
             echo "::error::the live installer's SHA-256 (${have}) does not match the live latest.json (${want}); not carrying it forward"
@@ -155,7 +164,7 @@ jobs:
           ls -l "$dest"
 
       - name: Deploy to Railway
-        working-directory: stage
+        working-directory: ${{ runner.temp }}/web-stage
         run: |
           set -euo pipefail
           if [ -z "${RAILWAY_TOKEN:-}" ]; then
