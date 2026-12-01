@@ -47,6 +47,7 @@ from ..domain.errors import (
     NotFoundError,
     ValidationError,
 )
+from ..domain.caller_context import CallerContext, safe_context_source, split_context_text
 from ..domain.delivery import REPO_PATTERN, Delivery, is_valid_branch
 from ..domain.project import plan_complexity
 from ..domain.identifiers import CorrelationId
@@ -89,6 +90,12 @@ class PlanTruncatedError(ValidationError):
     """422: the analyst's answer was cut short, so there is no whole plan to approve."""
 
     kind = "plan_truncated"
+
+
+class AttachmentsTooLargeError(ValidationError):
+    """422: the attachments' text is more than one turn can carry; the details name them."""
+
+    kind = "attachments_too_large"
 
 
 class TaskNotAwaitingApprovalError(ConflictError):
@@ -171,6 +178,8 @@ def register_agent_task_ops(
         desktop_task_isolation: bool = False
         workspace_root: str | None = Field(default=None, max_length=1024)
         context: list[ContextEntry] = Field(default_factory=list, max_length=16)
+        #: Uploaded files to attach (``POST /agents/tasks/attachments``, ADR-064).
+        attachments: list[str] = Field(default_factory=list, max_length=20)
         client_request_id: str | None = Field(default=None, max_length=255)
         idempotency_key: str | None = Field(default=None, max_length=255)
 
@@ -304,6 +313,8 @@ def register_agent_task_ops(
         session_id: str | None, run_at: datetime | None, fields: dict[str, Any],
         delivery: Delivery | None = None, handoff: dict[str, Any] | None = None,
         complexity: str | None = None,
+        extra_context: list[dict[str, Any]] | None = None,
+        attachments: tuple[dict[str, Any], ...] = (),
     ) -> AgentTask:
         """Validate, admit and queue one task -- the path every new task takes, whether a person
         submitted it or an approved plan created it, so the checks are the same for both."""
@@ -315,6 +326,14 @@ def register_agent_task_ops(
         )
         if complexity is not None:
             turn = replace(turn, complexity=complexity)
+        if extra_context:
+            # Attachment text (ADR-064): more than the request model's 16 entries can hold, so it
+            # joins the turn here -- caller context like any other, DATA, guarded and fenced.
+            turn = replace(turn, caller_context=(
+                *turn.caller_context,
+                *(CallerContext.of(id=e["id"], text=e["text"], source=e.get("source", ""))
+                  for e in extra_context),
+            ))
         task_id = str(uuid.uuid4())
         delivery_view = delivery.to_dict(task_id, goal) if delivery is not None else None
         if delivery_view is not None:
@@ -328,7 +347,7 @@ def register_agent_task_ops(
             task = AgentTask(
                 id=task_id, owner=caller.user_id.value, goal=goal,
                 delivery=delivery_view,
-                handoff=handoff, complexity=complexity,
+                handoff=handoff, complexity=complexity, attachments=tuple(attachments),
                 persona=persona, status=TaskStatus.QUEUED, priority=priority,
                 created_at=now, updated_at=now, run_at=run_at, heartbeat_at=now,
                 correlation_id=CorrelationId.new().value, attempts=1,
@@ -340,6 +359,84 @@ def register_agent_task_ops(
             await release_turn(reservation)
             raise
         return task
+
+    #: Attachment text one turn may carry (ADR-064): 60 entries of MAX_UNTRUSTED_CHARS.
+    max_attachment_entries = 60
+
+    async def _attachment_context(
+        owner: str, ids: list[str],
+    ) -> tuple[list[dict[str, Any]], tuple[dict[str, Any], ...]]:
+        """The caller-context entries for ``ids`` -- each attachment's text whole and in order,
+        plus a plain note for what could not be read -- and the task's record of them. Another
+        person's id, or one that expired, is 404; more text than a turn carries is 422 naming the
+        files, never a silent cut."""
+        store_ = getattr(container, "task_attachments", None)
+        entries: list[dict[str, Any]] = []
+        meta: list[dict[str, Any]] = []
+        names: list[str] = []
+        chars = 0
+        for n, attachment_id in enumerate(dict.fromkeys(ids), start=1):
+            record = await store_.get(owner, attachment_id) if store_ is not None else None
+            if record is None:
+                raise NotFoundError("attachment not found", details={"attachment_id": attachment_id})
+            name = str(record.get("name") or "attachment")
+            names.append(name)
+            source = safe_context_source(f"attachment:{name}")
+            text = str(record.get("text") or "")
+            chars += len(text)
+            status = str(record.get("status") or "unreadable")
+            # The real name (any script) in the text; the source label may have had to lose it.
+            entries.append({"id": f"att{n}-name", "source": source,
+                            "text": f"Attached file: {name} ({record.get('kind')}, {status})"})
+            for k, part in enumerate(split_context_text(text), start=1):
+                entries.append({"id": f"att{n}-p{k}", "text": part, "source": source})
+            if status != "read":
+                note = "; ".join(str(x) for x in record.get("notes") or ())[:1500]
+                said = ("its contents could not be read" if status == "unreadable"
+                        else "only part of it could be read")
+                entries.append({"id": f"att{n}-note", "source": source,
+                                "text": f"The person attached {name} ({record.get('kind')}); {said}. {note}".strip()})
+            meta.append({"id": attachment_id, "name": name, "kind": record.get("kind"), "status": status})
+        if len(entries) > max_attachment_entries:
+            raise AttachmentsTooLargeError(
+                "the attachments hold more text than one task can carry; attach fewer or shorter files",
+                details={"attachments": names, "chars": chars,
+                         "max_chars": max_attachment_entries * MAX_UNTRUSTED_CHARS},
+            )
+        return entries, tuple(meta)
+
+    from fastapi import File, UploadFile
+
+    @router.post("/agents/tasks/attachments", status_code=201)
+    async def upload_attachment(
+        request: Request, file: UploadFile = File(...), caller: Any = Depends(principal),
+    ) -> JSONResponse:
+        """Attach a file of any type to a project (ADR-064, decision D-5): ``201`` with
+        ``{id, name, bytes, kind, status, chars, notes, members}``. ``status`` is ``read``,
+        ``partly_read`` or ``unreadable`` -- an image or audio file is accepted and named, its
+        contents reported unreadable. Send the ``id`` in ``attachments`` when submitting the
+        task. Kept ``AGENT_TASKS_ATTACHMENT_TTL_S`` (24 h) until then."""
+        from ..tasks.intake import read_attachment
+
+        await enforce_rate_limit(request, caller, "ingest")
+        limit = settings.attachment_max_bytes
+        data = await file.read(limit + 1)
+        if len(data) > limit:
+            raise ValidationError(
+                "the file is larger than the upload limit",
+                details={"limit_bytes": limit, "reason": "attachment_too_large"},
+            )
+        name = re.sub(r"[\\/\x00-\x1f]", "_", (file.filename or "attachment").rsplit("/", 1)[-1])[:200] or "attachment"
+        read = await asyncio.to_thread(read_attachment, name, data)
+        record = {
+            "name": name, "bytes": len(data), "kind": read.kind, "status": read.status,
+            "chars": len(read.text), "notes": list(read.notes),
+            "members": [{"name": m.name, "status": m.status, "kind": m.kind} for m in read.members][:200],
+            "text": read.text,
+        }
+        attachment_id = await container.task_attachments.put(caller.user_id.value, record)
+        view = {k: v for k, v in record.items() if k != "text"}
+        return JSONResponse(status_code=201, content={"attachment": {"id": attachment_id, **view}})
 
     # -- submit --------------------------------------------------------------------------
 
@@ -382,6 +479,7 @@ def register_agent_task_ops(
             if existing is not None:
                 return _replay_response(existing)
         try:
+            extra_context, attachment_meta = await _attachment_context(owner, payload.attachments)
             task = await _submit_task(
                 request, caller,
                 goal=payload.goal, persona=payload.persona, priority=payload.priority,
@@ -403,6 +501,7 @@ def register_agent_task_ops(
                     Delivery(payload.delivery.repo, payload.delivery.base, payload.delivery.target)
                     if payload.delivery is not None else None
                 ),
+                extra_context=extra_context, attachments=attachment_meta,
             )
         except BaseException:
             if key:
@@ -620,7 +719,7 @@ def register_agent_task_ops(
         if not text.strip():
             raise PlanTruncatedError("the analyst produced no plan to approve",
                                      details={"reason": "plan_empty"})
-        chunks = [text[i:i + MAX_UNTRUSTED_CHARS] for i in range(0, len(text), MAX_UNTRUSTED_CHARS)]
+        chunks = split_context_text(text)
         if len(chunks) > max_plan_entries:
             raise PlanTruncatedError("the plan is too long to hand over",
                                      details={"reason": "plan_too_long"})
@@ -703,9 +802,14 @@ def register_agent_task_ops(
                 "workspace_root": spec.get("workspace_root"),
                 "context": context,
             })
+            carried = [
+                dict(c) for c in spec.get("caller_context") or ()
+                if str(c.get("source", "")).startswith("attachment:")
+            ]
             new = await _submit_task(
                 request, caller, goal=task.goal, persona=persona, priority=task.priority,
                 session_id=task.session_id, run_at=None, fields=fields,
+                extra_context=carried, attachments=tuple(dict(a) for a in task.attachments),
                 delivery=Delivery.from_dict(task.delivery) if task.delivery else None,
                 handoff={"from_task_id": task.id, "kind": kind},
                 # The analyst's rating picks the Engineer's model tier (D-3, ADR-062).

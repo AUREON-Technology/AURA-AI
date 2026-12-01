@@ -54,6 +54,7 @@ from .domain.identifiers import SessionId
 from .execution.agentic_loop import AgenticExecutor
 from .execution.authoring import FileAuthor
 from .tasks.artifacts import TaskArtifactStore
+from .tasks.attachments import TaskAttachmentStore
 from .execution.critic import Critic, LLMCritic
 from .execution.recovery import RecoveryPolicy
 from .execution.stuck import StuckConfig
@@ -519,6 +520,10 @@ class Container:
         # which file into it (`package_workspace`), and read by the task routes.
         self.task_artifacts = TaskArtifactStore(
             self.cache_backend, ttl_s=settings.agent_tasks.artifact_ttl_s,
+        )
+        # ADR-064: files a person attached to a project, waiting to be attached to a task.
+        self.task_attachments = TaskAttachmentStore(
+            self.cache_backend, ttl_s=settings.agent_tasks.attachment_ttl_s,
         )
         self.tools = self._build_tools()
         self.planner = (
