@@ -7698,6 +7698,60 @@
   "@newProjectSubmitted": {
     "description": "New project: submitted"
   },
+  "notifPlanReadyTitle": "A plan is ready",
+  "@notifPlanReadyTitle": {
+    "description": "Notification: an analyst's plan waits for review"
+  },
+  "notifPlanReadyMessage": "The analyst's plan is waiting for your review.",
+  "@notifPlanReadyMessage": {
+    "description": "Notification body"
+  },
+  "notifTaskFinishedTitle": "Project finished",
+  "@notifTaskFinishedTitle": {
+    "description": "Notification: an Engineer task ended successfully"
+  },
+  "notifTaskFinishedMessage": "The Engineer has finished. Open it to see what was delivered.",
+  "@notifTaskFinishedMessage": {
+    "description": "Notification body"
+  },
+  "notifTaskStoppedTitle": "Project stopped",
+  "@notifTaskStoppedTitle": {
+    "description": "Notification: an Engineer task failed or was cancelled"
+  },
+  "notifTaskStoppedMessage": "The Engineer did not finish. Open it to see why.",
+  "@notifTaskStoppedMessage": {
+    "description": "Notification body"
+  },
+  "agentTaskTryAgain": "Try again",
+  "@agentTaskTryAgain": {
+    "description": "Task detail: retry a retryable failure"
+  },
+  "agentTaskRetriedSnack": "Trying again.",
+  "@agentTaskRetriedSnack": {
+    "description": "Snackbar after retrying a task"
+  },
+  "agentTaskRunningFor": "Running for {minutes} min",
+  "@agentTaskRunningFor": {
+    "description": "Task detail: elapsed time",
+    "placeholders": {
+      "minutes": {
+        "type": "int"
+      }
+    }
+  },
+  "agentTaskQueuedPosition": "Waiting to start (number {position} in line)",
+  "@agentTaskQueuedPosition": {
+    "description": "Task detail: queue position",
+    "placeholders": {
+      "position": {
+        "type": "int"
+      }
+    }
+  },
+  "agentTaskLongNote": "A project can take several minutes. You can leave this page; you will be notified when it needs you or is done.",
+  "@agentTaskLongNote": {
+    "description": "Task detail: progress note"
+  },
   "runSearchTitle": "Run history",
   "@runSearchTitle": {
     "description": "Run search screen title"

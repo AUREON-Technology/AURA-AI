@@ -52,7 +52,8 @@ class _AgentTaskDetailPageState extends ConsumerState<AgentTaskDetailPage> {
   }
 
   void _keepFresh(AgentTask task) {
-    if (task.isActive) {
+    // Waiting for approval refreshes too: an approval from another device moves it on.
+    if (task.isActive || task.status == 'awaiting_approval') {
       _refresh ??= Timer.periodic(AgentTaskDetailPage.refreshEvery, (_) {
         if (mounted) ref.invalidate(agentTaskProvider(widget.taskId));
       });
@@ -182,6 +183,20 @@ class _AgentTaskDetailPageState extends ConsumerState<AgentTaskDetailPage> {
             const SizedBox(height: AuraSpacing.sm),
             Text(task.errorMessage!, style: text.bodyMedium?.copyWith(color: AuraPalette.of(context).danger)),
           ],
+          if (task.isFailed && task.errorRetryable) ...[
+            const SizedBox(height: AuraSpacing.sm),
+            AuraButton(
+              key: const ValueKey('agent-task-retry'),
+              label: context.l10n.agentTaskTryAgain,
+              icon: Icons.refresh,
+              loading: _busy,
+              onPressed: _busy ? null : _retry,
+            ),
+          ],
+          if (task.isActive) ...[
+            const SizedBox(height: AuraSpacing.sm),
+            _ProgressLine(task: task),
+          ],
           if (task.shownComplexity != null) ...[
             const SizedBox(height: AuraSpacing.sm),
             _ComplexityLine(complexity: task.shownComplexity!),
@@ -229,6 +244,14 @@ class _AgentTaskDetailPageState extends ConsumerState<AgentTaskDetailPage> {
         ref.invalidate(agentTaskProvider(widget.taskId));
         if (mounted) {
           ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(context.l10n.agentTaskApprovedSnack)));
+        }
+      });
+
+  Future<void> _retry() => _run(() async {
+        await ref.read(agentTaskRepositoryProvider).retry(widget.taskId);
+        ref.invalidate(agentTaskProvider(widget.taskId));
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(context.l10n.agentTaskRetriedSnack)));
         }
       });
 
@@ -623,6 +646,42 @@ class _ComplexityLine extends StatelessWidget {
         Expanded(
           child: Text(label, style: Theme.of(context).textTheme.bodyMedium?.copyWith(color: palette.textSecondary)),
         ),
+      ],
+    );
+  }
+}
+
+/// UX-05 (partial): that it is moving -- elapsed time or place in line -- and that it can be left.
+class _ProgressLine extends StatelessWidget {
+  const _ProgressLine({required this.task});
+
+  final AgentTask task;
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = context.l10n;
+    final palette = AuraPalette.of(context);
+    final style = Theme.of(context).textTheme.bodySmall?.copyWith(color: palette.textSecondary);
+    final started = task.startedAt;
+    final line = task.status == 'queued' && task.queuePosition != null
+        ? l10n.agentTaskQueuedPosition(task.queuePosition!)
+        : started != null
+            ? l10n.agentTaskRunningFor(DateTime.now().difference(started).inMinutes)
+            : null;
+    return Column(
+      key: const ValueKey('agent-task-progress'),
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Row(
+          children: [
+            // A still icon, not a spinner: the page re-reads the task every few seconds anyway.
+            Icon(Icons.hourglass_top, size: 16, color: palette.textSecondary),
+            const SizedBox(width: AuraSpacing.sm),
+            if (line != null) Expanded(child: Text(line, style: Theme.of(context).textTheme.bodyMedium)),
+          ],
+        ),
+        const SizedBox(height: AuraSpacing.xs),
+        Text(l10n.agentTaskLongNote, style: style),
       ],
     );
   }

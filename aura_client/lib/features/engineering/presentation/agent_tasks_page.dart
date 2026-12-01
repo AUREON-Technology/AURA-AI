@@ -174,7 +174,7 @@ class _QueuedTaskTile extends ConsumerWidget {
             Text(
               label,
               key: ValueKey(failed ? 'agent-task-not-sent-label' : 'agent-task-waiting-label'),
-              style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: accent),
+              style: Theme.of(context).textTheme.labelMedium?.copyWith(fontWeight: FontWeight.w600, color: accent),
             ),
           ],
         ),
@@ -182,7 +182,7 @@ class _QueuedTaskTile extends ConsumerWidget {
         Text(entry.goal, maxLines: 4, overflow: TextOverflow.ellipsis),
         if (reason != null && reason.isNotEmpty) ...[
           const SizedBox(height: AuraSpacing.xs),
-          Text(reason, style: TextStyle(fontSize: 12, color: palette.textSecondary)),
+          Text(reason, style: Theme.of(context).textTheme.labelMedium?.copyWith(color: palette.textSecondary)),
         ],
         Wrap(
           spacing: AuraSpacing.sm,
@@ -271,12 +271,12 @@ class _TaskTile extends StatelessWidget {
                 Text(
                   word,
                   key: failed ? const ValueKey('agent-task-failed-label') : null,
-                  style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: color),
+                  style: Theme.of(context).textTheme.labelMedium?.copyWith(fontWeight: FontWeight.w600, color: color),
                 ),
                 const Spacer(),
                 Text(
                   DateFormat.yMMMd().add_jm().format(task.createdAt.toLocal()),
-                  style: TextStyle(fontSize: 11, color: palette.textSecondary),
+                  style: Theme.of(context).textTheme.labelSmall?.copyWith(color: palette.textSecondary),
                 ),
               ],
             ),
@@ -285,7 +285,7 @@ class _TaskTile extends StatelessWidget {
             if (failed && task.errorMessage != null)
               Padding(
                 padding: const EdgeInsets.only(top: AuraSpacing.xs),
-                child: Text(task.errorMessage!, style: TextStyle(fontSize: 12, color: palette.danger)),
+                child: Text(task.errorMessage!, style: Theme.of(context).textTheme.labelMedium?.copyWith(color: palette.danger)),
               ),
           ],
         ),

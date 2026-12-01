@@ -24,6 +24,8 @@ class AgentTask {
     required this.createdAt,
     this.queuePosition,
     this.errorMessage,
+    this.errorRetryable = false,
+    this.startedAt,
     this.runId,
     this.resultMessage,
     this.resultTruncated = false,
@@ -46,6 +48,10 @@ class AgentTask {
   final DateTime createdAt;
   final int? queuePosition;
   final String? errorMessage;
+
+  /// The failure is worth retrying (a restart's `interrupted`, a busy provider): Try again.
+  final bool errorRetryable;
+  final DateTime? startedAt;
   final String? runId;
 
   /// `result.message`: the answer, or for `plan_ready` the analyst's plan. Only `GET` of one task
@@ -105,6 +111,8 @@ class AgentTask {
       createdAt: DateTime.tryParse(json['created_at']?.toString() ?? '') ?? DateTime.now(),
       queuePosition: position is int ? position : null,
       errorMessage: error is Map ? error['message']?.toString() : null,
+      errorRetryable: error is Map && error['retryable'] == true,
+      startedAt: DateTime.tryParse(json['started_at']?.toString() ?? ''),
       runId: json['run_id']?.toString(),
       resultMessage: result is Map ? result['message']?.toString() : null,
       resultTruncated: result is Map && result['truncated'] == true,
@@ -357,6 +365,16 @@ class AgentTaskRepository {
       path: '/api/v3/agents/tasks/${Uri.encodeComponent(id)}/approve',
       body: {'approval_ids': approvalIds, 'client_request_id': ?clientRequestId},
       idempotencyKey: clientRequestId,
+    );
+    return AgentTask.fromJson(_asMap(decoded['task']), queue: _asMap(decoded['queue']));
+  }
+
+  /// `POST /agents/tasks/{id}/retry`: a retryable failure runs again as the same task (ADR-065).
+  Future<AgentTask> retry(String id) async {
+    final decoded = await _api.json(
+      method: 'POST',
+      path: '/api/v3/agents/tasks/${Uri.encodeComponent(id)}/retry',
+      body: const {},
     );
     return AgentTask.fromJson(_asMap(decoded['task']), queue: _asMap(decoded['queue']));
   }

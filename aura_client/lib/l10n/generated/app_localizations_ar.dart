@@ -5772,6 +5772,45 @@ class AppLocalizationsAr extends AppLocalizations {
   String get newProjectSubmitted => 'اتبعت. المحلل بيكتب الخطة.';
 
   @override
+  String get notifPlanReadyTitle => 'في خطة جاهزة';
+
+  @override
+  String get notifPlanReadyMessage => 'خطة المحلل مستنية مراجعتك.';
+
+  @override
+  String get notifTaskFinishedTitle => 'المشروع خلص';
+
+  @override
+  String get notifTaskFinishedMessage =>
+      'المهندس خلص. افتحه عشان تشوف اللي اتسلّم.';
+
+  @override
+  String get notifTaskStoppedTitle => 'المشروع وقف';
+
+  @override
+  String get notifTaskStoppedMessage => 'المهندس مكمّلش. افتحه عشان تعرف ليه.';
+
+  @override
+  String get agentTaskTryAgain => 'حاول تاني';
+
+  @override
+  String get agentTaskRetriedSnack => 'بنحاول تاني.';
+
+  @override
+  String agentTaskRunningFor(int minutes) {
+    return 'شغّال من $minutes دقيقة';
+  }
+
+  @override
+  String agentTaskQueuedPosition(int position) {
+    return 'مستني يبدأ (رقم $position في الطابور)';
+  }
+
+  @override
+  String get agentTaskLongNote =>
+      'المشروع ممكن ياخد كذا دقيقة. تقدر تسيب الصفحة دي؛ هيوصلك إشعار لما يحتاجك أو يخلص.';
+
+  @override
   String get runSearchTitle => 'سجل التشغيلات';
 
   @override

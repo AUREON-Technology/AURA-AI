@@ -9654,6 +9654,72 @@ abstract class AppLocalizations {
   /// **'Sent. The analyst is writing the plan.'**
   String get newProjectSubmitted;
 
+  /// Notification: an analyst's plan waits for review
+  ///
+  /// In en, this message translates to:
+  /// **'A plan is ready'**
+  String get notifPlanReadyTitle;
+
+  /// Notification body
+  ///
+  /// In en, this message translates to:
+  /// **'The analyst\'s plan is waiting for your review.'**
+  String get notifPlanReadyMessage;
+
+  /// Notification: an Engineer task ended successfully
+  ///
+  /// In en, this message translates to:
+  /// **'Project finished'**
+  String get notifTaskFinishedTitle;
+
+  /// Notification body
+  ///
+  /// In en, this message translates to:
+  /// **'The Engineer has finished. Open it to see what was delivered.'**
+  String get notifTaskFinishedMessage;
+
+  /// Notification: an Engineer task failed or was cancelled
+  ///
+  /// In en, this message translates to:
+  /// **'Project stopped'**
+  String get notifTaskStoppedTitle;
+
+  /// Notification body
+  ///
+  /// In en, this message translates to:
+  /// **'The Engineer did not finish. Open it to see why.'**
+  String get notifTaskStoppedMessage;
+
+  /// Task detail: retry a retryable failure
+  ///
+  /// In en, this message translates to:
+  /// **'Try again'**
+  String get agentTaskTryAgain;
+
+  /// Snackbar after retrying a task
+  ///
+  /// In en, this message translates to:
+  /// **'Trying again.'**
+  String get agentTaskRetriedSnack;
+
+  /// Task detail: elapsed time
+  ///
+  /// In en, this message translates to:
+  /// **'Running for {minutes} min'**
+  String agentTaskRunningFor(int minutes);
+
+  /// Task detail: queue position
+  ///
+  /// In en, this message translates to:
+  /// **'Waiting to start (number {position} in line)'**
+  String agentTaskQueuedPosition(int position);
+
+  /// Task detail: progress note
+  ///
+  /// In en, this message translates to:
+  /// **'A project can take several minutes. You can leave this page; you will be notified when it needs you or is done.'**
+  String get agentTaskLongNote;
+
   /// Run search screen title
   ///
   /// In en, this message translates to:

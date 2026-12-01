@@ -286,26 +286,18 @@ class _EngineerRunTile extends StatelessWidget {
                 if (run.prUrl != null)
                   Text(
                     run.prUrl!,
-                    style: TextStyle(
-                      fontFamily: 'Courier',
-                      fontSize: 12,
-                      color: palette.brand,
-                    ),
+                    style: AuraTypography.code(palette, color: palette.brand, fontSize: 12),
                     overflow: TextOverflow.ellipsis,
                   )
                 else if (run.branch != null)
                   Text(
                     run.branch!,
-                    style: TextStyle(
-                      fontFamily: 'Courier',
-                      fontSize: 12,
-                      color: palette.textSecondary,
-                    ),
+                    style: AuraTypography.code(palette, color: palette.textSecondary, fontSize: 12),
                   ),
                 const SizedBox(height: 2),
                 Text(
                   DateFormat.yMMMd().add_jm().format(run.createdAt),
-                  style: TextStyle(fontSize: 11, color: palette.textSecondary),
+                  style: Theme.of(context).textTheme.labelSmall?.copyWith(color: palette.textSecondary),
                 ),
               ],
             ),
@@ -320,8 +312,7 @@ class _EngineerRunTile extends StatelessWidget {
                 Text(
                   statusWord,
                   key: const ValueKey('engineer-run-failed-label'),
-                  style: TextStyle(
-                    fontSize: 12,
+                  style: Theme.of(context).textTheme.labelMedium?.copyWith(
                     fontWeight: FontWeight.w600,
                     color: palette.danger,
                   ),
@@ -454,11 +445,8 @@ class _EngineerRunDetailBody extends StatelessWidget {
               Expanded(
                 child: Text(
                   run.prUrl!,
-                  style: TextStyle(
-                    fontFamily: 'Courier',
-                    fontSize: 13,
-                    color: palette.brand,
-                  ),
+                  // UX-10: the design system's code face, not a hard-coded 'Courier'.
+                  style: AuraTypography.code(palette, color: palette.brand),
                 ),
               ),
               IconButton(

@@ -5752,6 +5752,47 @@ class AppLocalizationsEn extends AppLocalizations {
   String get newProjectSubmitted => 'Sent. The analyst is writing the plan.';
 
   @override
+  String get notifPlanReadyTitle => 'A plan is ready';
+
+  @override
+  String get notifPlanReadyMessage =>
+      'The analyst\'s plan is waiting for your review.';
+
+  @override
+  String get notifTaskFinishedTitle => 'Project finished';
+
+  @override
+  String get notifTaskFinishedMessage =>
+      'The Engineer has finished. Open it to see what was delivered.';
+
+  @override
+  String get notifTaskStoppedTitle => 'Project stopped';
+
+  @override
+  String get notifTaskStoppedMessage =>
+      'The Engineer did not finish. Open it to see why.';
+
+  @override
+  String get agentTaskTryAgain => 'Try again';
+
+  @override
+  String get agentTaskRetriedSnack => 'Trying again.';
+
+  @override
+  String agentTaskRunningFor(int minutes) {
+    return 'Running for $minutes min';
+  }
+
+  @override
+  String agentTaskQueuedPosition(int position) {
+    return 'Waiting to start (number $position in line)';
+  }
+
+  @override
+  String get agentTaskLongNote =>
+      'A project can take several minutes. You can leave this page; you will be notified when it needs you or is done.';
+
+  @override
   String get runSearchTitle => 'Run history';
 
   @override
