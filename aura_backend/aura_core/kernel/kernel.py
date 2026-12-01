@@ -184,6 +184,10 @@ class TurnRequest:
     #: A project task's complexity (`low`/`medium`/`high`) from the plan the person approved
     #: (ADR-062). `high` makes an Engineer turn prefer the `reasoning` pool; `None` changes nothing.
     complexity: str | None = None
+    #: A project task's delivery intent (`domain/delivery.py`, ADR-063): handed to tools through
+    #: `ToolContext.metadata` so the GitHub writes keep to the recorded repo/branch/base and
+    #: `package_workspace` files its ZIP under this task. `None` for any other turn.
+    delivery: Mapping[str, Any] | None = None
     #: ADR-047 (row 41): acceptance criteria the caller wants the run checked against (at most
     #: 20 of 300 characters, ``execution/acceptance.py``). Empty is today's behaviour exactly.
     #: With criteria the planner is told them, and ``agent_loop.acceptance`` reports
@@ -2692,6 +2696,9 @@ class AIKernel:
                 "desktop_task_isolation": request.desktop_task_isolation,
                 "workspace_root": request.workspace_root,
                 "origin": request.origin,
+                # ADR-063: which task this turn works for and where its code must go.
+                "task_id": request.task_id,
+                "delivery": dict(request.delivery) if request.delivery else None,
                 # The user's own words for this turn, for `remember_fact` to check a fact against
                 # (tools/fact_grounding.py). A delegated turn's message is another agent's task
                 # text, not something the user said, so it carries none.

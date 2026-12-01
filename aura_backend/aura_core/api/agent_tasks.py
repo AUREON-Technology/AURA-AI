@@ -313,16 +313,19 @@ def register_agent_task_ops(
         )
         if complexity is not None:
             turn = replace(turn, complexity=complexity)
+        task_id = str(uuid.uuid4())
+        delivery_view = delivery.to_dict(task_id, goal) if delivery is not None else None
+        if delivery_view is not None:
+            turn = replace(turn, delivery=delivery_view)
         reservation, turn = await admit_turn(caller, persona, turn)
         try:
             # Consent is refused here, at submission, not discovered later in a failed task.
             # After admission, because admission can grant a customer's Engineer capability
             # (their plan), and consent is asked of whoever will actually run as the Engineer.
             await container.kernel.preflight(turn)
-            task_id = str(uuid.uuid4())
             task = AgentTask(
                 id=task_id, owner=caller.user_id.value, goal=goal,
-                delivery=delivery.to_dict(task_id, goal) if delivery is not None else None,
+                delivery=delivery_view,
                 handoff=handoff, complexity=complexity,
                 persona=persona, status=TaskStatus.QUEUED, priority=priority,
                 created_at=now, updated_at=now, run_at=run_at, heartbeat_at=now,
