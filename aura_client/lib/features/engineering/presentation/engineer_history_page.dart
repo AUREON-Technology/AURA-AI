@@ -10,6 +10,7 @@ import 'package:aura_client/core/ai/engineer/engineer_workspaces.dart';
 import 'package:aura_client/core/design_system/design_system.dart';
 import 'package:aura_client/core/network/aura_failure.dart';
 import 'package:aura_client/core/network/aura_failure_view.dart';
+import 'package:aura_client/features/chat/data/agents_repository.dart' show AgentInfo, agentsProvider;
 import 'package:aura_client/features/chat/presentation/widgets/sandbox_diff_view.dart';
 import 'package:aura_client/features/chat/presentation/widgets/sandbox_terminal_view.dart';
 import 'package:aura_client/l10n/l10n.dart';
@@ -48,13 +49,18 @@ class _EngineerHistoryPageState extends ConsumerState<EngineerHistoryPage> {
   Widget build(BuildContext context) {
     final palette = AuraPalette.of(context);
     final runsAsync = ref.watch(engineerRunsProvider);
+    // Audit E5 (2026-11-30): the tab showed everything -- pairing, GitHub, tasks -- to an account
+    // the server will not give the Engineer, which then failed step by step. The server's own
+    // verdict (`/agents`, `usable`) decides; while it loads, or on an older server, nothing hides.
+    final agents = ref.watch(agentsProvider).value ?? const <AgentInfo>[];
+    final locked = agents.any((a) => a.id == 'engineer' && !a.usable);
 
     return Scaffold(
       backgroundColor: palette.background,
       appBar: AppBar(
         backgroundColor: palette.background,
         title: Text(context.l10n.settingsEngineerTitle),
-        actions: [
+        actions: locked ? const [] : [
           IconButton(
             key: const ValueKey('engineer-tasks-button'),
             tooltip: context.l10n.engineeringTasksTooltip,
@@ -80,7 +86,19 @@ class _EngineerHistoryPageState extends ConsumerState<EngineerHistoryPage> {
           ),
         ],
       ),
-      body: LayoutBuilder(
+      body: locked
+          ? Center(
+              key: const ValueKey('engineer-unavailable'),
+              child: Padding(
+                padding: const EdgeInsets.all(AuraSpacing.xl),
+                child: AuraEmptyState(
+                  icon: Icons.lock_outline,
+                  title: context.l10n.engineerUnavailableTitle,
+                  message: context.l10n.engineerUnavailableMessage,
+                ),
+              ),
+            )
+          : LayoutBuilder(
         builder: (context, box) {
           final split = masterDetailSplits(box.maxWidth, isWeb: widget.isWeb);
           final list = _buildList(context, runsAsync, split: split);

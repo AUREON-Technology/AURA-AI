@@ -6534,6 +6534,18 @@ abstract class AppLocalizations {
   /// **'AURA did not answer this request: it was stopped by a safety check.'**
   String get chatBlockedNotice;
 
+  /// Engineer tab: the server does not give this account the Engineer
+  ///
+  /// In en, this message translates to:
+  /// **'The Engineer isn\'t available to your account'**
+  String get engineerUnavailableTitle;
+
+  /// Engineer tab: why the Engineer is unavailable and what to do
+  ///
+  /// In en, this message translates to:
+  /// **'Your role or your workspace\'s plan doesn\'t include the Engineer. Ask your workspace owner or administrator if you need it.'**
+  String get engineerUnavailableMessage;
+
   /// Chat: an Engineer turn the server refused because no model may receive its (sensitive) content (capability_unavailable)
   ///
   /// In en, this message translates to:

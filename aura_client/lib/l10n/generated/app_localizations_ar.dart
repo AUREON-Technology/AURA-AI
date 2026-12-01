@@ -3916,6 +3916,13 @@ class AppLocalizationsAr extends AppLocalizations {
   String get chatBlockedNotice => 'AURA مردّش على الطلب ده: فحص أمان وقّفه.';
 
   @override
+  String get engineerUnavailableTitle => 'المهندس مش متاح لحسابك';
+
+  @override
+  String get engineerUnavailableMessage =>
+      'دورك أو خطة مساحة العمل بتاعتك مش شاملة المهندس. اسأل صاحب مساحة العمل أو المسؤول لو محتاجه.';
+
+  @override
   String get engineerUnavailableNotice =>
       'المهندس مش هيقدر يشتغل على السيرفر ده لسه: مفيش نموذج مسموح له يتعامل مع الكود بتاعك. اطلب من اللي بيشغّل سيرفر AURA بتاعك يجهّز واحد.';
 

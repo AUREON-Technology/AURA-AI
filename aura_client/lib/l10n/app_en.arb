@@ -5224,6 +5224,14 @@
   "@chatBlockedNotice": {
     "description": "Chat: shown in place of an answer a safety check refused before generation"
   },
+  "engineerUnavailableTitle": "The Engineer isn't available to your account",
+  "@engineerUnavailableTitle": {
+    "description": "Engineer tab: the server does not give this account the Engineer"
+  },
+  "engineerUnavailableMessage": "Your role or your workspace's plan doesn't include the Engineer. Ask your workspace owner or administrator if you need it.",
+  "@engineerUnavailableMessage": {
+    "description": "Engineer tab: why the Engineer is unavailable and what to do"
+  },
   "engineerUnavailableNotice": "The Engineer can't work on this server yet: it has no model that is allowed to handle your code. Ask whoever runs your AURA server to set one up.",
   "@engineerUnavailableNotice": {
     "description": "Chat: an Engineer turn the server refused because no model may receive its (sensitive) content (capability_unavailable)"
