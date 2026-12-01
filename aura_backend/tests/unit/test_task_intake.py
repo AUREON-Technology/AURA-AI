@@ -99,3 +99,40 @@ def test_a_zip_that_expands_past_the_limit_stops_there() -> None:
 def test_an_empty_or_corrupt_zip_is_unreadable_not_a_crash() -> None:
     read = read_attachment("broken.zip", b"PK\x03\x04not really a zip")
     assert read.status == "unreadable" and read.notes
+
+
+# -- Phase 6 (ADR-066): an image's text, when the deployment has an OCR engine -------------
+
+import asyncio  # noqa: E402
+
+from aura_core.tasks.intake import is_image, ocr_image_attachment  # noqa: E402
+
+PNG = b"\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR" + b"\x00" * 20
+
+
+class _Ocr:
+    def __init__(self, text: str = "", error: Exception | None = None) -> None:
+        self.text, self.error = text, error
+
+    async def image_text(self, image, *, page):
+        if self.error:
+            raise self.error
+        return self.text
+
+
+def test_images_are_recognised_by_their_bytes() -> None:
+    assert is_image(PNG) and is_image(b"\xff\xd8\xff\xe0jpeg") and is_image(b"GIF89a....")
+    assert not is_image(b"%PDF-1.7") and not is_image(b"plain text")
+
+
+def test_an_image_is_read_through_the_ocr_engine() -> None:
+    read = asyncio.run(ocr_image_attachment("whiteboard.png", PNG, _Ocr("Login -> Dashboard -> Settings")))
+    assert read.status == "read" and read.kind == "image"
+    assert "Login -> Dashboard" in read.text
+
+
+def test_an_ocr_failure_leaves_the_image_unreadable_with_the_reason() -> None:
+    read = asyncio.run(ocr_image_attachment("x.png", PNG, _Ocr(error=RuntimeError("engine down"))))
+    assert read.status == "unreadable" and any("could not be read" in n for n in read.notes)
+    blank = asyncio.run(ocr_image_attachment("blank.png", PNG, _Ocr("   ")))
+    assert blank.status == "unreadable"

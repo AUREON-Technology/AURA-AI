@@ -422,9 +422,10 @@ def register_agent_task_ops(
         """Attach a file of any type to a project (ADR-064, decision D-5): ``201`` with
         ``{id, name, bytes, kind, status, chars, notes, members}``. ``status`` is ``read``,
         ``partly_read`` or ``unreadable`` -- an image or audio file is accepted and named, its
-        contents reported unreadable. Send the ``id`` in ``attachments`` when submitting the
+        contents reported unreadable unless the deployment has an OCR engine, which reads an
+        image's text (ADR-066). Send the ``id`` in ``attachments`` when submitting the
         task. Kept ``AGENT_TASKS_ATTACHMENT_TTL_S`` (24 h) until then."""
-        from ..tasks.intake import read_attachment
+        from ..tasks.intake import is_image, ocr_image_attachment, read_attachment
 
         await enforce_rate_limit(request, caller, "ingest")
         limit = settings.attachment_max_bytes
@@ -436,6 +437,9 @@ def register_agent_task_ops(
             )
         name = re.sub(r"[\\/\x00-\x1f]", "_", (file.filename or "attachment").rsplit("/", 1)[-1])[:200] or "attachment"
         read = await asyncio.to_thread(read_attachment, name, data)
+        ocr = getattr(container, "ocr_engine", None)
+        if read.status == "unreadable" and ocr is not None and is_image(data):
+            read = await ocr_image_attachment(name, data, ocr)
         record = {
             "name": name, "bytes": len(data), "kind": read.kind, "status": read.status,
             "chars": len(read.text), "notes": list(read.notes),

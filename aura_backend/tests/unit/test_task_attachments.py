@@ -133,3 +133,21 @@ def test_chunking_never_splits_at_whitespace() -> None:
     assert "".join(chunks) == text.rstrip()
     assert split_context_text("x" * 4500, 2000) == ["x" * 2000, "x" * 2000, "x" * 500]
     assert split_context_text("   ", 2000) == []
+
+
+def test_an_image_upload_is_read_when_an_ocr_engine_is_configured(container) -> None:
+    class _Ocr:
+        async def image_text(self, image, *, page):
+            return "Screen 1: a list of todos with a + button"
+
+    container.ocr_engine = _Ocr()
+    with TestClient(_app(container)) as client:
+        att = _upload(client, "mockup.png", b"\x89PNG\r\n\x1a\n" + b"\x00" * 30).json()["attachment"]
+        assert att["status"] == "read" and att["kind"] == "image" and att["chars"] > 0
+
+
+def test_without_an_ocr_engine_an_image_stays_unreadable(container) -> None:
+    container.ocr_engine = None
+    with TestClient(_app(container)) as client:
+        att = _upload(client, "mockup.png", b"\x89PNG\r\n\x1a\n" + b"\x00" * 30).json()["attachment"]
+        assert att["status"] == "unreadable"

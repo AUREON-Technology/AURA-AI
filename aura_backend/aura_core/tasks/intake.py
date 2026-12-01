@@ -14,12 +14,14 @@ Nothing here stores anything or calls a model; it turns bytes into text and an h
 
 from __future__ import annotations
 
+import asyncio
 import io
 import posixpath
 import zipfile
 from dataclasses import dataclass, field
 
-__all__ = ["AttachmentRead", "MemberRead", "ZIP_LIMITS", "read_attachment"]
+__all__ = ["AttachmentRead", "MemberRead", "OCR_TIMEOUT_S", "ZIP_LIMITS", "is_image",
+           "ocr_image_attachment", "read_attachment"]
 
 #: What a ZIP may expand to (ADR-064). Over a limit, reading stops and says so.
 ZIP_LIMITS = {"max_members": 100, "max_total_bytes": 50_000_000, "max_member_bytes": 25_000_000}
@@ -155,3 +157,37 @@ def read_attachment(name: str, data: bytes) -> AttachmentRead:
     if _is_zip(data) and not _office_kind(data):
         return _read_zip(name, data)
     return _read_single(name, data)
+
+
+#: How long one image may take in the deployment's OCR engine at upload time (ADR-066).
+OCR_TIMEOUT_S = 60.0
+
+_IMAGE_MAGIC = (b"\x89PNG\r\n\x1a\n", b"\xff\xd8\xff", b"GIF87a", b"GIF89a", b"BM", b"II*\x00", b"MM\x00*")
+
+
+def is_image(data: bytes) -> bool:
+    """A raster image, by its bytes (PNG, JPEG, GIF, BMP, TIFF, WebP) -- never by its name."""
+    if data[:4] == b"RIFF" and data[8:12] == b"WEBP":
+        return True
+    return any(data.startswith(magic) for magic in _IMAGE_MAGIC)
+
+
+async def ocr_image_attachment(name: str, data: bytes, ocr: object, *,
+                               timeout_s: float = OCR_TIMEOUT_S) -> AttachmentRead:
+    """An image's text through the deployment's OCR engine (ADR-066). Never raises: an engine
+    that fails or times out, or finds no text, leaves the image ``unreadable`` with the reason,
+    and the upload still succeeds."""
+    try:
+        text = await asyncio.wait_for(ocr.image_text(data, page=1), timeout=timeout_s)  # type: ignore[attr-defined]
+    except asyncio.TimeoutError:
+        return AttachmentRead(kind="image", status="unreadable",
+                              notes=(f"{name}: attached, but its text could not be read in time",))
+    except Exception as exc:  # an OCR failure must not fail the upload
+        return AttachmentRead(kind="image", status="unreadable",
+                              notes=(f"{name}: attached, but its text could not be read ({type(exc).__name__})",))
+    text = str(text or "")
+    if not text.strip():
+        return AttachmentRead(kind="image", status="unreadable",
+                              notes=(f"{name}: no text could be read from the image",))
+    return AttachmentRead(kind="image", status="read", text=text,
+                          notes=(f"{name}: text read from the image by OCR; layout and pictures are not kept",))
