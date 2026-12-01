@@ -144,17 +144,17 @@ Every route the production gateway (`aura_service.app`) mounts, and where the Fl
 | GET | `/api/v3/agents/runs/{run_id}/logs` | — | — | — | none | to wire: agent-run history (wave 2) has no client or admin view yet; search and timeline (ADR-043) are backend-only so far |
 | GET | `/api/v3/agents/runs/{run_id}/status` | — | — | — | none | to wire: agent-run history (wave 2) has no client or admin view yet; search and timeline (ADR-043) are backend-only so far |
 | POST | `/api/v3/agents/stop-all` | `aura_client/lib/features/engineering/data/run_history_repository.dart:144`, `aura_client/lib/features/engineering/data/run_history_repository.dart:191` | — | — | called |  |
-| GET | `/api/v3/agents/tasks` | `aura_client/lib/features/engineering/data/agent_task_repository.dart:52`, `aura_client/lib/features/engineering/data/agent_task_repository.dart:295` (+2) | — | — | called |  |
-| POST | `/api/v3/agents/tasks` | `aura_client/lib/features/engineering/data/agent_task_repository.dart:52`, `aura_client/lib/features/engineering/data/agent_task_repository.dart:295` (+2) | — | — | called |  |
-| POST | `/api/v3/agents/tasks/attachments` | `aura_client/lib/features/engineering/data/agent_task_repository.dart:248` | — | — | called |  |
-| GET | `/api/v3/agents/tasks/{task_id}` | `aura_client/lib/features/engineering/data/agent_task_repository.dart:248`, `aura_client/lib/features/engineering/data/agent_task_repository.dart:351` | — | — | called |  |
-| POST | `/api/v3/agents/tasks/{task_id}/approve` | `aura_client/lib/features/engineering/data/agent_task_repository.dart:407` | — | — | called |  |
-| GET | `/api/v3/agents/tasks/{task_id}/artifact` | `aura_client/lib/features/engineering/data/agent_task_repository.dart:439` | — | — | called |  |
-| POST | `/api/v3/agents/tasks/{task_id}/cancel` | `aura_client/lib/features/engineering/data/agent_task_repository.dart:428` | — | — | called |  |
-| POST | `/api/v3/agents/tasks/{task_id}/plan/approve` | `aura_client/lib/features/engineering/data/agent_task_repository.dart:359` | — | — | called |  |
-| POST | `/api/v3/agents/tasks/{task_id}/plan/feedback` | `aura_client/lib/features/engineering/data/agent_task_repository.dart:367` | — | — | called |  |
-| POST | `/api/v3/agents/tasks/{task_id}/plan/reject` | `aura_client/lib/features/engineering/data/agent_task_repository.dart:376` | — | — | called |  |
-| POST | `/api/v3/agents/tasks/{task_id}/retry` | `aura_client/lib/features/engineering/data/agent_task_repository.dart:418` | — | — | called |  |
+| GET | `/api/v3/agents/tasks` | `aura_client/lib/features/engineering/data/agent_task_repository.dart:53`, `aura_client/lib/features/engineering/data/agent_task_repository.dart:305` (+2) | — | — | called |  |
+| POST | `/api/v3/agents/tasks` | `aura_client/lib/features/engineering/data/agent_task_repository.dart:53`, `aura_client/lib/features/engineering/data/agent_task_repository.dart:305` (+2) | — | — | called |  |
+| POST | `/api/v3/agents/tasks/attachments` | `aura_client/lib/features/engineering/data/agent_task_repository.dart:258` | — | — | called |  |
+| GET | `/api/v3/agents/tasks/{task_id}` | `aura_client/lib/features/engineering/data/agent_task_repository.dart:258`, `aura_client/lib/features/engineering/data/agent_task_repository.dart:361` | — | — | called |  |
+| POST | `/api/v3/agents/tasks/{task_id}/approve` | `aura_client/lib/features/engineering/data/agent_task_repository.dart:417` | — | — | called |  |
+| GET | `/api/v3/agents/tasks/{task_id}/artifact` | `aura_client/lib/features/engineering/data/agent_task_repository.dart:449` | — | — | called |  |
+| POST | `/api/v3/agents/tasks/{task_id}/cancel` | `aura_client/lib/features/engineering/data/agent_task_repository.dart:438` | — | — | called |  |
+| POST | `/api/v3/agents/tasks/{task_id}/plan/approve` | `aura_client/lib/features/engineering/data/agent_task_repository.dart:369` | — | — | called |  |
+| POST | `/api/v3/agents/tasks/{task_id}/plan/feedback` | `aura_client/lib/features/engineering/data/agent_task_repository.dart:377` | — | — | called |  |
+| POST | `/api/v3/agents/tasks/{task_id}/plan/reject` | `aura_client/lib/features/engineering/data/agent_task_repository.dart:386` | — | — | called |  |
+| POST | `/api/v3/agents/tasks/{task_id}/retry` | `aura_client/lib/features/engineering/data/agent_task_repository.dart:428` | — | — | called |  |
 | DELETE | `/api/v3/agents/{agent_id}` | `aura_client/lib/features/agents/data/custom_agents_repository.dart:85`, `aura_client/lib/features/agents/data/custom_agents_repository.dart:113` (+11) | — | — | called |  |
 | GET | `/api/v3/agents/{agent_id}` | `aura_client/lib/features/agents/data/custom_agents_repository.dart:85`, `aura_client/lib/features/agents/data/custom_agents_repository.dart:113` (+11) | — | — | called |  |
 | PATCH | `/api/v3/agents/{agent_id}` | `aura_client/lib/features/agents/data/custom_agents_repository.dart:85`, `aura_client/lib/features/agents/data/custom_agents_repository.dart:113` (+11) | — | — | called |  |
@@ -274,7 +274,7 @@ Every route the production gateway (`aura_service.app`) mounts, and where the Fl
 | GET | `/api/v3/plans` | — | — | — | none | to wire: the plan catalogue (what each plan allows) for an upgrade screen; the app has no such list today (api/usage.py) |
 | POST | `/api/v3/push/devices` | `aura_client/lib/core/notifications/push_registration.dart:5`, `aura_client/lib/core/notifications/push_registration.dart:36` | — | — | called |  |
 | DELETE | `/api/v3/push/devices/{device_id}` | `aura_client/lib/core/notifications/push_registration.dart:49` | — | — | called |  |
-| GET | `/api/v3/runtime/status` | `aura_client/lib/features/engineering/data/agent_task_repository.dart:40`, `aura_client/lib/features/engineering/data/agent_task_repository.dart:44` | — | — | called |  |
+| GET | `/api/v3/runtime/status` | `aura_client/lib/features/engineering/data/agent_task_repository.dart:41`, `aura_client/lib/features/engineering/data/agent_task_repository.dart:45` | — | — | called |  |
 | DELETE | `/api/v3/sessions/{session_id}` | `aura_client/lib/core/sync/remote_deletes.dart:96` | — | — | called |  |
 | GET | `/api/v3/sessions/{session_id}/checkpoint` | — | — | — | none | to wire: session checkpoint (row 26, ADR-040) is backend-only until the client shows a resume card; backend scope |
 | POST | `/api/v3/sessions/{session_id}/checkpoint` | — | — | — | none | to wire: session checkpoint (row 26, ADR-040) is backend-only until the client shows a resume card; backend scope |

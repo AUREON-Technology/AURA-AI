@@ -51,7 +51,9 @@ def test_low_and_medium_keep_the_coder_pool(complexity) -> None:
 
 def test_non_engineer_turns_ignore_complexity() -> None:
     assert _hint("orchestrator", "high").pool is ModelPool.GENERAL_FAST
-    assert _hint("analyst", "high").pool is ModelPool.GENERAL_FAST
+    # The analyst's turns are Engineer work (its own pool, `coder`), but the rating is for the
+    # build, not for the planning: it does not move the analyst to `reasoning`.
+    assert _hint("analyst", "high").pool is ModelPool.CODER
 
 
 def test_the_preference_is_never_strict() -> None:

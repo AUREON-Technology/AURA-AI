@@ -12,6 +12,7 @@ import 'package:aura_client/l10n/l10n.dart';
 
 import '../data/agent_task_repository.dart';
 import '../data/github_integration_repository.dart';
+import 'engineer_consent_sheet.dart';
 
 /// Picks files to attach; `(name, bytes)` each. A provider so tests can stand in for the picker.
 final projectFilePickerProvider = Provider<Future<List<(String, Uint8List)>> Function()>(
@@ -101,6 +102,9 @@ class _NewProjectPageState extends ConsumerState<NewProjectPage> {
 
   Future<void> _submit() async {
     if (!_canSubmit) return;
+    // The analyst's planning is Engineer work and can reach the Engineer's model, so it needs the
+    // same consent (the server refuses without it). Not now: nothing is sent.
+    if (!await ensureEngineerConsent(context, ref) || !mounted) return;
     setState(() => _submitting = true);
     final l10n = context.l10n;
     try {

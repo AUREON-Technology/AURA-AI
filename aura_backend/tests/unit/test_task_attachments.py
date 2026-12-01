@@ -17,7 +17,7 @@ from fastapi.testclient import TestClient  # noqa: E402
 
 from aura_core.llm.providers.echo import ScriptedTurn  # noqa: E402
 from tests.unit.test_agent_task_projects import (  # noqa: E402
-    AUTH_A, AUTH_B, AUTH_E, ENG, PLAN, TASKS, _app, _engineer_ready, _wait,
+    AUTH_A, AUTH_B, AUTH_E, ENG, PLAN, TASKS, _app, _consent, _engineer_ready, _wait,
 )
 
 UPLOAD = f"{TASKS}/attachments"
@@ -35,6 +35,7 @@ def _context(container, owner: str, task_id: str) -> list[dict]:
 def test_an_uploaded_spec_reaches_the_analyst_in_full_and_in_order(container) -> None:
     spec = "".join(f"Requirement {i:04d}: the API must do thing {i}.\n" for i in range(150))  # ~7.5k chars
     with TestClient(_app(container)) as client:
+        _consent(client, AUTH_A)  # an analyst task is Engineer work (D-03)
         uploaded = _upload(client, "spec.md", spec.encode("utf-8"))
         assert uploaded.status_code == 201, uploaded.text
         att = uploaded.json()["attachment"]
@@ -53,6 +54,7 @@ def test_an_uploaded_spec_reaches_the_analyst_in_full_and_in_order(container) ->
 
 def test_the_analyst_is_told_about_unreadable_files(container) -> None:
     with TestClient(_app(container)) as client:
+        _consent(client, AUTH_A)  # an analyst task is Engineer work (D-03)
         att = _upload(client, "mockup.png", b"\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR").json()["attachment"]
         assert att["status"] == "unreadable" and att["notes"]
         container.router.get("echo").queue(ScriptedTurn(text=PLAN))
@@ -112,6 +114,7 @@ def test_an_oversized_upload_is_refused(monkeypatch) -> None:
 
 def test_any_file_name_is_accepted_and_labelled_safely(container) -> None:
     with TestClient(_app(container)) as client:
+        _consent(client, AUTH_A)  # an analyst task is Engineer work (D-03)
         att = _upload(client, "المواصفات (v2) — final!.md", "مرحبا".encode()).json()["attachment"]
         container.router.get("echo").queue(ScriptedTurn(text=PLAN))
         created = client.post(TASKS, headers=AUTH_A, json={

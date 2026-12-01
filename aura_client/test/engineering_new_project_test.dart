@@ -62,9 +62,20 @@ class _Rig {
 
   /// `GET /runtime/status`'s `connected`; null answers 403 (no Engineer grant).
   bool? connected;
+
+  /// `GET /engineering/consent`'s `accepted`; null answers 404 (the gate then lets it through).
+  bool? consented;
   List<GithubRepository>? repos = const [GithubRepository(fullName: 'acme/app', defaultBranch: 'main')];
 
   http.Client client() => MockClient((request) async {
+        if (request.method == 'GET' && request.url.path == '/api/v3/engineering/consent') {
+          return consented == null
+              ? http.Response('{"error":"not_found","message":"no route"}', 404)
+              : http.Response(jsonEncode({
+                  'accepted': consented, 'notice_version': consented! ? '2026-11-17' : null,
+                  'current_version': '2026-11-17', 'accepted_at': null,
+                }), 200);
+        }
         if (request.method == 'GET' && request.url.path == '/api/v3/runtime/status') {
           return connected == null
               ? http.Response('{"error":"forbidden","message":"no"}', 403)
@@ -236,6 +247,28 @@ void main() {
     await tester.pumpAndSettle();
     await _tapKey(tester, 'new-project-submit');
     expect(rig.submitted.single['delivery'], {'target': 'desktop'});
+  });
+
+  testWidgets('without the Engineer consent, submitting asks for it; Not now sends nothing', (tester) async {
+    final rig = _Rig()..consented = false;
+    await tester.pumpWidget(_app(rig));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byKey(const ValueKey('new-project-spec')), 'Build it');
+    await _tapKey(tester, 'new-project-submit');
+    expect(find.text('The Engineer uses Claude, by Anthropic'), findsOneWidget);
+    await tester.tap(find.text('Not now'));
+    await tester.pumpAndSettle();
+    expect(rig.submitted, isEmpty, reason: 'the analyst can reach the Engineer\'s model');
+  });
+
+  testWidgets('with the consent current, submitting goes straight through', (tester) async {
+    final rig = _Rig()..consented = true;
+    await tester.pumpWidget(_app(rig));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byKey(const ValueKey('new-project-spec')), 'Build it');
+    await _tapKey(tester, 'new-project-submit');
+    expect(find.text('The Engineer uses Claude, by Anthropic'), findsNothing);
+    expect(rig.submitted, hasLength(1));
   });
 
   testWidgets('not linked to GitHub shows Connect GitHub', (tester) async {
