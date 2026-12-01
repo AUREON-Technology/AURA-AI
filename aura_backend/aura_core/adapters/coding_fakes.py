@@ -277,6 +277,21 @@ class InMemoryGitHubClient:
         self._pulls: dict[tuple[str, int], Mapping[str, Any]] = {}
         self._next_pr_number = 1
         self._default_branches: dict[str, str] = {}
+        self._repositories: list[dict[str, Any]] = []
+
+    def seed_repository(
+        self, full_name: str, *, default_branch: str = "main", can_push: bool = True, private: bool = False,
+    ) -> None:
+        """A repository the account can see; the last seeded counts as the most recently pushed."""
+        self._repositories.append({"full_name": full_name, "default_branch": default_branch,
+                                   "private": private, "can_push": can_push})
+        self._default_branches.setdefault(full_name, default_branch)
+
+    async def list_repositories(self, *, limit: int = 100) -> list[dict[str, Any]]:
+        return [
+            {k: r[k] for k in ("full_name", "default_branch", "private")}
+            for r in reversed(self._repositories) if r["can_push"]
+        ][:limit]
 
     def set_default_branch(self, repo: str, branch: str) -> None:
         self._default_branches[repo] = branch

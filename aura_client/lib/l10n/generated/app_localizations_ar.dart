@@ -5441,7 +5441,7 @@ class AppLocalizationsAr extends AppLocalizations {
   String get chatToolChangesThings => 'الإجراء ده بيغيّر حاجات برّه الشات.';
 
   @override
-  String get engineeringTasksTooltip => 'مهام الوكيل';
+  String get engineeringTasksTooltip => 'المشاريع والمهام';
 
   @override
   String get engineeringRunSearchTooltip => 'دوّر في التشغيلات';
@@ -5450,7 +5450,7 @@ class AppLocalizationsAr extends AppLocalizations {
   String get engineeringUsageTooltip => 'الاستهلاك والتكلفة';
 
   @override
-  String get agentTasksTitle => 'مهام الوكيل';
+  String get agentTasksTitle => 'المشاريع والمهام';
 
   @override
   String get agentTasksGoalHint => 'اوصف المهمة للوكيل';
@@ -5500,7 +5500,7 @@ class AppLocalizationsAr extends AppLocalizations {
   String get agentTasksSendAgain => 'ابعتها تاني كمهمة جديدة';
 
   @override
-  String get agentTasksSentTitle => 'آخر المهام';
+  String get agentTasksSentTitle => 'آخر المشاريع والمهام';
 
   @override
   String get agentTasksNoneYet => 'مفيش مهام لسه';
@@ -6377,4 +6377,404 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String get customAgentFallbackName => 'وكيل مخصص';
+
+  @override
+  String get agentTaskStatusPlanReady => 'الخطة جاهزة للمراجعة';
+
+  @override
+  String get agentTaskStatusPlanApproved => 'الخطة اتوافق عليها';
+
+  @override
+  String get agentTaskStatusPlanRevised => 'الخطة اتعدّلت';
+
+  @override
+  String get agentTaskStatusPlanRejected => 'الخطة اترفضت';
+
+  @override
+  String get agentTaskDetailTitle => 'المهمة';
+
+  @override
+  String get agentTaskPlanHeading => 'الخطة';
+
+  @override
+  String get agentTaskResultHeading => 'النتيجة';
+
+  @override
+  String get agentTaskPlanNote =>
+      'الموافقة بتشغّل المهندس. كل push وcommit وpull request هيستأذنك الأول برضه.';
+
+  @override
+  String get agentTaskApprovePlan => 'وافق على الخطة';
+
+  @override
+  String get agentTaskRequestChanges => 'اطلب تعديلات';
+
+  @override
+  String get agentTaskRejectPlan => 'ارفض';
+
+  @override
+  String get agentTaskFeedbackHint => 'إيه اللي محتاج يتغيّر؟';
+
+  @override
+  String get agentTaskSendFeedback => 'ابعت التعديلات';
+
+  @override
+  String get agentTaskRejectConfirmTitle => 'ترفض الخطة دي؟';
+
+  @override
+  String get agentTaskRejectConfirmBody =>
+      'مش هيتبني حاجة. تقدر تبعت المهمة تاني بعدين.';
+
+  @override
+  String get agentTaskPlanApprovedSnack => 'الخطة اتوافق عليها. المهندس بدأ.';
+
+  @override
+  String get agentTaskPlanRevisingSnack => 'طلبت خطة معدّلة.';
+
+  @override
+  String get agentTaskPlanRejectedSnack => 'الخطة اترفضت. مفيش حاجة اتبنت.';
+
+  @override
+  String get agentTaskOpenEngineerTask => 'افتح مهمة المهندس';
+
+  @override
+  String get agentTaskOpenRevisedPlan => 'افتح الخطة المعدّلة';
+
+  @override
+  String get agentTaskOpenSourcePlan => 'افتح الخطة اللي جت منها';
+
+  @override
+  String get agentTaskNotFoundTitle => 'المهمة دي مبقتش متخزنة';
+
+  @override
+  String get agentTaskNotFoundMessage =>
+      'المهام بتتحفظ لفترة محدودة. ابعتها تاني لو لسه محتاجها.';
+
+  @override
+  String agentTaskDeliveryPullRequest(String branch, String repo, String base) {
+    return 'Pull request مسودة من $branch على $repo ($base)';
+  }
+
+  @override
+  String get agentTaskDeliveryZip => 'هتتسلّم كملف ZIP تنزّله';
+
+  @override
+  String get agentTaskDeliveryFolder => 'هتفضل في الفولدر بتاعك على الجهاز ده';
+
+  @override
+  String get agentTaskDefaultBranch => 'الفرع الأساسي';
+
+  @override
+  String get agentTaskComplexityHigh =>
+      'التعقيد: عالي. المهندس هيستخدم أقوى موديل متاح.';
+
+  @override
+  String get agentTaskComplexityMedium =>
+      'التعقيد: متوسط. المهندس هيستخدم موديل البرمجة العادي.';
+
+  @override
+  String get agentTaskComplexityLow =>
+      'التعقيد: بسيط. المهندس هيستخدم موديل البرمجة العادي.';
+
+  @override
+  String get agentTaskWaitingHeading => 'مستني موافقتك';
+
+  @override
+  String get agentTaskWaitingNote =>
+      'المهندس وقف قبل ما يعمل ده. مفيش حاجة هتحصل غير لما توافق.';
+
+  @override
+  String get agentTaskApproveCall => 'وافق';
+
+  @override
+  String get agentTaskApprovedSnack => 'تمت الموافقة. المهندس مكمّل.';
+
+  @override
+  String get agentTaskStopTask => 'وقّف المهمة';
+
+  @override
+  String get agentTaskStopConfirmTitle => 'توقّف المهمة دي؟';
+
+  @override
+  String get agentTaskStopConfirmBody =>
+      'المهندس هيقف، ومفيش حاجة مستنية موافقتك هتتنفذ.';
+
+  @override
+  String get agentTaskStoppedSnack => 'المهمة وقفت.';
+
+  @override
+  String get agentTaskDeliveryHeading => 'التسليم';
+
+  @override
+  String agentTaskStepPush(String branch) {
+    return 'ارفع الشغل على $branch';
+  }
+
+  @override
+  String get agentTaskStepPullRequest => 'افتح الـ pull request المسودة';
+
+  @override
+  String get agentTaskStepPackage => 'اعمل المشروع ملف ZIP';
+
+  @override
+  String get agentTaskStepDone => 'خلص';
+
+  @override
+  String get agentTaskStepWaiting => 'مستني موافقتك';
+
+  @override
+  String get agentTaskStepToDo => 'لسه';
+
+  @override
+  String get agentTaskDeliveredHeading => 'اتسلّم';
+
+  @override
+  String get agentTaskOpenPullRequest => 'افتح الـ pull request';
+
+  @override
+  String get agentTaskDownloadZip => 'نزّل ملف ZIP';
+
+  @override
+  String agentTaskZipDetails(int files, String size) {
+    return '$files ملف، $size';
+  }
+
+  @override
+  String agentTaskZipSkipped(String names) {
+    return 'مش متضمّن (مش نص): $names';
+  }
+
+  @override
+  String agentTaskZipSaved(String name) {
+    return 'اتحفظ $name.';
+  }
+
+  @override
+  String get agentTaskZipExpired =>
+      'التنزيل ده انتهت صلاحيته. اطلب من المهندس يعمل المشروع ZIP تاني.';
+
+  @override
+  String get agentTaskFolderResult =>
+      'الملفات في الفولدر اللي اخترته على جهازك.';
+
+  @override
+  String get agentTaskCouldNotOpen => 'معرفتش أفتح اللينك.';
+
+  @override
+  String agentTaskCallRepo(String value) {
+    return 'المستودع: $value';
+  }
+
+  @override
+  String agentTaskCallBranch(String value) {
+    return 'الفرع: $value';
+  }
+
+  @override
+  String agentTaskCallBase(String value) {
+    return 'إلى: $value';
+  }
+
+  @override
+  String agentTaskCallTitle(String value) {
+    return 'العنوان: $value';
+  }
+
+  @override
+  String agentTaskCallFiles(int count) {
+    return 'الملفات: $count';
+  }
+
+  @override
+  String agentTaskCallCommand(String value) {
+    return 'الأمر: $value';
+  }
+
+  @override
+  String agentTaskCallPath(String value) {
+    return 'الملف: $value';
+  }
+
+  @override
+  String get newProjectTitle => 'مشروع جديد';
+
+  @override
+  String get newProjectSpecLabel => 'عايز يتبني إيه؟';
+
+  @override
+  String get newProjectSpecHint =>
+      'اوصف المشروع: بيعمل إيه، مين هيستخدمه، المميزات، أي تقنية عايزها، وهتعرف إزاي إنه خلص.';
+
+  @override
+  String newProjectCounter(int count, int max) {
+    return '$count / $max';
+  }
+
+  @override
+  String newProjectTooLong(int max) {
+    return 'الوصف أطول من حد الـ $max حرف.';
+  }
+
+  @override
+  String get newProjectFilesHeading => 'الملفات';
+
+  @override
+  String get newProjectAttach => 'أرفق ملفات';
+
+  @override
+  String get newProjectAttachNote =>
+      'أي نوع. المستندات والجداول والـ PDF والكود والنصوص وملفات ZIP بتتقري كاملة للمحلل؛ الملفات التانية بتترفق باسمها.';
+
+  @override
+  String get attachStatusRead => 'اتقرا';
+
+  @override
+  String get attachStatusPartly => 'اتقرا جزء منه';
+
+  @override
+  String get attachStatusUnreadable => 'مرفق، مش مقروء';
+
+  @override
+  String get attachStatusUploading => 'بيترفع…';
+
+  @override
+  String get attachStatusFailed => 'الرفع فشل';
+
+  @override
+  String get attachRemove => 'شيل';
+
+  @override
+  String get attachRetry => 'حاول تاني';
+
+  @override
+  String get newProjectDeliveryHeading => 'التسليم';
+
+  @override
+  String get newProjectUseRepo => 'استخدم مستودع GitHub';
+
+  @override
+  String get newProjectUseRepoNote =>
+      'الكود هيوصل كـ pull request مسودة من فرع الوكلاء بيعملوه.';
+
+  @override
+  String get newProjectNoRepoCloud =>
+      'من غير مستودع، مشروع السحابة بيتسلّم كملف ZIP تنزّله.';
+
+  @override
+  String get newProjectNoRepoDesktop =>
+      'من غير مستودع، الملفات بتتكتب في الفولدر بتاعك على الجهاز ده.';
+
+  @override
+  String get newProjectRepoLabel => 'المستودع';
+
+  @override
+  String get newProjectBaseLabel => 'الـ pull request على فرع';
+
+  @override
+  String get newProjectBaseHint => 'سيبه فاضي للفرع الأساسي للمستودع';
+
+  @override
+  String get newProjectBaseInvalid => 'ده مش اسم فرع صحيح.';
+
+  @override
+  String get newProjectConnectGithub => 'اربط GitHub عشان تختار مستودع';
+
+  @override
+  String get newProjectNoRepos =>
+      'حساب GitHub بتاعك مفيهوش مستودعات تقدر ترفع عليها.';
+
+  @override
+  String get newProjectRunsHeading => 'هيشتغل فين';
+
+  @override
+  String get newProjectRunsCloud => 'السحابة';
+
+  @override
+  String get newProjectRunsDesktop => 'الجهاز ده';
+
+  @override
+  String get newProjectRunsDesktopNote => 'محتاج AURA Desktop متربط بحسابك.';
+
+  @override
+  String get newProjectSubmit => 'اطلب خطة من المحلل';
+
+  @override
+  String get newProjectSubmitted => 'اتبعت. المحلل بيكتب الخطة.';
+
+  @override
+  String get notifPlanReadyTitle => 'في خطة جاهزة';
+
+  @override
+  String get notifPlanReadyMessage => 'خطة المحلل مستنية مراجعتك.';
+
+  @override
+  String get notifTaskFinishedTitle => 'المشروع خلص';
+
+  @override
+  String get notifTaskFinishedMessage =>
+      'المهندس خلص. افتحه عشان تشوف اللي اتسلّم.';
+
+  @override
+  String get notifTaskStoppedTitle => 'المشروع وقف';
+
+  @override
+  String get notifTaskStoppedMessage => 'المهندس مكمّلش. افتحه عشان تعرف ليه.';
+
+  @override
+  String get agentTaskTryAgain => 'حاول تاني';
+
+  @override
+  String get agentTaskRetriedSnack => 'بنحاول تاني.';
+
+  @override
+  String agentTaskRunningFor(int minutes) {
+    return 'شغّال من $minutes دقيقة';
+  }
+
+  @override
+  String agentTaskQueuedPosition(int position) {
+    return 'مستني يبدأ (رقم $position في الطابور)';
+  }
+
+  @override
+  String get agentTaskLongNote =>
+      'المشروع ممكن ياخد كذا دقيقة. تقدر تسيب الصفحة دي؛ هيوصلك إشعار لما يحتاجك أو يخلص.';
+
+  @override
+  String agentTaskStepOf(int step, int total, String current) {
+    return 'الخطوة $step من $total: $current';
+  }
+
+  @override
+  String agentTaskStepsDone(int done, int total) {
+    return 'خلصت $done من $total خطوات';
+  }
+
+  @override
+  String get newProjectRunsDesktopOffline =>
+      'مفيش كمبيوتر متوصل. افتح AURA Desktop وسجّل دخول عشان المشروع يشتغل عليه.';
+
+  @override
+  String get webTasksPaneTitle => 'اختار مهمة';
+
+  @override
+  String get webTasksPaneMessage =>
+      'اختار مهمة من القايمة تشوف خطتها وتقدمها ونتيجتها.';
+
+  @override
+  String get projectChainPlanned => 'المحلل عمل الخطة';
+
+  @override
+  String projectChainRevised(int count) {
+    return 'الخطة اتعدلت $count مرات';
+  }
+
+  @override
+  String get projectChainBuilt => 'المحلل عمل الخطة والمهندس بناها';
+
+  @override
+  String get historyProjectsHeading => 'مشاريع شغالة';
+
+  @override
+  String get historySeeAllProjects => 'شوف كل المشاريع';
 }

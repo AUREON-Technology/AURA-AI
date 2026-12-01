@@ -15,7 +15,9 @@ import 'package:aura_client/features/chat/presentation/widgets/sandbox_diff_view
 import 'package:aura_client/features/chat/presentation/widgets/sandbox_terminal_view.dart';
 import 'package:aura_client/l10n/l10n.dart';
 
+import '../data/agent_task_repository.dart';
 import '../data/engineer_run_repository.dart';
+import 'agent_tasks_page.dart' show agentTaskStatusLabel;
 
 /// Durable history of everything the Engineer agent has done: PRs opened, branches created,
 /// commits made, sandbox commands run -- across every conversation, not scoped to one chat.
@@ -59,6 +61,14 @@ class _EngineerHistoryPageState extends ConsumerState<EngineerHistoryPage> {
 
     return Scaffold(
       backgroundColor: palette.background,
+      // UX-01: starting a project is a labelled action, not an icon to discover -- and a floating
+      // one, so it fits a phone's app bar, which a labelled button there overflowed.
+      floatingActionButton: FloatingActionButton.extended(
+        key: const ValueKey('engineer-new-project-button'),
+        icon: const Icon(Icons.add_box_outlined),
+        label: Text(context.l10n.newProjectTitle),
+        onPressed: () => context.push('/engineer-tasks/new'),
+      ),
       appBar: AppBar(
         backgroundColor: palette.background,
         title: Text(context.l10n.settingsEngineerTitle),
@@ -164,6 +174,10 @@ class _EngineerHistoryPageState extends ConsumerState<EngineerHistoryPage> {
               0,
             ),
             sliver: SliverToBoxAdapter(child: EngineerWorkspacesPanel()),
+          ),
+          const SliverPadding(
+            padding: EdgeInsets.fromLTRB(AuraSpacing.md, AuraSpacing.md, AuraSpacing.md, 0),
+            sliver: SliverToBoxAdapter(child: _ProjectsInProgress()),
           ),
           SliverPadding(
             padding: const EdgeInsets.all(AuraSpacing.md),
@@ -305,26 +319,18 @@ class _EngineerRunTile extends StatelessWidget {
                 if (run.prUrl != null)
                   Text(
                     run.prUrl!,
-                    style: TextStyle(
-                      fontFamily: 'Courier',
-                      fontSize: 12,
-                      color: palette.brand,
-                    ),
+                    style: AuraTypography.code(palette, color: palette.brand, fontSize: 12),
                     overflow: TextOverflow.ellipsis,
                   )
                 else if (run.branch != null)
                   Text(
                     run.branch!,
-                    style: TextStyle(
-                      fontFamily: 'Courier',
-                      fontSize: 12,
-                      color: palette.textSecondary,
-                    ),
+                    style: AuraTypography.code(palette, color: palette.textSecondary, fontSize: 12),
                   ),
                 const SizedBox(height: 2),
                 Text(
                   DateFormat.yMMMd().add_jm().format(run.createdAt),
-                  style: TextStyle(fontSize: 11, color: palette.textSecondary),
+                  style: Theme.of(context).textTheme.labelSmall?.copyWith(color: palette.textSecondary),
                 ),
               ],
             ),
@@ -339,8 +345,7 @@ class _EngineerRunTile extends StatelessWidget {
                 Text(
                   statusWord,
                   key: const ValueKey('engineer-run-failed-label'),
-                  style: TextStyle(
-                    fontSize: 12,
+                  style: Theme.of(context).textTheme.labelMedium?.copyWith(
                     fontWeight: FontWeight.w600,
                     color: palette.danger,
                   ),
@@ -473,11 +478,8 @@ class _EngineerRunDetailBody extends StatelessWidget {
               Expanded(
                 child: Text(
                   run.prUrl!,
-                  style: TextStyle(
-                    fontFamily: 'Courier',
-                    fontSize: 13,
-                    color: palette.brand,
-                  ),
+                  // UX-10: the design system's code face, not a hard-coded 'Courier'.
+                  style: AuraTypography.code(palette, color: palette.brand),
                 ),
               ),
               IconButton(
@@ -511,6 +513,59 @@ class _EngineerRunDetailBody extends StatelessWidget {
           else
             SandboxTerminalView(body: run.sandboxTranscript!),
         ],
+      ],
+    );
+  }
+}
+
+/// The projects not yet finished, on the Engineer page itself (UX-03): the runs below are what
+/// the Engineer did; these are what the person is waiting on. Nothing while loading, on an error
+/// (the projects page says why) or when every project is done.
+class _ProjectsInProgress extends ConsumerWidget {
+  const _ProjectsInProgress();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final projects = (ref.watch(agentTasksProvider).asData?.value ?? const <AgentTask>[]);
+    final open = groupProjects(projects).where((p) => p.inProgress).take(3).toList();
+    if (open.isEmpty) return const SizedBox.shrink();
+    final l10n = context.l10n;
+    final palette = AuraPalette.of(context);
+    final text = Theme.of(context).textTheme;
+    return Column(
+      key: const ValueKey('history-projects-in-progress'),
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        AuraSectionHeader(title: l10n.historyProjectsHeading),
+        for (final p in open)
+          Padding(
+            padding: const EdgeInsets.only(bottom: AuraSpacing.sm),
+            child: AuraCard(
+              onTap: () => context.push('/engineer-tasks/${p.latest.id}'),
+              child: Row(
+                children: [
+                  Expanded(child: Text(p.goal, maxLines: 2, overflow: TextOverflow.ellipsis)),
+                  const SizedBox(width: AuraSpacing.sm),
+                  Flexible(
+                    child: Text(
+                      agentTaskStatusLabel(l10n, p.latest.status),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: text.labelMedium?.copyWith(color: palette.warning, fontWeight: FontWeight.w600),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        Align(
+          alignment: AlignmentDirectional.centerEnd,
+          child: TextButton(
+            key: const ValueKey('history-see-all-projects'),
+            onPressed: () => context.push('/engineer-tasks'),
+            child: Text(l10n.historySeeAllProjects),
+          ),
+        ),
       ],
     );
   }

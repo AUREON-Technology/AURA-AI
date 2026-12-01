@@ -17,7 +17,9 @@ import '../../features/chat/presentation/widgets/capture_sheet.dart';
 import '../../features/command_palette/command_palette.dart';
 import '../platform/browser_address.dart';
 import '../sync/sync_alert_banner.dart';
+import '../../features/engineering/presentation/agent_task_detail_page.dart';
 import '../../features/engineering/presentation/agent_tasks_page.dart';
+import '../../features/engineering/presentation/new_project_page.dart';
 import '../../features/engineering/presentation/engineer_history_page.dart';
 import '../../features/engineering/presentation/engineer_preferences_page.dart';
 import '../../features/agents/presentation/custom_agents_page.dart';
@@ -279,7 +281,11 @@ class _WebContentFrame extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    if (!isWeb || path.startsWith('/chat') || path.startsWith('/engineer-history')) return child;
+    // History and the tasks list split into list and detail themselves (UX-10), so they get
+    // the whole width rather than a reading column.
+    if (!isWeb || path.startsWith('/chat') || path.startsWith('/engineer-history') || path == '/engineer-tasks') {
+      return child;
+    }
     return LayoutBuilder(
       builder: (context, box) {
         final youPage = !ShellLayout._isEngineerPath(path);
@@ -771,6 +777,15 @@ final routerProvider = Provider<GoRouter>((ref) {
           GoRoute(
             path: '/engineer-tasks',
             builder: (context, state) => const AgentTasksPage(),
+          ),
+          // Before ':id', which would otherwise take "new" for a task id.
+          GoRoute(
+            path: '/engineer-tasks/new',
+            builder: (context, state) => const NewProjectPage(),
+          ),
+          GoRoute(
+            path: '/engineer-tasks/:id',
+            builder: (context, state) => AgentTaskDetailPage(taskId: state.pathParameters['id']!),
           ),
           GoRoute(
             path: '/engineer-runs',

@@ -1,0 +1,311 @@
+// The New project composer (ADR-064, UX-01/02/09): spec with a counter, files of any type with a
+// status each, the repository and base, where it runs -- sent to the analyst.
+
+import 'dart:convert';
+import 'dart:typed_data';
+
+import 'package:aura_client/core/auth/token_manager.dart';
+import 'package:aura_client/core/design_system/design_system.dart';
+import 'package:aura_client/core/network/aura_api_client.dart';
+import 'package:aura_client/features/auth/presentation/auth_provider.dart';
+import 'package:aura_client/features/engineering/data/agent_task_repository.dart';
+import 'package:aura_client/features/engineering/data/github_integration_repository.dart';
+import 'package:aura_client/features/engineering/presentation/new_project_page.dart';
+import 'package:aura_client/l10n/generated/app_localizations.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:go_router/go_router.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+class _Token extends TokenManager {
+  _Token(super.ref);
+  @override
+  Future<String?> getValidAccessToken() async => 'jwt';
+}
+
+class _SignedIn extends AuthNotifier {
+  @override
+  Future<UserProfile?> build() async => UserProfile(id: 'user-1', email: 'a@example.com', displayName: 'A');
+
+  @override
+  Future<String?> getIdToken() async => null;
+}
+
+class _DirectApi extends AuraApiClient {
+  _DirectApi(super.ref, this._client);
+  final http.Client _client;
+
+  @override
+  Future<http.Response> request({
+    required String method,
+    required String path,
+    Map<String, dynamic>? body,
+    String? correlationId,
+    Duration? timeout,
+    String? idempotencyKey,
+  }) async {
+    final req = http.Request(method, Uri.parse('http://test.invalid$path'));
+    if (idempotencyKey != null) req.headers['Idempotency-Key'] = idempotencyKey;
+    if (body != null) req.body = jsonEncode(body);
+    return http.Response.fromStream(await _client.send(req));
+  }
+}
+
+class _Rig {
+  final List<Map<String, dynamic>> submitted = [];
+  final List<String> uploaded = [];
+  List<(String, Uint8List)> picks = [];
+  bool failUploads = false;
+
+  /// `GET /runtime/status`'s `connected`; null answers 403 (no Engineer grant).
+  bool? connected;
+  List<GithubRepository>? repos = const [GithubRepository(fullName: 'acme/app', defaultBranch: 'main')];
+
+  http.Client client() => MockClient((request) async {
+        if (request.method == 'GET' && request.url.path == '/api/v3/runtime/status') {
+          return connected == null
+              ? http.Response('{"error":"forbidden","message":"no"}', 403)
+              : http.Response(jsonEncode({'connected': connected, 'device_id': null, 'connected_since': null}), 200);
+        }
+        if (request.method == 'POST' && request.url.path == '/api/v3/agents/tasks') {
+          submitted.add(jsonDecode(request.body) as Map<String, dynamic>);
+          return http.Response(
+            jsonEncode({
+              'task': {'id': 't9', 'goal': 'g', 'persona': 'analyst', 'status': 'queued', 'created_at': '2026-12-01T10:00:00Z'},
+              'idempotent_replay': false,
+            }),
+            202,
+          );
+        }
+        return http.Response('{"error":"not_found","message":"no route"}', 404);
+      });
+
+  Future<TaskAttachment> upload(String name, Uint8List bytes) async {
+    uploaded.add(name);
+    if (failUploads) throw Exception('offline');
+    final unreadable = name.endsWith('.png');
+    return TaskAttachment(
+      id: 'att-$name', name: name, bytes: bytes.length, kind: unreadable ? 'binary' : 'text',
+      status: unreadable ? 'unreadable' : 'read',
+    );
+  }
+}
+
+Widget _app(_Rig rig, {Locale locale = const Locale('en')}) {
+  final router = GoRouter(
+    initialLocation: '/engineer-tasks/new',
+    routes: [
+      GoRoute(path: '/engineer-tasks/new', builder: (_, _) => const NewProjectPage()),
+      GoRoute(path: '/engineer-tasks/:id', builder: (_, state) => Scaffold(body: Text('task ${state.pathParameters['id']}'))),
+      GoRoute(path: '/github-connect', builder: (_, _) => const Scaffold(body: Text('connect page'))),
+    ],
+  );
+  return ProviderScope(
+    retry: (_, _) => null,
+    overrides: [
+      authProvider.overrideWith(_SignedIn.new),
+      tokenManagerProvider.overrideWith((ref) => _Token(ref)),
+      auraApiClientProvider.overrideWith((ref) => _DirectApi(ref, rig.client())),
+      projectFilePickerProvider.overrideWithValue(() async => rig.picks),
+      taskAttachmentUploaderProvider.overrideWithValue(rig.upload),
+      githubRepositoriesProvider.overrideWith((ref) async => rig.repos),
+    ],
+    child: MaterialApp.router(
+      theme: AuraThemeV2.dark,
+      localizationsDelegates: AppLocalizations.localizationsDelegates,
+      supportedLocales: AppLocalizations.supportedLocales,
+      locale: locale,
+      routerConfig: router,
+    ),
+  );
+}
+
+/// The page's own list -- not a long text field's inner scroller.
+final _pageScroll = find.descendant(of: find.byKey(const ValueKey('new-project-list')), matching: find.byType(Scrollable)).first;
+
+Future<void> _tapKey(WidgetTester tester, String key) async {
+  final finder = find.byKey(ValueKey(key));
+  await tester.scrollUntilVisible(finder, 200, scrollable: _pageScroll);
+  await tester.ensureVisible(finder);
+  await tester.pumpAndSettle();
+  await tester.tap(finder);
+  await tester.pumpAndSettle();
+}
+
+Future<void> _scrollTo(WidgetTester tester, Finder finder) async {
+  await tester.scrollUntilVisible(finder, 200, scrollable: _pageScroll);
+  await tester.pumpAndSettle();
+}
+
+AuraButton _submit(WidgetTester tester) => tester.widget<AuraButton>(find.byKey(const ValueKey('new-project-submit')));
+
+/// Arabic at a small phone's width: any overflow fails the test (FlutterError), so scrolling the
+/// whole page through checks every row in right-to-left.
+Future<void> _arabicPhone(WidgetTester tester) async {
+  tester.view.physicalSize = const Size(360, 740);
+  tester.view.devicePixelRatio = 1;
+  addTearDown(tester.view.resetPhysicalSize);
+  addTearDown(tester.view.resetDevicePixelRatio);
+}
+
+Future<void> _scrollThrough(WidgetTester tester) async {
+  for (var i = 0; i < 12 && find.byType(Scrollable).evaluate().isNotEmpty; i++) {
+    await tester.drag(find.byType(Scrollable).first, const Offset(0, -300), warnIfMissed: false);
+    await tester.pumpAndSettle();
+  }
+  final error = tester.takeException();
+  expect(error, isNull, reason: error is FlutterError ? error.toStringDeep() : '$error');
+}
+
+void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+  setUp(() => SharedPreferences.setMockInitialValues({}));
+
+  testWidgets('files get a status each, including attached-but-unreadable', (tester) async {
+    final rig = _Rig()..picks = [('spec.docx', Uint8List.fromList([1, 2])), ('mockup.png', Uint8List.fromList([3]))];
+    await tester.pumpWidget(_app(rig));
+    await tester.pumpAndSettle();
+    await _tapKey(tester, 'new-project-attach');
+    expect(rig.uploaded, ['spec.docx', 'mockup.png']);
+    expect(tester.widget<Text>(find.byKey(const ValueKey('new-project-file-spec.docx-status'))).data, 'Read');
+    expect(tester.widget<Text>(find.byKey(const ValueKey('new-project-file-mockup.png-status'))).data, 'Attached, not readable');
+  });
+
+  testWidgets('submit sends the spec, the attachments, the delivery and the analyst', (tester) async {
+    final rig = _Rig()..picks = [('spec.md', Uint8List.fromList([1]))];
+    await tester.pumpWidget(_app(rig));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byKey(const ValueKey('new-project-spec')), 'Build a todo API');
+    await _tapKey(tester, 'new-project-attach');
+    await _tapKey(tester, 'new-project-use-repo');
+    await _tapKey(tester, 'new-project-repo');
+    await tester.tap(find.text('acme/app').last);
+    await tester.pumpAndSettle();
+    await _scrollTo(tester, find.byKey(const ValueKey('new-project-base')));
+    await tester.enterText(find.byKey(const ValueKey('new-project-base')), 'develop');
+    await tester.pumpAndSettle();
+    await _tapKey(tester, 'new-project-submit');
+    expect(rig.submitted.single, containsPair('persona', 'analyst'));
+    expect(rig.submitted.single['goal'], 'Build a todo API');
+    expect(rig.submitted.single['attachments'], ['att-spec.md']);
+    expect(rig.submitted.single['delivery'], {'target': 'cloud', 'repo': 'acme/app', 'base': 'develop'});
+    expect(find.text('task t9'), findsOneWidget, reason: 'it opens the new task');
+  });
+
+  // The status call answers 403 here (no Engineer grant): unknown, so nothing is blocked.
+  testWidgets('without a repository, desktop: the delivery is the folder', (tester) async {
+    final rig = _Rig();
+    await tester.pumpWidget(_app(rig));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byKey(const ValueKey('new-project-spec')), 'Build it');
+    await _scrollTo(tester, find.text('This computer'));
+    await tester.tap(find.text('This computer'));
+    await tester.pumpAndSettle();
+    final note = find.text('Without a repository, the files are written into your folder on this computer.');
+    await _scrollTo(tester, note);
+    expect(note, findsOneWidget);
+    await _tapKey(tester, 'new-project-submit');
+    expect(rig.submitted.single['delivery'], {'target': 'desktop'});
+  });
+
+  testWidgets('no computer connected: This computer is disabled, with the reason', (tester) async {
+    final rig = _Rig()..connected = false;
+    await tester.pumpWidget(_app(rig));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byKey(const ValueKey('new-project-spec')), 'Build it');
+    final reason = find.byKey(const ValueKey('new-project-desktop-offline'));
+    await _scrollTo(tester, reason);
+    expect(find.textContaining('No computer is connected'), findsOneWidget);
+    await tester.tap(find.text('This computer'));
+    await tester.pumpAndSettle();
+    await _tapKey(tester, 'new-project-submit');
+    expect(rig.submitted.single['delivery'], {'target': 'cloud'});
+  });
+
+  testWidgets('a connected computer can be chosen, with no offline reason', (tester) async {
+    final rig = _Rig()..connected = true;
+    await tester.pumpWidget(_app(rig));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byKey(const ValueKey('new-project-spec')), 'Build it');
+    await _scrollTo(tester, find.text('This computer'));
+    expect(find.byKey(const ValueKey('new-project-desktop-offline')), findsNothing);
+    await tester.tap(find.text('This computer'));
+    await tester.pumpAndSettle();
+    await _tapKey(tester, 'new-project-submit');
+    expect(rig.submitted.single['delivery'], {'target': 'desktop'});
+  });
+
+  testWidgets('not linked to GitHub shows Connect GitHub', (tester) async {
+    final rig = _Rig()..repos = null;
+    await tester.pumpWidget(_app(rig));
+    await tester.pumpAndSettle();
+    await _tapKey(tester, 'new-project-use-repo');
+    await _tapKey(tester, 'new-project-connect-github');
+    expect(find.text('connect page'), findsOneWidget);
+  });
+
+  testWidgets('over the limit the counter warns and submit is disabled', (tester) async {
+    // A drag at the list's centre would land on the long text field and scroll its own text, so
+    // the screen is made tall enough to hold the whole page instead.
+    tester.view.physicalSize = const Size(800, 3000);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.reset);
+    final rig = _Rig();
+    await tester.pumpWidget(_app(rig));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byKey(const ValueKey('new-project-spec')), 'x' * (kProjectSpecMaxChars + 1));
+    await tester.pumpAndSettle();
+    expect(find.text('The description is over the 32000-character limit.'), findsOneWidget);
+    expect(_submit(tester).onPressed, isNull);
+  });
+
+  testWidgets('a bad base branch is named and blocks submit', (tester) async {
+    final rig = _Rig();
+    await tester.pumpWidget(_app(rig));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byKey(const ValueKey('new-project-spec')), 'ok');
+    await _tapKey(tester, 'new-project-use-repo');
+    await _tapKey(tester, 'new-project-repo');
+    await tester.tap(find.text('acme/app').last);
+    await tester.pumpAndSettle();
+    await _scrollTo(tester, find.byKey(const ValueKey('new-project-base')));
+    await tester.enterText(find.byKey(const ValueKey('new-project-base')), '-x..y');
+    await tester.pumpAndSettle();
+    expect(find.text('That is not a valid branch name.'), findsOneWidget);
+    await _scrollTo(tester, find.byKey(const ValueKey('new-project-submit')));
+    expect(_submit(tester).onPressed, isNull);
+  });
+
+  testWidgets('a failed upload can be retried, and submit waits for nothing uploading', (tester) async {
+    final rig = _Rig()
+      ..picks = [('notes.txt', Uint8List.fromList([1]))]
+      ..failUploads = true;
+    await tester.pumpWidget(_app(rig));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byKey(const ValueKey('new-project-spec')), 'Build it');
+    await _tapKey(tester, 'new-project-attach');
+    expect(tester.widget<Text>(find.byKey(const ValueKey('new-project-file-notes.txt-status'))).data, 'Upload failed');
+    rig.failUploads = false;
+    await tester.tap(find.byTooltip('Retry'));
+    await tester.pumpAndSettle();
+    expect(tester.widget<Text>(find.byKey(const ValueKey('new-project-file-notes.txt-status'))).data, 'Read');
+    await _tapKey(tester, 'new-project-submit');
+    expect(rig.submitted.single['attachments'], ['att-notes.txt']);
+  });
+
+  testWidgets('UX-10: the composer fits an Arabic phone, with files and a repository', (tester) async {
+    await _arabicPhone(tester);
+    final rig = _Rig()
+      ..connected = false
+      ..picks = [('spec.pdf', Uint8List.fromList([1, 2, 3])), ('mockup.png', Uint8List.fromList([4]))];
+    await tester.pumpWidget(_app(rig, locale: const Locale('ar')));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byKey(const ValueKey('new-project-spec')), 'ابني تطبيق مهام');
+    await _tapKey(tester, 'new-project-attach');
+    await _tapKey(tester, 'new-project-use-repo');
+    await _scrollThrough(tester);
+  });
+}

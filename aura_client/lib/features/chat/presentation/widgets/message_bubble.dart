@@ -351,7 +351,8 @@ class MessageBubble extends ConsumerWidget {
                     ],
                     // Only once the turn has finished: mid-stream, a step that
                     // has not completed yet is simply a step in progress.
-                    if (!isStreaming) IncompletePlanNotice(plan: turnMeta.plan),
+                    if (showIncompletePlanNotice(turnMeta, isStreaming: isStreaming))
+                      IncompletePlanNotice(plan: turnMeta.plan),
                     if (!isStreaming) ...[
                       const SizedBox(height: AuraSpacing.sm),
                       EngineerConfirmationCard(

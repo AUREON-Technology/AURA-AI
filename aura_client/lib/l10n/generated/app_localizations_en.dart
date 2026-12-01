@@ -5418,7 +5418,7 @@ class AppLocalizationsEn extends AppLocalizations {
       'This action changes things outside the chat.';
 
   @override
-  String get engineeringTasksTooltip => 'Agent tasks';
+  String get engineeringTasksTooltip => 'Projects and tasks';
 
   @override
   String get engineeringRunSearchTooltip => 'Search runs';
@@ -5427,7 +5427,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get engineeringUsageTooltip => 'Usage and cost';
 
   @override
-  String get agentTasksTitle => 'Agent tasks';
+  String get agentTasksTitle => 'Projects and tasks';
 
   @override
   String get agentTasksGoalHint => 'Describe the task for the agent';
@@ -5478,7 +5478,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get agentTasksSendAgain => 'Send again as a new task';
 
   @override
-  String get agentTasksSentTitle => 'Recent tasks';
+  String get agentTasksSentTitle => 'Recent projects and tasks';
 
   @override
   String get agentTasksNoneYet => 'No tasks yet';
@@ -6362,4 +6362,410 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get customAgentFallbackName => 'Custom agent';
+
+  @override
+  String get agentTaskStatusPlanReady => 'Plan ready for review';
+
+  @override
+  String get agentTaskStatusPlanApproved => 'Plan approved';
+
+  @override
+  String get agentTaskStatusPlanRevised => 'Plan revised';
+
+  @override
+  String get agentTaskStatusPlanRejected => 'Plan rejected';
+
+  @override
+  String get agentTaskDetailTitle => 'Task';
+
+  @override
+  String get agentTaskPlanHeading => 'Plan';
+
+  @override
+  String get agentTaskResultHeading => 'Result';
+
+  @override
+  String get agentTaskPlanNote =>
+      'Approving starts the Engineer. Each push, commit and pull request will still ask you first.';
+
+  @override
+  String get agentTaskApprovePlan => 'Approve plan';
+
+  @override
+  String get agentTaskRequestChanges => 'Request changes';
+
+  @override
+  String get agentTaskRejectPlan => 'Reject';
+
+  @override
+  String get agentTaskFeedbackHint => 'What should change?';
+
+  @override
+  String get agentTaskSendFeedback => 'Send changes';
+
+  @override
+  String get agentTaskRejectConfirmTitle => 'Reject this plan?';
+
+  @override
+  String get agentTaskRejectConfirmBody =>
+      'Nothing will be built. You can submit the task again later.';
+
+  @override
+  String get agentTaskPlanApprovedSnack =>
+      'Plan approved. The Engineer has started.';
+
+  @override
+  String get agentTaskPlanRevisingSnack => 'Asked for a revised plan.';
+
+  @override
+  String get agentTaskPlanRejectedSnack => 'Plan rejected. Nothing was built.';
+
+  @override
+  String get agentTaskOpenEngineerTask => 'Open the Engineer task';
+
+  @override
+  String get agentTaskOpenRevisedPlan => 'Open the revised plan';
+
+  @override
+  String get agentTaskOpenSourcePlan => 'Open the plan this came from';
+
+  @override
+  String get agentTaskNotFoundTitle => 'This task is no longer stored';
+
+  @override
+  String get agentTaskNotFoundMessage =>
+      'Tasks are kept for a limited time. Submit it again if you still need it.';
+
+  @override
+  String agentTaskDeliveryPullRequest(String branch, String repo, String base) {
+    return 'Draft pull request from $branch into $repo ($base)';
+  }
+
+  @override
+  String get agentTaskDeliveryZip => 'Delivered as a ZIP download';
+
+  @override
+  String get agentTaskDeliveryFolder => 'Left in your folder on this computer';
+
+  @override
+  String get agentTaskDefaultBranch => 'default branch';
+
+  @override
+  String get agentTaskComplexityHigh =>
+      'Complexity: high. The Engineer will use the strongest model available.';
+
+  @override
+  String get agentTaskComplexityMedium =>
+      'Complexity: medium. The Engineer will use the standard coding model.';
+
+  @override
+  String get agentTaskComplexityLow =>
+      'Complexity: low. The Engineer will use the standard coding model.';
+
+  @override
+  String get agentTaskWaitingHeading => 'Waiting for you';
+
+  @override
+  String get agentTaskWaitingNote =>
+      'The Engineer stopped before doing this. Nothing happens until you approve it.';
+
+  @override
+  String get agentTaskApproveCall => 'Approve';
+
+  @override
+  String get agentTaskApprovedSnack => 'Approved. The Engineer continues.';
+
+  @override
+  String get agentTaskStopTask => 'Stop task';
+
+  @override
+  String get agentTaskStopConfirmTitle => 'Stop this task?';
+
+  @override
+  String get agentTaskStopConfirmBody =>
+      'The Engineer stops, and nothing that is waiting for your approval runs.';
+
+  @override
+  String get agentTaskStoppedSnack => 'Task stopped.';
+
+  @override
+  String get agentTaskDeliveryHeading => 'Delivery';
+
+  @override
+  String agentTaskStepPush(String branch) {
+    return 'Push the work to $branch';
+  }
+
+  @override
+  String get agentTaskStepPullRequest => 'Open the draft pull request';
+
+  @override
+  String get agentTaskStepPackage => 'Package the project as a ZIP';
+
+  @override
+  String get agentTaskStepDone => 'Done';
+
+  @override
+  String get agentTaskStepWaiting => 'Waiting for you';
+
+  @override
+  String get agentTaskStepToDo => 'Not yet';
+
+  @override
+  String get agentTaskDeliveredHeading => 'Delivered';
+
+  @override
+  String get agentTaskOpenPullRequest => 'Open pull request';
+
+  @override
+  String get agentTaskDownloadZip => 'Download ZIP';
+
+  @override
+  String agentTaskZipDetails(int files, String size) {
+    return '$files files, $size';
+  }
+
+  @override
+  String agentTaskZipSkipped(String names) {
+    return 'Not included (not text): $names';
+  }
+
+  @override
+  String agentTaskZipSaved(String name) {
+    return 'Saved $name.';
+  }
+
+  @override
+  String get agentTaskZipExpired =>
+      'This download has expired. Ask the Engineer to package the project again.';
+
+  @override
+  String get agentTaskFolderResult =>
+      'The files are in the folder you chose on your computer.';
+
+  @override
+  String get agentTaskCouldNotOpen => 'Could not open the link.';
+
+  @override
+  String agentTaskCallRepo(String value) {
+    return 'Repository: $value';
+  }
+
+  @override
+  String agentTaskCallBranch(String value) {
+    return 'Branch: $value';
+  }
+
+  @override
+  String agentTaskCallBase(String value) {
+    return 'Into: $value';
+  }
+
+  @override
+  String agentTaskCallTitle(String value) {
+    return 'Title: $value';
+  }
+
+  @override
+  String agentTaskCallFiles(int count) {
+    return 'Files: $count';
+  }
+
+  @override
+  String agentTaskCallCommand(String value) {
+    return 'Command: $value';
+  }
+
+  @override
+  String agentTaskCallPath(String value) {
+    return 'File: $value';
+  }
+
+  @override
+  String get newProjectTitle => 'New project';
+
+  @override
+  String get newProjectSpecLabel => 'What should be built?';
+
+  @override
+  String get newProjectSpecHint =>
+      'Describe the project: what it does, who uses it, the features, any technology you want, and how you will know it is done.';
+
+  @override
+  String newProjectCounter(int count, int max) {
+    return '$count / $max';
+  }
+
+  @override
+  String newProjectTooLong(int max) {
+    return 'The description is over the $max-character limit.';
+  }
+
+  @override
+  String get newProjectFilesHeading => 'Files';
+
+  @override
+  String get newProjectAttach => 'Attach files';
+
+  @override
+  String get newProjectAttachNote =>
+      'Any type. Documents, spreadsheets, PDFs, code, text and ZIPs are read in full for the analyst; other files are attached by name.';
+
+  @override
+  String get attachStatusRead => 'Read';
+
+  @override
+  String get attachStatusPartly => 'Partly read';
+
+  @override
+  String get attachStatusUnreadable => 'Attached, not readable';
+
+  @override
+  String get attachStatusUploading => 'Uploading…';
+
+  @override
+  String get attachStatusFailed => 'Upload failed';
+
+  @override
+  String get attachRemove => 'Remove';
+
+  @override
+  String get attachRetry => 'Retry';
+
+  @override
+  String get newProjectDeliveryHeading => 'Delivery';
+
+  @override
+  String get newProjectUseRepo => 'Use a GitHub repository';
+
+  @override
+  String get newProjectUseRepoNote =>
+      'The code arrives as a draft pull request from a branch the agents create.';
+
+  @override
+  String get newProjectNoRepoCloud =>
+      'Without a repository, a cloud project is delivered as a ZIP you download.';
+
+  @override
+  String get newProjectNoRepoDesktop =>
+      'Without a repository, the files are written into your folder on this computer.';
+
+  @override
+  String get newProjectRepoLabel => 'Repository';
+
+  @override
+  String get newProjectBaseLabel => 'Pull request into (branch)';
+
+  @override
+  String get newProjectBaseHint =>
+      'Leave empty for the repository\'s default branch';
+
+  @override
+  String get newProjectBaseInvalid => 'That is not a valid branch name.';
+
+  @override
+  String get newProjectConnectGithub => 'Connect GitHub to choose a repository';
+
+  @override
+  String get newProjectNoRepos =>
+      'Your GitHub account has no repositories you can push to.';
+
+  @override
+  String get newProjectRunsHeading => 'Where it runs';
+
+  @override
+  String get newProjectRunsCloud => 'Cloud';
+
+  @override
+  String get newProjectRunsDesktop => 'This computer';
+
+  @override
+  String get newProjectRunsDesktopNote =>
+      'Needs AURA Desktop paired with your account.';
+
+  @override
+  String get newProjectSubmit => 'Ask the analyst for a plan';
+
+  @override
+  String get newProjectSubmitted => 'Sent. The analyst is writing the plan.';
+
+  @override
+  String get notifPlanReadyTitle => 'A plan is ready';
+
+  @override
+  String get notifPlanReadyMessage =>
+      'The analyst\'s plan is waiting for your review.';
+
+  @override
+  String get notifTaskFinishedTitle => 'Project finished';
+
+  @override
+  String get notifTaskFinishedMessage =>
+      'The Engineer has finished. Open it to see what was delivered.';
+
+  @override
+  String get notifTaskStoppedTitle => 'Project stopped';
+
+  @override
+  String get notifTaskStoppedMessage =>
+      'The Engineer did not finish. Open it to see why.';
+
+  @override
+  String get agentTaskTryAgain => 'Try again';
+
+  @override
+  String get agentTaskRetriedSnack => 'Trying again.';
+
+  @override
+  String agentTaskRunningFor(int minutes) {
+    return 'Running for $minutes min';
+  }
+
+  @override
+  String agentTaskQueuedPosition(int position) {
+    return 'Waiting to start (number $position in line)';
+  }
+
+  @override
+  String get agentTaskLongNote =>
+      'A project can take several minutes. You can leave this page; you will be notified when it needs you or is done.';
+
+  @override
+  String agentTaskStepOf(int step, int total, String current) {
+    return 'Step $step of $total: $current';
+  }
+
+  @override
+  String agentTaskStepsDone(int done, int total) {
+    return '$done of $total steps done';
+  }
+
+  @override
+  String get newProjectRunsDesktopOffline =>
+      'No computer is connected. Open AURA Desktop and sign in to run the project there.';
+
+  @override
+  String get webTasksPaneTitle => 'Choose a task';
+
+  @override
+  String get webTasksPaneMessage =>
+      'Pick a task from the list to see its plan, progress and result.';
+
+  @override
+  String get projectChainPlanned => 'Planned by the analyst';
+
+  @override
+  String projectChainRevised(int count) {
+    return 'Plan revised $count times';
+  }
+
+  @override
+  String get projectChainBuilt =>
+      'Planned by the analyst, built by the Engineer';
+
+  @override
+  String get historyProjectsHeading => 'Projects in progress';
+
+  @override
+  String get historySeeAllProjects => 'See all projects';
 }

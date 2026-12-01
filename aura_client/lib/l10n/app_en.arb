@@ -7223,7 +7223,7 @@
   "@chatToolChangesThings": {
     "description": "Confirmation card: caption on a pending tool call that has side effects"
   },
-  "engineeringTasksTooltip": "Agent tasks",
+  "engineeringTasksTooltip": "Projects and tasks",
   "@engineeringTasksTooltip": {
     "description": "Engineer history: app bar button to the agent tasks screen"
   },
@@ -7235,7 +7235,7 @@
   "@engineeringUsageTooltip": {
     "description": "Engineer history: app bar button to the usage screen"
   },
-  "agentTasksTitle": "Agent tasks",
+  "agentTasksTitle": "Projects and tasks",
   "@agentTasksTitle": {
     "description": "Agent tasks screen title"
   },
@@ -7300,7 +7300,7 @@
   "@agentTasksSendAgain": {
     "description": "Agent tasks: button on a refused submission"
   },
-  "agentTasksSentTitle": "Recent tasks",
+  "agentTasksSentTitle": "Recent projects and tasks",
   "@agentTasksSentTitle": {
     "description": "Agent tasks: header of the list the server holds"
   },
@@ -8047,5 +8047,577 @@
   "customAgentDeleteBody": "Chats that used it keep their messages. New messages in them go to the main assistant.",
   "customAgentLimit": "You have {max} agents, the most allowed. Delete one to add another.",
   "@customAgentLimit": {"placeholders": {"max": {"type": "int"}}},
-  "customAgentFallbackName": "Custom agent"
+  "customAgentFallbackName": "Custom agent",
+  "agentTaskStatusPlanReady": "Plan ready for review",
+  "@agentTaskStatusPlanReady": {
+    "description": "Agent task status: the analyst's plan waits for the person"
+  },
+  "agentTaskStatusPlanApproved": "Plan approved",
+  "@agentTaskStatusPlanApproved": {
+    "description": "Agent task status: the plan was approved and handed to the Engineer"
+  },
+  "agentTaskStatusPlanRevised": "Plan revised",
+  "@agentTaskStatusPlanRevised": {
+    "description": "Agent task status: changes were requested; a revised plan is another task"
+  },
+  "agentTaskStatusPlanRejected": "Plan rejected",
+  "@agentTaskStatusPlanRejected": {
+    "description": "Agent task status: the plan was rejected; nothing ran"
+  },
+  "agentTaskDetailTitle": "Task",
+  "@agentTaskDetailTitle": {
+    "description": "Task detail page title"
+  },
+  "agentTaskPlanHeading": "Plan",
+  "@agentTaskPlanHeading": {
+    "description": "Task detail: heading above the analyst's plan"
+  },
+  "agentTaskResultHeading": "Result",
+  "@agentTaskResultHeading": {
+    "description": "Task detail: heading above a finished task's answer"
+  },
+  "agentTaskPlanNote": "Approving starts the Engineer. Each push, commit and pull request will still ask you first.",
+  "@agentTaskPlanNote": {
+    "description": "Task detail: what approving a plan does and does not do"
+  },
+  "agentTaskApprovePlan": "Approve plan",
+  "@agentTaskApprovePlan": {
+    "description": "Task detail: approve the plan button"
+  },
+  "agentTaskRequestChanges": "Request changes",
+  "@agentTaskRequestChanges": {
+    "description": "Task detail: ask for a revised plan"
+  },
+  "agentTaskRejectPlan": "Reject",
+  "@agentTaskRejectPlan": {
+    "description": "Task detail: reject the plan button"
+  },
+  "agentTaskFeedbackHint": "What should change?",
+  "@agentTaskFeedbackHint": {
+    "description": "Task detail: hint in the feedback field"
+  },
+  "agentTaskSendFeedback": "Send changes",
+  "@agentTaskSendFeedback": {
+    "description": "Task detail: send the requested changes"
+  },
+  "agentTaskRejectConfirmTitle": "Reject this plan?",
+  "@agentTaskRejectConfirmTitle": {
+    "description": "Task detail: reject confirmation title"
+  },
+  "agentTaskRejectConfirmBody": "Nothing will be built. You can submit the task again later.",
+  "@agentTaskRejectConfirmBody": {
+    "description": "Task detail: reject confirmation body"
+  },
+  "agentTaskPlanApprovedSnack": "Plan approved. The Engineer has started.",
+  "@agentTaskPlanApprovedSnack": {
+    "description": "Snackbar after approving a plan"
+  },
+  "agentTaskPlanRevisingSnack": "Asked for a revised plan.",
+  "@agentTaskPlanRevisingSnack": {
+    "description": "Snackbar after requesting changes"
+  },
+  "agentTaskPlanRejectedSnack": "Plan rejected. Nothing was built.",
+  "@agentTaskPlanRejectedSnack": {
+    "description": "Snackbar after rejecting a plan"
+  },
+  "agentTaskOpenEngineerTask": "Open the Engineer task",
+  "@agentTaskOpenEngineerTask": {
+    "description": "Task detail: link to the task an approved plan became"
+  },
+  "agentTaskOpenRevisedPlan": "Open the revised plan",
+  "@agentTaskOpenRevisedPlan": {
+    "description": "Task detail: link to the revised plan's task"
+  },
+  "agentTaskOpenSourcePlan": "Open the plan this came from",
+  "@agentTaskOpenSourcePlan": {
+    "description": "Task detail: link back to the plan task"
+  },
+  "agentTaskNotFoundTitle": "This task is no longer stored",
+  "@agentTaskNotFoundTitle": {
+    "description": "Task detail: the task expired or does not exist"
+  },
+  "agentTaskNotFoundMessage": "Tasks are kept for a limited time. Submit it again if you still need it.",
+  "@agentTaskNotFoundMessage": {
+    "description": "Task detail: explanation for an expired task"
+  },
+  "agentTaskDeliveryPullRequest": "Draft pull request from {branch} into {repo} ({base})",
+  "@agentTaskDeliveryPullRequest": {
+    "description": "Task detail: delivery by pull request",
+    "placeholders": {
+      "branch": {
+        "type": "String"
+      },
+      "repo": {
+        "type": "String"
+      },
+      "base": {
+        "type": "String"
+      }
+    }
+  },
+  "agentTaskDeliveryZip": "Delivered as a ZIP download",
+  "@agentTaskDeliveryZip": {
+    "description": "Task detail: delivery when there is no repository and it runs in the cloud"
+  },
+  "agentTaskDeliveryFolder": "Left in your folder on this computer",
+  "@agentTaskDeliveryFolder": {
+    "description": "Task detail: delivery when there is no repository and it runs on the desktop"
+  },
+  "agentTaskDefaultBranch": "default branch",
+  "@agentTaskDefaultBranch": {
+    "description": "Task detail: shown when no base branch was chosen"
+  },
+  "agentTaskComplexityHigh": "Complexity: high. The Engineer will use the strongest model available.",
+  "@agentTaskComplexityHigh": {
+    "description": "Task detail: a high-complexity plan and what it means"
+  },
+  "agentTaskComplexityMedium": "Complexity: medium. The Engineer will use the standard coding model.",
+  "@agentTaskComplexityMedium": {
+    "description": "Task detail: a medium-complexity plan and what it means"
+  },
+  "agentTaskComplexityLow": "Complexity: low. The Engineer will use the standard coding model.",
+  "@agentTaskComplexityLow": {
+    "description": "Task detail: a low-complexity plan and what it means"
+  },
+  "agentTaskWaitingHeading": "Waiting for you",
+  "@agentTaskWaitingHeading": {
+    "description": "Task detail: held tool calls section"
+  },
+  "agentTaskWaitingNote": "The Engineer stopped before doing this. Nothing happens until you approve it.",
+  "@agentTaskWaitingNote": {
+    "description": "Task detail: what a held call means"
+  },
+  "agentTaskApproveCall": "Approve",
+  "@agentTaskApproveCall": {
+    "description": "Task detail: approve one held call"
+  },
+  "agentTaskApprovedSnack": "Approved. The Engineer continues.",
+  "@agentTaskApprovedSnack": {
+    "description": "Snackbar after approving a held call"
+  },
+  "agentTaskStopTask": "Stop task",
+  "@agentTaskStopTask": {
+    "description": "Task detail: cancel the task"
+  },
+  "agentTaskStopConfirmTitle": "Stop this task?",
+  "@agentTaskStopConfirmTitle": {
+    "description": "Task detail: stop confirmation title"
+  },
+  "agentTaskStopConfirmBody": "The Engineer stops, and nothing that is waiting for your approval runs.",
+  "@agentTaskStopConfirmBody": {
+    "description": "Task detail: stop confirmation body"
+  },
+  "agentTaskStoppedSnack": "Task stopped.",
+  "@agentTaskStoppedSnack": {
+    "description": "Snackbar after stopping a task"
+  },
+  "agentTaskDeliveryHeading": "Delivery",
+  "@agentTaskDeliveryHeading": {
+    "description": "Task detail: delivery steps heading"
+  },
+  "agentTaskStepPush": "Push the work to {branch}",
+  "@agentTaskStepPush": {
+    "description": "Delivery step: push to the agents' branch",
+    "placeholders": {
+      "branch": {
+        "type": "String"
+      }
+    }
+  },
+  "agentTaskStepPullRequest": "Open the draft pull request",
+  "@agentTaskStepPullRequest": {
+    "description": "Delivery step: open the draft PR"
+  },
+  "agentTaskStepPackage": "Package the project as a ZIP",
+  "@agentTaskStepPackage": {
+    "description": "Delivery step: package for download"
+  },
+  "agentTaskStepDone": "Done",
+  "@agentTaskStepDone": {
+    "description": "Delivery step state"
+  },
+  "agentTaskStepWaiting": "Waiting for you",
+  "@agentTaskStepWaiting": {
+    "description": "Delivery step state"
+  },
+  "agentTaskStepToDo": "Not yet",
+  "@agentTaskStepToDo": {
+    "description": "Delivery step state"
+  },
+  "agentTaskDeliveredHeading": "Delivered",
+  "@agentTaskDeliveredHeading": {
+    "description": "Task detail: result heading"
+  },
+  "agentTaskOpenPullRequest": "Open pull request",
+  "@agentTaskOpenPullRequest": {
+    "description": "Task detail: open the PR"
+  },
+  "agentTaskDownloadZip": "Download ZIP",
+  "@agentTaskDownloadZip": {
+    "description": "Task detail: download the project"
+  },
+  "agentTaskZipDetails": "{files} files, {size}",
+  "@agentTaskZipDetails": {
+    "description": "Task detail: what the ZIP holds",
+    "placeholders": {
+      "files": {
+        "type": "int"
+      },
+      "size": {
+        "type": "String"
+      }
+    }
+  },
+  "agentTaskZipSkipped": "Not included (not text): {names}",
+  "@agentTaskZipSkipped": {
+    "description": "Task detail: files left out of the ZIP",
+    "placeholders": {
+      "names": {
+        "type": "String"
+      }
+    }
+  },
+  "agentTaskZipSaved": "Saved {name}.",
+  "@agentTaskZipSaved": {
+    "description": "Snackbar after saving the ZIP",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "agentTaskZipExpired": "This download has expired. Ask the Engineer to package the project again.",
+  "@agentTaskZipExpired": {
+    "description": "Task detail: the ZIP is gone"
+  },
+  "agentTaskFolderResult": "The files are in the folder you chose on your computer.",
+  "@agentTaskFolderResult": {
+    "description": "Task detail: desktop delivery result"
+  },
+  "agentTaskCouldNotOpen": "Could not open the link.",
+  "@agentTaskCouldNotOpen": {
+    "description": "Snackbar when the PR link cannot be opened"
+  },
+  "agentTaskCallRepo": "Repository: {value}",
+  "@agentTaskCallRepo": {
+    "description": "Held call fact",
+    "placeholders": {
+      "value": {
+        "type": "String"
+      }
+    }
+  },
+  "agentTaskCallBranch": "Branch: {value}",
+  "@agentTaskCallBranch": {
+    "description": "Held call fact",
+    "placeholders": {
+      "value": {
+        "type": "String"
+      }
+    }
+  },
+  "agentTaskCallBase": "Into: {value}",
+  "@agentTaskCallBase": {
+    "description": "Held call fact: the PR's base",
+    "placeholders": {
+      "value": {
+        "type": "String"
+      }
+    }
+  },
+  "agentTaskCallTitle": "Title: {value}",
+  "@agentTaskCallTitle": {
+    "description": "Held call fact",
+    "placeholders": {
+      "value": {
+        "type": "String"
+      }
+    }
+  },
+  "agentTaskCallFiles": "Files: {count}",
+  "@agentTaskCallFiles": {
+    "description": "Held call fact",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "agentTaskCallCommand": "Command: {value}",
+  "@agentTaskCallCommand": {
+    "description": "Held call fact",
+    "placeholders": {
+      "value": {
+        "type": "String"
+      }
+    }
+  },
+  "agentTaskCallPath": "File: {value}",
+  "@agentTaskCallPath": {
+    "description": "Held call fact",
+    "placeholders": {
+      "value": {
+        "type": "String"
+      }
+    }
+  },
+  "newProjectTitle": "New project",
+  "@newProjectTitle": {
+    "description": "New project page title and entry-point label"
+  },
+  "newProjectSpecLabel": "What should be built?",
+  "@newProjectSpecLabel": {
+    "description": "New project: spec field label"
+  },
+  "newProjectSpecHint": "Describe the project: what it does, who uses it, the features, any technology you want, and how you will know it is done.",
+  "@newProjectSpecHint": {
+    "description": "New project: spec field hint"
+  },
+  "newProjectCounter": "{count} / {max}",
+  "@newProjectCounter": {
+    "description": "New project: characters used of the limit",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      },
+      "max": {
+        "type": "int"
+      }
+    }
+  },
+  "newProjectTooLong": "The description is over the {max}-character limit.",
+  "@newProjectTooLong": {
+    "description": "New project: spec too long",
+    "placeholders": {
+      "max": {
+        "type": "int"
+      }
+    }
+  },
+  "newProjectFilesHeading": "Files",
+  "@newProjectFilesHeading": {
+    "description": "New project: attachments heading"
+  },
+  "newProjectAttach": "Attach files",
+  "@newProjectAttach": {
+    "description": "New project: attach button"
+  },
+  "newProjectAttachNote": "Any type. Documents, spreadsheets, PDFs, code, text and ZIPs are read in full for the analyst; other files are attached by name.",
+  "@newProjectAttachNote": {
+    "description": "New project: what attaching does"
+  },
+  "attachStatusRead": "Read",
+  "@attachStatusRead": {
+    "description": "Attachment status"
+  },
+  "attachStatusPartly": "Partly read",
+  "@attachStatusPartly": {
+    "description": "Attachment status"
+  },
+  "attachStatusUnreadable": "Attached, not readable",
+  "@attachStatusUnreadable": {
+    "description": "Attachment status: an image, audio or other binary"
+  },
+  "attachStatusUploading": "Uploading…",
+  "@attachStatusUploading": {
+    "description": "Attachment status"
+  },
+  "attachStatusFailed": "Upload failed",
+  "@attachStatusFailed": {
+    "description": "Attachment status"
+  },
+  "attachRemove": "Remove",
+  "@attachRemove": {
+    "description": "Remove an attachment"
+  },
+  "attachRetry": "Retry",
+  "@attachRetry": {
+    "description": "Retry a failed upload"
+  },
+  "newProjectDeliveryHeading": "Delivery",
+  "@newProjectDeliveryHeading": {
+    "description": "New project: delivery section"
+  },
+  "newProjectUseRepo": "Use a GitHub repository",
+  "@newProjectUseRepo": {
+    "description": "New project: repository switch"
+  },
+  "newProjectUseRepoNote": "The code arrives as a draft pull request from a branch the agents create.",
+  "@newProjectUseRepoNote": {
+    "description": "New project: what a repository means"
+  },
+  "newProjectNoRepoCloud": "Without a repository, a cloud project is delivered as a ZIP you download.",
+  "@newProjectNoRepoCloud": {
+    "description": "New project: no repository, cloud"
+  },
+  "newProjectNoRepoDesktop": "Without a repository, the files are written into your folder on this computer.",
+  "@newProjectNoRepoDesktop": {
+    "description": "New project: no repository, desktop"
+  },
+  "newProjectRepoLabel": "Repository",
+  "@newProjectRepoLabel": {
+    "description": "New project: repository picker label"
+  },
+  "newProjectBaseLabel": "Pull request into (branch)",
+  "@newProjectBaseLabel": {
+    "description": "New project: base branch field label"
+  },
+  "newProjectBaseHint": "Leave empty for the repository's default branch",
+  "@newProjectBaseHint": {
+    "description": "New project: base branch hint"
+  },
+  "newProjectBaseInvalid": "That is not a valid branch name.",
+  "@newProjectBaseInvalid": {
+    "description": "New project: base branch error"
+  },
+  "newProjectConnectGithub": "Connect GitHub to choose a repository",
+  "@newProjectConnectGithub": {
+    "description": "New project: GitHub not linked"
+  },
+  "newProjectNoRepos": "Your GitHub account has no repositories you can push to.",
+  "@newProjectNoRepos": {
+    "description": "New project: no repositories"
+  },
+  "newProjectRunsHeading": "Where it runs",
+  "@newProjectRunsHeading": {
+    "description": "New project: target section"
+  },
+  "newProjectRunsCloud": "Cloud",
+  "@newProjectRunsCloud": {
+    "description": "New project: run in the cloud"
+  },
+  "newProjectRunsDesktop": "This computer",
+  "@newProjectRunsDesktop": {
+    "description": "New project: run on the paired desktop"
+  },
+  "newProjectRunsDesktopNote": "Needs AURA Desktop paired with your account.",
+  "@newProjectRunsDesktopNote": {
+    "description": "New project: desktop requirement"
+  },
+  "newProjectSubmit": "Ask the analyst for a plan",
+  "@newProjectSubmit": {
+    "description": "New project: submit"
+  },
+  "newProjectSubmitted": "Sent. The analyst is writing the plan.",
+  "@newProjectSubmitted": {
+    "description": "New project: submitted"
+  },
+  "notifPlanReadyTitle": "A plan is ready",
+  "@notifPlanReadyTitle": {
+    "description": "Notification: an analyst's plan waits for review"
+  },
+  "notifPlanReadyMessage": "The analyst's plan is waiting for your review.",
+  "@notifPlanReadyMessage": {
+    "description": "Notification body"
+  },
+  "notifTaskFinishedTitle": "Project finished",
+  "@notifTaskFinishedTitle": {
+    "description": "Notification: an Engineer task ended successfully"
+  },
+  "notifTaskFinishedMessage": "The Engineer has finished. Open it to see what was delivered.",
+  "@notifTaskFinishedMessage": {
+    "description": "Notification body"
+  },
+  "notifTaskStoppedTitle": "Project stopped",
+  "@notifTaskStoppedTitle": {
+    "description": "Notification: an Engineer task failed or was cancelled"
+  },
+  "notifTaskStoppedMessage": "The Engineer did not finish. Open it to see why.",
+  "@notifTaskStoppedMessage": {
+    "description": "Notification body"
+  },
+  "agentTaskTryAgain": "Try again",
+  "@agentTaskTryAgain": {
+    "description": "Task detail: retry a retryable failure"
+  },
+  "agentTaskRetriedSnack": "Trying again.",
+  "@agentTaskRetriedSnack": {
+    "description": "Snackbar after retrying a task"
+  },
+  "agentTaskRunningFor": "Running for {minutes} min",
+  "@agentTaskRunningFor": {
+    "description": "Task detail: elapsed time",
+    "placeholders": {
+      "minutes": {
+        "type": "int"
+      }
+    }
+  },
+  "agentTaskQueuedPosition": "Waiting to start (number {position} in line)",
+  "@agentTaskQueuedPosition": {
+    "description": "Task detail: queue position",
+    "placeholders": {
+      "position": {
+        "type": "int"
+      }
+    }
+  },
+  "agentTaskLongNote": "A project can take several minutes. You can leave this page; you will be notified when it needs you or is done.",
+  "@agentTaskLongNote": {
+    "description": "Task detail: progress note"
+  },
+  "agentTaskStepOf": "Step {step} of {total}: {current}",
+  "@agentTaskStepOf": {
+    "description": "Task detail: the step running now, from the task's progress",
+    "placeholders": {
+      "step": {
+        "type": "int"
+      },
+      "total": {
+        "type": "int"
+      },
+      "current": {
+        "type": "String"
+      }
+    }
+  },
+  "agentTaskStepsDone": "{done} of {total} steps done",
+  "@agentTaskStepsDone": {
+    "description": "Task detail: steps finished so far, when none is running",
+    "placeholders": {
+      "done": {
+        "type": "int"
+      },
+      "total": {
+        "type": "int"
+      }
+    }
+  },
+  "newProjectRunsDesktopOffline": "No computer is connected. Open AURA Desktop and sign in to run the project there.",
+  "@newProjectRunsDesktopOffline": {
+    "description": "New project: why This computer is disabled"
+  },
+  "webTasksPaneTitle": "Choose a task",
+  "@webTasksPaneTitle": {
+    "description": "Web, wide window: the task detail pane before a task is chosen"
+  },
+  "webTasksPaneMessage": "Pick a task from the list to see its plan, progress and result.",
+  "@webTasksPaneMessage": {
+    "description": "Web, wide window: the task detail pane's hint"
+  },
+  "projectChainPlanned": "Planned by the analyst",
+  "@projectChainPlanned": {
+    "description": "Projects list: a project that has a plan but no build yet"
+  },
+  "projectChainRevised": "Plan revised {count} times",
+  "@projectChainRevised": {
+    "description": "Projects list: how often the plan was revised",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "projectChainBuilt": "Planned by the analyst, built by the Engineer",
+  "@projectChainBuilt": {
+    "description": "Projects list: a project whose plan was approved and built"
+  },
+  "historyProjectsHeading": "Projects in progress",
+  "@historyProjectsHeading": {
+    "description": "Engineer page: projects that are not finished"
+  },
+  "historySeeAllProjects": "See all projects",
+  "@historySeeAllProjects": {
+    "description": "Engineer page: open the projects list"
+  }
 }

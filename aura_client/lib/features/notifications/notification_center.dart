@@ -44,8 +44,12 @@ class AppNotification {
     required this.isError,
     this.fromServer = false,
     this.serverRead = false,
+    this.route,
     this.conversationId,
   });
+
+  /// Where tapping it goes, when it is about one thing the app can open (a project task, ADR-065).
+  final String? route;
 
   /// A server notification is a kind plus parameters; the words are this app's, so they follow the
   /// language on screen. A kind a newer server added falls back to a generic line rather than
@@ -59,6 +63,10 @@ class AppNotification {
       'renewal_due' => (l10n.notifRenewalDueTitle, l10n.notifRenewalDueMessage, false),
       'payment_past_due' => (l10n.notifPaymentPastDueTitle, l10n.notifPaymentPastDueMessage, true),
       'usage_limit_reached' => (l10n.notifUsageLimitReachedTitle, l10n.notifUsageLimitReachedMessage, true),
+      'plan_ready' => (l10n.notifPlanReadyTitle, l10n.notifPlanReadyMessage, false),
+      'task_finished' when n.params['status'] == 'succeeded' =>
+        (l10n.notifTaskFinishedTitle, l10n.notifTaskFinishedMessage, false),
+      'task_finished' => (l10n.notifTaskStoppedTitle, l10n.notifTaskStoppedMessage, true),
       _ => (l10n.notifUnknownTitle, l10n.notifUnknownMessage, false),
     };
     return AppNotification(
@@ -69,6 +77,9 @@ class AppNotification {
       isError: isError,
       fromServer: true,
       serverRead: n.read,
+      route: const {'plan_ready', 'task_finished'}.contains(n.kind) && n.params['task_id'] != null
+          ? '/engineer-tasks/${Uri.encodeComponent(n.params['task_id'].toString())}'
+          : null,
       conversationId: n.kind == 'approval_pending' && n.params['session_id'] is String
           ? n.params['session_id'] as String
           : null,
@@ -326,8 +337,22 @@ class _NotificationTile extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final conversationId = item.conversationId;
     final tile = _tile(context);
+    // A project task's notification opens the task (ADR-065); an approval's opens its chat (C5).
+    final route = item.route;
+    if (route != null) {
+      return InkWell(
+        key: ValueKey('notification-open-${item.id}'),
+        onTap: () {
+          // Close the notification sheet, then open what it is about.
+          final router = GoRouter.of(context);
+          Navigator.of(context).pop();
+          router.push(route);
+        },
+        child: tile,
+      );
+    }
+    final conversationId = item.conversationId;
     if (conversationId == null) return tile;
     return InkWell(
       key: ValueKey('notification-open-${item.id}'),

@@ -124,6 +124,11 @@ class CodeHostClient(Protocol):
         """The repository's default branch, which ``github_commit_files`` refuses (D-07)."""
         ...
 
+    async def list_repositories(self, *, limit: int = 100) -> list[dict[str, Any]]:
+        """Repositories the linked account can push to, newest push first (ADR-064):
+        ``{full_name, default_branch, private}``."""
+        ...
+
     async def commit_files(
         self, repo: str, *, branch: str, message: str, files: Mapping[str, str]
     ) -> str:

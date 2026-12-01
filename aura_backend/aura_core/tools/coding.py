@@ -43,12 +43,14 @@ import tempfile
 import time
 import weakref
 from collections import OrderedDict
+from datetime import datetime, timezone
 from typing import Any, Mapping, Sequence
 
 from pathlib import Path
 
 from ..domain.errors import ToolExecutionError, ValidationError
 from ..domain.output_schema import check_output_schema
+from ..domain.delivery import build_workspace_zip
 from ..domain.repository_identity import RepositoryIdentity
 from ..domain.tools import NETWORK_TAG, ParameterSpec, ToolCategory, ToolSensitivity, ToolSpec
 from ..observability.logging import get_logger
@@ -347,6 +349,57 @@ def _workspace_subdir(destination: str | None, slug: str, tool_name: str) -> str
 
 
 _REF_FORBIDDEN = re.compile(r"[\x00-\x20\x7f~^:?*\[\\]")
+
+
+def _task_delivery(context: Any) -> Mapping[str, Any] | None:
+    """The project task's delivery intent this call works under (ADR-063), or ``None``."""
+    delivery = (getattr(context, "metadata", None) or {}).get("delivery")
+    return delivery if isinstance(delivery, Mapping) and delivery else None
+
+
+def _delivery_guard(
+    context: Any, *, tool: str, repo: str | None = None, branch: str | None = None,
+    base: str | None = None, check_base: bool = False,
+) -> str | None:
+    """Keep a project task's GitHub writes to its recorded repository, branch and base.
+
+    Owner decisions D-1/D-2/D-4 (ADR-063): with a repository, the work goes to the agents' own
+    branch ``aura/<task-id>-<short-name>`` and a draft PR into the base the person chose; with
+    none, there is nothing to send to GitHub at all. Returns the repository the call must use
+    (the task's, when the model left ``repo`` out -- never the deployment default), or ``None``
+    when the call has no task delivery, in which case nothing here applies. Every refusal names
+    the expected value, so a replan can correct itself.
+    """
+    delivery = _task_delivery(context)
+    if delivery is None:
+        return None
+    if delivery.get("mode") != "pull_request":
+        where = "as a ZIP download" if delivery.get("mode") == "zip" else "in the person's own folder"
+        raise ToolExecutionError(
+            f"this task has no repository: its code is delivered {where}, not through GitHub",
+            tool=tool,
+        )
+    want_repo = str(delivery.get("repo") or "")
+    if repo and _strict_slug(repo, tool).lower() != want_repo.lower():
+        raise ToolExecutionError(
+            f"this task delivers to the repository {want_repo}, not {repo}", tool=tool,
+        )
+    want_branch = str(delivery.get("agent_branch") or "")
+    if branch is not None and want_branch:
+        given = branch.strip().removeprefix("refs/heads/")
+        if given != want_branch:
+            raise ToolExecutionError(
+                f"this task delivers on the branch {want_branch}; use that name, not {given!r}",
+                tool=tool,
+            )
+    want_base = delivery.get("base")
+    if check_base and want_base and base is not None:
+        given_base = base.strip().removeprefix("refs/heads/")
+        if given_base != want_base:
+            raise ToolExecutionError(
+                f"this task's pull request goes into {want_base}, not {given_base!r}", tool=tool,
+            )
+    return want_repo
 
 
 def _valid_ref_name(name: str) -> bool:
@@ -903,6 +956,15 @@ def _cap_run_result(result: SandboxResult) -> SandboxResult:
 
 
 
+#: `package_workspace` (ADR-063): what a downloadable project may hold.
+_PACKAGE_LIMITS = {"max_files": 500, "max_source_bytes": 20_000_000, "max_zip_bytes": 10_000_000}
+#: Every file, minus VCS metadata, dependencies, caches and virtualenvs.
+_PACKAGE_FIND = (
+    "find . \\( -name .git -o -name node_modules -o -name __pycache__ -o -name .venv "
+    "-o -name venv \\) -prune -o -type f -print"
+)
+
+
 def build_sandbox_tools(
     sandbox_runner: Any,
     *,
@@ -913,6 +975,8 @@ def build_sandbox_tools(
     host_agent_registry: Any = None,
     desktop_ops: bool = False,
     read_ledger: Any = None,
+    task_artifacts: Any = None,
+    package_limits: Mapping[str, int] | None = None,
 ) -> list[Tool]:
     """Filesystem, command-execution, and git tools against one shared per-task sandbox.
 
@@ -1851,6 +1915,11 @@ def build_sandbox_tools(
     async def git_checkout_branch(
         branch: str, context: ToolContext, start_point: str | None = None, repo_path: str | None = None,
     ) -> str:
+        delivery = _task_delivery(context)
+        if delivery is not None and delivery.get("mode") == "pull_request":
+            # A local branch is harmless, but one with another name cannot be pushed for this
+            # task (ADR-063); say so now rather than after the work is done on it.
+            _delivery_guard(context, tool="git_checkout_branch", branch=branch)
         if not _valid_ref_name(branch):
             raise ToolExecutionError(
                 f"{branch!r} is not a valid branch name (no spaces, no '..', no leading '-', no "
@@ -2095,6 +2164,7 @@ def build_sandbox_tools(
     async def git_push(
         branch: str, context: ToolContext, repo: str | None = None, repo_path: str | None = None,
     ) -> str:
+        repo = _delivery_guard(context, tool="git_push", repo=repo, branch=branch) or repo
         if await sessions._desktop_active(context):
             return await _desktop_git_push(branch, context, repo=repo, repo_path=repo_path)
         if host_git is None or not sessions.durable:
@@ -2417,11 +2487,96 @@ def build_sandbox_tools(
             + ("Differences from HEAD now:\n" + "\n".join(changed) if changed else "The workspace matches HEAD.")
         )
 
+    limits = {**_PACKAGE_LIMITS, **dict(package_limits or {})}
+
+    @tool(
+        "package_workspace",
+        "Package this project task's workspace as a ZIP the person downloads. Use it as the last "
+        "step of a project task that has no repository and runs in the cloud, after the work is "
+        "verified. Text files only; .git, node_modules, __pycache__ and virtualenvs are left "
+        "out; anything that is not UTF-8 text is listed as skipped. Not available on a paired "
+        "desktop, where the files are already in the person's own folder.",
+        category=ToolCategory.DEVELOPMENT,
+        sensitivity=ToolSensitivity.PERSONAL,
+        # It writes nothing outside the workspace and the person's own download store, which is
+        # why it needs no confirmation (ADR-063).
+        side_effecting=False,
+        required_capability=_ENGINEER_CAPABILITY,
+        timeout_s=180.0,
+    )
+    async def package_workspace(context: ToolContext) -> str:
+        if task_artifacts is None:
+            raise ToolExecutionError("packaging is not available on this deployment",
+                                     tool="package_workspace")
+        task_id = (getattr(context, "metadata", None) or {}).get("task_id")
+        if not task_id:
+            raise ToolExecutionError(
+                "only a project task can be packaged for download; this turn is not one",
+                tool="package_workspace",
+            )
+        if await sessions._desktop_active(context):
+            raise ToolExecutionError(
+                "this task runs on the person's desktop: its files are already in their own "
+                "folder, so there is nothing to package (decision D-4)",
+                tool="package_workspace",
+            )
+        handle = await sessions.handle(context)
+        listing = await sandbox_runner.run(handle, ["sh", "-c", _PACKAGE_FIND], timeout_s=60.0)
+        if listing.exit_code != 0:
+            raise ToolExecutionError(
+                f"could not list the workspace: {listing.stderr.strip()[:300]}", tool="package_workspace",
+            )
+        paths = sorted({p.strip().removeprefix("./") for p in listing.stdout.splitlines() if p.strip()})
+        if len(paths) > limits["max_files"]:
+            raise ToolExecutionError(
+                f"the workspace has more than {limits['max_files']} files ({len(paths)}); "
+                "remove build output or generated files and package again",
+                tool="package_workspace",
+            )
+        files: list[tuple[str, str]] = []
+        skipped: list[str] = []
+        total = 0
+        for path in paths:
+            try:
+                text = await sandbox_runner.read_file(handle, path)
+            except Exception:  # binary, not UTF-8, or unreadable: listed, never silently lost
+                skipped.append(path)
+                continue
+            total += len(text.encode("utf-8"))
+            if total > limits["max_source_bytes"]:
+                raise ToolExecutionError(
+                    f"the workspace's files are larger than {limits['max_source_bytes'] // 1_000_000} MB "
+                    "in total; nothing was packaged",
+                    tool="package_workspace",
+                )
+            files.append((path, text))
+        if not files:
+            raise ToolExecutionError("the workspace has no text files to package",
+                                     tool="package_workspace")
+        data = build_workspace_zip(files)
+        if len(data) > limits["max_zip_bytes"]:
+            raise ToolExecutionError(
+                f"the ZIP would be {len(data) // 1_000_000} MB, over the "
+                f"{limits['max_zip_bytes'] // 1_000_000} MB limit; nothing was packaged",
+                tool="package_workspace",
+            )
+        owner = str(getattr(context.user_id, "value", context.user_id))
+        name = f"project-{re.sub(r'[^0-9a-z]', '', str(task_id).lower())[:8]}.zip"
+        await task_artifacts.put(owner, str(task_id), data=data, meta={
+            "name": name, "files": len(files), "skipped": skipped,
+            "created_at": datetime.now(timezone.utc).isoformat(),
+        })
+        note = f"; skipped (not UTF-8 text): {', '.join(skipped[:20])}" if skipped else ""
+        return (f"Packaged the workspace for download as {name}: files={len(files)} "
+                f"bytes={len(data)} skipped={len(skipped)}{note}")
+
     tools: list[Tool] = [
         write_file, edit_file, write_files, delete_file, rename_file, run_command, git_diff,
         git_commit, git_checkout_branch, git_status, workspace_snapshot,
         list_workspace_snapshots, workspace_restore,
     ]
+    if task_artifacts is not None:
+        tools.append(package_workspace)
     if host_git is not None or host_agent_registry is not None:
         tools.append(git_push)
     if workspace_manager is not None:
@@ -2850,6 +3005,7 @@ def build_github_tools(client_resolver: Any, *, default_repo: str = "") -> list[
     async def github_create_branch(
         branch: str, from_ref: str, context: ToolContext, repo: str | None = None
     ) -> str:
+        repo = _delivery_guard(context, tool="github_create_branch", repo=repo, branch=branch) or repo
         client = await _client(context)
         new_branch = branch.strip().removeprefix("refs/heads/")
         base_ref = from_ref.strip().removeprefix("refs/heads/")
@@ -2943,6 +3099,7 @@ def build_github_tools(client_resolver: Any, *, default_repo: str = "") -> list[
         branch: str, message: str, files: Mapping[str, str], context: ToolContext,
         repo: str | None = None,
     ) -> str:
+        repo = _delivery_guard(context, tool="github_commit_files", repo=repo, branch=branch) or repo
         client = await _client(context)
         slug = _repo(repo)
         if not isinstance(files, Mapping) or not files:
@@ -3015,6 +3172,10 @@ def build_github_tools(client_resolver: Any, *, default_repo: str = "") -> list[
         branch: str, base: str, title: str, body: str, context: ToolContext,
         repo: str | None = None,
     ) -> str:
+        repo = _delivery_guard(
+            context, tool="github_create_draft_pull_request", repo=repo, branch=branch,
+            base=base, check_base=True,
+        ) or repo
         client = await _client(context)
         head = branch.strip().removeprefix("refs/heads/")
         base_branch = base.strip().removeprefix("refs/heads/")

@@ -5,6 +5,11 @@
 * ``GET    /api/v3/agents/tasks/{id}``            status and result
 * ``POST   /api/v3/agents/tasks/{id}/cancel``     cancel
 * ``POST   /api/v3/agents/tasks/{id}/approve``    approve the held tool calls and resume
+* ``POST   /api/v3/agents/tasks/{id}/plan/approve``   approve an analyst's plan: an Engineer task
+* ``POST   /api/v3/agents/tasks/{id}/plan/feedback``  ask the analyst to revise its plan
+* ``POST   /api/v3/agents/tasks/{id}/plan/reject``    close an analyst's plan; nothing runs
+* ``GET    /api/v3/agents/tasks/{id}/artifact``       download a project task's ZIP (ADR-063)
+* ``POST   /api/v3/agents/tasks/{id}/retry``          run a retryable failure again (ADR-065)
 
 A task is one ``/chat`` turn that runs server-side. Submitting one is validated by the *same code*
 ``/chat`` uses -- the rate limit, ``to_turn`` (capability grant, caller context, session id),
@@ -30,9 +35,11 @@ reused key is 409 ``idempotency_key_reused``; a key still being processed is 409
 import asyncio
 import hashlib
 import json
+import re
 import uuid
+from dataclasses import replace
 from datetime import datetime, timedelta, timezone
-from typing import Any, Awaitable, Callable
+from typing import Any, Awaitable, Callable, Literal
 
 from ..domain.errors import (
     ConfirmationInvalidError,
@@ -41,6 +48,9 @@ from ..domain.errors import (
     NotFoundError,
     ValidationError,
 )
+from ..domain.caller_context import CallerContext, safe_context_source, split_context_text
+from ..domain.delivery import REPO_PATTERN, Delivery, is_valid_branch
+from ..domain.project import plan_complexity
 from ..domain.identifiers import CorrelationId
 from ..domain.untrusted import MAX_UNTRUSTED_CHARS
 from ..history.run_search import parse_bound
@@ -63,6 +73,37 @@ logger = get_logger("api.agent_tasks")
 
 #: How long a retry waits for the request that holds the same key to finish being accepted.
 _IN_PROGRESS_WAIT_S = 2.0
+
+
+class TaskNotPlanReadyError(ConflictError):
+    """409: plan actions apply only to an analyst task whose plan awaits the person."""
+
+    kind = "task_not_plan_ready"
+
+
+class PlanActionTakenError(ConflictError):
+    """409: this plan was already approved, revised or rejected (or that is in progress)."""
+
+    kind = "plan_action_taken"
+
+
+class PlanTruncatedError(ValidationError):
+    """422: the analyst's answer was cut short, so there is no whole plan to approve."""
+
+    kind = "plan_truncated"
+
+
+class AttachmentsTooLargeError(ValidationError):
+    """422: the attachments' text is more than one turn can carry; the details name them."""
+
+    kind = "attachments_too_large"
+
+
+class TaskNotRetryableError(ConflictError):
+    """409: only a task that failed for a retryable reason (``interrupted``, a busy provider) can
+    be retried; anything else is final or still going."""
+
+    kind = "task_not_retryable"
 
 
 class TaskNotAwaitingApprovalError(ConflictError):
@@ -90,12 +131,30 @@ def register_agent_task_ops(
     Query: Any,
     Request: Any,
 ) -> None:
-    from pydantic import BaseModel, ConfigDict, Field
+    from pydantic import BaseModel, ConfigDict, Field, field_validator
 
     class ContextEntry(BaseModel):
         id: str = Field(min_length=1, max_length=128)
         text: str = Field(min_length=1, max_length=MAX_UNTRUSTED_CHARS)
         source: str = Field(default="", max_length=128)
+
+    class DeliveryRequest(BaseModel):
+        """Where a project task's code goes (owner decisions D-1..D-4): a draft pull request on
+        ``repo`` against ``base`` (the repository's default branch when omitted), or, with no
+        repository, a ZIP (``cloud``) or the user's own folder (``desktop``)."""
+
+        model_config = ConfigDict(extra="forbid")
+
+        repo: str | None = Field(default=None, pattern=REPO_PATTERN)
+        base: str | None = Field(default=None, max_length=200)
+        target: Literal["cloud", "desktop"] = "cloud"
+
+        @field_validator("base")
+        @classmethod
+        def _plain_branch(cls, value: str | None) -> str | None:
+            if value is not None and not is_valid_branch(value):
+                raise ValueError("base must be a plain branch name")
+            return value
 
     class TaskCreateRequest(BaseModel):
         # Unknown fields are a 422, not silently dropped: a field this route does not support
@@ -112,6 +171,10 @@ def register_agent_task_ops(
         use_memory: bool = True
         use_tools: bool = True
         plan: bool | None = None
+        #: ADR-040 plan modes, as on ``/chat``: ``review`` holds the plan for approval.
+        plan_mode: Literal["auto", "plan", "fast", "review"] | None = None
+        #: A project task's delivery intent; stored on the task, never sent to the model.
+        delivery: DeliveryRequest | None = None
         #: ADR-047 (row 41): what "done" means, at most 20 statements of 300 characters; the
         #: task's ``result.agent_loop.acceptance`` reports which the run's tool results support.
         success_criteria: list[str] = Field(default_factory=list, max_length=20)
@@ -123,6 +186,8 @@ def register_agent_task_ops(
         desktop_task_isolation: bool = False
         workspace_root: str | None = Field(default=None, max_length=1024)
         context: list[ContextEntry] = Field(default_factory=list, max_length=16)
+        #: Uploaded files to attach (``POST /agents/tasks/attachments``, ADR-064).
+        attachments: list[str] = Field(default_factory=list, max_length=20)
         client_request_id: str | None = Field(default=None, max_length=255)
         idempotency_key: str | None = Field(default=None, max_length=255)
 
@@ -132,6 +197,15 @@ def register_agent_task_ops(
         approval_ids: list[str] = Field(min_length=1, max_length=32)
         client_request_id: str | None = Field(default=None, max_length=255)
         idempotency_key: str | None = Field(default=None, max_length=255)
+
+    class PlanActionRequest(BaseModel):
+        model_config = ConfigDict(extra="forbid")
+
+        client_request_id: str | None = Field(default=None, max_length=255)
+        idempotency_key: str | None = Field(default=None, max_length=255)
+
+    class PlanFeedbackRequest(PlanActionRequest):
+        feedback: str = Field(min_length=1, max_length=4000)
 
     store = container.agent_task_store
     settings = container.settings.agent_tasks
@@ -242,6 +316,179 @@ def register_agent_task_ops(
             headers={REPLAYED_HEADER: "true"},
         )
 
+    async def _submit_task(
+        request: Any, caller: Any, *, goal: str, persona: str, priority: str,
+        session_id: str | None, run_at: datetime | None, fields: dict[str, Any],
+        delivery: Delivery | None = None, handoff: dict[str, Any] | None = None,
+        complexity: str | None = None,
+        extra_context: list[dict[str, Any]] | None = None,
+        attachments: tuple[dict[str, Any], ...] = (),
+        workspace_files: list[dict[str, Any]] | tuple[dict[str, Any], ...] = (),
+    ) -> AgentTask:
+        """Validate, admit and queue one task -- the path every new task takes, whether a person
+        submitted it or an approved plan created it, so the checks are the same for both."""
+        queue = _queue()
+        now = _now()
+        turn = await build_turn(
+            {**fields, "message": goal, "agent": persona, "session_id": session_id},
+            caller, request,
+        )
+        if complexity is not None:
+            turn = replace(turn, complexity=complexity)
+        if extra_context:
+            # Attachment text (ADR-064): more than the request model's 16 entries can hold, so it
+            # joins the turn here -- caller context like any other, DATA, guarded and fenced.
+            turn = replace(turn, caller_context=(
+                *turn.caller_context,
+                *(CallerContext.of(id=e["id"], text=e["text"], source=e.get("source", ""))
+                  for e in extra_context),
+            ))
+        if workspace_files:
+            # ADR-068: the attached files themselves, carried whole to the Engineer's workspace.
+            turn = replace(turn, workspace_files=tuple(
+                {"path": str(f["path"]), "text": str(f["text"]), "source": str(f.get("source", ""))}
+                for f in workspace_files
+            ))
+        task_id = str(uuid.uuid4())
+        delivery_view = delivery.to_dict(task_id, goal) if delivery is not None else None
+        if delivery_view is not None:
+            turn = replace(turn, delivery=delivery_view)
+        reservation, turn = await admit_turn(caller, persona, turn)
+        try:
+            # Consent is refused here, at submission, not discovered later in a failed task.
+            # After admission, because admission can grant a customer's Engineer capability
+            # (their plan), and consent is asked of whoever will actually run as the Engineer.
+            await container.kernel.preflight(turn)
+            task = AgentTask(
+                id=task_id, owner=caller.user_id.value, goal=goal,
+                delivery=delivery_view,
+                handoff=handoff, complexity=complexity, attachments=tuple(attachments),
+                persona=persona, status=TaskStatus.QUEUED, priority=priority,
+                created_at=now, updated_at=now, run_at=run_at, heartbeat_at=now,
+                correlation_id=CorrelationId.new().value, attempts=1,
+                session_id=session_id,
+            )
+            await queue.submit(task, turn_to_spec(turn), reservation=reservation,
+                               release=release_turn)
+        except BaseException:
+            await release_turn(reservation)
+            raise
+        return task
+
+    #: Attachment text one turn may carry (ADR-064): 60 entries of MAX_UNTRUSTED_CHARS.
+    max_attachment_entries = 60
+
+    async def _attachment_context(
+        owner: str, ids: list[str],
+    ) -> tuple[list[dict[str, Any]], tuple[dict[str, Any], ...], list[dict[str, Any]]]:
+        """The caller-context entries for ``ids`` -- each attachment's text whole and in order,
+        plus a plain note for what could not be read -- the task's record of them, and the files
+        the Engineer's workspace gets (ADR-068: ``{path, text, source}`` under ``attachments/``).
+        Another person's id, or one that expired, is 404; more text than a turn carries is 422
+        naming the files, never a silent cut."""
+        store_ = getattr(container, "task_attachments", None)
+        entries: list[dict[str, Any]] = []
+        meta: list[dict[str, Any]] = []
+        names: list[str] = []
+        chars = 0
+        files: list[dict[str, Any]] = []
+        taken: set[str] = set()
+        for n, attachment_id in enumerate(dict.fromkeys(ids), start=1):
+            record = await store_.get(owner, attachment_id) if store_ is not None else None
+            if record is None:
+                raise NotFoundError("attachment not found", details={"attachment_id": attachment_id})
+            name = str(record.get("name") or "attachment")
+            names.append(name)
+            source = safe_context_source(f"attachment:{name}")
+            text = str(record.get("text") or "")
+            chars += len(text)
+            status = str(record.get("status") or "unreadable")
+            # The real name (any script) in the text; the source label may have had to lose it.
+            entries.append({"id": f"att{n}-name", "source": source,
+                            "text": f"Attached file: {name} ({record.get('kind')}, {status})"})
+            for k, part in enumerate(split_context_text(text), start=1):
+                entries.append({"id": f"att{n}-p{k}", "text": part, "source": source})
+            if status != "read":
+                note = "; ".join(str(x) for x in record.get("notes") or ())[:1500]
+                said = ("its contents could not be read" if status == "unreadable"
+                        else "only part of it could be read")
+                entries.append({"id": f"att{n}-note", "source": source,
+                                "text": f"The person attached {name} ({record.get('kind')}); {said}. {note}".strip()})
+            meta.append({"id": attachment_id, "name": name, "kind": record.get("kind"), "status": status})
+            # An archive's members under a folder named after it; any other file on its own.
+            folder = (name[:-4] if name.lower().endswith(".zip") else name) if record.get("kind") == "zip" else None
+            for pair in record.get("files") or ():
+                rel, body = str(pair[0]), str(pair[1])
+                path = f"attachments/{folder}/{rel}" if folder else f"attachments/{rel}"
+                stem, k = path, 2
+                while path in taken:  # two attachments with one name: both kept
+                    path, k = f"{stem}.{k}", k + 1
+                taken.add(path)
+                files.append({"path": path, "text": body, "source": source})
+        if len(entries) > max_attachment_entries:
+            raise AttachmentsTooLargeError(
+                "the attachments hold more text than one task can carry; attach fewer or shorter files",
+                details={"attachments": names, "chars": chars,
+                         "max_chars": max_attachment_entries * MAX_UNTRUSTED_CHARS},
+            )
+        return entries, tuple(meta), files
+
+    from fastapi import File, UploadFile
+
+    @router.post("/agents/tasks/attachments", status_code=201)
+    async def upload_attachment(
+        request: Request, file: UploadFile = File(...), caller: Any = Depends(principal),
+    ) -> JSONResponse:
+        """Attach a file of any type to a project (ADR-064, decision D-5): ``201`` with
+        ``{id, name, bytes, kind, status, chars, notes, members}``. ``status`` is ``read``,
+        ``partly_read`` or ``unreadable`` -- an image or audio file is accepted and named, its
+        contents reported unreadable unless the deployment has an OCR engine, which reads an
+        image's text (ADR-066). Send the ``id`` in ``attachments`` when submitting the
+        task. Kept ``AGENT_TASKS_ATTACHMENT_TTL_S`` (24 h) until then."""
+        from ..tasks.intake import is_image, ocr_image_attachment, read_attachment
+
+        await enforce_rate_limit(request, caller, "ingest")
+        limit = settings.attachment_max_bytes
+        data = await file.read(limit + 1)
+        if len(data) > limit:
+            raise ValidationError(
+                "the file is larger than the upload limit",
+                details={"limit_bytes": limit, "reason": "attachment_too_large"},
+            )
+        name = re.sub(r"[\\/\x00-\x1f]", "_", (file.filename or "attachment").rsplit("/", 1)[-1])[:200] or "attachment"
+        read = await asyncio.to_thread(read_attachment, name, data)
+        ocr = getattr(container, "ocr_engine", None)
+        if read.status == "unreadable" and ocr is not None and is_image(data):
+            read = await ocr_image_attachment(name, data, ocr)
+        record = {
+            "name": name, "bytes": len(data), "kind": read.kind, "status": read.status,
+            "chars": len(read.text), "notes": list(read.notes),
+            "members": [{"name": m.name, "status": m.status, "kind": m.kind} for m in read.members][:200],
+            "text": read.text,
+            "files": [[path, body] for path, body in read.files],
+        }
+        attachment_id = await container.task_attachments.put(caller.user_id.value, record)
+        view = {k: v for k, v in record.items() if k != "text"}
+        return JSONResponse(status_code=201, content={"attachment": {"id": attachment_id, **view}})
+
+    class GitHubNotConnectedError(ConflictError):
+        kind = "github_not_connected"
+
+    @router.get("/integrations/github/repos")
+    async def list_github_repositories(
+        request: Request, caller: Any = Depends(principal),
+    ) -> JSONResponse:
+        """The repositories the person's linked GitHub account can push to, newest push first --
+        what the New project composer offers as a delivery target (ADR-064, UX-09). ``409
+        github_not_connected`` when no account is linked (the app offers Connect GitHub)."""
+        await enforce_rate_limit(request, caller, "read")
+        resolver = getattr(container, "github_client_resolver", None)
+        client = await resolver(caller.user_id) if resolver is not None else None
+        if client is None or not hasattr(client, "list_repositories"):
+            raise GitHubNotConnectedError("connect a GitHub account to choose a repository")
+        repos = await client.list_repositories(limit=100)
+        return JSONResponse(content={"repositories": list(repos)})
+
     # -- submit --------------------------------------------------------------------------
 
     @router.post("/agents/tasks")
@@ -254,7 +501,7 @@ def register_agent_task_ops(
         with ``Retry-After``), ``403`` (Engineer consent, plan entitlement), ``409``
         (``idempotency_key_reused`` / ``idempotency_in_progress``), ``422`` (invalid request),
         ``503`` (tasks disabled)."""
-        queue = _queue()
+        _queue()  # 503 before any work when tasks are off
         owner = caller.user_id.value
         key = _idempotency_key(request, payload.client_request_id, payload.idempotency_key)
         run_at = payload.run_at
@@ -283,12 +530,17 @@ def register_agent_task_ops(
             if existing is not None:
                 return _replay_response(existing)
         try:
-            turn = await build_turn(
-                {
-                    "message": payload.goal, "agent": payload.persona,
-                    "session_id": payload.session_id, "use_knowledge": payload.use_knowledge,
+            extra_context, attachment_meta, workspace_files = await _attachment_context(
+                owner, payload.attachments)
+            task = await _submit_task(
+                request, caller,
+                goal=payload.goal, persona=payload.persona, priority=payload.priority,
+                session_id=payload.session_id, run_at=run_at,
+                fields={
+                    "use_knowledge": payload.use_knowledge,
                     "use_memory": payload.use_memory, "use_tools": payload.use_tools,
-                    "plan": payload.plan, "success_criteria": payload.success_criteria,
+                    "plan": payload.plan, "plan_mode": payload.plan_mode,
+                    "success_criteria": payload.success_criteria,
                     "strategy": payload.strategy,
                     "routing_policy": payload.routing_policy, "require_local": payload.require_local,
                     "max_output_tokens": payload.max_output_tokens,
@@ -297,26 +549,13 @@ def register_agent_task_ops(
                     "workspace_root": payload.workspace_root,
                     "context": [c.model_dump() for c in payload.context],
                 },
-                caller, request,
+                delivery=(
+                    Delivery(payload.delivery.repo, payload.delivery.base, payload.delivery.target)
+                    if payload.delivery is not None else None
+                ),
+                extra_context=extra_context, attachments=attachment_meta,
+                workspace_files=workspace_files,
             )
-            reservation, turn = await admit_turn(caller, payload.persona, turn)
-            try:
-                # Consent is refused here, at submission, not discovered later in a failed task.
-                # After admission, because admission can grant a customer's Engineer capability
-                # (their plan), and consent is asked of whoever will actually run as the Engineer.
-                await container.kernel.preflight(turn)
-                task = AgentTask(
-                    id=str(uuid.uuid4()), owner=owner, goal=payload.goal,
-                    persona=payload.persona, status=TaskStatus.QUEUED, priority=payload.priority,
-                    created_at=now, updated_at=now, run_at=run_at, heartbeat_at=now,
-                    correlation_id=CorrelationId.new().value, attempts=1,
-                    session_id=payload.session_id,
-                )
-                await queue.submit(task, turn_to_spec(turn), reservation=reservation,
-                                   release=release_turn)
-            except BaseException:
-                await release_turn(reservation)
-                raise
         except BaseException:
             if key:
                 try:
@@ -370,7 +609,55 @@ def register_agent_task_ops(
         in this server's queue. A task survives a dropped connection; it does not survive a
         server restart (it then reads ``failed`` / ``interrupted`` and may be resubmitted)."""
         await enforce_rate_limit(request, caller, "read")
-        return JSONResponse(content=_view(await _owned(caller, task_id), with_queue=True))
+        task = await _owned(caller, task_id)
+        body = _view(task, with_queue=True)
+        if task.delivery is not None:
+            body["task"]["delivered"] = await _delivered(caller, task)
+        return JSONResponse(content=body)
+
+    async def _delivered(caller: Any, task: AgentTask) -> dict[str, Any]:
+        """What a project task has delivered so far (ADR-063): the draft PR its Engineer opened
+        -- found in the Engineer run records by the task's correlation id, which every turn of
+        the task carries, resumes included -- and the ZIP it packaged, if it is still kept."""
+        owner = caller.user_id.value
+        pr_url = None
+        runs_store = getattr(container, "engineer_runs", None)
+        if runs_store is not None and task.correlation_id:
+            try:
+                runs = await runs_store.list_for_user(caller.user_id, since=task.created_at)
+            except Exception:
+                logger.debug("could not read engineer runs for a task", exc_info=True)
+                runs = ()
+            for run in runs:
+                if run.correlation_id == task.correlation_id and run.pr_url:
+                    pr_url = run.pr_url
+        artifacts = getattr(container, "task_artifacts", None)
+        artifact = await artifacts.meta(owner, task.id) if artifacts is not None else None
+        return {"pr_url": pr_url, "artifact": artifact}
+
+    @router.get("/agents/tasks/{task_id}/artifact")
+    async def download_artifact(
+        request: Request, task_id: str, caller: Any = Depends(principal),
+    ) -> Any:
+        """The ZIP a project task with no repository was delivered as (ADR-063, decision D-4).
+        ``404`` for another person's task, a task with no package, or one whose package expired
+        (``AGENT_TASKS_ARTIFACT_TTL_S``)."""
+        from starlette.responses import Response
+
+        await enforce_rate_limit(request, caller, "read")
+        task = await _owned(caller, task_id)
+        artifacts = getattr(container, "task_artifacts", None)
+        found = await artifacts.get(caller.user_id.value, task.id) if artifacts is not None else None
+        if found is None:
+            raise NotFoundError("this task has no download, or it has expired",
+                                details={"reason": "artifact_not_found"})
+        data, meta = found
+        name = re.sub(r"[^A-Za-z0-9._-]", "", str(meta.get("name") or "project.zip")) or "project.zip"
+        return Response(
+            content=data, media_type="application/zip",
+            headers={"Content-Disposition": f'attachment; filename="{name}"',
+                     "Cache-Control": "no-store"},
+        )
 
     # -- cancel --------------------------------------------------------------------------
 
@@ -466,3 +753,242 @@ def register_agent_task_ops(
         if key:
             await store.store_idempotency(owner, scope, key, {"fp": fingerprint, "task_id": task.id})
         return JSONResponse(status_code=202, content=_view(queued, with_queue=True, replay=False))
+
+    @router.post("/agents/tasks/{task_id}/retry")
+    async def retry_task(
+        request: Request, task_id: str, payload: PlanActionRequest,
+        caller: Any = Depends(principal),
+    ) -> JSONResponse:
+        """Run a task again that failed for a retryable reason -- a restart's ``interrupted``, a
+        saturated provider (ADR-065). ``202``: the same task, ``queued``, as a new attempt from its
+        stored request (its delivery, plan link and attachments unchanged). ``409
+        task_not_retryable`` for anything else. Idempotent with ``client_request_id``; admitted
+        like a submission (rate limit, plan entitlement, consent)."""
+        queue = _queue()
+        owner = caller.user_id.value
+        key = _idempotency_key(request, payload.client_request_id, payload.idempotency_key)
+        scope = f"retry:{task_id}"
+        fingerprint = _fingerprint({"retry": True})
+        await _owned(caller, task_id)
+        if key:
+            known = await store.idempotency_value(owner, scope, key)
+            if known is not None:
+                return _replay_response(await _replay(owner, known, fingerprint))
+        await enforce_rate_limit(request, caller, "chat")
+        if key:
+            existing = await _claim(owner, scope, key, fingerprint)
+            if existing is not None:
+                return _replay_response(existing)
+        try:
+            task = await _owned(caller, task_id)
+            if task.status != TaskStatus.FAILED or not (task.error or {}).get("retryable"):
+                raise TaskNotRetryableError(
+                    f"the task is {task.status}; only a failure worth retrying can be retried",
+                    details={"status": task.status, "error": (task.error or {}).get("kind")},
+                )
+            spec = await store.spec(owner, task.id)
+            if spec is None:
+                raise NotFoundError("the task's request is no longer stored; submit it again")
+            turn = spec_to_turn(spec, task=task)
+            reservation, turn = await admit_turn(caller, task.persona, turn)
+            try:
+                await container.kernel.preflight(turn)
+                now = _now()
+                queued = task.with_(
+                    status=TaskStatus.QUEUED, updated_at=now, heartbeat_at=now, finished_at=None,
+                    attempts=task.attempts + 1, result=None, error=None, cancel_requested=False,
+                )
+                await queue.requeue(queued, turn_to_spec(turn), reservation=reservation,
+                                    release=release_turn)
+            except BaseException:
+                await release_turn(reservation)
+                raise
+        except BaseException:
+            if key:
+                try:
+                    await store.release_idempotency(owner, scope, key)
+                except Exception:
+                    logger.debug("could not release an idempotency claim", exc_info=True)
+            raise
+        if key:
+            await store.store_idempotency(owner, scope, key, {"fp": fingerprint, "task_id": task.id})
+        return JSONResponse(status_code=202, content=_view(queued, with_queue=True, replay=False))
+
+    # -- plan review (owner decision D-6) --------------------------------------------------
+
+    #: Context entries the plan may fill; one more is kept free for revision feedback.
+    max_plan_entries = 15
+
+    def _plan_context(task: AgentTask) -> list[dict[str, Any]]:
+        """The analyst's plan as caller context: DATA, fenced like any other evidence, never an
+        instruction (ADR-006). Split in order into entries of at most ``MAX_UNTRUSTED_CHARS``."""
+        result = task.result or {}
+        if result.get("truncated"):
+            raise PlanTruncatedError(
+                "the plan was cut short, so it cannot be approved as it is; ask for a shorter "
+                "revision instead", details={"reason": "plan_truncated"},
+            )
+        text = str(result.get("message") or "")
+        if not text.strip():
+            raise PlanTruncatedError("the analyst produced no plan to approve",
+                                     details={"reason": "plan_empty"})
+        chunks = split_context_text(text)
+        if len(chunks) > max_plan_entries:
+            raise PlanTruncatedError("the plan is too long to hand over",
+                                     details={"reason": "plan_too_long"})
+        return [{"id": f"plan-{n}", "text": chunk, "source": "approved_plan"}
+                for n, chunk in enumerate(chunks, start=1)]
+
+    async def _plan_ready(caller: Any, task_id: str) -> AgentTask:
+        task = await _owned(caller, task_id)
+        if task.status != TaskStatus.PLAN_READY:
+            raise TaskNotPlanReadyError(
+                f"the task is {task.status}; only a plan awaiting review can be acted on",
+                details={"status": task.status},
+            )
+        return task
+
+    async def _lock_plan(owner: str, task_id: str) -> None:
+        """One decision per plan, even from two devices at once: the first claim wins."""
+        if not await store.claim_idempotency(owner, "plan-decision", task_id):
+            raise PlanActionTakenError("this plan has already been decided",
+                                       details={"task_id": task_id})
+
+    async def _unlock_plan(owner: str, task_id: str) -> None:
+        try:
+            await store.release_idempotency(owner, "plan-decision", task_id)
+        except Exception:
+            logger.debug("could not release a plan decision lock", exc_info=True)
+
+    def _plan_response(new: AgentTask, plan_task: AgentTask | None, *, replay: bool) -> Any:
+        content = {**_view(new, with_queue=True, replay=replay),
+                   "plan_task": plan_task.public() if plan_task is not None else None}
+        if replay:
+            return JSONResponse(status_code=200, content=content, headers={REPLAYED_HEADER: "true"})
+        return JSONResponse(status_code=202, content=content)
+
+    async def _hand_off(
+        request: Any, caller: Any, task_id: str, payload: Any, *, kind: str,
+        feedback: str | None = None,
+    ) -> Any:
+        """``approved``: an Engineer task with the plan as context. ``revised``: a new analyst
+        task with the plan and the person's feedback. Either way the plan task records where it
+        led, and is changed only once the new task is queued: a refusal on the way (consent,
+        quota, a full queue) leaves the plan awaiting review, to be tried again."""
+        owner = caller.user_id.value
+        key = _idempotency_key(request, payload.client_request_id, payload.idempotency_key)
+        scope = f"plan:{task_id}"
+        fingerprint = _fingerprint({"kind": kind, "feedback": feedback})
+        await _owned(caller, task_id)  # 404 for another person's task, before anything else
+
+        if key:
+            known = await store.idempotency_value(owner, scope, key)
+            if known is not None:
+                new = await _replay(owner, known, fingerprint)
+                return _plan_response(new, await store.get(owner, task_id), replay=True)
+
+        await enforce_rate_limit(request, caller, "chat")
+        if key:
+            existing = await _claim(owner, scope, key, fingerprint)
+            if existing is not None:
+                return _plan_response(existing, await store.get(owner, task_id), replay=True)
+        locked = False
+        try:
+            task = await _plan_ready(caller, task_id)
+            context = _plan_context(task)
+            await _lock_plan(owner, task_id)
+            locked = True
+            spec = await store.spec(owner, task.id) or {}
+            if kind == "approved":
+                persona = "engineer"
+                fields: dict[str, Any] = {"use_tools": True}
+            else:
+                persona = "analyst"
+                context.append({"id": "feedback", "text": feedback, "source": "plan_feedback"})
+                fields = {"use_tools": bool(spec.get("use_tools", True)), "plan": spec.get("plan"),
+                          "plan_mode": spec.get("plan_mode"),
+                          "max_output_tokens": spec.get("max_output_tokens") or 1024}
+            fields.update({
+                "use_knowledge": bool(spec.get("use_knowledge", True)),
+                "use_memory": bool(spec.get("use_memory", True)),
+                "desktop_task_isolation": bool(spec.get("desktop_task_isolation", False)),
+                "workspace_root": spec.get("workspace_root"),
+                "context": context,
+            })
+            carried = [
+                dict(c) for c in spec.get("caller_context") or ()
+                if str(c.get("source", "")).startswith("attachment:")
+            ]
+            new = await _submit_task(
+                request, caller, goal=task.goal, persona=persona, priority=task.priority,
+                session_id=task.session_id, run_at=None, fields=fields,
+                extra_context=carried, attachments=tuple(dict(a) for a in task.attachments),
+                workspace_files=tuple(dict(f) for f in spec.get("workspace_files") or ()),
+                delivery=Delivery.from_dict(task.delivery) if task.delivery else None,
+                handoff={"from_task_id": task.id, "kind": kind},
+                # The analyst's rating picks the Engineer's model tier (D-3, ADR-062).
+                complexity=(
+                    plan_complexity(str((task.result or {}).get("message") or ""))
+                    if kind == "approved" else None
+                ),
+            )
+            now = _now()
+            done = task.with_(
+                status=TaskStatus.PLAN_APPROVED if kind == "approved" else TaskStatus.PLAN_REVISED,
+                updated_at=now, handoff={"to_task_id": new.id, "kind": kind},
+            )
+            await store.save(done)
+        except BaseException:
+            if locked:
+                await _unlock_plan(owner, task_id)
+            if key:
+                try:
+                    await store.release_idempotency(owner, scope, key)
+                except Exception:
+                    logger.debug("could not release an idempotency claim", exc_info=True)
+            raise
+        if key:
+            await store.store_idempotency(owner, scope, key, {"fp": fingerprint, "task_id": new.id})
+        return _plan_response(new, done, replay=False)
+
+    @router.post("/agents/tasks/{task_id}/plan/approve")
+    async def approve_plan(
+        request: Request, task_id: str, payload: PlanActionRequest,
+        caller: Any = Depends(principal),
+    ) -> JSONResponse:
+        """Approve an analyst's plan: ``202`` with the Engineer task it became (``task``) and the
+        plan task (``plan_task``, now ``plan_approved``). The plan travels to the Engineer as
+        DATA context. Approving the plan approves no tool call: every push, commit and pull
+        request is still confirmed on its own (owner decision D-7). Refusals: ``409``
+        ``task_not_plan_ready`` / ``plan_action_taken``, ``422`` ``plan_truncated``, ``403``
+        (Engineer consent or plan entitlement), ``429``."""
+        return await _hand_off(request, caller, task_id, payload, kind="approved")
+
+    @router.post("/agents/tasks/{task_id}/plan/feedback")
+    async def plan_feedback(
+        request: Request, task_id: str, payload: PlanFeedbackRequest,
+        caller: Any = Depends(principal),
+    ) -> JSONResponse:
+        """Ask for a revised plan: ``202`` with a new analyst task given the plan and
+        ``feedback``; the plan task becomes ``plan_revised``."""
+        return await _hand_off(request, caller, task_id, payload, kind="revised",
+                               feedback=payload.feedback)
+
+    @router.post("/agents/tasks/{task_id}/plan/reject")
+    async def reject_plan(
+        request: Request, task_id: str, payload: PlanActionRequest,
+        caller: Any = Depends(principal),
+    ) -> JSONResponse:
+        """Close a plan without running anything: the task becomes ``plan_rejected``."""
+        await enforce_rate_limit(request, caller, "read")
+        owner = caller.user_id.value
+        task = await _plan_ready(caller, task_id)
+        await _lock_plan(owner, task_id)
+        now = _now()
+        rejected = task.with_(status=TaskStatus.PLAN_REJECTED, updated_at=now)
+        try:
+            await store.save(rejected)
+        except BaseException:
+            await _unlock_plan(owner, task_id)
+            raise
+        return JSONResponse(content=_view(rejected))

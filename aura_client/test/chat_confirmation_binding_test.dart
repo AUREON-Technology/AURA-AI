@@ -198,6 +198,33 @@ void main() {
     expect(container.read(pendingConfirmationProvider).map((c) => c.approvalId), ['apr.tok2.n1']);
   });
 
+  test('one reject per held turn, by its approval id', () async {
+    const sameTurn = PendingToolCall(
+      callId: 'step_s2', tool: 'delete_record', turnId: 'turn-1', approvalId: 'apr.tok1.n2');
+    await container.read(chatRepositoryProvider).rejectPendingCalls([_turnOneCall, sameTurn, _turnTwoCall]);
+
+    // The server discards a whole held turn on one reject, so one call per turn is enough.
+    expect(gatewayRequests.map((r) => '${r.method} ${r.url.path}'), [
+      'POST /api/v3/approvals/apr.tok1.n1/reject',
+      'POST /api/v3/approvals/apr.tok2.n1/reject',
+    ]);
+    expect(container.read(pendingConfirmationProvider), isEmpty);
+  });
+
+  test('a reject the server cannot take (503) still clears the card here', () async {
+    gatewayStatus = 503;
+    await container.read(chatRepositoryProvider).rejectPendingCalls([_turnOneCall]);
+
+    expect(gatewayRequests, hasLength(1));
+    expect(container.read(pendingConfirmationProvider).map((c) => c.approvalId), ['apr.tok2.n1']);
+  });
+
+  test('a call with no approval id is cleared here and nothing is sent', () async {
+    const nameOnly = PendingToolCall(tool: 'delete_record', callId: 'x', turnId: 'turn-1');
+    await container.read(chatRepositoryProvider).rejectPendingCalls([nameOnly]);
+    expect(gatewayRequests, isEmpty);
+  });
+
   test('the done frame carries each held call\'s approval id', () {
     final meta = TurnMeta.fromJson({
       'turn_id': 'turn-9',
