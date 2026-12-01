@@ -806,6 +806,7 @@ class Container:
             AgentTaskQueue(
                 store=self.agent_task_store, runner=KernelTaskRunner(self.kernel),
                 settings=settings.agent_tasks, clock=self.clock,
+                on_finished=self._notify_task_update,
             )
             if settings.agent_tasks.enabled else None
         )
@@ -2489,6 +2490,28 @@ class Container:
         return GitHubClient(
             token=self.settings.github.token, allowed_repos=self.settings.github.allowed_repos
         )
+
+    async def _notify_task_update(self, task: Any) -> None:
+        """ADR-065: tell the person a project's plan waits for them, or its Engineer task ended --
+        in the inbox (a kind and ids; the app words it) and as a generic push. Only project tasks
+        (the analyst's plan, the Engineer's build); approval-waiting already notifies on hold."""
+        from .domain.notifications import NotificationKind
+        from .tasks import TaskStatus
+
+        if task.persona == "analyst" and task.status == TaskStatus.PLAN_READY:
+            kind, params = NotificationKind.PLAN_READY, {"task_id": task.id}
+        elif task.persona == "engineer" and task.status in (
+            TaskStatus.SUCCEEDED, TaskStatus.FAILED, TaskStatus.CANCELLED,
+        ):
+            kind, params = NotificationKind.TASK_FINISHED, {"task_id": task.id, "status": task.status}
+        else:
+            return
+        stored = await self.inbox.notify(
+            task.owner, kind, params, dedupe_key=f"task:{task.id}:{task.status}:{task.attempts}",
+        )
+        notifier = getattr(self, "push_notifier", None)
+        if stored and notifier is not None and hasattr(notifier, "notify_task_update"):
+            await notifier.notify_task_update(task.owner, kind=kind, task_id=task.id)
 
     def _build_github_client_resolver(self) -> Any:
         """Per-user `GitHubClient` factory for the engineer agent's GitHub tools, keyed by

@@ -83,8 +83,14 @@ def is_stale(task: AgentTask, *, now: datetime, stale_after_s: float) -> bool:
 
 
 class AgentTaskQueue:
-    def __init__(self, *, store: Any, runner: Runner, settings: Any, clock: Any = None) -> None:
+    def __init__(
+        self, *, store: Any, runner: Runner, settings: Any, clock: Any = None,
+        on_finished: Any = None,
+    ) -> None:
         self._store = store
+        #: Called with the task as recorded once a run ends (ADR-065: plan-ready and finished
+        #: notifications). A failure in it is logged and never reaches the task.
+        self._on_finished = on_finished
         self._runner = runner
         self._s = settings
         self._clock = clock
@@ -378,6 +384,7 @@ class AgentTaskQueue:
                 await self._finish(entry, task, outcome)
 
     async def _finish(self, entry: _Entry, task: AgentTask | None, outcome: TaskOutcome) -> None:
+        recorded: AgentTask | None = None
         try:
             async with entry.lock:
                 entry.finished = True
@@ -390,15 +397,22 @@ class AgentTaskQueue:
                         status = TaskStatus.CANCELLED  # a cancel that landed first stays a cancel
                     finished = None if status in (
                         TaskStatus.AWAITING_APPROVAL, TaskStatus.QUEUED) else now
-                    await self._store.save(base.with_(
+                    final = base.with_(
                         status=status, updated_at=now, finished_at=finished, heartbeat_at=now,
                         result=outcome.result if outcome.result is not None else base.result,
                         error=outcome.error, run_id=outcome.run_id or base.run_id,
                         turn_id=outcome.turn_id or base.turn_id,
                         cancel_requested=base.cancel_requested and status != TaskStatus.CANCELLED,
-                    ))
+                    )
+                    await self._store.save(final)
+                    recorded = final
         except Exception:
             logger.warning("could not record a task's outcome", exc_info=True)
+        if self._on_finished is not None and recorded is not None:
+            try:
+                await self._on_finished(recorded)
+            except Exception:
+                logger.warning("a task's finished hook failed", exc_info=True)
         if outcome.release_reservation or outcome.status in (TaskStatus.FAILED, TaskStatus.CANCELLED):
             await self._give_back(entry)
 
