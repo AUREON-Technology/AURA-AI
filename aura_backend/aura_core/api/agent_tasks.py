@@ -9,6 +9,7 @@
 * ``POST   /api/v3/agents/tasks/{id}/plan/feedback``  ask the analyst to revise its plan
 * ``POST   /api/v3/agents/tasks/{id}/plan/reject``    close an analyst's plan; nothing runs
 * ``GET    /api/v3/agents/tasks/{id}/artifact``       download a project task's ZIP (ADR-063)
+* ``POST   /api/v3/agents/tasks/{id}/retry``          run a retryable failure again (ADR-065)
 
 A task is one ``/chat`` turn that runs server-side. Submitting one is validated by the *same code*
 ``/chat`` uses -- the rate limit, ``to_turn`` (capability grant, caller context, session id),
@@ -96,6 +97,13 @@ class AttachmentsTooLargeError(ValidationError):
     """422: the attachments' text is more than one turn can carry; the details name them."""
 
     kind = "attachments_too_large"
+
+
+class TaskNotRetryableError(ConflictError):
+    """409: only a task that failed for a retryable reason (``interrupted``, a busy provider) can
+    be retried; anything else is final or still going."""
+
+    kind = "task_not_retryable"
 
 
 class TaskNotAwaitingApprovalError(ConflictError):
@@ -698,6 +706,66 @@ def register_agent_task_ops(
             turn = spec_to_turn({**spec, "approval_ids": list(payload.approval_ids)}, task=task)
             reservation, turn = await admit_turn(caller, task.persona, turn)
             try:
+                now = _now()
+                queued = task.with_(
+                    status=TaskStatus.QUEUED, updated_at=now, heartbeat_at=now, finished_at=None,
+                    attempts=task.attempts + 1, result=None, error=None, cancel_requested=False,
+                )
+                await queue.requeue(queued, turn_to_spec(turn), reservation=reservation,
+                                    release=release_turn)
+            except BaseException:
+                await release_turn(reservation)
+                raise
+        except BaseException:
+            if key:
+                try:
+                    await store.release_idempotency(owner, scope, key)
+                except Exception:
+                    logger.debug("could not release an idempotency claim", exc_info=True)
+            raise
+        if key:
+            await store.store_idempotency(owner, scope, key, {"fp": fingerprint, "task_id": task.id})
+        return JSONResponse(status_code=202, content=_view(queued, with_queue=True, replay=False))
+
+    @router.post("/agents/tasks/{task_id}/retry")
+    async def retry_task(
+        request: Request, task_id: str, payload: PlanActionRequest,
+        caller: Any = Depends(principal),
+    ) -> JSONResponse:
+        """Run a task again that failed for a retryable reason -- a restart's ``interrupted``, a
+        saturated provider (ADR-065). ``202``: the same task, ``queued``, as a new attempt from its
+        stored request (its delivery, plan link and attachments unchanged). ``409
+        task_not_retryable`` for anything else. Idempotent with ``client_request_id``; admitted
+        like a submission (rate limit, plan entitlement, consent)."""
+        queue = _queue()
+        owner = caller.user_id.value
+        key = _idempotency_key(request, payload.client_request_id, payload.idempotency_key)
+        scope = f"retry:{task_id}"
+        fingerprint = _fingerprint({"retry": True})
+        await _owned(caller, task_id)
+        if key:
+            known = await store.idempotency_value(owner, scope, key)
+            if known is not None:
+                return _replay_response(await _replay(owner, known, fingerprint))
+        await enforce_rate_limit(request, caller, "chat")
+        if key:
+            existing = await _claim(owner, scope, key, fingerprint)
+            if existing is not None:
+                return _replay_response(existing)
+        try:
+            task = await _owned(caller, task_id)
+            if task.status != TaskStatus.FAILED or not (task.error or {}).get("retryable"):
+                raise TaskNotRetryableError(
+                    f"the task is {task.status}; only a failure worth retrying can be retried",
+                    details={"status": task.status, "error": (task.error or {}).get("kind")},
+                )
+            spec = await store.spec(owner, task.id)
+            if spec is None:
+                raise NotFoundError("the task's request is no longer stored; submit it again")
+            turn = spec_to_turn(spec, task=task)
+            reservation, turn = await admit_turn(caller, task.persona, turn)
+            try:
+                await container.kernel.preflight(turn)
                 now = _now()
                 queued = task.with_(
                     status=TaskStatus.QUEUED, updated_at=now, heartbeat_at=now, finished_at=None,

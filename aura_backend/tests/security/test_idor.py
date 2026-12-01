@@ -133,6 +133,8 @@ COVERED = {
         "TestAgentTasks::test_bob_cannot_approve_revise_or_reject_alices_plan",
     ("GET", "/api/v3/agents/tasks/{task_id}/artifact"):
         "TestAgentTasks::test_bob_cannot_download_alices_project",
+    ("POST", "/api/v3/agents/tasks/{task_id}/retry"):
+        "TestAgentTasks::test_bob_cannot_retry_alices_task",
     ("POST", "/api/v3/engineering/workspaces/{workspace_id}/start"):
         "TestEngineeringLifecycle::test_bob_cannot_start_stop_restart_or_stat_alices_workspace",
     ("POST", "/api/v3/engineering/workspaces/{workspace_id}/stop"):
@@ -640,6 +642,12 @@ class TestAgentTasks:
             meta={"name": "project.zip", "files": 1, "skipped": []}))
         assert client.get(f"/api/v3/agents/tasks/{task_id}/artifact", headers=AUTH_B).status_code == 404
         assert client.get(f"/api/v3/agents/tasks/{task_id}/artifact", headers=AUTH_A).status_code == 200
+
+    def test_bob_cannot_retry_alices_task(self, client) -> None:
+        """ADR-065: ownership is checked before the task's state, so Bob learns nothing."""
+        task_id = self._alice_task(client)
+        assert client.post(f"/api/v3/agents/tasks/{task_id}/retry", headers=AUTH_B, json={}).status_code == 404
+        assert client.get(f"/api/v3/agents/tasks/{task_id}", headers=AUTH_A).json()["task"]["status"] == "queued"
 
     def test_bob_cannot_replay_alices_idempotency_key_into_her_task(self, client) -> None:
         from datetime import datetime, timedelta, timezone
