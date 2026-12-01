@@ -15,6 +15,7 @@ import 'package:aura_client/l10n/l10n.dart';
 import 'package:aura_client/features/chat/data/turn_meta.dart' show PendingToolCall;
 
 import '../data/agent_task_repository.dart';
+import 'engineer_consent_sheet.dart';
 import 'agent_tasks_page.dart' show agentTaskStatusLabel;
 
 /// One agent task: its status, delivery, and -- for an analyst's project plan -- the plan with
@@ -84,14 +85,20 @@ class _AgentTaskDetailPageState extends ConsumerState<AgentTaskDetailPage> {
     context.push('/engineer-tasks/${next.id}');
   }
 
-  Future<void> _approve() => _run(() async {
+  Future<void> _approve() async {
+    // The Engineer this approval starts needs the consent; ask here rather than fail with 403.
+    if (!await ensureEngineerConsent(context, ref) || !mounted) return;
+    await _run(() async {
         final result = await ref.read(agentTaskRepositoryProvider).approvePlan(widget.taskId, clientRequestId: _approveKey);
         if (mounted) _afterAction(context.l10n.agentTaskPlanApprovedSnack, result.task);
       });
+  }
 
   Future<void> _sendFeedback() async {
     final text = _feedback.text.trim();
     if (text.isEmpty) return;
+    // A revision is a new analyst task: Engineer work, so the same consent.
+    if (!await ensureEngineerConsent(context, ref) || !mounted) return;
     await _run(() async {
       final result = await ref.read(agentTaskRepositoryProvider).sendPlanFeedback(widget.taskId, text);
       _feedback.clear();

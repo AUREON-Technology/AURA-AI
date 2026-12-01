@@ -54,11 +54,17 @@ _POOL_FOR_WORKLOAD = {
 
 #: The persona id whose turns are code work. Mirrors ``agents/registry.py``'s ``engineer`` spec.
 _ENGINEER_AGENT = "engineer"
+#: Personas whose turns are Engineer work. The ``analyst`` plans every project the Engineer
+#: builds (ADR-061), reading its attached files, so its turns go where the Engineer's go: a
+#: provider fenced to the ``engineer`` workload (the Claude slot, ADR-033) admits them, they start
+#: SENSITIVE, and they need the same consent, which exists because these turns can reach a
+#: third party (D-03). Ordinary chat stays ``interactive``.
+_ENGINEER_WORK_AGENTS = frozenset({_ENGINEER_AGENT, "analyst"})
 
 
 def workload_class_for_turn(route: str, agent: str | None) -> WorkloadClass:
     route = (route or "").lower()
-    if agent == _ENGINEER_AGENT:
+    if agent in _ENGINEER_WORK_AGENTS:
         return WorkloadClass.ENGINEER
     if route.startswith("voice"):
         return WorkloadClass.VOICE
@@ -92,10 +98,11 @@ def workload_for_turn(
     """
     cls = workload or workload_class_for_turn(route, agent)
     pool = _POOL_FOR_WORKLOAD[cls]
-    if cls is WorkloadClass.ENGINEER and complexity == "high":
-        # ADR-062 / owner decision D-3: a project the analyst rated high is built on the
-        # strongest model -- the `reasoning` pool (where, e.g., the ADR-033 `claude` slot is
-        # declared). A preference like every pool here: with none eligible the router falls back.
+    if cls is WorkloadClass.ENGINEER and agent == _ENGINEER_AGENT and complexity == "high":
+        # ADR-062 / owner decision D-3: a project the analyst rated high is built on the strongest
+        # model -- the `reasoning` pool (where, e.g., the ADR-033 `claude` slot is declared). Only
+        # the Engineer's build: the analyst's own planning turns are Engineer work but not rated.
+        # A preference like every pool here: with none eligible the router falls back.
         pool = ModelPool.REASONING
     if (
         complexity_threshold is not None

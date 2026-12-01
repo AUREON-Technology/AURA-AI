@@ -156,7 +156,16 @@ def _engineer_ready(container, client, *, consent: bool = True) -> None:
         assert accepted.status_code == 200, accepted.text
 
 
+def _consent(client, headers) -> None:
+    """The person accepts the Engineer notice. An analyst task needs it too: its turns are
+    Engineer work and can reach the Engineer's third-party model (D-03)."""
+    accepted = client.post("/api/v3/engineering/consent", headers=headers,
+                           json={"notice_version": ENGINEER_CONSENT_NOTICE_VERSION})
+    assert accepted.status_code == 200, accepted.text
+
+
 def _plan_ready(container, client, plan: str = PLAN, headers=AUTH_E, **extra) -> dict:
+    _consent(client, headers)
     container.router.get("echo").queue(ScriptedTurn(text=plan))
     created = _submit(client, "Build a Todo API", headers=headers, persona="analyst", **extra)
     assert created.status_code == 202, created.text
@@ -302,7 +311,9 @@ class TestPlanReviewFocus:
     def test_approve_without_engineer_consent_is_403_and_the_plan_stays_ready(self, container) -> None:
         with TestClient(_app(container)) as client:
             _engineer_ready(container, client, consent=False)
-            plan_task = _plan_ready(container, client)
+            plan_task = _plan_ready(container, client)  # submitting the plan needed consent
+            # Withdrawn while the plan waited: the approval is refused, the plan stays ready.
+            asyncio.run(container.engineer_consent.withdraw(UserId(ENG), at=datetime.now(timezone.utc)))
             refused = client.post(f"{TASKS}/{plan_task['id']}/plan/approve", headers=AUTH_E, json={})
             assert refused.status_code == 403 and refused.json()["error"] == "consent_required"
             assert client.get(f"{TASKS}/{plan_task['id']}", headers=AUTH_E).json()["task"]["status"] == "plan_ready"
