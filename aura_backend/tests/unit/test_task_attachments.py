@@ -167,7 +167,8 @@ def test_a_real_tesseract_reads_an_uploaded_image(container) -> None:
     ImageDraw.Draw(image).text((10, 35), "Login page with a Sign in button", fill="black")
     buf = io.BytesIO()
     image.save(buf, format="PNG")
-    container.ocr_engine = TesseractOcrEngine(lang="eng")
+    # The deployment's own languages (`KNOWLEDGE_OCR_LANG`, ara+eng), not an easier English-only run.
+    container.ocr_engine = TesseractOcrEngine(lang=container.settings.knowledge.ocr_lang)
     with TestClient(_app(container)) as client:
         att = _upload(client, "wireframe.png", buf.getvalue()).json()["attachment"]
     assert att["status"] == "read" and att["kind"] == "image", att
