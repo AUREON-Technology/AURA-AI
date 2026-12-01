@@ -39,6 +39,7 @@ from datetime import datetime, timedelta, timezone
 from typing import Any, Awaitable, Callable, Mapping
 
 from ..domain.errors import RateLimitedError
+from ..execution.progress import StepProgress, progress_scope
 from ..observability.logging import get_logger
 from .models import PRIORITIES, AgentTask, TaskOutcome, TaskStatus
 
@@ -72,6 +73,8 @@ class _Entry:
     #: just before the final state was saved must not write the old state back over it.
     lock: asyncio.Lock = field(default_factory=asyncio.Lock)
     finished: bool = False
+    #: The running task's step progress (ADR-066), saved with the heartbeat and at the end.
+    progress: StepProgress | None = None
 
 
 def is_stale(task: AgentTask, *, now: datetime, stale_after_s: float) -> bool:
@@ -349,9 +352,11 @@ class AgentTaskQueue:
                 task = task.with_(status=TaskStatus.RUNNING, started_at=now, updated_at=now,
                                   heartbeat_at=now)
                 await self._store.save(task)
-                outcome = await asyncio.wait_for(
-                    self._runner(task, spec), timeout=self._s.task_timeout_s
-                )
+                entry.progress = StepProgress()
+                with progress_scope(entry.progress.note):
+                    outcome = await asyncio.wait_for(
+                        self._runner(task, spec), timeout=self._s.task_timeout_s
+                    )
         except asyncio.TimeoutError:
             outcome = TaskOutcome(
                 status=TaskStatus.FAILED, release_reservation=True,
@@ -403,6 +408,7 @@ class AgentTaskQueue:
                         error=outcome.error, run_id=outcome.run_id or base.run_id,
                         turn_id=outcome.turn_id or base.turn_id,
                         cancel_requested=base.cancel_requested and status != TaskStatus.CANCELLED,
+                        progress=entry.progress.view() if entry.progress is not None else base.progress,
                     )
                     await self._store.save(final)
                     recorded = final
@@ -456,7 +462,8 @@ class AgentTaskQueue:
                         await self._give_back(entry)
                     continue
                 if task.status in TaskStatus.LIVE:
-                    await self._store.save(task.with_(heartbeat_at=now))
+                    progress = entry.progress.view() if entry.progress is not None else task.progress
+                    await self._store.save(task.with_(heartbeat_at=now, progress=progress))
 
     # -- cancel ----------------------------------------------------------------------------
 

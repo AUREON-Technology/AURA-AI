@@ -73,6 +73,7 @@ from ..domain.output_schema import parse_structured
 from ..domain.messages import Conversation, Message, Role
 from ..domain.text import restates
 from ..domain.delivery import delivery_note
+from ..execution.progress import progress_sink
 from ..domain.planning import StepKind, StepStatus
 from ..domain.reasoning import ReasoningStrategy
 from ..domain.tools import ToolSensitivity, intersect_tool_grants, tool_grant_permits
@@ -2889,6 +2890,11 @@ class AIKernel:
         context = self._tool_context(request, tainted, await self._user_autonomy(request))
         handlers = self._authoring_handlers(request, message, plan, caller_context)
         extra: dict[str, Any] = {"handlers": handlers} if handlers else {}
+        # ADR-066: a caller listening for step progress (a background task) gets the events the
+        # streaming path already turns into SSE frames. No sink, nothing passed: as before.
+        sink = progress_sink()
+        if sink is not None:
+            extra["on_event"] = sink
         loop = self._loop_arguments(request, message, tools, tainted, turn_id, correlation)
         if loop is not None:
             return await deps.agentic_executor.run(

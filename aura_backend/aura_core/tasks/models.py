@@ -119,6 +119,9 @@ class AgentTask:
     complexity: str | None = None
     #: Files attached to this project task (ADR-064): ``[{id, name, kind, status}]``.
     attachments: tuple[Mapping[str, Any], ...] = ()
+    #: How far a running task has got (ADR-066): ``{done, total, current, updated_at}``, written
+    #: by the queue with each heartbeat and at the end. ``None`` before the first step.
+    progress: Mapping[str, Any] | None = None
 
     @property
     def is_terminal(self) -> bool:
@@ -146,6 +149,7 @@ class AgentTask:
             "handoff": dict(self.handoff) if self.handoff is not None else None,
             "complexity": self.complexity,
             "attachments": [dict(a) for a in self.attachments],
+            "progress": dict(self.progress) if self.progress is not None else None,
         }
 
     @classmethod
@@ -170,6 +174,7 @@ class AgentTask:
             delivery=data.get("delivery"), handoff=data.get("handoff"),
             complexity=data.get("complexity"),
             attachments=tuple(a for a in (data.get("attachments") or ()) if isinstance(a, Mapping)),
+            progress=data.get("progress") if isinstance(data.get("progress"), Mapping) else None,
         )
 
     def public(self) -> dict[str, Any]:
