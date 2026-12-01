@@ -51,17 +51,18 @@ class _EngineerHistoryPageState extends ConsumerState<EngineerHistoryPage> {
 
     return Scaffold(
       backgroundColor: palette.background,
+      // UX-01: starting a project is a labelled action, not an icon to discover -- and a floating
+      // one, so it fits a phone's app bar, which a labelled button there overflowed.
+      floatingActionButton: FloatingActionButton.extended(
+        key: const ValueKey('engineer-new-project-button'),
+        icon: const Icon(Icons.add_box_outlined),
+        label: Text(context.l10n.newProjectTitle),
+        onPressed: () => context.push('/engineer-tasks/new'),
+      ),
       appBar: AppBar(
         backgroundColor: palette.background,
         title: Text(context.l10n.settingsEngineerTitle),
         actions: [
-          // UX-01: starting a project is a labelled action, not an icon to discover.
-          TextButton.icon(
-            key: const ValueKey('engineer-new-project-button'),
-            icon: const Icon(Icons.add_box_outlined),
-            label: Text(context.l10n.newProjectTitle),
-            onPressed: () => context.push('/engineer-tasks/new'),
-          ),
           IconButton(
             key: const ValueKey('engineer-tasks-button'),
             tooltip: context.l10n.engineeringTasksTooltip,
