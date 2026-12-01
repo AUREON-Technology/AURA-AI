@@ -183,6 +183,8 @@ def register_engineering_ops(
             "reachable": True,
             # Which paired computer this is (audit D1): the most recently connected one.
             "device_id": getattr(session, "device_id", None),
+            # Audit D5: what the daemon declared in its hello; None for a daemon older than it.
+            "protocol": getattr(session, "protocol", None),
         }
         try:
             result = await session.call("list_roots", {}, timeout_s=10.0)

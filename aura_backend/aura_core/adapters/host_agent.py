@@ -81,6 +81,10 @@ _DEFAULT_CALL_TIMEOUT_S = 60.0
 _STREAM_DISCONNECTED = object()
 
 
+#: How long a call made right after connecting waits for the daemon's ``hello`` frame (audit D5).
+_HELLO_WAIT_S = 2.0
+
+
 class HostAgentSession:
     """One live connection to a single user's ``aura_hostd`` daemon.
 
@@ -105,8 +109,18 @@ class HostAgentSession:
         *,
         close: Callable[[], Awaitable[None]] | None = None,
         device_id: str | None = None,
+        require_hello: bool = False,
     ) -> None:
         self.user_id = user_id
+        #: What the daemon said it speaks (its ``hello`` frame, audit D5): a protocol number and
+        #: the features it enforces. ``None`` until it says; a daemon older than the frame never
+        #: does. With ``require_hello`` (the live socket route), a remote task is refused unless
+        #: the daemon declared ``confirmed`` -- an older daemon ignores the flag and would run a
+        #: phone's command under desktop rules.
+        self.protocol: int | None = None
+        self.capabilities: frozenset[str] = frozenset()
+        self._require_hello = require_hello
+        self._hello = asyncio.Event()
         #: The paired computer this socket is (its device token's ``device_id``); ``None`` for a
         #: token that names none. Sessions are keyed by (user, device): see HostAgentRegistry.
         self.device_id = device_id or None
@@ -125,7 +139,33 @@ class HostAgentSession:
         except Exception:  # noqa: BLE001 -- nothing above can act on a failed courtesy frame
             logger.debug("could not send cancel frame", extra={"call_id": call_id})
 
+    def declare(self, protocol: Any, capabilities: Any) -> None:
+        """Record the daemon's ``hello`` frame (audit D5)."""
+        self.protocol = protocol if isinstance(protocol, int) and not isinstance(protocol, bool) else None
+        self.capabilities = frozenset(str(c) for c in capabilities or () if isinstance(c, str))
+        self._hello.set()
+
+    async def _require_capability(self, capability: str, purpose: str) -> None:
+        """Refuse ``purpose`` unless the daemon declared ``capability``. A call made in the first
+        moments of a connection waits briefly for the ``hello`` that follows ``auth``."""
+        if not self._require_hello:
+            return
+        if not self._hello.is_set():
+            try:
+                await asyncio.wait_for(self._hello.wait(), timeout=_HELLO_WAIT_S)
+            except asyncio.TimeoutError:
+                pass
+        if capability not in self.capabilities:
+            raise SandboxError(
+                f"the AURA daemon on this computer is too old for {purpose} -- update AURA "
+                "Desktop on it and try again"
+            )
+
     async def call(self, method: str, params: Mapping[str, Any], *, timeout_s: float) -> Any:
+        if method == "create_task" and params.get("origin") == "remote":
+            # Checked here, on the worker holding the socket, so a call relayed from another
+            # worker meets the same floor.
+            await self._require_capability("confirmed", "control from the phone or the web")
         call_id = uuid.uuid4().hex
         future: "asyncio.Future[Any]" = asyncio.get_event_loop().create_future()
         self._pending[call_id] = future

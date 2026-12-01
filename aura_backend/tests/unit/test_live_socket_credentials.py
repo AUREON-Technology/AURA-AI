@@ -109,6 +109,24 @@ class TestRenewingOverTheSocket:
                 assert ws.receive_json() == {"type": "renew_refused"}
 
 
+class TestHelloFrame:
+    async def test_the_route_records_the_daemons_hello(self, container) -> None:
+        from fastapi.testclient import TestClient
+
+        await container.startup()
+        registry = container.host_agent_registry
+        with TestClient(build_app(container, authenticator=_Revocable())) as client:
+            with client.websocket_connect("/api/v3/host/agent") as ws:
+                ws.send_json({"type": "auth", "token": "engineer-1"})
+                ws.send_json({"type": "hello", "protocol": 1, "capabilities": ["origin", "confirmed"]})
+                for _ in range(100):
+                    session = await registry.resolve(UserId("engineer-1"))
+                    if session is not None and session.protocol == 1:
+                        break
+                    await asyncio.sleep(0.01)
+                assert session.protocol == 1 and "confirmed" in session.capabilities
+
+
 class TestDeviceTokenScope:
     def _decode(self, token: str, request) -> dict:
         return asyncio.run(jwt_auth.verify_access_token(

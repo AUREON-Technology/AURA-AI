@@ -46,6 +46,15 @@ class HostAgentClient {
   /// Called with a renewed device token, so it is saved before anything else can lose it.
   void Function(String token)? onTokenRenewed;
 
+  /// The host-agent protocol this daemon speaks (audit D5). Raise it when a frame or an RPC's
+  /// meaning changes in a way the backend must know about.
+  static const protocolVersion = 1;
+
+  /// What this daemon enforces or understands, declared in its `hello` frame: `origin` (remote
+  /// tasks are told apart), `confirmed` (a remote task's run/write needs the person's approval),
+  /// `unknown_task` (a task id it never created is refused), `renew` (device-token renewal).
+  static const capabilities = ['origin', 'confirmed', 'unknown_task', 'renew'];
+
   /// How close to its end the device token must be before the daemon asks for a successor.
   static const renewWithin = Duration(days: 7);
   final TaskHandler taskHandler;
@@ -183,6 +192,9 @@ class HostAgentClient {
     _socket = socket;
     _isConnected = true;
     socket.add(jsonEncode({'type': 'auth', 'token': authToken}));
+    // Audit D5: say which protocol this daemon speaks and what it enforces, so the backend can
+    // refuse a phone or web task to a daemon that would not hold it to `confirmed`.
+    socket.add(jsonEncode({'type': 'hello', 'protocol': protocolVersion, 'capabilities': capabilities}));
     // Audit D3: the device token is good for 30 days and has no refresh token. Ask for a
     // successor over this authenticated socket in its last week, so a paired computer is not cut
     // off mid-command and does not need pairing again.

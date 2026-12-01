@@ -730,3 +730,15 @@ caller's user id. The daemon's own containment and confirmation rules are unchan
 
 **Evidence.** BUILT and TESTED locally (registry, runner and two-worker relay tests; daemon and app
 tests); not CI-run or proven live.
+
+## Amendment 2026-12-01: protocol handshake (audit D5)
+
+Right after `auth` the daemon sends `{"type": "hello", "protocol": 1, "capabilities": [...]}`
+(`origin`, `confirmed`, `unknown_task`, `renew`). The live socket route records it on the session
+(`HostAgentSession.declare`) and `/host/status` reports `protocol`. A `create_task` with
+`origin: "remote"` is refused unless the daemon declared `confirmed`: a daemon older than the
+handshake ignores that flag and would run a phone's command under desktop rules. The check sits in
+the session's own `call`, on the worker holding the socket, so a call relayed from another worker
+meets it too; a call made in the first moments of a connection waits up to two seconds for the
+`hello`. Desktop-origin tasks do not wait. Raise `protocolVersion` when a frame or an RPC's meaning
+changes in a way the backend must know. BUILT and TESTED locally.

@@ -203,8 +203,8 @@ void main() {
     final received = <Map<String, dynamic>>[];
     final sub = frames.listen(received.add);
     addTearDown(sub.cancel);
-    await _settle(() => received.length >= 2);
-    expect(received.map((f) => f['type']), ['auth', 'renew']);
+    await _settle(() => received.length >= 3);
+    expect(received.map((f) => f['type']), ['auth', 'hello', 'renew']);
 
     socket.add(jsonEncode({'type': 'renewed', 'token': 'successor-token', 'expires_in': 2592000}));
     await _settle(() => saved.isNotEmpty);
@@ -216,6 +216,25 @@ void main() {
     expect(tokenExpiresWithin(jwtExpiringIn(const Duration(days: 20)), HostAgentClient.renewWithin), isFalse);
     expect(tokenExpiresWithin(jwtExpiringIn(const Duration(days: 6)), HostAgentClient.renewWithin), isTrue);
     expect(tokenExpiresWithin('opaque-token', HostAgentClient.renewWithin), isFalse);
+  });
+
+  // Audit D5 (2026-11-30): the daemon declares its protocol and what it enforces.
+  test('says hello, with its protocol and capabilities, right after auth', () async {
+    final client = HostAgentClient(
+      wsUrl: server.wsUrl,
+      authToken: 'secret-token',
+      taskHandler: TaskHandler(WorkspaceRoots(const [])),
+      logger: (_) {},
+    );
+    unawaited(client.run());
+    addTearDown(client.stop);
+
+    final socket = await server.clientSocket;
+    final frames = await socket.take(2).map((m) => jsonDecode(m as String) as Map<String, dynamic>).toList();
+    expect(frames.first['type'], 'auth');
+    expect(frames.last['type'], 'hello');
+    expect(frames.last['protocol'], HostAgentClient.protocolVersion);
+    expect(frames.last['capabilities'], containsAll(['origin', 'confirmed', 'unknown_task', 'renew']));
   });
 
   test('answers a create_task call with a result frame carrying the same id', () async {
@@ -232,6 +251,7 @@ void main() {
     final socket = await server.clientSocket;
     final frames = StreamQueue(socket.map((m) => jsonDecode(m as String) as Map<String, dynamic>));
     await frames.next; // auth frame
+    await frames.next; // hello frame (audit D5)
 
     socket.add(jsonEncode({'type': 'call', 'id': 'abc123', 'method': 'create_task', 'params': {}}));
     final response = await frames.next;
@@ -254,6 +274,7 @@ void main() {
     final socket = await server.clientSocket;
     final frames = StreamQueue(socket.map((m) => jsonDecode(m as String) as Map<String, dynamic>));
     await frames.next; // auth frame
+    await frames.next; // hello frame (audit D5)
     socket.add(jsonEncode({'type': 'cancel', 'id': 'abc123'}));
     await Future<void>.delayed(const Duration(milliseconds: 100));
     expect(handler.cancelled, ['abc123']);
@@ -274,6 +295,7 @@ void main() {
     final socket = await server.clientSocket;
     final frames = StreamQueue(socket.map((m) => jsonDecode(m as String) as Map<String, dynamic>));
     await frames.next; // auth frame
+    await frames.next; // hello frame (audit D5)
 
     socket.add(jsonEncode({'type': 'call', 'id': 'x1', 'method': 'delete_everything', 'params': {}}));
     final response = await frames.next;
@@ -298,6 +320,7 @@ void main() {
     final socket = await server.clientSocket;
     final frames = StreamQueue(socket.map((m) => jsonDecode(m as String) as Map<String, dynamic>));
     await frames.next; // auth frame
+    await frames.next; // hello frame (audit D5)
 
     socket.add(jsonEncode({
       'type': 'call',
@@ -330,6 +353,7 @@ void main() {
     final socket = await server.clientSocket;
     final frames = StreamQueue(socket.map((m) => jsonDecode(m as String) as Map<String, dynamic>));
     await frames.next; // auth frame
+    await frames.next; // hello frame (audit D5)
 
     socket.add(jsonEncode({
       'type': 'call',
@@ -370,6 +394,7 @@ void main() {
     final socket = await server.clientSocket;
     final frames = StreamQueue(socket.map((m) => jsonDecode(m as String) as Map<String, dynamic>));
     await frames.next; // auth frame
+    await frames.next; // hello frame (audit D5)
 
     socket.add(jsonEncode({
       'type': 'call',
@@ -405,6 +430,7 @@ void main() {
     final socket = await server.clientSocket;
     final frames = StreamQueue(socket.map((m) => jsonDecode(m as String) as Map<String, dynamic>));
     await frames.next; // auth frame
+    await frames.next; // hello frame (audit D5)
 
     socket.add(jsonEncode({
       'type': 'call',

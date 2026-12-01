@@ -162,7 +162,8 @@ def register_host_agent(
 
         # Keyed by (user, device) so a second paired computer does not replace this one (audit D1).
         session = HostAgentSession(
-            principal.user_id, send, close=close_for_stop, device_id=getattr(principal, "device_id", None)
+            principal.user_id, send, close=close_for_stop, device_id=getattr(principal, "device_id", None),
+            require_hello=True,
         )
         credential = LiveCredential(
             token=token, principal=principal, recheck_s=recheck_s or ws_auth.DEFAULT_RECHECK_S,
@@ -240,6 +241,13 @@ def register_host_agent(
                     if not await host_allowed(renewed):
                         break
                     credential.renew(str(frame.get("token") or ""), renewed)
+                elif ftype == "hello":
+                    # Audit D5: the daemon's protocol and the features it enforces.
+                    session.declare(frame.get("protocol"), frame.get("capabilities"))
+                    logger.info(
+                        "host agent hello",
+                        extra={"user_id": principal.user_id.value, "protocol": session.protocol},
+                    )
                 elif ftype == "renew":
                     # Audit D3: the daemon's device token nears its 30-day end. A successor is
                     # minted for the token this socket authenticated with (never one the frame
