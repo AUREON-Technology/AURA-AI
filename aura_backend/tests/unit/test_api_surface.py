@@ -572,6 +572,20 @@ class TestAdminOperations:
         actions = [event["action"] for event in body["events"]]
         assert "admin.provider.reset_circuit" in actions
 
+    def test_the_audit_log_pages_back_past_the_newest_events(self, admin_client) -> None:
+        """Audit A5 (2026-11-30): only the newest page was ever reachable."""
+        for _ in range(5):
+            admin_client.post("/api/v3/admin/providers/echo/reset-circuit")
+        first = admin_client.get("/api/v3/admin/audit", params={"limit": 2}).json()
+        assert len(first["events"]) == 2 and first["next_before"]
+        second = admin_client.get(
+            "/api/v3/admin/audit", params={"limit": 2, "before": first["next_before"]},
+        ).json()
+        assert len(second["events"]) == 2
+        assert all(e["at"] < first["next_before"] for e in second["events"])
+        everything = admin_client.get("/api/v3/admin/audit", params={"limit": 500}).json()
+        assert everything["next_before"] is None, "a short page is the last one"
+
     def test_admin_can_list_approvals_and_indexes(self, admin_client) -> None:
         assert admin_client.get("/api/v3/admin/approvals").status_code == 200
         assert admin_client.get("/api/v3/admin/indexes").status_code == 200

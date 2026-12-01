@@ -67,3 +67,22 @@ async def test_telemetry_purges_by_age_and_by_session(database_url) -> None:
         assert summary["turns"] == 1
     finally:
         await pool.close()
+
+
+async def test_audit_events_page_back_with_before(database_url) -> None:
+    """Audit A5 (2026-11-30): the console pages the log with ``before`` (exclusive)."""
+    pool = PostgresPool(database_url, min_size=1, max_size=2)
+    sink = PostgresAuditSink(database_url, pool=pool)
+    try:
+        for minutes in range(5):
+            await sink.record(AuditEvent(
+                action="admin.page", actor="ops@example.com", outcome="ok", at=NOW - timedelta(minutes=minutes),
+            ))
+        first = await sink.query(action="admin.page", limit=2)
+        assert [e.at for e in first] == [NOW, NOW - timedelta(minutes=1)]
+        second = await sink.query(action="admin.page", limit=2, before=first[-1].at)
+        assert [e.at for e in second] == [NOW - timedelta(minutes=2), NOW - timedelta(minutes=3)]
+        last = await sink.query(action="admin.page", limit=2, before=second[-1].at)
+        assert [e.at for e in last] == [NOW - timedelta(minutes=4)]
+    finally:
+        await pool.close()

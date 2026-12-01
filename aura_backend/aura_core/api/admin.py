@@ -6,6 +6,7 @@ marked with ``require_super_admin``.
 """
 
 import asyncio
+from datetime import datetime
 from typing import Any, Callable, Literal, Sequence
 
 from ..domain.errors import (
@@ -225,10 +226,17 @@ def register_admin_ops(
         actor: str | None = Query(default=None),
         action: str | None = Query(default=None),
         limit: int = Query(default=100, ge=1, le=500),
+        before: datetime | None = Query(default=None),
     ) -> JSONResponse:
+        """Newest first. ``next_before`` (when a full page came back) is the ``before`` for the
+        next, older page (audit A5: events past the newest 100 were unreachable)."""
         require_admin(caller)
-        events = await container.audit.query(actor=actor, action=action, limit=limit)
-        return JSONResponse(content={"events": [event.as_dict() for event in events]})
+        events = await container.audit.query(actor=actor, action=action, before=before, limit=limit)
+        oldest = events[-1].at if events and len(events) == limit else None
+        return JSONResponse(content={
+            "events": [event.as_dict() for event in events],
+            "next_before": oldest.isoformat() if oldest is not None else None,
+        })
 
     @router.get("/admin/sources")
     async def list_sources(caller=Depends(principal)) -> JSONResponse:

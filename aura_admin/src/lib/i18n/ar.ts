@@ -229,6 +229,8 @@ export const ar: Dictionary = {
   "approvals.colKind": "النوع",
   "approvals.colReasons": "الأسباب",
   "approvals.approve": "موافقة",
+  "approvals.statusFilter": "اعرض الموافقات حسب الحالة",
+  "approvals.statusAll": "كل الحالات",
   "approvals.approveLabel": "وافق على {id}",
   "approvals.approveWord": "موافقة",
   "approvals.reject": "رفض",

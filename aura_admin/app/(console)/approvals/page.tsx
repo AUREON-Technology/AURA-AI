@@ -1,10 +1,11 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 
 import { ConfirmDialog } from "@/components/confirm-dialog";
 import { Alert } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
+import { Select } from "@/components/ui/input";
 import { PageHeader } from "@/components/ui/page-header";
 import { Table, TableBody, TableCell, TableEmpty, TableHead, TableHeader, TableRow, TableSkeleton } from "@/components/ui/table";
 import { api, fetchMe } from "@/lib/api";
@@ -28,28 +29,50 @@ export default function ApprovalsPage() {
   const [rows, setRows] = useState<Approval[]>([]);
   const [error, setError] = useState<unknown>(null);
   const [loaded, setLoaded] = useState(false);
+  // Audit A5: the list holds every approval ever made; narrow it by status.
+  const [status, setStatus] = useState("");
 
-  function load() {
-    api<{ approvals: Approval[] }>("/admin/approvals")
+  // Stable (it only uses state setters), so the mount-time effect can list it as a dependency.
+  const load = useCallback((wanted: string) => {
+    const query = wanted ? `?status=${encodeURIComponent(wanted)}` : "";
+    api<{ approvals: Approval[] }>(`/admin/approvals${query}`)
       .then((body) => {
         setRows(body.approvals);
         setError(null); // audit A8: a successful reload clears an earlier failure
       })
       .catch((err: unknown) => setError(err))
       .finally(() => setLoaded(true));
-  }
+  }, []);
 
   useEffect(() => {
-    load();
+    load("");
     fetchMe()
       .then(setMe)
       .catch((err: unknown) => setError(err));
-  }, []);
+  }, [load]);
 
   return (
     <>
       <PageHeader title={t("nav.approvals")}>{t("approvals.sub")}</PageHeader>
       {error ? <Alert>{errorText(error)}</Alert> : null}
+      <div className="mb-4 flex items-center gap-2">
+        <Select
+          className="w-48"
+          aria-label={t("approvals.statusFilter")}
+          value={status}
+          onChange={(e) => {
+            setStatus(e.target.value);
+            load(e.target.value);
+          }}
+        >
+          <option value="">{t("approvals.statusAll")}</option>
+          {["pending", "approved", "rejected", "expired"].map((value) => (
+            <option key={value} value={value}>
+              {value}
+            </option>
+          ))}
+        </Select>
+      </div>
       <Table>
         <TableHeader>
           <TableRow>
@@ -103,7 +126,7 @@ export default function ApprovalsPage() {
                             method: "POST",
                             body: JSON.stringify({ approved: true }),
                           });
-                          load();
+                          load(status);
                         }}
                       >
                         {t("approvals.approve")}
@@ -118,7 +141,7 @@ export default function ApprovalsPage() {
                             method: "POST",
                             body: JSON.stringify({ approved: false }),
                           });
-                          load();
+                          load(status);
                         }}
                       >
                         {t("approvals.reject")}

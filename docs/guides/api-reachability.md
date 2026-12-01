@@ -9,9 +9,9 @@ Every route the production gateway (`aura_service.app`) mounts, and where the Fl
 | Method | Path | Flutter caller | Admin caller | hostd caller | Status | Triage |
 | --- | --- | --- | --- | --- | --- | --- |
 | POST | `/api/v3/account/delete` | `aura_client/lib/core/auth/account_client.dart:11`, `aura_client/lib/core/auth/account_client.dart:55` | — | — | called |  |
-| GET | `/api/v3/admin/approvals` | — | `aura_admin/app/(console)/approvals/page.tsx:33`, `aura_admin/app/(console)/models/page.tsx:45` (+1) | — | called |  |
-| POST | `/api/v3/admin/approvals/{approval_id}/decide` | — | `aura_admin/app/(console)/approvals/page.tsx:102`, `aura_admin/app/(console)/approvals/page.tsx:117` | — | called |  |
-| GET | `/api/v3/admin/audit` | — | `aura_admin/app/(console)/audit/page.tsx:27` | — | called |  |
+| GET | `/api/v3/admin/approvals` | — | `aura_admin/app/(console)/approvals/page.tsx:38`, `aura_admin/app/(console)/models/page.tsx:45` (+1) | — | called |  |
+| POST | `/api/v3/admin/approvals/{approval_id}/decide` | — | `aura_admin/app/(console)/approvals/page.tsx:125`, `aura_admin/app/(console)/approvals/page.tsx:140` | — | called |  |
+| GET | `/api/v3/admin/audit` | — | `aura_admin/app/(console)/audit/page.tsx:33` | — | called |  |
 | POST | `/api/v3/admin/billing/run-cycle` | — | — | — | none | to wire: admin console page missing for this route |
 | GET | `/api/v3/admin/blueprints` | — | — | — | none | to wire: Console blueprint review and deploy are Track AP phase AP9 |
 | GET | `/api/v3/admin/blueprints/active` | — | — | — | none | to wire: Console blueprint review and deploy are Track AP phase AP9 |
@@ -88,19 +88,19 @@ Every route the production gateway (`aura_service.app`) mounts, and where the Fl
 | GET | `/api/v3/admin/learning/datasets/{digest}` | — | `aura_admin/app/(console)/learning/page.tsx:56` | — | called |  |
 | GET | `/api/v3/admin/learning/jobs` | — | `aura_admin/app/(console)/learning/page.tsx:80`, `aura_admin/app/(console)/models/page.tsx:98` | — | called |  |
 | POST | `/api/v3/admin/learning/jobs` | — | `aura_admin/app/(console)/learning/page.tsx:80`, `aura_admin/app/(console)/models/page.tsx:98` | — | called |  |
-| GET | `/api/v3/admin/learning/jobs/{job_id}` | — | `aura_admin/app/(console)/learning/page.tsx:56`, `aura_admin/app/(console)/models/page.tsx:298` | — | called |  |
+| GET | `/api/v3/admin/learning/jobs/{job_id}` | — | `aura_admin/app/(console)/learning/page.tsx:56`, `aura_admin/app/(console)/models/page.tsx:302` | — | called |  |
 | GET | `/api/v3/admin/learning/recommendation` | — | `aura_admin/app/(console)/learning/page.tsx:79` | — | called |  |
 | POST | `/api/v3/admin/learning/request-approval` | — | `aura_admin/app/(console)/learning/page.tsx:187` | — | called |  |
 | GET | `/api/v3/admin/local-models` | — | `aura_admin/app/(console)/models/page.tsx:44` | — | called |  |
-| POST | `/api/v3/admin/local-models/pull` | — | `aura_admin/app/(console)/models/page.tsx:324` | — | called |  |
-| DELETE | `/api/v3/admin/local-models/{name:path}` | — | `aura_admin/app/(console)/models/page.tsx:298`, `aura_admin/app/(console)/models/page.tsx:324` | — | called |  |
+| POST | `/api/v3/admin/local-models/pull` | — | `aura_admin/app/(console)/models/page.tsx:328` | — | called |  |
+| DELETE | `/api/v3/admin/local-models/{name:path}` | — | `aura_admin/app/(console)/models/page.tsx:302`, `aura_admin/app/(console)/models/page.tsx:328` | — | called |  |
 | GET | `/api/v3/admin/me` | — | `aura_admin/app/(console)/layout.tsx:23`, `aura_admin/app/api/auth/login/route.ts:47` (+2) | — | called |  |
 | GET | `/api/v3/admin/model-monitor` | — | — | — | none | to wire: the production-inference monitor's report and re-baseline (ADR-052) are an operator API; the console has no page for them yet |
 | POST | `/api/v3/admin/model-monitor/rebaseline` | — | — | — | none | to wire: the production-inference monitor's report and re-baseline (ADR-052) are an operator API; the console has no page for them yet |
 | GET | `/api/v3/admin/models` | — | `aura_admin/app/(console)/models/page.tsx:43` | — | called |  |
-| POST | `/api/v3/admin/models/import` | — | `aura_admin/app/(console)/models/page.tsx:266` | — | called |  |
+| POST | `/api/v3/admin/models/import` | — | `aura_admin/app/(console)/models/page.tsx:270` | — | called |  |
 | POST | `/api/v3/admin/models/{model_id}/request-promotion` | — | `aura_admin/app/(console)/models/page.tsx:155` | — | called |  |
-| POST | `/api/v3/admin/models/{model_id}/rollback` | — | `aura_admin/app/(console)/models/page.tsx:216` | — | called |  |
+| POST | `/api/v3/admin/models/{model_id}/rollback` | — | `aura_admin/app/(console)/models/page.tsx:219` | — | called |  |
 | POST | `/api/v3/admin/models/{model_id}/transition` | — | `aura_admin/app/(console)/models/page.tsx:200` | — | called |  |
 | GET | `/api/v3/admin/operators` | — | `aura_admin/app/(console)/access/page.tsx:37` | — | called |  |
 | POST | `/api/v3/admin/operators/{email}/revoke-sessions` | — | `aura_admin/app/(console)/access/page.tsx:158` | — | called |  |
@@ -154,8 +154,8 @@ Every route the production gateway (`aura_service.app`) mounts, and where the Fl
 | POST | `/api/v3/agents/{agent_id}/clone` | — | — | — | none | to wire: creating, editing, cloning and deleting custom agents (api/agents.py) has no app screen yet; the app's per-agent instruction table (AgentConfigurations) is local and unused |
 | PUT | `/api/v3/agents/{agent_id}/config` | — | — | — | none | to wire: creating, editing, cloning and deleting custom agents (api/agents.py) has no app screen yet; the app's per-agent instruction table (AgentConfigurations) is local and unused |
 | GET | `/api/v3/approvals` | `aura_client/lib/features/chat/data/server_approvals.dart:1`, `aura_client/lib/features/chat/data/server_approvals.dart:52` | — | — | called |  |
-| GET | `/api/v3/approvals/{approval_id}` | — | `aura_admin/app/(console)/models/page.tsx:298` | — | called |  |
-| POST | `/api/v3/approvals/{approval_id}/reject` | `aura_client/lib/features/chat/data/chat_repository.dart:582`, `aura_client/lib/features/chat/data/chat_repository.dart:757` | — | — | called |  |
+| GET | `/api/v3/approvals/{approval_id}` | `aura_client/lib/features/chat/data/chat_repository.dart:602` | `aura_admin/app/(console)/models/page.tsx:302` | — | called |  |
+| POST | `/api/v3/approvals/{approval_id}/reject` | `aura_client/lib/features/chat/data/chat_repository.dart:585`, `aura_client/lib/features/chat/data/chat_repository.dart:777` | — | — | called |  |
 | POST | `/api/v3/auth/consumer/token` | `aura_client/lib/core/auth/token_manager.dart:98`, `aura_client/lib/core/auth/token_manager.dart:495` | — | — | called |  |
 | GET | `/api/v3/auth/desktop/devices` | `aura_client/lib/core/auth/desktop_devices_client.dart:41` | — | — | called |  |
 | POST | `/api/v3/auth/desktop/devices/revoke` | `aura_client/lib/core/auth/desktop_devices_client.dart:41` | — | — | called |  |
@@ -178,7 +178,7 @@ Every route the production gateway (`aura_service.app`) mounts, and where the Fl
 | POST | `/api/v3/billing/google/notify` | — | — | — | none | server-only: Play RTDN via Pub/Sub push (SaaS P1-D2) |
 | GET | `/api/v3/capabilities` | `aura_client/lib/core/ai/knowledge/knowledge_center.dart:46`, `aura_client/lib/core/ai/knowledge/knowledge_center.dart:78` (+4) | — | — | called |  |
 | POST | `/api/v3/chat` | — | — | — | none | server-to-server: the non-streaming turn is for integrating systems (ADR-029 service keys, AR-6 structured output); the app streams via /chat/stream |
-| POST | `/api/v3/chat/plan-feedback` | `aura_client/lib/features/chat/data/chat_repository.dart:64`, `aura_client/lib/features/chat/data/chat_repository.dart:667` (+1) | — | — | called |  |
+| POST | `/api/v3/chat/plan-feedback` | `aura_client/lib/features/chat/data/chat_repository.dart:64`, `aura_client/lib/features/chat/data/chat_repository.dart:687` (+1) | — | — | called |  |
 | POST | `/api/v3/chat/stream` | `aura_client/lib/core/ai/online_agents/llm_timeouts.dart:10`, `aura_client/lib/core/ai/online_agents/sse_agent_client.dart:19` (+4) | — | — | called |  |
 | GET | `/api/v3/chats` | — | — | — | none | to wire: the app lists, pins, archives and renames chats locally (Drift) today; no screen calls the server list or the pin/archive/title routes yet (api/chats.py) |
 | POST | `/api/v3/chats` | — | — | — | none | to wire: the app lists, pins, archives and renames chats locally (Drift) today; no screen calls the server list or the pin/archive/title routes yet (api/chats.py) |
@@ -257,7 +257,7 @@ Every route the production gateway (`aura_service.app`) mounts, and where the Fl
 | POST | `/api/v3/memory/lessons/{memory_id}/reject` | — | — | — | none | to wire: pending Engineer lessons (row 60, ADR-040) have no approve/reject view yet; backend scope |
 | DELETE | `/api/v3/memory/{memory_id}` | `aura_client/lib/core/sync/remote_deletes.dart:95`, `aura_client/lib/features/chat/data/memory_repository.dart:230` | — | — | called |  |
 | GET | `/api/v3/models` | — | — | — | none | to wire: the model catalog (capabilities and privacy of each model) is not shown anywhere; the app offers no model or policy choice (api/models.py) |
-| GET | `/api/v3/models/{model_id}` | — | `aura_admin/app/(console)/models/page.tsx:298` | — | called |  |
+| GET | `/api/v3/models/{model_id}` | — | `aura_admin/app/(console)/models/page.tsx:302` | — | called |  |
 | GET | `/api/v3/notifications` | `aura_client/lib/features/notifications/notifications_client.dart:1`, `aura_client/lib/features/notifications/notifications_client.dart:74` | — | — | called |  |
 | POST | `/api/v3/notifications/read-all` | `aura_client/lib/features/notifications/notifications_client.dart:89` | — | — | called |  |
 | GET | `/api/v3/notifications/unread-count` | — | — | — | none | to wire: the server inbox (approvals waiting, failed runs, billing, plan limits); the app's notification center is built locally from telemetry and keeps its read mark on the device (api/notifications.py) |

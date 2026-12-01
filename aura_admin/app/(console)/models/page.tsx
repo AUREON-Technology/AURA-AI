@@ -209,6 +209,9 @@ export default function ModelsPage() {
                     {t("models.promote")}
                   </ConfirmDialog>
                 ) : null}
+                {/* Audit A10: only a version that was live and was replaced (archived) can be
+                    rolled back to; the gateway refuses any other target. */}
+                {row.stage === "archived" ? (
                 <ConfirmDialog
                   title={t("models.rollbackTitle")}
                   confirmText={t("common.rollbackWord")}
@@ -222,6 +225,7 @@ export default function ModelsPage() {
                 >
                   {t("common.rollback")}
                 </ConfirmDialog>
+                ) : null}
                 </div>
               </TableCell>
             </TableRow>

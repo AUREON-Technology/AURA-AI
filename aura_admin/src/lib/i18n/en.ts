@@ -228,6 +228,8 @@ export const en = {
   "approvals.colKind": "Kind",
   "approvals.colReasons": "Reasons",
   "approvals.approve": "Approve",
+  "approvals.statusFilter": "Show approvals by status",
+  "approvals.statusAll": "All statuses",
   "approvals.approveLabel": "Approve {id}",
   "approvals.approveWord": "approve",
   "approvals.reject": "Reject",
