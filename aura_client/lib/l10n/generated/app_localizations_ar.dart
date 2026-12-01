@@ -3916,6 +3916,10 @@ class AppLocalizationsAr extends AppLocalizations {
   String get chatBlockedNotice => 'AURA مردّش على الطلب ده: فحص أمان وقّفه.';
 
   @override
+  String get engineerUnservableTitle =>
+      'المهندس لسه مش هيقدر يشتغل على السيرفر ده';
+
+  @override
   String get engineerUnavailableTitle => 'المهندس مش متاح لحسابك';
 
   @override

@@ -265,6 +265,18 @@ class TestIntrospection:
         assert finance["allowed_tools"] and "propose_health_log" not in finance["allowed_tools"]
         assert finance["risk_ceiling"] == "PERSONAL"
 
+    def test_the_engineer_says_whether_this_server_can_serve_it(self, user_client, container, monkeypatch) -> None:
+        """Audit E1 (2026-11-30): every Engineer turn starts SENSITIVE. With no provider allowed
+        SENSITIVE content each turn is refused; /agents now says so before the first send."""
+        agents = {a["id"]: a for a in user_client.get("/api/v3/agents").json()["agents"]}
+        assert agents["engineer"]["servable"] is True, "the default (local) providers may"
+        assert agents["orchestrator"]["servable"] is True
+
+        monkeypatch.setattr(type(container.router), "serves_sensitive", property(lambda self: False))
+        agents = {a["id"]: a for a in user_client.get("/api/v3/agents").json()["agents"]}
+        assert agents["engineer"]["servable"] is False
+        assert agents["orchestrator"]["servable"] is True, "other personas are not affected"
+
     def test_feedback_is_accepted(self, user_client) -> None:
         """A correction is the highest-signal training example the system can obtain."""
         response = user_client.post("/api/v3/feedback", json={

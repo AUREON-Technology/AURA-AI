@@ -10,10 +10,10 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-Widget _app(bool usable) => ProviderScope(
+Widget _app(bool usable, {bool servable = true}) => ProviderScope(
       overrides: [
         agentsProvider.overrideWith((ref) async => [
-              AgentInfo(id: 'engineer', description: 'Engineer', version: '1', usable: usable),
+              AgentInfo(id: 'engineer', description: 'Engineer', version: '1', usable: usable, servable: servable),
             ]),
         engineerRunsProvider.overrideWith((ref) async => const []),
         engineerWorkspacesProvider.overrideWith(
@@ -41,5 +41,13 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.byKey(const ValueKey('engineer-unavailable')), findsNothing);
     expect(find.byKey(const ValueKey('engineer-tasks-button')), findsOneWidget);
+  });
+
+  // Audit E1: the account has the Engineer, but this server has no model allowed to run it.
+  testWidgets('a server that cannot run the Engineer says so before the first send', (tester) async {
+    await tester.pumpWidget(_app(true, servable: false));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('engineer-unservable')), findsOneWidget);
+    expect(find.byKey(const ValueKey('engineer-unavailable')), findsOneWidget, reason: 'the same notice frame');
   });
 }

@@ -3875,6 +3875,10 @@ class AppLocalizationsEn extends AppLocalizations {
       'AURA did not answer this request: it was stopped by a safety check.';
 
   @override
+  String get engineerUnservableTitle =>
+      'The Engineer can\'t run on this server yet';
+
+  @override
   String get engineerUnavailableTitle =>
       'The Engineer isn\'t available to your account';
 

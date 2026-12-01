@@ -20,6 +20,11 @@ class AgentInfo {
   // must never let the user select a persona where this is false -- doing so doesn't error, it
   // silently answers as the orchestrator instead (see `requiredCapabilities` below).
   final bool usable;
+
+  /// Whether this server has a model allowed to receive this persona's turns (audit E1). False
+  /// for the Engineer on a server whose models may not see sensitive content: every turn would
+  /// be refused. An older server does not say, which reads as true.
+  final bool servable;
   // The capabilities `AgentRegistry.resolve()` requires before it will resolve to this persona
   // rather than silently falling back to the orchestrator. Empty for personas with no gate.
   final Set<String> requiredCapabilities;
@@ -37,6 +42,7 @@ class AgentInfo {
     required this.description,
     required this.version,
     this.usable = true,
+    this.servable = true,
     this.requiredCapabilities = const {},
     this.allowedTools,
     this.riskCeiling = '',
@@ -53,6 +59,7 @@ class AgentInfo {
       // Absent on an un-upgraded backend -- default true so an older server's behavior (no
       // client-side gating at all) is unchanged rather than everything becoming unselectable.
       usable: json['usable'] as bool? ?? true,
+      servable: json['servable'] as bool? ?? true,
       requiredCapabilities: rawRequired is List
           ? rawRequired.map((c) => c.toString()).toSet()
           : const {},

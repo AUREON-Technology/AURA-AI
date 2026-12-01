@@ -953,6 +953,17 @@ class ProviderRouter:
             for p in self._providers.values()
         )
 
+    @property
+    def serves_sensitive(self) -> bool:
+        """Whether any configured provider may receive SENSITIVE content -- the class every
+        Engineer turn starts at (kernel ``_initial_classification``). Configuration, not a probe:
+        a provider that is down still counts, as ``/capabilities`` counts it. Audit E1: without one,
+        every Engineer turn is refused, and ``/agents`` now says so before the first send."""
+        return any(
+            p.capabilities.max_data_classification is DataClassification.SENSITIVE
+            for p in self._providers.values()
+        )
+
     async def _audit_third_party(
         self,
         name: str,

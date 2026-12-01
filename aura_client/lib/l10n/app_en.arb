@@ -5224,6 +5224,10 @@
   "@chatBlockedNotice": {
     "description": "Chat: shown in place of an answer a safety check refused before generation"
   },
+  "engineerUnservableTitle": "The Engineer can't run on this server yet",
+  "@engineerUnservableTitle": {
+    "description": "Engineer tab: the server has no model allowed to receive Engineer turns"
+  },
   "engineerUnavailableTitle": "The Engineer isn't available to your account",
   "@engineerUnavailableTitle": {
     "description": "Engineer tab: the server does not give this account the Engineer"

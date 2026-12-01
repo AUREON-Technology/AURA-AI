@@ -2335,6 +2335,7 @@ def build_router(container: Any, *, authenticator: Any, rate_limiter: Any = None
         # D-03: whether this caller must agree to the Anthropic notice before the persona runs,
         # so a client can show the notice before the first send instead of after a refusal.
         consent_current = await _engineer_consent_current(caller)
+        serves_sensitive = bool(getattr(container.router, "serves_sensitive", True))
         return JSONResponse(
             content={
                 "agents": [
@@ -2361,6 +2362,14 @@ def build_router(container: Any, *, authenticator: Any, rate_limiter: Any = None
                         "consent_required": (
                             workload_class_for_turn("chat", spec.id) is WorkloadClass.ENGINEER
                             and not consent_current
+                        ),
+                        # Audit E1: whether this deployment has a model allowed to receive this
+                        # persona's turns at all. Every Engineer turn starts SENSITIVE; with no
+                        # provider permitted SENSITIVE content, each one is refused.
+                        "servable": (
+                            serves_sensitive
+                            if workload_class_for_turn("chat", spec.id) is WorkloadClass.ENGINEER
+                            else True
                         ),
                     }
                     for spec in container.agents

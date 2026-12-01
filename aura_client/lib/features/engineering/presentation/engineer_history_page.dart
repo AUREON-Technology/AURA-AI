@@ -54,6 +54,8 @@ class _EngineerHistoryPageState extends ConsumerState<EngineerHistoryPage> {
     // verdict (`/agents`, `usable`) decides; while it loads, or on an older server, nothing hides.
     final agents = ref.watch(agentsProvider).value ?? const <AgentInfo>[];
     final locked = agents.any((a) => a.id == 'engineer' && !a.usable);
+    // Audit E1: usable by this account, but this server has no model allowed to run it.
+    final unservable = !locked && agents.any((a) => a.id == 'engineer' && !a.servable);
 
     return Scaffold(
       backgroundColor: palette.background,
@@ -86,16 +88,23 @@ class _EngineerHistoryPageState extends ConsumerState<EngineerHistoryPage> {
           ),
         ],
       ),
-      body: locked
+      body: locked || unservable
           ? Center(
               key: const ValueKey('engineer-unavailable'),
               child: Padding(
                 padding: const EdgeInsets.all(AuraSpacing.xl),
-                child: AuraEmptyState(
-                  icon: Icons.lock_outline,
-                  title: context.l10n.engineerUnavailableTitle,
-                  message: context.l10n.engineerUnavailableMessage,
-                ),
+                child: locked
+                    ? AuraEmptyState(
+                        icon: Icons.lock_outline,
+                        title: context.l10n.engineerUnavailableTitle,
+                        message: context.l10n.engineerUnavailableMessage,
+                      )
+                    : AuraEmptyState(
+                        key: const ValueKey('engineer-unservable'),
+                        icon: Icons.cloud_off_outlined,
+                        title: context.l10n.engineerUnservableTitle,
+                        message: context.l10n.engineerUnavailableNotice,
+                      ),
               ),
             )
           : LayoutBuilder(

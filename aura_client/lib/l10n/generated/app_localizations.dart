@@ -6534,6 +6534,12 @@ abstract class AppLocalizations {
   /// **'AURA did not answer this request: it was stopped by a safety check.'**
   String get chatBlockedNotice;
 
+  /// Engineer tab: the server has no model allowed to receive Engineer turns
+  ///
+  /// In en, this message translates to:
+  /// **'The Engineer can\'t run on this server yet'**
+  String get engineerUnservableTitle;
+
   /// Engineer tab: the server does not give this account the Engineer
   ///
   /// In en, this message translates to:
