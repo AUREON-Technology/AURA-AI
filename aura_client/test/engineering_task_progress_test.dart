@@ -1,5 +1,5 @@
 // Phase 5 (ADR-065): the person is told when a project needs them or is done, can try a retryable
-// failure again, and sees that a task is moving.
+// failure again, and sees that a task is moving -- with Phase 6 (ADR-066), which step it is on.
 
 import 'dart:convert';
 
@@ -55,10 +55,11 @@ class _DirectApi extends AuraApiClient {
 ServerNotification _note(String kind, Map<String, dynamic> params) =>
     ServerNotification(id: 'n1', kind: kind, params: params, read: false, createdAt: DateTime(2026, 12, 1));
 
-Map<String, dynamic> _task(String status, {Map<String, dynamic>? error, Map<String, dynamic>? queue}) => {
+Map<String, dynamic> _task(String status, {Map<String, dynamic>? error, Map<String, dynamic>? progress}) => {
       'id': 'e1', 'goal': 'Build it', 'persona': 'engineer', 'status': status,
       'created_at': '2026-12-01T10:00:00Z', 'started_at': status == 'running' ? '2026-12-01T10:00:00Z' : null,
       'error': error,
+      'progress': ?progress,
     };
 
 class _Gateway {
@@ -152,5 +153,31 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Waiting to start (number 3 in line)'), findsOneWidget);
     expect(find.textContaining('you will be notified'), findsOneWidget);
+  });
+
+  testWidgets('a running task shows the step it is on, and the elapsed time under it', (tester) async {
+    final gateway = _Gateway(_task('running', progress: {'done': 2, 'total': 7, 'current': 'Write app.py'}));
+    await tester.pumpWidget(_app(gateway));
+    await tester.pumpAndSettle();
+    expect(find.text('Step 3 of 7: Write app.py'), findsOneWidget);
+    expect(find.byKey(const ValueKey('agent-task-elapsed')), findsOneWidget);
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('between steps it says how many are done', (tester) async {
+    final gateway = _Gateway(_task('running', progress: {'done': 4, 'total': 7, 'current': null}));
+    await tester.pumpWidget(_app(gateway));
+    await tester.pumpAndSettle();
+    expect(find.text('4 of 7 steps done'), findsOneWidget);
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('without progress (an older server) a running task shows its elapsed time', (tester) async {
+    final gateway = _Gateway(_task('running'));
+    await tester.pumpWidget(_app(gateway));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('Running for'), findsOneWidget);
+    expect(find.textContaining('Step '), findsNothing);
+    await tester.pumpWidget(const SizedBox());
   });
 }

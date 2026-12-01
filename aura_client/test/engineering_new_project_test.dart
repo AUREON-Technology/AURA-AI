@@ -59,9 +59,17 @@ class _Rig {
   final List<String> uploaded = [];
   List<(String, Uint8List)> picks = [];
   bool failUploads = false;
+
+  /// `GET /runtime/status`'s `connected`; null answers 403 (no Engineer grant).
+  bool? connected;
   List<GithubRepository>? repos = const [GithubRepository(fullName: 'acme/app', defaultBranch: 'main')];
 
   http.Client client() => MockClient((request) async {
+        if (request.method == 'GET' && request.url.path == '/api/v3/runtime/status') {
+          return connected == null
+              ? http.Response('{"error":"forbidden","message":"no"}', 403)
+              : http.Response(jsonEncode({'connected': connected, 'device_id': null, 'connected_since': null}), 200);
+        }
         if (request.method == 'POST' && request.url.path == '/api/v3/agents/tasks') {
           submitted.add(jsonDecode(request.body) as Map<String, dynamic>);
           return http.Response(
@@ -169,6 +177,7 @@ void main() {
     expect(find.text('task t9'), findsOneWidget, reason: 'it opens the new task');
   });
 
+  // The status call answers 403 here (no Engineer grant): unknown, so nothing is blocked.
   testWidgets('without a repository, desktop: the delivery is the folder', (tester) async {
     final rig = _Rig();
     await tester.pumpWidget(_app(rig));
@@ -180,6 +189,33 @@ void main() {
     final note = find.text('Without a repository, the files are written into your folder on this computer.');
     await _scrollTo(tester, note);
     expect(note, findsOneWidget);
+    await _tapKey(tester, 'new-project-submit');
+    expect(rig.submitted.single['delivery'], {'target': 'desktop'});
+  });
+
+  testWidgets('no computer connected: This computer is disabled, with the reason', (tester) async {
+    final rig = _Rig()..connected = false;
+    await tester.pumpWidget(_app(rig));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byKey(const ValueKey('new-project-spec')), 'Build it');
+    final reason = find.byKey(const ValueKey('new-project-desktop-offline'));
+    await _scrollTo(tester, reason);
+    expect(find.textContaining('No computer is connected'), findsOneWidget);
+    await tester.tap(find.text('This computer'));
+    await tester.pumpAndSettle();
+    await _tapKey(tester, 'new-project-submit');
+    expect(rig.submitted.single['delivery'], {'target': 'cloud'});
+  });
+
+  testWidgets('a connected computer can be chosen, with no offline reason', (tester) async {
+    final rig = _Rig()..connected = true;
+    await tester.pumpWidget(_app(rig));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byKey(const ValueKey('new-project-spec')), 'Build it');
+    await _scrollTo(tester, find.text('This computer'));
+    expect(find.byKey(const ValueKey('new-project-desktop-offline')), findsNothing);
+    await tester.tap(find.text('This computer'));
+    await tester.pumpAndSettle();
     await _tapKey(tester, 'new-project-submit');
     expect(rig.submitted.single['delivery'], {'target': 'desktop'});
   });

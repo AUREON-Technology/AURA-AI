@@ -651,7 +651,8 @@ class _ComplexityLine extends StatelessWidget {
   }
 }
 
-/// UX-05 (partial): that it is moving -- elapsed time or place in line -- and that it can be left.
+/// UX-05: that it is moving -- the step running now (ADR-066), elapsed time or place in line --
+/// and that it can be left.
 class _ProgressLine extends StatelessWidget {
   const _ProgressLine({required this.task});
 
@@ -663,11 +664,16 @@ class _ProgressLine extends StatelessWidget {
     final palette = AuraPalette.of(context);
     final style = Theme.of(context).textTheme.bodySmall?.copyWith(color: palette.textSecondary);
     final started = task.startedAt;
+    final progress = task.status == 'queued' ? null : task.progress;
+    final stepLine = progress == null || progress.total == 0
+        ? null
+        : progress.current != null
+            ? l10n.agentTaskStepOf(progress.step, progress.total, progress.current!)
+            : l10n.agentTaskStepsDone(progress.done, progress.total);
+    final elapsed = started != null ? l10n.agentTaskRunningFor(DateTime.now().difference(started).inMinutes) : null;
     final line = task.status == 'queued' && task.queuePosition != null
         ? l10n.agentTaskQueuedPosition(task.queuePosition!)
-        : started != null
-            ? l10n.agentTaskRunningFor(DateTime.now().difference(started).inMinutes)
-            : null;
+        : stepLine ?? elapsed;
     return Column(
       key: const ValueKey('agent-task-progress'),
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -680,6 +686,10 @@ class _ProgressLine extends StatelessWidget {
             if (line != null) Expanded(child: Text(line, style: Theme.of(context).textTheme.bodyMedium)),
           ],
         ),
+        if (stepLine != null && elapsed != null) ...[
+          const SizedBox(height: AuraSpacing.xs),
+          Text(elapsed, key: const ValueKey('agent-task-elapsed'), style: style),
+        ],
         const SizedBox(height: AuraSpacing.xs),
         Text(l10n.agentTaskLongNote, style: style),
       ],

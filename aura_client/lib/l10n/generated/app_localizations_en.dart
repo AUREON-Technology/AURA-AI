@@ -6255,4 +6255,18 @@ class AppLocalizationsEn extends AppLocalizations {
   String chatDocumentResult(String name, String message) {
     return '$name: $message';
   }
+
+  @override
+  String agentTaskStepOf(int step, int total, String current) {
+    return 'Step $step of $total: $current';
+  }
+
+  @override
+  String agentTaskStepsDone(int done, int total) {
+    return '$done of $total steps done';
+  }
+
+  @override
+  String get newProjectRunsDesktopOffline =>
+      'No computer is connected. Open AURA Desktop and sign in to run the project there.';
 }

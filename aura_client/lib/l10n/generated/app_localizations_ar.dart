@@ -6269,4 +6269,18 @@ class AppLocalizationsAr extends AppLocalizations {
   String chatDocumentResult(String name, String message) {
     return '$name: $message';
   }
+
+  @override
+  String agentTaskStepOf(int step, int total, String current) {
+    return 'الخطوة $step من $total: $current';
+  }
+
+  @override
+  String agentTaskStepsDone(int done, int total) {
+    return 'خلصت $done من $total خطوات';
+  }
+
+  @override
+  String get newProjectRunsDesktopOffline =>
+      'مفيش كمبيوتر متوصل. افتح AURA Desktop وسجّل دخول عشان المشروع يشتغل عليه.';
 }

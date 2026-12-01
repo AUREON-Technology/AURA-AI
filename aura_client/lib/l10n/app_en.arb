@@ -8315,5 +8315,36 @@
         "type": "String"
       }
     }
+  },
+  "agentTaskStepOf": "Step {step} of {total}: {current}",
+  "@agentTaskStepOf": {
+    "description": "Task detail: the step running now, from the task's progress",
+    "placeholders": {
+      "step": {
+        "type": "int"
+      },
+      "total": {
+        "type": "int"
+      },
+      "current": {
+        "type": "String"
+      }
+    }
+  },
+  "agentTaskStepsDone": "{done} of {total} steps done",
+  "@agentTaskStepsDone": {
+    "description": "Task detail: steps finished so far, when none is running",
+    "placeholders": {
+      "done": {
+        "type": "int"
+      },
+      "total": {
+        "type": "int"
+      }
+    }
+  },
+  "newProjectRunsDesktopOffline": "No computer is connected. Open AURA Desktop and sign in to run the project there.",
+  "@newProjectRunsDesktopOffline": {
+    "description": "New project: why This computer is disabled"
   }
 }

@@ -59,6 +59,10 @@ class _NewProjectPageState extends ConsumerState<NewProjectPage> {
   String _target = 'cloud';
   bool _submitting = false;
 
+  /// The chosen target, unless that is This computer and no computer is connected.
+  String get _effectiveTarget =>
+      _target == 'desktop' && ref.read(runtimeConnectedProvider).value == false ? 'cloud' : _target;
+
   @override
   void dispose() {
     _spec.dispose();
@@ -106,7 +110,7 @@ class _NewProjectPageState extends ConsumerState<NewProjectPage> {
             persona: 'analyst',
             attachments: [for (final f in _files) if (f.uploaded != null) f.uploaded!.id],
             delivery: {
-              'target': _target,
+              'target': _effectiveTarget,
               if (_useRepo) 'repo': _repo,
               if (_useRepo && _base.text.trim().isNotEmpty) 'base': _base.text.trim(),
             },
@@ -130,6 +134,10 @@ class _NewProjectPageState extends ConsumerState<NewProjectPage> {
     final l10n = context.l10n;
     final text = Theme.of(context).textTheme;
     final over = _spec.text.length > kProjectSpecMaxChars;
+    // Only a definite "not connected" disables This computer; an unknown answer (no Engineer
+    // grant, offline) leaves it selectable with the pairing note (ADR-066).
+    final desktopOffline = ref.watch(runtimeConnectedProvider).value == false;
+    final target = _effectiveTarget;
 
     return Scaffold(
       backgroundColor: palette.background,
@@ -173,12 +181,23 @@ class _NewProjectPageState extends ConsumerState<NewProjectPage> {
             key: const ValueKey('new-project-target'),
             segments: [
               ButtonSegment(value: 'cloud', icon: const Icon(Icons.cloud_outlined), label: Text(l10n.newProjectRunsCloud)),
-              ButtonSegment(value: 'desktop', icon: const Icon(Icons.computer), label: Text(l10n.newProjectRunsDesktop)),
+              ButtonSegment(
+                value: 'desktop',
+                icon: const Icon(Icons.computer),
+                label: Text(l10n.newProjectRunsDesktop),
+                enabled: !desktopOffline,
+              ),
             ],
-            selected: {_target},
+            selected: {target},
             onSelectionChanged: (value) => setState(() => _target = value.first),
           ),
-          if (_target == 'desktop')
+          if (desktopOffline)
+            Padding(
+              key: const ValueKey('new-project-desktop-offline'),
+              padding: const EdgeInsets.only(top: AuraSpacing.xs),
+              child: Text(l10n.newProjectRunsDesktopOffline, style: text.bodySmall?.copyWith(color: palette.textSecondary)),
+            )
+          else if (target == 'desktop')
             Padding(
               padding: const EdgeInsets.only(top: AuraSpacing.xs),
               child: Text(l10n.newProjectRunsDesktopNote, style: text.bodySmall?.copyWith(color: palette.textSecondary)),
@@ -192,7 +211,7 @@ class _NewProjectPageState extends ConsumerState<NewProjectPage> {
             subtitle: Text(
               _useRepo
                   ? l10n.newProjectUseRepoNote
-                  : (_target == 'cloud' ? l10n.newProjectNoRepoCloud : l10n.newProjectNoRepoDesktop),
+                  : (target == 'cloud' ? l10n.newProjectNoRepoCloud : l10n.newProjectNoRepoDesktop),
             ),
             value: _useRepo,
             onChanged: (value) => setState(() => _useRepo = value),

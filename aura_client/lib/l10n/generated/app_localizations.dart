@@ -10493,6 +10493,24 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'{name}: {message}'**
   String chatDocumentResult(String name, String message);
+
+  /// Task detail: the step running now, from the task's progress
+  ///
+  /// In en, this message translates to:
+  /// **'Step {step} of {total}: {current}'**
+  String agentTaskStepOf(int step, int total, String current);
+
+  /// Task detail: steps finished so far, when none is running
+  ///
+  /// In en, this message translates to:
+  /// **'{done} of {total} steps done'**
+  String agentTaskStepsDone(int done, int total);
+
+  /// New project: why This computer is disabled
+  ///
+  /// In en, this message translates to:
+  /// **'No computer is connected. Open AURA Desktop and sign in to run the project there.'**
+  String get newProjectRunsDesktopOffline;
 }
 
 class _AppLocalizationsDelegate

@@ -14,6 +14,41 @@ import 'package:aura_client/features/chat/data/turn_meta.dart' show PendingToolC
 import 'package:file_picker/file_picker.dart';
 import 'package:url_launcher/url_launcher.dart';
 
+/// Where a running task is in its plan (ADR-066): descriptions only, never a tool's arguments.
+class TaskProgress {
+  const TaskProgress({required this.done, required this.total, this.current});
+
+  factory TaskProgress.fromJson(Map<String, dynamic> json) {
+    final done = json['done'];
+    final total = json['total'];
+    final current = json['current']?.toString().trim();
+    return TaskProgress(
+      done: done is int ? done : 0,
+      total: total is int ? total : 0,
+      current: current == null || current.isEmpty ? null : current,
+    );
+  }
+
+  final int done;
+  final int total;
+  final String? current;
+
+  /// The 1-based number of the step running now (never past [total]).
+  int get step => done + 1 > total ? total : done + 1;
+}
+
+/// Whether the person's computer (`aura_hostd`) is connected now: `GET /api/v3/runtime/status`.
+/// Null when that cannot be told (no Engineer grant, offline): the composer then does not block.
+final runtimeConnectedProvider = FutureProvider.autoDispose<bool?>((ref) async {
+  try {
+    final decoded = await ref.read(auraApiClientProvider).json(method: 'GET', path: '/api/v3/runtime/status');
+    final connected = decoded['connected'];
+    return connected is bool ? connected : null;
+  } catch (_) {
+    return null;
+  }
+});
+
 /// One task as `GET /api/v3/agents/tasks` and `POST /api/v3/agents/tasks` return it (ADR-043).
 class AgentTask {
   const AgentTask({
@@ -35,6 +70,7 @@ class AgentTask {
     this.pendingCalls = const [],
     this.toolsUsed = const [],
     this.delivered,
+    this.progress,
   });
 
   final String id;
@@ -80,6 +116,10 @@ class AgentTask {
   /// `{pr_url, artifact}`: what a project task has delivered so far (ADR-063).
   final Map<String, dynamic>? delivered;
 
+  /// `{done, total, current}`: the steps the running turn has reported (ADR-066, UX-05). Null
+  /// until the first step starts, and on a server that does not send it.
+  final TaskProgress? progress;
+
   String? get deliveryMode => delivery?['mode']?.toString();
   String? get prUrl => delivered?['pr_url']?.toString();
   Map<String, dynamic>? get artifact {
@@ -103,7 +143,9 @@ class AgentTask {
     final result = json['result'];
     final delivery = json['delivery'];
     final handoff = json['handoff'];
+    final progress = json['progress'];
     return AgentTask(
+      progress: progress is Map ? TaskProgress.fromJson(_asMap(progress)) : null,
       id: json['id']?.toString() ?? '',
       goal: json['goal']?.toString() ?? '',
       persona: json['persona']?.toString() ?? '',

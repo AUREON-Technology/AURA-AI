@@ -1731,5 +1731,8 @@
   "chatPlanFeedbackFailed": "ماقدرناش نبعت ملاحظتك. جرّب تاني.",
   "chatAttachDocument": "ضيف مستند للمعرفة",
   "chatDocumentUploading": "جاري رفع المستند",
-  "chatDocumentResult": "{name}: {message}"
+  "chatDocumentResult": "{name}: {message}",
+  "agentTaskStepOf": "الخطوة {step} من {total}: {current}",
+  "agentTaskStepsDone": "خلصت {done} من {total} خطوات",
+  "newProjectRunsDesktopOffline": "مفيش كمبيوتر متوصل. افتح AURA Desktop وسجّل دخول عشان المشروع يشتغل عليه."
 }
