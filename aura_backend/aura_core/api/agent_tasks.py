@@ -323,6 +323,7 @@ def register_agent_task_ops(
         complexity: str | None = None,
         extra_context: list[dict[str, Any]] | None = None,
         attachments: tuple[dict[str, Any], ...] = (),
+        workspace_files: list[dict[str, Any]] | tuple[dict[str, Any], ...] = (),
     ) -> AgentTask:
         """Validate, admit and queue one task -- the path every new task takes, whether a person
         submitted it or an approved plan created it, so the checks are the same for both."""
@@ -341,6 +342,12 @@ def register_agent_task_ops(
                 *turn.caller_context,
                 *(CallerContext.of(id=e["id"], text=e["text"], source=e.get("source", ""))
                   for e in extra_context),
+            ))
+        if workspace_files:
+            # ADR-068: the attached files themselves, carried whole to the Engineer's workspace.
+            turn = replace(turn, workspace_files=tuple(
+                {"path": str(f["path"]), "text": str(f["text"]), "source": str(f.get("source", ""))}
+                for f in workspace_files
             ))
         task_id = str(uuid.uuid4())
         delivery_view = delivery.to_dict(task_id, goal) if delivery is not None else None
@@ -373,16 +380,19 @@ def register_agent_task_ops(
 
     async def _attachment_context(
         owner: str, ids: list[str],
-    ) -> tuple[list[dict[str, Any]], tuple[dict[str, Any], ...]]:
+    ) -> tuple[list[dict[str, Any]], tuple[dict[str, Any], ...], list[dict[str, Any]]]:
         """The caller-context entries for ``ids`` -- each attachment's text whole and in order,
-        plus a plain note for what could not be read -- and the task's record of them. Another
-        person's id, or one that expired, is 404; more text than a turn carries is 422 naming the
-        files, never a silent cut."""
+        plus a plain note for what could not be read -- the task's record of them, and the files
+        the Engineer's workspace gets (ADR-068: ``{path, text, source}`` under ``attachments/``).
+        Another person's id, or one that expired, is 404; more text than a turn carries is 422
+        naming the files, never a silent cut."""
         store_ = getattr(container, "task_attachments", None)
         entries: list[dict[str, Any]] = []
         meta: list[dict[str, Any]] = []
         names: list[str] = []
         chars = 0
+        files: list[dict[str, Any]] = []
+        taken: set[str] = set()
         for n, attachment_id in enumerate(dict.fromkeys(ids), start=1):
             record = await store_.get(owner, attachment_id) if store_ is not None else None
             if record is None:
@@ -405,13 +415,23 @@ def register_agent_task_ops(
                 entries.append({"id": f"att{n}-note", "source": source,
                                 "text": f"The person attached {name} ({record.get('kind')}); {said}. {note}".strip()})
             meta.append({"id": attachment_id, "name": name, "kind": record.get("kind"), "status": status})
+            # An archive's members under a folder named after it; any other file on its own.
+            folder = (name[:-4] if name.lower().endswith(".zip") else name) if record.get("kind") == "zip" else None
+            for pair in record.get("files") or ():
+                rel, body = str(pair[0]), str(pair[1])
+                path = f"attachments/{folder}/{rel}" if folder else f"attachments/{rel}"
+                stem, k = path, 2
+                while path in taken:  # two attachments with one name: both kept
+                    path, k = f"{stem}.{k}", k + 1
+                taken.add(path)
+                files.append({"path": path, "text": body, "source": source})
         if len(entries) > max_attachment_entries:
             raise AttachmentsTooLargeError(
                 "the attachments hold more text than one task can carry; attach fewer or shorter files",
                 details={"attachments": names, "chars": chars,
                          "max_chars": max_attachment_entries * MAX_UNTRUSTED_CHARS},
             )
-        return entries, tuple(meta)
+        return entries, tuple(meta), files
 
     from fastapi import File, UploadFile
 
@@ -445,6 +465,7 @@ def register_agent_task_ops(
             "chars": len(read.text), "notes": list(read.notes),
             "members": [{"name": m.name, "status": m.status, "kind": m.kind} for m in read.members][:200],
             "text": read.text,
+            "files": [[path, body] for path, body in read.files],
         }
         attachment_id = await container.task_attachments.put(caller.user_id.value, record)
         view = {k: v for k, v in record.items() if k != "text"}
@@ -509,7 +530,8 @@ def register_agent_task_ops(
             if existing is not None:
                 return _replay_response(existing)
         try:
-            extra_context, attachment_meta = await _attachment_context(owner, payload.attachments)
+            extra_context, attachment_meta, workspace_files = await _attachment_context(
+                owner, payload.attachments)
             task = await _submit_task(
                 request, caller,
                 goal=payload.goal, persona=payload.persona, priority=payload.priority,
@@ -532,6 +554,7 @@ def register_agent_task_ops(
                     if payload.delivery is not None else None
                 ),
                 extra_context=extra_context, attachments=attachment_meta,
+                workspace_files=workspace_files,
             )
         except BaseException:
             if key:
@@ -900,6 +923,7 @@ def register_agent_task_ops(
                 request, caller, goal=task.goal, persona=persona, priority=task.priority,
                 session_id=task.session_id, run_at=None, fields=fields,
                 extra_context=carried, attachments=tuple(dict(a) for a in task.attachments),
+                workspace_files=tuple(dict(f) for f in spec.get("workspace_files") or ()),
                 delivery=Delivery.from_dict(task.delivery) if task.delivery else None,
                 handoff={"from_task_id": task.id, "kind": kind},
                 # The analyst's rating picks the Engineer's model tier (D-3, ADR-062).

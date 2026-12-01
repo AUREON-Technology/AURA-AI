@@ -21,7 +21,7 @@ import zipfile
 from dataclasses import dataclass, field
 
 __all__ = ["AttachmentRead", "MemberRead", "OCR_TIMEOUT_S", "ZIP_LIMITS", "is_image",
-           "ocr_image_attachment", "read_attachment"]
+           "ocr_image_attachment", "read_attachment", "workspace_name"]
 
 #: What a ZIP may expand to (ADR-064). Over a limit, reading stops and says so.
 ZIP_LIMITS = {"max_members": 100, "max_total_bytes": 50_000_000, "max_member_bytes": 25_000_000}
@@ -45,6 +45,16 @@ class AttachmentRead:
     text: str = ""
     notes: tuple[str, ...] = ()
     members: tuple[MemberRead, ...] = field(default_factory=tuple)
+    #: ``(path, text)`` for each part that was read, as a file the Engineer's workspace can hold
+    #: (ADR-068): a text file under its own name, anything else's extracted text as ``<name>.txt``,
+    #: an archive's members under their own paths. Empty when nothing was read.
+    files: tuple[tuple[str, str], ...] = ()
+
+
+def workspace_name(name: str, kind: str) -> str:
+    """Where one read file goes in the workspace: its own name when it was text, else ``.txt``
+    added, so a PDF's or an image's extracted text never poses as the original."""
+    return name if kind == "text" else f"{name}.txt"
 
 
 def _is_zip(data: bytes) -> bool:
@@ -73,7 +83,8 @@ def _read_single(name: str, data: bytes) -> AttachmentRead:
         return AttachmentRead(kind=read.kind, status="unreadable",
                               notes=(*notes, f"{name}: no text could be read from it"))
     return AttachmentRead(kind=read.kind, status="partly_read" if partly else "read",
-                          text=read.text, notes=tuple(notes))
+                          text=read.text, notes=tuple(notes),
+                          files=((workspace_name(name, read.kind), read.text),))
 
 
 def _safe_member_name(raw: str) -> str:
@@ -95,6 +106,7 @@ def _read_zip(name: str, data: bytes) -> AttachmentRead:
                               notes=(f"{name}: not a readable ZIP archive ({type(exc).__name__})",))
     members: list[MemberRead] = []
     sections: list[str] = []
+    files: list[tuple[str, str]] = []
     notes: list[str] = []
     total = 0
     with archive:
@@ -135,6 +147,7 @@ def _read_zip(name: str, data: bytes) -> AttachmentRead:
             members.append(MemberRead(member, read.status, read.kind, "; ".join(read.notes)[:300]))
             if read.text:
                 sections.append(f"== {member} ==\n{read.text}")
+                files.append((workspace_name(member, read.kind), read.text))
     readable = [m for m in members if m.status != "unreadable"]
     unreadable = [m.name for m in members if m.status == "unreadable"]
     if unreadable:
@@ -147,7 +160,7 @@ def _read_zip(name: str, data: bytes) -> AttachmentRead:
     else:
         status = "read"
     return AttachmentRead(kind="zip", status=status, text="\n\n".join(sections),
-                          notes=tuple(notes), members=tuple(members))
+                          notes=tuple(notes), members=tuple(members), files=tuple(files))
 
 
 def read_attachment(name: str, data: bytes) -> AttachmentRead:
@@ -190,4 +203,5 @@ async def ocr_image_attachment(name: str, data: bytes, ocr: object, *,
         return AttachmentRead(kind="image", status="unreadable",
                               notes=(f"{name}: no text could be read from the image",))
     return AttachmentRead(kind="image", status="read", text=text,
-                          notes=(f"{name}: text read from the image by OCR; layout and pictures are not kept",))
+                          notes=(f"{name}: text read from the image by OCR; layout and pictures are not kept",),
+                          files=((workspace_name(name, "image"), text),))
