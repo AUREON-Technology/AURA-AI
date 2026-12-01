@@ -392,3 +392,19 @@ class TestTaintInheritance:
             _context(tainted=False),
         )
         assert fake_kernel.received_request.inherited_taint is False
+
+
+async def test_a_delegated_sub_turn_counts_tokens_against_the_same_person() -> None:
+    """Plan & usage: a sub-turn's tokens are the caller's, so the child request carries the same
+    plan-token counter the parent turn had (ToolContext.metadata["on_tokens"])."""
+
+    async def counter(tokens: int) -> None:
+        return None
+
+    fake_kernel = _FakeKernel(_ok_result())
+    delegate, _ = _delegate_tool(fake_kernel)
+    await delegate.execute(
+        {"target_agent_id": "finance_advisor", "subtask": "x"},
+        _context(metadata={"on_tokens": counter}),
+    )
+    assert fake_kernel.received_request.on_tokens is counter

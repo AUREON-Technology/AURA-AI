@@ -11357,6 +11357,72 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Today\'s model allowance for your account is used up. Try again after it resets.'**
   String get agentTaskAllowanceSpent;
+
+  /// No description provided for @planTokensTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Tokens per member'**
+  String get planTokensTitle;
+
+  /// No description provided for @planTokensPerMember.
+  ///
+  /// In en, this message translates to:
+  /// **'Each member can use {allowed} tokens a month in this workspace.'**
+  String planTokensPerMember(String allowed);
+
+  /// No description provided for @planTokensUnlimited.
+  ///
+  /// In en, this message translates to:
+  /// **'This plan sets no token limit.'**
+  String get planTokensUnlimited;
+
+  /// No description provided for @planTokensExplainer.
+  ///
+  /// In en, this message translates to:
+  /// **'Tokens are what the model reads and writes for each message. A member who reaches the limit can send again when the month resets; teammates keep their own share.'**
+  String get planTokensExplainer;
+
+  /// No description provided for @planTokensYou.
+  ///
+  /// In en, this message translates to:
+  /// **'You'**
+  String get planTokensYou;
+
+  /// No description provided for @planTokensUsedOf.
+  ///
+  /// In en, this message translates to:
+  /// **'{used} of {allowed}'**
+  String planTokensUsedOf(String used, String allowed);
+
+  /// No description provided for @planTokensUsed.
+  ///
+  /// In en, this message translates to:
+  /// **'{used} used'**
+  String planTokensUsed(String used);
+
+  /// No description provided for @planTokensYouReached.
+  ///
+  /// In en, this message translates to:
+  /// **'You have used your tokens for this month.'**
+  String get planTokensYouReached;
+
+  /// No description provided for @planTokensMemberReached.
+  ///
+  /// In en, this message translates to:
+  /// **'Has used this month\'s tokens.'**
+  String get planTokensMemberReached;
+
+  /// No description provided for @planTokensOnlyYours.
+  ///
+  /// In en, this message translates to:
+  /// **'Owners and admins see every member\'s usage.'**
+  String get planTokensOnlyYours;
+
+  /// No description provided for @usagePlanTokens.
+  ///
+  /// In en, this message translates to:
+  /// **'Tokens: {used} of {allowed}'**
+  String usagePlanTokens(String used, String allowed);
 }
 
 class _AppLocalizationsDelegate

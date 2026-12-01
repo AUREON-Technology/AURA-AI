@@ -1875,5 +1875,16 @@
   "historySeeAllProjects": "شوف كل المشاريع",
   "agentTaskPrivateContentUnavailable": "مفيش موديل على السيرفر ده مسموح له يقرا المحتوى الخاص بالمهمة دي (الملفات المرفقة أو مستنداتك أو الكود) دلوقتي. جرّب تاني لما الموديل الخاص بالسيرفر يرجع، أو اسأل اللي بيشغّل سيرفر AURA بتاعك.",
   "agentTaskModelUnavailable": "مفيش موديل على السيرفر ردّ. جرّب تاني كمان شوية.",
-  "agentTaskAllowanceSpent": "رصيد الموديل بتاع حسابك النهارده خلص. جرّب تاني بعد ما يتجدد."
+  "agentTaskAllowanceSpent": "رصيد الموديل بتاع حسابك النهارده خلص. جرّب تاني بعد ما يتجدد.",
+  "planTokensTitle": "الرموز لكل عضو",
+  "planTokensPerMember": "يمكن لكل عضو استخدام {allowed} رمز شهريًا في مساحة العمل هذه.",
+  "planTokensUnlimited": "لا تضع هذه الخطة حدًا للرموز.",
+  "planTokensExplainer": "الرموز هي ما يقرؤه النموذج ويكتبه في كل رسالة. يمكن للعضو الذي يبلغ الحد أن يرسل مجددًا عند بداية الشهر التالي، ويحتفظ زملاؤه بحصصهم.",
+  "planTokensYou": "أنت",
+  "planTokensUsedOf": "{used} من {allowed}",
+  "planTokensUsed": "استُخدم {used}",
+  "planTokensYouReached": "استخدمت رموزك لهذا الشهر.",
+  "planTokensMemberReached": "استخدم رموز هذا الشهر.",
+  "planTokensOnlyYours": "يرى المالكون والمشرفون استخدام كل الأعضاء.",
+  "usagePlanTokens": "الرموز: {used} من {allowed}"
 }

@@ -174,6 +174,8 @@ class AccountUsage {
     this.tokensAvailable = false,
     this.turns,
     this.totalTokens,
+    this.planTokensUsed,
+    this.planTokensAllowed,
     this.history = const [],
   });
 
@@ -189,6 +191,11 @@ class AccountUsage {
   final bool tokensAvailable;
   final int? turns;
   final int? totalTokens;
+
+  /// Tokens counted against the plan's monthly allowance in the personal workspace, and that
+  /// allowance (0: the plan sets no token limit). Null when unmetered or from an older server.
+  final int? planTokensUsed;
+  final int? planTokensAllowed;
   /// Messages per month, newest first.
   final List<({String period, int messagesUsed})> history;
 
@@ -210,6 +217,8 @@ class AccountUsage {
       tokensAvailable: tokens['available'] == true,
       turns: _int(tokens['turns']),
       totalTokens: _int(tokens['total_tokens']),
+      planTokensUsed: _int(_map(usage['plan_tokens'])['used']),
+      planTokensAllowed: _int(_map(usage['plan_tokens'])['allowed']),
       history: [
         for (final m in months is List ? months : const [])
           if (m is Map && m['period'] != null)

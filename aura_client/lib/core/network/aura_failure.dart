@@ -179,6 +179,18 @@ class AuraFailure {
           canRetry: false,
           detail: detail,
         );
+      case 'tokens':
+        // Per member, not the workspace's: a teammate may still have theirs.
+        final resets = DateTime.tryParse('${details['resets_at']}')?.toUtc();
+        final when = resets == null ? 'next month' : 'on ${_months[resets.month - 1]} ${resets.day}';
+        return AuraFailure(
+          kind: AuraFailureKind.planLimit,
+          title: "You've used this month's tokens",
+          message: 'You have used all the tokens this plan gives each member for the month. They come '
+              'back $when. $upgrade',
+          canRetry: false,
+          detail: detail,
+        );
       case 'engineer':
         return AuraFailure(
           kind: AuraFailureKind.planLimit,
