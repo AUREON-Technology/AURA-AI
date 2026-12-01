@@ -47,6 +47,11 @@ class TestGitHubLinkIntegration(unittest.TestCase):
         cls._saved = {k: os.environ.get(k) for k in [*_ENV, "AURA_SECRETS_ENCRYPTION_KEY"]}
         os.environ.update(_ENV)
         os.environ["AURA_SECRETS_ENCRYPTION_KEY"] = Fernet.generate_key().decode()
+        # The Engineer gate reads AURA_ENGINEER_AGENT_ROLES through load_settings(), which caches:
+        # in CI's legacy run an earlier test file has already loaded it without the Developer role.
+        from aura_core.config import load_settings
+
+        load_settings(refresh=True)
 
         import infrastructure.db.base as db_base
         import infrastructure.db.models  # noqa: F401
@@ -70,6 +75,9 @@ class TestGitHubLinkIntegration(unittest.TestCase):
                 os.environ.pop(key, None)
             else:
                 os.environ[key] = value
+        from aura_core.config import load_settings
+
+        load_settings(refresh=True)
 
     def setUp(self):
         import api.v2.github_integration as gh
