@@ -179,9 +179,9 @@ class _AgentTaskDetailPageState extends ConsumerState<AgentTaskDetailPage> {
             const SizedBox(height: AuraSpacing.sm),
             _DeliveryLine(delivery: task.delivery!),
           ],
-          if (task.errorMessage != null) ...[
+          if (agentTaskErrorText(l10n, task) case final reason?) ...[
             const SizedBox(height: AuraSpacing.sm),
-            Text(task.errorMessage!, style: text.bodyMedium?.copyWith(color: AuraPalette.of(context).danger)),
+            Text(reason, key: const ValueKey('agent-task-error'), style: text.bodyMedium?.copyWith(color: AuraPalette.of(context).danger)),
           ],
           if (task.isFailed && task.errorRetryable) ...[
             const SizedBox(height: AuraSpacing.sm),

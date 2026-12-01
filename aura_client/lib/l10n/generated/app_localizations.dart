@@ -11339,6 +11339,24 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'See all projects'**
   String get historySeeAllProjects;
+
+  /// Task failed: no provider may receive sensitive content (capability_unavailable, data_classification sensitive)
+  ///
+  /// In en, this message translates to:
+  /// **'No model on this server may read this task\'s private content (attached files, your documents or code) right now. Try again once the server\'s private model is back, or ask whoever runs your AURA server.'**
+  String get agentTaskPrivateContentUnavailable;
+
+  /// Task failed: every provider failed or none is available
+  ///
+  /// In en, this message translates to:
+  /// **'No model on this server answered. Try again in a few minutes.'**
+  String get agentTaskModelUnavailable;
+
+  /// Task failed: the user's daily token allowance is spent
+  ///
+  /// In en, this message translates to:
+  /// **'Today\'s model allowance for your account is used up. Try again after it resets.'**
+  String get agentTaskAllowanceSpent;
 }
 
 class _AppLocalizationsDelegate

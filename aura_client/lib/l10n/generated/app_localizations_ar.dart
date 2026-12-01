@@ -6777,4 +6777,16 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String get historySeeAllProjects => 'شوف كل المشاريع';
+
+  @override
+  String get agentTaskPrivateContentUnavailable =>
+      'مفيش موديل على السيرفر ده مسموح له يقرا المحتوى الخاص بالمهمة دي (الملفات المرفقة أو مستنداتك أو الكود) دلوقتي. جرّب تاني لما الموديل الخاص بالسيرفر يرجع، أو اسأل اللي بيشغّل سيرفر AURA بتاعك.';
+
+  @override
+  String get agentTaskModelUnavailable =>
+      'مفيش موديل على السيرفر ردّ. جرّب تاني كمان شوية.';
+
+  @override
+  String get agentTaskAllowanceSpent =>
+      'رصيد الموديل بتاع حسابك النهارده خلص. جرّب تاني بعد ما يتجدد.';
 }

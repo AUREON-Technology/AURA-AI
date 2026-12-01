@@ -347,10 +347,10 @@ class _TaskTile extends ConsumerWidget {
                   style: Theme.of(context).textTheme.labelSmall?.copyWith(color: palette.textSecondary),
                 ),
               ),
-            if (failed && task.errorMessage != null)
+            if (failed && agentTaskErrorText(l10n, task) != null)
               Padding(
                 padding: const EdgeInsets.only(top: AuraSpacing.xs),
-                child: Text(task.errorMessage!, style: Theme.of(context).textTheme.labelMedium?.copyWith(color: palette.danger)),
+                child: Text(agentTaskErrorText(l10n, task)!, style: Theme.of(context).textTheme.labelMedium?.copyWith(color: palette.danger)),
               ),
             if (task.status == 'awaiting_approval' || task.status == 'queued' || task.status == 'running')
               Wrap(

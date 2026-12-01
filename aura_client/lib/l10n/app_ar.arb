@@ -1872,5 +1872,8 @@
   "projectChainRevised": "الخطة اتعدلت {count} مرات",
   "projectChainBuilt": "المحلل عمل الخطة والمهندس بناها",
   "historyProjectsHeading": "مشاريع شغالة",
-  "historySeeAllProjects": "شوف كل المشاريع"
+  "historySeeAllProjects": "شوف كل المشاريع",
+  "agentTaskPrivateContentUnavailable": "مفيش موديل على السيرفر ده مسموح له يقرا المحتوى الخاص بالمهمة دي (الملفات المرفقة أو مستنداتك أو الكود) دلوقتي. جرّب تاني لما الموديل الخاص بالسيرفر يرجع، أو اسأل اللي بيشغّل سيرفر AURA بتاعك.",
+  "agentTaskModelUnavailable": "مفيش موديل على السيرفر ردّ. جرّب تاني كمان شوية.",
+  "agentTaskAllowanceSpent": "رصيد الموديل بتاع حسابك النهارده خلص. جرّب تاني بعد ما يتجدد."
 }

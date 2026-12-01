@@ -7,6 +7,7 @@ import 'package:aura_client/core/auth/token_manager.dart';
 import 'package:aura_client/core/design_system/design_system.dart';
 import 'package:aura_client/core/network/aura_api_client.dart';
 import 'package:aura_client/features/auth/presentation/auth_provider.dart';
+import 'package:aura_client/features/engineering/data/agent_task_repository.dart';
 import 'package:aura_client/features/engineering/presentation/agent_task_detail_page.dart';
 import 'package:aura_client/features/notifications/notification_center.dart';
 import 'package:aura_client/features/notifications/notifications_client.dart';
@@ -210,5 +211,30 @@ void main() {
     await tester.pumpAndSettle();
     await _scrollThrough(tester);
     await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('a task no model may read says why, not "The turn did not complete."', (tester) async {
+    // What production stored for an analyst task with an attached PDF while the private-content
+    // model was paused (capability_unavailable, data_classification sensitive, retryable).
+    final gateway = _Gateway(_task('failed', error: {
+      'kind': 'capability_unavailable', 'retryable': true, 'message': 'The turn did not complete.',
+      'details': {'refused_for_content': ['claude1', 'hosted1'], 'data_classification': 'sensitive'},
+    }));
+    await tester.pumpWidget(_app(gateway));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('No model on this server may read this task'), findsOneWidget);
+    expect(find.text('The turn did not complete.'), findsNothing);
+    expect(find.byKey(const ValueKey('agent-task-retry')), findsOneWidget,
+        reason: 'once the private model is back, trying again is the right move');
+  });
+
+  test('an unknown failure keeps the server\'s own words', () {
+    final l10n = lookupAppLocalizations(const Locale('en'));
+    final odd = AgentTask.fromJson(_task('failed', error: {'kind': 'something_new', 'message': 'Disk full.'}));
+    expect(agentTaskErrorText(l10n, odd), 'Disk full.');
+    final quota = AgentTask.fromJson(_task('failed', error: {'kind': 'user_quota_exhausted', 'message': 'x'}));
+    expect(agentTaskErrorText(l10n, quota), contains('allowance'));
+    final running = AgentTask.fromJson(_task('running'));
+    expect(agentTaskErrorText(l10n, running), isNull);
   });
 }
