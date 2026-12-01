@@ -1053,9 +1053,9 @@ Decision record: `docs/architecture/070-structured-ocr-corrections.md`. This pha
 
 **Structured OCR — Fixed.** The `ocr_image` tool's words-with-boxes path now gets Phase 9's corrections too, with every box mapped back to the original image's pixels. On the same corpus its word accuracy rose from 0.905 to 0.949. The plain-text path is unchanged.
 
-**Evidence:** Full local suites are running on this head; counts are added when they finish. The OCR-related and architecture tests pass: 1,629 passed, 20 skipped.
+**Evidence:** Backend `pytest` (from a separate checkout at `380b0cc6`), run twice. The second run: 12,804 passed, 232 skipped, 3 xfailed, **0 failed**. The first: 1 failed, `test_history_summary_taint.py::TestRun::test_a_summary_of_a_tainted_turn_taints_the_turn_that_reads_it`. In that run the conversation summary was dropped by the prompt-size cap. The test is about conversation summaries, which this phase does not touch. It passed alone five times, in the Phase 9 run, and in the second full run with the same tests in the same order, so it is intermittent. Its cause is not found. Legacy `unittest`: 148 OK, 39 skipped. The OCR-related and architecture tests: 1,629 passed, 20 skipped.
 
-**Still open overall:** COMP-001 (the owner's Railway configuration and live proof runs); tasks and ZIPs in the cache rather than Postgres or a blob store (ADR-043); no real push delivered; binary attachments in the workspace; tiny-font word spacing in OCR.
+**Still open overall:** COMP-001 (the owner's Railway configuration and live proof runs); tasks and ZIPs in the cache rather than Postgres or a blob store (ADR-043); no real push delivered; binary attachments in the workspace; tiny-font word spacing in OCR; the intermittent `test_history_summary_taint` failure.
 
 **UI/UX track.** Build the six-screen Projects flow in §8b alongside the matching backend action above, not after it. Each backend capability in actions 3–5 is wired to its screen in the same change, to avoid repeating the pattern this audit found (a backend gate with no client caller):
 
