@@ -3776,6 +3776,20 @@ class AppLocalizationsAr extends AppLocalizations {
       'بحث المعرفة بيتحدّث دلوقتي، فالإجابة دي مش بتستخدم مستنداتك ولا المكتبة المشتركة.';
 
   @override
+  String get chatServerApprovalsTitle => 'مستني موافقتك';
+
+  @override
+  String chatServerApprovalsBody(String tools) {
+    return 'AURA وقف قبل ما يشغّل $tools في المحادثة دي، على جهاز تاني أو قبل ما الجهاز ده يتجهّز. وافق علشان يشتغل زي ما اتقترح.';
+  }
+
+  @override
+  String get chatServerApprovalsApprove => 'وافق وشغّل';
+
+  @override
+  String get chatServerApprovalsReject => 'ارفض';
+
+  @override
   String get chatTurnPrivateContextSkipped =>
       'الإجابة دي مستخدمتش مستنداتك ولا ذكرياتك: السيرفر ده لسه مش بيقدر يبعتهم للنموذج بتاعه.';
 

@@ -16,6 +16,7 @@ import 'package:aura_client/core/network/aura_api_error.dart';
 import 'package:aura_client/core/ai/engineer/engineer_consent_repository.dart';
 import 'agent_config_repository.dart';
 import 'chat_connection_error.dart';
+import 'server_approvals.dart';
 import 'turn_meta.dart';
 
 // `interrupted`: the stream ended early (Stop, a drop, or the idle timeout) and whatever text had
@@ -547,6 +548,44 @@ class ChatRepository {
     _ref.read(pendingConfirmationProvider.notifier).removeByTurnId(turnId);
     await _resolveHeldCalls(held.assistant, heldMeta.pendingToolCalls.map((c) => c.approvalId));
     return true;
+  }
+
+  /// Approves held calls this device only knows from the server's list (audit E3): it has no
+  /// local copy of the held turn, so it resends just their approval ids. The server resumes the
+  /// held turn as it was proposed -- its own message, persona, folder and computer -- and streams
+  /// the answer into this conversation. Returns whether the turn was answered.
+  Future<bool> approveServerHeld({
+    required String conversationId,
+    required List<ServerApproval> approvals,
+  }) async {
+    if (approvals.isEmpty || _ref.read(streamingMessageIdProvider) != null) return false;
+    return sendChatMessage(
+      conversationId: conversationId,
+      // Replaced server-side by the held turn's own message; never stored here.
+      userContent: 'approve',
+      approvalIds: [for (final a in approvals) a.approvalId],
+      persistUserMessage: false,
+    );
+  }
+
+  /// Refuses held calls this device only knows from the server's list (audit E3). One request
+  /// per held turn: refusing one call discards the turn server-side.
+  Future<void> rejectServerHeld(List<ServerApproval> approvals) async {
+    final perTurn = <String, String>{};
+    for (final a in approvals) {
+      perTurn.putIfAbsent(a.turnId ?? a.approvalId, () => a.approvalId);
+    }
+    for (final approvalId in perTurn.values) {
+      try {
+        await _ref.read(auraApiClientProvider).json(
+              method: 'POST',
+              path: '/api/v3/approvals/${Uri.encodeComponent(approvalId)}/reject',
+              timeout: const Duration(seconds: 15),
+            );
+      } catch (e) {
+        debugPrint('[Chat] server-side reject of $approvalId failed: $e');
+      }
+    }
   }
 
   /// G-14a: offers again the held calls of [conversationId] that were neither approved nor

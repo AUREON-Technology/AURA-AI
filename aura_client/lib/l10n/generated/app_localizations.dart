@@ -6368,6 +6368,30 @@ abstract class AppLocalizations {
   /// **'Knowledge search is being updated, so this answer doesn\'t use your documents or the shared library.'**
   String get chatTurnKnowledgeUnavailable;
 
+  /// Chat: banner for held tool calls of this chat that were raised on another device
+  ///
+  /// In en, this message translates to:
+  /// **'Waiting for your approval'**
+  String get chatServerApprovalsTitle;
+
+  /// Chat: body of the server approvals banner; tools is a comma-separated list of tool names
+  ///
+  /// In en, this message translates to:
+  /// **'AURA paused before running {tools} in this chat, on another device or before this one was set up. Approve to run it as it was proposed.'**
+  String chatServerApprovalsBody(String tools);
+
+  /// Chat: approve the held calls listed in the server approvals banner
+  ///
+  /// In en, this message translates to:
+  /// **'Approve and run'**
+  String get chatServerApprovalsApprove;
+
+  /// Chat: refuse the held calls listed in the server approvals banner
+  ///
+  /// In en, this message translates to:
+  /// **'Reject'**
+  String get chatServerApprovalsReject;
+
   /// Chat: note when the server left the person's documents, memories and goals out of the turn because no eligible model may receive them (degraded reason private_context_skipped)
   ///
   /// In en, this message translates to:

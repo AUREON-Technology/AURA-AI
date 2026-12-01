@@ -1,0 +1,91 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+import 'package:aura_client/core/design_system/design_system.dart';
+import 'package:aura_client/l10n/l10n.dart';
+
+import '../../data/chat_repository.dart';
+import '../../data/server_approvals.dart';
+
+/// Audit E3 (2026-11-30): held tool calls of this conversation that the server is waiting on but
+/// this device never received (raised on another device, or before a reinstall), with Approve and
+/// Reject. Approving resends their approval ids on `/chat`; the server resumes the held turn as it
+/// was proposed (its own message, persona, folder and computer).
+class ServerApprovalsBanner extends ConsumerStatefulWidget {
+  const ServerApprovalsBanner({super.key, required this.conversationId});
+
+  final String conversationId;
+
+  @override
+  ConsumerState<ServerApprovalsBanner> createState() => _ServerApprovalsBannerState();
+}
+
+class _ServerApprovalsBannerState extends ConsumerState<ServerApprovalsBanner> {
+  bool _busy = false;
+
+  Future<void> _decide(List<ServerApproval> approvals, {required bool approve}) async {
+    setState(() => _busy = true);
+    final repo = ref.read(chatRepositoryProvider);
+    try {
+      if (approve) {
+        await repo.approveServerHeld(conversationId: widget.conversationId, approvals: approvals);
+      } else {
+        await repo.rejectServerHeld(approvals);
+      }
+    } finally {
+      if (mounted) setState(() => _busy = false);
+      ref.invalidate(serverPendingApprovalsProvider(widget.conversationId));
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final approvals = ref.watch(serverPendingApprovalsProvider(widget.conversationId)).value ?? const [];
+    if (approvals.isEmpty) return const SizedBox.shrink();
+    final palette = AuraPalette.of(context);
+    final l10n = context.l10n;
+    // One held turn at a time: the server resumes a turn as a whole.
+    final turn = approvals.first.turnId;
+    final group = approvals.where((a) => a.turnId == turn).toList();
+    final tools = {for (final a in group) a.tool}.join(', ');
+    return Semantics(
+      container: true,
+      label: l10n.chatServerApprovalsTitle,
+      child: Container(
+        key: const ValueKey('server-approvals-banner'),
+        margin: const EdgeInsets.symmetric(horizontal: AuraSpacing.xl, vertical: AuraSpacing.sm),
+        padding: const EdgeInsets.all(AuraSpacing.md),
+        decoration: BoxDecoration(
+          color: palette.warning.withValues(alpha: 0.10),
+          borderRadius: BorderRadius.circular(AuraRadius.lg),
+          border: Border.all(color: palette.warning),
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(l10n.chatServerApprovalsTitle, style: const TextStyle(fontWeight: FontWeight.w600)),
+            const SizedBox(height: AuraSpacing.xs),
+            Text(l10n.chatServerApprovalsBody(tools), style: TextStyle(fontSize: 13, color: palette.textSecondary)),
+            const SizedBox(height: AuraSpacing.sm),
+            Wrap(
+              spacing: AuraSpacing.sm,
+              children: [
+                AuraButton(
+                  key: const ValueKey('server-approvals-approve'),
+                  label: l10n.chatServerApprovalsApprove,
+                  onPressed: _busy ? null : () => _decide(group, approve: true),
+                ),
+                AuraButton(
+                  key: const ValueKey('server-approvals-reject'),
+                  label: l10n.chatServerApprovalsReject,
+                  variant: AuraButtonVariant.secondary,
+                  onPressed: _busy ? null : () => _decide(group, approve: false),
+                ),
+              ],
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}

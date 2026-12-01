@@ -3741,6 +3741,20 @@ class AppLocalizationsEn extends AppLocalizations {
       'Knowledge search is being updated, so this answer doesn\'t use your documents or the shared library.';
 
   @override
+  String get chatServerApprovalsTitle => 'Waiting for your approval';
+
+  @override
+  String chatServerApprovalsBody(String tools) {
+    return 'AURA paused before running $tools in this chat, on another device or before this one was set up. Approve to run it as it was proposed.';
+  }
+
+  @override
+  String get chatServerApprovalsApprove => 'Approve and run';
+
+  @override
+  String get chatServerApprovalsReject => 'Reject';
+
+  @override
   String get chatTurnPrivateContextSkipped =>
       'This answer didn\'t use your documents or memories: this server can\'t send them to its model yet.';
 

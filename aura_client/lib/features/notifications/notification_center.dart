@@ -1,11 +1,14 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 import 'package:intl/intl.dart';
 import '../../core/database/database.dart';
 import '../../core/database/database_provider.dart';
 import '../../core/design_system/design_system.dart';
 import '../../core/network/aura_api_error.dart';
+import '../../core/platform/aura_platform.dart';
 import '../../l10n/l10n.dart';
+import '../chat/data/chat_repository.dart';
 import 'notifications_client.dart';
 
 /// Notification Center (Doc/V2_BLUEPRINT.md §3/§13 Phase 2) — surfaces
@@ -29,6 +32,10 @@ class AppNotification {
   /// Only meaningful when [fromServer]: the server's read flag.
   final bool serverRead;
 
+  /// The chat this notification is about (an `approval_pending`'s `session_id`): tapping it opens
+  /// that chat (audit C5), where the waiting approval is shown.
+  final String? conversationId;
+
   const AppNotification({
     required this.id,
     required this.title,
@@ -37,6 +44,7 @@ class AppNotification {
     required this.isError,
     this.fromServer = false,
     this.serverRead = false,
+    this.conversationId,
   });
 
   /// A server notification is a kind plus parameters; the words are this app's, so they follow the
@@ -61,6 +69,9 @@ class AppNotification {
       isError: isError,
       fromServer: true,
       serverRead: n.read,
+      conversationId: n.kind == 'approval_pending' && n.params['session_id'] is String
+          ? n.params['session_id'] as String
+          : null,
     );
   }
 
@@ -300,12 +311,32 @@ class _NotificationSheet extends ConsumerWidget {
   }
 }
 
-class _NotificationTile extends StatelessWidget {
+class _NotificationTile extends ConsumerWidget {
   final AppNotification item;
   const _NotificationTile({required this.item});
 
+  /// Audit C5: an approval notification opens the chat it is about, where the waiting approval is
+  /// shown (on this device or, raised elsewhere, as the server's banner).
+  void _open(BuildContext context, WidgetRef ref, String conversationId) {
+    ref.read(activeConversationIdProvider.notifier).setSession(conversationId);
+    final router = GoRouter.maybeOf(context);
+    Navigator.of(context).maybePop();
+    if (!isDesktopIde) router?.go('/chat');
+  }
+
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
+    final conversationId = item.conversationId;
+    final tile = _tile(context);
+    if (conversationId == null) return tile;
+    return InkWell(
+      key: ValueKey('notification-open-${item.id}'),
+      onTap: () => _open(context, ref, conversationId),
+      child: tile,
+    );
+  }
+
+  Widget _tile(BuildContext context) {
     final palette = AuraPalette.of(context);
     return Padding(
       padding: const EdgeInsets.symmetric(
