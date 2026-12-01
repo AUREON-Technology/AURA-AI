@@ -91,6 +91,8 @@ class _ProfilePageState extends ConsumerState<ProfilePage> {
                   // Audit C7: the details and password this server keeps (`/api/v3/me`).
                   const AccountDetailsCard(),
                   const SizedBox(height: 24),
+                  const AccountDataCard(),
+                  const SizedBox(height: 24),
                   _buildDeviceValidationCard(),
                   const SizedBox(height: 24),
                   _buildSignOutCard(),

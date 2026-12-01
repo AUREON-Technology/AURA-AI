@@ -6164,4 +6164,202 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get usageHistoryTitle => 'Messages by month';
+
+  @override
+  String get accountDataTitle => 'Your data';
+
+  @override
+  String get accountDataExplainer =>
+      'Download what this server keeps about you: your custom agents, settings, notifications, approvals, memories and the titles of your documents. Chat history is encrypted on your devices and is not in the file.';
+
+  @override
+  String get accountDataDownload => 'Download my data';
+
+  @override
+  String accountDataSaved(String fileName) {
+    return 'Saved $fileName.';
+  }
+
+  @override
+  String get accountDataTooSoon =>
+      'You downloaded your data a moment ago. Try again later.';
+
+  @override
+  String get engineerPrefsTitle => 'Engineer preferences';
+
+  @override
+  String get settingsEngineerPrefsSubtitle =>
+      'How much it asks, and lessons to review';
+
+  @override
+  String get reviewProfileTitle => 'How much the Engineer asks';
+
+  @override
+  String get reviewProfileExplainer =>
+      'Choose when the Engineer stops to ask before it changes something. It always asks when what it read could be untrusted, and for tasks started from another device.';
+
+  @override
+  String get reviewProfileStrict => 'Strict';
+
+  @override
+  String get reviewProfileStrictHelp =>
+      'Asks before every change, and never uses network tools.';
+
+  @override
+  String get reviewProfileStandard => 'Standard';
+
+  @override
+  String get reviewProfileStandardHelp =>
+      'Asks before changes that write, send or delete.';
+
+  @override
+  String get reviewProfileAutonomous => 'Autonomous';
+
+  @override
+  String get reviewProfileAutonomousHelp =>
+      'Acts without asking where that is safe. It still asks whenever a tool requires it.';
+
+  @override
+  String get reviewProfileAutonomousOff => 'Not enabled on this server.';
+
+  @override
+  String reviewProfileRunsAs(String chosen, String effective) {
+    return 'You chose $chosen, which this server has not enabled, so the Engineer works as $effective.';
+  }
+
+  @override
+  String get reviewProfileSaved => 'Saved. New Engineer turns use it.';
+
+  @override
+  String get lessonsTitle => 'Lessons waiting for you';
+
+  @override
+  String get lessonsExplainer =>
+      'After a task, the Engineer notes what it learned. A lesson is used only after you approve it.';
+
+  @override
+  String get lessonsEmpty => 'No lessons are waiting.';
+
+  @override
+  String get lessonsUnavailable => 'Lessons are not available on this server.';
+
+  @override
+  String get lessonApprove => 'Approve';
+
+  @override
+  String get lessonReject => 'Discard';
+
+  @override
+  String get lessonApproved => 'Approved. The Engineer will remember it.';
+
+  @override
+  String get lessonRejected => 'Discarded.';
+
+  @override
+  String lessonExpires(String date) {
+    return 'Discarded on $date unless you approve it.';
+  }
+
+  @override
+  String get customAgentsTitle => 'Custom agents';
+
+  @override
+  String get settingsCustomAgentsSubtitle =>
+      'Your own versions of the assistants';
+
+  @override
+  String get customAgentsExplainer =>
+      'Your own versions of AURA\'s assistants: a name, an extra instruction, and how far they may go. Each one runs on a built-in assistant and can only narrow it. Pick one in chat like any other assistant.';
+
+  @override
+  String get customAgentsEmpty => 'You have no custom agents yet.';
+
+  @override
+  String get customAgentNew => 'New agent';
+
+  @override
+  String get customAgentEditTitle => 'Edit agent';
+
+  @override
+  String get customAgentEdit => 'Edit';
+
+  @override
+  String get customAgentDuplicate => 'Duplicate';
+
+  @override
+  String get customAgentActions => 'Actions';
+
+  @override
+  String get customAgentName => 'Name';
+
+  @override
+  String get customAgentNameRequired => 'Give the agent a name.';
+
+  @override
+  String get customAgentNameTaken =>
+      'You already have an agent with this name.';
+
+  @override
+  String get customAgentDescription => 'Description';
+
+  @override
+  String get customAgentBase => 'Built on';
+
+  @override
+  String customAgentBuiltOn(String base) {
+    return 'Built on $base';
+  }
+
+  @override
+  String get customAgentInstruction => 'Instructions';
+
+  @override
+  String get customAgentInstructionHint =>
+      'For example: answer in short bullet points, and always cite the document you used.';
+
+  @override
+  String get customAgentRisk => 'Most sensitive data its tools may reach';
+
+  @override
+  String customAgentRiskSameAs(String base) {
+    return 'Same as $base';
+  }
+
+  @override
+  String get riskCeilingPublic => 'Public information only';
+
+  @override
+  String get riskCeilingPersonal => 'Up to your personal data';
+
+  @override
+  String get riskCeilingConfidential => 'Up to confidential data';
+
+  @override
+  String get riskCeilingSystem => 'Up to system actions';
+
+  @override
+  String get customAgentSaved => 'Agent saved.';
+
+  @override
+  String get customAgentDuplicated => 'Agent duplicated.';
+
+  @override
+  String get customAgentDeleted => 'Agent deleted.';
+
+  @override
+  String customAgentDeleteTitle(String name) {
+    return 'Delete $name?';
+  }
+
+  @override
+  String get customAgentDeleteBody =>
+      'Chats that used it keep their messages. New messages in them go to the main assistant.';
+
+  @override
+  String customAgentLimit(int max) {
+    return 'You have $max agents, the most allowed. Delete one to add another.';
+  }
+
+  @override
+  String get customAgentFallbackName => 'Custom agent';
 }

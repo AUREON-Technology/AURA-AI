@@ -3,9 +3,12 @@
 // usage (`/api/v3/me/usage`, `/api/v3/me/usage/history`). Until this file the app called none of
 // them, so a person could not rename themselves, change a password, see which models serve them
 // or how much of their plan they had used.
+import 'dart:typed_data';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'package:aura_client/core/network/aura_api_client.dart';
+import 'package:aura_client/core/network/aura_api_error.dart';
 
 int? _int(Object? v) => v is num ? v.toInt() : null;
 double? _double(Object? v) => v is num ? v.toDouble() : null;
@@ -270,6 +273,27 @@ class AccountClient {
 
   /// `DELETE /me/model-settings`: back to the server defaults.
   Future<void> resetModelSettings() => _api.json(method: 'DELETE', path: '/api/v3/me/model-settings');
+
+  /// `GET /me/export`: the person's own data as one JSON bundle, and the file name the server
+  /// suggests (`aura-data-<date>.json`). Rate-limited on the server.
+  Future<({String fileName, Uint8List bytes})> exportMyData() async {
+    final response = await _api.request(
+      method: 'GET',
+      path: '/api/v3/me/export',
+      timeout: const Duration(seconds: 120),
+    );
+    if (response.statusCode < 200 || response.statusCode >= 300) {
+      throw AuraApiError.fromResponse(
+        statusCode: response.statusCode,
+        body: response.body,
+        retryAfterHeader: response.headers['retry-after'],
+        correlationId: response.headers['x-correlation-id'],
+      );
+    }
+    final named = RegExp(r'filename="([^"/\\]+)"').firstMatch(response.headers['content-disposition'] ?? '');
+    final today = DateTime.now().toUtc().toIso8601String().substring(0, 10);
+    return (fileName: named?.group(1) ?? 'aura-data-$today.json', bytes: response.bodyBytes);
+  }
 
   Future<AccountUsage> usage() async {
     final results = await Future.wait([

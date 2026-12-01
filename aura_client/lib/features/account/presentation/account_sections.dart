@@ -3,6 +3,8 @@
 //   AccountDetailsCard      Profile page   GET/PATCH /me, POST /me/password
 //   ModelPreferencesSection Engine status  GET/PUT/DELETE /me/model-settings, GET /models
 //   AccountUsageCard        Usage page     GET /me/usage, GET /me/usage/history
+import 'dart:typed_data';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -14,6 +16,7 @@ import 'package:aura_client/core/design_system/design_system.dart';
 import 'package:aura_client/core/network/aura_api_error.dart';
 import 'package:aura_client/core/network/aura_failure.dart';
 import 'package:aura_client/core/network/aura_failure_view.dart';
+import 'package:aura_client/core/platform/save_download.dart';
 import 'package:aura_client/features/auth/presentation/auth_provider.dart';
 import 'package:aura_client/l10n/l10n.dart';
 
@@ -330,6 +333,74 @@ class _ChangePasswordDialogState extends ConsumerState<ChangePasswordDialog> {
           onPressed: _busy || _current.text.isEmpty && _next.text.isEmpty ? null : _submit,
         ),
       ],
+    );
+  }
+}
+
+// ---------------------------------------------------------------------------------------------
+// Download my data
+
+/// How the bundle is saved. A seam: a widget test cannot open a save dialog or a browser download.
+typedef SaveDownload = Future<bool> Function({required String fileName, required Uint8List bytes, String? dialogTitle});
+
+final saveDownloadProvider = Provider<SaveDownload>((ref) => saveDownload);
+
+class AccountDataCard extends ConsumerStatefulWidget {
+  const AccountDataCard({super.key});
+
+  @override
+  ConsumerState<AccountDataCard> createState() => _AccountDataCardState();
+}
+
+class _AccountDataCardState extends ConsumerState<AccountDataCard> {
+  bool _busy = false;
+
+  Future<void> _download() async {
+    final l10n = context.l10n;
+    setState(() => _busy = true);
+    try {
+      final bundle = await ref.read(accountClientProvider).exportMyData();
+      final saved = await ref.read(saveDownloadProvider)(
+        fileName: bundle.fileName,
+        bytes: bundle.bytes,
+        dialogTitle: l10n.accountDataDownload,
+      );
+      if (saved && mounted) {
+        AuraSnackbar.show(context, message: l10n.accountDataSaved(bundle.fileName), kind: AuraSnackbarKind.success);
+      }
+    } catch (e) {
+      if (!mounted) return;
+      final message = e is AuraApiError && e.statusCode == 429 ? l10n.accountDataTooSoon : AuraFailure.from(e).message;
+      AuraSnackbar.show(context, message: message, kind: AuraSnackbarKind.error);
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = context.l10n;
+    return AuraCard(
+      key: const Key('account-data'),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Text(l10n.accountDataTitle, style: Theme.of(context).textTheme.titleMedium),
+          const SizedBox(height: AuraSpacing.xs),
+          Text(l10n.accountDataExplainer, style: Theme.of(context).textTheme.bodySmall),
+          const SizedBox(height: AuraSpacing.md),
+          Align(
+            alignment: AlignmentDirectional.centerStart,
+            child: AuraButton(
+              key: const Key('account-data-download'),
+              label: l10n.accountDataDownload,
+              icon: Icons.download,
+              loading: _busy,
+              onPressed: _busy ? null : _download,
+            ),
+          ),
+        ],
+      ),
     );
   }
 }

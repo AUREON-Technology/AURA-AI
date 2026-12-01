@@ -6180,4 +6180,201 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String get usageHistoryTitle => 'الرسائل حسب الشهر';
+
+  @override
+  String get accountDataTitle => 'بياناتك';
+
+  @override
+  String get accountDataExplainer =>
+      'نزّل ما يحتفظ به هذا الخادم عنك: وكلاؤك المخصصون وإعداداتك وإشعاراتك وموافقاتك وذكرياتك وعناوين مستنداتك. سجل المحادثات مشفّر على أجهزتك وليس ضمن الملف.';
+
+  @override
+  String get accountDataDownload => 'تنزيل بياناتي';
+
+  @override
+  String accountDataSaved(String fileName) {
+    return 'تم حفظ $fileName.';
+  }
+
+  @override
+  String get accountDataTooSoon =>
+      'نزّلت بياناتك قبل لحظات. حاول مرة أخرى لاحقًا.';
+
+  @override
+  String get engineerPrefsTitle => 'تفضيلات المهندس';
+
+  @override
+  String get settingsEngineerPrefsSubtitle =>
+      'متى يسأل، والدروس التي تنتظر مراجعتك';
+
+  @override
+  String get reviewProfileTitle => 'متى يسأل المهندس';
+
+  @override
+  String get reviewProfileExplainer =>
+      'اختر متى يتوقف المهندس ليسألك قبل أن يغيّر شيئًا. يسأل دائمًا إذا كان ما قرأه قد يكون غير موثوق، وللمهام التي بدأت من جهاز آخر.';
+
+  @override
+  String get reviewProfileStrict => 'صارم';
+
+  @override
+  String get reviewProfileStrictHelp =>
+      'يسأل قبل كل تغيير، ولا يستخدم أدوات الشبكة أبدًا.';
+
+  @override
+  String get reviewProfileStandard => 'عادي';
+
+  @override
+  String get reviewProfileStandardHelp =>
+      'يسأل قبل التغييرات التي تكتب أو ترسل أو تحذف.';
+
+  @override
+  String get reviewProfileAutonomous => 'مستقل';
+
+  @override
+  String get reviewProfileAutonomousHelp =>
+      'يعمل دون أن يسأل حيث يكون ذلك آمنًا. ويظل يسأل كلما تطلبت الأداة ذلك.';
+
+  @override
+  String get reviewProfileAutonomousOff => 'غير مفعّل على هذا الخادم.';
+
+  @override
+  String reviewProfileRunsAs(String chosen, String effective) {
+    return 'اخترت $chosen، وهو غير مفعّل على هذا الخادم، لذا يعمل المهندس بوضع $effective.';
+  }
+
+  @override
+  String get reviewProfileSaved => 'تم الحفظ. تستخدمه مهام المهندس الجديدة.';
+
+  @override
+  String get lessonsTitle => 'دروس تنتظرك';
+
+  @override
+  String get lessonsExplainer =>
+      'بعد كل مهمة يدوّن المهندس ما تعلّمه. لا يُستخدم الدرس إلا بعد موافقتك.';
+
+  @override
+  String get lessonsEmpty => 'لا توجد دروس في الانتظار.';
+
+  @override
+  String get lessonsUnavailable => 'الدروس غير متاحة على هذا الخادم.';
+
+  @override
+  String get lessonApprove => 'موافقة';
+
+  @override
+  String get lessonReject => 'تجاهل';
+
+  @override
+  String get lessonApproved => 'تمت الموافقة. سيتذكره المهندس.';
+
+  @override
+  String get lessonRejected => 'تم التجاهل.';
+
+  @override
+  String lessonExpires(String date) {
+    return 'سيُحذف في $date ما لم توافق عليه.';
+  }
+
+  @override
+  String get customAgentsTitle => 'الوكلاء المخصصون';
+
+  @override
+  String get settingsCustomAgentsSubtitle => 'نسخك الخاصة من المساعدين';
+
+  @override
+  String get customAgentsExplainer =>
+      'نسخك الخاصة من مساعدي AURA: اسم وتعليمات إضافية وحدود لما يمكنه الوصول إليه. يعمل كل منها على مساعد مدمج ويمكنه تضييقه فقط. اختره في المحادثة مثل أي مساعد آخر.';
+
+  @override
+  String get customAgentsEmpty => 'ليس لديك وكلاء مخصصون بعد.';
+
+  @override
+  String get customAgentNew => 'وكيل جديد';
+
+  @override
+  String get customAgentEditTitle => 'تعديل الوكيل';
+
+  @override
+  String get customAgentEdit => 'تعديل';
+
+  @override
+  String get customAgentDuplicate => 'نسخ';
+
+  @override
+  String get customAgentActions => 'إجراءات';
+
+  @override
+  String get customAgentName => 'الاسم';
+
+  @override
+  String get customAgentNameRequired => 'أعطِ الوكيل اسمًا.';
+
+  @override
+  String get customAgentNameTaken => 'لديك وكيل بهذا الاسم بالفعل.';
+
+  @override
+  String get customAgentDescription => 'الوصف';
+
+  @override
+  String get customAgentBase => 'مبني على';
+
+  @override
+  String customAgentBuiltOn(String base) {
+    return 'مبني على $base';
+  }
+
+  @override
+  String get customAgentInstruction => 'التعليمات';
+
+  @override
+  String get customAgentInstructionHint =>
+      'مثال: أجب بنقاط قصيرة، واذكر دائمًا المستند الذي استخدمته.';
+
+  @override
+  String get customAgentRisk =>
+      'أكثر البيانات حساسية يمكن لأدواته الوصول إليها';
+
+  @override
+  String customAgentRiskSameAs(String base) {
+    return 'مثل $base';
+  }
+
+  @override
+  String get riskCeilingPublic => 'المعلومات العامة فقط';
+
+  @override
+  String get riskCeilingPersonal => 'حتى بياناتك الشخصية';
+
+  @override
+  String get riskCeilingConfidential => 'حتى البيانات السرية';
+
+  @override
+  String get riskCeilingSystem => 'حتى إجراءات النظام';
+
+  @override
+  String get customAgentSaved => 'تم حفظ الوكيل.';
+
+  @override
+  String get customAgentDuplicated => 'تم نسخ الوكيل.';
+
+  @override
+  String get customAgentDeleted => 'تم حذف الوكيل.';
+
+  @override
+  String customAgentDeleteTitle(String name) {
+    return 'حذف $name؟';
+  }
+
+  @override
+  String get customAgentDeleteBody =>
+      'تحتفظ المحادثات التي استخدمته برسائلها. تذهب الرسائل الجديدة فيها إلى المساعد الرئيسي.';
+
+  @override
+  String customAgentLimit(int max) {
+    return 'لديك $max وكيلًا، وهو الحد الأقصى. احذف واحدًا لإضافة آخر.';
+  }
+
+  @override
+  String get customAgentFallbackName => 'وكيل مخصص';
 }
