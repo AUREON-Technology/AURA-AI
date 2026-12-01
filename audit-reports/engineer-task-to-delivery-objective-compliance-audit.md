@@ -970,6 +970,24 @@ Still open: step-by-step progress of a background task. It needs the task runner
 
 **Still open overall:** COMP-001. It needs the owner's Railway configuration (Engineer model slots and a sandbox) and live proof runs; it cannot be closed from code alone.
 
+### Phase 6 progress (2026-12-01, same branch)
+
+Plan: `docs/superpowers/plans/2026-12-01-engineer-projects-phase6.md`. Decision record: `docs/architecture/066-task-progress-allowance-ocr-and-pairing.md`.
+
+**Status:** tested locally; not CI-run, not deployed, no migration.
+
+**UX-05 — Closed in code.** A background task now reports its steps: the queue keeps `progress {done, total, current}` on the task (every 10 s and at the end), and the task page shows "Step 3 of 7: …". Chat and streaming turns are unchanged.
+
+**ADR-062's 24-file limit — Closed in code.** An Engineer turn may make up to 72 model calls (`AURA_ENGINEER_MAX_ENGINE_GENERATIONS`), enough for 9 planning calls and 48 authored files. Other personas keep the deployment's cap. No real-model run has shown a large project finishing inside the timeouts.
+
+**ADR-064's image limit — Closed in code, not in production.** An uploaded image is read through the container's OCR engine when one is wired. No production OCR adapter ships, so on today's deployments an image is still `unreadable`.
+
+**ADR-064's desktop limit — Closed.** The composer reads `/runtime/status` and disables "This computer", with the reason, when no computer is connected. When the status is unknown nothing is blocked.
+
+**Evidence:** Full local suites are running on this head; counts are added when they finish.
+
+**Still open overall:** COMP-001 (the owner's Railway configuration and live proof runs); tasks in the cache rather than Postgres (ADR-043); no real push delivered; the wide-window list-and-detail view and a right-to-left visual check (UX-10).
+
 **UI/UX track.** Build the six-screen Projects flow in §8b alongside the matching backend action above, not after it. Each backend capability in actions 3–5 is wired to its screen in the same change, to avoid repeating the pattern this audit found (a backend gate with no client caller):
 
 | Action | Screens |
