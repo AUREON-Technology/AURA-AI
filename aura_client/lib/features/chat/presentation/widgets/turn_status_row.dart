@@ -40,6 +40,9 @@ class TurnStatusRow extends StatelessWidget {
   static const emptyReplyCopy = 'The model returned no reply for this turn.';
   static const toolOutputTrimmedCopy =
       "A tool's result was too long to use in full.";
+  static const privateContextSkippedCopy =
+      "This answer didn't use your documents or memories: this server can't send them to its "
+      'model yet.';
 
   /// The one note a degraded turn's reasons call for (audit C3), most consequential first:
   /// an answer that claimed an action, then tools that could not run, then a failed tool.
@@ -50,6 +53,7 @@ class TurnStatusRow extends StatelessWidget {
     if (reasons.contains('tool_failure')) return l10n.chatTurnToolFailed;
     if (reasons.contains('empty_generation_fallback')) return l10n.chatTurnEmptyReply;
     if (reasons.contains('tool_output_dropped')) return l10n.chatTurnToolOutputTrimmed;
+    if (reasons.contains('private_context_skipped')) return l10n.chatTurnPrivateContextSkipped;
     if (reasons.contains('knowledge_unavailable')) return l10n.chatTurnKnowledgeUnavailable;
     return null;
   }

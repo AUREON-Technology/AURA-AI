@@ -59,6 +59,16 @@ add_subdirectory("runner")
 # them to the application.
 include(flutter/generated_plugins.cmake)
 
+# firebase_auth's Windows plugin takes the address of a temporary in its own C++ code
+# (firebase_auth_plugin.cpp: warning C4238, "class rvalue used as lvalue"), and the standard
+# plugin settings build with /WX, so the Windows app did not build at all (error C2220, on main
+# as on every branch since). Only that warning, only for that plugin: everything else in it, and
+# every other target, keeps warnings-as-errors. Remove this when a firebase_auth release fixes
+# the code.
+if(TARGET firebase_auth_plugin)
+  target_compile_options(firebase_auth_plugin PRIVATE /wd4238)
+endif()
+
 
 # === Installation ===
 # Support files are copied into place next to the executable, so that it can

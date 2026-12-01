@@ -21,6 +21,8 @@ import '../../features/engineering/presentation/agent_task_detail_page.dart';
 import '../../features/engineering/presentation/agent_tasks_page.dart';
 import '../../features/engineering/presentation/new_project_page.dart';
 import '../../features/engineering/presentation/engineer_history_page.dart';
+import '../../features/engineering/presentation/engineer_preferences_page.dart';
+import '../../features/agents/presentation/custom_agents_page.dart';
 import '../../features/engineering/presentation/run_history_page.dart';
 import '../../features/engineering/presentation/usage_page.dart';
 import '../../features/engineering/presentation/github_connection_page.dart';
@@ -106,6 +108,7 @@ class ShellLayout extends ConsumerWidget {
   /// Engineer's pages, which the Engineer tab opens.
   static bool _isEngineerPath(String path) =>
       path.startsWith('/engineer-history') ||
+      path.startsWith('/engineer-preferences') ||
       path.startsWith('/engineer-tasks') ||
       path.startsWith('/engineer-runs') ||
       path.startsWith('/usage') ||
@@ -579,6 +582,8 @@ Widget desktopIdeShellBuilder(BuildContext context, GoRouterState state, Widget 
 /// settings, nothing else.
 const _desktopScreens = [
   '/you', '/profile', '/appearance', '/server-environment',
+  // How much the Engineer asks before acting on this computer, and its lessons (audit C7).
+  '/engineer-preferences',
   // Account screens of the customer workspace (SaaS P1-F2).
   '/workspaces', '/plan', '/sign-in-methods', '/two-step', '/invite', '/team-chats',
 ];
@@ -756,6 +761,14 @@ final routerProvider = Provider<GoRouter>((ref) {
           GoRoute(
             path: '/models',
             builder: (context, state) => const ModelManagerPage(),
+          ),
+          GoRoute(
+            path: '/engineer-preferences',
+            builder: (context, state) => const EngineerPreferencesPage(),
+          ),
+          GoRoute(
+            path: '/custom-agents',
+            builder: (context, state) => const CustomAgentsPage(),
           ),
           GoRoute(
             path: '/engineer-history',

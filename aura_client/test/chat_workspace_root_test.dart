@@ -116,6 +116,15 @@ void main() {
     });
   });
 
+  // Audit D1 (2026-11-30): the turn names the computer it was sent from.
+  test('the wire body carries host_device_id only when known', () {
+    expect(chatStreamBody(message: 'hi', sessionId: 's', agentId: 'engineer').containsKey('host_device_id'), isFalse);
+    expect(
+      chatStreamBody(message: 'hi', sessionId: 's', agentId: 'engineer', hostDeviceId: 'dev-laptop')['host_device_id'],
+      'dev-laptop',
+    );
+  });
+
   // WP4 (D-09, G-10): an Engineer turn that works on the user's computer asks the daemon for its
   // own git worktree, keyed by the conversation, and the request carries that wish.
   group('desktop task isolation', () {

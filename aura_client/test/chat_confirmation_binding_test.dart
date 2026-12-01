@@ -2,10 +2,11 @@
 // and its own turn -- never "the last user message" or a tool name.
 import 'package:aura_client/core/ai/online_agents/sse_agent_client.dart';
 import 'package:aura_client/core/ai/vision/chat_images.dart';
+import 'package:aura_client/core/auth/token_manager.dart';
+import 'package:aura_client/core/network/aura_api_client.dart';
 import 'package:aura_client/core/database/database.dart';
 import 'package:aura_client/core/database/database_provider.dart';
 import 'package:aura_client/core/design_system/design_system.dart';
-import 'package:aura_client/core/network/aura_api_client.dart';
 import 'package:aura_client/core/security/encryption_service.dart';
 import 'package:aura_client/features/chat/data/chat_repository.dart';
 import 'package:aura_client/features/chat/data/turn_meta.dart';
@@ -16,6 +17,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
 
 /// Records what each chat request asked for, and answers with an empty `done` frame.
 class _RecordingSseClient extends SseAgentClient {
@@ -62,26 +64,11 @@ const _turnTwoCall = PendingToolCall(
   approvalId: 'apr.tok2.n1',
 );
 
-/// Records the plain HTTP calls the repository makes (reject); [fail] makes each one throw, as an
-/// unreachable server or an already-expired hold (404/409) would.
-class _RecordingApi extends AuraApiClient {
-  _RecordingApi(super.ref);
-  final List<String> posted = [];
-  bool fail = false;
+class _Tokens extends TokenManager {
+  _Tokens(super.ref);
 
   @override
-  Future<http.Response> request({
-    required String method,
-    required String path,
-    Map<String, dynamic>? body,
-    String? correlationId,
-    Duration? timeout,
-    String? idempotencyKey,
-  }) async {
-    posted.add('$method $path');
-    if (fail) throw http.ClientException('offline');
-    return http.Response('{"status":"rejected"}', 200);
-  }
+  Future<String?> getValidAccessToken() async => 'jwt-test';
 }
 
 void main() {
@@ -90,7 +77,8 @@ void main() {
   late AppDatabase db;
   late ProviderContainer container;
   late _RecordingSseClient sse;
-  late _RecordingApi api;
+  late List<http.Request> gatewayRequests;
+  late int gatewayStatus;
 
   Future<void> insert(String id, String role, String content, int second, {String? turnId}) {
     return db.into(db.messages).insert(
@@ -106,17 +94,24 @@ void main() {
   }
 
   setUp(() async {
+    gatewayRequests = [];
+    gatewayStatus = 200;
     await EncryptionService.init();
     db = AppDatabase.forTesting(NativeDatabase.memory());
     container = ProviderContainer(
       overrides: [
         databaseProvider.overrideWith((ref) => db),
         sseAgentClientProvider.overrideWith((ref) => _RecordingSseClient(ref)),
-        auraApiClientProvider.overrideWith((ref) => _RecordingApi(ref)),
+        tokenManagerProvider.overrideWith((ref) => _Tokens(ref)),
+        auraApiClientProvider.overrideWith((ref) => AuraApiClient(ref,
+            httpClient: MockClient((request) async {
+              gatewayRequests.add(request);
+              return http.Response('{"status": "rejected"}', gatewayStatus,
+                  headers: {'content-type': 'application/json'});
+            }))),
       ],
     );
     sse = container.read(sseAgentClientProvider) as _RecordingSseClient;
-    api = container.read(auraApiClientProvider) as _RecordingApi;
     // Two turns; each produced one held call. The user has moved on to turn 2.
     await insert('u1', 'user', 'delete record A', 1);
     await insert('a1', 'assistant', 'Confirm?', 2, turnId: 'turn-1');
@@ -186,31 +181,48 @@ void main() {
     expect(left.map((c) => c.approvalId), ['apr.tok2.n1']);
   });
 
-  test('cancel tells the server: one reject per held turn, by its approval id (COMP-010)', () async {
+  // Audit E2 (2026-11-30): rejecting only resolved the card on this device, so the call stayed
+  // approvable elsewhere and the ledger recorded an expiry instead of the person's "no".
+  test('rejecting also refuses the held turn on the server', () async {
+    await container.read(chatRepositoryProvider).rejectPendingCalls([_turnOneCall]);
+
+    expect(gatewayRequests.map((r) => '${r.method} ${r.url.path}'),
+        ['POST /api/v3/approvals/apr.tok1.n1/reject']);
+  });
+
+  test('a server that already resolved it (409) still leaves the card resolved here', () async {
+    gatewayStatus = 409;
+    await container.read(chatRepositoryProvider).rejectPendingCalls([_turnOneCall]);
+
+    expect(gatewayRequests, hasLength(1));
+    expect(container.read(pendingConfirmationProvider).map((c) => c.approvalId), ['apr.tok2.n1']);
+  });
+
+  test('one reject per held turn, by its approval id', () async {
     const sameTurn = PendingToolCall(
       callId: 'step_s2', tool: 'delete_record', turnId: 'turn-1', approvalId: 'apr.tok1.n2');
     await container.read(chatRepositoryProvider).rejectPendingCalls([_turnOneCall, sameTurn, _turnTwoCall]);
 
     // The server discards a whole held turn on one reject, so one call per turn is enough.
-    expect(api.posted, [
+    expect(gatewayRequests.map((r) => '${r.method} ${r.url.path}'), [
       'POST /api/v3/approvals/apr.tok1.n1/reject',
       'POST /api/v3/approvals/apr.tok2.n1/reject',
     ]);
     expect(container.read(pendingConfirmationProvider), isEmpty);
   });
 
-  test('a reject the server cannot take still clears the card locally', () async {
-    api.fail = true;
+  test('a reject the server cannot take (503) still clears the card here', () async {
+    gatewayStatus = 503;
     await container.read(chatRepositoryProvider).rejectPendingCalls([_turnOneCall]);
 
-    expect(api.posted, hasLength(1));
+    expect(gatewayRequests, hasLength(1));
     expect(container.read(pendingConfirmationProvider).map((c) => c.approvalId), ['apr.tok2.n1']);
   });
 
-  test('a call with no approval id is cleared locally and nothing is sent', () async {
+  test('a call with no approval id is cleared here and nothing is sent', () async {
     const nameOnly = PendingToolCall(tool: 'delete_record', callId: 'x', turnId: 'turn-1');
     await container.read(chatRepositoryProvider).rejectPendingCalls([nameOnly]);
-    expect(api.posted, isEmpty);
+    expect(gatewayRequests, isEmpty);
   });
 
   test('the done frame carries each held call\'s approval id', () {

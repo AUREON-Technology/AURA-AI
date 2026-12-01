@@ -74,6 +74,7 @@ class PostgresAuditSink:
         actor: str | None = None,
         action: str | None = None,
         since: datetime | None = None,
+        before: datetime | None = None,
         limit: int = 100,
     ) -> Sequence[AuditEvent]:
         pool = await self._pool._get_pool()
@@ -87,6 +88,7 @@ class PostgresAuditSink:
                     WHERE ($1::text IS NULL OR actor = $1)
                       AND ($2::text IS NULL OR action LIKE $2 || '%')
                       AND ($3::timestamptz IS NULL OR at >= $3)
+                      AND ($5::timestamptz IS NULL OR at < $5)
                     ORDER BY at DESC
                     LIMIT $4
                     """,
@@ -94,6 +96,7 @@ class PostgresAuditSink:
                     action,
                     since,
                     limit,
+                    _utc(before) if before is not None else None,
                 )
         except Exception as exc:
             raise _unavailable(f"could not query audit events: {exc}") from exc

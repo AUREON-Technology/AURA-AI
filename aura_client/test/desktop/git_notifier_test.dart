@@ -31,6 +31,8 @@ class _FakeHostd extends HostdControlClient {
   Map<String, dynamic> remotesResult = {'remotes': <String>['origin']};
   Object? remotesError;
   Object? pushError;
+  Map<String, dynamic> commitResult = {'ok': true, 'sha': 'abc'};
+  Object? commitError;
 
   /// When set, [gitPush] waits for it -- lets a test hold an operation open.
   Completer<Map<String, dynamic>>? pushGate;
@@ -76,6 +78,13 @@ class _FakeHostd extends HostdControlClient {
     calls.add('remotes');
     if (remotesError != null) throw remotesError!;
     return remotesResult;
+  }
+
+  @override
+  Future<Map<String, dynamic>> gitCommit({required String root, required String message}) async {
+    calls.add('commit');
+    if (commitError != null) throw commitError!;
+    return commitResult;
   }
 
   @override
@@ -307,6 +316,27 @@ void main() {
     test('Push no longer promises "current branch only" (D-03)', () {
       expect(AppLocalizationsEn().gitPushTooltip.toLowerCase(), isNot(contains('current branch')));
       expect(AppLocalizationsEn().gitPushTooltip.toLowerCase(), contains('git configuration'));
+    });
+  });
+
+  // Audit D6 (2026-11-30): the panel cleared the commit message whatever happened, so a failing
+  // hook or a missing git identity lost what the person typed. It now clears only on `true`.
+  group('commit', () {
+    test('answers true when a commit was made', () async {
+      expect(await notifier.commit('msg'), isTrue);
+      expect(notifier.state.error, isNull);
+    });
+
+    test('answers false, with the reason, when nothing was staged', () async {
+      hostd.commitResult = {'ok': false, 'reason': 'nothing_staged'};
+      expect(await notifier.commit('msg'), isFalse);
+      expect(notifier.state.error, isNotNull);
+    });
+
+    test('answers false, with the daemon message, when git refused (a hook, no identity)', () async {
+      hostd.commitError = HostdControlError(500, 'git commit failed: hook');
+      expect(await notifier.commit('msg'), isFalse);
+      expect(notifier.state.error, contains('hook'));
     });
   });
 }

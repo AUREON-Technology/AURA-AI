@@ -348,6 +348,11 @@ def build_router(container: Any, *, authenticator: Any, rate_limiter: Any = None
         #: of every `run_command`, which runs there only if it lies inside a granted root. Ignored
         #: by the server-side sandbox; absent, the daemon uses its first granted root as before.
         workspace_root: str | None = Field(default=None, max_length=1024)
+        #: Desktop IDE only (audit D1): the device id of the daemon paired on this computer, from
+        #: its `/status`. The task then reaches that computer and no other one this person paired
+        #: (a request can only ever name the caller's own computers: sessions are per user).
+        #: Absent: the most recently connected computer, as before.
+        host_device_id: str | None = Field(default=None, max_length=128, pattern=r"^[A-Za-z0-9._:-]+$")
         #: AR-5: evidence for this turn, carried on the DATA channel (fenced, guarded, tainting)
         #: -- never in `message`, which is the USER channel and is read as instructions.
         context: list[ContextEntry] = Field(default_factory=list, max_length=MAX_CALLER_CONTEXT)
@@ -807,6 +812,7 @@ def build_router(container: Any, *, authenticator: Any, rate_limiter: Any = None
             temperature=_first(payload.temperature, preferences.temperature, SERVER_DEFAULTS["temperature"]),
             desktop_task_isolation=payload.desktop_task_isolation,
             workspace_root=payload.workspace_root,
+            host_device_id=payload.host_device_id,
             # WP8: from the token's signed claim, never from the request body.
             origin=caller.origin,
             # Defence in depth behind use_tools=False: an empty grant intersects to no tools.
@@ -2329,6 +2335,7 @@ def build_router(container: Any, *, authenticator: Any, rate_limiter: Any = None
         # D-03: whether this caller must agree to the Anthropic notice before the persona runs,
         # so a client can show the notice before the first send instead of after a refusal.
         consent_current = await _engineer_consent_current(caller)
+        serves_sensitive = bool(getattr(container.router, "serves_sensitive", True))
         return JSONResponse(
             content={
                 "agents": [
@@ -2355,6 +2362,14 @@ def build_router(container: Any, *, authenticator: Any, rate_limiter: Any = None
                         "consent_required": (
                             workload_class_for_turn("chat", spec.id) is WorkloadClass.ENGINEER
                             and not consent_current
+                        ),
+                        # Audit E1: whether this deployment has a model allowed to receive this
+                        # persona's turns at all. Every Engineer turn starts SENSITIVE; with no
+                        # provider permitted SENSITIVE content, each one is refused.
+                        "servable": (
+                            serves_sensitive
+                            if workload_class_for_turn("chat", spec.id) is WorkloadClass.ENGINEER
+                            else True
                         ),
                     }
                     for spec in container.agents
@@ -2475,6 +2490,7 @@ def build_router(container: Any, *, authenticator: Any, rate_limiter: Any = None
         router, container, principal=principal, enforce_rate_limit=enforce_rate_limit,
         idempotent=idempotent, Depends=Depends, HTTPException=HTTPException,
         JSONResponse=JSONResponse, Request=Request,
+        engineer_granted=engineer_granted, AuthorizationError=AuthorizationError,
     )
 
     class EngineerConsentRequest(BaseModel):
@@ -3080,10 +3096,28 @@ def build_router(container: Any, *, authenticator: Any, rate_limiter: Any = None
 
     @router.post("/admin/index/rebuild", dependencies=idempotent)
     async def rebuild_index(
-        request: Request, caller: Principal = Depends(principal)
+        request: Request, caller: Principal = Depends(principal),
+        background: bool = Query(default=False),
     ) -> JSONResponse:
-        """Build a candidate index and promote it if the gates pass (ADR-007)."""
+        """Build a candidate index and promote it if the gates pass (ADR-007). With
+        ``?background=true`` the answer is ``202`` and an operation to poll at
+        ``GET /admin/operations/{id}`` (audit A6): a large corpus outlasts a proxy's timeout."""
         require_admin(caller)
+        if not background:
+            return JSONResponse(content=await _rebuild(request, caller))
+        from .admin_operations import operations_for
+
+        identity = container.index_manager.identity_for_current_embedder()
+        operation = await operations_for(container).start(
+            "index_rebuild", target=identity.physical_name,
+            started_by=caller.email or caller.user_id.value,
+            work=lambda: _rebuild(request, caller),
+        )
+        if operation is None:
+            raise ConflictError("an index rebuild is already running", details={"kind": "index_rebuild"})
+        return JSONResponse(status_code=202, content={"operation": operation.as_dict()})
+
+    async def _rebuild(request: Request, caller: Principal) -> dict[str, Any]:
         identity = container.index_manager.identity_for_current_embedder()
         report = await container.index_manager.build(identity=identity)
         gate = await container.index_manager.evaluate_promotion(identity, report=report)
@@ -3096,17 +3130,15 @@ def build_router(container: Any, *, authenticator: Any, rate_limiter: Any = None
             "promoted" if promoted else "gated",
             detail={"gate_failures": list(gate.failures)},
         )
-        return JSONResponse(
-            content={
-                "index": identity.physical_name,
-                "documents": report.documents,
-                "chunks": report.chunks,
-                "failures": report.failures,
-                "promoted": promoted,
-                "gate_failures": list(gate.failures),
-                "measurements": dict(gate.measurements),
-            }
-        )
+        return {
+            "index": identity.physical_name,
+            "documents": report.documents,
+            "chunks": report.chunks,
+            "failures": report.failures,
+            "promoted": promoted,
+            "gate_failures": list(gate.failures),
+            "measurements": dict(gate.measurements),
+        }
 
     @router.post("/admin/prompts/{template_id}/pin")
     async def pin_prompt(

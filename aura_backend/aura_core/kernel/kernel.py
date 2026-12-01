@@ -245,6 +245,11 @@ class TurnRequest:
     #: inside a granted root, and refuses it otherwise. `None` for every caller without an open
     #: desktop workspace, which leaves the daemon on its "first granted root" fallback.
     workspace_root: str | None = None
+    #: The paired computer the desktop app runs on (its daemon's device id, audit D1). Rides
+    #: `ToolContext.metadata` to the sandbox runner, which sends the task to that computer only --
+    #: never to another computer this person paired. `None` (phone, web, older apps): the most
+    #: recently connected one, as before.
+    host_device_id: str | None = None
     #: Where the person driving this turn is (module readiness WP8, D-10): ``"desktop"`` for the
     #: desktop app (its access token carries the server-signed ``platform: desktop`` claim),
     #: ``"remote"`` for phone and web. ``None`` (internal callers, evals) behaves as desktop. A
@@ -2702,6 +2707,7 @@ class AIKernel:
                 "session_id": str(request.session_id) if request.session_id else None,
                 "desktop_task_isolation": request.desktop_task_isolation,
                 "workspace_root": request.workspace_root,
+                "host_device_id": request.host_device_id,
                 "origin": request.origin,
                 # ADR-063: which task this turn works for and where its code must go.
                 "task_id": request.task_id,
@@ -3136,6 +3142,7 @@ class AIKernel:
             **self._hold_window(request),
             turn_id=turn_id.value,
             workspace_root=request.workspace_root,
+            host_device_id=request.host_device_id,
         )
         summary = tuple(
             {
@@ -3211,6 +3218,7 @@ class AIKernel:
             message=resume.message or request.message,
             agent=resume.agent,
             workspace_root=resume.workspace_root,
+            host_device_id=resume.host_device_id,
         )
 
     async def _hold_for_confirmation(
@@ -3235,6 +3243,7 @@ class AIKernel:
                     turn_id=turn_id.value,
                     workspace_root=request.workspace_root,
                     **self._hold_window(request),
+                    host_device_id=request.host_device_id,
                 )
             except Exception:
                 # Fails closed: with no stored pending turn there is nothing to approve, so the

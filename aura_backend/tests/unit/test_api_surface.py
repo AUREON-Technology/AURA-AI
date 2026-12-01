@@ -265,6 +265,18 @@ class TestIntrospection:
         assert finance["allowed_tools"] and "propose_health_log" not in finance["allowed_tools"]
         assert finance["risk_ceiling"] == "PERSONAL"
 
+    def test_the_engineer_says_whether_this_server_can_serve_it(self, user_client, container, monkeypatch) -> None:
+        """Audit E1 (2026-11-30): every Engineer turn starts SENSITIVE. With no provider allowed
+        SENSITIVE content each turn is refused; /agents now says so before the first send."""
+        agents = {a["id"]: a for a in user_client.get("/api/v3/agents").json()["agents"]}
+        assert agents["engineer"]["servable"] is True, "the default (local) providers may"
+        assert agents["orchestrator"]["servable"] is True
+
+        monkeypatch.setattr(type(container.router), "serves_sensitive", property(lambda self: False))
+        agents = {a["id"]: a for a in user_client.get("/api/v3/agents").json()["agents"]}
+        assert agents["engineer"]["servable"] is False
+        assert agents["orchestrator"]["servable"] is True, "other personas are not affected"
+
     def test_feedback_is_accepted(self, user_client) -> None:
         """A correction is the highest-signal training example the system can obtain."""
         response = user_client.post("/api/v3/feedback", json={
@@ -515,6 +527,30 @@ class TestAdminOperations:
         assert "promoted" in body
         assert isinstance(body["gate_failures"], list)
 
+    def test_a_background_rebuild_answers_at_once_and_is_polled_to_its_result(self, admin_client) -> None:
+        """Audit A6 (2026-11-30): a long rebuild answered 504 behind a proxy while it kept going,
+        and the operator's retry started another."""
+        import time
+
+        started = admin_client.post("/api/v3/admin/index/rebuild", params={"background": "true"})
+        assert started.status_code == 202, started.text
+        operation = started.json()["operation"]
+        assert operation["kind"] == "index_rebuild" and operation["status"] in ("running", "succeeded")
+
+        for _ in range(200):
+            polled = admin_client.get(f"/api/v3/admin/operations/{operation['id']}").json()["operation"]
+            if polled["status"] != "running":
+                break
+            time.sleep(0.02)
+        assert polled["status"] == "succeeded", polled
+        assert "promoted" in polled["result"] and isinstance(polled["result"]["gate_failures"], list)
+
+    def test_an_unknown_operation_is_a_404(self, admin_client) -> None:
+        assert admin_client.get("/api/v3/admin/operations/nope").status_code == 404
+
+    def test_a_plain_user_cannot_read_an_operation(self, user_client) -> None:
+        assert user_client.get("/api/v3/admin/operations/anything").status_code == 403
+
     def test_pinning_a_prompt_version_is_the_rollback_lever(self, admin_client) -> None:
         response = admin_client.post(
             "/api/v3/admin/prompts/system.orchestrator/pin", json={"version": "1.2.0"}
@@ -571,6 +607,20 @@ class TestAdminOperations:
         body = admin_client.get("/api/v3/admin/audit").json()
         actions = [event["action"] for event in body["events"]]
         assert "admin.provider.reset_circuit" in actions
+
+    def test_the_audit_log_pages_back_past_the_newest_events(self, admin_client) -> None:
+        """Audit A5 (2026-11-30): only the newest page was ever reachable."""
+        for _ in range(5):
+            admin_client.post("/api/v3/admin/providers/echo/reset-circuit")
+        first = admin_client.get("/api/v3/admin/audit", params={"limit": 2}).json()
+        assert len(first["events"]) == 2 and first["next_before"]
+        second = admin_client.get(
+            "/api/v3/admin/audit", params={"limit": 2, "before": first["next_before"]},
+        ).json()
+        assert len(second["events"]) == 2
+        assert all(e["at"] < first["next_before"] for e in second["events"])
+        everything = admin_client.get("/api/v3/admin/audit", params={"limit": 500}).json()
+        assert everything["next_before"] is None, "a short page is the last one"
 
     def test_admin_can_list_approvals_and_indexes(self, admin_client) -> None:
         assert admin_client.get("/api/v3/admin/approvals").status_code == 200

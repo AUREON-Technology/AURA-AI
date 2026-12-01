@@ -2018,6 +2018,24 @@ abstract class AppLocalizations {
   /// **'Look up a passage'**
   String get knowledgeSearchLabel;
 
+  /// Knowledge: the server refused or failed the search (not the same as no results)
+  ///
+  /// In en, this message translates to:
+  /// **'Search didn\'t run: {reason}'**
+  String knowledgeSearchFailed(String reason);
+
+  /// Knowledge: the search could not reach the server
+  ///
+  /// In en, this message translates to:
+  /// **'Search didn\'t run: AURA\'s server couldn\'t be reached. Check your connection and try again.'**
+  String get knowledgeSearchUnreachable;
+
+  /// Notification centre: the server inbox could not be loaded
+  ///
+  /// In en, this message translates to:
+  /// **'Couldn\'t reach the server, so only this device\'s notifications are shown.'**
+  String get notificationsServerUnreachable;
+
   /// Knowledge page: search returned no results
   ///
   /// In en, this message translates to:
@@ -2683,6 +2701,12 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Backend: {url}'**
   String hostBackendLabel(String url);
+
+  /// IDE Host panel: commands still running after the connection to the server dropped (audit D7)
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{A command from a dropped connection is still running on this computer. Its output will not reach the Engineer.} other{{count} commands from a dropped connection are still running on this computer. Their output will not reach the Engineer.}}'**
+  String hostOrphanedCommandsNotice(int count);
 
   /// IDE Host panel: daemon paired to another server
   ///
@@ -4640,6 +4664,18 @@ abstract class AppLocalizations {
   /// **'Roll back to {version}'**
   String ideStatusRollBackTo(String version);
 
+  /// Desktop IDE status bar: the update channel could not be checked (tap to retry)
+  ///
+  /// In en, this message translates to:
+  /// **'Update check failed'**
+  String get ideStatusUpdateCheckFailed;
+
+  /// Desktop IDE status bar: tooltip on a failed update check; reason is the error, untranslated
+  ///
+  /// In en, this message translates to:
+  /// **'AURA could not check for updates: {reason}. Tap to try again.'**
+  String ideStatusUpdateCheckFailedTooltip(String reason);
+
   /// Desktop IDE status bar: update offer
   ///
   /// In en, this message translates to:
@@ -6338,6 +6374,36 @@ abstract class AppLocalizations {
   /// **'Knowledge search is being updated, so this answer doesn\'t use your documents or the shared library.'**
   String get chatTurnKnowledgeUnavailable;
 
+  /// Chat: banner for held tool calls of this chat that were raised on another device
+  ///
+  /// In en, this message translates to:
+  /// **'Waiting for your approval'**
+  String get chatServerApprovalsTitle;
+
+  /// Chat: body of the server approvals banner; tools is a comma-separated list of tool names
+  ///
+  /// In en, this message translates to:
+  /// **'AURA paused before running {tools} in this chat, on another device or before this one was set up. Approve to run it as it was proposed.'**
+  String chatServerApprovalsBody(String tools);
+
+  /// Chat: approve the held calls listed in the server approvals banner
+  ///
+  /// In en, this message translates to:
+  /// **'Approve and run'**
+  String get chatServerApprovalsApprove;
+
+  /// Chat: refuse the held calls listed in the server approvals banner
+  ///
+  /// In en, this message translates to:
+  /// **'Reject'**
+  String get chatServerApprovalsReject;
+
+  /// Chat: note when the server left the person's documents, memories and goals out of the turn because no eligible model may receive them (degraded reason private_context_skipped)
+  ///
+  /// In en, this message translates to:
+  /// **'This answer didn\'t use your documents or memories: this server can\'t send them to its model yet.'**
+  String get chatTurnPrivateContextSkipped;
+
   /// Chat: note under a truncated code, file, diff or terminal preview
   ///
   /// In en, this message translates to:
@@ -6473,6 +6539,36 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'AURA did not answer this request: it was stopped by a safety check.'**
   String get chatBlockedNotice;
+
+  /// Engineer tab: the server has no model allowed to receive Engineer turns
+  ///
+  /// In en, this message translates to:
+  /// **'The Engineer can\'t run on this server yet'**
+  String get engineerUnservableTitle;
+
+  /// Engineer tab: the server does not give this account the Engineer
+  ///
+  /// In en, this message translates to:
+  /// **'The Engineer isn\'t available to your account'**
+  String get engineerUnavailableTitle;
+
+  /// Engineer tab: why the Engineer is unavailable and what to do
+  ///
+  /// In en, this message translates to:
+  /// **'Your role or your workspace\'s plan doesn\'t include the Engineer. Ask your workspace owner or administrator if you need it.'**
+  String get engineerUnavailableMessage;
+
+  /// Chat: an Engineer turn the server refused because no model may receive its (sensitive) content (capability_unavailable)
+  ///
+  /// In en, this message translates to:
+  /// **'The Engineer can\'t work on this server yet: it has no model that is allowed to handle your code. Ask whoever runs your AURA server to set one up.'**
+  String get engineerUnavailableNotice;
+
+  /// Chat: a turn refused because it carried sensitive content and no eligible model may receive it (capability_unavailable, data_classification sensitive)
+  ///
+  /// In en, this message translates to:
+  /// **'This server has no model that may read private content, and this message used some (your documents, memories or a tool\'s results). Turn off Knowledge, Memory and Tools for it and ask again.'**
+  String get chatPrivateContentUnavailableNotice;
 
   /// Chat: shown in place of an answer the server refused because a needed capability is unavailable
   ///
@@ -7812,6 +7908,18 @@ abstract class AppLocalizations {
   /// **'The Host Daemon couldn\'t tell where this request came from, so it refused it. Update the app and try again.'**
   String get hostdCodeInvalidOrigin;
 
+  /// aura_hostd error code secret_read_remote (hostd_error_codes.dart)
+  ///
+  /// In en, this message translates to:
+  /// **'That looks like a file of secrets in a folder you haven\'t trusted, so it can\'t be read from your phone or the web. Read it from the desktop app, or trust the folder there.'**
+  String get hostdCodeSecretReadRemote;
+
+  /// aura_hostd error code unknown_task (hostd_error_codes.dart)
+  ///
+  /// In en, this message translates to:
+  /// **'The AURA daemon on this computer restarted during this task, so it no longer knows it. Ask again to start a new one.'**
+  String get hostdCodeUnknownTask;
+
   /// aura_hostd error code diagnostics_untrusted (hostd_error_codes.dart)
   ///
   /// In en, this message translates to:
@@ -7907,6 +8015,12 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Too many changes are waiting for your approval; answer some first.'**
   String get hostdCodeApprovalQueueFull;
+
+  /// Chat: an approval resent after its first answer was lost; the action had already run
+  ///
+  /// In en, this message translates to:
+  /// **'This was already approved and has run; its answer was cut off. Check the result before asking again.'**
+  String get chatApprovalAlreadyUsedNotice;
 
   /// Transcript row when an approval came back confirmation_invalid (expired, used or unknown); no Retry
   ///
@@ -9072,6 +9186,42 @@ abstract class AppLocalizations {
   /// **'Running'**
   String get agentTaskStatusRunning;
 
+  /// Agent tasks: button on a task awaiting approval that opens what it wants to do
+  ///
+  /// In en, this message translates to:
+  /// **'Review and approve'**
+  String get agentTaskReview;
+
+  /// Agent tasks: title of the dialog listing the tool calls a task is waiting on
+  ///
+  /// In en, this message translates to:
+  /// **'This task is waiting for your approval'**
+  String get agentTaskReviewTitle;
+
+  /// Agent tasks: the task no longer has pending calls
+  ///
+  /// In en, this message translates to:
+  /// **'It is not waiting on anything any more.'**
+  String get agentTaskReviewNothingPending;
+
+  /// Agent tasks: close the approval dialog without deciding
+  ///
+  /// In en, this message translates to:
+  /// **'Not now'**
+  String get agentTaskReviewLater;
+
+  /// Agent tasks: approve the listed calls; the task runs them once
+  ///
+  /// In en, this message translates to:
+  /// **'Approve and run'**
+  String get agentTaskApprove;
+
+  /// Agent tasks: cancel a queued, running or waiting task
+  ///
+  /// In en, this message translates to:
+  /// **'Cancel task'**
+  String get agentTaskCancelTask;
+
   /// Agent task status
   ///
   /// In en, this message translates to:
@@ -9095,630 +9245,6 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Cancelled'**
   String get agentTaskStatusCancelled;
-
-  /// Agent task status: the analyst's plan waits for the person
-  ///
-  /// In en, this message translates to:
-  /// **'Plan ready for review'**
-  String get agentTaskStatusPlanReady;
-
-  /// Agent task status: the plan was approved and handed to the Engineer
-  ///
-  /// In en, this message translates to:
-  /// **'Plan approved'**
-  String get agentTaskStatusPlanApproved;
-
-  /// Agent task status: changes were requested; a revised plan is another task
-  ///
-  /// In en, this message translates to:
-  /// **'Plan revised'**
-  String get agentTaskStatusPlanRevised;
-
-  /// Agent task status: the plan was rejected; nothing ran
-  ///
-  /// In en, this message translates to:
-  /// **'Plan rejected'**
-  String get agentTaskStatusPlanRejected;
-
-  /// Task detail page title
-  ///
-  /// In en, this message translates to:
-  /// **'Task'**
-  String get agentTaskDetailTitle;
-
-  /// Task detail: heading above the analyst's plan
-  ///
-  /// In en, this message translates to:
-  /// **'Plan'**
-  String get agentTaskPlanHeading;
-
-  /// Task detail: heading above a finished task's answer
-  ///
-  /// In en, this message translates to:
-  /// **'Result'**
-  String get agentTaskResultHeading;
-
-  /// Task detail: what approving a plan does and does not do
-  ///
-  /// In en, this message translates to:
-  /// **'Approving starts the Engineer. Each push, commit and pull request will still ask you first.'**
-  String get agentTaskPlanNote;
-
-  /// Task detail: approve the plan button
-  ///
-  /// In en, this message translates to:
-  /// **'Approve plan'**
-  String get agentTaskApprovePlan;
-
-  /// Task detail: ask for a revised plan
-  ///
-  /// In en, this message translates to:
-  /// **'Request changes'**
-  String get agentTaskRequestChanges;
-
-  /// Task detail: reject the plan button
-  ///
-  /// In en, this message translates to:
-  /// **'Reject'**
-  String get agentTaskRejectPlan;
-
-  /// Task detail: hint in the feedback field
-  ///
-  /// In en, this message translates to:
-  /// **'What should change?'**
-  String get agentTaskFeedbackHint;
-
-  /// Task detail: send the requested changes
-  ///
-  /// In en, this message translates to:
-  /// **'Send changes'**
-  String get agentTaskSendFeedback;
-
-  /// Task detail: reject confirmation title
-  ///
-  /// In en, this message translates to:
-  /// **'Reject this plan?'**
-  String get agentTaskRejectConfirmTitle;
-
-  /// Task detail: reject confirmation body
-  ///
-  /// In en, this message translates to:
-  /// **'Nothing will be built. You can submit the task again later.'**
-  String get agentTaskRejectConfirmBody;
-
-  /// Snackbar after approving a plan
-  ///
-  /// In en, this message translates to:
-  /// **'Plan approved. The Engineer has started.'**
-  String get agentTaskPlanApprovedSnack;
-
-  /// Snackbar after requesting changes
-  ///
-  /// In en, this message translates to:
-  /// **'Asked for a revised plan.'**
-  String get agentTaskPlanRevisingSnack;
-
-  /// Snackbar after rejecting a plan
-  ///
-  /// In en, this message translates to:
-  /// **'Plan rejected. Nothing was built.'**
-  String get agentTaskPlanRejectedSnack;
-
-  /// Task detail: link to the task an approved plan became
-  ///
-  /// In en, this message translates to:
-  /// **'Open the Engineer task'**
-  String get agentTaskOpenEngineerTask;
-
-  /// Task detail: link to the revised plan's task
-  ///
-  /// In en, this message translates to:
-  /// **'Open the revised plan'**
-  String get agentTaskOpenRevisedPlan;
-
-  /// Task detail: link back to the plan task
-  ///
-  /// In en, this message translates to:
-  /// **'Open the plan this came from'**
-  String get agentTaskOpenSourcePlan;
-
-  /// Task detail: the task expired or does not exist
-  ///
-  /// In en, this message translates to:
-  /// **'This task is no longer stored'**
-  String get agentTaskNotFoundTitle;
-
-  /// Task detail: explanation for an expired task
-  ///
-  /// In en, this message translates to:
-  /// **'Tasks are kept for a limited time. Submit it again if you still need it.'**
-  String get agentTaskNotFoundMessage;
-
-  /// Task detail: delivery by pull request
-  ///
-  /// In en, this message translates to:
-  /// **'Draft pull request from {branch} into {repo} ({base})'**
-  String agentTaskDeliveryPullRequest(String branch, String repo, String base);
-
-  /// Task detail: delivery when there is no repository and it runs in the cloud
-  ///
-  /// In en, this message translates to:
-  /// **'Delivered as a ZIP download'**
-  String get agentTaskDeliveryZip;
-
-  /// Task detail: delivery when there is no repository and it runs on the desktop
-  ///
-  /// In en, this message translates to:
-  /// **'Left in your folder on this computer'**
-  String get agentTaskDeliveryFolder;
-
-  /// Task detail: shown when no base branch was chosen
-  ///
-  /// In en, this message translates to:
-  /// **'default branch'**
-  String get agentTaskDefaultBranch;
-
-  /// Task detail: a high-complexity plan and what it means
-  ///
-  /// In en, this message translates to:
-  /// **'Complexity: high. The Engineer will use the strongest model available.'**
-  String get agentTaskComplexityHigh;
-
-  /// Task detail: a medium-complexity plan and what it means
-  ///
-  /// In en, this message translates to:
-  /// **'Complexity: medium. The Engineer will use the standard coding model.'**
-  String get agentTaskComplexityMedium;
-
-  /// Task detail: a low-complexity plan and what it means
-  ///
-  /// In en, this message translates to:
-  /// **'Complexity: low. The Engineer will use the standard coding model.'**
-  String get agentTaskComplexityLow;
-
-  /// Task detail: held tool calls section
-  ///
-  /// In en, this message translates to:
-  /// **'Waiting for you'**
-  String get agentTaskWaitingHeading;
-
-  /// Task detail: what a held call means
-  ///
-  /// In en, this message translates to:
-  /// **'The Engineer stopped before doing this. Nothing happens until you approve it.'**
-  String get agentTaskWaitingNote;
-
-  /// Task detail: approve one held call
-  ///
-  /// In en, this message translates to:
-  /// **'Approve'**
-  String get agentTaskApproveCall;
-
-  /// Snackbar after approving a held call
-  ///
-  /// In en, this message translates to:
-  /// **'Approved. The Engineer continues.'**
-  String get agentTaskApprovedSnack;
-
-  /// Task detail: cancel the task
-  ///
-  /// In en, this message translates to:
-  /// **'Stop task'**
-  String get agentTaskStopTask;
-
-  /// Task detail: stop confirmation title
-  ///
-  /// In en, this message translates to:
-  /// **'Stop this task?'**
-  String get agentTaskStopConfirmTitle;
-
-  /// Task detail: stop confirmation body
-  ///
-  /// In en, this message translates to:
-  /// **'The Engineer stops, and nothing that is waiting for your approval runs.'**
-  String get agentTaskStopConfirmBody;
-
-  /// Snackbar after stopping a task
-  ///
-  /// In en, this message translates to:
-  /// **'Task stopped.'**
-  String get agentTaskStoppedSnack;
-
-  /// Task detail: delivery steps heading
-  ///
-  /// In en, this message translates to:
-  /// **'Delivery'**
-  String get agentTaskDeliveryHeading;
-
-  /// Delivery step: push to the agents' branch
-  ///
-  /// In en, this message translates to:
-  /// **'Push the work to {branch}'**
-  String agentTaskStepPush(String branch);
-
-  /// Delivery step: open the draft PR
-  ///
-  /// In en, this message translates to:
-  /// **'Open the draft pull request'**
-  String get agentTaskStepPullRequest;
-
-  /// Delivery step: package for download
-  ///
-  /// In en, this message translates to:
-  /// **'Package the project as a ZIP'**
-  String get agentTaskStepPackage;
-
-  /// Delivery step state
-  ///
-  /// In en, this message translates to:
-  /// **'Done'**
-  String get agentTaskStepDone;
-
-  /// Delivery step state
-  ///
-  /// In en, this message translates to:
-  /// **'Waiting for you'**
-  String get agentTaskStepWaiting;
-
-  /// Delivery step state
-  ///
-  /// In en, this message translates to:
-  /// **'Not yet'**
-  String get agentTaskStepToDo;
-
-  /// Task detail: result heading
-  ///
-  /// In en, this message translates to:
-  /// **'Delivered'**
-  String get agentTaskDeliveredHeading;
-
-  /// Task detail: open the PR
-  ///
-  /// In en, this message translates to:
-  /// **'Open pull request'**
-  String get agentTaskOpenPullRequest;
-
-  /// Task detail: download the project
-  ///
-  /// In en, this message translates to:
-  /// **'Download ZIP'**
-  String get agentTaskDownloadZip;
-
-  /// Task detail: what the ZIP holds
-  ///
-  /// In en, this message translates to:
-  /// **'{files} files, {size}'**
-  String agentTaskZipDetails(int files, String size);
-
-  /// Task detail: files left out of the ZIP
-  ///
-  /// In en, this message translates to:
-  /// **'Not included (not text): {names}'**
-  String agentTaskZipSkipped(String names);
-
-  /// Snackbar after saving the ZIP
-  ///
-  /// In en, this message translates to:
-  /// **'Saved {name}.'**
-  String agentTaskZipSaved(String name);
-
-  /// Task detail: the ZIP is gone
-  ///
-  /// In en, this message translates to:
-  /// **'This download has expired. Ask the Engineer to package the project again.'**
-  String get agentTaskZipExpired;
-
-  /// Task detail: desktop delivery result
-  ///
-  /// In en, this message translates to:
-  /// **'The files are in the folder you chose on your computer.'**
-  String get agentTaskFolderResult;
-
-  /// Snackbar when the PR link cannot be opened
-  ///
-  /// In en, this message translates to:
-  /// **'Could not open the link.'**
-  String get agentTaskCouldNotOpen;
-
-  /// Held call fact
-  ///
-  /// In en, this message translates to:
-  /// **'Repository: {value}'**
-  String agentTaskCallRepo(String value);
-
-  /// Held call fact
-  ///
-  /// In en, this message translates to:
-  /// **'Branch: {value}'**
-  String agentTaskCallBranch(String value);
-
-  /// Held call fact: the PR's base
-  ///
-  /// In en, this message translates to:
-  /// **'Into: {value}'**
-  String agentTaskCallBase(String value);
-
-  /// Held call fact
-  ///
-  /// In en, this message translates to:
-  /// **'Title: {value}'**
-  String agentTaskCallTitle(String value);
-
-  /// Held call fact
-  ///
-  /// In en, this message translates to:
-  /// **'Files: {count}'**
-  String agentTaskCallFiles(int count);
-
-  /// Held call fact
-  ///
-  /// In en, this message translates to:
-  /// **'Command: {value}'**
-  String agentTaskCallCommand(String value);
-
-  /// Held call fact
-  ///
-  /// In en, this message translates to:
-  /// **'File: {value}'**
-  String agentTaskCallPath(String value);
-
-  /// New project page title and entry-point label
-  ///
-  /// In en, this message translates to:
-  /// **'New project'**
-  String get newProjectTitle;
-
-  /// New project: spec field label
-  ///
-  /// In en, this message translates to:
-  /// **'What should be built?'**
-  String get newProjectSpecLabel;
-
-  /// New project: spec field hint
-  ///
-  /// In en, this message translates to:
-  /// **'Describe the project: what it does, who uses it, the features, any technology you want, and how you will know it is done.'**
-  String get newProjectSpecHint;
-
-  /// New project: characters used of the limit
-  ///
-  /// In en, this message translates to:
-  /// **'{count} / {max}'**
-  String newProjectCounter(int count, int max);
-
-  /// New project: spec too long
-  ///
-  /// In en, this message translates to:
-  /// **'The description is over the {max}-character limit.'**
-  String newProjectTooLong(int max);
-
-  /// New project: attachments heading
-  ///
-  /// In en, this message translates to:
-  /// **'Files'**
-  String get newProjectFilesHeading;
-
-  /// New project: attach button
-  ///
-  /// In en, this message translates to:
-  /// **'Attach files'**
-  String get newProjectAttach;
-
-  /// New project: what attaching does
-  ///
-  /// In en, this message translates to:
-  /// **'Any type. Documents, spreadsheets, PDFs, code, text and ZIPs are read in full for the analyst; other files are attached by name.'**
-  String get newProjectAttachNote;
-
-  /// Attachment status
-  ///
-  /// In en, this message translates to:
-  /// **'Read'**
-  String get attachStatusRead;
-
-  /// Attachment status
-  ///
-  /// In en, this message translates to:
-  /// **'Partly read'**
-  String get attachStatusPartly;
-
-  /// Attachment status: an image, audio or other binary
-  ///
-  /// In en, this message translates to:
-  /// **'Attached, not readable'**
-  String get attachStatusUnreadable;
-
-  /// Attachment status
-  ///
-  /// In en, this message translates to:
-  /// **'Uploading…'**
-  String get attachStatusUploading;
-
-  /// Attachment status
-  ///
-  /// In en, this message translates to:
-  /// **'Upload failed'**
-  String get attachStatusFailed;
-
-  /// Remove an attachment
-  ///
-  /// In en, this message translates to:
-  /// **'Remove'**
-  String get attachRemove;
-
-  /// Retry a failed upload
-  ///
-  /// In en, this message translates to:
-  /// **'Retry'**
-  String get attachRetry;
-
-  /// New project: delivery section
-  ///
-  /// In en, this message translates to:
-  /// **'Delivery'**
-  String get newProjectDeliveryHeading;
-
-  /// New project: repository switch
-  ///
-  /// In en, this message translates to:
-  /// **'Use a GitHub repository'**
-  String get newProjectUseRepo;
-
-  /// New project: what a repository means
-  ///
-  /// In en, this message translates to:
-  /// **'The code arrives as a draft pull request from a branch the agents create.'**
-  String get newProjectUseRepoNote;
-
-  /// New project: no repository, cloud
-  ///
-  /// In en, this message translates to:
-  /// **'Without a repository, a cloud project is delivered as a ZIP you download.'**
-  String get newProjectNoRepoCloud;
-
-  /// New project: no repository, desktop
-  ///
-  /// In en, this message translates to:
-  /// **'Without a repository, the files are written into your folder on this computer.'**
-  String get newProjectNoRepoDesktop;
-
-  /// New project: repository picker label
-  ///
-  /// In en, this message translates to:
-  /// **'Repository'**
-  String get newProjectRepoLabel;
-
-  /// New project: base branch field label
-  ///
-  /// In en, this message translates to:
-  /// **'Pull request into (branch)'**
-  String get newProjectBaseLabel;
-
-  /// New project: base branch hint
-  ///
-  /// In en, this message translates to:
-  /// **'Leave empty for the repository\'s default branch'**
-  String get newProjectBaseHint;
-
-  /// New project: base branch error
-  ///
-  /// In en, this message translates to:
-  /// **'That is not a valid branch name.'**
-  String get newProjectBaseInvalid;
-
-  /// New project: GitHub not linked
-  ///
-  /// In en, this message translates to:
-  /// **'Connect GitHub to choose a repository'**
-  String get newProjectConnectGithub;
-
-  /// New project: no repositories
-  ///
-  /// In en, this message translates to:
-  /// **'Your GitHub account has no repositories you can push to.'**
-  String get newProjectNoRepos;
-
-  /// New project: target section
-  ///
-  /// In en, this message translates to:
-  /// **'Where it runs'**
-  String get newProjectRunsHeading;
-
-  /// New project: run in the cloud
-  ///
-  /// In en, this message translates to:
-  /// **'Cloud'**
-  String get newProjectRunsCloud;
-
-  /// New project: run on the paired desktop
-  ///
-  /// In en, this message translates to:
-  /// **'This computer'**
-  String get newProjectRunsDesktop;
-
-  /// New project: desktop requirement
-  ///
-  /// In en, this message translates to:
-  /// **'Needs AURA Desktop paired with your account.'**
-  String get newProjectRunsDesktopNote;
-
-  /// New project: submit
-  ///
-  /// In en, this message translates to:
-  /// **'Ask the analyst for a plan'**
-  String get newProjectSubmit;
-
-  /// New project: submitted
-  ///
-  /// In en, this message translates to:
-  /// **'Sent. The analyst is writing the plan.'**
-  String get newProjectSubmitted;
-
-  /// Notification: an analyst's plan waits for review
-  ///
-  /// In en, this message translates to:
-  /// **'A plan is ready'**
-  String get notifPlanReadyTitle;
-
-  /// Notification body
-  ///
-  /// In en, this message translates to:
-  /// **'The analyst\'s plan is waiting for your review.'**
-  String get notifPlanReadyMessage;
-
-  /// Notification: an Engineer task ended successfully
-  ///
-  /// In en, this message translates to:
-  /// **'Project finished'**
-  String get notifTaskFinishedTitle;
-
-  /// Notification body
-  ///
-  /// In en, this message translates to:
-  /// **'The Engineer has finished. Open it to see what was delivered.'**
-  String get notifTaskFinishedMessage;
-
-  /// Notification: an Engineer task failed or was cancelled
-  ///
-  /// In en, this message translates to:
-  /// **'Project stopped'**
-  String get notifTaskStoppedTitle;
-
-  /// Notification body
-  ///
-  /// In en, this message translates to:
-  /// **'The Engineer did not finish. Open it to see why.'**
-  String get notifTaskStoppedMessage;
-
-  /// Task detail: retry a retryable failure
-  ///
-  /// In en, this message translates to:
-  /// **'Try again'**
-  String get agentTaskTryAgain;
-
-  /// Snackbar after retrying a task
-  ///
-  /// In en, this message translates to:
-  /// **'Trying again.'**
-  String get agentTaskRetriedSnack;
-
-  /// Task detail: elapsed time
-  ///
-  /// In en, this message translates to:
-  /// **'Running for {minutes} min'**
-  String agentTaskRunningFor(int minutes);
-
-  /// Task detail: queue position
-  ///
-  /// In en, this message translates to:
-  /// **'Waiting to start (number {position} in line)'**
-  String agentTaskQueuedPosition(int position);
-
-  /// Task detail: progress note
-  ///
-  /// In en, this message translates to:
-  /// **'A project can take several minutes. You can leave this page; you will be notified when it needs you or is done.'**
-  String get agentTaskLongNote;
 
   /// Run search screen title
   ///
@@ -10493,6 +10019,1266 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'{name}: {message}'**
   String chatDocumentResult(String name, String message);
+
+  /// No description provided for @accountDetailsTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Your details'**
+  String get accountDetailsTitle;
+
+  /// No description provided for @accountRoleLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Role: {role}'**
+  String accountRoleLabel(String role);
+
+  /// No description provided for @accountDisplayNameLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Display name'**
+  String get accountDisplayNameLabel;
+
+  /// No description provided for @accountLanguageLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Language'**
+  String get accountLanguageLabel;
+
+  /// No description provided for @accountTimezoneLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Time zone'**
+  String get accountTimezoneLabel;
+
+  /// No description provided for @accountTimezoneHint.
+  ///
+  /// In en, this message translates to:
+  /// **'For example Africa/Cairo'**
+  String get accountTimezoneHint;
+
+  /// No description provided for @accountInvalidTimezone.
+  ///
+  /// In en, this message translates to:
+  /// **'That is not a time zone name. Use one like Africa/Cairo.'**
+  String get accountInvalidTimezone;
+
+  /// No description provided for @accountSave.
+  ///
+  /// In en, this message translates to:
+  /// **'Save'**
+  String get accountSave;
+
+  /// No description provided for @accountSaved.
+  ///
+  /// In en, this message translates to:
+  /// **'Your details are saved.'**
+  String get accountSaved;
+
+  /// No description provided for @accountChangePassword.
+  ///
+  /// In en, this message translates to:
+  /// **'Change password'**
+  String get accountChangePassword;
+
+  /// No description provided for @accountPasswordCurrent.
+  ///
+  /// In en, this message translates to:
+  /// **'Current password'**
+  String get accountPasswordCurrent;
+
+  /// No description provided for @accountPasswordNew.
+  ///
+  /// In en, this message translates to:
+  /// **'New password'**
+  String get accountPasswordNew;
+
+  /// No description provided for @accountPasswordConfirm.
+  ///
+  /// In en, this message translates to:
+  /// **'Confirm new password'**
+  String get accountPasswordConfirm;
+
+  /// No description provided for @accountPasswordRules.
+  ///
+  /// In en, this message translates to:
+  /// **'At least 12 characters, with upper and lower case letters, a digit and a symbol.'**
+  String get accountPasswordRules;
+
+  /// No description provided for @accountPasswordMismatch.
+  ///
+  /// In en, this message translates to:
+  /// **'The new passwords do not match.'**
+  String get accountPasswordMismatch;
+
+  /// No description provided for @accountPasswordWeak.
+  ///
+  /// In en, this message translates to:
+  /// **'That password is too weak. It needs at least 12 characters, with upper and lower case letters, a digit and a symbol.'**
+  String get accountPasswordWeak;
+
+  /// No description provided for @accountPasswordWrongCurrent.
+  ///
+  /// In en, this message translates to:
+  /// **'The current password is not right.'**
+  String get accountPasswordWrongCurrent;
+
+  /// No description provided for @accountPasswordNotEnabled.
+  ///
+  /// In en, this message translates to:
+  /// **'This account signs in without a password, so there is none to change. Add one under Sign-in methods.'**
+  String get accountPasswordNotEnabled;
+
+  /// No description provided for @accountPasswordUnavailable.
+  ///
+  /// In en, this message translates to:
+  /// **'Password changes are not available on this server right now.'**
+  String get accountPasswordUnavailable;
+
+  /// No description provided for @accountPasswordTooMany.
+  ///
+  /// In en, this message translates to:
+  /// **'Too many attempts. Try again in a few minutes.'**
+  String get accountPasswordTooMany;
+
+  /// No description provided for @accountPasswordFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'The password was not changed. Try again in a minute.'**
+  String get accountPasswordFailed;
+
+  /// No description provided for @accountPasswordChanged.
+  ///
+  /// In en, this message translates to:
+  /// **'Your password is changed. Sign in again on each of your devices.'**
+  String get accountPasswordChanged;
+
+  /// No description provided for @modelPrefsTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Model preferences'**
+  String get modelPrefsTitle;
+
+  /// No description provided for @modelPrefsExplainer.
+  ///
+  /// In en, this message translates to:
+  /// **'Choose how your chats are routed. Which model may see your content is still decided by how sensitive it is; these preferences work inside those limits.'**
+  String get modelPrefsExplainer;
+
+  /// No description provided for @modelPrefsPolicyLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Routing'**
+  String get modelPrefsPolicyLabel;
+
+  /// No description provided for @modelPrefsPolicyDefault.
+  ///
+  /// In en, this message translates to:
+  /// **'Server default ({policy})'**
+  String modelPrefsPolicyDefault(String policy);
+
+  /// No description provided for @modelPolicyLocalFirst.
+  ///
+  /// In en, this message translates to:
+  /// **'Local first'**
+  String get modelPolicyLocalFirst;
+
+  /// No description provided for @modelPolicyCheapest.
+  ///
+  /// In en, this message translates to:
+  /// **'Cheapest'**
+  String get modelPolicyCheapest;
+
+  /// No description provided for @modelPolicyFastest.
+  ///
+  /// In en, this message translates to:
+  /// **'Fastest'**
+  String get modelPolicyFastest;
+
+  /// No description provided for @modelPolicyQualityFirst.
+  ///
+  /// In en, this message translates to:
+  /// **'Best quality'**
+  String get modelPolicyQualityFirst;
+
+  /// No description provided for @modelPolicyBalanced.
+  ///
+  /// In en, this message translates to:
+  /// **'Balanced'**
+  String get modelPolicyBalanced;
+
+  /// No description provided for @modelPrefsRequireLocal.
+  ///
+  /// In en, this message translates to:
+  /// **'Only use models on this server\'s own hardware'**
+  String get modelPrefsRequireLocal;
+
+  /// No description provided for @modelPrefsRequireLocalNone.
+  ///
+  /// In en, this message translates to:
+  /// **'No local model is configured on this server, so this cannot be turned on.'**
+  String get modelPrefsRequireLocalNone;
+
+  /// No description provided for @modelPrefsReset.
+  ///
+  /// In en, this message translates to:
+  /// **'Reset to defaults'**
+  String get modelPrefsReset;
+
+  /// No description provided for @modelPrefsSaved.
+  ///
+  /// In en, this message translates to:
+  /// **'Preferences saved.'**
+  String get modelPrefsSaved;
+
+  /// No description provided for @modelsCatalogTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Models on this server'**
+  String get modelsCatalogTitle;
+
+  /// No description provided for @modelsCatalogEmpty.
+  ///
+  /// In en, this message translates to:
+  /// **'This server lists no models.'**
+  String get modelsCatalogEmpty;
+
+  /// No description provided for @modelLocal.
+  ///
+  /// In en, this message translates to:
+  /// **'Self-hosted'**
+  String get modelLocal;
+
+  /// No description provided for @modelThirdParty.
+  ///
+  /// In en, this message translates to:
+  /// **'Hosted by a third party'**
+  String get modelThirdParty;
+
+  /// No description provided for @modelUnavailable.
+  ///
+  /// In en, this message translates to:
+  /// **'Not answering right now'**
+  String get modelUnavailable;
+
+  /// No description provided for @modelTrainsOnPrompts.
+  ///
+  /// In en, this message translates to:
+  /// **'May train on prompts'**
+  String get modelTrainsOnPrompts;
+
+  /// No description provided for @usageServerTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Your plan this month'**
+  String get usageServerTitle;
+
+  /// No description provided for @usageNotMetered.
+  ///
+  /// In en, this message translates to:
+  /// **'Your account has no usage limits.'**
+  String get usageNotMetered;
+
+  /// No description provided for @usagePlan.
+  ///
+  /// In en, this message translates to:
+  /// **'Plan: {plan}'**
+  String usagePlan(String plan);
+
+  /// No description provided for @usageMessages.
+  ///
+  /// In en, this message translates to:
+  /// **'Messages: {used} of {allowed}'**
+  String usageMessages(int used, int allowed);
+
+  /// No description provided for @usageStorage.
+  ///
+  /// In en, this message translates to:
+  /// **'Storage: {used} of {allowed}'**
+  String usageStorage(String used, String allowed);
+
+  /// No description provided for @usageTokens.
+  ///
+  /// In en, this message translates to:
+  /// **'{tokens} tokens over {turns} replies this month'**
+  String usageTokens(int tokens, int turns);
+
+  /// No description provided for @usageResets.
+  ///
+  /// In en, this message translates to:
+  /// **'Resets on {date}'**
+  String usageResets(String date);
+
+  /// No description provided for @usageHistoryTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Messages by month'**
+  String get usageHistoryTitle;
+
+  /// No description provided for @accountDataTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Your data'**
+  String get accountDataTitle;
+
+  /// No description provided for @accountDataExplainer.
+  ///
+  /// In en, this message translates to:
+  /// **'Download what this server keeps about you: your custom agents, settings, notifications, approvals, memories and the titles of your documents. Chat history is encrypted on your devices and is not in the file.'**
+  String get accountDataExplainer;
+
+  /// No description provided for @accountDataDownload.
+  ///
+  /// In en, this message translates to:
+  /// **'Download my data'**
+  String get accountDataDownload;
+
+  /// No description provided for @accountDataSaved.
+  ///
+  /// In en, this message translates to:
+  /// **'Saved {fileName}.'**
+  String accountDataSaved(String fileName);
+
+  /// No description provided for @accountDataTooSoon.
+  ///
+  /// In en, this message translates to:
+  /// **'You downloaded your data a moment ago. Try again later.'**
+  String get accountDataTooSoon;
+
+  /// No description provided for @engineerPrefsTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Engineer preferences'**
+  String get engineerPrefsTitle;
+
+  /// No description provided for @settingsEngineerPrefsSubtitle.
+  ///
+  /// In en, this message translates to:
+  /// **'How much it asks, and lessons to review'**
+  String get settingsEngineerPrefsSubtitle;
+
+  /// No description provided for @reviewProfileTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'How much the Engineer asks'**
+  String get reviewProfileTitle;
+
+  /// No description provided for @reviewProfileExplainer.
+  ///
+  /// In en, this message translates to:
+  /// **'Choose when the Engineer stops to ask before it changes something. It always asks when what it read could be untrusted, and for tasks started from another device.'**
+  String get reviewProfileExplainer;
+
+  /// No description provided for @reviewProfileStrict.
+  ///
+  /// In en, this message translates to:
+  /// **'Strict'**
+  String get reviewProfileStrict;
+
+  /// No description provided for @reviewProfileStrictHelp.
+  ///
+  /// In en, this message translates to:
+  /// **'Asks before every change, and never uses network tools.'**
+  String get reviewProfileStrictHelp;
+
+  /// No description provided for @reviewProfileStandard.
+  ///
+  /// In en, this message translates to:
+  /// **'Standard'**
+  String get reviewProfileStandard;
+
+  /// No description provided for @reviewProfileStandardHelp.
+  ///
+  /// In en, this message translates to:
+  /// **'Asks before changes that write, send or delete.'**
+  String get reviewProfileStandardHelp;
+
+  /// No description provided for @reviewProfileAutonomous.
+  ///
+  /// In en, this message translates to:
+  /// **'Autonomous'**
+  String get reviewProfileAutonomous;
+
+  /// No description provided for @reviewProfileAutonomousHelp.
+  ///
+  /// In en, this message translates to:
+  /// **'Acts without asking where that is safe. It still asks whenever a tool requires it.'**
+  String get reviewProfileAutonomousHelp;
+
+  /// No description provided for @reviewProfileAutonomousOff.
+  ///
+  /// In en, this message translates to:
+  /// **'Not enabled on this server.'**
+  String get reviewProfileAutonomousOff;
+
+  /// No description provided for @reviewProfileRunsAs.
+  ///
+  /// In en, this message translates to:
+  /// **'You chose {chosen}, which this server has not enabled, so the Engineer works as {effective}.'**
+  String reviewProfileRunsAs(String chosen, String effective);
+
+  /// No description provided for @reviewProfileSaved.
+  ///
+  /// In en, this message translates to:
+  /// **'Saved. New Engineer turns use it.'**
+  String get reviewProfileSaved;
+
+  /// No description provided for @lessonsTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Lessons waiting for you'**
+  String get lessonsTitle;
+
+  /// No description provided for @lessonsExplainer.
+  ///
+  /// In en, this message translates to:
+  /// **'After a task, the Engineer notes what it learned. A lesson is used only after you approve it.'**
+  String get lessonsExplainer;
+
+  /// No description provided for @lessonsEmpty.
+  ///
+  /// In en, this message translates to:
+  /// **'No lessons are waiting.'**
+  String get lessonsEmpty;
+
+  /// No description provided for @lessonsUnavailable.
+  ///
+  /// In en, this message translates to:
+  /// **'Lessons are not available on this server.'**
+  String get lessonsUnavailable;
+
+  /// No description provided for @lessonApprove.
+  ///
+  /// In en, this message translates to:
+  /// **'Approve'**
+  String get lessonApprove;
+
+  /// No description provided for @lessonReject.
+  ///
+  /// In en, this message translates to:
+  /// **'Discard'**
+  String get lessonReject;
+
+  /// No description provided for @lessonApproved.
+  ///
+  /// In en, this message translates to:
+  /// **'Approved. The Engineer will remember it.'**
+  String get lessonApproved;
+
+  /// No description provided for @lessonRejected.
+  ///
+  /// In en, this message translates to:
+  /// **'Discarded.'**
+  String get lessonRejected;
+
+  /// No description provided for @lessonExpires.
+  ///
+  /// In en, this message translates to:
+  /// **'Discarded on {date} unless you approve it.'**
+  String lessonExpires(String date);
+
+  /// No description provided for @customAgentsTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Custom agents'**
+  String get customAgentsTitle;
+
+  /// No description provided for @settingsCustomAgentsSubtitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Your own versions of the assistants'**
+  String get settingsCustomAgentsSubtitle;
+
+  /// No description provided for @customAgentsExplainer.
+  ///
+  /// In en, this message translates to:
+  /// **'Your own versions of AURA\'s assistants: a name, an extra instruction, and how far they may go. Each one runs on a built-in assistant and can only narrow it. Pick one in chat like any other assistant.'**
+  String get customAgentsExplainer;
+
+  /// No description provided for @customAgentsEmpty.
+  ///
+  /// In en, this message translates to:
+  /// **'You have no custom agents yet.'**
+  String get customAgentsEmpty;
+
+  /// No description provided for @customAgentNew.
+  ///
+  /// In en, this message translates to:
+  /// **'New agent'**
+  String get customAgentNew;
+
+  /// No description provided for @customAgentEditTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Edit agent'**
+  String get customAgentEditTitle;
+
+  /// No description provided for @customAgentEdit.
+  ///
+  /// In en, this message translates to:
+  /// **'Edit'**
+  String get customAgentEdit;
+
+  /// No description provided for @customAgentDuplicate.
+  ///
+  /// In en, this message translates to:
+  /// **'Duplicate'**
+  String get customAgentDuplicate;
+
+  /// No description provided for @customAgentActions.
+  ///
+  /// In en, this message translates to:
+  /// **'Actions'**
+  String get customAgentActions;
+
+  /// No description provided for @customAgentName.
+  ///
+  /// In en, this message translates to:
+  /// **'Name'**
+  String get customAgentName;
+
+  /// No description provided for @customAgentNameRequired.
+  ///
+  /// In en, this message translates to:
+  /// **'Give the agent a name.'**
+  String get customAgentNameRequired;
+
+  /// No description provided for @customAgentNameTaken.
+  ///
+  /// In en, this message translates to:
+  /// **'You already have an agent with this name.'**
+  String get customAgentNameTaken;
+
+  /// No description provided for @customAgentDescription.
+  ///
+  /// In en, this message translates to:
+  /// **'Description'**
+  String get customAgentDescription;
+
+  /// No description provided for @customAgentBase.
+  ///
+  /// In en, this message translates to:
+  /// **'Built on'**
+  String get customAgentBase;
+
+  /// No description provided for @customAgentBuiltOn.
+  ///
+  /// In en, this message translates to:
+  /// **'Built on {base}'**
+  String customAgentBuiltOn(String base);
+
+  /// No description provided for @customAgentInstruction.
+  ///
+  /// In en, this message translates to:
+  /// **'Instructions'**
+  String get customAgentInstruction;
+
+  /// No description provided for @customAgentInstructionHint.
+  ///
+  /// In en, this message translates to:
+  /// **'For example: answer in short bullet points, and always cite the document you used.'**
+  String get customAgentInstructionHint;
+
+  /// No description provided for @customAgentRisk.
+  ///
+  /// In en, this message translates to:
+  /// **'Most sensitive data its tools may reach'**
+  String get customAgentRisk;
+
+  /// No description provided for @customAgentRiskSameAs.
+  ///
+  /// In en, this message translates to:
+  /// **'Same as {base}'**
+  String customAgentRiskSameAs(String base);
+
+  /// No description provided for @riskCeilingPublic.
+  ///
+  /// In en, this message translates to:
+  /// **'Public information only'**
+  String get riskCeilingPublic;
+
+  /// No description provided for @riskCeilingPersonal.
+  ///
+  /// In en, this message translates to:
+  /// **'Up to your personal data'**
+  String get riskCeilingPersonal;
+
+  /// No description provided for @riskCeilingConfidential.
+  ///
+  /// In en, this message translates to:
+  /// **'Up to confidential data'**
+  String get riskCeilingConfidential;
+
+  /// No description provided for @riskCeilingSystem.
+  ///
+  /// In en, this message translates to:
+  /// **'Up to system actions'**
+  String get riskCeilingSystem;
+
+  /// No description provided for @customAgentSaved.
+  ///
+  /// In en, this message translates to:
+  /// **'Agent saved.'**
+  String get customAgentSaved;
+
+  /// No description provided for @customAgentDuplicated.
+  ///
+  /// In en, this message translates to:
+  /// **'Agent duplicated.'**
+  String get customAgentDuplicated;
+
+  /// No description provided for @customAgentDeleted.
+  ///
+  /// In en, this message translates to:
+  /// **'Agent deleted.'**
+  String get customAgentDeleted;
+
+  /// No description provided for @customAgentDeleteTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Delete {name}?'**
+  String customAgentDeleteTitle(String name);
+
+  /// No description provided for @customAgentDeleteBody.
+  ///
+  /// In en, this message translates to:
+  /// **'Chats that used it keep their messages. New messages in them go to the main assistant.'**
+  String get customAgentDeleteBody;
+
+  /// No description provided for @customAgentLimit.
+  ///
+  /// In en, this message translates to:
+  /// **'You have {max} agents, the most allowed. Delete one to add another.'**
+  String customAgentLimit(int max);
+
+  /// No description provided for @customAgentFallbackName.
+  ///
+  /// In en, this message translates to:
+  /// **'Custom agent'**
+  String get customAgentFallbackName;
+
+  /// Agent task status: the analyst's plan waits for the person
+  ///
+  /// In en, this message translates to:
+  /// **'Plan ready for review'**
+  String get agentTaskStatusPlanReady;
+
+  /// Agent task status: the plan was approved and handed to the Engineer
+  ///
+  /// In en, this message translates to:
+  /// **'Plan approved'**
+  String get agentTaskStatusPlanApproved;
+
+  /// Agent task status: changes were requested; a revised plan is another task
+  ///
+  /// In en, this message translates to:
+  /// **'Plan revised'**
+  String get agentTaskStatusPlanRevised;
+
+  /// Agent task status: the plan was rejected; nothing ran
+  ///
+  /// In en, this message translates to:
+  /// **'Plan rejected'**
+  String get agentTaskStatusPlanRejected;
+
+  /// Task detail page title
+  ///
+  /// In en, this message translates to:
+  /// **'Task'**
+  String get agentTaskDetailTitle;
+
+  /// Task detail: heading above the analyst's plan
+  ///
+  /// In en, this message translates to:
+  /// **'Plan'**
+  String get agentTaskPlanHeading;
+
+  /// Task detail: heading above a finished task's answer
+  ///
+  /// In en, this message translates to:
+  /// **'Result'**
+  String get agentTaskResultHeading;
+
+  /// Task detail: what approving a plan does and does not do
+  ///
+  /// In en, this message translates to:
+  /// **'Approving starts the Engineer. Each push, commit and pull request will still ask you first.'**
+  String get agentTaskPlanNote;
+
+  /// Task detail: approve the plan button
+  ///
+  /// In en, this message translates to:
+  /// **'Approve plan'**
+  String get agentTaskApprovePlan;
+
+  /// Task detail: ask for a revised plan
+  ///
+  /// In en, this message translates to:
+  /// **'Request changes'**
+  String get agentTaskRequestChanges;
+
+  /// Task detail: reject the plan button
+  ///
+  /// In en, this message translates to:
+  /// **'Reject'**
+  String get agentTaskRejectPlan;
+
+  /// Task detail: hint in the feedback field
+  ///
+  /// In en, this message translates to:
+  /// **'What should change?'**
+  String get agentTaskFeedbackHint;
+
+  /// Task detail: send the requested changes
+  ///
+  /// In en, this message translates to:
+  /// **'Send changes'**
+  String get agentTaskSendFeedback;
+
+  /// Task detail: reject confirmation title
+  ///
+  /// In en, this message translates to:
+  /// **'Reject this plan?'**
+  String get agentTaskRejectConfirmTitle;
+
+  /// Task detail: reject confirmation body
+  ///
+  /// In en, this message translates to:
+  /// **'Nothing will be built. You can submit the task again later.'**
+  String get agentTaskRejectConfirmBody;
+
+  /// Snackbar after approving a plan
+  ///
+  /// In en, this message translates to:
+  /// **'Plan approved. The Engineer has started.'**
+  String get agentTaskPlanApprovedSnack;
+
+  /// Snackbar after requesting changes
+  ///
+  /// In en, this message translates to:
+  /// **'Asked for a revised plan.'**
+  String get agentTaskPlanRevisingSnack;
+
+  /// Snackbar after rejecting a plan
+  ///
+  /// In en, this message translates to:
+  /// **'Plan rejected. Nothing was built.'**
+  String get agentTaskPlanRejectedSnack;
+
+  /// Task detail: link to the task an approved plan became
+  ///
+  /// In en, this message translates to:
+  /// **'Open the Engineer task'**
+  String get agentTaskOpenEngineerTask;
+
+  /// Task detail: link to the revised plan's task
+  ///
+  /// In en, this message translates to:
+  /// **'Open the revised plan'**
+  String get agentTaskOpenRevisedPlan;
+
+  /// Task detail: link back to the plan task
+  ///
+  /// In en, this message translates to:
+  /// **'Open the plan this came from'**
+  String get agentTaskOpenSourcePlan;
+
+  /// Task detail: the task expired or does not exist
+  ///
+  /// In en, this message translates to:
+  /// **'This task is no longer stored'**
+  String get agentTaskNotFoundTitle;
+
+  /// Task detail: explanation for an expired task
+  ///
+  /// In en, this message translates to:
+  /// **'Tasks are kept for a limited time. Submit it again if you still need it.'**
+  String get agentTaskNotFoundMessage;
+
+  /// Task detail: delivery by pull request
+  ///
+  /// In en, this message translates to:
+  /// **'Draft pull request from {branch} into {repo} ({base})'**
+  String agentTaskDeliveryPullRequest(String branch, String repo, String base);
+
+  /// Task detail: delivery when there is no repository and it runs in the cloud
+  ///
+  /// In en, this message translates to:
+  /// **'Delivered as a ZIP download'**
+  String get agentTaskDeliveryZip;
+
+  /// Task detail: delivery when there is no repository and it runs on the desktop
+  ///
+  /// In en, this message translates to:
+  /// **'Left in your folder on this computer'**
+  String get agentTaskDeliveryFolder;
+
+  /// Task detail: shown when no base branch was chosen
+  ///
+  /// In en, this message translates to:
+  /// **'default branch'**
+  String get agentTaskDefaultBranch;
+
+  /// Task detail: a high-complexity plan and what it means
+  ///
+  /// In en, this message translates to:
+  /// **'Complexity: high. The Engineer will use the strongest model available.'**
+  String get agentTaskComplexityHigh;
+
+  /// Task detail: a medium-complexity plan and what it means
+  ///
+  /// In en, this message translates to:
+  /// **'Complexity: medium. The Engineer will use the standard coding model.'**
+  String get agentTaskComplexityMedium;
+
+  /// Task detail: a low-complexity plan and what it means
+  ///
+  /// In en, this message translates to:
+  /// **'Complexity: low. The Engineer will use the standard coding model.'**
+  String get agentTaskComplexityLow;
+
+  /// Task detail: held tool calls section
+  ///
+  /// In en, this message translates to:
+  /// **'Waiting for you'**
+  String get agentTaskWaitingHeading;
+
+  /// Task detail: what a held call means
+  ///
+  /// In en, this message translates to:
+  /// **'The Engineer stopped before doing this. Nothing happens until you approve it.'**
+  String get agentTaskWaitingNote;
+
+  /// Task detail: approve one held call
+  ///
+  /// In en, this message translates to:
+  /// **'Approve'**
+  String get agentTaskApproveCall;
+
+  /// Snackbar after approving a held call
+  ///
+  /// In en, this message translates to:
+  /// **'Approved. The Engineer continues.'**
+  String get agentTaskApprovedSnack;
+
+  /// Task detail: cancel the task
+  ///
+  /// In en, this message translates to:
+  /// **'Stop task'**
+  String get agentTaskStopTask;
+
+  /// Task detail: stop confirmation title
+  ///
+  /// In en, this message translates to:
+  /// **'Stop this task?'**
+  String get agentTaskStopConfirmTitle;
+
+  /// Task detail: stop confirmation body
+  ///
+  /// In en, this message translates to:
+  /// **'The Engineer stops, and nothing that is waiting for your approval runs.'**
+  String get agentTaskStopConfirmBody;
+
+  /// Snackbar after stopping a task
+  ///
+  /// In en, this message translates to:
+  /// **'Task stopped.'**
+  String get agentTaskStoppedSnack;
+
+  /// Task detail: delivery steps heading
+  ///
+  /// In en, this message translates to:
+  /// **'Delivery'**
+  String get agentTaskDeliveryHeading;
+
+  /// Delivery step: push to the agents' branch
+  ///
+  /// In en, this message translates to:
+  /// **'Push the work to {branch}'**
+  String agentTaskStepPush(String branch);
+
+  /// Delivery step: open the draft PR
+  ///
+  /// In en, this message translates to:
+  /// **'Open the draft pull request'**
+  String get agentTaskStepPullRequest;
+
+  /// Delivery step: package for download
+  ///
+  /// In en, this message translates to:
+  /// **'Package the project as a ZIP'**
+  String get agentTaskStepPackage;
+
+  /// Delivery step state
+  ///
+  /// In en, this message translates to:
+  /// **'Done'**
+  String get agentTaskStepDone;
+
+  /// Delivery step state
+  ///
+  /// In en, this message translates to:
+  /// **'Waiting for you'**
+  String get agentTaskStepWaiting;
+
+  /// Delivery step state
+  ///
+  /// In en, this message translates to:
+  /// **'Not yet'**
+  String get agentTaskStepToDo;
+
+  /// Task detail: result heading
+  ///
+  /// In en, this message translates to:
+  /// **'Delivered'**
+  String get agentTaskDeliveredHeading;
+
+  /// Task detail: open the PR
+  ///
+  /// In en, this message translates to:
+  /// **'Open pull request'**
+  String get agentTaskOpenPullRequest;
+
+  /// Task detail: download the project
+  ///
+  /// In en, this message translates to:
+  /// **'Download ZIP'**
+  String get agentTaskDownloadZip;
+
+  /// Task detail: what the ZIP holds
+  ///
+  /// In en, this message translates to:
+  /// **'{files} files, {size}'**
+  String agentTaskZipDetails(int files, String size);
+
+  /// Task detail: files left out of the ZIP
+  ///
+  /// In en, this message translates to:
+  /// **'Not included (not text): {names}'**
+  String agentTaskZipSkipped(String names);
+
+  /// Snackbar after saving the ZIP
+  ///
+  /// In en, this message translates to:
+  /// **'Saved {name}.'**
+  String agentTaskZipSaved(String name);
+
+  /// Task detail: the ZIP is gone
+  ///
+  /// In en, this message translates to:
+  /// **'This download has expired. Ask the Engineer to package the project again.'**
+  String get agentTaskZipExpired;
+
+  /// Task detail: desktop delivery result
+  ///
+  /// In en, this message translates to:
+  /// **'The files are in the folder you chose on your computer.'**
+  String get agentTaskFolderResult;
+
+  /// Snackbar when the PR link cannot be opened
+  ///
+  /// In en, this message translates to:
+  /// **'Could not open the link.'**
+  String get agentTaskCouldNotOpen;
+
+  /// Held call fact
+  ///
+  /// In en, this message translates to:
+  /// **'Repository: {value}'**
+  String agentTaskCallRepo(String value);
+
+  /// Held call fact
+  ///
+  /// In en, this message translates to:
+  /// **'Branch: {value}'**
+  String agentTaskCallBranch(String value);
+
+  /// Held call fact: the PR's base
+  ///
+  /// In en, this message translates to:
+  /// **'Into: {value}'**
+  String agentTaskCallBase(String value);
+
+  /// Held call fact
+  ///
+  /// In en, this message translates to:
+  /// **'Title: {value}'**
+  String agentTaskCallTitle(String value);
+
+  /// Held call fact
+  ///
+  /// In en, this message translates to:
+  /// **'Files: {count}'**
+  String agentTaskCallFiles(int count);
+
+  /// Held call fact
+  ///
+  /// In en, this message translates to:
+  /// **'Command: {value}'**
+  String agentTaskCallCommand(String value);
+
+  /// Held call fact
+  ///
+  /// In en, this message translates to:
+  /// **'File: {value}'**
+  String agentTaskCallPath(String value);
+
+  /// New project page title and entry-point label
+  ///
+  /// In en, this message translates to:
+  /// **'New project'**
+  String get newProjectTitle;
+
+  /// New project: spec field label
+  ///
+  /// In en, this message translates to:
+  /// **'What should be built?'**
+  String get newProjectSpecLabel;
+
+  /// New project: spec field hint
+  ///
+  /// In en, this message translates to:
+  /// **'Describe the project: what it does, who uses it, the features, any technology you want, and how you will know it is done.'**
+  String get newProjectSpecHint;
+
+  /// New project: characters used of the limit
+  ///
+  /// In en, this message translates to:
+  /// **'{count} / {max}'**
+  String newProjectCounter(int count, int max);
+
+  /// New project: spec too long
+  ///
+  /// In en, this message translates to:
+  /// **'The description is over the {max}-character limit.'**
+  String newProjectTooLong(int max);
+
+  /// New project: attachments heading
+  ///
+  /// In en, this message translates to:
+  /// **'Files'**
+  String get newProjectFilesHeading;
+
+  /// New project: attach button
+  ///
+  /// In en, this message translates to:
+  /// **'Attach files'**
+  String get newProjectAttach;
+
+  /// New project: what attaching does
+  ///
+  /// In en, this message translates to:
+  /// **'Any type. Documents, spreadsheets, PDFs, code, text and ZIPs are read in full for the analyst; other files are attached by name.'**
+  String get newProjectAttachNote;
+
+  /// Attachment status
+  ///
+  /// In en, this message translates to:
+  /// **'Read'**
+  String get attachStatusRead;
+
+  /// Attachment status
+  ///
+  /// In en, this message translates to:
+  /// **'Partly read'**
+  String get attachStatusPartly;
+
+  /// Attachment status: an image, audio or other binary
+  ///
+  /// In en, this message translates to:
+  /// **'Attached, not readable'**
+  String get attachStatusUnreadable;
+
+  /// Attachment status
+  ///
+  /// In en, this message translates to:
+  /// **'Uploading…'**
+  String get attachStatusUploading;
+
+  /// Attachment status
+  ///
+  /// In en, this message translates to:
+  /// **'Upload failed'**
+  String get attachStatusFailed;
+
+  /// Remove an attachment
+  ///
+  /// In en, this message translates to:
+  /// **'Remove'**
+  String get attachRemove;
+
+  /// Retry a failed upload
+  ///
+  /// In en, this message translates to:
+  /// **'Retry'**
+  String get attachRetry;
+
+  /// New project: delivery section
+  ///
+  /// In en, this message translates to:
+  /// **'Delivery'**
+  String get newProjectDeliveryHeading;
+
+  /// New project: repository switch
+  ///
+  /// In en, this message translates to:
+  /// **'Use a GitHub repository'**
+  String get newProjectUseRepo;
+
+  /// New project: what a repository means
+  ///
+  /// In en, this message translates to:
+  /// **'The code arrives as a draft pull request from a branch the agents create.'**
+  String get newProjectUseRepoNote;
+
+  /// New project: no repository, cloud
+  ///
+  /// In en, this message translates to:
+  /// **'Without a repository, a cloud project is delivered as a ZIP you download.'**
+  String get newProjectNoRepoCloud;
+
+  /// New project: no repository, desktop
+  ///
+  /// In en, this message translates to:
+  /// **'Without a repository, the files are written into your folder on this computer.'**
+  String get newProjectNoRepoDesktop;
+
+  /// New project: repository picker label
+  ///
+  /// In en, this message translates to:
+  /// **'Repository'**
+  String get newProjectRepoLabel;
+
+  /// New project: base branch field label
+  ///
+  /// In en, this message translates to:
+  /// **'Pull request into (branch)'**
+  String get newProjectBaseLabel;
+
+  /// New project: base branch hint
+  ///
+  /// In en, this message translates to:
+  /// **'Leave empty for the repository\'s default branch'**
+  String get newProjectBaseHint;
+
+  /// New project: base branch error
+  ///
+  /// In en, this message translates to:
+  /// **'That is not a valid branch name.'**
+  String get newProjectBaseInvalid;
+
+  /// New project: GitHub not linked
+  ///
+  /// In en, this message translates to:
+  /// **'Connect GitHub to choose a repository'**
+  String get newProjectConnectGithub;
+
+  /// New project: no repositories
+  ///
+  /// In en, this message translates to:
+  /// **'Your GitHub account has no repositories you can push to.'**
+  String get newProjectNoRepos;
+
+  /// New project: target section
+  ///
+  /// In en, this message translates to:
+  /// **'Where it runs'**
+  String get newProjectRunsHeading;
+
+  /// New project: run in the cloud
+  ///
+  /// In en, this message translates to:
+  /// **'Cloud'**
+  String get newProjectRunsCloud;
+
+  /// New project: run on the paired desktop
+  ///
+  /// In en, this message translates to:
+  /// **'This computer'**
+  String get newProjectRunsDesktop;
+
+  /// New project: desktop requirement
+  ///
+  /// In en, this message translates to:
+  /// **'Needs AURA Desktop paired with your account.'**
+  String get newProjectRunsDesktopNote;
+
+  /// New project: submit
+  ///
+  /// In en, this message translates to:
+  /// **'Ask the analyst for a plan'**
+  String get newProjectSubmit;
+
+  /// New project: submitted
+  ///
+  /// In en, this message translates to:
+  /// **'Sent. The analyst is writing the plan.'**
+  String get newProjectSubmitted;
+
+  /// Notification: an analyst's plan waits for review
+  ///
+  /// In en, this message translates to:
+  /// **'A plan is ready'**
+  String get notifPlanReadyTitle;
+
+  /// Notification body
+  ///
+  /// In en, this message translates to:
+  /// **'The analyst\'s plan is waiting for your review.'**
+  String get notifPlanReadyMessage;
+
+  /// Notification: an Engineer task ended successfully
+  ///
+  /// In en, this message translates to:
+  /// **'Project finished'**
+  String get notifTaskFinishedTitle;
+
+  /// Notification body
+  ///
+  /// In en, this message translates to:
+  /// **'The Engineer has finished. Open it to see what was delivered.'**
+  String get notifTaskFinishedMessage;
+
+  /// Notification: an Engineer task failed or was cancelled
+  ///
+  /// In en, this message translates to:
+  /// **'Project stopped'**
+  String get notifTaskStoppedTitle;
+
+  /// Notification body
+  ///
+  /// In en, this message translates to:
+  /// **'The Engineer did not finish. Open it to see why.'**
+  String get notifTaskStoppedMessage;
+
+  /// Task detail: retry a retryable failure
+  ///
+  /// In en, this message translates to:
+  /// **'Try again'**
+  String get agentTaskTryAgain;
+
+  /// Snackbar after retrying a task
+  ///
+  /// In en, this message translates to:
+  /// **'Trying again.'**
+  String get agentTaskRetriedSnack;
+
+  /// Task detail: elapsed time
+  ///
+  /// In en, this message translates to:
+  /// **'Running for {minutes} min'**
+  String agentTaskRunningFor(int minutes);
+
+  /// Task detail: queue position
+  ///
+  /// In en, this message translates to:
+  /// **'Waiting to start (number {position} in line)'**
+  String agentTaskQueuedPosition(int position);
+
+  /// Task detail: progress note
+  ///
+  /// In en, this message translates to:
+  /// **'A project can take several minutes. You can leave this page; you will be notified when it needs you or is done.'**
+  String get agentTaskLongNote;
 
   /// Task detail: the step running now, from the task's progress
   ///

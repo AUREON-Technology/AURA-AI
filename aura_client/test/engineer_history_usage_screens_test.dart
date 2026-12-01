@@ -364,6 +364,70 @@ void main() {
       expect(find.byKey(const ValueKey('agent-task-not-sent-label')), findsNothing);
     });
 
+    // Audit E4 (2026-11-30): a task awaiting approval had no approve, refuse or cancel action.
+    // Review opens the task, where each held call is approved on its own (owner decision D-7),
+    // rather than approving every held call in one tap from the list.
+    testWidgets('Review opens the task to approve each call on its own; a queued one can be cancelled', (tester) async {
+      tester.view.physicalSize = const Size(1280, 900);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      final sent = <String>[];
+      final client = MockClient((request) async {
+        final path = request.url.path;
+        if (request.method == 'POST') {
+          sent.add('$path ${request.body}');
+          return http.Response(jsonEncode({'task': {'id': 'w', 'status': 'queued'}}), 200);
+        }
+        if (path == '/api/v3/agents/tasks/w') {
+          return http.Response(
+            jsonEncode({
+              'task': {
+                'id': 'w', 'goal': 'push the fix', 'persona': 'engineer', 'status': 'awaiting_approval',
+                'created_at': '2026-11-30T10:00:00Z',
+                'result': {
+                  'pending_tool_calls': [
+                    {'call_id': 'step_s1', 'approval_id': 'apr.1', 'tool': 'git_push', 'arguments': {'branch': 'main'}},
+                    {'call_id': 'step_s2', 'approval_id': 'apr.2', 'tool': 'github_create_draft_pull_request',
+                     'arguments': {'branch': 'main'}},
+                  ],
+                },
+              },
+            }),
+            200,
+          );
+        }
+        return http.Response(
+          jsonEncode({
+            'tasks': [
+              {'id': 'w', 'goal': 'push the fix', 'persona': 'engineer', 'status': 'awaiting_approval', 'created_at': '2026-11-30T10:00:00Z'},
+              {'id': 'q', 'goal': 'later work', 'persona': 'engineer', 'status': 'queued', 'created_at': '2026-11-30T11:00:00Z'},
+            ],
+          }),
+          200,
+        );
+      });
+      await tester.pumpWidget(_app(const AgentTasksPage(isWeb: true), client));
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.byKey(const ValueKey('agent-task-review-w')));
+      await tester.pumpAndSettle();
+      expect(find.byType(AgentTaskDetailPage), findsOneWidget);
+      expect(sent, isEmpty, reason: 'opening the review approves nothing');
+      final approveFirst = find.byKey(const ValueKey('agent-task-approve-apr.1'));
+      await tester.ensureVisible(approveFirst);
+      await tester.tap(approveFirst);
+      await tester.pumpAndSettle();
+      expect(sent, hasLength(1));
+      expect(sent.single, startsWith('/api/v3/agents/tasks/w/approve '));
+      expect(sent.single, contains('"approval_ids":["apr.1"]'), reason: 'one call, not both (D-7)');
+
+      await tester.tap(find.byKey(const ValueKey('agent-task-cancel-q')));
+      await tester.pumpAndSettle();
+      expect(sent.last, startsWith('/api/v3/agents/tasks/q/cancel'));
+      await tester.pumpWidget(const SizedBox());
+    });
+
     testWidgets('the server\'s own tasks list is shown, a failed one in red with words', (tester) async {
       final client = MockClient((request) async {
         return http.Response(

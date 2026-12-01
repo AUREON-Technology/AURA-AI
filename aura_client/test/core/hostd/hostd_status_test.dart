@@ -98,4 +98,28 @@ void main() {
     expect(parseHostdStatusBody({'authenticated': true}).remoteControl, isFalse);
     expect(HostdStatusSnapshot(reachable: false).remoteControl, isFalse);
   });
+
+  // Audit D1 (2026-11-30): the app routes a desktop turn to this computer by the daemon's id.
+  test('device_id is read; absent or empty is null', () {
+    expect(parseHostdStatusBody({'authenticated': true, 'device_id': 'dev-laptop'}).deviceId, 'dev-laptop');
+    expect(parseHostdStatusBody({'authenticated': true}).deviceId, isNull);
+    expect(parseHostdStatusBody({'authenticated': true, 'device_id': ''}).deviceId, isNull);
+  });
+
+  test('commands left running by a dropped connection are read; an older daemon reports none (D7)',
+      () {
+    final snapshot = parseHostdStatusBody({
+      'authenticated': true,
+      'backend_connected': true,
+      'orphaned_commands': [
+        {'command': 'npm install', 'cwd': '/w', 'started_at': '2026-12-01T10:00:00Z'},
+        {'not': 'a command'},
+      ],
+    });
+    expect(snapshot.orphanedCommands, hasLength(1));
+    expect(snapshot.orphanedCommands.single.command, 'npm install');
+    expect(snapshot.orphanedCommands.single.startedAt, DateTime.utc(2026, 12, 1, 10));
+    expect(parseHostdStatusBody({'authenticated': true}).orphanedCommands, isEmpty);
+  });
 }
+

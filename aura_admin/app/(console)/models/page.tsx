@@ -9,7 +9,7 @@ import { Card, CardDescription, CardHeader, CardTitle } from "@/components/ui/ca
 import { Input } from "@/components/ui/input";
 import { PageHeader } from "@/components/ui/page-header";
 import { Table, TableBody, TableCell, TableEmpty, TableHead, TableHeader, TableRow, TableSkeleton } from "@/components/ui/table";
-import { api, fetchMe } from "@/lib/api";
+import { api, fetchMe, runInBackground } from "@/lib/api";
 import { useI18n } from "@/lib/i18n/context";
 import type { Me, ModelVersion } from "@/lib/types";
 
@@ -31,6 +31,7 @@ export default function ModelsPage() {
   const [promotionApprovals, setPromotionApprovals] = useState<Approval[]>([]);
   const [pullName, setPullName] = useState("");
   const [error, setError] = useState<unknown>(null);
+  const [launched, setLaunched] = useState<{ id: string; status: string } | null>(null);
   const [loaded, setLoaded] = useState(false);
   const [importUri, setImportUri] = useState("");
   const [importDigest, setImportDigest] = useState("");
@@ -65,6 +66,11 @@ export default function ModelsPage() {
     <>
       <PageHeader title={t("nav.models")}>{t("models.sub")}</PageHeader>
       {error ? <Alert>{errorText(error)}</Alert> : null}
+      {launched ? (
+        <p role="status" className="mb-4 text-[13.5px] text-muted">
+          {t("models.launchQueued", { id: launched.id, status: launched.status })}
+        </p>
+      ) : null}
 
       {approvals.length > 0 ? (
         <Card className="mb-4 border-ok/30">
@@ -85,13 +91,20 @@ export default function ModelsPage() {
                       title={t("models.launchTitle", { id: row.id })}
                       confirmText={t("models.launchWord")}
                       onConfirm={async () => {
-                        await api("/admin/learning/jobs", {
-                          method: "POST",
-                          body: JSON.stringify({
-                            approval_id: row.id,
-                            run_inline: true,
-                          }),
-                        });
+                        // Queued for the training worker (compose profile `training`). Inline runs
+                        // use the gateway's `scripted` trainer, which always ends NOT_TRAINED and
+                        // registers no model (aura_core/api/admin.py) -- audit A1.
+                        const { job } = await api<{ job: { id: string; status: string } }>(
+                          "/admin/learning/jobs",
+                          {
+                            method: "POST",
+                            body: JSON.stringify({
+                              approval_id: row.id,
+                              run_inline: false,
+                            }),
+                          },
+                        );
+                        setLaunched({ id: job.id, status: job.status });
                         await load();
                       }}
                     >
@@ -196,6 +209,9 @@ export default function ModelsPage() {
                     {t("models.promote")}
                   </ConfirmDialog>
                 ) : null}
+                {/* Audit A10: only a version that was live and was replaced (archived) can be
+                    rolled back to; the gateway refuses any other target. */}
+                {row.stage === "archived" ? (
                 <ConfirmDialog
                   title={t("models.rollbackTitle")}
                   confirmText={t("common.rollbackWord")}
@@ -209,6 +225,7 @@ export default function ModelsPage() {
                 >
                   {t("common.rollback")}
                 </ConfirmDialog>
+                ) : null}
                 </div>
               </TableCell>
             </TableRow>
@@ -308,7 +325,8 @@ export default function ModelsPage() {
               title={t("models.pullTitle")}
               confirmText={pullName || t("models.pullWord")}
               onConfirm={async () => {
-                await api("/admin/local-models/pull", {
+                // Audit A6: a pull can take many minutes; run it in the background and poll.
+                await runInBackground("/admin/local-models/pull", {
                   method: "POST",
                   body: JSON.stringify({ name: pullName }),
                 });

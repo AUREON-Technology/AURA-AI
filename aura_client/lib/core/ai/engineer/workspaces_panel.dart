@@ -200,7 +200,9 @@ class _WorkspaceCard extends ConsumerWidget {
           : context.l10n.coreEngineerWorkspaceDeleteFailed,
       kind: ok ? AuraSnackbarKind.success : AuraSnackbarKind.error,
     );
-    if (ok) ref.invalidate(engineerWorkspacesProvider);
+    // Refreshed either way (audit E8): a failed delete is often a workspace already gone (the
+    // reaper removed it), and the list must stop showing it.
+    ref.invalidate(engineerWorkspacesProvider);
   }
 
   static bool _isUrgent(EngineerWorkspace workspace, DateTime now) =>

@@ -49,7 +49,8 @@ export const NAV_GROUPS: NavGroup[] = [
       { href: "/approvals", label: "nav.approvals", icon: ShieldCheck },
       { href: "/audit", label: "nav.audit", icon: ScrollText },
       { href: "/access", label: "nav.access", icon: Users },
-      { href: "/customers", label: "nav.customers", icon: CreditCard },
+      // Audit A10: every customers route needs Super Admin (aura_core/api/billing.py).
+      { href: "/customers", label: "nav.customers", icon: CreditCard, superAdminOnly: true },
       { href: "/settings", label: "nav.settings", icon: Settings, superAdminOnly: true },
     ],
   },

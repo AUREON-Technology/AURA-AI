@@ -270,7 +270,7 @@ String agentTaskStatusLabel(AppLocalizations l10n, String status) => switch (sta
       _ => status,
     };
 
-class _TaskTile extends StatelessWidget {
+class _TaskTile extends ConsumerWidget {
   const _TaskTile({required this.project, required this.onTap, this.selected = false});
 
   final AgentProject project;
@@ -280,8 +280,23 @@ class _TaskTile extends StatelessWidget {
   /// Drawn as the open one, in the wide layout's list.
   final bool selected;
 
+  /// Audit E4 (2026-11-30): a task awaiting approval showed only a status chip, with no way to
+  /// approve, refuse or cancel it. Review opens the task (what tapping the tile does), where each
+  /// held call is approved on its own: push, commit and pull request are separate decisions
+  /// (owner decision D-7), so the list does not approve them all in one tap.
+  Future<void> _cancel(BuildContext context, WidgetRef ref) async {
+    final messenger = ScaffoldMessenger.of(context);
+    final palette = AuraPalette.of(context);
+    try {
+      await ref.read(agentTaskRepositoryProvider).cancel(task.id);
+    } catch (e) {
+      AuraSnackbar.showOn(messenger, palette: palette, message: AuraFailure.from(e).message, kind: AuraSnackbarKind.error);
+    }
+    ref.invalidate(agentTasksProvider);
+  }
+
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final palette = AuraPalette.of(context);
     final l10n = context.l10n;
     final failed = task.isFailed;
@@ -336,6 +351,24 @@ class _TaskTile extends StatelessWidget {
               Padding(
                 padding: const EdgeInsets.only(top: AuraSpacing.xs),
                 child: Text(task.errorMessage!, style: Theme.of(context).textTheme.labelMedium?.copyWith(color: palette.danger)),
+              ),
+            if (task.status == 'awaiting_approval' || task.status == 'queued' || task.status == 'running')
+              Wrap(
+                spacing: AuraSpacing.sm,
+                children: [
+                  if (task.status == 'awaiting_approval')
+                    TextButton(
+                      key: ValueKey('agent-task-review-${task.id}'),
+                      onPressed: onTap,
+                      child: Text(l10n.agentTaskReview),
+                    )
+                  else
+                    TextButton(
+                      key: ValueKey('agent-task-cancel-${task.id}'),
+                      onPressed: () => _cancel(context, ref),
+                      child: Text(l10n.agentTaskCancelTask),
+                    ),
+                ],
               ),
           ],
         ),
