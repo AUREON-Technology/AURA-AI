@@ -3,8 +3,13 @@ import 'dart:typed_data';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import 'package:aura_client/core/auth/token_manager.dart';
+import 'package:aura_client/core/config/backend_url_provider.dart';
 import 'package:aura_client/core/network/aura_api_client.dart';
 import 'package:aura_client/core/network/aura_api_error.dart';
+import 'package:aura_client/core/security/device_validation_service.dart';
+import 'package:aura_client/core/workspaces/active_workspace.dart';
+import 'package:http/http.dart' as http;
 import 'package:aura_client/features/chat/data/turn_meta.dart' show PendingToolCall;
 import 'package:file_picker/file_picker.dart';
 import 'package:url_launcher/url_launcher.dart';
@@ -144,6 +149,72 @@ String? planComplexity(String plan) {
   return const {'low', 'medium', 'high'}.contains(word) ? word : null;
 }
 
+/// One file attached to a project (`POST /agents/tasks/attachments`, ADR-064).
+class TaskAttachment {
+  const TaskAttachment({
+    required this.id,
+    required this.name,
+    required this.bytes,
+    required this.kind,
+    required this.status,
+    this.chars = 0,
+    this.notes = const [],
+  });
+
+  final String id;
+  final String name;
+  final int bytes;
+  final String kind;
+
+  /// read | partly_read | unreadable: an image or audio file is attached and named, but its
+  /// contents are not text the analyst can read.
+  final String status;
+  final int chars;
+  final List<String> notes;
+
+  factory TaskAttachment.fromJson(Map<String, dynamic> json) => TaskAttachment(
+        id: json['id']?.toString() ?? '',
+        name: json['name']?.toString() ?? '',
+        bytes: (json['bytes'] as num?)?.toInt() ?? 0,
+        kind: json['kind']?.toString() ?? '',
+        status: json['status']?.toString() ?? 'unreadable',
+        chars: (json['chars'] as num?)?.toInt() ?? 0,
+        notes: (json['notes'] is List) ? [for (final n in json['notes'] as List) n.toString()] : const [],
+      );
+}
+
+/// Uploads one file and answers what the server could read of it. A provider so tests can stand in
+/// for the multipart request, which [AuraApiClient] does not carry (the knowledge upload builds its
+/// own the same way).
+final taskAttachmentUploaderProvider = Provider<Future<TaskAttachment> Function(String name, Uint8List bytes)>(
+  (ref) => (name, bytes) => _uploadAttachment(ref, name, bytes),
+);
+
+Future<TaskAttachment> _uploadAttachment(Ref ref, String name, Uint8List bytes) async {
+  final tokens = ref.read(tokenManagerProvider);
+  final backend = ref.read(backendUrlProvider);
+  Future<http.StreamedResponse> send() async {
+    final token = await tokens.getValidAccessToken();
+    final request = http.MultipartRequest('POST', Uri.parse('$backend/api/v3/agents/tasks/attachments'))
+      ..files.add(http.MultipartFile.fromBytes('file', bytes, filename: name));
+    if (token != null) request.headers['Authorization'] = 'Bearer $token';
+    request.headers.addAll(await workspaceHeaders(ref));
+    request.headers.addAll(await DeviceValidationService.getAttestationHeaders(backendUrl: backend));
+    return http.Client().send(request);
+  }
+
+  var streamed = await send().timeout(const Duration(minutes: 3));
+  if (streamed.statusCode == 401) {
+    tokens.invalidateAccessToken();
+    streamed = await send().timeout(const Duration(minutes: 3));
+  }
+  final response = await http.Response.fromStream(streamed);
+  if (response.statusCode != 201) {
+    throw AuraApiError.fromResponse(statusCode: response.statusCode, body: response.body);
+  }
+  return TaskAttachment.fromJson(_asMap(_asMap(jsonDecode(response.body))['attachment']));
+}
+
 /// The task's download is gone: never packaged, or past its keep time.
 class ArtifactExpired implements Exception {
   const ArtifactExpired();
@@ -188,6 +259,8 @@ class AgentTaskRepository {
     required String clientRequestId,
     String? persona,
     String? priority,
+    List<String> attachments = const [],
+    Map<String, dynamic>? delivery,
   }) async {
     final response = await _api.request(
       method: 'POST',
@@ -198,6 +271,8 @@ class AgentTaskRepository {
         'persona': ?persona,
         'priority': ?priority,
         'client_request_id': clientRequestId,
+        if (attachments.isNotEmpty) 'attachments': attachments,
+        'delivery': ?delivery,
       },
     );
     if (response.statusCode != 200 && response.statusCode != 202) {

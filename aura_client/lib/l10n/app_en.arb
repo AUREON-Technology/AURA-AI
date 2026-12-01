@@ -7557,6 +7557,147 @@
       }
     }
   },
+  "newProjectTitle": "New project",
+  "@newProjectTitle": {
+    "description": "New project page title and entry-point label"
+  },
+  "newProjectSpecLabel": "What should be built?",
+  "@newProjectSpecLabel": {
+    "description": "New project: spec field label"
+  },
+  "newProjectSpecHint": "Describe the project: what it does, who uses it, the features, any technology you want, and how you will know it is done.",
+  "@newProjectSpecHint": {
+    "description": "New project: spec field hint"
+  },
+  "newProjectCounter": "{count} / {max}",
+  "@newProjectCounter": {
+    "description": "New project: characters used of the limit",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      },
+      "max": {
+        "type": "int"
+      }
+    }
+  },
+  "newProjectTooLong": "The description is over the {max}-character limit.",
+  "@newProjectTooLong": {
+    "description": "New project: spec too long",
+    "placeholders": {
+      "max": {
+        "type": "int"
+      }
+    }
+  },
+  "newProjectFilesHeading": "Files",
+  "@newProjectFilesHeading": {
+    "description": "New project: attachments heading"
+  },
+  "newProjectAttach": "Attach files",
+  "@newProjectAttach": {
+    "description": "New project: attach button"
+  },
+  "newProjectAttachNote": "Any type. Documents, spreadsheets, PDFs, code, text and ZIPs are read in full for the analyst; other files are attached by name.",
+  "@newProjectAttachNote": {
+    "description": "New project: what attaching does"
+  },
+  "attachStatusRead": "Read",
+  "@attachStatusRead": {
+    "description": "Attachment status"
+  },
+  "attachStatusPartly": "Partly read",
+  "@attachStatusPartly": {
+    "description": "Attachment status"
+  },
+  "attachStatusUnreadable": "Attached, not readable",
+  "@attachStatusUnreadable": {
+    "description": "Attachment status: an image, audio or other binary"
+  },
+  "attachStatusUploading": "Uploading…",
+  "@attachStatusUploading": {
+    "description": "Attachment status"
+  },
+  "attachStatusFailed": "Upload failed",
+  "@attachStatusFailed": {
+    "description": "Attachment status"
+  },
+  "attachRemove": "Remove",
+  "@attachRemove": {
+    "description": "Remove an attachment"
+  },
+  "attachRetry": "Retry",
+  "@attachRetry": {
+    "description": "Retry a failed upload"
+  },
+  "newProjectDeliveryHeading": "Delivery",
+  "@newProjectDeliveryHeading": {
+    "description": "New project: delivery section"
+  },
+  "newProjectUseRepo": "Use a GitHub repository",
+  "@newProjectUseRepo": {
+    "description": "New project: repository switch"
+  },
+  "newProjectUseRepoNote": "The code arrives as a draft pull request from a branch the agents create.",
+  "@newProjectUseRepoNote": {
+    "description": "New project: what a repository means"
+  },
+  "newProjectNoRepoCloud": "Without a repository, a cloud project is delivered as a ZIP you download.",
+  "@newProjectNoRepoCloud": {
+    "description": "New project: no repository, cloud"
+  },
+  "newProjectNoRepoDesktop": "Without a repository, the files are written into your folder on this computer.",
+  "@newProjectNoRepoDesktop": {
+    "description": "New project: no repository, desktop"
+  },
+  "newProjectRepoLabel": "Repository",
+  "@newProjectRepoLabel": {
+    "description": "New project: repository picker label"
+  },
+  "newProjectBaseLabel": "Pull request into (branch)",
+  "@newProjectBaseLabel": {
+    "description": "New project: base branch field label"
+  },
+  "newProjectBaseHint": "Leave empty for the repository's default branch",
+  "@newProjectBaseHint": {
+    "description": "New project: base branch hint"
+  },
+  "newProjectBaseInvalid": "That is not a valid branch name.",
+  "@newProjectBaseInvalid": {
+    "description": "New project: base branch error"
+  },
+  "newProjectConnectGithub": "Connect GitHub to choose a repository",
+  "@newProjectConnectGithub": {
+    "description": "New project: GitHub not linked"
+  },
+  "newProjectNoRepos": "Your GitHub account has no repositories you can push to.",
+  "@newProjectNoRepos": {
+    "description": "New project: no repositories"
+  },
+  "newProjectRunsHeading": "Where it runs",
+  "@newProjectRunsHeading": {
+    "description": "New project: target section"
+  },
+  "newProjectRunsCloud": "Cloud",
+  "@newProjectRunsCloud": {
+    "description": "New project: run in the cloud"
+  },
+  "newProjectRunsDesktop": "This computer",
+  "@newProjectRunsDesktop": {
+    "description": "New project: run on the paired desktop"
+  },
+  "newProjectRunsDesktopNote": "Needs AURA Desktop paired with your account.",
+  "@newProjectRunsDesktopNote": {
+    "description": "New project: desktop requirement"
+  },
+  "newProjectSubmit": "Ask the analyst for a plan",
+  "@newProjectSubmit": {
+    "description": "New project: submit"
+  },
+  "newProjectSubmitted": "Sent. The analyst is writing the plan.",
+  "@newProjectSubmitted": {
+    "description": "New project: submitted"
+  },
   "runSearchTitle": "Run history",
   "@runSearchTitle": {
     "description": "Run search screen title"

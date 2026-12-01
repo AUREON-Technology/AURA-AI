@@ -19,6 +19,7 @@ import '../platform/browser_address.dart';
 import '../sync/sync_alert_banner.dart';
 import '../../features/engineering/presentation/agent_task_detail_page.dart';
 import '../../features/engineering/presentation/agent_tasks_page.dart';
+import '../../features/engineering/presentation/new_project_page.dart';
 import '../../features/engineering/presentation/engineer_history_page.dart';
 import '../../features/engineering/presentation/run_history_page.dart';
 import '../../features/engineering/presentation/usage_page.dart';
@@ -759,6 +760,11 @@ final routerProvider = Provider<GoRouter>((ref) {
           GoRoute(
             path: '/engineer-tasks',
             builder: (context, state) => const AgentTasksPage(),
+          ),
+          // Before ':id', which would otherwise take "new" for a task id.
+          GoRoute(
+            path: '/engineer-tasks/new',
+            builder: (context, state) => const NewProjectPage(),
           ),
           GoRoute(
             path: '/engineer-tasks/:id',

@@ -9462,6 +9462,198 @@ abstract class AppLocalizations {
   /// **'File: {value}'**
   String agentTaskCallPath(String value);
 
+  /// New project page title and entry-point label
+  ///
+  /// In en, this message translates to:
+  /// **'New project'**
+  String get newProjectTitle;
+
+  /// New project: spec field label
+  ///
+  /// In en, this message translates to:
+  /// **'What should be built?'**
+  String get newProjectSpecLabel;
+
+  /// New project: spec field hint
+  ///
+  /// In en, this message translates to:
+  /// **'Describe the project: what it does, who uses it, the features, any technology you want, and how you will know it is done.'**
+  String get newProjectSpecHint;
+
+  /// New project: characters used of the limit
+  ///
+  /// In en, this message translates to:
+  /// **'{count} / {max}'**
+  String newProjectCounter(int count, int max);
+
+  /// New project: spec too long
+  ///
+  /// In en, this message translates to:
+  /// **'The description is over the {max}-character limit.'**
+  String newProjectTooLong(int max);
+
+  /// New project: attachments heading
+  ///
+  /// In en, this message translates to:
+  /// **'Files'**
+  String get newProjectFilesHeading;
+
+  /// New project: attach button
+  ///
+  /// In en, this message translates to:
+  /// **'Attach files'**
+  String get newProjectAttach;
+
+  /// New project: what attaching does
+  ///
+  /// In en, this message translates to:
+  /// **'Any type. Documents, spreadsheets, PDFs, code, text and ZIPs are read in full for the analyst; other files are attached by name.'**
+  String get newProjectAttachNote;
+
+  /// Attachment status
+  ///
+  /// In en, this message translates to:
+  /// **'Read'**
+  String get attachStatusRead;
+
+  /// Attachment status
+  ///
+  /// In en, this message translates to:
+  /// **'Partly read'**
+  String get attachStatusPartly;
+
+  /// Attachment status: an image, audio or other binary
+  ///
+  /// In en, this message translates to:
+  /// **'Attached, not readable'**
+  String get attachStatusUnreadable;
+
+  /// Attachment status
+  ///
+  /// In en, this message translates to:
+  /// **'Uploading…'**
+  String get attachStatusUploading;
+
+  /// Attachment status
+  ///
+  /// In en, this message translates to:
+  /// **'Upload failed'**
+  String get attachStatusFailed;
+
+  /// Remove an attachment
+  ///
+  /// In en, this message translates to:
+  /// **'Remove'**
+  String get attachRemove;
+
+  /// Retry a failed upload
+  ///
+  /// In en, this message translates to:
+  /// **'Retry'**
+  String get attachRetry;
+
+  /// New project: delivery section
+  ///
+  /// In en, this message translates to:
+  /// **'Delivery'**
+  String get newProjectDeliveryHeading;
+
+  /// New project: repository switch
+  ///
+  /// In en, this message translates to:
+  /// **'Use a GitHub repository'**
+  String get newProjectUseRepo;
+
+  /// New project: what a repository means
+  ///
+  /// In en, this message translates to:
+  /// **'The code arrives as a draft pull request from a branch the agents create.'**
+  String get newProjectUseRepoNote;
+
+  /// New project: no repository, cloud
+  ///
+  /// In en, this message translates to:
+  /// **'Without a repository, a cloud project is delivered as a ZIP you download.'**
+  String get newProjectNoRepoCloud;
+
+  /// New project: no repository, desktop
+  ///
+  /// In en, this message translates to:
+  /// **'Without a repository, the files are written into your folder on this computer.'**
+  String get newProjectNoRepoDesktop;
+
+  /// New project: repository picker label
+  ///
+  /// In en, this message translates to:
+  /// **'Repository'**
+  String get newProjectRepoLabel;
+
+  /// New project: base branch field label
+  ///
+  /// In en, this message translates to:
+  /// **'Pull request into (branch)'**
+  String get newProjectBaseLabel;
+
+  /// New project: base branch hint
+  ///
+  /// In en, this message translates to:
+  /// **'Leave empty for the repository\'s default branch'**
+  String get newProjectBaseHint;
+
+  /// New project: base branch error
+  ///
+  /// In en, this message translates to:
+  /// **'That is not a valid branch name.'**
+  String get newProjectBaseInvalid;
+
+  /// New project: GitHub not linked
+  ///
+  /// In en, this message translates to:
+  /// **'Connect GitHub to choose a repository'**
+  String get newProjectConnectGithub;
+
+  /// New project: no repositories
+  ///
+  /// In en, this message translates to:
+  /// **'Your GitHub account has no repositories you can push to.'**
+  String get newProjectNoRepos;
+
+  /// New project: target section
+  ///
+  /// In en, this message translates to:
+  /// **'Where it runs'**
+  String get newProjectRunsHeading;
+
+  /// New project: run in the cloud
+  ///
+  /// In en, this message translates to:
+  /// **'Cloud'**
+  String get newProjectRunsCloud;
+
+  /// New project: run on the paired desktop
+  ///
+  /// In en, this message translates to:
+  /// **'This computer'**
+  String get newProjectRunsDesktop;
+
+  /// New project: desktop requirement
+  ///
+  /// In en, this message translates to:
+  /// **'Needs AURA Desktop paired with your account.'**
+  String get newProjectRunsDesktopNote;
+
+  /// New project: submit
+  ///
+  /// In en, this message translates to:
+  /// **'Ask the analyst for a plan'**
+  String get newProjectSubmit;
+
+  /// New project: submitted
+  ///
+  /// In en, this message translates to:
+  /// **'Sent. The analyst is writing the plan.'**
+  String get newProjectSubmitted;
+
   /// Run search screen title
   ///
   /// In en, this message translates to:

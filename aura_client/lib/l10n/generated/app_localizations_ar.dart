@@ -5666,6 +5666,112 @@ class AppLocalizationsAr extends AppLocalizations {
   }
 
   @override
+  String get newProjectTitle => 'مشروع جديد';
+
+  @override
+  String get newProjectSpecLabel => 'عايز يتبني إيه؟';
+
+  @override
+  String get newProjectSpecHint =>
+      'اوصف المشروع: بيعمل إيه، مين هيستخدمه، المميزات، أي تقنية عايزها، وهتعرف إزاي إنه خلص.';
+
+  @override
+  String newProjectCounter(int count, int max) {
+    return '$count / $max';
+  }
+
+  @override
+  String newProjectTooLong(int max) {
+    return 'الوصف أطول من حد الـ $max حرف.';
+  }
+
+  @override
+  String get newProjectFilesHeading => 'الملفات';
+
+  @override
+  String get newProjectAttach => 'أرفق ملفات';
+
+  @override
+  String get newProjectAttachNote =>
+      'أي نوع. المستندات والجداول والـ PDF والكود والنصوص وملفات ZIP بتتقري كاملة للمحلل؛ الملفات التانية بتترفق باسمها.';
+
+  @override
+  String get attachStatusRead => 'اتقرا';
+
+  @override
+  String get attachStatusPartly => 'اتقرا جزء منه';
+
+  @override
+  String get attachStatusUnreadable => 'مرفق، مش مقروء';
+
+  @override
+  String get attachStatusUploading => 'بيترفع…';
+
+  @override
+  String get attachStatusFailed => 'الرفع فشل';
+
+  @override
+  String get attachRemove => 'شيل';
+
+  @override
+  String get attachRetry => 'حاول تاني';
+
+  @override
+  String get newProjectDeliveryHeading => 'التسليم';
+
+  @override
+  String get newProjectUseRepo => 'استخدم مستودع GitHub';
+
+  @override
+  String get newProjectUseRepoNote =>
+      'الكود هيوصل كـ pull request مسودة من فرع الوكلاء بيعملوه.';
+
+  @override
+  String get newProjectNoRepoCloud =>
+      'من غير مستودع، مشروع السحابة بيتسلّم كملف ZIP تنزّله.';
+
+  @override
+  String get newProjectNoRepoDesktop =>
+      'من غير مستودع، الملفات بتتكتب في الفولدر بتاعك على الجهاز ده.';
+
+  @override
+  String get newProjectRepoLabel => 'المستودع';
+
+  @override
+  String get newProjectBaseLabel => 'الـ pull request على فرع';
+
+  @override
+  String get newProjectBaseHint => 'سيبه فاضي للفرع الأساسي للمستودع';
+
+  @override
+  String get newProjectBaseInvalid => 'ده مش اسم فرع صحيح.';
+
+  @override
+  String get newProjectConnectGithub => 'اربط GitHub عشان تختار مستودع';
+
+  @override
+  String get newProjectNoRepos =>
+      'حساب GitHub بتاعك مفيهوش مستودعات تقدر ترفع عليها.';
+
+  @override
+  String get newProjectRunsHeading => 'هيشتغل فين';
+
+  @override
+  String get newProjectRunsCloud => 'السحابة';
+
+  @override
+  String get newProjectRunsDesktop => 'الجهاز ده';
+
+  @override
+  String get newProjectRunsDesktopNote => 'محتاج AURA Desktop متربط بحسابك.';
+
+  @override
+  String get newProjectSubmit => 'اطلب خطة من المحلل';
+
+  @override
+  String get newProjectSubmitted => 'اتبعت. المحلل بيكتب الخطة.';
+
+  @override
   String get runSearchTitle => 'سجل التشغيلات';
 
   @override

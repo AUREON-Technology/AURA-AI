@@ -5644,6 +5644,114 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
+  String get newProjectTitle => 'New project';
+
+  @override
+  String get newProjectSpecLabel => 'What should be built?';
+
+  @override
+  String get newProjectSpecHint =>
+      'Describe the project: what it does, who uses it, the features, any technology you want, and how you will know it is done.';
+
+  @override
+  String newProjectCounter(int count, int max) {
+    return '$count / $max';
+  }
+
+  @override
+  String newProjectTooLong(int max) {
+    return 'The description is over the $max-character limit.';
+  }
+
+  @override
+  String get newProjectFilesHeading => 'Files';
+
+  @override
+  String get newProjectAttach => 'Attach files';
+
+  @override
+  String get newProjectAttachNote =>
+      'Any type. Documents, spreadsheets, PDFs, code, text and ZIPs are read in full for the analyst; other files are attached by name.';
+
+  @override
+  String get attachStatusRead => 'Read';
+
+  @override
+  String get attachStatusPartly => 'Partly read';
+
+  @override
+  String get attachStatusUnreadable => 'Attached, not readable';
+
+  @override
+  String get attachStatusUploading => 'Uploading…';
+
+  @override
+  String get attachStatusFailed => 'Upload failed';
+
+  @override
+  String get attachRemove => 'Remove';
+
+  @override
+  String get attachRetry => 'Retry';
+
+  @override
+  String get newProjectDeliveryHeading => 'Delivery';
+
+  @override
+  String get newProjectUseRepo => 'Use a GitHub repository';
+
+  @override
+  String get newProjectUseRepoNote =>
+      'The code arrives as a draft pull request from a branch the agents create.';
+
+  @override
+  String get newProjectNoRepoCloud =>
+      'Without a repository, a cloud project is delivered as a ZIP you download.';
+
+  @override
+  String get newProjectNoRepoDesktop =>
+      'Without a repository, the files are written into your folder on this computer.';
+
+  @override
+  String get newProjectRepoLabel => 'Repository';
+
+  @override
+  String get newProjectBaseLabel => 'Pull request into (branch)';
+
+  @override
+  String get newProjectBaseHint =>
+      'Leave empty for the repository\'s default branch';
+
+  @override
+  String get newProjectBaseInvalid => 'That is not a valid branch name.';
+
+  @override
+  String get newProjectConnectGithub => 'Connect GitHub to choose a repository';
+
+  @override
+  String get newProjectNoRepos =>
+      'Your GitHub account has no repositories you can push to.';
+
+  @override
+  String get newProjectRunsHeading => 'Where it runs';
+
+  @override
+  String get newProjectRunsCloud => 'Cloud';
+
+  @override
+  String get newProjectRunsDesktop => 'This computer';
+
+  @override
+  String get newProjectRunsDesktopNote =>
+      'Needs AURA Desktop paired with your account.';
+
+  @override
+  String get newProjectSubmit => 'Ask the analyst for a plan';
+
+  @override
+  String get newProjectSubmitted => 'Sent. The analyst is writing the plan.';
+
+  @override
   String get runSearchTitle => 'Run history';
 
   @override

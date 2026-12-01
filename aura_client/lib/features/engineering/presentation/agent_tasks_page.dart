@@ -85,6 +85,14 @@ class _AgentTasksPageState extends ConsumerState<AgentTasksPage> {
           physics: const AlwaysScrollableScrollPhysics(),
           padding: const EdgeInsets.all(AuraSpacing.md),
           children: [
+            AuraButton(
+              key: const ValueKey('agent-tasks-new-project'),
+              label: l10n.newProjectTitle,
+              icon: Icons.add_box_outlined,
+              expand: true,
+              onPressed: () => context.push('/engineer-tasks/new'),
+            ),
+            const SizedBox(height: AuraSpacing.md),
             AuraTextField(
               controller: _goal,
               hintText: l10n.agentTasksGoalHint,

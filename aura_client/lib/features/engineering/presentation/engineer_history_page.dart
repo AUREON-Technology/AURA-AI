@@ -55,6 +55,13 @@ class _EngineerHistoryPageState extends ConsumerState<EngineerHistoryPage> {
         backgroundColor: palette.background,
         title: Text(context.l10n.settingsEngineerTitle),
         actions: [
+          // UX-01: starting a project is a labelled action, not an icon to discover.
+          TextButton.icon(
+            key: const ValueKey('engineer-new-project-button'),
+            icon: const Icon(Icons.add_box_outlined),
+            label: Text(context.l10n.newProjectTitle),
+            onPressed: () => context.push('/engineer-tasks/new'),
+          ),
           IconButton(
             key: const ValueKey('engineer-tasks-button'),
             tooltip: context.l10n.engineeringTasksTooltip,
