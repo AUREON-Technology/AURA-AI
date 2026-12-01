@@ -325,7 +325,7 @@ class HostAgentClient {
       case 'rename_file':
         return taskHandler.renameFile(params, callId: id?.toString());
       case 'read_file':
-        return taskHandler.readFile(params);
+        return taskHandler.readFile(params, callId: id?.toString());
       case 'list_roots':
         return taskHandler.listRoots(params);
       case 'init_git':

@@ -1300,6 +1300,7 @@
   "hostdCodeInvalidTaskKey": "الـ Host Daemon معرفش المهمة دي. حدّث التطبيق وجرّب تاني.",
   "hostdCodeIsolatedTaskUnresolved": "مقدرناش نجهّز نسخة معزولة من الفولدر للمهمة دي.",
   "hostdCodeInvalidOrigin": "الـ Host Daemon معرفش الطلب ده جاي منين، علشان كده رفضه. حدّث التطبيق وجرّب تاني.",
+  "hostdCodeSecretReadRemote": "الملف ده شكله فيه أسرار وفي فولدر إنت مش واثق فيه، فمينفعش يتقرا من موبايلك أو من الويب. اقراه من تطبيق الديسكتوب، أو خلّي الفولدر موثوق هناك.",
   "hostdCodeUnknownTask": "الـ daemon بتاع AURA على الكمبيوتر ده اتعمله restart في نص المهمة، فمبقاش عارفها. اسأل تاني علشان تبدأ واحدة جديدة.",
   "hostdCodeDiagnosticsUntrusted": "المشاكل بتتفحص في الفولدرات الموثوقة بس. خلّي الفولدر ده موثوق علشان تفحصه.",
   "hostdCodeInvalidRequestBody": "الطلب اللي راح للـ Host Daemon مكانش بالشكل اللي مستنيه. حدّث التطبيق وجرّب تاني.",

@@ -761,10 +761,10 @@ class TaskHandler {
     }
   }
 
-  Future<Map<String, Object?>> readFile(Map<String, dynamic> params) async {
+  Future<Map<String, Object?>> readFile(Map<String, dynamic> params, {String? callId}) async {
     _refresh();
     // Read-only: no confirmation for a remote task, but it still stops once remote control is off.
-    _checkRemote(params);
+    final remote = _checkRemote(params);
     final path = _requireString(params, 'path');
     final taskId = params['task_id'] as String?;
     var root = _boundRootFor(taskId);
@@ -775,7 +775,34 @@ class TaskHandler {
     if (root == null) {
       throw RpcError('no granted workspace root contains "$path"');
     }
-    final resolved = _roots.requireContained(root, path);
+    var resolved = _roots.requireContained(root, path);
+    // Audit D9: a file of secrets in a folder the person has not trusted is read only once they
+    // approve it here (shown like a held command); from the phone or the web, never.
+    if (!root.trusted && isSecretFile(resolved)) {
+      if (remote) {
+        throw RpcError(
+          'refusing to read $path: it looks like a file of secrets, and this folder is not trusted '
+          '-- read it from the desktop app, or trust the folder there',
+          code: HostdErrorCode.secretReadRemote,
+        );
+      }
+      final PendingApproval approval;
+      try {
+        approval = _approvals.createForCommand(
+          canonicalCommand: 'read secrets file: $path',
+          cwd: root.canonicalPath,
+          rootPath: root.canonicalPath,
+        );
+      } on ApprovalQueueFullError catch (error) {
+        throw RpcError(error.message, code: error.code);
+      }
+      await _awaitDecision(approval, callId: callId, verb: 'read', subject: path);
+      // G-05: the grants as they stand after the person answered.
+      _refresh();
+      final current = _currentGrantFor(root);
+      if (current == null) throw RpcError('workspace root is no longer granted -- refusing approved read: $path');
+      resolved = _roots.requireContained(current, path);
+    }
     final file = File(resolved);
     if (!file.existsSync()) {
       throw RpcError('$path does not exist');

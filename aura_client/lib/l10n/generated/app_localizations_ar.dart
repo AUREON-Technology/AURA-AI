@@ -4766,6 +4766,10 @@ class AppLocalizationsAr extends AppLocalizations {
       'الـ Host Daemon معرفش الطلب ده جاي منين، علشان كده رفضه. حدّث التطبيق وجرّب تاني.';
 
   @override
+  String get hostdCodeSecretReadRemote =>
+      'الملف ده شكله فيه أسرار وفي فولدر إنت مش واثق فيه، فمينفعش يتقرا من موبايلك أو من الويب. اقراه من تطبيق الديسكتوب، أو خلّي الفولدر موثوق هناك.';
+
+  @override
   String get hostdCodeUnknownTask =>
       'الـ daemon بتاع AURA على الكمبيوتر ده اتعمله restart في نص المهمة، فمبقاش عارفها. اسأل تاني علشان تبدأ واحدة جديدة.';
 

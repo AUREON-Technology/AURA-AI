@@ -7902,6 +7902,12 @@ abstract class AppLocalizations {
   /// **'The Host Daemon couldn\'t tell where this request came from, so it refused it. Update the app and try again.'**
   String get hostdCodeInvalidOrigin;
 
+  /// aura_hostd error code secret_read_remote (hostd_error_codes.dart)
+  ///
+  /// In en, this message translates to:
+  /// **'That looks like a file of secrets in a folder you haven\'t trusted, so it can\'t be read from your phone or the web. Read it from the desktop app, or trust the folder there.'**
+  String get hostdCodeSecretReadRemote;
+
   /// aura_hostd error code unknown_task (hostd_error_codes.dart)
   ///
   /// In en, this message translates to:

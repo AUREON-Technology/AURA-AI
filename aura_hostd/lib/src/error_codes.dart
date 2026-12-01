@@ -123,6 +123,10 @@ abstract final class HostdErrorCode {
   /// WP8 (D-10c): a remote task's run or write arrived without `confirmed: true`.
   static const remoteConfirmationRequired = 'remote_confirmation_required';
 
+  /// Audit D9: a phone or web task asked to read a file of secrets in an untrusted folder. Reads
+  /// are never confirm-gated remotely, so nobody there could approve it; it is refused.
+  static const secretReadRemote = 'secret_read_remote';
+
   /// G-04 (SEC-03): `task_key` is not one safe path segment.
   static const invalidTaskKey = 'invalid_task_key';
 
@@ -203,6 +207,7 @@ abstract final class HostdErrorCode {
     invalidRequestBody,
     remoteControlDisabled,
     remoteConfirmationRequired,
+    secretReadRemote,
     invalidTaskKey,
     isolatedTaskUnresolved,
     invalidOrigin,
