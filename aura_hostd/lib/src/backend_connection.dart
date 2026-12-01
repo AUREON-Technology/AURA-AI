@@ -93,6 +93,9 @@ class BackendConnection {
       authToken: token,
       taskHandler: handler,
     );
+    // Audit D3: a renewed device token is saved at once, so a restart reconnects with it.
+    client.onTokenRenewed = (renewed) =>
+        configStore.saveCredentials(backendUrl: config.backendUrl, authToken: renewed);
     _client = client;
     _logger('Connecting to ${config.backendUrl} ...');
     unawaited(client.run());

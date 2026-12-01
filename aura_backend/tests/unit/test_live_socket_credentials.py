@@ -75,6 +75,40 @@ class TestHostAgentSocket:
                 assert await registry.resolve(UserId("engineer-1")) is not None
 
 
+class TestRenewingOverTheSocket:
+    """Audit D3 (2026-11-30): a daemon's 30-day device token had no renewal, so every paired
+    computer was cut off on day 30, mid-command."""
+
+    async def test_a_renew_frame_answers_with_a_successor_and_adopts_it(self, container) -> None:
+        from fastapi.testclient import TestClient
+
+        asked: list[str] = []
+
+        async def renewer(token: str):
+            asked.append(token)
+            return {"access_token": "engineer-1", "expires_in": 2592000}
+
+        container.device_token_renewer = renewer
+        await container.startup()
+        with TestClient(build_app(container, authenticator=_Revocable())) as client:
+            with client.websocket_connect("/api/v3/host/agent") as ws:
+                ws.send_json({"type": "auth", "token": "engineer-1"})
+                ws.send_json({"type": "renew", "token": "someone-else"})
+                reply = ws.receive_json()
+        assert reply == {"type": "renewed", "token": "engineer-1", "expires_in": 2592000}
+        assert asked == ["engineer-1"], "minted for the socket's own credential, never the frame's"
+
+    async def test_without_a_renewer_the_daemon_is_told_no(self, container) -> None:
+        from fastapi.testclient import TestClient
+
+        await container.startup()
+        with TestClient(build_app(container, authenticator=_Revocable())) as client:
+            with client.websocket_connect("/api/v3/host/agent") as ws:
+                ws.send_json({"type": "auth", "token": "engineer-1"})
+                ws.send_json({"type": "renew"})
+                assert ws.receive_json() == {"type": "renew_refused"}
+
+
 class TestDeviceTokenScope:
     def _decode(self, token: str, request) -> dict:
         return asyncio.run(jwt_auth.verify_access_token(
@@ -118,3 +152,37 @@ class TestDeviceTokenScope:
             headers: dict = {}
 
         assert self._decode(token, _HttpRequest())["uid"] == "u3"
+
+    def test_a_daemon_token_renews_to_a_successor_for_the_same_device(self, monkeypatch) -> None:
+        import services.rbac as rbac
+        from aura_core.api.host_agent import _HeaderCarrier
+
+        async def stamp(info):
+            return {**info, "role": "Developer"}
+
+        monkeypatch.setattr(rbac, "stamp_role", stamp)
+        old = jwt_auth.issue_device_token(
+            {"uid": "u4", "email": "u@example.com", "role": "Admin"}, device_id="d4",
+            scope=jwt_auth.HOST_AGENT_SCOPE,
+        )["access_token"]
+
+        renewed = asyncio.run(jwt_auth.renew_device_token(old))
+
+        assert renewed is not None and renewed["device_id"] == "d4"
+        claims = self._decode(renewed["access_token"], _HeaderCarrier({"authorization": f"Bearer {renewed['access_token']}"}))
+        assert claims["uid"] == "u4"
+        payload = jwt_auth._decode_access_token(renewed["access_token"])
+        assert payload["scope"] == jwt_auth.HOST_AGENT_SCOPE and payload["device_id"] == "d4"
+        assert payload["role"] == "Developer", "the role is resolved again, not copied"
+
+    def test_only_a_live_daemon_token_renews(self, monkeypatch) -> None:
+        app_token = jwt_auth.issue_device_token({"uid": "u5", "email": "u@example.com"}, device_id="d5")["access_token"]
+        assert asyncio.run(jwt_auth.renew_device_token(app_token)) is None, "the app's own token is not a daemon's"
+        assert asyncio.run(jwt_auth.renew_device_token("not-a-token")) is None
+
+        daemon = jwt_auth.issue_device_token(
+            {"uid": "u6", "email": "u@example.com"}, device_id="d6", scope=jwt_auth.HOST_AGENT_SCOPE,
+        )["access_token"]
+        monkeypatch.setattr(jwt_auth, "is_device_revoked", lambda device_id: device_id == "d6")
+        assert asyncio.run(jwt_auth.renew_device_token(daemon)) is None, "a revoked device does not renew"
+

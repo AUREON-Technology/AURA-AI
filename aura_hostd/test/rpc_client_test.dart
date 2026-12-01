@@ -179,6 +179,45 @@ void main() {
     expect(firstFrame['token'], 'secret-token');
   });
 
+  // Audit D3 (2026-11-30): a device token in its last week is renewed over the socket and saved.
+  String jwtExpiringIn(Duration left) {
+    String part(Object value) => base64Url.encode(utf8.encode(jsonEncode(value))).replaceAll('=', '');
+    final exp = DateTime.now().toUtc().add(left).millisecondsSinceEpoch ~/ 1000;
+    return '${part({'alg': 'HS256'})}.${part({'sub': 'u1', 'exp': exp})}.sig';
+  }
+
+  test('a token in its last week asks for a successor and saves the one it gets', () async {
+    final old = jwtExpiringIn(const Duration(days: 3));
+    final saved = <String>[];
+    final client = HostAgentClient(
+      wsUrl: server.wsUrl,
+      authToken: old,
+      taskHandler: TaskHandler(WorkspaceRoots(const [])),
+      logger: (_) {},
+    )..onTokenRenewed = saved.add;
+    unawaited(client.run());
+    addTearDown(client.stop);
+
+    final socket = await server.clientSocket;
+    final frames = socket.map((m) => jsonDecode(m as String) as Map<String, dynamic>);
+    final received = <Map<String, dynamic>>[];
+    final sub = frames.listen(received.add);
+    addTearDown(sub.cancel);
+    await _settle(() => received.length >= 2);
+    expect(received.map((f) => f['type']), ['auth', 'renew']);
+
+    socket.add(jsonEncode({'type': 'renewed', 'token': 'successor-token', 'expires_in': 2592000}));
+    await _settle(() => saved.isNotEmpty);
+    expect(saved, ['successor-token']);
+    expect(client.authToken, 'successor-token');
+  });
+
+  test('a token with weeks left does not ask', () {
+    expect(tokenExpiresWithin(jwtExpiringIn(const Duration(days: 20)), HostAgentClient.renewWithin), isFalse);
+    expect(tokenExpiresWithin(jwtExpiringIn(const Duration(days: 6)), HostAgentClient.renewWithin), isTrue);
+    expect(tokenExpiresWithin('opaque-token', HostAgentClient.renewWithin), isFalse);
+  });
+
   test('answers a create_task call with a result frame carrying the same id', () async {
     final handler = TaskHandler(WorkspaceRoots(const []));
     final client = HostAgentClient(

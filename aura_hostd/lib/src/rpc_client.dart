@@ -38,7 +38,16 @@ class HostAgentClient {
   }) : _random = random ?? Random();
 
   final String wsUrl;
-  final String authToken;
+
+  /// The device token this client authenticates with. Replaced when the backend renews it
+  /// (audit D3); the next reconnect uses the successor.
+  String authToken;
+
+  /// Called with a renewed device token, so it is saved before anything else can lose it.
+  void Function(String token)? onTokenRenewed;
+
+  /// How close to its end the device token must be before the daemon asks for a successor.
+  static const renewWithin = Duration(days: 7);
   final TaskHandler taskHandler;
   final Logger logger;
   final Duration minBackoff;
@@ -174,6 +183,12 @@ class HostAgentClient {
     _socket = socket;
     _isConnected = true;
     socket.add(jsonEncode({'type': 'auth', 'token': authToken}));
+    // Audit D3: the device token is good for 30 days and has no refresh token. Ask for a
+    // successor over this authenticated socket in its last week, so a paired computer is not cut
+    // off mid-command and does not need pairing again.
+    if (tokenExpiresWithin(authToken, renewWithin)) {
+      socket.add(jsonEncode({'type': 'renew'}));
+    }
 
     try {
       await for (final message in socket) {
@@ -191,6 +206,19 @@ class HostAgentClient {
           // heartbeat plumbing for other in-flight calls, and each call's own result carries its
           // own correlation id so out-of-order completion is fine on the wire.
           unawaited(_handleCall(socket, frame));
+        } else if (frame['type'] == 'renewed') {
+          final renewed = frame['token'];
+          if (renewed is String && renewed.isNotEmpty) {
+            authToken = renewed;
+            try {
+              onTokenRenewed?.call(renewed);
+              logger('device token renewed');
+            } catch (error) {
+              logger('could not save the renewed device token: $error');
+            }
+          }
+        } else if (frame['type'] == 'renew_refused') {
+          logger('the server did not renew the device token; pair again before it expires');
         } else if (frame['type'] == 'cancel') {
           // The server gave up on a call (its tool timed out, or the turn ended). If that call
           // is waiting for the human's approval, stop waiting and never run it (audit FSA-041).
@@ -295,3 +323,20 @@ class HostAgentClient {
     }
   }
 }
+
+/// Whether [token] (a JWT) expires within [window] of now -- `false` when it cannot be read, so a
+/// token this daemon cannot parse is never the reason to ask for renewal.
+bool tokenExpiresWithin(String token, Duration window, {DateTime? now}) {
+  final parts = token.split('.');
+  if (parts.length != 3) return false;
+  try {
+    final payload = jsonDecode(utf8.decode(base64Url.decode(base64Url.normalize(parts[1]))));
+    final exp = payload is Map ? payload['exp'] : null;
+    if (exp is! num) return false;
+    final expiry = DateTime.fromMillisecondsSinceEpoch((exp * 1000).toInt(), isUtc: true);
+    return expiry.difference(now ?? DateTime.now().toUtc()) <= window;
+  } catch (_) {
+    return false;
+  }
+}
+
