@@ -147,8 +147,9 @@ void main() {
 
     expect(await incoming.moveNext().timeout(const Duration(seconds: 5)), isTrue,
         reason: 'the daemon reconnects after the drop');
-    // Give the late result time to be attempted on the closed socket.
-    await Future<void>.delayed(const Duration(milliseconds: 600));
+    // Wait for the late result to be attempted on the closed socket. Bounded, not a fixed 600 ms:
+    // on a Windows runner, starting `sh` alone can take longer than that.
+    await _settle(() => logs.any((l) => l.contains('dropping')));
     expect(logs.where((l) => l.contains('dropping')), isNotEmpty);
     expect(client.isFinished, isFalse);
     await incoming.current.close();

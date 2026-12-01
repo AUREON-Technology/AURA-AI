@@ -196,6 +196,15 @@ class TaskHandler {
 
   /// Every command process tree currently running, so [stopRunningCommands] can end them all.
   final Set<ProcessTree> _runningTrees = {};
+
+  /// What each running command is, for the desktop to show (audit D7): its redacted text, where
+  /// it runs and since when.
+  final Map<ProcessTree, Map<String, Object?>> _commandInfo = {};
+
+  /// Commands still running whose connection to the server dropped. Kept running on purpose (a
+  /// half-finished install or build is worse than one that finishes unseen; decided 2026-12-01),
+  /// but nothing will ever read their output, so the Host panel names them.
+  final Set<ProcessTree> _orphaned = {};
   final Map<String, WorkspaceRoot> _boundRoots = {};
   final Set<String> _activeTaskIds = {};
 
@@ -761,10 +770,10 @@ class TaskHandler {
     }
   }
 
-  Future<Map<String, Object?>> readFile(Map<String, dynamic> params) async {
+  Future<Map<String, Object?>> readFile(Map<String, dynamic> params, {String? callId}) async {
     _refresh();
     // Read-only: no confirmation for a remote task, but it still stops once remote control is off.
-    _checkRemote(params);
+    final remote = _checkRemote(params);
     final path = _requireString(params, 'path');
     final taskId = params['task_id'] as String?;
     var root = _boundRootFor(taskId);
@@ -775,7 +784,34 @@ class TaskHandler {
     if (root == null) {
       throw RpcError('no granted workspace root contains "$path"');
     }
-    final resolved = _roots.requireContained(root, path);
+    var resolved = _roots.requireContained(root, path);
+    // Audit D9: a file of secrets in a folder the person has not trusted is read only once they
+    // approve it here (shown like a held command); from the phone or the web, never.
+    if (!root.trusted && isSecretFile(resolved)) {
+      if (remote) {
+        throw RpcError(
+          'refusing to read $path: it looks like a file of secrets, and this folder is not trusted '
+          '-- read it from the desktop app, or trust the folder there',
+          code: HostdErrorCode.secretReadRemote,
+        );
+      }
+      final PendingApproval approval;
+      try {
+        approval = _approvals.createForCommand(
+          canonicalCommand: 'read secrets file: $path',
+          cwd: root.canonicalPath,
+          rootPath: root.canonicalPath,
+        );
+      } on ApprovalQueueFullError catch (error) {
+        throw RpcError(error.message, code: error.code);
+      }
+      await _awaitDecision(approval, callId: callId, verb: 'read', subject: path);
+      // G-05: the grants as they stand after the person answered.
+      _refresh();
+      final current = _currentGrantFor(root);
+      if (current == null) throw RpcError('workspace root is no longer granted -- refusing approved read: $path');
+      resolved = _roots.requireContained(current, path);
+    }
     final file = File(resolved);
     if (!file.existsSync()) {
       throw RpcError('$path does not exist');
@@ -897,6 +933,11 @@ class TaskHandler {
 
     final process = tree.process;
     _runningTrees.add(tree);
+    _commandInfo[tree] = {
+      'command': redactForDisplay(commandForPolicy),
+      'cwd': cwd,
+      'started_at': DateTime.now().toUtc().toIso8601String(),
+    };
     final stdoutBuf = StringBuffer();
     final stderrBuf = StringBuffer();
     var capturedChars = 0;
@@ -955,6 +996,8 @@ class TaskHandler {
       if (timedOut || cancelled) exitCode = -1;
     } finally {
       _runningTrees.remove(tree);
+      _commandInfo.remove(tree);
+      _orphaned.remove(tree);
       timer.cancel();
       if (callId != null) _runningByCall.remove(callId);
       // A command that exits normally can still leave a background child holding the
@@ -1009,6 +1052,16 @@ class TaskHandler {
   /// commands -- a dev server, a long build -- running as the user with nothing left to read their
   /// output or stop them. A dropped *socket* deliberately does not do this (see [cancelAll]); only
   /// the daemon going away does.
+  /// The connection that started the running commands has dropped (audit D7): they keep running,
+  /// and [orphanedCommands] names them until they end.
+  void markRunningOrphaned() => _orphaned.addAll(_runningTrees);
+
+  /// Commands from a dropped connection that are still running, oldest first.
+  List<Map<String, Object?>> orphanedCommands() => [
+        for (final tree in _orphaned)
+          if (_commandInfo[tree] != null) Map.of(_commandInfo[tree]!),
+      ]..sort((a, b) => '${a['started_at']}'.compareTo('${b['started_at']}'));
+
   Future<void> stopRunningCommands() async {
     await Future.wait([for (final tree in _runningTrees.toList()) tree.kill()]);
   }

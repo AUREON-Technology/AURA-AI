@@ -1439,6 +1439,19 @@ class AppLocalizationsAr extends AppLocalizations {
   }
 
   @override
+  String hostOrphanedCommandsNotice(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other:
+          'لا تزال $count أوامر من اتصال منقطع تعمل على هذا الحاسوب. لن تصل مخرجاتها إلى المهندس.',
+      one:
+          'لا يزال أمر من اتصال منقطع يعمل على هذا الحاسوب. لن تصل مخرجاته إلى المهندس.',
+    );
+    return '$_temp0';
+  }
+
+  @override
   String hostOtherServerNotice(String url) {
     return 'التطبيق ده مسجّل دخول على $url. اربطه تاني عشان تنقل الـ daemon هناك.';
   }
@@ -4766,6 +4779,10 @@ class AppLocalizationsAr extends AppLocalizations {
       'الـ Host Daemon معرفش الطلب ده جاي منين، علشان كده رفضه. حدّث التطبيق وجرّب تاني.';
 
   @override
+  String get hostdCodeSecretReadRemote =>
+      'الملف ده شكله فيه أسرار وفي فولدر إنت مش واثق فيه، فمينفعش يتقرا من موبايلك أو من الويب. اقراه من تطبيق الديسكتوب، أو خلّي الفولدر موثوق هناك.';
+
+  @override
   String get hostdCodeUnknownTask =>
       'الـ daemon بتاع AURA على الكمبيوتر ده اتعمله restart في نص المهمة، فمبقاش عارفها. اسأل تاني علشان تبدأ واحدة جديدة.';
 
@@ -5991,4 +6008,176 @@ class AppLocalizationsAr extends AppLocalizations {
   String chatDocumentResult(String name, String message) {
     return '$name: $message';
   }
+
+  @override
+  String get accountDetailsTitle => 'بياناتك';
+
+  @override
+  String accountRoleLabel(String role) {
+    return 'الدور: $role';
+  }
+
+  @override
+  String get accountDisplayNameLabel => 'الاسم المعروض';
+
+  @override
+  String get accountLanguageLabel => 'اللغة';
+
+  @override
+  String get accountTimezoneLabel => 'المنطقة الزمنية';
+
+  @override
+  String get accountTimezoneHint => 'مثل Africa/Cairo';
+
+  @override
+  String get accountInvalidTimezone =>
+      'هذا ليس اسم منطقة زمنية. استخدم اسمًا مثل Africa/Cairo.';
+
+  @override
+  String get accountSave => 'حفظ';
+
+  @override
+  String get accountSaved => 'تم حفظ بياناتك.';
+
+  @override
+  String get accountChangePassword => 'تغيير كلمة المرور';
+
+  @override
+  String get accountPasswordCurrent => 'كلمة المرور الحالية';
+
+  @override
+  String get accountPasswordNew => 'كلمة المرور الجديدة';
+
+  @override
+  String get accountPasswordConfirm => 'تأكيد كلمة المرور الجديدة';
+
+  @override
+  String get accountPasswordRules =>
+      '12 حرفًا على الأقل، مع أحرف كبيرة وصغيرة ورقم ورمز.';
+
+  @override
+  String get accountPasswordMismatch => 'كلمتا المرور الجديدتان غير متطابقتين.';
+
+  @override
+  String get accountPasswordWeak =>
+      'كلمة المرور هذه ضعيفة. يجب أن تتكون من 12 حرفًا على الأقل، مع أحرف كبيرة وصغيرة ورقم ورمز.';
+
+  @override
+  String get accountPasswordWrongCurrent => 'كلمة المرور الحالية غير صحيحة.';
+
+  @override
+  String get accountPasswordNotEnabled =>
+      'يسجّل هذا الحساب الدخول بدون كلمة مرور، فلا توجد كلمة مرور لتغييرها. أضف واحدة من طرق تسجيل الدخول.';
+
+  @override
+  String get accountPasswordUnavailable =>
+      'تغيير كلمة المرور غير متاح على هذا الخادم حاليًا.';
+
+  @override
+  String get accountPasswordTooMany =>
+      'محاولات كثيرة. حاول مرة أخرى بعد بضع دقائق.';
+
+  @override
+  String get accountPasswordFailed =>
+      'لم تتغير كلمة المرور. حاول مرة أخرى بعد دقيقة.';
+
+  @override
+  String get accountPasswordChanged =>
+      'تم تغيير كلمة المرور. سجّل الدخول مرة أخرى على كل أجهزتك.';
+
+  @override
+  String get modelPrefsTitle => 'تفضيلات النماذج';
+
+  @override
+  String get modelPrefsExplainer =>
+      'اختر طريقة توجيه محادثاتك. يظل تحديد النموذج الذي يمكنه رؤية محتواك قائمًا على مدى حساسيته، وتعمل هذه التفضيلات ضمن تلك الحدود.';
+
+  @override
+  String get modelPrefsPolicyLabel => 'التوجيه';
+
+  @override
+  String modelPrefsPolicyDefault(String policy) {
+    return 'الافتراضي للخادم ($policy)';
+  }
+
+  @override
+  String get modelPolicyLocalFirst => 'المحلي أولًا';
+
+  @override
+  String get modelPolicyCheapest => 'الأقل تكلفة';
+
+  @override
+  String get modelPolicyFastest => 'الأسرع';
+
+  @override
+  String get modelPolicyQualityFirst => 'أفضل جودة';
+
+  @override
+  String get modelPolicyBalanced => 'متوازن';
+
+  @override
+  String get modelPrefsRequireLocal =>
+      'استخدام النماذج الموجودة على عتاد هذا الخادم فقط';
+
+  @override
+  String get modelPrefsRequireLocalNone =>
+      'لا يوجد نموذج محلي على هذا الخادم، لذا لا يمكن تفعيل هذا الخيار.';
+
+  @override
+  String get modelPrefsReset => 'استعادة الإعدادات الافتراضية';
+
+  @override
+  String get modelPrefsSaved => 'تم حفظ التفضيلات.';
+
+  @override
+  String get modelsCatalogTitle => 'النماذج على هذا الخادم';
+
+  @override
+  String get modelsCatalogEmpty => 'لا يعرض هذا الخادم أي نماذج.';
+
+  @override
+  String get modelLocal => 'مستضاف ذاتيًا';
+
+  @override
+  String get modelThirdParty => 'يستضيفه طرف ثالث';
+
+  @override
+  String get modelUnavailable => 'لا يستجيب حاليًا';
+
+  @override
+  String get modelTrainsOnPrompts => 'قد يتدرب على المطالبات';
+
+  @override
+  String get usageServerTitle => 'خطتك هذا الشهر';
+
+  @override
+  String get usageNotMetered => 'لا توجد حدود استخدام على حسابك.';
+
+  @override
+  String usagePlan(String plan) {
+    return 'الخطة: $plan';
+  }
+
+  @override
+  String usageMessages(int used, int allowed) {
+    return 'الرسائل: $used من $allowed';
+  }
+
+  @override
+  String usageStorage(String used, String allowed) {
+    return 'التخزين: $used من $allowed';
+  }
+
+  @override
+  String usageTokens(int tokens, int turns) {
+    return '$tokens رمزًا عبر $turns ردًا هذا الشهر';
+  }
+
+  @override
+  String usageResets(String date) {
+    return 'يُعاد التعيين في $date';
+  }
+
+  @override
+  String get usageHistoryTitle => 'الرسائل حسب الشهر';
 }

@@ -1934,6 +1934,15 @@
       }
     }
   },
+  "hostOrphanedCommandsNotice": "{count, plural, =1{A command from a dropped connection is still running on this computer. Its output will not reach the Engineer.} other{{count} commands from a dropped connection are still running on this computer. Their output will not reach the Engineer.}}",
+  "@hostOrphanedCommandsNotice": {
+    "description": "IDE Host panel: commands still running after the connection to the server dropped (audit D7)",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
   "hostOtherServerNotice": "This app is signed in to {url}. Pair again to move the daemon there.",
   "@hostOtherServerNotice": {
     "description": "IDE Host panel: daemon paired to another server",
@@ -6321,7 +6330,11 @@
   "hostdCodeInvalidOrigin": "The Host Daemon couldn't tell where this request came from, so it refused it. Update the app and try again.",
   "@hostdCodeInvalidOrigin": {
     "description": "aura_hostd error code invalid_origin (hostd_error_codes.dart)"
-  },  "hostdCodeUnknownTask": "The AURA daemon on this computer restarted during this task, so it no longer knows it. Ask again to start a new one.",
+  },  "hostdCodeSecretReadRemote": "That looks like a file of secrets in a folder you haven't trusted, so it can't be read from your phone or the web. Read it from the desktop app, or trust the folder there.",
+  "@hostdCodeSecretReadRemote": {
+    "description": "aura_hostd error code secret_read_remote (hostd_error_codes.dart)"
+  },
+  "hostdCodeUnknownTask": "The AURA daemon on this computer restarted during this task, so it no longer knows it. Ask again to start a new one.",
   "@hostdCodeUnknownTask": {
     "description": "aura_hostd error code unknown_task (hostd_error_codes.dart)"
   },
@@ -7914,5 +7927,61 @@
         "type": "String"
       }
     }
-  }
+  },
+  "accountDetailsTitle": "Your details",
+  "accountRoleLabel": "Role: {role}",
+  "@accountRoleLabel": {"placeholders": {"role": {"type": "String"}}},
+  "accountDisplayNameLabel": "Display name",
+  "accountLanguageLabel": "Language",
+  "accountTimezoneLabel": "Time zone",
+  "accountTimezoneHint": "For example Africa/Cairo",
+  "accountInvalidTimezone": "That is not a time zone name. Use one like Africa/Cairo.",
+  "accountSave": "Save",
+  "accountSaved": "Your details are saved.",
+  "accountChangePassword": "Change password",
+  "accountPasswordCurrent": "Current password",
+  "accountPasswordNew": "New password",
+  "accountPasswordConfirm": "Confirm new password",
+  "accountPasswordRules": "At least 12 characters, with upper and lower case letters, a digit and a symbol.",
+  "accountPasswordMismatch": "The new passwords do not match.",
+  "accountPasswordWeak": "That password is too weak. It needs at least 12 characters, with upper and lower case letters, a digit and a symbol.",
+  "accountPasswordWrongCurrent": "The current password is not right.",
+  "accountPasswordNotEnabled": "This account signs in without a password, so there is none to change. Add one under Sign-in methods.",
+  "accountPasswordUnavailable": "Password changes are not available on this server right now.",
+  "accountPasswordTooMany": "Too many attempts. Try again in a few minutes.",
+  "accountPasswordFailed": "The password was not changed. Try again in a minute.",
+  "accountPasswordChanged": "Your password is changed. Sign in again on each of your devices.",
+  "modelPrefsTitle": "Model preferences",
+  "modelPrefsExplainer": "Choose how your chats are routed. Which model may see your content is still decided by how sensitive it is; these preferences work inside those limits.",
+  "modelPrefsPolicyLabel": "Routing",
+  "modelPrefsPolicyDefault": "Server default ({policy})",
+  "@modelPrefsPolicyDefault": {"placeholders": {"policy": {"type": "String"}}},
+  "modelPolicyLocalFirst": "Local first",
+  "modelPolicyCheapest": "Cheapest",
+  "modelPolicyFastest": "Fastest",
+  "modelPolicyQualityFirst": "Best quality",
+  "modelPolicyBalanced": "Balanced",
+  "modelPrefsRequireLocal": "Only use models on this server's own hardware",
+  "modelPrefsRequireLocalNone": "No local model is configured on this server, so this cannot be turned on.",
+  "modelPrefsReset": "Reset to defaults",
+  "modelPrefsSaved": "Preferences saved.",
+  "modelsCatalogTitle": "Models on this server",
+  "modelsCatalogEmpty": "This server lists no models.",
+  "modelLocal": "Self-hosted",
+  "modelThirdParty": "Hosted by a third party",
+  "modelUnavailable": "Not answering right now",
+  "modelTrainsOnPrompts": "May train on prompts",
+  "usageServerTitle": "Your plan this month",
+  "usageNotMetered": "Your account has no usage limits.",
+  "usagePlan": "Plan: {plan}",
+  "@usagePlan": {"placeholders": {"plan": {"type": "String"}}},
+  "usageMessages": "Messages: {used} of {allowed}",
+  "@usageMessages": {"placeholders": {"used": {"type": "int"}, "allowed": {"type": "int"}}},
+  "usageStorage": "Storage: {used} of {allowed}",
+  "@usageStorage": {"placeholders": {"used": {"type": "String"}, "allowed": {"type": "String"}}},
+  "usageTokens": "{tokens} tokens over {turns} replies this month",
+  "@usageTokens": {"placeholders": {"tokens": {"type": "int"}, "turns": {"type": "int"}}},
+  "usageResets": "Resets on {date}",
+  "@usageResets": {"placeholders": {"date": {"type": "String"}}},
+  "usageHistoryTitle": "Messages by month"
 }

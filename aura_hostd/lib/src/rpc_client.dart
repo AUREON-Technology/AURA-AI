@@ -245,6 +245,8 @@ class HostAgentClient {
       // INT-007: the backend has already failed every call on this connection; nothing still
       // waiting for a human's approval may run after the drop.
       taskHandler.cancelAll();
+      // Audit D7: commands it started keep running, and the Host panel says so.
+      taskHandler.markRunningOrphaned();
     }
     logger('disconnected');
     return socket.closeCode;
@@ -325,7 +327,7 @@ class HostAgentClient {
       case 'rename_file':
         return taskHandler.renameFile(params, callId: id?.toString());
       case 'read_file':
-        return taskHandler.readFile(params);
+        return taskHandler.readFile(params, callId: id?.toString());
       case 'list_roots':
         return taskHandler.listRoots(params);
       case 'init_git':

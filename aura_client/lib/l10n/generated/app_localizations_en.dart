@@ -1443,6 +1443,19 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
+  String hostOrphanedCommandsNotice(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other:
+          '$count commands from a dropped connection are still running on this computer. Their output will not reach the Engineer.',
+      one:
+          'A command from a dropped connection is still running on this computer. Its output will not reach the Engineer.',
+    );
+    return '$_temp0';
+  }
+
+  @override
   String hostOtherServerNotice(String url) {
     return 'This app is signed in to $url. Pair again to move the daemon there.';
   }
@@ -4735,6 +4748,10 @@ class AppLocalizationsEn extends AppLocalizations {
       'The Host Daemon couldn\'t tell where this request came from, so it refused it. Update the app and try again.';
 
   @override
+  String get hostdCodeSecretReadRemote =>
+      'That looks like a file of secrets in a folder you haven\'t trusted, so it can\'t be read from your phone or the web. Read it from the desktop app, or trust the folder there.';
+
+  @override
   String get hostdCodeUnknownTask =>
       'The AURA daemon on this computer restarted during this task, so it no longer knows it. Ask again to start a new one.';
 
@@ -5974,4 +5991,177 @@ class AppLocalizationsEn extends AppLocalizations {
   String chatDocumentResult(String name, String message) {
     return '$name: $message';
   }
+
+  @override
+  String get accountDetailsTitle => 'Your details';
+
+  @override
+  String accountRoleLabel(String role) {
+    return 'Role: $role';
+  }
+
+  @override
+  String get accountDisplayNameLabel => 'Display name';
+
+  @override
+  String get accountLanguageLabel => 'Language';
+
+  @override
+  String get accountTimezoneLabel => 'Time zone';
+
+  @override
+  String get accountTimezoneHint => 'For example Africa/Cairo';
+
+  @override
+  String get accountInvalidTimezone =>
+      'That is not a time zone name. Use one like Africa/Cairo.';
+
+  @override
+  String get accountSave => 'Save';
+
+  @override
+  String get accountSaved => 'Your details are saved.';
+
+  @override
+  String get accountChangePassword => 'Change password';
+
+  @override
+  String get accountPasswordCurrent => 'Current password';
+
+  @override
+  String get accountPasswordNew => 'New password';
+
+  @override
+  String get accountPasswordConfirm => 'Confirm new password';
+
+  @override
+  String get accountPasswordRules =>
+      'At least 12 characters, with upper and lower case letters, a digit and a symbol.';
+
+  @override
+  String get accountPasswordMismatch => 'The new passwords do not match.';
+
+  @override
+  String get accountPasswordWeak =>
+      'That password is too weak. It needs at least 12 characters, with upper and lower case letters, a digit and a symbol.';
+
+  @override
+  String get accountPasswordWrongCurrent =>
+      'The current password is not right.';
+
+  @override
+  String get accountPasswordNotEnabled =>
+      'This account signs in without a password, so there is none to change. Add one under Sign-in methods.';
+
+  @override
+  String get accountPasswordUnavailable =>
+      'Password changes are not available on this server right now.';
+
+  @override
+  String get accountPasswordTooMany =>
+      'Too many attempts. Try again in a few minutes.';
+
+  @override
+  String get accountPasswordFailed =>
+      'The password was not changed. Try again in a minute.';
+
+  @override
+  String get accountPasswordChanged =>
+      'Your password is changed. Sign in again on each of your devices.';
+
+  @override
+  String get modelPrefsTitle => 'Model preferences';
+
+  @override
+  String get modelPrefsExplainer =>
+      'Choose how your chats are routed. Which model may see your content is still decided by how sensitive it is; these preferences work inside those limits.';
+
+  @override
+  String get modelPrefsPolicyLabel => 'Routing';
+
+  @override
+  String modelPrefsPolicyDefault(String policy) {
+    return 'Server default ($policy)';
+  }
+
+  @override
+  String get modelPolicyLocalFirst => 'Local first';
+
+  @override
+  String get modelPolicyCheapest => 'Cheapest';
+
+  @override
+  String get modelPolicyFastest => 'Fastest';
+
+  @override
+  String get modelPolicyQualityFirst => 'Best quality';
+
+  @override
+  String get modelPolicyBalanced => 'Balanced';
+
+  @override
+  String get modelPrefsRequireLocal =>
+      'Only use models on this server\'s own hardware';
+
+  @override
+  String get modelPrefsRequireLocalNone =>
+      'No local model is configured on this server, so this cannot be turned on.';
+
+  @override
+  String get modelPrefsReset => 'Reset to defaults';
+
+  @override
+  String get modelPrefsSaved => 'Preferences saved.';
+
+  @override
+  String get modelsCatalogTitle => 'Models on this server';
+
+  @override
+  String get modelsCatalogEmpty => 'This server lists no models.';
+
+  @override
+  String get modelLocal => 'Self-hosted';
+
+  @override
+  String get modelThirdParty => 'Hosted by a third party';
+
+  @override
+  String get modelUnavailable => 'Not answering right now';
+
+  @override
+  String get modelTrainsOnPrompts => 'May train on prompts';
+
+  @override
+  String get usageServerTitle => 'Your plan this month';
+
+  @override
+  String get usageNotMetered => 'Your account has no usage limits.';
+
+  @override
+  String usagePlan(String plan) {
+    return 'Plan: $plan';
+  }
+
+  @override
+  String usageMessages(int used, int allowed) {
+    return 'Messages: $used of $allowed';
+  }
+
+  @override
+  String usageStorage(String used, String allowed) {
+    return 'Storage: $used of $allowed';
+  }
+
+  @override
+  String usageTokens(int tokens, int turns) {
+    return '$tokens tokens over $turns replies this month';
+  }
+
+  @override
+  String usageResets(String date) {
+    return 'Resets on $date';
+  }
+
+  @override
+  String get usageHistoryTitle => 'Messages by month';
 }

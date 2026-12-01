@@ -112,12 +112,15 @@ class TestRun:
 
         echo = container.router.get("echo")
         echo.queue(_plan(PROPOSE))
+        before = len(echo.calls)
         later = await container.kernel.run(_follow_up())
         assert later.telemetry.tainted, "a summary of a tainted turn did not taint the turn"
         assert "propose_task" in later.needs_confirmation
-        # The summary really was in what the model saw.
-        shown = "\n".join(m.content for m in echo.calls[-1].conversation)
-        assert "Earlier in this conversation: summary of" in shown
+        # The summary really was in what the model saw -- in one of this turn's generations, not
+        # necessarily the last call: a background generation can land after the turn's own and
+        # made this assertion fail now and then in CI.
+        shown = ["\n".join(m.content for m in call.conversation) for call in echo.calls[before:]]
+        assert any("Earlier in this conversation: summary of" in text for text in shown)
 
     async def test_with_no_tainted_turn_the_later_turn_is_clean(self, container) -> None:
         await container.startup()

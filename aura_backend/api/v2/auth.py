@@ -632,6 +632,27 @@ async def approve_desktop_pairing(
     return {"status": "approved", "device_id": device_id, "device_name": device_name}
 
 
+async def require_engineer(request: Request, user_info: dict) -> None:
+    """403 unless ``user_info``'s account may use the Engineer: by role (the host-agent socket's
+    own rule) or, with ``AURA_ENGINEER_FOR_CUSTOMERS``, by a workspace plan that includes it. The
+    same decision the pairing approval makes, for routes that only make sense with the Engineer
+    (GitHub connect, audit E5); 503 when the plan cannot be read just now."""
+    user_info = dict(user_info)
+    if not user_info.get("role"):
+        await stamp_role(user_info)
+    try:
+        _require_host_agent_capability(user_info)
+        return
+    except HTTPException:
+        if _customers_open(request) and await _engineer_entitled(request, str(user_info["uid"])):
+            return
+    raise HTTPException(
+        status_code=403,
+        detail="This needs the Engineer, which your account does not have. Ask an administrator, "
+        "or upgrade to a plan that includes it.",
+    )
+
+
 def _require_host_agent_capability(user_info: dict) -> None:
     """403 unless the socket's own rule (``aura_core/api/host_agent.may_host``) would accept this
     account, with its capabilities resolved exactly as the gateway's authenticator resolves them

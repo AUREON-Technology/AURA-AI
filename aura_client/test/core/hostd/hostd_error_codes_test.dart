@@ -67,6 +67,7 @@ const _daemonErrorCodes = [
   'isolated_task_unresolved',
   'invalid_origin',
   'unknown_task',
+  'secret_read_remote',
   'diagnostics_untrusted',
   'invalid_request_body',
   // Isolation needs git (WP4, D-13) and the bounded approval queue (WP9).
