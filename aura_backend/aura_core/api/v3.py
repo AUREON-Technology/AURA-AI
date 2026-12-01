@@ -3096,10 +3096,28 @@ def build_router(container: Any, *, authenticator: Any, rate_limiter: Any = None
 
     @router.post("/admin/index/rebuild", dependencies=idempotent)
     async def rebuild_index(
-        request: Request, caller: Principal = Depends(principal)
+        request: Request, caller: Principal = Depends(principal),
+        background: bool = Query(default=False),
     ) -> JSONResponse:
-        """Build a candidate index and promote it if the gates pass (ADR-007)."""
+        """Build a candidate index and promote it if the gates pass (ADR-007). With
+        ``?background=true`` the answer is ``202`` and an operation to poll at
+        ``GET /admin/operations/{id}`` (audit A6): a large corpus outlasts a proxy's timeout."""
         require_admin(caller)
+        if not background:
+            return JSONResponse(content=await _rebuild(request, caller))
+        from .admin_operations import operations_for
+
+        identity = container.index_manager.identity_for_current_embedder()
+        operation = await operations_for(container).start(
+            "index_rebuild", target=identity.physical_name,
+            started_by=caller.email or caller.user_id.value,
+            work=lambda: _rebuild(request, caller),
+        )
+        if operation is None:
+            raise ConflictError("an index rebuild is already running", details={"kind": "index_rebuild"})
+        return JSONResponse(status_code=202, content={"operation": operation.as_dict()})
+
+    async def _rebuild(request: Request, caller: Principal) -> dict[str, Any]:
         identity = container.index_manager.identity_for_current_embedder()
         report = await container.index_manager.build(identity=identity)
         gate = await container.index_manager.evaluate_promotion(identity, report=report)
@@ -3112,17 +3130,15 @@ def build_router(container: Any, *, authenticator: Any, rate_limiter: Any = None
             "promoted" if promoted else "gated",
             detail={"gate_failures": list(gate.failures)},
         )
-        return JSONResponse(
-            content={
-                "index": identity.physical_name,
-                "documents": report.documents,
-                "chunks": report.chunks,
-                "failures": report.failures,
-                "promoted": promoted,
-                "gate_failures": list(gate.failures),
-                "measurements": dict(gate.measurements),
-            }
-        )
+        return {
+            "index": identity.physical_name,
+            "documents": report.documents,
+            "chunks": report.chunks,
+            "failures": report.failures,
+            "promoted": promoted,
+            "gate_failures": list(gate.failures),
+            "measurements": dict(gate.measurements),
+        }
 
     @router.post("/admin/prompts/{template_id}/pin")
     async def pin_prompt(

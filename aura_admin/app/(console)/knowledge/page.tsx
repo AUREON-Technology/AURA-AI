@@ -10,7 +10,7 @@ import { Card, CardDescription, CardHeader, CardTitle } from "@/components/ui/ca
 import { Field, Input } from "@/components/ui/input";
 import { PageHeader } from "@/components/ui/page-header";
 import { Table, TableBody, TableCell, TableEmpty, TableHead, TableHeader, TableRow, TableSkeleton } from "@/components/ui/table";
-import { api, fetchMe } from "@/lib/api";
+import { api, fetchMe, runInBackground } from "@/lib/api";
 import { useI18n } from "@/lib/i18n/context";
 import type { KnowledgeSource, Me } from "@/lib/types";
 
@@ -297,7 +297,8 @@ export default function KnowledgePage() {
             title={t("knowledge.rebuildTitle")}
             confirmText={t("knowledge.rebuildWord")}
             onConfirm={async () => {
-              await api("/admin/index/rebuild", { method: "POST" });
+              // Audit A6: a large corpus outlasts a proxy's timeout; run it in the background.
+              await runInBackground("/admin/index/rebuild", { method: "POST" });
               await load();
             }}
           >

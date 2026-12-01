@@ -129,6 +129,35 @@ export async function api<T>(path: string, init: RequestInit = {}): Promise<T> {
   return (await response.json()) as T;
 }
 
+type Operation = { id: string; status: string; result: unknown; error: string | null };
+
+/**
+ * Starts a long admin operation in the background and waits for it by polling (audit A6): the
+ * request itself answers 202 at once, so a proxy's timeout can no longer cut it off and an
+ * operator's retry can no longer start it twice. Resolves with the operation's result; throws
+ * its error. Polls every [intervalMs] until the operation ends.
+ */
+export async function runInBackground<T>(
+  path: string,
+  init: RequestInit = {},
+  { intervalMs = 2000 }: { intervalMs?: number } = {},
+): Promise<T> {
+  const separator = path.includes("?") ? "&" : "?";
+  const { operation } = await api<{ operation: Operation }>(`${path}${separator}background=true`, {
+    method: "POST",
+    ...init,
+  });
+  let current = operation;
+  while (current.status === "running") {
+    await new Promise((resolve) => setTimeout(resolve, intervalMs));
+    current = (await api<{ operation: Operation }>(`/admin/operations/${encodeURIComponent(operation.id)}`)).operation;
+  }
+  if (current.status !== "succeeded") {
+    throw new AuraApiError(500, "operation_failed", current.error || "The operation failed.");
+  }
+  return current.result as T;
+}
+
 export function fetchMe(): Promise<Me> {
   return api<Me>("/admin/me");
 }

@@ -527,6 +527,30 @@ class TestAdminOperations:
         assert "promoted" in body
         assert isinstance(body["gate_failures"], list)
 
+    def test_a_background_rebuild_answers_at_once_and_is_polled_to_its_result(self, admin_client) -> None:
+        """Audit A6 (2026-11-30): a long rebuild answered 504 behind a proxy while it kept going,
+        and the operator's retry started another."""
+        import time
+
+        started = admin_client.post("/api/v3/admin/index/rebuild", params={"background": "true"})
+        assert started.status_code == 202, started.text
+        operation = started.json()["operation"]
+        assert operation["kind"] == "index_rebuild" and operation["status"] in ("running", "succeeded")
+
+        for _ in range(200):
+            polled = admin_client.get(f"/api/v3/admin/operations/{operation['id']}").json()["operation"]
+            if polled["status"] != "running":
+                break
+            time.sleep(0.02)
+        assert polled["status"] == "succeeded", polled
+        assert "promoted" in polled["result"] and isinstance(polled["result"]["gate_failures"], list)
+
+    def test_an_unknown_operation_is_a_404(self, admin_client) -> None:
+        assert admin_client.get("/api/v3/admin/operations/nope").status_code == 404
+
+    def test_a_plain_user_cannot_read_an_operation(self, user_client) -> None:
+        assert user_client.get("/api/v3/admin/operations/anything").status_code == 403
+
     def test_pinning_a_prompt_version_is_the_rollback_lever(self, admin_client) -> None:
         response = admin_client.post(
             "/api/v3/admin/prompts/system.orchestrator/pin", json={"version": "1.2.0"}

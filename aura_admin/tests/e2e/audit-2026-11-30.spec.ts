@@ -48,13 +48,16 @@ test("deleting a source asks in the dialog what happens to its documents, and Ca
 // sign-out (and signing in again failed too). Only 401/403 sign out now.
 test("a gateway outage shows an outage page, not the login page", async ({ page }) => {
   await loginAs(page, "SuperAdmin mock login");
-  await page.request.post(`${gateway}/__test/me-outage`, { data: { status: 503 } });
+  // Only this session's /admin/me fails: specs in other workers share the mock gateway.
+  const token = (await page.context().cookies()).find((c) => c.name === "aura_access")?.value;
+  expect(token).toBeTruthy();
+  await page.request.post(`${gateway}/__test/me-outage`, { data: { status: 503, token } });
   try {
     await page.goto("/");
     await expect(page.getByRole("heading", { name: "The gateway is unavailable" })).toBeVisible();
     await expect(page).not.toHaveURL(/\/login/);
   } finally {
-    await page.request.post(`${gateway}/__test/me-outage`, { data: { status: null } });
+    await page.request.post(`${gateway}/__test/me-outage`, { data: { status: null, token } });
   }
   await page.goto("/");
   await expect(page.getByRole("navigation").first()).toBeVisible();
@@ -81,4 +84,19 @@ test("a confirmed write carries an idempotency key that a retry in the same dial
   const keys: (string | null)[] = (await (await page.request.get(`${gateway}/__test/customer-lists`)).json()).grace_keys.slice(before);
   expect(keys[0]).toBeTruthy();
   expect(keys[1]).toBe(keys[0]);
+});
+
+// A6: a long operation answers 202 and is polled, so a proxy timeout cannot cut it off.
+test("an index rebuild runs in the background and the dialog waits for its result", async ({ page }) => {
+  await loginAs(page, "SuperAdmin mock login");
+  await page.getByRole("link", { name: "Knowledge" }).click();
+  await page.getByRole("button", { name: "Rebuild" }).click();
+  await page.getByLabel("Type rebuild").fill("rebuild");
+  await page.getByRole("button", { name: "Confirm" }).click();
+  await expect(page.getByRole("dialog")).toHaveCount(0, { timeout: 20_000 });
+
+  const body = await (await page.request.get(`${gateway}/__test/operations`)).json();
+  const rebuild = body.operations.find((op: { kind: string }) => op.kind === "index_rebuild");
+  expect(rebuild?.status).toBe("succeeded");
+  expect(body.polls).toBeGreaterThan(0);
 });

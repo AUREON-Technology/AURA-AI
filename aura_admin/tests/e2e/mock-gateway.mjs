@@ -589,8 +589,9 @@ const state = {
   sourceDocumentCounts: { "old-wiki": 3 },
   // Raw paths (with query) of every DELETE /admin/sources/..., for the specs to read.
   sourceDeletes: [],
-  // When set, GET /admin/me answers this status (an outage), set by /__test/me-outage.
-  meOutage: null,
+  // access token -> status: GET /admin/me answers that status for that session only (an outage
+  // seen by one spec, never by the specs running beside it). Set by /__test/me-outage.
+  meOutages: {},
   localModels: [{ name: "qwen2.5:3b" }, { name: "library/llama3:8b" }],
   // Raw request paths of DELETE /admin/local-models/..., to check the proxy kept the encoding.
   localModelDeletes: [],
@@ -623,6 +624,9 @@ const state = {
   graceCalls: 0,
   // Idempotency-Key of each extend-grace call, in order (audit A2).
   graceKeys: [],
+  // Background admin operations by id (audit A6); each succeeds shortly after it starts.
+  operations: {},
+  operationPolls: 0,
 };
 
 const CUSTOMERS_AT_START = JSON.stringify(state.customers);
@@ -636,6 +640,20 @@ function json(response, status, body) {
 
 // AuraError.to_dict() raised as an HTTPException detail: v3's handler puts it at the top level
 // and keeps it under `detail` (aura_core/api/v3.py, wrapped_domain_error_handler).
+/** A running operation that succeeds with [result] a moment later, as the real tracker does. */
+function startOperation(kind, target, result) {
+  const id = `op-${Object.keys(state.operations).length + 1}`;
+  const operation = {
+    id, kind, target, started_by: "mock", status: "running",
+    started_at: new Date().toISOString(), finished_at: null, result: null, error: null,
+  };
+  state.operations[id] = operation;
+  setTimeout(() => {
+    Object.assign(operation, { status: "succeeded", result, finished_at: new Date().toISOString() });
+  }, 300);
+  return { ...operation };
+}
+
 function auraError(response, status, error, message, retryable = false, details = {}) {
   const body = { error, message, retryable, details };
   json(response, status, { ...body, detail: body });
@@ -767,8 +785,14 @@ const server = http.createServer(async (request, response) => {
 
   if (method === "POST" && path === "/__test/me-outage") {
     const body = await readBody(request);
-    state.meOutage = body.status ?? null;
-    json(response, 200, { status: state.meOutage });
+    if (body.status) state.meOutages[body.token] = body.status;
+    else delete state.meOutages[body.token];
+    json(response, 200, { token: body.token, status: body.status ?? null });
+    return;
+  }
+
+  if (method === "GET" && path === "/__test/operations") {
+    json(response, 200, { operations: Object.values(state.operations), polls: state.operationPolls });
     return;
   }
 
@@ -873,8 +897,9 @@ const server = http.createServer(async (request, response) => {
   }
 
   if (method === "GET" && path === "/api/v3/admin/me") {
-    if (state.meOutage) {
-      auraError(response, state.meOutage, "unavailable", "the gateway is unavailable", true);
+    const outage = state.meOutages[(request.headers.authorization || "").replace(/^Bearer\s+/i, "")];
+    if (outage) {
+      auraError(response, outage, "unavailable", "the gateway is unavailable", true);
       return;
     }
     if (!platformGate(response, who, "Developer")) return;
@@ -1681,7 +1706,37 @@ const server = http.createServer(async (request, response) => {
   if (method === "POST" && path === "/api/v3/admin/local-models/pull") {
     if (!coreGate(response, who, "SuperAdmin")) return;
     const body = await readBody(request);
-    json(response, 200, { pulled: body.name, progress: {} });
+    const result = { pulled: body.name, progress: {} };
+    if (url.searchParams.get("background") === "true") {
+      json(response, 202, { operation: startOperation("local_model_pull", body.name, result) });
+      return;
+    }
+    json(response, 200, result);
+    return;
+  }
+
+  // aura_core/api/admin.py + admin_operations.py (audit A6): a background operation's state.
+  if (method === "POST" && path === "/api/v3/admin/index/rebuild") {
+    if (!coreGate(response, who, "Admin")) return;
+    const result = { index: "aura_chunks__mock__v2", documents: 3, chunks: 9, failures: 0, promoted: true, gate_failures: [], measurements: {} };
+    if (url.searchParams.get("background") === "true") {
+      json(response, 202, { operation: startOperation("index_rebuild", "aura_chunks__mock__v2", result) });
+      return;
+    }
+    json(response, 200, result);
+    return;
+  }
+
+  const operationPath = path.match(/^\/api\/v3\/admin\/operations\/([^/]+)$/);
+  if (method === "GET" && operationPath) {
+    if (!coreGate(response, who, "Admin")) return;
+    const operation = state.operations[decodeURIComponent(operationPath[1])];
+    if (!operation) {
+      auraError(response, 404, "not_found", "no such operation");
+      return;
+    }
+    state.operationPolls += 1;
+    json(response, 200, { operation });
     return;
   }
 

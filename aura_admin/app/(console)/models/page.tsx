@@ -9,7 +9,7 @@ import { Card, CardDescription, CardHeader, CardTitle } from "@/components/ui/ca
 import { Input } from "@/components/ui/input";
 import { PageHeader } from "@/components/ui/page-header";
 import { Table, TableBody, TableCell, TableEmpty, TableHead, TableHeader, TableRow, TableSkeleton } from "@/components/ui/table";
-import { api, fetchMe } from "@/lib/api";
+import { api, fetchMe, runInBackground } from "@/lib/api";
 import { useI18n } from "@/lib/i18n/context";
 import type { Me, ModelVersion } from "@/lib/types";
 
@@ -325,7 +325,8 @@ export default function ModelsPage() {
               title={t("models.pullTitle")}
               confirmText={pullName || t("models.pullWord")}
               onConfirm={async () => {
-                await api("/admin/local-models/pull", {
+                // Audit A6: a pull can take many minutes; run it in the background and poll.
+                await runInBackground("/admin/local-models/pull", {
                   method: "POST",
                   body: JSON.stringify({ name: pullName }),
                 });
