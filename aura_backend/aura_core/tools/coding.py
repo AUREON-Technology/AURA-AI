@@ -349,6 +349,57 @@ def _workspace_subdir(destination: str | None, slug: str, tool_name: str) -> str
 _REF_FORBIDDEN = re.compile(r"[\x00-\x20\x7f~^:?*\[\\]")
 
 
+def _task_delivery(context: Any) -> Mapping[str, Any] | None:
+    """The project task's delivery intent this call works under (ADR-063), or ``None``."""
+    delivery = (getattr(context, "metadata", None) or {}).get("delivery")
+    return delivery if isinstance(delivery, Mapping) and delivery else None
+
+
+def _delivery_guard(
+    context: Any, *, tool: str, repo: str | None = None, branch: str | None = None,
+    base: str | None = None, check_base: bool = False,
+) -> str | None:
+    """Keep a project task's GitHub writes to its recorded repository, branch and base.
+
+    Owner decisions D-1/D-2/D-4 (ADR-063): with a repository, the work goes to the agents' own
+    branch ``aura/<task-id>-<short-name>`` and a draft PR into the base the person chose; with
+    none, there is nothing to send to GitHub at all. Returns the repository the call must use
+    (the task's, when the model left ``repo`` out -- never the deployment default), or ``None``
+    when the call has no task delivery, in which case nothing here applies. Every refusal names
+    the expected value, so a replan can correct itself.
+    """
+    delivery = _task_delivery(context)
+    if delivery is None:
+        return None
+    if delivery.get("mode") != "pull_request":
+        where = "as a ZIP download" if delivery.get("mode") == "zip" else "in the person's own folder"
+        raise ToolExecutionError(
+            f"this task has no repository: its code is delivered {where}, not through GitHub",
+            tool=tool,
+        )
+    want_repo = str(delivery.get("repo") or "")
+    if repo and _strict_slug(repo, tool).lower() != want_repo.lower():
+        raise ToolExecutionError(
+            f"this task delivers to the repository {want_repo}, not {repo}", tool=tool,
+        )
+    want_branch = str(delivery.get("agent_branch") or "")
+    if branch is not None and want_branch:
+        given = branch.strip().removeprefix("refs/heads/")
+        if given != want_branch:
+            raise ToolExecutionError(
+                f"this task delivers on the branch {want_branch}; use that name, not {given!r}",
+                tool=tool,
+            )
+    want_base = delivery.get("base")
+    if check_base and want_base and base is not None:
+        given_base = base.strip().removeprefix("refs/heads/")
+        if given_base != want_base:
+            raise ToolExecutionError(
+                f"this task's pull request goes into {want_base}, not {given_base!r}", tool=tool,
+            )
+    return want_repo
+
+
 def _valid_ref_name(name: str) -> bool:
     """A branch/tag/ref name by git's own rules (``git check-ref-format``), minus the exotic.
 
@@ -1846,6 +1897,11 @@ def build_sandbox_tools(
     async def git_checkout_branch(
         branch: str, context: ToolContext, start_point: str | None = None, repo_path: str | None = None,
     ) -> str:
+        delivery = _task_delivery(context)
+        if delivery is not None and delivery.get("mode") == "pull_request":
+            # A local branch is harmless, but one with another name cannot be pushed for this
+            # task (ADR-063); say so now rather than after the work is done on it.
+            _delivery_guard(context, tool="git_checkout_branch", branch=branch)
         if not _valid_ref_name(branch):
             raise ToolExecutionError(
                 f"{branch!r} is not a valid branch name (no spaces, no '..', no leading '-', no "
@@ -2090,6 +2146,7 @@ def build_sandbox_tools(
     async def git_push(
         branch: str, context: ToolContext, repo: str | None = None, repo_path: str | None = None,
     ) -> str:
+        repo = _delivery_guard(context, tool="git_push", repo=repo, branch=branch) or repo
         if await sessions._desktop_active(context):
             return await _desktop_git_push(branch, context, repo=repo, repo_path=repo_path)
         if host_git is None or not sessions.durable:
@@ -2845,6 +2902,7 @@ def build_github_tools(client_resolver: Any, *, default_repo: str = "") -> list[
     async def github_create_branch(
         branch: str, from_ref: str, context: ToolContext, repo: str | None = None
     ) -> str:
+        repo = _delivery_guard(context, tool="github_create_branch", repo=repo, branch=branch) or repo
         client = await _client(context)
         new_branch = branch.strip().removeprefix("refs/heads/")
         base_ref = from_ref.strip().removeprefix("refs/heads/")
@@ -2938,6 +2996,7 @@ def build_github_tools(client_resolver: Any, *, default_repo: str = "") -> list[
         branch: str, message: str, files: Mapping[str, str], context: ToolContext,
         repo: str | None = None,
     ) -> str:
+        repo = _delivery_guard(context, tool="github_commit_files", repo=repo, branch=branch) or repo
         client = await _client(context)
         slug = _repo(repo)
         if not isinstance(files, Mapping) or not files:
@@ -3010,6 +3069,10 @@ def build_github_tools(client_resolver: Any, *, default_repo: str = "") -> list[
         branch: str, base: str, title: str, body: str, context: ToolContext,
         repo: str | None = None,
     ) -> str:
+        repo = _delivery_guard(
+            context, tool="github_create_draft_pull_request", repo=repo, branch=branch,
+            base=base, check_base=True,
+        ) or repo
         client = await _client(context)
         head = branch.strip().removeprefix("refs/heads/")
         base_branch = base.strip().removeprefix("refs/heads/")
