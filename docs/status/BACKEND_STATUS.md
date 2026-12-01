@@ -7,13 +7,14 @@
 
 ## Summary
 
-**Update 2026-12-01, Engineer projects, Phases 1–6 (branch `anas/pensive-edison-9kb8we`, draft PR #334; TESTED locally, not CI-run or deployed; no migration).** A person can submit a project as a spec plus files of any type; an analyst plans it; the person approves, revises or rejects the plan; the Engineer builds it and delivers a draft PR on an `aura/<task-id>-<name>` branch, a ZIP, or files in their own folder. Audit: `audit-reports/engineer-task-to-delivery-objective-compliance-audit.md`. Decision records ADR-061 to ADR-066:
+**Update 2026-12-01, Engineer projects, Phases 1–7 (branch `anas/pensive-edison-9kb8we`, draft PR #334; TESTED locally, not CI-run or deployed; no migration).** A person can submit a project as a spec plus files of any type; an analyst plans it; the person approves, revises or rejects the plan; the Engineer builds it and delivers a draft PR on an `aura/<task-id>-<name>` branch, a ZIP, or files in their own folder. Audit: `audit-reports/engineer-task-to-delivery-objective-compliance-audit.md`. Decision records ADR-061 to ADR-067:
 - **061, analyst hand-off:** the `analyst` persona; `plan_ready`; `POST /agents/tasks/{id}/plan/approve|feedback|reject`.
 - **062, file authoring and routing:** one model call per planned file; up to 48 steps; a high-complexity plan prefers the `reasoning` pool.
 - **063, delivery:** push, commit and PR are held for the person's approval, one at a time, and restricted to the task's own repository and branch; `package_workspace` and `GET /agents/tasks/{id}/artifact` give a ZIP.
 - **064, intake:** `POST /agents/tasks/attachments` (any type, ZIPs one level deep); `GET /integrations/github/repos`.
 - **065, reliability:** held calls wait 24 h for a task; `POST /agents/tasks/{id}/retry`; `plan_ready` and `task_finished` notifications.
 - **066:** step progress on the task record; a 72-call allowance for Engineer turns; image OCR at upload when an OCR engine is wired.
+- **067:** a cloud project with no repository always ends with its ZIP: the kernel packages once when the plan did not.
 
 Full local suites are running on this head; counts are added when they finish. **Not shown:** a real model planning or building a project, a real GitHub push or PR, a real push notification, a real OCR engine, and CI (CB-44). COMP-001 (Engineer model slots and a sandbox on Railway) needs the owner.
 

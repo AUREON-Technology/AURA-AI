@@ -988,6 +988,24 @@ Plan: `docs/superpowers/plans/2026-12-01-engineer-projects-phase6.md`. Decision 
 
 **Still open overall:** COMP-001 (the owner's Railway configuration and live proof runs); tasks in the cache rather than Postgres (ADR-043); no real push delivered; the wide-window list-and-detail view and a right-to-left visual check (UX-10).
 
+### Phase 7 progress (2026-12-01, same branch)
+
+Plan: `docs/superpowers/plans/2026-12-01-engineer-projects-phase7.md`. Decision record: `docs/architecture/067-zip-delivery-guarantee-and-wide-tasks.md`.
+
+**Status:** tested locally; not CI-run, not deployed, no migration.
+
+**COMP-004 — "Nothing forces packaging" closed in code.** A cloud project with no repository that finishes without packaging is packaged once by the kernel, in the same turn and workspace, through the same executor. It is never packaged twice, and never when the turn failed, is waiting for approval, or ran nothing. Still open: the ZIP lives in the cache, not a blob store.
+
+**UX-10 — Closed in code.**
+- On a wide web window the tasks list stays beside the open task, as History does.
+- Every project screen was checked in Arabic at 360 px. Two overflows were found and fixed: a task card's status label, and the plan's Request changes / Reject buttons.
+
+Not done: a look by eye on a device, and screen-reader output.
+
+**Evidence:** Full local suites are running on this head; counts are added when they finish.
+
+**Still open overall:** COMP-001 (the owner's Railway configuration and live proof runs); tasks and ZIPs in the cache rather than Postgres or a blob store (ADR-043); no real push delivered; no real OCR engine wired.
+
 **UI/UX track.** Build the six-screen Projects flow in §8b alongside the matching backend action above, not after it. Each backend capability in actions 3–5 is wired to its screen in the same change, to avoid repeating the pattern this audit found (a backend gate with no client caller):
 
 | Action | Screens |
