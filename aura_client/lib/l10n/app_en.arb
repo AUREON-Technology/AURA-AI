@@ -6393,6 +6393,10 @@
   "@hostdCodeApprovalQueueFull": {
     "description": "aura_hostd error code approval_queue_full (hostd_error_codes.dart)"
   },
+  "chatApprovalAlreadyUsedNotice": "This was already approved and has run; its answer was cut off. Check the result before asking again.",
+  "@chatApprovalAlreadyUsedNotice": {
+    "description": "Chat: an approval resent after its first answer was lost; the action had already run"
+  },
   "chatApprovalExpiredNotice": "This approval expired. Ask again.",
   "@chatApprovalExpiredNotice": {
     "description": "Transcript row when an approval came back confirmation_invalid (expired, used or unknown); no Retry"

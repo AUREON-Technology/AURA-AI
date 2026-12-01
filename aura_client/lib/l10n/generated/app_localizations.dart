@@ -7986,6 +7986,12 @@ abstract class AppLocalizations {
   /// **'Too many changes are waiting for your approval; answer some first.'**
   String get hostdCodeApprovalQueueFull;
 
+  /// Chat: an approval resent after its first answer was lost; the action had already run
+  ///
+  /// In en, this message translates to:
+  /// **'This was already approved and has run; its answer was cut off. Check the result before asking again.'**
+  String get chatApprovalAlreadyUsedNotice;
+
   /// Transcript row when an approval came back confirmation_invalid (expired, used or unknown); no Retry
   ///
   /// In en, this message translates to:

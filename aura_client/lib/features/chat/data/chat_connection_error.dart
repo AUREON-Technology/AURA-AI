@@ -35,6 +35,13 @@ const kChatWithheldText = 'This response was withheld by a safety check.';
 /// message as a new turn. Shown as the localized `chatApprovalExpiredNotice`.
 const kChatApprovalExpiredText = 'This approval expired. Ask again.';
 
+/// Assistant-row text when an approval is refused as no longer valid because it was already used:
+/// the server released the calls to run, and the answer to that earlier approval never arrived
+/// (the app was backgrounded, the network dropped). Audit E7: "expired, ask again" invited asking
+/// twice for an action that had already run. Shown as the localized `chatApprovalAlreadyUsedNotice`.
+const kChatApprovalAlreadyUsedText =
+    'This was already approved and has run; its answer was cut off. Check the result before asking again.';
+
 /// Assistant-row text for a request a guard refused before anything was generated.
 const kChatBlockedText = 'AURA did not answer this request: it was stopped by a safety check.';
 

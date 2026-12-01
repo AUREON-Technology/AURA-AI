@@ -4819,6 +4819,10 @@ class AppLocalizationsAr extends AppLocalizations {
       'فيه تغييرات كتير مستنية موافقتك؛ رد على شوية منهم الأول.';
 
   @override
+  String get chatApprovalAlreadyUsedNotice =>
+      'الموافقة دي اتاخدت قبل كده والإجراء اتنفّذ، بس الرد اتقطع. راجع النتيجة قبل ما تطلبه تاني.';
+
+  @override
   String get chatApprovalExpiredNotice => 'الموافقة دي انتهت مدتها. اطلب تاني.';
 
   @override

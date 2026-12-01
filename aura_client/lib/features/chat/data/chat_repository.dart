@@ -419,7 +419,10 @@ class ChatRepository {
       } else if (sseOutcome.outcome == _SseSendOutcome.quotaExhausted) {
         await _updateMessageText(assistantMsgId, engineerLimitReachedText(sseOutcome.details));
       } else if (sseOutcome.outcome == _SseSendOutcome.approvalExpired) {
-        await _updateMessageText(assistantMsgId, kChatApprovalExpiredText);
+        await _updateMessageText(
+          assistantMsgId,
+          await _alreadyApproved(approvalIds) ? kChatApprovalAlreadyUsedText : kChatApprovalExpiredText,
+        );
       } else if (sseOutcome.message != null) {
         answered = false;
         await _updateMessageText(
@@ -585,6 +588,23 @@ class ChatRepository {
       } catch (e) {
         debugPrint('[Chat] server-side reject of $approvalId failed: $e');
       }
+    }
+  }
+
+  /// Whether the server already released [approvalIds] to run (audit E7): an approval resent
+  /// after its first answer was lost is refused as no longer valid, and that must not read as
+  /// "expired, ask again" for an action that ran. Best-effort: anything unknown reads as expired.
+  Future<bool> _alreadyApproved(List<String> approvalIds) async {
+    if (approvalIds.isEmpty) return false;
+    try {
+      final row = await _ref.read(auraApiClientProvider).json(
+            method: 'GET',
+            path: '/api/v3/approvals/${Uri.encodeComponent(approvalIds.first)}',
+            timeout: const Duration(seconds: 10),
+          );
+      return row['status'] == 'approved';
+    } catch (_) {
+      return false;
     }
   }
 

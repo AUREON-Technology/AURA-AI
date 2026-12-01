@@ -4788,6 +4788,10 @@ class AppLocalizationsEn extends AppLocalizations {
       'Too many changes are waiting for your approval; answer some first.';
 
   @override
+  String get chatApprovalAlreadyUsedNotice =>
+      'This was already approved and has run; its answer was cut off. Check the result before asking again.';
+
+  @override
   String get chatApprovalExpiredNotice => 'This approval expired. Ask again.';
 
   @override

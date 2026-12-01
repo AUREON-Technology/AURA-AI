@@ -1314,6 +1314,7 @@
   "hostdCodeAlreadyAGitRepo": "الفولدر ده ريبو Git أصلًا.",
   "hostdCodeGitInitFailed": "مقدرناش نبدأ Git هنا: {detail}",
   "hostdCodeApprovalQueueFull": "فيه تغييرات كتير مستنية موافقتك؛ رد على شوية منهم الأول.",
+  "chatApprovalAlreadyUsedNotice": "الموافقة دي اتاخدت قبل كده والإجراء اتنفّذ، بس الرد اتقطع. راجع النتيجة قبل ما تطلبه تاني.",
   "chatApprovalExpiredNotice": "الموافقة دي انتهت مدتها. اطلب تاني.",
   "ideStatusRepairTooltip": "السيرفر مبقاش بيقبل الكمبيوتر ده. دوس علشان تعمل Pair تاني.",
   "explorerRevealWindowsOnly": "الإظهار في نظام الملفات شغال على ويندوز بس دلوقتي",
