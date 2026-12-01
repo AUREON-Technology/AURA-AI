@@ -120,7 +120,7 @@ class _Spy {
   final List<(String, Uint8List)> saved = [];
 }
 
-Widget _app(http.Client client, _Spy spy) {
+Widget _app(http.Client client, _Spy spy, {Locale locale = const Locale('en')}) {
   final router = GoRouter(
     initialLocation: '/engineer-tasks/e1',
     routes: [
@@ -146,7 +146,7 @@ Widget _app(http.Client client, _Spy spy) {
       theme: AuraThemeV2.dark,
       localizationsDelegates: AppLocalizations.localizationsDelegates,
       supportedLocales: AppLocalizations.supportedLocales,
-      locale: const Locale('en'),
+      locale: locale,
       routerConfig: router,
     ),
   );
@@ -164,6 +164,24 @@ Future<void> _tapKey(WidgetTester tester, String key) async {
 Future<void> _show(WidgetTester tester, String key) async {
   await tester.scrollUntilVisible(find.byKey(ValueKey(key)), 200, scrollable: find.byType(Scrollable).first);
   await tester.pumpAndSettle();
+}
+
+/// Arabic at a small phone's width: any overflow fails the test (FlutterError), so scrolling the
+/// whole page through checks every row in right-to-left.
+Future<void> _arabicPhone(WidgetTester tester) async {
+  tester.view.physicalSize = const Size(360, 740);
+  tester.view.devicePixelRatio = 1;
+  addTearDown(tester.view.resetPhysicalSize);
+  addTearDown(tester.view.resetDevicePixelRatio);
+}
+
+Future<void> _scrollThrough(WidgetTester tester) async {
+  for (var i = 0; i < 12 && find.byType(Scrollable).evaluate().isNotEmpty; i++) {
+    await tester.drag(find.byType(Scrollable).first, const Offset(0, -300), warnIfMissed: false);
+    await tester.pumpAndSettle();
+  }
+  final error = tester.takeException();
+  expect(error, isNull, reason: error is FlutterError ? error.toStringDeep() : '$error');
 }
 
 void main() {
@@ -269,5 +287,19 @@ void main() {
     await _show(tester, 'agent-task-result');
     expect(find.text('The files are in the folder you chose on your computer.'), findsOneWidget);
     expect(find.byKey(const ValueKey('agent-task-download')), findsNothing);
+  });
+
+  testWidgets('UX-10: held calls and a delivered PR fit an Arabic phone', (tester) async {
+    await _arabicPhone(tester);
+    final held = _Gateway(_task(status: 'awaiting_approval', pending: [_commitCall, _prCall]));
+    await tester.pumpWidget(_app(held.client(), _Spy(), locale: const Locale('ar')));
+    await tester.pumpAndSettle();
+    await _scrollThrough(tester);
+    final done = _Gateway(_task(status: 'succeeded',
+        delivered: {'pr_url': 'https://github.com/acme/app/pull/42', 'artifact': null}));
+    await tester.pumpWidget(_app(done.client(), _Spy(), locale: const Locale('ar')));
+    await tester.pumpAndSettle();
+    await _scrollThrough(tester);
+    await tester.pumpWidget(const SizedBox());
   });
 }

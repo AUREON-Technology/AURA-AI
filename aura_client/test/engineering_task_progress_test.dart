@@ -81,7 +81,7 @@ class _Gateway {
       });
 }
 
-Widget _app(_Gateway gateway) {
+Widget _app(_Gateway gateway, {Locale locale = const Locale('en')}) {
   final router = GoRouter(
     initialLocation: '/engineer-tasks/e1',
     routes: [
@@ -99,10 +99,28 @@ Widget _app(_Gateway gateway) {
       theme: AuraThemeV2.dark,
       localizationsDelegates: AppLocalizations.localizationsDelegates,
       supportedLocales: AppLocalizations.supportedLocales,
-      locale: const Locale('en'),
+      locale: locale,
       routerConfig: router,
     ),
   );
+}
+
+/// Arabic at a small phone's width: any overflow fails the test (FlutterError), so scrolling the
+/// whole page through checks every row in right-to-left.
+Future<void> _arabicPhone(WidgetTester tester) async {
+  tester.view.physicalSize = const Size(360, 740);
+  tester.view.devicePixelRatio = 1;
+  addTearDown(tester.view.resetPhysicalSize);
+  addTearDown(tester.view.resetDevicePixelRatio);
+}
+
+Future<void> _scrollThrough(WidgetTester tester) async {
+  for (var i = 0; i < 12 && find.byType(Scrollable).evaluate().isNotEmpty; i++) {
+    await tester.drag(find.byType(Scrollable).first, const Offset(0, -300), warnIfMissed: false);
+    await tester.pumpAndSettle();
+  }
+  final error = tester.takeException();
+  expect(error, isNull, reason: error is FlutterError ? error.toStringDeep() : '$error');
 }
 
 void main() {
@@ -178,6 +196,19 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.textContaining('Running for'), findsOneWidget);
     expect(find.textContaining('Step '), findsNothing);
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('UX-10: a running task and a retryable failure fit an Arabic phone', (tester) async {
+    await _arabicPhone(tester);
+    final running = _Gateway(_task('running', progress: {'done': 2, 'total': 7, 'current': 'اكتب ملف app.py'}));
+    await tester.pumpWidget(_app(running, locale: const Locale('ar')));
+    await tester.pumpAndSettle();
+    await _scrollThrough(tester);
+    final failed = _Gateway(_task('failed', error: {'kind': 'interrupted', 'retryable': true, 'message': 'the server restarted'}));
+    await tester.pumpWidget(_app(failed, locale: const Locale('ar')));
+    await tester.pumpAndSettle();
+    await _scrollThrough(tester);
     await tester.pumpWidget(const SizedBox());
   });
 }

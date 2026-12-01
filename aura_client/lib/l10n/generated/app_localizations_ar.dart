@@ -6283,4 +6283,11 @@ class AppLocalizationsAr extends AppLocalizations {
   @override
   String get newProjectRunsDesktopOffline =>
       'مفيش كمبيوتر متوصل. افتح AURA Desktop وسجّل دخول عشان المشروع يشتغل عليه.';
+
+  @override
+  String get webTasksPaneTitle => 'اختار مهمة';
+
+  @override
+  String get webTasksPaneMessage =>
+      'اختار مهمة من القايمة تشوف خطتها وتقدمها ونتيجتها.';
 }

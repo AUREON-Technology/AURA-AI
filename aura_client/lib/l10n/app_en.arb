@@ -8346,5 +8346,13 @@
   "newProjectRunsDesktopOffline": "No computer is connected. Open AURA Desktop and sign in to run the project there.",
   "@newProjectRunsDesktopOffline": {
     "description": "New project: why This computer is disabled"
+  },
+  "webTasksPaneTitle": "Choose a task",
+  "@webTasksPaneTitle": {
+    "description": "Web, wide window: the task detail pane before a task is chosen"
+  },
+  "webTasksPaneMessage": "Pick a task from the list to see its plan, progress and result.",
+  "@webTasksPaneMessage": {
+    "description": "Web, wide window: the task detail pane's hint"
   }
 }

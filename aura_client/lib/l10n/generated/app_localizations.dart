@@ -10511,6 +10511,18 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'No computer is connected. Open AURA Desktop and sign in to run the project there.'**
   String get newProjectRunsDesktopOffline;
+
+  /// Web, wide window: the task detail pane before a task is chosen
+  ///
+  /// In en, this message translates to:
+  /// **'Choose a task'**
+  String get webTasksPaneTitle;
+
+  /// Web, wide window: the task detail pane's hint
+  ///
+  /// In en, this message translates to:
+  /// **'Pick a task from the list to see its plan, progress and result.'**
+  String get webTasksPaneMessage;
 }
 
 class _AppLocalizationsDelegate

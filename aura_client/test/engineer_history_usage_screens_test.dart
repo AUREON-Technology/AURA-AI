@@ -9,6 +9,7 @@ import 'package:aura_client/core/design_system/design_system.dart';
 import 'package:aura_client/core/network/aura_api_client.dart';
 import 'package:aura_client/features/auth/presentation/auth_provider.dart';
 import 'package:aura_client/features/engineering/data/agent_task_outbox.dart';
+import 'package:aura_client/features/engineering/presentation/agent_task_detail_page.dart';
 import 'package:aura_client/features/engineering/presentation/agent_tasks_page.dart';
 import 'package:aura_client/features/engineering/presentation/run_history_page.dart';
 import 'package:aura_client/features/engineering/presentation/usage_page.dart';
@@ -75,7 +76,7 @@ class _DirectApi extends AuraApiClient {
   }
 }
 
-Widget _app(Widget home, http.Client client) => ProviderScope(
+Widget _app(Widget home, http.Client client, {Locale locale = const Locale('en')}) => ProviderScope(
       retry: (_, _) => null,
       overrides: [
         authProvider.overrideWith(_SignedIn.new),
@@ -86,7 +87,7 @@ Widget _app(Widget home, http.Client client) => ProviderScope(
         theme: AuraThemeV2.dark,
         localizationsDelegates: AppLocalizations.localizationsDelegates,
         supportedLocales: AppLocalizations.supportedLocales,
-        locale: const Locale('en'),
+        locale: locale,
         home: home,
       ),
     );
@@ -380,6 +381,65 @@ void main() {
       expect(find.text('Done'), findsOneWidget);
       expect(tester.widget<Text>(find.byKey(const ValueKey('agent-task-failed-label'))).data, 'Failed');
       expect(find.text('took too long'), findsOneWidget);
+    });
+  });
+
+  group('UX-10: a wide web window keeps the tasks list beside the open task', () {
+    http.Client tasksClient() => MockClient((request) async {
+          if (request.url.path == '/api/v3/agents/tasks/a') {
+            return http.Response(jsonEncode({'task': {
+              'id': 'a', 'goal': 'ship it', 'persona': 'engineer', 'status': 'succeeded',
+              'created_at': '2026-11-22T10:00:00Z', 'result': {'message': 'Shipped.'},
+            }}), 200);
+          }
+          return http.Response(jsonEncode({'tasks': [
+            {'id': 'a', 'goal': 'ship it', 'persona': 'engineer', 'status': 'succeeded', 'created_at': '2026-11-22T10:00:00Z'},
+            {'id': 'b', 'goal': 'plan it', 'persona': 'analyst', 'status': 'plan_ready', 'created_at': '2026-11-22T11:00:00Z'},
+          ]}), 200);
+        });
+
+    Future<void> size(WidgetTester tester, double w, [double h = 900]) async {
+      tester.view.physicalSize = Size(w, h);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+    }
+
+    testWidgets('a task opens in the pane beside the list, which stays', (tester) async {
+      await size(tester, 1280);
+      await tester.pumpWidget(_app(const AgentTasksPage(isWeb: true), tasksClient()));
+      await tester.pumpAndSettle();
+      expect(find.text('Choose a task'), findsOneWidget);
+
+      await tester.tap(find.text('ship it'));
+      await tester.pumpAndSettle();
+      expect(find.text('Choose a task'), findsNothing);
+      expect(find.byType(AgentTaskDetailPage), findsOneWidget);
+      expect(find.text('Shipped.'), findsOneWidget);
+      // The list is still there, so the other task is one tap away.
+      expect(find.text('plan it'), findsOneWidget);
+    });
+
+    testWidgets('Arabic puts the list on the right', (tester) async {
+      await size(tester, 1280);
+      await tester.pumpWidget(_app(const AgentTasksPage(isWeb: true), tasksClient(), locale: const Locale('ar')));
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+      final listX = tester.getCenter(find.text('ship it')).dx;
+      final paneX = tester.getCenter(find.text('اختار مهمة')).dx;
+      expect(listX, greaterThan(paneX));
+    });
+
+    testWidgets('a phone, and the mobile app on a wide window, keep one column', (tester) async {
+      await size(tester, 390, 800);
+      await tester.pumpWidget(_app(const AgentTasksPage(isWeb: true), tasksClient()));
+      await tester.pumpAndSettle();
+      expect(find.text('Choose a task'), findsNothing);
+      await size(tester, 1280);
+      await tester.pumpWidget(_app(const AgentTasksPage(isWeb: false), tasksClient()));
+      await tester.pumpAndSettle();
+      expect(find.text('Choose a task'), findsNothing);
+      expect(find.byType(AgentTaskDetailPage), findsNothing);
     });
   });
 

@@ -94,7 +94,7 @@ class _Rig {
   }
 }
 
-Widget _app(_Rig rig) {
+Widget _app(_Rig rig, {Locale locale = const Locale('en')}) {
   final router = GoRouter(
     initialLocation: '/engineer-tasks/new',
     routes: [
@@ -117,7 +117,7 @@ Widget _app(_Rig rig) {
       theme: AuraThemeV2.dark,
       localizationsDelegates: AppLocalizations.localizationsDelegates,
       supportedLocales: AppLocalizations.supportedLocales,
-      locale: const Locale('en'),
+      locale: locale,
       routerConfig: router,
     ),
   );
@@ -141,6 +141,24 @@ Future<void> _scrollTo(WidgetTester tester, Finder finder) async {
 }
 
 AuraButton _submit(WidgetTester tester) => tester.widget<AuraButton>(find.byKey(const ValueKey('new-project-submit')));
+
+/// Arabic at a small phone's width: any overflow fails the test (FlutterError), so scrolling the
+/// whole page through checks every row in right-to-left.
+Future<void> _arabicPhone(WidgetTester tester) async {
+  tester.view.physicalSize = const Size(360, 740);
+  tester.view.devicePixelRatio = 1;
+  addTearDown(tester.view.resetPhysicalSize);
+  addTearDown(tester.view.resetDevicePixelRatio);
+}
+
+Future<void> _scrollThrough(WidgetTester tester) async {
+  for (var i = 0; i < 12 && find.byType(Scrollable).evaluate().isNotEmpty; i++) {
+    await tester.drag(find.byType(Scrollable).first, const Offset(0, -300), warnIfMissed: false);
+    await tester.pumpAndSettle();
+  }
+  final error = tester.takeException();
+  expect(error, isNull, reason: error is FlutterError ? error.toStringDeep() : '$error');
+}
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -276,5 +294,18 @@ void main() {
     expect(tester.widget<Text>(find.byKey(const ValueKey('new-project-file-notes.txt-status'))).data, 'Read');
     await _tapKey(tester, 'new-project-submit');
     expect(rig.submitted.single['attachments'], ['att-notes.txt']);
+  });
+
+  testWidgets('UX-10: the composer fits an Arabic phone, with files and a repository', (tester) async {
+    await _arabicPhone(tester);
+    final rig = _Rig()
+      ..connected = false
+      ..picks = [('spec.pdf', Uint8List.fromList([1, 2, 3])), ('mockup.png', Uint8List.fromList([4]))];
+    await tester.pumpWidget(_app(rig, locale: const Locale('ar')));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byKey(const ValueKey('new-project-spec')), 'ابني تطبيق مهام');
+    await _tapKey(tester, 'new-project-attach');
+    await _tapKey(tester, 'new-project-use-repo');
+    await _scrollThrough(tester);
   });
 }

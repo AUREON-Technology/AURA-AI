@@ -144,7 +144,7 @@ class _Gateway {
       requests.where((r) => r.method == 'POST' && r.url.path.endsWith(suffix));
 }
 
-Widget _app(http.Client client, {String initial = '/engineer-tasks/p1'}) {
+Widget _app(http.Client client, {String initial = '/engineer-tasks/p1', Locale locale = const Locale('en')}) {
   final router = GoRouter(
     initialLocation: initial,
     routes: [
@@ -166,7 +166,7 @@ Widget _app(http.Client client, {String initial = '/engineer-tasks/p1'}) {
       theme: AuraThemeV2.dark,
       localizationsDelegates: AppLocalizations.localizationsDelegates,
       supportedLocales: AppLocalizations.supportedLocales,
-      locale: const Locale('en'),
+      locale: locale,
       routerConfig: router,
     ),
   );
@@ -181,6 +181,24 @@ Future<void> _tapKey(WidgetTester tester, String key) async {
   await tester.pumpAndSettle();
   await tester.tap(finder);
   await tester.pumpAndSettle();
+}
+
+/// Arabic at a small phone's width: any overflow fails the test (FlutterError), so scrolling the
+/// whole page through checks every row in right-to-left.
+Future<void> _arabicPhone(WidgetTester tester) async {
+  tester.view.physicalSize = const Size(360, 740);
+  tester.view.devicePixelRatio = 1;
+  addTearDown(tester.view.resetPhysicalSize);
+  addTearDown(tester.view.resetDevicePixelRatio);
+}
+
+Future<void> _scrollThrough(WidgetTester tester) async {
+  for (var i = 0; i < 12 && find.byType(Scrollable).evaluate().isNotEmpty; i++) {
+    await tester.drag(find.byType(Scrollable).first, const Offset(0, -300), warnIfMissed: false);
+    await tester.pumpAndSettle();
+  }
+  final error = tester.takeException();
+  expect(error, isNull, reason: error is FlutterError ? error.toStringDeep() : '$error');
 }
 
 void main() {
@@ -365,5 +383,12 @@ void main() {
       expect(find.text('This task is no longer stored'), findsOneWidget);
       expect(find.byType(CircularProgressIndicator), findsNothing);
     });
+  });
+
+  testWidgets('UX-10: the plan review fits an Arabic phone', (tester) async {
+    await _arabicPhone(tester);
+    await tester.pumpWidget(_app(_Gateway().client(), locale: const Locale('ar')));
+    await tester.pumpAndSettle();
+    await _scrollThrough(tester);
   });
 }

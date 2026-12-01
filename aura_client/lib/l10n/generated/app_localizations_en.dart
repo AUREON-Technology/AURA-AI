@@ -6269,4 +6269,11 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get newProjectRunsDesktopOffline =>
       'No computer is connected. Open AURA Desktop and sign in to run the project there.';
+
+  @override
+  String get webTasksPaneTitle => 'Choose a task';
+
+  @override
+  String get webTasksPaneMessage =>
+      'Pick a task from the list to see its plan, progress and result.';
 }

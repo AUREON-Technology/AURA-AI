@@ -278,7 +278,11 @@ class _WebContentFrame extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    if (!isWeb || path.startsWith('/chat') || path.startsWith('/engineer-history')) return child;
+    // History and the tasks list split into list and detail themselves (UX-10), so they get
+    // the whole width rather than a reading column.
+    if (!isWeb || path.startsWith('/chat') || path.startsWith('/engineer-history') || path == '/engineer-tasks') {
+      return child;
+    }
     return LayoutBuilder(
       builder: (context, box) {
         final youPage = !ShellLayout._isEngineerPath(path);

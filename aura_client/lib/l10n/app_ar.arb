@@ -1734,5 +1734,7 @@
   "chatDocumentResult": "{name}: {message}",
   "agentTaskStepOf": "الخطوة {step} من {total}: {current}",
   "agentTaskStepsDone": "خلصت {done} من {total} خطوات",
-  "newProjectRunsDesktopOffline": "مفيش كمبيوتر متوصل. افتح AURA Desktop وسجّل دخول عشان المشروع يشتغل عليه."
+  "newProjectRunsDesktopOffline": "مفيش كمبيوتر متوصل. افتح AURA Desktop وسجّل دخول عشان المشروع يشتغل عليه.",
+  "webTasksPaneTitle": "اختار مهمة",
+  "webTasksPaneMessage": "اختار مهمة من القايمة تشوف خطتها وتقدمها ونتيجتها."
 }

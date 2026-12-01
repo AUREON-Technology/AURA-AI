@@ -514,6 +514,8 @@ class _AgentTaskDetailPageState extends ConsumerState<AgentTaskDetailPage> {
               icon: Icons.edit_note,
               variant: AuraButtonVariant.secondary,
               onPressed: _busy ? null : () => setState(() => _giving = !_giving),
+              // Side by side on a phone: the label gives way rather than overflowing.
+              expand: true,
             ),
           ),
           const SizedBox(width: AuraSpacing.sm),
@@ -524,6 +526,8 @@ class _AgentTaskDetailPageState extends ConsumerState<AgentTaskDetailPage> {
               icon: Icons.close,
               variant: AuraButtonVariant.destructive,
               onPressed: _busy ? null : _reject,
+              // Side by side on a phone: the label gives way rather than overflowing.
+              expand: true,
             ),
           ),
         ],

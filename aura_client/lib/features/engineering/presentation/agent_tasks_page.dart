@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -11,6 +12,7 @@ import 'package:aura_client/l10n/l10n.dart';
 
 import '../data/agent_task_outbox.dart';
 import '../data/agent_task_repository.dart';
+import 'agent_task_detail_page.dart';
 
 /// Send a task to the agent task gateway and watch it (ADR-043, inventory row 91).
 ///
@@ -18,8 +20,13 @@ import '../data/agent_task_repository.dart';
 /// as "waiting to send" and replayed in order under the same `client_request_id`, so the server
 /// can never run it twice. A task the server refuses for good stays on the list as "not sent",
 /// with the reason, until the person dismisses it.
+///
+/// On a wide web window the list stays beside the open task (UX-10, as History does); below the
+/// split width, and in the mobile app, a task opens as its own page.
 class AgentTasksPage extends ConsumerStatefulWidget {
-  const AgentTasksPage({super.key});
+  const AgentTasksPage({super.key, @visibleForTesting this.isWeb = kIsWeb});
+
+  final bool isWeb;
 
   @override
   ConsumerState<AgentTasksPage> createState() => _AgentTasksPageState();
@@ -28,6 +35,7 @@ class AgentTasksPage extends ConsumerStatefulWidget {
 class _AgentTasksPageState extends ConsumerState<AgentTasksPage> {
   final _goal = TextEditingController();
   bool _submitting = false;
+  String? _selectedTaskId;
 
   @override
   void dispose() {
@@ -73,10 +81,7 @@ class _AgentTasksPageState extends ConsumerState<AgentTasksPage> {
     final queued = outbox.forOwner(owner);
     final tasksAsync = ref.watch(agentTasksProvider);
 
-    return Scaffold(
-      backgroundColor: palette.background,
-      appBar: AppBar(backgroundColor: palette.background, title: Text(l10n.agentTasksTitle)),
-      body: RefreshIndicator(
+    Widget list(bool split) => RefreshIndicator(
         onRefresh: () async {
           await ref.read(agentTaskOutboxProvider.notifier).flush(force: true);
           ref.invalidate(agentTasksProvider);
@@ -123,7 +128,13 @@ class _AgentTasksPageState extends ConsumerState<AgentTasksPage> {
                         for (final t in tasks)
                           Padding(
                             padding: const EdgeInsets.only(bottom: AuraSpacing.sm),
-                            child: _TaskTile(task: t),
+                            child: _TaskTile(
+                              task: t,
+                              selected: split && t.id == _selectedTaskId,
+                              onTap: split
+                                  ? () => setState(() => _selectedTaskId = t.id)
+                                  : () => context.push('/engineer-tasks/${t.id}'),
+                            ),
                           ),
                       ],
                     ),
@@ -140,6 +151,28 @@ class _AgentTasksPageState extends ConsumerState<AgentTasksPage> {
             ),
           ],
         ),
+      );
+
+    return Scaffold(
+      backgroundColor: palette.background,
+      appBar: AppBar(backgroundColor: palette.background, title: Text(l10n.agentTasksTitle)),
+      body: LayoutBuilder(
+        builder: (context, box) {
+          final split = masterDetailSplits(box.maxWidth, isWeb: widget.isWeb);
+          if (!split) return list(false);
+          final id = _selectedTaskId;
+          return AuraMasterDetail(
+            masterWidth: 400,
+            master: list(true),
+            detail: id == null
+                ? AuraDetailPlaceholder(
+                    icon: Icons.task_alt_outlined,
+                    title: l10n.webTasksPaneTitle,
+                    message: l10n.webTasksPaneMessage,
+                  )
+                : AgentTaskDetailPage(key: ValueKey(id), taskId: id),
+          );
+        },
       ),
     );
   }
@@ -237,9 +270,13 @@ String agentTaskStatusLabel(AppLocalizations l10n, String status) => switch (sta
     };
 
 class _TaskTile extends StatelessWidget {
-  const _TaskTile({required this.task});
+  const _TaskTile({required this.task, required this.onTap, this.selected = false});
 
   final AgentTask task;
+  final VoidCallback onTap;
+
+  /// Drawn as the open one, in the wide layout's list.
+  final bool selected;
 
   @override
   Widget build(BuildContext context) {
@@ -255,12 +292,9 @@ class _TaskTile extends StatelessWidget {
             _ => palette.textSecondary,
           };
     final word = agentTaskStatusLabel(l10n, task.status);
-    return Semantics(
-      label: '$word: ${task.goal}',
-      button: true,
-      child: AuraCard(
+    final card = AuraCard(
         // Opens the task: its plan and the plan actions, its result, where it led (UX-03).
-        onTap: () => context.push('/engineer-tasks/${task.id}'),
+        onTap: onTap,
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
@@ -268,12 +302,17 @@ class _TaskTile extends StatelessWidget {
               children: [
                 Icon(failed ? Icons.error_outline : Icons.circle, size: failed ? 16 : 8, color: color),
                 const SizedBox(width: 6),
-                Text(
-                  word,
-                  key: failed ? const ValueKey('agent-task-failed-label') : null,
-                  style: Theme.of(context).textTheme.labelMedium?.copyWith(fontWeight: FontWeight.w600, color: color),
+                // The label gives way to the date on a narrow screen rather than overflowing.
+                Expanded(
+                  child: Text(
+                    word,
+                    key: failed ? const ValueKey('agent-task-failed-label') : null,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: Theme.of(context).textTheme.labelMedium?.copyWith(fontWeight: FontWeight.w600, color: color),
+                  ),
                 ),
-                const Spacer(),
+                const SizedBox(width: AuraSpacing.sm),
                 Text(
                   DateFormat.yMMMd().add_jm().format(task.createdAt.toLocal()),
                   style: Theme.of(context).textTheme.labelSmall?.copyWith(color: palette.textSecondary),
@@ -289,6 +328,17 @@ class _TaskTile extends StatelessWidget {
               ),
           ],
         ),
+      );
+    return Semantics(
+      label: '$word: ${task.goal}',
+      button: true,
+      selected: selected,
+      child: DecoratedBox(
+        decoration: BoxDecoration(
+          borderRadius: BorderRadius.circular(AuraRadius.lg),
+          border: selected ? Border.all(color: palette.brand, width: 2) : null,
+        ),
+        child: card,
       ),
     );
   }
