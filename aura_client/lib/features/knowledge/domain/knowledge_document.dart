@@ -33,9 +33,14 @@ class KnowledgeSearchResult {
   final List<Map<String, dynamic>> results;
   final bool searchedButEmpty;
 
+  /// Why the search did not run, when it did not (offline, a refusal, a server error). Without it
+  /// a failure read as "nothing relevant turned up" (audit C6).
+  final String? failure;
+
   const KnowledgeSearchResult({
     required this.results,
     required this.searchedButEmpty,
+    this.failure,
   });
 }
 

@@ -82,9 +82,32 @@ async function parseError(response: Response): Promise<AuraApiError> {
   return errorFromBody(response.status, body);
 }
 
+/**
+ * Idempotency for confirmed writes (audit A2, 2026-11-30). While a confirm dialog runs its
+ * action, every write it makes carries `Idempotency-Key: <dialog key>.<n>`, the n-th write of that
+ * run. Pressing Confirm again after a lost answer (a 503/504 once the gateway had already applied
+ * it) repeats the same writes with the same keys, so the gateway replays its stored answer instead
+ * of extending grace twice or queueing a second job. A new dialog opening gets a new key.
+ */
+let idempotencyScope: { key: string; n: number } | null = null;
+
+export async function withIdempotency<T>(key: string, action: () => Promise<T> | T): Promise<T> {
+  const previous = idempotencyScope;
+  idempotencyScope = { key, n: 0 };
+  try {
+    return await action();
+  } finally {
+    idempotencyScope = previous;
+  }
+}
+
 export async function api<T>(path: string, init: RequestInit = {}): Promise<T> {
   const headers = new Headers(init.headers);
   headers.set("x-correlation-id", crypto.randomUUID());
+  const method = (init.method || "GET").toUpperCase();
+  if (idempotencyScope && method !== "GET" && method !== "HEAD" && !headers.has("idempotency-key")) {
+    headers.set("idempotency-key", `${idempotencyScope.key}.${idempotencyScope.n++}`);
+  }
   if (init.body && !headers.has("content-type")) {
     headers.set("content-type", "application/json");
   }
@@ -104,6 +127,35 @@ export async function api<T>(path: string, init: RequestInit = {}): Promise<T> {
     return undefined as T;
   }
   return (await response.json()) as T;
+}
+
+type Operation = { id: string; status: string; result: unknown; error: string | null };
+
+/**
+ * Starts a long admin operation in the background and waits for it by polling (audit A6): the
+ * request itself answers 202 at once, so a proxy's timeout can no longer cut it off and an
+ * operator's retry can no longer start it twice. Resolves with the operation's result; throws
+ * its error. Polls every [intervalMs] until the operation ends.
+ */
+export async function runInBackground<T>(
+  path: string,
+  init: RequestInit = {},
+  { intervalMs = 2000 }: { intervalMs?: number } = {},
+): Promise<T> {
+  const separator = path.includes("?") ? "&" : "?";
+  const { operation } = await api<{ operation: Operation }>(`${path}${separator}background=true`, {
+    method: "POST",
+    ...init,
+  });
+  let current = operation;
+  while (current.status === "running") {
+    await new Promise((resolve) => setTimeout(resolve, intervalMs));
+    current = (await api<{ operation: Operation }>(`/admin/operations/${encodeURIComponent(operation.id)}`)).operation;
+  }
+  if (current.status !== "succeeded") {
+    throw new AuraApiError(500, "operation_failed", current.error || "The operation failed.");
+  }
+  return current.result as T;
 }
 
 export function fetchMe(): Promise<Me> {

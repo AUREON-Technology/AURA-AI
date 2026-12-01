@@ -14,6 +14,7 @@ import 'package:aura_client/desktop/events/ide_event_bus.dart';
 import 'package:aura_client/desktop/host/host_panel.dart';
 import 'package:aura_client/desktop/shell/status_bar.dart';
 import 'package:aura_client/desktop/state/state_notifiers.dart';
+import 'package:aura_client/desktop/update/desktop_update.dart';
 import 'package:aura_client/desktop/update/desktop_update_providers.dart';
 import 'package:aura_client/features/engineering/presentation/host_daemon_page.dart';
 import 'package:aura_client/l10n/generated/app_localizations.dart';
@@ -74,7 +75,8 @@ void main() {
     await db.close();
   });
 
-  Future<_FakeHostd> pump(WidgetTester tester, Widget body, HostdStatusSnapshot status) async {
+  Future<_FakeHostd> pump(WidgetTester tester, Widget body, HostdStatusSnapshot status,
+      {Future<AvailableUpdate?> Function()? update}) async {
     tester.view.physicalSize = const Size(1400, 1600);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
@@ -89,7 +91,7 @@ void main() {
         hostdExecutablePathProvider.overrideWith(_FixedPath.new),
         hostdControlClientProvider.overrideWithValue(hostd),
         tokenManagerProvider.overrideWith((ref) => _SignedOut(ref)),
-        desktopUpdateProvider.overrideWith((ref) async => null),
+        desktopUpdateProvider.overrideWith((ref) => update == null ? Future.value(null) : update()),
         workspaceNotifierProvider.overrideWith((ref) => WorkspaceNotifier(db, bus)),
       ],
       child: MaterialApp(
@@ -126,6 +128,29 @@ void main() {
     await tester.pump(const Duration(milliseconds: 1));
     await tester.pump(const Duration(milliseconds: 1));
   }
+
+  // Audit D2 (2026-11-30): a failed update check read as "up to date", so a build without a
+  // signing key (every build today) could never update and nobody could tell.
+  testWidgets('status bar: a failed update check says so, and tapping it checks again', (tester) async {
+    var checks = 0;
+    await pump(
+      tester,
+      const Scaffold(body: Column(children: [Spacer(), StatusBar()])),
+      HostdStatusSnapshot(reachable: true, authenticated: true, backendConnected: true),
+      update: () async {
+        checks++;
+        throw UpdateSignatureException('no update signing key is configured in this build');
+      },
+    );
+    await settle(tester);
+
+    expect(find.text(_l10n.ideStatusUpdateCheckFailed), findsOneWidget);
+    expect(checks, 1);
+    await tester.tap(find.byKey(const ValueKey('status-bar-update-failed')));
+    await settle(tester);
+    expect(checks, 2);
+    await unmount(tester);
+  });
 
   testWidgets('status bar: a refused daemon reads "Re-pair required" and the item opens pairing',
       (tester) async {

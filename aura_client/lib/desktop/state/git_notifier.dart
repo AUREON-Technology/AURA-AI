@@ -136,12 +136,20 @@ class GitNotifier extends StateNotifier<GitState> {
   Future<void> unstage(List<String> paths) =>
       _write(() => _hostdClient.gitUnstage(root: _rootPath!, paths: paths));
 
-  Future<void> commit(String message) => _write(() async {
-        final result = await _hostdClient.gitCommit(root: _rootPath!, message: message);
-        if (result['ok'] == false) {
-          state = state.copyWith(error: currentL10n.gitNothingStaged);
-        }
-      });
+  /// Commits what is staged. Returns whether a commit was made, so the panel keeps the person's
+  /// message when it was not (a failing hook, no git identity, an unreachable daemon) -- audit D6.
+  Future<bool> commit(String message) async {
+    var committed = false;
+    await _write(() async {
+      final result = await _hostdClient.gitCommit(root: _rootPath!, message: message);
+      if (result['ok'] == false) {
+        state = state.copyWith(error: currentL10n.gitNothingStaged);
+      } else {
+        committed = true;
+      }
+    });
+    return committed;
+  }
 
   Future<void> checkout(String branch, {bool create = false}) => _write(() async {
         final result = await _hostdClient.gitCheckout(root: _rootPath!, branch: branch, create: create);

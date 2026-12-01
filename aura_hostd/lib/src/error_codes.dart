@@ -132,6 +132,11 @@ abstract final class HostdErrorCode {
   /// WP8: `create_task`'s `origin` is neither "desktop" nor "remote".
   static const invalidOrigin = 'invalid_origin';
 
+  /// Audit D4 (2026-11-30): a task RPC named a `task_id` this daemon never created -- it restarted
+  /// or was re-paired since `create_task`. Refused: guessing would drop a remote task's
+  /// confirmation floor and its bound folder.
+  static const unknownTask = 'unknown_task';
+
   /// WP4 (D-13): isolation was requested in a folder that is not a git work tree with at least one
   /// commit. The Engineer refuses rather than working in the live folder; the person is offered
   /// "Initialize git here" (`POST /git/init`, or the `init_git` RPC from the phone or the web).
@@ -201,6 +206,7 @@ abstract final class HostdErrorCode {
     invalidTaskKey,
     isolatedTaskUnresolved,
     invalidOrigin,
+    unknownTask,
     isolationNeedsGit,
     alreadyAGitRepo,
     gitInitFailed,

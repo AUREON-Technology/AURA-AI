@@ -150,6 +150,9 @@ class ResumedTurn:
     #: an approved command runs where the user saw it proposed, not in whatever workspace the
     #: client has open by the time it sends the approval.
     workspace_root: str | None = None
+    #: The paired computer the held turn was proposed for (audit D1), pinned the same way: an
+    #: approved command runs on that computer, not on whichever one connected since.
+    host_device_id: str | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -162,6 +165,7 @@ class HeldTurn:
     tainted: bool
     origin_turn_id: str | None = None
     workspace_root: str | None = None
+    host_device_id: str | None = None
 
 
 class PendingConfirmationStore:
@@ -199,6 +203,7 @@ class PendingConfirmationStore:
         calls: Sequence[PendingCall],
         turn_id: str | None = None,
         workspace_root: str | None = None,
+        host_device_id: str | None = None,
     ) -> dict[str, str]:
         """Store the pending turn; return ``{call_id: approval_id}`` for each held call."""
         if not calls:
@@ -227,6 +232,7 @@ class PendingConfirmationStore:
             "tainted": bool(tainted),
             "turn_id": turn_id,
             "workspace_root": workspace_root,
+            "host_device_id": host_device_id,
             "plan": _plan_to_dict(plan),
             "calls": entries,
         }
@@ -322,6 +328,7 @@ class PendingConfirmationStore:
             tainted=bool(record.get("tainted")),
             origin_turn_id=record.get("turn_id"),
             workspace_root=record.get("workspace_root") or None,
+            host_device_id=record.get("host_device_id") or None,
         )
 
     async def claim(
@@ -360,6 +367,7 @@ class PendingConfirmationStore:
             approved_call_ids=tuple(approved),
             origin_turn_id=record.get("turn_id"),
             workspace_root=record.get("workspace_root") or None,
+            host_device_id=record.get("host_device_id") or None,
         )
 
     # -- reject --------------------------------------------------------------------------

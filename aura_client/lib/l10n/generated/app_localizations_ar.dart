@@ -1062,6 +1062,19 @@ class AppLocalizationsAr extends AppLocalizations {
   String get knowledgeSearchLabel => 'دوّر على جزء';
 
   @override
+  String knowledgeSearchFailed(String reason) {
+    return 'البحث ماتمّش: $reason';
+  }
+
+  @override
+  String get knowledgeSearchUnreachable =>
+      'البحث ماتمّش: مقدرناش نوصل لسيرفر AURA. اتأكد من الاتصال وجرّب تاني.';
+
+  @override
+  String get notificationsServerUnreachable =>
+      'مقدرناش نوصل للسيرفر، فاللي ظاهر هو إشعارات الجهاز ده بس.';
+
+  @override
   String get knowledgeSearchEmpty => 'دوّرنا في مكتبتك — مفيش حاجة ليها علاقة.';
 
   @override
@@ -2589,6 +2602,14 @@ class AppLocalizationsAr extends AppLocalizations {
   }
 
   @override
+  String get ideStatusUpdateCheckFailed => 'فشل التحقق من التحديثات';
+
+  @override
+  String ideStatusUpdateCheckFailedTooltip(String reason) {
+    return 'AURA مقدرش يتحقق من التحديثات: $reason. دوس علشان تجرّب تاني.';
+  }
+
+  @override
   String ideStatusUpdateTo(String version) {
     return 'حدّث لـ $version';
   }
@@ -3755,6 +3776,24 @@ class AppLocalizationsAr extends AppLocalizations {
       'بحث المعرفة بيتحدّث دلوقتي، فالإجابة دي مش بتستخدم مستنداتك ولا المكتبة المشتركة.';
 
   @override
+  String get chatServerApprovalsTitle => 'مستني موافقتك';
+
+  @override
+  String chatServerApprovalsBody(String tools) {
+    return 'AURA وقف قبل ما يشغّل $tools في المحادثة دي، على جهاز تاني أو قبل ما الجهاز ده يتجهّز. وافق علشان يشتغل زي ما اتقترح.';
+  }
+
+  @override
+  String get chatServerApprovalsApprove => 'وافق وشغّل';
+
+  @override
+  String get chatServerApprovalsReject => 'ارفض';
+
+  @override
+  String get chatTurnPrivateContextSkipped =>
+      'الإجابة دي مستخدمتش مستنداتك ولا ذكرياتك: السيرفر ده لسه مش بيقدر يبعتهم للنموذج بتاعه.';
+
+  @override
   String chatMoreLines(int count) {
     String _temp0 = intl.Intl.pluralLogic(
       count,
@@ -3875,6 +3914,25 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String get chatBlockedNotice => 'AURA مردّش على الطلب ده: فحص أمان وقّفه.';
+
+  @override
+  String get engineerUnservableTitle =>
+      'المهندس لسه مش هيقدر يشتغل على السيرفر ده';
+
+  @override
+  String get engineerUnavailableTitle => 'المهندس مش متاح لحسابك';
+
+  @override
+  String get engineerUnavailableMessage =>
+      'دورك أو خطة مساحة العمل بتاعتك مش شاملة المهندس. اسأل صاحب مساحة العمل أو المسؤول لو محتاجه.';
+
+  @override
+  String get engineerUnavailableNotice =>
+      'المهندس مش هيقدر يشتغل على السيرفر ده لسه: مفيش نموذج مسموح له يتعامل مع الكود بتاعك. اطلب من اللي بيشغّل سيرفر AURA بتاعك يجهّز واحد.';
+
+  @override
+  String get chatPrivateContentUnavailableNotice =>
+      'السيرفر ده مفيهوش نموذج مسموح له يقرا المحتوى الخاص، والرسالة دي استخدمت منه (مستنداتك أو ذكرياتك أو نتايج أداة). اقفل المعرفة والذاكرة والأدوات للرسالة دي واسأل تاني.';
 
   @override
   String get chatFeatureUnavailableNotice =>
@@ -4708,6 +4766,10 @@ class AppLocalizationsAr extends AppLocalizations {
       'الـ Host Daemon معرفش الطلب ده جاي منين، علشان كده رفضه. حدّث التطبيق وجرّب تاني.';
 
   @override
+  String get hostdCodeUnknownTask =>
+      'الـ daemon بتاع AURA على الكمبيوتر ده اتعمله restart في نص المهمة، فمبقاش عارفها. اسأل تاني علشان تبدأ واحدة جديدة.';
+
+  @override
   String get hostdCodeDiagnosticsUntrusted =>
       'المشاكل بتتفحص في الفولدرات الموثوقة بس. خلّي الفولدر ده موثوق علشان تفحصه.';
 
@@ -4766,6 +4828,10 @@ class AppLocalizationsAr extends AppLocalizations {
   @override
   String get hostdCodeApprovalQueueFull =>
       'فيه تغييرات كتير مستنية موافقتك؛ رد على شوية منهم الأول.';
+
+  @override
+  String get chatApprovalAlreadyUsedNotice =>
+      'الموافقة دي اتاخدت قبل كده والإجراء اتنفّذ، بس الرد اتقطع. راجع النتيجة قبل ما تطلبه تاني.';
 
   @override
   String get chatApprovalExpiredNotice => 'الموافقة دي انتهت مدتها. اطلب تاني.';
@@ -5435,6 +5501,24 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String get agentTaskStatusRunning => 'شغّالة';
+
+  @override
+  String get agentTaskReview => 'راجع ووافق';
+
+  @override
+  String get agentTaskReviewTitle => 'المهمة دي مستنية موافقتك';
+
+  @override
+  String get agentTaskReviewNothingPending => 'مبقتش مستنية حاجة خلاص.';
+
+  @override
+  String get agentTaskReviewLater => 'مش دلوقتي';
+
+  @override
+  String get agentTaskApprove => 'وافق وشغّل';
+
+  @override
+  String get agentTaskCancelTask => 'ألغِ المهمة';
 
   @override
   String get agentTaskStatusAwaitingApproval => 'مستنية موافقتك';

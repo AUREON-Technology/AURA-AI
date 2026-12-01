@@ -63,6 +63,7 @@ class MessageBubble extends ConsumerWidget {
     if (content == kChatWithheldText) return l10n.chatWithheldNotice;
     if (content == kChatBlockedText) return l10n.chatBlockedNotice;
     if (content == kChatApprovalExpiredText) return l10n.chatApprovalExpiredNotice;
+    if (content == kChatApprovalAlreadyUsedText) return l10n.chatApprovalAlreadyUsedNotice;
     if (content == kChatFeatureUnavailableText) return l10n.chatFeatureUnavailableNotice;
     return localizedEngineerRefusal(content, l10n) ?? content;
   }

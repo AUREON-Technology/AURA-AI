@@ -16,6 +16,7 @@ import 'package:aura_client/core/network/aura_api_error.dart';
 import 'package:aura_client/core/ai/engineer/engineer_consent_repository.dart';
 import 'agent_config_repository.dart';
 import 'chat_connection_error.dart';
+import 'server_approvals.dart';
 import 'turn_meta.dart';
 
 // `interrupted`: the stream ended early (Stop, a drop, or the idle timeout) and whatever text had
@@ -403,7 +404,7 @@ class ChatRepository {
       } else if (sseOutcome.outcome == _SseSendOutcome.unavailable) {
         // Deliberately without `kChatConnectionErrorPrefix`: that prefix is what puts a Retry
         // card on the row, and retrying this turn reaches the same refusal.
-        await _updateMessageText(assistantMsgId, kChatFeatureUnavailableText);
+        await _updateMessageText(assistantMsgId, chatUnavailableText(sseOutcome.details, agentId: activeAgentId));
       } else if (sseOutcome.outcome == _SseSendOutcome.consentRequired) {
         // Consent was withdrawn elsewhere, or the notice changed: what this app knew is stale.
         await _updateMessageText(assistantMsgId, kChatEngineerConsentNeededText);
@@ -418,7 +419,10 @@ class ChatRepository {
       } else if (sseOutcome.outcome == _SseSendOutcome.quotaExhausted) {
         await _updateMessageText(assistantMsgId, engineerLimitReachedText(sseOutcome.details));
       } else if (sseOutcome.outcome == _SseSendOutcome.approvalExpired) {
-        await _updateMessageText(assistantMsgId, kChatApprovalExpiredText);
+        await _updateMessageText(
+          assistantMsgId,
+          await _alreadyApproved(approvalIds) ? kChatApprovalAlreadyUsedText : kChatApprovalExpiredText,
+        );
       } else if (sseOutcome.message != null) {
         answered = false;
         await _updateMessageText(
@@ -547,6 +551,61 @@ class ChatRepository {
     _ref.read(pendingConfirmationProvider.notifier).removeByTurnId(turnId);
     await _resolveHeldCalls(held.assistant, heldMeta.pendingToolCalls.map((c) => c.approvalId));
     return true;
+  }
+
+  /// Approves held calls this device only knows from the server's list (audit E3): it has no
+  /// local copy of the held turn, so it resends just their approval ids. The server resumes the
+  /// held turn as it was proposed -- its own message, persona, folder and computer -- and streams
+  /// the answer into this conversation. Returns whether the turn was answered.
+  Future<bool> approveServerHeld({
+    required String conversationId,
+    required List<ServerApproval> approvals,
+  }) async {
+    if (approvals.isEmpty || _ref.read(streamingMessageIdProvider) != null) return false;
+    return sendChatMessage(
+      conversationId: conversationId,
+      // Replaced server-side by the held turn's own message; never stored here.
+      userContent: 'approve',
+      approvalIds: [for (final a in approvals) a.approvalId],
+      persistUserMessage: false,
+    );
+  }
+
+  /// Refuses held calls this device only knows from the server's list (audit E3). One request
+  /// per held turn: refusing one call discards the turn server-side.
+  Future<void> rejectServerHeld(List<ServerApproval> approvals) async {
+    final perTurn = <String, String>{};
+    for (final a in approvals) {
+      perTurn.putIfAbsent(a.turnId ?? a.approvalId, () => a.approvalId);
+    }
+    for (final approvalId in perTurn.values) {
+      try {
+        await _ref.read(auraApiClientProvider).json(
+              method: 'POST',
+              path: '/api/v3/approvals/${Uri.encodeComponent(approvalId)}/reject',
+              timeout: const Duration(seconds: 15),
+            );
+      } catch (e) {
+        debugPrint('[Chat] server-side reject of $approvalId failed: $e');
+      }
+    }
+  }
+
+  /// Whether the server already released [approvalIds] to run (audit E7): an approval resent
+  /// after its first answer was lost is refused as no longer valid, and that must not read as
+  /// "expired, ask again" for an action that ran. Best-effort: anything unknown reads as expired.
+  Future<bool> _alreadyApproved(List<String> approvalIds) async {
+    if (approvalIds.isEmpty) return false;
+    try {
+      final row = await _ref.read(auraApiClientProvider).json(
+            method: 'GET',
+            path: '/api/v3/approvals/${Uri.encodeComponent(approvalIds.first)}',
+            timeout: const Duration(seconds: 10),
+          );
+      return row['status'] == 'approved';
+    } catch (_) {
+      return false;
+    }
   }
 
   /// G-14a: offers again the held calls of [conversationId] that were neither approved nor
@@ -697,10 +756,34 @@ class ChatRepository {
     return PlanFeedbackOutcome(PlanFeedbackStatus.revised, note: note, calls: fresh);
   }
 
-  /// Rejects pending calls locally -- no request is sent. The backend never receives their
-  /// approval ids, so nothing runs and the held turn simply expires server-side. The answer is
-  /// persisted on the held turn, so a restart does not offer the calls again (G-14a).
+  /// Rejects pending calls: resolved on this device first (persisted on the held turn, so a
+  /// restart does not offer them again; G-14a), then refused on the server with
+  /// `POST /approvals/{id}/reject`, so another device can no longer approve them and the ledger
+  /// records "rejected" rather than an expiry (audit E2). Refusing one call discards its whole
+  /// held turn on the server, so one request per turn is enough. The server call is best-effort:
+  /// offline, or already resolved elsewhere (409), the held turn still expires as before.
   Future<void> rejectPendingCalls(List<PendingToolCall> calls) async {
+    await _rejectLocally(calls);
+    final perTurn = <String, String>{};
+    for (final call in calls) {
+      final approvalId = call.approvalId;
+      if (approvalId == null) continue;
+      perTurn.putIfAbsent(call.turnId ?? approvalId, () => approvalId);
+    }
+    for (final approvalId in perTurn.values) {
+      try {
+        await _ref.read(auraApiClientProvider).json(
+              method: 'POST',
+              path: '/api/v3/approvals/${Uri.encodeComponent(approvalId)}/reject',
+              timeout: const Duration(seconds: 15),
+            );
+      } catch (e) {
+        debugPrint('[Chat] server-side reject of $approvalId failed: $e');
+      }
+    }
+  }
+
+  Future<void> _rejectLocally(List<PendingToolCall> calls) async {
     final notifier = _ref.read(pendingConfirmationProvider.notifier);
     for (final call in calls) {
       if (call.approvalId != null) {
@@ -871,7 +954,7 @@ class ChatRepository {
                 modelUsed: "server-sse",
                 errorMessage: 'capability_unavailable',
               );
-              return const _SseResult(_SseSendOutcome.unavailable);
+              return _SseResult(_SseSendOutcome.unavailable, null, event.details);
             }
             await _logTelemetry(
               eventType: "error",

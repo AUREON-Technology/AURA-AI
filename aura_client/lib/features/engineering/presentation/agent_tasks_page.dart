@@ -5,6 +5,7 @@ import 'package:intl/intl.dart';
 import 'package:aura_client/core/design_system/design_system.dart';
 import 'package:aura_client/core/network/aura_failure.dart';
 import 'package:aura_client/core/network/aura_failure_view.dart';
+import 'package:aura_client/core/network/idempotency.dart';
 import 'package:aura_client/features/auth/presentation/auth_provider.dart';
 import 'package:aura_client/l10n/l10n.dart';
 
@@ -221,13 +222,92 @@ String agentTaskStatusLabel(AppLocalizations l10n, String status) => switch (sta
       _ => status,
     };
 
-class _TaskTile extends StatelessWidget {
+class _TaskTile extends ConsumerWidget {
   const _TaskTile({required this.task});
 
   final AgentTask task;
 
+  /// Audit E4 (2026-11-30): a task awaiting approval showed only a status chip, with no way to
+  /// approve, refuse or cancel it, so it waited forever.
+  Future<void> _review(BuildContext context, WidgetRef ref) async {
+    final repo = ref.read(agentTaskRepositoryProvider);
+    final messenger = ScaffoldMessenger.of(context);
+    final palette = AuraPalette.of(context);
+    final l10n = context.l10n;
+    final List<AgentTaskPendingCall> calls;
+    try {
+      calls = await repo.pendingCalls(task.id);
+    } catch (e) {
+      AuraSnackbar.showOn(messenger, palette: palette, message: AuraFailure.from(e).message, kind: AuraSnackbarKind.error);
+      return;
+    }
+    if (!context.mounted) return;
+    final approve = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: Text(l10n.agentTaskReviewTitle),
+        content: SingleChildScrollView(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text(task.goal, maxLines: 4, overflow: TextOverflow.ellipsis),
+              const SizedBox(height: AuraSpacing.sm),
+              if (calls.isEmpty) Text(l10n.agentTaskReviewNothingPending),
+              for (final call in calls)
+                Padding(
+                  padding: const EdgeInsets.only(top: AuraSpacing.xs),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(call.tool, style: const TextStyle(fontWeight: FontWeight.w600)),
+                      if (call.arguments.isNotEmpty)
+                        Text(
+                          call.arguments.entries.map((e) => '${e.key}: ${e.value}').join('\n'),
+                          maxLines: 6,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(fontSize: 12, color: palette.textSecondary),
+                        ),
+                    ],
+                  ),
+                ),
+            ],
+          ),
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.of(dialogContext).pop(), child: Text(l10n.agentTaskReviewLater)),
+          TextButton(onPressed: () => Navigator.of(dialogContext).pop(false), child: Text(l10n.agentTaskCancelTask)),
+          if (calls.isNotEmpty)
+            FilledButton(onPressed: () => Navigator.of(dialogContext).pop(true), child: Text(l10n.agentTaskApprove)),
+        ],
+      ),
+    );
+    if (approve == null) return;
+    try {
+      if (approve) {
+        await repo.approve(task.id, [for (final c in calls) c.approvalId], clientRequestId: newIdempotencyKey());
+      } else {
+        await repo.cancel(task.id);
+      }
+    } catch (e) {
+      AuraSnackbar.showOn(messenger, palette: palette, message: AuraFailure.from(e).message, kind: AuraSnackbarKind.error);
+    }
+    ref.invalidate(agentTasksProvider);
+  }
+
+  Future<void> _cancel(BuildContext context, WidgetRef ref) async {
+    final messenger = ScaffoldMessenger.of(context);
+    final palette = AuraPalette.of(context);
+    try {
+      await ref.read(agentTaskRepositoryProvider).cancel(task.id);
+    } catch (e) {
+      AuraSnackbar.showOn(messenger, palette: palette, message: AuraFailure.from(e).message, kind: AuraSnackbarKind.error);
+    }
+    ref.invalidate(agentTasksProvider);
+  }
+
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final palette = AuraPalette.of(context);
     final l10n = context.l10n;
     final failed = task.isFailed;
@@ -267,6 +347,24 @@ class _TaskTile extends StatelessWidget {
               Padding(
                 padding: const EdgeInsets.only(top: AuraSpacing.xs),
                 child: Text(task.errorMessage!, style: TextStyle(fontSize: 12, color: palette.danger)),
+              ),
+            if (task.status == 'awaiting_approval' || task.status == 'queued' || task.status == 'running')
+              Wrap(
+                spacing: AuraSpacing.sm,
+                children: [
+                  if (task.status == 'awaiting_approval')
+                    TextButton(
+                      key: ValueKey('agent-task-review-${task.id}'),
+                      onPressed: () => _review(context, ref),
+                      child: Text(l10n.agentTaskReview),
+                    )
+                  else
+                    TextButton(
+                      key: ValueKey('agent-task-cancel-${task.id}'),
+                      onPressed: () => _cancel(context, ref),
+                      child: Text(l10n.agentTaskCancelTask),
+                    ),
+                ],
               ),
           ],
         ),

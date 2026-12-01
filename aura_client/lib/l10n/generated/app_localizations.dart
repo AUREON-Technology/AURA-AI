@@ -2018,6 +2018,24 @@ abstract class AppLocalizations {
   /// **'Look up a passage'**
   String get knowledgeSearchLabel;
 
+  /// Knowledge: the server refused or failed the search (not the same as no results)
+  ///
+  /// In en, this message translates to:
+  /// **'Search didn\'t run: {reason}'**
+  String knowledgeSearchFailed(String reason);
+
+  /// Knowledge: the search could not reach the server
+  ///
+  /// In en, this message translates to:
+  /// **'Search didn\'t run: AURA\'s server couldn\'t be reached. Check your connection and try again.'**
+  String get knowledgeSearchUnreachable;
+
+  /// Notification centre: the server inbox could not be loaded
+  ///
+  /// In en, this message translates to:
+  /// **'Couldn\'t reach the server, so only this device\'s notifications are shown.'**
+  String get notificationsServerUnreachable;
+
   /// Knowledge page: search returned no results
   ///
   /// In en, this message translates to:
@@ -4640,6 +4658,18 @@ abstract class AppLocalizations {
   /// **'Roll back to {version}'**
   String ideStatusRollBackTo(String version);
 
+  /// Desktop IDE status bar: the update channel could not be checked (tap to retry)
+  ///
+  /// In en, this message translates to:
+  /// **'Update check failed'**
+  String get ideStatusUpdateCheckFailed;
+
+  /// Desktop IDE status bar: tooltip on a failed update check; reason is the error, untranslated
+  ///
+  /// In en, this message translates to:
+  /// **'AURA could not check for updates: {reason}. Tap to try again.'**
+  String ideStatusUpdateCheckFailedTooltip(String reason);
+
   /// Desktop IDE status bar: update offer
   ///
   /// In en, this message translates to:
@@ -6338,6 +6368,36 @@ abstract class AppLocalizations {
   /// **'Knowledge search is being updated, so this answer doesn\'t use your documents or the shared library.'**
   String get chatTurnKnowledgeUnavailable;
 
+  /// Chat: banner for held tool calls of this chat that were raised on another device
+  ///
+  /// In en, this message translates to:
+  /// **'Waiting for your approval'**
+  String get chatServerApprovalsTitle;
+
+  /// Chat: body of the server approvals banner; tools is a comma-separated list of tool names
+  ///
+  /// In en, this message translates to:
+  /// **'AURA paused before running {tools} in this chat, on another device or before this one was set up. Approve to run it as it was proposed.'**
+  String chatServerApprovalsBody(String tools);
+
+  /// Chat: approve the held calls listed in the server approvals banner
+  ///
+  /// In en, this message translates to:
+  /// **'Approve and run'**
+  String get chatServerApprovalsApprove;
+
+  /// Chat: refuse the held calls listed in the server approvals banner
+  ///
+  /// In en, this message translates to:
+  /// **'Reject'**
+  String get chatServerApprovalsReject;
+
+  /// Chat: note when the server left the person's documents, memories and goals out of the turn because no eligible model may receive them (degraded reason private_context_skipped)
+  ///
+  /// In en, this message translates to:
+  /// **'This answer didn\'t use your documents or memories: this server can\'t send them to its model yet.'**
+  String get chatTurnPrivateContextSkipped;
+
   /// Chat: note under a truncated code, file, diff or terminal preview
   ///
   /// In en, this message translates to:
@@ -6473,6 +6533,36 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'AURA did not answer this request: it was stopped by a safety check.'**
   String get chatBlockedNotice;
+
+  /// Engineer tab: the server has no model allowed to receive Engineer turns
+  ///
+  /// In en, this message translates to:
+  /// **'The Engineer can\'t run on this server yet'**
+  String get engineerUnservableTitle;
+
+  /// Engineer tab: the server does not give this account the Engineer
+  ///
+  /// In en, this message translates to:
+  /// **'The Engineer isn\'t available to your account'**
+  String get engineerUnavailableTitle;
+
+  /// Engineer tab: why the Engineer is unavailable and what to do
+  ///
+  /// In en, this message translates to:
+  /// **'Your role or your workspace\'s plan doesn\'t include the Engineer. Ask your workspace owner or administrator if you need it.'**
+  String get engineerUnavailableMessage;
+
+  /// Chat: an Engineer turn the server refused because no model may receive its (sensitive) content (capability_unavailable)
+  ///
+  /// In en, this message translates to:
+  /// **'The Engineer can\'t work on this server yet: it has no model that is allowed to handle your code. Ask whoever runs your AURA server to set one up.'**
+  String get engineerUnavailableNotice;
+
+  /// Chat: a turn refused because it carried sensitive content and no eligible model may receive it (capability_unavailable, data_classification sensitive)
+  ///
+  /// In en, this message translates to:
+  /// **'This server has no model that may read private content, and this message used some (your documents, memories or a tool\'s results). Turn off Knowledge, Memory and Tools for it and ask again.'**
+  String get chatPrivateContentUnavailableNotice;
 
   /// Chat: shown in place of an answer the server refused because a needed capability is unavailable
   ///
@@ -7812,6 +7902,12 @@ abstract class AppLocalizations {
   /// **'The Host Daemon couldn\'t tell where this request came from, so it refused it. Update the app and try again.'**
   String get hostdCodeInvalidOrigin;
 
+  /// aura_hostd error code unknown_task (hostd_error_codes.dart)
+  ///
+  /// In en, this message translates to:
+  /// **'The AURA daemon on this computer restarted during this task, so it no longer knows it. Ask again to start a new one.'**
+  String get hostdCodeUnknownTask;
+
   /// aura_hostd error code diagnostics_untrusted (hostd_error_codes.dart)
   ///
   /// In en, this message translates to:
@@ -7907,6 +8003,12 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Too many changes are waiting for your approval; answer some first.'**
   String get hostdCodeApprovalQueueFull;
+
+  /// Chat: an approval resent after its first answer was lost; the action had already run
+  ///
+  /// In en, this message translates to:
+  /// **'This was already approved and has run; its answer was cut off. Check the result before asking again.'**
+  String get chatApprovalAlreadyUsedNotice;
 
   /// Transcript row when an approval came back confirmation_invalid (expired, used or unknown); no Retry
   ///
@@ -9071,6 +9173,42 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Running'**
   String get agentTaskStatusRunning;
+
+  /// Agent tasks: button on a task awaiting approval that opens what it wants to do
+  ///
+  /// In en, this message translates to:
+  /// **'Review and approve'**
+  String get agentTaskReview;
+
+  /// Agent tasks: title of the dialog listing the tool calls a task is waiting on
+  ///
+  /// In en, this message translates to:
+  /// **'This task is waiting for your approval'**
+  String get agentTaskReviewTitle;
+
+  /// Agent tasks: the task no longer has pending calls
+  ///
+  /// In en, this message translates to:
+  /// **'It is not waiting on anything any more.'**
+  String get agentTaskReviewNothingPending;
+
+  /// Agent tasks: close the approval dialog without deciding
+  ///
+  /// In en, this message translates to:
+  /// **'Not now'**
+  String get agentTaskReviewLater;
+
+  /// Agent tasks: approve the listed calls; the task runs them once
+  ///
+  /// In en, this message translates to:
+  /// **'Approve and run'**
+  String get agentTaskApprove;
+
+  /// Agent tasks: cancel a queued, running or waiting task
+  ///
+  /// In en, this message translates to:
+  /// **'Cancel task'**
+  String get agentTaskCancelTask;
 
   /// Agent task status
   ///

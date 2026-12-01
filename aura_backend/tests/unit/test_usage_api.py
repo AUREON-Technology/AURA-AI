@@ -38,10 +38,19 @@ def _turn(user: str, at: datetime, prompt: int = 100, completion: int = 20, cost
     )
 
 
+class _PinnedClock:
+    """The routes read ``container.clock``; pinned to this module's ``NOW`` so a run that
+    crosses midnight at a month's end does not compare November's period with December's."""
+
+    def now(self) -> datetime:
+        return NOW
+
+
 @pytest.fixture
 def app_container(container):
     container.owner_ref = _make_ref()
     container.telemetry_sink = InMemoryTelemetrySink()
+    container.clock = _PinnedClock()
     return container
 
 

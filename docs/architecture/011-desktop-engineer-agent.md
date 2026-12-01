@@ -699,3 +699,46 @@ itself. It hands off to the web app, in RFC 8252's loopback shape
 app's memory or its stored refresh token, whatever the sign-in method. Both routes are rate
 limited per address, but per worker. The existing Google loopback path (`/desktop/exchange` +
 `/desktop/login`) stays until it is retired.
+
+## Amendment 2026-11-30: one session per paired computer (audit D1)
+
+**Problem.** `HostAgentRegistry` and the relay keyed a daemon's session by user alone, while a
+person may pair up to ten computers (`MAX_DESKTOP_DEVICES_PER_USER`). Whichever daemon connected
+last took every Engineer call: a reconnect of the laptop (sleep/wake, a redeploy) moved the IDE's
+work on the desktop machine to the laptop -- in a trusted root, unattended.
+
+**Decision.** Sessions are keyed by (user, device), the device being the daemon token's
+`device_id` claim (`""` for a token that names none, which keeps the previous behaviour exactly).
+
+- The daemon reports its own `device_id` in `/status` (read from its token). The desktop app sends
+  it as `host_device_id` on each chat turn. It rides the turn as `workspace_root` does: request →
+  `TurnRequest` → `ToolContext.metadata` → `create_task`, and it is stored with a held approval and
+  pinned on resume and on plan feedback.
+- A turn that names a computer reaches only that computer. If it is not connected the call is
+  refused; another computer is never a stand-in.
+- A task stays on the computer it was created on for every later call on its handle.
+- A turn that names none (phone, web, internal callers, older apps) gets the most recently
+  connected computer, as before. The relay records it in `latest:<user>`.
+- A reconnect of the *same* computer replaces only that computer's socket. Relay ownership is
+  `owner:<user>` for a keyless daemon (the old key, so mixed-version workers agree during a
+  rolling deploy) and `owner:<user>:device:<id>` otherwise.
+- `stop_user` stops every computer the worker holds. `/host/status` names the device of the
+  session it reports.
+
+The request can only ever name the caller's own computers: sessions are looked up under the
+caller's user id. The daemon's own containment and confirmation rules are unchanged.
+
+**Evidence.** BUILT and TESTED locally (registry, runner and two-worker relay tests; daemon and app
+tests); not CI-run or proven live.
+
+## Amendment 2026-12-01: protocol handshake (audit D5)
+
+Right after `auth` the daemon sends `{"type": "hello", "protocol": 1, "capabilities": [...]}`
+(`origin`, `confirmed`, `unknown_task`, `renew`). The live socket route records it on the session
+(`HostAgentSession.declare`) and `/host/status` reports `protocol`. A `create_task` with
+`origin: "remote"` is refused unless the daemon declared `confirmed`: a daemon older than the
+handshake ignores that flag and would run a phone's command under desktop rules. The check sits in
+the session's own `call`, on the worker holding the socket, so a call relayed from another worker
+meets it too; a call made in the first moments of a connection waits up to two seconds for the
+`hello`. Desktop-origin tasks do not wait. Raise `protocolVersion` when a frame or an RPC's meaning
+changes in a way the backend must know. BUILT and TESTED locally.

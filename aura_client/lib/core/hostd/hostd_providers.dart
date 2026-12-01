@@ -37,7 +37,13 @@ class HostdStatusSnapshot {
     this.credentialsRejected = false,
     this.lastCloseCode,
     this.remoteControl = false,
+    this.deviceId,
   });
+
+  /// The device id of this daemon's pairing (its device token's claim), when the daemon reports
+  /// it (`/status`, audit D1). Sent with each desktop turn so the Engineer acts on this computer
+  /// and no other one the person paired. `null` from an older daemon or one never paired.
+  final String? deviceId;
 
   /// Whether the control server answered at all -- false means `aura_hostd run` isn't up (or
   /// this platform has no control file for this app to have found in the first place).
@@ -167,6 +173,9 @@ HostdStatusSnapshot parseHostdStatusBody(Map<String, dynamic> body) {
     credentialsRejected: body['credentials_rejected'] as bool? ?? false,
     lastCloseCode: (body['last_close_code'] as num?)?.toInt(),
     remoteControl: body['remote_control'] == true,
+    deviceId: body['device_id'] is String && (body['device_id'] as String).isNotEmpty
+        ? body['device_id'] as String
+        : null,
   );
 }
 
@@ -301,3 +310,15 @@ class HostdExecutablePathNotifier extends AsyncNotifier<String?> {
 
 final hostdExecutablePathProvider =
     AsyncNotifierProvider<HostdExecutablePathNotifier, String?>(HostdExecutablePathNotifier.new);
+
+/// The device id of the daemon paired on this computer, for a chat turn's `host_device_id`
+/// (audit D1), or `null`: not the desktop app, the daemon not running or not paired to this
+/// account's server, or too old to report it. The status poll the IDE's status bar keeps alive is
+/// read, not started; a turn sent before it has answered goes, as before, to the newest computer.
+String? localHostDeviceId(Ref ref, {required String appBackendUrl}) {
+  final status = ref.read(hostdStatusProvider).value;
+  if (status == null || !status.reachable || !status.authenticated || status.credentialsRejected) return null;
+  if (status.pairedToDifferentServer(appBackendUrl)) return null;
+  return status.deviceId;
+}
+

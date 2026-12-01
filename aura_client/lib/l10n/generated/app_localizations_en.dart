@@ -1064,6 +1064,19 @@ class AppLocalizationsEn extends AppLocalizations {
   String get knowledgeSearchLabel => 'Look up a passage';
 
   @override
+  String knowledgeSearchFailed(String reason) {
+    return 'Search didn\'t run: $reason';
+  }
+
+  @override
+  String get knowledgeSearchUnreachable =>
+      'Search didn\'t run: AURA\'s server couldn\'t be reached. Check your connection and try again.';
+
+  @override
+  String get notificationsServerUnreachable =>
+      'Couldn\'t reach the server, so only this device\'s notifications are shown.';
+
+  @override
   String get knowledgeSearchEmpty =>
       'Searched your library — nothing relevant turned up.';
 
@@ -2589,6 +2602,14 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
+  String get ideStatusUpdateCheckFailed => 'Update check failed';
+
+  @override
+  String ideStatusUpdateCheckFailedTooltip(String reason) {
+    return 'AURA could not check for updates: $reason. Tap to try again.';
+  }
+
+  @override
   String ideStatusUpdateTo(String version) {
     return 'Update to $version';
   }
@@ -3720,6 +3741,24 @@ class AppLocalizationsEn extends AppLocalizations {
       'Knowledge search is being updated, so this answer doesn\'t use your documents or the shared library.';
 
   @override
+  String get chatServerApprovalsTitle => 'Waiting for your approval';
+
+  @override
+  String chatServerApprovalsBody(String tools) {
+    return 'AURA paused before running $tools in this chat, on another device or before this one was set up. Approve to run it as it was proposed.';
+  }
+
+  @override
+  String get chatServerApprovalsApprove => 'Approve and run';
+
+  @override
+  String get chatServerApprovalsReject => 'Reject';
+
+  @override
+  String get chatTurnPrivateContextSkipped =>
+      'This answer didn\'t use your documents or memories: this server can\'t send them to its model yet.';
+
+  @override
   String chatMoreLines(int count) {
     String _temp0 = intl.Intl.pluralLogic(
       count,
@@ -3834,6 +3873,26 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get chatBlockedNotice =>
       'AURA did not answer this request: it was stopped by a safety check.';
+
+  @override
+  String get engineerUnservableTitle =>
+      'The Engineer can\'t run on this server yet';
+
+  @override
+  String get engineerUnavailableTitle =>
+      'The Engineer isn\'t available to your account';
+
+  @override
+  String get engineerUnavailableMessage =>
+      'Your role or your workspace\'s plan doesn\'t include the Engineer. Ask your workspace owner or administrator if you need it.';
+
+  @override
+  String get engineerUnavailableNotice =>
+      'The Engineer can\'t work on this server yet: it has no model that is allowed to handle your code. Ask whoever runs your AURA server to set one up.';
+
+  @override
+  String get chatPrivateContentUnavailableNotice =>
+      'This server has no model that may read private content, and this message used some (your documents, memories or a tool\'s results). Turn off Knowledge, Memory and Tools for it and ask again.';
 
   @override
   String get chatFeatureUnavailableNotice =>
@@ -4676,6 +4735,10 @@ class AppLocalizationsEn extends AppLocalizations {
       'The Host Daemon couldn\'t tell where this request came from, so it refused it. Update the app and try again.';
 
   @override
+  String get hostdCodeUnknownTask =>
+      'The AURA daemon on this computer restarted during this task, so it no longer knows it. Ask again to start a new one.';
+
+  @override
   String get hostdCodeDiagnosticsUntrusted =>
       'Problems runs only in trusted folders. Trust this folder to check it.';
 
@@ -4735,6 +4798,10 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get hostdCodeApprovalQueueFull =>
       'Too many changes are waiting for your approval; answer some first.';
+
+  @override
+  String get chatApprovalAlreadyUsedNotice =>
+      'This was already approved and has run; its answer was cut off. Check the result before asking again.';
 
   @override
   String get chatApprovalExpiredNotice => 'This approval expired. Ask again.';
@@ -5412,6 +5479,25 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get agentTaskStatusRunning => 'Running';
+
+  @override
+  String get agentTaskReview => 'Review and approve';
+
+  @override
+  String get agentTaskReviewTitle => 'This task is waiting for your approval';
+
+  @override
+  String get agentTaskReviewNothingPending =>
+      'It is not waiting on anything any more.';
+
+  @override
+  String get agentTaskReviewLater => 'Not now';
+
+  @override
+  String get agentTaskApprove => 'Approve and run';
+
+  @override
+  String get agentTaskCancelTask => 'Cancel task';
 
   @override
   String get agentTaskStatusAwaitingApproval => 'Needs your approval';

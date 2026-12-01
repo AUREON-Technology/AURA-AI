@@ -1425,6 +1425,23 @@
   "@knowledgeSearchLabel": {
     "description": "Knowledge page: search field label"
   },
+  "knowledgeSearchFailed": "Search didn't run: {reason}",
+  "@knowledgeSearchFailed": {
+    "description": "Knowledge: the server refused or failed the search (not the same as no results)",
+    "placeholders": {
+      "reason": {
+        "type": "String"
+      }
+    }
+  },
+  "knowledgeSearchUnreachable": "Search didn't run: AURA's server couldn't be reached. Check your connection and try again.",
+  "@knowledgeSearchUnreachable": {
+    "description": "Knowledge: the search could not reach the server"
+  },
+  "notificationsServerUnreachable": "Couldn't reach the server, so only this device's notifications are shown.",
+  "@notificationsServerUnreachable": {
+    "description": "Notification centre: the server inbox could not be loaded"
+  },
   "knowledgeSearchEmpty": "Searched your library — nothing relevant turned up.",
   "@knowledgeSearchEmpty": {
     "description": "Knowledge page: search returned no results"
@@ -3526,6 +3543,19 @@
       }
     }
   },
+  "ideStatusUpdateCheckFailed": "Update check failed",
+  "@ideStatusUpdateCheckFailed": {
+    "description": "Desktop IDE status bar: the update channel could not be checked (tap to retry)"
+  },
+  "ideStatusUpdateCheckFailedTooltip": "AURA could not check for updates: {reason}. Tap to try again.",
+  "@ideStatusUpdateCheckFailedTooltip": {
+    "description": "Desktop IDE status bar: tooltip on a failed update check; reason is the error, untranslated",
+    "placeholders": {
+      "reason": {
+        "type": "String"
+      }
+    }
+  },
   "ideStatusUpdateTo": "Update to {version}",
   "@ideStatusUpdateTo": {
     "description": "Desktop IDE status bar: update offer",
@@ -4983,6 +5013,31 @@
   "@chatTurnKnowledgeUnavailable": {
     "description": "Chat: note when the server could not search the knowledge base for this turn"
   },
+  "chatServerApprovalsTitle": "Waiting for your approval",
+  "@chatServerApprovalsTitle": {
+    "description": "Chat: banner for held tool calls of this chat that were raised on another device"
+  },
+  "chatServerApprovalsBody": "AURA paused before running {tools} in this chat, on another device or before this one was set up. Approve to run it as it was proposed.",
+  "@chatServerApprovalsBody": {
+    "description": "Chat: body of the server approvals banner; tools is a comma-separated list of tool names",
+    "placeholders": {
+      "tools": {
+        "type": "String"
+      }
+    }
+  },
+  "chatServerApprovalsApprove": "Approve and run",
+  "@chatServerApprovalsApprove": {
+    "description": "Chat: approve the held calls listed in the server approvals banner"
+  },
+  "chatServerApprovalsReject": "Reject",
+  "@chatServerApprovalsReject": {
+    "description": "Chat: refuse the held calls listed in the server approvals banner"
+  },
+  "chatTurnPrivateContextSkipped": "This answer didn't use your documents or memories: this server can't send them to its model yet.",
+  "@chatTurnPrivateContextSkipped": {
+    "description": "Chat: note when the server left the person's documents, memories and goals out of the turn because no eligible model may receive them (degraded reason private_context_skipped)"
+  },
   "chatMoreLines": "… {count, plural, =1{1 more line} other{{count} more lines}}",
   "@chatMoreLines": {
     "description": "Chat: note under a truncated code, file, diff or terminal preview",
@@ -5168,6 +5223,26 @@
   "chatBlockedNotice": "AURA did not answer this request: it was stopped by a safety check.",
   "@chatBlockedNotice": {
     "description": "Chat: shown in place of an answer a safety check refused before generation"
+  },
+  "engineerUnservableTitle": "The Engineer can't run on this server yet",
+  "@engineerUnservableTitle": {
+    "description": "Engineer tab: the server has no model allowed to receive Engineer turns"
+  },
+  "engineerUnavailableTitle": "The Engineer isn't available to your account",
+  "@engineerUnavailableTitle": {
+    "description": "Engineer tab: the server does not give this account the Engineer"
+  },
+  "engineerUnavailableMessage": "Your role or your workspace's plan doesn't include the Engineer. Ask your workspace owner or administrator if you need it.",
+  "@engineerUnavailableMessage": {
+    "description": "Engineer tab: why the Engineer is unavailable and what to do"
+  },
+  "engineerUnavailableNotice": "The Engineer can't work on this server yet: it has no model that is allowed to handle your code. Ask whoever runs your AURA server to set one up.",
+  "@engineerUnavailableNotice": {
+    "description": "Chat: an Engineer turn the server refused because no model may receive its (sensitive) content (capability_unavailable)"
+  },
+  "chatPrivateContentUnavailableNotice": "This server has no model that may read private content, and this message used some (your documents, memories or a tool's results). Turn off Knowledge, Memory and Tools for it and ask again.",
+  "@chatPrivateContentUnavailableNotice": {
+    "description": "Chat: a turn refused because it carried sensitive content and no eligible model may receive it (capability_unavailable, data_classification sensitive)"
   },
   "chatFeatureUnavailableNotice": "This needs a feature that isn't available yet. AURA can answer plain questions right now. Answers that use your memory, documents, tools or images are coming soon.",
   "@chatFeatureUnavailableNotice": {
@@ -6246,7 +6321,11 @@
   "hostdCodeInvalidOrigin": "The Host Daemon couldn't tell where this request came from, so it refused it. Update the app and try again.",
   "@hostdCodeInvalidOrigin": {
     "description": "aura_hostd error code invalid_origin (hostd_error_codes.dart)"
+  },  "hostdCodeUnknownTask": "The AURA daemon on this computer restarted during this task, so it no longer knows it. Ask again to start a new one.",
+  "@hostdCodeUnknownTask": {
+    "description": "aura_hostd error code unknown_task (hostd_error_codes.dart)"
   },
+
   "hostdCodeDiagnosticsUntrusted": "Problems runs only in trusted folders. Trust this folder to check it.",
   "@hostdCodeDiagnosticsUntrusted": {
     "description": "aura_hostd error code diagnostics_untrusted (hostd_error_codes.dart)"
@@ -6325,6 +6404,10 @@
   "hostdCodeApprovalQueueFull": "Too many changes are waiting for your approval; answer some first.",
   "@hostdCodeApprovalQueueFull": {
     "description": "aura_hostd error code approval_queue_full (hostd_error_codes.dart)"
+  },
+  "chatApprovalAlreadyUsedNotice": "This was already approved and has run; its answer was cut off. Check the result before asking again.",
+  "@chatApprovalAlreadyUsedNotice": {
+    "description": "Chat: an approval resent after its first answer was lost; the action had already run"
   },
   "chatApprovalExpiredNotice": "This approval expired. Ask again.",
   "@chatApprovalExpiredNotice": {
@@ -7227,6 +7310,30 @@
   "agentTaskStatusRunning": "Running",
   "@agentTaskStatusRunning": {
     "description": "Agent task status"
+  },
+  "agentTaskReview": "Review and approve",
+  "@agentTaskReview": {
+    "description": "Agent tasks: button on a task awaiting approval that opens what it wants to do"
+  },
+  "agentTaskReviewTitle": "This task is waiting for your approval",
+  "@agentTaskReviewTitle": {
+    "description": "Agent tasks: title of the dialog listing the tool calls a task is waiting on"
+  },
+  "agentTaskReviewNothingPending": "It is not waiting on anything any more.",
+  "@agentTaskReviewNothingPending": {
+    "description": "Agent tasks: the task no longer has pending calls"
+  },
+  "agentTaskReviewLater": "Not now",
+  "@agentTaskReviewLater": {
+    "description": "Agent tasks: close the approval dialog without deciding"
+  },
+  "agentTaskApprove": "Approve and run",
+  "@agentTaskApprove": {
+    "description": "Agent tasks: approve the listed calls; the task runs them once"
+  },
+  "agentTaskCancelTask": "Cancel task",
+  "@agentTaskCancelTask": {
+    "description": "Agent tasks: cancel a queued, running or waiting task"
   },
   "agentTaskStatusAwaitingApproval": "Needs your approval",
   "@agentTaskStatusAwaitingApproval": {

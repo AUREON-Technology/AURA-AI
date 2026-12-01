@@ -363,6 +363,59 @@ void main() {
       expect(find.byKey(const ValueKey('agent-task-not-sent-label')), findsNothing);
     });
 
+    // Audit E4 (2026-11-30): a task awaiting approval had no approve, refuse or cancel action.
+    testWidgets('a task awaiting approval can be reviewed and approved; a queued one cancelled', (tester) async {
+      final sent = <String>[];
+      final client = MockClient((request) async {
+        final path = request.url.path;
+        if (request.method == 'POST') {
+          sent.add('$path ${request.body}');
+          return http.Response(jsonEncode({'task': {'id': 'w', 'status': 'queued'}}), 200);
+        }
+        if (path == '/api/v3/agents/tasks/w') {
+          return http.Response(
+            jsonEncode({
+              'task': {
+                'id': 'w',
+                'status': 'awaiting_approval',
+                'result': {
+                  'pending_tool_calls': [
+                    {'approval_id': 'apr.1', 'tool': 'git_push', 'arguments': {'branch': 'main'}},
+                  ],
+                },
+              },
+            }),
+            200,
+          );
+        }
+        return http.Response(
+          jsonEncode({
+            'tasks': [
+              {'id': 'w', 'goal': 'push the fix', 'persona': 'engineer', 'status': 'awaiting_approval', 'created_at': '2026-11-30T10:00:00Z'},
+              {'id': 'q', 'goal': 'later work', 'persona': 'engineer', 'status': 'queued', 'created_at': '2026-11-30T11:00:00Z'},
+            ],
+          }),
+          200,
+        );
+      });
+      await tester.pumpWidget(_app(const AgentTasksPage(), client));
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.byKey(const ValueKey('agent-task-review-w')));
+      await tester.pumpAndSettle();
+      expect(find.text('git_push'), findsOneWidget);
+      expect(find.text('branch: main'), findsOneWidget);
+      await tester.tap(find.text('Approve and run'));
+      await tester.pumpAndSettle();
+      expect(sent, hasLength(1));
+      expect(sent.single, startsWith('/api/v3/agents/tasks/w/approve '));
+      expect(sent.single, contains('"approval_ids":["apr.1"]'));
+
+      await tester.tap(find.byKey(const ValueKey('agent-task-cancel-q')));
+      await tester.pumpAndSettle();
+      expect(sent.last, startsWith('/api/v3/agents/tasks/q/cancel'));
+    });
+
     testWidgets('the server\'s own tasks list is shown, a failed one in red with words', (tester) async {
       final client = MockClient((request) async {
         return http.Response(

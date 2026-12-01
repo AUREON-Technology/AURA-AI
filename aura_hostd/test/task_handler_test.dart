@@ -182,6 +182,37 @@ void main() {
       expect((run['stdout'] as String).trim(), otherDir.path);
     }, testOn: '!windows');
 
+    // Audit D4 (2026-11-30): task ids live only in memory, so after a daemon restart a known id
+    // looked like a desktop task with no bound root -- a remote task lost its `confirmed` floor
+    // and every task fell back to the first granted folder. An unknown id is now refused.
+    test('a task_id this daemon never created is refused on every task call', () async {
+      final calls = <String, Future<Object?> Function(Map<String, dynamic>)>{
+        'run': handler.run,
+        'write_file': handler.writeFile,
+        'read_file': handler.readFile,
+      };
+      for (final entry in calls.entries) {
+        await expectLater(
+          entry.value({
+            'task_id': 't_from_before_the_restart',
+            'path': 'note.txt',
+            'content': 'x',
+            'command': ['sh', '-c', 'pwd'],
+            'timeout_s': 5.0,
+            'confirmed': true,
+          }),
+          throwsA(isA<RpcError>().having((e) => e.code, 'code', HostdErrorCode.unknownTask)),
+          reason: entry.key,
+        );
+      }
+      expect(File(p.join(workspaceDir.path, 'note.txt')).existsSync(), isFalse);
+    });
+
+    test('a call with no task_id at all (an older backend) keeps working', () async {
+      final read = handler.readFile({'path': 'missing.txt'});
+      await expectLater(read, throwsA(isNot(isA<RpcError>().having((e) => e.code, 'code', HostdErrorCode.unknownTask))));
+    });
+
     test('without a cwd at create_task the first granted root is used, as before', () async {
       final created = await handler.createTask(const {});
       final run = await handler.run({

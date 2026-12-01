@@ -7,5 +7,9 @@
 	<!-- Phase F2: recording a voice note for POST /api/v3/voice/transcribe. -->
 	<key>com.apple.security.device.audio-input</key>
 	<true/>
+	<!-- Audit D10: a sandboxed release build cannot open an outgoing connection without this,
+	     so it could never reach AURA's backend. -->
+	<key>com.apple.security.network.client</key>
+	<true/>
 </dict>
 </plist>

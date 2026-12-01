@@ -28,15 +28,20 @@ from aura_core.tools.workspaces import WorkspaceManager  # noqa: E402
 ALICE, BOB = "alice", "bob"
 AUTH_A = {"Authorization": f"Bearer {ALICE}"}
 AUTH_B = {"Authorization": f"Bearer {BOB}"}
+CAROL = "carol"
+AUTH_C = {"Authorization": f"Bearer {CAROL}"}
 WS = "/api/v3/engineering/workspaces"
 
 
 def _app(container):
     async def authenticator(request):
         header = request.headers.get("authorization", "")
-        if not header.startswith("Bearer ") or header[7:] not in (ALICE, BOB):
+        if not header.startswith("Bearer ") or header[7:] not in (ALICE, BOB, CAROL):
             raise AuthenticationError("unknown principal")
-        return Principal(user_id=UserId(header[7:]), email=f"{header[7:]}@example.com")
+        # Alice and Bob have the Engineer; Carol (a plain user) does not.
+        capabilities = () if header[7:] == CAROL else ("engineer_agent",)
+        return Principal(user_id=UserId(header[7:]), email=f"{header[7:]}@example.com",
+                         capabilities=capabilities)
 
     return build_app(container, authenticator=authenticator)
 
@@ -56,6 +61,29 @@ def _open(container, user: str, repo: str):
 def _status(client, wid: str, headers=AUTH_A) -> str:
     rows = client.get(WS, headers=headers).json()["workspaces"]
     return next(w["status"] for w in rows if w["id"] == wid)
+
+
+class TestEngineerGate:
+    """Audit E5 (2026-11-30): only creating a workspace checked for the Engineer, so a person
+    without it (or who lost it) could still start containers for workspaces they owned."""
+
+    def test_starting_or_restarting_needs_the_engineer(self, container) -> None:
+        _manager(container)
+        ws = _open(container, CAROL, "acme/web")
+        asyncio.run(container.workspace_manager.stop(ws))
+        with TestClient(_app(container)) as client:
+            for action in ("start", "restart"):
+                refused = client.post(f"{WS}/{ws.id.value}/{action}", headers=AUTH_C)
+                assert refused.status_code == 403, (action, refused.text)
+            assert container.workspace_manager._runner.is_paused(ws.id.value)
+
+    def test_stopping_reading_and_deleting_stay_open_without_it(self, container) -> None:
+        _manager(container)
+        ws = _open(container, CAROL, "acme/web")
+        with TestClient(_app(container)) as client:
+            assert client.post(f"{WS}/{ws.id.value}/stop", headers=AUTH_C).status_code == 200
+            assert client.get(f"{WS}/{ws.id.value}/stats", headers=AUTH_C).status_code == 200
+            assert client.delete(f"{WS}/{ws.id.value}", headers=AUTH_C).status_code in (200, 204)
 
 
 class TestStartStopRestart:
