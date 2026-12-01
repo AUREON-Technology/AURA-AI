@@ -462,6 +462,52 @@ final agentTaskRepositoryProvider = Provider<AgentTaskRepository>(
   (ref) => AgentTaskRepository(ref.read(auraApiClientProvider)),
 );
 
+/// One project as the person thinks of it (UX-03): the analyst's plan, any revisions, and the
+/// Engineer task the approved plan became, joined by their `handoff` links. A task with no links
+/// (a chat-started task, an ordinary agent task) is a project of one.
+class AgentProject {
+  const AgentProject(this.tasks);
+
+  /// Oldest first: the task the person submitted, then each one it led to.
+  final List<AgentTask> tasks;
+
+  AgentTask get first => tasks.first;
+  AgentTask get latest => tasks.last;
+  String get goal => first.goal;
+  bool get built => tasks.any((t) => t.persona == 'engineer');
+  int get revisions => tasks.where((t) => t.status == 'plan_revised').length;
+
+  /// Not finished: worth a place on the Engineer page.
+  bool get inProgress => const {'queued', 'running', 'awaiting_approval', 'plan_ready'}.contains(latest.status);
+}
+
+/// [tasks] (newest first, as the server lists them) as projects, newest activity first. A task
+/// whose link points outside the list (an older page) starts its own chain; a cycle cannot loop.
+List<AgentProject> groupProjects(List<AgentTask> tasks) {
+  final byId = {for (final t in tasks) t.id: t};
+  String? link(AgentTask t, String key) {
+    final value = t.handoff?[key]?.toString();
+    return value != null && byId.containsKey(value) ? value : null;
+  }
+
+  final projects = <AgentProject>[];
+  final seen = <String>{};
+  for (final start in tasks.reversed) {
+    if (seen.contains(start.id) || link(start, 'from_task_id') != null) continue;
+    final chain = <AgentTask>[];
+    for (AgentTask? t = start; t != null && seen.add(t.id); t = byId[link(t, 'to_task_id')]) {
+      chain.add(t);
+    }
+    projects.add(AgentProject(chain));
+  }
+  // Anything left (a chain whose start was not in the list) is shown on its own, never dropped.
+  for (final t in tasks.reversed) {
+    if (seen.add(t.id)) projects.add(AgentProject([t]));
+  }
+  projects.sort((a, b) => b.latest.createdAt.compareTo(a.latest.createdAt));
+  return projects;
+}
+
 /// Recent tasks the server holds for this person; `autoDispose` so the screen always reads fresh.
 final agentTasksProvider = FutureProvider.autoDispose<List<AgentTask>>(
   (ref) => ref.read(agentTaskRepositoryProvider).list(),

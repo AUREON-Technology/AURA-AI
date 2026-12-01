@@ -123,17 +123,18 @@ class _AgentTasksPageState extends ConsumerState<AgentTasksPage> {
                       title: l10n.agentTasksNoneYet,
                       message: l10n.agentTasksNoneYetMessage,
                     )
+                  // A plan and the build it became are one row (UX-03); it opens the latest.
                   : Column(
                       children: [
-                        for (final t in tasks)
+                        for (final p in groupProjects(tasks))
                           Padding(
                             padding: const EdgeInsets.only(bottom: AuraSpacing.sm),
                             child: _TaskTile(
-                              task: t,
-                              selected: split && t.id == _selectedTaskId,
+                              project: p,
+                              selected: split && p.tasks.any((t) => t.id == _selectedTaskId),
                               onTap: split
-                                  ? () => setState(() => _selectedTaskId = t.id)
-                                  : () => context.push('/engineer-tasks/${t.id}'),
+                                  ? () => setState(() => _selectedTaskId = p.latest.id)
+                                  : () => context.push('/engineer-tasks/${p.latest.id}'),
                             ),
                           ),
                       ],
@@ -270,9 +271,10 @@ String agentTaskStatusLabel(AppLocalizations l10n, String status) => switch (sta
     };
 
 class _TaskTile extends StatelessWidget {
-  const _TaskTile({required this.task, required this.onTap, this.selected = false});
+  const _TaskTile({required this.project, required this.onTap, this.selected = false});
 
-  final AgentTask task;
+  final AgentProject project;
+  AgentTask get task => project.latest;
   final VoidCallback onTap;
 
   /// Drawn as the open one, in the wide layout's list.
@@ -320,7 +322,16 @@ class _TaskTile extends StatelessWidget {
               ],
             ),
             const SizedBox(height: AuraSpacing.xs),
-            Text(task.goal, maxLines: 3, overflow: TextOverflow.ellipsis),
+            Text(project.goal, maxLines: 3, overflow: TextOverflow.ellipsis),
+            if (_chainLine(l10n) case final line?)
+              Padding(
+                padding: const EdgeInsets.only(top: AuraSpacing.xs),
+                child: Text(
+                  line,
+                  key: const ValueKey('agent-project-chain'),
+                  style: Theme.of(context).textTheme.labelSmall?.copyWith(color: palette.textSecondary),
+                ),
+              ),
             if (failed && task.errorMessage != null)
               Padding(
                 padding: const EdgeInsets.only(top: AuraSpacing.xs),
@@ -330,7 +341,7 @@ class _TaskTile extends StatelessWidget {
         ),
       );
     return Semantics(
-      label: '$word: ${task.goal}',
+      label: '$word: ${project.goal}',
       button: true,
       selected: selected,
       child: DecoratedBox(
@@ -341,5 +352,17 @@ class _TaskTile extends StatelessWidget {
         child: card,
       ),
     );
+  }
+}
+
+extension on _TaskTile {
+  /// How the project got here: planned, revised, built. Null for a task that is not a project.
+  String? _chainLine(AppLocalizations l10n) {
+    if (project.first.persona != 'analyst') return null;
+    final parts = [
+      project.built ? l10n.projectChainBuilt : l10n.projectChainPlanned,
+      if (project.revisions > 0) l10n.projectChainRevised(project.revisions),
+    ];
+    return parts.join(' · ');
   }
 }

@@ -14,7 +14,9 @@ import 'package:aura_client/features/chat/presentation/widgets/sandbox_diff_view
 import 'package:aura_client/features/chat/presentation/widgets/sandbox_terminal_view.dart';
 import 'package:aura_client/l10n/l10n.dart';
 
+import '../data/agent_task_repository.dart';
 import '../data/engineer_run_repository.dart';
+import 'agent_tasks_page.dart' show agentTaskStatusLabel;
 
 /// Durable history of everything the Engineer agent has done: PRs opened, branches created,
 /// commits made, sandbox commands run -- across every conversation, not scoped to one chat.
@@ -145,6 +147,10 @@ class _EngineerHistoryPageState extends ConsumerState<EngineerHistoryPage> {
               0,
             ),
             sliver: SliverToBoxAdapter(child: EngineerWorkspacesPanel()),
+          ),
+          const SliverPadding(
+            padding: EdgeInsets.fromLTRB(AuraSpacing.md, AuraSpacing.md, AuraSpacing.md, 0),
+            sliver: SliverToBoxAdapter(child: _ProjectsInProgress()),
           ),
           SliverPadding(
             padding: const EdgeInsets.all(AuraSpacing.md),
@@ -480,6 +486,59 @@ class _EngineerRunDetailBody extends StatelessWidget {
           else
             SandboxTerminalView(body: run.sandboxTranscript!),
         ],
+      ],
+    );
+  }
+}
+
+/// The projects not yet finished, on the Engineer page itself (UX-03): the runs below are what
+/// the Engineer did; these are what the person is waiting on. Nothing while loading, on an error
+/// (the projects page says why) or when every project is done.
+class _ProjectsInProgress extends ConsumerWidget {
+  const _ProjectsInProgress();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final projects = (ref.watch(agentTasksProvider).asData?.value ?? const <AgentTask>[]);
+    final open = groupProjects(projects).where((p) => p.inProgress).take(3).toList();
+    if (open.isEmpty) return const SizedBox.shrink();
+    final l10n = context.l10n;
+    final palette = AuraPalette.of(context);
+    final text = Theme.of(context).textTheme;
+    return Column(
+      key: const ValueKey('history-projects-in-progress'),
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        AuraSectionHeader(title: l10n.historyProjectsHeading),
+        for (final p in open)
+          Padding(
+            padding: const EdgeInsets.only(bottom: AuraSpacing.sm),
+            child: AuraCard(
+              onTap: () => context.push('/engineer-tasks/${p.latest.id}'),
+              child: Row(
+                children: [
+                  Expanded(child: Text(p.goal, maxLines: 2, overflow: TextOverflow.ellipsis)),
+                  const SizedBox(width: AuraSpacing.sm),
+                  Flexible(
+                    child: Text(
+                      agentTaskStatusLabel(l10n, p.latest.status),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: text.labelMedium?.copyWith(color: palette.warning, fontWeight: FontWeight.w600),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        Align(
+          alignment: AlignmentDirectional.centerEnd,
+          child: TextButton(
+            key: const ValueKey('history-see-all-projects'),
+            onPressed: () => context.push('/engineer-tasks'),
+            child: Text(l10n.historySeeAllProjects),
+          ),
+        ),
       ],
     );
   }

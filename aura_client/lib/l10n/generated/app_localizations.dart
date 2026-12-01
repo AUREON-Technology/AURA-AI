@@ -8931,7 +8931,7 @@ abstract class AppLocalizations {
   /// Engineer history: app bar button to the agent tasks screen
   ///
   /// In en, this message translates to:
-  /// **'Agent tasks'**
+  /// **'Projects and tasks'**
   String get engineeringTasksTooltip;
 
   /// Engineer history: app bar button to run search
@@ -8949,7 +8949,7 @@ abstract class AppLocalizations {
   /// Agent tasks screen title
   ///
   /// In en, this message translates to:
-  /// **'Agent tasks'**
+  /// **'Projects and tasks'**
   String get agentTasksTitle;
 
   /// Agent tasks: goal field hint
@@ -9039,7 +9039,7 @@ abstract class AppLocalizations {
   /// Agent tasks: header of the list the server holds
   ///
   /// In en, this message translates to:
-  /// **'Recent tasks'**
+  /// **'Recent projects and tasks'**
   String get agentTasksSentTitle;
 
   /// Agent tasks: empty state title
@@ -10523,6 +10523,36 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Pick a task from the list to see its plan, progress and result.'**
   String get webTasksPaneMessage;
+
+  /// Projects list: a project that has a plan but no build yet
+  ///
+  /// In en, this message translates to:
+  /// **'Planned by the analyst'**
+  String get projectChainPlanned;
+
+  /// Projects list: how often the plan was revised
+  ///
+  /// In en, this message translates to:
+  /// **'Plan revised {count} times'**
+  String projectChainRevised(int count);
+
+  /// Projects list: a project whose plan was approved and built
+  ///
+  /// In en, this message translates to:
+  /// **'Planned by the analyst, built by the Engineer'**
+  String get projectChainBuilt;
+
+  /// Engineer page: projects that are not finished
+  ///
+  /// In en, this message translates to:
+  /// **'Projects in progress'**
+  String get historyProjectsHeading;
+
+  /// Engineer page: open the projects list
+  ///
+  /// In en, this message translates to:
+  /// **'See all projects'**
+  String get historySeeAllProjects;
 }
 
 class _AppLocalizationsDelegate

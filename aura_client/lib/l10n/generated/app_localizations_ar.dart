@@ -5358,7 +5358,7 @@ class AppLocalizationsAr extends AppLocalizations {
   String get chatToolChangesThings => 'الإجراء ده بيغيّر حاجات برّه الشات.';
 
   @override
-  String get engineeringTasksTooltip => 'مهام الوكيل';
+  String get engineeringTasksTooltip => 'المشاريع والمهام';
 
   @override
   String get engineeringRunSearchTooltip => 'دوّر في التشغيلات';
@@ -5367,7 +5367,7 @@ class AppLocalizationsAr extends AppLocalizations {
   String get engineeringUsageTooltip => 'الاستهلاك والتكلفة';
 
   @override
-  String get agentTasksTitle => 'مهام الوكيل';
+  String get agentTasksTitle => 'المشاريع والمهام';
 
   @override
   String get agentTasksGoalHint => 'اوصف المهمة للوكيل';
@@ -5417,7 +5417,7 @@ class AppLocalizationsAr extends AppLocalizations {
   String get agentTasksSendAgain => 'ابعتها تاني كمهمة جديدة';
 
   @override
-  String get agentTasksSentTitle => 'آخر المهام';
+  String get agentTasksSentTitle => 'آخر المشاريع والمهام';
 
   @override
   String get agentTasksNoneYet => 'مفيش مهام لسه';
@@ -6290,4 +6290,21 @@ class AppLocalizationsAr extends AppLocalizations {
   @override
   String get webTasksPaneMessage =>
       'اختار مهمة من القايمة تشوف خطتها وتقدمها ونتيجتها.';
+
+  @override
+  String get projectChainPlanned => 'المحلل عمل الخطة';
+
+  @override
+  String projectChainRevised(int count) {
+    return 'الخطة اتعدلت $count مرات';
+  }
+
+  @override
+  String get projectChainBuilt => 'المحلل عمل الخطة والمهندس بناها';
+
+  @override
+  String get historyProjectsHeading => 'مشاريع شغالة';
+
+  @override
+  String get historySeeAllProjects => 'شوف كل المشاريع';
 }

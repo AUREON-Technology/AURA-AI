@@ -420,6 +420,35 @@ void main() {
       expect(find.text('plan it'), findsOneWidget);
     });
 
+    testWidgets('a plan and the build it became are one row, which opens the build', (tester) async {
+      await size(tester, 1280);
+      final fetched = <String>[];
+      final client = MockClient((request) async {
+        if (request.url.path != '/api/v3/agents/tasks') {
+          fetched.add(request.url.path);
+          return http.Response(jsonEncode({'task': {
+            'id': 'e1', 'goal': 'Build it', 'persona': 'engineer', 'status': 'running',
+            'created_at': '2026-11-22T10:30:00Z',
+          }}), 200);
+        }
+        return http.Response(jsonEncode({'tasks': [
+          {'id': 'e1', 'goal': 'Build it', 'persona': 'engineer', 'status': 'running',
+           'created_at': '2026-11-22T10:30:00Z', 'handoff': {'from_task_id': 'a1', 'kind': 'approved'}},
+          {'id': 'a1', 'goal': 'Build a Todo API', 'persona': 'analyst', 'status': 'plan_approved',
+           'created_at': '2026-11-22T10:00:00Z', 'handoff': {'to_task_id': 'e1', 'kind': 'approved'}},
+        ]}), 200);
+      });
+      await tester.pumpWidget(_app(const AgentTasksPage(isWeb: true), client));
+      await tester.pumpAndSettle();
+      expect(find.text('Build a Todo API'), findsOneWidget);
+      expect(find.text('Build it'), findsNothing, reason: 'one row per project, not one per task');
+      expect(find.text('Planned by the analyst, built by the Engineer'), findsOneWidget);
+      await tester.tap(find.text('Build a Todo API'));
+      await tester.pump();
+      expect(fetched, contains('/api/v3/agents/tasks/e1'));
+      await tester.pumpWidget(const SizedBox());
+    });
+
     testWidgets('Arabic puts the list on the right', (tester) async {
       await size(tester, 1280);
       await tester.pumpWidget(_app(const AgentTasksPage(isWeb: true), tasksClient(), locale: const Locale('ar')));

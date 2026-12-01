@@ -5334,7 +5334,7 @@ class AppLocalizationsEn extends AppLocalizations {
       'This action changes things outside the chat.';
 
   @override
-  String get engineeringTasksTooltip => 'Agent tasks';
+  String get engineeringTasksTooltip => 'Projects and tasks';
 
   @override
   String get engineeringRunSearchTooltip => 'Search runs';
@@ -5343,7 +5343,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get engineeringUsageTooltip => 'Usage and cost';
 
   @override
-  String get agentTasksTitle => 'Agent tasks';
+  String get agentTasksTitle => 'Projects and tasks';
 
   @override
   String get agentTasksGoalHint => 'Describe the task for the agent';
@@ -5394,7 +5394,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get agentTasksSendAgain => 'Send again as a new task';
 
   @override
-  String get agentTasksSentTitle => 'Recent tasks';
+  String get agentTasksSentTitle => 'Recent projects and tasks';
 
   @override
   String get agentTasksNoneYet => 'No tasks yet';
@@ -6276,4 +6276,22 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get webTasksPaneMessage =>
       'Pick a task from the list to see its plan, progress and result.';
+
+  @override
+  String get projectChainPlanned => 'Planned by the analyst';
+
+  @override
+  String projectChainRevised(int count) {
+    return 'Plan revised $count times';
+  }
+
+  @override
+  String get projectChainBuilt =>
+      'Planned by the analyst, built by the Engineer';
+
+  @override
+  String get historyProjectsHeading => 'Projects in progress';
+
+  @override
+  String get historySeeAllProjects => 'See all projects';
 }
