@@ -127,6 +127,9 @@ void main() {
     final first = incoming.current;
     final firstFrames = StreamIterator(first);
     await firstFrames.moveNext(); // auth
+    // And the hello that follows it (audit D5): left unread, the close below did not finish on
+    // Windows before the late result was sent, so it looked delivered.
+    await firstFrames.moveNext(); // hello
     // Prints, then keeps running past the close: both its stream frames and its result land on
     // a socket that is already gone.
     first.add(jsonEncode({
