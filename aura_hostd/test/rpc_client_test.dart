@@ -51,6 +51,19 @@ class _FakeServer {
 /// when the machine is busy (the whole suite runs files in parallel). Waits for [condition] for up
 /// to 5s instead of a single zero-delay turn, which failed intermittently under load. The test's
 /// assertion that follows is unchanged; this only stops it running before the client could know.
+/// Waits for [socket]'s first frame and keeps reading after it. `socket.first` stops listening,
+/// so the `hello` that follows `auth` (audit D5) arrived on a socket nobody read, and on Windows
+/// the connection then ended abnormally (1006) instead of with the close code under test.
+Future<void> _firstFrame(WebSocket socket) {
+  final first = Completer<void>();
+  socket.listen((_) {
+    if (!first.isCompleted) first.complete();
+  }, onDone: () {
+    if (!first.isCompleted) first.complete();
+  });
+  return first.future;
+}
+
 Future<void> _settle(bool Function() condition) async {
   final deadline = DateTime.now().add(const Duration(seconds: 5));
   while (!condition() && DateTime.now().isBefore(deadline)) {
@@ -145,7 +158,7 @@ void main() {
     httpServer.listen((request) async {
       connections++;
       final socket = await WebSocketTransformer.upgrade(request);
-      await socket.first; // the auth frame
+      await _firstFrame(socket); // the auth frame
       await socket.close(4401);
     });
     final client = HostAgentClient(
@@ -587,7 +600,7 @@ void main() {
       httpServer.listen((request) async {
         connections++;
         final socket = await WebSocketTransformer.upgrade(request);
-        await socket.first; // the auth frame
+        await _firstFrame(socket); // the auth frame
         if (connections < 3) {
           await socket.close(code);
         } else if (!reconnected.isCompleted) {
