@@ -1031,6 +1031,22 @@ Run search stays its own page: it searches runs, not projects.
 
 **Still open overall:** COMP-001 (the owner's Railway configuration and live proof runs); tasks and ZIPs in the cache rather than Postgres or a blob store (ADR-043); no real push delivered; binary attachments in the workspace.
 
+### Phase 9 progress (2026-12-01, same branch)
+
+Plan: `docs/superpowers/plans/2026-12-01-engineer-projects-phase9.md`. Decision record: `docs/architecture/069-ocr-script-mixups.md`. The owner chose this scope: "Fix OCR misreads".
+
+**Status:** tested locally on a real Tesseract 5.3.4 with the Arabic and English packs; not CI-run, not deployed.
+
+**OCR with `ara+eng` — Fixed.** Small English text is no longer read as Arabic: "Invoice total forty two dollars" is read correctly. The engine makes two corrections:
+- it reads tiny text again, enlarged;
+- it reads a mostly Latin line that holds Arabic-script words again at 3x, and keeps the more confident reading.
+
+Arabic is read as before. On a rendered corpus, word accuracy rose from 0.905 to 0.949, and no size or script got worse. This affects project attachments (ADR-066) and knowledge uploads alike. The existing scanned-PDF knowledge test, which failed on the production image's configuration, now passes.
+
+**Evidence:** Full local suites are running on this head; counts are added when they finish. The OCR-related tests (27 files) pass: 1,251 passed, 20 skipped.
+
+**Still open overall:** COMP-001 (the owner's Railway configuration and live proof runs); tasks and ZIPs in the cache rather than Postgres or a blob store (ADR-043); no real push delivered; binary attachments in the workspace; tiny-font word spacing in OCR.
+
 **UI/UX track.** Build the six-screen Projects flow in §8b alongside the matching backend action above, not after it. Each backend capability in actions 3–5 is wired to its screen in the same change, to avoid repeating the pattern this audit found (a backend gate with no client caller):
 
 | Action | Screens |
