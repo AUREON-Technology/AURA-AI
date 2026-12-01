@@ -174,6 +174,42 @@ def parse_tesseract_data(
     )
 
 
+def _scaled(word: Mapping[str, Any], factor: float, *, dx: int = 0, dy: int = 0) -> dict[str, Any]:
+    """``word`` with its box scaled by ``factor`` and moved by ``(dx, dy)``: from an enlarged
+    picture, or a line's enlarged crop, back to the picture it came from (ADR-070)."""
+    return {
+        **word,
+        "left": dx + round(word["left"] * factor), "top": dy + round(word["top"] * factor),
+        "width": max(1, round(word["width"] * factor)), "height": max(1, round(word["height"] * factor)),
+    }
+
+
+def _result_from_lines(
+    lines: Sequence[tuple[Any, Sequence[Mapping[str, Any]]]], *, image_width: int, image_height: int,
+) -> OcrResult:
+    """The corrected lines of :meth:`TesseractOcrEngine._read_lines` as an :class:`OcrResult`,
+    shaped as :func:`parse_tesseract_data` shapes tesseract's own rows."""
+    built: list[OcrLine] = []
+    for _, words in lines:
+        ocr_words = tuple(
+            OcrWord(text=w["text"], confidence=w["conf"],
+                    box=OcrBox(w["left"], w["top"], w["width"], w["height"]))
+            for w in words
+        )
+        if not ocr_words:
+            continue
+        known = [w.confidence for w in ocr_words if w.confidence is not None]
+        built.append(OcrLine(
+            text=" ".join(w.text for w in ocr_words), words=ocr_words,
+            confidence=_mean(known), box=_union([w.box for w in ocr_words]),
+        ))
+    every = [w.confidence for line in built for w in line.words if w.confidence is not None]
+    return OcrResult(
+        text="\n".join(line.text for line in built), lines=tuple(built),
+        mean_confidence=_mean(every), image_width=image_width, image_height=image_height,
+    )
+
+
 class TesseractOcrEngine:
     """``OcrEngine`` (plain text) and ``StructuredOcrEngine`` (words, confidences, boxes)."""
 
@@ -247,42 +283,56 @@ class TesseractOcrEngine:
             logger.warning("tesseract recognition failed", extra={"page": page})
             raise
 
-    def _data(self, picture: Any) -> Mapping[str, Sequence[Any]]:
+    def _data(self, picture: Any, lang: str | None = None) -> Mapping[str, Sequence[Any]]:
         return self._pytesseract.image_to_data(
-            picture, lang=self._lang, output_type=self._pytesseract.Output.DICT
+            picture, lang=lang or self._lang, output_type=self._pytesseract.Output.DICT
         )
 
-    def _read_text(self, picture: Any) -> str:
-        """The text of ``picture``, laid out as ``image_to_string`` lays it out (a line per line,
-        a blank line between paragraphs), with two corrections for the combined ``ara+eng``
-        model (ADR-069): tiny text is read again enlarged, and a mostly Latin line holding
-        Arabic-script words is read again from its own crop, enlarged, keeping the more confident
-        reading. An ordinary page costs one pass, as before."""
+    def _read_lines(
+        self, picture: Any, lang: str | None = None,
+    ) -> list[tuple[tuple[Any, Any], list[dict[str, Any]]]]:
+        """``picture``'s lines, each keyed by its (block, paragraph), with two corrections for
+        the combined ``ara+eng`` model (ADR-069): tiny text is read again enlarged, and a mostly
+        Latin line holding Arabic-script words is read again from its own crop, enlarged,
+        keeping the more confident reading. Every box is in ``picture``'s own pixels, whatever
+        was enlarged to read it (ADR-070). An ordinary page costs one pass."""
         from PIL import Image
 
-        lines = _words_by_line(self._data(picture))
+        lang = lang or self._lang
+        lines = _words_by_line(self._data(picture, lang))
         heights = [w["height"] for _, words in lines for w in words if w["height"] > 0]
+        scale = 1
         if heights:
             median = statistics.median(heights)
             if median < _SMALL_TEXT_PX:
-                factor = min(4, max(2, round(32 / max(median, 1))))
-                picture = picture.resize((picture.width * factor, picture.height * factor), Image.LANCZOS)
-                lines = _words_by_line(self._data(picture))
+                scale = min(4, max(2, round(32 / max(median, 1))))
+                picture = picture.resize((picture.width * scale, picture.height * scale), Image.LANCZOS)
+                lines = _words_by_line(self._data(picture, lang))
+        corrected: list[tuple[tuple[Any, Any], list[dict[str, Any]]]] = []
+        for paragraph, words in lines:
+            if "ara" in lang.split("+") and _mixed_latin_line(" ".join(w["text"] for w in words)):
+                words = self._reread_line(picture, words, lang)
+            corrected.append((paragraph, [_scaled(w, 1 / scale) for w in words] if scale > 1 else words))
+        return corrected
+
+    def _read_text(self, picture: Any) -> str:
+        """The text of ``picture``, laid out as ``image_to_string`` lays it out (a line per line,
+        a blank line between paragraphs), from the corrected lines of :meth:`_read_lines`."""
         out: list[str] = []
         previous: tuple[Any, Any] | None = None
-        for paragraph, words in lines:
-            text = " ".join(w["text"] for w in words)
-            if "ara" in self._lang.split("+") and _mixed_latin_line(text):
-                text = self._reread_line(picture, words, text)
+        for paragraph, words in self._read_lines(picture):
             if previous is not None and paragraph != previous:
                 out.append("")
-            out.append(text)
+            out.append(" ".join(w["text"] for w in words))
             previous = paragraph
         return "\n".join(out)
 
-    def _reread_line(self, picture: Any, words: Sequence[Mapping[str, Any]], text: str) -> str:
+    def _reread_line(
+        self, picture: Any, words: list[dict[str, Any]], lang: str,
+    ) -> list[dict[str, Any]]:
         """``words``' line read again from its own crop, enlarged; kept only when the new
-        reading is more confident than the first."""
+        reading is more confident than the first. The new words' boxes are mapped back into
+        ``picture``'s pixels."""
         from PIL import Image
 
         left = min(w["left"] for w in words)
@@ -290,13 +340,14 @@ class TesseractOcrEngine:
         right = max(w["left"] + w["width"] for w in words)
         bottom = max(w["top"] + w["height"] for w in words)
         pad = max(4, (bottom - top) // 2)
-        crop = picture.crop((max(0, left - pad), max(0, top - pad),
-                             min(picture.width, right + pad), min(picture.height, bottom + pad)))
+        box = (max(0, left - pad), max(0, top - pad),
+               min(picture.width, right + pad), min(picture.height, bottom + pad))
+        crop = picture.crop(box)
         crop = crop.resize((crop.width * _LINE_REREAD_SCALE, crop.height * _LINE_REREAD_SCALE), Image.LANCZOS)
-        again = [w for _, line in _words_by_line(self._data(crop)) for w in line]
+        again = [w for _, line in _words_by_line(self._data(crop, lang)) for w in line]
         if again and _line_confidence(again) > _line_confidence(words):
-            return " ".join(w["text"] for w in again)
-        return text
+            return [_scaled(w, 1 / _LINE_REREAD_SCALE, dx=box[0], dy=box[1]) for w in again]
+        return words
 
     @property
     def lang(self) -> str:
@@ -345,11 +396,10 @@ class TesseractOcrEngine:
         try:
             with Image.open(io.BytesIO(image)) as pil_image:
                 pil_image.load()
-                data = self._pytesseract.image_to_data(
-                    pil_image, lang=lang or self._lang, output_type=self._pytesseract.Output.DICT
-                )
-                width, height = pil_image.size
-            return parse_tesseract_data(data, image_width=width, image_height=height)
+                picture = pil_image if pil_image.mode in ("L", "RGB") else pil_image.convert("RGB")
+                width, height = picture.size
+                lines = self._read_lines(picture, lang)
+            return _result_from_lines(lines, image_width=width, image_height=height)
         except Exception:
             logger.warning("tesseract structured recognition failed", extra={"page": page})
             raise

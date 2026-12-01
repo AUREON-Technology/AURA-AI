@@ -184,3 +184,65 @@ async def test_paragraphs_keep_a_blank_line_between_them(monkeypatch) -> None:
 async def test_an_image_with_no_text_is_empty(monkeypatch) -> None:
     engine, _ = _scripted_engine(monkeypatch, lambda width, lang: _rows([]))
     assert await engine.image_text(_blank(), page=1) == ""
+
+
+# -- Phase 10 (ADR-070): the structured path (words and boxes) gets the same corrections ---------
+
+@_REAL
+async def test_the_structured_path_reads_small_english_as_english() -> None:
+    result = await _engine().image_data(_png("Invoice total forty two dollars"), page=1)
+    words = [w for line in result.lines for w in line.words]
+    assert "forty" in result.text.lower(), result.text
+    # Boxes are in the original image's pixels, not the enlarged copy's: the text was drawn at
+    # x=20 in a 600 x 73 image.
+    assert all(0 <= w.box.left and w.box.left + w.box.width <= 600 for w in words)
+    assert all(0 <= w.box.top and w.box.top + w.box.height <= 73 for w in words)
+    assert abs(words[0].box.left - 20) <= 6, words[0].box
+    assert (result.image_width, result.image_height) == (600, 73)
+
+
+@_REAL
+async def test_the_structured_path_still_reads_arabic() -> None:
+    line = "المستخدم يقدر يضيف مهمة جديدة"
+    result = await _engine().image_data(
+        _png(line, font=_arabic_font(16), size=(600, 90), at=(20, 30), rtl=True), page=1)
+    assert {"المستخدم", "جديدة"} <= set(result.text.split()), result.text
+
+
+async def test_enlarged_boxes_are_mapped_back_to_the_original(monkeypatch) -> None:
+    def script(width, lang):
+        if width == 600:
+            return _rows([[("small", 50, 10), ("words", 50, 10)]])
+        return _rows([[("small", 90, 30), ("words", 90, 30)]])  # at 3x: left 10, 70; top 20
+
+    engine, _ = _scripted_engine(monkeypatch, script)
+    result = await engine.image_data(_blank(), page=1)
+    boxes = [(w.box.left, w.box.top, w.box.width, w.box.height) for w in result.lines[0].words]
+    assert boxes == [(3, 7, 17, 10), (23, 7, 17, 10)], "the 3x boxes divided by 3"
+    assert result.mean_confidence == 90.0
+
+
+async def test_a_reread_line_keeps_boxes_inside_its_crop(monkeypatch) -> None:
+    def script(width, lang):
+        if width == 600:
+            return _rows([[("Invoice", 85, 20), ("ارما", 46, 20), ("dollars", 80, 20)]])
+        return _rows([[("Invoice", 96, 60), ("forty", 96, 60), ("dollars", 96, 60)]])
+
+    engine, _ = _scripted_engine(monkeypatch, script)
+    result = await engine.image_data(_blank(), page=1)
+    assert result.text == "Invoice forty dollars"
+    line = result.lines[0]
+    # The line spans x 10..180, y 20..40 on the page; its crop is padded by 10 px each side.
+    for word in line.words:
+        assert 0 <= word.box.left and word.box.left + word.box.width <= 190 + 1, word.box
+        assert 10 <= word.box.top <= 50, word.box
+    assert line.confidence == 96.0
+
+
+async def test_the_structured_path_honours_a_language_override(monkeypatch) -> None:
+    def script(width, lang):
+        return _rows([[("Invoice", 85, 20), ("ارما", 46, 20), ("dollars", 80, 20)]])
+
+    engine, fake = _scripted_engine(monkeypatch, script)
+    await engine.image_data(_blank(), page=1, lang="eng")
+    assert fake.calls == [(600, "eng")], "English only: no Arabic to correct, one pass"
