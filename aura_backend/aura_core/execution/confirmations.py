@@ -199,8 +199,13 @@ class PendingConfirmationStore:
         calls: Sequence[PendingCall],
         turn_id: str | None = None,
         workspace_root: str | None = None,
+        ttl_s: int | None = None,
     ) -> dict[str, str]:
-        """Store the pending turn; return ``{call_id: approval_id}`` for each held call."""
+        """Store the pending turn; return ``{call_id: approval_id}`` for each held call.
+
+        ``ttl_s`` overrides how long this hold waits: a background task's held push or pull
+        request waits a day (``AGENT_TASKS_APPROVAL_TTL_S``, ADR-065), not a chat turn's hour."""
+        hold_ttl_s = max(1, int(ttl_s)) if ttl_s else self._ttl_s
         if not calls:
             return {}
         token = secrets.token_urlsafe(18)
@@ -233,7 +238,7 @@ class PendingConfirmationStore:
         await self._cache.set(
             _RECORD_KEY.format(token=token),
             json.dumps(record, ensure_ascii=False, default=str).encode("utf-8"),
-            ttl_s=self._ttl_s,
+            ttl_s=hold_ttl_s,
         )
         if self._ledger is not None:
             created = self._clock()
@@ -241,7 +246,7 @@ class PendingConfirmationStore:
                 ToolApproval(
                     id=approval_ids[e["call_id"]], owner_id=UserId(user_id), tool=e["tool"],
                     call_id=e["call_id"], digest=e["digest"], session_id=session_id, turn_id=turn_id,
-                    created_at=created, expires_at=created + timedelta(seconds=self._ttl_s),
+                    created_at=created, expires_at=created + timedelta(seconds=hold_ttl_s),
                 )
                 for e in entries
             ]

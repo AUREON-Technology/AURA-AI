@@ -2755,6 +2755,16 @@ class AIKernel:
             return None
         return plan
 
+    def _hold_window(self, request: TurnRequest) -> dict[str, Any]:
+        """A background task's holds wait ``AGENT_TASKS_APPROVAL_TTL_S`` (ADR-065): the person
+        approves when they next look, not within the hour a chat turn allows. A store without
+        the argument (an older double) is called as before."""
+        if not request.task_id or not _accepts(self._confirmations.issue, "ttl_s"):
+            return {}
+        tasks = getattr(self._deps.settings, "agent_tasks", None)
+        ttl = int(getattr(tasks, "approval_ttl_s", 0) or 0)
+        return {"ttl_s": ttl} if ttl > 0 else {}
+
     def _authors_files(self, agent: Any) -> bool:
         """An Engineer turn with a file author wired writes files through ``generate`` steps
         (ADR-062). Every other persona's ``generate`` steps stay unhandled, as before."""
@@ -3000,6 +3010,7 @@ class AIKernel:
             plan=plan,
             tainted=tainted,
             calls=calls,
+            **self._hold_window(request),
             turn_id=turn_id.value,
             workspace_root=request.workspace_root,
         )
@@ -3098,6 +3109,7 @@ class AIKernel:
                     calls=calls,
                     turn_id=turn_id.value,
                     workspace_root=request.workspace_root,
+                    **self._hold_window(request),
                 )
             except Exception:
                 # Fails closed: with no stored pending turn there is nothing to approve, so the

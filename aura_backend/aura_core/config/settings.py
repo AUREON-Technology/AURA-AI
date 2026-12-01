@@ -2403,6 +2403,8 @@ class AgentTaskSettings:
     #: A project attachment upload (ADR-064): its size limit and how long it waits to be attached.
     attachment_max_bytes: int = 25_000_000
     attachment_ttl_s: int = 86_400
+    #: How long a background task's held push/commit/PR waits for approval (ADR-065).
+    approval_ttl_s: int = 86_400
     #: How often the owning process refreshes a live task's heartbeat, and how long a silent one
     #: is believed. A queued/running task whose heartbeat is older reads as ``failed``
     #: (``interrupted``): its process died.
@@ -2440,6 +2442,7 @@ class AgentTaskSettings:
             artifact_ttl_s=_int("AGENT_TASKS_ARTIFACT_TTL_S", 7 * 86_400, minimum=3600, maximum=30 * 86_400),
             attachment_max_bytes=_int("AGENT_TASKS_ATTACHMENT_MAX_BYTES", 25_000_000, minimum=1, maximum=100_000_000),
             attachment_ttl_s=_int("AGENT_TASKS_ATTACHMENT_TTL_S", 86_400, minimum=600, maximum=7 * 86_400),
+            approval_ttl_s=_int("AGENT_TASKS_APPROVAL_TTL_S", 86_400, minimum=3600, maximum=7 * 86_400),
             heartbeat_s=_float("AGENT_TASKS_HEARTBEAT_S", 10.0, minimum=0.2, maximum=300.0),
             stale_after_s=_float("AGENT_TASKS_STALE_AFTER_S", 90.0, minimum=1.0, maximum=3600.0),
             aging_s=_float("AGENT_TASKS_AGING_S", 120.0, minimum=1.0, maximum=86_400.0),
