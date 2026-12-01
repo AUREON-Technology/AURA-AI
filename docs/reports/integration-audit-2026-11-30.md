@@ -158,8 +158,8 @@ CI-proven yet, not deployed, not proven live.
 | A11 | **fixed** | Row actions in Approvals and Access are named. |
 | D7 | **decision needed** | Keeping commands alive after a dropped socket is documented as deliberate: killing them would interrupt work whose side effects matter (a half-finished install). A grace-period kill was written and reverted. |
 | D9 | **decision needed** | Whether reads of `.env`/keys in untrusted folders need approval or tagging as sensitive. |
-| D5 | open | Protocol `hello` frame. Requiring it for remote tasks needs the relay to carry daemon capabilities. |
-| A6 | open | Long synchronous admin operations (model pull, index rebuild) to 202 + job. |
+| D5 | **fixed** | The daemon sends `hello` (protocol, capabilities); a remote task is refused unless the daemon declared `confirmed`, checked on the worker holding the socket so relayed calls meet it too. ADR-011 amended. |
+| A6 | **fixed** | Model pull and index rebuild take `?background=true` (202 + operation, polled at `/admin/operations/{id}`, shared across workers); the console uses it. |
 | C7 | open (product) | Backend features with no app screen (profile/password, model settings, usage, export, run history, policy, lessons, custom agents). |
 | E6 | owner | Set the Engineer roles variable in the Railway dashboard; verify `/agents` as Developer and Admin. |
 
