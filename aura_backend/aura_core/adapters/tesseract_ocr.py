@@ -11,6 +11,8 @@ from __future__ import annotations
 import asyncio
 import io
 import logging
+import re
+import statistics
 
 from collections.abc import Mapping, Sequence
 from typing import Any
@@ -39,6 +41,47 @@ def tesseract_available() -> bool:
 
 
 _WORD_LEVEL = 5  # tesseract's TSV hierarchy: 1 page, 2 block, 3 paragraph, 4 line, 5 word
+
+#: Words whose median height is under this many pixels are read again, enlarged (ADR-069): at that
+#: size the combined ``ara+eng`` model mistakes English words for Arabic.
+_SMALL_TEXT_PX = 14
+#: How much a suspicious line's crop is enlarged before it is read again.
+_LINE_REREAD_SCALE = 3
+_ARABIC = re.compile(r"[\u0600-\u06FF\u0750-\u077F\u08A0-\u08FF\uFB50-\uFDFF\uFE70-\uFEFF]")
+_LATIN = re.compile(r"[A-Za-z]")
+
+
+def _words_by_line(data: Mapping[str, Sequence[Any]]) -> list[tuple[tuple[Any, Any], list[dict[str, Any]]]]:
+    """Word rows grouped into lines in tesseract's reading order, each keyed by its
+    (block, paragraph) so paragraphs can be told apart."""
+    lines: list[tuple[tuple[Any, Any], list[dict[str, Any]]]] = []
+    current: tuple[Any, Any, Any] | None = None
+    for i, raw in enumerate(data.get("text", ())):
+        if int(data["level"][i]) != _WORD_LEVEL or not str(raw).strip():
+            continue
+        key = (data["block_num"][i], data["par_num"][i], data["line_num"][i])
+        word = {
+            "text": str(raw).strip(), "conf": _confidence(data["conf"][i]),
+            "left": int(data["left"][i]), "top": int(data["top"][i]),
+            "width": int(data["width"][i]), "height": int(data["height"][i]),
+        }
+        if key != current:
+            lines.append(((key[0], key[1]), []))
+            current = key
+        lines[-1][1].append(word)
+    return lines
+
+
+def _line_confidence(words: Sequence[Mapping[str, Any]]) -> float:
+    known = [w["conf"] for w in words if w["conf"] is not None]
+    return sum(known) / len(known) if known else 0.0
+
+
+def _mixed_latin_line(text: str) -> bool:
+    """Mostly Latin, yet holding Arabic-script words: what the combined model does to small
+    English text. A mostly Arabic line with a Latin word in it is ordinary and left alone."""
+    arabic = len(_ARABIC.findall(text))
+    return arabic > 0 and len(_LATIN.findall(text)) > arabic
 
 
 def _confidence(raw: Any) -> float | None:
@@ -198,10 +241,62 @@ class TesseractOcrEngine:
         try:
             with Image.open(io.BytesIO(image)) as pil_image:
                 pil_image.load()
-                return self._pytesseract.image_to_string(pil_image, lang=self._lang)
+                picture = pil_image if pil_image.mode in ("L", "RGB") else pil_image.convert("RGB")
+                return self._read_text(picture)
         except Exception:
             logger.warning("tesseract recognition failed", extra={"page": page})
             raise
+
+    def _data(self, picture: Any) -> Mapping[str, Sequence[Any]]:
+        return self._pytesseract.image_to_data(
+            picture, lang=self._lang, output_type=self._pytesseract.Output.DICT
+        )
+
+    def _read_text(self, picture: Any) -> str:
+        """The text of ``picture``, laid out as ``image_to_string`` lays it out (a line per line,
+        a blank line between paragraphs), with two corrections for the combined ``ara+eng``
+        model (ADR-069): tiny text is read again enlarged, and a mostly Latin line holding
+        Arabic-script words is read again from its own crop, enlarged, keeping the more confident
+        reading. An ordinary page costs one pass, as before."""
+        from PIL import Image
+
+        lines = _words_by_line(self._data(picture))
+        heights = [w["height"] for _, words in lines for w in words if w["height"] > 0]
+        if heights:
+            median = statistics.median(heights)
+            if median < _SMALL_TEXT_PX:
+                factor = min(4, max(2, round(32 / max(median, 1))))
+                picture = picture.resize((picture.width * factor, picture.height * factor), Image.LANCZOS)
+                lines = _words_by_line(self._data(picture))
+        out: list[str] = []
+        previous: tuple[Any, Any] | None = None
+        for paragraph, words in lines:
+            text = " ".join(w["text"] for w in words)
+            if "ara" in self._lang.split("+") and _mixed_latin_line(text):
+                text = self._reread_line(picture, words, text)
+            if previous is not None and paragraph != previous:
+                out.append("")
+            out.append(text)
+            previous = paragraph
+        return "\n".join(out)
+
+    def _reread_line(self, picture: Any, words: Sequence[Mapping[str, Any]], text: str) -> str:
+        """``words``' line read again from its own crop, enlarged; kept only when the new
+        reading is more confident than the first."""
+        from PIL import Image
+
+        left = min(w["left"] for w in words)
+        top = min(w["top"] for w in words)
+        right = max(w["left"] + w["width"] for w in words)
+        bottom = max(w["top"] + w["height"] for w in words)
+        pad = max(4, (bottom - top) // 2)
+        crop = picture.crop((max(0, left - pad), max(0, top - pad),
+                             min(picture.width, right + pad), min(picture.height, bottom + pad)))
+        crop = crop.resize((crop.width * _LINE_REREAD_SCALE, crop.height * _LINE_REREAD_SCALE), Image.LANCZOS)
+        again = [w for _, line in _words_by_line(self._data(crop)) for w in line]
+        if again and _line_confidence(again) > _line_confidence(words):
+            return " ".join(w["text"] for w in again)
+        return text
 
     @property
     def lang(self) -> str:
