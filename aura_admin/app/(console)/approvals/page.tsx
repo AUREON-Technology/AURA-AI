@@ -31,7 +31,10 @@ export default function ApprovalsPage() {
 
   function load() {
     api<{ approvals: Approval[] }>("/admin/approvals")
-      .then((body) => setRows(body.approvals))
+      .then((body) => {
+        setRows(body.approvals);
+        setError(null); // audit A8: a successful reload clears an earlier failure
+      })
       .catch((err: unknown) => setError(err))
       .finally(() => setLoaded(true));
   }
@@ -92,6 +95,7 @@ export default function ApprovalsPage() {
                   ) : row.status === "pending" ? (
                     <div className="flex flex-wrap justify-end gap-1.5">
                       <ConfirmDialog
+                        label={t("approvals.approveLabel", { id: row.id })}
                         title={t("approvals.approve")}
                         confirmText={t("approvals.approveWord")}
                         onConfirm={async () => {
@@ -106,6 +110,7 @@ export default function ApprovalsPage() {
                       </ConfirmDialog>
                       <ConfirmDialog
                         danger
+                        label={t("approvals.rejectLabel", { id: row.id })}
                         title={t("approvals.reject")}
                         confirmText={t("approvals.rejectWord")}
                         onConfirm={async () => {

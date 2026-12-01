@@ -25,7 +25,10 @@ export default function AuditPage() {
   const load = useCallback((next: string) => {
     const query = next ? `?action=${encodeURIComponent(next)}` : "";
     api<{ events: AuditEvent[] }>(`/admin/audit${query}`)
-      .then((body) => setRows(body.events))
+      .then((body) => {
+        setRows(body.events);
+        setError(null); // audit A8: a successful reload clears an earlier failure
+      })
       .catch((err: unknown) => setError(err))
       .finally(() => setLoaded(true));
   }, []);

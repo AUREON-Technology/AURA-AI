@@ -82,9 +82,32 @@ async function parseError(response: Response): Promise<AuraApiError> {
   return errorFromBody(response.status, body);
 }
 
+/**
+ * Idempotency for confirmed writes (audit A2, 2026-11-30). While a confirm dialog runs its
+ * action, every write it makes carries `Idempotency-Key: <dialog key>.<n>`, the n-th write of that
+ * run. Pressing Confirm again after a lost answer (a 503/504 once the gateway had already applied
+ * it) repeats the same writes with the same keys, so the gateway replays its stored answer instead
+ * of extending grace twice or queueing a second job. A new dialog opening gets a new key.
+ */
+let idempotencyScope: { key: string; n: number } | null = null;
+
+export async function withIdempotency<T>(key: string, action: () => Promise<T> | T): Promise<T> {
+  const previous = idempotencyScope;
+  idempotencyScope = { key, n: 0 };
+  try {
+    return await action();
+  } finally {
+    idempotencyScope = previous;
+  }
+}
+
 export async function api<T>(path: string, init: RequestInit = {}): Promise<T> {
   const headers = new Headers(init.headers);
   headers.set("x-correlation-id", crypto.randomUUID());
+  const method = (init.method || "GET").toUpperCase();
+  if (idempotencyScope && method !== "GET" && method !== "HEAD" && !headers.has("idempotency-key")) {
+    headers.set("idempotency-key", `${idempotencyScope.key}.${idempotencyScope.n++}`);
+  }
   if (init.body && !headers.has("content-type")) {
     headers.set("content-type", "application/json");
   }

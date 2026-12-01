@@ -59,3 +59,26 @@ test("a gateway outage shows an outage page, not the login page", async ({ page 
   await page.goto("/");
   await expect(page.getByRole("navigation").first()).toBeVisible();
 });
+
+// A2: a write retried after a lost answer must not apply twice. Every write a confirm dialog makes
+// carries an Idempotency-Key; pressing Confirm again in the same dialog repeats it, and a new
+// dialog gets a new one.
+test("a confirmed write carries an idempotency key that a retry in the same dialog reuses", async ({ page }) => {
+  await loginAs(page, "SuperAdmin mock login");
+  await page.getByRole("link", { name: "Customers" }).click();
+  const before = (await (await page.request.get(`${gateway}/__test/customer-lists`)).json()).grace_keys.length;
+
+  await page.getByRole("button", { name: "Extend grace for Refunded Co" }).click();
+  await page.getByLabel("Days of grace").fill("7");
+  await page.getByLabel("Type extend").fill("extend");
+  await page.getByRole("button", { name: "Confirm" }).click();
+  await expect(page.getByText("this subscription's last payment was refunded")).toBeVisible();
+  await page.getByRole("button", { name: "Confirm" }).click();
+  await expect.poll(async () =>
+    (await (await page.request.get(`${gateway}/__test/customer-lists`)).json()).grace_keys.length,
+  ).toBe(before + 2);
+
+  const keys: (string | null)[] = (await (await page.request.get(`${gateway}/__test/customer-lists`)).json()).grace_keys.slice(before);
+  expect(keys[0]).toBeTruthy();
+  expect(keys[1]).toBe(keys[0]);
+});

@@ -621,6 +621,8 @@ const state = {
   ],
   customerLists: 0,
   graceCalls: 0,
+  // Idempotency-Key of each extend-grace call, in order (audit A2).
+  graceKeys: [],
 };
 
 const CUSTOMERS_AT_START = JSON.stringify(state.customers);
@@ -786,7 +788,7 @@ const server = http.createServer(async (request, response) => {
   }
 
   if (method === "GET" && path === "/__test/customer-lists") {
-    json(response, 200, { calls: state.customerLists, grace_calls: state.graceCalls });
+    json(response, 200, { calls: state.customerLists, grace_calls: state.graceCalls, grace_keys: state.graceKeys });
     return;
   }
 
@@ -1805,6 +1807,7 @@ const server = http.createServer(async (request, response) => {
   if (method === "POST" && grace) {
     if (!coreGate(response, who, "SuperAdmin")) return;
     state.graceCalls += 1;
+    state.graceKeys.push(request.headers["idempotency-key"] ?? null);
     const body = await readBody(request);
     if (!Number.isInteger(body.days) || body.days < 1 || body.days > 30) {
       auraError(response, 422, "validation_error", "days must be between 1 and 30");
