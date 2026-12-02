@@ -635,7 +635,7 @@ class TestCloneRepository:
             build_sandbox_tools(InMemorySandboxRunner(), code_host_resolver=_static_resolver(client))
         )
         await tools["clone_repository"].execute(
-            {"repo": "acme/widgets", "destination": "checkout"}, ctx
+            {"repo": "acme/widgets", "destination_path": "checkout"}, ctx
         )
         listing = await tools["run_command"].execute({"command": "cat checkout/README.md"}, ctx)
         assert "# Widgets" in listing

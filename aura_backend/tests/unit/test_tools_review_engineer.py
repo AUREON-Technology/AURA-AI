@@ -1118,14 +1118,14 @@ class TestCloneDestinationCannotEscapeTheWorkspace:
         built, _, _, git = durable
         with pytest.raises(ToolExecutionError, match="destination"):
             await built["clone_repository"].execute(
-                {"repo": "acme/widgets", "destination": destination}, _ctx()
+                {"repo": "acme/widgets", "destination_path": destination}, _ctx()
             )
         assert git.clones == [], f"git was asked to clone into {git.clones}"
 
     async def test_a_plain_nested_destination_is_still_fine(self, durable) -> None:
         built, runner, manager, git = durable
         result = await built["clone_repository"].execute(
-            {"repo": "acme/widgets", "destination": "work/widgets"}, _ctx()
+            {"repo": "acme/widgets", "destination_path": "work/widgets"}, _ctx()
         )
         opened = await manager.open(_ALICE, "acme/widgets")
         root = Path(await runner.workspace_path(opened.handle))
@@ -1149,7 +1149,7 @@ class TestCloneDestinationCannotEscapeTheWorkspace:
         tools = _by_name(build_sandbox_tools(InMemorySandboxRunner(), code_host_resolver=resolver))
         with pytest.raises(ToolExecutionError, match="destination"):
             await tools["clone_repository"].execute(
-                {"repo": "acme/widgets", "destination": "../x"}, _ctx()
+                {"repo": "acme/widgets", "destination_path": "../x"}, _ctx()
             )
 
     @pytest.mark.parametrize("ref", ["--upload-pack=touch /tmp/pwn", "-f", "a b", "x\ny"])

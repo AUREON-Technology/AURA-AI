@@ -240,7 +240,11 @@ Blueprint agents (`bp_*`) can never be delegation targets.
 Original finding:
 `GET /api/v3/tools`, `/api/v3/agents/runs` and `/agents/runs/{id}` have no caller. This agrees with `docs/guides/api-reachability.md:76-77,129`.
 
-**T-18 · GAP · Two naming conventions for the same entities.** (RUN)
+**T-18 · FIXED · Two naming conventions for the same entities.** (RUN)
+
+> **Fix (KAN-56):** the `propose_*` tools now take snake_case arguments (`due_date`, `start_time`, `end_time`, `water_intake_ml`, `sleep_minutes`, `calories_consumed`, `exercise_minutes`), the same spellings `create_*` use. The action payload sent to the app keeps its camelCase keys (`dueDate`, `startTime`, ...): that is the app's wire contract, and renaming it would break every installed client. The Engineer tools' descriptions were rewritten to state purpose, arguments, return value and when not to use each tool, `clone_repository`'s `destination` became `destination_path`, and no description points the model to `cat`. `tests/unit/test_tool_surface.py` checks every registered tool's description length and field names, and the Engineer tools' shape.
+
+Original finding:
 `propose_task` takes `dueDate` / `startTime`; `create_task` / `create_calendar_event` take `due_date` / `start_time`. A planner switching between the two tool families has to switch conventions.
 
 **T-19 · FIXED · `confirmation_invalid` has no client handling.** (CODE)

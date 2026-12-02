@@ -339,7 +339,7 @@ def _workspace_subdir(destination: str | None, slug: str, tool_name: str) -> str
     )
     if bad:
         raise ToolExecutionError(
-            f"destination must be a plain folder name inside the workspace (relative, no '..', "
+            f"destination_path must be a plain folder name inside the workspace (relative, no '..', "
             f"not '.git', not starting with '-'), got {destination!r}",
             tool=tool_name,
         )
@@ -946,11 +946,11 @@ def build_sandbox_tools(
 
     @tool(
         "write_file",
-        "Write one UTF-8 text file in the workspace: the user's own folder when a paired desktop app "
-        "(AURA Desktop) is connected, otherwise a throwaway sandbox directory torn down after the task. "
-        "Creates missing parent directories and OVERWRITES an existing file. Text only: .pdf "
-        "and other binary paths are refused. For a small change to an existing file use "
-        "edit_file; for several files in one step use write_files.",
+        "Create or overwrite one UTF-8 text file in the workspace (the user's own folder when a "
+        "paired desktop app (AURA Desktop) is connected, otherwise a throwaway sandbox). Takes "
+        "`path` and the file's full `content`; missing parent folders are created. Returns the byte "
+        "count written. Not for changing part of an existing file (use edit_file), several files at "
+        "once (use write_files), or binary files such as .pdf (refused).",
         param("path", "string", "Path relative to the workspace root.", max_length=300),
         param("content", "string", "The file's full new content.", max_length=200_000),
         category=ToolCategory.DEVELOPMENT,
@@ -1008,10 +1008,11 @@ def build_sandbox_tools(
 
     @tool(
         "edit_file",
-        "Replace one exact piece of text in a workspace file. `find` must occur exactly once in "
-        "the file, otherwise nothing changes and the error says why -- read the file first "
-        "(e.g. run_command 'cat <path>') so you copy the text exactly. For several edits in "
-        "one step use write_files.",
+        "Replace one exact piece of text in an existing workspace file. Takes `path`, the exact "
+        "`find` text (it must occur exactly once) and its `replace`ment. Returns a one-line "
+        "confirmation; if `find` is missing or ambiguous nothing changes and the error says why. "
+        "Read the file with run_command first so `find` is copied exactly. Not for creating or "
+        "rewriting a whole file (use write_file) or several edits at once (use write_files).",
         param("path", "string", "Path relative to the workspace root.", max_length=300),
         param("find", "string", "Exact text to replace; must occur exactly once in the file.",
               max_length=50_000),
@@ -1092,10 +1093,10 @@ def build_sandbox_tools(
 
     @tool(
         "write_files",
-        "Write or edit several workspace files in one call, all or nothing. Every operation is "
-        "validated first (the path is inside the workspace; each find/replace's `find` text is "
-        "present in its file exactly once) and if any fails, nothing in the call is written -- "
-        "not even the valid operations.",
+        "Write or edit several workspace files in one all-or-nothing call. Takes `operations`, "
+        "applied in order: each is a `path` with either `content` (overwrite) or `find` and "
+        "`replace` (edit). Every operation is validated first; if any fails, nothing is written. "
+        "Returns the list of files changed. Not for a single file (use write_file or edit_file).",
         param(
             "operations", "array",
             "The operations, in order. Each is an object with `path` and either `content` (full "
@@ -1279,11 +1280,10 @@ def build_sandbox_tools(
 
     @tool(
         "delete_file",
-        "Delete one file (or symbolic link) inside the engineer agent's workspace: the user's own "
-        "machine, inside whatever folder they have granted, if they have a paired desktop app "
-        "connected -- where, in a folder they have not marked trusted, they are asked to approve "
-        "it first -- otherwise an ephemeral sandbox's scratch directory. Refuses a directory "
-        "(remove those with run_command, deliberately) and anything inside a .git directory.",
+        "Delete one file or symbolic link in the workspace. Takes `path`. Returns 'Deleted <path>'. "
+        "On the user's own machine, outside a folder they marked trusted, they are asked to approve "
+        "first. Not for directories (remove those deliberately with run_command), anything inside "
+        ".git (refused), or undoing work (use workspace_restore).",
         param("path", "string", "Path relative to the workspace root.", max_length=300),
         category=ToolCategory.DEVELOPMENT,
         sensitivity=ToolSensitivity.PERSONAL,
@@ -1304,10 +1304,11 @@ def build_sandbox_tools(
 
     @tool(
         "rename_file",
-        "Rename or move a file or directory inside the engineer agent's workspace. The "
-        "destination must not exist (a rename never replaces anything) and its parent "
-        "directories are created. Refuses anything inside a .git directory. On the user's own "
-        "machine, in a folder they have not marked trusted, they are asked to approve it first.",
+        "Rename or move a file or directory in the workspace. Takes `path` and `new_path`; missing "
+        "parent folders are created. Returns 'Renamed <path> to <new_path>'. Never replaces an "
+        "existing destination; refuses anything inside .git. On the user's own machine, outside a "
+        "folder they marked trusted, they are asked to approve first. Not for copying (use "
+        "run_command).",
         param("path", "string", "Current path, relative to the workspace root.", max_length=300),
         param("new_path", "string", "New path, relative to the workspace root.", max_length=300),
         category=ToolCategory.DEVELOPMENT,
@@ -1324,12 +1325,12 @@ def build_sandbox_tools(
 
     @tool(
         "run_command",
-        "Run a shell command in the workspace and return its stdout, stderr and exit code. Use "
-        "it to run tests, builds and linters or to inspect files. With a paired desktop app "
-        "(AURA Desktop) connected it runs on the user's own machine (their real network, under the daemon's own path "
-        "containment and command policy); otherwise in a throwaway, network-restricted sandbox "
-        "container that cannot reach the user's network or host. Long output keeps its start "
-        "and end. `cat file.pdf` alone returns the PDF's full text.",
+        "Run one shell command in the workspace: tests, builds, linters, and reading or searching "
+        "files. Takes `command` and an optional `timeout_s`. Returns `exit_code=`, then stdout and "
+        "stderr, each cut in the middle when long. With a paired desktop app (AURA Desktop) "
+        "connected it runs on the user's own machine; otherwise in a throwaway, network-restricted "
+        "sandbox. A command that only reads one .pdf file returns its text. Not for editing files "
+        "(use edit_file or write_files), git (use the git_* tools) or long-running servers.",
         param("command", "string", "The shell command to run, e.g. 'pytest -q'.",
               max_length=_RUN_COMMAND_MAX_CHARS),
         param("timeout_s", "number", "Max seconds to allow the command to run.", required=False,
@@ -1560,7 +1561,7 @@ def build_sandbox_tools(
             workspace_root = Path(await sandbox_runner.workspace_path(opened.handle)).resolve()
             if workspace_root not in checkout.resolve().parents:
                 raise ToolExecutionError(
-                    f"destination {destination!r} is outside the workspace", tool=tool_name
+                    f"destination_path {destination!r} is outside the workspace", tool=tool_name
                 )
             await host_git.clone(slug, dest=checkout, token=token, ref=ref)
             log = await host_git.log(checkout, limit=5)
@@ -1647,12 +1648,12 @@ def build_sandbox_tools(
 
     @tool(
         "git_diff",
-        "Show changes in the workspace's git repository. With no options: uncommitted changes against "
-        "HEAD (staged and unstaged) plus a list of untracked files. `staged` shows only what is staged; "
-        "`base` (and optionally `head`) compares any two revisions, or a revision with the working tree; "
-        "`paths` limits it to some files; `format` picks a full patch, a diffstat, or just the changed "
-        "file names. Read-only."
-        " If the workspace holds no checkout yet, the repository it was opened for is cloned first.",
+        "Show the workspace repository's changes: uncommitted changes against HEAD plus untracked "
+        "files, or `base` (and optionally `head`) compared. `staged`, `merge_base`, `paths` and "
+        "`format` (patch, stat or names) narrow it; `repo_path` picks the repository inside the "
+        "workspace. Returns the diff text, or '(no differences)'. Read-only; clones the repository "
+        "first if the workspace has none. Not for committing (use git_commit) or reading a file's "
+        "contents.",
         param("repo_path", "string", "Repository directory inside the workspace, when it holds more than one "
               "or the repository is not at the root (default: the root, else the repository found below it).",
               required=False, max_length=200),
@@ -1772,11 +1773,11 @@ def build_sandbox_tools(
 
     @tool(
         "git_commit",
-        "Commit changes in the workspace's git repository with `message`. By default every change is "
-        "staged first (new files included); pass `paths` to commit only those files. Refuses to commit on "
-        "the repository's default branch (create a branch with git_checkout_branch first). The commit "
-        "stays local until git_push."
-        " If the workspace holds no checkout yet, the repository it was opened for is cloned first.",
+        "Commit changes in the workspace repository. Takes `message`, optional `paths` (default: "
+        "stage and commit everything, new files included) and `repo_path`. Returns git's commit "
+        "summary. The commit stays local until git_push. Refuses the default branch: run "
+        "git_checkout_branch first. Not for publishing (use git_push) or for GitHub commits made "
+        "without a workspace (use github_commit_files).",
         param("message", "string", "Commit message.", max_length=2000),
         param("paths", "array", "Commit only these files or directories (relative to the repository); "
               "anything else that is staged or changed stays out of this commit. Omit to commit everything.",
@@ -1826,10 +1827,11 @@ def build_sandbox_tools(
 
     @tool(
         "git_checkout_branch",
-        "Create a git branch in the workspace's repository and switch to it, or just switch if it already "
-        "exists. An existing branch is never reset. `start_point` makes a new branch start from a given "
-        "revision instead of the current commit."
-        " If the workspace holds no checkout yet, the repository it was opened for is cloned first.",
+        "Create a branch in the workspace repository and switch to it, or just switch if it exists "
+        "(an existing branch is never reset). Takes `branch`, optional `start_point` (new branches "
+        "only) and `repo_path`. Returns git's output, or 'switched to <branch>'. Clones the "
+        "repository first if the workspace has none. Not for creating a branch on GitHub without a "
+        "workspace (use github_create_branch).",
         param("branch", "string", "Branch name.", max_length=200),
         param("start_point", "string", "For a new branch: the revision to start from (a branch, tag or "
               "commit id). Default: the current commit.", required=False, max_length=200),
@@ -1880,9 +1882,10 @@ def build_sandbox_tools(
 
     @tool(
         "open_workspace",
-        "Open (or resume) your persistent workspace for a repository, without cloning it. Its "
-        "files persist between turns and for 3 days after your last action, so a task can span "
-        "several messages. Use it to go back to a repository you already worked on.",
+        "Open or resume your persistent workspace for a repository without cloning it; its files "
+        "last 3 days after your last action, so a task can span several messages. Takes `repo` "
+        "('owner/name'). Returns the workspace's contents. Not for a first copy of a repository "
+        "(use clone_repository) or for seeing what you already have (use list_workspaces).",
         param("repo", "string", "Repository this workspace is for, as 'owner/name'.",
               max_length=400, format="github_repo"),
         category=ToolCategory.DEVELOPMENT,
@@ -1910,8 +1913,10 @@ def build_sandbox_tools(
 
     @tool(
         "list_workspaces",
-        "List your persistent workspaces: the repository each is for, whether it is running, "
-        "and when it was last used. A workspace is removed after 3 days without activity.",
+        "List your persistent workspaces: the repository each is for, whether it is running, and "
+        "when it was last used. Takes no arguments. Returns one line per workspace, or a note that "
+        "none are open or that persistent workspaces are not enabled. Unused workspaces are removed "
+        "after 3 days. Not for opening one (use open_workspace).",
         category=ToolCategory.DEVELOPMENT,
         sensitivity=ToolSensitivity.PERSONAL,
         required_capability=_ENGINEER_CAPABILITY,
@@ -1931,9 +1936,10 @@ def build_sandbox_tools(
 
     @tool(
         "destroy_workspace",
-        "Permanently delete one of your persistent workspaces and everything in it, including "
-        "uncommitted work. Use it when the task is finished or the checkout should start "
-        "fresh. The user is always asked first.",
+        "Permanently delete one persistent workspace and everything in it, uncommitted work "
+        "included. Takes `repo` ('owner/name'). Returns a confirmation, or a note that no such "
+        "workspace was open. The user is always asked first. Not for undoing a bad change (use "
+        "workspace_restore) or removing a file (use delete_file).",
         param("repo", "string", "Repository whose workspace should be deleted.", max_length=400,
               format="github_repo"),
         category=ToolCategory.DEVELOPMENT,
@@ -1964,8 +1970,10 @@ def build_sandbox_tools(
 
     @tool(
         "git_status",
-        "Show the workspace repository's git status: the current branch plus staged and unstaged changes."
-        " If the workspace holds no checkout yet, the repository it was opened for is cloned first.",
+        "Show the workspace repository's current branch and its staged and unstaged changes. Takes "
+        "optional `repo_path`. Returns git's status text, or '(clean)'. Read-only; clones the "
+        "repository first if the workspace has none. Not for seeing the changes line by line (use "
+        "git_diff).",
         param("repo_path", "string", "Repository directory inside the workspace, when it holds more than one "
               "or the repository is not at the root (default: the root, else the repository found below it).",
               required=False, max_length=200),
@@ -2067,9 +2075,10 @@ def build_sandbox_tools(
 
     @tool(
         "git_push",
-        "Push a branch of the workspace to GitHub. The user is always asked to confirm first, "
-        "and the repository's default branch is refused -- open a pull request from a feature "
-        "branch instead. Commit with git_commit before pushing.",
+        "Push a branch of the workspace repository to GitHub. Takes `branch`, optional `repo` "
+        "('owner/name'; default: the one you cloned) and `repo_path`. Returns 'Pushed <branch> to "
+        "<repo>.' The user is always asked first, and the default branch is refused. Commit with "
+        "git_commit first. Not for opening a pull request (use github_create_draft_pull_request).",
         param("branch", "string", "Branch to push; must not be the default branch.",
               max_length=200),
         param("repo", "string", "Repository as 'owner/name'. Defaults to the one you cloned.",
@@ -2306,9 +2315,10 @@ def build_sandbox_tools(
 
     @tool(
         "workspace_snapshot",
-        "Save the workspace's current state -- every file, including new ones you have not committed -- "
-        "under a label, so you can return to it with workspace_restore if a change goes wrong. Takes "
-        f"no commit and changes no file. The newest {_SNAPSHOT_KEEP} are kept. Returns the snapshot id.",
+        f"Save the workspace's current state, uncommitted and new files included, under a label so "
+        f"workspace_restore can return to it. Takes `label`. Returns the snapshot id. Makes no "
+        f"commit and changes no file; the newest {_SNAPSHOT_KEEP} are kept. Not for sharing work "
+        f"(use git_commit and git_push).",
         param("label", "string", "What this state is, e.g. 'before refactoring the parser'.",
               max_length=_SNAPSHOT_LABEL_MAX),
         category=ToolCategory.DEVELOPMENT,
@@ -2332,7 +2342,9 @@ def build_sandbox_tools(
 
     @tool(
         "list_workspace_snapshots",
-        "List the workspace's saved snapshots, newest first: id, when, and label.",
+        "List the workspace's saved snapshots, newest first. Takes no arguments. Returns one line "
+        "per snapshot with its id, time and label, or a note that there are none. Not for saving "
+        "one (use workspace_snapshot) or returning to one (use workspace_restore).",
         category=ToolCategory.DEVELOPMENT,
         sensitivity=ToolSensitivity.PERSONAL,
         required_capability=_ENGINEER_CAPABILITY,
@@ -2361,11 +2373,11 @@ def build_sandbox_tools(
 
     @tool(
         "workspace_restore",
-        "Return the workspace to a saved snapshot: files changed since come back as they were, files "
-        "added since (and not ignored by git) are removed, and everything outside the workspace is "
-        "left alone. HEAD and branches do not move. DISCARDS uncommitted work, so the user is always "
-        "asked first; the current state is saved as a snapshot just before, and its id is returned so "
-        "the restore itself can be undone.",
+        "Return the workspace to a saved snapshot: files changed since come back, files added since "
+        "(and not git-ignored) are removed; HEAD and branches do not move. Takes `snapshot_id`. "
+        "Returns the restored id, the id of a safety snapshot taken just before (restore it to undo "
+        "this), and the differences from HEAD. DISCARDS uncommitted work, so the user is always "
+        "asked first. Not for undoing a commit.",
         param("snapshot_id", "string", "An id from workspace_snapshot or list_workspace_snapshots.",
               max_length=40),
         category=ToolCategory.DEVELOPMENT,
@@ -2430,16 +2442,18 @@ def build_sandbox_tools(
 
     @tool(
         "clone_repository",
-        "Copy a GitHub repository's text files into the workspace so you can explore, search, "
-        "build or test them with run_command. Use it when asked to clone, analyse, review or "
-        "work on a repository. Binaries and oversized files are skipped, up to a size and "
-        "count budget, and every skip is reported.",
+        "Copy a GitHub repository's text files into the workspace so run_command can explore, build "
+        "or test them. Takes `repo` ('owner/name' or its URL), optional `ref` and "
+        "`destination_path`. Returns what was copied and every skipped file (binaries, oversized "
+        "files, files past the size and count budget). Not for reading one file (use "
+        "github_get_file_contents) or listing paths (use github_list_repository_files): those need "
+        "no workspace.",
         param("repo", "string",
               "Repository to copy, as 'owner/name' or its GitHub URL.", max_length=400,
               format="github_repo"),
         param("ref", "string", "Branch, tag, or commit SHA. Omit for the default branch.",
               required=False, max_length=200),
-        param("destination", "string",
+        param("destination_path", "string",
               "Workspace subdirectory to copy into. Defaults to the repository's name.",
               required=False, max_length=200),
         category=ToolCategory.DEVELOPMENT,
@@ -2453,7 +2467,7 @@ def build_sandbox_tools(
         tags=("untrusted_content", NETWORK_TAG),
     )
     async def clone_repository(
-        repo: str, context: ToolContext, ref: str | None = None, destination: str | None = None,
+        repo: str, context: ToolContext, ref: str | None = None, destination_path: str | None = None,
     ) -> str:
         """A real ``git clone`` where host-side git is wired, and the old REST copy where it is not.
 
@@ -2469,7 +2483,7 @@ def build_sandbox_tools(
         """
         slug = _strict_slug(repo, "clone_repository")
         _check_ref(ref, "ref", "clone_repository")
-        subdir = _workspace_subdir(destination, slug, "clone_repository")
+        subdir = _workspace_subdir(destination_path, slug, "clone_repository")
         client = await code_host_resolver(context.user_id)
         if client is None:
             raise ToolExecutionError(
@@ -2480,7 +2494,7 @@ def build_sandbox_tools(
             )
 
         if host_git is not None and sessions.durable:
-            return await _host_git_clone(context, slug, subdir, ref, destination)
+            return await _host_git_clone(context, slug, subdir, ref, destination_path)
         try:
             tree = await client.list_files(slug, ref=ref)
         except Exception as exc:
@@ -2699,9 +2713,11 @@ def build_github_tools(client_resolver: Any, *, default_repo: str = "") -> list[
 
     @tool(
         "github_list_repository_files",
-        "List the file paths in a GitHub repository, without a sandbox. Use it first when asked "
-        "to explore, analyse or review a repository: it turns a bare repository URL into paths "
-        "that github_get_file_contents can read.",
+        "List the file paths in a GitHub repository without a workspace. Takes optional `ref` and "
+        "`path_prefix`. Returns one 'path (N bytes)' line per file, noting when the list is cut "
+        "short or GitHub truncated it. Use it first to explore a repository from its URL, then read "
+        "files with github_get_file_contents. Not for searching or running code (use "
+        "clone_repository and run_command).",
         _repo_param,
         param("ref", "string", "Branch, tag, or commit SHA. Omit for the default branch.",
               required=False, max_length=200),
@@ -2748,9 +2764,11 @@ def build_github_tools(client_resolver: Any, *, default_repo: str = "") -> list[
 
     @tool(
         "github_get_file_contents",
-        "Read one file from a GitHub repository, without a sandbox. A PDF is read in full (every "
-        "page; scanned pages are named). A long file arrives in parts: continue with `offset` "
-        "as the result says.",
+        "Read one file from a GitHub repository without a workspace. Takes `path`, optional `ref` "
+        "and `offset`. Returns the file's text; a long file arrives in parts, so continue with "
+        "`offset` as the result's note says. A PDF is read in full. Not for browsing (use "
+        "github_list_repository_files first) or for files already in the workspace (use "
+        "run_command).",
         param("path", "string", "File path within the repo.", max_length=500),
         _repo_param,
         param("ref", "string", "Branch, tag, or commit SHA. Omit for the default branch.",
@@ -2797,7 +2815,8 @@ def build_github_tools(client_resolver: Any, *, default_repo: str = "") -> list[
 
     @tool(
         "github_get_issue",
-        "Read a GitHub issue's title, state and description.",
+        "Read one GitHub issue. Takes `number`. Returns its title, state and description. "
+        "Read-only. Not for pull requests (use github_get_pull_request).",
         param("number", "integer", "Issue number.", minimum=1),
         _repo_param,
         category=ToolCategory.DEVELOPMENT,
@@ -2813,7 +2832,8 @@ def build_github_tools(client_resolver: Any, *, default_repo: str = "") -> list[
 
     @tool(
         "github_get_pull_request",
-        "Read a GitHub pull request's title, state, head and base branches, and description.",
+        "Read one GitHub pull request. Takes `number`. Returns its title, state, head and base "
+        "branches, and description. Read-only. Not for issues (use github_get_issue).",
         param("number", "integer", "Pull request number.", minimum=1),
         _repo_param,
         category=ToolCategory.DEVELOPMENT,
@@ -2831,7 +2851,10 @@ def build_github_tools(client_resolver: Any, *, default_repo: str = "") -> list[
 
     @tool(
         "github_create_branch",
-        "Create a new branch in a GitHub repository, without a sandbox, starting from an existing branch, tag or commit.",
+        "Create a branch in a GitHub repository without a workspace. Takes `branch` (the new name) "
+        "and `from_ref` (an existing branch, tag or commit). Returns a confirmation with the "
+        "starting commit's short id. Not for switching branches in a workspace (use "
+        "git_checkout_branch) or for committing (use github_commit_files).",
         param("branch", "string", "New branch name.", max_length=200),
         param("from_ref", "string", "Existing branch, tag or commit to start from, e.g. 'main'.", max_length=200),
         _repo_param,
@@ -2920,8 +2943,11 @@ def build_github_tools(client_resolver: Any, *, default_repo: str = "") -> list[
 
     @tool(
         "github_commit_files",
-        "Commit one or more files to a feature branch of a GitHub repository as a single "
-        "commit. The default branch is refused: open a pull request instead.",
+        "Commit files to a feature branch of a GitHub repository as one commit, without a "
+        "workspace. Takes `branch`, `message` and `files` (each path mapped to its full new text). "
+        "Returns the file count and the new commit's short id. The default branch is refused. Not "
+        "for partial edits (each file needs its full content) or for workspace changes (use "
+        "git_commit and git_push).",
         param("branch", "string", "Branch to commit to.", max_length=200),
         param("message", "string", "Commit message.", max_length=2000),
         param("files", "object", "Mapping of file path to its full new text content."),
@@ -2992,8 +3018,10 @@ def build_github_tools(client_resolver: Any, *, default_repo: str = "") -> list[
 
     @tool(
         "github_create_draft_pull_request",
-        "Open a draft pull request in a GitHub repository. It is always a draft, never ready "
-        "for review: a human decides when it can merge.",
+        "Open a draft pull request in a GitHub repository. Takes `branch` (the head), `base`, "
+        "`title` and `body`. Returns 'Opened draft PR #<n>: <url>'. It is always a draft: a human "
+        "decides when it can merge. Not for getting commits onto the branch first (use git_push or "
+        "github_commit_files).",
         param("branch", "string", "Head branch (the one with the changes).", max_length=200),
         param("base", "string", "Base branch to merge into, e.g. 'main'.", max_length=200),
         param("title", "string", "Pull request title.", max_length=300),

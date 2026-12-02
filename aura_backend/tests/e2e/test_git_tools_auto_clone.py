@@ -92,7 +92,7 @@ async def test_two_git_tools_at_once_clone_it_once(durable) -> None:
 
 async def test_an_existing_checkout_under_another_name_is_used_not_cloned_again(durable) -> None:
     await _open(durable)
-    cloned, _ = await durable.call("clone_repository", repo="acme/widgets", destination="vendor/widgets-copy",
+    cloned, _ = await durable.call("clone_repository", repo="acme/widgets", destination_path="vendor/widgets-copy",
                                     confirmed=True)
     assert cloned.ok, cloned.content
     status, _ = await durable.call("git_status")
