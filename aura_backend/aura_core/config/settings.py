@@ -1761,10 +1761,26 @@ class McpServerConfig:
     command: str = ""
     args: tuple[str, ...] = ()
     url: str = ""
+    #: Seconds the connect + ``initialize`` handshake may take. A server that starts but never
+    #: answers is abandoned after this, so it cannot hold up startup discovery or other servers.
+    connect_timeout_s: float = 30.0
+    #: Seconds one ``list_tools`` / ``call_tool`` may take. On expiry the call fails and the
+    #: connection is dropped (its state is unknown), so queued calls fail too and the next call
+    #: reconnects instead of waiting behind a hung one.
+    call_timeout_s: float = 120.0
 
     def __post_init__(self) -> None:
         if not self.name:
             raise ConfigurationError("an MCP server entry must declare a name")
+        for label, value in (
+            ("connect_timeout_s", self.connect_timeout_s),
+            ("call_timeout_s", self.call_timeout_s),
+        ):
+            if not (0 < value < float("inf")):
+                raise ConfigurationError(
+                    f"MCP server {self.name!r} {label} must be a positive number of seconds",
+                    details={"value": value},
+                )
         if self.transport not in {"stdio", "sse"}:
             raise ConfigurationError(
                 f"MCP server {self.name!r} has unknown transport {self.transport!r}",
@@ -1812,6 +1828,16 @@ def _parse_mcp_servers(raw: str) -> tuple[McpServerConfig, ...]:
     for item in items:
         if not isinstance(item, Mapping):
             raise ConfigurationError("each AURA_MCP_SERVERS_JSON entry must be a JSON object")
+        timeouts: dict[str, float] = {}
+        for key in ("connect_timeout_s", "call_timeout_s"):
+            if key in item:
+                try:
+                    timeouts[key] = float(item[key])
+                except (TypeError, ValueError) as exc:
+                    raise ConfigurationError(
+                        f"MCP server {item.get('name', '')!r} {key} must be a number of seconds",
+                        details={"value": item[key]},
+                    ) from exc
         servers.append(
             McpServerConfig(
                 name=str(item.get("name", "")),
@@ -1819,6 +1845,7 @@ def _parse_mcp_servers(raw: str) -> tuple[McpServerConfig, ...]:
                 command=str(item.get("command", "")),
                 args=tuple(str(a) for a in item.get("args", [])),
                 url=str(item.get("url", "")),
+                **timeouts,
             )
         )
     _check_mcp_server_collisions(servers)
