@@ -235,7 +235,8 @@ class MessageBubble extends ConsumerWidget {
             ? Container(
                 padding: const EdgeInsets.all(AuraSpacing.lg),
                 decoration: BoxDecoration(
-                  gradient: palette.brandGradient,
+                  // Not brandGradient: that one is decorative and too light for body text (AA).
+                  gradient: palette.userBubbleGradient,
                   // The square "tail" corner sits on the side the bubble is aligned to (end).
                   borderRadius: const BorderRadiusDirectional.only(
                     topStart: Radius.circular(AuraRadius.lg),
@@ -270,7 +271,7 @@ class MessageBubble extends ConsumerWidget {
                         formattedTime,
                         style: TextStyle(
                           fontSize: 10,
-                          color: palette.onBrand.withValues(alpha: 0.7),
+                          color: palette.onBrand.withValues(alpha: 0.85),
                         ),
                       ),
                     ),
@@ -324,11 +325,11 @@ class MessageBubble extends ConsumerWidget {
                               fontSize: 15,
                               height: 1.4,
                             ),
-                            code: TextStyle(
+                            // A real monospace stack (Courier is missing on Android and most
+                            // Linux, where columns fell back to a proportional font), in the
+                            // body colour: amber read as "something is wrong".
+                            code: AuraTypography.code(palette, fontSize: 13).copyWith(
                               backgroundColor: palette.surfaceVariant,
-                              color: palette.warning,
-                              fontFamily: 'Courier',
-                              fontSize: 13,
                             ),
                             codeblockDecoration: BoxDecoration(
                               color: palette.background,
@@ -496,7 +497,7 @@ class _MarkdownWithLtrCode extends StatelessWidget {
   final String data;
   final MarkdownStyleSheet styleSheet;
 
-  static final _fence = RegExp(r'```[^\n]*\n([\s\S]*?)```');
+  static final _fence = RegExp(r'```([^\n]*)\n([\s\S]*?)```');
 
   @override
   Widget build(BuildContext context) {
@@ -516,15 +517,11 @@ class _MarkdownWithLtrCode extends StatelessWidget {
         Padding(
           padding: const EdgeInsets.symmetric(vertical: AuraSpacing.xs),
           child: LtrContent(
-            child: Container(
-              width: double.infinity,
-              padding: const EdgeInsets.all(AuraSpacing.sm),
-              clipBehavior: Clip.hardEdge,
+            child: ChatCodeBlock(
+              language: match.group(1)!.trim(),
+              code: match.group(2)!.trimRight(),
               decoration: styleSheet.codeblockDecoration,
-              child: SingleChildScrollView(
-                scrollDirection: Axis.horizontal,
-                child: Text(match.group(1)!.trimRight(), style: styleSheet.code),
-              ),
+              style: styleSheet.code,
             ),
           ),
         ),
@@ -533,5 +530,76 @@ class _MarkdownWithLtrCode extends StatelessWidget {
     }
     prose(data.substring(cursor));
     return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: children);
+  }
+}
+
+/// One closed fenced code block in an answer: a header with the fence's language (when it names
+/// one) and a Copy button, over the code itself. Copy puts exactly the block's text on the
+/// clipboard, without the fences or the language tag.
+class ChatCodeBlock extends StatelessWidget {
+  const ChatCodeBlock({
+    super.key,
+    required this.language,
+    required this.code,
+    this.decoration,
+    this.style,
+  });
+
+  final String language;
+  final String code;
+  final Decoration? decoration;
+  final TextStyle? style;
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = AuraPalette.of(context);
+    final l10n = context.l10n;
+    return Container(
+      width: double.infinity,
+      clipBehavior: Clip.hardEdge,
+      decoration: decoration,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Container(
+            padding: const EdgeInsetsDirectional.only(start: AuraSpacing.sm),
+            decoration: BoxDecoration(
+              color: palette.surfaceVariant,
+              border: Border(bottom: BorderSide(color: palette.border)),
+            ),
+            child: Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    language,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: AuraTypography.code(palette, color: palette.textSecondary, fontSize: 11),
+                  ),
+                ),
+                IconButton(
+                  key: const ValueKey('chat-code-copy'),
+                  tooltip: l10n.commonCopy,
+                  visualDensity: VisualDensity.compact,
+                  icon: Icon(Icons.content_copy_outlined, size: 16, color: palette.textSecondary),
+                  onPressed: () async {
+                    final copied = l10n.commonCopied;
+                    await Clipboard.setData(ClipboardData(text: code));
+                    if (context.mounted) {
+                      AuraSnackbar.show(context, message: copied, kind: AuraSnackbarKind.success);
+                    }
+                  },
+                ),
+              ],
+            ),
+          ),
+          SingleChildScrollView(
+            scrollDirection: Axis.horizontal,
+            padding: const EdgeInsets.all(AuraSpacing.sm),
+            child: Text(code, style: style),
+          ),
+        ],
+      ),
+    );
   }
 }
