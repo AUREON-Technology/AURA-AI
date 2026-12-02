@@ -76,7 +76,7 @@ email digest. Then prove it with a temporary always-firing rule and record what 
 - Postgres, Redis and Qdrant are pinged on every scrape (2 s each). `AuraDatabaseDown` holds
   2 minutes; Redis and Qdrant fall under `AuraDependencyDown` (5 minutes). None of this gates
   `/health/ready`.
-- Model providers are probed at most once per `AURA_METRICS_PROVIDER_PROBE_INTERVAL_S` (default
+- Model providers are probed about once per `AURA_METRICS_PROVIDER_PROBE_INTERVAL_S` (default
   60) across all workers: one health request per provider per interval, about 1,440 a day each.
   `0` turns probing off, and `AuraAllProvidersUnhealthy` then reads only what readiness calls
   last set. A provider set to passive health is not called.
