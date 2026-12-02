@@ -93,6 +93,13 @@ void main() {
           agentId: 'orchestrator',
           updatedAt: now,
         )),
+    'conversations': () => SyncPayloads.conversation(const ChatConversation(
+          id: 'cv',
+          conversationId: 'session_1',
+          title: 'Release plan',
+          pinned: true,
+          archived: false,
+        )),
     'projects': () => SyncPayloads.project(Project(
           id: 'p',
           title: 'title',
@@ -122,10 +129,9 @@ void main() {
 
   // Tables the server syncs that this build deliberately does not: no Drift table or screen yet.
   // Naming one here is a decision, not an escape hatch: any *other* table the contract gains
-  // without a builder still fails below. Remove the entry when its builder lands. `conversations`
-  // (migration 0035) is the chat title/pin/archive state behind `/api/v3/chats`; the backend ships
-  // first, and `sync_pull_unknown_table_test.dart` proves a pull carrying it is harmless meanwhile.
-  const serverOnlyTables = <String>{'conversations'};
+  // without a builder still fails below. Remove the entry when its builder lands (`conversations`
+  // was the last one: its builder landed with the chat list's rename and pin).
+  const serverOnlyTables = <String>{};
 
   test('every syncable table has a payload builder, or is named as server-only', () {
     expect(payloads.keys.toSet().intersection(serverOnlyTables), isEmpty,

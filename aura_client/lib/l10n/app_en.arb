@@ -1,4 +1,69 @@
 {
+  "chatArchive": "Archive",
+  "@chatArchive": {
+    "description": "Menu item: move a chat out of the list into Archived"
+  },
+  "chatUnarchive": "Unarchive",
+  "@chatUnarchive": {
+    "description": "Menu item: bring an archived chat back to the list"
+  },
+  "chatConversationArchived": "Chat archived",
+  "@chatConversationArchived": {
+    "description": "Snackbar after archiving a chat (with Undo)"
+  },
+  "chatArchivedHeader": "ARCHIVED ({count})",
+  "@chatArchivedHeader": {
+    "description": "Header of the collapsible archived section of the chat list, with how many chats it holds",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "chatConversationActions": "Chat actions",
+  "@chatConversationActions": {
+    "description": "Tooltip of the menu on each chat in the list (rename, pin, delete)"
+  },
+  "chatRename": "Rename",
+  "@chatRename": {
+    "description": "Menu item: rename a chat"
+  },
+  "chatPin": "Pin",
+  "@chatPin": {
+    "description": "Menu item: pin a chat to the top of the list"
+  },
+  "chatUnpin": "Unpin",
+  "@chatUnpin": {
+    "description": "Menu item: unpin a chat"
+  },
+  "chatPinnedHeader": "PINNED",
+  "@chatPinnedHeader": {
+    "description": "Header of the pinned chats in the list"
+  },
+  "chatRenameTitle": "Rename chat",
+  "@chatRenameTitle": {
+    "description": "Title of the rename-chat dialog"
+  },
+  "chatRenameHint": "Leave empty to name it after its first message",
+  "@chatRenameHint": {
+    "description": "Helper under the rename field"
+  },
+  "chatSearchConversations": "Search chats",
+  "@chatSearchConversations": {
+    "description": "Placeholder of the search field above the chat list"
+  },
+  "chatNoConversationMatches": "No chats match your search",
+  "@chatNoConversationMatches": {
+    "description": "Shown in the chat list when the search matches no conversation"
+  },
+  "chatSourcesAndTools": "Knowledge, memory and tools",
+  "@chatSourcesAndTools": {
+    "description": "Tooltip of the composer button that turns knowledge, memory and tools on or off"
+  },
+  "chatRetryAnswer": "Retry this answer",
+  "@chatRetryAnswer": {
+    "description": "Tooltip of the button that asks again for the newest answer"
+  },
   "@@locale": "en",
   "chatRetryOnlyLatestTurn": "Later messages followed this one, so it can't be retried here. Send it again if you still need an answer.",
   "@chatRetryOnlyLatestTurn": {

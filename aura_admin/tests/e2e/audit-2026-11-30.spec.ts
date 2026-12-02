@@ -90,7 +90,12 @@ test("a confirmed write carries an idempotency key that a retry in the same dial
 test("an index rebuild runs in the background and the dialog waits for its result", async ({ page }) => {
   await loginAs(page, "SuperAdmin mock login");
   await page.getByRole("link", { name: "Knowledge" }).click();
-  await page.getByRole("button", { name: "Rebuild" }).click();
+  // A click that lands before hydration does nothing (the server-rendered button has no handler
+  // yet), so retry until the dialog is open; once it is, its overlay stops a second click.
+  await expect(async () => {
+    await page.getByRole("button", { name: "Rebuild" }).click({ timeout: 2_000 });
+    await expect(page.getByLabel("Type rebuild")).toBeVisible({ timeout: 2_000 });
+  }).toPass({ timeout: 20_000 });
   await page.getByLabel("Type rebuild").fill("rebuild");
   await page.getByRole("button", { name: "Confirm" }).click();
   await expect(page.getByRole("dialog")).toHaveCount(0, { timeout: 20_000 });
