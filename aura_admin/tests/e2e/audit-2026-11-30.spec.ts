@@ -90,7 +90,15 @@ test("a confirmed write carries an idempotency key that a retry in the same dial
 test("an index rebuild runs in the background and the dialog waits for its result", async ({ page }) => {
   await loginAs(page, "SuperAdmin mock login");
   await page.getByRole("link", { name: "Knowledge" }).click();
-  await page.getByRole("button", { name: "Rebuild" }).click();
+  // The sources table fills in from a fetch that runs only once the page has hydrated, so a click
+  // after it has a handler. `next dev` sometimes reloads a freshly compiled route in full; a click
+  // on its server-rendered button before hydration does nothing (focus, no dialog: this test
+  // failed about 1 run in 4). Opening the dialog changes nothing, so retrying the click is safe.
+  await expect(page.getByRole("cell", { name: "docs", exact: true })).toBeVisible();
+  await expect(async () => {
+    await page.getByRole("button", { name: "Rebuild" }).click();
+    await expect(page.getByLabel("Type rebuild")).toBeVisible({ timeout: 2_000 });
+  }).toPass({ timeout: 20_000 });
   await page.getByLabel("Type rebuild").fill("rebuild");
   await page.getByRole("button", { name: "Confirm" }).click();
   await expect(page.getByRole("dialog")).toHaveCount(0, { timeout: 20_000 });
