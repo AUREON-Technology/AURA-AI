@@ -491,6 +491,7 @@ def build_devtools(sandbox_runner: Any, sessions: Any) -> list[Tool]:
               minimum=5, maximum=300),
         timeout_s=605.0,
         **common,
+        audit_target=("paths",),
     )
     async def lint_code(
         context: ToolContext,
@@ -572,6 +573,7 @@ def build_devtools(sandbox_runner: Any, sessions: Any) -> list[Tool]:
               minimum=5, maximum=300),
         timeout_s=605.0,
         **common,
+        audit_target=("paths",),
     )
     async def check_format(
         context: ToolContext,
@@ -668,12 +670,10 @@ def build_devtools(sandbox_runner: Any, sessions: Any) -> list[Tool]:
 
     @tool(
         "scan_security",
-        "Scan the workspace for security problems with Semgrep, Gitleaks (secrets, optionally git "
-        "history) and Bandit (Python). Takes optional `paths`, `scanners`, `history`, `limit` and "
-        "`timeout_s`. Returns JSON findings, never secret values; a scanner that is missing, timed "
-        "out or crashed is reported, never as clean, and a clean result is not proof the code is "
-        "secure. Read-only. Not for style problems (use lint_code) or dependency licences (use "
-        "scan_dependency_licenses).",
+        "Scan the workspace for security problems with Semgrep, Gitleaks and Bandit. Takes optional "
+        "`paths`, `scanners`, `history`, `limit`, `timeout_s`. Returns JSON findings, never secret "
+        "values; a missing, timed-out or crashed scanner is reported, never as clean. Read-only. Not "
+        "for style (use lint_code) or licences (use scan_dependency_licenses).",
         param("paths", "array", "Workspace files or folders (default: all).", required=False, item_type="string"),
         param("scanners", "array", "Subset of semgrep, gitleaks, bandit (default: all).", required=False,
               item_type="string"),
@@ -684,6 +684,7 @@ def build_devtools(sandbox_runner: Any, sessions: Any) -> list[Tool]:
               minimum=10, maximum=900),
         timeout_s=2_800.0,
         **common,
+        audit_target=("paths",),
     )
     async def scan_security(
         context: ToolContext,
