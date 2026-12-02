@@ -168,7 +168,7 @@ jobs:
       - name: Wait for readiness
         env:
           RAILWAY_HEALTH_URL: ${{ vars.RAILWAY_HEALTH_URL }}
-          EXPECTED_SHA: ${{ github.event.workflow_run.head_sha || github.sha }}
+          EXPECTED_SHA: ${{ github.event.workflow_run.head_sha || inputs.sha || github.sha }}
         run: |
           set -euo pipefail
           origin="${RAILWAY_HEALTH_URL%%/health*}"; origin="${origin%/}"
@@ -195,7 +195,7 @@ jobs:
       - name: Verify the deployed revision
         env:
           RAILWAY_HEALTH_URL: ${{ vars.RAILWAY_HEALTH_URL }}
-          EXPECTED_SHA: ${{ github.event.workflow_run.head_sha || github.sha }}
+          EXPECTED_SHA: ${{ github.event.workflow_run.head_sha || inputs.sha || github.sha }}
         run: |
           set -euo pipefail
           origin="${RAILWAY_HEALTH_URL%%/health*}"; origin="${origin%/}"
