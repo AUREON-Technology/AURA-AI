@@ -93,6 +93,35 @@ void main() {
     expect(find.byType(SandboxDiffView), findsOneWidget);
   });
 
+  testWidgets('write_files shows every operation: its count, a written file and an edit as a diff', (tester) async {
+    await _pump(tester, [
+      const PendingToolCall(
+        callId: 'wf1',
+        tool: 'write_files',
+        arguments: {
+          'operations': [
+            {'path': 'src/new.py', 'content': 'print(1)\n'},
+            {'path': 'src/old.py', 'find': 'a = 1', 'replace': 'a = 2'},
+          ],
+        },
+        turnId: 't1',
+      ),
+    ], turnId: 't1');
+    expect(find.text(AppLocalizationsEn().chatConfirmWriteFiles(2)), findsOneWidget);
+    expect(find.text('Change 2 files'), findsOneWidget);
+    expect(find.byType(SandboxFileView), findsOneWidget);
+    expect(find.text('src/new.py'), findsWidgets);
+    expect(find.text('src/old.py'), findsOneWidget);
+    expect(find.byType(SandboxDiffView), findsOneWidget);
+  });
+
+  testWidgets('write_files with no readable operations still renders instead of throwing', (tester) async {
+    await _pump(tester, [
+      const PendingToolCall(callId: 'wf2', tool: 'write_files', arguments: {}, turnId: 't1'),
+    ], turnId: 't1');
+    expect(find.text('Change 0 files'), findsOneWidget);
+  });
+
   testWidgets('git_commit with paths lists exactly the files it will commit', (tester) async {
     await _pump(tester, [
       const PendingToolCall(

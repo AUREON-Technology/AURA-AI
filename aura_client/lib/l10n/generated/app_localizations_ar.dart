@@ -3693,6 +3693,21 @@ class AppLocalizationsAr extends AppLocalizations {
   String get chatConfirmWriteFile => 'كتابة ملف';
 
   @override
+  String chatConfirmWriteFiles(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count ملف',
+      many: '$count ملفًا',
+      few: '$count ملفات',
+      two: 'ملفين',
+      one: 'ملف واحد',
+      zero: '0 ملفات',
+    );
+    return 'تغيير $_temp0';
+  }
+
+  @override
   String chatConfirmEditFile(String path) {
     return 'تعديل $path';
   }
