@@ -19,6 +19,7 @@ from cryptography.fernet import Fernet
 from aura_core.adapters.alert_rules import ALERT_RULES_PATH, load_alert_groups
 from aura_core.adapters.grafana_cloud import HttpGrafanaCloud, stack_slug
 from aura_core.adapters.qdrant_admin import HttpQdrantAdmin
+from aura_core.control.monitoring import same_rules
 from aura_core.domain.control import Platform, PlatformCredential
 from aura_core.domain.errors import ValidationError
 from aura_core.ports.control_plane import ReauthClaims
@@ -138,8 +139,41 @@ class TestMonitoring:
 
         container.grafana_api.query = refused
         overview = await container.monitoring.overview(public_url="https://gw")
-        assert overview["scrape"]["state"] == "missing"
+        # Not "missing": a job that could not be read may be working.
+        assert overview["scrape"]["state"] == "unknown"
         assert any("metrics:read" in e for e in overview["errors"])
+
+    async def test_rules_that_cannot_be_read_are_unknown_not_missing(self) -> None:
+        container = _container()
+        await _connect(container, Platform.GRAFANA, "https://aurastack.grafana.net")
+
+        async def refused(namespace):
+            raise ValidationError("Grafana Cloud refused the token (it needs rules:read)")
+
+        container.grafana_api.rule_groups = refused
+        rules = (await container.monitoring.overview(public_url="https://gw"))["rules"]
+        assert {g["state"] for g in rules["groups"]} == {"unknown"}
+        assert rules["all_loaded"] is False
+
+    async def test_a_changed_rule_reads_as_outdated(self) -> None:
+        container = _container()
+        await _connect(container, Platform.GRAFANA, "https://aurastack.grafana.net")
+        await container.monitoring.apply(actor=ROOT, confirm="grafana")
+        container.grafana_api.groups["aura"]["aura-availability"] = {
+            "name": "aura-availability", "rules": [{"alert": "X", "expr": "vector(1)"}]}
+        container.grafana_api.groups["aura"]["aura-old"] = {"name": "aura-old", "rules": []}
+        rules = (await container.monitoring.overview(public_url="https://gw"))["rules"]
+        states = {g["name"]: g["state"] for g in rules["groups"]}
+        assert states["aura-availability"] == "outdated" and states["aura-security"] == "current"
+        assert rules["all_loaded"] is False and rules["extra"] == ["aura-old"]
+
+    def test_the_same_duration_written_differently_is_current(self) -> None:
+        local = {"name": "g", "rules": [{"alert": "A", "expr": "up ==  0", "for": "36h",
+                                         "labels": {"severity": "warning"}}]}
+        remote = {"name": "g", "rules": [{"alert": "A", "expr": "up == 0\n", "for": "1d12h",
+                                          "labels": {"severity": "warning"}}]}
+        assert same_rules(local, remote) is True
+        assert same_rules(local, {"name": "g", "rules": [{**remote["rules"][0], "for": "1h"}]}) is False
 
 
 class TestVector:

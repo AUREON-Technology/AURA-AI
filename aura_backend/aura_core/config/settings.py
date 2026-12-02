@@ -1450,6 +1450,10 @@ class ObservabilitySettings:
     #: sends none up front (live, 2026-11-22), so with 404 it can never pass. A wrong or malformed
     #: credential still gets 404, and the metrics stay unreadable without the token.
     metrics_challenge: bool = False
+    #: How often a scrape probes every active provider's health, so provider alerts do not depend
+    #: on user traffic or on someone calling readiness. One probe per interval across workers
+    #: (shared cache); each costs one health request per provider. ``0`` turns probing off.
+    metrics_provider_probe_interval_s: float = 60.0
     #: How long audit events and turn telemetry are kept (audit FSA-016). Both hold personal
     #: data (the audit actor is an email or subject, with a source IP; telemetry names a user's
     #: conversations) and were kept forever. ``0`` keeps rows indefinitely. The daily
@@ -1474,6 +1478,7 @@ class ObservabilitySettings:
             trace_content_sampling=_float("TRACE_CONTENT_SAMPLING", 0.0, minimum=0.0, maximum=1.0),
             metrics_token=(_env("METRICS_TOKEN", "") or "").strip(),
             metrics_challenge=_bool("METRICS_CHALLENGE", False),
+            metrics_provider_probe_interval_s=_float("METRICS_PROVIDER_PROBE_INTERVAL_S", 60.0, minimum=0.0),
         )
 
 

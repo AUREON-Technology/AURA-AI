@@ -64,14 +64,30 @@ no alert. That covers the backup-sidecar rules (`AuraBackup*`, which watch the V
 Railway backups have their own heartbeat, §6) and `AuraDiskFilling` (node exporter). They stay
 in the file for the VPS.
 
-Alerting → Contact points: add your email or phone. Notification policy: route
-`severity=critical` there immediately and `warning` in a digest.
+**Where notifications are configured.** These rules are loaded into the stack's ruler, so they
+are data source-managed, not Grafana-managed. The Grafana documentation says the built-in
+Alertmanager handles only Grafana-managed alerts, so which Alertmanager needs the contact points
+must be confirmed in the stack before relying on them (not yet confirmed). Wherever that is: one
+email and one phone push contact point, `severity=critical` to both immediately, `warning` as an
+email digest. Then prove it with a temporary always-firing rule and record what arrived.
 
-**A sleeping vision Space is expected, not an incident.** `hfspace` uses
-`AURA_PROVIDER_HFSPACE_HEALTH_PROBE=passive` (Phase I). Its `aura_dependency_up` series follows
-its circuit breaker, which opens only after repeated real failures and half-opens 30 s later.
-`AuraDependencyDown{dependency="provider:hfspace"}` therefore fires only if image turns keep
-failing for 5 minutes. That is worth knowing.
+**What the dependency alerts read.** The gateway exports `aura_dependency_up` when it is scraped:
+
+- Postgres, Redis and Qdrant are pinged on every scrape (2 s each). `AuraDatabaseDown` holds
+  2 minutes; Redis and Qdrant fall under `AuraDependencyDown` (5 minutes). None of this gates
+  `/health/ready`.
+- Model providers are probed about once per `AURA_METRICS_PROVIDER_PROBE_INTERVAL_S` (default
+  60) across all workers: one health request per provider per interval, about 1,440 a day each.
+  `0` turns probing off, and `AuraAllProvidersUnhealthy` then reads only what readiness calls
+  last set. A provider set to passive health is not called.
+- `hfspace` is probed on purpose: the production Space is always on
+  (`inference-plane.md`), so a failing probe is a real outage.
+
+`AuraGatewayDown` also fires when no AURA metrics arrive under job `aura-gateway` at all, so a
+deleted or misnamed scrape job raises it.
+
+**The console tab** shows a rule group as differing from the repository after the file changes,
+and lists groups Grafana still has that the file no longer does. It does not delete them.
 
 ## 3. Traces
 
@@ -106,8 +122,13 @@ AURA's settings. Note the `%20`: header values in that variable are URL-encoded.
 
 Import `deploy/monitoring/grafana/dashboards/{overview,quality,security}.json` (Dashboards → New →
 Import). Each asks for its `DS_PROMETHEUS` datasource: pick the stack's Prometheus
-(`grafanacloud-<stack>-prom`). The trace links point at a Loki datasource, which this setup does
-not have; logs stay in Railway.
+(`grafanacloud-<stack>-prom`). Logs stay in Railway.
+
+The console's overview shows a card per dashboard only when it has somewhere to link: set
+`NEXT_PUBLIC_GRAFANA_BASE_URL` on the console service to the stack URL
+(`https://<stack>.grafana.net`) and rebuild it, since the value is built in. The console is served
+today at `https://console.aureon-ai.tech/console/`, until the Railway base path variables are
+removed.
 
 ## 5. Uptime (Synthetic Monitoring)
 
@@ -121,10 +142,9 @@ Testing & synthetics → Synthetics → add two **HTTP** checks, from at least t
 Alert on each with "fails from 2 locations for 3 runs".
 
 Readiness is probed less often on purpose. Every call checks each active provider's health
-endpoint, so it costs a request against Groq's and Cloudflare's daily limits. It no longer wakes
-the vision Space (passive probe), but that only holds while
-`AURA_PROVIDER_HFSPACE_HEALTH_PROBE=passive` stays set. Remove that variable and this check keeps
-a GPU awake around the clock.
+endpoint, so it costs a request against Groq's and Cloudflare's daily limits. It also calls the
+vision Space, which is always on in production (`inference-plane.md`). A Space that is set to
+sleep needs the passive health setting described there, or this check keeps its GPU awake.
 
 ## 6. Backups
 
