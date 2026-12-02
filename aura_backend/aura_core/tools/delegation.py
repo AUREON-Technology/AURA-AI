@@ -259,6 +259,8 @@ def build_delegation_tools(
             connector_tokens={key.removeprefix(CONNECTOR_TOKEN_PREFIX): token
                               for key, token in context.credentials.items()
                               if key.startswith(CONNECTOR_TOKEN_PREFIX)},
+            # The sub-turn's tokens are the same person's: they count against their plan too.
+            on_tokens=(context.metadata or {}).get("on_tokens"),
         )
 
         def with_handoff(request: Any, record: Any) -> Any:

@@ -21,6 +21,7 @@ import 'widgets/empty_state_chat.dart';
 import 'widgets/engineer_desktop_bar.dart';
 import 'widgets/message_bubble.dart';
 import 'widgets/pending_actions_card.dart';
+import 'widgets/server_approvals_banner.dart';
 import 'package:aura_client/core/network/aura_failure.dart';
 import 'package:aura_client/core/network/aura_failure_view.dart';
 import 'package:aura_client/l10n/l10n.dart';
@@ -250,6 +251,8 @@ class _ChatPageState extends ConsumerState<ChatPage> {
                       )),
                     ),
                     const PendingActionsCard(),
+                    // Audit E3: held calls of this chat raised on another device.
+                    AuraReadableWidth(child: ServerApprovalsBanner(conversationId: activeSessionId)),
                     // WP8: which folder on the user's computer an Engineer turn works in.
                     if (isEngineer) const EngineerDesktopBar(),
                     AuraReadableWidth(

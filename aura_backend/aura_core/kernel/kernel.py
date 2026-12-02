@@ -30,7 +30,7 @@ import re
 import time
 from dataclasses import dataclass, replace
 from datetime import datetime, timezone
-from typing import Any, AsyncIterator, Callable, Mapping, Sequence
+from typing import Any, AsyncIterator, Awaitable, Callable, Mapping, Sequence
 
 from ..context.engine import ContextEngine, ContextRequest, AssembledContext
 from ..domain.errors import (
@@ -72,7 +72,10 @@ from ..domain.memory import MemoryHit, MemoryKind, MemoryQuery, readable_scopes
 from ..domain.output_schema import parse_structured
 from ..domain.messages import Conversation, Message, Role
 from ..domain.text import restates
-from ..domain.planning import StepKind, StepStatus
+from ..domain.delivery import delivery_note
+from ..execution.progress import progress_sink
+from ..domain.identifiers import PlanId, StepId
+from ..domain.planning import Plan, PlanStep, StepKind, StepStatus
 from ..domain.reasoning import ReasoningStrategy
 from ..domain.tools import (
     ToolSensitivity,
@@ -133,6 +136,8 @@ logger = get_logger("kernel")
 # Matches `tools/coding.py::_ENGINEER_CAPABILITY` -- not imported directly since `kernel/` sits
 # above `tools/` in the layering and must not import a concrete tool module.
 _ENGINEER_AGENT_CAPABILITY = "engineer_agent"
+#: What an Admin or SuperAdmin role carries (``security/role_capabilities.py``).
+_ADMIN_CAPABILITY = "admin.act"
 _URL_RE = re.compile(r"https?://\S+")
 #: One line of a replanned goal's "Progress so far" block (`PlanningEngine.replan`).
 _FAILED_LINE = re.compile(r"^Failed: (.{1,200}?) \(([a-z_]{1,48})\)\s*$", re.M)
@@ -186,6 +191,17 @@ class TurnRequest:
     #: over ``plan``; both ``None`` is today's behaviour. ``review`` plans and then holds the plan
     #: for the user's approval instead of executing it.
     plan_mode: str | None = None
+    #: A project task's complexity (`low`/`medium`/`high`) from the plan the person approved
+    #: (ADR-062). `high` makes an Engineer turn prefer the `reasoning` pool; `None` changes nothing.
+    complexity: str | None = None
+    #: A project task's delivery intent (`domain/delivery.py`, ADR-063): handed to tools through
+    #: `ToolContext.metadata` so the GitHub writes keep to the recorded repo/branch/base and
+    #: `package_workspace` files its ZIP under this task. `None` for any other turn.
+    delivery: Mapping[str, Any] | None = None
+    #: A project task's attached files, ``{path, text, source}`` under ``attachments/`` (ADR-068):
+    #: an Engineer turn writes them into its workspace before its first step, each only if its
+    #: attachment's caller context survived guarding. Empty for any other turn.
+    workspace_files: tuple[Mapping[str, Any], ...] = ()
     #: ADR-047 (row 41): acceptance criteria the caller wants the run checked against (at most
     #: 20 of 300 characters, ``execution/acceptance.py``). Empty is today's behaviour exactly.
     #: With criteria the planner is told them, and ``agent_loop.acceptance`` reports
@@ -236,6 +252,11 @@ class TurnRequest:
     #: inside a granted root, and refuses it otherwise. `None` for every caller without an open
     #: desktop workspace, which leaves the daemon on its "first granted root" fallback.
     workspace_root: str | None = None
+    #: The paired computer the desktop app runs on (its daemon's device id, audit D1). Rides
+    #: `ToolContext.metadata` to the sandbox runner, which sends the task to that computer only --
+    #: never to another computer this person paired. `None` (phone, web, older apps): the most
+    #: recently connected one, as before.
+    host_device_id: str | None = None
     #: Where the person driving this turn is (module readiness WP8, D-10): ``"desktop"`` for the
     #: desktop app (its access token carries the server-signed ``platform: desktop`` claim),
     #: ``"remote"`` for phone and web. ``None`` (internal callers, evals) behaves as desktop. A
@@ -277,6 +298,11 @@ class TurnRequest:
     #: queue. It changes nothing about how the turn runs; it is carried onto the turn's usage
     #: record so spend can be grouped by task.
     task_id: str | None = None
+    #: Called once with the turn's total tokens after it is recorded, by the API layer to count
+    #: them against the plan's per-member monthly allowance. A sub-turn it delegates inherits it
+    #: (tools/delegation.py), since its tokens are the same person's. Its failure never fails the
+    #: turn. Never persisted.
+    on_tokens: Callable[[int], Awaitable[None]] | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -363,6 +389,9 @@ class KernelDependencies:
     #: instead of the single `executor.execute()` call when the turn's resolved agent declares
     #: `max_plan_iterations > 1`. `None` preserves the pre-agentic-loop behaviour exactly.
     agentic_executor: Any = None
+    #: `FileAuthor` (`execution/authoring.py`, ADR-062): writes one file's contents for an Engineer
+    #: `generate` step. `None` keeps every persona's `generate` steps unhandled, as before.
+    file_author: Any = None
     #: `PushNotifier` (`push/notifier.py`, ADR-060): nudges the person's phone when a turn holds a call
     #: for approval. `None` sends nothing.
     push_notifier: Any = None
@@ -627,7 +656,7 @@ class AIKernel:
                     *self._baseline_classification(request)
                 ) as scope, generation_budget(
                     self._turn_generation_budget_s(request)
-                ), turn_budget_scope(self._new_turn_budget()) as budget:
+                ), turn_budget_scope(self._new_turn_budget(request)) as budget:
                     result = await self._run_turn(
                         request, correlation, turn_id, started, budget
                     )
@@ -764,6 +793,7 @@ class AIKernel:
                             request, planner_message, tool_declarations, tainted,
                             turn_id=turn_id, correlation=correlation, resume=resume,
                             precomposed=held.plan if held is not None else None,
+                            caller_context=caller_context,
                     )
             except Exception:
                 logger.warning("planning or execution failed; answering directly", exc_info=True)
@@ -1068,7 +1098,7 @@ class AIKernel:
             self._workload_hint(request)
         ), data_scope(*self._baseline_classification(request)) as scope, generation_budget(
             self._turn_generation_budget_s(request)
-        ), turn_budget_scope(self._new_turn_budget()) as budget:
+        ), turn_budget_scope(self._new_turn_budget(request)) as budget:
             try:
                 deps = self._deps
                 timings: dict[str, float] = {}
@@ -1169,6 +1199,7 @@ class AIKernel:
                                     request, planner_message, tool_declarations, tainted,
                                     turn_id=turn_id, correlation=correlation, resume=resume,
                                     precomposed=held.plan if held is not None else None,
+                                    caller_context=caller_context,
                                 ):
                                     if isinstance(item, StepEvent):
                                         yield {"type": "step", **item.as_dict()}
@@ -2006,6 +2037,10 @@ class AIKernel:
             workload=request.workload,
             message=request.message,
             complexity_threshold=threshold,
+            complexity=request.complexity,
+            # Admins (AURA_ADMIN_ROLES) are not held to a provider's per-user daily allowance:
+            # the owner's full Engineer access for Admin accounts (2026-12-01).
+            user_quota_exempt=_ADMIN_CAPABILITY in request.capabilities,
         )
 
     async def _require_engineer_consent(self, request: TurnRequest) -> None:
@@ -2761,7 +2796,13 @@ class AIKernel:
                 "session_id": str(request.session_id) if request.session_id else None,
                 "desktop_task_isolation": request.desktop_task_isolation,
                 "workspace_root": request.workspace_root,
+                "host_device_id": request.host_device_id,
                 "origin": request.origin,
+                # ADR-063: which task this turn works for and where its code must go.
+                "task_id": request.task_id,
+                "delivery": dict(request.delivery) if request.delivery else None,
+                # Counts a delegated sub-turn's tokens against the same person's plan allowance.
+                "on_tokens": request.on_tokens,
                 # The user's own words for this turn, for `remember_fact` to check a fact against
                 # (tools/fact_grounding.py). A delegated turn's message is another agent's task
                 # text, not something the user said, so it carries none.
@@ -2774,21 +2815,41 @@ class AIKernel:
         request: TurnRequest,
         message: str,
         tools: Sequence[Mapping[str, Any]],
+        *,
+        files: Sequence[Mapping[str, Any]] = (),
     ) -> Any:
         deps = self._deps
         # A planner failure propagates: the caller answers directly *and* marks the turn
         # degraded (CB-14). Swallowing it here made "no plan was needed" and "planning broke"
         # the same ``None``, so the turn reported plain success either way.
-        goal = deps.planner.goal_from_message(message, criteria=request.success_criteria)
         agent = self._resolve_agent(request)
+        if request.delivery and agent is not None and getattr(agent, "id", None) == "engineer":
+            # ADR-063: how this project task is delivered, in the server's words (the tools
+            # enforce it either way). Part of the goal, so every replan keeps it.
+            message = f"{message}\n\n{delivery_note(request.delivery)}"
+        if files:
+            # ADR-068: written before the first step, so the plan can read them, not rewrite them.
+            names = [str(f["path"]) for f in files]
+            listed = ", ".join(names[:50]) + (f" and {len(names) - 50} more" if len(names) > 50 else "")
+            message = (f"{message}\n\nThe person's attached files are already in the workspace "
+                       f"(written before your first step): {listed}. Read them with the file "
+                       "tools; do not write them again.")
+        goal = deps.planner.goal_from_message(message, criteria=request.success_criteria)
         # Only an agentic persona asks for the larger planner-prompt cap; everyone else calls
         # `plan` exactly as before. A planner without that argument is called without it.
-        extra = (
+        extra: dict[str, Any] = (
             {"agentic": True}
             if agent is not None and agent.max_plan_iterations > 1
             and _accepts(deps.planner.plan, "agentic")
             else {}
         )
+        # A persona that builds more than one planning call's worth of steps says so; the plan
+        # then carries that total across its replans (ADR-062).
+        total = getattr(agent, "max_plan_steps", None) if agent is not None else None
+        if total and _accepts(deps.planner.plan, "total_steps"):
+            extra["total_steps"] = total
+        if self._authors_files(agent) and _accepts(deps.planner.plan, "authoring"):
+            extra["authoring"] = True
         plan = await deps.planner.plan(goal, available_tools=tools, **extra)
         if plan.fallback_reason:
             # The planner already answered "respond directly" for us, but only because its own
@@ -2805,6 +2866,47 @@ class AIKernel:
             # executor for it costs latency and buys nothing.
             return None
         return plan
+
+    def _hold_window(self, request: TurnRequest) -> dict[str, Any]:
+        """A background task's holds wait ``AGENT_TASKS_APPROVAL_TTL_S`` (ADR-065): the person
+        approves when they next look, not within the hour a chat turn allows. A store without
+        the argument (an older double) is called as before."""
+        if not request.task_id or not _accepts(self._confirmations.issue, "ttl_s"):
+            return {}
+        tasks = getattr(self._deps.settings, "agent_tasks", None)
+        ttl = int(getattr(tasks, "approval_ttl_s", 0) or 0)
+        return {"ttl_s": ttl} if ttl > 0 else {}
+
+    def _authors_files(self, agent: Any) -> bool:
+        """An Engineer turn with a file author wired writes files through ``generate`` steps
+        (ADR-062). Every other persona's ``generate`` steps stay unhandled, as before."""
+        return (
+            self._deps.file_author is not None and agent is not None
+            and getattr(agent, "id", None) == "engineer"
+        )
+
+    def _authoring_handlers(
+        self, request: TurnRequest, message: str, plan: Any,
+        caller_context: Sequence[CallerContext],
+    ) -> dict[StepKind, Any] | None:
+        """The ``generate`` handler for an Engineer turn: one file's contents per step, from the
+        turn's message and its guarded caller context (an approved plan rides there, ADR-061).
+        ``None`` for every other turn."""
+        if not self._authors_files(self._resolve_agent(request)):
+            return None
+        author = self._deps.file_author
+        context = tuple(
+            (c.source or "context", c.content()) for c in caller_context if c.content()
+        )
+        planned = tuple(
+            str(s.arguments.get("path")) for s in getattr(plan, "steps", ())
+            if s.kind is StepKind.GENERATE and s.arguments.get("path")
+        )
+
+        async def generate(step: Any) -> str:
+            return await author.author(step, goal=message, planned_paths=planned, context=context)
+
+        return {StepKind.GENERATE: generate}
 
     def _agentic_loop_deadline_s(self) -> float:
         return float(
@@ -2886,34 +2988,147 @@ class AIKernel:
         correlation: CorrelationId | None = None,
         resume: ResumedTurn | None = None,
         precomposed: Any = None,
+        caller_context: Sequence[CallerContext] = (),
     ) -> Any:
         """The execution outcome, or ``None`` when the turn needs no plan. Raises when planning
         or execution fails; ``_run_turn`` turns that into a degraded direct answer."""
         deps = self._deps
+        # ADR-068: only a fresh run places the attached files; a resumed one (the person approved
+        # a held call) must not overwrite what the Engineer has since done with them.
+        files = self._attachment_files(request, tools, caller_context) if resume is None else []
         plan, confirmations = await self._plan_for(
-            request, message, tools, resume, precomposed
+            request, message, tools, resume, precomposed, files=files
         )
         if plan is None:
             return None
         context = self._tool_context(request, tainted, await self._user_autonomy(request))
+        handlers = self._authoring_handlers(request, message, plan, caller_context)
+        extra: dict[str, Any] = {"handlers": handlers} if handlers else {}
+        # ADR-066: a caller listening for step progress (a background task) gets the events the
+        # streaming path already turns into SSE frames. No sink, nothing passed: as before.
+        sink = progress_sink()
+        if sink is not None:
+            extra["on_event"] = sink
+        placed = await self._place_files(request, files, plan, context, sink) if files else None
         loop = self._loop_arguments(request, message, tools, tainted, turn_id, correlation)
         if loop is not None:
-            return await deps.agentic_executor.run(
+            outcome = await deps.agentic_executor.run(
                 plan,
                 context=context,
                 capabilities=request.capabilities,
                 confirmations=confirmations,
                 available_tools=tools,
                 **loop,
+                **extra,
             )
+        else:
+            _, gate = self._turn_budget_and_gate(request)
+            outcome = await deps.executor.execute(
+                plan,
+                context=context,
+                capabilities=request.capabilities,
+                confirmations=confirmations,
+                gate=gate,
+                **extra,
+            )
+        if placed is not None:
+            steps = (*placed.plan.steps, *outcome.plan.steps)
+            outcome.plan = replace(outcome.plan, steps=steps,
+                                   max_steps=max(outcome.plan.max_steps, len(steps)))
+            outcome.results.update(placed.results)
+            outcome.tool_reports[:0] = placed.tool_reports
+            outcome.steps_run += placed.steps_run
+        return await self._package_if_missing(request, outcome, tools, context, sink)
+
+    #: At most this many attached files are placed (one ``write_files`` call each 100).
+    _MAX_PLACED_FILES = 300
+
+    def _attachment_files(
+        self, request: TurnRequest, tools: Sequence[Mapping[str, Any]],
+        caller_context: Sequence[CallerContext],
+    ) -> list[Mapping[str, Any]]:
+        """The attached files an Engineer turn places in its workspace (ADR-068): those whose
+        attachment's caller context survived guarding (a quarantined file is not written, as its
+        text was not shown), when the turn can write files at all. Empty for any other turn."""
+        if (
+            not request.workspace_files
+            or getattr(self._resolve_agent(request), "id", None) != "engineer"
+            or not any(t.get("name") == "write_files" for t in tools)
+        ):
+            return []
+        shown = {c.source for c in caller_context}
+        return [
+            f for f in request.workspace_files
+            if f.get("source") in shown and str(f.get("path") or "").startswith("attachments/")
+        ][: self._MAX_PLACED_FILES]
+
+    async def _place_files(
+        self, request: TurnRequest, files: Sequence[Mapping[str, Any]], plan: Any,
+        context: Any, sink: Any,
+    ) -> Any:
+        """Write the attached files through the executor, as ``write_files`` steps (the same tool,
+        grant and gate as the plan's own writes), before the plan's first step."""
+        ops = [{"path": str(f["path"]), "content": str(f["text"])} for f in files]
+        steps: list[PlanStep] = []
+        existing = {s.id.value for s in plan.steps}
+        for n in range(0, len(ops), 100):
+            step_id = f"attach_files_{n // 100 + 1}"
+            while step_id in existing:
+                step_id = f"{step_id}_"
+            steps.append(PlanStep(
+                id=StepId(step_id), kind=StepKind.TOOL, tool="write_files",
+                description="Put the attached files in the workspace",
+                arguments={"operations": ops[n:n + 100]},
+                depends_on=(steps[-1].id,) if steps else (),
+            ))
+        extra: dict[str, Any] = {"on_event": sink} if sink is not None else {}
         _, gate = self._turn_budget_and_gate(request)
-        return await deps.executor.execute(
-            plan,
-            context=context,
-            capabilities=request.capabilities,
-            confirmations=confirmations,
-            gate=gate,
+        return await self._deps.executor.execute(
+            Plan(id=PlanId.new(), goal=plan.goal, steps=tuple(steps), max_steps=len(steps)),
+            context=context, capabilities=request.capabilities, gate=gate, **extra,
         )
+
+    async def _package_if_missing(
+        self, request: TurnRequest, outcome: Any, tools: Sequence[Mapping[str, Any]],
+        context: Any, sink: Any,
+    ) -> Any:
+        """ADR-067: a project task delivered as a ZIP that ran to success without packaging is
+        packaged once, here, in the same turn and workspace, through the same executor (so the
+        capability grant and the tool's own refusals apply). The planner was told to package
+        last (ADR-063); this makes the deliverable not depend on it remembering. Any other turn,
+        a failed or held one, or one whose plan already packaged, is returned as it was. A
+        packaging failure is recorded as a failed step; the work itself still succeeded."""
+        name = "package_workspace"
+        delivery = request.delivery or {}
+        if (
+            outcome is None or not request.task_id or delivery.get("mode") != "zip"
+            or not getattr(outcome, "succeeded", False) or getattr(outcome, "pending_calls", None)
+            or getattr(self._resolve_agent(request), "id", None) != "engineer"
+            or not any(t.get("name") == name for t in tools)
+            or any(r.tool == name and r.ok for r in outcome.tool_reports)
+            # A plan that ran no tool at all (a replan that fell back to just answering) built
+            # nothing: there is nothing to package, and a failed step would only mislead.
+            or not any(r.ok for r in outcome.tool_reports)
+        ):
+            return outcome
+        step_id = "deliver_zip"
+        existing = {s.id.value for s in outcome.plan.steps}
+        while step_id in existing:
+            step_id = f"{step_id}_"
+        step = PlanStep(id=StepId(step_id), kind=StepKind.TOOL, tool=name,
+                        description="Package the project for download")
+        extra: dict[str, Any] = {"on_event": sink} if sink is not None else {}
+        _, gate = self._turn_budget_and_gate(request)
+        done = await self._deps.executor.execute(
+            Plan(id=PlanId.new(), goal=outcome.plan.goal, steps=(step,), max_steps=1),
+            context=context, capabilities=request.capabilities, gate=gate, **extra,
+        )
+        steps = (*outcome.plan.steps, *done.plan.steps)
+        outcome.plan = replace(outcome.plan, steps=steps, max_steps=max(outcome.plan.max_steps, len(steps)))
+        outcome.results.update(done.results)
+        outcome.tool_reports.extend(done.tool_reports)
+        outcome.steps_run += done.steps_run
+        return outcome
 
     async def _iter_execution(
         self,
@@ -2926,6 +3141,7 @@ class AIKernel:
         correlation: CorrelationId | None = None,
         resume: ResumedTurn | None = None,
         precomposed: Any = None,
+        caller_context: Sequence[CallerContext] = (),
     ) -> AsyncIterator[StepEvent | LoopEvent | ExecutionOutcome]:
         """Yield step progress, then the outcome. Prefer ``executor.stream``."""
         deps = self._deps
@@ -2935,6 +3151,8 @@ class AIKernel:
         if plan is None:
             return
         context = self._tool_context(request, tainted, await self._user_autonomy(request))
+        handlers = self._authoring_handlers(request, message, plan, caller_context)
+        extra: dict[str, Any] = {"handlers": handlers} if handlers else {}
         loop = self._loop_arguments(request, message, tools, tainted, turn_id, correlation)
         if loop is not None:
             async for item in deps.agentic_executor.stream(
@@ -2944,6 +3162,7 @@ class AIKernel:
                 confirmations=confirmations,
                 available_tools=tools,
                 **loop,
+                **extra,
             ):
                 yield item
             return
@@ -2956,6 +3175,7 @@ class AIKernel:
                 capabilities=request.capabilities,
                 confirmations=confirmations,
                 gate=gate,
+                **extra,
             ):
                 yield item
             return
@@ -2965,6 +3185,7 @@ class AIKernel:
             capabilities=request.capabilities,
             confirmations=confirmations,
             gate=gate,
+            **extra,
         )
 
     async def _hold_plan_for_review(
@@ -3009,8 +3230,10 @@ class AIKernel:
             plan=plan,
             tainted=tainted,
             calls=calls,
+            **self._hold_window(request),
             turn_id=turn_id.value,
             workspace_root=request.workspace_root,
+            host_device_id=request.host_device_id,
         )
         summary = tuple(
             {
@@ -3037,6 +3260,8 @@ class AIKernel:
         tools: Sequence[Mapping[str, Any]],
         resume: ResumedTurn | None,
         precomposed: Any = None,
+        *,
+        files: Sequence[Mapping[str, Any]] = (),
     ) -> tuple[Any, Any]:
         """The plan to execute, and the confirmations it may use.
 
@@ -3049,7 +3274,7 @@ class AIKernel:
         if precomposed is not None:
             # A plan already composed this turn (``review`` mode found nothing to approve in it).
             return precomposed, None
-        return await self._compose_plan(request, message, tools), None
+        return await self._compose_plan(request, message, tools, files=files), None
 
     # -- confirmations (ADR-006, F-04) --------------------------------------------------
 
@@ -3084,6 +3309,7 @@ class AIKernel:
             message=resume.message or request.message,
             agent=resume.agent,
             workspace_root=resume.workspace_root,
+            host_device_id=resume.host_device_id,
         )
 
     async def _hold_for_confirmation(
@@ -3107,6 +3333,8 @@ class AIKernel:
                     calls=calls,
                     turn_id=turn_id.value,
                     workspace_root=request.workspace_root,
+                    **self._hold_window(request),
+                    host_device_id=request.host_device_id,
                 )
             except Exception:
                 # Fails closed: with no stored pending turn there is nothing to approve, so the
@@ -3236,7 +3464,7 @@ class AIKernel:
                                      details={"errors": errors, "repaired": True})
         return repaired, value, response.usage or TokenUsage(), response.cost_usd
 
-    def _new_turn_budget(self) -> TurnBudget:
+    def _new_turn_budget(self, request: TurnRequest | None = None) -> TurnBudget:
         """This turn's generation and cost ceiling (F30).
 
         Charged by every generation made inside the turn, not only the kernel's own: the router
@@ -3245,10 +3473,17 @@ class AIKernel:
         generations (planner, reasoning, summaries) have their own ceiling (KAN-107).
         """
         llm = getattr(self._deps.settings, "llm", None)
+        engine_cap = int(getattr(llm, "max_engine_generations_per_turn", 32) or 0)
+        agent = self._resolve_agent(request) if request is not None else None
+        if engine_cap and getattr(agent, "id", None) == "engineer":
+            # ADR-066: the Engineer writes a project one model call per file (ADR-062) on top of
+            # its planning calls; 32 stopped a 24-file project on its last file. Never lower.
+            reasoning = getattr(self._deps.settings, "reasoning", None)
+            engine_cap = max(engine_cap, int(getattr(reasoning, "engineer_max_engine_generations", 0) or 0))
         return TurnBudget(
             max_generations=getattr(llm, "max_generations_per_turn", 8),
             max_cost_usd=float(getattr(llm, "max_cost_per_turn_usd", 0.0) or 0.0),
-            max_engine_generations=int(getattr(llm, "max_engine_generations_per_turn", 32) or 0),
+            max_engine_generations=engine_cap,
             parent=current_turn_budget(),
         )
 
@@ -3915,6 +4150,11 @@ class AIKernel:
                 await self._deps.telemetry_sink.record_turn(telemetry)
             except Exception:
                 logger.debug("telemetry sink failed", exc_info=True)
+        if request is not None and request.on_tokens is not None and telemetry.total_tokens > 0:
+            try:
+                await request.on_tokens(int(telemetry.total_tokens))
+            except Exception:
+                logger.warning("could not count a turn's tokens against the plan", exc_info=True)
         await self._publish(
             TurnCompleted(
                 correlation_id=telemetry.correlation_id,

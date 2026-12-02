@@ -41,12 +41,17 @@ class NotificationKind:
     PAYMENT_PAST_DUE = "payment_past_due"
     #: The plan's message or storage allowance is used up. params: limit, plan, resets_at.
     USAGE_LIMIT_REACHED = "usage_limit_reached"
+    #: An analyst's project plan waits for the person's review (ADR-065). params: task_id.
+    PLAN_READY = "plan_ready"
+    #: A project's Engineer task ended. params: task_id, status (succeeded/failed/cancelled).
+    TASK_FINISHED = "task_finished"
 
 
 #: Every kind a notification may have; the settings route accepts only these.
 KINDS = (
     NotificationKind.APPROVAL_PENDING, NotificationKind.RUN_FAILED, NotificationKind.PAYMENT_RECEIVED,
     NotificationKind.RENEWAL_DUE, NotificationKind.PAYMENT_PAST_DUE, NotificationKind.USAGE_LIMIT_REACHED,
+    NotificationKind.PLAN_READY, NotificationKind.TASK_FINISHED,
 )
 #: A notification's parameters are identifiers and short values; this is a generous ceiling.
 MAX_PARAMS_BYTES = 2048

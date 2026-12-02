@@ -77,3 +77,20 @@ def test_plan_limit_error_shape() -> None:
     body = error.to_dict()
     assert body["details"] == {"limit": "messages", "plan": "free", "used": 50, "allowed": 50,
                                "resets_at": "2027-01-01T00:00:00+00:00"}
+
+
+def test_catalogue_token_allowance_is_optional_and_checked() -> None:
+    import json
+
+    import pytest
+
+    from aura_core.domain.errors import ConfigurationError
+    from aura_core.domain.plans import load_catalogue
+
+    base = {"messages_per_month": 10, "storage_bytes": 1, "min_seats": 1, "max_seats": 1,
+            "workspace_kinds": ["personal"]}
+    assert load_catalogue(json.dumps({"free": base}))["free"].tokens_per_user_per_month == 0
+    with_tokens = load_catalogue(json.dumps({"free": {**base, "tokens_per_user_per_month": 5000}}))
+    assert with_tokens["free"].tokens_per_user_per_month == 5000
+    with pytest.raises(ConfigurationError):
+        load_catalogue(json.dumps({"free": {**base, "tokens_per_user_per_month": -1}}))

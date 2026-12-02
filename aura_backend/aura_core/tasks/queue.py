@@ -39,6 +39,7 @@ from datetime import datetime, timedelta, timezone
 from typing import Any, Awaitable, Callable, Mapping
 
 from ..domain.errors import RateLimitedError
+from ..execution.progress import StepProgress, progress_scope
 from ..observability.logging import get_logger
 from .models import PRIORITIES, AgentTask, TaskOutcome, TaskStatus
 
@@ -72,6 +73,8 @@ class _Entry:
     #: just before the final state was saved must not write the old state back over it.
     lock: asyncio.Lock = field(default_factory=asyncio.Lock)
     finished: bool = False
+    #: The running task's step progress (ADR-066), saved with the heartbeat and at the end.
+    progress: StepProgress | None = None
 
 
 def is_stale(task: AgentTask, *, now: datetime, stale_after_s: float) -> bool:
@@ -83,8 +86,14 @@ def is_stale(task: AgentTask, *, now: datetime, stale_after_s: float) -> bool:
 
 
 class AgentTaskQueue:
-    def __init__(self, *, store: Any, runner: Runner, settings: Any, clock: Any = None) -> None:
+    def __init__(
+        self, *, store: Any, runner: Runner, settings: Any, clock: Any = None,
+        on_finished: Any = None,
+    ) -> None:
         self._store = store
+        #: Called with the task as recorded once a run ends (ADR-065: plan-ready and finished
+        #: notifications). A failure in it is logged and never reaches the task.
+        self._on_finished = on_finished
         self._runner = runner
         self._s = settings
         self._clock = clock
@@ -343,9 +352,11 @@ class AgentTaskQueue:
                 task = task.with_(status=TaskStatus.RUNNING, started_at=now, updated_at=now,
                                   heartbeat_at=now)
                 await self._store.save(task)
-                outcome = await asyncio.wait_for(
-                    self._runner(task, spec), timeout=self._s.task_timeout_s
-                )
+                entry.progress = StepProgress()
+                with progress_scope(entry.progress.note):
+                    outcome = await asyncio.wait_for(
+                        self._runner(task, spec), timeout=self._s.task_timeout_s
+                    )
         except asyncio.TimeoutError:
             outcome = TaskOutcome(
                 status=TaskStatus.FAILED, release_reservation=True,
@@ -378,6 +389,7 @@ class AgentTaskQueue:
                 await self._finish(entry, task, outcome)
 
     async def _finish(self, entry: _Entry, task: AgentTask | None, outcome: TaskOutcome) -> None:
+        recorded: AgentTask | None = None
         try:
             async with entry.lock:
                 entry.finished = True
@@ -390,15 +402,23 @@ class AgentTaskQueue:
                         status = TaskStatus.CANCELLED  # a cancel that landed first stays a cancel
                     finished = None if status in (
                         TaskStatus.AWAITING_APPROVAL, TaskStatus.QUEUED) else now
-                    await self._store.save(base.with_(
+                    final = base.with_(
                         status=status, updated_at=now, finished_at=finished, heartbeat_at=now,
                         result=outcome.result if outcome.result is not None else base.result,
                         error=outcome.error, run_id=outcome.run_id or base.run_id,
                         turn_id=outcome.turn_id or base.turn_id,
                         cancel_requested=base.cancel_requested and status != TaskStatus.CANCELLED,
-                    ))
+                        progress=entry.progress.view() if entry.progress is not None else base.progress,
+                    )
+                    await self._store.save(final)
+                    recorded = final
         except Exception:
             logger.warning("could not record a task's outcome", exc_info=True)
+        if self._on_finished is not None and recorded is not None:
+            try:
+                await self._on_finished(recorded)
+            except Exception:
+                logger.warning("a task's finished hook failed", exc_info=True)
         if outcome.release_reservation or outcome.status in (TaskStatus.FAILED, TaskStatus.CANCELLED):
             await self._give_back(entry)
 
@@ -442,7 +462,8 @@ class AgentTaskQueue:
                         await self._give_back(entry)
                     continue
                 if task.status in TaskStatus.LIVE:
-                    await self._store.save(task.with_(heartbeat_at=now))
+                    progress = entry.progress.view() if entry.progress is not None else task.progress
+                    await self._store.save(task.with_(heartbeat_at=now, progress=progress))
 
     # -- cancel ----------------------------------------------------------------------------
 
@@ -462,7 +483,9 @@ class AgentTaskQueue:
             await asyncio.wait({entry.runner_task}, timeout=5.0)
             return await self._store.get(task.owner, task.id) or task.with_(status=TaskStatus.CANCELLED)
         pending = self._pending.pop(task.id, None)
-        if pending is not None or task.status in (TaskStatus.QUEUED, TaskStatus.AWAITING_APPROVAL):
+        if pending is not None or task.status in (
+            TaskStatus.QUEUED, TaskStatus.AWAITING_APPROVAL, TaskStatus.PLAN_READY,
+        ):
             cancelled = task.with_(status=TaskStatus.CANCELLED, finished_at=now, updated_at=now,
                                    cancel_requested=True)
             await self._store.save(cancelled)

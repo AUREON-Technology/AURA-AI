@@ -1062,6 +1062,19 @@ class AppLocalizationsAr extends AppLocalizations {
   String get knowledgeSearchLabel => 'دوّر على جزء';
 
   @override
+  String knowledgeSearchFailed(String reason) {
+    return 'البحث ماتمّش: $reason';
+  }
+
+  @override
+  String get knowledgeSearchUnreachable =>
+      'البحث ماتمّش: مقدرناش نوصل لسيرفر AURA. اتأكد من الاتصال وجرّب تاني.';
+
+  @override
+  String get notificationsServerUnreachable =>
+      'مقدرناش نوصل للسيرفر، فاللي ظاهر هو إشعارات الجهاز ده بس.';
+
+  @override
   String get knowledgeSearchEmpty => 'دوّرنا في مكتبتك — مفيش حاجة ليها علاقة.';
 
   @override
@@ -1423,6 +1436,19 @@ class AppLocalizationsAr extends AppLocalizations {
   @override
   String hostBackendLabel(String url) {
     return 'السيرفر: $url';
+  }
+
+  @override
+  String hostOrphanedCommandsNotice(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other:
+          'لا تزال $count أوامر من اتصال منقطع تعمل على هذا الحاسوب. لن تصل مخرجاتها إلى المهندس.',
+      one:
+          'لا يزال أمر من اتصال منقطع يعمل على هذا الحاسوب. لن تصل مخرجاته إلى المهندس.',
+    );
+    return '$_temp0';
   }
 
   @override
@@ -2586,6 +2612,14 @@ class AppLocalizationsAr extends AppLocalizations {
   @override
   String ideStatusRollBackTo(String version) {
     return 'ارجع لـ $version';
+  }
+
+  @override
+  String get ideStatusUpdateCheckFailed => 'فشل التحقق من التحديثات';
+
+  @override
+  String ideStatusUpdateCheckFailedTooltip(String reason) {
+    return 'AURA مقدرش يتحقق من التحديثات: $reason. دوس علشان تجرّب تاني.';
   }
 
   @override
@@ -3755,6 +3789,24 @@ class AppLocalizationsAr extends AppLocalizations {
       'بحث المعرفة بيتحدّث دلوقتي، فالإجابة دي مش بتستخدم مستنداتك ولا المكتبة المشتركة.';
 
   @override
+  String get chatServerApprovalsTitle => 'مستني موافقتك';
+
+  @override
+  String chatServerApprovalsBody(String tools) {
+    return 'AURA وقف قبل ما يشغّل $tools في المحادثة دي، على جهاز تاني أو قبل ما الجهاز ده يتجهّز. وافق علشان يشتغل زي ما اتقترح.';
+  }
+
+  @override
+  String get chatServerApprovalsApprove => 'وافق وشغّل';
+
+  @override
+  String get chatServerApprovalsReject => 'ارفض';
+
+  @override
+  String get chatTurnPrivateContextSkipped =>
+      'الإجابة دي مستخدمتش مستنداتك ولا ذكرياتك: السيرفر ده لسه مش بيقدر يبعتهم للنموذج بتاعه.';
+
+  @override
   String chatMoreLines(int count) {
     String _temp0 = intl.Intl.pluralLogic(
       count,
@@ -3875,6 +3927,25 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String get chatBlockedNotice => 'AURA مردّش على الطلب ده: فحص أمان وقّفه.';
+
+  @override
+  String get engineerUnservableTitle =>
+      'المهندس لسه مش هيقدر يشتغل على السيرفر ده';
+
+  @override
+  String get engineerUnavailableTitle => 'المهندس مش متاح لحسابك';
+
+  @override
+  String get engineerUnavailableMessage =>
+      'دورك أو خطة مساحة العمل بتاعتك مش شاملة المهندس. اسأل صاحب مساحة العمل أو المسؤول لو محتاجه.';
+
+  @override
+  String get engineerUnavailableNotice =>
+      'المهندس مش هيقدر يشتغل على السيرفر ده لسه: مفيش نموذج مسموح له يتعامل مع الكود بتاعك. اطلب من اللي بيشغّل سيرفر AURA بتاعك يجهّز واحد.';
+
+  @override
+  String get chatPrivateContentUnavailableNotice =>
+      'السيرفر ده مفيهوش نموذج مسموح له يقرا المحتوى الخاص، والرسالة دي استخدمت منه (مستنداتك أو ذكرياتك أو نتايج أداة). اقفل المعرفة والذاكرة والأدوات للرسالة دي واسأل تاني.';
 
   @override
   String get chatFeatureUnavailableNotice =>
@@ -4708,6 +4779,14 @@ class AppLocalizationsAr extends AppLocalizations {
       'الـ Host Daemon معرفش الطلب ده جاي منين، علشان كده رفضه. حدّث التطبيق وجرّب تاني.';
 
   @override
+  String get hostdCodeSecretReadRemote =>
+      'الملف ده شكله فيه أسرار وفي فولدر إنت مش واثق فيه، فمينفعش يتقرا من موبايلك أو من الويب. اقراه من تطبيق الديسكتوب، أو خلّي الفولدر موثوق هناك.';
+
+  @override
+  String get hostdCodeUnknownTask =>
+      'الـ daemon بتاع AURA على الكمبيوتر ده اتعمله restart في نص المهمة، فمبقاش عارفها. اسأل تاني علشان تبدأ واحدة جديدة.';
+
+  @override
   String get hostdCodeDiagnosticsUntrusted =>
       'المشاكل بتتفحص في الفولدرات الموثوقة بس. خلّي الفولدر ده موثوق علشان تفحصه.';
 
@@ -4766,6 +4845,10 @@ class AppLocalizationsAr extends AppLocalizations {
   @override
   String get hostdCodeApprovalQueueFull =>
       'فيه تغييرات كتير مستنية موافقتك؛ رد على شوية منهم الأول.';
+
+  @override
+  String get chatApprovalAlreadyUsedNotice =>
+      'الموافقة دي اتاخدت قبل كده والإجراء اتنفّذ، بس الرد اتقطع. راجع النتيجة قبل ما تطلبه تاني.';
 
   @override
   String get chatApprovalExpiredNotice => 'الموافقة دي انتهت مدتها. اطلب تاني.';
@@ -5358,7 +5441,7 @@ class AppLocalizationsAr extends AppLocalizations {
   String get chatToolChangesThings => 'الإجراء ده بيغيّر حاجات برّه الشات.';
 
   @override
-  String get engineeringTasksTooltip => 'مهام الوكيل';
+  String get engineeringTasksTooltip => 'المشاريع والمهام';
 
   @override
   String get engineeringRunSearchTooltip => 'دوّر في التشغيلات';
@@ -5367,7 +5450,7 @@ class AppLocalizationsAr extends AppLocalizations {
   String get engineeringUsageTooltip => 'الاستهلاك والتكلفة';
 
   @override
-  String get agentTasksTitle => 'مهام الوكيل';
+  String get agentTasksTitle => 'المشاريع والمهام';
 
   @override
   String get agentTasksGoalHint => 'اوصف المهمة للوكيل';
@@ -5417,7 +5500,7 @@ class AppLocalizationsAr extends AppLocalizations {
   String get agentTasksSendAgain => 'ابعتها تاني كمهمة جديدة';
 
   @override
-  String get agentTasksSentTitle => 'آخر المهام';
+  String get agentTasksSentTitle => 'آخر المشاريع والمهام';
 
   @override
   String get agentTasksNoneYet => 'مفيش مهام لسه';
@@ -5435,6 +5518,24 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String get agentTaskStatusRunning => 'شغّالة';
+
+  @override
+  String get agentTaskReview => 'راجع ووافق';
+
+  @override
+  String get agentTaskReviewTitle => 'المهمة دي مستنية موافقتك';
+
+  @override
+  String get agentTaskReviewNothingPending => 'مبقتش مستنية حاجة خلاص.';
+
+  @override
+  String get agentTaskReviewLater => 'مش دلوقتي';
+
+  @override
+  String get agentTaskApprove => 'وافق وشغّل';
+
+  @override
+  String get agentTaskCancelTask => 'ألغِ المهمة';
 
   @override
   String get agentTaskStatusAwaitingApproval => 'مستنية موافقتك';
@@ -5906,5 +6007,829 @@ class AppLocalizationsAr extends AppLocalizations {
   @override
   String chatDocumentResult(String name, String message) {
     return '$name: $message';
+  }
+
+  @override
+  String get accountDetailsTitle => 'بياناتك';
+
+  @override
+  String accountRoleLabel(String role) {
+    return 'الدور: $role';
+  }
+
+  @override
+  String get accountDisplayNameLabel => 'الاسم المعروض';
+
+  @override
+  String get accountLanguageLabel => 'اللغة';
+
+  @override
+  String get accountTimezoneLabel => 'المنطقة الزمنية';
+
+  @override
+  String get accountTimezoneHint => 'مثل Africa/Cairo';
+
+  @override
+  String get accountInvalidTimezone =>
+      'هذا ليس اسم منطقة زمنية. استخدم اسمًا مثل Africa/Cairo.';
+
+  @override
+  String get accountSave => 'حفظ';
+
+  @override
+  String get accountSaved => 'تم حفظ بياناتك.';
+
+  @override
+  String get accountChangePassword => 'تغيير كلمة المرور';
+
+  @override
+  String get accountPasswordCurrent => 'كلمة المرور الحالية';
+
+  @override
+  String get accountPasswordNew => 'كلمة المرور الجديدة';
+
+  @override
+  String get accountPasswordConfirm => 'تأكيد كلمة المرور الجديدة';
+
+  @override
+  String get accountPasswordRules =>
+      '12 حرفًا على الأقل، مع أحرف كبيرة وصغيرة ورقم ورمز.';
+
+  @override
+  String get accountPasswordMismatch => 'كلمتا المرور الجديدتان غير متطابقتين.';
+
+  @override
+  String get accountPasswordWeak =>
+      'كلمة المرور هذه ضعيفة. يجب أن تتكون من 12 حرفًا على الأقل، مع أحرف كبيرة وصغيرة ورقم ورمز.';
+
+  @override
+  String get accountPasswordWrongCurrent => 'كلمة المرور الحالية غير صحيحة.';
+
+  @override
+  String get accountPasswordNotEnabled =>
+      'يسجّل هذا الحساب الدخول بدون كلمة مرور، فلا توجد كلمة مرور لتغييرها. أضف واحدة من طرق تسجيل الدخول.';
+
+  @override
+  String get accountPasswordUnavailable =>
+      'تغيير كلمة المرور غير متاح على هذا الخادم حاليًا.';
+
+  @override
+  String get accountPasswordTooMany =>
+      'محاولات كثيرة. حاول مرة أخرى بعد بضع دقائق.';
+
+  @override
+  String get accountPasswordFailed =>
+      'لم تتغير كلمة المرور. حاول مرة أخرى بعد دقيقة.';
+
+  @override
+  String get accountPasswordChanged =>
+      'تم تغيير كلمة المرور. سجّل الدخول مرة أخرى على كل أجهزتك.';
+
+  @override
+  String get modelPrefsTitle => 'تفضيلات النماذج';
+
+  @override
+  String get modelPrefsExplainer =>
+      'اختر طريقة توجيه محادثاتك. يظل تحديد النموذج الذي يمكنه رؤية محتواك قائمًا على مدى حساسيته، وتعمل هذه التفضيلات ضمن تلك الحدود.';
+
+  @override
+  String get modelPrefsPolicyLabel => 'التوجيه';
+
+  @override
+  String modelPrefsPolicyDefault(String policy) {
+    return 'الافتراضي للخادم ($policy)';
+  }
+
+  @override
+  String get modelPolicyLocalFirst => 'المحلي أولًا';
+
+  @override
+  String get modelPolicyCheapest => 'الأقل تكلفة';
+
+  @override
+  String get modelPolicyFastest => 'الأسرع';
+
+  @override
+  String get modelPolicyQualityFirst => 'أفضل جودة';
+
+  @override
+  String get modelPolicyBalanced => 'متوازن';
+
+  @override
+  String get modelPrefsRequireLocal =>
+      'استخدام النماذج الموجودة على عتاد هذا الخادم فقط';
+
+  @override
+  String get modelPrefsRequireLocalNone =>
+      'لا يوجد نموذج محلي على هذا الخادم، لذا لا يمكن تفعيل هذا الخيار.';
+
+  @override
+  String get modelPrefsReset => 'استعادة الإعدادات الافتراضية';
+
+  @override
+  String get modelPrefsSaved => 'تم حفظ التفضيلات.';
+
+  @override
+  String get modelsCatalogTitle => 'النماذج على هذا الخادم';
+
+  @override
+  String get modelsCatalogEmpty => 'لا يعرض هذا الخادم أي نماذج.';
+
+  @override
+  String get modelLocal => 'مستضاف ذاتيًا';
+
+  @override
+  String get modelThirdParty => 'يستضيفه طرف ثالث';
+
+  @override
+  String get modelUnavailable => 'لا يستجيب حاليًا';
+
+  @override
+  String get modelTrainsOnPrompts => 'قد يتدرب على المطالبات';
+
+  @override
+  String get usageServerTitle => 'خطتك هذا الشهر';
+
+  @override
+  String get usageNotMetered => 'لا توجد حدود استخدام على حسابك.';
+
+  @override
+  String usagePlan(String plan) {
+    return 'الخطة: $plan';
+  }
+
+  @override
+  String usageMessages(int used, int allowed) {
+    return 'الرسائل: $used من $allowed';
+  }
+
+  @override
+  String usageStorage(String used, String allowed) {
+    return 'التخزين: $used من $allowed';
+  }
+
+  @override
+  String usageTokens(int tokens, int turns) {
+    return '$tokens رمزًا عبر $turns ردًا هذا الشهر';
+  }
+
+  @override
+  String usageResets(String date) {
+    return 'يُعاد التعيين في $date';
+  }
+
+  @override
+  String get usageHistoryTitle => 'الرسائل حسب الشهر';
+
+  @override
+  String get accountDataTitle => 'بياناتك';
+
+  @override
+  String get accountDataExplainer =>
+      'نزّل ما يحتفظ به هذا الخادم عنك: وكلاؤك المخصصون وإعداداتك وإشعاراتك وموافقاتك وذكرياتك وعناوين مستنداتك. سجل المحادثات مشفّر على أجهزتك وليس ضمن الملف.';
+
+  @override
+  String get accountDataDownload => 'تنزيل بياناتي';
+
+  @override
+  String accountDataSaved(String fileName) {
+    return 'تم حفظ $fileName.';
+  }
+
+  @override
+  String get accountDataTooSoon =>
+      'نزّلت بياناتك قبل لحظات. حاول مرة أخرى لاحقًا.';
+
+  @override
+  String get engineerPrefsTitle => 'تفضيلات المهندس';
+
+  @override
+  String get settingsEngineerPrefsSubtitle =>
+      'متى يسأل، والدروس التي تنتظر مراجعتك';
+
+  @override
+  String get reviewProfileTitle => 'متى يسأل المهندس';
+
+  @override
+  String get reviewProfileExplainer =>
+      'اختر متى يتوقف المهندس ليسألك قبل أن يغيّر شيئًا. يسأل دائمًا إذا كان ما قرأه قد يكون غير موثوق، وللمهام التي بدأت من جهاز آخر.';
+
+  @override
+  String get reviewProfileStrict => 'صارم';
+
+  @override
+  String get reviewProfileStrictHelp =>
+      'يسأل قبل كل تغيير، ولا يستخدم أدوات الشبكة أبدًا.';
+
+  @override
+  String get reviewProfileStandard => 'عادي';
+
+  @override
+  String get reviewProfileStandardHelp =>
+      'يسأل قبل التغييرات التي تكتب أو ترسل أو تحذف.';
+
+  @override
+  String get reviewProfileAutonomous => 'مستقل';
+
+  @override
+  String get reviewProfileAutonomousHelp =>
+      'يعمل دون أن يسأل حيث يكون ذلك آمنًا. ويظل يسأل كلما تطلبت الأداة ذلك.';
+
+  @override
+  String get reviewProfileAutonomousOff => 'غير مفعّل على هذا الخادم.';
+
+  @override
+  String reviewProfileRunsAs(String chosen, String effective) {
+    return 'اخترت $chosen، وهو غير مفعّل على هذا الخادم، لذا يعمل المهندس بوضع $effective.';
+  }
+
+  @override
+  String get reviewProfileSaved => 'تم الحفظ. تستخدمه مهام المهندس الجديدة.';
+
+  @override
+  String get lessonsTitle => 'دروس تنتظرك';
+
+  @override
+  String get lessonsExplainer =>
+      'بعد كل مهمة يدوّن المهندس ما تعلّمه. لا يُستخدم الدرس إلا بعد موافقتك.';
+
+  @override
+  String get lessonsEmpty => 'لا توجد دروس في الانتظار.';
+
+  @override
+  String get lessonsUnavailable => 'الدروس غير متاحة على هذا الخادم.';
+
+  @override
+  String get lessonApprove => 'موافقة';
+
+  @override
+  String get lessonReject => 'تجاهل';
+
+  @override
+  String get lessonApproved => 'تمت الموافقة. سيتذكره المهندس.';
+
+  @override
+  String get lessonRejected => 'تم التجاهل.';
+
+  @override
+  String lessonExpires(String date) {
+    return 'سيُحذف في $date ما لم توافق عليه.';
+  }
+
+  @override
+  String get customAgentsTitle => 'الوكلاء المخصصون';
+
+  @override
+  String get settingsCustomAgentsSubtitle => 'نسخك الخاصة من المساعدين';
+
+  @override
+  String get customAgentsExplainer =>
+      'نسخك الخاصة من مساعدي AURA: اسم وتعليمات إضافية وحدود لما يمكنه الوصول إليه. يعمل كل منها على مساعد مدمج ويمكنه تضييقه فقط. اختره في المحادثة مثل أي مساعد آخر.';
+
+  @override
+  String get customAgentsEmpty => 'ليس لديك وكلاء مخصصون بعد.';
+
+  @override
+  String get customAgentNew => 'وكيل جديد';
+
+  @override
+  String get customAgentEditTitle => 'تعديل الوكيل';
+
+  @override
+  String get customAgentEdit => 'تعديل';
+
+  @override
+  String get customAgentDuplicate => 'نسخ';
+
+  @override
+  String get customAgentActions => 'إجراءات';
+
+  @override
+  String get customAgentName => 'الاسم';
+
+  @override
+  String get customAgentNameRequired => 'أعطِ الوكيل اسمًا.';
+
+  @override
+  String get customAgentNameTaken => 'لديك وكيل بهذا الاسم بالفعل.';
+
+  @override
+  String get customAgentDescription => 'الوصف';
+
+  @override
+  String get customAgentBase => 'مبني على';
+
+  @override
+  String customAgentBuiltOn(String base) {
+    return 'مبني على $base';
+  }
+
+  @override
+  String get customAgentInstruction => 'التعليمات';
+
+  @override
+  String get customAgentInstructionHint =>
+      'مثال: أجب بنقاط قصيرة، واذكر دائمًا المستند الذي استخدمته.';
+
+  @override
+  String get customAgentRisk =>
+      'أكثر البيانات حساسية يمكن لأدواته الوصول إليها';
+
+  @override
+  String customAgentRiskSameAs(String base) {
+    return 'مثل $base';
+  }
+
+  @override
+  String get riskCeilingPublic => 'المعلومات العامة فقط';
+
+  @override
+  String get riskCeilingPersonal => 'حتى بياناتك الشخصية';
+
+  @override
+  String get riskCeilingConfidential => 'حتى البيانات السرية';
+
+  @override
+  String get riskCeilingSystem => 'حتى إجراءات النظام';
+
+  @override
+  String get customAgentSaved => 'تم حفظ الوكيل.';
+
+  @override
+  String get customAgentDuplicated => 'تم نسخ الوكيل.';
+
+  @override
+  String get customAgentDeleted => 'تم حذف الوكيل.';
+
+  @override
+  String customAgentDeleteTitle(String name) {
+    return 'حذف $name؟';
+  }
+
+  @override
+  String get customAgentDeleteBody =>
+      'تحتفظ المحادثات التي استخدمته برسائلها. تذهب الرسائل الجديدة فيها إلى المساعد الرئيسي.';
+
+  @override
+  String customAgentLimit(int max) {
+    return 'لديك $max وكيلًا، وهو الحد الأقصى. احذف واحدًا لإضافة آخر.';
+  }
+
+  @override
+  String get customAgentFallbackName => 'وكيل مخصص';
+
+  @override
+  String get agentTaskStatusPlanReady => 'الخطة جاهزة للمراجعة';
+
+  @override
+  String get agentTaskStatusPlanApproved => 'الخطة اتوافق عليها';
+
+  @override
+  String get agentTaskStatusPlanRevised => 'الخطة اتعدّلت';
+
+  @override
+  String get agentTaskStatusPlanRejected => 'الخطة اترفضت';
+
+  @override
+  String get agentTaskDetailTitle => 'المهمة';
+
+  @override
+  String get agentTaskPlanHeading => 'الخطة';
+
+  @override
+  String get agentTaskResultHeading => 'النتيجة';
+
+  @override
+  String get agentTaskPlanNote =>
+      'الموافقة بتشغّل المهندس. كل push وcommit وpull request هيستأذنك الأول برضه.';
+
+  @override
+  String get agentTaskApprovePlan => 'وافق على الخطة';
+
+  @override
+  String get agentTaskRequestChanges => 'اطلب تعديلات';
+
+  @override
+  String get agentTaskRejectPlan => 'ارفض';
+
+  @override
+  String get agentTaskFeedbackHint => 'إيه اللي محتاج يتغيّر؟';
+
+  @override
+  String get agentTaskSendFeedback => 'ابعت التعديلات';
+
+  @override
+  String get agentTaskRejectConfirmTitle => 'ترفض الخطة دي؟';
+
+  @override
+  String get agentTaskRejectConfirmBody =>
+      'مش هيتبني حاجة. تقدر تبعت المهمة تاني بعدين.';
+
+  @override
+  String get agentTaskPlanApprovedSnack => 'الخطة اتوافق عليها. المهندس بدأ.';
+
+  @override
+  String get agentTaskPlanRevisingSnack => 'طلبت خطة معدّلة.';
+
+  @override
+  String get agentTaskPlanRejectedSnack => 'الخطة اترفضت. مفيش حاجة اتبنت.';
+
+  @override
+  String get agentTaskOpenEngineerTask => 'افتح مهمة المهندس';
+
+  @override
+  String get agentTaskOpenRevisedPlan => 'افتح الخطة المعدّلة';
+
+  @override
+  String get agentTaskOpenSourcePlan => 'افتح الخطة اللي جت منها';
+
+  @override
+  String get agentTaskNotFoundTitle => 'المهمة دي مبقتش متخزنة';
+
+  @override
+  String get agentTaskNotFoundMessage =>
+      'المهام بتتحفظ لفترة محدودة. ابعتها تاني لو لسه محتاجها.';
+
+  @override
+  String agentTaskDeliveryPullRequest(String branch, String repo, String base) {
+    return 'Pull request مسودة من $branch على $repo ($base)';
+  }
+
+  @override
+  String get agentTaskDeliveryZip => 'هتتسلّم كملف ZIP تنزّله';
+
+  @override
+  String get agentTaskDeliveryFolder => 'هتفضل في الفولدر بتاعك على الجهاز ده';
+
+  @override
+  String get agentTaskDefaultBranch => 'الفرع الأساسي';
+
+  @override
+  String get agentTaskComplexityHigh =>
+      'التعقيد: عالي. المهندس هيستخدم أقوى موديل متاح.';
+
+  @override
+  String get agentTaskComplexityMedium =>
+      'التعقيد: متوسط. المهندس هيستخدم موديل البرمجة العادي.';
+
+  @override
+  String get agentTaskComplexityLow =>
+      'التعقيد: بسيط. المهندس هيستخدم موديل البرمجة العادي.';
+
+  @override
+  String get agentTaskWaitingHeading => 'مستني موافقتك';
+
+  @override
+  String get agentTaskWaitingNote =>
+      'المهندس وقف قبل ما يعمل ده. مفيش حاجة هتحصل غير لما توافق.';
+
+  @override
+  String get agentTaskApproveCall => 'وافق';
+
+  @override
+  String get agentTaskApprovedSnack => 'تمت الموافقة. المهندس مكمّل.';
+
+  @override
+  String get agentTaskStopTask => 'وقّف المهمة';
+
+  @override
+  String get agentTaskStopConfirmTitle => 'توقّف المهمة دي؟';
+
+  @override
+  String get agentTaskStopConfirmBody =>
+      'المهندس هيقف، ومفيش حاجة مستنية موافقتك هتتنفذ.';
+
+  @override
+  String get agentTaskStoppedSnack => 'المهمة وقفت.';
+
+  @override
+  String get agentTaskDeliveryHeading => 'التسليم';
+
+  @override
+  String agentTaskStepPush(String branch) {
+    return 'ارفع الشغل على $branch';
+  }
+
+  @override
+  String get agentTaskStepPullRequest => 'افتح الـ pull request المسودة';
+
+  @override
+  String get agentTaskStepPackage => 'اعمل المشروع ملف ZIP';
+
+  @override
+  String get agentTaskStepDone => 'خلص';
+
+  @override
+  String get agentTaskStepWaiting => 'مستني موافقتك';
+
+  @override
+  String get agentTaskStepToDo => 'لسه';
+
+  @override
+  String get agentTaskDeliveredHeading => 'اتسلّم';
+
+  @override
+  String get agentTaskOpenPullRequest => 'افتح الـ pull request';
+
+  @override
+  String get agentTaskDownloadZip => 'نزّل ملف ZIP';
+
+  @override
+  String agentTaskZipDetails(int files, String size) {
+    return '$files ملف، $size';
+  }
+
+  @override
+  String agentTaskZipSkipped(String names) {
+    return 'مش متضمّن (مش نص): $names';
+  }
+
+  @override
+  String agentTaskZipSaved(String name) {
+    return 'اتحفظ $name.';
+  }
+
+  @override
+  String get agentTaskZipExpired =>
+      'التنزيل ده انتهت صلاحيته. اطلب من المهندس يعمل المشروع ZIP تاني.';
+
+  @override
+  String get agentTaskFolderResult =>
+      'الملفات في الفولدر اللي اخترته على جهازك.';
+
+  @override
+  String get agentTaskCouldNotOpen => 'معرفتش أفتح اللينك.';
+
+  @override
+  String agentTaskCallRepo(String value) {
+    return 'المستودع: $value';
+  }
+
+  @override
+  String agentTaskCallBranch(String value) {
+    return 'الفرع: $value';
+  }
+
+  @override
+  String agentTaskCallBase(String value) {
+    return 'إلى: $value';
+  }
+
+  @override
+  String agentTaskCallTitle(String value) {
+    return 'العنوان: $value';
+  }
+
+  @override
+  String agentTaskCallFiles(int count) {
+    return 'الملفات: $count';
+  }
+
+  @override
+  String agentTaskCallCommand(String value) {
+    return 'الأمر: $value';
+  }
+
+  @override
+  String agentTaskCallPath(String value) {
+    return 'الملف: $value';
+  }
+
+  @override
+  String get newProjectTitle => 'مشروع جديد';
+
+  @override
+  String get newProjectSpecLabel => 'عايز يتبني إيه؟';
+
+  @override
+  String get newProjectSpecHint =>
+      'اوصف المشروع: بيعمل إيه، مين هيستخدمه، المميزات، أي تقنية عايزها، وهتعرف إزاي إنه خلص.';
+
+  @override
+  String newProjectCounter(int count, int max) {
+    return '$count / $max';
+  }
+
+  @override
+  String newProjectTooLong(int max) {
+    return 'الوصف أطول من حد الـ $max حرف.';
+  }
+
+  @override
+  String get newProjectFilesHeading => 'الملفات';
+
+  @override
+  String get newProjectAttach => 'أرفق ملفات';
+
+  @override
+  String get newProjectAttachNote =>
+      'أي نوع. المستندات والجداول والـ PDF والكود والنصوص وملفات ZIP بتتقري كاملة للمحلل؛ الملفات التانية بتترفق باسمها.';
+
+  @override
+  String get attachStatusRead => 'اتقرا';
+
+  @override
+  String get attachStatusPartly => 'اتقرا جزء منه';
+
+  @override
+  String get attachStatusUnreadable => 'مرفق، مش مقروء';
+
+  @override
+  String get attachStatusUploading => 'بيترفع…';
+
+  @override
+  String get attachStatusFailed => 'الرفع فشل';
+
+  @override
+  String get attachRemove => 'شيل';
+
+  @override
+  String get attachRetry => 'حاول تاني';
+
+  @override
+  String get newProjectDeliveryHeading => 'التسليم';
+
+  @override
+  String get newProjectUseRepo => 'استخدم مستودع GitHub';
+
+  @override
+  String get newProjectUseRepoNote =>
+      'الكود هيوصل كـ pull request مسودة من فرع الوكلاء بيعملوه.';
+
+  @override
+  String get newProjectNoRepoCloud =>
+      'من غير مستودع، مشروع السحابة بيتسلّم كملف ZIP تنزّله.';
+
+  @override
+  String get newProjectNoRepoDesktop =>
+      'من غير مستودع، الملفات بتتكتب في الفولدر بتاعك على الجهاز ده.';
+
+  @override
+  String get newProjectRepoLabel => 'المستودع';
+
+  @override
+  String get newProjectBaseLabel => 'الـ pull request على فرع';
+
+  @override
+  String get newProjectBaseHint => 'سيبه فاضي للفرع الأساسي للمستودع';
+
+  @override
+  String get newProjectBaseInvalid => 'ده مش اسم فرع صحيح.';
+
+  @override
+  String get newProjectConnectGithub => 'اربط GitHub عشان تختار مستودع';
+
+  @override
+  String get newProjectNoRepos =>
+      'حساب GitHub بتاعك مفيهوش مستودعات تقدر ترفع عليها.';
+
+  @override
+  String get newProjectRunsHeading => 'هيشتغل فين';
+
+  @override
+  String get newProjectRunsCloud => 'السحابة';
+
+  @override
+  String get newProjectRunsDesktop => 'الجهاز ده';
+
+  @override
+  String get newProjectRunsDesktopNote => 'محتاج AURA Desktop متربط بحسابك.';
+
+  @override
+  String get newProjectSubmit => 'اطلب خطة من المحلل';
+
+  @override
+  String get newProjectSubmitted => 'اتبعت. المحلل بيكتب الخطة.';
+
+  @override
+  String get notifPlanReadyTitle => 'في خطة جاهزة';
+
+  @override
+  String get notifPlanReadyMessage => 'خطة المحلل مستنية مراجعتك.';
+
+  @override
+  String get notifTaskFinishedTitle => 'المشروع خلص';
+
+  @override
+  String get notifTaskFinishedMessage =>
+      'المهندس خلص. افتحه عشان تشوف اللي اتسلّم.';
+
+  @override
+  String get notifTaskStoppedTitle => 'المشروع وقف';
+
+  @override
+  String get notifTaskStoppedMessage => 'المهندس مكمّلش. افتحه عشان تعرف ليه.';
+
+  @override
+  String get agentTaskTryAgain => 'حاول تاني';
+
+  @override
+  String get agentTaskRetriedSnack => 'بنحاول تاني.';
+
+  @override
+  String agentTaskRunningFor(int minutes) {
+    return 'شغّال من $minutes دقيقة';
+  }
+
+  @override
+  String agentTaskQueuedPosition(int position) {
+    return 'مستني يبدأ (رقم $position في الطابور)';
+  }
+
+  @override
+  String get agentTaskLongNote =>
+      'المشروع ممكن ياخد كذا دقيقة. تقدر تسيب الصفحة دي؛ هيوصلك إشعار لما يحتاجك أو يخلص.';
+
+  @override
+  String agentTaskStepOf(int step, int total, String current) {
+    return 'الخطوة $step من $total: $current';
+  }
+
+  @override
+  String agentTaskStepsDone(int done, int total) {
+    return 'خلصت $done من $total خطوات';
+  }
+
+  @override
+  String get newProjectRunsDesktopOffline =>
+      'مفيش كمبيوتر متوصل. افتح AURA Desktop وسجّل دخول عشان المشروع يشتغل عليه.';
+
+  @override
+  String get webTasksPaneTitle => 'اختار مهمة';
+
+  @override
+  String get webTasksPaneMessage =>
+      'اختار مهمة من القايمة تشوف خطتها وتقدمها ونتيجتها.';
+
+  @override
+  String get projectChainPlanned => 'المحلل عمل الخطة';
+
+  @override
+  String projectChainRevised(int count) {
+    return 'الخطة اتعدلت $count مرات';
+  }
+
+  @override
+  String get projectChainBuilt => 'المحلل عمل الخطة والمهندس بناها';
+
+  @override
+  String get historyProjectsHeading => 'مشاريع شغالة';
+
+  @override
+  String get historySeeAllProjects => 'شوف كل المشاريع';
+
+  @override
+  String get agentTaskPrivateContentUnavailable =>
+      'مفيش موديل على السيرفر ده مسموح له يقرا المحتوى الخاص بالمهمة دي (الملفات المرفقة أو مستنداتك أو الكود) دلوقتي. جرّب تاني لما الموديل الخاص بالسيرفر يرجع، أو اسأل اللي بيشغّل سيرفر AURA بتاعك.';
+
+  @override
+  String get agentTaskModelUnavailable =>
+      'مفيش موديل على السيرفر ردّ. جرّب تاني كمان شوية.';
+
+  @override
+  String get agentTaskAllowanceSpent =>
+      'رصيد الموديل بتاع حسابك النهارده خلص. جرّب تاني بعد ما يتجدد.';
+
+  @override
+  String get planTokensTitle => 'الرموز لكل عضو';
+
+  @override
+  String planTokensPerMember(String allowed) {
+    return 'يمكن لكل عضو استخدام $allowed رمز شهريًا في مساحة العمل هذه.';
+  }
+
+  @override
+  String get planTokensUnlimited => 'لا تضع هذه الخطة حدًا للرموز.';
+
+  @override
+  String get planTokensExplainer =>
+      'الرموز هي ما يقرؤه النموذج ويكتبه في كل رسالة. يمكن للعضو الذي يبلغ الحد أن يرسل مجددًا عند بداية الشهر التالي، ويحتفظ زملاؤه بحصصهم.';
+
+  @override
+  String get planTokensYou => 'أنت';
+
+  @override
+  String planTokensUsedOf(String used, String allowed) {
+    return '$used من $allowed';
+  }
+
+  @override
+  String planTokensUsed(String used) {
+    return 'استُخدم $used';
+  }
+
+  @override
+  String get planTokensYouReached => 'استخدمت رموزك لهذا الشهر.';
+
+  @override
+  String get planTokensMemberReached => 'استخدم رموز هذا الشهر.';
+
+  @override
+  String get planTokensOnlyYours =>
+      'يرى المالكون والمشرفون استخدام كل الأعضاء.';
+
+  @override
+  String usagePlanTokens(String used, String allowed) {
+    return 'الرموز: $used من $allowed';
   }
 }

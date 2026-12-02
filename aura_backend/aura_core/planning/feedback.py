@@ -165,6 +165,7 @@ class PlanFeedbackService:
             user_id=user_id, session_id=session_id, agent=held.agent, message=held.message,
             plan=revised, tainted=held.tainted, calls=calls, turn_id=turn_id,
             workspace_root=held.workspace_root,
+            host_device_id=held.host_device_id,
         )
         await self._confirmations.claim(approval_ids, user_id=user_id, session_id=session_id)
         pending = tuple(

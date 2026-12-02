@@ -46,11 +46,23 @@ class TaskStatus:
     SUCCEEDED = "succeeded"
     FAILED = "failed"
     CANCELLED = "cancelled"
+    #: An ``analyst`` task finished its project plan (``result.message``) and waits for the
+    #: person: ``POST /agents/tasks/{id}/plan/approve`` hands it to the Engineer,
+    #: ``.../plan/feedback`` asks for a revision, ``.../plan/reject`` closes it (owner decision D-6).
+    PLAN_READY = "plan_ready"
+    #: The plan was approved; ``handoff.to_task_id`` is the Engineer task it became.
+    PLAN_APPROVED = "plan_approved"
+    #: Changes were requested; ``handoff.to_task_id`` is the analyst task writing the revision.
+    PLAN_REVISED = "plan_revised"
+    PLAN_REJECTED = "plan_rejected"
 
-    TERMINAL = frozenset({SUCCEEDED, FAILED, CANCELLED})
+    TERMINAL = frozenset({SUCCEEDED, FAILED, CANCELLED, PLAN_APPROVED, PLAN_REVISED, PLAN_REJECTED})
     #: States a live process of ours must be vouching for (heartbeat).
     LIVE = frozenset({QUEUED, RUNNING})
-    ALL = (QUEUED, RUNNING, AWAITING_APPROVAL, SUCCEEDED, FAILED, CANCELLED)
+    ALL = (
+        QUEUED, RUNNING, AWAITING_APPROVAL, SUCCEEDED, FAILED, CANCELLED,
+        PLAN_READY, PLAN_APPROVED, PLAN_REVISED, PLAN_REJECTED,
+    )
 
 
 class TaskPriority:
@@ -97,6 +109,19 @@ class AgentTask:
     result: Mapping[str, Any] | None = None
     #: ``{"kind", "message", "retryable", "details"}``.
     error: Mapping[str, Any] | None = None
+    #: A project task's delivery intent (``domain/delivery.py``): ``{"repo", "base", "target",
+    #: "mode"}`` plus ``"agent_branch"`` when there is a repository. ``None`` for any other task.
+    delivery: Mapping[str, Any] | None = None
+    #: The link between a plan and the task it led to: ``{"to_task_id", "kind"}`` on an analyst
+    #: task whose plan was approved or revised, ``{"from_task_id", "kind"}`` on the task it made.
+    handoff: Mapping[str, Any] | None = None
+    #: ``low`` / ``medium`` / ``high`` from the approved plan (ADR-062); ``None`` otherwise.
+    complexity: str | None = None
+    #: Files attached to this project task (ADR-064): ``[{id, name, kind, status}]``.
+    attachments: tuple[Mapping[str, Any], ...] = ()
+    #: How far a running task has got (ADR-066): ``{done, total, current, updated_at}``, written
+    #: by the queue with each heartbeat and at the end. ``None`` before the first step.
+    progress: Mapping[str, Any] | None = None
 
     @property
     def is_terminal(self) -> bool:
@@ -120,6 +145,11 @@ class AgentTask:
             "cancel_requested": self.cancel_requested,
             "result": dict(self.result) if self.result is not None else None,
             "error": dict(self.error) if self.error is not None else None,
+            "delivery": dict(self.delivery) if self.delivery is not None else None,
+            "handoff": dict(self.handoff) if self.handoff is not None else None,
+            "complexity": self.complexity,
+            "attachments": [dict(a) for a in self.attachments],
+            "progress": dict(self.progress) if self.progress is not None else None,
         }
 
     @classmethod
@@ -141,6 +171,10 @@ class AgentTask:
             attempts=int(data.get("attempts") or 0),
             cancel_requested=bool(data.get("cancel_requested")),
             result=data.get("result"), error=data.get("error"),
+            delivery=data.get("delivery"), handoff=data.get("handoff"),
+            complexity=data.get("complexity"),
+            attachments=tuple(a for a in (data.get("attachments") or ()) if isinstance(a, Mapping)),
+            progress=data.get("progress") if isinstance(data.get("progress"), Mapping) else None,
         )
 
     def public(self) -> dict[str, Any]:

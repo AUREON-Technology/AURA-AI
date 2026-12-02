@@ -161,6 +161,22 @@ class _HostPanelState extends ConsumerState<HostPanel> {
             style: TextStyle(fontSize: 10, color: palette.warning),
           ),
         ],
+        // Audit D7: left running on purpose after a drop, but nobody reads their output any more.
+        if (status.orphanedCommands.isNotEmpty) ...[
+          const SizedBox(height: AuraSpacing.xs),
+          Text(
+            context.l10n.hostOrphanedCommandsNotice(status.orphanedCommands.length),
+            key: const Key('host-orphaned-commands'),
+            style: TextStyle(fontSize: 10, color: palette.warning),
+          ),
+          for (final command in status.orphanedCommands)
+            Text(
+              command.command,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(fontSize: 10, fontFamily: 'monospace', color: palette.textSecondary),
+            ),
+        ],
         const SizedBox(height: AuraSpacing.sm),
         Wrap(
           spacing: AuraSpacing.xs,

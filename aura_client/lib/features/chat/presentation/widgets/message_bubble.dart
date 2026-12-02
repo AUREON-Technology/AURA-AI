@@ -63,6 +63,7 @@ class MessageBubble extends ConsumerWidget {
     if (content == kChatWithheldText) return l10n.chatWithheldNotice;
     if (content == kChatBlockedText) return l10n.chatBlockedNotice;
     if (content == kChatApprovalExpiredText) return l10n.chatApprovalExpiredNotice;
+    if (content == kChatApprovalAlreadyUsedText) return l10n.chatApprovalAlreadyUsedNotice;
     if (content == kChatFeatureUnavailableText) return l10n.chatFeatureUnavailableNotice;
     return localizedEngineerRefusal(content, l10n) ?? content;
   }
@@ -350,7 +351,8 @@ class MessageBubble extends ConsumerWidget {
                     ],
                     // Only once the turn has finished: mid-stream, a step that
                     // has not completed yet is simply a step in progress.
-                    if (!isStreaming) IncompletePlanNotice(plan: turnMeta.plan),
+                    if (showIncompletePlanNotice(turnMeta, isStreaming: isStreaming))
+                      IncompletePlanNotice(plan: turnMeta.plan),
                     if (!isStreaming) ...[
                       const SizedBox(height: AuraSpacing.sm),
                       EngineerConfirmationCard(

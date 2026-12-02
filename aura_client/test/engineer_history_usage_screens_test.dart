@@ -9,6 +9,7 @@ import 'package:aura_client/core/design_system/design_system.dart';
 import 'package:aura_client/core/network/aura_api_client.dart';
 import 'package:aura_client/features/auth/presentation/auth_provider.dart';
 import 'package:aura_client/features/engineering/data/agent_task_outbox.dart';
+import 'package:aura_client/features/engineering/presentation/agent_task_detail_page.dart';
 import 'package:aura_client/features/engineering/presentation/agent_tasks_page.dart';
 import 'package:aura_client/features/engineering/presentation/run_history_page.dart';
 import 'package:aura_client/features/engineering/presentation/usage_page.dart';
@@ -75,7 +76,7 @@ class _DirectApi extends AuraApiClient {
   }
 }
 
-Widget _app(Widget home, http.Client client) => ProviderScope(
+Widget _app(Widget home, http.Client client, {Locale locale = const Locale('en')}) => ProviderScope(
       retry: (_, _) => null,
       overrides: [
         authProvider.overrideWith(_SignedIn.new),
@@ -86,7 +87,7 @@ Widget _app(Widget home, http.Client client) => ProviderScope(
         theme: AuraThemeV2.dark,
         localizationsDelegates: AppLocalizations.localizationsDelegates,
         supportedLocales: AppLocalizations.supportedLocales,
-        locale: const Locale('en'),
+        locale: locale,
         home: home,
       ),
     );
@@ -363,6 +364,70 @@ void main() {
       expect(find.byKey(const ValueKey('agent-task-not-sent-label')), findsNothing);
     });
 
+    // Audit E4 (2026-11-30): a task awaiting approval had no approve, refuse or cancel action.
+    // Review opens the task, where each held call is approved on its own (owner decision D-7),
+    // rather than approving every held call in one tap from the list.
+    testWidgets('Review opens the task to approve each call on its own; a queued one can be cancelled', (tester) async {
+      tester.view.physicalSize = const Size(1280, 900);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      final sent = <String>[];
+      final client = MockClient((request) async {
+        final path = request.url.path;
+        if (request.method == 'POST') {
+          sent.add('$path ${request.body}');
+          return http.Response(jsonEncode({'task': {'id': 'w', 'status': 'queued'}}), 200);
+        }
+        if (path == '/api/v3/agents/tasks/w') {
+          return http.Response(
+            jsonEncode({
+              'task': {
+                'id': 'w', 'goal': 'push the fix', 'persona': 'engineer', 'status': 'awaiting_approval',
+                'created_at': '2026-11-30T10:00:00Z',
+                'result': {
+                  'pending_tool_calls': [
+                    {'call_id': 'step_s1', 'approval_id': 'apr.1', 'tool': 'git_push', 'arguments': {'branch': 'main'}},
+                    {'call_id': 'step_s2', 'approval_id': 'apr.2', 'tool': 'github_create_draft_pull_request',
+                     'arguments': {'branch': 'main'}},
+                  ],
+                },
+              },
+            }),
+            200,
+          );
+        }
+        return http.Response(
+          jsonEncode({
+            'tasks': [
+              {'id': 'w', 'goal': 'push the fix', 'persona': 'engineer', 'status': 'awaiting_approval', 'created_at': '2026-11-30T10:00:00Z'},
+              {'id': 'q', 'goal': 'later work', 'persona': 'engineer', 'status': 'queued', 'created_at': '2026-11-30T11:00:00Z'},
+            ],
+          }),
+          200,
+        );
+      });
+      await tester.pumpWidget(_app(const AgentTasksPage(isWeb: true), client));
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.byKey(const ValueKey('agent-task-review-w')));
+      await tester.pumpAndSettle();
+      expect(find.byType(AgentTaskDetailPage), findsOneWidget);
+      expect(sent, isEmpty, reason: 'opening the review approves nothing');
+      final approveFirst = find.byKey(const ValueKey('agent-task-approve-apr.1'));
+      await tester.ensureVisible(approveFirst);
+      await tester.tap(approveFirst);
+      await tester.pumpAndSettle();
+      expect(sent, hasLength(1));
+      expect(sent.single, startsWith('/api/v3/agents/tasks/w/approve '));
+      expect(sent.single, contains('"approval_ids":["apr.1"]'), reason: 'one call, not both (D-7)');
+
+      await tester.tap(find.byKey(const ValueKey('agent-task-cancel-q')));
+      await tester.pumpAndSettle();
+      expect(sent.last, startsWith('/api/v3/agents/tasks/q/cancel'));
+      await tester.pumpWidget(const SizedBox());
+    });
+
     testWidgets('the server\'s own tasks list is shown, a failed one in red with words', (tester) async {
       final client = MockClient((request) async {
         return http.Response(
@@ -380,6 +445,94 @@ void main() {
       expect(find.text('Done'), findsOneWidget);
       expect(tester.widget<Text>(find.byKey(const ValueKey('agent-task-failed-label'))).data, 'Failed');
       expect(find.text('took too long'), findsOneWidget);
+    });
+  });
+
+  group('UX-10: a wide web window keeps the tasks list beside the open task', () {
+    http.Client tasksClient() => MockClient((request) async {
+          if (request.url.path == '/api/v3/agents/tasks/a') {
+            return http.Response(jsonEncode({'task': {
+              'id': 'a', 'goal': 'ship it', 'persona': 'engineer', 'status': 'succeeded',
+              'created_at': '2026-11-22T10:00:00Z', 'result': {'message': 'Shipped.'},
+            }}), 200);
+          }
+          return http.Response(jsonEncode({'tasks': [
+            {'id': 'a', 'goal': 'ship it', 'persona': 'engineer', 'status': 'succeeded', 'created_at': '2026-11-22T10:00:00Z'},
+            {'id': 'b', 'goal': 'plan it', 'persona': 'analyst', 'status': 'plan_ready', 'created_at': '2026-11-22T11:00:00Z'},
+          ]}), 200);
+        });
+
+    Future<void> size(WidgetTester tester, double w, [double h = 900]) async {
+      tester.view.physicalSize = Size(w, h);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+    }
+
+    testWidgets('a task opens in the pane beside the list, which stays', (tester) async {
+      await size(tester, 1280);
+      await tester.pumpWidget(_app(const AgentTasksPage(isWeb: true), tasksClient()));
+      await tester.pumpAndSettle();
+      expect(find.text('Choose a task'), findsOneWidget);
+
+      await tester.tap(find.text('ship it'));
+      await tester.pumpAndSettle();
+      expect(find.text('Choose a task'), findsNothing);
+      expect(find.byType(AgentTaskDetailPage), findsOneWidget);
+      expect(find.text('Shipped.'), findsOneWidget);
+      // The list is still there, so the other task is one tap away.
+      expect(find.text('plan it'), findsOneWidget);
+    });
+
+    testWidgets('a plan and the build it became are one row, which opens the build', (tester) async {
+      await size(tester, 1280);
+      final fetched = <String>[];
+      final client = MockClient((request) async {
+        if (request.url.path != '/api/v3/agents/tasks') {
+          fetched.add(request.url.path);
+          return http.Response(jsonEncode({'task': {
+            'id': 'e1', 'goal': 'Build it', 'persona': 'engineer', 'status': 'running',
+            'created_at': '2026-11-22T10:30:00Z',
+          }}), 200);
+        }
+        return http.Response(jsonEncode({'tasks': [
+          {'id': 'e1', 'goal': 'Build it', 'persona': 'engineer', 'status': 'running',
+           'created_at': '2026-11-22T10:30:00Z', 'handoff': {'from_task_id': 'a1', 'kind': 'approved'}},
+          {'id': 'a1', 'goal': 'Build a Todo API', 'persona': 'analyst', 'status': 'plan_approved',
+           'created_at': '2026-11-22T10:00:00Z', 'handoff': {'to_task_id': 'e1', 'kind': 'approved'}},
+        ]}), 200);
+      });
+      await tester.pumpWidget(_app(const AgentTasksPage(isWeb: true), client));
+      await tester.pumpAndSettle();
+      expect(find.text('Build a Todo API'), findsOneWidget);
+      expect(find.text('Build it'), findsNothing, reason: 'one row per project, not one per task');
+      expect(find.text('Planned by the analyst, built by the Engineer'), findsOneWidget);
+      await tester.tap(find.text('Build a Todo API'));
+      await tester.pump();
+      expect(fetched, contains('/api/v3/agents/tasks/e1'));
+      await tester.pumpWidget(const SizedBox());
+    });
+
+    testWidgets('Arabic puts the list on the right', (tester) async {
+      await size(tester, 1280);
+      await tester.pumpWidget(_app(const AgentTasksPage(isWeb: true), tasksClient(), locale: const Locale('ar')));
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+      final listX = tester.getCenter(find.text('ship it')).dx;
+      final paneX = tester.getCenter(find.text('اختار مهمة')).dx;
+      expect(listX, greaterThan(paneX));
+    });
+
+    testWidgets('a phone, and the mobile app on a wide window, keep one column', (tester) async {
+      await size(tester, 390, 800);
+      await tester.pumpWidget(_app(const AgentTasksPage(isWeb: true), tasksClient()));
+      await tester.pumpAndSettle();
+      expect(find.text('Choose a task'), findsNothing);
+      await size(tester, 1280);
+      await tester.pumpWidget(_app(const AgentTasksPage(isWeb: false), tasksClient()));
+      await tester.pumpAndSettle();
+      expect(find.text('Choose a task'), findsNothing);
+      expect(find.byType(AgentTaskDetailPage), findsNothing);
     });
   });
 

@@ -680,6 +680,55 @@ def issue_device_token(
     }
 
 
+async def renew_device_token(token: str) -> Optional[Dict[str, Any]]:
+    """A paired daemon's successor token, minted over its live socket before the old one expires
+    (audit D3, 2026-11-30): the daemon has no refresh token (see DEVICE_ACCESS_TOKEN_TTL), so
+    without this every paired computer was cut off on day 30, mid-command, and had to be paired
+    again by hand.
+
+    ``None`` unless ``token`` is a valid, unrevoked ``host_agent``-scoped device token of an
+    account that still exists. The successor keeps the device id and scope; the role is resolved
+    again (``stamp_role``) rather than copied, so a demotion is not carried forward for another
+    30 days. The device's owner record is extended to the new token's lifetime, so a revoke keeps
+    reaching it; its name and pairing date are left as they are."""
+    try:
+        payload = _decode_access_token(token)
+    except jwt.InvalidTokenError:
+        return None
+    device_id = payload.get("device_id")
+    uid = str(payload.get("sub") or "")
+    if not device_id or not uid or payload.get("scope") != HOST_AGENT_SCOPE:
+        return None
+    if is_device_revoked(str(device_id)):
+        return None
+    erased_at = _account_erased_at(uid)
+    if erased_at is not None and float(payload.get("iat") or 0) <= erased_at:
+        return None
+    owner = _device_owner(str(device_id))
+    if owner is not None and owner != uid:
+        return None
+    from services.rbac import stamp_role  # local: rbac imports from this module
+
+    user_info = {
+        "uid": uid,
+        "email": payload.get("email"),
+        "name": payload.get("name"),
+        "picture": payload.get("picture"),
+        "email_verified": payload.get("email_verified") is True,
+    }
+    if payload.get("channel"):
+        user_info["channel"] = payload["channel"]
+    user_info = await stamp_role(user_info)
+    extra: Dict[str, Any] = {"platform": "desktop", "device_id": device_id, "scope": HOST_AGENT_SCOPE}
+    access_token = create_access_token(user_info, ttl=DEVICE_ACCESS_TOKEN_TTL, extra_claims=extra)
+    _register_device_owner(str(device_id), uid)
+    return {
+        "access_token": access_token,
+        "expires_in": int(DEVICE_ACCESS_TOKEN_TTL.total_seconds()),
+        "device_id": device_id,
+    }
+
+
 def issue_desktop_session(
     user_info: dict, *, device_id: str, device_name: Optional[str] = None,
 ) -> Dict[str, Any]:

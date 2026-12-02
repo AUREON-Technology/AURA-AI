@@ -968,6 +968,7 @@ def default_tools(
     allowed_http_hosts: Sequence[str] = (),
     enable_weather: bool = False,
     sandbox_runner: Any = None,
+    task_artifacts: Any = None,
     github_client_resolver: Any = None,
     github_default_repo: str = "",
     workspace_manager: Any = None,
@@ -1066,6 +1067,7 @@ def default_tools(
             host_agent_registry=host_agent_registry,
             desktop_ops=enable_desktop_ops_tools,
             read_ledger=read_ledger,
+            task_artifacts=task_artifacts,
         )
     if github_client_resolver is not None:
         tools += build_github_tools(github_client_resolver, default_repo=github_default_repo)

@@ -387,6 +387,8 @@ class TestKernelWiring:
             "compare_images", "transcribe_audio", "analyze_image_requirements",
             # `engineer_agent`-gated like the other sandbox tools (registered in build_sandbox_tools).
             "lint_code", "check_format",
+            # ADR-063: engineer-gated, like the sandbox tools above.
+            "package_workspace",
             # ADR-045: need AURA_TOOLS_FILES_ROOT (file tools) or a run store (project_status).
             "index_repository", "search_repository", "check_file_staleness", "load_project_conventions",
             "load_project_skills", "read_notebook", "inspect_binary_file", "verify_backup",

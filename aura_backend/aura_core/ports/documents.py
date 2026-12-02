@@ -32,12 +32,10 @@ class OcrEngine(Protocol):
     synchronous one parks the event loop for the whole document
     (``test_ports_are_async`` enforces this for every port).
 
-    **No production adapter ships with this platform.** That is a stated gap rather than an
-    oversight -- see ``AURA_AI_FINAL_IMPLEMENTATION_REPORT.md`` section 11. The port exists so that
-    the ingestion side is finished by *configuration* rather than by a rewrite: the extraction
-    pipeline already separates image pages from text pages, already carries their page numbers, and
-    already routes them through :func:`aura_core.knowledge.documents.apply_ocr`. Adding Tesseract is
-    a class with one method.
+    The production adapter is Tesseract (``adapters/tesseract_ocr.py``, Phase F1). The backend
+    image installs ``tesseract-ocr`` and ``tesseract-ocr-ara``, and the container wires it when
+    ``KNOWLEDGE_OCR_ENABLED`` is on (the default) and the binary is on PATH; otherwise the engine is
+    ``None``. (An earlier version of this docstring said no adapter shipped; that predated F1.)
     """
 
     @property

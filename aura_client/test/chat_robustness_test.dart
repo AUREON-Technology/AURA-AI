@@ -7,11 +7,15 @@
 //    card (Retry would resend the original message as a brand-new turn).
 // c. The approval resend keeps the held turn's persona, not whichever persona is active now.
 // d. Step rows are one per `step_id`, and none is left spinning once the turn is over.
+import 'dart:convert';
+
 import 'package:aura_client/core/ai/online_agents/sse_agent_client.dart';
 import 'package:aura_client/core/ai/vision/chat_images.dart';
 import 'package:aura_client/core/database/database.dart';
 import 'package:aura_client/core/database/database_provider.dart';
 import 'package:aura_client/core/design_system/design_system.dart';
+import 'package:aura_client/core/auth/token_manager.dart';
+import 'package:aura_client/core/network/aura_api_client.dart';
 import 'package:aura_client/core/network/aura_api_error.dart';
 import 'package:aura_client/core/security/encryption_service.dart';
 import 'package:aura_client/features/chat/data/active_agent.dart';
@@ -29,6 +33,8 @@ import 'package:drift/native.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
 
 final _l10n = AppLocalizationsEn();
 
@@ -93,6 +99,13 @@ const _heldCall = PendingToolCall(
   approvalId: 'apr.tok1.n1',
 );
 
+class _Tokens extends TokenManager {
+  _Tokens(super.ref);
+
+  @override
+  Future<String?> getValidAccessToken() async => 'jwt-test';
+}
+
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
@@ -106,10 +119,16 @@ void main() {
   tearDown(() async => db.close());
 
   /// A fresh app session over the same database: what a restart looks like to the chat engine.
-  ProviderContainer session() {
+  ProviderContainer session({String? approvalStatus}) {
     final container = ProviderContainer(overrides: [
       databaseProvider.overrideWith((ref) => db),
       sseAgentClientProvider.overrideWith((ref) => _ScriptedSseClient(ref)),
+      if (approvalStatus != null) ...[
+        tokenManagerProvider.overrideWith((ref) => _Tokens(ref)),
+        auraApiClientProvider.overrideWith((ref) => AuraApiClient(ref,
+            httpClient: MockClient((request) async =>
+                http.Response(jsonEncode({'approval_id': 'x', 'status': approvalStatus}), 200)))),
+      ],
     ]);
     addTearDown(container.dispose);
     return container;
@@ -244,9 +263,9 @@ void main() {
   });
 
   group('G-14b: an expired approval', () {
-    Future<Message> approveExpired(Object? failure, List<SseChatEvent>? frames) async {
+    Future<Message> approveExpired(Object? failure, List<SseChatEvent>? frames, {String? approvalStatus}) async {
       await seedHeldTurn();
-      final c = session();
+      final c = session(approvalStatus: approvalStatus);
       final repo = c.read(chatRepositoryProvider);
       await repo.rehydratePendingConfirmations('conv-1');
       final sse = sseOf(c);
@@ -284,6 +303,23 @@ void main() {
 
       expect(reply.content, kChatApprovalExpiredText);
     });
+  });
+
+  // Audit E7 (2026-11-30): an approval whose answer was cut off (app backgrounded mid-stream) is
+  // refused when resent, because it was used. "Expired, ask again" invited running it twice.
+  test('an approval the server already used says it ran, not that it expired', () async {
+    await seedHeldTurn();
+    final c = session(approvalStatus: 'approved');
+    final repo = c.read(chatRepositoryProvider);
+    await repo.rehydratePendingConfirmations('conv-1');
+    sseOf(c).scripts.add([
+      SseChatEvent.fromWire('error', {
+        'error': 'confirmation_invalid', 'message': 'approval expired or already used', 'retryable': false,
+      }),
+    ]);
+    await repo.confirmPendingCalls(conversationId: 'conv-1', calls: c.read(pendingConfirmationProvider));
+    final reply = (await db.select(db.messages).get()).lastWhere((m) => m.role == 'assistant' && m.id != 'a1');
+    expect(reply.content, kChatApprovalAlreadyUsedText);
   });
 
   group('G-14d: steps', () {

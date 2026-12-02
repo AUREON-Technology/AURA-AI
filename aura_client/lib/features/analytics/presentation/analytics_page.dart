@@ -7,6 +7,7 @@ import 'package:aura_client/core/theme/theme.dart';
 import 'package:aura_client/core/network/aura_failure.dart';
 import 'package:aura_client/core/network/aura_failure_view.dart';
 import 'package:aura_client/l10n/l10n.dart';
+import 'package:aura_client/features/account/presentation/account_sections.dart';
 
 final telemetryLogsFutureProvider = FutureProvider.autoDispose<List<TelemetryLog>>((ref) async {
   final db = ref.watch(databaseProvider);
@@ -42,7 +43,16 @@ class AnalyticsPage extends ConsumerWidget {
       body: logsAsync.when(
         data: (logs) {
           if (logs.isEmpty) {
-            return _buildEmptyState(l10n);
+            // Audit C7: the server's own count (plan, messages, tokens) shows even before this
+            // device has logged anything.
+            return ListView(
+              padding: const EdgeInsets.all(24.0),
+              children: [
+                const AccountUsageCard(),
+                const SizedBox(height: 48),
+                _buildEmptyState(l10n),
+              ],
+            );
           }
 
           // Compute telemetry details
@@ -66,6 +76,8 @@ class AnalyticsPage extends ConsumerWidget {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
+                  const AccountUsageCard(),
+                  const SizedBox(height: 28),
                   // KPI Indicator cards row
                   _buildKPISection(l10n, isMobile, totalRequests, failovers, averageLatency, errors),
                   const SizedBox(height: 28),

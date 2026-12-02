@@ -101,6 +101,10 @@ class _PlanBody extends ConsumerWidget {
           ]),
         ),
       ),
+      if (usage.value?.tokens case final tokens?) ...[
+        const SizedBox(height: AuraSpacing.lg),
+        PlanTokensCard(tokens: tokens, resetsAt: usage.value?.resetsAt),
+      ],
       const SizedBox(height: AuraSpacing.lg),
       billing.when(
         loading: () => const SizedBox.shrink(),
@@ -305,4 +309,68 @@ Future<void> showCheckoutResult(BuildContext context, Checkout checkout) {
       ]),
     ),
   );
+}
+
+String _tokenCount(int value) => NumberFormat.decimalPattern().format(value);
+
+/// The plan's monthly tokens per member, and each member's use of them. Owners and admins see
+/// every member; anyone else sees only their own line.
+class PlanTokensCard extends StatelessWidget {
+  const PlanTokensCard({super.key, required this.tokens, this.resetsAt});
+
+  final PlanTokens tokens;
+  final DateTime? resetsAt;
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = context.l10n;
+    final palette = AuraPalette.of(context);
+    final small = TextStyle(fontSize: 12, color: palette.textSecondary);
+    final rows = [...tokens.members]..sort((a, b) => b.used.compareTo(a.used));
+    return AuraCard(
+      key: const Key('plan-tokens'),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        Text(l10n.planTokensTitle, style: Theme.of(context).textTheme.titleMedium),
+        const SizedBox(height: AuraSpacing.xs),
+        Text(
+          tokens.limited ? l10n.planTokensPerMember(_tokenCount(tokens.perUserAllowed)) : l10n.planTokensUnlimited,
+          key: const Key('plan-tokens-allowance'),
+        ),
+        if (tokens.limited) Text(l10n.planTokensExplainer, style: small),
+        const SizedBox(height: AuraSpacing.md),
+        for (final member in rows) ...[
+          Row(children: [
+            Expanded(
+              child: Text(
+                member.isYou ? l10n.planTokensYou : (member.email ?? member.userId),
+                overflow: TextOverflow.ellipsis,
+                style: member.isYou ? const TextStyle(fontWeight: FontWeight.w600) : null,
+              ),
+            ),
+            Text(
+              tokens.limited
+                  ? l10n.planTokensUsedOf(_tokenCount(member.used), _tokenCount(tokens.perUserAllowed))
+                  : l10n.planTokensUsed(_tokenCount(member.used)),
+              key: Key('plan-tokens-${member.userId}'),
+              style: small,
+            ),
+          ]),
+          if (tokens.limited) ...[
+            const SizedBox(height: AuraSpacing.xs),
+            LinearProgressIndicator(
+              value: (member.used / tokens.perUserAllowed).clamp(0.0, 1.0),
+              color: member.used >= tokens.perUserAllowed ? palette.danger : null,
+            ),
+            if (member.used >= tokens.perUserAllowed)
+              Text(
+                member.isYou ? l10n.planTokensYouReached : l10n.planTokensMemberReached,
+                style: TextStyle(fontSize: 12, color: palette.danger),
+              ),
+          ],
+          const SizedBox(height: AuraSpacing.sm),
+        ],
+        if (!tokens.allMembers) Text(l10n.planTokensOnlyYours, style: small),
+      ]),
+    );
+  }
 }

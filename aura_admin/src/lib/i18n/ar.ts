@@ -61,6 +61,9 @@ export const ar: Dictionary = {
   "status.down": "واقع",
   "grafana.open": "افتح في Grafana",
 
+  "console.outageTitle": "الـ Gateway مش متاح",
+  "console.outageBody": "الكونسول مقدرش يوصل لـ AURA gateway. إنت لسه مسجّل دخول. اعمل Reload للصفحة بعد شوية.",
+
   // Errors from the gateway, by `error` kind
   "errors.requestFailed": "الطلب فشل",
   "errors.unauthenticated": "الجلسة خلصت. سجّل دخول تاني.",
@@ -119,6 +122,7 @@ export const ar: Dictionary = {
   "models.launchTitle": "تشغيل التدريب لـ {id}",
   "models.launchWord": "تشغيل",
   "models.launch": "تشغيل التدريب",
+  "models.launchQueued": "المهمة {id} حالتها {status}. هتشتغل لما عامل التدريب (compose profile `training`) ياخدها؛ صفحة التعلّم بتوري تقدمها.",
   "models.colModel": "الموديل",
   "models.colStage": "المرحلة",
   "models.colCanary": "الـ Canary",
@@ -179,8 +183,11 @@ export const ar: Dictionary = {
   "knowledge.refreshTotals": "أُضيف {ingested}، دون تغيير {skipped}، فشل {failed}، معلّق {held}.",
   "knowledge.refreshHeld": "معلّق",
   "knowledge.refreshSourceOk": "جُلب {fetched}، أُضيف {ingested}",
-  "knowledge.retireDocsPrompt":
-    "لهذا المصدر {count} مستندًا نشطًا في المكتبة. هل تريد إزالتها من المكتبة أيضًا؟ «موافق» يزيلها الآن، و«إلغاء» يُبقيها نشطة ويحذف المصدر فقط.",
+  "knowledge.retireDocsLegend": "لو المصدر ده لسه عنده مستندات نشطة في المكتبة:",
+  "knowledge.retireDocsRetire": "شيلها من المكتبة كمان",
+  "knowledge.retireDocsKeep": "خليها نشطة واحذف المصدر بس",
+  "knowledge.retireDocsChoose": "المصدر ده عنده {count} مستند نشط. اختار تشيلها ولا تسيبها، وبعدين أكّد.",
+  "knowledge.deleteSourceLabel": "حذف المصدر {id}",
   "knowledge.idHint": "حروف إنجليزي أو أرقام أو '.' أو '_' أو ':' أو '-'، ويبدأ بحرف أو رقم",
 
   // Prompts
@@ -222,8 +229,12 @@ export const ar: Dictionary = {
   "approvals.colKind": "النوع",
   "approvals.colReasons": "الأسباب",
   "approvals.approve": "موافقة",
+  "approvals.statusFilter": "اعرض الموافقات حسب الحالة",
+  "approvals.statusAll": "كل الحالات",
+  "approvals.approveLabel": "وافق على {id}",
   "approvals.approveWord": "موافقة",
   "approvals.reject": "رفض",
+  "approvals.rejectLabel": "ارفض {id}",
   "approvals.rejectWord": "رفض",
   "approvals.superAdminDecides": "القرار للـ SuperAdmin",
 
@@ -250,9 +261,12 @@ export const ar: Dictionary = {
   "access.colRole": "الدور",
   "access.colGrantedBy": "اتمنح من",
   "access.make": "خلّيه {role}",
+  "access.makeLabel": "خلّيه {role}: {email}",
   "access.removeTitle": "شيل دور {email} في صفحة الصلاحيات",
   "access.removeAccess": "شيل الصلاحية",
+  "access.removeAccessLabel": "شيل الصلاحية: {email}",
   "access.revokeSessions": "إلغاء الجلسات",
+  "access.revokeSessionsLabel": "ألغِ الجلسات: {email}",
   "access.revokeWord": "إلغاء",
   "access.readOnly": "قراءة بس",
   "access.gdprHeading": "النسيان (GDPR)",

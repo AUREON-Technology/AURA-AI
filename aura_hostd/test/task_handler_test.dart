@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:io';
 
 import 'package:aura_hostd/src/approval_queue.dart';
+import 'package:aura_hostd/src/command_policy.dart';
 import 'package:aura_hostd/src/config.dart';
 import 'package:aura_hostd/src/containment.dart';
 import 'package:aura_hostd/src/error_codes.dart';
@@ -182,6 +183,37 @@ void main() {
       expect((run['stdout'] as String).trim(), otherDir.path);
     }, testOn: '!windows');
 
+    // Audit D4 (2026-11-30): task ids live only in memory, so after a daemon restart a known id
+    // looked like a desktop task with no bound root -- a remote task lost its `confirmed` floor
+    // and every task fell back to the first granted folder. An unknown id is now refused.
+    test('a task_id this daemon never created is refused on every task call', () async {
+      final calls = <String, Future<Object?> Function(Map<String, dynamic>)>{
+        'run': handler.run,
+        'write_file': handler.writeFile,
+        'read_file': handler.readFile,
+      };
+      for (final entry in calls.entries) {
+        await expectLater(
+          entry.value({
+            'task_id': 't_from_before_the_restart',
+            'path': 'note.txt',
+            'content': 'x',
+            'command': ['sh', '-c', 'pwd'],
+            'timeout_s': 5.0,
+            'confirmed': true,
+          }),
+          throwsA(isA<RpcError>().having((e) => e.code, 'code', HostdErrorCode.unknownTask)),
+          reason: entry.key,
+        );
+      }
+      expect(File(p.join(workspaceDir.path, 'note.txt')).existsSync(), isFalse);
+    });
+
+    test('a call with no task_id at all (an older backend) keeps working', () async {
+      final read = handler.readFile({'path': 'missing.txt'});
+      await expectLater(read, throwsA(isNot(isA<RpcError>().having((e) => e.code, 'code', HostdErrorCode.unknownTask))));
+    });
+
     test('without a cwd at create_task the first granted root is used, as before', () async {
       final created = await handler.createTask(const {});
       final run = await handler.run({
@@ -299,6 +331,32 @@ void main() {
       final result = await running.timeout(const Duration(seconds: 10));
       expect(result['exit_code'], isNot(0));
       expect(Process.runSync('pgrep', ['-f', marker]).exitCode, 1, reason: 'something survived');
+    });
+
+    test('a command from a dropped connection keeps running and is listed until it ends', () async {
+      // Audit D7 (decided 2026-12-01): a dropped connection does not kill what it started; the
+      // Host panel names it instead. Nothing is listed while the connection is still up.
+      if (Platform.isWindows) return; // sh.
+      roots.setTrusted(workspaceDir.path, true);
+      final gate = File('${workspaceDir.path}/release');
+      final running = handler.run({
+        'command': ['sh', '-c', 'while [ ! -f release ]; do sleep 0.05; done; echo done TOKEN=abc'],
+        'timeout_s': 30,
+      });
+      await Future<void>.delayed(const Duration(milliseconds: 200));
+      expect(handler.orphanedCommands(), isEmpty);
+
+      handler.markRunningOrphaned();
+      final listed = handler.orphanedCommands();
+      expect(listed, hasLength(1));
+      expect(listed.single['command'], contains('release'));
+      expect(listed.single['cwd'], isNotNull);
+      expect(listed.single['started_at'], isA<String>());
+
+      gate.writeAsStringSync('');
+      final result = await running.timeout(const Duration(seconds: 10));
+      expect(result['exit_code'], 0, reason: 'the command was left running, not killed');
+      expect(handler.orphanedCommands(), isEmpty);
     });
 
     test('output that is not valid UTF-8 comes back (U+FFFD) instead of failing the call', () async {
@@ -495,6 +553,40 @@ void main() {
       final result = await future;
       expect(result['exit_code'], 0);
       expect(Directory(p.join(workspaceDir.path, 'newdir')).existsSync(), isTrue);
+    });
+
+    // Audit D9 (2026-11-30): a file of secrets in an untrusted folder is read only once approved.
+    test('reading a .env in an untrusted folder waits for approval, then reads it', () async {
+      File(p.join(workspaceDir.path, '.env')).writeAsStringSync('API_KEY=secret');
+      final future = handler.readFile({'path': '.env', 'cwd': workspaceDir.path});
+      await Future<void>.delayed(Duration.zero);
+      expect(approvals.list(), hasLength(1));
+      expect(approvals.list().single.toJson().toString(), contains('read secrets file: .env'));
+      approvals.respond(approvals.list().single.id, true);
+      expect((await future)['content'], 'API_KEY=secret');
+    });
+
+    test('a refused secrets read returns nothing', () async {
+      File(p.join(workspaceDir.path, 'server.pem')).writeAsStringSync('-----KEY-----');
+      final future = handler.readFile({'path': 'server.pem', 'cwd': workspaceDir.path});
+      await Future<void>.delayed(Duration.zero);
+      approvals.respond(approvals.list().single.id, false);
+      await expectLater(future, throwsA(isA<RpcError>()));
+    });
+
+    test('an ordinary file, or a .env.example, is read without asking', () async {
+      File(p.join(workspaceDir.path, 'README.md')).writeAsStringSync('hi');
+      File(p.join(workspaceDir.path, '.env.example')).writeAsStringSync('API_KEY=');
+      expect((await handler.readFile({'path': 'README.md', 'cwd': workspaceDir.path}))['content'], 'hi');
+      expect((await handler.readFile({'path': '.env.example', 'cwd': workspaceDir.path}))['content'], 'API_KEY=');
+      expect(approvals.list(), isEmpty);
+    });
+
+    test('in a trusted folder a .env is read without asking', () async {
+      roots.setTrusted(workspaceDir.path, true);
+      File(p.join(workspaceDir.path, '.env')).writeAsStringSync('X=1');
+      expect((await handler.readFile({'path': '.env', 'cwd': workspaceDir.path}))['content'], 'X=1');
+      expect(approvals.list(), isEmpty);
     });
 
     test('the agent is told afterwards that the command was held, why, and that it was approved', () async {
@@ -1464,6 +1556,17 @@ void main() {
       );
     });
 
+    test('a remote task cannot read a file of secrets in an untrusted folder (audit D9)', () async {
+      setRemoteControl(true);
+      final taskId = await remoteTask();
+      File(p.join(workspaceDir.path, '.env')).writeAsStringSync('API_KEY=secret');
+      await expectLater(
+        handler.readFile({'task_id': taskId, 'path': '.env'}),
+        throwsA(isA<RpcError>().having((e) => e.code, 'code', HostdErrorCode.secretReadRemote)),
+      );
+      expect(approvals.list(), isEmpty, reason: 'nobody on the phone could answer it');
+    });
+
     test('a remote task is created once remote control is turned on', () async {
       setRemoteControl(true);
       final created = await handler.createTask({'origin': 'remote', 'cwd': root});
@@ -2021,4 +2124,22 @@ void _nameMissingExecutableTests() {
           'sh: 1: foo: not found\n');
     });
   });
+
+  group('isSecretFile (audit D9)', () {
+    test('names files of secrets', () {
+      for (final path in ['.env', 'app/.env.production', 'prod.env', 'certs/server.pem', 'tls.key',
+          'store.p12', '/home/me/.ssh/id_ed25519', '.npmrc', '.netrc', '.git-credentials',
+          'credentials.json', '/home/me/.aws/credentials', r'C:\Users\me\.docker\config.json']) {
+        expect(isSecretFile(path), isTrue, reason: path);
+      }
+    });
+
+    test('leaves ordinary files and templates alone', () {
+      for (final path in ['.env.example', '.env.sample', '.env.template', 'README.md', 'id_ed25519.pub',
+          'lib/main.dart', 'config.json', 'package.json']) {
+        expect(isSecretFile(path), isFalse, reason: path);
+      }
+    });
+  });
 }
+

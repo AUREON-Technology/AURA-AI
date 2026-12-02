@@ -19,13 +19,24 @@ export default function AuditPage() {
   const [action, setAction] = useState("");
   const [error, setError] = useState<unknown>(null);
   const [loaded, setLoaded] = useState(false);
+  // Audit A5: the gateway pages back with `before`; null once the oldest page is shown.
+  const [nextBefore, setNextBefore] = useState<string | null>(null);
+  const [filter, setFilter] = useState("");
 
   // Stable across renders (state setters are), so the mount-time effect below can list it as its
   // one dependency instead of silencing react-hooks/exhaustive-deps (audit G-10 lint gate).
-  const load = useCallback((next: string) => {
-    const query = next ? `?action=${encodeURIComponent(next)}` : "";
-    api<{ events: AuditEvent[] }>(`/admin/audit${query}`)
-      .then((body) => setRows(body.events))
+  const load = useCallback((next: string, before?: string) => {
+    const params = new URLSearchParams();
+    if (next) params.set("action", next);
+    if (before) params.set("before", before);
+    const query = params.size ? `?${params.toString()}` : "";
+    api<{ events: AuditEvent[]; next_before?: string | null }>(`/admin/audit${query}`)
+      .then((body) => {
+        setRows((current) => (before ? [...current, ...body.events] : body.events));
+        setNextBefore(body.next_before ?? null);
+        setFilter(next);
+        setError(null); // audit A8: a successful reload clears an earlier failure
+      })
       .catch((err: unknown) => setError(err))
       .finally(() => setLoaded(true));
   }, []);
@@ -85,6 +96,13 @@ export default function AuditPage() {
           {loaded && rows.length === 0 && !error ? <TableEmpty colSpan={5}>{t("audit.empty")}</TableEmpty> : null}
         </TableBody>
       </Table>
+      {nextBefore ? (
+        <div className="mt-4 flex justify-center">
+          <Button onClick={() => load(filter, nextBefore)}>
+            {t("customers.loadMore")}
+          </Button>
+        </div>
+      ) : null}
     </>
   );
 }

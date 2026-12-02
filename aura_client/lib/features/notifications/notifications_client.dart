@@ -49,12 +49,17 @@ class ServerNotification {
 
 /// A page of the inbox and the badge number the server counted.
 class ServerInbox {
-  const ServerInbox({required this.items, required this.unread});
+  const ServerInbox({required this.items, required this.unread, this.unreachable = false});
 
   static const empty = ServerInbox(items: [], unread: 0);
 
+  /// The server could not be asked (offline, or it failed): the list is the device's alone, and
+  /// the centre says so instead of reading as "no notifications" (audit C6).
+  static const unavailable = ServerInbox(items: [], unread: 0, unreachable: true);
+
   final List<ServerNotification> items;
   final int unread;
+  final bool unreachable;
 }
 
 class NotificationsClient {
@@ -103,7 +108,8 @@ final serverInboxProvider = FutureProvider.autoDispose<ServerInbox>((ref) async 
   ref.onDispose(refresh.cancel);
   try {
     return await ref.read(notificationsClientProvider).list();
-  } on AuraApiError {
-    return ServerInbox.empty;
+  } on AuraApiError catch (e) {
+    // 404: a deployment without an inbox, which is not a failure. Anything else is.
+    return e.statusCode == 404 ? ServerInbox.empty : ServerInbox.unavailable;
   }
 });

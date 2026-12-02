@@ -10,6 +10,10 @@ import 'package:aura_client/l10n/l10n.dart';
 /// `AgentRegistry`, plus any `bp_*` agents a deployed blueprint adds).
 class AgentInfo {
   final String id;
+
+  /// A custom agent's own name (audit C7). Null for a built-in persona, whose label is localized
+  /// by [personaDisplay].
+  final String? name;
   final String description;
   final String version;
   // Whether *this caller's* granted capabilities satisfy the persona's required_capabilities
@@ -17,6 +21,11 @@ class AgentInfo {
   // must never let the user select a persona where this is false -- doing so doesn't error, it
   // silently answers as the orchestrator instead (see `requiredCapabilities` below).
   final bool usable;
+
+  /// Whether this server has a model allowed to receive this persona's turns (audit E1). False
+  /// for the Engineer on a server whose models may not see sensitive content: every turn would
+  /// be refused. An older server does not say, which reads as true.
+  final bool servable;
   // The capabilities `AgentRegistry.resolve()` requires before it will resolve to this persona
   // rather than silently falling back to the orchestrator. Empty for personas with no gate.
   final Set<String> requiredCapabilities;
@@ -33,7 +42,9 @@ class AgentInfo {
     required this.id,
     required this.description,
     required this.version,
+    this.name,
     this.usable = true,
+    this.servable = true,
     this.requiredCapabilities = const {},
     this.allowedTools,
     this.riskCeiling = '',
@@ -50,6 +61,7 @@ class AgentInfo {
       // Absent on an un-upgraded backend -- default true so an older server's behavior (no
       // client-side gating at all) is unchanged rather than everything becoming unselectable.
       usable: json['usable'] as bool? ?? true,
+      servable: json['servable'] as bool? ?? true,
       requiredCapabilities: rawRequired is List
           ? rawRequired.map((c) => c.toString()).toSet()
           : const {},
@@ -90,9 +102,23 @@ void _refetchOnResume(Ref ref) {
   ref.onDispose(listener.dispose);
 }
 
+/// Names of the person's custom agents by id, as the last `GET /agents` listed them, so every
+/// place that labels a persona (picker, composer, message bubbles) shows the name, not a UUID.
+final Map<String, String> _customAgentNames = {};
+
+void rememberCustomAgentNames(Map<String, String> names) {
+  _customAgentNames
+    ..clear()
+    ..addAll(names);
+}
+
 (String label, IconData icon) personaDisplay(String agentId) {
   final known = _knownPersonas(currentL10n)[agentId];
   if (known != null) return known;
+  final custom = _customAgentNames[agentId];
+  if (custom != null) return (custom, Icons.tune);
+  // A custom agent this device has not listed yet (or one since deleted): never show its UUID.
+  if (_uuidShape.hasMatch(agentId)) return (currentL10n.customAgentFallbackName, Icons.tune);
   final label = agentId
       .split('_')
       .where((w) => w.isNotEmpty)
@@ -100,6 +126,8 @@ void _refetchOnResume(Ref ref) {
       .join(' ');
   return (label.isEmpty ? agentId : label, Icons.smart_toy_outlined);
 }
+
+final _uuidShape = RegExp(r'^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$');
 
 /// Live persona list from the backend. Replaces the client's previously
 /// hardcoded list, which named a non-existent "academic_coach" and was
@@ -125,10 +153,27 @@ final agentsProvider = FutureProvider<List<AgentInfo>>((ref) async {
       );
   final rows = decoded['agents'];
   final elsewhere = decoded['engineer_workspaces'];
+  final builtins = (rows is List ? rows : const [])
+      .whereType<Map>()
+      .map((a) => AgentInfo.fromJson(a.map((k, v) => MapEntry(k.toString(), v))))
+      .toList();
+  // The person's own agents (audit C7) follow the built-ins. Each runs on its base persona, so it
+  // is selectable exactly when that persona is.
+  final custom = decoded['custom_agents'];
+  final customs = <AgentInfo>[
+    for (final c in custom is List ? custom : const [])
+      if (c is Map && c['id'] is String && c['name'] is String)
+        AgentInfo(
+          id: c['id'] as String,
+          name: c['name'] as String,
+          description: c['description']?.toString() ?? '',
+          version: '',
+          usable: builtins.where((b) => b.id == c['base_agent']).firstOrNull?.usable ?? true,
+        ),
+  ];
+  rememberCustomAgentNames({for (final c in customs) c.id: c.name!});
   return AgentList(
-    (rows is List ? rows : const [])
-        .whereType<Map>()
-        .map((a) => AgentInfo.fromJson(a.map((k, v) => MapEntry(k.toString(), v)))),
+    [...builtins, ...customs],
     engineerWorkspaces: (elsewhere is List ? elsewhere : const [])
         .whereType<Map>()
         .map((w) => WorkspaceSummary.fromJson(w.map((k, v) => MapEntry(k.toString(), v))))

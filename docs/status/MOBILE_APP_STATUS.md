@@ -10,6 +10,20 @@ iOS:
 
 Evidence scale and refresh steps: [README.md](README.md).
 
+## Update 2026-12-01 (Engineer projects, Phases 1–8, branch `anas/pensive-edison-9kb8we`, draft PR #334)
+
+**TESTED locally, not CI-run, not live, not tried by a person.** What the app gained:
+- **New project** (`/engineer-tasks/new`): a spec, files of any type with a status each, a repository and base branch or none, and where it runs. "This computer" is disabled when no computer is connected.
+- **Plan review:** approve, ask for changes, or reject an analyst's plan; a cut-short plan cannot be approved.
+- **The task page:** the held push, commit and PR, each approved on its own; the PR link or the ZIP download; Try again on a retryable failure; the step running now ("Step 3 of 7: …").
+- **Notifications:** "A plan is ready" and "Project finished / stopped" open the task.
+- **Projects:** a plan, its revisions and its build are one row; the Engineer page shows the projects in progress (UX-03).
+- **Wide web windows:** the tasks list stays beside the open task (UX-10).
+- **Arabic at 360 px:** every project screen is checked by a layout test; two overflows were fixed.
+- EN and AR strings.
+
+Flutter 3.44.6 on the Phase 8 head: `flutter analyze` clean, `flutter test` 1,616 passed, 4 skipped. Windows CI ran all 1,608 tests green; its build step fails identically on `main`. **Not shown:** a run against a real server, screen-reader output, and the right-to-left layout by eye on a device.
+
 ## Update 2026-11-22 (web app, PR #288, checked on `ee9f9fc`, merged as `aa0a391`)
 
 The Flutter client now also ships as a browser app at `https://web.aureon-ai.tech/app/`, with the

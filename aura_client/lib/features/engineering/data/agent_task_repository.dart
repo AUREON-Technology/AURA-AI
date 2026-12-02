@@ -1,9 +1,54 @@
 import 'dart:convert';
+import 'dart:typed_data';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import 'package:aura_client/core/auth/token_manager.dart';
+import 'package:aura_client/core/config/backend_url_provider.dart';
 import 'package:aura_client/core/network/aura_api_client.dart';
 import 'package:aura_client/core/network/aura_api_error.dart';
+import 'package:aura_client/core/security/device_validation_service.dart';
+import 'package:aura_client/core/workspaces/active_workspace.dart';
+import 'package:aura_client/l10n/l10n.dart';
+import 'package:http/http.dart' as http;
+import 'package:aura_client/features/chat/data/turn_meta.dart' show PendingToolCall;
+import 'package:file_picker/file_picker.dart';
+import 'package:url_launcher/url_launcher.dart';
+
+/// Where a running task is in its plan (ADR-066): descriptions only, never a tool's arguments.
+class TaskProgress {
+  const TaskProgress({required this.done, required this.total, this.current});
+
+  factory TaskProgress.fromJson(Map<String, dynamic> json) {
+    final done = json['done'];
+    final total = json['total'];
+    final current = json['current']?.toString().trim();
+    return TaskProgress(
+      done: done is int ? done : 0,
+      total: total is int ? total : 0,
+      current: current == null || current.isEmpty ? null : current,
+    );
+  }
+
+  final int done;
+  final int total;
+  final String? current;
+
+  /// The 1-based number of the step running now (never past [total]).
+  int get step => done + 1 > total ? total : done + 1;
+}
+
+/// Whether the person's computer (`aura_hostd`) is connected now: `GET /api/v3/runtime/status`.
+/// Null when that cannot be told (no Engineer grant, offline): the composer then does not block.
+final runtimeConnectedProvider = FutureProvider.autoDispose<bool?>((ref) async {
+  try {
+    final decoded = await ref.read(auraApiClientProvider).json(method: 'GET', path: '/api/v3/runtime/status');
+    final connected = decoded['connected'];
+    return connected is bool ? connected : null;
+  } catch (_) {
+    return null;
+  }
+});
 
 /// One task as `GET /api/v3/agents/tasks` and `POST /api/v3/agents/tasks` return it (ADR-043).
 class AgentTask {
@@ -15,27 +60,100 @@ class AgentTask {
     required this.createdAt,
     this.queuePosition,
     this.errorMessage,
+    this.errorKind,
+    this.errorDetails = const {},
+    this.errorRetryable = false,
+    this.startedAt,
     this.runId,
+    this.resultMessage,
+    this.resultTruncated = false,
+    this.delivery,
+    this.handoff,
+    this.complexity,
+    this.pendingCalls = const [],
+    this.toolsUsed = const [],
+    this.delivered,
+    this.progress,
   });
 
   final String id;
   final String goal;
   final String persona;
 
-  /// queued | running | awaiting_approval | succeeded | failed | cancelled; an unknown status is
-  /// kept as the server sent it.
+  /// queued | running | awaiting_approval | succeeded | failed | cancelled, and for an analyst's
+  /// project plan plan_ready | plan_approved | plan_revised | plan_rejected (ADR-061); an unknown
+  /// status is kept as the server sent it.
   final String status;
   final DateTime createdAt;
   final int? queuePosition;
   final String? errorMessage;
+
+  /// `error.kind` (e.g. `capability_unavailable`), so the page can say why in the person's words
+  /// rather than the server's generic "The turn did not complete."
+  final String? errorKind;
+  final Map<String, dynamic> errorDetails;
+
+  /// The failure is worth retrying (a restart's `interrupted`, a busy provider): Try again.
+  final bool errorRetryable;
+  final DateTime? startedAt;
   final String? runId;
 
+  /// `result.message`: the answer, or for `plan_ready` the analyst's plan. Only `GET` of one task
+  /// carries it; the list carries a summary instead.
+  final String? resultMessage;
+
+  /// The answer was cut short by the server (a truncated plan cannot be approved).
+  final bool resultTruncated;
+
+  /// `{repo, base, target, mode, agent_branch?}` for a project task; null otherwise.
+  final Map<String, dynamic>? delivery;
+
+  /// `{to_task_id, kind}` on a decided plan, `{from_task_id, kind}` on the task it led to.
+  final Map<String, dynamic>? handoff;
+
+  /// `low` / `medium` / `high` from the approved plan (ADR-062); null otherwise.
+  final String? complexity;
+
+  /// The calls the Engineer stopped on (`result.pending_tool_calls`): each is confirmed on its
+  /// own (owner decision D-7) through `POST /agents/tasks/{id}/approve`.
+  final List<PendingToolCall> pendingCalls;
+
+  /// `result.tools_used`: what the task's turn ran.
+  final List<String> toolsUsed;
+
+  /// `{pr_url, artifact}`: what a project task has delivered so far (ADR-063).
+  final Map<String, dynamic>? delivered;
+
+  /// `{done, total, current}`: the steps the running turn has reported (ADR-066, UX-05). Null
+  /// until the first step starts, and on a server that does not send it.
+  final TaskProgress? progress;
+
+  String? get deliveryMode => delivery?['mode']?.toString();
+  String? get prUrl => delivered?['pr_url']?.toString();
+  Map<String, dynamic>? get artifact {
+    final value = delivered?['artifact'];
+    return value is Map ? value.map((k, v) => MapEntry(k.toString(), v)) : null;
+  }
+
+  /// The rating to show: the task's own, or for a plan awaiting review, read from the plan, so
+  /// the person sees which model tier will build it before approving.
+  String? get shownComplexity => complexity ?? (isPlanReady ? planComplexity(resultMessage ?? '') : null);
+
   bool get isFailed => status == 'failed';
+  bool get isPlanReady => status == 'plan_ready';
+
+  /// Still moving on the server: worth refreshing while someone looks at it.
+  bool get isActive => status == 'queued' || status == 'running';
 
   factory AgentTask.fromJson(Map<String, dynamic> json, {Map<String, dynamic>? queue}) {
     final error = json['error'];
     final position = queue?['position'];
+    final result = json['result'];
+    final delivery = json['delivery'];
+    final handoff = json['handoff'];
+    final progress = json['progress'];
     return AgentTask(
+      progress: progress is Map ? TaskProgress.fromJson(_asMap(progress)) : null,
       id: json['id']?.toString() ?? '',
       goal: json['goal']?.toString() ?? '',
       persona: json['persona']?.toString() ?? '',
@@ -43,7 +161,26 @@ class AgentTask {
       createdAt: DateTime.tryParse(json['created_at']?.toString() ?? '') ?? DateTime.now(),
       queuePosition: position is int ? position : null,
       errorMessage: error is Map ? error['message']?.toString() : null,
+      errorKind: error is Map ? error['kind']?.toString() : null,
+      errorDetails: error is Map && error['details'] is Map ? _asMap(error['details']) : const {},
+      errorRetryable: error is Map && error['retryable'] == true,
+      startedAt: DateTime.tryParse(json['started_at']?.toString() ?? ''),
       runId: json['run_id']?.toString(),
+      resultMessage: result is Map ? result['message']?.toString() : null,
+      resultTruncated: result is Map && result['truncated'] == true,
+      delivery: delivery is Map ? _asMap(delivery) : null,
+      handoff: handoff is Map ? _asMap(handoff) : null,
+      complexity: const {'low', 'medium', 'high'}.contains(json['complexity']) ? json['complexity'] as String : null,
+      pendingCalls: result is Map && result['pending_tool_calls'] is List
+          ? (result['pending_tool_calls'] as List)
+              .whereType<Map>()
+              .map((c) => PendingToolCall.fromJson(_asMap(c)))
+              .toList()
+          : const [],
+      toolsUsed: result is Map && result['tools_used'] is List
+          ? (result['tools_used'] as List).map((t) => t.toString()).toList()
+          : const [],
+      delivered: json['delivered'] is Map ? _asMap(json['delivered']) : null,
     );
   }
 }
@@ -57,6 +194,109 @@ class AgentTaskAccepted {
   /// True when the server had already accepted this `client_request_id` (HTTP 200): the earlier
   /// attempt got through and only its answer was lost, so nothing ran a second time.
   final bool idempotentReplay;
+}
+
+/// `low` / `medium` / `high` from a plan's Complexity section, read the way the server reads it
+/// (`aura_core/domain/project.py`): any case, a `## Complexity` heading or a `Complexity:` label,
+/// the first word after it. Anything else is null -- never a guessed tier.
+String? planComplexity(String plan) {
+  final match = RegExp(
+    r'(?:^\s{0,3}#{1,6}\s*complexity\b[^\n]*\n|\bcomplexity\s*:)\s*\W*([A-Za-z]+)',
+    caseSensitive: false,
+    multiLine: true,
+  ).firstMatch(plan);
+  final word = match?.group(1)?.toLowerCase();
+  return const {'low', 'medium', 'high'}.contains(word) ? word : null;
+}
+
+/// One file attached to a project (`POST /agents/tasks/attachments`, ADR-064).
+class TaskAttachment {
+  const TaskAttachment({
+    required this.id,
+    required this.name,
+    required this.bytes,
+    required this.kind,
+    required this.status,
+    this.chars = 0,
+    this.notes = const [],
+  });
+
+  final String id;
+  final String name;
+  final int bytes;
+  final String kind;
+
+  /// read | partly_read | unreadable: an image or audio file is attached and named, but its
+  /// contents are not text the analyst can read.
+  final String status;
+  final int chars;
+  final List<String> notes;
+
+  factory TaskAttachment.fromJson(Map<String, dynamic> json) => TaskAttachment(
+        id: json['id']?.toString() ?? '',
+        name: json['name']?.toString() ?? '',
+        bytes: (json['bytes'] as num?)?.toInt() ?? 0,
+        kind: json['kind']?.toString() ?? '',
+        status: json['status']?.toString() ?? 'unreadable',
+        chars: (json['chars'] as num?)?.toInt() ?? 0,
+        notes: (json['notes'] is List) ? [for (final n in json['notes'] as List) n.toString()] : const [],
+      );
+}
+
+/// Uploads one file and answers what the server could read of it. A provider so tests can stand in
+/// for the multipart request, which [AuraApiClient] does not carry (the knowledge upload builds its
+/// own the same way).
+final taskAttachmentUploaderProvider = Provider<Future<TaskAttachment> Function(String name, Uint8List bytes)>(
+  (ref) => (name, bytes) => _uploadAttachment(ref, name, bytes),
+);
+
+Future<TaskAttachment> _uploadAttachment(Ref ref, String name, Uint8List bytes) async {
+  final tokens = ref.read(tokenManagerProvider);
+  final backend = ref.read(backendUrlProvider);
+  Future<http.StreamedResponse> send() async {
+    final token = await tokens.getValidAccessToken();
+    final request = http.MultipartRequest('POST', Uri.parse('$backend/api/v3/agents/tasks/attachments'))
+      ..files.add(http.MultipartFile.fromBytes('file', bytes, filename: name));
+    if (token != null) request.headers['Authorization'] = 'Bearer $token';
+    request.headers.addAll(await workspaceHeaders(ref));
+    request.headers.addAll(await DeviceValidationService.getAttestationHeaders(backendUrl: backend));
+    return http.Client().send(request);
+  }
+
+  var streamed = await send().timeout(const Duration(minutes: 3));
+  if (streamed.statusCode == 401) {
+    tokens.invalidateAccessToken();
+    streamed = await send().timeout(const Duration(minutes: 3));
+  }
+  final response = await http.Response.fromStream(streamed);
+  if (response.statusCode != 201) {
+    throw AuraApiError.fromResponse(statusCode: response.statusCode, body: response.body);
+  }
+  return TaskAttachment.fromJson(_asMap(_asMap(jsonDecode(response.body))['attachment']));
+}
+
+/// The task's download is gone: never packaged, or past its keep time.
+class ArtifactExpired implements Exception {
+  const ArtifactExpired();
+}
+
+/// Opens a link outside the app (a pull request). A provider so tests can see what would open.
+final taskLinkOpenerProvider = Provider<Future<bool> Function(Uri)>(
+  (ref) => (uri) => launchUrl(uri, mode: LaunchMode.externalApplication),
+);
+
+/// Saves bytes to a file the person picks; returns where, or null when they cancelled. On the web
+/// this is a browser download. A provider so tests can see what would be saved.
+final taskFileSaverProvider = Provider<Future<String?> Function(String name, Uint8List bytes)>(
+  (ref) => (name, bytes) => FilePicker.platform.saveFile(fileName: name, bytes: bytes),
+);
+
+/// What a plan action answered: the task it created (`task`) and the plan task as it now is.
+class PlanActionResult {
+  const PlanActionResult({required this.task, this.planTask});
+
+  final AgentTask task;
+  final AgentTask? planTask;
 }
 
 Map<String, dynamic> _asMap(Object? value) =>
@@ -79,6 +319,8 @@ class AgentTaskRepository {
     required String clientRequestId,
     String? persona,
     String? priority,
+    List<String> attachments = const [],
+    Map<String, dynamic>? delivery,
   }) async {
     final response = await _api.request(
       method: 'POST',
@@ -89,6 +331,8 @@ class AgentTaskRepository {
         'persona': ?persona,
         'priority': ?priority,
         'client_request_id': clientRequestId,
+        if (attachments.isNotEmpty) 'attachments': attachments,
+        'delivery': ?delivery,
       },
     );
     if (response.statusCode != 200 && response.statusCode != 202) {
@@ -111,6 +355,111 @@ class AgentTaskRepository {
     );
   }
 
+  /// `GET /agents/tasks/{id}`: one of the caller's tasks, with its full result. Throws
+  /// [AuraApiError] (404 for a task that expired or is not the caller's).
+  Future<AgentTask> get(String id) async {
+    final decoded = await _api.json(method: 'GET', path: '/api/v3/agents/tasks/${Uri.encodeComponent(id)}');
+    return AgentTask.fromJson(_asMap(decoded['task']), queue: _asMap(decoded['queue']));
+  }
+
+  /// `POST /agents/tasks/{id}/plan/approve`: the plan becomes an Engineer task (ADR-061). The
+  /// same [clientRequestId] on a retry returns the same Engineer task instead of a second one.
+  Future<PlanActionResult> approvePlan(String id, {String? clientRequestId}) =>
+      _planAction(
+        '/api/v3/agents/tasks/${Uri.encodeComponent(id)}/plan/approve',
+        {'client_request_id': ?clientRequestId},
+        clientRequestId,
+      );
+
+  /// `POST /agents/tasks/{id}/plan/feedback`: a revised plan is written as a new analyst task.
+  Future<PlanActionResult> sendPlanFeedback(String id, String feedback, {String? clientRequestId}) =>
+      _planAction(
+        '/api/v3/agents/tasks/${Uri.encodeComponent(id)}/plan/feedback',
+        {'feedback': feedback, 'client_request_id': ?clientRequestId},
+        clientRequestId,
+      );
+
+  /// `POST /agents/tasks/{id}/plan/reject`: nothing runs.
+  Future<AgentTask> rejectPlan(String id) async {
+    final decoded = await _api.json(
+      method: 'POST',
+      path: '/api/v3/agents/tasks/${Uri.encodeComponent(id)}/plan/reject',
+      body: const {},
+    );
+    return AgentTask.fromJson(_asMap(decoded['task']));
+  }
+
+  /// [path] is written out at each call site (not assembled here) so the API reachability scan
+  /// (`aura_backend/scripts/api_reachability.py`) can see which routes the app calls.
+  Future<PlanActionResult> _planAction(
+    String path,
+    Map<String, dynamic> body,
+    String? clientRequestId,
+  ) async {
+    final decoded = await _api.json(
+      method: 'POST',
+      path: path,
+      body: body,
+      idempotencyKey: clientRequestId,
+    );
+    final plan = decoded['plan_task'];
+    return PlanActionResult(
+      task: AgentTask.fromJson(_asMap(decoded['task']), queue: _asMap(decoded['queue'])),
+      planTask: plan is Map ? AgentTask.fromJson(_asMap(plan)) : null,
+    );
+  }
+
+  /// `POST /agents/tasks/{id}/approve` with exactly [approvalIds]: the task resumes and runs only
+  /// those calls, once (ADR-006). [clientRequestId] makes a retried approval return the same task.
+  Future<AgentTask> approveCalls(String id, List<String> approvalIds, {String? clientRequestId}) async {
+    final decoded = await _api.json(
+      method: 'POST',
+      path: '/api/v3/agents/tasks/${Uri.encodeComponent(id)}/approve',
+      body: {'approval_ids': approvalIds, 'client_request_id': ?clientRequestId},
+      idempotencyKey: clientRequestId,
+    );
+    return AgentTask.fromJson(_asMap(decoded['task']), queue: _asMap(decoded['queue']));
+  }
+
+  /// `POST /agents/tasks/{id}/retry`: a retryable failure runs again as the same task (ADR-065).
+  Future<AgentTask> retry(String id) async {
+    final decoded = await _api.json(
+      method: 'POST',
+      path: '/api/v3/agents/tasks/${Uri.encodeComponent(id)}/retry',
+      body: const {},
+    );
+    return AgentTask.fromJson(_asMap(decoded['task']), queue: _asMap(decoded['queue']));
+  }
+
+  /// `POST /agents/tasks/{id}/cancel`: stops the task; nothing held runs.
+  Future<AgentTask> cancel(String id) async {
+    final decoded = await _api.json(
+      method: 'POST',
+      path: '/api/v3/agents/tasks/${Uri.encodeComponent(id)}/cancel',
+      body: const {},
+    );
+    return AgentTask.fromJson(_asMap(decoded['task']));
+  }
+
+  /// `GET /agents/tasks/{id}/artifact`: the project's ZIP (ADR-063). Throws [ArtifactExpired] when
+  /// the server no longer has it, [AuraApiError] for any other refusal.
+  Future<Uint8List> downloadArtifact(String id) async {
+    final response = await _api.request(
+      method: 'GET',
+      path: '/api/v3/agents/tasks/${Uri.encodeComponent(id)}/artifact',
+      timeout: const Duration(seconds: 120),
+    );
+    if (response.statusCode == 404) throw const ArtifactExpired();
+    if (response.statusCode != 200) {
+      throw AuraApiError.fromResponse(
+        statusCode: response.statusCode,
+        body: response.body,
+        correlationId: response.headers['x-correlation-id'],
+      );
+    }
+    return response.bodyBytes;
+  }
+
   /// `GET /agents/tasks`: the caller's own tasks, newest first.
   Future<List<AgentTask>> list({int limit = 20}) async {
     final decoded = await _api.json(method: 'GET', path: '/api/v3/agents/tasks?limit=$limit');
@@ -123,7 +472,71 @@ final agentTaskRepositoryProvider = Provider<AgentTaskRepository>(
   (ref) => AgentTaskRepository(ref.read(auraApiClientProvider)),
 );
 
+/// One project as the person thinks of it (UX-03): the analyst's plan, any revisions, and the
+/// Engineer task the approved plan became, joined by their `handoff` links. A task with no links
+/// (a chat-started task, an ordinary agent task) is a project of one.
+class AgentProject {
+  const AgentProject(this.tasks);
+
+  /// Oldest first: the task the person submitted, then each one it led to.
+  final List<AgentTask> tasks;
+
+  AgentTask get first => tasks.first;
+  AgentTask get latest => tasks.last;
+  String get goal => first.goal;
+  bool get built => tasks.any((t) => t.persona == 'engineer');
+  int get revisions => tasks.where((t) => t.status == 'plan_revised').length;
+
+  /// Not finished: worth a place on the Engineer page.
+  bool get inProgress => const {'queued', 'running', 'awaiting_approval', 'plan_ready'}.contains(latest.status);
+}
+
+/// [tasks] (newest first, as the server lists them) as projects, newest activity first. A task
+/// whose link points outside the list (an older page) starts its own chain; a cycle cannot loop.
+List<AgentProject> groupProjects(List<AgentTask> tasks) {
+  final byId = {for (final t in tasks) t.id: t};
+  String? link(AgentTask t, String key) {
+    final value = t.handoff?[key]?.toString();
+    return value != null && byId.containsKey(value) ? value : null;
+  }
+
+  final projects = <AgentProject>[];
+  final seen = <String>{};
+  for (final start in tasks.reversed) {
+    if (seen.contains(start.id) || link(start, 'from_task_id') != null) continue;
+    final chain = <AgentTask>[];
+    for (AgentTask? t = start; t != null && seen.add(t.id); t = byId[link(t, 'to_task_id')]) {
+      chain.add(t);
+    }
+    projects.add(AgentProject(chain));
+  }
+  // Anything left (a chain whose start was not in the list) is shown on its own, never dropped.
+  for (final t in tasks.reversed) {
+    if (seen.add(t.id)) projects.add(AgentProject([t]));
+  }
+  projects.sort((a, b) => b.latest.createdAt.compareTo(a.latest.createdAt));
+  return projects;
+}
+
+/// Why [task] failed, in the person's words: a known `error.kind` gets a real reason (a task the
+/// server refused because no model may read its private content says so), anything else the
+/// server's own message. Null when it did not fail.
+String? agentTaskErrorText(AppLocalizations l10n, AgentTask task) {
+  final kind = task.errorKind;
+  if (kind == 'capability_unavailable' && task.errorDetails['data_classification'] == 'sensitive') {
+    return l10n.agentTaskPrivateContentUnavailable;
+  }
+  if (kind == 'user_quota_exhausted') return l10n.agentTaskAllowanceSpent;
+  if (kind == 'all_providers_failed' || kind == 'capability_unavailable') return l10n.agentTaskModelUnavailable;
+  return task.errorMessage;
+}
+
 /// Recent tasks the server holds for this person; `autoDispose` so the screen always reads fresh.
 final agentTasksProvider = FutureProvider.autoDispose<List<AgentTask>>(
   (ref) => ref.read(agentTaskRepositoryProvider).list(),
+);
+
+/// One task by id, with its full result (the plan, for an analyst task).
+final agentTaskProvider = FutureProvider.autoDispose.family<AgentTask, String>(
+  (ref, id) => ref.read(agentTaskRepositoryProvider).get(id),
 );

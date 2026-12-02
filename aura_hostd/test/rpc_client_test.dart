@@ -51,6 +51,19 @@ class _FakeServer {
 /// when the machine is busy (the whole suite runs files in parallel). Waits for [condition] for up
 /// to 5s instead of a single zero-delay turn, which failed intermittently under load. The test's
 /// assertion that follows is unchanged; this only stops it running before the client could know.
+/// Waits for [socket]'s first frame and keeps reading after it. `socket.first` stops listening,
+/// so the `hello` that follows `auth` (audit D5) arrived on a socket nobody read, and on Windows
+/// the connection then ended abnormally (1006) instead of with the close code under test.
+Future<void> _firstFrame(WebSocket socket) {
+  final first = Completer<void>();
+  socket.listen((_) {
+    if (!first.isCompleted) first.complete();
+  }, onDone: () {
+    if (!first.isCompleted) first.complete();
+  });
+  return first.future;
+}
+
 Future<void> _settle(bool Function() condition) async {
   final deadline = DateTime.now().add(const Duration(seconds: 5));
   while (!condition() && DateTime.now().isBefore(deadline)) {
@@ -114,6 +127,9 @@ void main() {
     final first = incoming.current;
     final firstFrames = StreamIterator(first);
     await firstFrames.moveNext(); // auth
+    // And the hello that follows it (audit D5): left unread, the close below did not finish on
+    // Windows before the late result was sent, so it looked delivered.
+    await firstFrames.moveNext(); // hello
     // Prints, then keeps running past the close: both its stream frames and its result land on
     // a socket that is already gone.
     first.add(jsonEncode({
@@ -131,8 +147,9 @@ void main() {
 
     expect(await incoming.moveNext().timeout(const Duration(seconds: 5)), isTrue,
         reason: 'the daemon reconnects after the drop');
-    // Give the late result time to be attempted on the closed socket.
-    await Future<void>.delayed(const Duration(milliseconds: 600));
+    // Wait for the late result to be attempted on the closed socket. Bounded, not a fixed 600 ms:
+    // on a Windows runner, starting `sh` alone can take longer than that.
+    await _settle(() => logs.any((l) => l.contains('dropping')));
     expect(logs.where((l) => l.contains('dropping')), isNotEmpty);
     expect(client.isFinished, isFalse);
     await incoming.current.close();
@@ -145,7 +162,7 @@ void main() {
     httpServer.listen((request) async {
       connections++;
       final socket = await WebSocketTransformer.upgrade(request);
-      await socket.first; // the auth frame
+      await _firstFrame(socket); // the auth frame
       await socket.close(4401);
     });
     final client = HostAgentClient(
@@ -179,6 +196,64 @@ void main() {
     expect(firstFrame['token'], 'secret-token');
   });
 
+  // Audit D3 (2026-11-30): a device token in its last week is renewed over the socket and saved.
+  String jwtExpiringIn(Duration left) {
+    String part(Object value) => base64Url.encode(utf8.encode(jsonEncode(value))).replaceAll('=', '');
+    final exp = DateTime.now().toUtc().add(left).millisecondsSinceEpoch ~/ 1000;
+    return '${part({'alg': 'HS256'})}.${part({'sub': 'u1', 'exp': exp})}.sig';
+  }
+
+  test('a token in its last week asks for a successor and saves the one it gets', () async {
+    final old = jwtExpiringIn(const Duration(days: 3));
+    final saved = <String>[];
+    final client = HostAgentClient(
+      wsUrl: server.wsUrl,
+      authToken: old,
+      taskHandler: TaskHandler(WorkspaceRoots(const [])),
+      logger: (_) {},
+    )..onTokenRenewed = saved.add;
+    unawaited(client.run());
+    addTearDown(client.stop);
+
+    final socket = await server.clientSocket;
+    final frames = socket.map((m) => jsonDecode(m as String) as Map<String, dynamic>);
+    final received = <Map<String, dynamic>>[];
+    final sub = frames.listen(received.add);
+    addTearDown(sub.cancel);
+    await _settle(() => received.length >= 3);
+    expect(received.map((f) => f['type']), ['auth', 'hello', 'renew']);
+
+    socket.add(jsonEncode({'type': 'renewed', 'token': 'successor-token', 'expires_in': 2592000}));
+    await _settle(() => saved.isNotEmpty);
+    expect(saved, ['successor-token']);
+    expect(client.authToken, 'successor-token');
+  });
+
+  test('a token with weeks left does not ask', () {
+    expect(tokenExpiresWithin(jwtExpiringIn(const Duration(days: 20)), HostAgentClient.renewWithin), isFalse);
+    expect(tokenExpiresWithin(jwtExpiringIn(const Duration(days: 6)), HostAgentClient.renewWithin), isTrue);
+    expect(tokenExpiresWithin('opaque-token', HostAgentClient.renewWithin), isFalse);
+  });
+
+  // Audit D5 (2026-11-30): the daemon declares its protocol and what it enforces.
+  test('says hello, with its protocol and capabilities, right after auth', () async {
+    final client = HostAgentClient(
+      wsUrl: server.wsUrl,
+      authToken: 'secret-token',
+      taskHandler: TaskHandler(WorkspaceRoots(const [])),
+      logger: (_) {},
+    );
+    unawaited(client.run());
+    addTearDown(client.stop);
+
+    final socket = await server.clientSocket;
+    final frames = await socket.take(2).map((m) => jsonDecode(m as String) as Map<String, dynamic>).toList();
+    expect(frames.first['type'], 'auth');
+    expect(frames.last['type'], 'hello');
+    expect(frames.last['protocol'], HostAgentClient.protocolVersion);
+    expect(frames.last['capabilities'], containsAll(['origin', 'confirmed', 'unknown_task', 'renew']));
+  });
+
   test('answers a create_task call with a result frame carrying the same id', () async {
     final handler = TaskHandler(WorkspaceRoots(const []));
     final client = HostAgentClient(
@@ -193,6 +268,7 @@ void main() {
     final socket = await server.clientSocket;
     final frames = StreamQueue(socket.map((m) => jsonDecode(m as String) as Map<String, dynamic>));
     await frames.next; // auth frame
+    await frames.next; // hello frame (audit D5)
 
     socket.add(jsonEncode({'type': 'call', 'id': 'abc123', 'method': 'create_task', 'params': {}}));
     final response = await frames.next;
@@ -215,6 +291,7 @@ void main() {
     final socket = await server.clientSocket;
     final frames = StreamQueue(socket.map((m) => jsonDecode(m as String) as Map<String, dynamic>));
     await frames.next; // auth frame
+    await frames.next; // hello frame (audit D5)
     socket.add(jsonEncode({'type': 'cancel', 'id': 'abc123'}));
     await Future<void>.delayed(const Duration(milliseconds: 100));
     expect(handler.cancelled, ['abc123']);
@@ -235,6 +312,7 @@ void main() {
     final socket = await server.clientSocket;
     final frames = StreamQueue(socket.map((m) => jsonDecode(m as String) as Map<String, dynamic>));
     await frames.next; // auth frame
+    await frames.next; // hello frame (audit D5)
 
     socket.add(jsonEncode({'type': 'call', 'id': 'x1', 'method': 'delete_everything', 'params': {}}));
     final response = await frames.next;
@@ -259,6 +337,7 @@ void main() {
     final socket = await server.clientSocket;
     final frames = StreamQueue(socket.map((m) => jsonDecode(m as String) as Map<String, dynamic>));
     await frames.next; // auth frame
+    await frames.next; // hello frame (audit D5)
 
     socket.add(jsonEncode({
       'type': 'call',
@@ -291,6 +370,7 @@ void main() {
     final socket = await server.clientSocket;
     final frames = StreamQueue(socket.map((m) => jsonDecode(m as String) as Map<String, dynamic>));
     await frames.next; // auth frame
+    await frames.next; // hello frame (audit D5)
 
     socket.add(jsonEncode({
       'type': 'call',
@@ -331,6 +411,7 @@ void main() {
     final socket = await server.clientSocket;
     final frames = StreamQueue(socket.map((m) => jsonDecode(m as String) as Map<String, dynamic>));
     await frames.next; // auth frame
+    await frames.next; // hello frame (audit D5)
 
     socket.add(jsonEncode({
       'type': 'call',
@@ -366,6 +447,7 @@ void main() {
     final socket = await server.clientSocket;
     final frames = StreamQueue(socket.map((m) => jsonDecode(m as String) as Map<String, dynamic>));
     await frames.next; // auth frame
+    await frames.next; // hello frame (audit D5)
 
     socket.add(jsonEncode({
       'type': 'call',
@@ -522,7 +604,7 @@ void main() {
       httpServer.listen((request) async {
         connections++;
         final socket = await WebSocketTransformer.upgrade(request);
-        await socket.first; // the auth frame
+        await _firstFrame(socket); // the auth frame
         if (connections < 3) {
           await socket.close(code);
         } else if (!reconnected.isCompleted) {

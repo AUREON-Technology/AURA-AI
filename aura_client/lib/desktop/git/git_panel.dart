@@ -290,7 +290,9 @@ class _GitPanelState extends ConsumerState<GitPanel> {
               onPressed: staged.isEmpty || git.busy || _messageController.text.trim().isEmpty
                   ? null
                   : () async {
-                      await ref.read(gitNotifierProvider.notifier).commit(_messageController.text.trim());
+                      final committed =
+                          await ref.read(gitNotifierProvider.notifier).commit(_messageController.text.trim());
+                      if (!committed || !mounted) return;
                       _messageController.clear();
                       if (_historyExpanded) {
                         await ref.read(gitNotifierProvider.notifier).loadLog();
