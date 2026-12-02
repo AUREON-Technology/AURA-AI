@@ -98,6 +98,48 @@ abstract class AppLocalizations {
     Locale('en'),
   ];
 
+  /// Tooltip of the menu on each chat in the list (rename, pin, delete)
+  ///
+  /// In en, this message translates to:
+  /// **'Chat actions'**
+  String get chatConversationActions;
+
+  /// Menu item: rename a chat
+  ///
+  /// In en, this message translates to:
+  /// **'Rename'**
+  String get chatRename;
+
+  /// Menu item: pin a chat to the top of the list
+  ///
+  /// In en, this message translates to:
+  /// **'Pin'**
+  String get chatPin;
+
+  /// Menu item: unpin a chat
+  ///
+  /// In en, this message translates to:
+  /// **'Unpin'**
+  String get chatUnpin;
+
+  /// Header of the pinned chats in the list
+  ///
+  /// In en, this message translates to:
+  /// **'PINNED'**
+  String get chatPinnedHeader;
+
+  /// Title of the rename-chat dialog
+  ///
+  /// In en, this message translates to:
+  /// **'Rename chat'**
+  String get chatRenameTitle;
+
+  /// Helper under the rename field
+  ///
+  /// In en, this message translates to:
+  /// **'Leave empty to name it after its first message'**
+  String get chatRenameHint;
+
   /// Placeholder of the search field above the chat list
   ///
   /// In en, this message translates to:

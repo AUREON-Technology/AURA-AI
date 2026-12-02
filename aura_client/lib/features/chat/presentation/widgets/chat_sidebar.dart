@@ -2,7 +2,9 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'package:aura_client/core/ai/ai_router/aura_ai_router.dart';
+import 'package:aura_client/core/database/database.dart';
 import 'package:aura_client/core/design_system/design_system.dart';
+import 'package:aura_client/core/security/encryption_service.dart';
 import 'package:aura_client/core/undo/undoable_deletes.dart';
 
 import '../../data/chat_repository.dart';
@@ -20,8 +22,9 @@ String shortSessionId(String session) {
   return tail.length <= 5 ? tail : tail.substring(0, 5);
 }
 
-/// The conversation list: New chat, a search over titles, and every conversation with its own
-/// Delete (audit F2). Built lazily as slivers, with all titles from one query (F7), so a long
+/// The conversation list: New chat, a search over titles, pinned chats first, and on every
+/// conversation a menu to rename, pin or delete it (audit F2). Titles and pins are synced to the
+/// person's other devices (`conversations`, migration 0035). Built lazily as slivers, with all titles from one query (F7), so a long
 /// history costs only the rows on screen.
 class ChatSidebar extends ConsumerStatefulWidget {
   final String activeSessionId;
@@ -49,10 +52,89 @@ class _ChatSidebarState extends ConsumerState<ChatSidebar> {
     super.dispose();
   }
 
-  String _label(BuildContext context, String session, Map<String, String?> titles) {
+  /// The name the list shows: the person's own title, else the first message, else the id.
+  String _label(
+    BuildContext context,
+    String session,
+    Map<String, String?> titles,
+    Map<String, ChatConversation> settings,
+  ) {
+    final custom = settings[session]?.title;
+    // A title from another device stays sealed until this one has the account's data key (fetched
+    // on the next sync, ADR-032); until then the automatic name is shown, not ciphertext.
+    if (custom != null && !EncryptionService.isEnvelope(custom)) return custom;
     if (session == 'default_session') return context.l10n.chatDefaultSession;
     // A conversation is known by its first message; the id is the last resort.
     return titles[session] ?? context.l10n.chatSessionLabel(shortSessionId(session));
+  }
+
+  Future<void> _rename(BuildContext context, String session, String current, {required bool custom}) async {
+    final repo = ref.read(chatRepositoryProvider);
+    final name = await showDialog<String>(
+      context: context,
+      builder: (_) => RenameConversationDialog(initial: current),
+    );
+    if (name == null) return;
+    // Saving the automatic name unchanged would freeze it; only a real change is a title.
+    if (!custom && name.trim() == current) return;
+    await repo.renameConversation(session, name);
+  }
+
+  Widget _actions(
+    BuildContext context,
+    String session,
+    String label,
+    ChatConversation? setting,
+  ) {
+    final palette = AuraPalette.of(context);
+    final l10n = context.l10n;
+    final pinned = setting?.pinned ?? false;
+    return MenuAnchor(
+      menuChildren: [
+        MenuItemButton(
+          key: const ValueKey('chat-rename'),
+          leadingIcon: const Icon(Icons.edit_outlined, size: 18),
+          onPressed: () => _rename(context, session, label, custom: setting?.title != null),
+          child: Text(l10n.chatRename),
+        ),
+        MenuItemButton(
+          key: const ValueKey('chat-pin'),
+          leadingIcon: Icon(pinned ? Icons.push_pin : Icons.push_pin_outlined, size: 18),
+          onPressed: () => ref.read(chatRepositoryProvider).setConversationPinned(session, !pinned),
+          child: Text(pinned ? l10n.chatUnpin : l10n.chatPin),
+        ),
+        if (session != 'default_session')
+          MenuItemButton(
+            key: const ValueKey('chat-delete'),
+            leadingIcon: Icon(Icons.delete_outline, size: 18, color: palette.danger),
+            onPressed: () => _delete(context, session),
+            child: Text(l10n.commonDelete, style: TextStyle(color: palette.danger)),
+          ),
+      ],
+      builder: (context, controller, _) => IconButton(
+        key: ValueKey('chat-actions-$session'),
+        icon: Icon(Icons.more_horiz, size: 18, color: palette.textDisabled),
+        tooltip: l10n.chatConversationActions,
+        onPressed: () => controller.isOpen ? controller.close() : controller.open(),
+      ),
+    );
+  }
+
+  Widget _row(BuildContext context, String session, String label, ChatConversation? setting) {
+    final vm = ref.read(chatViewModelProvider.notifier);
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 6.0),
+      child: AuraSelectTile(
+        icon: (setting?.pinned ?? false) ? Icons.push_pin_outlined : Icons.chat_bubble_outline,
+        title: label,
+        selected: session == widget.activeSessionId,
+        trailing: _actions(context, session, label, setting),
+        onTap: () {
+          vm.selectSession(session);
+          if (widget.isMobile) Navigator.pop(context);
+        },
+      ),
+    );
   }
 
   void _delete(BuildContext context, String session) {
@@ -78,6 +160,7 @@ class _ChatSidebarState extends ConsumerState<ChatSidebar> {
     final chat = ref.watch(chatViewModelProvider);
     final vm = ref.read(chatViewModelProvider.notifier);
     final titles = ref.watch(conversationTitlesProvider).value ?? const <String, String?>{};
+    final settings = ref.watch(conversationSettingsProvider).value ?? const <String, ChatConversation>{};
     final offline = ref.watch(aiRouterStatusProvider).isOffline;
     final headerStyle = TextStyle(
       color: palette.textSecondary,
@@ -118,17 +201,16 @@ class _ChatSidebarState extends ConsumerState<ChatSidebar> {
                   onChanged: (value) => setState(() => _query = value.trim().toLowerCase()),
                 ),
                 const SizedBox(height: AuraSpacing.xl),
-                Text(l10n.chatSessionsHeader, style: headerStyle),
-                const SizedBox(height: AuraSpacing.md),
               ],
             ),
           ),
           ...widget.sessionsAsync.when(
             data: (sessions) {
               final all = sessions.contains('default_session') ? sessions : ['default_session', ...sessions];
+              final labels = {for (final s in all) s: _label(context, s, titles, settings)};
               final shown = _query.isEmpty
                   ? all
-                  : all.where((s) => _label(context, s, titles).toLowerCase().contains(_query)).toList();
+                  : all.where((s) => labels[s]!.toLowerCase().contains(_query)).toList();
               if (shown.isEmpty) {
                 return [
                   SliverToBoxAdapter(
@@ -139,34 +221,37 @@ class _ChatSidebarState extends ConsumerState<ChatSidebar> {
                   ),
                 ];
               }
+              // Pinned chats first, each group newest first (the order [sessions] arrives in).
+              final pinned = [for (final s in shown) if (settings[s]?.pinned ?? false) s];
+              final rest = [for (final s in shown) if (!(settings[s]?.pinned ?? false)) s];
+              SliverList group(List<String> ids) => SliverList.builder(
+                    itemCount: ids.length,
+                    itemBuilder: (context, index) => _row(context, ids[index], labels[ids[index]]!, settings[ids[index]]),
+                  );
               return [
-                SliverList.builder(
-                  itemCount: shown.length,
-                  itemBuilder: (context, index) {
-                    final session = shown[index];
-                    final label = _label(context, session, titles);
-                    return Padding(
-                      padding: const EdgeInsets.only(bottom: 6.0),
-                      child: AuraSelectTile(
-                        icon: Icons.chat_bubble_outline,
-                        title: label,
-                        selected: session == widget.activeSessionId,
-                        trailing: session == 'default_session'
-                            ? null
-                            : IconButton(
-                                key: ValueKey('chat-delete-$session'),
-                                icon: Icon(Icons.delete_outline, size: 16, color: palette.textDisabled),
-                                tooltip: l10n.chatDeleteConversation,
-                                onPressed: () => _delete(context, session),
-                              ),
-                        onTap: () {
-                          vm.selectSession(session);
-                          if (widget.isMobile) Navigator.pop(context);
-                        },
+                if (pinned.isNotEmpty) ...[
+                  SliverToBoxAdapter(
+                    child: Padding(
+                      padding: const EdgeInsets.only(bottom: AuraSpacing.md),
+                      child: Text(l10n.chatPinnedHeader, style: headerStyle),
+                    ),
+                  ),
+                  group(pinned),
+                  if (rest.isNotEmpty)
+                    SliverToBoxAdapter(
+                      child: Padding(
+                        padding: const EdgeInsets.only(top: AuraSpacing.lg, bottom: AuraSpacing.md),
+                        child: Text(l10n.chatSessionsHeader, style: headerStyle),
                       ),
-                    );
-                  },
-                ),
+                    ),
+                ] else
+                  SliverToBoxAdapter(
+                    child: Padding(
+                      padding: const EdgeInsets.only(bottom: AuraSpacing.md),
+                      child: Text(l10n.chatSessionsHeader, style: headerStyle),
+                    ),
+                  ),
+                group(rest),
               ];
             },
             loading: () => const [
@@ -246,6 +331,58 @@ class _ChatSidebarState extends ConsumerState<ChatSidebar> {
                 ],
               ),
             ),
+        ],
+      ),
+    );
+  }
+}
+
+/// Asks for a chat's new name. Pops with the text (possibly empty: back to the automatic title),
+/// or null when cancelled. Owns its controller, so the field outlives nothing it depends on.
+class RenameConversationDialog extends StatefulWidget {
+  const RenameConversationDialog({super.key, required this.initial});
+
+  final String initial;
+
+  @override
+  State<RenameConversationDialog> createState() => _RenameConversationDialogState();
+}
+
+class _RenameConversationDialogState extends State<RenameConversationDialog> {
+  late final TextEditingController _controller = TextEditingController(text: widget.initial)
+    ..selection = TextSelection(baseOffset: 0, extentOffset: widget.initial.length);
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  void _save() => Navigator.of(context).pop(_controller.text);
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = AuraPalette.of(context);
+    final l10n = context.l10n;
+    return AuraDialog(
+      title: l10n.chatRenameTitle,
+      cancelLabel: l10n.cancel,
+      confirmLabel: l10n.commonSave,
+      onConfirm: _save,
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          AuraTextField(
+            key: const ValueKey('chat-rename-field'),
+            controller: _controller,
+            autofocus: true,
+            maxLength: ChatRepository.maxConversationTitleLength,
+            textInputAction: TextInputAction.done,
+            onSubmitted: (_) => _save(),
+          ),
+          const SizedBox(height: AuraSpacing.xs),
+          Text(l10n.chatRenameHint, style: TextStyle(fontSize: 12, color: palette.textSecondary)),
         ],
       ),
     );

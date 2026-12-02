@@ -9,6 +9,27 @@ class AppLocalizationsEn extends AppLocalizations {
   AppLocalizationsEn([String locale = 'en']) : super(locale);
 
   @override
+  String get chatConversationActions => 'Chat actions';
+
+  @override
+  String get chatRename => 'Rename';
+
+  @override
+  String get chatPin => 'Pin';
+
+  @override
+  String get chatUnpin => 'Unpin';
+
+  @override
+  String get chatPinnedHeader => 'PINNED';
+
+  @override
+  String get chatRenameTitle => 'Rename chat';
+
+  @override
+  String get chatRenameHint => 'Leave empty to name it after its first message';
+
+  @override
   String get chatSearchConversations => 'Search chats';
 
   @override

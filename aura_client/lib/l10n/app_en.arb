@@ -1,4 +1,32 @@
 {
+  "chatConversationActions": "Chat actions",
+  "@chatConversationActions": {
+    "description": "Tooltip of the menu on each chat in the list (rename, pin, delete)"
+  },
+  "chatRename": "Rename",
+  "@chatRename": {
+    "description": "Menu item: rename a chat"
+  },
+  "chatPin": "Pin",
+  "@chatPin": {
+    "description": "Menu item: pin a chat to the top of the list"
+  },
+  "chatUnpin": "Unpin",
+  "@chatUnpin": {
+    "description": "Menu item: unpin a chat"
+  },
+  "chatPinnedHeader": "PINNED",
+  "@chatPinnedHeader": {
+    "description": "Header of the pinned chats in the list"
+  },
+  "chatRenameTitle": "Rename chat",
+  "@chatRenameTitle": {
+    "description": "Title of the rename-chat dialog"
+  },
+  "chatRenameHint": "Leave empty to name it after its first message",
+  "@chatRenameHint": {
+    "description": "Helper under the rename field"
+  },
   "chatSearchConversations": "Search chats",
   "@chatSearchConversations": {
     "description": "Placeholder of the search field above the chat list"

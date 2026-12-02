@@ -1,6 +1,7 @@
-// The conversation list (audit F2/F5/F7): search narrows it by title, every conversation has its
-// own Delete, deleting one that is not open leaves the open one alone, and the routing row only
-// appears when the server cannot be reached.
+// The conversation list (audit F2/F5/F7): search narrows it by title, every conversation has a
+// menu to rename, pin or delete it, pinned chats sit in their own section at the top, deleting one
+// that is not open leaves the open one alone, and the routing row only appears when the server
+// cannot be reached.
 import 'package:aura_client/core/database/database.dart';
 import 'package:aura_client/core/database/database_provider.dart';
 import 'package:aura_client/core/design_system/design_system.dart';
@@ -97,18 +98,75 @@ void main() {
   testWidgets('a conversation that is not open can be deleted, and the open one stays', (tester) async {
     container.read(activeConversationIdProvider.notifier).setSession('chat_release');
     await pump(tester);
-    // Every conversation has its own Delete, not just the open one.
-    expect(find.byKey(const ValueKey('chat-delete-chat_release')), findsOneWidget);
-    expect(find.byKey(const ValueKey('chat-delete-chat_logs')), findsOneWidget);
-    expect(find.byKey(const ValueKey('chat-delete-default_session')), findsNothing);
+    // Every conversation has its own menu, not just the open one; the default chat has no Delete.
+    expect(find.byKey(const ValueKey('chat-actions-chat_release')), findsOneWidget);
+    expect(find.byKey(const ValueKey('chat-actions-chat_logs')), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('chat-actions-default_session')));
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(find.byKey(const ValueKey('chat-rename')), findsOneWidget);
+    expect(find.byKey(const ValueKey('chat-delete')), findsNothing);
+    // The button toggles its menu.
+    await tester.tap(find.byKey(const ValueKey('chat-actions-default_session')));
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(find.byKey(const ValueKey('chat-rename')), findsNothing);
 
-    await tester.tap(find.byKey(const ValueKey('chat-delete-chat_logs')));
-    await tester.pump();
+    await tester.tap(find.byKey(const ValueKey('chat-actions-chat_logs')));
+    await tester.pump(const Duration(milliseconds: 300));
+    await tester.tap(find.byKey(const ValueKey('chat-delete')));
+    // The list hides the row once the pending-delete set reaches its stream.
+    for (var i = 0; i < 5; i++) {
+      await tester.pump(const Duration(milliseconds: 10));
+    }
 
     expect(container.read(undoableDeletesProvider), contains(chatSessionUndoKey('chat_logs')));
     expect(container.read(activeConversationIdProvider), 'chat_release');
     expect(find.text('Summarise the logs'), findsNothing);
     expect(find.text(en.chatConversationDeleted), findsOneWidget);
+    await tearDownTree(tester);
+  });
+
+  testWidgets('a pinned chat moves to its own section at the top', (tester) async {
+    await pump(tester);
+    expect(find.text(en.chatPinnedHeader), findsNothing);
+
+    await tester.tap(find.byKey(const ValueKey('chat-actions-chat_release')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('chat-pin')));
+    for (var i = 0; i < 5; i++) {
+      await tester.pump(const Duration(milliseconds: 10));
+    }
+
+    expect(find.text(en.chatPinnedHeader), findsOneWidget);
+    final pinnedHeader = tester.getTopLeft(find.text(en.chatPinnedHeader)).dy;
+    final release = tester.getTopLeft(find.text('Plan the release')).dy;
+    final sessionsHeader = tester.getTopLeft(find.text(en.chatSessionsHeader)).dy;
+    final logs = tester.getTopLeft(find.text('Summarise the logs')).dy;
+    expect(pinnedHeader < release && release < sessionsHeader && sessionsHeader < logs, isTrue);
+    await tearDownTree(tester);
+  });
+
+  testWidgets('a rename replaces the automatic title and is searchable', (tester) async {
+    await pump(tester);
+    await tester.tap(find.byKey(const ValueKey('chat-actions-chat_logs')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('chat-rename')));
+    await tester.pumpAndSettle();
+
+    expect(find.text(en.chatRenameTitle), findsOneWidget);
+    await tester.enterText(find.byKey(const ValueKey('chat-rename-field')).hitTestable().first, 'Incident review');
+    await tester.tap(find.text(en.commonSave));
+    await tester.pumpAndSettle();
+    for (var i = 0; i < 5; i++) {
+      await tester.pump(const Duration(milliseconds: 10));
+    }
+
+    expect(find.text('Incident review'), findsOneWidget);
+    expect(find.text('Summarise the logs'), findsNothing);
+
+    await tester.enterText(find.byKey(const ValueKey('chat-sidebar-search')).hitTestable().first, 'incident');
+    await tester.pump();
+    expect(find.text('Incident review'), findsOneWidget);
+    expect(find.text('Plan the release'), findsNothing);
     await tearDownTree(tester);
   });
 

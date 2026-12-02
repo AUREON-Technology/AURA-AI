@@ -9,6 +9,27 @@ class AppLocalizationsAr extends AppLocalizations {
   AppLocalizationsAr([String locale = 'ar']) : super(locale);
 
   @override
+  String get chatConversationActions => 'اختيارات المحادثة';
+
+  @override
+  String get chatRename => 'غيّر الاسم';
+
+  @override
+  String get chatPin => 'ثبّت';
+
+  @override
+  String get chatUnpin => 'شيل التثبيت';
+
+  @override
+  String get chatPinnedHeader => 'المثبّتة';
+
+  @override
+  String get chatRenameTitle => 'غيّر اسم المحادثة';
+
+  @override
+  String get chatRenameHint => 'سيبه فاضي عشان ياخد اسم أول رسالة';
+
+  @override
   String get chatSearchConversations => 'ابحث في المحادثات';
 
   @override

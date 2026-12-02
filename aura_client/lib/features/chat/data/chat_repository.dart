@@ -258,6 +258,67 @@ class ChatRepository {
     });
   }
 
+  /// What the person set on each chat (its title and pin), by conversation id. Only chats that
+  /// have something set are present.
+  Stream<Map<String, ChatConversation>> watchConversationSettings() {
+    return _db.select(_db.conversations).watch().map((rows) => {for (final r in rows) r.conversationId: r});
+  }
+
+  /// Longest title a rename keeps; the list shows one line of it anyway.
+  static const int maxConversationTitleLength = 120;
+
+  /// Names [conversationId] [title]. Null or blank goes back to the automatic title (its first
+  /// message). Synced to the person's other devices.
+  Future<void> renameConversation(String conversationId, String? title) {
+    var name = title?.replaceAll(RegExp(r'\s+'), ' ').trim();
+    if (name != null && name.length > maxConversationTitleLength) {
+      name = name.substring(0, maxConversationTitleLength).trimRight();
+    }
+    return _saveConversationSettings(
+      conversationId,
+      title: Value(name == null || name.isEmpty ? null : name),
+    );
+  }
+
+  /// Pins [conversationId] to the top of the list, or unpins it. Synced.
+  Future<void> setConversationPinned(String conversationId, bool pinned) {
+    return _saveConversationSettings(conversationId, pinned: Value(pinned));
+  }
+
+  /// Creates or updates the chat's settings row and queues the whole row for the server, in one
+  /// transaction so the local change and its upload cannot come apart.
+  Future<void> _saveConversationSettings(
+    String conversationId, {
+    Value<String?> title = const Value.absent(),
+    Value<bool> pinned = const Value.absent(),
+  }) async {
+    await _db.transaction(() async {
+      final existing = await (_db.select(_db.conversations)
+            ..where((c) => c.conversationId.equals(conversationId)))
+          .getSingleOrNull();
+      final id = existing?.id ?? _uuid.v4();
+      final change = ConversationsCompanion(
+        id: Value(id),
+        conversationId: Value(conversationId),
+        title: title,
+        pinned: pinned,
+        updatedAt: Value(DateTime.now()),
+      );
+      if (existing == null) {
+        await _db.into(_db.conversations).insert(change);
+      } else {
+        await (_db.update(_db.conversations)..where((c) => c.id.equals(id))).write(change);
+      }
+      final row = await (_db.select(_db.conversations)..where((c) => c.id.equals(id))).getSingle();
+      await _db.enqueueOutbox(
+        table: 'conversations',
+        recordId: id,
+        operation: 'upsert',
+        payload: SyncPayloads.conversation(row),
+      );
+    });
+  }
+
   /// Same as [watchConversations], scoped to conversations that have at least one assistant
   /// message tagged with [agentId] -- `agentId` is only ever set on the assistant placeholder row
   /// (`sendChatMessage` below), never the user's own message, so filtering on it is what makes
@@ -1204,6 +1265,12 @@ class ChatRepository {
     for (final row in rows) {
       await _enqueueDelete(row.id);
     }
+    // Its title and pin go with it, on every device.
+    final settings = await (_db.select(_db.conversations)..where((c) => c.conversationId.equals(conversationId))).get();
+    await (_db.delete(_db.conversations)..where((c) => c.conversationId.equals(conversationId))).go();
+    for (final row in settings) {
+      await _db.enqueueOutbox(table: 'conversations', recordId: row.id, operation: 'delete');
+    }
     await _ref.read(remoteDeletesProvider).request(RemoteDeleteKind.chatSession, conversationId);
   }
 }
@@ -1287,6 +1354,11 @@ String? conversationTitleFrom(String content, {int maxLength = 48}) {
 /// One conversation's list title; null until it has a message of the user's own.
 final conversationTitleProvider = StreamProvider.autoDispose.family<String?, String>((ref, conversationId) {
   return ref.watch(chatRepositoryProvider).watchConversationTitle(conversationId);
+});
+
+/// What the person set on each chat (title, pin), by conversation id.
+final conversationSettingsProvider = StreamProvider.autoDispose<Map<String, ChatConversation>>((ref) {
+  return ref.watch(chatRepositoryProvider).watchConversationSettings();
 });
 
 /// Every conversation's list title, from one query (see [ChatRepository.watchConversationTitles]).
