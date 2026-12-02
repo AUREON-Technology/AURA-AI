@@ -49,9 +49,9 @@ async def _consent(container) -> None:
 
 
 class TestTheSuite:
-    def test_there_are_seven_specialists_to_cover(self) -> None:
+    def test_there_are_eight_specialists_to_cover(self) -> None:
         assert _specialists() == [
-            "coding_agent", "decision_agent", "engineer", "finance_advisor",
+            "analyst", "coding_agent", "decision_agent", "engineer", "finance_advisor",
             "health_companion", "research_agent", "task_planner",
         ]
 

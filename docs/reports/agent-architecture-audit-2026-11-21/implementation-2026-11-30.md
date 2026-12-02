@@ -80,8 +80,9 @@ tool result or pending confirmation backs the turn. The fallback reply is still 
 
 ## Phase 7: evaluation and production verification
 
-- `persona_tasks` gate: 24 cases, three or more for each of the seven specialists, plus fallback
-  cases; run on `/chat/stream`; asserts the **resolved** agent (`agent_resolution_rate`, zero
+- `persona_tasks` gate: 27 cases, three or more for each of the eight specialists (the read-only
+  `analyst` persona arrived from `main` after the first 24 cases, and the gate requires coverage
+  for every persona, so its three cases were added), plus fallback cases; run on `/chat/stream`; asserts the **resolved** agent (`agent_resolution_rate`, zero
   tolerance). It runs on echo, so it checks routing and the round trip, not answer quality.
 - GAP-025 and GAP-026: **BLOCKED**. See `../gap-025-026-verification-attempt-2026-11-30.md`.
 
