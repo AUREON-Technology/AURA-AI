@@ -7,6 +7,8 @@ worker knows it or a dependency is the one failing.
 from __future__ import annotations
 
 import asyncio
+import json
+import time
 from pathlib import Path
 
 import pytest
@@ -111,7 +113,38 @@ def _stub_router_health(container, monkeypatch, healthy):
         return {name: {"healthy": ok} for name, ok in healthy.items()}
 
     monkeypatch.setattr(container.router, "health", health)
+    monkeypatch.setattr(type(container.router), "provider_names", property(lambda self: tuple(healthy)))
     return calls
+
+
+async def test_a_provider_this_gateway_no_longer_has_is_not_exported(container, monkeypatch):
+    # The shared state outlives a deploy, so it can name a provider the deploy removed.
+    await container.cache_backend.set(
+        scrape_health.PROVIDER_HEALTH_KEY,
+        json.dumps({"at": time.time(), "providers": {"removed": False, "kept": True}}).encode(),
+        ttl_s=600,
+    )
+    _stub_router_health(container, monkeypatch, {"kept": True})
+    await scrape_health.refresh_provider_gauges(container)
+    assert _dependency(container, "provider:kept") == 1
+    assert _dependency(container, "provider:removed") is None
+
+
+async def test_a_probe_runs_on_every_scrape_when_scrape_and_interval_match(container, monkeypatch):
+    now = [1000.0]
+    monkeypatch.setattr(scrape_health.time, "time", lambda: now[0])
+    calls = _stub_router_health(container, monkeypatch, {"a": True})
+    fast = container.router.health
+
+    async def slow_health():
+        now[0] += 2.0  # the probe itself takes time
+        return await fast()
+
+    monkeypatch.setattr(container.router, "health", slow_health)
+    for scrape in range(3):
+        now[0] = 1000.0 + 60.0 * scrape - (0.2 if scrape else 0.0)  # scrapes arrive slightly early too
+        await scrape_health.refresh_provider_gauges(container)
+    assert len(calls) == 3
 
 
 def _break_cache(container, monkeypatch):

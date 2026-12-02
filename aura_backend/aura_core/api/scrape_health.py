@@ -22,6 +22,7 @@ PROVIDER_HEALTH_KEY = "aura:metrics:provider-health:v1"
 #: How long one scrape waits for a probe. A slower probe still finishes and is exported next time.
 PROBE_WAIT_S = 5.0
 _CACHE_TIMEOUT_S = 2.0
+_SCRAPE_SLACK_S = 10.0
 
 logger = logging.getLogger(__name__)
 
@@ -75,8 +76,11 @@ async def _shared_state(container: Any) -> dict[str, Any] | None:
 
 
 async def _probe(container: Any) -> dict[str, Any]:
+    # Stamped at the start: stamped at the end, a probe interval equal to the scrape interval
+    # would find the state a probe-duration too young and probe only every other scrape.
+    started = time.time()
     report = await container.router.health()
-    state = {"at": time.time(), "providers": {name: bool(s["healthy"]) for name, s in report.items()}}
+    state = {"at": started, "providers": {name: bool(s["healthy"]) for name, s in report.items()}}
     # Kept in this process too, so a dead cache cannot turn every scrape into a probe.
     container._provider_health = state
     try:
@@ -99,7 +103,9 @@ async def refresh_provider_gauges(container: Any) -> None:
         return
     known = [s for s in (await _shared_state(container), getattr(container, "_provider_health", None)) if s]
     newest = max(known, key=lambda s: s["at"], default=None)
-    if newest is None or time.time() - newest["at"] >= interval:
+    # Due slightly early, so a scrape that arrives a fraction before the interval still probes.
+    due_after = interval - min(_SCRAPE_SLACK_S, interval * 0.2)
+    if newest is None or time.time() - newest["at"] >= due_after:
         task = getattr(container, "_provider_probe", None)
         if task is None or task.done():
             task = container._provider_probe = asyncio.create_task(_probe(container))
@@ -107,5 +113,9 @@ async def refresh_provider_gauges(container: Any) -> None:
             newest = await asyncio.wait_for(asyncio.shield(task), PROBE_WAIT_S)
         except Exception:
             logger.debug("provider probe did not finish within the scrape", exc_info=True)
+    # Only providers this gateway has: the shared state outlives a deploy, and a series exported
+    # for a removed provider would stay until restart -- alerting forever, or hiding an outage.
+    current = set(container.router.provider_names)
     for name, ok in (newest or {}).get("providers", {}).items():
-        container.metrics.dependency_up.labels(dependency=f"provider:{name}").set(1 if ok else 0)
+        if name in current:
+            container.metrics.dependency_up.labels(dependency=f"provider:{name}").set(1 if ok else 0)
