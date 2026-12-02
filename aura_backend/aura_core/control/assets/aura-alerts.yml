@@ -16,15 +16,15 @@ groups:
           description: "No successful scrape for 2 minutes. Check `docker compose logs gateway`."
 
       - alert: AuraAllProvidersUnhealthy
-        expr: sum(aura_provider_healthy) == 0
-        for: 3m
+        expr: sum(aura_dependency_up{dependency=~"provider:.+"}) == 0
+        for: 2m
         labels: {severity: critical}
         annotations:
-          summary: "Every LLM provider circuit is open"
+          summary: "Every LLM provider is failing its health probe"
           description: >
             No provider can serve a generation. Chat returns 503 rather than a fabricated
-            answer. Check provider health and reset a circuit via
-            POST /api/v3/admin/providers/{name}/reset-circuit once the cause is fixed.
+            answer. This reads the gateway's own probes, so it fires without user traffic.
+            Check each provider's health on /health/ready.
 
       - alert: AuraHighErrorRate
         expr: |

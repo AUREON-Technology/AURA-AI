@@ -7,12 +7,21 @@ scrape has to answer exactly when something is down.
 from __future__ import annotations
 
 import asyncio
+import json
 import logging
+import time
 from typing import Any, Awaitable, Callable, Mapping
 
-__all__ = ["DATASTORE_TIMEOUT_S", "datastore_pings", "refresh_datastore_gauges"]
+__all__ = [
+    "DATASTORE_TIMEOUT_S", "PROBE_WAIT_S", "PROVIDER_HEALTH_KEY", "datastore_pings",
+    "refresh_datastore_gauges", "refresh_provider_gauges",
+]
 
 DATASTORE_TIMEOUT_S = 2.0
+PROVIDER_HEALTH_KEY = "aura:metrics:provider-health:v1"
+#: How long one scrape waits for a probe. A slower probe still finishes and is exported next time.
+PROBE_WAIT_S = 5.0
+_CACHE_TIMEOUT_S = 2.0
 
 logger = logging.getLogger(__name__)
 
@@ -46,3 +55,57 @@ async def refresh_datastore_gauges(container: Any) -> None:
     results = await asyncio.gather(*(_reachable(ping) for ping in pings.values()))
     for name, ok in zip(pings, results):
         container.metrics.dependency_up.labels(dependency=name).set(1 if ok else 0)
+
+
+# -- model providers ----------------------------------------------------------------------
+
+
+def _interval(container: Any) -> float:
+    return float(container.settings.observability.metrics_provider_probe_interval_s)
+
+
+async def _shared_state(container: Any) -> dict[str, Any] | None:
+    try:
+        raw = await asyncio.wait_for(container.cache_backend.get(PROVIDER_HEALTH_KEY), _CACHE_TIMEOUT_S)
+        state = json.loads(raw) if raw else None
+        return state if isinstance(state, dict) and "at" in state else None
+    except Exception:
+        logger.debug("shared provider health could not be read", exc_info=True)
+        return None
+
+
+async def _probe(container: Any) -> dict[str, Any]:
+    report = await container.router.health()
+    state = {"at": time.time(), "providers": {name: bool(s["healthy"]) for name, s in report.items()}}
+    # Kept in this process too, so a dead cache cannot turn every scrape into a probe.
+    container._provider_health = state
+    try:
+        await asyncio.wait_for(
+            container.cache_backend.set(
+                PROVIDER_HEALTH_KEY, json.dumps(state).encode("utf-8"),
+                ttl_s=int(max(_interval(container) * 10, 600)),
+            ),
+            _CACHE_TIMEOUT_S,
+        )
+    except Exception:
+        logger.debug("provider health could not be shared", exc_info=True)
+    return state
+
+
+async def refresh_provider_gauges(container: Any) -> None:
+    """Export provider health no older than the probe interval, probing when nothing recent exists."""
+    interval = _interval(container)
+    if interval <= 0:
+        return
+    known = [s for s in (await _shared_state(container), getattr(container, "_provider_health", None)) if s]
+    newest = max(known, key=lambda s: s["at"], default=None)
+    if newest is None or time.time() - newest["at"] >= interval:
+        task = getattr(container, "_provider_probe", None)
+        if task is None or task.done():
+            task = container._provider_probe = asyncio.create_task(_probe(container))
+        try:
+            newest = await asyncio.wait_for(asyncio.shield(task), PROBE_WAIT_S)
+        except Exception:
+            logger.debug("provider probe did not finish within the scrape", exc_info=True)
+    for name, ok in (newest or {}).get("providers", {}).items():
+        container.metrics.dependency_up.labels(dependency=f"provider:{name}").set(1 if ok else 0)

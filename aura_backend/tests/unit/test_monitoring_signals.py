@@ -103,6 +103,66 @@ def test_an_unused_datastore_is_not_checked(container):
     assert dict(scrape_health.datastore_pings(container)) == {}
 
 
+def _stub_router_health(container, monkeypatch, healthy):
+    calls = []
+
+    async def health():
+        calls.append(1)
+        return {name: {"healthy": ok} for name, ok in healthy.items()}
+
+    monkeypatch.setattr(container.router, "health", health)
+    return calls
+
+
+def _break_cache(container, monkeypatch):
+    async def boom(*args, **kwargs):
+        raise RuntimeError("redis down")
+
+    monkeypatch.setattr(container.cache_backend, "get", boom)
+    monkeypatch.setattr(container.cache_backend, "set", boom)
+
+
+async def test_providers_are_probed_once_per_interval(container, monkeypatch):
+    calls = _stub_router_health(container, monkeypatch, {"a": False, "b": False})
+    await scrape_health.refresh_provider_gauges(container)
+    await scrape_health.refresh_provider_gauges(container)
+    assert len(calls) == 1
+    assert [_dependency(container, f"provider:{n}") for n in "ab"] == [0, 0]
+
+
+async def test_an_interval_of_zero_never_probes(container, monkeypatch):
+    calls = _stub_router_health(container, monkeypatch, {"a": True})
+    monkeypatch.setattr(scrape_health, "_interval", lambda c: 0.0)
+    await scrape_health.refresh_provider_gauges(container)
+    assert calls == []
+
+
+async def test_a_dead_cache_does_not_probe_on_every_scrape(container, monkeypatch):
+    calls = _stub_router_health(container, monkeypatch, {"a": True})
+    _break_cache(container, monkeypatch)
+    await scrape_health.refresh_provider_gauges(container)
+    await scrape_health.refresh_provider_gauges(container)
+    assert len(calls) == 1
+
+
+async def test_a_scrape_answers_when_everything_hangs(container, monkeypatch):
+    async def hang(*args, **kwargs):
+        await asyncio.sleep(60)
+
+    for name in ("get", "set"):
+        monkeypatch.setattr(container.cache_backend, name, hang)
+    monkeypatch.setattr(scrape_health, "datastore_pings", lambda c: {"postgres": hang, "redis": hang})
+    monkeypatch.setattr(container.router, "health", hang)
+    monkeypatch.setattr(container.event_outbox, "stats", hang, raising=False)
+    await asyncio.wait_for(refresh_scrape_gauges(container), timeout=10.0)
+
+
+def test_the_all_providers_rule_reads_probed_health():
+    rule = _rule("AuraAllProvidersUnhealthy")
+    assert rule["expr"].strip() == 'sum(aura_dependency_up{dependency=~"provider:.+"}) == 0'
+    assert rule["for"] == "2m"
+
+
 def test_the_datastore_rules():
     database = _rule("AuraDatabaseDown")
     assert database["expr"].strip() == 'aura_dependency_up{dependency="postgres"} == 0'
