@@ -166,7 +166,11 @@ Original finding:
 - **Not cumulative across delegation:** each sub-turn gets a fresh cap.
 - `test_kernel_tool_budget.py` checks the wiring, not a refusal.
 
-**T-09 · GAP · `TOOLS_ENABLED=false` does not stop a resumed confirmation.** (CODE)
+**T-09 · FIXED · `TOOLS_ENABLED=false` does not stop a resumed confirmation.** (CODE)
+
+> **Fix:** `AIKernel._claim_confirmation` (`kernel.py`) now raises `ConfirmationInvalidError` before claiming the pending record when `self._deps.tools is None`, and `AIKernel._plan_decision` returns `plan=False` for a resumed turn when `deps.tools is None` or `deps.executor is None`. `tests/unit/test_confirmation_binding.py::TestKernelResume::test_tools_disabled_stops_resumed_confirmation` pins both `run()` and `stream()`.
+
+Original finding:
 The flag nulls `deps.tools`, but the resume path executes its stored plan through the executor, which still holds the registry (`container.py:456-461`; `kernel.py:473,783,1746`). Untested.
 
 **T-10 · FIXED · MCP name collisions silently drop tools.** (CODE)

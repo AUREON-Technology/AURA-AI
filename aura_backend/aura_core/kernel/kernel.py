@@ -37,6 +37,7 @@ from ..domain.errors import (
     AllProvidersFailedError,
     AuraError,
     BudgetExceededError,
+    ConfirmationInvalidError,
     ConsentRequiredError,
     DependencyUnavailableError,
     OutputInvalidError,
@@ -2497,6 +2498,9 @@ class AIKernel:
         deps = self._deps
         asked = normalise_mode(request.plan_mode)
         if resumed:
+            if deps.tools is None or deps.executor is None:
+                return PlanDecision(plan=False, mode=asked or "default", requested=asked,
+                                    reason="no_tools_or_planner")
             return PlanDecision(plan=True, mode="resumed", requested=asked, reason="approved_plan")
         if deps.planner is None or deps.executor is None or not tools:
             return PlanDecision(plan=False, mode=asked or "default", requested=asked,
@@ -2982,6 +2986,8 @@ class AIKernel:
         """
         if not request.approval_ids:
             return None
+        if self._deps.tools is None:
+            raise ConfirmationInvalidError("tools are disabled on this server")
         resume = await self._confirmations.claim(
             request.approval_ids,
             user_id=request.user_id.value,
