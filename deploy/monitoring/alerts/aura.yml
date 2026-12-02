@@ -8,12 +8,15 @@ groups:
   - name: aura-availability
     rules:
       - alert: AuraGatewayDown
-        expr: up{job="aura-gateway"} == 0
+        expr: up{job="aura-gateway"} == 0 or absent(aura_billing_enabled{job="aura-gateway"})
         for: 2m
         labels: {severity: critical}
         annotations:
           summary: "AURA gateway is not scrapeable"
-          description: "No successful scrape for 2 minutes. Check `docker compose logs gateway`."
+          description: >
+            No successful scrape for 2 minutes, or no AURA metrics at all under job
+            aura-gateway (a deleted or misnamed scrape job). Check the gateway's logs and the
+            scrape job.
 
       - alert: AuraAllProvidersUnhealthy
         expr: sum(aura_dependency_up{dependency=~"provider:.+"}) == 0

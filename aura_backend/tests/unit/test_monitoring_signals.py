@@ -163,6 +163,19 @@ def test_the_all_providers_rule_reads_probed_health():
     assert rule["for"] == "2m"
 
 
+def test_losing_the_metrics_alerts_even_without_an_up_series():
+    rule = _rule("AuraGatewayDown")
+    assert rule["expr"].strip() == (
+        'up{job="aura-gateway"} == 0 or absent(aura_billing_enabled{job="aura-gateway"})')
+    assert rule["for"] == "2m"
+
+
+def test_the_presence_metric_is_always_exported():
+    text = Metrics().render()
+    text = text.decode() if isinstance(text, bytes) else text
+    assert any(line.startswith("aura_billing_enabled ") for line in text.splitlines())
+
+
 def test_the_datastore_rules():
     database = _rule("AuraDatabaseDown")
     assert database["expr"].strip() == 'aura_dependency_up{dependency="postgres"} == 0'
