@@ -139,7 +139,7 @@ groups:
           description: "Answers are drifting away from retrieved sources -- a hallucination proxy."
 
       - alert: AuraKnowledgeStale
-        expr: time() - aura_refresh_last_success_timestamp_seconds > 172800
+        expr: (aura_refresh_last_attempt_timestamp_seconds > 0) and (time() - aura_refresh_last_success_timestamp_seconds > 172800)
         for: 1h
         labels: {severity: warning}
         annotations:

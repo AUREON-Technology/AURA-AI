@@ -3578,6 +3578,19 @@ async def refresh_scrape_gauges(container: Any) -> None:
             container.metrics.set_model_drift(report, age_s=(datetime.now(timezone.utc) - made).total_seconds())
     except Exception:
         logger.debug("model drift gauge refresh failed", exc_info=True)
+    try:  # the nightly refresh runs in a worker too; its result is in the shared cache
+        from ..learning.refresh_state import last_state
+
+        cache = getattr(container, "cache_backend", None)
+        state = await asyncio.wait_for(last_state(cache), timeout=SCRAPE_REFRESH_TIMEOUT_S) if cache else None
+        if state:
+            container.metrics.set_refresh_state(
+                last_attempt=float(state.get("last_attempt") or 0),
+                last_success=float(state.get("last_success") or 0),
+                held=int(state.get("held") or 0),
+            )
+    except Exception:
+        logger.debug("knowledge refresh gauge refresh failed", exc_info=True)
     outbox = getattr(container, "event_outbox", None)
     stats = getattr(outbox, "stats", None)
     if not callable(stats):
