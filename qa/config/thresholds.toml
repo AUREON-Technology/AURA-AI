@@ -1,0 +1,23 @@
+# Quality objectives, per workload. These are AURA's pipeline with the echo provider on the
+# disposable stack, not model latency. Recalibrate from a measured baseline when the hardware or
+# the stack changes; record why in the commit.
+
+[performance.load]
+p95_ms = 3000
+p99_ms = 6000
+max_failure_rate = 0.01
+
+[performance.burst]
+p95_ms = 10000
+p99_ms = 20000
+max_failure_rate = 0.02
+
+[performance.stress]
+p95_ms = 20000
+p99_ms = 40000
+max_failure_rate = 0.05
+
+[performance.soak]
+p95_ms = 4000
+p99_ms = 8000
+max_failure_rate = 0.01

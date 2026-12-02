@@ -1,0 +1,16 @@
+# Release gate policy. Changing this file changes what may reach production: review it as such.
+
+[block]
+# A failing test, or missing evidence from a required suite, at these severities blocks.
+severities = ["critical", "high"]
+
+[waivers]
+# GitHub logins allowed to waive. Empty on purpose: nothing can be waived until the repository
+# owner adds a reviewer here, in a reviewed change (that change is the audit trail).
+authorized_reviewers = []
+max_days = 30
+not_waivable_suites = ["secret-scan"]
+
+[targets]
+# Hosts outside the local machine that test traffic may reach. Never list a production host.
+staging_hosts = []

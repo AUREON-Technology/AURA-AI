@@ -1,0 +1,17 @@
+# Runs the backend suites the way Backend CI does (.github/workflows/backend-ci.yml): Python 3.11,
+# both hash-pinned locks, and the speech/OCR binaries the skipif-gated tests need. Build context is
+# aura_backend/. The source is mounted at run time, so only a lock change rebuilds this.
+FROM python:3.11-slim@sha256:7032841967d07aa3353905945dc186901c89b6b319c61425f4439f677a4a8a34
+
+ENV PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1 PIP_DISABLE_PIP_VERSION_CHECK=1
+
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends build-essential libffi-dev git espeak-ng tesseract-ocr ca-certificates \
+    && rm -rf /var/lib/apt/lists/*
+
+COPY requirements.lock requirements-dev.lock /locks/
+RUN pip install --no-cache-dir --require-hashes \
+        --extra-index-url https://download.pytorch.org/whl/cpu -r /locks/requirements.lock
+RUN pip install --no-cache-dir --require-hashes -r /locks/requirements-dev.lock
+
+WORKDIR /work/aura_backend

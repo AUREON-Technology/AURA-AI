@@ -1,0 +1,435 @@
+# AURA Assurance suite registry. Every suite wraps an entry point; none re-implements one.
+#
+# status is decided by evidence: a suite with a missing prerequisite is `not_run`, one that
+# collects nothing is `not_run`, and the gate blocks a required critical/high suite in either
+# state. See qa/README.md.
+
+[profiles]
+unit = ["unit"]
+integration = ["integration"]
+api = ["api"]
+ai = ["ai"]
+redteam = ["redteam"]
+web = ["web"]
+mobile = ["mobile"]
+desktop = ["desktop"]
+host = ["host"]
+security = ["security"]
+performance = ["performance"]
+resilience = ["resilience"]
+deployment = ["deployment"]
+release = ["unit", "integration", "api", "ai", "redteam", "web", "mobile", "host", "security", "performance", "resilience", "deployment"]
+full = ["unit", "integration", "api", "ai", "redteam", "web", "mobile", "desktop", "host", "security", "performance", "resilience", "deployment"]
+nightly = ["unit", "integration", "api", "ai", "redteam", "web", "mobile", "desktop", "host", "security", "performance", "resilience", "deployment", "soak"]
+
+[images.backend]
+tag = "aura-qa-backend:local"
+dockerfile = "qa/stack/Dockerfile.testrunner"
+context = "aura_backend"
+
+[images.api-tools]
+tag = "aura-qa-api:local"
+dockerfile = "qa/stack/Dockerfile.apitools"
+context = "qa/requirements"
+
+# ---------------------------------------------------------------------------------- unit
+
+[[suite]]
+id = "orchestrator"
+title = "AURA Assurance's own tests"
+category = "unit"
+subsystem = "platform"
+severity = "high"
+command = ["{python}", "-m", "unittest", "discover", "-s", "qa/tests", "-t", "qa", "-v"]
+parser = "unittest"
+min_tests = 20
+
+[[suite]]
+id = "backend-pytest"
+title = "aura_core suite with the coverage ratchet"
+category = "unit"
+subsystem = "backend"
+severity = "critical"
+runner = "container"
+image = "backend"
+cwd = "aura_backend"
+command = ["pytest", "tests", "-q", "-p", "no:cacheprovider", "--cov=aura_core", "--cov-report=term", "--cov-fail-under=82", "--junitxml=/out/junit.xml"]
+parser = "junit"
+requires = ["docker"]
+timeout_s = 3600
+retries = 1
+min_tests = 1000
+
+[[suite]]
+id = "backend-architecture"
+title = "Layering and provider fitness functions"
+category = "unit"
+subsystem = "backend"
+severity = "critical"
+runner = "container"
+image = "backend"
+cwd = "aura_backend"
+command = ["pytest", "tests/architecture", "-q", "-p", "no:cacheprovider", "--junitxml=/out/junit.xml"]
+parser = "junit"
+requires = ["docker"]
+
+[[suite]]
+id = "backend-legacy"
+title = "Legacy tree (unittest)"
+category = "unit"
+subsystem = "backend"
+severity = "high"
+runner = "container"
+image = "backend"
+cwd = "aura_backend"
+command = ["python", "-m", "unittest", "discover", "-p", "test_*.py"]
+parser = "unittest"
+requires = ["docker"]
+env = { TESTING = "True" }
+
+[[suite]]
+id = "backend-eval-gate"
+title = "Deterministic evaluation gates against committed baselines"
+category = "unit"
+subsystem = "backend"
+severity = "high"
+runner = "container"
+image = "backend"
+cwd = "aura_backend"
+command = ["python", "-m", "evaluation.gate", "--output", "/out/eval-gate.json"]
+requires = ["docker"]
+
+[[suite]]
+id = "client-analyze"
+title = "Flutter analyze"
+category = "unit"
+subsystem = "client"
+severity = "high"
+cwd = "aura_client"
+setup = [["flutter", "pub", "get"], ["dart", "run", "build_runner", "build", "--delete-conflicting-outputs"]]
+command = ["flutter", "analyze"]
+requires = ["tool:flutter"]
+
+[[suite]]
+id = "client-test"
+title = "Flutter widget and unit tests"
+category = "unit"
+subsystem = "client"
+severity = "high"
+cwd = "aura_client"
+command = ["flutter", "test", "--file-reporter", "json:{out}/results.jsonl"]
+parser = "dart-json"
+requires = ["tool:flutter"]
+timeout_s = 2400
+retries = 1
+min_tests = 300
+
+[[suite]]
+id = "admin-static"
+title = "Console type check and lint"
+category = "unit"
+subsystem = "admin"
+severity = "medium"
+cwd = "aura_admin"
+setup = [["npm", "ci", "--no-audit", "--no-fund"], ["npx", "tsc", "--noEmit"]]
+command = ["npm", "run", "lint"]
+requires = ["tool:npm"]
+
+[[suite]]
+id = "broker-test"
+title = "Sandbox broker tests"
+category = "unit"
+subsystem = "broker"
+severity = "critical"
+cwd = "aura_sandbox_broker"
+setup = [["npm", "ci", "--no-audit", "--no-fund"]]
+command = ["npm", "test"]
+requires = ["tool:npm"]
+
+# ---------------------------------------------------------------------------------- host
+
+[[suite]]
+id = "hostd-test"
+title = "Host daemon analysis and tests"
+category = "host"
+subsystem = "hostd"
+severity = "critical"
+cwd = "aura_hostd"
+setup = [["dart", "pub", "get"], ["dart", "analyze", "--fatal-infos"]]
+command = ["dart", "test", "--file-reporter", "json:{out}/results.jsonl"]
+parser = "dart-json"
+requires = ["tool:dart"]
+timeout_s = 900
+retries = 1
+
+# ------------------------------------------------------------------------------ security
+
+[[suite]]
+id = "secret-scan"
+title = "Committed secrets"
+category = "security"
+subsystem = "platform"
+severity = "critical"
+command = ["{python}", "scripts/check_secrets.py"]
+
+[[suite]]
+id = "tracked-artifacts"
+title = "Build artefacts and databases kept out of git"
+category = "security"
+subsystem = "platform"
+severity = "medium"
+command = ["{python}", "scripts/check_tracked_artifacts.py"]
+
+# --------------------------------------------------------------------------- integration
+# These run inside the disposable stack's network (qa/stack/docker-compose.qa.yml).
+
+[[suite]]
+id = "api-journeys"
+title = "Authentication, isolation, chat, knowledge, idempotency and rate limits over HTTP"
+category = "integration"
+subsystem = "backend"
+severity = "critical"
+runner = "container"
+image = "backend"
+network = "aura-qa_default"
+stack = ["core"]
+cwd = "."
+command = ["pytest", "qa/integration/test_api_journeys.py", "-v", "-p", "no:cacheprovider", "--rootdir=qa", "-c", "qa/pytest.ini", "--junitxml=/out/junit.xml"]
+parser = "junit"
+requires = ["docker"]
+targets = ["AURA_QA_GATEWAY_URL"]
+allow_skips = false
+min_tests = 20
+env = { AURA_QA_GATEWAY_URL = "http://gateway:8000", AURA_QA_JWT_SECRET = "{jwt_secret}" }
+
+[[suite]]
+id = "infrastructure"
+title = "Postgres, Redis, Qdrant, Celery workers and the beat schedule"
+category = "integration"
+subsystem = "backend"
+severity = "critical"
+runner = "container"
+image = "backend"
+network = "aura-qa_default"
+stack = ["core"]
+cwd = "aura_backend"
+command = ["pytest", "../qa/integration/test_infrastructure.py", "-v", "-p", "no:cacheprovider", "--rootdir=../qa", "-c", "../qa/pytest.ini", "--junitxml=/out/junit.xml"]
+parser = "junit"
+requires = ["docker"]
+allow_skips = false
+min_tests = 6
+[suite.env]
+AURA_QA_GATEWAY_URL = "http://gateway:8000"
+AURA_QA_JWT_SECRET = "{jwt_secret}"
+AURA_JWT_SECRET = "{jwt_secret}"
+AURA_DATABASE_URL = "postgresql://aura:{db_password}@postgres:5432/aura"
+AURA_REDIS_URL = "redis://redis:6379/0"
+AURA_QDRANT_URL = "http://qdrant:6333"
+PYTHONPATH = "/work/aura_backend"
+
+[[suite]]
+id = "backend-postgres"
+title = "Adapter tests and migration round trip on a real Postgres"
+category = "integration"
+subsystem = "backend"
+severity = "critical"
+runner = "container"
+image = "backend"
+network = "aura-qa_default"
+stack = ["core"]
+cwd = "aura_backend"
+command = ["sh", "-c", "pytest tests/load/*_postgres.py -m load -q -rs -p no:cacheprovider --junitxml=/out/junit.xml"]
+parser = "junit"
+requires = ["docker"]
+timeout_s = 2400
+allow_skips = false
+min_tests = 40
+env = { AURA_TEST_DATABASE_URL = "postgresql://aura:{db_password}@postgres:5432/aura" }
+
+[[suite]]
+id = "backend-legacy-integration"
+title = "Legacy sync and auth integration suites on a real Postgres"
+category = "integration"
+subsystem = "backend"
+severity = "high"
+runner = "container"
+image = "backend"
+network = "aura-qa_default"
+stack = ["core"]
+cwd = "aura_backend"
+command = ["python", "-m", "unittest", "discover", "-p", "test_*_integration.py", "-v"]
+parser = "unittest"
+requires = ["docker"]
+allow_skips = false
+env = { TESTING = "True", AURA_TEST_DATABASE_URL = "postgresql://aura:{db_password}@postgres:5432/aura" }
+
+# ---------------------------------------------------------------------------- resilience
+
+[[suite]]
+id = "resilience-drills"
+title = "Redis, Qdrant, Postgres, worker, gateway and inference outages, then recovery"
+category = "resilience"
+subsystem = "backend"
+severity = "high"
+stack = ["core", "resilience"]
+command = ["{python}", "qa/resilience/drills.py", "{out}"]
+parser = "assurance"
+requires = ["docker"]
+env = { AURA_QA_JWT_SECRET = "{jwt_secret}" }
+timeout_s = 1800
+allow_skips = false
+min_tests = 15
+
+# ------------------------------------------------------------------------------------ api
+
+[[suite]]
+id = "api-contract"
+title = "Schemathesis: no server errors, authentication never ignored"
+category = "api"
+subsystem = "backend"
+severity = "high"
+runner = "container"
+image = "api-tools"
+network = "aura-qa_default"
+stack = ["core", "open"]
+command = ["python", "qa/contracts/run_schemathesis.py", "critical", "User", "/out"]
+parser = "junit"
+requires = ["docker"]
+timeout_s = 3600
+targets = ["AURA_QA_GATEWAY_URL"]
+env = { AURA_QA_GATEWAY_URL = "http://gateway-open:8000", AURA_QA_JWT_SECRET = "{jwt_secret}" }
+
+[[suite]]
+id = "api-conformance"
+title = "Schemathesis: every contract check (advisory)"
+category = "api"
+subsystem = "backend"
+severity = "medium"
+required = false
+runner = "container"
+image = "api-tools"
+network = "aura-qa_default"
+stack = ["core", "open"]
+command = ["python", "qa/contracts/run_schemathesis.py", "conformance", "User", "/out"]
+parser = "junit"
+requires = ["docker"]
+timeout_s = 3600
+targets = ["AURA_QA_GATEWAY_URL"]
+env = { AURA_QA_GATEWAY_URL = "http://gateway-open:8000", AURA_QA_JWT_SECRET = "{jwt_secret}" }
+
+# --------------------------------------------------------------------------- performance
+
+[[suite]]
+id = "k6-load"
+title = "k6 load scenarios with resource sampling"
+category = "performance"
+subsystem = "backend"
+severity = "high"
+required = true
+stack = ["core", "open"]
+command = ["{python}", "qa/performance/run_k6.py", "load", "{out}"]
+parser = "assurance"
+requires = ["docker"]
+timeout_s = 3600
+env = { AURA_QA_JWT_SECRET = "{jwt_secret}" }
+
+[[suite]]
+id = "k6-burst"
+title = "k6 burst scenarios with resource sampling"
+category = "performance"
+subsystem = "backend"
+severity = "high"
+required = true
+stack = ["core", "open"]
+command = ["{python}", "qa/performance/run_k6.py", "burst", "{out}"]
+parser = "assurance"
+requires = ["docker"]
+timeout_s = 3600
+env = { AURA_QA_JWT_SECRET = "{jwt_secret}" }
+
+[[suite]]
+id = "k6-stress"
+title = "k6 stress scenarios with resource sampling"
+category = "soak"
+subsystem = "backend"
+severity = "medium"
+required = false
+stack = ["core", "open"]
+command = ["{python}", "qa/performance/run_k6.py", "stress", "{out}"]
+parser = "assurance"
+requires = ["docker"]
+timeout_s = 3600
+env = { AURA_QA_JWT_SECRET = "{jwt_secret}" }
+
+[[suite]]
+id = "k6-soak"
+title = "k6 soak scenarios with resource sampling"
+category = "soak"
+subsystem = "backend"
+severity = "medium"
+required = false
+stack = ["core", "open"]
+command = ["{python}", "qa/performance/run_k6.py", "soak", "{out}"]
+parser = "assurance"
+requires = ["docker"]
+timeout_s = 3600
+env = { AURA_QA_JWT_SECRET = "{jwt_secret}" }
+
+# ------------------------------------------------------------------------------- security
+# secret-scan and tracked-artifacts are declared above.
+
+[[suite]]
+id = "backend-security"
+title = "Security regression suite (IDOR, injection, tool authorisation, SSRF)"
+category = "security"
+subsystem = "backend"
+severity = "critical"
+runner = "container"
+image = "backend"
+cwd = "aura_backend"
+command = ["pytest", "tests/security", "-q", "-p", "no:cacheprovider", "--junitxml=/out/junit.xml"]
+parser = "junit"
+requires = ["docker"]
+allow_skips = false
+min_tests = 50
+
+[[suite]]
+id = "python-audit"
+title = "Known vulnerabilities in the backend lock"
+category = "security"
+subsystem = "backend"
+severity = "high"
+runner = "container"
+image = "api-tools"
+command = ["python", "qa/security/dependency_audit.py", "python", "/out"]
+parser = "assurance"
+requires = ["docker"]
+allow_skips = false
+min_tests = 100
+
+[[suite]]
+id = "npm-audit"
+title = "Known vulnerabilities in the Node lockfiles"
+category = "security"
+subsystem = "admin"
+severity = "high"
+command = ["{python}", "qa/security/dependency_audit.py", "npm", "{out}"]
+parser = "assurance"
+requires = ["tool:npm"]
+
+[[suite]]
+id = "zap-api-scan"
+title = "OWASP ZAP active API scan"
+category = "security"
+subsystem = "backend"
+severity = "high"
+runner = "container"
+image = "ghcr.io/zaproxy/zaproxy:stable"
+network = "aura-qa_default"
+stack = ["core", "open"]
+command = ["python3", "/work/qa/security/run_zap.py", "/out"]
+parser = "assurance"
+requires = ["docker"]
+timeout_s = 3600
+targets = ["AURA_QA_GATEWAY_URL"]
+env = { AURA_QA_GATEWAY_URL = "http://gateway-open:8000", AURA_QA_JWT_SECRET = "{jwt_secret}" }
