@@ -134,3 +134,50 @@ export type Customer = {
 };
 
 export type CustomersPage = { customers: Customer[]; next: string | null };
+
+/** GET /admin/users/lookup?email= (api/admin_platform.py): one person, found by email. */
+export type UserLookup = {
+  email: string;
+  /** The account subject the plan routes take. */
+  subject: string;
+  display_name: string | null;
+  role: OperatorRole;
+  granted_by?: string | null;
+};
+
+/** One plan in the catalogue, as GET /admin/users/{id}/plans lists them (aura_core/api/admin_plans.py). */
+export type PlanSummary = {
+  id: string;
+  workspace_kinds: string[];
+  min_seats: number;
+  max_seats: number;
+  engineer: boolean;
+  messages_per_month: number;
+  /** 0: the plan sets no token limit. */
+  tokens_per_user_per_month: number;
+};
+
+export type UserWorkspacePlan = {
+  workspace_id: string;
+  name: string;
+  kind: string;
+  /** The person's role in the workspace: owner, admin or member. */
+  role: string;
+  plan: string;
+  seats: number;
+  /** "manual" (set here), "subscription" (billing) or "default" (never set: Free). */
+  plan_source: string;
+  tokens_used: number;
+  /** 0: no limit. */
+  tokens_allowed: number;
+  /** "override" (this person's own limit) or "plan". */
+  tokens_allowed_source: string;
+};
+
+/** GET /admin/users/{id}/plans and PUT /admin/users/{id}/token-limit. */
+export type UserPlans = {
+  user_id: string;
+  token_limit: { tokens_per_month: number; updated_at: string; updated_by: string } | null;
+  workspaces: UserWorkspacePlan[];
+  plans: PlanSummary[];
+};

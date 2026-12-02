@@ -631,6 +631,48 @@ const state = {
 
 const CUSTOMERS_AT_START = JSON.stringify(state.customers);
 
+// The Users page (api/admin_platform.py lookup, aura_core/api/admin_plans.py): one person, their
+// workspaces and plans, and their own token limit. Reset by /__test/reset-users.
+const PLAN_CATALOGUE = [
+  { id: "free", workspace_kinds: ["personal", "team"], min_seats: 1, max_seats: 3, engineer: false,
+    messages_per_month: 50, tokens_per_user_per_month: 200000 },
+  { id: "pro", workspace_kinds: ["personal"], min_seats: 1, max_seats: 1, engineer: true,
+    messages_per_month: 1500, tokens_per_user_per_month: 3000000 },
+  { id: "team", workspace_kinds: ["team"], min_seats: 2, max_seats: 50, engineer: true,
+    messages_per_month: 1500, tokens_per_user_per_month: 3000000 },
+];
+const USERS_AT_START = JSON.stringify({
+  people: [{ email: "mona@example.com", subject: "u-mona", display_name: "Mona", role: "User", granted_by: null }],
+  limits: {},
+  workspaces: {
+    "u-mona": [
+      { workspace_id: "ws-mona", name: "Personal", kind: "personal", role: "owner", plan: "free", seats: 1,
+        plan_source: "default", tokens_used: 1500 },
+      { workspace_id: "ws-acme", name: "Acme", kind: "team", role: "member", plan: "team", seats: 5,
+        plan_source: "subscription", tokens_used: 42000 },
+    ],
+  },
+  writes: [],
+});
+state.users = JSON.parse(USERS_AT_START);
+
+function userPlans(subject) {
+  const limit = state.users.limits[subject] ?? null;
+  return {
+    user_id: subject,
+    token_limit: limit,
+    workspaces: (state.users.workspaces[subject] || []).map((row) => {
+      const plan = PLAN_CATALOGUE.find((p) => p.id === row.plan);
+      return {
+        ...row,
+        tokens_allowed: limit ? limit.tokens_per_month : plan.tokens_per_user_per_month,
+        tokens_allowed_source: limit ? "override" : "plan",
+      };
+    }),
+    plans: PLAN_CATALOGUE,
+  };
+}
+
 const SUPER_ADMIN_APPROVAL_KINDS = new Set(["connector_registration", "blueprint_deployment"]);
 
 function json(response, status, body) {
@@ -878,6 +920,15 @@ const server = http.createServer(async (request, response) => {
     if (typeof body.usage === "string") views.usage = body.usage;
     if (typeof body.r2 === "string") views.r2 = body.r2;
     json(response, 200, { ...views });
+    return;
+  }
+  if (method === "POST" && path === "/__test/reset-users") {
+    state.users = JSON.parse(USERS_AT_START);
+    json(response, 200, { reset: true });
+    return;
+  }
+  if (method === "GET" && path === "/__test/user-writes") {
+    json(response, 200, { writes: state.users.writes });
     return;
   }
   if (method === "POST" && path === "/__test/reset-customers") {
@@ -1900,6 +1951,13 @@ const server = http.createServer(async (request, response) => {
       json(response, 422, { detail: { allowed: Object.keys(RANK) } });
       return;
     }
+    const person = state.users.people.find((row) => row.email === email);
+    if (person && !state.operators.some((row) => row.email === email)) {
+      person.role = body.role;
+      person.granted_by = body.role === "User" ? null : "Access page";
+      json(response, 200, { email, role: body.role, granted_by: person.granted_by, revoked: { sessions: 0, devices: 0 } });
+      return;
+    }
     const target = state.operators.find((row) => row.email === email);
     if (!target) {
       json(response, 404, {
@@ -1971,6 +2029,70 @@ const server = http.createServer(async (request, response) => {
       failed: [],
       not_erased: notErased,
     });
+    return;
+  }
+
+  if (method === "GET" && path === "/api/v3/admin/users/lookup") {
+    if (!platformGate(response, who, "SuperAdmin")) return;
+    const email = (url.searchParams.get("email") || "").trim().toLowerCase();
+    const person =
+      state.users.people.find((row) => row.email === email) ||
+      state.operators
+        .filter((row) => row.email === email)
+        .map((row) => ({ email: row.email, subject: row.auth_subject, display_name: row.display_name,
+          role: row.role, granted_by: row.granted_by }))[0];
+    if (!person) {
+      json(response, 404, { detail: "no user with that email -- they must sign in once first" });
+      return;
+    }
+    json(response, 200, person);
+    return;
+  }
+
+  const userPlansMatch = path.match(/^\/api\/v3\/admin\/users\/([^/]+)\/plans$/);
+  if (method === "GET" && userPlansMatch) {
+    if (!coreGate(response, who, "SuperAdmin")) return;
+    json(response, 200, userPlans(decodeURIComponent(userPlansMatch[1])));
+    return;
+  }
+
+  const limitMatch = path.match(/^\/api\/v3\/admin\/users\/([^/]+)\/token-limit$/);
+  if (method === "PUT" && limitMatch) {
+    if (!coreGate(response, who, "SuperAdmin")) return;
+    const subject = decodeURIComponent(limitMatch[1]);
+    const body = await readBody(request);
+    const value = body.tokens_per_month;
+    if (value !== null && (!Number.isInteger(value) || value < 0)) {
+      json(response, 422, { detail: [{ loc: ["body", "tokens_per_month"], msg: "must be >= 0" }] });
+      return;
+    }
+    if (value === null) delete state.users.limits[subject];
+    else state.users.limits[subject] = { tokens_per_month: value, updated_at: "2026-12-02T10:00:00+00:00", updated_by: who.email };
+    state.users.writes.push({ kind: "token-limit", subject, value, key: request.headers["idempotency-key"] || null });
+    json(response, 200, userPlans(subject));
+    return;
+  }
+
+  const wsPlanMatch = path.match(/^\/api\/v3\/admin\/workspaces\/([^/]+)\/plan$/);
+  if (method === "PUT" && wsPlanMatch) {
+    if (!coreGate(response, who, "SuperAdmin")) return;
+    const workspaceId = decodeURIComponent(wsPlanMatch[1]);
+    const body = await readBody(request);
+    const plan = PLAN_CATALOGUE.find((p) => p.id === body.plan);
+    const row = Object.values(state.users.workspaces).flat().find((w) => w.workspace_id === workspaceId);
+    if (!row || !plan || !plan.workspace_kinds.includes(row.kind)) {
+      json(response, 422, { error: "validation_error", message: `plan '${body.plan}' is not for a ${row ? row.kind : "missing"} workspace`, retryable: false });
+      return;
+    }
+    if (body.seats < plan.min_seats || body.seats > plan.max_seats) {
+      json(response, 422, { error: "validation_error", message: `plan '${plan.id}' takes ${plan.min_seats}-${plan.max_seats} seats`, retryable: false });
+      return;
+    }
+    row.plan = plan.id;
+    row.seats = body.seats;
+    row.plan_source = "manual";
+    state.users.writes.push({ kind: "plan", workspaceId, plan: plan.id, seats: body.seats });
+    json(response, 200, { workspace_id: workspaceId, entitlement: { plan: plan.id, seats: body.seats, source: "manual" } });
     return;
   }
 

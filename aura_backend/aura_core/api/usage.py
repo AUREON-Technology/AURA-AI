@@ -114,7 +114,8 @@ def register_usage_ops(
             # The plan's per-member monthly tokens in this (personal) workspace: what a turn here
             # is refused at. 0 allowed means the plan sets no token limit.
             mine = await container.plans.member_tokens(workspace.id, [user])
-            body["plan_tokens"] = {"used": mine.get(user, 0), "allowed": usage.get("tokens_per_user_allowed", 0)}
+            allowed, source = await container.plans.token_allowance(workspace.id, user)
+            body["plan_tokens"] = {"used": mine.get(user, 0), "allowed": allowed, "source": source}
             billing = getattr(container, "billing", None)
             body["billing_enabled"] = bool(billing is not None and billing.settings.enabled)
             if body["billing_enabled"]:

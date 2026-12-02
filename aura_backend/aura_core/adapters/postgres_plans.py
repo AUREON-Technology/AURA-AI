@@ -10,10 +10,50 @@ from __future__ import annotations
 from datetime import timezone
 from typing import Any
 
-from ..domain.plans import Entitlement
+from ..domain.plans import Entitlement, TokenLimitOverride
 from .postgres_store import PostgresPool
 
-__all__ = ["PostgresEntitlementStore", "PostgresUsageMeter"]
+__all__ = ["PostgresEntitlementStore", "PostgresTokenLimitStore", "PostgresUsageMeter"]
+
+
+class PostgresTokenLimitStore:
+    """``aura_user_token_limits`` (Alembic 0043)."""
+
+    def __init__(self, url: str, *, pool: PostgresPool | None = None) -> None:
+        self._pool = pool or PostgresPool(url)
+
+    async def get(self, user_id: str) -> TokenLimitOverride | None:
+        pool = await self._pool._get_pool()
+        async with pool.acquire() as conn:
+            row = await conn.fetchrow(
+                "SELECT user_id, tokens_per_month, updated_at, updated_by "
+                "FROM aura_user_token_limits WHERE user_id = $1",
+                user_id,
+            )
+        if row is None:
+            return None
+        at = row["updated_at"]
+        return TokenLimitOverride(
+            user_id=row["user_id"], tokens_per_month=int(row["tokens_per_month"]),
+            updated_at=at if at.tzinfo else at.replace(tzinfo=timezone.utc), updated_by=row["updated_by"],
+        )
+
+    async def put(self, o: TokenLimitOverride) -> None:
+        pool = await self._pool._get_pool()
+        async with pool.acquire() as conn:
+            await conn.execute(
+                "INSERT INTO aura_user_token_limits (user_id, tokens_per_month, updated_at, updated_by) "
+                "VALUES ($1, $2, $3, $4) ON CONFLICT (user_id) DO UPDATE SET "
+                "tokens_per_month = EXCLUDED.tokens_per_month, updated_at = EXCLUDED.updated_at, "
+                "updated_by = EXCLUDED.updated_by",
+                o.user_id, o.tokens_per_month, o.updated_at, o.updated_by,
+            )
+
+    async def delete(self, user_id: str) -> bool:
+        pool = await self._pool._get_pool()
+        async with pool.acquire() as conn:
+            status = await conn.execute("DELETE FROM aura_user_token_limits WHERE user_id = $1", user_id)
+        return status.endswith(" 1")
 
 
 class PostgresEntitlementStore:

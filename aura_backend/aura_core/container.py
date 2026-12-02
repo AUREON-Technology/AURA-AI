@@ -1905,18 +1905,25 @@ class Container:
         from .plans import PlanService
 
         if self.settings.infrastructure.document_backend == "postgres":
-            from .adapters.postgres_plans import PostgresEntitlementStore, PostgresUsageMeter
+            from .adapters.postgres_plans import (
+                PostgresEntitlementStore,
+                PostgresTokenLimitStore,
+                PostgresUsageMeter,
+            )
 
             url = self.settings.infrastructure.database_url
             entitlements: Any = PostgresEntitlementStore(url, pool=self._postgres_pool())
             meter: Any = PostgresUsageMeter(url, pool=self._postgres_pool())
+            token_limits: Any = PostgresTokenLimitStore(url, pool=self._postgres_pool())
         else:
-            from .adapters.plans import InMemoryEntitlementStore, InMemoryUsageMeter
+            from .adapters.plans import InMemoryEntitlementStore, InMemoryTokenLimitStore, InMemoryUsageMeter
 
             entitlements, meter = InMemoryEntitlementStore(), InMemoryUsageMeter()
+            token_limits = InMemoryTokenLimitStore()
         return PlanService(
             entitlements=entitlements, meter=meter, tenancy=self.tenancy, clock=self.clock,
             audit=self.audit, catalogue=load_catalogue(self.settings.tenancy.plan_catalogue_json),
+            token_limits=token_limits,
         )
 
     def _build_billing(self) -> Any:

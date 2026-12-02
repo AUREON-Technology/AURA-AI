@@ -60,6 +60,21 @@ void main() {
     expect(find.text('Owners and admins see every member\'s usage.'), findsNothing);
   });
 
+  testWidgets('a member with their own limit is shown against it, not the plan\'s', (tester) async {
+    await pumpPlan(tester, teamActive: true, setup: (f) => f.usage = withTokens(const PlanTokens(
+          perUserAllowed: 3000000,
+          allMembers: true,
+          members: [
+            MemberTokens(userId: 'me', used: 10, isYou: true, allowed: 3000000),
+            MemberTokens(userId: 'u2', email: 'lim@example.com', used: 600, allowed: 500),
+          ],
+        )));
+    await tester.ensureVisible(find.byKey(const Key('plan-tokens')));
+    await tester.pumpAndSettle();
+    expect(find.text('600 of 500'), findsOneWidget);
+    expect(find.text('Has used this month\'s tokens.'), findsOneWidget);
+  });
+
   testWidgets('a member sees only their own line', (tester) async {
     await pumpPlan(tester, teamActive: true, role: 'member', setup: (f) => f.usage = withTokens(const PlanTokens(
           perUserAllowed: 3000000,
