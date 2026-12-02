@@ -9,6 +9,20 @@ class AppLocalizationsEn extends AppLocalizations {
   AppLocalizationsEn([String locale = 'en']) : super(locale);
 
   @override
+  String get chatArchive => 'Archive';
+
+  @override
+  String get chatUnarchive => 'Unarchive';
+
+  @override
+  String get chatConversationArchived => 'Chat archived';
+
+  @override
+  String chatArchivedHeader(int count) {
+    return 'ARCHIVED ($count)';
+  }
+
+  @override
   String get chatConversationActions => 'Chat actions';
 
   @override

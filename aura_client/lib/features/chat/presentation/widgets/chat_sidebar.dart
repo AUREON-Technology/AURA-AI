@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -45,6 +47,7 @@ class ChatSidebar extends ConsumerStatefulWidget {
 class _ChatSidebarState extends ConsumerState<ChatSidebar> {
   final _search = TextEditingController();
   String _query = '';
+  bool _showArchived = false;
 
   @override
   void dispose() {
@@ -80,6 +83,22 @@ class _ChatSidebarState extends ConsumerState<ChatSidebar> {
     await repo.renameConversation(session, name);
   }
 
+  /// Archives the chat and offers Undo, which also puts back a pin the archive removed.
+  void _archive(BuildContext context, String session, {required bool wasPinned}) {
+    final repo = ref.read(chatRepositoryProvider);
+    unawaited(repo.setConversationArchived(session, true));
+    final controller = AuraSnackbar.show(
+      context,
+      message: context.l10n.chatConversationArchived,
+      actionLabel: context.l10n.commonUndo,
+    );
+    unawaited(controller.closed.then((reason) async {
+      if (reason != SnackBarClosedReason.action) return;
+      await repo.setConversationArchived(session, false);
+      if (wasPinned) await repo.setConversationPinned(session, true);
+    }));
+  }
+
   Widget _actions(
     BuildContext context,
     String session,
@@ -89,6 +108,7 @@ class _ChatSidebarState extends ConsumerState<ChatSidebar> {
     final palette = AuraPalette.of(context);
     final l10n = context.l10n;
     final pinned = setting?.pinned ?? false;
+    final archived = setting?.archived ?? false;
     return MenuAnchor(
       menuChildren: [
         MenuItemButton(
@@ -97,11 +117,21 @@ class _ChatSidebarState extends ConsumerState<ChatSidebar> {
           onPressed: () => _rename(context, session, label, custom: setting?.title != null),
           child: Text(l10n.chatRename),
         ),
+        // An archived chat is out of the list: it can come back, not be pinned in it.
+        if (!archived)
+          MenuItemButton(
+            key: const ValueKey('chat-pin'),
+            leadingIcon: Icon(pinned ? Icons.push_pin : Icons.push_pin_outlined, size: 18),
+            onPressed: () => ref.read(chatRepositoryProvider).setConversationPinned(session, !pinned),
+            child: Text(pinned ? l10n.chatUnpin : l10n.chatPin),
+          ),
         MenuItemButton(
-          key: const ValueKey('chat-pin'),
-          leadingIcon: Icon(pinned ? Icons.push_pin : Icons.push_pin_outlined, size: 18),
-          onPressed: () => ref.read(chatRepositoryProvider).setConversationPinned(session, !pinned),
-          child: Text(pinned ? l10n.chatUnpin : l10n.chatPin),
+          key: const ValueKey('chat-archive'),
+          leadingIcon: Icon(archived ? Icons.unarchive_outlined : Icons.archive_outlined, size: 18),
+          onPressed: () => archived
+              ? ref.read(chatRepositoryProvider).setConversationArchived(session, false)
+              : _archive(context, session, wasPinned: pinned),
+          child: Text(archived ? l10n.chatUnarchive : l10n.chatArchive),
         ),
         if (session != 'default_session')
           MenuItemButton(
@@ -125,7 +155,11 @@ class _ChatSidebarState extends ConsumerState<ChatSidebar> {
     return Padding(
       padding: const EdgeInsets.only(bottom: 6.0),
       child: AuraSelectTile(
-        icon: (setting?.pinned ?? false) ? Icons.push_pin_outlined : Icons.chat_bubble_outline,
+        icon: (setting?.archived ?? false)
+            ? Icons.archive_outlined
+            : (setting?.pinned ?? false)
+                ? Icons.push_pin_outlined
+                : Icons.chat_bubble_outline,
         title: label,
         selected: session == widget.activeSessionId,
         trailing: _actions(context, session, label, setting),
@@ -221,9 +255,15 @@ class _ChatSidebarState extends ConsumerState<ChatSidebar> {
                   ),
                 ];
               }
-              // Pinned chats first, each group newest first (the order [sessions] arrives in).
-              final pinned = [for (final s in shown) if (settings[s]?.pinned ?? false) s];
-              final rest = [for (final s in shown) if (!(settings[s]?.pinned ?? false)) s];
+              // Pinned chats first, then the rest, then the archived ones in their own collapsed
+              // section; each group newest first (the order [sessions] arrives in).
+              bool isArchived(String s) => settings[s]?.archived ?? false;
+              final archived = [for (final s in shown) if (isArchived(s)) s];
+              final listed = [for (final s in shown) if (!isArchived(s)) s];
+              final pinned = [for (final s in listed) if (settings[s]?.pinned ?? false) s];
+              final rest = [for (final s in listed) if (!(settings[s]?.pinned ?? false)) s];
+              // A search looks in the archive too, so its matches are shown without a click.
+              final archiveOpen = _showArchived || _query.isNotEmpty;
               SliverList group(List<String> ids) => SliverList.builder(
                     itemCount: ids.length,
                     itemBuilder: (context, index) => _row(context, ids[index], labels[ids[index]]!, settings[ids[index]]),
@@ -252,6 +292,34 @@ class _ChatSidebarState extends ConsumerState<ChatSidebar> {
                     ),
                   ),
                 group(rest),
+                if (archived.isNotEmpty) ...[
+                  SliverToBoxAdapter(
+                    child: Padding(
+                      padding: const EdgeInsets.only(top: AuraSpacing.lg),
+                      child: InkWell(
+                        key: const ValueKey('chat-archived-toggle'),
+                        borderRadius: BorderRadius.circular(AuraRadius.sm),
+                        onTap: () => setState(() => _showArchived = !_showArchived),
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(vertical: AuraSpacing.sm),
+                          child: Row(
+                            children: [
+                              Expanded(
+                                child: Text(l10n.chatArchivedHeader(archived.length), style: headerStyle),
+                              ),
+                              Icon(
+                                archiveOpen ? Icons.expand_less : Icons.expand_more,
+                                size: 18,
+                                color: palette.textSecondary,
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                  if (archiveOpen) group(archived),
+                ],
               ];
             },
             loading: () => const [

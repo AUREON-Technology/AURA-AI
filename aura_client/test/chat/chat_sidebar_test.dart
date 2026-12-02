@@ -170,6 +170,52 @@ void main() {
     await tearDownTree(tester);
   });
 
+  Future<void> settle(WidgetTester tester) async {
+    for (var i = 0; i < 5; i++) {
+      await tester.pump(const Duration(milliseconds: 10));
+    }
+  }
+
+  testWidgets('an archived chat leaves the list for a collapsed Archived section, and comes back', (tester) async {
+    await pump(tester);
+    await tester.tap(find.byKey(const ValueKey('chat-actions-chat_logs')));
+    await tester.pump(const Duration(milliseconds: 300));
+    await tester.tap(find.byKey(const ValueKey('chat-archive')));
+    await settle(tester);
+
+    expect(find.text(en.chatConversationArchived), findsOneWidget);
+    expect(find.text('Summarise the logs'), findsNothing, reason: 'collapsed by default');
+    expect(find.text(en.chatArchivedHeader(1)), findsOneWidget);
+    expect(find.text('Plan the release'), findsOneWidget);
+
+    await tester.tap(find.byKey(const ValueKey('chat-archived-toggle')));
+    await settle(tester);
+    expect(find.text('Summarise the logs'), findsOneWidget);
+
+    // Its menu offers Unarchive and no Pin.
+    await tester.tap(find.byKey(const ValueKey('chat-actions-chat_logs')));
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(find.byKey(const ValueKey('chat-pin')), findsNothing);
+    expect(find.text(en.chatUnarchive), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('chat-archive')));
+    await settle(tester);
+
+    expect(find.text(en.chatArchivedHeader(1)), findsNothing);
+    expect(find.text('Summarise the logs'), findsOneWidget);
+    await tearDownTree(tester);
+  });
+
+  testWidgets('a search also finds archived chats, without opening the section', (tester) async {
+    await container.read(chatRepositoryProvider).setConversationArchived('chat_logs', true);
+    await pump(tester);
+    expect(find.text('Summarise the logs'), findsNothing);
+
+    await tester.enterText(find.byKey(const ValueKey('chat-sidebar-search')).hitTestable().first, 'logs');
+    await tester.pump();
+    expect(find.text('Summarise the logs'), findsOneWidget);
+    await tearDownTree(tester);
+  });
+
   testWidgets('the routing row stays hidden while the server is reachable', (tester) async {
     await pump(tester);
     expect(find.text(en.chatRoutingHeader), findsNothing);

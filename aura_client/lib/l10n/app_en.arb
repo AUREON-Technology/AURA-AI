@@ -1,4 +1,25 @@
 {
+  "chatArchive": "Archive",
+  "@chatArchive": {
+    "description": "Menu item: move a chat out of the list into Archived"
+  },
+  "chatUnarchive": "Unarchive",
+  "@chatUnarchive": {
+    "description": "Menu item: bring an archived chat back to the list"
+  },
+  "chatConversationArchived": "Chat archived",
+  "@chatConversationArchived": {
+    "description": "Snackbar after archiving a chat (with Undo)"
+  },
+  "chatArchivedHeader": "ARCHIVED ({count})",
+  "@chatArchivedHeader": {
+    "description": "Header of the collapsible archived section of the chat list, with how many chats it holds",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
   "chatConversationActions": "Chat actions",
   "@chatConversationActions": {
     "description": "Tooltip of the menu on each chat in the list (rename, pin, delete)"

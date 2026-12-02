@@ -258,7 +258,7 @@ class ChatRepository {
     });
   }
 
-  /// What the person set on each chat (its title and pin), by conversation id. Only chats that
+  /// What the person set on each chat (its title, pin and archive flag), by conversation id. Only chats that
   /// have something set are present.
   Stream<Map<String, ChatConversation>> watchConversationSettings() {
     return _db.select(_db.conversations).watch().map((rows) => {for (final r in rows) r.conversationId: r});
@@ -285,12 +285,29 @@ class ChatRepository {
     return _saveConversationSettings(conversationId, pinned: Value(pinned));
   }
 
+  /// Archives [conversationId] (out of the list, into its Archived section) or brings it back.
+  /// Synced. Archiving also unpins: a chat cannot sit at the top of a list it has left.
+  Future<void> setConversationArchived(String conversationId, bool archived) {
+    return _saveConversationSettings(
+      conversationId,
+      archived: Value(archived),
+      pinned: archived ? const Value(false) : const Value.absent(),
+    );
+  }
+
+  Future<void> _unarchiveOnActivity(String conversationId) async {
+    final row = await (_db.select(_db.conversations)..where((c) => c.conversationId.equals(conversationId)))
+        .getSingleOrNull();
+    if (row != null && row.archived) await setConversationArchived(conversationId, false);
+  }
+
   /// Creates or updates the chat's settings row and queues the whole row for the server, in one
   /// transaction so the local change and its upload cannot come apart.
   Future<void> _saveConversationSettings(
     String conversationId, {
     Value<String?> title = const Value.absent(),
     Value<bool> pinned = const Value.absent(),
+    Value<bool> archived = const Value.absent(),
   }) async {
     await _db.transaction(() async {
       final existing = await (_db.select(_db.conversations)
@@ -302,6 +319,7 @@ class ChatRepository {
         conversationId: Value(conversationId),
         title: title,
         pinned: pinned,
+        archived: archived,
         updatedAt: Value(DateTime.now()),
       );
       if (existing == null) {
@@ -423,6 +441,8 @@ class ChatRepository {
           ),
         );
         await _enqueueUpsert(userMsgId);
+        // Writing in an archived chat brings it back to the list, where the conversation now is.
+        await _unarchiveOnActivity(conversationId);
       }
 
       // 2. Save Placeholder Assistant Message

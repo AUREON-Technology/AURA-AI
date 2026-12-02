@@ -1,4 +1,8 @@
 {
+  "chatArchive": "أرشف",
+  "chatUnarchive": "طلّع من الأرشيف",
+  "chatConversationArchived": "المحادثة اتأرشفت",
+  "chatArchivedHeader": "الأرشيف ({count})",
   "chatConversationActions": "اختيارات المحادثة",
   "chatRename": "غيّر الاسم",
   "chatPin": "ثبّت",

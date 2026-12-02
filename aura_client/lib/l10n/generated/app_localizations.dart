@@ -98,6 +98,30 @@ abstract class AppLocalizations {
     Locale('en'),
   ];
 
+  /// Menu item: move a chat out of the list into Archived
+  ///
+  /// In en, this message translates to:
+  /// **'Archive'**
+  String get chatArchive;
+
+  /// Menu item: bring an archived chat back to the list
+  ///
+  /// In en, this message translates to:
+  /// **'Unarchive'**
+  String get chatUnarchive;
+
+  /// Snackbar after archiving a chat (with Undo)
+  ///
+  /// In en, this message translates to:
+  /// **'Chat archived'**
+  String get chatConversationArchived;
+
+  /// Header of the collapsible archived section of the chat list, with how many chats it holds
+  ///
+  /// In en, this message translates to:
+  /// **'ARCHIVED ({count})'**
+  String chatArchivedHeader(int count);
+
   /// Tooltip of the menu on each chat in the list (rename, pin, delete)
   ///
   /// In en, this message translates to:

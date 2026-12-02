@@ -3,6 +3,8 @@
 // merge of two devices' rows for the same chat onto one id (its natural key, `conversation_key`).
 import 'dart:convert';
 
+import 'package:aura_client/core/ai/online_agents/sse_agent_client.dart';
+import 'package:aura_client/core/ai/vision/chat_images.dart';
 import 'package:aura_client/core/auth/token_manager.dart';
 import 'package:aura_client/core/database/database.dart';
 import 'package:aura_client/core/database/database_provider.dart';
@@ -24,6 +26,31 @@ class _StubTokenManager extends TokenManager {
 
 const _serverId = '99999999-9999-4999-8999-999999999999';
 
+/// Answers every turn with one token, so a send completes without a network.
+class _OneTokenSse extends SseAgentClient {
+  _OneTokenSse(super.ref);
+
+  @override
+  Stream<SseChatEvent> streamAgentEvents({
+    required String message,
+    required String sessionId,
+    required String agentId,
+    bool useKnowledge = true,
+    bool useMemory = true,
+    bool useTools = true,
+    List<String> approvalIds = const [],
+    String? correlationId,
+    int maxOutputTokens = 1024,
+    double temperature = 0.3,
+    List<ChatImageAttachment> images = const [],
+    String? workspaceRoot,
+    bool desktopTaskIsolation = false,
+  }) async* {
+    yield SseChatEvent.fromWire('token', {'text': 'Sure.'});
+    yield SseChatEvent.fromWire('done', {});
+  }
+}
+
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
@@ -42,6 +69,7 @@ void main() {
       tokenManagerProvider.overrideWith((ref) => _StubTokenManager(ref)),
       if (httpClient != null)
         syncClientProvider.overrideWith((ref) => SyncClient(db, ref, httpClient: httpClient)),
+      sseAgentClientProvider.overrideWith((ref) => _OneTokenSse(ref)),
     ]);
     addTearDown(container.dispose);
     return container;
@@ -89,6 +117,39 @@ void main() {
       final last = payloadOf(queued.last);
       expect(last['title_enc'], isNull, reason: 'cleared, not left as it was on the server');
       expect(last['pinned'], isTrue);
+    });
+
+    test('archiving takes the chat out of the list and unpins it; the queue carries both', () async {
+      final repo = containerWith().read(chatRepositoryProvider);
+      await repo.setConversationPinned('session_1', true);
+      await repo.setConversationArchived('session_1', true);
+
+      final row = (await db.select(db.conversations).get()).single;
+      expect(row.archived, isTrue);
+      expect(row.pinned, isFalse, reason: 'a chat cannot stay at the top of a list it left');
+      final last = payloadOf((await outbox()).last);
+      expect(last['archived'], isTrue);
+      expect(last['pinned'], isFalse);
+
+      await repo.setConversationArchived('session_1', false);
+      expect((await db.select(db.conversations).get()).single.archived, isFalse);
+    });
+
+    test('writing in an archived chat brings it back', () async {
+      final repo = containerWith().read(chatRepositoryProvider);
+      await repo.setConversationArchived('session_1', true);
+
+      await repo.sendChatMessage(conversationId: 'session_1', userContent: 'One more thing');
+
+      expect((await db.select(db.conversations).get()).single.archived, isFalse);
+      final queued = (await outbox()).where((e) => e.targetTable == 'conversations').toList();
+      expect(payloadOf(queued.last)['archived'], isFalse, reason: 'the other devices see it come back too');
+    });
+
+    test('sending in a chat with nothing set creates no settings row', () async {
+      final repo = containerWith().read(chatRepositoryProvider);
+      await repo.sendChatMessage(conversationId: 'session_2', userContent: 'Hello');
+      expect(await db.select(db.conversations).get(), isEmpty);
     });
 
     test('a long name is cut to the limit', () async {
@@ -156,6 +217,13 @@ void main() {
       expect(rows, hasLength(1), reason: 'one row per chat, as on the server');
       expect(rows.single.id, _serverId);
       expect(rows.single.title, 'Their name');
+    });
+
+    test('an archived row from another device is applied as archived', () async {
+      final row = serverRow(pinned: false)..['archived'] = true;
+      final container = containerWith(pulling([row]));
+      await container.read(syncClientProvider).pull();
+      expect((await db.select(db.conversations).get()).single.archived, isTrue);
     });
 
     test('a tombstone removes the row', () async {

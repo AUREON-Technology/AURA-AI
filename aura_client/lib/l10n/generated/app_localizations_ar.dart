@@ -9,6 +9,20 @@ class AppLocalizationsAr extends AppLocalizations {
   AppLocalizationsAr([String locale = 'ar']) : super(locale);
 
   @override
+  String get chatArchive => 'أرشف';
+
+  @override
+  String get chatUnarchive => 'طلّع من الأرشيف';
+
+  @override
+  String get chatConversationArchived => 'المحادثة اتأرشفت';
+
+  @override
+  String chatArchivedHeader(int count) {
+    return 'الأرشيف ($count)';
+  }
+
+  @override
   String get chatConversationActions => 'اختيارات المحادثة';
 
   @override
