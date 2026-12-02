@@ -234,6 +234,30 @@ class ChatRepository {
     return query.watchSingleOrNull().map((row) => row == null ? null : conversationTitleFrom(row.content));
   }
 
+  /// Every conversation's list title at once: id -> [conversationTitleFrom] of its first user
+  /// message. One query for the whole sidebar, where a [watchConversationTitle] per row opened one
+  /// stream per conversation (audit F7). Mapped through the table, so `content` is decrypted the
+  /// same way as everywhere else; a conversation with no user message yet is simply absent.
+  Stream<Map<String, String?>> watchConversationTitles() {
+    return _db
+        .customSelect(
+          'SELECT m.* FROM messages m WHERE m.role = \'user\' AND m.created_at = '
+          '(SELECT MIN(f.created_at) FROM messages f '
+          'WHERE f.conversation_id = m.conversation_id AND f.role = \'user\')',
+          readsFrom: {_db.messages},
+        )
+        .watch()
+        .map((rows) {
+      final titles = <String, String?>{};
+      for (final row in rows) {
+        final message = _db.messages.map(row.data);
+        // Two first messages with the same timestamp: keep one, like the per-row query did.
+        titles.putIfAbsent(message.conversationId, () => conversationTitleFrom(message.content));
+      }
+      return titles;
+    });
+  }
+
   /// Same as [watchConversations], scoped to conversations that have at least one assistant
   /// message tagged with [agentId] -- `agentId` is only ever set on the assistant placeholder row
   /// (`sendChatMessage` below), never the user's own message, so filtering on it is what makes
@@ -1263,6 +1287,11 @@ String? conversationTitleFrom(String content, {int maxLength = 48}) {
 /// One conversation's list title; null until it has a message of the user's own.
 final conversationTitleProvider = StreamProvider.autoDispose.family<String?, String>((ref, conversationId) {
   return ref.watch(chatRepositoryProvider).watchConversationTitle(conversationId);
+});
+
+/// Every conversation's list title, from one query (see [ChatRepository.watchConversationTitles]).
+final conversationTitlesProvider = StreamProvider.autoDispose<Map<String, String?>>((ref) {
+  return ref.watch(chatRepositoryProvider).watchConversationTitles();
 });
 
 // Conversations list stream provider

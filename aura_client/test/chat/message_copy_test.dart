@@ -59,6 +59,9 @@ void main() {
     expect(copied, 'Run `alembic upgrade head`, then check health.');
     expect(find.text(en.commonCopied), findsOneWidget);
     await tester.pump(const Duration(seconds: 5));
+    // Tearing the tree down cancels a drift stream, which schedules a zero-length timer.
+    await tester.pumpWidget(const SizedBox());
+    await tester.pump(const Duration(seconds: 1));
   });
 
   testWidgets('an empty answer has nothing to copy', (tester) async {
@@ -83,6 +86,9 @@ void main() {
 
     expect(copied, en.chatBlockedNotice);
     await tester.pump(const Duration(seconds: 5));
+    // Tearing the tree down cancels a drift stream, which schedules a zero-length timer.
+    await tester.pumpWidget(const SizedBox());
+    await tester.pump(const Duration(seconds: 1));
   });
 
   testWidgets('a code block shows its language and copies only its own code', (tester) async {
@@ -102,6 +108,9 @@ void main() {
     expect(copied, 'alembic upgrade head\ncurl /health/ready');
     expect(find.text(en.commonCopied), findsOneWidget);
     await tester.pump(const Duration(seconds: 5));
+    // Tearing the tree down cancels a drift stream, which schedules a zero-length timer.
+    await tester.pumpWidget(const SizedBox());
+    await tester.pump(const Duration(seconds: 1));
   });
 
   testWidgets('code is set in a monospace stack, not Courier, and not in the warning colour', (tester) async {

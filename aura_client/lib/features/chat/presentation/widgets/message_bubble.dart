@@ -398,6 +398,21 @@ class MessageBubble extends ConsumerWidget {
                               }
                             },
                           ),
+                        // Retry the newest answer even when it succeeded (audit F4): the same
+                        // resend as a failed turn's, which replaces this reply once the new one is
+                        // accepted. Not on a turn waiting for an approval: that would resend the
+                        // request the user has not answered yet.
+                        if (!isStreaming &&
+                            message.content.trim().isNotEmpty &&
+                            !turnMeta.needsConfirmation &&
+                            _isLatestTurn(ref))
+                          IconButton(
+                            key: const ValueKey('chat-retry-answer'),
+                            tooltip: context.l10n.chatRetryAnswer,
+                            visualDensity: VisualDensity.compact,
+                            icon: Icon(Icons.refresh, size: 18, color: palette.textSecondary),
+                            onPressed: ref.watch(streamingMessageIdProvider) != null ? null : () => _retry(ref),
+                          ),
                         if (!isStreaming && message.content.trim().isNotEmpty)
                           VoicePlaybackButton(text: message.content),
                         const Spacer(),

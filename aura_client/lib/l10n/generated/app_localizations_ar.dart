@@ -9,6 +9,18 @@ class AppLocalizationsAr extends AppLocalizations {
   AppLocalizationsAr([String locale = 'ar']) : super(locale);
 
   @override
+  String get chatSearchConversations => 'ابحث في المحادثات';
+
+  @override
+  String get chatNoConversationMatches => 'لا توجد محادثات تطابق بحثك';
+
+  @override
+  String get chatSourcesAndTools => 'المعرفة والذاكرة والأدوات';
+
+  @override
+  String get chatRetryAnswer => 'أعد محاولة هذه الإجابة';
+
+  @override
   String get chatRetryOnlyLatestTurn =>
       'فيه رسايل جت بعد دي، فمينفعش تعيد محاولتها من هنا. ابعتها تاني لو لسه محتاج رد.';
 

@@ -1,4 +1,8 @@
 {
+  "chatSearchConversations": "ابحث في المحادثات",
+  "chatNoConversationMatches": "لا توجد محادثات تطابق بحثك",
+  "chatSourcesAndTools": "المعرفة والذاكرة والأدوات",
+  "chatRetryAnswer": "أعد محاولة هذه الإجابة",
   "@@locale": "ar",
   "chatRetryOnlyLatestTurn": "فيه رسايل جت بعد دي، فمينفعش تعيد محاولتها من هنا. ابعتها تاني لو لسه محتاج رد.",
   "chatImageCapabilityCheckFailed": "معرفناش نتأكد إذا كان ينفع ترفق صور. دوس عشان تجرب تاني.",

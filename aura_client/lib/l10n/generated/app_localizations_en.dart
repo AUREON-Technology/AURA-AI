@@ -9,6 +9,18 @@ class AppLocalizationsEn extends AppLocalizations {
   AppLocalizationsEn([String locale = 'en']) : super(locale);
 
   @override
+  String get chatSearchConversations => 'Search chats';
+
+  @override
+  String get chatNoConversationMatches => 'No chats match your search';
+
+  @override
+  String get chatSourcesAndTools => 'Knowledge, memory and tools';
+
+  @override
+  String get chatRetryAnswer => 'Retry this answer';
+
+  @override
   String get chatRetryOnlyLatestTurn =>
       'Later messages followed this one, so it can\'t be retried here. Send it again if you still need an answer.';
 

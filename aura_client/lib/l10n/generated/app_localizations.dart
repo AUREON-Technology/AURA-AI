@@ -98,6 +98,30 @@ abstract class AppLocalizations {
     Locale('en'),
   ];
 
+  /// Placeholder of the search field above the chat list
+  ///
+  /// In en, this message translates to:
+  /// **'Search chats'**
+  String get chatSearchConversations;
+
+  /// Shown in the chat list when the search matches no conversation
+  ///
+  /// In en, this message translates to:
+  /// **'No chats match your search'**
+  String get chatNoConversationMatches;
+
+  /// Tooltip of the composer button that turns knowledge, memory and tools on or off
+  ///
+  /// In en, this message translates to:
+  /// **'Knowledge, memory and tools'**
+  String get chatSourcesAndTools;
+
+  /// Tooltip of the button that asks again for the newest answer
+  ///
+  /// In en, this message translates to:
+  /// **'Retry this answer'**
+  String get chatRetryAnswer;
+
   /// C1 (F2): body of a failed or empty reply that is not the conversation's latest turn, shown instead of a Retry button
   ///
   /// In en, this message translates to:

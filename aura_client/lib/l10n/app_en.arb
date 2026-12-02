@@ -1,4 +1,20 @@
 {
+  "chatSearchConversations": "Search chats",
+  "@chatSearchConversations": {
+    "description": "Placeholder of the search field above the chat list"
+  },
+  "chatNoConversationMatches": "No chats match your search",
+  "@chatNoConversationMatches": {
+    "description": "Shown in the chat list when the search matches no conversation"
+  },
+  "chatSourcesAndTools": "Knowledge, memory and tools",
+  "@chatSourcesAndTools": {
+    "description": "Tooltip of the composer button that turns knowledge, memory and tools on or off"
+  },
+  "chatRetryAnswer": "Retry this answer",
+  "@chatRetryAnswer": {
+    "description": "Tooltip of the button that asks again for the newest answer"
+  },
   "@@locale": "en",
   "chatRetryOnlyLatestTurn": "Later messages followed this one, so it can't be retried here. Send it again if you still need an answer.",
   "@chatRetryOnlyLatestTurn": {
