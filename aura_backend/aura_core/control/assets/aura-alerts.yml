@@ -358,11 +358,21 @@ groups:
           description: "Model weights, Qdrant segments, and WAL grow silently. Check backups too."
 
       - alert: AuraDependencyDown
-        expr: aura_dependency_up == 0
+        expr: aura_dependency_up{dependency!="postgres"} == 0
         for: 5m
         labels: {severity: critical}
         annotations:
           summary: "Dependency {{ $labels.dependency }} is failing its health probe"
+
+      # Without Postgres nothing works, so it has its own shorter hold (a total outage reaches
+      # the operator within five minutes).
+      - alert: AuraDatabaseDown
+        expr: aura_dependency_up{dependency="postgres"} == 0
+        for: 2m
+        labels: {severity: critical}
+        annotations:
+          summary: "Postgres is unreachable from the gateway"
+          description: "Sign-in, sync and most turns fail until it is back."
 
   # SaaS P1-H (spec 6.1 item 5): payments and email. Every rule is conjoined with
   # aura_billing_enabled == 1, so a deployment with billing off never pages for it. The cycle runs

@@ -703,7 +703,9 @@ class Metrics:
             "dependency_up",
             "1 when a dependency's health probe passes.",
             ("dependency",),
-            multiprocess_mode="livemin",
+            # The newest probe wins: a minimum would keep a recovered dependency at 0 until every
+            # worker had probed it again.
+            multiprocess_mode="livemostrecent",
         )
         self.gpu_memory_used_bytes = self._gauge(
             "gpu_memory_used_bytes",

@@ -3591,6 +3591,12 @@ async def refresh_scrape_gauges(container: Any) -> None:
             )
     except Exception:
         logger.debug("knowledge refresh gauge refresh failed", exc_info=True)
+    try:
+        from .scrape_health import refresh_datastore_gauges
+
+        await refresh_datastore_gauges(container)
+    except Exception:
+        logger.debug("datastore gauge refresh failed", exc_info=True)
     outbox = getattr(container, "event_outbox", None)
     stats = getattr(outbox, "stats", None)
     if not callable(stats):
