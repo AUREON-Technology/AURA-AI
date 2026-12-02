@@ -1676,7 +1676,10 @@ gaps:
       only; this is an owner-accepted risk, not an isolation guarantee. Group C (docker_build,
       docker_compose, profile_python, tools/desktop_ops.py) runs on a paired desktop through
       aura_hostd. DevServerManager and BrowserSubagent are deferred (they need new hostd RPCs);
-      six duplicate classes are marked superseded and kept unregistered.
+      six duplicate classes are marked superseded and kept unregistered. Reviewed 2026-12-02 (KAN-11,
+      ADR-036 update): all 68 modules under tools/open are classified (54 wrapped, 6 superseded, 2
+      deferred, 6 not exposed) and pinned by tests/architecture/test_open_tools_classification.py;
+      still no live evidence.
     target_state: >-
       Group B runs on the SandboxRunner port (Docker) so no project code executes in the gateway
       process; the dev-server and browser tools exist as aura_hostd RPCs with an SSRF policy; and
