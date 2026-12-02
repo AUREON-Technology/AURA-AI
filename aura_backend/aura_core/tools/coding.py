@@ -1992,9 +1992,25 @@ def build_sandbox_tools(
             )
         return _with_clone_note(context, result.stdout or "(clean)")
 
+    # github.com over https or ssh, and nothing else: no http (a credential in the clear), no
+    # `file://`, local path or `ext::` transport, no other host. The user part of an ssh URL may
+    # not contain `/` -- `ssh://evil.example/x@github.com/o/n` has the host `evil.example`.
     _GITHUB_REMOTE_URL = re.compile(
-        r"^(?:https?://|ssh://(?:[^@]+@)?|git@)github\.com[:/]([A-Za-z0-9_.-]+)/([A-Za-z0-9_.-]+?)(?:\.git)?/?$"
+        r"^(?:https://|ssh://(?:[^@/]+@)?|git@)github\.com[:/]([A-Za-z0-9_.-]+)/([A-Za-z0-9_.-]+?)(?:\.git)?/?$"
     )
+
+    def _redact_url(url: str) -> str:
+        """``url`` without a ``user:token@`` part, for an error message the model and user will read."""
+        return re.sub(r"(?<=://)[^/@\s]*@", "", url)[:200]
+
+    def _github_slug_of(url: str) -> str | None:
+        matched = _GITHUB_REMOTE_URL.match(url)
+        if not matched:
+            return None
+        owner, name = matched.group(1), matched.group(2)
+        if owner in (".", "..") or name in (".", ".."):
+            return None
+        return f"{owner}/{name}"
 
     async def _desktop_git_push(
         branch: str, context: ToolContext, *, repo: str | None = None, repo_path: str | None = None,
@@ -2021,13 +2037,41 @@ def build_sandbox_tools(
                 "`git init` first",
                 tool="git_push",
             )
-        remote_res = await _git(handle, ["git", *where, "remote", "get-url", "origin"], timeout_s=10.0)
-        if remote_res.exit_code != 0 or not remote_res.stdout.strip():
+        # Every URL `git push origin` will actually send to: `--push` includes `remote.origin.pushurl`
+        # and `pushInsteadOf`, and `get-url` applies `url.*.insteadOf`, so a rewritten remote is
+        # judged by where it really goes, not by what `remote.origin.url` says.
+        remote_res = await _git(
+            handle, ["git", *where, "remote", "get-url", "--all", "--push", "origin"], timeout_s=10.0
+        )
+        remote_urls = [u.strip() for u in remote_res.stdout.splitlines() if u.strip()]
+        if remote_res.exit_code != 0 or not remote_urls:
             raise ToolExecutionError(
                 "the workspace repository has no 'origin' remote configured to push to",
                 tool="git_push",
             )
-        remote_url = remote_res.stdout.strip()
+        remote_slugs = {_github_slug_of(u) for u in remote_urls}
+        if None in remote_slugs:
+            bad = next(u for u in remote_urls if _github_slug_of(u) is None)
+            raise ToolExecutionError(
+                f"origin pushes to {_redact_url(bad)!r}, which is not a github.com repository "
+                "(https or ssh). git_push only publishes to GitHub; fix the remote, or push it "
+                "yourself.",
+                tool="git_push",
+            )
+        if len({s.lower() for s in remote_slugs if s}) != 1:
+            raise ToolExecutionError(
+                "origin pushes to more than one repository "
+                f"({', '.join(sorted(s for s in remote_slugs if s))}); refusing to push",
+                tool="git_push",
+            )
+        remote_slug = next(iter(sorted(s for s in remote_slugs if s)))
+        if explicit_slug is not None and explicit_slug.lower() != remote_slug.lower():
+            raise ToolExecutionError(
+                f"origin pushes to {remote_slug}, not {explicit_slug}; refusing to push to a "
+                "repository other than the one named. Point origin at the right repository, or "
+                "omit `repo`.",
+                tool="git_push",
+            )
 
         refused: set[str] = {"main", "master"}
         origin_head = await _git(
@@ -2037,12 +2081,9 @@ def build_sandbox_tools(
         )
         if origin_head.exit_code == 0 and origin_head.stdout.strip():
             refused.add(origin_head.stdout.strip().split("/", 1)[-1])
-        slug = explicit_slug
-        if slug is None:
-            matched = _GITHUB_REMOTE_URL.match(remote_url)
-            if matched and matched.group(1) not in (".", "..") and matched.group(2) not in (".", ".."):
-                slug = f"{matched.group(1)}/{matched.group(2)}"
-        if code_host_resolver is not None and slug is not None:
+        # The repository whose default branch is protected is the one the push really goes to.
+        slug = remote_slug
+        if code_host_resolver is not None:
             client = await code_host_resolver(context.user_id)
             if client is not None:
                 try:
@@ -2071,14 +2112,15 @@ def build_sandbox_tools(
                 f"git push failed: {_git_failure(result)}",
                 tool="git_push",
             )
-        return _with_clone_note(context, f"Pushed {branch} to {slug or remote_url}.")
+        return _with_clone_note(context, f"Pushed {branch} to {slug}.")
 
     @tool(
         "git_push",
         "Push a branch of the workspace repository to GitHub. Takes `branch`, optional `repo` "
         "('owner/name'; default: the one you cloned) and `repo_path`. Returns 'Pushed <branch> to "
-        "<repo>.' The user is always asked first, and the default branch is refused. Commit with "
-        "git_commit first. Not for opening a pull request (use github_create_draft_pull_request).",
+        "<repo>.' The user is always asked first, and the default branch is refused. On a paired "
+        "desktop `origin` must be a github.com remote for that repository. Commit with git_commit "
+        "first. Not for opening a pull request (use github_create_draft_pull_request).",
         param("branch", "string", "Branch to push; must not be the default branch.",
               max_length=200),
         param("repo", "string", "Repository as 'owner/name'. Defaults to the one you cloned.",
