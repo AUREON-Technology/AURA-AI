@@ -15,6 +15,11 @@ Hugging Face router provider is paid), so the target is the cheapest paid endpoi
   ($0.90 in / $2.70 out per million tokens, cached input $0.027; ~10% under Amazon's $1 / $3).
 - **Workload:** Engineer only. `POOLS=coder`, `WORKLOADS=engineer`. Not the complexity-routed
   reasoning pool, and not a general fallback.
+- **Routing priority (2026-12-03):** quality tier **2**, so `claude1` (tier 3) stays the primary
+  Engineer provider and Ergo is the cheaper fallback under `quality_first`.
+- **Slot:** `hosted2`, confirmed free on Railway (no `AURA_PROVIDER_HOSTED2_*` variables, not in
+  `AURA_LLM_PROVIDERS`). `hosted1` (Groq), `hfspace`, `claude1` and a partly configured `hosted3`
+  (Workers AI, no API key variable) are in use.
 - **Spend protection:** cost values plus a global daily token cap and a per-user daily cap.
 
 ## Backend (`aura_backend`)
@@ -33,8 +38,8 @@ Hugging Face router provider is paid), so the target is the cheapest paid endpoi
 
 ## Configuration (the slot; no code)
 
-Use the first unused slot of `hosted2` / `hosted3`, never `hosted1` (live, healthy). Which are
-free must be read from Railway before applying. Proposed values; numbers are for you to adjust:
+Slot `hosted2`. Also add it to `AURA_LLM_PROVIDERS` (currently `hosted1,hfspace,claude1, hosted3`).
+Proposed values; numbers are for you to adjust:
 
 | Variable | Value | Why |
 |---|---|---|
@@ -53,6 +58,7 @@ free must be read from Railway before applying. Proposed values; numbers are for
 | `…_USER_TPD` | `500000` | per-person cap, shared through Redis |
 | `…_MAX_DATA_CLASSIFICATION` | `internal` | a third party reads prompts; not `sensitive` |
 | `…_ALLOW_PROMPT_TRAINING` | `false` | |
+| `…_QUALITY_TIER` | `2` | below `claude1`'s 3 |
 | `…_EXTRA_BODY` | `{"provider":{"order":["InferenceNet"],"allow_fallbacks":false,"data_collection":"deny"},"reasoning":{"effort":"low"}}` | pin the cheap endpoint, refuse training/retention, bound reasoning |
 
 Worst-case spend at the global cap: 5M tokens a day. If all of it were output, that is about
