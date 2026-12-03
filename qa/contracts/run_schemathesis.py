@@ -32,9 +32,13 @@ def main(mode: str, role: str, out: Path) -> None:
         "--max-response-time", "60",
         "--seed", os.environ.get("AURA_QA_FUZZ_SEED", "20261203"),
         "--report", "junit", "--report-junit-path", str(out / "junit.xml"),
-        # Administrative writes can disable the very stack under test (maintenance, kill switches);
-        # they have their own journeys. Reads of the admin surface are still fuzzed.
-        "--exclude-path-regex", os.environ.get("AURA_QA_FUZZ_EXCLUDE", r"^/api/v3/(admin|auth)/"),
+        # Excluded, and why. admin/: can disable the stack under test. auth/ and account/: end the
+        # fuzzing user (account deletion once left 156 of 166 operations answering 401, which looked
+        # like a run and tested almost nothing). The billing webhooks and the GitHub callback answer
+        # 503 "not configured" on this stack by design.
+        "--exclude-path-regex", os.environ.get(
+            "AURA_QA_FUZZ_EXCLUDE",
+            r"^/api/v3/(admin|auth|account)(/|$)|^/api/v3/billing/[^/]+/notify|^/api/v3/integrations/github/callback"),
     ]
     os.execvp("st", arguments)
 
