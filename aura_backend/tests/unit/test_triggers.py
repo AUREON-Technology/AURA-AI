@@ -9,6 +9,9 @@ undeliverable.
 
 from __future__ import annotations
 
+import pytest
+
+from aura_core.domain.errors import ExecutionError
 from aura_core.domain.events import DocumentIngested, DomainEvent, TurnFailed
 from aura_core.domain.identifiers import DocumentId, UserId
 from aura_core.domain.outbox import OutboxEntry
@@ -100,9 +103,11 @@ class TestTriggerEngineDispatch:
             TriggerSpec(name="good", event_types=(DocumentIngested,), predicate=lambda e: True, action=good_action),
         ))
         event = _quarantined_event()
-        names = await engine.handle(event, context=TriggerContext(insight_sink=_FakeInsightSink()))
-        assert names == ["good"]
+        with pytest.raises(ExecutionError) as raised:
+            await engine.handle(event, context=TriggerContext(insight_sink=_FakeInsightSink()))
         assert fired == [event]
+        assert raised.value.details["triggers"] == ["broken"]
+        assert "boom" in raised.value.message  # what lands in the outbox row's last_error
 
     async def test_a_broken_predicate_is_treated_as_not_matching(self) -> None:
         def broken_predicate(event: DomainEvent) -> bool:
@@ -220,6 +225,32 @@ class TestContainerWiring:
         assert len(container.insight_sink.surfaced) == 1
         assert container.insight_sink.surfaced[0]["kind"] == "document_quarantined"
 
+    async def test_a_failed_insight_write_keeps_the_event_for_retry(self, container) -> None:
+        """The outbox exists so that a handler failing for a reason a retry would fix does not
+        lose the reaction. A drain that deletes the entry anyway delivers nothing."""
+        await container.startup()
+        await container.events.publish(_quarantined_event())
+
+        class _DownSink:
+            async def surface(self, owner_id, **_kwargs) -> None:
+                raise ConnectionError("database is away")
+
+        async def drain(sink) -> dict:
+            context = TriggerContext(insight_sink=sink)
+            return await run_outbox_drain(
+                container.event_outbox, decode_durable_event,
+                lambda e: container.triggers.handle(e, context=context),
+            )
+
+        result = await drain(_DownSink())
+        assert result["processed"] == 0 and result["failed"] == 1
+        assert len(container.event_outbox) == 1
+
+        recovered = await drain(container.insight_sink)
+        assert recovered["processed"] == 1
+        assert len(container.event_outbox) == 0
+        assert len(container.insight_sink.surfaced) == 1
+
     async def test_a_clean_ingestion_still_drains_but_surfaces_nothing(self, container) -> None:
         await container.startup()
         await container.events.publish(_quarantined_event(quarantined=False))
@@ -248,3 +279,17 @@ class TestContainerWiring:
         )
         await container.events.publish(TurnFailed(error_kind="x", stage="y"))
         assert len(fired) == 1
+
+    async def test_a_broken_live_trigger_never_reaches_the_publisher(self, container) -> None:
+        await container.startup()
+
+        async def broken(event, context):
+            raise RuntimeError("boom")
+
+        container.triggers._specs = container.triggers._specs + (
+            TriggerSpec(
+                name="live_broken", event_types=(TurnFailed,), predicate=lambda e: True,
+                action=broken,
+            ),
+        )
+        await container.events.publish(TurnFailed(error_kind="x", stage="y"))
