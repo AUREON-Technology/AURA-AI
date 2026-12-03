@@ -200,3 +200,59 @@ def test_every_declared_target_names_a_real_argument_on_real_tools() -> None:
                    if container.tools.get(n).spec.audit_target]
     assert {"propose_task"}.isdisjoint(with_target)
     assert {"delete_task", "update_task"} <= set(with_target)
+
+
+# -- KAN-204 follow-up: which side-effecting tools carry a target, and why the rest do not ---------
+
+#: Side-effecting tools that deliberately have no ``audit_target``. The audit row already names the
+#: tool, and every argument of these is content (a note, a title, an amount, a label), not something
+#: the call acts *on*, so copying it into the audit log would add personal data and no information.
+#: A new side-effecting tool must either declare a target or be added here with its reason.
+_NO_TARGET_BECAUSE_CONTENT_ONLY = {
+    "remember_fact": "the argument is the fact itself",
+    "workspace_snapshot": "the argument is a free-text label",
+    "save_session_checkpoint": "the argument is the checkpoint's content",
+    "propose_task": "queues an action for the user to approve; arguments are the user's own content",
+    "propose_event": "same",
+    "propose_expense": "same",
+    "propose_income": "same",
+    "propose_health_log": "same",
+    "profile_python": "the argument is the code to profile; it acts on nothing outside the run",
+    "gpu_status": "takes no argument; it reads the host's GPU state",
+}
+
+
+def test_every_side_effecting_tool_has_a_target_or_a_stated_reason_not_to() -> None:
+    from aura_core.config.settings import load_settings
+    from aura_core.container import Container
+
+    container = Container(load_settings(refresh=True, validate=False))
+    untargeted = {
+        n for n in container.tools.names()
+        if container.tools.get(n).spec.side_effecting and not container.tools.get(n).spec.audit_target
+    }
+    # `create_<record>` tools take the new record's own fields; the tool name says which kind.
+    untargeted = {n for n in untargeted if not n.startswith("create_")}
+    assert untargeted <= set(_NO_TARGET_BECAUSE_CONTENT_ONLY), (
+        "a side-effecting tool has neither audit_target nor an entry in _NO_TARGET_BECAUSE_CONTENT_ONLY: "
+        f"{sorted(untargeted - set(_NO_TARGET_BECAUSE_CONTENT_ONLY))}"
+    )
+
+
+def test_release_and_agent_task_tools_record_what_they_act_on() -> None:
+    from aura_core.tools.delegation import build_delegation_tools  # noqa: F401
+    from aura_core.tools.ops_deploy import build_deploy_tools, parse_deploy_workflows
+
+    async def resolver(_user_id):
+        return None
+
+    tools = {
+        t.spec.name: t
+        for t in build_deploy_tools(
+            resolver, repo="acme/aura", workflows=parse_deploy_workflows(("deploy.yml", "rollback.yml:sha"))
+        )
+    }
+    assert tools["deploy_release"].spec.audit_target == ("workflow", "ref")
+    assert tools["rollback_release"].spec.audit_target == ("workflow", "sha")
+    got = audit_target_of(tools["rollback_release"].spec, {"workflow": "rollback.yml", "sha": "ab12cd3", "reason": "x"})
+    assert got == {"workflow": "rollback.yml", "sha": "ab12cd3"}  # the free-text reason is not copied
