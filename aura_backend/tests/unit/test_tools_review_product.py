@@ -344,7 +344,7 @@ class TestFetchUrl:
         import httpx
 
         real = httpx.AsyncClient
-        monkeypatch.setattr(httpx, "AsyncClient", functools.partial(real, transport=httpx.MockTransport(handler)))
+        monkeypatch.setattr(httpx, "AsyncClient", lambda *a, **k: real(*a, **{**k, "transport": httpx.MockTransport(handler)}))
         monkeypatch.setattr(
             socket, "getaddrinfo",
             lambda host, port, *a, **k: [(socket.AF_INET, socket.SOCK_STREAM, 6, "", ("93.184.216.34", 0))],
