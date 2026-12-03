@@ -1,0 +1,66 @@
+"""Run the backend suite as parallel shards, with one combined coverage figure.
+
+    python shard_pytest.py <output-dir> <fail-under>      # run from aura_backend/
+
+Serially the suite uses one core and takes hours on a developer machine. Each shard gets its own
+copy of the tree (tests share on-disk state such as the local Qdrant lock) and whole test files,
+so in-file ordering is unchanged. A failure that only appears sharded shows up here as a failure:
+rerun the named test alone before treating it as order-dependent.
+"""
+
+from __future__ import annotations
+
+import os
+import shutil
+import subprocess
+import sys
+from pathlib import Path
+
+SKIP_COPY = shutil.ignore_patterns("__pycache__", ".pytest_cache", "local_qdrant_storage")
+
+
+def main(out: Path, fail_under: str) -> int:
+    root = Path.cwd().parent
+    shards = max(1, min(6, os.cpu_count() or 1))
+    files = sorted((p for p in Path("tests").rglob("test_*.py")), key=lambda p: -p.stat().st_size)
+    buckets: list[list[str]] = [[] for _ in range(shards)]
+    for index, path in enumerate(files):  # snake over size order, so shards end up even
+        turn, place = divmod(index, shards)
+        buckets[place if turn % 2 == 0 else shards - 1 - place].append(path.as_posix())
+
+    data = Path("/tmp/coverage-data")
+    data.mkdir(parents=True, exist_ok=True)
+    config = Path("/tmp/coveragerc")
+    config.write_text("[run]\nsource = aura_core\nrelative_files = True\n", encoding="utf-8")
+
+    running = []
+    for number, bucket in enumerate(buckets):
+        copy = Path(f"/tmp/shard{number}")
+        shutil.copytree(root, copy, ignore=SKIP_COPY, symlinks=True)
+        log = (out / f"shard{number}.txt").open("wb")
+        environment = {**os.environ, "COVERAGE_FILE": str(data / f".coverage.{number}")}
+        command = [sys.executable, "-m", "coverage", "run", f"--rcfile={config}", "-m", "pytest", *bucket,
+                   "-q", "-p", "no:cacheprovider", f"--junitxml={out / f'shard{number}.xml'}"]
+        running.append((number, subprocess.Popen(command, cwd=copy / "aura_backend", env=environment,
+                                                 stdout=log, stderr=subprocess.STDOUT)))
+    worst = 0
+    for number, process in running:
+        code = process.wait()
+        tail = (out / f"shard{number}.txt").read_text(encoding="utf-8", errors="replace")[-1500:]
+        print(f"--- shard {number}: exit {code}\n{tail}", flush=True)
+        if code not in (0, 5):  # 5: a shard that collected nothing
+            worst = 1
+
+    environment = {**os.environ, "COVERAGE_FILE": str(data / ".coverage")}
+    base = [sys.executable, "-m", "coverage"]
+    here = root / "aura_backend"
+    subprocess.run([*base, "combine", f"--rcfile={config}", str(data)], cwd=here, env=environment, check=False)
+    report = subprocess.run([*base, "report", f"--rcfile={config}", f"--fail-under={fail_under}"],
+                            cwd=here, env=environment, capture_output=True, text=True)
+    (out / "coverage.txt").write_text(report.stdout, encoding="utf-8")
+    print(report.stdout[-1200:] + report.stderr)
+    return worst or report.returncode
+
+
+if __name__ == "__main__":
+    sys.exit(main(Path(sys.argv[1]), sys.argv[2]))

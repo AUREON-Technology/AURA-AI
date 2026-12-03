@@ -138,6 +138,8 @@ class Runner:
         self._image_lock = threading.Lock()
         self._stack_up: set[str] = set()
         self._stack_error = ""
+        self._volume = ""
+        self._volume_lock = threading.Lock()
 
     @property
     def snapshot(self) -> Path:
@@ -146,6 +148,24 @@ class Runner:
                 self.say("preparing source snapshot")
                 self._snapshot = snapshot_source(self.run_dir / "src")
             return self._snapshot
+
+    def source_mount(self, image: str) -> str:
+        """What containers mount at /work. A Windows bind mount is too slow to import a large
+        Python tree through (hours for the backend suite), so there the snapshot is copied once
+        into a native volume; elsewhere the directory itself is mounted."""
+        if os.name != "nt":
+            return str(self.snapshot)
+        with self._volume_lock:
+            if not self._volume:
+                name = f"aura-qa-src-{self.run_id}".lower()
+                self.say("copying the source snapshot into a Docker volume")
+                done = _run(["docker", "run", "--rm", "--user", "0", "-v", f"{self.snapshot}:/from:ro",
+                             "-v", f"{name}:/work", "--entrypoint", "sh", image, "-c",
+                             "cp -a /from/. /work/ && chmod -R a+rwX /work"], timeout=1800)
+                if done.returncode != 0:
+                    raise RuntimeError("could not populate the source volume: " + done.stderr[-400:])
+                self._volume = name
+            return self._volume
 
     # -- disposable stack ----------------------------------------------------------
 
@@ -182,6 +202,9 @@ class Runner:
         return ""
 
     def close(self) -> None:
+        if self._volume:
+            _ok(["docker", "volume", "rm", "-f", self._volume], timeout=300)
+            self._volume = ""
         if not self._stack_up:
             return
         profiles = tuple(self._stack_up)
@@ -313,7 +336,7 @@ class Runner:
                 return 127, error
             name = f"aura-qa-{self.run_id}-{suite.id}".lower().replace(":", "-")
             cmd = ["docker", "run", "--rm", "--name", name,
-                   "-v", f"{self.snapshot}:/work", "-v", f"{out}:/out",
+                   "-v", f"{self.source_mount(image)}:/work", "-v", f"{out}:/out",
                    "-w", f"/work/{suite.cwd}".rstrip("/.")]
             if suite.network:
                 cmd += ["--network", suite.network]

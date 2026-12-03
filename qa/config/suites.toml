@@ -63,11 +63,11 @@ severity = "critical"
 runner = "container"
 image = "backend"
 cwd = "aura_backend"
-command = ["pytest", "tests", "-q", "-p", "no:cacheprovider", "--cov=aura_core", "--cov-report=term", "--cov-fail-under=82", "--junitxml=/out/junit.xml"]
+# Sharded across processes; same files, same 82% aura_core floor as Backend CI.
+command = ["python", "../qa/tools/shard_pytest.py", "/out", "82"]
 parser = "junit"
 requires = ["docker"]
 timeout_s = 3600
-retries = 1
 min_tests = 1000
 
 [[suite]]
