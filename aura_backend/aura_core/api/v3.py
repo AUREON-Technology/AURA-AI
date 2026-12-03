@@ -1573,7 +1573,8 @@ def build_router(container: Any, *, authenticator: Any, rate_limiter: Any = None
         request: Request,
         caller: Principal = Depends(principal),
         limit: int = Query(default=50, ge=1, le=100),
-        offset: int = Query(default=0, ge=0),
+        # Bounded: an offset past int64 reached the database and came back as an outage.
+        offset: int = Query(default=0, ge=0, le=1_000_000_000),
     ) -> JSONResponse:
         await enforce_rate_limit(request, caller, "read")
         documents = await container.documents.list_active(
@@ -1962,7 +1963,11 @@ def build_router(container: Any, *, authenticator: Any, rate_limiter: Any = None
             raise HTTPException(status_code=503, detail={"error": "memory_disabled"})
         from ..domain.identifiers import MemoryId
 
-        deleted = await container.memory.forget(MemoryId(memory_id), owner_id=caller.user_id)
+        try:
+            wanted = MemoryId(memory_id)
+        except ValueError:  # no memory can have such an id
+            raise HTTPException(status_code=404, detail={"error": "not_found"}) from None
+        deleted = await container.memory.forget(wanted, owner_id=caller.user_id)
         if not deleted:
             raise HTTPException(status_code=404, detail={"error": "not_found"})
         return JSONResponse(content={"deleted": True})
