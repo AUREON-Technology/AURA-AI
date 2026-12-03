@@ -17,6 +17,23 @@ from ..domain.files import strip_absolute_prefix
 
 __all__ = ["resolve_within"]
 
+#: Directories and files that hold credentials or repository internals. ``list_files`` already hides
+#: every dotfile; without this, ``read_file`` would still open one whose name the model guesses.
+#: ``.env.example`` and its siblings are documentation, not secrets, and stay readable.
+_SECRET_DIRS = frozenset({".git", ".ssh", ".aws", ".gnupg", ".kube", ".docker"})
+_SECRET_FILES = frozenset({".netrc", ".npmrc", ".pypirc", ".pgpass", ".git-credentials"})
+_ENV_DOC_SUFFIXES = (".example", ".sample", ".template", ".dist")
+
+
+def _is_secret_path(relative: Path) -> bool:
+    for part in relative.parts:
+        lowered = part.lower()
+        if lowered in _SECRET_DIRS or lowered in _SECRET_FILES:
+            return True
+        if (lowered == ".env" or lowered.startswith(".env.")) and not lowered.endswith(_ENV_DOC_SUFFIXES):
+            return True
+    return False
+
 
 def resolve_within(root: Path, relative: str, tool_name: str) -> Path:
     """``relative`` resolved under ``root`` (itself already resolved), or a ``ToolExecutionError``."""
@@ -29,5 +46,10 @@ def resolve_within(root: Path, relative: str, tool_name: str) -> Path:
     if candidate != root and root not in candidate.parents:
         raise ToolExecutionError(
             "path escapes the workspace directory", tool=tool_name, details={"requested": relative},
+        )
+    if candidate != root and _is_secret_path(candidate.relative_to(root)):
+        raise ToolExecutionError(
+            "path names a credentials or repository-internals file, which these tools do not open",
+            tool=tool_name, details={"requested": relative},
         )
     return candidate

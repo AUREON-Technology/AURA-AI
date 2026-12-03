@@ -41,7 +41,7 @@ from ..domain.errors import (
 )
 from ..domain.extraction import ExtractionRequest, FieldSpec, FieldStatus
 from ..domain.llm import DataClassification
-from ..domain.tools import ToolCategory, ToolSensitivity
+from ..domain.tools import NETWORK_TAG, ToolCategory, ToolSensitivity
 from ..llm.sensitivity import current_data_scope
 from ..observability.logging import get_logger
 from ..ports.extraction import StructuredExtractor
@@ -234,6 +234,6 @@ def build_extract_tools(
             category=ToolCategory.DATA,
             sensitivity=ToolSensitivity.PERSONAL,
             timeout_s=float(timeout_s) + 5.0,
-            tags=("untrusted_content",),
+            tags=("untrusted_content", NETWORK_TAG),
         )(extract_structured)
     ]
