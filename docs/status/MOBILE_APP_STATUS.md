@@ -10,6 +10,14 @@ iOS:
 
 Evidence scale and refresh steps: [README.md](README.md).
 
+## Update 2026-12-02 (chat UI from the client UX audit, branch `anas/jolly-pasteur-upn4f7`, draft PR #343)
+
+**TESTED locally (Flutter 3.44.6: `flutter analyze` clean, `flutter test` 1719 passed, 4 skipped), not live, not tried on a device.** Findings F1–F8 of a UI/UX audit against Claude's clients:
+- **Chat list:** search by title; a menu on every chat to **rename, pin, archive or delete** it; pinned chats in their own section at the top, archived ones in a collapsed Archived section at the bottom (a search looks there too). Titles, pins and archive are **synced across devices** through the existing `conversations` table (migration 0035): a new Drift table (schema 17), `SyncPayloads.conversation`, pull/merge handling in `SyncClient`, and the table added to the sign-out wipe, the key-loss reset and the ADR-032 data-key migration. Two devices that set something on the same chat offline converge on the server's one row (its `conversation_key` merge). Archiving unpins; writing in an archived chat brings it back to the list on every device. Deleting a chat tombstones its title, pin and archive flag too.
+- **Messages:** your own message bubble meets WCAG AA (new `userBubbleGradient`); code blocks have a language label and a Copy button and use a real monospace font; the newest answer has Retry even when it succeeded.
+- **Composer:** Knowledge / Memory / Tools are one menu in the input row; the sidebar's routing row shows only when the server is unreachable.
+- **Not shown:** a real sync between two devices against a live backend (the tests use a mocked server), rendering on a device, screen-reader output.
+
 ## Update 2026-12-01 (Engineer projects, Phases 1–8, branch `anas/pensive-edison-9kb8we`, draft PR #334)
 
 **TESTED locally, not CI-run, not live, not tried by a person.** What the app gained:

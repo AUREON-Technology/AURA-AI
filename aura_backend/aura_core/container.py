@@ -445,6 +445,7 @@ class Container:
                 max_shrink=learning.gate_max_shrink,
             ),
             allowed_licenses=settings.knowledge.allowed_licenses,
+            state_cache=self.cache_backend,
         )
 
         self.memory = (

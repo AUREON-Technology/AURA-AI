@@ -426,6 +426,7 @@ class SyncClient {
     await _applyFinanceRecords(rows("finance_records"));
     await _applyHealthRecords(rows("health_records"));
     await _applyMessages(rows("messages"));
+    await _applyConversations(rows("conversations"));
     await _applyProjects(rows("projects"));
     await _applyGoals(rows("goals"));
     await _applyMemoryTombstones(rows("memories"));
@@ -578,6 +579,33 @@ class SyncClient {
             ),
             agentId: Value(row["persona"] as String?),
             createdAt: Value(_parseDate(row["created_at"]) ?? DateTime.now()),
+            updatedAt: Value(_parseDate(row["updated_at"])),
+          ));
+    }
+  }
+
+  /// A chat's title, pin and archive flag. The server keeps one row per chat
+  /// (`conversation_key`), so a row arriving under another id than this device's copy of the
+  /// same chat is the server's merge of the two (a natural-key merge, or the other device's
+  /// row): this device's copy is replaced, as health records are.
+  Future<void> _applyConversations(List<dynamic> rows) async {
+    for (final raw in rows) {
+      final row = raw as Map<String, dynamic>;
+      final id = row["id"] as String;
+      if (row["deleted_at"] != null) {
+        await (_db.delete(_db.conversations)..where((t) => t.id.equals(id))).go();
+        continue;
+      }
+      final key = row["conversation_key"] as String;
+      await (_db.delete(_db.conversations)..where((t) => t.conversationId.equals(key) & t.id.equals(id).not()))
+          .go();
+      final titleEnc = row["title_enc"] as String?;
+      await _db.into(_db.conversations).insertOnConflictUpdate(ConversationsCompanion(
+            id: Value(id),
+            conversationId: Value(key),
+            title: Value(titleEnc != null ? EncryptionService.decryptText(titleEnc) : null),
+            pinned: Value(row["pinned"] as bool? ?? false),
+            archived: Value(row["archived"] as bool? ?? false),
             updatedAt: Value(_parseDate(row["updated_at"])),
           ));
     }

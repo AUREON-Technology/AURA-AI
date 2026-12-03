@@ -40,6 +40,9 @@ void main() {
     expect(tester.takeException(), isNull);
     expect(Directionality.of(tester.element(find.byType(MarkdownBody))), TextDirection.rtl);
     expect(Directionality.of(tester.element(find.text('foo();'))), TextDirection.ltr);
+    // The bubble's Retry check watches a drift stream; cancelling it schedules a zero-length timer.
+    await tester.pumpWidget(const SizedBox());
+    await tester.pump(const Duration(seconds: 1));
   });
 
   testWidgets('an English reply stays left-to-right', (tester) async {
@@ -47,5 +50,8 @@ void main() {
     await tester.pump();
 
     expect(Directionality.of(tester.element(find.byType(MarkdownBody))), TextDirection.ltr);
+    // The bubble's Retry check watches a drift stream; cancelling it schedules a zero-length timer.
+    await tester.pumpWidget(const SizedBox());
+    await tester.pump(const Duration(seconds: 1));
   });
 }
