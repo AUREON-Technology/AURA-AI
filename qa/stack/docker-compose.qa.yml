@@ -34,6 +34,9 @@ services:
       POSTGRES_USER: aura
       POSTGRES_PASSWORD: ${AURA_QA_DB_PASSWORD:?}
       POSTGRES_DB: aura
+    # Disposable data: no fsync. Dozens of tests each migrate a fresh database, which on a spinning
+    # disk took the better part of an hour. A clean stop still persists, so the drills are valid.
+    command: ["postgres", "-c", "fsync=off", "-c", "synchronous_commit=off", "-c", "full_page_writes=off"]
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U aura -d aura"]
       interval: 3s

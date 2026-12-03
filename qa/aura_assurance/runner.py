@@ -187,6 +187,9 @@ class Runner:
         _run(["docker", "volume", "create", "aura_qa_models"], timeout=60)  # external in the compose file
         # A caller-provided image (the one CI built and will promote) is tested as it is, never rebuilt.
         build = "--no-build" if self.env.get("AURA_QA_BACKEND_IMAGE") else "--build"
+        if not self._stack_up:
+            # A stack kept from an earlier run holds that run's password and data: start clean.
+            self._compose("down", "-v", "--remove-orphans", profiles=("ai", "open", "resilience"), timeout=600)
         try:
             done = self._compose("up", "-d", build, "--wait", "--wait-timeout", "900",
                                  profiles=wanted, timeout=2400)

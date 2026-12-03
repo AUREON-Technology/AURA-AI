@@ -248,7 +248,7 @@ image = "backend"
 network = "aura-qa_default"
 stack = ["core"]
 cwd = "aura_backend"
-command = ["sh", "-c", "pytest tests/load/*_postgres.py -m load -q -rs -p no:cacheprovider --junitxml=/out/junit.xml"]
+command = ["python", "../qa/tools/shard_pytest.py", "/out", "none", "tests/load/*_postgres.py", "-m", "load", "-rs"]
 parser = "junit"
 requires = ["docker"]
 timeout_s = 2400

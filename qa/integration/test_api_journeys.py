@@ -24,6 +24,14 @@ def ingest(client, who, title, content):
     return response.json()["document_id"]
 
 
+def covers(client, who, session) -> int:
+    """How many stored messages of ``session`` this caller can see. The checkpoint endpoint
+    returns an extracted digest rather than the text, so the count is what shows visibility."""
+    response = client.post(f"/api/v3/sessions/{session}/checkpoint", headers=who.headers)
+    assert response.status_code == 200, evidence(response)
+    return response.json()["checkpoint"].get("covers_messages", 0)
+
+
 def search(client, who, query):
     response = client.post("/api/v3/knowledge/search", headers=who.headers, json={"query": query})
     assert response.status_code == 200, evidence(response)
@@ -89,9 +97,7 @@ class TestConversation:
         assert first.status_code == 200, evidence(first)
         second = chat(client, alice, "continue", session_id=session)
         assert second.status_code == 200, evidence(second)
-        checkpoint = client.post(f"/api/v3/sessions/{session}/checkpoint", headers=alice.headers)
-        assert checkpoint.status_code == 200, evidence(checkpoint)
-        assert "kumquat" in checkpoint.text, evidence(checkpoint)
+        assert covers(client, alice, session) == 4, "two exchanges should be stored"
 
     def test_stream_protocol_ends_with_exactly_one_done(self, client, alice):
         with client.stream("POST", "/api/v3/chat/stream", headers=alice.headers,
@@ -102,7 +108,7 @@ class TestConversation:
         kinds = [f.get("type") for f in frames]
         assert kinds.count("done") == 1 and kinds[-1] == "done", kinds
         assert "token" in kinds and "error" not in kinds, kinds
-        assert "".join(f.get("token", f.get("content", "")) for f in frames if f.get("type") == "token"), frames
+        assert "".join(f["text"] for f in frames if f["type"] == "token"), frames
 
     def test_stream_refuses_response_schema(self, client, alice):
         response = client.post("/api/v3/chat/stream", headers=alice.headers,
@@ -110,7 +116,7 @@ class TestConversation:
         assert response.status_code in (400, 422), evidence(response)
 
     @pytest.mark.parametrize("body", [{}, {"message": ""}, {"message": "x" * 32_001},
-                                      {"message": 7}, {"message": "ok", "agent": "no-such-agent"}])
+                                      {"message": 7}, {"message": "ok", "plan_mode": "no-such-mode"}])
     def test_malformed_chat_is_a_client_error_not_a_crash(self, client, alice, body):
         response = client.post("/api/v3/chat", headers=alice.headers, json=body)
         assert 400 <= response.status_code < 500, evidence(response)
@@ -169,13 +175,10 @@ class TestCrossUserIsolation:
 
     def test_a_guessed_session_id_reveals_and_destroys_nothing(self, client, alice, mallory):
         session = f"shared-{uuid.uuid4().hex}"
-        marker = f"pin-{uuid.uuid4().hex[:8]}"
-        assert chat(client, alice, f"my note is {marker}", session_id=session).status_code == 200
-        spy = client.post(f"/api/v3/sessions/{session}/checkpoint", headers=mallory.headers)
-        assert marker not in spy.text, evidence(spy)
+        assert chat(client, alice, "my private note", session_id=session).status_code == 200
+        assert covers(client, mallory, session) == 0, "another user can see this conversation"
         client.delete(f"/api/v3/sessions/{session}", headers=mallory.headers)
-        mine = client.post(f"/api/v3/sessions/{session}/checkpoint", headers=alice.headers)
-        assert marker in mine.text, evidence(mine)
+        assert covers(client, alice, session) == 2, "another user's delete destroyed the conversation"
 
 
 class TestRateLimit:
