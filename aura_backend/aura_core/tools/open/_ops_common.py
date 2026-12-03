@@ -415,10 +415,9 @@ def check_url(url: Any) -> str:
 
     Name checks run before any lookup, so a refused URL never causes a DNS query or a connection.
 
-    Known limit: this function only *checks*; the caller's HTTP client resolves the name again, so a
-    hostile DNS server can answer differently the second time (rebinding). :func:`open_guarded` closes
-    that gap by pinning the connection to the addresses it checked; a caller that does not use it
-    keeps the limit.
+    This function only *checks*. A caller that connects with its own HTTP client resolves the name
+    again; :func:`open_guarded` is the entry point that pins the connection to a checked public
+    address (and re-checks every redirect hop), so use it rather than ``check_url`` plus a client.
     """
     if not isinstance(url, str) or not url.strip():
         raise UrlRefused("A URL is required.")
