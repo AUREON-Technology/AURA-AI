@@ -66,11 +66,46 @@ Railway backups have their own heartbeat, §6) and `AuraDiskFilling` (node expor
 in the file for the VPS.
 
 **Where notifications are configured.** These rules are loaded into the stack's ruler, so they
-are data source-managed, not Grafana-managed. The Grafana documentation says the built-in
-Alertmanager handles only Grafana-managed alerts, so which Alertmanager needs the contact points
-must be confirmed in the stack before relying on them (not yet confirmed). Wherever that is: one
-email and one phone push contact point, `severity=critical` to both immediately, `warning` as an
-email digest. Then prove it with a temporary always-firing rule and record what arrived.
+are data source-managed, and they notify through the stack's **hosted Alertmanager**. Grafana's
+built-in Alertmanager (Alerting → Contact points) handles only Grafana-managed alerts: a contact
+point there never receives these. Seen live on 2026-12-03, when no AURA alert was delivered until
+the hosted Alertmanager had a receiver.
+
+The receiver is [Pushover](https://pushover.net) (a phone app, paid after a trial). To set it up:
+
+1. Read `amInstanceUrl` and `amInstanceId` from `https://grafana.com/api/instances/<stack>`
+   (signed in to grafana.com, or with an access policy token that has `stacks:read`).
+2. Create an access policy token with `alerts:read` and `alerts:write`.
+3. In Pushover, copy your user key and create an application for its API token. Install the app
+   on the phone under the same account.
+4. Run, from the repository root (Windows PowerShell):
+
+   ```powershell
+   & .\deploy\monitoring\set-pushover-receiver.ps1 -BaseUrl <amInstanceUrl> -InstanceId <amInstanceId>
+   ```
+
+   It asks for the three secrets at hidden prompts and does not print or store them. It replaces
+   the **whole** Alertmanager configuration: if one exists, it saves a copy in your user folder
+   (which may contain secrets) and continues only when you type `REPLACE`.
+
+| `severity` | Pushover priority |
+|---|---|
+| `critical` | emergency: repeats each minute until acknowledged, for up to an hour (Pushover stops at 50 repeats) |
+| `warning` | normal |
+| `info` | quiet |
+
+Alerts are grouped by name and dependency, and one that stays firing is sent again every 4 hours.
+There is no email receiver.
+
+To see what the hosted Alertmanager holds (it asks for the token as the password):
+
+```powershell
+curl.exe -u <amInstanceId> <amInstanceUrl>/alertmanager/api/v2/alerts
+```
+
+After loading changed rules, alerts that were firing can clear until their `for` time has passed
+again. Time from a new failure to the phone has not been measured: measure it with a temporary
+always-firing rule and record it. Check delivery again after any change of Grafana plan.
 
 **What the dependency alerts read.** The gateway exports `aura_dependency_up` when it is scraped:
 
@@ -197,7 +232,7 @@ Phase I (`docs/deployment/inference-plane.md` §8).
 2. Grafana Cloud shows `up{scrape_job="aura-gateway"} == 1`, and `sum(aura_http_requests_total)` stays
    steady across scrapes instead of jumping between per-worker values.
 3. `mimirtool rules list` shows the `aura-*` groups. Stopping the scrape for 5 min fires
-   `AuraGatewayDown` to the contact point.
+   `AuraGatewayDown` to the phone (§2).
 4. A chat turn produces one trace: `POST /api/v3/chat` with `llm.generate` and `aura.turn`
    beneath it, and nothing personal in any attribute.
 5. Both synthetic checks are green. A deliberately wrong URL turns one red and alerts.
