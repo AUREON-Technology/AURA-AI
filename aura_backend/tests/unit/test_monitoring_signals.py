@@ -198,8 +198,14 @@ def test_the_all_providers_rule_reads_probed_health():
 
 def test_losing_the_metrics_alerts_even_without_an_up_series():
     rule = _rule("AuraGatewayDown")
-    assert rule["expr"].strip() == (
-        'up{job="aura-gateway"} == 0 or absent(aura_billing_enabled{job="aura-gateway"})')
+    # Grafana Cloud's Metrics Endpoint puts the job name in `scrape_job` and writes its own `job`
+    # (seen live, 2026-12-03); the VPS Prometheus uses `job`. Selecting only one of them made the
+    # absent() half true on the other, a critical alert that never cleared. `on()` keeps one
+    # outage to one alert.
+    assert " ".join(rule["expr"].split()) == (
+        '(up{scrape_job="aura-gateway"} == 0 or up{job="aura-gateway"} == 0) '
+        'or on() (absent(aura_billing_enabled{scrape_job="aura-gateway"}) '
+        'and on() absent(aura_billing_enabled{job="aura-gateway"}))')
     assert rule["for"] == "2m"
 
 
