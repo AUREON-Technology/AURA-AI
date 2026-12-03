@@ -30,6 +30,9 @@ jobs:
       - uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2.23.0
         with:
           flutter-version: "3.44.6"
+      # hostd-test spawns a real `python -m debugpy`, as in Host Daemon CI.
+      - name: Install debugpy
+        run: python -m pip install debugpy==1.8.22
       - name: Free disk space for images and models
         run: sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc
       - name: Pull the local evaluation models
