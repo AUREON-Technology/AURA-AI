@@ -177,7 +177,7 @@ The flag nulls `deps.tools`, but the resume path executes its stored plan throug
 
 > **Fix:** `_parse_mcp_servers` and `McpSettings` (`config/settings.py`) refuse two MCP servers whose names sanitise to the same identifier (`My-Server` vs `my_server`) with `ConfigurationError`. `build_mcp_bridge_tools` (`tools/coding.py`) tracks `taken` tool names by their winning `McpToolDescriptor`, skips colliding or unusable MCP tool declarations without aborting discovery for the remaining tools, logs both sides of a collision (`collides_with_server`, `collides_with_name`), and populates an optional `collisions` list stored on `Container.mcp_tool_collisions` (`tests/unit/test_tools_review_engineer.py`). A qualified name longer than 64 characters (the provider limit, which rejects the whole request) is now skipped and reported in the same list with `reason: "name_too_long"`.
 >
-> **Still open:** the collision list is logged and kept on the container, but no API, health or admin view shows it.
+> **Exposed (KAN-41):** `GET /health/ready` carries `mcp: {enabled, collisions}` (a count only: the route is unauthenticated and never gates readiness), and `GET /api/v3/admin/status` (Admin) lists each skipped tool under `mcp.skipped` with the colliding server and name. Tests: `tests/integration/test_mcp_collision_exposure.py`.
 
 Original finding:
 - `My-Server` / `my_server`, or server `a` + tool `b_c` vs server `a_b` + tool `c`, sanitize to the same name.

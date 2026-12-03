@@ -2837,6 +2837,18 @@ class Container:
         """
         self._readiness_checks[name] = check
 
+    def mcp_status(self, *, detail: bool) -> dict[str, Any]:
+        """Whether MCP tools are on, and how many were skipped because their name collided with
+        another's or was too long for a provider to accept (KAN-41). ``detail`` adds the entries:
+        server and tool names are configuration, so only the admin route asks for them."""
+        status: dict[str, Any] = {
+            "enabled": self.mcp_client is not None,
+            "collisions": len(self.mcp_tool_collisions),
+        }
+        if detail:
+            status["skipped"] = [dict(c) for c in self.mcp_tool_collisions]
+        return status
+
     async def health(self) -> dict[str, Any]:
         """Dependency health, for the readiness probe."""
         providers = await self.router.health()
@@ -2910,6 +2922,10 @@ class Container:
                 "semantic": not isinstance(self.embedder, HashEmbeddingProvider),
             },
             "extraction": extraction,
+            # KAN-41. Informational, never gates readiness: a skipped MCP tool is a missing
+            # capability, not a reason to evict the gateway. Counts only -- this route is
+            # unauthenticated; which tools collided is on /admin/status.
+            "mcp": self.mcp_status(detail=False),
             "healthy": healthy,
             # Informational, never gates readiness: `healthy` needs any provider, but a turn sent
             # with `require_local` (service callers such as Flame default to it) can only use a
