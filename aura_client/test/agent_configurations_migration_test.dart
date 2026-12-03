@@ -1,4 +1,4 @@
-// Schema 17 drops `agent_configurations` (agent audit F13): per-persona custom system instructions
+// Schema 18 drops `agent_configurations` (agent audit F13): per-persona custom system instructions
 // that nothing read or sent. A device upgrading from 16 must lose that table and nothing else.
 import 'dart:io';
 
@@ -32,10 +32,10 @@ void main() {
     if (await dir.exists()) await dir.delete(recursive: true);
   });
 
-  test('the schema is at version 17 and a fresh database has no agent_configurations', () async {
+  test('the schema is at version 18 and a fresh database has no agent_configurations', () async {
     final db = AppDatabase.forTesting(NativeDatabase(file));
     addTearDown(db.close);
-    expect(db.schemaVersion, 17);
+    expect(db.schemaVersion, 18);
     expect(await _hasTable(db, 'agent_configurations'), isFalse);
     expect(await _hasTable(db, 'tasks'), isTrue);
   });
@@ -59,7 +59,7 @@ void main() {
     addTearDown(after.close);
     expect(await _hasTable(after, 'agent_configurations'), isFalse);
     final version = await after.customSelect('PRAGMA user_version').getSingle();
-    expect(version.read<int>('user_version'), 17);
+    expect(version.read<int>('user_version'), 18);
     final kept = await after.select(after.syncMetadata).get();
     expect(kept.map((r) => '${r.key}=${r.value}'), ['keep=me'],
         reason: 'the migration must touch nothing else');

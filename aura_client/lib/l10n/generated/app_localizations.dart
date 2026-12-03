@@ -98,6 +98,96 @@ abstract class AppLocalizations {
     Locale('en'),
   ];
 
+  /// Menu item: move a chat out of the list into Archived
+  ///
+  /// In en, this message translates to:
+  /// **'Archive'**
+  String get chatArchive;
+
+  /// Menu item: bring an archived chat back to the list
+  ///
+  /// In en, this message translates to:
+  /// **'Unarchive'**
+  String get chatUnarchive;
+
+  /// Snackbar after archiving a chat (with Undo)
+  ///
+  /// In en, this message translates to:
+  /// **'Chat archived'**
+  String get chatConversationArchived;
+
+  /// Header of the collapsible archived section of the chat list, with how many chats it holds
+  ///
+  /// In en, this message translates to:
+  /// **'ARCHIVED ({count})'**
+  String chatArchivedHeader(int count);
+
+  /// Tooltip of the menu on each chat in the list (rename, pin, delete)
+  ///
+  /// In en, this message translates to:
+  /// **'Chat actions'**
+  String get chatConversationActions;
+
+  /// Menu item: rename a chat
+  ///
+  /// In en, this message translates to:
+  /// **'Rename'**
+  String get chatRename;
+
+  /// Menu item: pin a chat to the top of the list
+  ///
+  /// In en, this message translates to:
+  /// **'Pin'**
+  String get chatPin;
+
+  /// Menu item: unpin a chat
+  ///
+  /// In en, this message translates to:
+  /// **'Unpin'**
+  String get chatUnpin;
+
+  /// Header of the pinned chats in the list
+  ///
+  /// In en, this message translates to:
+  /// **'PINNED'**
+  String get chatPinnedHeader;
+
+  /// Title of the rename-chat dialog
+  ///
+  /// In en, this message translates to:
+  /// **'Rename chat'**
+  String get chatRenameTitle;
+
+  /// Helper under the rename field
+  ///
+  /// In en, this message translates to:
+  /// **'Leave empty to name it after its first message'**
+  String get chatRenameHint;
+
+  /// Placeholder of the search field above the chat list
+  ///
+  /// In en, this message translates to:
+  /// **'Search chats'**
+  String get chatSearchConversations;
+
+  /// Shown in the chat list when the search matches no conversation
+  ///
+  /// In en, this message translates to:
+  /// **'No chats match your search'**
+  String get chatNoConversationMatches;
+
+  /// Tooltip of the composer button that turns knowledge, memory and tools on or off
+  ///
+  /// In en, this message translates to:
+  /// **'Knowledge, memory and tools'**
+  String get chatSourcesAndTools;
+
+  /// Tooltip of the button that asks again for the newest answer
+  ///
+  /// In en, this message translates to:
+  /// **'Retry this answer'**
+  String get chatRetryAnswer;
+
   /// C1 (F2): body of a failed or empty reply that is not the conversation's latest turn, shown instead of a Retry button
   ///
   /// In en, this message translates to:

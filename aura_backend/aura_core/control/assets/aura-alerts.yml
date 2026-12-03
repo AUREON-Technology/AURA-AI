@@ -8,23 +8,26 @@ groups:
   - name: aura-availability
     rules:
       - alert: AuraGatewayDown
-        expr: up{job="aura-gateway"} == 0
+        expr: up{job="aura-gateway"} == 0 or absent(aura_billing_enabled{job="aura-gateway"})
         for: 2m
         labels: {severity: critical}
         annotations:
           summary: "AURA gateway is not scrapeable"
-          description: "No successful scrape for 2 minutes. Check `docker compose logs gateway`."
+          description: >
+            No successful scrape for 2 minutes, or no AURA metrics at all under job
+            aura-gateway (a deleted or misnamed scrape job). Check the gateway's logs and the
+            scrape job.
 
       - alert: AuraAllProvidersUnhealthy
-        expr: sum(aura_provider_healthy) == 0
-        for: 3m
+        expr: sum(aura_dependency_up{dependency=~"provider:.+"}) == 0
+        for: 2m
         labels: {severity: critical}
         annotations:
-          summary: "Every LLM provider circuit is open"
+          summary: "Every LLM provider is failing its health probe"
           description: >
             No provider can serve a generation. Chat returns 503 rather than a fabricated
-            answer. Check provider health and reset a circuit via
-            POST /api/v3/admin/providers/{name}/reset-circuit once the cause is fixed.
+            answer. This reads the gateway's own probes, so it fires without user traffic.
+            Check each provider's health on /health/ready.
 
       - alert: AuraHighErrorRate
         expr: |
@@ -139,7 +142,7 @@ groups:
           description: "Answers are drifting away from retrieved sources -- a hallucination proxy."
 
       - alert: AuraKnowledgeStale
-        expr: time() - aura_refresh_last_success_timestamp_seconds > 172800
+        expr: (aura_refresh_last_attempt_timestamp_seconds > 0) and (time() - aura_refresh_last_success_timestamp_seconds > 172800)
         for: 1h
         labels: {severity: warning}
         annotations:
@@ -358,11 +361,21 @@ groups:
           description: "Model weights, Qdrant segments, and WAL grow silently. Check backups too."
 
       - alert: AuraDependencyDown
-        expr: aura_dependency_up == 0
+        expr: aura_dependency_up{dependency!="postgres"} == 0
         for: 5m
         labels: {severity: critical}
         annotations:
           summary: "Dependency {{ $labels.dependency }} is failing its health probe"
+
+      # Without Postgres nothing works, so it has its own shorter hold (a total outage reaches
+      # the operator within five minutes).
+      - alert: AuraDatabaseDown
+        expr: aura_dependency_up{dependency="postgres"} == 0
+        for: 2m
+        labels: {severity: critical}
+        annotations:
+          summary: "Postgres is unreachable from the gateway"
+          description: "Sign-in, sync and most turns fail until it is back."
 
   # SaaS P1-H (spec 6.1 item 5): payments and email. Every rule is conjoined with
   # aura_billing_enabled == 1, so a deployment with billing off never pages for it. The cycle runs

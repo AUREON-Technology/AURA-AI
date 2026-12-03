@@ -37,6 +37,7 @@ from datetime import datetime, timezone
 from typing import Any, Mapping, Sequence
 
 from ..domain.events import KnowledgeRefreshCompleted
+from .refresh_state import record_attempt, record_result
 from ..domain.identifiers import GenerationId
 from ..domain.knowledge import DEFAULT_ALLOWED_LICENSES, KnowledgeSource, SourceType, TrustTier
 from ..knowledge.index_manager import GateResult
@@ -220,7 +221,9 @@ class KnowledgeRefreshPipeline:
         index_retention_days: int = 7,
         content_gate: RefreshContentGate | None = None,
         allowed_licenses: Sequence[str] = DEFAULT_ALLOWED_LICENSES,
+        state_cache: Any = None,
     ) -> None:
+        self._state_cache = state_cache
         self._allowed_licenses = tuple(allowed_licenses)
         self._registry = registry
         self._fetcher = fetcher
@@ -245,6 +248,9 @@ class KnowledgeRefreshPipeline:
 
         with LogContext(correlation_id=generation.value, route="knowledge_refresh"):
             logger.info("knowledge refresh starting", extra={"generation": generation.value})
+            # Before any work, so a run that crashes still counts as an attempt that did not succeed.
+            if self._state_cache is not None and not dry_run:
+                await record_attempt(self._state_cache, at=time.time())
 
             sources = [s for s in await self._registry.list_enabled()]
             # With no source there is nothing to fetch, but the index phase still has a job when
@@ -257,6 +263,7 @@ class KnowledgeRefreshPipeline:
                     generation=generation, started_at=started_at,
                     duration_ms=(time.perf_counter() - started) * 1000.0,
                 )
+                await self._record_state(report, dry_run=dry_run)
                 self.last_report = report
                 return report
 
@@ -303,6 +310,7 @@ class KnowledgeRefreshPipeline:
             )
 
             self._observe(report, dry_run=dry_run)
+            await self._record_state(report, dry_run=dry_run)
             await self._publish(
                 KnowledgeRefreshCompleted(
                     generation=generation,
@@ -318,6 +326,12 @@ class KnowledgeRefreshPipeline:
             logger.info("knowledge refresh complete", extra=report.as_dict()["totals"])
             self.last_report = report
             return report
+
+    async def _record_state(self, report: RefreshReport, *, dry_run: bool) -> None:
+        # A dry run changed nothing, so it says nothing about how fresh the corpus is.
+        if self._state_cache is not None and not dry_run:
+            await record_result(self._state_cache, at=time.time(), succeeded=report.succeeded,
+                                held=len(report.held_sources))
 
     # -- per-source --------------------------------------------------------------------
 

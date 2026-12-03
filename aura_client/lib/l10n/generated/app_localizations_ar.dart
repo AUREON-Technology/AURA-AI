@@ -9,6 +9,53 @@ class AppLocalizationsAr extends AppLocalizations {
   AppLocalizationsAr([String locale = 'ar']) : super(locale);
 
   @override
+  String get chatArchive => 'أرشف';
+
+  @override
+  String get chatUnarchive => 'طلّع من الأرشيف';
+
+  @override
+  String get chatConversationArchived => 'المحادثة اتأرشفت';
+
+  @override
+  String chatArchivedHeader(int count) {
+    return 'الأرشيف ($count)';
+  }
+
+  @override
+  String get chatConversationActions => 'اختيارات المحادثة';
+
+  @override
+  String get chatRename => 'غيّر الاسم';
+
+  @override
+  String get chatPin => 'ثبّت';
+
+  @override
+  String get chatUnpin => 'شيل التثبيت';
+
+  @override
+  String get chatPinnedHeader => 'المثبّتة';
+
+  @override
+  String get chatRenameTitle => 'غيّر اسم المحادثة';
+
+  @override
+  String get chatRenameHint => 'سيبه فاضي عشان ياخد اسم أول رسالة';
+
+  @override
+  String get chatSearchConversations => 'ابحث في المحادثات';
+
+  @override
+  String get chatNoConversationMatches => 'لا توجد محادثات تطابق بحثك';
+
+  @override
+  String get chatSourcesAndTools => 'المعرفة والذاكرة والأدوات';
+
+  @override
+  String get chatRetryAnswer => 'أعد محاولة هذه الإجابة';
+
+  @override
   String get chatRetryOnlyLatestTurn =>
       'فيه رسايل جت بعد دي، فمينفعش تعيد محاولتها من هنا. ابعتها تاني لو لسه محتاج رد.';
 

@@ -21,6 +21,7 @@ clear".
 from __future__ import annotations
 
 import math
+import re
 from typing import Any, Callable, Mapping, Sequence
 
 from ..domain.control import ChangeStatus, Platform
@@ -29,7 +30,7 @@ from ..ports.control_plane import ControlStore, ObservabilityStack
 from .railway import change_json
 from .service import ControlService, _confirm
 
-__all__ = ["MonitoringService", "RULES_NAMESPACE", "SCRAPE_JOB"]
+__all__ = ["MonitoringService", "RULES_NAMESPACE", "SCRAPE_JOB", "same_rules"]
 
 RULES_NAMESPACE = "aura"
 #: The job name the alert rules select (``AuraGatewayDown``: ``up{job="aura-gateway"}``).
@@ -42,6 +43,26 @@ _UPTIME_QUERY = (
 
 def _number(value: Any) -> float | None:
     return None if not isinstance(value, (int, float)) or math.isnan(value) else float(value)
+
+
+_DURATION = re.compile(r"(\d+)(ms|[ywdhms])")
+_UNIT_S = {"y": 31536000, "w": 604800, "d": 86400, "h": 3600, "m": 60, "s": 1, "ms": 0.001}
+
+
+def _seconds(duration: Any) -> float:
+    return sum(int(n) * _UNIT_S[unit] for n, unit in _DURATION.findall(str(duration or "")))
+
+
+def _shape(rule: Mapping[str, Any]) -> tuple[Any, ...]:
+    return (rule.get("alert") or rule.get("record"), " ".join(str(rule.get("expr") or "").split()),
+            _seconds(rule.get("for")), dict(rule.get("labels") or {}))
+
+
+def same_rules(local: Mapping[str, Any], remote: Mapping[str, Any]) -> bool:
+    """Whether two rule groups alert on the same things. The ruler may reformat what it stored
+    (``36h`` as ``1d12h``, whitespace in an expression), which is not a difference."""
+    return ([_shape(r) for r in local.get("rules") or []]
+            == [_shape(r) for r in remote.get("rules") or []])
 
 
 class MonitoringService:
@@ -75,23 +96,40 @@ class MonitoringService:
         await self._require()
         stack = await self._api.stack()
         errors: list[str] = []
+        remote: Mapping[str, Mapping[str, Any]] = {}
+        readable = True
         try:
-            loaded = set(await self._api.rule_groups(RULES_NAMESPACE))
+            remote = await self._api.rule_groups(RULES_NAMESPACE)
         except AuraError as exc:
-            loaded = set()
+            readable = False
             errors.append(exc.message)
-        groups = [{"name": str(g["name"]), "rules": len(g.get("rules") or []), "loaded": str(g["name"]) in loaded}
-                  for g in self._rules()]
+        groups = []
+        for group in self._rules():
+            name = str(group["name"])
+            if not readable:
+                state = "unknown"
+            elif name not in remote:
+                state = "missing"
+            else:
+                state = "current" if same_rules(group, remote[name]) else "outdated"
+            groups.append({"name": name, "rules": len(group.get("rules") or []),
+                           "loaded": state in ("current", "outdated"), "state": state})
+        before = len(errors)
         up = await self._query(f'up{{job="{SCRAPE_JOB}"}}', errors)
         values = [_number(row.get("value")) for row in up]
-        scrape_state = "missing" if not up else ("up" if any(v == 1 for v in values) else "down")
+        if len(errors) > before:
+            scrape_state = "unknown"
+        else:
+            scrape_state = "missing" if not up else ("up" if any(v == 1 for v in values) else "down")
         firing = await self._query('ALERTS{alertstate="firing"}', errors)
         probes = await self._query(_UPTIME_QUERY, errors)
         base = public_url.rstrip("/")
         return {
             "stack": {"slug": stack.slug, "grafana_url": stack.grafana_url},
             "rules": {"namespace": RULES_NAMESPACE, "groups": groups,
-                      "all_loaded": all(g["loaded"] for g in groups)},
+                      "all_loaded": all(g["state"] == "current" for g in groups),
+                      # Listed, never deleted: removing a group in Grafana is the operator's call.
+                      "extra": sorted(set(remote) - {g["name"] for g in groups})},
             "scrape": {
                 "state": scrape_state,
                 "job": SCRAPE_JOB,

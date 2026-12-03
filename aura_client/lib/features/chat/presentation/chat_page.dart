@@ -204,6 +204,17 @@ class _ChatPageState extends ConsumerState<ChatPage> {
                           // how many encrypted rows get decrypted on first load of a long
                           // conversation). Fewer than the limit means history is exhausted.
                           final hasMoreHistory = messages.length >= visibleLimit;
+                          // Each reply's prompt (for feedback), worked out once per list rather than
+                          // by scanning back from every row on every build (audit F8).
+                          final promptFor = <String, String>{};
+                          String? lastUser;
+                          for (final m in messages) {
+                            if (m.role == 'user') {
+                              lastUser = m.content;
+                            } else if (lastUser != null) {
+                              promptFor[m.id] = lastUser;
+                            }
+                          }
                           final itemCount = messages.length + (hasMoreHistory ? 1 : 0);
 
                           // Selectable, so any part of an answer can be copied (a browser and a
@@ -227,19 +238,10 @@ class _ChatPageState extends ConsumerState<ChatPage> {
                                 );
                               }
                               final msg = messages[hasMoreHistory ? index - 1 : index];
-                              String? userPrompt;
-                              if (msg.role != 'user') {
-                                for (var i = (hasMoreHistory ? index - 1 : index) - 1; i >= 0; i--) {
-                                  if (messages[i].role == 'user') {
-                                    userPrompt = messages[i].content;
-                                    break;
-                                  }
-                                }
-                              }
                               return MessageBubble(
                                 message: msg,
                                 isUser: msg.role == 'user',
-                                userPrompt: userPrompt,
+                                userPrompt: promptFor[msg.id],
                               );
                             },
                           ));

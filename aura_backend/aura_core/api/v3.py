@@ -3600,8 +3600,30 @@ async def refresh_scrape_gauges(container: Any) -> None:
     The outbox is drained by the Celery worker, a different process (on the VPS, a different
     container) from the gateway Prometheus scrapes, so a gauge the worker set would not be in
     this process's exposition. The backlog is a fact of the database, so it is read here.
+
+    The reads run at the same time, each with its own bound and its own error handling: a scrape
+    has to answer when things are down, so its worst case is the slowest read, not their sum.
     """
-    await _refresh_billing_gauges(container)
+    from .scrape_health import refresh_datastore_gauges, refresh_provider_gauges
+
+    async def guarded(what: str, read: Any) -> None:
+        try:
+            await read(container)
+        except Exception:
+            logger.debug("%s gauge refresh failed", what, exc_info=True)
+
+    await asyncio.gather(
+        guarded("billing", _refresh_billing_gauges),
+        guarded("gpu", _refresh_gpu_gauges),
+        guarded("model drift", _refresh_model_drift_gauges),
+        guarded("knowledge refresh", _refresh_knowledge_gauges),
+        guarded("datastore", refresh_datastore_gauges),
+        guarded("provider", refresh_provider_gauges),
+        guarded("outbox", _refresh_outbox_gauges),
+    )
+
+
+async def _refresh_gpu_gauges(container: Any) -> None:
     try:  # read-only and cached; a host without a GPU leaves the gauges unset (ADR-055)
         from ..adapters.gpu_probe import GpuProbe
 
@@ -3611,6 +3633,9 @@ async def refresh_scrape_gauges(container: Any) -> None:
         await asyncio.wait_for(probe.refresh_gauges(container.metrics), timeout=SCRAPE_REFRESH_TIMEOUT_S + 2)
     except Exception:
         logger.debug("gpu gauge refresh failed", exc_info=True)
+
+
+async def _refresh_model_drift_gauges(container: Any) -> None:
     try:  # the monitor runs in a worker; its report is in the shared cache, so read it here (ADR-052)
         from datetime import datetime, timezone
 
@@ -3623,6 +3648,25 @@ async def refresh_scrape_gauges(container: Any) -> None:
             container.metrics.set_model_drift(report, age_s=(datetime.now(timezone.utc) - made).total_seconds())
     except Exception:
         logger.debug("model drift gauge refresh failed", exc_info=True)
+
+
+async def _refresh_knowledge_gauges(container: Any) -> None:
+    try:  # the nightly refresh runs in a worker too; its result is in the shared cache
+        from ..learning.refresh_state import last_state
+
+        cache = getattr(container, "cache_backend", None)
+        state = await asyncio.wait_for(last_state(cache), timeout=SCRAPE_REFRESH_TIMEOUT_S) if cache else None
+        if state:
+            container.metrics.set_refresh_state(
+                last_attempt=float(state.get("last_attempt") or 0),
+                last_success=float(state.get("last_success") or 0),
+                held=int(state.get("held") or 0),
+            )
+    except Exception:
+        logger.debug("knowledge refresh gauge refresh failed", exc_info=True)
+
+
+async def _refresh_outbox_gauges(container: Any) -> None:
     outbox = getattr(container, "event_outbox", None)
     stats = getattr(outbox, "stats", None)
     if not callable(stats):
