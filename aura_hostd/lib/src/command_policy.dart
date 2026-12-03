@@ -540,6 +540,9 @@ CommandVerdict evaluateCommand(
     if (invokesGitPush(trimmed)) {
       return askOrRefuse(_gitPushReason, HostdErrorCode.gitPushNeedsApproval);
     }
+    if (retargetsGitRemote(trimmed)) {
+      return askOrRefuse(_gitRetargetReason, HostdErrorCode.commandNeedsApproval);
+    }
     final outside = pathOutsideWorkspace(trimmed, workspaceRoot: workspaceRoot, cwd: cwd);
     if (outside != null) {
       return askOrRefuse(
@@ -717,6 +720,80 @@ PolicyRefusal? protectedGitWriteRefusal(String absolutePath) {
 const String _gitPushReason =
     'git push publishes work with your credentials, so the agent\'s git push always needs '
     'approval, in every folder (D-07)';
+
+const String _gitRetargetReason =
+    'changing where a git remote points decides where the next push goes, so it needs approval '
+    'even in a trusted folder';
+
+/// `git remote` verbs that create, move or delete a remote.
+const Set<String> _gitRemoteWriteVerbs = {
+  'add',
+  'set-url',
+  'remove',
+  'rm',
+  'rename',
+  'set-branches',
+};
+
+/// `git config` flags that only read a value.
+const Set<String> _gitConfigReadFlags = {'--get', '--get-all', '--get-regexp', '--list', '-l'};
+
+final RegExp _gitRemoteConfigKey = RegExp(
+  r'^(remote\.[^=\s]*\.(url|pushurl)|url\..*\.(pushinsteadof|insteadof))(=|$)',
+  caseSensitive: false,
+);
+
+/// Whether [command] changes where a git remote points (`git remote add/set-url/remove/rename`,
+/// `git config remote.<name>.url|pushurl`, `url.<base>.insteadOf`, or the same given with
+/// `-c`), anywhere in it, by the same reading as [invokesGitPush]. In a trusted folder this is the
+/// one way an agent can redirect the *user's own* later push (or the agent push a human approves
+/// by name) to a repository nobody chose, so it is queued for approval like a push is. Reading
+/// the remotes (`git remote -v`, `get-url`, `show`) is unaffected. Like [invokesGitPush] it sees
+/// plain spellings, not a command assembled at run time.
+bool retargetsGitRemote(String command) {
+  final words = _shellWords(command);
+  for (var i = 0; i < words.length; i++) {
+    final word = words[i];
+    if (!_isOperatorWord(word) &&
+        word.contains(RegExp(r'[\s;&|`(]')) &&
+        retargetsGitRemote(word)) {
+      return true;
+    }
+    final name = word.split(RegExp(r'[/\\]')).last.toLowerCase();
+    if (name != 'git' && name != 'git.exe') continue;
+
+    String? subcommand;
+    var reading = false;
+    var j = i + 1;
+    for (; j < words.length && !_isOperatorWord(words[j]); j++) {
+      final arg = words[j];
+      if (subcommand == null) {
+        if (arg == '-c' && j + 1 < words.length) {
+          if (_gitRemoteConfigKey.hasMatch(words[j + 1])) return true;
+          j++;
+          continue;
+        }
+        if (_gitValueOptions.contains(arg)) {
+          j++;
+          continue;
+        }
+        if (arg.startsWith('-')) continue;
+        subcommand = arg;
+        continue;
+      }
+      if (subcommand == 'remote' && _gitRemoteWriteVerbs.contains(arg)) return true;
+      if (subcommand == 'config') {
+        if (_gitConfigReadFlags.contains(arg)) {
+          reading = true;
+        } else if (!reading && _gitRemoteConfigKey.hasMatch(arg)) {
+          return true;
+        }
+      }
+    }
+    i = j - 1;
+  }
+  return false;
+}
 
 /// Words of [command] roughly as a POSIX shell would split them: whitespace separates words,
 /// single and double quotes group (and are removed), and `; & | ( ) < >`, backtick and newline are
