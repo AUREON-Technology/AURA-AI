@@ -27,3 +27,45 @@ def test_inventory_reports_registered_tools_and_missing_grants():
     # In the default profile nothing configures the file root, so the Engineer's grant names
     # tools this deployment does not register: the exact condition the report exists to show.
     assert "read_file" in by_agent["engineer"]["granted_but_not_registered"]
+
+
+# Grants that still name an unregistered tool when every opt-in flag is on, and what each one needs
+# beyond a flag. Anything else missing is a dead grant (a typo, or a tool that was renamed or removed).
+NEEDS_MORE_THAN_A_FLAG = {
+    "ocr_image": "an OCR engine (tesseract)",
+    "analyze_image_requirements": "a vision engine",
+    "open_workspace": "a durable workspace manager (AURA_SANDBOX_ENABLED + Docker)",
+    "list_workspaces": "a durable workspace manager",
+    "destroy_workspace": "a durable workspace manager",
+    "query_telemetry": "a Loki, Prometheus or Tempo URL (AURA_OPS_*_URL)",
+}
+# Registered with every flag on, yet granted to no restricted persona: reachable only by the
+# unrestricted orchestrator-style grant. Listed so a new one is noticed, not because it is wrong.
+KNOWN_UNGRANTED = {"delegate_to_agent", "get_weather"}
+
+
+def test_every_persona_grant_names_a_real_tool_when_everything_is_switched_on(monkeypatch, tmp_path):
+    for key, value in {
+        "AURA_TOOLS_FILES_ROOT": str(tmp_path),
+        "AURA_TOOLS_HTTP_ALLOWED_HOSTS": "example.com",
+        "AURA_TOOLS_WEATHER_ENABLED": "true",
+        "AURA_WEB_SEARCH_URL": "https://search.example.test",
+        "AURA_GITHUB_ENABLED": "true",
+        "AURA_GITHUB_TOKEN": "x",
+        "AURA_GITHUB_DEFAULT_OWNER": "o",
+        "AURA_GITHUB_DEFAULT_REPO": "r",
+        "AURA_OPS_PLATFORM_ORIGINS": "https://a.example.test",
+        "AURA_OPS_DEPLOY_WORKFLOWS": "deploy.yml",
+        "AURA_OPEN_EXEC_TOOLS_ENABLED": "true",
+    }.items():
+        monkeypatch.setenv(key, value)
+    data = _load().inventory()
+
+    dead = {
+        agent: sorted(set(p["granted_but_not_registered"]) - set(NEEDS_MORE_THAN_A_FLAG))
+        for p in data["personas"] for agent in [p["agent"]]
+    }
+    assert {a: names for a, names in dead.items() if names} == {}, (
+        "a persona grant names a tool that no configuration registers"
+    )
+    assert set(data["registered_but_no_named_persona_grants_it"]) <= KNOWN_UNGRANTED
