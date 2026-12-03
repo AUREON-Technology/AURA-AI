@@ -15,3 +15,8 @@ Status words follow the skill: GAP, PARTIAL, UNVERIFIABLE. "Verified" means read
 
 ## Not investigated
 Live Railway/VPS environment values; `aura_admin` and `aura_hostd` call sites beyond the generated matrix; per-tool authorization tests; v2 route details.
+
+## Decisions and fixes after discovery (2026-12-03)
+- **Delete without confirmation (personal records): accepted as designed.** Gating `delete_*` conflicts with the rule that personal-data personas hold no confirmation-gated tool (`test_tools_review_engine.py::test_confirmation_gated_and_network_tools_are_not_granted_to_personal_data_personas`); owner chose to keep the design (option A). Recorded in a comment in `tools/records.py`.
+- **Fixed:** `web_search` and `extract_structured` now carry `NETWORK_TAG`; file readers refuse credential and repository-internals paths (`tools/confinement.py`). Tests: `test_tool_safety_flags.py`, `test_builtin_tools.py`.
+- **Added:** `scripts/tool_inventory.py` (registered tools vs persona grants). Default profile: 96 tools registered; `engineer` names 37 unregistered tools, `research_agent` 9.
