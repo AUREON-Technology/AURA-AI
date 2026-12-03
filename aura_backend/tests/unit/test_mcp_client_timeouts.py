@@ -145,6 +145,40 @@ async def test_calls_queued_behind_a_hung_call_fail_instead_of_waiting() -> None
         await client.close()
 
 
+async def test_a_caller_deadline_shorter_than_call_timeout_does_not_wedge_the_server() -> None:
+    """The registry's tool deadline (30s) is shorter than ``call_timeout_s`` (120s by default).
+
+    Call 1 hangs and its caller gives up; calls 2 and 3 are queued behind it with their own
+    deadlines; call 4 comes after the server has recovered. Before the fix 2 and 3 each waited out
+    their deadline and 4 failed when the connection was finally dropped at ``call_timeout_s``.
+    """
+    factory = _Factory()
+    factory.hang_calls.add("a")
+    config = McpServerConfig(name="a", command="x", connect_timeout_s=SHORT, call_timeout_s=60.0)
+    client = McpClient(servers=[config], session_factory=factory)
+    deadline = 0.2
+    try:
+        first = asyncio.create_task(asyncio.wait_for(client.call_tool("a", "t", {}), deadline))
+        await asyncio.sleep(0.05)  # call 1 is now the one in flight
+        queued = [asyncio.create_task(asyncio.wait_for(client.call_tool("a", "t", {}), deadline))
+                  for _ in range(2)]
+        factory.hang_calls.discard("a")  # the server recovers for later connections
+
+        started = asyncio.get_running_loop().time()
+        results = await asyncio.wait_for(
+            asyncio.gather(first, *queued, return_exceptions=True), FAST)
+        assert isinstance(results[0], asyncio.TimeoutError)
+        # Calls 2 and 3 fail at once because the hung connection was dropped, not after 30s of waiting.
+        assert all(isinstance(r, McpConnectionError) for r in results[1:])
+        assert asyncio.get_running_loop().time() - started < deadline + 0.15
+
+        # Call 4 reconnects and succeeds.
+        assert await asyncio.wait_for(client.call_tool("a", "t", {}), FAST) == "a:t"
+        assert factory.connections["a"] == 2
+    finally:
+        await client.close()
+
+
 class TestConfig:
     def test_defaults_are_bounded(self) -> None:
         cfg = McpServerConfig(name="a", command="x")
