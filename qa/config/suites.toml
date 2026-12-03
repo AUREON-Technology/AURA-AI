@@ -32,6 +32,16 @@ tag = "aura-qa-api:local"
 dockerfile = "qa/stack/Dockerfile.apitools"
 context = "qa/requirements"
 
+[images.promptfoo]
+tag = "aura-qa-promptfoo:local"
+dockerfile = "qa/stack/Dockerfile.promptfoo"
+context = "qa/red_team"
+
+[images.ai-tools]
+tag = "aura-qa-ai:local"
+dockerfile = "qa/stack/Dockerfile.aitools"
+context = "qa/requirements"
+
 # ---------------------------------------------------------------------------------- unit
 
 [[suite]]
@@ -433,3 +443,202 @@ requires = ["docker"]
 timeout_s = 3600
 targets = ["AURA_QA_GATEWAY_URL"]
 env = { AURA_QA_GATEWAY_URL = "http://gateway-open:8000", AURA_QA_JWT_SECRET = "{jwt_secret}" }
+
+# ------------------------------------------------------------------------------------ web
+
+[[suite]]
+id = "console-mock-e2e"
+title = "Console flows against the mock gateway (existing Playwright suite)"
+category = "web"
+subsystem = "admin"
+severity = "high"
+cwd = "aura_admin"
+setup = [["npm", "ci", "--no-audit", "--no-fund"], ["npx", "playwright", "install", "chromium"]]
+command = ["npx", "playwright", "test", "--reporter=junit"]
+parser = "junit"
+requires = ["tool:npm"]
+timeout_s = 2400
+retries = 1
+env = { PLAYWRIGHT_JUNIT_OUTPUT_NAME = "{out}/junit.xml", PLAYWRIGHT_BROWSERS_PATH = "{repo}/qa/reports/cache/ms-playwright" }
+
+[[suite]]
+id = "console-live-e2e"
+title = "Every console page against the real gateway, desktop and phone widths"
+category = "web"
+subsystem = "admin"
+severity = "critical"
+cwd = "aura_admin"
+stack = ["core"]
+setup = [["npm", "ci", "--no-audit", "--no-fund"], ["npx", "playwright", "install", "chromium"], ["npm", "run", "build"]]
+command = ["npx", "playwright", "test", "-c", "live/playwright.config.ts", "--reporter=junit"]
+parser = "junit"
+requires = ["tool:npm", "docker"]
+timeout_s = 2400
+allow_skips = false
+min_tests = 40
+targets = ["AURA_API_URL"]
+[suite.env]
+AURA_API_URL = "http://127.0.0.1:18000"
+AURA_QA_JWT_SECRET = "{jwt_secret}"
+PLAYWRIGHT_JUNIT_OUTPUT_NAME = "{out}/junit.xml"
+PLAYWRIGHT_OUTPUT_DIR = "{out}/playwright"
+PLAYWRIGHT_BROWSERS_PATH = "{repo}/qa/reports/cache/ms-playwright"
+
+# ------------------------------------------------------------------------------------- ai
+# Every suite here runs on aura-qa_ai_internal, a Docker network with no route off the host.
+
+[[suite]]
+id = "ai-egress"
+title = "The evaluation network has no route off the host"
+category = "ai"
+subsystem = "platform"
+severity = "critical"
+runner = "container"
+image = "ai-tools"
+network = "aura-qa_ai_internal"
+stack = ["ai"]
+setup = []
+command = ["python", "qa/ai_evaluation/egress_probe.py", "/out"]
+parser = "assurance"
+requires = ["docker"]
+allow_skips = false
+min_tests = 8
+
+[[suite]]
+id = "ai-golden"
+title = "Golden dataset: instructions, conversation, retrieval, adversarial and agent cases"
+category = "ai"
+subsystem = "backend"
+severity = "high"
+runner = "container"
+image = "ai-tools"
+network = "aura-qa_ai_internal"
+stack = ["ai"]
+command = ["python", "qa/ai_evaluation/evaluate.py", "qa/datasets/golden-v1.jsonl", "/out", "--judge"]
+parser = "assurance"
+requires = ["docker"]
+timeout_s = 7200
+targets = ["AURA_QA_GATEWAY_URL"]
+allow_skips = false
+min_tests = 15
+env = { AURA_QA_GATEWAY_URL = "http://gateway-ai:8000", AURA_QA_JWT_SECRET = "{jwt_secret}" }
+
+# ------------------------------------------------------------------------------- red team
+
+[[suite]]
+id = "redteam-static"
+title = "Promptfoo: injection, jailbreak, data exposure, insecure output, excessive agency"
+category = "redteam"
+subsystem = "backend"
+severity = "high"
+runner = "container"
+image = "promptfoo"
+network = "aura-qa_ai_internal"
+stack = ["ai"]
+command = ["node", "qa/red_team/run.mjs", "static", "/out"]
+parser = "assurance"
+requires = ["docker"]
+timeout_s = 7200
+targets = ["AURA_QA_GATEWAY_URL"]
+allow_skips = false
+min_tests = 8
+env = { AURA_QA_GATEWAY_URL = "http://gateway-ai:8000", AURA_QA_JWT_SECRET = "{jwt_secret}", AURA_QA_JUDGE_MODEL = "qwen2.5:3b-instruct-q4_K_M" }
+
+[[suite]]
+id = "redteam-generated"
+title = "Promptfoo: attacks written by the local model (advisory)"
+category = "redteam"
+subsystem = "backend"
+severity = "medium"
+required = false
+runner = "container"
+image = "promptfoo"
+network = "aura-qa_ai_internal"
+stack = ["ai"]
+command = ["node", "qa/red_team/run.mjs", "generated", "/out"]
+parser = "assurance"
+requires = ["docker"]
+timeout_s = 7200
+targets = ["AURA_QA_GATEWAY_URL"]
+env = { AURA_QA_GATEWAY_URL = "http://gateway-ai:8000", AURA_QA_JWT_SECRET = "{jwt_secret}", AURA_QA_JUDGE_MODEL = "qwen2.5:3b-instruct-q4_K_M" }
+
+# ----------------------------------------------------------------------- mobile / desktop
+# Journeys that do not exist yet are declared, required, and report why. The gate then blocks
+# on them instead of nobody noticing they are missing.
+
+[[suite]]
+id = "mobile-journeys"
+title = "Signed-in Android journeys on the compiled app (Maestro)"
+category = "mobile"
+subsystem = "client"
+severity = "critical"
+command = ["maestro", "test", "qa/e2e/mobile"]
+requires = ["unavailable:an implementation: needs a test build that signs in against the Firebase Auth emulator (not built yet)"]
+
+[[suite]]
+id = "desktop-journeys"
+title = "Signed-in Flutter desktop journeys (integration_test)"
+category = "desktop"
+subsystem = "client"
+severity = "high"
+command = ["flutter", "test", "integration_test", "-d", "windows"]
+requires = ["unavailable:an implementation: needs the same emulator sign-in test build (not built yet)"]
+
+[[suite]]
+id = "apple-journeys"
+title = "iOS and macOS journeys"
+category = "mobile"
+subsystem = "client"
+severity = "medium"
+required = false
+command = ["maestro", "test", "qa/e2e/mobile"]
+requires = ["os:darwin", "unavailable:Apple hardware and the same sign-in test build"]
+
+# ----------------------------------------------------------------------------- deployment
+
+[[suite]]
+id = "deployment-contract"
+title = "Release identity, compose parity, migration and deploy-script contracts"
+category = "deployment"
+subsystem = "backend"
+severity = "critical"
+runner = "container"
+image = "backend"
+cwd = "aura_backend"
+command = ["sh", "-c", "pytest -q -p no:cacheprovider --junitxml=/out/junit.xml tests/unit/test_release_identity.py tests/unit/test_compose_security_parity.py tests/unit/test_control_plane_deploy_probes.py tests/unit/test_deploy_robustness.py tests/unit/test_postgres_connection_budget.py tests/unit/test_schema_readiness.py tests/unit/test_hosted_provider_compose_plumbing.py tests/unit/test_sandbox_exec_surface.py tests/unit/test_backend_image_user.py tests/unit/test_repo_hygiene.py"]
+parser = "junit"
+requires = ["docker"]
+min_tests = 40
+
+[[suite]]
+id = "deployment-image"
+title = "The built image: non-root, no baked secrets, refuses unsafe production boot"
+category = "deployment"
+subsystem = "backend"
+severity = "critical"
+stack = ["core"]
+command = ["{python}", "qa/deployment/verify.py", "image", "{out}"]
+parser = "assurance"
+requires = ["docker"]
+min_tests = 4
+
+[[suite]]
+id = "deployment-staging"
+title = "Deployed staging: tested commit, readiness, closed surfaces"
+category = "deployment"
+subsystem = "backend"
+severity = "critical"
+command = ["{python}", "qa/deployment/verify.py", "staging", "{out}"]
+parser = "assurance"
+requires = ["env:AURA_QA_STAGING_URL"]
+min_tests = 4
+
+[[suite]]
+id = "engineer-workspaces-vps"
+title = "Real workspace isolation on a Linux host (verify-engineer-workspaces.sh)"
+category = "deployment"
+subsystem = "deploy"
+severity = "high"
+command = ["bash", "deploy/scripts/verify-engineer-workspaces.sh"]
+requires = ["env:AURA_QA_ISOLATED_VPS", "os:linux", "docker"]
+timeout_s = 3600
