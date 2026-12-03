@@ -27,8 +27,9 @@ Next.js console.
 
 ## Where things stood before this work (2026-12-03)
 
-- No AURA alert is delivered: the rules are data source-managed, and the only contact point is in
-  Grafana's built-in Alertmanager.
+- No alert from the AURA rules is delivered: they are data source-managed, and the only contact
+  point is in Grafana's built-in Alertmanager. (Corrected later that day: the uptime checks' own
+  alerts are Grafana-managed and had been reaching that email contact point all along.)
 - **The console's `glc_` token cannot call Grafana's own API.** Grafana: access policies "do not
   authorize access to the Grafana instance HTTP API". Route A therefore needs a second, `glsa_`,
   credential. This was not known when moving the rules was first recommended.

@@ -68,8 +68,9 @@ in the file for the VPS.
 **Where notifications are configured.** These rules are loaded into the stack's ruler, so they
 are data source-managed, and they notify through the stack's **hosted Alertmanager**. Grafana's
 built-in Alertmanager (Alerting → Contact points) handles only Grafana-managed alerts: a contact
-point there never receives these. Seen live on 2026-12-03, when no AURA alert was delivered until
-the hosted Alertmanager had a receiver.
+point there never receives these. Seen live on 2026-12-03: none of these rules' alerts was
+delivered until the hosted Alertmanager had a receiver. The uptime checks' alerts are the
+exception, and arrive by another route (§5).
 
 The receiver is [Pushover](https://pushover.net) (a phone app, paid after a trial). To set it up:
 
@@ -95,7 +96,7 @@ The receiver is [Pushover](https://pushover.net) (a phone app, paid after a tria
 | `info` | quiet |
 
 Alerts are grouped by name and dependency, and one that stays firing is sent again every 4 hours.
-There is no email receiver.
+The hosted Alertmanager has no email receiver; only the uptime checks (§5) alert by email.
 
 To see what the hosted Alertmanager holds (it asks for the token as the password):
 
@@ -176,6 +177,11 @@ Testing & synthetics → Synthetics → add two **HTTP** checks, from at least t
 | Readiness | `https://api.aureon-ai.tech/health/ready` | 5 min | status 200 and body matches `"healthy":\s*true` |
 
 Alert on each with "fails from 2 locations for 3 runs".
+
+These alerts are Grafana-managed, so they go to the built-in Alertmanager's contact point (email
+here), **not** to Pushover (§2). On 2026-12-03 the one in place, `ProbeFailedExecutionsTooHigh`,
+had been emailing since 2026-11-24 and fired on a **single** failed run, which is noisier than the
+setting above.
 
 Readiness is probed less often on purpose. Every call checks each active provider's health
 endpoint, so it costs a request against Groq's and Cloudflare's daily limits. It also calls the
