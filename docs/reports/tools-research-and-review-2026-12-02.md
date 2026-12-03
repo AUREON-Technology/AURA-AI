@@ -110,7 +110,7 @@ checked against the current code.
 |---|---|
 | A test asserts every registered description is at most N characters and uses the agreed field names | Met: `tests/unit/test_tool_surface.py`. |
 | `remember_fact` with a fact absent from the user message is refused or stored `model_inferred` | Met by refusal (above). |
-| Widget test: one chip per registered tool, none for unregistered | **Partly met.** The chip's catalog behaviour is tested; there is no test that a chip is *withheld* for a name the catalog does not list, because the widget deliberately still renders a generic chip for it ("a newly added backend tool never breaks this widget"). That is a design choice the ticket's wording contradicts; I did not change it. |
+| Widget test: one chip per registered tool, none for unregistered | Met (KAN-145): with a catalog loaded, `ToolCallChips` draws no chip for a name the catalog does not list; with no catalog every call still shows one. Test in `tool_catalog_ui_test.dart`. |
 | Widget test: a `write_files` confirmation card | Met: two tests added to `test/engineer_confirmation_card_test.dart` (a mixed write-and-edit batch, and an argument with no readable operations). |
 | Widget test: a failed run shown in red | Met (above). |
 
