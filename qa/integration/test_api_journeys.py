@@ -28,6 +28,8 @@ def covers(client, who, session) -> int:
     """How many stored messages of ``session`` this caller can see. The checkpoint endpoint
     returns an extracted digest rather than the text, so the count is what shows visibility."""
     response = client.post(f"/api/v3/sessions/{session}/checkpoint", headers=who.headers)
+    if response.status_code == 404 and response.json().get("reason") == "empty_session":
+        return 0  # nothing of theirs under that id
     assert response.status_code == 200, evidence(response)
     return response.json()["checkpoint"].get("covers_messages", 0)
 
