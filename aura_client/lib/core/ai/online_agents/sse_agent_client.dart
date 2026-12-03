@@ -14,7 +14,20 @@ import '../vision/chat_images.dart';
 import '../../../features/chat/data/turn_meta.dart';
 import 'llm_timeouts.dart';
 
-enum SseEventKind { token, toolCalls, step, actions, citations, revision, done, error, unknown }
+enum SseEventKind { token, toolCalls, step, actions, citations, revision, loop, done, error, unknown }
+
+/// The agent loop's own frames (ADR-039, `aura_core/execution/loop_events.py`): the run stopped
+/// because it was going in circles (`stuck`), the budget moved (`budget`), the context is filling
+/// (`context_pressure`), the critic found something (`critic`), a pause ran out (`pause_timeout`),
+/// or the user redirected it (`redirected`). They arrive as [SseEventKind.loop].
+const kLoopFrameTypes = {
+  'critic',
+  'stuck',
+  'budget',
+  'context_pressure',
+  'pause_timeout',
+  'redirected',
+};
 
 /// One decoded frame from the `/api/v3/chat/stream` SSE stream
 /// (`aura_core/kernel/kernel.py`'s `AIKernel.stream()`).
@@ -31,6 +44,10 @@ class SseChatEvent {
   /// Set on an `error` frame the output guard sent *after* the answer's tokens had already
   /// streamed (`kernel.py`: `"post_hoc": true`): the text on screen is what was withheld.
   final bool postHoc;
+
+  /// Whether the backend says repeating the request could work (`retryable` on an `error` frame).
+  /// Null against a backend that does not send it; callers must treat null as "unknown".
+  final bool? retryable;
   final Object? details;
   final List<dynamic>? citations;
   final String? unknownType;
@@ -42,6 +59,10 @@ class SseChatEvent {
   /// answer claimed an action no tool performed). Null against an older backend.
   final String? reason;
 
+  /// For a [SseEventKind.loop] frame: its `type` (one of [kLoopFrameTypes]) and the rest of it.
+  final String? loopType;
+  final Map<String, dynamic>? loopData;
+
   const SseChatEvent._({
     required this.kind,
     this.text,
@@ -49,12 +70,15 @@ class SseChatEvent {
     this.message,
     this.errorKind,
     this.postHoc = false,
+    this.retryable,
     this.details,
     this.citations,
     this.unknownType,
     this.turnMeta,
     this.step,
     this.reason,
+    this.loopType,
+    this.loopData,
   });
 
   factory SseChatEvent.fromWire(String eventType, Map<String, dynamic> data) {
@@ -81,6 +105,7 @@ class SseChatEvent {
           message: data['message'] as String?,
           errorKind: data['error'] as String?,
           postHoc: data['post_hoc'] == true,
+          retryable: data['retryable'] is bool ? data['retryable'] as bool : null,
           details: data['details'],
         );
       case 'done':
@@ -90,6 +115,13 @@ class SseChatEvent {
           turnMeta: TurnMeta.fromJson(data),
         );
       default:
+        if (kLoopFrameTypes.contains(eventType)) {
+          return SseChatEvent._(
+            kind: SseEventKind.loop,
+            loopType: eventType,
+            loopData: Map<String, dynamic>.of(data)..remove('type'),
+          );
+        }
         return SseChatEvent._(kind: SseEventKind.unknown, unknownType: eventType);
     }
   }
