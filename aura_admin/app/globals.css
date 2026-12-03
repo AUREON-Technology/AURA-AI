@@ -22,7 +22,7 @@
   --line-strong: rgba(148, 163, 184, 0.26);
   --text: #f8fafc;
   --muted: #94a3b8;
-  --faint: #64748b;
+  --faint: #7c8ba1; /* textDisabled: 5.1:1 on --bg-elev, 4.6:1 on --bg-soft (#64748b was 3.7 / 3.3) */
   --brand: #6366f1;
   --brand-2: #8b5cf6;
   --accent: #818cf8; /* brandOnSurfaceText: AA on dark surfaces */
@@ -54,7 +54,7 @@
     --line-strong: rgba(15, 23, 42, 0.16);
     --text: #0f172a;
     --muted: #475569;
-    --faint: #64748b;
+    --faint: #5b6b82; /* textDisabled: 5.4:1 on white, 4.9:1 on --bg-soft (#64748b was 4.3) */
     --accent: #4f46e5;
     --ok: #047857;
     --warn: #b45309;

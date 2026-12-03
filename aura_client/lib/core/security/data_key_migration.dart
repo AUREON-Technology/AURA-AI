@@ -67,6 +67,7 @@ class DataKeyMigration {
     'calendar_events': ['title', 'description'],
     'finance_records': ['description'],
     'messages': ['content', 'citations_json', 'tool_calls_json', 'turn_meta_json'],
+    'conversations': ['title'],
     'user_memories': ['fact'],
     'projects': ['title', 'description'],
     'goals': ['title', 'description'],
@@ -180,6 +181,9 @@ class DataKeyMigration {
       case 'messages':
         final row = await (_db.select(_db.messages)..where((t) => t.id.equals(id))).getSingleOrNull();
         if (row != null) payload = SyncPayloads.message(row);
+      case 'conversations':
+        final row = await (_db.select(_db.conversations)..where((t) => t.id.equals(id))).getSingleOrNull();
+        if (row != null) payload = SyncPayloads.conversation(row);
       case 'projects':
         final row = await (_db.select(_db.projects)..where((t) => t.id.equals(id))).getSingleOrNull();
         if (row != null) payload = SyncPayloads.project(row);

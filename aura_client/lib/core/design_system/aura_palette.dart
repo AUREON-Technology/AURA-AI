@@ -42,6 +42,12 @@ class AuraPalette extends ThemeExtension<AuraPalette> {
   final LinearGradient brandGradient;
   final LinearGradient glassGradient;
 
+  /// Fill behind the user's own chat messages, which carry body text in [onBrand]. The
+  /// decorative [brandGradient] measures only 4.2-4.5:1 against white, below AA for 15px text,
+  /// so the bubble uses the indigo-600 -> violet-700 steps of the same hues instead (6.3:1 and
+  /// 7.1:1). Both stops are in [aaTextPairs].
+  final LinearGradient userBubbleGradient;
+
   const AuraPalette({
     required this.background,
     required this.surface,
@@ -60,6 +66,7 @@ class AuraPalette extends ThemeExtension<AuraPalette> {
     required this.pending,
     required this.brandGradient,
     required this.glassGradient,
+    required this.userBubbleGradient,
   });
 
   static AuraPalette of(BuildContext context) {
@@ -91,6 +98,11 @@ class AuraPalette extends ThemeExtension<AuraPalette> {
     ),
     glassGradient: LinearGradient(
       colors: [Color(0x1F6366F1), Color(0x0A8B5CF6)],
+      begin: Alignment.topLeft,
+      end: Alignment.bottomRight,
+    ),
+    userBubbleGradient: LinearGradient(
+      colors: [Color(0xFF4F46E5), Color(0xFF6D28D9)],
       begin: Alignment.topLeft,
       end: Alignment.bottomRight,
     ),
@@ -126,6 +138,11 @@ class AuraPalette extends ThemeExtension<AuraPalette> {
       begin: Alignment.topLeft,
       end: Alignment.bottomRight,
     ),
+    userBubbleGradient: LinearGradient(
+      colors: [Color(0xFF4F46E5), Color(0xFF6D28D9)],
+      begin: Alignment.topLeft,
+      end: Alignment.bottomRight,
+    ),
   );
 
   @override
@@ -147,6 +164,7 @@ class AuraPalette extends ThemeExtension<AuraPalette> {
     Color? pending,
     LinearGradient? brandGradient,
     LinearGradient? glassGradient,
+    LinearGradient? userBubbleGradient,
   }) {
     return AuraPalette(
       background: background ?? this.background,
@@ -166,6 +184,7 @@ class AuraPalette extends ThemeExtension<AuraPalette> {
       pending: pending ?? this.pending,
       brandGradient: brandGradient ?? this.brandGradient,
       glassGradient: glassGradient ?? this.glassGradient,
+      userBubbleGradient: userBubbleGradient ?? this.userBubbleGradient,
     );
   }
 
@@ -190,6 +209,7 @@ class AuraPalette extends ThemeExtension<AuraPalette> {
       pending: Color.lerp(pending, other.pending, t)!,
       brandGradient: LinearGradient.lerp(brandGradient, other.brandGradient, t)!,
       glassGradient: LinearGradient.lerp(glassGradient, other.glassGradient, t)!,
+      userBubbleGradient: LinearGradient.lerp(userBubbleGradient, other.userBubbleGradient, t)!,
     );
   }
 
@@ -211,5 +231,8 @@ class AuraPalette extends ThemeExtension<AuraPalette> {
         (textDisabled, background, 'textDisabled/background'),
         (textDisabled, surface, 'textDisabled/surface'),
         (textDisabled, surfaceVariant, 'textDisabled/surfaceVariant'),
+        // The user's own chat message: body text on both ends of the bubble's gradient.
+        for (var i = 0; i < userBubbleGradient.colors.length; i++)
+          (onBrand, userBubbleGradient.colors[i], 'onBrand/userBubbleGradient[$i]'),
       ];
 }

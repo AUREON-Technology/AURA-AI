@@ -77,6 +77,11 @@ normalises the ID first: lowercase, strip the `@cf/` / `@hf/` prefix, drop the `
 The check errs toward refusing. Admitting a new family is a reviewed edit to
 `OPEN_WEIGHT_MODEL_PATTERNS`.
 
+*Admitted 2026-12-03:* Amazon Ergo (`amazon/ergo-*`, `Amazon-FMR/Ergo*`), published under the
+Amazon Ergo Open-Weights License. The publisher is required, because Amazon's other models
+(Nova) are closed. The licence's Model-as-a-Service clause (over US$20M revenue, reselling
+inference) is outside how AURA uses it. Plan: `docs/plans/ergo-hosted-slot_plan.md`.
+
 ### 3. Providers that train on inputs are not admitted by default
 
 A host is listed only if its default or free tier does not train on API inputs. That excludes

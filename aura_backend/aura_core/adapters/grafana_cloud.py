@@ -159,7 +159,7 @@ class HttpGrafanaCloud:
             return
         raise DependencyUnavailableError("Grafana Cloud's ruler was not found at any known path", dependency="grafana")
 
-    async def rule_groups(self, namespace: str) -> Sequence[str]:
+    async def rule_groups(self, namespace: str) -> Mapping[str, Mapping[str, Any]]:
         import yaml
 
         prefixes = (self._ruler_prefix,) if self._ruler_prefix else RULER_PREFIXES
@@ -174,8 +174,8 @@ class HttpGrafanaCloud:
             self._ruler_prefix = prefix
             parsed = yaml.safe_load(response.text) or {}
             groups = parsed.get(namespace, parsed.get("groups", [])) if isinstance(parsed, dict) else []
-            return [str(g.get("name")) for g in groups or [] if isinstance(g, dict) and g.get("name")]
-        return []  # no route answered: nothing is loaded that this token can see
+            return {str(g["name"]): g for g in groups or [] if isinstance(g, dict) and g.get("name")}
+        return {}  # no route answered: nothing is loaded that this token can see
 
     async def query(self, promql: str) -> Sequence[Mapping[str, Any]]:
         response = await self._prom("GET", QUERY_PATH, params={"query": promql})
@@ -214,8 +214,8 @@ class InMemoryGrafana:
             raise DependencyUnavailableError("the ruler refused the rule group", dependency="grafana")
         self.groups.setdefault(namespace, {})[str(group["name"])] = dict(group)
 
-    async def rule_groups(self, namespace: str) -> Sequence[str]:
-        return sorted(self.groups.get(namespace, {}))
+    async def rule_groups(self, namespace: str) -> Mapping[str, Mapping[str, Any]]:
+        return dict(self.groups.get(namespace, {}))
 
     async def query(self, promql: str) -> Sequence[Mapping[str, Any]]:
         for key, rows in self.answers.items():

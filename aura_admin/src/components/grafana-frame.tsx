@@ -4,13 +4,18 @@ import { ExternalLink } from "lucide-react";
 
 import { buttonVariants } from "@/components/ui/button";
 import { Card, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { grafanaHref } from "@/lib/grafana";
 import { useI18n } from "@/lib/i18n/context";
 
 export function GrafanaFrame({ title, uid }: { title: string; uid: string }) {
   const { t } = useI18n();
   const embed = process.env.NEXT_PUBLIC_GRAFANA_EMBED === "1";
-  const base = (process.env.NEXT_PUBLIC_GRAFANA_BASE_URL || "/grafana").replace(/\/+$/, "");
-  const src = `${base}/d/${uid}?orgId=1&kiosk`;
+  // Both variables are named literally so Next inlines them at build time.
+  const src = grafanaHref(uid, {
+    embed: process.env.NEXT_PUBLIC_GRAFANA_EMBED,
+    base: process.env.NEXT_PUBLIC_GRAFANA_BASE_URL,
+  });
+  if (!src) return null;
   return (
     <Card className="mt-4">
       <CardHeader className={embed ? undefined : "mb-0 items-center"}>

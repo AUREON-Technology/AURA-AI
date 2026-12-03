@@ -62,6 +62,15 @@ class SyncPayloads {
         "persona": m.agentId,
       };
 
+  /// Postgres `conversations` (migration 0035): the whole row every time, so a title cleared
+  /// back to automatic travels as a null `title_enc` rather than being left as it was.
+  static Map<String, dynamic> conversation(ChatConversation c) => {
+        "conversation_key": c.conversationId,
+        "title_enc": c.title != null ? EncryptionService.encryptText(c.title!) : null,
+        "pinned": c.pinned,
+        "archived": c.archived,
+      };
+
   static Map<String, dynamic> project(Project p) => {
         "title_enc": EncryptionService.encryptText(p.title),
         "description_enc": p.description != null ? EncryptionService.encryptText(p.description!) : null,

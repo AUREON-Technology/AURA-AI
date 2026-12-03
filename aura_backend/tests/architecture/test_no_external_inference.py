@@ -714,6 +714,11 @@ class TestHostedOpenWeightIsGatedNotSilent:
             "nvidia/llama-3.1-nemotron-70b-instruct",
             "moonshotai/kimi-k2-instruct",
             "llama-3.3-70b-versatile",
+            # Amazon Ergo, admitted 2026-12-03 (docs/plans/ergo-hosted-slot_plan.md).
+            "amazon/ergo-1.0",
+            "amazon/ergo-1.0:free",
+            "Amazon-FMR/Ergo",
+            "Amazon-FMR/Ergo:inference-net",
         ],
     )
     def test_open_weight_models_are_recognised(self, model: str) -> None:
@@ -738,6 +743,12 @@ class TestHostedOpenWeightIsGatedNotSilent:
             "mistralai/mistral-large",
             "mistralai/mistral-medium-3",
             "cohere/command-r",
+            # Amazon's other models are closed; only the Ergo family has published weights.
+            "amazon/nova-pro-v1",
+            "amazon/nova-2-lite-v1",
+            "amazon/nova-premier-v1",
+            "amazon/ergo",
+            "ergo-1.0",
         ],
     )
     def test_closed_models_are_not_recognised(self, model: str) -> None:

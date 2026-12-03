@@ -529,7 +529,14 @@ const RULE_GROUPS = [
 ];
 
 function freshGrafana() {
-  return { loaded: [], failGroup: null };
+  return { loaded: [], failGroup: null, outdated: [], extra: [], unreadable: false };
+}
+
+// The state monitoring.py reports for one rule group.
+function ruleState(grafana, name) {
+  if (grafana.unreadable) return "unknown";
+  if (!grafana.loaded.includes(name)) return "missing";
+  return grafana.outdated.includes(name) ? "outdated" : "current";
 }
 
 function freshQdrant() {
@@ -895,6 +902,13 @@ const server = http.createServer(async (request, response) => {
     json(response, 200, { ok: true });
     return;
   }
+  // What Grafana looks like to the Monitoring tab: changed or leftover groups, or unreadable.
+  if (method === "POST" && path === "/__test/grafana-state") {
+    const body = await readBody(request);
+    Object.assign(state.control.grafana, body);
+    json(response, 200, { ok: true });
+    return;
+  }
   // The end of the five-minute watch: every watched change succeeded. A removed provider's token is
   // revoked only now, and only when no provider reads it any more (Reconciler + revoke_after_success).
   if (method === "POST" && path === "/__test/finish-changes") {
@@ -1127,10 +1141,14 @@ const server = http.createServer(async (request, response) => {
           stack: { slug: "aurastack", grafana_url: "https://aurastack.grafana.net" },
           rules: {
             namespace: "aura",
-            groups: RULE_GROUPS.map(([name, rules]) => ({ name, rules, loaded: gf.loaded.includes(name) })),
-            all_loaded: RULE_GROUPS.every(([name]) => gf.loaded.includes(name)),
+            groups: RULE_GROUPS.map(([name, rules]) => {
+              const state = ruleState(gf, name);
+              return { name, rules, state, loaded: state === "current" || state === "outdated" };
+            }),
+            all_loaded: RULE_GROUPS.every(([name]) => ruleState(gf, name) === "current"),
+            extra: gf.extra,
           },
-          scrape: { state: "missing", job: "aura-gateway", url: `${base}/metrics`, interval_s: 60,
+          scrape: { state: gf.unreadable ? "unknown" : "missing",job: "aura-gateway", url: `${base}/metrics`, interval_s: 60,
             auth: "Bearer: the value of AURA_METRICS_TOKEN on the gateway", metrics_token_set: false },
           uptime: {
             checks: [
@@ -1140,7 +1158,7 @@ const server = http.createServer(async (request, response) => {
             observed: [{ job: "AURA liveness", instance: `${base}/health/live`, success_ratio: 1 }],
           },
           firing: [{ alertname: "AuraHighErrorRate", severity: "warning" }],
-          errors: [],
+          errors: gf.unreadable ? ["Grafana Cloud refused the token (it needs metrics:read)"] : [],
         });
         return;
       }

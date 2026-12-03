@@ -94,5 +94,16 @@ void main() {
       final title = await container.read(chatRepositoryProvider).watchConversationTitle('chat_2').first;
       expect(title, isNull);
     });
+
+    test('titles every conversation from one query, decrypted, first user message each', () async {
+      await insert('a1', 'chat_1', 'assistant', 'Welcome!', 1);
+      await insert('u1', 'chat_1', 'user', 'Plan the release', 2);
+      await insert('u2', 'chat_1', 'user', 'And the rollback', 3);
+      await insert('u3', 'chat_2', 'user', 'Summarise\n the   logs', 4);
+      await insert('a2', 'chat_3', 'assistant', 'Only a greeting', 5);
+
+      final titles = await container.read(chatRepositoryProvider).watchConversationTitles().first;
+      expect(titles, {'chat_1': 'Plan the release', 'chat_2': 'Summarise the logs'});
+    });
   });
 }

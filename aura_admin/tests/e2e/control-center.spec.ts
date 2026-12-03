@@ -1025,6 +1025,24 @@ test("Monitoring: apply loads every rule group, and the manual steps show exact 
   await expect(page.getByTestId("change-row").first()).toContainText("Loaded the alert rules into Grafana Cloud");
 });
 
+test("Monitoring: what cannot be read is unknown, and a changed rule says so", async ({ page, request }) => {
+  await openTab(page, "Monitoring", [["grafana", "https://aurastack.grafana.net"]]);
+  await page.getByRole("button", { name: "Apply setup" }).click();
+  await confirmWith(page, "grafana");
+  await expect(page.getByTestId("monitoring-rules")).toContainText("all loaded");
+
+  await request.post(`${gateway}/__test/grafana-state`, { data: { outdated: ["aura-security"], extra: ["aura-old"] } });
+  await page.reload();
+  await expect(page.getByTestId("rule-group-aura-security")).toContainText("differs from the repository");
+  await expect(page.getByTestId("monitoring-rules")).toContainText("not all loaded");
+  await expect(page.getByTestId("monitoring-extra")).toContainText("aura-old");
+
+  await request.post(`${gateway}/__test/grafana-state`, { data: { unreadable: true } });
+  await page.reload();
+  await expect(page.getByTestId("scrape-state")).toHaveText("unknown");
+  await expect(page.getByTestId("rule-group-aura-security")).toContainText("unknown");
+});
+
 test("Vector DB: a snapshot, then a restore that keeps the state it replaces", async ({ page, request }) => {
   await openTab(page, "Vector DB", [["qdrant"]]);
   await expect(page.getByTestId("vector-health")).toHaveText("healthy");
