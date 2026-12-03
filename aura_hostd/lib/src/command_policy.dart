@@ -139,6 +139,11 @@ bool _isGitEscapeFlag(String token) {
 ///
 /// A command this refuses is not denied -- it falls through to the approval tier, so a legitimate
 /// `grep -r "/api" .` still runs once a human approves it.
+/// Whether the shell this policy reasons about treats a backslash as a path separator (Windows)
+/// rather than an escape (POSIX). Defaults to the host; tests set it so both readings are
+/// exercised on every CI runner, not only the one whose OS happens to match.
+bool commandPolicyIsWindows = Platform.isWindows;
+
 bool _escapesReadOnlyTier(String command, {String? workspaceRoot, String? cwd}) {
   final tokens = command.split(RegExp(r'\s+')).map((t) => t.replaceAll(RegExp(r'''['"]'''), ''));
   final isGit = command.startsWith('git');
@@ -155,7 +160,7 @@ bool _escapesReadOnlyTier(String command, {String? workspaceRoot, String? cwd}) 
   if (workspaceRoot == null) return false;
   final base = cwd ?? workspaceRoot;
   if (pathOutsideWorkspace(command, workspaceRoot: workspaceRoot, cwd: base) != null) return true;
-  if (!Platform.isWindows && command.contains(r'\')) {
+  if (!commandPolicyIsWindows && command.contains(r'\')) {
     final unescaped = command.replaceAll(r'\', '');
     if (pathOutsideWorkspace(unescaped, workspaceRoot: workspaceRoot, cwd: base) != null) {
       return true;
@@ -313,7 +318,7 @@ List<({String word, bool glob})> _wordsWithGlobs(String command) {
     } else if (char == "'" || char == '"') {
       quote = char;
       started = true;
-    } else if (char == r'\' && !Platform.isWindows) {
+    } else if (char == r'\' && !commandPolicyIsWindows) {
       escaped = true;
       started = true;
     } else if (char.trim().isEmpty) {
@@ -874,7 +879,11 @@ bool _reachesOutside(String candidate, String? workspaceRoot, String? base) {
   if (workspaceRoot == null || base == null) {
     return looksLikePath && _leavesWorkspace(candidate);
   }
-  final joined = p.isAbsolute(candidate) ? candidate : p.join(base, candidate);
+  // Under the Windows reading a backslash separates components; the host's path context may be
+  // POSIX (a Linux runner), where it would be an ordinary filename character and `..\x` would
+  // look like a file inside the folder instead of a climb out of it.
+  final spelled = commandPolicyIsWindows ? candidate.replaceAll(r'\', '/') : candidate;
+  final joined = p.isAbsolute(spelled) ? spelled : p.join(base, spelled);
   if (!looksLikePath && !FileSystemEntity.isLinkSync(joined)) return false;
   final resolved = _physicalPath(joined);
   return !(p.equals(resolved, workspaceRoot) || p.isWithin(workspaceRoot, resolved));
