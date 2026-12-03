@@ -1,6 +1,6 @@
 # Plan: add Amazon Ergo as a hosted open-weight slot (Engineer only)
 
-**Status:** plan, awaiting approval (2026-12-03). Nothing below is built. Background:
+**Status:** built and enabled on Railway as `hosted2` (2026-12-03). **Not proven**: see "As deployed" below. Background:
 `docs/deployment/amazon-ergo-evaluation.md`. Governing ADR: `docs/architecture/030-hosted-open-weight-inference.md`.
 
 ## Goal
@@ -96,3 +96,18 @@ means the pin has to be dropped and the price becomes $1 / $3 on whichever provi
 
 Self-hosting Ergo; a free provider (none exists); the complexity-routed `reasoning` pool;
 general chat routing; client changes.
+
+## As deployed (2026-12-03)
+
+- Code merged in PR #346 (`fdc5e0f`); slot `hosted2` enabled in `AURA_LLM_PROVIDERS`.
+- **Pin dropped (owner decision).** The InferenceNet pin was tried first: OpenRouter accepted it but
+  InferenceNet's shared Ergo pool answered 429 on every attempt, and `allow_fallbacks:false` made
+  each call fail. The slot now uses
+  `{"provider":{"allow_fallbacks":true,"data_collection":"deny"},"reasoning":{"effort":"low"}}`.
+  A direct probe with that body was answered by Reka: 53 prompt + 20 completion tokens (17 of them
+  reasoning), cost $0.000113, i.e. exactly $1 / $3 per million. `COST_INPUT`/`COST_OUTPUT` are
+  therefore `1.0` / `3.0`, not the pinned 0.9 / 2.7. Price depends on whichever provider answers.
+- **Lesson:** enabling the slot before the merged code was deployed made the gateway refuse to
+  boot (`amazon/ergo-1.0` not yet recognised as open-weight). Deploy the code first.
+- **Still unproven:** a real Engineer turn through the gateway. `/health/ready` shows the slot
+  healthy, which only checks the model list.
