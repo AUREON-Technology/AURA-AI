@@ -131,8 +131,9 @@ bool _isGitEscapeFlag(String token) {
 /// the command would open, symlinks included (F16):
 /// - every argument, as [pathOutsideWorkspace] resolves it for a trusted folder: a symlink inside
 ///   the folder whose target is outside (`cat docs/ref.txt`, `ref.txt -> ~/.ssh/id_rsa`), or a
-///   `..` climbing out of one, leaves the read-only tier. On POSIX the same check runs once more
-///   with backslashes removed, since the shell drops them before the path is opened;
+///   `..` climbing out of one, leaves the read-only tier. The same check runs once more with
+///   backslashes removed, on every platform, since the shell (Git Bash included) drops them before
+///   the path is opened;
 /// - [_mayFollowLinkOutside]: what a glob or a recursive read reaches *beyond* the words written.
 ///   `cat docs/*` opens whatever `docs/` holds and `grep -R x .` follows every symlink it finds,
 ///   so the folders they cover are scanned (bounded) for a symlink that resolves outside.
@@ -160,7 +161,11 @@ bool _escapesReadOnlyTier(String command, {String? workspaceRoot, String? cwd}) 
   if (workspaceRoot == null) return false;
   final base = cwd ?? workspaceRoot;
   if (pathOutsideWorkspace(command, workspaceRoot: workspaceRoot, cwd: base) != null) return true;
-  if (!commandPolicyIsWindows && command.contains(r'\')) {
+  // The command runs under `sh` (Git Bash on Windows), where a backslash escapes the next character
+  // and is dropped before the path is opened: `.\./x` opens `../x`. That reading is judged on every
+  // platform, in addition to the Windows one above (a backslash as a separator), so a command is
+  // kept in the read-only tier only if it stays inside under both.
+  if (command.contains(r'\')) {
     final unescaped = command.replaceAll(r'\', '');
     if (pathOutsideWorkspace(unescaped, workspaceRoot: workspaceRoot, cwd: base) != null) {
       return true;
@@ -288,8 +293,8 @@ bool _isShortCluster(String word) => word.startsWith('-') && !word.startsWith('-
 final RegExp _globCharacter = RegExp(r'[*?\[{]');
 
 /// The words of an untrusted-tier [command] (which has no shell operators left by then) as the
-/// shell would pass them -- quotes removed and, on POSIX, a backslash dropping out before the
-/// character it escapes -- each with whether it holds a glob or brace character the shell would
+/// shell would pass them -- quotes removed and a backslash dropping out before the character it
+/// escapes (the shell is `sh` on every platform, Git Bash on Windows) -- each with whether it holds a glob or brace character the shell would
 /// expand: one outside quotes and not escaped. `'*.md'` is a literal; `*.md` is a glob.
 List<({String word, bool glob})> _wordsWithGlobs(String command) {
   final words = <({String word, bool glob})>[];
@@ -318,7 +323,7 @@ List<({String word, bool glob})> _wordsWithGlobs(String command) {
     } else if (char == "'" || char == '"') {
       quote = char;
       started = true;
-    } else if (char == r'\' && !commandPolicyIsWindows) {
+    } else if (char == r'\') {
       escaped = true;
       started = true;
     } else if (char.trim().isEmpty) {

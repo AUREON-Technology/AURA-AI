@@ -7,6 +7,7 @@ import 'package:test/test.dart';
 /// Both platforms' branches run on every runner: the host OS only picks the default, so a
 /// Linux-only CI cannot silently stop covering the Windows reading (and vice versa).
 void main() {
+  group("sh reading of a backslash", shellReadingTests);
   final hostIsWindows = Platform.isWindows;
   tearDown(() {
     commandPolicyIsWindows = hostIsWindows;
@@ -88,4 +89,46 @@ void main() {
           reason: 'the grandchild must be gone');
     });
   });
+}
+
+/// The command runs under `sh` (Git Bash on Windows) on every platform, so a backslash is an escape
+/// there even when the policy also reads it as a Windows separator. A command stays in the
+/// read-only tier only if it stays inside under both readings.
+void shellReadingTests() {
+  final hostIsWindows = Platform.isWindows;
+  late Directory sandbox;
+  late String root;
+
+  setUp(() {
+    sandbox = Directory.systemTemp.createTempSync('aura-hostd-bs-');
+    root = Directory('${sandbox.path}/work').absolute.path;
+    Directory(root).createSync();
+    File('${sandbox.path}/outside-dummy.txt').writeAsStringSync('secret');
+    root = Directory(root).resolveSymbolicLinksSync();
+  });
+  tearDown(() {
+    commandPolicyIsWindows = hostIsWindows;
+    sandbox.deleteSync(recursive: true);
+  });
+
+  CommandVerdict untrusted(String c) =>
+      evaluateCommand(c, workspaceTrusted: false, workspaceRoot: root, cwd: root);
+
+  for (final windows in [false, true]) {
+    test(r'untrusted: `cat .\./outside-dummy.txt` is not read-only (windows reading=' '$windows)', () {
+      commandPolicyIsWindows = windows;
+      // sh turns `.\.` into `..`, so this opens the parent folder's file.
+      final shell = Process.runSync('sh', ['-c', r'cat .\./outside-dummy.txt'],
+          workingDirectory: root);
+      if (!hostIsWindows) expect(shell.stdout, 'secret', reason: 'the premise: sh reads the parent');
+      final verdict = untrusted(r'cat .\./outside-dummy.txt');
+      expect(verdict.decision, CommandDecision.needsApproval);
+    });
+
+    test(r'untrusted: an in-folder file is still read-only (windows reading=' '$windows)', () {
+      commandPolicyIsWindows = windows;
+      File('$root/note.txt').writeAsStringSync('hi');
+      expect(untrusted('cat note.txt').isAllowed, isTrue);
+    });
+  }
 }
