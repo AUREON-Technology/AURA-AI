@@ -3,6 +3,13 @@
 **Date:** 2026-12-02 · **Checked at:** `princess` after `80dfce10` · **Evidence level:** read from the
 code, and the registry built and counted by running it. Nothing here was observed on a deployment.
 
+**Open items on this report (KAN-145, 2026-12-03).** (1) **No owner confirmation is recorded** that
+the reading of KAN-2 and KAN-20 below is what was meant: KAN-2 has no description beyond "new
+tools", and KAN-20's own text is a defect list, not a request for a document. Treat Part 1 as my
+interpretation until the owner says otherwise. (2) KAN-2 and KAN-20 do not yet link to this file;
+the path is `docs/reports/tools-research-and-review-2026-12-02.md`. (3) Finding 4 originally said
+Group B ran in a gateway child process; that was out of date after KAN-201 and is corrected below.
+
 **How to read this.** KAN-2 ("System Tools - Research") has no description beyond "new tools", so
 there was no stated scope. I took it to mean *what tools does the platform have, what are they
 allowed to do, and what is still wrong*; Part 1 is that, and it is a snapshot of one build, not a
@@ -62,8 +69,9 @@ not evidence that it is dead.
    characters of planner prompt against a pinned ceiling of 8,500 (it was 7,000 until ADR-046).
    Adding operations to an existing tool is cheaper than adding a tool name. Plan quality and latency
    on the production model have not been measured.
-4. **Known open risks, unchanged by this pass:** Group B runs project code in a child process of the
-   gateway with no container boundary (GAP-066, owner-accepted); `dev_server_manager` and
+4. **Known open risks, unchanged by this pass:** Group B (`generate_and_run_tests`, `analyze_test_quality`) used to run
+   project code in a child process of the gateway; since KAN-201 it runs through `SandboxRunner`
+   (a server-side sandbox or the paired desktop) and has not been run live (GAP-066); `dev_server_manager` and
    `browser_subagent` need `aura_hostd` RPCs that do not exist; six `tools/open` modules stay
    unexposed on purpose.
 5. **Gap found and closed here:** the `write_files` confirmation card (Part 2).

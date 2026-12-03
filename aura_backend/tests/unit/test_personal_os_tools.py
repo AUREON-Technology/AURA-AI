@@ -69,7 +69,7 @@ async def test_propose_event_expense_income_and_health(ctx: ToolContext) -> None
     assert income["type"] == "add_income"
 
     health = json.loads(await tools["propose_health_log"].execute(
-        {"water_intake_ml": 500, "weight": 72.5}, ctx,
+        {"water_ml": 500, "weight_kg": 72.5}, ctx,
     ))
     assert health["type"] == "log_health"
     assert health["params"]["waterIntakeMl"] == 500
