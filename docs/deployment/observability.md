@@ -19,8 +19,9 @@ scrape sends `Authorization: Bearer $AURA_METRICS_TOKEN`** (fail closed;
 
 1. Railway → the gateway service → Variables: set `AURA_METRICS_TOKEN` to a long random string.
 2. Grafana Cloud → Connections → **Metrics Endpoint** → new scrape job:
-   - **Scrape job name: `aura-gateway`, exactly.** The alert rules in §2 select
-     `job="aura-gateway"` (`AuraGatewayDown`).
+   - **Scrape job name: `aura-gateway`, exactly.** `AuraGatewayDown` selects it. Grafana Cloud
+     puts this name in the `scrape_job` label and generates its own `job` value
+     (`integrations/metrics_endpoint/...`); the VPS Prometheus uses `job`.
    - URL: `https://api.aureon-ai.tech/metrics`
    - Authentication: Bearer, with the token from step 1.
    - Interval: 60 s.
@@ -83,8 +84,8 @@ email digest. Then prove it with a temporary always-firing rule and record what 
 - `hfspace` is probed on purpose: the production Space is always on
   (`inference-plane.md`), so a failing probe is a real outage.
 
-`AuraGatewayDown` also fires when no AURA metrics arrive under job `aura-gateway` at all, so a
-deleted or misnamed scrape job raises it.
+`AuraGatewayDown` also fires when no AURA metrics arrive from the scrape job `aura-gateway` at
+all, so a deleted or misnamed job raises it.
 
 **The console tab** shows a rule group as differing from the repository after the file changes,
 and lists groups Grafana still has that the file no longer does. It does not delete them.
@@ -193,7 +194,7 @@ Phase I (`docs/deployment/inference-plane.md` §8).
 ## Checklist (record results in the PR / status file)
 
 1. `curl` with the token returns `aura_` series; without the token it is a 404.
-2. Grafana Cloud shows `up{job="aura-gateway"} == 1`, and `sum(aura_http_requests_total)` stays
+2. Grafana Cloud shows `up{scrape_job="aura-gateway"} == 1`, and `sum(aura_http_requests_total)` stays
    steady across scrapes instead of jumping between per-worker values.
 3. `mimirtool rules list` shows the `aura-*` groups. Stopping the scrape for 5 min fires
    `AuraGatewayDown` to the contact point.

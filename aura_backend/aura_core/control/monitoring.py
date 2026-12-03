@@ -9,7 +9,7 @@ observability.md`` lists what used to be done by hand; this is what each becomes
 * **The scrape job** -- Grafana has no API for Metrics Endpoint jobs with this token (UI or
   Terraform only). The page gives its exact values once (job ``aura-gateway``, which the alert
   rules select, the gateway's ``/metrics`` URL, bearer = ``AURA_METRICS_TOKEN``, 60 s) and then
-  reads whether it works: ``up{job="aura-gateway"}``.
+  reads whether it works: ``up`` for that job name, which Grafana Cloud puts in ``scrape_job``.
 * **Uptime checks** -- Synthetic Monitoring needs its own token, so the two checks are given as
   exact values too, and their pass rate is read from the probe metrics they write.
 * **Firing alerts** -- ``ALERTS{alertstate="firing"}``, which the ruler writes.
@@ -33,8 +33,10 @@ from .service import ControlService, _confirm
 __all__ = ["MonitoringService", "RULES_NAMESPACE", "SCRAPE_JOB", "same_rules"]
 
 RULES_NAMESPACE = "aura"
-#: The job name the alert rules select (``AuraGatewayDown``: ``up{job="aura-gateway"}``).
+#: The scrape job's name, as entered in Grafana Cloud and selected by ``AuraGatewayDown``.
 SCRAPE_JOB = "aura-gateway"
+#: Grafana Cloud's Metrics Endpoint carries that name in ``scrape_job``; Prometheus in ``job``.
+_UP_QUERY = f'up{{scrape_job="{SCRAPE_JOB}"}} or up{{job="{SCRAPE_JOB}"}}'
 _UPTIME_QUERY = (
     "sum by (job, instance) (rate(probe_all_success_sum[15m]))"
     " / sum by (job, instance) (rate(probe_all_success_count[15m]))"
@@ -115,7 +117,7 @@ class MonitoringService:
             groups.append({"name": name, "rules": len(group.get("rules") or []),
                            "loaded": state in ("current", "outdated"), "state": state})
         before = len(errors)
-        up = await self._query(f'up{{job="{SCRAPE_JOB}"}}', errors)
+        up = await self._query(_UP_QUERY, errors)
         values = [_number(row.get("value")) for row in up]
         if len(errors) > before:
             scrape_state = "unknown"
