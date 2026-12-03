@@ -2442,6 +2442,8 @@ class Container:
             cpu_limit=self.settings.sandbox.cpu_limit,
             host_root=self.settings.sandbox.host_root,
             proxy_url=self.settings.sandbox.proxy_url,
+            # One command may not grow a workspace past its quota while it runs.
+            disk_limit_mb=self.settings.sandbox.workspace_disk_quota_mb,
         )
 
     def _build_github_client(self) -> Any:
