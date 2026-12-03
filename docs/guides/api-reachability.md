@@ -45,7 +45,7 @@ Every route the production gateway (`aura_service.app`) mounts, and where the Fl
 | POST | `/api/v3/admin/control/keys/{slot}/replace` | — | `aura_admin/app/(console)/settings/keys/page.tsx:28` | — | called |  |
 | POST | `/api/v3/admin/control/keys/{slot}/rotate` | — | `aura_admin/app/(console)/settings/keys/page.tsx:39` | — | called |  |
 | GET | `/api/v3/admin/control/monitoring` | — | `aura_admin/app/(console)/settings/monitoring/page.tsx:36` | — | called |  |
-| POST | `/api/v3/admin/control/monitoring/apply` | — | `aura_admin/app/(console)/settings/monitoring/page.tsx:104` | — | called |  |
+| POST | `/api/v3/admin/control/monitoring/apply` | — | `aura_admin/app/(console)/settings/monitoring/page.tsx:111` | — | called |  |
 | GET | `/api/v3/admin/control/overview` | — | `aura_admin/app/(console)/settings/cloudflare/page.tsx:32`, `aura_admin/app/(console)/settings/page.tsx:19` | — | called |  |
 | POST | `/api/v3/admin/control/platforms/{platform}/credential` | — | `aura_admin/src/components/platform-card.tsx:44` | — | called |  |
 | POST | `/api/v3/admin/control/platforms/{platform}/disconnect` | — | `aura_admin/src/components/platform-card.tsx:57` | — | called |  |
@@ -164,8 +164,8 @@ Every route the production gateway (`aura_service.app`) mounts, and where the Fl
 | POST | `/api/v3/agents/{agent_id}/clone` | `aura_client/lib/features/agents/data/custom_agents_repository.dart:120` | — | — | called |  |
 | PUT | `/api/v3/agents/{agent_id}/config` | — | — | — | none | not needed by the app: it edits a custom agent through PATCH /agents/{id}; PUT /config replaces the instruction, tools and risk ceiling in one call, for API users (api/agents.py) |
 | GET | `/api/v3/approvals` | `aura_client/lib/features/chat/data/server_approvals.dart:1`, `aura_client/lib/features/chat/data/server_approvals.dart:52` | — | — | called |  |
-| GET | `/api/v3/approvals/{approval_id}` | `aura_client/lib/features/chat/data/chat_repository.dart:602` | `aura_admin/app/(console)/models/page.tsx:302` | — | called |  |
-| POST | `/api/v3/approvals/{approval_id}/reject` | `aura_client/lib/features/chat/data/chat_repository.dart:585`, `aura_client/lib/features/chat/data/chat_repository.dart:777` | — | — | called |  |
+| GET | `/api/v3/approvals/{approval_id}` | `aura_client/lib/features/chat/data/chat_repository.dart:707` | `aura_admin/app/(console)/models/page.tsx:302` | — | called |  |
+| POST | `/api/v3/approvals/{approval_id}/reject` | `aura_client/lib/features/chat/data/chat_repository.dart:690`, `aura_client/lib/features/chat/data/chat_repository.dart:882` | — | — | called |  |
 | POST | `/api/v3/auth/consumer/token` | `aura_client/lib/core/auth/token_manager.dart:98`, `aura_client/lib/core/auth/token_manager.dart:495` | — | — | called |  |
 | GET | `/api/v3/auth/desktop/devices` | `aura_client/lib/core/auth/desktop_devices_client.dart:41` | — | — | called |  |
 | POST | `/api/v3/auth/desktop/devices/revoke` | `aura_client/lib/core/auth/desktop_devices_client.dart:41` | — | — | called |  |
@@ -188,7 +188,7 @@ Every route the production gateway (`aura_service.app`) mounts, and where the Fl
 | POST | `/api/v3/billing/google/notify` | — | — | — | none | server-only: Play RTDN via Pub/Sub push (SaaS P1-D2) |
 | GET | `/api/v3/capabilities` | `aura_client/lib/core/ai/knowledge/knowledge_center.dart:46`, `aura_client/lib/core/ai/knowledge/knowledge_center.dart:78` (+4) | — | — | called |  |
 | POST | `/api/v3/chat` | — | — | — | none | server-to-server: the non-streaming turn is for integrating systems (ADR-029 service keys, AR-6 structured output); the app streams via /chat/stream |
-| POST | `/api/v3/chat/plan-feedback` | `aura_client/lib/features/chat/data/chat_repository.dart:64`, `aura_client/lib/features/chat/data/chat_repository.dart:687` (+1) | — | — | called |  |
+| POST | `/api/v3/chat/plan-feedback` | `aura_client/lib/features/chat/data/chat_repository.dart:64`, `aura_client/lib/features/chat/data/chat_repository.dart:792` (+1) | — | — | called |  |
 | POST | `/api/v3/chat/stream` | `aura_client/lib/core/ai/online_agents/llm_timeouts.dart:10`, `aura_client/lib/core/ai/online_agents/sse_agent_client.dart:19` (+4) | — | — | called |  |
 | GET | `/api/v3/chats` | — | — | — | none | to wire: the app lists, pins, archives and renames chats locally (Drift) today; no screen calls the server list or the pin/archive/title routes yet (api/chats.py) |
 | POST | `/api/v3/chats` | — | — | — | none | to wire: the app lists, pins, archives and renames chats locally (Drift) today; no screen calls the server list or the pin/archive/title routes yet (api/chats.py) |
@@ -282,8 +282,8 @@ Every route the production gateway (`aura_service.app`) mounts, and where the Fl
 | GET | `/api/v3/sessions/{session_id}/checkpoint` | — | — | — | none | to wire: session checkpoint (row 26, ADR-040) is backend-only until the client shows a resume card; backend scope |
 | POST | `/api/v3/sessions/{session_id}/checkpoint` | — | — | — | none | to wire: session checkpoint (row 26, ADR-040) is backend-only until the client shows a resume card; backend scope |
 | GET | `/api/v3/sessions/{session_id}/export` | — | — | — | none | to wire: an export action on a chat; the server's copy is partial (summary + unsummarised turns) because synced chats are encrypted, so the app should export from its own database and use this only as a fallback (api/export.py) |
-| GET | `/api/v3/sync` | `aura_client/lib/core/database/database.dart:230`, `aura_client/lib/core/database/database.dart:257` (+3) | — | — | called |  |
-| POST | `/api/v3/sync` | `aura_client/lib/core/database/database.dart:230`, `aura_client/lib/core/database/database.dart:257` (+3) | — | — | called |  |
+| GET | `/api/v3/sync` | `aura_client/lib/core/database/database.dart:257`, `aura_client/lib/core/database/database.dart:284` (+3) | — | — | called |  |
+| POST | `/api/v3/sync` | `aura_client/lib/core/database/database.dart:257`, `aura_client/lib/core/database/database.dart:284` (+3) | — | — | called |  |
 | GET | `/api/v3/tools` | `aura_client/lib/features/chat/data/tool_catalog_repository.dart:7`, `aura_client/lib/features/chat/data/tool_catalog_repository.dart:119` (+3) | — | — | called |  |
 | GET | `/api/v3/turns/{turn_id}/usage` | — | — | — | none | to wire: usage by turn id (read it later); the app already gets the same numbers inline on /chat and the stream's done frame |
 | GET | `/api/v3/usage/summary` | `aura_client/lib/features/engineering/data/usage_repository.dart:9`, `aura_client/lib/features/engineering/data/usage_repository.dart:137` | — | — | called |  |

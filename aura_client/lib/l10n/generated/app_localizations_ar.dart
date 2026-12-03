@@ -6879,4 +6879,11 @@ class AppLocalizationsAr extends AppLocalizations {
   String usagePlanTokens(String used, String allowed) {
     return 'الرموز: $used من $allowed';
   }
+
+  @override
+  String get engineeringGithubWaiting =>
+      'أكمل الربط في المتصفح. ستتحدث هذه الصفحة عند عودتك.';
+
+  @override
+  String get engineeringGithubCheckNow => 'تحقق الآن';
 }
