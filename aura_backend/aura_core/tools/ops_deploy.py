@@ -118,6 +118,7 @@ def build_deploy_tools(
         param("ref", "string", "Branch to deploy (default: the first allowed).", required=False, max_length=100),
         category=ToolCategory.DEVELOPMENT, sensitivity=ToolSensitivity.CONFIDENTIAL, side_effecting=True,
         required_capability="engineer_agent", timeout_s=30.0, tags=(NETWORK_TAG,),
+        audit_target=("workflow", "ref"),
     )
     async def deploy_release(workflow: str, reason: str, context: ToolContext, ref: str | None = None) -> str:
         name = "deploy_release"
@@ -140,6 +141,7 @@ def build_deploy_tools(
         param("reason", "string", "Why this rollback is needed (audited).", max_length=300),
         category=ToolCategory.DEVELOPMENT, sensitivity=ToolSensitivity.CONFIDENTIAL, side_effecting=True,
         required_capability="engineer_agent", timeout_s=30.0, tags=(NETWORK_TAG,),
+        audit_target=("workflow", "sha"),
     )
     async def rollback_release(workflow: str, sha: str, reason: str, context: ToolContext) -> str:
         name = "rollback_release"

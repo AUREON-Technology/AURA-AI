@@ -76,28 +76,41 @@ class DailyCallCap:
     direction for a shared allowance.
     """
 
-    def __init__(self, cap: int, clock: Clock) -> None:
+    def __init__(self, cap: int, clock: Clock, *, per_user_cap: int | None = None) -> None:
         if cap < 1:
             raise ValueError("the daily cap must be at least 1")
+        if per_user_cap is not None and per_user_cap < 1:
+            raise ValueError("the per-user cap must be at least 1")
         self._cap = cap
+        self._per_user_cap = per_user_cap
         self._clock = clock
         self._day: Any = None
         self._used = 0
+        self._used_by: dict[str, int] = {}
 
     def _today(self) -> tuple[Any, datetime]:
         now = self._clock.now().astimezone(timezone.utc)
         reset = datetime.combine(now.date() + timedelta(days=1), time.min, tzinfo=timezone.utc)
         return now.date(), reset
 
-    def acquire(self) -> None:
+    def acquire(self, user: str | None = None) -> None:
+        """Spend one call. With a per-user cap, one ``user`` cannot spend the whole shared day."""
         day, reset = self._today()
         if day != self._day:
-            self._day, self._used = day, 0
+            self._day, self._used, self._used_by = day, 0, {}
         if self._used >= self._cap:
             raise BudgetExceededError(
                 "today's extraction allowance is spent",
                 details={"reason": "daily_cap", "reset_at": reset.isoformat(), "cap": self._cap},
             )
+        if user is not None and self._per_user_cap is not None:
+            if self._used_by.get(user, 0) >= self._per_user_cap:
+                raise BudgetExceededError(
+                    "your share of today's extraction allowance is spent",
+                    details={"reason": "daily_cap", "reset_at": reset.isoformat(),
+                             "cap": self._per_user_cap, "scope": "user"},
+                )
+            self._used_by[user] = self._used_by.get(user, 0) + 1
         self._used += 1
 
 
@@ -131,8 +144,13 @@ def build_extract_tools(
     max_chars: int = 20_000,
     timeout_s: float = 30.0,
     daily_call_cap: int = 100,
+    per_user_cap: int | None = None,
 ) -> list[Tool]:
-    cap = DailyCallCap(daily_call_cap, clock)
+    # The cap is a spend limit on a paid outside service, so it stays shared. A user's own share
+    # defaults to three quarters of it, which leaves the rest for everyone else (backlog item 17).
+    if per_user_cap is None:
+        per_user_cap = max(1, -(-daily_call_cap * 3 // 4))
+    cap = DailyCallCap(daily_call_cap, clock, per_user_cap=per_user_cap)
 
     async def record(
         context: ToolContext, outcome: str, reason: str, *, fields: int, chars: int,
@@ -177,12 +195,12 @@ def build_extract_tools(
             )
 
         try:
-            cap.acquire()
+            cap.acquire(str(context.user_id))
         except BudgetExceededError as exc:
             await record(context, "denied", "daily_cap", fields=n_fields, chars=n_chars)
             raise ToolExecutionError(
-                "today's extraction allowance is spent; it resets at "
-                f"{exc.details['reset_at']}",
+                f"{'your share of ' if exc.details.get('scope') == 'user' else ''}"
+                f"today's extraction allowance is spent; it resets at {exc.details['reset_at']}",
                 tool=EXTRACT_TOOL_NAME, retryable=False, details={"reason": "daily_cap"},
             ) from None
 

@@ -749,6 +749,11 @@ def register_admin_ops(
         version: str = Query(min_length=1),
     ) -> JSONResponse:
         require_admin(caller)
+        # ``force`` skips the stage graph (e.g. straight to production without a canary). The
+        # approval gate on production still holds, but skipping the staged rollout is a decision
+        # with the same weight as the Super Admin-only gates above, so an Admin may not make it.
+        if payload.force:
+            require_super_admin(caller)
         promoted = await container.models.transition(
             model_id,
             version,

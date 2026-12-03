@@ -51,6 +51,13 @@ copy of them. `detail` is kept for older clients that read it; new code reads th
 | 429 | Rate limited (carries `Retry-After`) or the turn's cost budget was exhausted |
 | 503 | Every provider failed, or a dependency is unavailable |
 
+**A service that is not configured** answers by what the call does, not by route. A read that lists
+something (`GET /memory`, `/workspaces`, the usage routes) returns `200` with an empty list and
+`"enabled": false`, so a screen can show an empty state instead of an error. A write or a read of one
+named item returns `503`. The `503` body is not uniform yet: `/memory` sends
+`{"detail": {"error": "memory_disabled"}}`, other routes send a plain-string `detail`. A client should
+branch on the status and on `enabled`, not on the wording.
+
 **Rate limiting** is cost-weighted, not per-request: a chat turn costs 10 and an agent turn 20
 against a health check's 0. Limits are layered per user then per IP.
 

@@ -22,3 +22,19 @@ Live Railway/VPS environment values; `aura_admin` and `aura_hostd` call sites be
 - **Added:** `scripts/tool_inventory.py` (registered tools vs persona grants). Default profile: 96 tools registered; `engineer` names 37 unregistered tools, `research_agent` 9.
 - **TB-01 progress (item 4):** the live tool set could not be captured from here. `aureon-ai.tech` answered `404 Application not found` (Railway fallback) on `/health/live` and `/health/version`; runbook and the owner's command are in `docs/deployment/tool-inventory.md`. TB-01 stays UNVERIFIABLE until that output is committed.
 - **TB-02 mitigated (item 5):** `tests/unit/test_tool_inventory_script.py` fails when a persona grant names a tool no configuration registers (with every opt-in flag on, 128 tools register; the only grants still missing are 6 that need an OCR/vision engine, a workspace manager or a telemetry URL, listed with their reason in the test). It does **not** show what a given deployment registers: that is still TB-01.
+
+## Backlog items 6-20 (2026-12-03)
+- **6, 7 (done):** the Flutter client reads the loop frames, `error.retryable` and the agentic `done` fields (`sse_agent_client.dart`, `turn_meta.dart`, `loop_frames_test.dart`). No screen shows the notes yet.
+- **8 (done):** the frame list in `api/v3.py` and `docs/guides/api-reference.md` names the six loop frames and the extra `done` fields.
+- **9 (documented, not changed):** a list read answers `200` with `enabled:false`, a write or single read answers `503`. That split is deliberate and the client reads `enabled`; the convention is now in the API reference. The `503` body shape still differs between routes (`memory_disabled` object vs plain string) and was left alone.
+- **10 (fixed):** `force` on `POST /admin/models/{id}/transition` now needs a Super Admin (`test_admin_console_contract.py::TestForcedModelTransition`). `decide_approval` was already safe: an unknown id is a 404 from the service, and a test pinned it.
+- **11 (partly done):** `deploy_release` and `rollback_release` record `workflow` and `ref` / `sha` as the audit target. `profile_python` has none on purpose: its only identifying argument is source code, and the audit never records contents.
+- **12 (documented, not built):** `AURA_TOOLS_FILES_ROOT` stays one directory for all users; the limit is stated in `settings.py` and `docs/deployment/tool-inventory.md`. Per-user roots would be a feature.
+- **13 (warned, not blocked):** the shared-token path logs a warning at boot. Blocking it would break a legitimate single-operator install.
+- **14 (not done):** the client already lists pending approvals in a banner (`server_approvals.dart`); a history screen is a new page and needs a decision about where it lives.
+- **15 (premise wrong, no change):** `tools/drift.py` already stores in the `Cache` port, which is Redis when Redis is configured. What is unknown is whether Redis is configured on Railway.
+- **16 (not done):** `check_url` resolves a name and `urllib` resolves it again. It is a known limit stated in its docstring; pinning it touches 23 callers and proxy handling, which was judged riskier than the gap.
+- **17 (fixed):** `extract_structured` keeps its shared daily cap (it bounds spend on a paid service) and adds a per-user share, three quarters of it by default (`test_extract_tool.py`).
+- **18 (not done):** the reachability script already states that it matches by path only; making it method-aware is a separate piece of tooling.
+- **19 (no change):** `dev_server` and browser tools stay classified `deferred`.
+- **20:** see the verification note below.

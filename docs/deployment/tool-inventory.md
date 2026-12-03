@@ -33,3 +33,13 @@ have not been captured (`CB-` item: run the command above and commit the `--json
   answered `404 {"message":"Application not found"}` with `x-railway-fallback: true` from this
   environment. One probe, from one network: it does not prove an outage, but it contradicts the
   "served by Railway" status in `CLAUDE.md` (checked 2026-10-28) and needs the owner's check.
+
+## Shared state to know before switching tools on
+
+- **`AURA_TOOLS_FILES_ROOT` is one directory for every user.** `list_files`, `read_file` and the
+  workspace-reading tools resolve inside it and never by caller, so one user's turn can read what
+  another's files sit there. Use it only for a directory that is meant to be shared, or on an install
+  with a single user. Per-user roots are not built.
+- **The GitHub tools share one credential unless GitHub OAuth is set.** With only `AURA_GITHUB_TOKEN`,
+  every user who may call them acts as that account; the gateway logs a warning at boot. Set the
+  `AURA_GITHUB_OAUTH_*` variables so each user acts as their own identity.

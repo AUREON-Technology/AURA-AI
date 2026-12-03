@@ -1237,6 +1237,9 @@ class ToolSettings:
     #: Directory ``list_files`` / ``read_file`` are confined to (``tools/builtin.py::build_file_tools``).
     #: Empty (the default) registers neither tool: a file tool with no root would be advertised and
     #: then refuse every call. Must be an absolute path that is not ``/``; it is created if missing.
+    #: One directory for every user: nothing here partitions it by caller, so on a multi-user
+    #: install any user's turn can list and read what another user's files sit under it. Point it at
+    #: a directory that is meant to be shared (backlog item 12); per-user roots are not built.
     files_root: str = ""
     #: Hosts ``fetch_url`` may reach (``build_http_tool``); subdomains are not implied. Empty (the
     #: default) registers no ``fetch_url``. Private/loopback addresses are refused regardless.

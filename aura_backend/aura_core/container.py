@@ -2603,6 +2603,14 @@ class Container:
             return None
 
         static_client = self.github_client
+        # Every caller who may use the GitHub tools acts as the one configured account. That is
+        # right for a single operator and wrong for a multi-user install, where it lets each user
+        # push as the admin; say so at boot rather than leaving it to be discovered from a commit
+        # author. ``AURA_GITHUB_OAUTH_*`` switches to per-user identities (backlog item 13).
+        logger.warning(
+            "GitHub tools use one shared credential for every user; set the GitHub OAuth "
+            "variables so each user acts as their own GitHub identity"
+        )
 
         async def resolve_static(user_id: Any) -> Any:
             return static_client
