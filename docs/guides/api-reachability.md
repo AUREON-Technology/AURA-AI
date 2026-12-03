@@ -247,24 +247,24 @@ Every route the production gateway (`aura_service.app`) mounts, and where the Fl
 | GET | `/api/v3/learning/evaluate` | — | — | — | none | to wire or remove: learning surface with no caller (GAP-013) |
 | GET | `/api/v3/learning/export` | — | — | — | none | to wire or remove: learning surface with no caller (GAP-013) |
 | POST | `/api/v3/learning/log` | — | — | — | none | to wire or remove: learning surface with no caller (GAP-013) |
-| GET | `/api/v3/me` | `aura_client/lib/core/account/account_client.dart:2`, `aura_client/lib/core/account/account_client.dart:227` (+2) | — | — | called |  |
-| PATCH | `/api/v3/me` | `aura_client/lib/core/account/account_client.dart:2`, `aura_client/lib/core/account/account_client.dart:227` (+2) | — | — | called |  |
-| GET | `/api/v3/me/export` | `aura_client/lib/core/account/account_client.dart:282` | — | — | called |  |
-| DELETE | `/api/v3/me/model-settings` | `aura_client/lib/core/account/account_client.dart:2`, `aura_client/lib/core/account/account_client.dart:251` (+2) | — | — | called |  |
-| GET | `/api/v3/me/model-settings` | `aura_client/lib/core/account/account_client.dart:2`, `aura_client/lib/core/account/account_client.dart:251` (+2) | — | — | called |  |
-| PUT | `/api/v3/me/model-settings` | `aura_client/lib/core/account/account_client.dart:2`, `aura_client/lib/core/account/account_client.dart:251` (+2) | — | — | called |  |
+| GET | `/api/v3/me` | `aura_client/lib/core/account/account_client.dart:2`, `aura_client/lib/core/account/account_client.dart:236` (+2) | — | — | called |  |
+| PATCH | `/api/v3/me` | `aura_client/lib/core/account/account_client.dart:2`, `aura_client/lib/core/account/account_client.dart:236` (+2) | — | — | called |  |
+| GET | `/api/v3/me/export` | `aura_client/lib/core/account/account_client.dart:291` | — | — | called |  |
+| DELETE | `/api/v3/me/model-settings` | `aura_client/lib/core/account/account_client.dart:2`, `aura_client/lib/core/account/account_client.dart:260` (+2) | — | — | called |  |
+| GET | `/api/v3/me/model-settings` | `aura_client/lib/core/account/account_client.dart:2`, `aura_client/lib/core/account/account_client.dart:260` (+2) | — | — | called |  |
+| PUT | `/api/v3/me/model-settings` | `aura_client/lib/core/account/account_client.dart:2`, `aura_client/lib/core/account/account_client.dart:260` (+2) | — | — | called |  |
 | GET | `/api/v3/me/notification-settings` | — | — | — | none | to wire: which notification kinds are on; the app has no such setting (api/notifications.py) |
 | PUT | `/api/v3/me/notification-settings` | — | — | — | none | to wire: which notification kinds are on; the app has no such setting (api/notifications.py) |
-| POST | `/api/v3/me/password` | `aura_client/lib/core/account/account_client.dart:243`, `aura_client/lib/core/account/password_reauth.dart:1` | — | — | called |  |
-| GET | `/api/v3/me/usage` | `aura_client/lib/core/account/account_client.dart:3`, `aura_client/lib/core/account/account_client.dart:300` | — | — | called |  |
-| GET | `/api/v3/me/usage/history` | `aura_client/lib/core/account/account_client.dart:3`, `aura_client/lib/core/account/account_client.dart:301` | — | — | called |  |
+| POST | `/api/v3/me/password` | `aura_client/lib/core/account/account_client.dart:252`, `aura_client/lib/core/account/password_reauth.dart:1` | — | — | called |  |
+| GET | `/api/v3/me/usage` | `aura_client/lib/core/account/account_client.dart:3`, `aura_client/lib/core/account/account_client.dart:309` | — | — | called |  |
+| GET | `/api/v3/me/usage/history` | `aura_client/lib/core/account/account_client.dart:3`, `aura_client/lib/core/account/account_client.dart:310` | — | — | called |  |
 | GET | `/api/v3/memory` | `aura_client/lib/core/sync/sync_client.dart:29`, `aura_client/lib/features/chat/data/memory_repository.dart:81` | — | — | called |  |
 | POST | `/api/v3/memory` | `aura_client/lib/core/sync/sync_client.dart:29`, `aura_client/lib/features/chat/data/memory_repository.dart:81` | — | — | called |  |
 | GET | `/api/v3/memory/lessons` | `aura_client/lib/features/engineering/data/engineer_preferences_repository.dart:3`, `aura_client/lib/features/engineering/data/engineer_preferences_repository.dart:73` | — | — | called |  |
 | POST | `/api/v3/memory/lessons/{memory_id}/approve` | `aura_client/lib/features/engineering/data/engineer_preferences_repository.dart:82` | — | — | called |  |
 | POST | `/api/v3/memory/lessons/{memory_id}/reject` | `aura_client/lib/features/engineering/data/engineer_preferences_repository.dart:85` | — | — | called |  |
 | DELETE | `/api/v3/memory/{memory_id}` | `aura_client/lib/core/sync/remote_deletes.dart:95`, `aura_client/lib/features/chat/data/memory_repository.dart:230` (+2) | — | — | called |  |
-| GET | `/api/v3/models` | `aura_client/lib/core/account/account_client.dart:2`, `aura_client/lib/core/account/account_client.dart:252` | — | — | called |  |
+| GET | `/api/v3/models` | `aura_client/lib/core/account/account_client.dart:2`, `aura_client/lib/core/account/account_client.dart:261` | — | — | called |  |
 | GET | `/api/v3/models/{model_id}` | — | `aura_admin/app/(console)/models/page.tsx:302` | — | called |  |
 | GET | `/api/v3/notifications` | `aura_client/lib/features/notifications/notifications_client.dart:1`, `aura_client/lib/features/notifications/notifications_client.dart:74` | — | — | called |  |
 | POST | `/api/v3/notifications/read-all` | `aura_client/lib/features/notifications/notifications_client.dart:89` | — | — | called |  |
