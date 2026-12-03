@@ -44,6 +44,18 @@ def test_a_nul_character_is_refused(container, field) -> None:
     assert response.status_code == 422, response.text
 
 
+@pytest.mark.parametrize("metadata", [
+    {"note": "a\x00b"},
+    {"a\x00b": 1},
+    {"nested": {"list": [1, {"deep": "\x00"}]}},
+])
+def test_a_nul_character_anywhere_in_metadata_is_refused(container, metadata) -> None:
+    body = {"title": "Notes", "content": "ordinary text", "metadata": metadata}
+    with _client(container) as client:
+        response = client.post("/api/v3/knowledge/documents", json=body)
+    assert response.status_code == 422, response.text
+
+
 @pytest.mark.parametrize("data", [b"", b"this is not a pdf"])
 def test_an_unreadable_pdf_is_the_callers_error(container, data) -> None:
     pytest.importorskip("pypdf")

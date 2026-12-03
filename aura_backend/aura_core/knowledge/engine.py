@@ -165,6 +165,23 @@ class _Prepared:
     skipped_reason: str | None = None
 
 
+def _contains_nul(value: Any) -> bool:
+    """Whether any key or string in ``value`` holds a NUL, which Postgres cannot store in text or
+    JSON. Walked with a stack, not recursion: the nesting depth is the caller's to choose."""
+    pending = [value]
+    while pending:
+        item = pending.pop()
+        if isinstance(item, str):
+            if "\x00" in item:
+                return True
+        elif isinstance(item, Mapping):
+            pending.extend(item.keys())
+            pending.extend(item.values())
+        elif isinstance(item, (list, tuple)):
+            pending.extend(item)
+    return False
+
+
 class KnowledgeEngine:
     def __init__(
         self,
@@ -267,6 +284,8 @@ class KnowledgeEngine:
         started = time.perf_counter()
         if "\x00" in title:
             raise ValidationError("the title contains a NUL character")
+        if _contains_nul(metadata):
+            raise ValidationError("the metadata contains a NUL character")
         text = self._checked_text(content, segments)
 
         doc_id = document_id or derive_document_id(title, owner_id)
