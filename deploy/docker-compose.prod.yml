@@ -339,6 +339,112 @@ secrets:
   hosted3_api_key:
     file: ./secrets/hosted3_api_key
 
+x-worker-env: &worker_env
+    <<: *hosted_providers
+    AURA_ENVIRONMENT: ${AURA_ENVIRONMENT:-production}
+    AURA_LOG_FORMAT: json
+    AURA_VECTOR_BACKEND: qdrant
+    AURA_DOCUMENT_BACKEND: postgres
+    AURA_MEMORY_BACKEND: postgres
+    AURA_CACHE_BACKEND: redis
+    AURA_QDRANT_URL: http://qdrant:6333
+    # Same provider/embedder set as the gateway so build_container() on the
+    # learning-queue worker does not fall through to the echo provider
+    # (refused in production) when running 02:00 refresh / consolidate.
+    AURA_LLM_PROVIDERS: ${AURA_LLM_PROVIDERS:-local}
+    AURA_LLM_TIMEOUT_S: ${AURA_LLM_TIMEOUT_S:-180}
+    AURA_PROVIDER_LOCAL_KIND: openai_compatible
+    AURA_PROVIDER_LOCAL_BASE_URL: http://ollama:11434/v1
+    AURA_PROVIDER_LOCAL_MODEL: ${AURA_PROVIDER_LOCAL_MODEL:-${AURA_LOCAL_MODEL:-qwen2.5:3b-instruct-q4_K_M}}
+    AURA_PROVIDER_LOCAL_TIMEOUT_S: ${AURA_PROVIDER_LOCAL_TIMEOUT_S:-180}
+    AURA_PROVIDER_LOCAL_IS_LOCAL: "true"
+    AURA_PROVIDER_LOCAL_QUALITY_TIER: "1"
+    AURA_PROVIDER_LOCAL_MAX_CONCURRENCY: "1"
+    # Admission control -- see the matching block on the gateway. Background work waits longer
+    # (nobody is watching a spinner) but still cannot queue without bound.
+    AURA_LLM_ADMISSION_MAX_QUEUE: ${AURA_LLM_ADMISSION_MAX_QUEUE:-4}
+    AURA_LLM_ADMISSION_QUEUE_TIMEOUT_S: ${AURA_LLM_WORKER_ADMISSION_QUEUE_TIMEOUT_S:-300}
+    # See the matching block on `gateway` above -- same no-op-until-enabled second provider,
+    # needed here too so build_container() sees it on the learning-queue worker as well.
+    AURA_PROVIDER_LARGE_KIND: ${AURA_PROVIDER_LARGE_KIND:-}
+    AURA_PROVIDER_LARGE_MODEL: ${AURA_PROVIDER_LARGE_MODEL:-}
+    AURA_PROVIDER_LARGE_BASE_URL: ${AURA_PROVIDER_LARGE_BASE_URL:-}
+    AURA_PROVIDER_LARGE_QUALITY_TIER: ${AURA_PROVIDER_LARGE_QUALITY_TIER:-3}
+    AURA_PROVIDER_LARGE_TIMEOUT_S: ${AURA_PROVIDER_LARGE_TIMEOUT_S:-180}
+    AURA_PROVIDER_LARGE_MAX_CONCURRENCY: ${AURA_PROVIDER_LARGE_MAX_CONCURRENCY:-4}
+    AURA_PROVIDER_LARGE_IS_LOCAL: ${AURA_PROVIDER_LARGE_IS_LOCAL:-true}
+    # See the matching block on `gateway` above -- HF Space vLLM failover provider, needed
+    # here too so build_container() sees it on the learning-queue worker as well.
+    AURA_ALLOW_REMOTE_INFERENCE: ${AURA_ALLOW_REMOTE_INFERENCE:-}
+    AURA_PROVIDER_HFSPACE_KIND: ${AURA_PROVIDER_HFSPACE_KIND:-}
+    AURA_PROVIDER_HFSPACE_MODEL: ${AURA_PROVIDER_HFSPACE_MODEL:-}
+    AURA_PROVIDER_HFSPACE_BASE_URL: ${AURA_PROVIDER_HFSPACE_BASE_URL:-}
+    AURA_PROVIDER_HFSPACE_QUALITY_TIER: ${AURA_PROVIDER_HFSPACE_QUALITY_TIER:-2}
+    AURA_PROVIDER_HFSPACE_CONTEXT_WINDOW: ${AURA_PROVIDER_HFSPACE_CONTEXT_WINDOW:-8192}
+    # ADR-031: `text,image` once the Space serves a vision-language model (inference-plane.md §8).
+    AURA_PROVIDER_HFSPACE_MODALITIES: ${AURA_PROVIDER_HFSPACE_MODALITIES:-text}
+    AURA_PROVIDER_HFSPACE_MODEL_REVISION: ${AURA_PROVIDER_HFSPACE_MODEL_REVISION:-}
+    AURA_PROVIDER_HFSPACE_TIMEOUT_S: ${AURA_PROVIDER_HFSPACE_TIMEOUT_S:-45}
+    # A Space scales to zero, so the liveness probe needs a longer deadline than the
+    # 5s default: measured cold, 20 consecutive probes failed at a flat ~5150ms over
+    # five and a half minutes before the Space finished waking (EV-28). At 5s the probe
+    # cannot observe the recovery at all and /health/ready reports the same
+    # `healthy: false` for "asleep, warming" as for "broken".
+    AURA_PROVIDER_HFSPACE_HEALTH_TIMEOUT_S: ${AURA_PROVIDER_HFSPACE_HEALTH_TIMEOUT_S:-30}
+    AURA_PROVIDER_HFSPACE_HEALTH_PROBE: ${AURA_PROVIDER_HFSPACE_HEALTH_PROBE:-active}
+    AURA_PROVIDER_HFSPACE_MAX_CONCURRENCY: ${AURA_PROVIDER_HFSPACE_MAX_CONCURRENCY:-8}
+    AURA_PROVIDER_HFSPACE_IS_LOCAL: ${AURA_PROVIDER_HFSPACE_IS_LOCAL:-false}
+    AURA_PROVIDER_HFSPACE_API_KEY_ENV: ${AURA_PROVIDER_HFSPACE_API_KEY_ENV:-}
+    AURA_PROVIDER_HFSPACE_API_KEY_FILE: /run/secrets/hfspace_api_key
+    AURA_EMBEDDING_PROVIDER: ${AURA_EMBEDDING_PROVIDER:-sentence-transformers}
+    AURA_EMBEDDING_MODEL: ${AURA_EMBEDDING_MODEL:-intfloat/multilingual-e5-small}
+    # Hub commit of the embedding weights (audit FSA-110). Part of the index identity: changing
+    # it builds and promotes a new index. Empty = the repo's head, as before.
+    AURA_EMBEDDING_MODEL_REVISION: ${AURA_EMBEDDING_MODEL_REVISION:-}
+    AURA_EMBEDDING_DIMENSION: ${AURA_EMBEDDING_DIMENSION:-384}
+    # See the matching line on `gateway` above -- same anonymous-rate-limit concern applies to
+    # the learning-queue worker's own embedding calls (refresh/consolidate).
+    HF_TOKEN: ${HF_TOKEN:-}
+    AURA_LEARNING_REFRESH_ENABLED: ${AURA_LEARNING_REFRESH_ENABLED:-true}
+    AURA_LEARNING_REFRESH_CRON: ${AURA_LEARNING_REFRESH_CRON:-0 2 * * *}
+    # Production-inference monitoring (ADR-052): off by default; measures only, never starts an eval or retrain.
+    AURA_MODEL_MONITOR_ENABLED: ${AURA_MODEL_MONITOR_ENABLED:-false}
+    AURA_MODEL_MONITOR_CRON: ${AURA_MODEL_MONITOR_CRON:-15 * * * *}
+    AURA_MODEL_MONITOR_WINDOW_HOURS: ${AURA_MODEL_MONITOR_WINDOW_HOURS:-24}
+    AURA_MODEL_MONITOR_MIN_TURNS: ${AURA_MODEL_MONITOR_MIN_TURNS:-20}
+    # Local copy of public vulnerability advisories (OSV) for the dependency scan. Off by default; when on,
+    # the learning worker downloads from storage.googleapis.com only, so it needs an outbound route to it.
+    AURA_OSV_SYNC_ENABLED: ${AURA_OSV_SYNC_ENABLED:-false}
+    AURA_OSV_SYNC_CRON: ${AURA_OSV_SYNC_CRON:-30 3 * * *}
+    AURA_OSV_ECOSYSTEMS: ${AURA_OSV_ECOSYSTEMS:-pypi,npm}
+    AURA_OSV_INCLUDE_MALWARE: ${AURA_OSV_INCLUDE_MALWARE:-false}
+    AURA_OSV_MAX_AGE_DAYS: ${AURA_OSV_MAX_AGE_DAYS:-3}
+    # Connection budget (audit FSA-073): each prefork child (`-c N`) holds its own pools, so a
+    # worker process gets 2 + 1 + 1 = 4 connections. See the gateway's block for the arithmetic.
+    AURA_POSTGRES_POOL_MIN_SIZE: ${AURA_WORKER_POSTGRES_POOL_MIN_SIZE:-1}
+    AURA_POSTGRES_POOL_MAX_SIZE: ${AURA_WORKER_POSTGRES_POOL_MAX_SIZE:-2}
+    AURA_LEGACY_DB_POOL_SIZE: ${AURA_WORKER_LEGACY_DB_POOL_SIZE:-1}
+    AURA_LEGACY_DB_MAX_OVERFLOW: ${AURA_WORKER_LEGACY_DB_MAX_OVERFLOW:-1}
+    # Retention for personal data in the logs (audit FSA-016): audit events (actor, source IP)
+    # and turn telemetry (conversation ids). 0 keeps a table forever. Applied daily by
+    # purge_audit_and_telemetry_task on the realtime worker.
+    # Readable chunk text in vector payloads (audit FSA-018): empty decides by where Qdrant
+    # runs -- on this host (the compose service) keeps it, an off-host Qdrant never sees it.
+    AURA_KNOWLEDGE_VECTOR_PAYLOAD_CONTENT: ${AURA_KNOWLEDGE_VECTOR_PAYLOAD_CONTENT:-}
+    AURA_AUDIT_RETENTION_DAYS: ${AURA_AUDIT_RETENTION_DAYS:-365}
+    AURA_TELEMETRY_RETENTION_DAYS: ${AURA_TELEMETRY_RETENTION_DAYS:-90}
+    AURA_DATABASE_URL_FILE: /run/secrets/postgres_password
+    AURA_REDIS_PASSWORD_FILE: /run/secrets/redis_password
+    AURA_QDRANT_API_KEY_FILE: /run/secrets/qdrant_api_key
+    # Workers read and write memories too (memory consolidation), so they need the same
+    # encryption-at-rest key as the gateway -- see the top-level `secrets:` block.
+    AURA_DATA_ENCRYPTION_KEYS_FILE: /run/secrets/data_encryption_keys
+    POSTGRES_HOST: postgres
+    REDIS_HOST: redis
+    DATA_DIR: /var/lib/aura/workspace
+    AURA_LEARNING_DATASET_DIR: /var/lib/aura/datasets
+    DEBUG_MODE: "false"
+
 services:
   # ------------------------------------------------------------------ ingress
   nginx:
@@ -1031,113 +1137,32 @@ services:
     # lost. Same value on every worker, in both compose files.
     stop_grace_period: 120s
     healthcheck: *celery_worker_healthcheck
-    environment: &worker_env
-      <<: *hosted_providers
-      AURA_ENVIRONMENT: ${AURA_ENVIRONMENT:-production}
-      AURA_LOG_FORMAT: json
-      AURA_VECTOR_BACKEND: qdrant
-      AURA_DOCUMENT_BACKEND: postgres
-      AURA_MEMORY_BACKEND: postgres
-      AURA_CACHE_BACKEND: redis
-      AURA_QDRANT_URL: http://qdrant:6333
-      # Same provider/embedder set as the gateway so build_container() on the
-      # learning-queue worker does not fall through to the echo provider
-      # (refused in production) when running 02:00 refresh / consolidate.
-      AURA_LLM_PROVIDERS: ${AURA_LLM_PROVIDERS:-local}
-      AURA_LLM_TIMEOUT_S: ${AURA_LLM_TIMEOUT_S:-180}
-      AURA_PROVIDER_LOCAL_KIND: openai_compatible
-      AURA_PROVIDER_LOCAL_BASE_URL: http://ollama:11434/v1
-      AURA_PROVIDER_LOCAL_MODEL: ${AURA_PROVIDER_LOCAL_MODEL:-${AURA_LOCAL_MODEL:-qwen2.5:3b-instruct-q4_K_M}}
-      AURA_PROVIDER_LOCAL_TIMEOUT_S: ${AURA_PROVIDER_LOCAL_TIMEOUT_S:-180}
-      AURA_PROVIDER_LOCAL_IS_LOCAL: "true"
-      AURA_PROVIDER_LOCAL_QUALITY_TIER: "1"
-      AURA_PROVIDER_LOCAL_MAX_CONCURRENCY: "1"
-      # Admission control -- see the matching block on the gateway. Background work waits longer
-      # (nobody is watching a spinner) but still cannot queue without bound.
-      AURA_LLM_ADMISSION_MAX_QUEUE: ${AURA_LLM_ADMISSION_MAX_QUEUE:-4}
-      AURA_LLM_ADMISSION_QUEUE_TIMEOUT_S: ${AURA_LLM_WORKER_ADMISSION_QUEUE_TIMEOUT_S:-300}
-      # See the matching block on `gateway` above -- same no-op-until-enabled second provider,
-      # needed here too so build_container() sees it on the learning-queue worker as well.
-      AURA_PROVIDER_LARGE_KIND: ${AURA_PROVIDER_LARGE_KIND:-}
-      AURA_PROVIDER_LARGE_MODEL: ${AURA_PROVIDER_LARGE_MODEL:-}
-      AURA_PROVIDER_LARGE_BASE_URL: ${AURA_PROVIDER_LARGE_BASE_URL:-}
-      AURA_PROVIDER_LARGE_QUALITY_TIER: ${AURA_PROVIDER_LARGE_QUALITY_TIER:-3}
-      AURA_PROVIDER_LARGE_TIMEOUT_S: ${AURA_PROVIDER_LARGE_TIMEOUT_S:-180}
-      AURA_PROVIDER_LARGE_MAX_CONCURRENCY: ${AURA_PROVIDER_LARGE_MAX_CONCURRENCY:-4}
-      AURA_PROVIDER_LARGE_IS_LOCAL: ${AURA_PROVIDER_LARGE_IS_LOCAL:-true}
-      # See the matching block on `gateway` above -- HF Space vLLM failover provider, needed
-      # here too so build_container() sees it on the learning-queue worker as well.
-      AURA_ALLOW_REMOTE_INFERENCE: ${AURA_ALLOW_REMOTE_INFERENCE:-}
-      AURA_PROVIDER_HFSPACE_KIND: ${AURA_PROVIDER_HFSPACE_KIND:-}
-      AURA_PROVIDER_HFSPACE_MODEL: ${AURA_PROVIDER_HFSPACE_MODEL:-}
-      AURA_PROVIDER_HFSPACE_BASE_URL: ${AURA_PROVIDER_HFSPACE_BASE_URL:-}
-      AURA_PROVIDER_HFSPACE_QUALITY_TIER: ${AURA_PROVIDER_HFSPACE_QUALITY_TIER:-2}
-      AURA_PROVIDER_HFSPACE_CONTEXT_WINDOW: ${AURA_PROVIDER_HFSPACE_CONTEXT_WINDOW:-8192}
-      # ADR-031: `text,image` once the Space serves a vision-language model (inference-plane.md §8).
-      AURA_PROVIDER_HFSPACE_MODALITIES: ${AURA_PROVIDER_HFSPACE_MODALITIES:-text}
-      AURA_PROVIDER_HFSPACE_MODEL_REVISION: ${AURA_PROVIDER_HFSPACE_MODEL_REVISION:-}
-      AURA_PROVIDER_HFSPACE_TIMEOUT_S: ${AURA_PROVIDER_HFSPACE_TIMEOUT_S:-45}
-      # A Space scales to zero, so the liveness probe needs a longer deadline than the
-      # 5s default: measured cold, 20 consecutive probes failed at a flat ~5150ms over
-      # five and a half minutes before the Space finished waking (EV-28). At 5s the probe
-      # cannot observe the recovery at all and /health/ready reports the same
-      # `healthy: false` for "asleep, warming" as for "broken".
-      AURA_PROVIDER_HFSPACE_HEALTH_TIMEOUT_S: ${AURA_PROVIDER_HFSPACE_HEALTH_TIMEOUT_S:-30}
-      AURA_PROVIDER_HFSPACE_HEALTH_PROBE: ${AURA_PROVIDER_HFSPACE_HEALTH_PROBE:-active}
-      AURA_PROVIDER_HFSPACE_MAX_CONCURRENCY: ${AURA_PROVIDER_HFSPACE_MAX_CONCURRENCY:-8}
-      AURA_PROVIDER_HFSPACE_IS_LOCAL: ${AURA_PROVIDER_HFSPACE_IS_LOCAL:-false}
-      AURA_PROVIDER_HFSPACE_API_KEY_ENV: ${AURA_PROVIDER_HFSPACE_API_KEY_ENV:-}
-      AURA_PROVIDER_HFSPACE_API_KEY_FILE: /run/secrets/hfspace_api_key
-      AURA_EMBEDDING_PROVIDER: ${AURA_EMBEDDING_PROVIDER:-sentence-transformers}
-      AURA_EMBEDDING_MODEL: ${AURA_EMBEDDING_MODEL:-intfloat/multilingual-e5-small}
-      # Hub commit of the embedding weights (audit FSA-110). Part of the index identity: changing
-      # it builds and promotes a new index. Empty = the repo's head, as before.
-      AURA_EMBEDDING_MODEL_REVISION: ${AURA_EMBEDDING_MODEL_REVISION:-}
-      AURA_EMBEDDING_DIMENSION: ${AURA_EMBEDDING_DIMENSION:-384}
-      # See the matching line on `gateway` above -- same anonymous-rate-limit concern applies to
-      # the learning-queue worker's own embedding calls (refresh/consolidate).
-      HF_TOKEN: ${HF_TOKEN:-}
-      AURA_LEARNING_REFRESH_ENABLED: ${AURA_LEARNING_REFRESH_ENABLED:-true}
-      AURA_LEARNING_REFRESH_CRON: ${AURA_LEARNING_REFRESH_CRON:-0 2 * * *}
-      # Production-inference monitoring (ADR-052): off by default; measures only, never starts an eval or retrain.
-      AURA_MODEL_MONITOR_ENABLED: ${AURA_MODEL_MONITOR_ENABLED:-false}
-      AURA_MODEL_MONITOR_CRON: ${AURA_MODEL_MONITOR_CRON:-15 * * * *}
-      AURA_MODEL_MONITOR_WINDOW_HOURS: ${AURA_MODEL_MONITOR_WINDOW_HOURS:-24}
-      AURA_MODEL_MONITOR_MIN_TURNS: ${AURA_MODEL_MONITOR_MIN_TURNS:-20}
-      # Local copy of public vulnerability advisories (OSV) for the dependency scan. Off by default; when on,
-      # the learning worker downloads from storage.googleapis.com only, so it needs an outbound route to it.
-      AURA_OSV_SYNC_ENABLED: ${AURA_OSV_SYNC_ENABLED:-false}
-      AURA_OSV_SYNC_CRON: ${AURA_OSV_SYNC_CRON:-30 3 * * *}
-      AURA_OSV_ECOSYSTEMS: ${AURA_OSV_ECOSYSTEMS:-pypi,npm}
-      AURA_OSV_INCLUDE_MALWARE: ${AURA_OSV_INCLUDE_MALWARE:-false}
-      AURA_OSV_MAX_AGE_DAYS: ${AURA_OSV_MAX_AGE_DAYS:-3}
-      # Connection budget (audit FSA-073): each prefork child (`-c N`) holds its own pools, so a
-      # worker process gets 2 + 1 + 1 = 4 connections. See the gateway's block for the arithmetic.
-      AURA_POSTGRES_POOL_MIN_SIZE: ${AURA_WORKER_POSTGRES_POOL_MIN_SIZE:-1}
-      AURA_POSTGRES_POOL_MAX_SIZE: ${AURA_WORKER_POSTGRES_POOL_MAX_SIZE:-2}
-      AURA_LEGACY_DB_POOL_SIZE: ${AURA_WORKER_LEGACY_DB_POOL_SIZE:-1}
-      AURA_LEGACY_DB_MAX_OVERFLOW: ${AURA_WORKER_LEGACY_DB_MAX_OVERFLOW:-1}
-      # Retention for personal data in the logs (audit FSA-016): audit events (actor, source IP)
-      # and turn telemetry (conversation ids). 0 keeps a table forever. Applied daily by
-      # purge_audit_and_telemetry_task on the realtime worker.
-      # Readable chunk text in vector payloads (audit FSA-018): empty decides by where Qdrant
-      # runs -- on this host (the compose service) keeps it, an off-host Qdrant never sees it.
-      AURA_KNOWLEDGE_VECTOR_PAYLOAD_CONTENT: ${AURA_KNOWLEDGE_VECTOR_PAYLOAD_CONTENT:-}
-      AURA_AUDIT_RETENTION_DAYS: ${AURA_AUDIT_RETENTION_DAYS:-365}
-      AURA_TELEMETRY_RETENTION_DAYS: ${AURA_TELEMETRY_RETENTION_DAYS:-90}
-      AURA_DATABASE_URL_FILE: /run/secrets/postgres_password
-      AURA_REDIS_PASSWORD_FILE: /run/secrets/redis_password
-      AURA_QDRANT_API_KEY_FILE: /run/secrets/qdrant_api_key
-      # Workers read and write memories too (memory consolidation), so they need the same
-      # encryption-at-rest key as the gateway -- see the top-level `secrets:` block.
-      AURA_DATA_ENCRYPTION_KEYS_FILE: /run/secrets/data_encryption_keys
-      POSTGRES_HOST: postgres
-      REDIS_HOST: redis
-      DATA_DIR: /var/lib/aura/workspace
-      AURA_LEARNING_DATASET_DIR: /var/lib/aura/datasets
-      DEBUG_MODE: "false"
+    environment:
+      <<: *worker_env
+      # Periodic workspace reap (tasks.reap_agent_workspaces_task) needs the same sandbox settings
+      # and broker access as the gateway, or it returns "skipped". Realtime worker only.
+      AURA_SANDBOX_ENABLED: ${AURA_SANDBOX_ENABLED:-false}
+      AURA_SANDBOX_IMAGE: ${AURA_SANDBOX_IMAGE:-aura-sandbox:latest}
+      AURA_SANDBOX_PROXY_URL: ${AURA_SANDBOX_PROXY_URL:-http://sandbox-proxy:8888}
+      AURA_SANDBOX_NETWORK: ${AURA_SANDBOX_NETWORK:-aura_sandbox_egress}
+      AURA_SANDBOX_MEMORY_LIMIT: ${AURA_SANDBOX_MEMORY_LIMIT:-512m}
+      AURA_SANDBOX_CPU_LIMIT: ${AURA_SANDBOX_CPU_LIMIT:-1.0}
+      AURA_SANDBOX_HOST_ROOT: ${AURA_SANDBOX_HOST_ROOT:-/opt/aura-stack/deploy/sandboxes}
+      AURA_SANDBOX_WORKSPACE_TTL_HOURS: ${AURA_SANDBOX_WORKSPACE_TTL_HOURS:-72}
+      AURA_SANDBOX_HOT_IDLE_S: ${AURA_SANDBOX_HOT_IDLE_S:-900}
+      AURA_SANDBOX_MAX_WORKSPACES: ${AURA_SANDBOX_MAX_WORKSPACES:-4}
+      AURA_SANDBOX_MAX_RUNNING: ${AURA_SANDBOX_MAX_RUNNING:-2}
+      AURA_SANDBOX_WORKSPACE_DISK_QUOTA_MB: ${AURA_SANDBOX_WORKSPACE_DISK_QUOTA_MB:-2048}
+      AURA_SANDBOX_MIN_FREE_MEMORY_MB: ${AURA_SANDBOX_MIN_FREE_MEMORY_MB:-1024}
+      AURA_SANDBOX_IN_CONTAINER_GIT: ${AURA_SANDBOX_IN_CONTAINER_GIT:-false}
+      AURA_SANDBOX_ALLOWED_EGRESS_HOSTS: ${AURA_SANDBOX_ALLOWED_EGRESS_HOSTS:-}
+      DOCKER_HOST: tcp://sandbox-broker:2375
     secrets: [postgres_password, redis_password, qdrant_api_key, hfspace_api_key, hosted1_api_key, hosted2_api_key, hosted3_api_key, data_encryption_keys]
-    networks: [data]
+    # sandbox_ctl reaches sandbox-broker; the workspace root is mounted at the same path as on the
+    # gateway so the reap can remove expired checkouts (see the gateway's volumes).
+    networks: [data, sandbox_ctl]
+    volumes:
+      - ${AURA_SANDBOX_HOST_ROOT:-/opt/aura-stack/deploy/sandboxes}:${AURA_SANDBOX_HOST_ROOT:-/opt/aura-stack/deploy/sandboxes}
     depends_on:
       postgres: {condition: service_healthy}
       redis: {condition: service_healthy}

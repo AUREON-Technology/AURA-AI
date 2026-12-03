@@ -778,6 +778,15 @@ class _WorkspaceResolver:
         while len(self._quota_ok) > 256:
             self._quota_ok.pop(next(iter(self._quota_ok)))
 
+    def invalidate_quota(self) -> None:
+        """Forget every cached quota pass.
+
+        A command can grow a workspace (and the disk watchdog can kill it for doing so) inside
+        the ``_QUOTA_RECHECK_S`` window, so the next write must measure again rather than trust
+        a pass recorded before the command ran. Cheap: it only forces one tree walk.
+        """
+        self._quota_ok.clear()
+
     def bound_repo(self, correlation_id: str) -> str | None:
         return self._bindings.get(correlation_id)
 
@@ -876,6 +885,10 @@ class _SessionAdapter:
     async def enforce_quota(self, opened: Any, *, tool_name: str) -> None:
         if self._resolver is not None:
             await self._resolver.enforce_quota(opened, tool_name=tool_name)
+
+    def invalidate_quota(self) -> None:
+        if self._resolver is not None:
+            self._resolver.invalidate_quota()
 
     def bound_repo(self, correlation_id: str) -> str | None:
         return self._resolver.bound_repo(correlation_id) if self._resolver else None
@@ -1449,6 +1462,14 @@ def build_sandbox_tools(
             outcome = await _pdf_cat(handle, pdf_target)
             if outcome is not None:
                 return outcome
+        try:
+            return await _run_command_body(command, handle, pdf_target, timeout_s)
+        finally:
+            sessions.invalidate_quota()
+
+    async def _run_command_body(
+        command: str, handle: Any, pdf_target: Any, timeout_s: float
+    ) -> str:
         if isinstance(sandbox_runner, StreamingSandboxRunner):
             # Streaming and non-streaming runners return the same shape either way -- the
             # difference `run_streaming` makes today is bounding memory while output is still
