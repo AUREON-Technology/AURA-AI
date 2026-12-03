@@ -1079,6 +1079,11 @@ def build_router(container: Any, *, authenticator: Any, rate_limiter: Any = None
         Frames are ``token``, ``citations``, ``tool_calls``, ``step``, ``actions``, ``revision``,
         ``done``, and ``error`` -- typed rather than a raw token stream the client must
         string-split for an ``[ACTIONS]`` marker, which is the v1 protocol's fragility (TD-12).
+
+        An agentic turn adds the loop's own frames (ADR-039, ``execution/loop_events.py``):
+        ``critic``, ``stuck``, ``budget``, ``context_pressure``, ``pause_timeout`` and
+        ``redirected``. A client must ignore a frame type it does not know. The field tables are
+        in ``docs/guides/api-reference.md``.
         """
         if payload.response_schema is not None:
             # A streamed answer reaches the client before it can be validated (AR-6).

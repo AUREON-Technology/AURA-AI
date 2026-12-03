@@ -288,6 +288,24 @@ data: {"type":"done","tainted":false,"guards_complete":true,"citations":[…],"t
 | `done` | `tainted`, `guards_complete`, `citations`, `needs_confirmation`, `turn_id`, `correlation_id`, `confidence`, `degraded`, `degraded_reasons`, `usage` | Terminal, success. `confidence` is null on the stream path (the reasoner does not run). `degraded_reasons` lists why `degraded` is true, from a fixed set: `provider_fallback`, `tainted_context`, `empty_retrieval`, `tool_failure`, `planning_failed` (planning or tool execution failed and no tool ran), `empty_generation_fallback`. Use `turn_id` for `POST /feedback`. |
 | `error` | `error`, `message`, `retryable`, `post_hoc` | Terminal, failure |
 
+**Agent-loop frames** (ADR-039). An agentic turn also sends these between `step` frames and `done`; a
+client that does not know one must ignore it, and a plain chat turn never sends them. Field names are read
+from `aura_core/execution/agentic_loop.py` and `token_monitor.py`.
+
+| Frame | Fields | Meaning |
+| --- | --- | --- |
+| `critic` | `stage` (`plan` or `outcome`, `answer` for the closing check), `findings[]` (`code`, `severity`, `message`, `step_id`, `blocking`, `source`) | The critic found something in the plan, the results or the answer |
+| `stuck` | `rule`, `detail`, `count`, `tool`, `escalation`, `iterations` | The loop stopped because it was repeating itself; `escalation` is what the person is told |
+| `budget` | `budget`, `used`, `remaining`, `percent`, `generation_tokens`, `held_output_tokens`, `iteration` | The run's token budget after a pass (sent every pass of a run that has a budget) |
+| `context_pressure` | `percent`, `used`, `budget`, `threshold`, `recommendations[]`, `action`, `characters_saved`, `iteration` | The context crossed the pressure threshold; `action` says whether anything was compressed |
+| `pause_timeout` | `detail` | A paused run was not resumed in time |
+| `redirected` | `instructions[]`, `iteration` | The person redirected the run |
+
+`done` also carries, on an agentic turn: `agent_run_id` (the run's id for `/agents/runs/{id}`), `agent_loop`
+(`stop_reason`, `trace`, `stuck`, `escalation`, `findings`, `budget`, `critic_active`, `pressure`,
+`history_compacted`; `null` with no loop), `plan_summary`, `plan_mode`, `pending_tool_calls` and
+`resolved_agent`.
+
 > **A limitation stated in the contract, not hidden.** Guards that need the complete answer —
 > system-prompt leakage, groundedness — cannot run before the first token is emitted. They run at
 > the end, and `guards_complete` on the `done` frame reports whether they did. Guards over a
