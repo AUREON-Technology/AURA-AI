@@ -90,7 +90,7 @@ function Row({
   const [editing, setEditing] = useState(false);
   const canEdit = editable && !entry.protected;
   return (
-    <div className="grid gap-1.5 border-b border-line px-5 py-3 last:border-b-0 md:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]" data-testid={`setting-${entry.variable}`}>
+    <div className="grid grid-cols-[minmax(0,1fr)] gap-1.5 border-b border-line px-5 py-3 [overflow-wrap:anywhere] last:border-b-0 md:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]" data-testid={`setting-${entry.variable}`}>
       <div className="min-w-0">
         <code dir="ltr" className="block break-all text-[12.5px] font-semibold text-fg">{entry.variable}</code>
         {entry.description ? <p className="mt-1 text-[12.5px] text-muted">{entry.description}</p> : null}
@@ -117,7 +117,7 @@ function Row({
             )}
             {!entry.secret && !entry.set ? <Badge>{t("settings.aura.notSet")}</Badge> : null}
             {!entry.secret && entry.raw !== null && entry.raw !== undefined && entry.raw !== initialEffective(entry) ? (
-              <Badge tone="warn" data-testid="next-deploy">{t("settings.aura.nextDeploy", { value: entry.raw })}</Badge>
+              <Badge tone="warn" className="max-w-full whitespace-normal" data-testid="next-deploy">{t("settings.aura.nextDeploy", { value: entry.raw })}</Badge>
             ) : null}
             {entry.protected ? <Badge tone="warn">{t("settings.aura.protected")}</Badge> : null}
             {pending ? <Badge tone="warn">{t("settings.railway.pending")}</Badge> : null}
