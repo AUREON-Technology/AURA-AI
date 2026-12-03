@@ -1312,7 +1312,7 @@ class TestGitPush:
             ctx,
         )
         with pytest.raises(ToolExecutionError, match="refusing to push to 'develop'"):
-            await built["git_push"].execute({"branch": "develop"}, ctx)
+            await built["git_push"].execute({"branch": "develop", "repo": "acme/widgets"}, ctx)
 
 
 # --------------------------------------------------------------------------------------

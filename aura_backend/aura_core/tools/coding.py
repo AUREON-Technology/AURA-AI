@@ -2149,11 +2149,25 @@ def build_sandbox_tools(
                 tool="git_push",
             )
         remote_slug = next(iter(sorted(s for s in remote_slugs if s)))
-        if explicit_slug is not None and explicit_slug.lower() != remote_slug.lower():
+        if explicit_slug is None:
+            # The description promises `repo` defaults to the repository that was cloned. Without a
+            # named or bound repository there is nothing to hold origin to, and a remote changed to
+            # another GitHub repository would be pushed to without anyone having named it.
+            bound = sessions.bound_repo(context.correlation_id)
+            if bound and bound != _WorkspaceResolver.SCRATCH:
+                explicit_slug = bound
+            else:
+                raise ToolExecutionError(
+                    "git_push cannot tell which repository to publish to: none was named and none "
+                    "is bound to this turn. Pass `repo` ('owner/name') so origin can be checked "
+                    "against it.",
+                    tool="git_push",
+                )
+        if explicit_slug.lower() != remote_slug.lower():
             raise ToolExecutionError(
                 f"origin pushes to {remote_slug}, not {explicit_slug}; refusing to push to a "
-                "repository other than the one named. Point origin at the right repository, or "
-                "omit `repo`.",
+                "repository other than the one named or cloned. Point origin at the right "
+                "repository, or name the repository you mean with `repo`.",
                 tool="git_push",
             )
 
@@ -2198,10 +2212,45 @@ def build_sandbox_tools(
             )
         return _with_clone_note(context, f"Pushed {branch} to {slug}.")
 
+    async def _preview_git_push(arguments: Mapping[str, Any], context: ToolContext) -> str | None:
+        """Where the push will actually go, for the person approving: the resolved destination.
+
+        On a paired desktop that is what ``origin`` really pushes to (``pushurl`` and ``insteadOf``
+        included), read from the checkout, not what the model says it intends. Read-only.
+        """
+        branch = str(arguments.get("branch") or "?")
+        named = arguments.get("repo")
+        want = _strict_slug(str(named), "git_push") if named else sessions.bound_repo(context.correlation_id)
+        if want == _WorkspaceResolver.SCRATCH:
+            want = None
+        if not await sessions._desktop_active(context):
+            return (f"Push branch `{branch}` to GitHub repository {want}." if want
+                    else f"Push branch `{branch}`; no repository is bound, so this will be refused.")
+        handle = await sessions.handle(context)
+        where = await _checkout_args(context, handle, arguments.get("repo_path"), tool_name="git_push")
+        res = await _git(handle, ["git", *where, "remote", "get-url", "--all", "--push", "origin"], timeout_s=10.0)
+        urls = [u.strip() for u in res.stdout.splitlines() if u.strip()] if res.exit_code == 0 else []
+        if not urls:
+            return f"Push branch `{branch}`; origin has no push URL, so this will be refused."
+        slugs = {_github_slug_of(u) for u in urls}
+        lines = [f"Push branch `{branch}` to: " + ", ".join(_redact_url(u) for u in urls)]
+        if None in slugs:
+            lines.append("WARNING: that is not a github.com repository; git_push will refuse it.")
+        elif len({x.lower() for x in slugs if x}) > 1:
+            lines.append("WARNING: origin pushes to more than one repository; git_push will refuse it.")
+        elif want is None:
+            lines.append("WARNING: no repository was named or bound for this turn; git_push will refuse it.")
+        elif next(iter(slugs)).lower() != want.lower():
+            lines.append(f"WARNING: this is not {want}, the repository named or cloned for this turn; "
+                         "git_push will refuse it.")
+        else:
+            lines.append(f"Matches {want}.")
+        return "\n".join(lines)
+
     @tool(
         "git_push",
         "Push a branch of the workspace repository to GitHub. Takes `branch`, optional `repo` "
-        "('owner/name'; default: the one you cloned) and `repo_path`. Returns 'Pushed <branch> to "
+        "('owner/name'; default: the one you cloned, and refused when there is none) and `repo_path`. Returns 'Pushed <branch> to "
         "<repo>.' The user is always asked first, and the default branch is refused. On a paired "
         "desktop `origin` must be a github.com remote for that repository. Commit with git_commit "
         "first. Not for opening a pull request (use github_create_draft_pull_request).",
@@ -2222,6 +2271,7 @@ def build_sandbox_tools(
         required_capability=_ENGINEER_CAPABILITY,
         timeout_s=300.0,
         tags=(NETWORK_TAG,),
+        preview=_preview_git_push,
     )
     async def git_push(
         branch: str, context: ToolContext, repo: str | None = None, repo_path: str | None = None,
