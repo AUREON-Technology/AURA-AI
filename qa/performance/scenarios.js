@@ -75,6 +75,11 @@ const shedding = MODE === 'burst' || MODE === 'stress';
 function record(response, name) {
   const ok = response.status === 200 || (shedding && (response.status === 429 || response.status === 503));
   failures.add(!ok);
+  // Which status, from which request: a failure rate alone cannot be diagnosed.
+  if (!ok) {
+    check(response, { [`${name} failed with HTTP ${response.status}`]: () => false });
+    if (__ITER < 2) console.warn(`${name} HTTP ${response.status}: ${String(response.body).slice(0, 200)}`);
+  }
   check(response, { [`${name} answered`]: () => ok });
 }
 
@@ -122,6 +127,8 @@ export function handleSummary(data) {
   }
   const pick = (name) => (data.metrics[name] ? data.metrics[name].values : undefined);
   const metrics = {
+    failures_by_status: data.root_group.checks.filter((c) => c.name.includes('failed with HTTP'))
+      .map((c) => ({ name: c.name, count: c.fails })),
     requests: pick('http_reqs'), duration_ms: pick('http_req_duration'),
     failure_rate: pick('aura_request_failures'), stream_first_byte_ms: pick('aura_stream_first_byte_ms'),
   };
