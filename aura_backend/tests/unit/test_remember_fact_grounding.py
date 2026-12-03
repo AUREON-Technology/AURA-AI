@@ -61,6 +61,40 @@ class TestTheComparison:
         """"Does not eat meat" for "I'm a vegetarian" is a reasonable inference and still one."""
         assert not check_fact_support("The user does not eat meat", "I'm a vegetarian").supported
 
+    @pytest.mark.parametrize(
+        ("fact", "said"),
+        [
+            ("The user is a vegetarian", "I am not a vegetarian"),
+            ("The user has a car", "I do not have a car"),
+            ("The user likes coffee", "I don't like coffee"),
+            ("The user likes coffee", "I don’t like coffee"),
+            ("The user drinks coffee", "I never drink coffee"),
+            ("The user does not smoke", "I smoke"),
+            ("المستخدم يسكن في القاهرة", "أنا لا أسكن في القاهرة"),
+            ("المستخدم متجوز", "انا مش متجوز"),
+        ],
+    )
+    def test_the_opposite_of_what_was_said_is_not_support(self, fact, said) -> None:
+        """Every content word matches, but one side is negated: the user said the opposite."""
+        result = check_fact_support(fact, said)
+        assert not result.supported
+        assert result.polarity_mismatch
+        assert "opposite" in result.explain()
+
+    @pytest.mark.parametrize(
+        ("fact", "said"),
+        [
+            ("The user does not smoke", "I don't smoke"),
+            ("The user never drinks alcohol", "I never drink alcohol"),
+            ("المستخدم لا يدخن", "أنا لا أدخن"),
+            # A negation in another clause of the message does not flip this one.
+            ("The user lives in Cairo", "I don't smoke, I live in Cairo"),
+            ("The user lives in Cairo", "I live in Cairo but I never liked it"),
+        ],
+    )
+    def test_matching_polarity_is_support(self, fact, said) -> None:
+        assert check_fact_support(fact, said).supported
+
     def test_the_explanation_tells_the_model_what_to_do(self) -> None:
         text = check_fact_support("The user is a pilot", "hi").explain()
         assert "pilot" in text and "own words" in text and "ask" in text
