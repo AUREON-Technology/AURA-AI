@@ -428,6 +428,43 @@ class TestDnsRebindingGuard:
             await _assert_resolves_publicly("does-not-resolve.example.com", "t")
 
 
+class TestTheFetchConnectsOnlyWhereTheCheckLooked:
+    """The rebinding check is worthless if the HTTP client resolves the name again to connect: a
+    zero-TTL record can answer publicly for the check and privately a moment later. The fetch
+    therefore resolves once and connects only to the addresses that check approved."""
+
+    async def test_the_name_is_resolved_once_and_the_fetch_is_pinned_to_that_answer(
+        self, ctx, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        import httpx
+
+        from aura_core.tools import builtin
+
+        # First answer public, every later answer the metadata endpoint: a rebinding attacker.
+        answers = iter(["93.184.216.34"])
+        lookups: list[str] = []
+
+        def resolve(host, port, *a, **k):
+            lookups.append(host)
+            addr = next(answers, "169.254.169.254")
+            return [(socket.AF_INET, socket.SOCK_STREAM, 6, "", (addr, 0))]
+
+        pinned: list[tuple[str, tuple[str, ...]]] = []
+
+        def spy(host, addresses):
+            pinned.append((host, tuple(addresses)))
+            return httpx.MockTransport(
+                lambda request: httpx.Response(200, headers={"content-type": "text/plain"}, text="ok")
+            )
+
+        monkeypatch.setattr(socket, "getaddrinfo", resolve)
+        monkeypatch.setattr(builtin, "_pinned_transport", spy)
+        (fetch,) = build_http_tool(allowed_hosts=["example.com"])
+        assert "ok" in await fetch.execute({"url": "https://example.com/page"}, ctx)
+        assert lookups == ["example.com"], "the name must be resolved exactly once"
+        assert pinned == [("example.com", ("93.184.216.34",))]
+
+
 class TestHttpTool:
     def test_an_empty_allowlist_produces_no_tool(self) -> None:
         """Advertising a capability that refuses every call wastes a generation and misleads."""
@@ -466,13 +503,12 @@ class TestFetchUrlReadsWithinAByteBudget:
 
     @staticmethod
     def _client_with(monkeypatch: pytest.MonkeyPatch, handler) -> None:
-        import functools
         import httpx
 
         real = httpx.AsyncClient
         monkeypatch.setattr(
             httpx, "AsyncClient",
-            functools.partial(real, transport=httpx.MockTransport(handler)),
+            lambda *a, **k: real(*a, **{**k, "transport": httpx.MockTransport(handler)}),
         )
         monkeypatch.setattr(
             socket, "getaddrinfo", TestDnsRebindingGuard._fake_getaddrinfo("93.184.216.34"),

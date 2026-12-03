@@ -1043,6 +1043,7 @@
   "chatConfirmCommitFiles": "Commit {count, plural, =0{لـ 0 ملفات} =1{لملف واحد} =2{لملفين} few{لـ {count} ملفات} many{لـ {count} ملف} other{لـ {count} ملف}}",
   "chatConfirmCommitFilesToBranch": "Commit {count, plural, =0{لـ 0 ملفات} =1{لملف واحد} =2{لملفين} few{لـ {count} ملفات} many{لـ {count} ملف} other{لـ {count} ملف}} على {branch}",
   "chatConfirmWriteFile": "كتابة ملف",
+  "chatConfirmWriteFiles": "تغيير {count, plural, =0{0 ملفات} =1{ملف واحد} =2{ملفين} few{{count} ملفات} many{{count} ملفًا} other{{count} ملف}}",
   "chatConfirmEditFile": "تعديل {path}",
   "chatConfirmEditFileUnnamed": "تعديل ملف",
   "chatConfirmRunCommand": "تشغيل أمر",

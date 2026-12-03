@@ -17,7 +17,7 @@ from __future__ import annotations
 
 import asyncio
 import json
-from contextlib import asynccontextmanager
+from contextlib import AsyncExitStack, asynccontextmanager
 from typing import Any, AsyncContextManager, AsyncIterator, Callable, Mapping, Sequence
 
 from ..config.settings import McpServerConfig
@@ -105,7 +105,22 @@ class _ServerSession:
 
     async def _run(self) -> None:
         try:
-            async with self._session_factory(self._config) as session:
+            async with AsyncExitStack() as stack:
+                # ``asyncio.timeout`` (not ``wait_for``) runs the handshake in this same task:
+                # the SDK's anyio scopes must be entered and exited by one task.
+                limit = asyncio.timeout(self._config.connect_timeout_s)
+                try:
+                    async with limit:
+                        session = await stack.enter_async_context(
+                            self._session_factory(self._config)
+                        )
+                except TimeoutError as exc:
+                    if not limit.expired():
+                        raise
+                    raise McpConnectionError(
+                        f"MCP server {self._config.name!r} did not finish its handshake "
+                        f"within {self._config.connect_timeout_s:g}s"
+                    ) from exc
                 await self._serve(session)
         except asyncio.CancelledError:
             raise
@@ -133,14 +148,40 @@ class _ServerSession:
             if future.cancelled():
                 continue
             self._in_flight = future
+            limit = asyncio.timeout(self._config.call_timeout_s)
             try:
-                if kind == "list_tools":
-                    result = await session.list_tools()
-                else:
-                    name, arguments = payload
-                    result = await session.call_tool(name, arguments)
+                async with limit:
+                    if kind == "list_tools":
+                        result = await session.list_tools()
+                    else:
+                        name, arguments = payload
+                        result = await session.call_tool(name, arguments)
                 if not future.done():
                     future.set_result(result)
+            except TimeoutError as exc:
+                if not limit.expired():
+                    if not future.done():
+                        future.set_exception(exc)
+                    self._in_flight = None
+                    continue
+                # The server took the request and never answered. Its connection state is
+                # unknown and everything queued behind this call would wait on it too, so the
+                # session is dropped: this call and the queued ones fail now (``_run`` drains
+                # them), and the next call reconnects.
+                error = McpConnectionError(
+                    f"MCP server {self._config.name!r} did not answer {kind!r} within "
+                    f"{self._config.call_timeout_s:g}s"
+                )
+                error.__cause__ = exc
+                self._failed = error
+                logger.warning(
+                    "MCP call timed out; dropping the connection",
+                    extra={"server": self._config.name, "kind": kind},
+                )
+                if not future.done():
+                    future.set_exception(error)
+                self._in_flight = None
+                return
             except Exception as exc:  # noqa: BLE001 - relayed to the waiting caller, not swallowed
                 if not future.done():
                     future.set_exception(exc)
@@ -224,13 +265,14 @@ class McpClient:
         self._configs = {s.name: s for s in servers}
         self._session_factory = session_factory
         self._sessions: dict[str, _ServerSession] = {}
-        self._lock = asyncio.Lock()
+        # One lock per server: a server stuck in its handshake must not queue connects to others.
+        self._locks = {name: asyncio.Lock() for name in self._configs}
 
     async def _session_for(self, name: str) -> _ServerSession:
         session = self._sessions.get(name)
         if session is not None and session.alive:
             return session
-        async with self._lock:
+        async with self._locks[name]:
             session = self._sessions.get(name)
             if session is None or not session.alive:
                 if session is not None:
@@ -252,16 +294,24 @@ class McpClient:
         discovery pass -- one misconfigured server should not take every other server's tools
         away too.
         """
-        descriptors: list[McpToolDescriptor] = []
-        for name in self._configs:
+
+        async def discover(name: str) -> Any:
             try:
                 session = await self._session_for(name)
-                result = await session.list_tools()
+                return await session.list_tools()
             except Exception as exc:
                 logger.warning(
                     "could not list tools from MCP server",
-                    extra={"server": name, "error": type(exc).__name__},
+                    extra={"server": name, "error": type(exc).__name__, "detail": str(exc)},
                 )
+                return None
+
+        # Concurrent, so the worst case is one server's timeouts rather than the sum of all.
+        names = list(self._configs)
+        results = await asyncio.gather(*(discover(n) for n in names))
+        descriptors: list[McpToolDescriptor] = []
+        for name, result in zip(names, results):
+            if result is None:
                 continue
             for tool in getattr(result, "tools", None) or []:
                 descriptors.append(

@@ -24,7 +24,7 @@ ARGS = {
     "find_calendar_slots": {"busy": [{"start": "2026-11-17T09:00:00+00:00", "end": "2026-11-17T10:00:00+00:00"}],
                             "search_start": "2026-11-17T08:00:00+00:00",
                             "search_end": "2026-11-17T18:00:00+00:00", "duration_minutes": 30},
-    "propose_task": {"title": "Pay rent", "dueDate": "2026-11-20"},
+    "propose_task": {"title": "Pay rent", "due_date": "2026-11-20"},
     "create_task": {"title": "Pay rent", "due_date": "2026-11-20", "priority": "high"},
     "run_command": {"command": "echo hi"},
     "edit_file": {"path": "README.md", "find": "a", "replace": "b"},

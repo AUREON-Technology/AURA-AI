@@ -323,7 +323,7 @@ def personal_os_tools() -> list:
               enum=["low", "medium", "high"], default="medium"),
         param("category", "string", "Task category, e.g. personal or work.", required=False,
               max_length=64, default="personal"),
-        param("dueDate", "string", "Due date as an ISO-8601 datetime, if known.",
+        param("due_date", "string", "Due date as an ISO-8601 date or datetime, if known.",
               required=False, max_length=40),
         param("description", "string", "Optional longer description.", required=False,
               max_length=500),
@@ -336,17 +336,19 @@ def personal_os_tools() -> list:
         title: str,
         priority: str = "medium",
         category: str = "personal",
-        dueDate: str | None = None,
+        due_date: str | None = None,
         description: str | None = None,
     ) -> str:
         title = require_title(title, "propose_task")
-        if dueDate:
-            parse_iso(dueDate, "dueDate", "propose_task")
+        if due_date:
+            parse_iso(due_date, "due_date", "propose_task")
+        # The model-facing arguments are snake_case like create_task's (audit T-18); the payload
+        # keys are the app's wire contract and stay camelCase, so shipped clients keep working.
         return _payload("add_task", {
             "title": title,
             "priority": priority,
             "category": category,
-            "dueDate": dueDate,
+            "dueDate": due_date,
             "description": description,
         })
 
@@ -355,8 +357,8 @@ def personal_os_tools() -> list:
         "Propose scheduling a calendar event on the user's device. Does not create it until "
         "the user approves.",
         param("title", "string", "Event title.", max_length=200),
-        param("startTime", "string", "Start time as an ISO-8601 datetime.", max_length=40),
-        param("endTime", "string", "End time as an ISO-8601 datetime. Omit to default to one hour.",
+        param("start_time", "string", "Start time as an ISO-8601 datetime.", max_length=40),
+        param("end_time", "string", "End time as an ISO-8601 datetime. Omit to default to one hour.",
               required=False, max_length=40),
         param("description", "string", "Optional event notes.", required=False, max_length=500),
         category=ToolCategory.PRODUCTIVITY,
@@ -366,18 +368,18 @@ def personal_os_tools() -> list:
     )
     async def propose_event(
         title: str,
-        startTime: str,
-        endTime: str | None = None,
+        start_time: str,
+        end_time: str | None = None,
         description: str | None = None,
     ) -> str:
         title = require_title(title, "propose_event")
-        start = parse_iso(startTime, "startTime", "propose_event")
-        if endTime and not _later(start, parse_iso(endTime, "endTime", "propose_event")):
-            raise ToolExecutionError("endTime must not be before startTime", tool="propose_event")
+        start = parse_iso(start_time, "start_time", "propose_event")
+        if end_time and not _later(start, parse_iso(end_time, "end_time", "propose_event")):
+            raise ToolExecutionError("end_time must not be before start_time", tool="propose_event")
         return _payload("add_event", {
             "title": title,
-            "startTime": startTime,
-            "endTime": endTime,
+            "startTime": start_time,
+            "endTime": end_time,
             "description": description,
         })
 
@@ -433,11 +435,11 @@ def personal_os_tools() -> list:
         "propose_health_log",
         "Propose logging a health metric on the user's device. Does not record it until the "
         "user approves. Include only the metrics the user stated.",
-        param("waterIntakeMl", "integer", "Water intake in millilitres.", required=False,
+        param("water_intake_ml", "integer", "Water intake in millilitres.", required=False,
               minimum=0),
-        param("sleepMinutes", "integer", "Sleep duration in minutes.", required=False, minimum=0),
-        param("caloriesConsumed", "integer", "Calories consumed.", required=False, minimum=0),
-        param("exerciseMinutes", "integer", "Exercise duration in minutes.", required=False,
+        param("sleep_minutes", "integer", "Sleep duration in minutes.", required=False, minimum=0),
+        param("calories_consumed", "integer", "Calories consumed.", required=False, minimum=0),
+        param("exercise_minutes", "integer", "Exercise duration in minutes.", required=False,
               minimum=0),
         param("weight", "number", "Body weight.", required=False, minimum=0),
         category=ToolCategory.PRODUCTIVITY,
@@ -446,22 +448,22 @@ def personal_os_tools() -> list:
         timeout_s=2.0,
     )
     async def propose_health_log(
-        waterIntakeMl: int | None = None,
-        sleepMinutes: int | None = None,
-        caloriesConsumed: int | None = None,
-        exerciseMinutes: int | None = None,
+        water_intake_ml: int | None = None,
+        sleep_minutes: int | None = None,
+        calories_consumed: int | None = None,
+        exercise_minutes: int | None = None,
         weight: float | None = None,
     ) -> str:
-        if all(v is None for v in (waterIntakeMl, sleepMinutes, caloriesConsumed, exerciseMinutes, weight)):
+        if all(v is None for v in (water_intake_ml, sleep_minutes, calories_consumed, exercise_minutes, weight)):
             raise ToolExecutionError(
-                "give at least one metric (waterIntakeMl, sleepMinutes, caloriesConsumed, "
-                "exerciseMinutes or weight)", tool="propose_health_log",
+                "give at least one metric (water_intake_ml, sleep_minutes, calories_consumed, "
+                "exercise_minutes or weight)", tool="propose_health_log",
             )
         return _payload("log_health", {
-            "waterIntakeMl": waterIntakeMl,
-            "sleepMinutes": sleepMinutes,
-            "caloriesConsumed": caloriesConsumed,
-            "exerciseMinutes": exerciseMinutes,
+            "waterIntakeMl": water_intake_ml,
+            "sleepMinutes": sleep_minutes,
+            "caloriesConsumed": calories_consumed,
+            "exerciseMinutes": exercise_minutes,
             "weight": weight,
         })
 
