@@ -3539,6 +3539,7 @@ async def build_mcp_bridge_tools(
                 # reaches the model, so its output must still quarantine the turn (ADR-006).
                 tags=("untrusted_content", NETWORK_TAG),
                 output_schema=_supported_output_schema(descriptor),
+                audit_target=() if is_safe else _mcp_audit_target(params),
             )
         except (ValueError, TypeError) as exc:
             logger.warning(
@@ -3548,6 +3549,28 @@ async def build_mcp_bridge_tools(
             continue
         tools.append(_McpTool(spec, mcp_client, descriptor.server, descriptor.name))
     return tools
+
+
+#: Argument names that, on a bridged MCP tool, say *what* a call acts on rather than carrying the
+#: payload. The server's own schema is the only thing known about the tool, so the audit row
+#: (``ToolSpec.audit_target``) takes the declared parameters that read as a target. Content-like
+#: names (``content``, ``body``, ``text``, ``data``) are never in this set: a target is a short
+#: identifier, and the audit row must not become a copy of what was written.
+_MCP_TARGET_PARAMS = (
+    "path", "file", "filename", "file_path", "url", "uri", "repo", "repository", "owner",
+    "project", "id", "name", "target", "resource", "table", "database", "channel", "branch",
+    "issue", "key", "to", "recipient",
+)
+_MCP_TARGET_MAX = 3
+
+
+def _mcp_audit_target(params: Sequence[ParameterSpec]) -> tuple[str, ...]:
+    """Up to three declared parameters that name what an MCP tool call acts on (may be empty)."""
+    declared = {p.name: p for p in params}
+    return tuple(
+        name for name in _MCP_TARGET_PARAMS
+        if name in declared and declared[name].type in ("string", "integer", "number")
+    )[:_MCP_TARGET_MAX]
 
 
 def _supported_output_schema(descriptor: McpToolDescriptor) -> Mapping[str, Any] | None:

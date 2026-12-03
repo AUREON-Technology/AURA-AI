@@ -88,6 +88,31 @@ void main() {
       expect(Process.killPid(child, ProcessSignal.sigcont), isFalse,
           reason: 'the grandchild must be gone');
     });
+
+    // Platform-neutral: no pid crosses the shell boundary (Git Bash's `$!` is not a Windows pid),
+    // so the grandchild is watched by what it writes. A live detached child keeps appending to the
+    // heartbeat file; after `kill()` the file must stop growing, on POSIX and on Windows alike.
+    test('a detached grandchild stops running when the tree is killed (every platform)', () async {
+      final dir = Directory.systemTemp.createTempSync('aura-hostd-tree-');
+      addTearDown(() => dir.deleteSync(recursive: true));
+      final beat = File('${dir.path}/beat.txt');
+      final tree = await ProcessTree.start(
+        ['sh', '-c', '(while true; do echo x >> beat.txt; sleep 0.1; done) & wait'],
+        workingDirectory: dir.path,
+        environment: {'PATH': Platform.environment['PATH'] ?? ''},
+      );
+      final deadline = DateTime.now().add(const Duration(seconds: 10));
+      while ((!beat.existsSync() || beat.lengthSync() < 3) && DateTime.now().isBefore(deadline)) {
+        await Future<void>.delayed(const Duration(milliseconds: 100));
+      }
+      expect(beat.existsSync() && beat.lengthSync() >= 3, isTrue,
+          reason: 'the premise: the grandchild is running');
+      await tree.kill();
+      await Future<void>.delayed(const Duration(seconds: 1));
+      final settled = beat.lengthSync();
+      await Future<void>.delayed(const Duration(milliseconds: 800));
+      expect(beat.lengthSync(), settled, reason: 'the grandchild kept writing after the kill');
+    }, timeout: const Timeout(Duration(seconds: 40)));
   });
 }
 
