@@ -17,7 +17,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from aura_assurance import users  # noqa: E402
 from aura_assurance.targets import check_target  # noqa: E402
 
-CHECKS = {"critical": "not_a_server_error,ignored_auth", "conformance": "all"}
+CHECKS = {"critical": "unexpected_server_error,ignored_auth", "conformance": "all"}
 
 
 def main(mode: str, role: str, out: Path) -> None:
@@ -40,6 +40,9 @@ def main(mode: str, role: str, out: Path) -> None:
             "AURA_QA_FUZZ_EXCLUDE",
             r"^/api/v3/(admin|auth|account)(/|$)|^/api/v3/billing/[^/]+/notify|^/api/v3/integrations/github/callback"),
     ]
+    os.environ["SCHEMATHESIS_HOOKS"] = "schemathesis_hooks"  # defines unexpected_server_error
+    os.environ["PYTHONPATH"] = os.pathsep.join(
+        p for p in (str(Path(__file__).resolve().parent), os.environ.get("PYTHONPATH", "")) if p)
     os.execvp("st", arguments)
 
 

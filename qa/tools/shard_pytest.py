@@ -19,11 +19,18 @@ from pathlib import Path
 
 SKIP_COPY = shutil.ignore_patterns("__pycache__", ".pytest_cache", "local_qdrant_storage")
 
+#: Files that need the shared database server quiet, run after the shards. The sync cursor is
+#: Postgres' `pg_snapshot_xmin`, which is server-wide: another shard's open transaction, in
+#: another database, holds it back and rows already pulled come again.
+ALONE = ("tests/load/test_sync_postgres.py",)
+
 
 def main(out: Path, fail_under: str, pattern: str = "tests/**/test_*.py", extra: tuple[str, ...] = ()) -> int:
     root = Path.cwd().parent
     shards = max(1, min(6, os.cpu_count() or 1))
-    files = sorted(Path().glob(pattern), key=lambda p: -p.stat().st_size)
+    found = sorted(Path().glob(pattern), key=lambda p: -p.stat().st_size)
+    alone = [p.as_posix() for p in found if p.as_posix() in ALONE]
+    files = [p for p in found if p.as_posix() not in ALONE]
     buckets: list[list[str]] = [[] for _ in range(shards)]
     for index, path in enumerate(files):  # snake over size order, so shards end up even
         turn, place = divmod(index, shards)
@@ -51,6 +58,18 @@ def main(out: Path, fail_under: str, pattern: str = "tests/**/test_*.py", extra:
         tail = (out / f"shard{number}.txt").read_text(encoding="utf-8", errors="replace")[-1500:]
         print(f"--- shard {number}: exit {code}\n{tail}", flush=True)
         if code not in (0, 5):  # 5: a shard that collected nothing
+            worst = 1
+
+    if alone:
+        runner = ["-m", "pytest"] if fail_under == "none" else ["-m", "coverage", "run", f"--rcfile={config}", "-m", "pytest"]
+        environment = {**os.environ, "COVERAGE_FILE": str(data / ".coverage.alone")}
+        done = subprocess.run([sys.executable, *runner, *alone, *extra, "-q", "-p", "no:cacheprovider",
+                               f"--junitxml={out / 'shard-alone.xml'}"],
+                              cwd=Path("/tmp/shard0/aura_backend"), env=environment,
+                              capture_output=True, text=True)
+        (out / "shard-alone.txt").write_text(done.stdout + done.stderr, encoding="utf-8")
+        print(f"--- run alone: exit {done.returncode}\n{done.stdout[-1500:]}", flush=True)
+        if done.returncode not in (0, 5):
             worst = 1
 
     if fail_under == "none":
