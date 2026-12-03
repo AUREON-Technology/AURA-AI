@@ -117,7 +117,10 @@ jobs:
         if: always()
         with:
           name: release-report
-          path: qa/reports/runs/
+          # Not the source snapshot each run takes for its containers.
+          path: |
+            qa/reports/runs/
+            !qa/reports/runs/*/src/**
           retention-days: 90
 
   promote:
@@ -142,7 +145,7 @@ jobs:
           SHA: ${{ github.sha }}
         run: |
           set -euo pipefail
-          report=$(ls -d release-report/*/report.json | head -1)
+          report=$(find release-report -mindepth 2 -maxdepth 2 -name report.json | head -n 1)
           sh scripts/verify-release.sh "$report" "$SHA" "$IMAGE"
       - name: Install Railway CLI
         run: npm install -g @railway/cli@5.71.0

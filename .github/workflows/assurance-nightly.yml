@@ -42,5 +42,8 @@ jobs:
         if: always()
         with:
           name: nightly-report
-          path: qa/reports/runs/
+          # Not the source snapshot each run takes for its containers.
+          path: |
+            qa/reports/runs/
+            !qa/reports/runs/*/src/**
           retention-days: 30
