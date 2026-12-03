@@ -82,6 +82,17 @@ void main() {
       expect(find.text(TurnStatusRow.toolOutputTrimmedCopy), findsOneWidget);
     });
 
+    // Audit C1 (2026-11-30): a server that cannot send private content to its model skips it,
+    // and the person was told only "reduced mode" -- right after uploading a document to ask about.
+    testWidgets('skipped documents and memories are named', (tester) async {
+      await tester.pumpWidget(_wrap(const TurnStatusRow(
+        meta: TurnMeta(degraded: true, degradedReasons: ['private_context_skipped']),
+        hasCitations: false,
+      )));
+      expect(find.text(TurnStatusRow.privateContextSkippedCopy), findsOneWidget);
+      expect(find.text(TurnStatusRow.reducedModeCopy), findsNothing);
+    });
+
     testWidgets('a provider fallback keeps the generic reduced-mode note', (tester) async {
       await tester.pumpWidget(_wrap(const TurnStatusRow(
         meta: TurnMeta(degraded: true, degradedReasons: ['provider_fallback']),

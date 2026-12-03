@@ -1,12 +1,13 @@
 "use client";
 
-import { useId, useState, type ReactNode } from "react";
+import { useId, useRef, useState, type ReactNode } from "react";
 import { LoaderCircle, ShieldCheck, TriangleAlert } from "lucide-react";
 
 import { Alert } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
+import { withIdempotency } from "@/lib/api";
 import { useI18n } from "@/lib/i18n/context";
 import { cn } from "@/lib/utils";
 
@@ -48,9 +49,13 @@ export function ConfirmDialog({
   const [mismatch, setMismatch] = useState(false);
   const [error, setError] = useState<unknown>(null);
   const inputId = useId();
+  // One key per opening of this dialog: a retry after a failed Confirm repeats the same writes
+  // with the same keys (audit A2); the next opening is a new operation.
+  const idempotencyKey = useRef<string>(crypto.randomUUID());
 
   // A reopened dialog starts clean: no earlier refusal or half-typed word.
   function close() {
+    idempotencyKey.current = crypto.randomUUID();
     setOpen(false);
     setTyped("");
     setMismatch(false);
@@ -67,7 +72,8 @@ export function ConfirmDialog({
     setMismatch(false);
     setError(null);
     try {
-      await onConfirm();
+      await withIdempotency(idempotencyKey.current, onConfirm);
+      idempotencyKey.current = crypto.randomUUID();
       setOpen(false);
       setTyped("");
     } catch (err) {

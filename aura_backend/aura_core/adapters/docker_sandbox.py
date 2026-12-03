@@ -524,6 +524,7 @@ class DockerSandboxRunner:
     async def create_task(
         self, *, user_id: Any | None = None, session_id: str | None = None, isolate: bool = False,
         workspace_root: str | None = None, origin: str | None = None,
+        host_device_id: str | None = None,
     ) -> SandboxHandle:
         # `origin` (WP8) is only meaningful to a paired desktop; accepted and ignored here, like
         # `workspace_root`, so a remote-origin turn does not fail with a TypeError on this runner.

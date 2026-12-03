@@ -12,6 +12,7 @@ import '../../engineering/presentation/engineer_consent_sheet.dart';
 import '../data/agent_config_repository.dart';
 import '../data/chat_repository.dart';
 import '../data/engineer_remote_folder.dart';
+import 'chat_scroll.dart';
 import 'chat_view_model.dart';
 import 'widgets/chat_composer.dart';
 import 'widgets/chat_header.dart';
@@ -20,6 +21,7 @@ import 'widgets/empty_state_chat.dart';
 import 'widgets/engineer_desktop_bar.dart';
 import 'widgets/message_bubble.dart';
 import 'widgets/pending_actions_card.dart';
+import 'widgets/server_approvals_banner.dart';
 import 'package:aura_client/core/network/aura_failure.dart';
 import 'package:aura_client/core/network/aura_failure_view.dart';
 import 'package:aura_client/l10n/l10n.dart';
@@ -41,7 +43,7 @@ class ChatPage extends ConsumerStatefulWidget {
 
 class _ChatPageState extends ConsumerState<ChatPage> {
   final _messageController = TextEditingController();
-  final _scrollController = ScrollController();
+  final _scrollController = StickyBottomController();
   final _scaffoldKey = GlobalKey<ScaffoldState>();
 
   @override
@@ -74,15 +76,7 @@ class _ChatPageState extends ConsumerState<ChatPage> {
     super.dispose();
   }
 
-  void _scrollToBottom() {
-    if (_scrollController.hasClients) {
-      _scrollController.animateTo(
-        _scrollController.position.maxScrollExtent,
-        duration: const Duration(milliseconds: 300),
-        curve: Curves.easeOut,
-      );
-    }
-  }
+  void _scrollToBottom() => _scrollController.scrollToEnd();
 
   /// WP8 (D-10): an Engineer turn from here works in the folder the desktop bar shows, on the
   /// user's own computer. Null for any other persona, and whenever the computer offers none.
@@ -147,7 +141,12 @@ class _ChatPageState extends ConsumerState<ChatPage> {
         final previousLast = (previousMessages != null && previousMessages.isNotEmpty)
             ? previousMessages.last
             : null;
-        if (previousLast != null && previousLast.id == messages.last.id) return;
+        if (previousLast != null && previousLast.id == messages.last.id) {
+          // The newest message grew (a streamed answer): follow it, unless the reader has
+          // scrolled up to read something earlier.
+          _scrollController.followIfPinned();
+          return;
+        }
         WidgetsBinding.instance.addPostFrameCallback((_) {
           if (mounted) _scrollToBottom();
         });
@@ -205,9 +204,22 @@ class _ChatPageState extends ConsumerState<ChatPage> {
                           // how many encrypted rows get decrypted on first load of a long
                           // conversation). Fewer than the limit means history is exhausted.
                           final hasMoreHistory = messages.length >= visibleLimit;
+                          // Each reply's prompt (for feedback), worked out once per list rather than
+                          // by scanning back from every row on every build (audit F8).
+                          final promptFor = <String, String>{};
+                          String? lastUser;
+                          for (final m in messages) {
+                            if (m.role == 'user') {
+                              lastUser = m.content;
+                            } else if (lastUser != null) {
+                              promptFor[m.id] = lastUser;
+                            }
+                          }
                           final itemCount = messages.length + (hasMoreHistory ? 1 : 0);
 
-                          return ListView.builder(
+                          // Selectable, so any part of an answer can be copied (a browser and a
+                          // desktop window have no other way to get text out of the app).
+                          return SelectionArea(child: ListView.builder(
                             controller: _scrollController,
                             padding: const EdgeInsets.symmetric(horizontal: AuraSpacing.xl, vertical: AuraSpacing.lg),
                             itemCount: itemCount,
@@ -226,22 +238,13 @@ class _ChatPageState extends ConsumerState<ChatPage> {
                                 );
                               }
                               final msg = messages[hasMoreHistory ? index - 1 : index];
-                              String? userPrompt;
-                              if (msg.role != 'user') {
-                                for (var i = (hasMoreHistory ? index - 1 : index) - 1; i >= 0; i--) {
-                                  if (messages[i].role == 'user') {
-                                    userPrompt = messages[i].content;
-                                    break;
-                                  }
-                                }
-                              }
                               return MessageBubble(
                                 message: msg,
                                 isUser: msg.role == 'user',
-                                userPrompt: userPrompt,
+                                userPrompt: promptFor[msg.id],
                               );
                             },
-                          );
+                          ));
                         },
                         loading: () => Center(child: CircularProgressIndicator(color: palette.brand)),
                         error: (err, _) => Center(
@@ -250,6 +253,8 @@ class _ChatPageState extends ConsumerState<ChatPage> {
                       )),
                     ),
                     const PendingActionsCard(),
+                    // Audit E3: held calls of this chat raised on another device.
+                    AuraReadableWidth(child: ServerApprovalsBanner(conversationId: activeSessionId)),
                     // WP8: which folder on the user's computer an Engineer turn works in.
                     if (isEngineer) const EngineerDesktopBar(),
                     AuraReadableWidth(

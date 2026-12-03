@@ -44,7 +44,8 @@ class StatusBar extends ConsumerWidget {
     final otherServer = status?.pairedToDifferentServer(ref.watch(backendUrlProvider)) ?? false;
     final needsRepair = (status?.needsRepair ?? false) || (reachable && otherServer);
     final pendingApprovals = ref.watch(approvalNotifierProvider).pendingApprovals;
-    final update = ref.watch(desktopUpdateProvider).value;
+    final updateCheck = ref.watch(desktopUpdateProvider);
+    final update = updateCheck.hasError ? null : updateCheck.value;
 
     // Everything below used to be a literal: 'main', 'Ln 1, Col 1', 'LF'.
     // The status bar is the one always-visible readout in the IDE, and a
@@ -160,6 +161,22 @@ class StatusBar extends ConsumerWidget {
                       ? context.l10n.ideStatusRollBackTo(update.version.toString())
                       : context.l10n.ideStatusUpdateTo(update.version.toString()),
                   color: palette.warning,
+                  density: ideDensity,
+                ),
+              ),
+            ),
+          // Audit D2: a failed check (unreachable channel, bad signature, a build without a
+          // signing key) is said, not shown as "up to date". Tap to check again.
+          if (updateCheck.hasError)
+            Tooltip(
+              message: context.l10n.ideStatusUpdateCheckFailedTooltip('${updateCheck.error}'),
+              child: InkWell(
+                key: const ValueKey('status-bar-update-failed'),
+                onTap: () => ref.invalidate(desktopUpdateProvider),
+                child: _StatusItem(
+                  icon: Icons.sync_problem_outlined,
+                  text: context.l10n.ideStatusUpdateCheckFailed,
+                  color: palette.textDisabled,
                   density: ideDensity,
                 ),
               ),

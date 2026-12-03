@@ -64,6 +64,9 @@ class _Connection {
         return;
       }
       if (frame['type'] == 'stream') return;
+      // Not a reply (the `hello` that follows `auth`, a `renew`): the real backend handles or
+      // ignores these, and none answers a call.
+      if (frame['type'] != 'result' && frame['type'] != 'error') return;
       final id = frame['id'] as String;
       _replies.remove(id)?.complete(frame);
     }, onDone: () {

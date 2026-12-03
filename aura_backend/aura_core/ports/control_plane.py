@@ -455,8 +455,8 @@ class ObservabilityStack(Protocol):
         """Create or replace one Prometheus rule group in ``namespace``."""
         ...
 
-    async def rule_groups(self, namespace: str) -> Sequence[str]:
-        """The names of the rule groups loaded in ``namespace``."""
+    async def rule_groups(self, namespace: str) -> Mapping[str, Mapping[str, Any]]:
+        """The rule groups loaded in ``namespace``, by name."""
         ...
 
     async def query(self, promql: str) -> Sequence[Mapping[str, Any]]:

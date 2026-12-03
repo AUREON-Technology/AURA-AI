@@ -11,10 +11,12 @@ import 'package:aura_client/core/ai/vision/chat_images.dart';
 import 'package:aura_client/core/sync/remote_deletes.dart';
 import 'package:aura_client/core/sync/sync_payloads.dart';
 import 'package:aura_client/core/undo/undoable_deletes.dart';
+import 'package:aura_client/core/network/aura_api_client.dart';
 import 'package:aura_client/core/network/aura_api_error.dart';
 import 'package:aura_client/core/ai/engineer/engineer_consent_repository.dart';
 import 'agent_config_repository.dart';
 import 'chat_connection_error.dart';
+import 'server_approvals.dart';
 import 'turn_meta.dart';
 
 // `interrupted`: the stream ended early (Stop, a drop, or the idle timeout) and whatever text had
@@ -58,6 +60,41 @@ _SseSendOutcome? _engineerRefusal(String? errorKind) => switch (errorKind) {
 /// How long the server keeps a held turn's approval ids (its confirmation TTL): a held call older
 /// than this cannot be approved any more, so it is not offered again after a restart.
 const kHeldTurnTtl = Duration(hours: 1);
+
+/// How a plan-feedback comment (`POST /api/v3/chat/plan-feedback`) ended.
+enum PlanFeedbackStatus {
+  /// The planner rewrote the plan; the held calls were replaced and carry new approval ids.
+  revised,
+
+  /// Nothing changed (an approval, or a question): the held calls and their ids are as they were.
+  unchanged,
+
+  /// The held plan is gone: expired, already used, or not this person's (`409
+  /// confirmation_invalid`). Approving it would fail the same way.
+  expired,
+
+  /// The plan cannot be revised (the revision allowance is used, or the planner could not do it).
+  /// The original is untouched and can still be approved.
+  notRevisable,
+
+  /// Anything else: no network, a server error, a bad request. The original is untouched.
+  failed,
+}
+
+class PlanFeedbackOutcome {
+  const PlanFeedbackOutcome(this.status, {this.note, this.approved = false, this.calls = const []});
+
+  final PlanFeedbackStatus status;
+
+  /// The server's own English sentence for the outcome; the UI uses its own localized words.
+  final String? note;
+
+  /// The comment read as an approval of the plan as written ([PlanFeedbackStatus.unchanged]).
+  final bool approved;
+
+  /// The calls now awaiting approval, with their new ids ([PlanFeedbackStatus.revised]).
+  final List<PendingToolCall> calls;
+}
 
 class PendingActions extends Notifier<List<dynamic>> {
   @override
@@ -174,13 +211,130 @@ class ChatRepository {
     return query.watch().map((rows) => rows.reversed.toList());
   }
 
-  // Watch all active conversations (grouped by conversationId, ordering by latest)
+  // Watch all active conversations (grouped by conversationId), the one with the newest message
+  // first. The comment used to say "ordering by latest" while the query had no ORDER BY, so the
+  // sidebar listed conversations in whatever order SQLite grouped them.
   Stream<List<String>> watchConversations() {
+    final newest = _db.messages.createdAt.max();
     final query = _db.selectOnly(_db.messages)
-      ..addColumns([_db.messages.conversationId])
-      ..groupBy([_db.messages.conversationId]);
+      ..addColumns([_db.messages.conversationId, newest])
+      ..groupBy([_db.messages.conversationId])
+      ..orderBy([OrderingTerm.desc(newest)]);
 
     return query.map((row) => row.read(_db.messages.conversationId)!).watch();
+  }
+
+  /// What to call [conversationId] in a list: its first message, so a conversation is known by
+  /// what it was about rather than by an id. Null while it has no user message yet.
+  Stream<String?> watchConversationTitle(String conversationId) {
+    final query = _db.select(_db.messages)
+      ..where((m) => m.conversationId.equals(conversationId) & m.role.equals('user'))
+      ..orderBy([(m) => OrderingTerm(expression: m.createdAt, mode: OrderingMode.asc)])
+      ..limit(1);
+    return query.watchSingleOrNull().map((row) => row == null ? null : conversationTitleFrom(row.content));
+  }
+
+  /// Every conversation's list title at once: id -> [conversationTitleFrom] of its first user
+  /// message. One query for the whole sidebar, where a [watchConversationTitle] per row opened one
+  /// stream per conversation (audit F7). Mapped through the table, so `content` is decrypted the
+  /// same way as everywhere else; a conversation with no user message yet is simply absent.
+  Stream<Map<String, String?>> watchConversationTitles() {
+    return _db
+        .customSelect(
+          'SELECT m.* FROM messages m WHERE m.role = \'user\' AND m.created_at = '
+          '(SELECT MIN(f.created_at) FROM messages f '
+          'WHERE f.conversation_id = m.conversation_id AND f.role = \'user\')',
+          readsFrom: {_db.messages},
+        )
+        .watch()
+        .map((rows) {
+      final titles = <String, String?>{};
+      for (final row in rows) {
+        final message = _db.messages.map(row.data);
+        // Two first messages with the same timestamp: keep one, like the per-row query did.
+        titles.putIfAbsent(message.conversationId, () => conversationTitleFrom(message.content));
+      }
+      return titles;
+    });
+  }
+
+  /// What the person set on each chat (its title, pin and archive flag), by conversation id. Only chats that
+  /// have something set are present.
+  Stream<Map<String, ChatConversation>> watchConversationSettings() {
+    return _db.select(_db.conversations).watch().map((rows) => {for (final r in rows) r.conversationId: r});
+  }
+
+  /// Longest title a rename keeps; the list shows one line of it anyway.
+  static const int maxConversationTitleLength = 120;
+
+  /// Names [conversationId] [title]. Null or blank goes back to the automatic title (its first
+  /// message). Synced to the person's other devices.
+  Future<void> renameConversation(String conversationId, String? title) {
+    var name = title?.replaceAll(RegExp(r'\s+'), ' ').trim();
+    if (name != null && name.length > maxConversationTitleLength) {
+      name = name.substring(0, maxConversationTitleLength).trimRight();
+    }
+    return _saveConversationSettings(
+      conversationId,
+      title: Value(name == null || name.isEmpty ? null : name),
+    );
+  }
+
+  /// Pins [conversationId] to the top of the list, or unpins it. Synced.
+  Future<void> setConversationPinned(String conversationId, bool pinned) {
+    return _saveConversationSettings(conversationId, pinned: Value(pinned));
+  }
+
+  /// Archives [conversationId] (out of the list, into its Archived section) or brings it back.
+  /// Synced. Archiving also unpins: a chat cannot sit at the top of a list it has left.
+  Future<void> setConversationArchived(String conversationId, bool archived) {
+    return _saveConversationSettings(
+      conversationId,
+      archived: Value(archived),
+      pinned: archived ? const Value(false) : const Value.absent(),
+    );
+  }
+
+  Future<void> _unarchiveOnActivity(String conversationId) async {
+    final row = await (_db.select(_db.conversations)..where((c) => c.conversationId.equals(conversationId)))
+        .getSingleOrNull();
+    if (row != null && row.archived) await setConversationArchived(conversationId, false);
+  }
+
+  /// Creates or updates the chat's settings row and queues the whole row for the server, in one
+  /// transaction so the local change and its upload cannot come apart.
+  Future<void> _saveConversationSettings(
+    String conversationId, {
+    Value<String?> title = const Value.absent(),
+    Value<bool> pinned = const Value.absent(),
+    Value<bool> archived = const Value.absent(),
+  }) async {
+    await _db.transaction(() async {
+      final existing = await (_db.select(_db.conversations)
+            ..where((c) => c.conversationId.equals(conversationId)))
+          .getSingleOrNull();
+      final id = existing?.id ?? _uuid.v4();
+      final change = ConversationsCompanion(
+        id: Value(id),
+        conversationId: Value(conversationId),
+        title: title,
+        pinned: pinned,
+        archived: archived,
+        updatedAt: Value(DateTime.now()),
+      );
+      if (existing == null) {
+        await _db.into(_db.conversations).insert(change);
+      } else {
+        await (_db.update(_db.conversations)..where((c) => c.id.equals(id))).write(change);
+      }
+      final row = await (_db.select(_db.conversations)..where((c) => c.id.equals(id))).getSingle();
+      await _db.enqueueOutbox(
+        table: 'conversations',
+        recordId: id,
+        operation: 'upsert',
+        payload: SyncPayloads.conversation(row),
+      );
+    });
   }
 
   /// Same as [watchConversations], scoped to conversations that have at least one assistant
@@ -287,6 +441,8 @@ class ChatRepository {
           ),
         );
         await _enqueueUpsert(userMsgId);
+        // Writing in an archived chat brings it back to the list, where the conversation now is.
+        await _unarchiveOnActivity(conversationId);
       }
 
       // 2. Save Placeholder Assistant Message
@@ -353,7 +509,7 @@ class ChatRepository {
       } else if (sseOutcome.outcome == _SseSendOutcome.unavailable) {
         // Deliberately without `kChatConnectionErrorPrefix`: that prefix is what puts a Retry
         // card on the row, and retrying this turn reaches the same refusal.
-        await _updateMessageText(assistantMsgId, kChatFeatureUnavailableText);
+        await _updateMessageText(assistantMsgId, chatUnavailableText(sseOutcome.details, agentId: activeAgentId));
       } else if (sseOutcome.outcome == _SseSendOutcome.consentRequired) {
         // Consent was withdrawn elsewhere, or the notice changed: what this app knew is stale.
         await _updateMessageText(assistantMsgId, kChatEngineerConsentNeededText);
@@ -368,7 +524,10 @@ class ChatRepository {
       } else if (sseOutcome.outcome == _SseSendOutcome.quotaExhausted) {
         await _updateMessageText(assistantMsgId, engineerLimitReachedText(sseOutcome.details));
       } else if (sseOutcome.outcome == _SseSendOutcome.approvalExpired) {
-        await _updateMessageText(assistantMsgId, kChatApprovalExpiredText);
+        await _updateMessageText(
+          assistantMsgId,
+          await _alreadyApproved(approvalIds) ? kChatApprovalAlreadyUsedText : kChatApprovalExpiredText,
+        );
       } else if (sseOutcome.message != null) {
         answered = false;
         await _updateMessageText(
@@ -499,6 +658,61 @@ class ChatRepository {
     return true;
   }
 
+  /// Approves held calls this device only knows from the server's list (audit E3): it has no
+  /// local copy of the held turn, so it resends just their approval ids. The server resumes the
+  /// held turn as it was proposed -- its own message, persona, folder and computer -- and streams
+  /// the answer into this conversation. Returns whether the turn was answered.
+  Future<bool> approveServerHeld({
+    required String conversationId,
+    required List<ServerApproval> approvals,
+  }) async {
+    if (approvals.isEmpty || _ref.read(streamingMessageIdProvider) != null) return false;
+    return sendChatMessage(
+      conversationId: conversationId,
+      // Replaced server-side by the held turn's own message; never stored here.
+      userContent: 'approve',
+      approvalIds: [for (final a in approvals) a.approvalId],
+      persistUserMessage: false,
+    );
+  }
+
+  /// Refuses held calls this device only knows from the server's list (audit E3). One request
+  /// per held turn: refusing one call discards the turn server-side.
+  Future<void> rejectServerHeld(List<ServerApproval> approvals) async {
+    final perTurn = <String, String>{};
+    for (final a in approvals) {
+      perTurn.putIfAbsent(a.turnId ?? a.approvalId, () => a.approvalId);
+    }
+    for (final approvalId in perTurn.values) {
+      try {
+        await _ref.read(auraApiClientProvider).json(
+              method: 'POST',
+              path: '/api/v3/approvals/${Uri.encodeComponent(approvalId)}/reject',
+              timeout: const Duration(seconds: 15),
+            );
+      } catch (e) {
+        debugPrint('[Chat] server-side reject of $approvalId failed: $e');
+      }
+    }
+  }
+
+  /// Whether the server already released [approvalIds] to run (audit E7): an approval resent
+  /// after its first answer was lost is refused as no longer valid, and that must not read as
+  /// "expired, ask again" for an action that ran. Best-effort: anything unknown reads as expired.
+  Future<bool> _alreadyApproved(List<String> approvalIds) async {
+    if (approvalIds.isEmpty) return false;
+    try {
+      final row = await _ref.read(auraApiClientProvider).json(
+            method: 'GET',
+            path: '/api/v3/approvals/${Uri.encodeComponent(approvalIds.first)}',
+            timeout: const Duration(seconds: 10),
+          );
+      return row['status'] == 'approved';
+    } catch (_) {
+      return false;
+    }
+  }
+
   /// G-14a: offers again the held calls of [conversationId] that were neither approved nor
   /// declined and are still inside the server's TTL ([kHeldTurnTtl], from the turn), so an app
   /// restart does not lose a confirmation the server is still waiting for. Idempotent.
@@ -575,10 +789,106 @@ class ChatRepository {
     return null;
   }
 
-  /// Rejects pending calls locally -- no request is sent. The backend never receives their
-  /// approval ids, so nothing runs and the held turn simply expires server-side. The answer is
-  /// persisted on the held turn, so a restart does not offer the calls again (G-14a).
+  /// Tells a held plan what to change (`POST /api/v3/chat/plan-feedback`, ADR-047). Nothing runs.
+  ///
+  /// [calls] are one turn's held calls; their approval ids name the held plan. When the planner
+  /// revises it, the server issues **new** approval ids and the old ones stop working, so the held
+  /// calls are replaced here in memory and in the saved turn (a restart then offers the revised
+  /// plan, not the dead one). A comment that is an approval or a question leaves everything as it
+  /// was. A failure leaves the original plan held and approvable.
+  Future<PlanFeedbackOutcome> revisePendingPlan({
+    required String conversationId,
+    required List<PendingToolCall> calls,
+    required String feedback,
+  }) async {
+    final text = feedback.trim();
+    final approvable = calls.where((c) => c.canConfirm && c.turnId != null).toList();
+    if (text.isEmpty || approvable.isEmpty) return const PlanFeedbackOutcome(PlanFeedbackStatus.failed);
+    final turnId = approvable.first.turnId!;
+    if (approvable.any((c) => c.turnId != turnId)) return const PlanFeedbackOutcome(PlanFeedbackStatus.failed);
+
+    final Map<String, dynamic> json;
+    try {
+      json = await _ref.read(auraApiClientProvider).json(
+            method: 'POST',
+            path: '/api/v3/chat/plan-feedback',
+            body: {
+              'approval_ids': [for (final c in approvable) c.approvalId!],
+              'feedback': text,
+              'session_id': conversationId,
+            },
+            // The planner writes the revised plan: a model call, as slow as planning a turn.
+            timeout: const Duration(seconds: 200),
+          );
+    } on AuraApiError catch (e) {
+      if (e.statusCode == 409) return PlanFeedbackOutcome(PlanFeedbackStatus.expired, note: e.message);
+      if (e.statusCode == 500 && e.error == 'planning_error') {
+        return PlanFeedbackOutcome(PlanFeedbackStatus.notRevisable, note: e.message);
+      }
+      return PlanFeedbackOutcome(PlanFeedbackStatus.failed, note: e.message);
+    }
+
+    final note = json['note']?.toString();
+    if (json['revised'] != true) {
+      return PlanFeedbackOutcome(PlanFeedbackStatus.unchanged, note: note, approved: json['approved'] == true);
+    }
+
+    final fresh = [
+      for (final raw in (json['pending_tool_calls'] as List? ?? const []))
+        if (raw is Map) PendingToolCall.fromJson(Map<String, dynamic>.from(raw)).copyWith(turnId: turnId),
+    ];
+    final steps = [
+      for (final raw in (json['plan'] as List? ?? const []))
+        if (raw is Map) PlanStep.fromJson(Map<String, dynamic>.from(raw)),
+    ];
+    // The old ids are dead on the server: swap them for the new ones before anything can send them.
+    final notifier = _ref.read(pendingConfirmationProvider.notifier);
+    notifier.removeByTurnId(turnId);
+    notifier.addPending(fresh);
+    final held = await _heldTurn(conversationId, turnId);
+    if (held != null) {
+      final meta = TurnMeta.decode(held.assistant.turnMetaJson);
+      await _updateMessageTurnMeta(
+        held.assistant.id,
+        meta.copyWith(
+          pendingToolCalls: fresh,
+          plan: steps.isEmpty ? null : steps,
+          revised: true,
+          confirmationResolved: fresh.isEmpty,
+        ),
+      );
+    }
+    return PlanFeedbackOutcome(PlanFeedbackStatus.revised, note: note, calls: fresh);
+  }
+
+  /// Rejects pending calls: resolved on this device first (persisted on the held turn, so a
+  /// restart does not offer them again; G-14a), then refused on the server with
+  /// `POST /approvals/{id}/reject`, so another device can no longer approve them and the ledger
+  /// records "rejected" rather than an expiry (audit E2). Refusing one call discards its whole
+  /// held turn on the server, so one request per turn is enough. The server call is best-effort:
+  /// offline, or already resolved elsewhere (409), the held turn still expires as before.
   Future<void> rejectPendingCalls(List<PendingToolCall> calls) async {
+    await _rejectLocally(calls);
+    final perTurn = <String, String>{};
+    for (final call in calls) {
+      final approvalId = call.approvalId;
+      if (approvalId == null) continue;
+      perTurn.putIfAbsent(call.turnId ?? approvalId, () => approvalId);
+    }
+    for (final approvalId in perTurn.values) {
+      try {
+        await _ref.read(auraApiClientProvider).json(
+              method: 'POST',
+              path: '/api/v3/approvals/${Uri.encodeComponent(approvalId)}/reject',
+              timeout: const Duration(seconds: 15),
+            );
+      } catch (e) {
+        debugPrint('[Chat] server-side reject of $approvalId failed: $e');
+      }
+    }
+  }
+
+  Future<void> _rejectLocally(List<PendingToolCall> calls) async {
     final notifier = _ref.read(pendingConfirmationProvider.notifier);
     for (final call in calls) {
       if (call.approvalId != null) {
@@ -749,7 +1059,7 @@ class ChatRepository {
                 modelUsed: "server-sse",
                 errorMessage: 'capability_unavailable',
               );
-              return const _SseResult(_SseSendOutcome.unavailable);
+              return _SseResult(_SseSendOutcome.unavailable, null, event.details);
             }
             await _logTelemetry(
               eventType: "error",
@@ -975,6 +1285,12 @@ class ChatRepository {
     for (final row in rows) {
       await _enqueueDelete(row.id);
     }
+    // Its title and pin go with it, on every device.
+    final settings = await (_db.select(_db.conversations)..where((c) => c.conversationId.equals(conversationId))).get();
+    await (_db.delete(_db.conversations)..where((c) => c.conversationId.equals(conversationId))).go();
+    for (final row in settings) {
+      await _db.enqueueOutbox(table: 'conversations', recordId: row.id, operation: 'delete');
+    }
     await _ref.read(remoteDeletesProvider).request(RemoteDeleteKind.chatSession, conversationId);
   }
 }
@@ -1044,6 +1360,31 @@ Stream<List<String>> _withoutPendingDeletes(Ref ref, Stream<List<String>> sessio
     (list) => list.where((s) => !pendingDeletes.contains(chatSessionUndoKey(s))).toList(),
   );
 }
+
+/// The title a conversation list shows for a first message [content]: its text (not the
+/// "[N images attached]" marker), on one line, at most [maxLength] characters. Null when nothing
+/// readable is left.
+String? conversationTitleFrom(String content, {int maxLength = 48}) {
+  final text = splitImagesNote(content).text.replaceAll(RegExp(r'\s+'), ' ').trim();
+  if (text.isEmpty) return null;
+  if (text.length <= maxLength) return text;
+  return '${text.substring(0, maxLength - 1).trimRight()}…';
+}
+
+/// One conversation's list title; null until it has a message of the user's own.
+final conversationTitleProvider = StreamProvider.autoDispose.family<String?, String>((ref, conversationId) {
+  return ref.watch(chatRepositoryProvider).watchConversationTitle(conversationId);
+});
+
+/// What the person set on each chat (title, pin), by conversation id.
+final conversationSettingsProvider = StreamProvider.autoDispose<Map<String, ChatConversation>>((ref) {
+  return ref.watch(chatRepositoryProvider).watchConversationSettings();
+});
+
+/// Every conversation's list title, from one query (see [ChatRepository.watchConversationTitles]).
+final conversationTitlesProvider = StreamProvider.autoDispose<Map<String, String?>>((ref) {
+  return ref.watch(chatRepositoryProvider).watchConversationTitles();
+});
 
 // Conversations list stream provider
 final conversationsStreamProvider = StreamProvider.autoDispose<List<String>>((ref) {

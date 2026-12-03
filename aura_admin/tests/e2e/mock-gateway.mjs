@@ -529,7 +529,14 @@ const RULE_GROUPS = [
 ];
 
 function freshGrafana() {
-  return { loaded: [], failGroup: null };
+  return { loaded: [], failGroup: null, outdated: [], extra: [], unreadable: false };
+}
+
+// The state monitoring.py reports for one rule group.
+function ruleState(grafana, name) {
+  if (grafana.unreadable) return "unknown";
+  if (!grafana.loaded.includes(name)) return "missing";
+  return grafana.outdated.includes(name) ? "outdated" : "current";
 }
 
 function freshQdrant() {
@@ -582,7 +589,16 @@ const state = {
     { id: "docs", type: "web", uri: "https://example.com/docs", enabled: true, trust_tier: 2, last_success_at: null },
     // PATCH on this one fails the way a store outage does, for the console's error banner.
     { id: "flaky", type: "web", uri: "https://example.com/flaky", enabled: true, trust_tier: 2, last_success_at: null },
+    // Deleted by the source-delete spec (audit A3); has live documents, so the gateway
+    // refuses (409) a delete that does not say what happens to them.
+    { id: "old-wiki", type: "web", uri: "https://example.com/old-wiki", enabled: true, trust_tier: 2, last_success_at: null },
   ],
+  sourceDocumentCounts: { "old-wiki": 3 },
+  // Raw paths (with query) of every DELETE /admin/sources/..., for the specs to read.
+  sourceDeletes: [],
+  // access token -> status: GET /admin/me answers that status for that session only (an outage
+  // seen by one spec, never by the specs running beside it). Set by /__test/me-outage.
+  meOutages: {},
   localModels: [{ name: "qwen2.5:3b" }, { name: "library/llama3:8b" }],
   // Raw request paths of DELETE /admin/local-models/..., to check the proxy kept the encoding.
   localModelDeletes: [],
@@ -613,6 +629,11 @@ const state = {
   ],
   customerLists: 0,
   graceCalls: 0,
+  // Idempotency-Key of each extend-grace call, in order (audit A2).
+  graceKeys: [],
+  // Background admin operations by id (audit A6); each succeeds shortly after it starts.
+  operations: {},
+  operationPolls: 0,
 };
 
 const CUSTOMERS_AT_START = JSON.stringify(state.customers);
@@ -626,6 +647,20 @@ function json(response, status, body) {
 
 // AuraError.to_dict() raised as an HTTPException detail: v3's handler puts it at the top level
 // and keeps it under `detail` (aura_core/api/v3.py, wrapped_domain_error_handler).
+/** A running operation that succeeds with [result] a moment later, as the real tracker does. */
+function startOperation(kind, target, result) {
+  const id = `op-${Object.keys(state.operations).length + 1}`;
+  const operation = {
+    id, kind, target, started_by: "mock", status: "running",
+    started_at: new Date().toISOString(), finished_at: null, result: null, error: null,
+  };
+  state.operations[id] = operation;
+  setTimeout(() => {
+    Object.assign(operation, { status: "succeeded", result, finished_at: new Date().toISOString() });
+  }, 300);
+  return { ...operation };
+}
+
 function auraError(response, status, error, message, retryable = false, details = {}) {
   const body = { error, message, retryable, details };
   json(response, status, { ...body, detail: body });
@@ -755,6 +790,24 @@ const server = http.createServer(async (request, response) => {
     return;
   }
 
+  if (method === "POST" && path === "/__test/me-outage") {
+    const body = await readBody(request);
+    if (body.status) state.meOutages[body.token] = body.status;
+    else delete state.meOutages[body.token];
+    json(response, 200, { token: body.token, status: body.status ?? null });
+    return;
+  }
+
+  if (method === "GET" && path === "/__test/operations") {
+    json(response, 200, { operations: Object.values(state.operations), polls: state.operationPolls });
+    return;
+  }
+
+  if (method === "GET" && path === "/__test/source-deletes") {
+    json(response, 200, { deletes: state.sourceDeletes });
+    return;
+  }
+
   if (method === "GET" && path === "/__test/refresh-replays") {
     json(response, 200, { replays: Object.values(refreshReplays).reduce((a, b) => a + b, 0) });
     return;
@@ -766,7 +819,7 @@ const server = http.createServer(async (request, response) => {
   }
 
   if (method === "GET" && path === "/__test/customer-lists") {
-    json(response, 200, { calls: state.customerLists, grace_calls: state.graceCalls });
+    json(response, 200, { calls: state.customerLists, grace_calls: state.graceCalls, grace_keys: state.graceKeys });
     return;
   }
 
@@ -804,6 +857,13 @@ const server = http.createServer(async (request, response) => {
     if (new URL(request.url, "http://mock").searchParams.has("no-gw-healthcheck")) {
       state.control.railway.services["svc-gw"].healthcheck = "";
     }
+    json(response, 200, { ok: true });
+    return;
+  }
+  // What Grafana looks like to the Monitoring tab: changed or leftover groups, or unreadable.
+  if (method === "POST" && path === "/__test/grafana-state") {
+    const body = await readBody(request);
+    Object.assign(state.control.grafana, body);
     json(response, 200, { ok: true });
     return;
   }
@@ -851,6 +911,11 @@ const server = http.createServer(async (request, response) => {
   }
 
   if (method === "GET" && path === "/api/v3/admin/me") {
+    const outage = state.meOutages[(request.headers.authorization || "").replace(/^Bearer\s+/i, "")];
+    if (outage) {
+      auraError(response, outage, "unavailable", "the gateway is unavailable", true);
+      return;
+    }
     if (!platformGate(response, who, "Developer")) return;
     json(response, 200, {
       uid: who.uid,
@@ -1025,10 +1090,14 @@ const server = http.createServer(async (request, response) => {
           stack: { slug: "aurastack", grafana_url: "https://aurastack.grafana.net" },
           rules: {
             namespace: "aura",
-            groups: RULE_GROUPS.map(([name, rules]) => ({ name, rules, loaded: gf.loaded.includes(name) })),
-            all_loaded: RULE_GROUPS.every(([name]) => gf.loaded.includes(name)),
+            groups: RULE_GROUPS.map(([name, rules]) => {
+              const state = ruleState(gf, name);
+              return { name, rules, state, loaded: state === "current" || state === "outdated" };
+            }),
+            all_loaded: RULE_GROUPS.every(([name]) => ruleState(gf, name) === "current"),
+            extra: gf.extra,
           },
-          scrape: { state: "missing", job: "aura-gateway", url: `${base}/metrics`, interval_s: 60,
+          scrape: { state: gf.unreadable ? "unknown" : "missing",job: "aura-gateway", url: `${base}/metrics`, interval_s: 60,
             auth: "Bearer: the value of AURA_METRICS_TOKEN on the gateway", metrics_token_set: false },
           uptime: {
             checks: [
@@ -1038,7 +1107,7 @@ const server = http.createServer(async (request, response) => {
             observed: [{ job: "AURA liveness", instance: `${base}/health/live`, success_ratio: 1 }],
           },
           firing: [{ alertname: "AuraHighErrorRate", severity: "warning" }],
-          errors: [],
+          errors: gf.unreadable ? ["Grafana Cloud refused the token (it needs metrics:read)"] : [],
         });
         return;
       }
@@ -1655,7 +1724,37 @@ const server = http.createServer(async (request, response) => {
   if (method === "POST" && path === "/api/v3/admin/local-models/pull") {
     if (!coreGate(response, who, "SuperAdmin")) return;
     const body = await readBody(request);
-    json(response, 200, { pulled: body.name, progress: {} });
+    const result = { pulled: body.name, progress: {} };
+    if (url.searchParams.get("background") === "true") {
+      json(response, 202, { operation: startOperation("local_model_pull", body.name, result) });
+      return;
+    }
+    json(response, 200, result);
+    return;
+  }
+
+  // aura_core/api/admin.py + admin_operations.py (audit A6): a background operation's state.
+  if (method === "POST" && path === "/api/v3/admin/index/rebuild") {
+    if (!coreGate(response, who, "Admin")) return;
+    const result = { index: "aura_chunks__mock__v2", documents: 3, chunks: 9, failures: 0, promoted: true, gate_failures: [], measurements: {} };
+    if (url.searchParams.get("background") === "true") {
+      json(response, 202, { operation: startOperation("index_rebuild", "aura_chunks__mock__v2", result) });
+      return;
+    }
+    json(response, 200, result);
+    return;
+  }
+
+  const operationPath = path.match(/^\/api\/v3\/admin\/operations\/([^/]+)$/);
+  if (method === "GET" && operationPath) {
+    if (!coreGate(response, who, "Admin")) return;
+    const operation = state.operations[decodeURIComponent(operationPath[1])];
+    if (!operation) {
+      auraError(response, 404, "not_found", "no such operation");
+      return;
+    }
+    state.operationPolls += 1;
+    json(response, 200, { operation });
     return;
   }
 
@@ -1686,6 +1785,29 @@ const server = http.createServer(async (request, response) => {
   if (method === "GET" && path === "/api/v3/admin/refresh/latest") {
     if (!coreGate(response, who, "Admin")) return;
     json(response, 200, { report: null, run: null });
+    return;
+  }
+
+  // aura_core/api/admin.py: a source with live documents is not deleted until the caller says
+  // what happens to them (?documents=retire|keep); otherwise 409.
+  const sourceDocs = path.match(/^\/api\/v3\/admin\/sources\/([^/]+)\/documents$/);
+  if (method === "GET" && sourceDocs) {
+    if (!coreGate(response, who, "Admin")) return;
+    json(response, 200, { count: state.sourceDocumentCounts[decodeURIComponent(sourceDocs[1])] ?? 0 });
+    return;
+  }
+  const sourceRow = path.match(/^\/api\/v3\/admin\/sources\/([^/]+)$/);
+  if (method === "DELETE" && sourceRow) {
+    if (!coreGate(response, who, "SuperAdmin")) return;
+    const id = decodeURIComponent(sourceRow[1]);
+    const choice = url.searchParams.get("documents");
+    if ((state.sourceDocumentCounts[id] ?? 0) > 0 && choice !== "retire" && choice !== "keep") {
+      auraError(response, 409, "conflict", "say whether to retire or keep its documents", false);
+      return;
+    }
+    state.sourceDeletes.push(`${path}${url.search}`);
+    state.sources = state.sources.filter((row) => row.id !== id);
+    json(response, 200, { deleted: id, documents: choice ?? "none" });
     return;
   }
 
@@ -1758,6 +1880,7 @@ const server = http.createServer(async (request, response) => {
   if (method === "POST" && grace) {
     if (!coreGate(response, who, "SuperAdmin")) return;
     state.graceCalls += 1;
+    state.graceKeys.push(request.headers["idempotency-key"] ?? null);
     const body = await readBody(request);
     if (!Number.isInteger(body.days) || body.days < 1 || body.days > 30) {
       auraError(response, 422, "validation_error", "days must be between 1 and 30");

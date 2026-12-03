@@ -549,6 +549,10 @@ class _GoogleSignInButton extends StatelessWidget {
           foregroundColor: Colors.black87,
           padding: const EdgeInsets.symmetric(vertical: 16),
           minimumSize: const Size(0, 44),
+          // Google's light button carries a 1px grey stroke (their brand guidelines). Without it
+          // the white button disappears into the white card in the light theme, and the first
+          // sign-in choice reads as a plain line of text instead of a control.
+          side: const BorderSide(color: Color(0xFFDADCE0)),
         ),
       ),
     );

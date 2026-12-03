@@ -244,23 +244,27 @@ jobs:
 
       # aura_web/Dockerfile builds from the repository root and copies aura_web/build-assets/ into
       # the image, so the staged tree has the same layout as the repo.
+      # Staged OUTSIDE the checkout: `railway up` honours the repository's .gitignore, whose `*.exe`
+      # dropped the installer from the upload while latest.json went through, so the install page
+      # offered a download that answered 404 (found on main at 39e688fa, the first deploy with a
+      # Windows build).
       - name: Stage the web service
         run: |
           set -euo pipefail
-          mkdir -p stage/scripts
-          cp -r aura_web stage/aura_web
-          cp scripts/AURA-Desktop-Setup.cmd stage/scripts/
-          cp "artifacts/${INSTALLER_BASENAME}.exe" artifacts/latest.json stage/aura_web/build-assets/
-          ls -l stage/aura_web/build-assets
+          mkdir -p "$RUNNER_TEMP"/web-stage/scripts
+          cp -r aura_web "$RUNNER_TEMP"/web-stage/aura_web
+          cp scripts/AURA-Desktop-Setup.cmd "$RUNNER_TEMP"/web-stage/scripts/
+          cp "artifacts/${INSTALLER_BASENAME}.exe" artifacts/latest.json "$RUNNER_TEMP"/web-stage/aura_web/build-assets/
+          ls -l "$RUNNER_TEMP"/web-stage/aura_web/build-assets
 
       # `railway up` replaces the whole web image, and the web app (/app/) is part of it: building
       # it here keeps an installer deploy from erasing it. The same script as
       # web-app-main-channel.yml, so the two cannot disagree about how the app is built.
       - name: Build the web app so this deploy carries it too
-        run: scripts/build-web-app.sh stage/aura_web/app-build
+        run: scripts/build-web-app.sh "$RUNNER_TEMP"/web-stage/aura_web/app-build
 
       - name: Deploy to Railway
-        working-directory: stage
+        working-directory: ${{ runner.temp }}/web-stage
         run: |
           set -euo pipefail
           if [ -z "${RAILWAY_TOKEN:-}" ]; then
@@ -279,7 +283,9 @@ jobs:
           for attempt in $(seq 1 30); do
             live="$(curl -fsS "${SITE_URL}/desktop-ide/download/latest.json" | python3 -c "import json,sys; print(json.load(sys.stdin)['commit'])" || true)"
             if [ "$live" = "$GITHUB_SHA" ]; then
-              got_size="$(curl -fsSI "${SITE_URL}/desktop-ide/download/${INSTALLER_BASENAME}.exe" | tr -d '\r' | awk 'tolower($1)=="content-length:" {print $2}')"
+              # `|| true`: a 404 while Railway swaps containers is another attempt, not the end of
+              # the check (under pipefail it ended the whole step on the first one).
+              got_size="$( (curl -fsSI "${SITE_URL}/desktop-ide/download/${INSTALLER_BASENAME}.exe" || true) | tr -d '\r' | awk 'tolower($1)=="content-length:" {print $2}')"
               if [ "$got_size" = "$want_size" ]; then
                 echo "Live site serves commit ${GITHUB_SHA} (installer ${got_size} bytes)."
                 exit 0

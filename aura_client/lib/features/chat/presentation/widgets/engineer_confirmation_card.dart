@@ -55,6 +55,50 @@ class EngineerConfirmationCard extends ConsumerStatefulWidget {
 
 class _EngineerConfirmationCardState extends ConsumerState<EngineerConfirmationCard> {
   final Set<String> _deselected = {};
+  final _feedback = TextEditingController();
+  bool _giving = false;
+  bool _sending = false;
+
+  @override
+  void dispose() {
+    _feedback.dispose();
+    super.dispose();
+  }
+
+  /// Sends the note and says, in words, what became of the plan. A revised plan comes back with
+  /// new approval ids and replaces this card's calls (the old ids no longer work).
+  Future<void> _sendFeedback(List<PendingToolCall> pending) async {
+    final text = _feedback.text.trim();
+    if (text.isEmpty || _sending) return;
+    final l10n = context.l10n;
+    setState(() => _sending = true);
+    final outcome = await ref.read(chatViewModelProvider.notifier).revisePlan(pending, text);
+    if (!mounted) return;
+    final settled = outcome.status == PlanFeedbackStatus.revised || outcome.status == PlanFeedbackStatus.unchanged;
+    setState(() {
+      _sending = false;
+      if (outcome.status == PlanFeedbackStatus.revised) _deselected.clear();
+      if (settled) {
+        _giving = false;
+        _feedback.clear();
+      }
+    });
+    final message = switch (outcome.status) {
+      PlanFeedbackStatus.revised => l10n.chatPlanFeedbackRevised,
+      PlanFeedbackStatus.unchanged =>
+        outcome.approved ? l10n.chatPlanFeedbackApproved : l10n.chatPlanFeedbackUnchanged,
+      PlanFeedbackStatus.expired => l10n.chatPlanFeedbackExpired,
+      PlanFeedbackStatus.notRevisable => l10n.chatPlanFeedbackNotRevisable,
+      PlanFeedbackStatus.failed => l10n.chatPlanFeedbackFailed,
+    };
+    AuraSnackbar.show(
+      context,
+      message: message,
+      kind: outcome.status == PlanFeedbackStatus.revised || outcome.status == PlanFeedbackStatus.unchanged
+          ? AuraSnackbarKind.success
+          : AuraSnackbarKind.error,
+    );
+  }
 
   static String? _key(PendingToolCall call) => call.approvalId ?? call.callId;
 
@@ -131,6 +175,52 @@ class _EngineerConfirmationCardState extends ConsumerState<EngineerConfirmationC
                 ),
               ],
             ),
+            // Free-text feedback goes to the server's plan reviser, which only a chat turn's held
+            // plan has; a caller with its own confirm path (live voice) has none.
+            if (!ownsConfirm && confirmable.isNotEmpty && !streaming) ...[
+              const SizedBox(height: AuraSpacing.sm),
+              if (!_giving)
+                Align(
+                  alignment: AlignmentDirectional.centerStart,
+                  child: AuraButton(
+                    label: context.l10n.chatPlanFeedbackAction,
+                    icon: Icons.edit_note,
+                    variant: AuraButtonVariant.ghost,
+                    onPressed: () => setState(() => _giving = true),
+                  ),
+                )
+              else ...[
+                AuraTextField(
+                  controller: _feedback,
+                  hintText: context.l10n.chatPlanFeedbackHint,
+                  maxLines: 3,
+                  // The server's limit (PlanFeedbackRequest.feedback).
+                  maxLength: 2000,
+                  enabled: !_sending,
+                  autofocus: true,
+                ),
+                const SizedBox(height: AuraSpacing.sm),
+                Row(
+                  children: [
+                    Expanded(
+                      child: AuraButton(
+                        label: context.l10n.cancel,
+                        variant: AuraButtonVariant.ghost,
+                        onPressed: _sending ? null : () => setState(() => _giving = false),
+                      ),
+                    ),
+                    const SizedBox(width: AuraSpacing.md),
+                    Expanded(
+                      child: AuraButton(
+                        label: context.l10n.chatPlanFeedbackSend,
+                        loading: _sending,
+                        onPressed: _sending ? null : () => _sendFeedback(confirmable),
+                      ),
+                    ),
+                  ],
+                ),
+              ],
+            ],
           ],
         ),
       ),

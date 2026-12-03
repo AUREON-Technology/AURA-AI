@@ -1802,7 +1802,7 @@ class TestHostAgentReplies:
         registry = HostAgentRegistry()
         await registry.register(_CannedSession(payload))
         runner = HostAgentSandboxRunner(registry)
-        runner._handle_owners["t"] = _ALICE
+        runner._handle_owners["t"] = (_ALICE, None)
 
         result = await runner.run(SandboxHandle(task_id="t"), ["x"], timeout_s=5)
 
@@ -1812,5 +1812,5 @@ class TestHostAgentReplies:
         registry = HostAgentRegistry()
         await registry.register(_CannedSession({"content": None}))
         runner = HostAgentSandboxRunner(registry)
-        runner._handle_owners["t"] = _ALICE
+        runner._handle_owners["t"] = (_ALICE, None)
         assert await runner.read_file(SandboxHandle(task_id="t"), "f") == ""

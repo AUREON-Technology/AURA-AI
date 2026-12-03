@@ -134,6 +134,33 @@ class Messages extends Table {
   Set<Column> get primaryKey => {id};
 }
 
+/// What a person sets on a chat: a title, a pin, an archive flag. The server's `conversations`
+/// table (migration 0035), synced like every other personal table, so a rename or a pin made on
+/// one device reaches the others.
+///
+/// A chat itself is not a row here either: it is the `conversationId` its [Messages] share, and
+/// the chat list is derived from those. A row exists only once the person sets something.
+///
+/// [id] is the server's row id, minted on this device. Two devices that each create the row for
+/// the same chat offline both mint one; the server keeps a single row per chat (its natural key
+/// is `conversation_key`) and answers the second with its own id, which the sync applies by
+/// replacing this device's copy (`SyncClient._applyConversations`). Hence [conversationId] is
+/// unique rather than the key.
+@DataClassName('ChatConversation')
+class Conversations extends Table {
+  TextColumn get id => text()();
+  TextColumn get conversationId => text().unique()();
+  // Null: the list names the chat after its first message.
+  TextColumn get title => text().map(const EncryptedTextConverter()).nullable()();
+  BoolColumn get pinned => boolean().withDefault(const Constant(false))();
+  // Kept so a sync round trip does not lose it; no screen sets it yet.
+  BoolColumn get archived => boolean().withDefault(const Constant(false))();
+  DateTimeColumn get updatedAt => dateTime().nullable()();
+
+  @override
+  Set<Column> get primaryKey => {id};
+}
+
 class AgentConfigurations extends Table {
   TextColumn get agentId => text()(); // orchestrator, task_planner, finance_advisor, health_companion, academic_coach
   TextColumn get systemInstruction => text()();
@@ -355,7 +382,7 @@ class DesktopAgentState extends Table {
 // Database Connection & Class
 // ----------------------------------------------------
 
-@DriftDatabase(tables: [Tasks, CalendarEvents, FinanceRecords, HealthRecords, Messages, AgentConfigurations, UserMemories, Projects, Goals, PendingDeletes, LearningLogs, OfflineModelWeights, TelemetryLogs, OutboxEntries, SyncMetadata, DesktopWorkspaces, DesktopEditorState, DesktopTerminalState, DesktopLayoutState, DesktopAgentState, DesktopUnsavedBuffers])
+@DriftDatabase(tables: [Tasks, CalendarEvents, FinanceRecords, HealthRecords, Messages, Conversations, AgentConfigurations, UserMemories, Projects, Goals, PendingDeletes, LearningLogs, OfflineModelWeights, TelemetryLogs, OutboxEntries, SyncMetadata, DesktopWorkspaces, DesktopEditorState, DesktopTerminalState, DesktopLayoutState, DesktopAgentState, DesktopUnsavedBuffers])
 class AppDatabase extends _$AppDatabase {
   AppDatabase() : super(openConnection());
 
@@ -371,7 +398,7 @@ class AppDatabase extends _$AppDatabase {
   static const Uuid _outboxIds = Uuid();
 
   @override
-  int get schemaVersion => 16;
+  int get schemaVersion => 17;
 
   Future<List<TelemetryLog>> getTelemetry() => select(telemetryLogs).get();
   Future<void> insertTelemetry(TelemetryLogsCompanion log) => into(telemetryLogs).insert(log);
@@ -511,6 +538,7 @@ class AppDatabase extends _$AppDatabase {
       await delete(financeRecords).go();
       await delete(healthRecords).go();
       await delete(messages).go();
+      await delete(conversations).go();
       await delete(agentConfigurations).go();
       await delete(userMemories).go();
       await delete(projects).go();
@@ -665,6 +693,9 @@ class AppDatabase extends _$AppDatabase {
             // into `sessions_json` changed.
             await customStatement('DELETE FROM desktop_terminal_state');
           }
+          if (from < 17) {
+            await m.createTable(conversations);
+          }
         },
         beforeOpen: (details) async {
           // Perform a decryption integrity check (detect key mismatch/loss from backup restore)
@@ -693,6 +724,7 @@ class AppDatabase extends _$AppDatabase {
               await delete(financeRecords).go();
               await delete(healthRecords).go();
               await delete(messages).go();
+              await delete(conversations).go();
               await delete(agentConfigurations).go();
               await delete(userMemories).go();
               await delete(projects).go();

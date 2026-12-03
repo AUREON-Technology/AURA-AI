@@ -120,6 +120,7 @@ export default function AccessPage() {
                     {(["Developer", "Admin", "SuperAdmin"] as OperatorRole[]).map((role) => (
                       <ConfirmDialog
                         key={role}
+                        label={t("access.makeLabel", { role, email: row.email })}
                         title={t("access.setRoleTitle", { who: row.email, role })}
                         confirmText={role}
                         onConfirm={async () => {
@@ -135,6 +136,7 @@ export default function AccessPage() {
                     ))}
                     <ConfirmDialog
                       danger
+                      label={t("access.removeAccessLabel", { email: row.email })}
                       title={t("access.removeTitle", { email: row.email })}
                       confirmText="User"
                       onConfirm={async () => {
@@ -149,6 +151,7 @@ export default function AccessPage() {
                     </ConfirmDialog>
                     <ConfirmDialog
                       danger
+                      label={t("access.revokeSessionsLabel", { email: row.email })}
                       title={t("access.revokeSessions")}
                       confirmText={t("access.revokeWord")}
                       onConfirm={async () => {

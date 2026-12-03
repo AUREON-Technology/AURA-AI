@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../design_system/design_system.dart';
+import '../../network/aura_api_error.dart';
 import 'engineer_workspaces.dart';
 
 /// Panel listing the engineer agent's persistent workspaces.
@@ -107,19 +108,72 @@ class _WorkspaceCard extends ConsumerWidget {
               style: Theme.of(context).textTheme.bodySmall,
             ),
           ],
+          _DiskLine(workspaceId: workspace.id),
           const SizedBox(height: AuraSpacing.md),
-          Align(
-            alignment: AlignmentDirectional.centerEnd,
-            child: AuraButton(
-              label: context.l10n.commonDelete,
-              icon: Icons.delete_outline,
-              variant: AuraButtonVariant.ghost,
-              onPressed: () => _confirmDelete(context, ref),
-            ),
+          Wrap(
+            alignment: WrapAlignment.end,
+            spacing: AuraSpacing.sm,
+            runSpacing: AuraSpacing.xs,
+            children: [
+              if (workspace.isRunning) ...[
+                AuraButton(
+                  label: context.l10n.coreEngineerWorkspaceRestart,
+                  icon: Icons.restart_alt,
+                  variant: AuraButtonVariant.ghost,
+                  onPressed: () => _lifecycle(context, ref, 'restart'),
+                ),
+                AuraButton(
+                  label: context.l10n.coreEngineerWorkspaceStop,
+                  icon: Icons.stop_circle_outlined,
+                  variant: AuraButtonVariant.ghost,
+                  onPressed: () => _lifecycle(context, ref, 'stop'),
+                ),
+              ] else
+                AuraButton(
+                  label: context.l10n.coreEngineerWorkspaceStart,
+                  icon: Icons.play_arrow_outlined,
+                  variant: AuraButtonVariant.ghost,
+                  onPressed: () => _lifecycle(context, ref, 'start'),
+                ),
+              AuraButton(
+                label: context.l10n.commonDelete,
+                icon: Icons.delete_outline,
+                variant: AuraButtonVariant.ghost,
+                onPressed: () => _confirmDelete(context, ref),
+              ),
+            ],
           ),
         ],
       ),
     );
+  }
+
+  /// Start, stop or restart. The server refuses a start the host has no room for (409
+  /// `workspace_capacity`); that is said in plain words, since nothing is wrong with the workspace.
+  Future<void> _lifecycle(BuildContext context, WidgetRef ref, String action) async {
+    final l10n = context.l10n;
+    String message;
+    var kind = AuraSnackbarKind.success;
+    try {
+      final result = await ref.read(engineerWorkspacesClientProvider).lifecycle(workspace.id, action);
+      message = !result.changed && action != 'restart'
+          ? l10n.coreEngineerWorkspaceAlready
+          : (action == 'stop' ? l10n.coreEngineerWorkspaceStopped : l10n.coreEngineerWorkspaceStarted);
+      if (result.pausedYours.isNotEmpty) {
+        message = '$message ${l10n.coreEngineerWorkspacePausedMine(result.pausedYours.join(', '))}';
+      }
+    } on WorkspaceCapacityRefused {
+      message = l10n.coreEngineerWorkspaceCapacity;
+      kind = AuraSnackbarKind.error;
+    } on AuraApiError {
+      message = l10n.coreEngineerWorkspaceActionFailed;
+      kind = AuraSnackbarKind.error;
+    }
+    // Whatever happened, the list is what the server now says.
+    ref.invalidate(engineerWorkspacesProvider);
+    ref.invalidate(workspaceDiskUsageProvider(workspace.id));
+    if (!context.mounted) return;
+    AuraSnackbar.show(context, message: message, kind: kind);
   }
 
   /// Deleting throws away a checkout including anything uncommitted, and the server will not ask
@@ -146,7 +200,9 @@ class _WorkspaceCard extends ConsumerWidget {
           : context.l10n.coreEngineerWorkspaceDeleteFailed,
       kind: ok ? AuraSnackbarKind.success : AuraSnackbarKind.error,
     );
-    if (ok) ref.invalidate(engineerWorkspacesProvider);
+    // Refreshed either way (audit E8): a failed delete is often a workspace already gone (the
+    // reaper removed it), and the list must stop showing it.
+    ref.invalidate(engineerWorkspacesProvider);
   }
 
   static bool _isUrgent(EngineerWorkspace workspace, DateTime now) =>
@@ -158,6 +214,34 @@ class _WorkspaceCard extends ConsumerWidget {
     if (left.inHours < 1) return l10n.coreEngineerWorkspaceExpiryUnderHour;
     if (left.inHours < 24) return l10n.coreEngineerWorkspaceExpiryHours(left.inHours);
     return l10n.coreEngineerWorkspaceExpiryDays(left.inDays);
+  }
+}
+
+/// Disk use against the quota, when the server can read it. A missing figure shows nothing.
+class _DiskLine extends ConsumerWidget {
+  const _DiskLine({required this.workspaceId});
+
+  final String workspaceId;
+
+  static String _size(double mb) => mb >= 1024 ? '${(mb / 1024).toStringAsFixed(1)} GB' : '${mb.round()} MB';
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final usage = ref.watch(workspaceDiskUsageProvider(workspaceId)).value;
+    if (usage == null) return const SizedBox.shrink();
+    final palette = AuraPalette.of(context);
+    return Padding(
+      padding: const EdgeInsets.only(top: AuraSpacing.xs),
+      child: Text(
+        usage.overQuota
+            ? context.l10n.coreEngineerWorkspaceDiskFull
+            : context.l10n.coreEngineerWorkspaceDisk(
+                _size(usage.usedMb), _size(usage.quotaMb), usage.percent.round().toString()),
+        style: Theme.of(context).textTheme.bodySmall?.copyWith(
+              color: usage.overQuota ? palette.danger : palette.textSecondary,
+            ),
+      ),
+    );
   }
 }
 

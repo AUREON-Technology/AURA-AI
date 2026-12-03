@@ -472,20 +472,25 @@ class Metrics:
             "knowledge_index_mismatch",
             "1 when the published knowledge index was built by a different embedding model "
             "(retrieval returns nothing), else 0. Set whenever readiness is evaluated.",
-            multiprocess_mode="livemax",
+            multiprocess_mode="livemostrecent",
         )
         self.refresh_last_success_timestamp = self._gauge(
             "refresh_last_success_timestamp_seconds",
             "Unix time of the last successful refresh: no source failed to fetch and the index "
             "phase did not stall. A source held back by the content gate does not make a run "
             "unsuccessful; see refresh_sources_held.",
-            multiprocess_mode="livemax",
+            multiprocess_mode="livemostrecent",
+        )
+        self.refresh_last_attempt_timestamp = self._gauge(
+            "refresh_last_attempt_timestamp_seconds",
+            "Unix time the last refresh started; 0 when none has run.",
+            multiprocess_mode="livemostrecent",
         )
         self.refresh_sources_held = self._gauge(
             "refresh_sources_held",
             "Sources the last refresh held back at the content gate (nothing from them was "
             "written). Zero when every source passed.",
-            multiprocess_mode="livemax",
+            multiprocess_mode="livemostrecent",
         )
         self.refresh_duration = self._histogram(
             "refresh_duration_seconds", "Nightly refresh duration.", (), (1, 10, 30, 60, 300, 900, 3600)
@@ -704,7 +709,9 @@ class Metrics:
             "dependency_up",
             "1 when a dependency's health probe passes.",
             ("dependency",),
-            multiprocess_mode="livemin",
+            # The newest probe wins: a minimum would keep a recovered dependency at 0 until every
+            # worker had probed it again.
+            multiprocess_mode="livemostrecent",
         )
         self.gpu_memory_used_bytes = self._gauge(
             "gpu_memory_used_bytes",
@@ -857,6 +864,11 @@ class Metrics:
     def observe_http(self, method: str, route: str, status: int, seconds: float) -> None:
         self.http_requests_total.labels(method=method, route=route, status=str(status)).inc()
         self.http_request_duration.labels(method=method, route=route).observe(seconds)
+
+    def set_refresh_state(self, *, last_attempt: float, last_success: float, held: int) -> None:
+        self.refresh_last_attempt_timestamp.set(last_attempt)
+        self.refresh_last_success_timestamp.set(last_success)
+        self.refresh_sources_held.set(held)
 
     def set_billing(self, *, enabled: bool, last_run: float, errors: int, email_failures: int) -> None:
         self.billing_enabled.set(1 if enabled else 0)

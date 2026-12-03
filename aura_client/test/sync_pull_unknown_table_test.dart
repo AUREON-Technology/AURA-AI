@@ -1,12 +1,12 @@
-// A server table the client does not sync yet must not break a pull.
+// A server table the client does not sync must not break a pull.
 //
-// The backend added `conversations` (migration 0035: title, pin and archive state for a chat) to
-// the cursor sync before the app has a Drift table or a screen for it. Every installed app build
-// meets that key in the pull's `data` on its next sync. The client reads pulled tables by name
-// (`rows("tasks")`, `rows("messages")`, ...), so an unknown name should be ignored; this proves it
-// instead of leaving it as a reading of `sync_client.dart`: the known rows in the same page still
-// apply, the pull succeeds, and the cursor advances (a pull that threw here would stall that
-// device's sync, in both directions, for good).
+// Every installed build meets tables it has no Drift table for: `conversations` (migration 0035)
+// reached the pull before the app synced it, and this test was written then. The client reads
+// pulled tables by name (`rows("tasks")`, `rows("messages")`, ...), so an unknown name is ignored;
+// this proves it instead of leaving it as a reading of `sync_client.dart`: the known rows in the
+// same page still apply, the pull succeeds, and the cursor advances (a pull that threw here would
+// stall that device's sync, in both directions, for good). `conversations` is synced now, so it
+// stays in the page as a known table whose title this device cannot read yet.
 import 'dart:convert';
 
 import 'package:aura_client/core/auth/refresh_token_store.dart';
@@ -80,7 +80,7 @@ void main() {
               'deleted_at': null,
             },
           ],
-          // A tombstone for a table the app has never heard of must be as harmless.
+          // A table the app has never heard of, tombstone included, must be harmless.
           'some_future_table': [
             {'id': 'dddddddd-dddd-dddd-dddd-dddddddddddd', 'deleted_at': '2026-11-22T10:00:00Z'},
           ],
@@ -100,6 +100,8 @@ void main() {
     expect(result.ok, isTrue, reason: 'an unknown table must not fail the pull');
     expect(await db.select(db.financeRecords).get(), hasLength(1),
         reason: 'the known rows in the same page still land');
+    final chats = await db.select(db.conversations).get();
+    expect(chats.single.pinned, isTrue, reason: 'conversations is a known table now');
     expect(await db.getSyncCursor(), 'txid:9', reason: 'the cursor advances, or the device re-pulls forever');
   });
 }

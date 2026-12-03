@@ -958,3 +958,28 @@ List<String> untrustedGitVerbFlags(String verb) => switch (verb) {
 String _shellQuote(String word) => RegExp(r'^[A-Za-z0-9_./:=-]+$').hasMatch(word)
     ? word
     : "'${word.replaceAll("'", r"'\''")}'";
+
+/// Whether [path] looks like a file of secrets: a `.env` (not its `.example`/`.sample`/
+/// `.template`), a private key or certificate store, an SSH private key, or a credentials file.
+/// Audit D9 (2026-11-30): the agent read these without asking in a folder the person had not
+/// trusted, sending them to the server and possibly to a hosted model. A read of one in an
+/// untrusted folder now waits for the person's approval.
+bool isSecretFile(String path) {
+  final normalised = path.replaceAll('\\', '/');
+  final name = normalised.split('/').last.toLowerCase();
+  if (name == '.env' || (name.startsWith('.env.') &&
+      !const {'.env.example', '.env.sample', '.env.template', '.env.dist'}.contains(name))) {
+    return true;
+  }
+  if (name.endsWith('.env') && name != '.env' && !name.contains('example')) return true;
+  const extensions = ['.pem', '.key', '.p12', '.pfx', '.keystore', '.jks', '.ppk', '.kdbx'];
+  if (extensions.any(name.endsWith)) return true;
+  const exact = {
+    'id_rsa', 'id_dsa', 'id_ecdsa', 'id_ed25519', '.npmrc', '.pypirc', '.netrc', '_netrc',
+    '.git-credentials', '.htpasswd', 'credentials.json', 'service-account.json',
+  };
+  if (exact.contains(name)) return true;
+  return normalised.toLowerCase().endsWith('/.aws/credentials') ||
+      normalised.toLowerCase().endsWith('/.docker/config.json');
+}
+

@@ -263,6 +263,8 @@ class AgenticExecutor:
         self._hold_stream = _accepts(getattr(executor, "stream", None), "hold")
         self._deadline_execute = _accepts(getattr(executor, "execute", None), "deadline_s")
         self._deadline_stream = _accepts(getattr(executor, "stream", None), "deadline_s")
+        self._handlers_execute = _accepts(getattr(executor, "execute", None), "handlers")
+        self._handlers_stream = _accepts(getattr(executor, "stream", None), "handlers")
 
     def _monotonic(self) -> float:
         if self._clock is not None and hasattr(self._clock, "monotonic"):
@@ -338,6 +340,7 @@ class AgenticExecutor:
         on_event: Callable[[StepEvent], Any] | None,
         run_context: AgentRunContext | None = None,
         pass_deadline_s: float | None = None,
+        handlers: Mapping[Any, Any] | None = None,
     ) -> AsyncIterator[StepEvent | ExecutionOutcome]:
         common = dict(
             context=context, capabilities=capabilities,
@@ -359,6 +362,8 @@ class AgenticExecutor:
                 common["hold"] = hold
             if self._deadline_stream and pass_deadline_s is not None:
                 common["deadline_s"] = pass_deadline_s
+            if handlers and self._handlers_stream:
+                common["handlers"] = handlers
             async for item in stream(plan, **common):
                 yield item
             return
@@ -368,6 +373,8 @@ class AgenticExecutor:
             common["hold"] = hold
         if self._deadline_execute and pass_deadline_s is not None:
             common["deadline_s"] = pass_deadline_s
+        if handlers and self._handlers_execute:
+            common["handlers"] = handlers
         yield await self._executor.execute(plan, on_event=on_event, **common)
 
     # -- observation helpers -------------------------------------------------------------------
@@ -495,6 +502,7 @@ class AgenticExecutor:
         budget: AgentBudget | None,
         run_context: AgentRunContext | None,
         gate: RunBudgetGate | None = None,
+        handlers: Mapping[Any, Any] | None = None,
     ) -> AsyncIterator[StepEvent | LoopEvent | ExecutionOutcome]:
         budget = budget or AgentBudget(max_iterations=max(0, max_iterations))
         time_limit = deadline_s
@@ -622,7 +630,7 @@ class AgenticExecutor:
                 async for item in self._pass(
                     current, streaming=streaming, gate=gate, context=context,
                     capabilities=capabilities, confirmations=confirmations,
-                    on_event=on_event, run_context=run_context,
+                    on_event=on_event, run_context=run_context, handlers=handlers,
                     # The pass may use whatever the loop has left (already the min of the loop
                     # deadline and the run's time budget), not the engine's flat default.
                     pass_deadline_s=max(0.0, deadline - self._monotonic()),
@@ -856,6 +864,7 @@ class AgenticExecutor:
         budget: AgentBudget | None = None,
         run_context: AgentRunContext | None = None,
         gate: RunBudgetGate | None = None,
+        handlers: Mapping[Any, Any] | None = None,
     ) -> ExecutionOutcome | None:
         """Run ``plan`` to completion, replanning on failure up to ``max_iterations`` times."""
         outcome: ExecutionOutcome | None = None
@@ -864,7 +873,7 @@ class AgenticExecutor:
             confirmations=confirmations,
             available_tools=available_tools, max_iterations=max_iterations,
             deadline_s=deadline_s, on_event=on_event, budget=budget, run_context=run_context,
-            gate=gate,
+            gate=gate, handlers=handlers,
         ):
             if isinstance(item, ExecutionOutcome):
                 outcome = item
@@ -883,6 +892,7 @@ class AgenticExecutor:
         budget: AgentBudget | None = None,
         run_context: AgentRunContext | None = None,
         gate: RunBudgetGate | None = None,
+        handlers: Mapping[Any, Any] | None = None,
     ) -> AsyncIterator[StepEvent | LoopEvent | ExecutionOutcome]:
         """Stream step progress across every iteration, then yield the final outcome.
 
@@ -898,6 +908,6 @@ class AgenticExecutor:
             confirmations=confirmations,
             available_tools=available_tools, max_iterations=max_iterations,
             deadline_s=deadline_s, on_event=None, budget=budget, run_context=run_context,
-            gate=gate,
+            gate=gate, handlers=handlers,
         ):
             yield item

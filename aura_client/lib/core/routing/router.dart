@@ -17,8 +17,12 @@ import '../../features/chat/presentation/widgets/capture_sheet.dart';
 import '../../features/command_palette/command_palette.dart';
 import '../platform/browser_address.dart';
 import '../sync/sync_alert_banner.dart';
+import '../../features/engineering/presentation/agent_task_detail_page.dart';
 import '../../features/engineering/presentation/agent_tasks_page.dart';
+import '../../features/engineering/presentation/new_project_page.dart';
 import '../../features/engineering/presentation/engineer_history_page.dart';
+import '../../features/engineering/presentation/engineer_preferences_page.dart';
+import '../../features/agents/presentation/custom_agents_page.dart';
 import '../../features/engineering/presentation/run_history_page.dart';
 import '../../features/engineering/presentation/usage_page.dart';
 import '../../features/engineering/presentation/github_connection_page.dart';
@@ -26,6 +30,7 @@ import '../../features/engineering/presentation/host_daemon_page.dart';
 import '../../features/engineering/presentation/host_file_browser_page.dart';
 import '../../features/feedback/presentation/feedback_page.dart';
 import '../../features/knowledge/presentation/knowledge_center_page.dart';
+import '../../features/knowledge/presentation/knowledge_graph_page.dart';
 import '../../features/memory/presentation/memory_page.dart';
 import '../../features/models/presentation/model_manager_page.dart';
 import '../../features/onboarding/presentation/onboarding_gate.dart';
@@ -103,6 +108,7 @@ class ShellLayout extends ConsumerWidget {
   /// Engineer's pages, which the Engineer tab opens.
   static bool _isEngineerPath(String path) =>
       path.startsWith('/engineer-history') ||
+      path.startsWith('/engineer-preferences') ||
       path.startsWith('/engineer-tasks') ||
       path.startsWith('/engineer-runs') ||
       path.startsWith('/usage') ||
@@ -275,7 +281,11 @@ class _WebContentFrame extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    if (!isWeb || path.startsWith('/chat') || path.startsWith('/engineer-history')) return child;
+    // History and the tasks list split into list and detail themselves (UX-10), so they get
+    // the whole width rather than a reading column.
+    if (!isWeb || path.startsWith('/chat') || path.startsWith('/engineer-history') || path == '/engineer-tasks') {
+      return child;
+    }
     return LayoutBuilder(
       builder: (context, box) {
         final youPage = !ShellLayout._isEngineerPath(path);
@@ -572,6 +582,8 @@ Widget desktopIdeShellBuilder(BuildContext context, GoRouterState state, Widget 
 /// settings, nothing else.
 const _desktopScreens = [
   '/you', '/profile', '/appearance', '/server-environment',
+  // How much the Engineer asks before acting on this computer, and its lessons (audit C7).
+  '/engineer-preferences',
   // Account screens of the customer workspace (SaaS P1-F2).
   '/workspaces', '/plan', '/sign-in-methods', '/two-step', '/invite', '/team-chats',
 ];
@@ -719,6 +731,10 @@ final routerProvider = Provider<GoRouter>((ref) {
             builder: (context, state) => const KnowledgeCenterPage(),
           ),
           GoRoute(
+            path: '/knowledge/graph',
+            builder: (context, state) => const KnowledgeGraphPage(),
+          ),
+          GoRoute(
             path: '/memory',
             builder: (context, state) => const MemoryPage(),
           ),
@@ -747,12 +763,29 @@ final routerProvider = Provider<GoRouter>((ref) {
             builder: (context, state) => const ModelManagerPage(),
           ),
           GoRoute(
+            path: '/engineer-preferences',
+            builder: (context, state) => const EngineerPreferencesPage(),
+          ),
+          GoRoute(
+            path: '/custom-agents',
+            builder: (context, state) => const CustomAgentsPage(),
+          ),
+          GoRoute(
             path: '/engineer-history',
             builder: (context, state) => const EngineerHistoryPage(),
           ),
           GoRoute(
             path: '/engineer-tasks',
             builder: (context, state) => const AgentTasksPage(),
+          ),
+          // Before ':id', which would otherwise take "new" for a task id.
+          GoRoute(
+            path: '/engineer-tasks/new',
+            builder: (context, state) => const NewProjectPage(),
+          ),
+          GoRoute(
+            path: '/engineer-tasks/:id',
+            builder: (context, state) => AgentTaskDetailPage(taskId: state.pathParameters['id']!),
           ),
           GoRoute(
             path: '/engineer-runs',

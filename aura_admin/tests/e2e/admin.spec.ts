@@ -27,5 +27,6 @@ test("admin can reset a circuit, pin a prompt, and decide an approval", async ({
   await page.getByRole("button", { name: "Approve" }).click();
   await page.locator("input").last().fill("approve");
   await page.getByRole("button", { name: "Confirm" }).click();
-  await expect(page.getByText("approved")).toBeVisible();
+  // In the table: the status filter (audit A5) offers "approved" too.
+  await expect(page.getByRole("table").getByText("approved")).toBeVisible();
 });

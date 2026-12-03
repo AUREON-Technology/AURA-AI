@@ -6,6 +6,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/ai/knowledge/knowledge_center.dart';
 import '../../../core/network/aura_api_error.dart';
 import '../../../core/network/idempotency.dart';
+import '../../../core/workspaces/active_workspace.dart';
 import '../domain/knowledge_document.dart';
 import 'package:aura_client/l10n/l10n.dart';
 
@@ -61,6 +62,9 @@ class _PendingWrite {
 }
 
 class KnowledgeViewModel extends Notifier<KnowledgeUiState> {
+  /// Bumped on every [build]. A load started for an earlier scope checks it before writing, so a
+  /// slow answer for the previous team (or account) never lands on the new one's screen.
+  int _generation = 0;
   _PendingWrite? _pendingIngest;
   _PendingWrite? _pendingUpload;
 
@@ -138,11 +142,26 @@ class KnowledgeViewModel extends Notifier<KnowledgeUiState> {
 
   @override
   KnowledgeUiState build() {
+    // The list belongs to one scope. Switching team rebuilds it, and sign-out invalidates it
+    // (auth_provider `_clearThisDevice`), so nobody sees the previous scope's documents (audit C2).
+    ref.watch(activeWorkspaceProvider.select((w) => w?.id));
+    _generation++;
+    _pendingIngest = null;
+    _pendingUpload = null;
     Future.microtask(refresh);
     return const KnowledgeUiState(loading: true);
   }
 
+  /// Forgets the last upload or save message. The chat box's uploader reads the outcome and then
+  /// clears it, so the Knowledge screen does not open later on a message about a file it never saw.
+  void clearIngestMessage() => state = state.copyWith(clearIngest: true, ingestError: false);
+
+  /// Whether a load started at [generation] may still write: not after this scope was replaced
+  /// (team switch) or the provider disposed (sign-out invalidates it).
+  bool _current(int generation) => ref.mounted && generation == _generation;
+
   Future<void> refresh() async {
+    final generation = _generation;
     state = state.copyWith(loading: true, clearError: true);
     try {
       final center = ref.read(knowledgeCenterProvider);
@@ -153,10 +172,13 @@ class KnowledgeViewModel extends Notifier<KnowledgeUiState> {
       } catch (_) {
         cag = null;
       }
+      if (!_current(generation)) return;
       state = state.copyWith(loading: false, documents: docs, cag: cag);
     } on AuraApiError catch (e) {
+      if (!_current(generation)) return;
       state = state.copyWith(loading: false, error: e.message);
     } catch (e) {
+      if (!_current(generation)) return;
       state = state.copyWith(loading: false, error: e.toString());
     }
   }
@@ -166,6 +188,7 @@ class KnowledgeViewModel extends Notifier<KnowledgeUiState> {
     required String content,
     String? documentId,
   }) async {
+    final generation = _generation;
     final pending = _keyFor(
       _pendingIngest,
       _fingerprint(['text', title, documentId], utf8.encode(content)),
@@ -176,6 +199,7 @@ class KnowledgeViewModel extends Notifier<KnowledgeUiState> {
           documentId: documentId,
           idempotencyKey: pending.key,
         );
+    if (!_current(generation)) return;
     _pendingIngest = !result.ok && result.retryWithSameKey ? pending : null;
     if (!result.ok) {
       state = state.copyWith(
@@ -187,52 +211,64 @@ class KnowledgeViewModel extends Notifier<KnowledgeUiState> {
     if (_reportSaved(result, pdf: false)) await refresh();
   }
 
+  /// Uploads a file: a PDF or, by extension, a Markdown, text or HTML file (the server chooses the
+  /// parser from [filename], and a name with no extension is a PDF). Named `uploadPdf` for its
+  /// first use; messages say "PDF" only for a PDF.
   Future<void> uploadPdf({
     required String title,
     required List<int> bytes,
     String filename = 'document.pdf',
   }) async {
-    final pending = _keyFor(_pendingUpload, _fingerprint(['pdf', title, filename], bytes));
+    final generation = _generation;
+    final pdf = isPdfFileName(filename);
+    final pending = _keyFor(_pendingUpload, _fingerprint(['upload', title, filename], bytes));
     final result = await ref.read(knowledgeCenterProvider).uploadPdf(
           title: title,
           bytes: bytes,
           filename: filename,
           idempotencyKey: pending.key,
         );
+    if (!_current(generation)) return;
     _pendingUpload = !result.ok && result.retryWithSameKey ? pending : null;
     if (!result.ok) {
       state = state.copyWith(
-        ingestMessage: _failureMessage(result, pdf: true),
+        ingestMessage: _failureMessage(result, pdf: pdf),
         ingestError: true,
       );
       return;
     }
-    if (_reportSaved(result, pdf: true)) await refresh();
+    if (_reportSaved(result, pdf: pdf)) await refresh();
   }
 
   Future<void> search(String query) async {
+    final generation = _generation;
     final result = await ref.read(knowledgeCenterProvider).searchKnowledge(query);
+    if (!_current(generation)) return;
     state = state.copyWith(search: result);
   }
 
   /// Deletes a document. A failure is reported in the action banner and the list stays as
   /// it was; it used to throw out of the button's callback (INT-021).
   Future<void> remove(String documentId) async {
+    final generation = _generation;
     try {
       await ref.read(knowledgeCenterProvider).deleteDocument(documentId);
     } on AuraApiError catch (e) {
+      if (!_current(generation)) return;
       state = state.copyWith(
         ingestMessage: currentL10n.knowledgeDeleteFailedReason(e.message),
         ingestError: true,
       );
       return;
     } catch (_) {
+      if (!_current(generation)) return;
       state = state.copyWith(
         ingestMessage: currentL10n.knowledgeDeleteUnreachable,
         ingestError: true,
       );
       return;
     }
+    if (!_current(generation)) return;
     state = state.copyWith(clearIngest: true);
     await refresh();
   }
@@ -252,3 +288,11 @@ class KnowledgeViewModel extends Notifier<KnowledgeUiState> {
 
 final knowledgeViewModelProvider =
     NotifierProvider<KnowledgeViewModel, KnowledgeUiState>(KnowledgeViewModel.new);
+
+/// Whether the server reads [filename] as a PDF: a `.pdf` extension, or none (backend
+/// `upload_kind`).
+bool isPdfFileName(String filename) {
+  final name = filename.split('/').last.split(r'\').last;
+  if (!name.contains('.')) return true;
+  return name.split('.').last.toLowerCase() == 'pdf';
+}

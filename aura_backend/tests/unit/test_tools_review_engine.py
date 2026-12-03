@@ -559,6 +559,7 @@ def _all_tools() -> dict[str, ToolSpec]:
         knowledge_engine=object(), memory_engine=object(), personal_os_store=object(),
         workspace="/tmp", allowed_http_hosts=("example.com",), enable_weather=True,
         sandbox_runner=object(), github_client_resolver=resolver, github_default_repo="a/b",
+        task_artifacts=object(),  # ADR-063: registers package_workspace
         workspace_manager=object(), host_git=object(), github_token_resolver=resolver,
         host_agent_registry=object(), enable_analysis_tools=True, enable_open_exec_tools=True,
         enable_desktop_ops_tools=True, episodic_memory=object(),

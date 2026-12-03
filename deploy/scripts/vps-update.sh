@@ -59,6 +59,7 @@ done
 
 say()  { printf '\n\033[1m==> %s\033[0m\n' "$*"; }
 info() { printf '    %s\n' "$*"; }
+warn() { printf '    \033[33mWARNING: %s\033[0m\n' "$*"; }
 die()  { printf '\n\033[1;31mFAILED: %s\033[0m\n' "$*" >&2; exit 1; }
 run()  {
   if [ "$DRY_RUN" = 1 ]; then printf '    [dry-run] %s\n' "$*"; else eval "$@"; fi
@@ -277,8 +278,20 @@ else
   ENGINEER_ROLES="$(env_value AURA_ENGINEER_AGENT_ROLES)"
   if [ -n "$ENGINEER_ROLES" ]; then
     info "AURA_ENGINEER_AGENT_ROLES=$ENGINEER_ROLES (already configured, left alone)"
+    # Roles are matched exactly (aura_core/security/role_capabilities.py): "Admin" does not imply
+    # "SuperAdmin", and neither implies "Developer". The decision on record (D-04, docs/module-readiness/
+    # engineer-agent/desktop-github/2026-11-17/02-business-interview-and-decisions.md) is all three,
+    # so say which one this host leaves out rather than let a person find out by being refused.
+    for role in Developer Admin SuperAdmin; do
+      case ",$(printf '%s' "$ENGINEER_ROLES" | tr -d ' ')," in
+        *",$role,"*) ;;
+        *) warn "AURA_ENGINEER_AGENT_ROLES does not include $role, so that role cannot use the Engineer (decision D-04 is Developer,Admin,SuperAdmin). It is left as configured." ;;
+      esac
+    done
   else
-    set_env_value AURA_ENGINEER_AGENT_ROLES "Admin,SuperAdmin" \
+    # D-04: Developer, Admin and SuperAdmin. This used to write only Admin,SuperAdmin, which left
+    # every Developer without the Engineer on a fresh host.
+    set_env_value AURA_ENGINEER_AGENT_ROLES "Developer,Admin,SuperAdmin" \
       "roles granted the engineer_agent capability (aura_core/agents/registry.py)"
   fi
 

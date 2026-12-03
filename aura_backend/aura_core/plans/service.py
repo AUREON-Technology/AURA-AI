@@ -4,6 +4,9 @@ The gateway asks this service before work that a plan limits:
 
 * a chat turn reserves one ``messages`` unit (:meth:`admit_message`) and gives it back if the turn
   fails (:meth:`release`), so a failed turn never uses up the month;
+* a turn is refused once its person has used the plan's monthly tokens in this workspace
+  (:meth:`admit_tokens`); what each turn used is added afterwards (:meth:`record_tokens`), so a
+  person can go over by at most the turn that crossed the line;
 * an Engineer turn needs a plan with ``engineer`` (:meth:`require_engineer`);
 * an ingest reserves its bytes against ``storage_bytes`` (:meth:`admit_storage`), a delete gives
   them back (:meth:`free_storage`);
@@ -28,6 +31,7 @@ from ..domain.plans import (
     monthly_message_limit,
     period_for,
     period_resets_at,
+    token_metric,
 )
 from ..domain.tenancy import WorkspaceKind
 from ..ports.runtime import AuditEvent
@@ -94,6 +98,32 @@ class PlanService:
             )
         return Reservation(workspace_id, MESSAGES, period, 1)
 
+    async def admit_tokens(self, workspace_id: str, user_id: str) -> str:
+        """Refuse a turn when ``user_id`` has used this plan's monthly tokens in this workspace.
+        Returns the period the turn's tokens are counted in. A plan with no token limit admits."""
+        plan, _seats = await self.entitlement(workspace_id)
+        period = period_for(self.clock.now())
+        allowed = plan.tokens_per_user_per_month
+        if allowed > 0:
+            used = await self.meter.get(workspace_id, token_metric(user_id), period)
+            if used >= allowed:
+                raise PlanLimitError(
+                    "you have used your tokens for the month in this workspace", limit="tokens",
+                    plan=plan.id, used=used, allowed=allowed, resets_at=period_resets_at(period),
+                )
+        return period
+
+    async def record_tokens(self, workspace_id: str, user_id: str, period: str, tokens: int) -> None:
+        """Add what a finished turn used. Counted on every plan, limited or not, so the usage page
+        can show it either way."""
+        if tokens > 0:
+            await self.meter.add(workspace_id, token_metric(user_id), period, tokens)
+
+    async def member_tokens(self, workspace_id: str, user_ids: list[str]) -> dict[str, int]:
+        """This month's tokens for each of ``user_ids`` in this workspace."""
+        period = period_for(self.clock.now())
+        return {uid: await self.meter.get(workspace_id, token_metric(uid), period) for uid in user_ids}
+
     async def release(self, reservation: Reservation) -> None:
         if reservation.released:
             return
@@ -155,6 +185,8 @@ class PlanService:
             "storage_allowed": plan.storage_bytes,
             "engineer": plan.engineer,
             "seat_limit": await self.seat_limit(workspace_id),
+            # Per member, never pooled; 0 means this plan sets no token limit.
+            "tokens_per_user_allowed": plan.tokens_per_user_per_month,
         }
 
     async def set_plan(self, actor: str, workspace_id: str, plan_id: str, seats: int) -> Entitlement:

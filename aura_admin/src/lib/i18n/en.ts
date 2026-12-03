@@ -59,6 +59,9 @@ export const en = {
   "status.down": "down",
   "grafana.open": "Open in Grafana",
 
+  "console.outageTitle": "The gateway is unavailable",
+  "console.outageBody": "The console could not reach the AURA gateway. You are still signed in. Reload this page in a moment.",
+
   // Errors from the gateway, by `error` kind (shown in Arabic; English keeps the gateway's text)
   "errors.requestFailed": "Request failed",
   "errors.unauthenticated": "Your session expired. Sign in again.",
@@ -117,6 +120,7 @@ export const en = {
   "models.launchTitle": "Launch train for {id}",
   "models.launchWord": "launch",
   "models.launch": "Launch train",
+  "models.launchQueued": "Job {id} is {status}. It runs when the training worker (compose profile `training`) picks it up; the Learning page shows its progress.",
   "models.colModel": "Model",
   "models.colStage": "Stage",
   "models.colCanary": "Canary",
@@ -177,8 +181,11 @@ export const en = {
   "knowledge.refreshTotals": "Ingested {ingested}, unchanged {skipped}, failed {failed}, held {held}.",
   "knowledge.refreshHeld": "held back",
   "knowledge.refreshSourceOk": "fetched {fetched}, ingested {ingested}",
-  "knowledge.retireDocsPrompt":
-    "This source has {count} live documents in the corpus. Also remove them from the corpus? OK removes them now; Cancel keeps them live and only deletes the source.",
+  "knowledge.retireDocsLegend": "If this source still has live documents in the corpus:",
+  "knowledge.retireDocsRetire": "Remove them from the corpus too",
+  "knowledge.retireDocsKeep": "Keep them live; delete only the source",
+  "knowledge.retireDocsChoose": "This source has {count} live documents. Choose whether to remove them or keep them, then confirm.",
+  "knowledge.deleteSourceLabel": "Delete source {id}",
   "knowledge.idHint": "Letters, digits, '.', '_', ':' or '-', starting with a letter or digit",
 
   // Prompts
@@ -221,8 +228,12 @@ export const en = {
   "approvals.colKind": "Kind",
   "approvals.colReasons": "Reasons",
   "approvals.approve": "Approve",
+  "approvals.statusFilter": "Show approvals by status",
+  "approvals.statusAll": "All statuses",
+  "approvals.approveLabel": "Approve {id}",
   "approvals.approveWord": "approve",
   "approvals.reject": "Reject",
+  "approvals.rejectLabel": "Reject {id}",
   "approvals.rejectWord": "reject",
   "approvals.superAdminDecides": "SuperAdmin decides",
 
@@ -249,9 +260,12 @@ export const en = {
   "access.colRole": "Role",
   "access.colGrantedBy": "Granted by",
   "access.make": "Make {role}",
+  "access.makeLabel": "Make {role}: {email}",
   "access.removeTitle": "Remove {email}'s Access-page role",
   "access.removeAccess": "Remove access",
+  "access.removeAccessLabel": "Remove access: {email}",
   "access.revokeSessions": "Revoke sessions",
+  "access.revokeSessionsLabel": "Revoke sessions: {email}",
   "access.revokeWord": "revoke",
   "access.readOnly": "Read only",
   "access.gdprHeading": "GDPR forget",
@@ -672,6 +686,10 @@ export const en = {
   "settings.monitoring.scrape.up": "scraping",
   "settings.monitoring.scrape.down": "failing",
   "settings.monitoring.scrape.missing": "not set up",
+  "settings.monitoring.scrape.unknown": "unknown",
+  "settings.monitoring.rule.outdated": "differs from the repository",
+  "settings.monitoring.rule.unknown": "unknown",
+  "settings.monitoring.extra": "Groups in Grafana that the repository no longer has: {names}",
   "settings.monitoring.scrapeNote": "Grafana has no API for this with an access policy token. Create it once in Grafana Cloud → Connections → Metrics Endpoint with exactly these values; this card then shows whether it works.",
   "settings.monitoring.jobName": "Scrape job name",
   "settings.monitoring.interval": "Interval",

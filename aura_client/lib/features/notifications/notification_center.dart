@@ -1,10 +1,15 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 import 'package:intl/intl.dart';
 import '../../core/database/database.dart';
 import '../../core/database/database_provider.dart';
 import '../../core/design_system/design_system.dart';
+import '../../core/network/aura_api_error.dart';
+import '../../core/platform/aura_platform.dart';
 import '../../l10n/l10n.dart';
+import '../chat/data/chat_repository.dart';
+import 'notifications_client.dart';
 
 /// Notification Center (Doc/V2_BLUEPRINT.md §3/§13 Phase 2) — surfaces
 /// real system events (AI failovers, sync/request errors) from the
@@ -20,13 +25,66 @@ class AppNotification {
   final DateTime createdAt;
   final bool isError;
 
+  /// True for a row from the server inbox, whose read state the server owns. A device-telemetry
+  /// row is read or not by the device's own last-read time.
+  final bool fromServer;
+
+  /// Only meaningful when [fromServer]: the server's read flag.
+  final bool serverRead;
+
+  /// The chat this notification is about (an `approval_pending`'s `session_id`): tapping it opens
+  /// that chat (audit C5), where the waiting approval is shown.
+  final String? conversationId;
+
   const AppNotification({
     required this.id,
     required this.title,
     required this.message,
     required this.createdAt,
     required this.isError,
+    this.fromServer = false,
+    this.serverRead = false,
+    this.route,
+    this.conversationId,
   });
+
+  /// Where tapping it goes, when it is about one thing the app can open (a project task, ADR-065).
+  final String? route;
+
+  /// A server notification is a kind plus parameters; the words are this app's, so they follow the
+  /// language on screen. A kind a newer server added falls back to a generic line rather than
+  /// disappearing.
+  static AppNotification fromServerNotification(ServerNotification n) {
+    final l10n = currentL10n;
+    final (title, message, isError) = switch (n.kind) {
+      'approval_pending' => (l10n.notifApprovalPendingTitle, l10n.notifApprovalPendingMessage, false),
+      'run_failed' => (l10n.notifRunFailedTitle, l10n.notifRunFailedMessage, true),
+      'payment_received' => (l10n.notifPaymentReceivedTitle, l10n.notifPaymentReceivedMessage, false),
+      'renewal_due' => (l10n.notifRenewalDueTitle, l10n.notifRenewalDueMessage, false),
+      'payment_past_due' => (l10n.notifPaymentPastDueTitle, l10n.notifPaymentPastDueMessage, true),
+      'usage_limit_reached' => (l10n.notifUsageLimitReachedTitle, l10n.notifUsageLimitReachedMessage, true),
+      'plan_ready' => (l10n.notifPlanReadyTitle, l10n.notifPlanReadyMessage, false),
+      'task_finished' when n.params['status'] == 'succeeded' =>
+        (l10n.notifTaskFinishedTitle, l10n.notifTaskFinishedMessage, false),
+      'task_finished' => (l10n.notifTaskStoppedTitle, l10n.notifTaskStoppedMessage, true),
+      _ => (l10n.notifUnknownTitle, l10n.notifUnknownMessage, false),
+    };
+    return AppNotification(
+      id: 'server:${n.id}',
+      title: title,
+      message: message,
+      createdAt: n.createdAt,
+      isError: isError,
+      fromServer: true,
+      serverRead: n.read,
+      route: const {'plan_ready', 'task_finished'}.contains(n.kind) && n.params['task_id'] != null
+          ? '/engineer-tasks/${Uri.encodeComponent(n.params['task_id'].toString())}'
+          : null,
+      conversationId: n.kind == 'approval_pending' && n.params['session_id'] is String
+          ? n.params['session_id'] as String
+          : null,
+    );
+  }
 
   static AppNotification? fromTelemetry(TelemetryLog log) {
     if (log.eventType == 'failover') {
@@ -54,14 +112,19 @@ class AppNotification {
   }
 }
 
+/// The device's own events (AI failovers, request errors) and the server inbox, newest first.
+/// The server inbox is optional: with it unreachable or empty, this is the device's list alone.
 final notificationsProvider = StreamProvider.autoDispose<List<AppNotification>>(
   (ref) {
     final db = ref.watch(databaseProvider);
+    final server = ref.watch(serverInboxProvider).value ?? ServerInbox.empty;
+    final fromServer = server.items.map(AppNotification.fromServerNotification);
     return db.watchTelemetry().map(
-      (logs) => logs
-          .map(AppNotification.fromTelemetry)
-          .whereType<AppNotification>()
-          .toList(),
+      (logs) =>
+          [
+            ...fromServer,
+            ...logs.map(AppNotification.fromTelemetry).whereType<AppNotification>(),
+          ]..sort((a, b) => b.createdAt.compareTo(a.createdAt)),
     );
   },
 );
@@ -73,11 +136,14 @@ final notificationsLastReadProvider = FutureProvider.autoDispose<DateTime?>((
   return db.getNotificationsLastRead();
 });
 
+/// Unread on the device (newer than its last-read time) plus the server's own unread count, which
+/// the server keeps and only the server can clear.
 final unreadNotificationCountProvider = Provider.autoDispose<int>((ref) {
   final notifications = ref.watch(notificationsProvider).value ?? const [];
   final lastRead = ref.watch(notificationsLastReadProvider).value;
-  if (lastRead == null) return notifications.length;
-  return notifications.where((n) => n.createdAt.isAfter(lastRead)).length;
+  final device = notifications.where((n) => !n.fromServer);
+  final deviceUnread = lastRead == null ? device.length : device.where((n) => n.createdAt.isAfter(lastRead)).length;
+  return deviceUnread + (ref.watch(serverInboxProvider).value?.unread ?? 0);
 });
 
 class NotificationBellIcon extends ConsumerWidget {
@@ -145,7 +211,22 @@ void showNotificationCenter(BuildContext context, WidgetRef ref) {
     // the user is actually looking at the list they just triggered it from.
     ref.read(databaseProvider).setNotificationsLastRead(DateTime.now());
     ref.invalidate(notificationsLastReadProvider);
+    _markServerInboxRead(ref);
   });
+}
+
+/// Clears the server's unread count when the sheet closes. A failure is not shown: the badge simply
+/// stays until the next time the list is opened.
+Future<void> _markServerInboxRead(WidgetRef ref) async {
+  try {
+    if ((ref.read(serverInboxProvider).value?.unread ?? 0) > 0) {
+      await ref.read(notificationsClientProvider).markAllRead();
+    }
+  } on AuraApiError {
+    // See above.
+  } finally {
+    ref.invalidate(serverInboxProvider);
+  }
 }
 
 class _NotificationSheet extends ConsumerWidget {
@@ -154,6 +235,7 @@ class _NotificationSheet extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final notificationsAsync = ref.watch(notificationsProvider);
+    final serverUnreachable = ref.watch(serverInboxProvider).value?.unreachable ?? false;
 
     return Theme(
       data: AuraThemeV2.dark,
@@ -185,6 +267,15 @@ class _NotificationSheet extends ConsumerWidget {
                     ),
                   ),
                   const Divider(height: 1),
+                  if (serverUnreachable)
+                    Padding(
+                      key: const ValueKey('notifications-server-unreachable'),
+                      padding: const EdgeInsets.fromLTRB(AuraSpacing.lg, AuraSpacing.sm, AuraSpacing.lg, 0),
+                      child: Text(
+                        context.l10n.notificationsServerUnreachable,
+                        style: TextStyle(fontSize: 12, color: palette.textSecondary),
+                      ),
+                    ),
                   Flexible(
                     child: notificationsAsync.when(
                       data: (items) => items.isEmpty
@@ -231,12 +322,46 @@ class _NotificationSheet extends ConsumerWidget {
   }
 }
 
-class _NotificationTile extends StatelessWidget {
+class _NotificationTile extends ConsumerWidget {
   final AppNotification item;
   const _NotificationTile({required this.item});
 
+  /// Audit C5: an approval notification opens the chat it is about, where the waiting approval is
+  /// shown (on this device or, raised elsewhere, as the server's banner).
+  void _open(BuildContext context, WidgetRef ref, String conversationId) {
+    ref.read(activeConversationIdProvider.notifier).setSession(conversationId);
+    final router = GoRouter.maybeOf(context);
+    Navigator.of(context).maybePop();
+    if (!isDesktopIde) router?.go('/chat');
+  }
+
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
+    final tile = _tile(context);
+    // A project task's notification opens the task (ADR-065); an approval's opens its chat (C5).
+    final route = item.route;
+    if (route != null) {
+      return InkWell(
+        key: ValueKey('notification-open-${item.id}'),
+        onTap: () {
+          // Close the notification sheet, then open what it is about.
+          final router = GoRouter.of(context);
+          Navigator.of(context).pop();
+          router.push(route);
+        },
+        child: tile,
+      );
+    }
+    final conversationId = item.conversationId;
+    if (conversationId == null) return tile;
+    return InkWell(
+      key: ValueKey('notification-open-${item.id}'),
+      onTap: () => _open(context, ref, conversationId),
+      child: tile,
+    );
+  }
+
+  Widget _tile(BuildContext context) {
     final palette = AuraPalette.of(context);
     return Padding(
       padding: const EdgeInsets.symmetric(
@@ -256,7 +381,12 @@ class _NotificationTile extends StatelessWidget {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(item.title, style: Theme.of(context).textTheme.titleSmall),
+                Text(
+                  item.title,
+                  style: Theme.of(context).textTheme.titleSmall?.copyWith(
+                        fontWeight: item.fromServer && !item.serverRead ? FontWeight.w800 : null,
+                      ),
+                ),
                 const SizedBox(height: 2),
                 Text(
                   item.message,

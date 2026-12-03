@@ -26,6 +26,10 @@ set -euo pipefail
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO_ROOT="$(cd "${SCRIPT_DIR}/.." && pwd)"
 OUT_DIR="${1:-${REPO_ROOT}/aura_web/app-build}"
+# The build runs from aura_client/, so a relative output directory must be pinned to the caller's
+# working directory first, or `aura_web/app-build` lands in aura_client/aura_web/app-build.
+mkdir -p "${OUT_DIR}"
+OUT_DIR="$(cd "${OUT_DIR}" && pwd)"
 
 BACKEND_URL="${BACKEND_URL:-https://api.aureon-ai.tech}"
 APP_BASE_URL="${APP_BASE_URL:-https://web.aureon-ai.tech/app}"
