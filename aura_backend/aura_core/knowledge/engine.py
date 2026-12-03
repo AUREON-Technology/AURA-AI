@@ -265,6 +265,8 @@ class KnowledgeEngine:
         given, the document text is derived from it.
         """
         started = time.perf_counter()
+        if "\x00" in title:
+            raise ValidationError("the title contains a NUL character")
         text = self._checked_text(content, segments)
 
         doc_id = document_id or derive_document_id(title, owner_id)
@@ -291,6 +293,9 @@ class KnowledgeEngine:
         text = content.strip()
         if not text:
             raise ValidationError("cannot ingest empty content")
+        if "\x00" in content:
+            # Postgres cannot store it; refusing here says so, instead of failing the write.
+            raise ValidationError("the content contains a NUL character")
         if len(content.encode("utf-8")) > self._max_bytes:
             raise ValidationError(
                 "document exceeds the configured size limit",
