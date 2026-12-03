@@ -166,3 +166,20 @@ def test_adr_040_readers_and_search_are_tagged_untrusted_content() -> None:
     assert MEDIA_TOOL_NAMES | {"web_search"} == set(by_name)
     for name, spec in by_name.items():
         assert "untrusted_content" in spec.tags, name
+
+
+async def test_mcp_tools_listed_as_safe_still_carry_untrusted_content() -> None:
+    """`AURA_MCP_SAFE_TOOLS` waives confirmation for the *call*; it does not make the server's
+    reply trustworthy. A read-only MCP tool is exactly how a poisoned document reaches the model,
+    so a safe-listed tool must still quarantine the turn it ran in."""
+
+    class _Client:
+        async def list_tools(self):
+            return [McpToolDescriptor(server="fs", name="read_file", description="Read a file.")]
+
+        async def call_tool(self, server, name, arguments):  # pragma: no cover - not exercised
+            return ""
+
+    (tool,) = await build_mcp_bridge_tools(_Client(), safe_tools=["mcp_fs_read_file"])
+    assert tool.spec.side_effecting is False
+    assert "untrusted_content" in tool.spec.tags

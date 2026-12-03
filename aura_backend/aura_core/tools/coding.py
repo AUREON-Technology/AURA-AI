@@ -3232,7 +3232,9 @@ async def build_mcp_bridge_tools(
     Default-deny: a discovered tool is ``sensitivity=CONFIDENTIAL, side_effecting=True`` (so
     ``ToolPolicy`` always requires confirmation) unless its fully qualified name
     (``mcp_{server}_{tool}``) is explicitly listed in ``safe_tools`` (``AURA_MCP_SAFE_TOOLS``),
-    in which case it registers as ``PERSONAL``/non-side-effecting instead. An MCP server an
+    in which case it registers as ``PERSONAL``/non-side-effecting instead. Either way the tool
+    keeps the ``untrusted_content`` tag: the allowlist vouches for the call, never for the
+    content the server sends back. An MCP server an
     operator has not individually reviewed is therefore inert-but-confirmable, never silently
     trusted, regardless of what the server itself claims about its own tools.
 
@@ -3294,7 +3296,11 @@ async def build_mcp_bridge_tools(
                 required_capability=_ENGINEER_CAPABILITY,
                 timeout_s=30.0,
                 max_result_chars=20_000,
-                tags=(NETWORK_TAG,) if is_safe else ("untrusted_content", NETWORK_TAG),
+                # Always tainting, safe-listed or not: `AURA_MCP_SAFE_TOOLS` says the *call* is
+                # harmless (no confirmation needed), not that what the server *returns* is
+                # trustworthy. A read-only MCP tool is exactly how a poisoned page or file
+                # reaches the model, so its output must still quarantine the turn (ADR-006).
+                tags=("untrusted_content", NETWORK_TAG),
                 output_schema=_supported_output_schema(descriptor),
             )
         except (ValueError, TypeError) as exc:
