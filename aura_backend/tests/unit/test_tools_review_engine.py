@@ -379,7 +379,12 @@ class TestDeepOutputDoesNotEscapeAfterTheToolActed:
         result, _ = await registry.execute(_call("writer"), _ctx())
         assert acted == ["wrote"]
         assert not result.ok and result.error_kind == "invalid_output"
-        assert audit.events == [("tool.writer", "error", "invalid_output", "writer")]
+        # A side-effecting tool is audited before it runs and again after, and the second row says
+        # the write happened even though the caller was refused its output (KAN-204).
+        assert audit.events == [
+            ("tool.writer", "attempted", "policy_ok", "writer"),
+            ("tool.writer", "executed_withheld", "invalid_output", "writer"),
+        ]
 
     async def test_an_oversized_deep_result_is_too_large_not_a_crash(self) -> None:
         async def handler() -> str:

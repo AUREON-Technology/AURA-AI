@@ -398,6 +398,8 @@ class _PendingCallSummary extends ConsumerWidget {
         );
       case 'write_file':
         return _WriteFileSummary(call: call);
+      case 'write_files':
+        return _WriteFilesSummary(call: call);
       case 'edit_file':
         return _EditFileSummary(call: call);
       case 'run_command':
@@ -558,6 +560,43 @@ class _WriteFileSummary extends StatelessWidget {
           path: a['path']?.toString() ?? '?',
           content: a['content']?.toString() ?? '',
         ),
+      ],
+    );
+  }
+}
+
+/// `write_files`: every operation of the all-or-nothing batch, in the order it will be applied. An
+/// operation with `content` is a whole-file write; one with `find` and `replace` is an edit and shows
+/// as a diff, exactly as `write_file` and `edit_file` do on their own.
+class _WriteFilesSummary extends StatelessWidget {
+  const _WriteFilesSummary({required this.call});
+
+  final PendingToolCall call;
+
+  @override
+  Widget build(BuildContext context) {
+    final raw = call.arguments['operations'];
+    final operations = raw is List ? raw.whereType<Map>().toList() : const <Map>[];
+    return _SummaryShell(
+      icon: Icons.difference_outlined,
+      title: context.l10n.chatConfirmWriteFiles(operations.length),
+      children: [
+        for (final op in operations)
+          if (op['content'] != null)
+            SandboxFileView(path: op['path']?.toString() ?? '?', content: op['content'].toString())
+          else ...[
+            Padding(
+              padding: const EdgeInsets.only(top: 2),
+              child: Text(
+                op['path']?.toString() ?? '?',
+                style: const TextStyle(fontFamily: 'Courier', fontSize: 13),
+              ),
+            ),
+            SandboxDiffView.fromBeforeAfter(
+              before: op['find']?.toString() ?? '',
+              after: op['replace']?.toString() ?? '',
+            ),
+          ],
       ],
     );
   }

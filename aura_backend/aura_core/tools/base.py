@@ -105,6 +105,7 @@ def tool(
     tags: tuple[str, ...] = (),
     workspace_local: bool = False,
     preview: Callable[[Mapping[str, Any], ToolContext], Awaitable[str | None]] | None = None,
+    audit_target: tuple[str, ...] = (),
 ) -> Callable[[Handler], FunctionTool]:
     """Decorator form.
 
@@ -120,6 +121,10 @@ def tool(
     ``workspace_local`` is read by the policy engine and exempts a tool from confirmation: set it
     only where the effect really is confined to an ephemeral agent workspace. See
     ``ToolSpec.workspace_local`` and ADR-014.
+
+    ``audit_target`` names the arguments that say what a side-effecting call acts on (path,
+    repository, branch ...); the audit log records them as the call's ``target``. See
+    ``ToolSpec.audit_target``.
     """
 
     def decorate(handler: Handler) -> FunctionTool:
@@ -137,6 +142,7 @@ def tool(
             tags=tags,
             workspace_local=workspace_local,
             preview=preview,
+            audit_target=audit_target,
         )
         return FunctionTool(spec, handler)
 

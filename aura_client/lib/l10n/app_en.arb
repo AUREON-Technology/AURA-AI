@@ -5009,6 +5009,15 @@
   "@chatConfirmWriteFile": {
     "description": "Chat: confirmation card heading for writing a file in the sandbox"
   },
+  "chatConfirmWriteFiles": "Change {count, plural, =1{1 file} other{{count} files}}",
+  "@chatConfirmWriteFiles": {
+    "description": "Chat: confirmation card heading for write_files, several workspace files written or edited in one all-or-nothing call",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
   "chatConfirmEditFile": "Edit {path}",
   "@chatConfirmEditFile": {
     "description": "Chat: confirmation card heading for editing a file; path is a file path",

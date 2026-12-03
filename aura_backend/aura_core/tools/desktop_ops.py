@@ -151,6 +151,7 @@ def build_desktop_ops_tools(sandbox_runner: Any, sessions: Any, host_agent_regis
               default=600, minimum=10, maximum=900),
         timeout_s=910.0,
         **{**_COMMON, "tags": ("untrusted_content", NETWORK_TAG)},  # may pull images
+        audit_target=("image_tag", "context_dir"),
     )
     async def docker_build(
         image_tag: str,
@@ -186,6 +187,7 @@ def build_desktop_ops_tools(sandbox_runner: Any, sessions: Any, host_agent_regis
               minimum=5, maximum=600),
         timeout_s=610.0,
         **{**_COMMON, "tags": ("untrusted_content", NETWORK_TAG)},  # may pull images
+        audit_target=("action", "compose_file", "services"),
     )
     async def docker_compose(
         action: str,

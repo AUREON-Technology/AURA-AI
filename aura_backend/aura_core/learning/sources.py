@@ -29,6 +29,7 @@ from ..domain.errors import AuraError, AuthorizationError, NotFoundError, Valida
 from ..domain.identifiers import DocumentId
 from ..domain.knowledge import KnowledgeSource, LicenseStatus, SourceType, TrustTier
 from ..domain.network import is_internal_address
+from ..security.pinned_http import pinned_transport
 from ..observability.logging import get_logger
 from ..ports.connectors import DocumentConnector
 
@@ -223,11 +224,12 @@ class HttpSourceFetcher:
             )
 
     @staticmethod
-    async def _assert_resolves_publicly(url: str) -> None:
+    async def _assert_resolves_publicly(url: str) -> tuple[str, ...]:
         """The DNS half of the policy -- what ``fetch_url`` already did and this did not. An
         approved source is only ever checked by name above; if its DNS later points inside the
         network (a lapsed domain, a rebinding record) the nightly job would fetch it unattended.
-        Same TOCTOU caveat as the tool: this narrows the window, IP pinning would close it."""
+        Returns the approved addresses; :meth:`fetch` connects only to them
+        (``security/pinned_http.py``), so a second, different DNS answer is never used."""
         import socket
 
         host = (urlparse(url).hostname or "").lower()
@@ -237,6 +239,7 @@ class HttpSourceFetcher:
             raise ValidationError(
                 f"could not resolve source host {host!r}", details={"host": host}
             ) from exc
+        addresses: list[str] = []
         for _family, _kind, _proto, _canon, sockaddr in infos:
             address = ipaddress.ip_address(str(sockaddr[0]).split("%", 1)[0])
             if is_internal_address(address):
@@ -244,10 +247,15 @@ class HttpSourceFetcher:
                     "source host resolves to a private address; refusing to fetch",
                     details={"host": host},
                 )
+            if str(address) not in addresses:
+                addresses.append(str(address))
+        if not addresses:
+            raise ValidationError(f"source host {host!r} resolved to no address", details={"host": host})
+        return tuple(addresses)
 
     async def fetch(self, source: KnowledgeSource) -> list[FetchedDocument]:
         self._assert_fetchable(source.uri)
-        await self._assert_resolves_publicly(source.uri)
+        addresses = await self._assert_resolves_publicly(source.uri)
         try:
             import httpx
         except ImportError as exc:  # pragma: no cover
@@ -257,6 +265,7 @@ class HttpSourceFetcher:
             timeout=self._timeout,
             follow_redirects=False,  # a redirect is a trivial policy bypass
             headers={"User-Agent": self._user_agent},
+            transport=pinned_transport((urlparse(source.uri).hostname or "").lower(), addresses),
         ) as client:
             response = await client.get(source.uri)
             if response.is_redirect:

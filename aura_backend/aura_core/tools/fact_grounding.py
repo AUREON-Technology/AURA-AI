@@ -16,7 +16,15 @@ contains its substance:
   comparing a shared stem, and where filler such as "the user", "is", "has" is ignored.
 
 So "The user lives in Cairo" is supported by "I live in Cairo", and "The user is a vegetarian" is
-not supported by "I had a salad". A synonym ("does not eat meat" for "vegetarian") is *not*
+not supported by "I had a salad".
+
+Matching words is not enough on its own: "I am not vegetarian" contains every content word of "the
+user is vegetarian". So the *polarity* has to agree as well. The message is split into clauses, the
+clause that carries most of the fact's words is taken as the one the fact restates, and the fact is
+unsupported when exactly one of the two is negated ("not", "never", "don't", "لا", "لم", "ليس",
+"مش", ...). Polarity is compared per clause, not per message, so "I don't smoke, I live in Cairo"
+still supports "the user lives in Cairo". A negated fact needs a negated statement in turn: "the
+user does not smoke" is supported by "I don't smoke" and not by "I smoke". A synonym ("does not eat meat" for "vegetarian") is *not*
 supported: the answer is to write the fact in the user's own words, which is also what makes it
 auditable later. English and Arabic are handled; for any other script the words are compared as
 they are.
@@ -53,6 +61,25 @@ _FILLER = frozenset(
 )
 
 _WORD = re.compile(r"[^\W_]+", re.UNICODE)
+
+#: Words that turn a clause into its opposite. English contractions are listed both with the
+#: apostrophe dropped ("dont") and as the token pair ``_WORD`` splits them into ("don" + "t"),
+#: which :func:`_is_negated` recognises. Arabic: the standard particles and the Egyptian/Gulf
+#: colloquial ones. "ما" and "ولا" are left out on purpose -- they are as often "what" and "or".
+_NEGATIONS = frozenset(
+    """
+    not no never neither nor none nobody nothing nowhere without cannot
+    dont doesnt didnt isnt arent wasnt werent cant couldnt wont wouldnt shouldnt havent hasnt hadnt
+    لا لم لن ليس ليست لست لسنا ليسوا لستم مش مو مب ابدا بدون
+    """.split()
+)
+
+#: Where one clause ends and the next begins: sentence and clause punctuation (Latin and Arabic)
+#: and the contrastive conjunctions that join two opposite statements in one sentence.
+_CLAUSE_BREAK = re.compile(
+    r"[.!?;,\n\u060c\u061b\u061f]+|\b(?:but|however|although|though|whereas)\b|(?:لكن|بس|بينما)",
+    re.IGNORECASE,
+)
 _ARABIC_MARKS = re.compile("[ً-ٰٟـ]")  # diacritics and tatweel
 _STEM_LEN = 5
 
@@ -64,10 +91,19 @@ class FactSupport:
     missing: tuple[str, ...] = ()
     #: Share of content words found, 0.0-1.0 (1.0 when the fact has no content words to check).
     share: float = 1.0
+    #: The words match but one side is negated and the other is not ("I am not vegetarian").
+    polarity_mismatch: bool = False
 
     def explain(self) -> str:
         if self.supported:
             return "supported by what the user said"
+        if self.polarity_mismatch:
+            return (
+                "not supported by what the user said this turn: the user said the opposite (one "
+                "of the two is negated and the other is not). Only store what the user stated "
+                "about themselves, in their own words, including any 'not' or 'never'. If you "
+                "are unsure, ask the user instead of storing it."
+            )
         shown = ", ".join(repr(w) for w in self.missing[:6])
         return (
             f"not supported by what the user said this turn (missing: {shown}). Only store what "
@@ -111,6 +147,32 @@ def _stem(word: str) -> str:
     return word[:_STEM_LEN]
 
 
+def _is_negated(words: list[str]) -> bool:
+    for i, word in enumerate(words):
+        if word in _NEGATIONS:
+            return True
+        # "don't" / "isn't" / "can't" tokenise to ("don", "t"), ("isn", "t"), ("can", "t").
+        if word == "t" and i > 0 and words[i - 1].endswith("n"):
+            return True
+    return False
+
+
+def _clauses(text: str) -> list[list[str]]:
+    parts = (_words(part) for part in _CLAUSE_BREAK.split(_normalise(text)))
+    return [p for p in parts if p]
+
+
+def _restating_clause(content_stems: set[str], said: str) -> list[str] | None:
+    """The clause of ``said`` that shares most of the fact's content stems (first on a tie)."""
+    best: list[str] | None = None
+    best_hits = 0
+    for clause in _clauses(said):
+        hits = len(content_stems & {_stem(w) for w in clause})
+        if hits > best_hits:
+            best, best_hits = clause, hits
+    return best
+
+
 def check_fact_support(fact: str, said: str) -> FactSupport:
     """Whether ``fact`` is supported by ``said`` (what the user wrote). See the module docstring."""
     said_words = _words(said)
@@ -128,8 +190,14 @@ def check_fact_support(fact: str, said: str) -> FactSupport:
     missing_words = tuple(dict.fromkeys(w for w in words if _stem(w) not in said_stems))
     word_share = (len(words) - sum(1 for w in words if w in missing_words)) / len(words) if words else 1.0
     found = len(content) - len(missing_numbers) - sum(1 for w in words if w in missing_words)
+    supported = not missing_numbers and word_share >= MIN_SUPPORTED_SHARE
+    mismatch = False
+    if supported:
+        clause = _restating_clause({_stem(w) for w in content}, said)
+        mismatch = clause is not None and _is_negated(clause) != _is_negated(_words(fact))
     return FactSupport(
-        supported=not missing_numbers and word_share >= MIN_SUPPORTED_SHARE,
+        supported=supported and not mismatch,
         missing=missing_numbers + missing_words,
         share=found / len(content),
+        polarity_mismatch=mismatch,
     )

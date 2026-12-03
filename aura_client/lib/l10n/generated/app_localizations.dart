@@ -6362,6 +6362,12 @@ abstract class AppLocalizations {
   /// **'Write file'**
   String get chatConfirmWriteFile;
 
+  /// Chat: confirmation card heading for write_files, several workspace files written or edited in one all-or-nothing call
+  ///
+  /// In en, this message translates to:
+  /// **'Change {count, plural, =1{1 file} other{{count} files}}'**
+  String chatConfirmWriteFiles(int count);
+
   /// Chat: confirmation card heading for editing a file; path is a file path
   ///
   /// In en, this message translates to:

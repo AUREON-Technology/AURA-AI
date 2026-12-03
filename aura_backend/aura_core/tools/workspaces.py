@@ -572,7 +572,16 @@ class WorkspaceManager:
                 )
                 summary["missing_containers"] += 1
 
-        if summary["orphan_containers"] or summary["missing_containers"]:
+        # One-shot command containers carry no workspace label, so the loop above never sees
+        # them; one abandoned mid-command (a killed gateway, a refused removal) is reaped here.
+        reap_commands = getattr(self._runner, "reap_orphaned_commands", None)
+        if reap_commands is not None:
+            try:
+                summary["orphan_commands"] = await reap_commands()
+            except Exception:
+                logger.warning("orphaned command containers not reaped", exc_info=True)
+
+        if any(summary.values()):
             logger.info("workspace reconciliation complete", extra=summary)
         await self._publish_gauges()
         return summary

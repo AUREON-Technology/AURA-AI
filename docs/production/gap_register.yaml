@@ -1670,13 +1670,17 @@ gaps:
       Built, not proven (ADR-036). The 29 plain classes in aura_core/tools/open/ were unreachable by
       the kernel; they are now exposed in three groups. Group A (17 pure analysis tools,
       tools/analysis.py) is on by default. Group B (generate_and_run_tests, analyze_test_quality,
-      tools/open_exec.py) runs pytest, coverage and mutation scoring in a child process of the
-      gateway with no container boundary -- off by default (AURA_OPEN_EXEC_TOOLS_ENABLED), behind
-      engineer_agent and a per-call confirmation, with a scrubbed child environment and inline text
-      only; this is an owner-accepted risk, not an isolation guarantee. Group C (docker_build,
+      tools/open_exec.py) is migrated onto SandboxRunner (server-side Docker/cloud sandbox or paired
+      desktop; pytest and coverage bundled in deploy/sandbox/Dockerfile and the cloud sandbox
+      template) so no project code runs in the gateway process -- off by default
+      (AURA_OPEN_EXEC_TOOLS_ENABLED), behind engineer_agent and a per-call confirmation, with a
+      scrubbed child environment and inline text only. Group C (docker_build,
       docker_compose, profile_python, tools/desktop_ops.py) runs on a paired desktop through
       aura_hostd. DevServerManager and BrowserSubagent are deferred (they need new hostd RPCs);
-      six duplicate classes are marked superseded and kept unregistered.
+      six duplicate classes are marked superseded and kept unregistered. Reviewed 2026-12-02 (KAN-11,
+      ADR-036 update): all 68 modules under tools/open are classified (54 wrapped, 6 superseded, 2
+      deferred, 6 not exposed) and pinned by tests/architecture/test_open_tools_classification.py;
+      still no live evidence.
     target_state: >-
       Group B runs on the SandboxRunner port (Docker) so no project code executes in the gateway
       process; the dev-server and browser tools exist as aura_hostd RPCs with an SSRF policy; and
