@@ -41,7 +41,7 @@ workflow, `docs/guides/api-reachability.md`, two npm lockfiles, `.gitignore`.
 | DeepEval | 4.3.7, hash-locked | **never run** |
 | Promptfoo | 0.126.0, lockfile | **never run** |
 | Ollama models | `qwen2.5:3b-instruct-q4_K_M`, `nomic-embed-text` | downloaded, **never used** |
-| Playwright | project version | live and mock suites **not run** |
+| Playwright | project version | mock console suite 123/123; live suite not run locally |
 | Maestro | not installed | no flows written |
 
 ## 4. Coverage
@@ -69,7 +69,7 @@ no single `--profile full` or `release` run exists.
 | hostd-test | 613 passed, 2 skipped |
 | admin-static, broker-test, secret-scan, tracked-artifacts | pass |
 | python-audit | 153/153 packages, no known vulnerability |
-| npm-audit | **fails**: see §7 |
+| npm-audit | failed on the first runs; re-run after the upgrades in §6: no advisories |
 | resilience-drills | 23/25: see §7 |
 | k6-load / k6-burst | **fail**: 2/4 and 0/3 thresholds, see §7 |
 | api-contract | **no valid evidence**, see §7 |
@@ -85,6 +85,12 @@ no single `--profile full` or `release` run exists.
 3. `main`'s Backend CI was already failing on two tests (plans field, stale reachability matrix).
 4. Three **critical** npm advisories (`next`, `cross-spawn`, `websocket-driver`) cleared with
    non-breaking updates.
+5. Five **high** npm advisories cleared. The operator console moved from Next 15 to **Next 16.5**
+   (patched `postcss`); `eslint-config-next` stays on 15, and `middleware.ts` still works but Next
+   16 deprecates it in favour of `proxy.ts`. At the repository root, `@grpc/grpc-js` is overridden
+   to 1.14.x, because current `firebase` releases still ask for the vulnerable 1.9 line; no code
+   in this repository imports that root package. Console on Windows: type check, lint, build and
+   123/123 mock e2e passed. The container image was not built locally.
 
 Mistakes in the new tests, corrected: stream frames carry `text`; an empty session answers 404; an
 unknown agent name falls back by design; the fuzzer deleted its own user.
@@ -95,8 +101,6 @@ unknown agent name falls back by design; the fuzzer deleted its own user.
 - `/health/ready` answers healthy with **Postgres stopped** and with **Redis stopped**. It checks
   providers, the knowledge index and the schema, and a failing schema probe does not gate. Changing
   what evicts a gateway is a design decision.
-- Five high npm advisories remain (root `firebase` tooling; `postcss` inside Next 15), each needing
-  a major upgrade.
 
 **Observed, cause not established**
 - Under 35 virtual users, 10% of requests failed (277 of 2,728) and 28% of streams did not finish,
