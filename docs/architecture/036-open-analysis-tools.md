@@ -71,6 +71,14 @@ What this does **not** give: isolation. The child shares the host's filesystem, 
 The proper home for this group is the `SandboxRunner` port, and it moves there when a Docker-backed
 runner is wired for these tools (exit condition of GAP-066).
 
+**Update (2026-12-02):** Group B (`tools/open_exec.py`) now executes exclusively through
+`SandboxRunner` (server-side Docker or Railway cloud sandbox, or the caller's paired desktop via
+`aura_hostd`) — project code never runs in the gateway process. Pure AST test generation, diff
+parsing and mutant selection stay in memory on the gateway, while `pytest` and `coverage` run inside
+an ephemeral sandbox task (`deploy/sandbox/Dockerfile` and `aura_sandbox_broker` bundle both
+packages). Without a reachable sandbox or paired desktop, the tools are hidden from
+`_tool_declarations` and fail closed on direct invocation.
+
 ### Group C — desktop operations (`tools/desktop_ops.py`): needs a paired desktop
 
 `docker_build`, `docker_compose` and `profile_python` run on the **user's own machine** through

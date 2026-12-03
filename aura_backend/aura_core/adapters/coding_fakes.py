@@ -12,7 +12,9 @@ exercise the same tool-layer code production runs.
 from __future__ import annotations
 
 import asyncio
+import os
 import shutil
+import sys
 import tempfile
 import uuid
 from datetime import datetime, timezone
@@ -92,9 +94,14 @@ class InMemorySandboxRunner:
         self, handle: SandboxHandle, command: Sequence[str], *, timeout_s: float
     ) -> SandboxResult:
         root = self._scratch(handle)
+        env = dict(os.environ)
+        py_bin = str(Path(sys.executable).absolute().parent)
+        path_parts = [p for p in env.get("PATH", "").split(os.pathsep) if p]
+        if not path_parts or path_parts[0] != py_bin:
+            env["PATH"] = os.pathsep.join([py_bin, *path_parts])
         try:
             process = await asyncio.create_subprocess_exec(
-                *command, cwd=str(root),
+                *command, cwd=str(root), env=env,
                 stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.PIPE,
             )
             stdout, stderr = await asyncio.wait_for(process.communicate(), timeout=timeout_s)

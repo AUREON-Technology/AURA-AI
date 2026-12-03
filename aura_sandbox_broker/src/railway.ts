@@ -18,7 +18,8 @@ const IDLE_MINUTES = 120;
  * under /root, out of the agent user's reach, so the system packages are installed. */
 const PACKAGES = [
   "curl", "ca-certificates", "openssl", "iproute2", "procps", "util-linux",
-  "git", "python3", "python3-pip", "python3-venv", "nodejs", "npm", "build-essential",
+  "git", "python3", "python3-pip", "python3-venv", "python3-pytest", "python3-coverage",
+  "nodejs", "npm", "build-essential",
 ];
 
 export function createRailwayProvider(config: Config, sdk: Sdk = Sandbox): SandboxProvider {

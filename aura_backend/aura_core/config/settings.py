@@ -1960,10 +1960,10 @@ class OpenToolsSettings:
     patterns, licences, SQL linting, ...). No I/O, no capability: on by default.
 
     ``exec_enabled`` -- ``generate_and_run_tests`` and ``analyze_test_quality`` run project code
-    (pytest, coverage, mutation) in a child process of the *gateway*. They need the
-    ``engineer_agent`` capability and a confirmation on every call, and run with a scrubbed
-    environment, but there is no container boundary under them -- off by default, and a deliberate
-    operator decision to turn on (GAP-066).
+    (pytest, coverage, mutation) inside the configured ``SandboxRunner`` (server-side Docker or
+    cloud sandbox, or the caller's paired desktop -- never in the gateway process). They need the
+    ``engineer_agent`` capability, a confirmation on every call, and a reachable sandbox or paired
+    desktop -- off by default (GAP-066).
 
     ``desktop_ops_enabled`` -- ``docker_build``/``docker_compose``/``profile_python``, which run on
     the user's own paired desktop through ``aura_hostd``. Registered whenever a host-agent

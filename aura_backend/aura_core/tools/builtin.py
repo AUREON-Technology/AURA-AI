@@ -1094,7 +1094,7 @@ def default_tools(
 
         tools += build_graph_tools(graph_store)
     if enable_open_exec_tools:
-        # ADR-036 group B: runs project code in a child of *this* process. Operator opt-in only,
-        # and each tool still needs `engineer_agent` plus a per-call confirmation.
-        tools += build_open_exec_tools()
+        # ADR-036 group B: runs generated/supplied tests inside `sandbox_runner` (never in the
+        # gateway process). Operator opt-in only, behind `engineer_agent` plus confirmation.
+        tools += build_open_exec_tools(sandbox_runner)
     return tools
