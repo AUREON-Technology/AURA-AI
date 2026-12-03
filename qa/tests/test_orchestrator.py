@@ -9,7 +9,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from aura_assurance import gate, junit, report
+from aura_assurance import coverage, gate, junit, report
 from aura_assurance.cli import verify_report
 from aura_assurance.config import Registry, Suite, load_gate_policy, load_registry
 from aura_assurance.model import Counts, Failure, Status, SuiteResult
@@ -244,6 +244,25 @@ class RegistryAndReportTests(unittest.TestCase):
                 self.assertTrue(verify_report(path, "a" * 40, "sha256:1"))
         path.write_text(json.dumps(good), encoding="utf-8")
         self.assertTrue(verify_report(path, "b" * 40, "sha256:1"))
+
+
+class CoverageMatrixTests(unittest.TestCase):
+    def test_every_listed_test_and_suite_exists(self):
+        suites = set(load_registry().suites)
+        for feature in coverage.load():
+            with self.subTest(feature=feature["name"]):
+                self.assertIn(feature["status"], coverage.STATUSES)
+                for path in feature.get("tests", []):
+                    self.assertTrue((coverage.REPO / path).is_file(), f"no such test: {path}")
+                self.assertFalse(set(feature.get("suites", [])) - suites, "unknown suite")
+                if feature["status"] == "covered":
+                    self.assertTrue(feature.get("tests"), "covered with no test")
+                else:
+                    self.assertTrue(feature.get("gap"), "partial or missing without saying what")
+
+    def test_committed_matrix_is_current(self):
+        committed = coverage.TARGET.read_text(encoding="utf-8")  # universal newlines
+        self.assertEqual(committed, coverage.render(coverage.load()), "run qa/aura_assurance/coverage.py")
 
 
 if __name__ == "__main__":

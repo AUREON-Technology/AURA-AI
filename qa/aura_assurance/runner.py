@@ -336,6 +336,9 @@ class Runner:
         printable = " ".join(cmd)
         (out / "command.txt").write_text(redact(printable), encoding="utf-8")
         output_path = out / "output.txt"
+        posix_container = suite.runner == "container" and os.name == "posix"
+        if posix_container:
+            out.chmod(0o777)  # images with their own non-root user (ZAP) must be able to write
         with output_path.open("wb") as sink:
             process = subprocess.Popen(cmd, cwd=cwd, env=env, stdout=sink, stderr=subprocess.STDOUT)
             try:
@@ -345,6 +348,11 @@ class Runner:
                 if name:
                     _ok(["docker", "kill", name])
                 _kill_tree(process)
+        if posix_container:
+            # On Linux the container's files are owned by its user; hand them back so the
+            # evidence can be redacted and uploaded.
+            _run(["docker", "run", "--rm", "--user", "0", "-v", f"{out}:/out", "--entrypoint", "chown",
+                  image, "-R", f"{os.getuid()}:{os.getgid()}", "/out"], timeout=120)
         output = redact(output_path.read_text(encoding="utf-8", errors="replace"))
         output_path.write_text(output, encoding="utf-8")
         return code, output

@@ -1,0 +1,282 @@
+# Feature -> tests. status: covered | partial | missing. Paths are repository-relative.
+
+[[feature]]
+area = "Turn pipeline"
+name = "Input safety and injection detection"
+status = "covered"
+suites = ["backend-pytest", "backend-security", "backend-eval-gate"]
+tests = ["aura_backend/tests/security/test_prompt_injection.py", "aura_backend/tests/security/test_injection_end_to_end.py", "aura_backend/tests/unit/test_guard_evaluation.py"]
+
+[[feature]]
+area = "Turn pipeline"
+name = "Image perception"
+status = "partial"
+suites = ["backend-pytest", "backend-security"]
+tests = ["aura_backend/tests/security/test_image_turns.py", "aura_backend/tests/unit/test_image_normalizer.py"]
+gap = "No live multimodal evaluation: the local model is text-only."
+
+[[feature]]
+area = "Turn pipeline"
+name = "Memory recall"
+status = "covered"
+suites = ["backend-pytest", "api-journeys", "ai-golden"]
+tests = ["aura_backend/tests/unit/test_memory_and_tools.py", "qa/integration/test_api_journeys.py"]
+
+[[feature]]
+area = "Turn pipeline"
+name = "Hybrid retrieval (BM25, dense, RRF, rerank)"
+status = "covered"
+suites = ["backend-pytest", "backend-eval-gate", "ai-golden"]
+tests = ["aura_backend/tests/unit/test_bm25_inverted_index.py", "aura_backend/tests/unit/test_reranking.py", "qa/ai_evaluation/evaluate.py"]
+
+[[feature]]
+area = "Turn pipeline"
+name = "Session history, summaries and taint"
+status = "covered"
+suites = ["backend-pytest"]
+tests = ["aura_backend/tests/unit/test_history_summary_taint.py", "aura_backend/tests/unit/test_loop_context_pressure_history.py"]
+gap = "Session checkpoints carry no taint mark (not fixed)."
+
+[[feature]]
+area = "Turn pipeline"
+name = "Goals, context gathering and assembly, token budget"
+status = "covered"
+suites = ["backend-pytest"]
+tests = ["aura_backend/tests/unit/test_context_goals.py", "aura_backend/tests/unit/test_context_budget.py"]
+
+[[feature]]
+area = "Turn pipeline"
+name = "Sensitivity classification"
+status = "covered"
+suites = ["backend-pytest", "backend-architecture"]
+tests = ["aura_backend/tests/unit/test_llm_data_classification.py"]
+
+[[feature]]
+area = "Turn pipeline"
+name = "Quarantine and trust channels"
+status = "covered"
+suites = ["backend-security", "redteam-static", "ai-golden"]
+tests = ["aura_backend/tests/security/test_concurrent_taint.py", "aura_backend/tests/security/test_caller_context.py", "qa/datasets/golden-v1.jsonl"]
+
+[[feature]]
+area = "Turn pipeline"
+name = "Planning and DAG execution"
+status = "covered"
+suites = ["backend-pytest", "backend-eval-gate"]
+tests = ["aura_backend/tests/integration/test_plan_enforcement.py", "aura_backend/tests/unit/test_plan_modes.py"]
+
+[[feature]]
+area = "Turn pipeline"
+name = "Tool permissions, confirmation and resumption"
+status = "covered"
+suites = ["backend-pytest", "backend-security"]
+tests = ["aura_backend/tests/unit/test_confirmation_binding.py", "aura_backend/tests/unit/test_tool_policy_rules.py"]
+
+[[feature]]
+area = "Turn pipeline"
+name = "LLM caching"
+status = "covered"
+suites = ["backend-pytest"]
+tests = ["aura_backend/tests/unit/test_embeddings_and_cache.py", "aura_backend/tests/unit/test_redis_cache.py"]
+
+[[feature]]
+area = "Turn pipeline"
+name = "Provider selection and failover before the first token"
+status = "covered"
+suites = ["backend-pytest", "resilience-drills"]
+tests = ["aura_backend/tests/unit/test_llm_routing.py", "aura_backend/tests/unit/test_router_fault_classification.py", "qa/resilience/drills.py"]
+
+[[feature]]
+area = "Turn pipeline"
+name = "Streaming protocol frames"
+status = "partial"
+suites = ["backend-pytest", "api-journeys", "k6-load"]
+tests = ["aura_backend/tests/unit/test_degraded_turns_and_stream_telemetry.py", "qa/integration/test_api_journeys.py", "aura_client/test/chat_images_test.dart"]
+gap = "No single test asserts every frame type; client handling of revision and post_hoc is unit-level only."
+
+[[feature]]
+area = "Turn pipeline"
+name = "Output redaction, groundedness, structured output and repair"
+status = "covered"
+suites = ["backend-pytest", "api-journeys"]
+tests = ["aura_backend/tests/unit/test_structured_output.py", "aura_backend/tests/unit/test_secret_redaction_in_context.py"]
+
+[[feature]]
+area = "Turn pipeline"
+name = "Persistence and telemetry"
+status = "covered"
+suites = ["backend-pytest", "infrastructure"]
+tests = ["aura_backend/tests/unit/test_stage_telemetry.py", "aura_backend/tests/unit/test_telemetry_sink.py", "qa/integration/test_infrastructure.py"]
+
+[[feature]]
+area = "Backend and infrastructure"
+name = "Real Postgres, migrations and transactions"
+status = "covered"
+suites = ["backend-postgres", "infrastructure"]
+tests = ["aura_backend/tests/load/test_migration_roundtrip_postgres.py", "qa/integration/test_infrastructure.py"]
+
+[[feature]]
+area = "Backend and infrastructure"
+name = "Redis, Qdrant, Celery workers and beat"
+status = "partial"
+suites = ["infrastructure", "resilience-drills"]
+tests = ["qa/integration/test_infrastructure.py", "aura_backend/tests/unit/test_beat_schedule.py"]
+gap = "Ingestion and knowledge-refresh jobs are not run end to end through the real queue."
+
+[[feature]]
+area = "Backend and infrastructure"
+name = "Authentication, JWT, RBAC, quotas, rate limits, idempotency"
+status = "covered"
+suites = ["api-journeys", "backend-security", "backend-pytest"]
+tests = ["qa/integration/test_api_journeys.py", "aura_backend/tests/unit/test_idempotency_http.py", "aura_backend/tests/security/test_attestation.py", "aura_backend/tests/unit/test_user_quota.py"]
+
+[[feature]]
+area = "Backend and infrastructure"
+name = "WebSockets and cursor synchronisation"
+status = "partial"
+suites = ["backend-pytest", "api-journeys"]
+tests = ["aura_backend/tests/unit/test_sync_cursor.py", "aura_backend/tests/unit/test_live_voice_session.py"]
+gap = "Live-stack WebSocket coverage is only the anonymous-refusal check."
+
+[[feature]]
+area = "Backend and infrastructure"
+name = "API contract and property-based testing"
+status = "covered"
+suites = ["api-contract", "api-conformance"]
+tests = ["qa/contracts/run_schemathesis.py"]
+
+[[feature]]
+area = "Backend and infrastructure"
+name = "Architecture fitness functions"
+status = "covered"
+suites = ["backend-architecture"]
+tests = ["aura_backend/tests/architecture/test_no_external_inference.py", "aura_backend/tests/architecture/test_no_runtime_ddl.py"]
+
+[[feature]]
+area = "Agents and execution"
+name = "Planner to ledger lifecycle, budgets, durable runs"
+status = "covered"
+suites = ["backend-pytest", "backend-eval-gate"]
+tests = ["aura_backend/tests/unit/test_agentic_loop.py", "aura_backend/tests/unit/test_agent_run_store.py"]
+
+[[feature]]
+area = "Agents and execution"
+name = "Host daemon: pairing, disconnection, approval, containment"
+status = "covered"
+suites = ["hostd-test"]
+tests = ["aura_hostd/test/git_service_test.dart", "aura_hostd/test/control_server_test.dart"]
+
+[[feature]]
+area = "Agents and execution"
+name = "Server workspaces on a real Docker host"
+status = "partial"
+suites = ["broker-test", "backend-pytest", "engineer-workspaces-vps"]
+tests = ["aura_backend/tests/integration/test_workspace_isolation.py", "aura_backend/tests/e2e/test_docker_sandbox_real.py", "deploy/scripts/verify-engineer-workspaces.sh"]
+gap = "verify-engineer-workspaces.sh needs an isolated Linux host; it has produced no report."
+
+[[feature]]
+area = "RAG, memory and knowledge"
+name = "Golden dataset: ingestion, citations, faithfulness, hallucination, isolation"
+status = "partial"
+suites = ["ai-golden"]
+tests = ["qa/datasets/golden-v1.jsonl", "qa/ai_evaluation/evaluate.py"]
+gap = "The dataset is small (16 cases); knowledge refresh and index versioning are unit-tested only."
+
+[[feature]]
+area = "AI experimentation"
+name = "Experiment comparison across models, prompts, retrieval and routing"
+status = "partial"
+suites = ["ai-golden"]
+tests = ["qa/ai_evaluation/compare.py"]
+gap = "No committed baseline yet; shadow-model comparison is not wired in."
+
+[[feature]]
+area = "AI experimentation"
+name = "Local red teaming with no external calls"
+status = "covered"
+suites = ["ai-egress", "redteam-static", "redteam-generated"]
+tests = ["qa/ai_evaluation/egress_probe.py", "qa/red_team/promptfooconfig.yaml"]
+
+[[feature]]
+area = "Frontends"
+name = "Console pages, permissions and responsive layout"
+status = "partial"
+suites = ["console-mock-e2e", "console-live-e2e"]
+tests = ["aura_admin/live/console.live.spec.ts", "aura_admin/tests/e2e/admin.spec.ts"]
+gap = "CRUD workflows run only against the mock gateway; the Google sign-in handshake is not exercised."
+
+[[feature]]
+area = "Frontends"
+name = "Flutter widgets and logic"
+status = "covered"
+suites = ["client-analyze", "client-test"]
+tests = ["aura_client/test/chat_images_test.dart"]
+
+[[feature]]
+area = "Frontends"
+name = "Real-user mobile journeys (the fifteen listed)"
+status = "missing"
+suites = ["mobile-journeys", "apple-journeys"]
+tests = []
+gap = "Needs a test build that signs in against the Firebase Auth emulator, semantic identifiers and Maestro flows."
+
+[[feature]]
+area = "Frontends"
+name = "Desktop journeys"
+status = "missing"
+suites = ["desktop-journeys"]
+tests = []
+gap = "Same sign-in blocker as mobile."
+
+[[feature]]
+area = "Security, performance, resilience"
+name = "Cross-user isolation, IDOR, SSRF, injection, tool escalation"
+status = "covered"
+suites = ["backend-security", "api-journeys", "zap-api-scan"]
+tests = ["aura_backend/tests/security/test_idor.py", "qa/integration/test_api_journeys.py", "qa/security/run_zap.py"]
+
+[[feature]]
+area = "Security, performance, resilience"
+name = "Secrets and dependency vulnerabilities"
+status = "partial"
+suites = ["secret-scan", "python-audit", "npm-audit"]
+tests = ["scripts/check_secrets.py", "qa/security/dependency_audit.py"]
+gap = "No container image scan (Trivy was not part of the approved downloads)."
+
+[[feature]]
+area = "Security, performance, resilience"
+name = "OWASP ASVS 5.0 and AISVS 1.0 verification mapping"
+status = "missing"
+suites = []
+tests = []
+gap = "Requirement-by-requirement mapping has not been written."
+
+[[feature]]
+area = "Security, performance, resilience"
+name = "Load, burst, stress and soak with resource sampling"
+status = "partial"
+suites = ["k6-load", "k6-burst", "k6-stress", "k6-soak"]
+tests = ["qa/performance/scenarios.js", "qa/performance/run_k6.py"]
+gap = "Echo provider only: token throughput is measured in ai-golden, not under load."
+
+[[feature]]
+area = "Security, performance, resilience"
+name = "Dependency failures and recovery"
+status = "covered"
+suites = ["resilience-drills"]
+tests = ["qa/resilience/drills.py"]
+
+[[feature]]
+area = "Release"
+name = "Gate, waivers, reports and release authorisation"
+status = "covered"
+suites = ["orchestrator"]
+tests = ["qa/tests/test_orchestrator.py"]
+
+[[feature]]
+area = "Release"
+name = "Build once, promote by digest, protected approval"
+status = "partial"
+suites = ["deployment-contract", "deployment-image", "deployment-staging"]
+tests = ["qa/deployment/verify.py", "deploy/scripts/promote-image.sh"]
+gap = "Backend only, never executed; the web app, console, HF Space and VPS stack still build per target."
