@@ -2251,47 +2251,64 @@ class Container:
             github_default_repo = (
                 f"{self.settings.github.default_owner}/{self.settings.github.default_repo}"
             )
-        registry.register_all(
-            default_tools(
-                knowledge_engine=self.knowledge, memory_engine=self.memory,
-                personal_os_store=self.personal_os_store,
-                sandbox_runner=self.sandbox_runner,
-                task_artifacts=self.task_artifacts,
-                github_client_resolver=self.github_client_resolver,
-                github_default_repo=github_default_repo,
-                workspace_manager=self.workspace_manager,
-                host_git=self.host_git,
-                github_token_resolver=self._github_token_resolver,
-                host_agent_registry=self.host_agent_registry,
-                # Both default to empty (and weather_enabled to False), which registers nothing
-                # (list_files/read_file/fetch_url/get_weather were implemented but could never be
-                # switched on: audit T-06). An operator opts in with AURA_TOOLS_FILES_ROOT /
-                # AURA_TOOLS_HTTP_ALLOWED_HOSTS / AURA_TOOLS_WEATHER_ENABLED; personas still need a grant.
-                workspace=self.settings.tools.files_root or None,
-                allowed_http_hosts=self.settings.tools.http_allowed_hosts,
-                enable_weather=self.settings.tools.weather_enabled,
-                web_search_url=self.settings.tools.web_search_url,
-                web_search_timeout_s=self.settings.tools.web_search_timeout_s,
-                web_search_engines=self.settings.tools.web_search_engines,
-                web_search_language=self.settings.tools.web_search_language,
-                ocr_engine=self.ocr_engine,
-                vision_engine=self.vision,
-                image_normalizer=self.image_normalizer,
-                stt_engine=self.stt_engine,
-                enable_analysis_tools=self.settings.open_tools.analysis_enabled,
-                advisory_store=self.advisory_store,
-                advisory_max_age_days=self.settings.advisories.max_age_days,
-                ops=self.settings.ops,
-                graph_store=self.graph if self.settings.knowledge.graph_enabled else None,
-                enable_open_exec_tools=self.settings.open_tools.exec_enabled,
-                enable_desktop_ops_tools=self.settings.open_tools.desktop_ops_enabled,
-                enable_open_pure_tools=self.settings.open_tools.pure_enabled,  # ADR-044
-                episodic_memory=self.episodic,
-                # ADR-045 project_status: the owner-scoped run stores (None when not configured).
-                engineer_runs=self.engineer_runs,
-                agent_runs=self.agent_runs,
-            )
+        # One ledger for every build of the tool set below, so a file read through a per-user
+        # ``read_file`` still gives the Engineer's ``write_file`` its staleness baseline.
+        from .tools.open_workspace import FileReadLedger
+
+        files_ledger = FileReadLedger()
+        tool_kwargs: dict[str, Any] = dict(
+            knowledge_engine=self.knowledge, memory_engine=self.memory,
+            personal_os_store=self.personal_os_store,
+            sandbox_runner=self.sandbox_runner,
+            task_artifacts=self.task_artifacts,
+            github_client_resolver=self.github_client_resolver,
+            github_default_repo=github_default_repo,
+            workspace_manager=self.workspace_manager,
+            host_git=self.host_git,
+            github_token_resolver=self._github_token_resolver,
+            host_agent_registry=self.host_agent_registry,
+            # Both default to empty (and weather_enabled to False), which registers nothing
+            # (list_files/read_file/fetch_url/get_weather were implemented but could never be
+            # switched on: audit T-06). An operator opts in with AURA_TOOLS_FILES_ROOT /
+            # AURA_TOOLS_HTTP_ALLOWED_HOSTS / AURA_TOOLS_WEATHER_ENABLED; personas still need a grant.
+            allowed_http_hosts=self.settings.tools.http_allowed_hosts,
+            enable_weather=self.settings.tools.weather_enabled,
+            web_search_url=self.settings.tools.web_search_url,
+            web_search_timeout_s=self.settings.tools.web_search_timeout_s,
+            web_search_engines=self.settings.tools.web_search_engines,
+            web_search_language=self.settings.tools.web_search_language,
+            ocr_engine=self.ocr_engine,
+            vision_engine=self.vision,
+            image_normalizer=self.image_normalizer,
+            stt_engine=self.stt_engine,
+            enable_analysis_tools=self.settings.open_tools.analysis_enabled,
+            advisory_store=self.advisory_store,
+            advisory_max_age_days=self.settings.advisories.max_age_days,
+            ops=self.settings.ops,
+            graph_store=self.graph if self.settings.knowledge.graph_enabled else None,
+            enable_open_exec_tools=self.settings.open_tools.exec_enabled,
+            enable_desktop_ops_tools=self.settings.open_tools.desktop_ops_enabled,
+            enable_open_pure_tools=self.settings.open_tools.pure_enabled,  # ADR-044
+            episodic_memory=self.episodic,
+            # ADR-045 project_status: the owner-scoped run stores (None when not configured).
+            engineer_runs=self.engineer_runs,
+            agent_runs=self.agent_runs,
+            read_ledger=files_ledger,
         )
+        files_root = self.settings.tools.files_root or None
+        built_tools = default_tools(workspace=files_root, **tool_kwargs)
+        if files_root and self.settings.tools.files_per_user:
+            # Each user gets a directory of their own under the root, not one shared by everyone.
+            from pathlib import Path as _Path
+
+            from .tools.per_user_workspace import PerUserWorkspace, workspace_tool_names
+
+            def build_for(workspace: Any) -> Any:
+                return default_tools(workspace=workspace, **tool_kwargs)
+
+            names = workspace_tool_names(build_for, _Path(files_root))
+            built_tools = PerUserWorkspace(_Path(files_root), build_for, names).partition(built_tools)
+        registry.register_all(built_tools)
         # ADR-046 (open partial tools): the model-metric history lives in the Cache port, so these two
         # tools need the container's cache and cannot be built by `default_tools`.
         if self.settings.open_tools.analysis_enabled:

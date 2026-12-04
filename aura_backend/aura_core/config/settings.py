@@ -1241,6 +1241,11 @@ class ToolSettings:
     #: install any user's turn can list and read what another user's files sit under it. Point it at
     #: a directory that is meant to be shared (backlog item 12); per-user roots are not built.
     files_root: str = ""
+    #: Give each user their own directory under ``files_root`` (``tools/per_user_workspace.py``)
+    #: instead of one directory every user's turn can read. Off by default: turning it on makes
+    #: files already sitting in the root invisible to the tools until they are moved into a user's
+    #: directory.
+    files_per_user: bool = False
     #: Hosts ``fetch_url`` may reach (``build_http_tool``); subdomains are not implied. Empty (the
     #: default) registers no ``fetch_url``. Private/loopback addresses are refused regardless.
     http_allowed_hosts: tuple[str, ...] = ()
@@ -1282,6 +1287,7 @@ class ToolSettings:
             max_parallel=_int("TOOLS_MAX_PARALLEL", 4, minimum=1, maximum=32),
             require_confirmation_for_side_effects=_bool("TOOLS_REQUIRE_CONFIRMATION", True),
             files_root=(_env("TOOLS_FILES_ROOT", "") or "").strip(),
+            files_per_user=_bool("TOOLS_FILES_PER_USER", False),
             http_allowed_hosts=_list("TOOLS_HTTP_ALLOWED_HOSTS"),
             weather_enabled=_bool("TOOLS_WEATHER_ENABLED", False),
             web_search_url=(_env("WEB_SEARCH_URL", "") or "").strip(),
@@ -3169,6 +3175,8 @@ class AuraSettings:
         root = self.tools.files_root
         if root and (not root.startswith("/") or root.rstrip("/") == "" or ".." in root.split("/")):
             problems.append("AURA_TOOLS_FILES_ROOT must be an absolute path that is not '/' and has no '..'")
+        if self.tools.files_per_user and not root:
+            problems.append("AURA_TOOLS_FILES_PER_USER needs AURA_TOOLS_FILES_ROOT")
         if self.tools.web_search_url:
             from ..domain.network import validate_search_url
 

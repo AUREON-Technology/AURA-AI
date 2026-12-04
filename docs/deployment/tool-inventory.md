@@ -38,8 +38,9 @@ have not been captured (`CB-` item: run the command above and commit the `--json
 
 - **`AURA_TOOLS_FILES_ROOT` is one directory for every user.** `list_files`, `read_file` and the
   workspace-reading tools resolve inside it and never by caller, so one user's turn can read what
-  another's files sit there. Use it only for a directory that is meant to be shared, or on an install
-  with a single user. Per-user roots are not built.
+  another's files sit there. Set `AURA_TOOLS_FILES_PER_USER=true` to give each signed-in user their
+  own subdirectory of it (a turn with no user id is refused); otherwise use it only for a directory
+  meant to be shared, or on an install with a single user.
 - **The GitHub tools share one credential unless GitHub OAuth is set.** With only `AURA_GITHUB_TOKEN`,
   every user who may call them acts as that account; the gateway logs a warning at boot. Set the
   `AURA_GITHUB_OAUTH_*` variables so each user acts as their own identity.

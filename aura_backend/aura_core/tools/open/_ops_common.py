@@ -18,6 +18,7 @@ Stdlib only: this module sits in the ``tools`` engine layer.
 
 from __future__ import annotations
 
+import http.client
 import ipaddress
 import os
 import posixpath
@@ -399,9 +400,17 @@ def check_url(url: Any) -> str:
 
     Name checks run before any lookup, so a refused URL never causes a DNS query or a connection.
 
-    Known limit: the name is resolved here and again by the HTTP client, so a hostile DNS server can
-    answer differently the second time (rebinding); stopping that needs an egress proxy.
+    :func:`open_guarded` connects to the addresses checked here (:func:`_check_and_resolve`), so a
+    name is resolved once per request and a hostile DNS server cannot answer differently the second
+    time (rebinding). That holds only when the request goes straight to the host; behind an HTTP
+    proxy the proxy resolves the name and the policy cannot pin it.
     """
+    _check_and_resolve(url)
+    return url
+
+
+def _check_and_resolve(url: Any) -> list[str]:
+    """The policy of :func:`check_url`, returning the addresses it checked (one DNS lookup)."""
     if not isinstance(url, str) or not url.strip():
         raise UrlRefused("A URL is required.")
     if len(url) > _MAX_URL_LEN:
@@ -448,7 +457,7 @@ def check_url(url: Any) -> str:
             raise UrlRefused(
                 f"Host {host!r} is not a public address (loopback, private, link-local, reserved or metadata)."
             )
-    return url
+    return list(addresses)
 
 
 class _GuardedRedirect(urllib.request.HTTPRedirectHandler):
@@ -473,16 +482,86 @@ class _GuardedRedirect(urllib.request.HTTPRedirectHandler):
         return super().redirect_request(req, fp, code, msg, headers, newurl)
 
 
+class _PinnedConnectionMixin:
+    """Connects to addresses checked beforehand instead of resolving the host again."""
+
+    _pinned: Sequence[str] = ()
+
+    def _connect_pinned(self) -> socket.socket:
+        last: Optional[OSError] = None
+        for address in self._pinned:
+            try:
+                return socket.create_connection(
+                    (address, self.port), self.timeout, getattr(self, "source_address", None)  # type: ignore[attr-defined]
+                )
+            except OSError as exc:
+                last = exc
+        raise last if last is not None else OSError("no checked address to connect to")
+
+
+class _PinnedHTTPConnection(_PinnedConnectionMixin, http.client.HTTPConnection):
+    def connect(self) -> None:
+        self.sock = self._connect_pinned()
+        self.sock.setsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY, 1)
+
+
+class _PinnedHTTPSConnection(_PinnedConnectionMixin, http.client.HTTPSConnection):
+    def connect(self) -> None:
+        sock = self._connect_pinned()
+        sock.setsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY, 1)
+        # The name checked against the certificate and sent as SNI is still the URL's host.
+        self.sock = self._context.wrap_socket(sock, server_hostname=self.host)  # type: ignore[attr-defined]
+
+
+def _pinnable(req: urllib.request.Request) -> bool:
+    """True when the request goes straight to the host in its URL (no proxy rewrote it)."""
+    return urllib.parse.urlsplit(req.full_url).netloc.lower() == (req.host or "").lower()
+
+
+class _PinnedHTTPHandler(urllib.request.HTTPHandler):
+    def http_open(self, req):  # type: ignore[no-untyped-def]
+        if not _pinnable(req):
+            return super().http_open(req)
+        addresses = _check_and_resolve(req.full_url)
+
+        def make(host: str, **kwargs: Any) -> _PinnedHTTPConnection:
+            conn = _PinnedHTTPConnection(host, **kwargs)
+            conn._pinned = addresses
+            return conn
+
+        return self.do_open(make, req)
+
+
+class _PinnedHTTPSHandler(urllib.request.HTTPSHandler):
+    def https_open(self, req):  # type: ignore[no-untyped-def]
+        if not _pinnable(req):
+            return super().https_open(req)
+        addresses = _check_and_resolve(req.full_url)
+
+        def make(host: str, **kwargs: Any) -> _PinnedHTTPSConnection:
+            conn = _PinnedHTTPSConnection(host, **kwargs)
+            conn._pinned = addresses
+            return conn
+
+        return self.do_open(make, req, context=self._context, check_hostname=self._check_hostname)
+
+
 def open_guarded(
     request: Union[str, urllib.request.Request],
     *,
     timeout: float,
     follow_redirects: bool = True,
 ):
-    """``urlopen`` under :func:`check_url`'s policy, for the first URL and for every redirect hop."""
+    """``urlopen`` under :func:`check_url`'s policy, for the first URL and for every redirect hop.
+
+    Each hop connects to the addresses that were checked for it, so the name is not resolved a
+    second time between the check and the connection.
+    """
     url = request if isinstance(request, str) else request.full_url
     check_url(url)
-    opener = urllib.request.build_opener(_GuardedRedirect(check_url if follow_redirects else None))
+    opener = urllib.request.build_opener(
+        _PinnedHTTPHandler(), _PinnedHTTPSHandler(), _GuardedRedirect(check_url if follow_redirects else None)
+    )
     return opener.open(request, timeout=clamp_timeout(timeout))
 
 
