@@ -338,8 +338,10 @@ class TestCancel:
 class TestScheduling:
     def test_run_at_delays_the_start(self, container) -> None:
         container.router.get("echo").queue(ScriptedTurn(text="on time"))
-        start_after = datetime.now(timezone.utc) + timedelta(seconds=2.0)
         with TestClient(_app(container)) as client:
+            # Taken after the app has started: on a loaded shard the lifespan alone can outlast a
+            # delay measured from before it, and the task would already be due when first polled.
+            start_after = datetime.now(timezone.utc) + timedelta(seconds=3.0)
             tid = _submit(client, "scheduled", run_at=start_after.isoformat()).json()["task"]["id"]
             time.sleep(0.4)
             early = client.get(f"{TASKS}/{tid}", headers=AUTH_A).json()

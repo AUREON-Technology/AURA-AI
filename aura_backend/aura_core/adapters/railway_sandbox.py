@@ -414,6 +414,7 @@ class RailwaySandboxRunner:
     async def create_task(
         self, *, user_id: Any | None = None, session_id: str | None = None, isolate: bool = False,
         workspace_root: str | None = None, origin: str | None = None,
+        host_device_id: str | None = None,
     ) -> SandboxHandle:
         # The routing arguments mean something to a paired desktop only (see `ports/coding.py`);
         # accepted and ignored here, as the other server-side runners do.

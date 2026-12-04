@@ -270,6 +270,16 @@ jobs:
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
 
+      # Audit D2 (2026-11-30): a build whose public key is still the placeholder fails every
+      # update check, so publishing it would strand everyone who installs it on this version.
+      - name: Refuse a release built without an update signing key
+        run: |
+          if grep -Eq '^const String kUpdateSigningPublicKeyBase64 = kUpdateSigningKeyPlaceholder;' \
+              aura_client/lib/desktop/update/update_signing_key.dart; then
+            echo "::error file=aura_client/lib/desktop/update/update_signing_key.dart::kUpdateSigningPublicKeyBase64 is still the placeholder: these packages could never update. Set the Ed25519 public key (the one DESKTOP_UPDATE_SIGNING_KEY signs with) and tag again."
+            exit 1
+          fi
+
       - name: Download this run's packages
         run: gh run download "${{ github.run_id }}" --repo "${{ github.repository }}" --dir artifacts
 

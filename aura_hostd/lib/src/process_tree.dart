@@ -64,7 +64,7 @@ Future<List<int>> pidsCarryingMarker(String value) async {
           // Gone already, or not ours to read: not a process of ours either way.
         }
       }
-    } else if (!Platform.isWindows) {
+    } else if (!processTreeIsWindows) {
       final result = await Process.run('ps', ['-E', '-ww', '-A', '-o', 'pid=,command=']);
       for (final line in LineSplitter.split(result.stdout as String)) {
         if (!line.contains('$commandMarkerVariable=$value')) continue;
@@ -101,6 +101,14 @@ bool _containsEntry(List<int> block, List<int> needle) {
   return false;
 }
 
+/// Whether [ProcessTree] uses the Windows strategy (`taskkill /T`). Defaults to the host; tests
+/// override it, together with [processTreeTaskkill], to exercise the Windows kill path on Linux.
+bool processTreeIsWindows = Platform.isWindows;
+
+/// Runs `taskkill` with [args]; replaceable in tests.
+Future<ProcessResult> Function(List<String> args) processTreeTaskkill =
+    (args) => Process.run('taskkill', args);
+
 class ProcessTree {
   ProcessTree._(this.process, this._ownGroup, this._marker);
 
@@ -123,7 +131,7 @@ class ProcessTree {
     required Map<String, String> environment,
     bool runInShell = false,
   }) async {
-    final group = !Platform.isWindows && _perlAvailable();
+    final group = !processTreeIsWindows && _perlAvailable();
     final effective = group ? ['perl', '-e', _perlGroupLeader, '--', ...argv] : argv;
     final marker = _newMarker();
     final process = await Process.start(
@@ -142,9 +150,9 @@ class ProcessTree {
   /// SIGKILLs the command and everything it started (see this file's doc), then waits briefly for
   /// the command itself to be reaped.
   Future<void> kill() async {
-    if (Platform.isWindows) {
+    if (processTreeIsWindows) {
       try {
-        await Process.run('taskkill', ['/F', '/T', '/PID', '${process.pid}'])
+        await processTreeTaskkill(['/F', '/T', '/PID', '${process.pid}'])
             .timeout(const Duration(seconds: 10));
       } on Object {
         // Fall through to the plain kill below; it at least ends the command itself.
@@ -153,7 +161,7 @@ class ProcessTree {
       Process.killPid(-process.pid, ProcessSignal.sigkill);
     }
     process.kill(ProcessSignal.sigkill);
-    if (!Platform.isWindows) {
+    if (!processTreeIsWindows) {
       // What left the process group (setsid, a daemonising server, a double fork) is still marked
       // with this run's name; stop those too.
       for (final stray in await pidsCarryingMarker(_marker)) {

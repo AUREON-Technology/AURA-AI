@@ -14,12 +14,14 @@ import 'dart:convert';
 import 'package:aura_client/core/ai/knowledge/knowledge_center.dart';
 import 'package:aura_client/core/auth/token_manager.dart';
 import 'package:aura_client/core/network/idempotency.dart';
+import 'package:aura_client/core/workspaces/active_workspace.dart';
 import 'package:aura_client/features/knowledge/domain/knowledge_document.dart';
 import 'package:aura_client/features/knowledge/presentation/knowledge_view_model.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 class _Tokens extends TokenManager {
   _Tokens(super.ref);
@@ -342,4 +344,113 @@ void main() {
       expect(state.documents, hasLength(1), reason: 'the list is still shown');
     });
   });
+
+  // Audit C2 (2026-11-30): the keep-alive view model loaded once and never again, so switching
+  // team (or account) kept showing the previous scope's document titles.
+  group('scope changes', () {
+    const team = WorkspaceSummary(id: 'team-1', kind: 'team', name: 'Team', role: 'member');
+
+    http.Response docsFor(http.Request request) {
+      final scope = request.headers[workspaceHeaderName] ?? 'personal';
+      return http.Response(
+        jsonEncode({
+          'documents': [
+            {
+              'document_id': 'doc-$scope',
+              'title': 'Doc of $scope',
+              'version': 1,
+              'status': 'active',
+              'cag_pinned': false,
+              'created_at': '2026-11-30T00:00:00+00:00',
+            },
+          ],
+        }),
+        200,
+      );
+    }
+
+    setUp(() => SharedPreferences.setMockInitialValues({}));
+
+    /// Waits (bounded) until the view model has loaded something, instead of a fixed delay.
+    Future<void> loaded(ProviderContainer container, String title) async {
+      for (var i = 0; i < 100; i++) {
+        final docs = container.read(knowledgeViewModelProvider).documents;
+        if (docs.isNotEmpty && docs.single.title == title) return;
+        await Future<void>.delayed(const Duration(milliseconds: 10));
+      }
+    }
+
+    test('switching team reloads the list for the new scope', () async {
+      final client = MockClient((request) async =>
+          request.url.path.endsWith('/cag') ? _cag() : docsFor(request));
+      final container = _container(client);
+      await _viewModel(container);
+      await loaded(container, 'Doc of personal');
+      expect(container.read(knowledgeViewModelProvider).documents.single.title, 'Doc of personal');
+
+      await container.read(activeWorkspaceProvider.notifier).select(team);
+      await loaded(container, 'Doc of team-1');
+
+      expect(container.read(knowledgeViewModelProvider).documents.single.title, 'Doc of team-1');
+    });
+
+    test('a slow answer for the previous scope does not land on the new one', () async {
+      final personalAnswer = Completer<http.Response>();
+      final client = MockClient((request) async {
+        if (request.url.path.endsWith('/cag')) return _cag();
+        if (request.headers[workspaceHeaderName] == null) return personalAnswer.future;
+        return docsFor(request);
+      });
+      final container = _container(client);
+      container.listen(knowledgeViewModelProvider, (_, _) {});
+      await Future<void>.delayed(const Duration(milliseconds: 20));
+
+      await container.read(activeWorkspaceProvider.notifier).select(team);
+      await loaded(container, 'Doc of team-1');
+      personalAnswer.complete(docsFor(http.Request('GET', Uri.parse('https://x/'))));
+      await Future<void>.delayed(const Duration(milliseconds: 20));
+
+      expect(container.read(knowledgeViewModelProvider).documents.single.title, 'Doc of team-1');
+    });
+
+    test('invalidating (as sign-out does) drops the loaded list', () async {
+      final client = MockClient((request) async =>
+          request.url.path.endsWith('/cag') ? _cag() : docsFor(request));
+      final container = _container(client);
+      await _viewModel(container);
+      await loaded(container, 'Doc of personal');
+      expect(container.read(knowledgeViewModelProvider).documents, isNotEmpty);
+
+      container.invalidate(knowledgeViewModelProvider);
+      final fresh = container.read(knowledgeViewModelProvider);
+      expect(fresh.documents, isEmpty);
+      expect(fresh.loading, isTrue);
+    });
+  });
+
+  // Audit C6 (2026-11-30): a failed search read as "nothing relevant turned up".
+  group('search failures', () {
+    test('a refused search says why, not "no results"', () async {
+      final client = MockClient((request) async => http.Response(
+          jsonEncode({'error': 'unavailable', 'message': 'the index is rebuilding', 'retryable': true}), 503));
+      final result = await _container(client).read(knowledgeCenterProvider).searchKnowledge('q');
+      expect(result.failure, contains('the index is rebuilding'));
+    });
+
+    test('an unreachable server is a failure too', () async {
+      final client = MockClient((request) async => throw http.ClientException('offline'));
+      final result = await _container(client).read(knowledgeCenterProvider).searchKnowledge('q');
+      expect(result.failure, isNotNull);
+      expect(result.results, isEmpty);
+    });
+
+    test('a search that ran and found nothing has no failure', () async {
+      final client = MockClient((request) async =>
+          http.Response(jsonEncode({'results': [], 'searched_but_empty': true}), 200));
+      final result = await _container(client).read(knowledgeCenterProvider).searchKnowledge('q');
+      expect(result.failure, isNull);
+      expect(result.searchedButEmpty, isTrue);
+    });
+  });
 }
+

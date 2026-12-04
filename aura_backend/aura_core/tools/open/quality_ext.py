@@ -30,7 +30,16 @@ from typing import Any
 from ._ops_common import run_group
 from ._process import PYTEST_ENV, scrubbed_env
 
-__all__ = ["changed_lines", "operator_mutants", "changed_line_coverage", "evaluate_operator_mutants", "KINDS"]
+__all__ = [
+    "changed_lines",
+    "operator_mutants",
+    "changed_line_coverage",
+    "evaluate_operator_mutants",
+    "summarize_changed_line_coverage",
+    "plan_operator_mutants",
+    "summarize_mutation_outcomes",
+    "KINDS",
+]
 
 KINDS = ("boolean", "comparison", "arithmetic", "logical")
 _HUNK = re.compile(r"^@@ -\d+(?:,\d+)? \+(\d+)(?:,\d+)? @@")
@@ -140,6 +149,42 @@ def operator_mutants(source: str, kinds: tuple[str, ...] = KINDS) -> list[dict[s
     return sorted(unique.values(), key=lambda m: (m["line"], m["col"]))
 
 
+def summarize_changed_line_coverage(
+    report: Any, module_name: str, changed: set[int], tests_passed: bool
+) -> dict[str, Any]:
+    """Compute changed-line coverage metrics from a decoded coverage.py JSON report."""
+    if not isinstance(report, dict):
+        return {"available": True, "error": "no coverage report: ValueError"}
+    files = report.get("files") or {}
+    info = next((v for k, v in files.items() if Path(k).name == f"{module_name}.py"), None)
+    if info is None:
+        return {
+            "available": True,
+            "error": "the module was never imported by the tests, so nothing is covered",
+            "tests_passed": tests_passed,
+            "changed_lines": sorted(changed),
+            "covered": [],
+            "uncovered": [],
+            "percent_covered": 0.0,
+        }
+    executed, missing = set(info.get("executed_lines") or []), set(info.get("missing_lines") or [])
+    statements = executed | missing
+    covered = sorted(changed & executed)
+    uncovered = sorted(changed & missing)
+    non_exec = sorted(changed - statements)
+    scored = len(covered) + len(uncovered)
+    return {
+        "available": True,
+        "tests_passed": tests_passed,
+        "changed_lines": sorted(changed),
+        "covered": covered,
+        "uncovered": uncovered,
+        "non_executable": non_exec,
+        "percent_covered": round(100.0 * len(covered) / scored, 2) if scored else None,
+        "whole_module_percent": round(float(info.get("summary", {}).get("percent_covered", 0.0)), 2),
+    }
+
+
 def changed_line_coverage(
     root: Path, module_name: str, changed: set[int], timeout_s: int
 ) -> dict[str, Any]:
@@ -158,45 +203,33 @@ def changed_line_coverage(
             report = json.loads(out.read_text(encoding="utf-8"))
         except (OSError, ValueError) as exc:
             return {"available": True, "error": f"no coverage report: {type(exc).__name__}"}
-    files = report.get("files") or {}
-    info = next((v for k, v in files.items() if Path(k).name == f"{module_name}.py"), None)
-    if info is None:
-        return {"available": True, "error": "the module was never imported by the tests, so nothing is covered",
-                "tests_passed": proc.returncode == 0, "changed_lines": sorted(changed), "covered": [],
-                "uncovered": [], "percent_covered": 0.0}
-    executed, missing = set(info.get("executed_lines") or []), set(info.get("missing_lines") or [])
-    statements = executed | missing
-    covered = sorted(changed & executed)
-    uncovered = sorted(changed & missing)
-    non_exec = sorted(changed - statements)
-    scored = len(covered) + len(uncovered)
-    return {"available": True, "tests_passed": proc.returncode == 0, "changed_lines": sorted(changed),
-            "covered": covered, "uncovered": uncovered, "non_executable": non_exec,
-            "percent_covered": round(100.0 * len(covered) / scored, 2) if scored else None,
-            "whole_module_percent": round(float(info.get("summary", {}).get("percent_covered", 0.0)), 2)}
+    return summarize_changed_line_coverage(report, module_name, changed, proc.returncode == 0)
 
 
-def evaluate_operator_mutants(
-    root: Path, source_filename: str, kinds: tuple[str, ...], only_lines: set[int] | None,
-    timeout_s: int, max_mutants: int = 10,
+def plan_operator_mutants(
+    source: str,
+    kinds: tuple[str, ...],
+    only_lines: set[int] | None,
+    max_mutants: int = 10,
 ) -> dict[str, Any]:
-    """Mutate ``root/source_filename`` in place (``root`` is the caller's throwaway directory) and run pytest."""
-    target = root / source_filename
-    original = target.read_text(encoding="utf-8")
-    candidates = operator_mutants(original, kinds)
+    """Select up to ``max_mutants`` syntax-valid mutants spread across ``kinds`` (pure AST, no I/O)."""
+    candidates = operator_mutants(source, kinds)
     if only_lines is not None:
         candidates = [m for m in candidates if m["line"] in only_lines]
     if not candidates:
-        return {"evaluated": True, "mutants_total": 0, "mutants_killed": 0, "mutation_score": None,
-                "kinds": list(kinds), "restricted_to_changed_lines": only_lines is not None,
-                "note": "No mutation points of the requested kinds" + (" on the changed lines." if only_lines is not None else ".")}
-    cmd = [sys.executable, "-m", "pytest", "-q", "-p", "no:cacheprovider"]
-    env = scrubbed_env(PYTEST_ENV)
-    baseline = run_group(cmd, cwd=str(root), timeout_s=float(timeout_s), env=env)
-    if baseline.timed_out or baseline.returncode != 0:
-        return {"evaluated": False, "error": "The test suite does not pass on unmodified code (or timed out); "
-                                              "mutation testing requires a green suite.",
-                "stdout": baseline.stdout.strip()[-1500:]}
+        return {
+            "empty": True,
+            "result": {
+                "evaluated": True,
+                "mutants_total": 0,
+                "mutants_killed": 0,
+                "mutation_score": None,
+                "kinds": list(kinds),
+                "restricted_to_changed_lines": only_lines is not None,
+                "note": "No mutation points of the requested kinds"
+                + (" on the changed lines." if only_lines is not None else "."),
+            },
+        }
     # spread the sample over the kinds so ten arithmetic mutants do not crowd out every comparison
     by_kind: dict[str, list[dict[str, Any]]] = {}
     for m in candidates:
@@ -207,40 +240,102 @@ def evaluate_operator_mutants(
             if by_kind[kind]:
                 ordered.append(by_kind[kind].pop(0))
     limit = max(1, min(int(max_mutants), 20))
-    lines = re.split(r"\r\n|\r|\n", original)
-    killed = errored = skipped = tested = 0
-    survivors: list[dict[str, Any]] = []
+    lines = re.split(r"\r\n|\r|\n", source)
+    selected: list[dict[str, Any]] = []
+    skipped = 0
     for m in ordered:
-        if tested >= limit:
+        if len(selected) >= limit:
             break
         old = lines[m["line"] - 1].encode("utf-8")
         if old[m["col"]:m["end_col"]] != m["original"].encode():
             skipped += 1
             continue
-        mutated = (old[:m["col"]] + m["mutated"].encode() + old[m["end_col"]:]).decode("utf-8")
+        mutated_line = (old[:m["col"]] + m["mutated"].encode() + old[m["end_col"]:]).decode("utf-8")
         try:
-            ast.parse("\n".join([*lines[:m["line"] - 1], mutated, *lines[m["line"]:]]))
+            ast.parse("\n".join([*lines[:m["line"] - 1], mutated_line, *lines[m["line"]:]]))
         except SyntaxError:
             skipped += 1
             continue
-        tested += 1
+        selected.append(m)
+    return {
+        "empty": False,
+        "selected": selected,
+        "skipped": skipped,
+        "ordered_count": len(ordered),
+        "by_kind_candidates": {k: sum(1 for m in ordered if m["kind"] == k) for k in KINDS},
+    }
+
+
+def summarize_mutation_outcomes(
+    plan: dict[str, Any],
+    outcomes: list[str],
+    kinds: tuple[str, ...],
+    only_lines: set[int] | None,
+) -> dict[str, Any]:
+    """Turn per-mutant outcomes (``killed`` | ``survived`` | ``errored``) into the tool's report."""
+    selected: list[dict[str, Any]] = plan["selected"]
+    tested = len(selected)
+    killed = sum(1 for o in outcomes if o == "killed")
+    errored = sum(1 for o in outcomes if o == "errored")
+    survivors = [
+        {k: m[k] for k in ("line", "kind", "original", "mutated")}
+        for m, o in zip(selected, outcomes)
+        if o == "survived"
+    ]
+    skipped = int(plan["skipped"])
+    ordered_count = int(plan["ordered_count"])
+    not_tested = max(0, ordered_count - tested - skipped)
+    return {
+        "evaluated": True,
+        "mutants_total": tested,
+        "mutants_killed": killed,
+        "mutants_survived": tested - killed - errored,
+        "mutants_errored": errored,
+        "mutants_skipped": skipped,
+        "mutants_candidates": ordered_count,
+        "mutants_not_tested": not_tested,
+        "sampled": not_tested > 0,
+        "mutation_score": round(100.0 * killed / tested, 2) if tested else None,
+        "survivors": survivors,
+        "kinds": list(kinds),
+        "restricted_to_changed_lines": only_lines is not None,
+        "by_kind_candidates": dict(plan["by_kind_candidates"]),
+    }
+
+
+def evaluate_operator_mutants(
+    root: Path, source_filename: str, kinds: tuple[str, ...], only_lines: set[int] | None,
+    timeout_s: int, max_mutants: int = 10,
+) -> dict[str, Any]:
+    """Mutate ``root/source_filename`` in place (``root`` is the caller's throwaway directory) and run pytest."""
+    target = root / source_filename
+    original = target.read_text(encoding="utf-8")
+    plan = plan_operator_mutants(original, kinds, only_lines, max_mutants)
+    if plan["empty"]:
+        return plan["result"]
+    cmd = [sys.executable, "-m", "pytest", "-q", "-p", "no:cacheprovider"]
+    env = scrubbed_env(PYTEST_ENV)
+    baseline = run_group(cmd, cwd=str(root), timeout_s=float(timeout_s), env=env)
+    if baseline.timed_out or baseline.returncode != 0:
+        return {"evaluated": False, "error": "The test suite does not pass on unmodified code (or timed out); "
+                                              "mutation testing requires a green suite.",
+                "stdout": baseline.stdout.strip()[-1500:]}
+    lines = re.split(r"\r\n|\r|\n", original)
+    outcomes: list[str] = []
+    for m in plan["selected"]:
+        old = lines[m["line"] - 1].encode("utf-8")
+        mutated = (old[:m["col"]] + m["mutated"].encode() + old[m["end_col"]:]).decode("utf-8")
         target.write_text("\n".join([*lines[:m["line"] - 1], mutated, *lines[m["line"]:]]) + "\n", encoding="utf-8")
         try:
             proc = run_group(cmd, cwd=str(root), timeout_s=float(timeout_s), env=env)
             if proc.timed_out or proc.returncode in (1, 2):
-                killed += 1
+                outcomes.append("killed")
             elif proc.returncode not in (0, 5):
-                errored += 1
+                outcomes.append("errored")
             else:
-                survivors.append({k: m[k] for k in ("line", "kind", "original", "mutated")})
+                outcomes.append("survived")
         except OSError:
-            errored += 1
+            outcomes.append("errored")
         finally:
             target.write_text(original, encoding="utf-8")
-    not_tested = max(0, len(ordered) - tested - skipped)
-    return {"evaluated": True, "mutants_total": tested, "mutants_killed": killed,
-            "mutants_survived": tested - killed - errored, "mutants_errored": errored,
-            "mutants_skipped": skipped, "mutants_candidates": len(ordered), "mutants_not_tested": not_tested,
-            "sampled": not_tested > 0, "mutation_score": round(100.0 * killed / tested, 2) if tested else None,
-            "survivors": survivors, "kinds": list(kinds), "restricted_to_changed_lines": only_lines is not None,
-            "by_kind_candidates": {k: sum(1 for m in ordered if m["kind"] == k) for k in KINDS}}
+    return summarize_mutation_outcomes(plan, outcomes, kinds, only_lines)

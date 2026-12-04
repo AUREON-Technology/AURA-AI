@@ -1,4 +1,69 @@
 {
+  "chatArchive": "Archive",
+  "@chatArchive": {
+    "description": "Menu item: move a chat out of the list into Archived"
+  },
+  "chatUnarchive": "Unarchive",
+  "@chatUnarchive": {
+    "description": "Menu item: bring an archived chat back to the list"
+  },
+  "chatConversationArchived": "Chat archived",
+  "@chatConversationArchived": {
+    "description": "Snackbar after archiving a chat (with Undo)"
+  },
+  "chatArchivedHeader": "ARCHIVED ({count})",
+  "@chatArchivedHeader": {
+    "description": "Header of the collapsible archived section of the chat list, with how many chats it holds",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "chatConversationActions": "Chat actions",
+  "@chatConversationActions": {
+    "description": "Tooltip of the menu on each chat in the list (rename, pin, delete)"
+  },
+  "chatRename": "Rename",
+  "@chatRename": {
+    "description": "Menu item: rename a chat"
+  },
+  "chatPin": "Pin",
+  "@chatPin": {
+    "description": "Menu item: pin a chat to the top of the list"
+  },
+  "chatUnpin": "Unpin",
+  "@chatUnpin": {
+    "description": "Menu item: unpin a chat"
+  },
+  "chatPinnedHeader": "PINNED",
+  "@chatPinnedHeader": {
+    "description": "Header of the pinned chats in the list"
+  },
+  "chatRenameTitle": "Rename chat",
+  "@chatRenameTitle": {
+    "description": "Title of the rename-chat dialog"
+  },
+  "chatRenameHint": "Leave empty to name it after its first message",
+  "@chatRenameHint": {
+    "description": "Helper under the rename field"
+  },
+  "chatSearchConversations": "Search chats",
+  "@chatSearchConversations": {
+    "description": "Placeholder of the search field above the chat list"
+  },
+  "chatNoConversationMatches": "No chats match your search",
+  "@chatNoConversationMatches": {
+    "description": "Shown in the chat list when the search matches no conversation"
+  },
+  "chatSourcesAndTools": "Knowledge, memory and tools",
+  "@chatSourcesAndTools": {
+    "description": "Tooltip of the composer button that turns knowledge, memory and tools on or off"
+  },
+  "chatRetryAnswer": "Retry this answer",
+  "@chatRetryAnswer": {
+    "description": "Tooltip of the button that asks again for the newest answer"
+  },
   "@@locale": "en",
   "chatRetryOnlyLatestTurn": "Later messages followed this one, so it can't be retried here. Send it again if you still need an answer.",
   "@chatRetryOnlyLatestTurn": {
@@ -1425,6 +1490,23 @@
   "@knowledgeSearchLabel": {
     "description": "Knowledge page: search field label"
   },
+  "knowledgeSearchFailed": "Search didn't run: {reason}",
+  "@knowledgeSearchFailed": {
+    "description": "Knowledge: the server refused or failed the search (not the same as no results)",
+    "placeholders": {
+      "reason": {
+        "type": "String"
+      }
+    }
+  },
+  "knowledgeSearchUnreachable": "Search didn't run: AURA's server couldn't be reached. Check your connection and try again.",
+  "@knowledgeSearchUnreachable": {
+    "description": "Knowledge: the search could not reach the server"
+  },
+  "notificationsServerUnreachable": "Couldn't reach the server, so only this device's notifications are shown.",
+  "@notificationsServerUnreachable": {
+    "description": "Notification centre: the server inbox could not be loaded"
+  },
   "knowledgeSearchEmpty": "Searched your library — nothing relevant turned up.",
   "@knowledgeSearchEmpty": {
     "description": "Knowledge page: search returned no results"
@@ -1914,6 +1996,15 @@
     "placeholders": {
       "url": {
         "type": "String"
+      }
+    }
+  },
+  "hostOrphanedCommandsNotice": "{count, plural, =1{A command from a dropped connection is still running on this computer. Its output will not reach the Engineer.} other{{count} commands from a dropped connection are still running on this computer. Their output will not reach the Engineer.}}",
+  "@hostOrphanedCommandsNotice": {
+    "description": "IDE Host panel: commands still running after the connection to the server dropped (audit D7)",
+    "placeholders": {
+      "count": {
+        "type": "int"
       }
     }
   },
@@ -3526,6 +3617,19 @@
       }
     }
   },
+  "ideStatusUpdateCheckFailed": "Update check failed",
+  "@ideStatusUpdateCheckFailed": {
+    "description": "Desktop IDE status bar: the update channel could not be checked (tap to retry)"
+  },
+  "ideStatusUpdateCheckFailedTooltip": "AURA could not check for updates: {reason}. Tap to try again.",
+  "@ideStatusUpdateCheckFailedTooltip": {
+    "description": "Desktop IDE status bar: tooltip on a failed update check; reason is the error, untranslated",
+    "placeholders": {
+      "reason": {
+        "type": "String"
+      }
+    }
+  },
   "ideStatusUpdateTo": "Update to {version}",
   "@ideStatusUpdateTo": {
     "description": "Desktop IDE status bar: update offer",
@@ -4905,6 +5009,15 @@
   "@chatConfirmWriteFile": {
     "description": "Chat: confirmation card heading for writing a file in the sandbox"
   },
+  "chatConfirmWriteFiles": "Change {count, plural, =1{1 file} other{{count} files}}",
+  "@chatConfirmWriteFiles": {
+    "description": "Chat: confirmation card heading for write_files, several workspace files written or edited in one all-or-nothing call",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
   "chatConfirmEditFile": "Edit {path}",
   "@chatConfirmEditFile": {
     "description": "Chat: confirmation card heading for editing a file; path is a file path",
@@ -4982,6 +5095,31 @@
   "chatTurnKnowledgeUnavailable": "Knowledge search is being updated, so this answer doesn't use your documents or the shared library.",
   "@chatTurnKnowledgeUnavailable": {
     "description": "Chat: note when the server could not search the knowledge base for this turn"
+  },
+  "chatServerApprovalsTitle": "Waiting for your approval",
+  "@chatServerApprovalsTitle": {
+    "description": "Chat: banner for held tool calls of this chat that were raised on another device"
+  },
+  "chatServerApprovalsBody": "AURA paused before running {tools} in this chat, on another device or before this one was set up. Approve to run it as it was proposed.",
+  "@chatServerApprovalsBody": {
+    "description": "Chat: body of the server approvals banner; tools is a comma-separated list of tool names",
+    "placeholders": {
+      "tools": {
+        "type": "String"
+      }
+    }
+  },
+  "chatServerApprovalsApprove": "Approve and run",
+  "@chatServerApprovalsApprove": {
+    "description": "Chat: approve the held calls listed in the server approvals banner"
+  },
+  "chatServerApprovalsReject": "Reject",
+  "@chatServerApprovalsReject": {
+    "description": "Chat: refuse the held calls listed in the server approvals banner"
+  },
+  "chatTurnPrivateContextSkipped": "This answer didn't use your documents or memories: this server can't send them to its model yet.",
+  "@chatTurnPrivateContextSkipped": {
+    "description": "Chat: note when the server left the person's documents, memories and goals out of the turn because no eligible model may receive them (degraded reason private_context_skipped)"
   },
   "chatMoreLines": "… {count, plural, =1{1 more line} other{{count} more lines}}",
   "@chatMoreLines": {
@@ -5168,6 +5306,26 @@
   "chatBlockedNotice": "AURA did not answer this request: it was stopped by a safety check.",
   "@chatBlockedNotice": {
     "description": "Chat: shown in place of an answer a safety check refused before generation"
+  },
+  "engineerUnservableTitle": "The Engineer can't run on this server yet",
+  "@engineerUnservableTitle": {
+    "description": "Engineer tab: the server has no model allowed to receive Engineer turns"
+  },
+  "engineerUnavailableTitle": "The Engineer isn't available to your account",
+  "@engineerUnavailableTitle": {
+    "description": "Engineer tab: the server does not give this account the Engineer"
+  },
+  "engineerUnavailableMessage": "Your role or your workspace's plan doesn't include the Engineer. Ask your workspace owner or administrator if you need it.",
+  "@engineerUnavailableMessage": {
+    "description": "Engineer tab: why the Engineer is unavailable and what to do"
+  },
+  "engineerUnavailableNotice": "The Engineer can't work on this server yet: it has no model that is allowed to handle your code. Ask whoever runs your AURA server to set one up.",
+  "@engineerUnavailableNotice": {
+    "description": "Chat: an Engineer turn the server refused because no model may receive its (sensitive) content (capability_unavailable)"
+  },
+  "chatPrivateContentUnavailableNotice": "This server has no model that may read private content, and this message used some (your documents, memories or a tool's results). Turn off Knowledge, Memory and Tools for it and ask again.",
+  "@chatPrivateContentUnavailableNotice": {
+    "description": "Chat: a turn refused because it carried sensitive content and no eligible model may receive it (capability_unavailable, data_classification sensitive)"
   },
   "chatFeatureUnavailableNotice": "This needs a feature that isn't available yet. AURA can answer plain questions right now. Answers that use your memory, documents, tools or images are coming soon.",
   "@chatFeatureUnavailableNotice": {
@@ -6246,7 +6404,15 @@
   "hostdCodeInvalidOrigin": "The Host Daemon couldn't tell where this request came from, so it refused it. Update the app and try again.",
   "@hostdCodeInvalidOrigin": {
     "description": "aura_hostd error code invalid_origin (hostd_error_codes.dart)"
+  },  "hostdCodeSecretReadRemote": "That looks like a file of secrets in a folder you haven't trusted, so it can't be read from your phone or the web. Read it from the desktop app, or trust the folder there.",
+  "@hostdCodeSecretReadRemote": {
+    "description": "aura_hostd error code secret_read_remote (hostd_error_codes.dart)"
   },
+  "hostdCodeUnknownTask": "The AURA daemon on this computer restarted during this task, so it no longer knows it. Ask again to start a new one.",
+  "@hostdCodeUnknownTask": {
+    "description": "aura_hostd error code unknown_task (hostd_error_codes.dart)"
+  },
+
   "hostdCodeDiagnosticsUntrusted": "Problems runs only in trusted folders. Trust this folder to check it.",
   "@hostdCodeDiagnosticsUntrusted": {
     "description": "aura_hostd error code diagnostics_untrusted (hostd_error_codes.dart)"
@@ -6325,6 +6491,10 @@
   "hostdCodeApprovalQueueFull": "Too many changes are waiting for your approval; answer some first.",
   "@hostdCodeApprovalQueueFull": {
     "description": "aura_hostd error code approval_queue_full (hostd_error_codes.dart)"
+  },
+  "chatApprovalAlreadyUsedNotice": "This was already approved and has run; its answer was cut off. Check the result before asking again.",
+  "@chatApprovalAlreadyUsedNotice": {
+    "description": "Chat: an approval resent after its first answer was lost; the action had already run"
   },
   "chatApprovalExpiredNotice": "This approval expired. Ask again.",
   "@chatApprovalExpiredNotice": {
@@ -7127,7 +7297,7 @@
   "@chatToolChangesThings": {
     "description": "Confirmation card: caption on a pending tool call that has side effects"
   },
-  "engineeringTasksTooltip": "Agent tasks",
+  "engineeringTasksTooltip": "Projects and tasks",
   "@engineeringTasksTooltip": {
     "description": "Engineer history: app bar button to the agent tasks screen"
   },
@@ -7139,7 +7309,7 @@
   "@engineeringUsageTooltip": {
     "description": "Engineer history: app bar button to the usage screen"
   },
-  "agentTasksTitle": "Agent tasks",
+  "agentTasksTitle": "Projects and tasks",
   "@agentTasksTitle": {
     "description": "Agent tasks screen title"
   },
@@ -7204,7 +7374,7 @@
   "@agentTasksSendAgain": {
     "description": "Agent tasks: button on a refused submission"
   },
-  "agentTasksSentTitle": "Recent tasks",
+  "agentTasksSentTitle": "Recent projects and tasks",
   "@agentTasksSentTitle": {
     "description": "Agent tasks: header of the list the server holds"
   },
@@ -7227,6 +7397,30 @@
   "agentTaskStatusRunning": "Running",
   "@agentTaskStatusRunning": {
     "description": "Agent task status"
+  },
+  "agentTaskReview": "Review and approve",
+  "@agentTaskReview": {
+    "description": "Agent tasks: button on a task awaiting approval that opens what it wants to do"
+  },
+  "agentTaskReviewTitle": "This task is waiting for your approval",
+  "@agentTaskReviewTitle": {
+    "description": "Agent tasks: title of the dialog listing the tool calls a task is waiting on"
+  },
+  "agentTaskReviewNothingPending": "It is not waiting on anything any more.",
+  "@agentTaskReviewNothingPending": {
+    "description": "Agent tasks: the task no longer has pending calls"
+  },
+  "agentTaskReviewLater": "Not now",
+  "@agentTaskReviewLater": {
+    "description": "Agent tasks: close the approval dialog without deciding"
+  },
+  "agentTaskApprove": "Approve and run",
+  "@agentTaskApprove": {
+    "description": "Agent tasks: approve the listed calls; the task runs them once"
+  },
+  "agentTaskCancelTask": "Cancel task",
+  "@agentTaskCancelTask": {
+    "description": "Agent tasks: cancel a queued, running or waiting task"
   },
   "agentTaskStatusAwaitingApproval": "Needs your approval",
   "@agentTaskStatusAwaitingApproval": {
@@ -7787,5 +7981,746 @@
   "chatPlanFeedbackFailed": "Couldn't send your note. Try again.",
   "@chatPlanFeedbackFailed": {
     "description": "Snackbar: plan feedback failed"
-  }
+  },
+  "chatAttachDocument": "Add a document to Knowledge",
+  "@chatAttachDocument": {
+    "description": "Chat composer: button that uploads a PDF, Markdown, text or HTML file to Knowledge"
+  },
+  "chatDocumentUploading": "Uploading document",
+  "@chatDocumentUploading": {
+    "description": "Chat composer: screen-reader label while a document uploads"
+  },
+  "chatDocumentResult": "{name}: {message}",
+  "@chatDocumentResult": {
+    "description": "Chat: the outcome of uploading one document, e.g. 'plan.pdf: Uploaded.'",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      },
+      "message": {
+        "type": "String"
+      }
+    }
+  },
+  "accountDetailsTitle": "Your details",
+  "accountRoleLabel": "Role: {role}",
+  "@accountRoleLabel": {"placeholders": {"role": {"type": "String"}}},
+  "accountDisplayNameLabel": "Display name",
+  "accountLanguageLabel": "Language",
+  "accountTimezoneLabel": "Time zone",
+  "accountTimezoneHint": "For example Africa/Cairo",
+  "accountInvalidTimezone": "That is not a time zone name. Use one like Africa/Cairo.",
+  "accountSave": "Save",
+  "accountSaved": "Your details are saved.",
+  "accountChangePassword": "Change password",
+  "accountPasswordCurrent": "Current password",
+  "accountPasswordNew": "New password",
+  "accountPasswordConfirm": "Confirm new password",
+  "accountPasswordRules": "At least 12 characters, with upper and lower case letters, a digit and a symbol.",
+  "accountPasswordMismatch": "The new passwords do not match.",
+  "accountPasswordWeak": "That password is too weak. It needs at least 12 characters, with upper and lower case letters, a digit and a symbol.",
+  "accountPasswordWrongCurrent": "The current password is not right.",
+  "accountPasswordNotEnabled": "This account signs in without a password, so there is none to change. Add one under Sign-in methods.",
+  "accountPasswordUnavailable": "Password changes are not available on this server right now.",
+  "accountPasswordTooMany": "Too many attempts. Try again in a few minutes.",
+  "accountPasswordFailed": "The password was not changed. Try again in a minute.",
+  "accountPasswordChanged": "Your password is changed. Sign in again on each of your devices.",
+  "modelPrefsTitle": "Model preferences",
+  "modelPrefsExplainer": "Choose how your chats are routed. Which model may see your content is still decided by how sensitive it is; these preferences work inside those limits.",
+  "modelPrefsPolicyLabel": "Routing",
+  "modelPrefsPolicyDefault": "Server default ({policy})",
+  "@modelPrefsPolicyDefault": {"placeholders": {"policy": {"type": "String"}}},
+  "modelPolicyLocalFirst": "Local first",
+  "modelPolicyCheapest": "Cheapest",
+  "modelPolicyFastest": "Fastest",
+  "modelPolicyQualityFirst": "Best quality",
+  "modelPolicyBalanced": "Balanced",
+  "modelPrefsRequireLocal": "Only use models on this server's own hardware",
+  "modelPrefsRequireLocalNone": "No local model is configured on this server, so this cannot be turned on.",
+  "modelPrefsReset": "Reset to defaults",
+  "modelPrefsSaved": "Preferences saved.",
+  "modelsCatalogTitle": "Models on this server",
+  "modelsCatalogEmpty": "This server lists no models.",
+  "modelLocal": "Self-hosted",
+  "modelThirdParty": "Hosted by a third party",
+  "modelUnavailable": "Not answering right now",
+  "modelTrainsOnPrompts": "May train on prompts",
+  "usageServerTitle": "Your plan this month",
+  "usageNotMetered": "Your account has no usage limits.",
+  "usagePlan": "Plan: {plan}",
+  "@usagePlan": {"placeholders": {"plan": {"type": "String"}}},
+  "usageMessages": "Messages: {used} of {allowed}",
+  "@usageMessages": {"placeholders": {"used": {"type": "int"}, "allowed": {"type": "int"}}},
+  "usageStorage": "Storage: {used} of {allowed}",
+  "@usageStorage": {"placeholders": {"used": {"type": "String"}, "allowed": {"type": "String"}}},
+  "usageTokens": "{tokens} tokens over {turns} replies this month",
+  "@usageTokens": {"placeholders": {"tokens": {"type": "int"}, "turns": {"type": "int"}}},
+  "usageResets": "Resets on {date}",
+  "@usageResets": {"placeholders": {"date": {"type": "String"}}},
+  "usageHistoryTitle": "Messages by month",
+  "accountDataTitle": "Your data",
+  "accountDataExplainer": "Download what this server keeps about you: your custom agents, settings, notifications, approvals, memories and the titles of your documents. Chat history is encrypted on your devices and is not in the file.",
+  "accountDataDownload": "Download my data",
+  "accountDataSaved": "Saved {fileName}.",
+  "@accountDataSaved": {"placeholders": {"fileName": {"type": "String"}}},
+  "accountDataTooSoon": "You downloaded your data a moment ago. Try again later.",
+  "engineerPrefsTitle": "Engineer preferences",
+  "settingsEngineerPrefsSubtitle": "How much it asks, and lessons to review",
+  "reviewProfileTitle": "How much the Engineer asks",
+  "reviewProfileExplainer": "Choose when the Engineer stops to ask before it changes something. It always asks when what it read could be untrusted, and for tasks started from another device.",
+  "reviewProfileStrict": "Strict",
+  "reviewProfileStrictHelp": "Asks before every change, and never uses network tools.",
+  "reviewProfileStandard": "Standard",
+  "reviewProfileStandardHelp": "Asks before changes that write, send or delete.",
+  "reviewProfileAutonomous": "Autonomous",
+  "reviewProfileAutonomousHelp": "Acts without asking where that is safe. It still asks whenever a tool requires it.",
+  "reviewProfileAutonomousOff": "Not enabled on this server.",
+  "reviewProfileRunsAs": "You chose {chosen}, which this server has not enabled, so the Engineer works as {effective}.",
+  "@reviewProfileRunsAs": {"placeholders": {"chosen": {"type": "String"}, "effective": {"type": "String"}}},
+  "reviewProfileSaved": "Saved. New Engineer turns use it.",
+  "lessonsTitle": "Lessons waiting for you",
+  "lessonsExplainer": "After a task, the Engineer notes what it learned. A lesson is used only after you approve it.",
+  "lessonsEmpty": "No lessons are waiting.",
+  "lessonsUnavailable": "Lessons are not available on this server.",
+  "lessonApprove": "Approve",
+  "lessonReject": "Discard",
+  "lessonApproved": "Approved. The Engineer will remember it.",
+  "lessonRejected": "Discarded.",
+  "lessonExpires": "Discarded on {date} unless you approve it.",
+  "@lessonExpires": {"placeholders": {"date": {"type": "String"}}},
+  "customAgentsTitle": "Custom agents",
+  "settingsCustomAgentsSubtitle": "Your own versions of the assistants",
+  "customAgentsExplainer": "Your own versions of AURA's assistants: a name, an extra instruction, and how far they may go. Each one runs on a built-in assistant and can only narrow it. Pick one in chat like any other assistant.",
+  "customAgentsEmpty": "You have no custom agents yet.",
+  "customAgentNew": "New agent",
+  "customAgentEditTitle": "Edit agent",
+  "customAgentEdit": "Edit",
+  "customAgentDuplicate": "Duplicate",
+  "customAgentActions": "Actions",
+  "customAgentName": "Name",
+  "customAgentNameRequired": "Give the agent a name.",
+  "customAgentNameTaken": "You already have an agent with this name.",
+  "customAgentDescription": "Description",
+  "customAgentBase": "Built on",
+  "customAgentBuiltOn": "Built on {base}",
+  "@customAgentBuiltOn": {"placeholders": {"base": {"type": "String"}}},
+  "customAgentInstruction": "Instructions",
+  "customAgentInstructionHint": "For example: answer in short bullet points, and always cite the document you used.",
+  "customAgentRisk": "Most sensitive data its tools may reach",
+  "customAgentRiskSameAs": "Same as {base}",
+  "@customAgentRiskSameAs": {"placeholders": {"base": {"type": "String"}}},
+  "riskCeilingPublic": "Public information only",
+  "riskCeilingPersonal": "Up to your personal data",
+  "riskCeilingConfidential": "Up to confidential data",
+  "riskCeilingSystem": "Up to system actions",
+  "customAgentSaved": "Agent saved.",
+  "customAgentDuplicated": "Agent duplicated.",
+  "customAgentDeleted": "Agent deleted.",
+  "customAgentDeleteTitle": "Delete {name}?",
+  "@customAgentDeleteTitle": {"placeholders": {"name": {"type": "String"}}},
+  "customAgentDeleteBody": "Chats that used it keep their messages. New messages in them go to the main assistant.",
+  "customAgentLimit": "You have {max} agents, the most allowed. Delete one to add another.",
+  "@customAgentLimit": {"placeholders": {"max": {"type": "int"}}},
+  "customAgentFallbackName": "Custom agent",
+  "agentTaskStatusPlanReady": "Plan ready for review",
+  "@agentTaskStatusPlanReady": {
+    "description": "Agent task status: the analyst's plan waits for the person"
+  },
+  "agentTaskStatusPlanApproved": "Plan approved",
+  "@agentTaskStatusPlanApproved": {
+    "description": "Agent task status: the plan was approved and handed to the Engineer"
+  },
+  "agentTaskStatusPlanRevised": "Plan revised",
+  "@agentTaskStatusPlanRevised": {
+    "description": "Agent task status: changes were requested; a revised plan is another task"
+  },
+  "agentTaskStatusPlanRejected": "Plan rejected",
+  "@agentTaskStatusPlanRejected": {
+    "description": "Agent task status: the plan was rejected; nothing ran"
+  },
+  "agentTaskDetailTitle": "Task",
+  "@agentTaskDetailTitle": {
+    "description": "Task detail page title"
+  },
+  "agentTaskPlanHeading": "Plan",
+  "@agentTaskPlanHeading": {
+    "description": "Task detail: heading above the analyst's plan"
+  },
+  "agentTaskResultHeading": "Result",
+  "@agentTaskResultHeading": {
+    "description": "Task detail: heading above a finished task's answer"
+  },
+  "agentTaskPlanNote": "Approving starts the Engineer. Each push, commit and pull request will still ask you first.",
+  "@agentTaskPlanNote": {
+    "description": "Task detail: what approving a plan does and does not do"
+  },
+  "agentTaskApprovePlan": "Approve plan",
+  "@agentTaskApprovePlan": {
+    "description": "Task detail: approve the plan button"
+  },
+  "agentTaskRequestChanges": "Request changes",
+  "@agentTaskRequestChanges": {
+    "description": "Task detail: ask for a revised plan"
+  },
+  "agentTaskRejectPlan": "Reject",
+  "@agentTaskRejectPlan": {
+    "description": "Task detail: reject the plan button"
+  },
+  "agentTaskFeedbackHint": "What should change?",
+  "@agentTaskFeedbackHint": {
+    "description": "Task detail: hint in the feedback field"
+  },
+  "agentTaskSendFeedback": "Send changes",
+  "@agentTaskSendFeedback": {
+    "description": "Task detail: send the requested changes"
+  },
+  "agentTaskRejectConfirmTitle": "Reject this plan?",
+  "@agentTaskRejectConfirmTitle": {
+    "description": "Task detail: reject confirmation title"
+  },
+  "agentTaskRejectConfirmBody": "Nothing will be built. You can submit the task again later.",
+  "@agentTaskRejectConfirmBody": {
+    "description": "Task detail: reject confirmation body"
+  },
+  "agentTaskPlanApprovedSnack": "Plan approved. The Engineer has started.",
+  "@agentTaskPlanApprovedSnack": {
+    "description": "Snackbar after approving a plan"
+  },
+  "agentTaskPlanRevisingSnack": "Asked for a revised plan.",
+  "@agentTaskPlanRevisingSnack": {
+    "description": "Snackbar after requesting changes"
+  },
+  "agentTaskPlanRejectedSnack": "Plan rejected. Nothing was built.",
+  "@agentTaskPlanRejectedSnack": {
+    "description": "Snackbar after rejecting a plan"
+  },
+  "agentTaskOpenEngineerTask": "Open the Engineer task",
+  "@agentTaskOpenEngineerTask": {
+    "description": "Task detail: link to the task an approved plan became"
+  },
+  "agentTaskOpenRevisedPlan": "Open the revised plan",
+  "@agentTaskOpenRevisedPlan": {
+    "description": "Task detail: link to the revised plan's task"
+  },
+  "agentTaskOpenSourcePlan": "Open the plan this came from",
+  "@agentTaskOpenSourcePlan": {
+    "description": "Task detail: link back to the plan task"
+  },
+  "agentTaskNotFoundTitle": "This task is no longer stored",
+  "@agentTaskNotFoundTitle": {
+    "description": "Task detail: the task expired or does not exist"
+  },
+  "agentTaskNotFoundMessage": "Tasks are kept for a limited time. Submit it again if you still need it.",
+  "@agentTaskNotFoundMessage": {
+    "description": "Task detail: explanation for an expired task"
+  },
+  "agentTaskDeliveryPullRequest": "Draft pull request from {branch} into {repo} ({base})",
+  "@agentTaskDeliveryPullRequest": {
+    "description": "Task detail: delivery by pull request",
+    "placeholders": {
+      "branch": {
+        "type": "String"
+      },
+      "repo": {
+        "type": "String"
+      },
+      "base": {
+        "type": "String"
+      }
+    }
+  },
+  "agentTaskDeliveryZip": "Delivered as a ZIP download",
+  "@agentTaskDeliveryZip": {
+    "description": "Task detail: delivery when there is no repository and it runs in the cloud"
+  },
+  "agentTaskDeliveryFolder": "Left in your folder on this computer",
+  "@agentTaskDeliveryFolder": {
+    "description": "Task detail: delivery when there is no repository and it runs on the desktop"
+  },
+  "agentTaskDefaultBranch": "default branch",
+  "@agentTaskDefaultBranch": {
+    "description": "Task detail: shown when no base branch was chosen"
+  },
+  "agentTaskComplexityHigh": "Complexity: high. The Engineer will use the strongest model available.",
+  "@agentTaskComplexityHigh": {
+    "description": "Task detail: a high-complexity plan and what it means"
+  },
+  "agentTaskComplexityMedium": "Complexity: medium. The Engineer will use the standard coding model.",
+  "@agentTaskComplexityMedium": {
+    "description": "Task detail: a medium-complexity plan and what it means"
+  },
+  "agentTaskComplexityLow": "Complexity: low. The Engineer will use the standard coding model.",
+  "@agentTaskComplexityLow": {
+    "description": "Task detail: a low-complexity plan and what it means"
+  },
+  "agentTaskWaitingHeading": "Waiting for you",
+  "@agentTaskWaitingHeading": {
+    "description": "Task detail: held tool calls section"
+  },
+  "agentTaskWaitingNote": "The Engineer stopped before doing this. Nothing happens until you approve it.",
+  "@agentTaskWaitingNote": {
+    "description": "Task detail: what a held call means"
+  },
+  "agentTaskApproveCall": "Approve",
+  "@agentTaskApproveCall": {
+    "description": "Task detail: approve one held call"
+  },
+  "agentTaskApprovedSnack": "Approved. The Engineer continues.",
+  "@agentTaskApprovedSnack": {
+    "description": "Snackbar after approving a held call"
+  },
+  "agentTaskStopTask": "Stop task",
+  "@agentTaskStopTask": {
+    "description": "Task detail: cancel the task"
+  },
+  "agentTaskStopConfirmTitle": "Stop this task?",
+  "@agentTaskStopConfirmTitle": {
+    "description": "Task detail: stop confirmation title"
+  },
+  "agentTaskStopConfirmBody": "The Engineer stops, and nothing that is waiting for your approval runs.",
+  "@agentTaskStopConfirmBody": {
+    "description": "Task detail: stop confirmation body"
+  },
+  "agentTaskStoppedSnack": "Task stopped.",
+  "@agentTaskStoppedSnack": {
+    "description": "Snackbar after stopping a task"
+  },
+  "agentTaskDeliveryHeading": "Delivery",
+  "@agentTaskDeliveryHeading": {
+    "description": "Task detail: delivery steps heading"
+  },
+  "agentTaskStepPush": "Push the work to {branch}",
+  "@agentTaskStepPush": {
+    "description": "Delivery step: push to the agents' branch",
+    "placeholders": {
+      "branch": {
+        "type": "String"
+      }
+    }
+  },
+  "agentTaskStepPullRequest": "Open the draft pull request",
+  "@agentTaskStepPullRequest": {
+    "description": "Delivery step: open the draft PR"
+  },
+  "agentTaskStepPackage": "Package the project as a ZIP",
+  "@agentTaskStepPackage": {
+    "description": "Delivery step: package for download"
+  },
+  "agentTaskStepDone": "Done",
+  "@agentTaskStepDone": {
+    "description": "Delivery step state"
+  },
+  "agentTaskStepWaiting": "Waiting for you",
+  "@agentTaskStepWaiting": {
+    "description": "Delivery step state"
+  },
+  "agentTaskStepToDo": "Not yet",
+  "@agentTaskStepToDo": {
+    "description": "Delivery step state"
+  },
+  "agentTaskDeliveredHeading": "Delivered",
+  "@agentTaskDeliveredHeading": {
+    "description": "Task detail: result heading"
+  },
+  "agentTaskOpenPullRequest": "Open pull request",
+  "@agentTaskOpenPullRequest": {
+    "description": "Task detail: open the PR"
+  },
+  "agentTaskDownloadZip": "Download ZIP",
+  "@agentTaskDownloadZip": {
+    "description": "Task detail: download the project"
+  },
+  "agentTaskZipDetails": "{files} files, {size}",
+  "@agentTaskZipDetails": {
+    "description": "Task detail: what the ZIP holds",
+    "placeholders": {
+      "files": {
+        "type": "int"
+      },
+      "size": {
+        "type": "String"
+      }
+    }
+  },
+  "agentTaskZipSkipped": "Not included (not text): {names}",
+  "@agentTaskZipSkipped": {
+    "description": "Task detail: files left out of the ZIP",
+    "placeholders": {
+      "names": {
+        "type": "String"
+      }
+    }
+  },
+  "agentTaskZipSaved": "Saved {name}.",
+  "@agentTaskZipSaved": {
+    "description": "Snackbar after saving the ZIP",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "agentTaskZipExpired": "This download has expired. Ask the Engineer to package the project again.",
+  "@agentTaskZipExpired": {
+    "description": "Task detail: the ZIP is gone"
+  },
+  "agentTaskFolderResult": "The files are in the folder you chose on your computer.",
+  "@agentTaskFolderResult": {
+    "description": "Task detail: desktop delivery result"
+  },
+  "agentTaskCouldNotOpen": "Could not open the link.",
+  "@agentTaskCouldNotOpen": {
+    "description": "Snackbar when the PR link cannot be opened"
+  },
+  "agentTaskCallRepo": "Repository: {value}",
+  "@agentTaskCallRepo": {
+    "description": "Held call fact",
+    "placeholders": {
+      "value": {
+        "type": "String"
+      }
+    }
+  },
+  "agentTaskCallBranch": "Branch: {value}",
+  "@agentTaskCallBranch": {
+    "description": "Held call fact",
+    "placeholders": {
+      "value": {
+        "type": "String"
+      }
+    }
+  },
+  "agentTaskCallBase": "Into: {value}",
+  "@agentTaskCallBase": {
+    "description": "Held call fact: the PR's base",
+    "placeholders": {
+      "value": {
+        "type": "String"
+      }
+    }
+  },
+  "agentTaskCallTitle": "Title: {value}",
+  "@agentTaskCallTitle": {
+    "description": "Held call fact",
+    "placeholders": {
+      "value": {
+        "type": "String"
+      }
+    }
+  },
+  "agentTaskCallFiles": "Files: {count}",
+  "@agentTaskCallFiles": {
+    "description": "Held call fact",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "agentTaskCallCommand": "Command: {value}",
+  "@agentTaskCallCommand": {
+    "description": "Held call fact",
+    "placeholders": {
+      "value": {
+        "type": "String"
+      }
+    }
+  },
+  "agentTaskCallPath": "File: {value}",
+  "@agentTaskCallPath": {
+    "description": "Held call fact",
+    "placeholders": {
+      "value": {
+        "type": "String"
+      }
+    }
+  },
+  "newProjectTitle": "New project",
+  "@newProjectTitle": {
+    "description": "New project page title and entry-point label"
+  },
+  "newProjectSpecLabel": "What should be built?",
+  "@newProjectSpecLabel": {
+    "description": "New project: spec field label"
+  },
+  "newProjectSpecHint": "Describe the project: what it does, who uses it, the features, any technology you want, and how you will know it is done.",
+  "@newProjectSpecHint": {
+    "description": "New project: spec field hint"
+  },
+  "newProjectCounter": "{count} / {max}",
+  "@newProjectCounter": {
+    "description": "New project: characters used of the limit",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      },
+      "max": {
+        "type": "int"
+      }
+    }
+  },
+  "newProjectTooLong": "The description is over the {max}-character limit.",
+  "@newProjectTooLong": {
+    "description": "New project: spec too long",
+    "placeholders": {
+      "max": {
+        "type": "int"
+      }
+    }
+  },
+  "newProjectFilesHeading": "Files",
+  "@newProjectFilesHeading": {
+    "description": "New project: attachments heading"
+  },
+  "newProjectAttach": "Attach files",
+  "@newProjectAttach": {
+    "description": "New project: attach button"
+  },
+  "newProjectAttachNote": "Any type. Documents, spreadsheets, PDFs, code, text and ZIPs are read in full for the analyst; other files are attached by name.",
+  "@newProjectAttachNote": {
+    "description": "New project: what attaching does"
+  },
+  "attachStatusRead": "Read",
+  "@attachStatusRead": {
+    "description": "Attachment status"
+  },
+  "attachStatusPartly": "Partly read",
+  "@attachStatusPartly": {
+    "description": "Attachment status"
+  },
+  "attachStatusUnreadable": "Attached, not readable",
+  "@attachStatusUnreadable": {
+    "description": "Attachment status: an image, audio or other binary"
+  },
+  "attachStatusUploading": "Uploading…",
+  "@attachStatusUploading": {
+    "description": "Attachment status"
+  },
+  "attachStatusFailed": "Upload failed",
+  "@attachStatusFailed": {
+    "description": "Attachment status"
+  },
+  "attachRemove": "Remove",
+  "@attachRemove": {
+    "description": "Remove an attachment"
+  },
+  "attachRetry": "Retry",
+  "@attachRetry": {
+    "description": "Retry a failed upload"
+  },
+  "newProjectDeliveryHeading": "Delivery",
+  "@newProjectDeliveryHeading": {
+    "description": "New project: delivery section"
+  },
+  "newProjectUseRepo": "Use a GitHub repository",
+  "@newProjectUseRepo": {
+    "description": "New project: repository switch"
+  },
+  "newProjectUseRepoNote": "The code arrives as a draft pull request from a branch the agents create.",
+  "@newProjectUseRepoNote": {
+    "description": "New project: what a repository means"
+  },
+  "newProjectNoRepoCloud": "Without a repository, a cloud project is delivered as a ZIP you download.",
+  "@newProjectNoRepoCloud": {
+    "description": "New project: no repository, cloud"
+  },
+  "newProjectNoRepoDesktop": "Without a repository, the files are written into your folder on this computer.",
+  "@newProjectNoRepoDesktop": {
+    "description": "New project: no repository, desktop"
+  },
+  "newProjectRepoLabel": "Repository",
+  "@newProjectRepoLabel": {
+    "description": "New project: repository picker label"
+  },
+  "newProjectBaseLabel": "Pull request into (branch)",
+  "@newProjectBaseLabel": {
+    "description": "New project: base branch field label"
+  },
+  "newProjectBaseHint": "Leave empty for the repository's default branch",
+  "@newProjectBaseHint": {
+    "description": "New project: base branch hint"
+  },
+  "newProjectBaseInvalid": "That is not a valid branch name.",
+  "@newProjectBaseInvalid": {
+    "description": "New project: base branch error"
+  },
+  "newProjectConnectGithub": "Connect GitHub to choose a repository",
+  "@newProjectConnectGithub": {
+    "description": "New project: GitHub not linked"
+  },
+  "newProjectNoRepos": "Your GitHub account has no repositories you can push to.",
+  "@newProjectNoRepos": {
+    "description": "New project: no repositories"
+  },
+  "newProjectRunsHeading": "Where it runs",
+  "@newProjectRunsHeading": {
+    "description": "New project: target section"
+  },
+  "newProjectRunsCloud": "Cloud",
+  "@newProjectRunsCloud": {
+    "description": "New project: run in the cloud"
+  },
+  "newProjectRunsDesktop": "This computer",
+  "@newProjectRunsDesktop": {
+    "description": "New project: run on the paired desktop"
+  },
+  "newProjectRunsDesktopNote": "Needs AURA Desktop paired with your account.",
+  "@newProjectRunsDesktopNote": {
+    "description": "New project: desktop requirement"
+  },
+  "newProjectSubmit": "Ask the analyst for a plan",
+  "@newProjectSubmit": {
+    "description": "New project: submit"
+  },
+  "newProjectSubmitted": "Sent. The analyst is writing the plan.",
+  "@newProjectSubmitted": {
+    "description": "New project: submitted"
+  },
+  "notifPlanReadyTitle": "A plan is ready",
+  "@notifPlanReadyTitle": {
+    "description": "Notification: an analyst's plan waits for review"
+  },
+  "notifPlanReadyMessage": "The analyst's plan is waiting for your review.",
+  "@notifPlanReadyMessage": {
+    "description": "Notification body"
+  },
+  "notifTaskFinishedTitle": "Project finished",
+  "@notifTaskFinishedTitle": {
+    "description": "Notification: an Engineer task ended successfully"
+  },
+  "notifTaskFinishedMessage": "The Engineer has finished. Open it to see what was delivered.",
+  "@notifTaskFinishedMessage": {
+    "description": "Notification body"
+  },
+  "notifTaskStoppedTitle": "Project stopped",
+  "@notifTaskStoppedTitle": {
+    "description": "Notification: an Engineer task failed or was cancelled"
+  },
+  "notifTaskStoppedMessage": "The Engineer did not finish. Open it to see why.",
+  "@notifTaskStoppedMessage": {
+    "description": "Notification body"
+  },
+  "agentTaskTryAgain": "Try again",
+  "@agentTaskTryAgain": {
+    "description": "Task detail: retry a retryable failure"
+  },
+  "agentTaskRetriedSnack": "Trying again.",
+  "@agentTaskRetriedSnack": {
+    "description": "Snackbar after retrying a task"
+  },
+  "agentTaskRunningFor": "Running for {minutes} min",
+  "@agentTaskRunningFor": {
+    "description": "Task detail: elapsed time",
+    "placeholders": {
+      "minutes": {
+        "type": "int"
+      }
+    }
+  },
+  "agentTaskQueuedPosition": "Waiting to start (number {position} in line)",
+  "@agentTaskQueuedPosition": {
+    "description": "Task detail: queue position",
+    "placeholders": {
+      "position": {
+        "type": "int"
+      }
+    }
+  },
+  "agentTaskLongNote": "A project can take several minutes. You can leave this page; you will be notified when it needs you or is done.",
+  "@agentTaskLongNote": {
+    "description": "Task detail: progress note"
+  },
+  "agentTaskStepOf": "Step {step} of {total}: {current}",
+  "@agentTaskStepOf": {
+    "description": "Task detail: the step running now, from the task's progress",
+    "placeholders": {
+      "step": {
+        "type": "int"
+      },
+      "total": {
+        "type": "int"
+      },
+      "current": {
+        "type": "String"
+      }
+    }
+  },
+  "agentTaskStepsDone": "{done} of {total} steps done",
+  "@agentTaskStepsDone": {
+    "description": "Task detail: steps finished so far, when none is running",
+    "placeholders": {
+      "done": {
+        "type": "int"
+      },
+      "total": {
+        "type": "int"
+      }
+    }
+  },
+  "newProjectRunsDesktopOffline": "No computer is connected. Open AURA Desktop and sign in to run the project there.",
+  "@newProjectRunsDesktopOffline": {
+    "description": "New project: why This computer is disabled"
+  },
+  "webTasksPaneTitle": "Choose a task",
+  "@webTasksPaneTitle": {
+    "description": "Web, wide window: the task detail pane before a task is chosen"
+  },
+  "webTasksPaneMessage": "Pick a task from the list to see its plan, progress and result.",
+  "@webTasksPaneMessage": {
+    "description": "Web, wide window: the task detail pane's hint"
+  },
+  "projectChainPlanned": "Planned by the analyst",
+  "@projectChainPlanned": {
+    "description": "Projects list: a project that has a plan but no build yet"
+  },
+  "projectChainRevised": "Plan revised {count} times",
+  "@projectChainRevised": {
+    "description": "Projects list: how often the plan was revised",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "projectChainBuilt": "Planned by the analyst, built by the Engineer",
+  "@projectChainBuilt": {
+    "description": "Projects list: a project whose plan was approved and built"
+  },
+  "historyProjectsHeading": "Projects in progress",
+  "@historyProjectsHeading": {
+    "description": "Engineer page: projects that are not finished"
+  },
+  "historySeeAllProjects": "See all projects",
+  "@historySeeAllProjects": {
+    "description": "Engineer page: open the projects list"
+  },
+  "agentTaskPrivateContentUnavailable": "No model on this server may read this task's private content (attached files, your documents or code) right now. Try again once the server's private model is back, or ask whoever runs your AURA server.",
+  "@agentTaskPrivateContentUnavailable": {
+    "description": "Task failed: no provider may receive sensitive content (capability_unavailable, data_classification sensitive)"
+  },
+  "agentTaskModelUnavailable": "No model on this server answered. Try again in a few minutes.",
+  "@agentTaskModelUnavailable": {
+    "description": "Task failed: every provider failed or none is available"
+  },
+  "agentTaskAllowanceSpent": "Today's model allowance for your account is used up. Try again after it resets.",
+  "@agentTaskAllowanceSpent": {
+    "description": "Task failed: the user's daily token allowance is spent"
+  },
+  "planTokensTitle": "Tokens per member",
+  "planTokensPerMember": "Each member can use {allowed} tokens a month in this workspace.",
+  "@planTokensPerMember": {"placeholders": {"allowed": {"type": "String"}}},
+  "planTokensUnlimited": "This plan sets no token limit.",
+  "planTokensExplainer": "Tokens are what the model reads and writes for each message. A member who reaches the limit can send again when the month resets; teammates keep their own share.",
+  "planTokensYou": "You",
+  "planTokensUsedOf": "{used} of {allowed}",
+  "@planTokensUsedOf": {"placeholders": {"used": {"type": "String"}, "allowed": {"type": "String"}}},
+  "planTokensUsed": "{used} used",
+  "@planTokensUsed": {"placeholders": {"used": {"type": "String"}}},
+  "planTokensYouReached": "You have used your tokens for this month.",
+  "planTokensMemberReached": "Has used this month's tokens.",
+  "planTokensOnlyYours": "Owners and admins see every member's usage.",
+  "usagePlanTokens": "Tokens: {used} of {allowed}",
+  "@usagePlanTokens": {"placeholders": {"used": {"type": "String"}, "allowed": {"type": "String"}}},
+  "engineeringGithubWaiting": "Finish connecting in your browser. This page updates when you come back.",
+  "engineeringGithubCheckNow": "Check now"
 }

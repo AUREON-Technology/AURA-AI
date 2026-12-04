@@ -1,0 +1,73 @@
+/// Held tool calls the server is waiting on, as `GET /api/v3/approvals?status=pending` lists them
+/// (api/approvals.py). Audit E3 (2026-11-30): a held call used to live only in the database of the
+/// device that received the turn, so on another device -- or after a reinstall -- the person was
+/// told an approval was waiting and could neither see nor answer it. The server's ledger rows carry
+/// no arguments (tool, time and session only), so they are offered as "waiting, from another
+/// device", approved by resending their approval ids on `/chat` and refused through
+/// `/approvals/{id}/reject`.
+library;
+
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+import 'package:aura_client/core/network/aura_api_client.dart';
+import 'package:aura_client/core/network/aura_api_error.dart';
+
+import 'chat_repository.dart';
+
+class ServerApproval {
+  const ServerApproval({
+    required this.approvalId,
+    required this.tool,
+    required this.sessionId,
+    required this.turnId,
+    required this.expiresAt,
+  });
+
+  final String approvalId;
+  final String tool;
+  final String? sessionId;
+  final String? turnId;
+  final DateTime? expiresAt;
+
+  static ServerApproval? fromJson(Object? raw) {
+    if (raw is! Map) return null;
+    final id = raw['approval_id']?.toString();
+    if (id == null || id.isEmpty || raw['status'] != 'pending') return null;
+    return ServerApproval(
+      approvalId: id,
+      tool: raw['tool']?.toString() ?? '',
+      sessionId: raw['session_id']?.toString(),
+      turnId: raw['turn_id']?.toString(),
+      expiresAt: DateTime.tryParse(raw['expires_at']?.toString() ?? ''),
+    );
+  }
+}
+
+class ServerApprovalsClient {
+  ServerApprovalsClient(this._api);
+
+  final AuraApiClient _api;
+
+  Future<List<ServerApproval>> pending() async {
+    final body = await _api.json(method: 'GET', path: '/api/v3/approvals?status=pending&limit=100');
+    final rows = body['approvals'];
+    return (rows is List ? rows : const []).map(ServerApproval.fromJson).whereType<ServerApproval>().toList();
+  }
+}
+
+final serverApprovalsClientProvider =
+    Provider<ServerApprovalsClient>((ref) => ServerApprovalsClient(ref.read(auraApiClientProvider)));
+
+/// The held calls of [conversationId] that the server is waiting on and this device does not
+/// already show (its own held turns appear on their message). Empty when the server keeps no
+/// approval ledger (404) or cannot be reached: the device's own cards still work.
+final serverPendingApprovalsProvider =
+    FutureProvider.autoDispose.family<List<ServerApproval>, String>((ref, conversationId) async {
+  final local = ref.watch(pendingConfirmationProvider).map((c) => c.approvalId).toSet();
+  try {
+    final all = await ref.read(serverApprovalsClientProvider).pending();
+    return all.where((a) => a.sessionId == conversationId && !local.contains(a.approvalId)).toList();
+  } on AuraApiError {
+    return const [];
+  }
+}, retry: (_, _) => null);

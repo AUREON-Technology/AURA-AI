@@ -23,12 +23,14 @@ from .tenancy import WorkspaceKind
 __all__ = [
     "PlanLimits",
     "Entitlement",
+    "TokenLimitOverride",
     "DEFAULT_CATALOGUE",
     "DEFAULT_PLAN",
     "STORAGE_PERIOD",
     "PlanLimitError",
     "load_catalogue",
     "monthly_message_limit",
+    "token_metric",
     "period_for",
     "period_resets_at",
 ]
@@ -52,6 +54,21 @@ class PlanLimits:
     max_seats: int
     #: Which workspaces may hold this plan (Pro is personal, Team is for teams).
     workspace_kinds: frozenset[WorkspaceKind]
+    #: Model tokens (prompt + completion) each member may use per month in a workspace on this
+    #: plan. Per person, never pooled: one heavy user cannot spend a teammate's share. 0 means no
+    #: token limit, which is what a catalogue written before this field existed gets.
+    tokens_per_user_per_month: int = 0
+
+
+@dataclass(frozen=True, slots=True)
+class TokenLimitOverride:
+    """A SuperAdmin's monthly token limit for one person, set in the console. It replaces the
+    plan's per-member allowance in every workspace they work in; ``0`` means no limit."""
+
+    user_id: str
+    tokens_per_month: int
+    updated_at: datetime
+    updated_by: str
 
 
 @dataclass(frozen=True, slots=True)
@@ -68,9 +85,10 @@ class Entitlement:
 _BOTH = frozenset({WorkspaceKind.PERSONAL, WorkspaceKind.TEAM})
 
 DEFAULT_CATALOGUE: Mapping[str, PlanLimits] = MappingProxyType({
-    "free": PlanLimits("free", 50, False, False, 25 * _MIB, 1, 3, _BOTH),
-    "pro": PlanLimits("pro", 1500, False, True, 1 * _GIB, 1, 1, frozenset({WorkspaceKind.PERSONAL})),
-    "team": PlanLimits("team", 1500, True, True, 5 * _GIB, 2, 50, frozenset({WorkspaceKind.TEAM})),
+    # Token allowances are placeholders sized from the message limits (a turn is ~1-3k tokens).
+    "free": PlanLimits("free", 50, False, False, 25 * _MIB, 1, 3, _BOTH, 200_000),
+    "pro": PlanLimits("pro", 1500, False, True, 1 * _GIB, 1, 1, frozenset({WorkspaceKind.PERSONAL}), 3_000_000),
+    "team": PlanLimits("team", 1500, True, True, 5 * _GIB, 2, 50, frozenset({WorkspaceKind.TEAM}), 3_000_000),
 })
 
 
@@ -89,6 +107,11 @@ class PlanLimitError(AuraError):
             "limit": limit, "plan": plan, "used": used, "allowed": allowed,
             "resets_at": resets_at.isoformat() if resets_at else None,
         })
+
+
+def token_metric(user_id: str) -> str:
+    """The usage-counter metric that holds one member's tokens in a workspace for a month."""
+    return f"tokens:{user_id}"
 
 
 def monthly_message_limit(plan: PlanLimits, seats: int) -> int:
@@ -145,5 +168,9 @@ def load_catalogue(raw_json: str) -> Mapping[str, PlanLimits]:
             min_seats=min_seats,
             max_seats=max_seats,
             workspace_kinds=kinds,
+            # Optional: a catalogue that does not name it sets no token limit.
+            tokens_per_user_per_month=_non_negative_int(
+                spec.get("tokens_per_user_per_month", 0), "tokens_per_user_per_month", plan_id,
+            ),
         )
     return MappingProxyType(plans)

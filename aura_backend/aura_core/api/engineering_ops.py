@@ -42,6 +42,8 @@ def register_engineering_ops(
     HTTPException: Any,
     JSONResponse: Any,
     Request: Any,
+    engineer_granted: Callable,
+    AuthorizationError: Any,
 ) -> None:
     def _manager() -> Any:
         manager = getattr(container, "workspace_manager", None)
@@ -87,6 +89,15 @@ def register_engineering_ops(
         await enforce_rate_limit(request, caller, "search")
         manager = _manager()
         workspace = await _owned(caller, workspace_id)
+        # Ownership first: another person's workspace reads as absent, never forbidden. Starting
+        # one runs a container, so only for someone who has the Engineer, the same rule as creating
+        # one (POST /engineering/workspaces). Stopping, reading stats and deleting stay open, so a
+        # person who lost the Engineer can still free and remove what they own (audit E5).
+        if action != "stop" and not await engineer_granted(caller):
+            raise HTTPException(
+                status_code=403,
+                detail=AuthorizationError("the Engineer is not available to this account").to_dict(),
+            )
         before = await _own_running(caller)
         evicted: tuple[str, ...] = ()
         was_running = workspace.id.value in before
@@ -170,6 +181,10 @@ def register_engineering_ops(
         entry: dict[str, Any] = {
             "kind": "desktop", "connected": True, "remote_control": None, "roots": [],
             "reachable": True,
+            # Which paired computer this is (audit D1): the most recently connected one.
+            "device_id": getattr(session, "device_id", None),
+            # Audit D5: what the daemon declared in its hello; None for a daemon older than it.
+            "protocol": getattr(session, "protocol", None),
         }
         try:
             result = await session.call("list_roots", {}, timeout_s=10.0)

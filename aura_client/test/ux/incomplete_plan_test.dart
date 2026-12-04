@@ -144,4 +144,23 @@ void main() {
       expect(semantics.properties.label, contains('without them'));
     });
   });
+
+  group('a plan held for approval is waiting, not incomplete (UX-04)', () {
+    final heldPlan = [_step('pending'), _step('pending')];
+    const held = PendingToolCall(tool: 'write_file', turnId: 't1', approvalId: 'apr.1');
+
+    test('steps still pending while calls await approval show no notice', () {
+      final meta = TurnMeta(plan: heldPlan, pendingToolCalls: const [held]);
+      expect(planHasGaps(meta.plan), isTrue, reason: 'the old rule alone would have warned');
+      expect(showIncompletePlanNotice(meta, isStreaming: false), isFalse);
+    });
+
+    test('once nothing is held, the same unfinished plan is reported', () {
+      expect(showIncompletePlanNotice(TurnMeta(plan: heldPlan), isStreaming: false), isTrue);
+    });
+
+    test('never mid-stream', () {
+      expect(showIncompletePlanNotice(TurnMeta(plan: heldPlan), isStreaming: true), isFalse);
+    });
+  });
 }

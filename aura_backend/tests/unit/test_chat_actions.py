@@ -27,7 +27,7 @@ def _client(container) -> TestClient:
 
 def test_chat_returns_the_proposed_actions(container) -> None:
     container.kernel._deps.planner = _FixedPlanner(
-        _tool_plan("propose_event", {"title": "Dentist", "startTime": "2026-12-01T09:00:00"}))
+        _tool_plan("propose_event", {"title": "Dentist", "start_time": "2026-12-01T09:00:00"}))
     with _client(container) as client:
         body = client.post("/api/v3/chat", headers=HEADERS, json={"message": "book the dentist", "plan": True}).json()
     assert [(a["type"], a["params"]["title"]) for a in body["actions"]] == [("add_event", "Dentist")]

@@ -36,11 +36,11 @@ class _Daemon:
     """A fake `aura_hostd`: answers `create_task`/`write_file`/`read_file`/`run` like the real
     one, streaming `run` output before its result. `silent=True` never answers anything."""
 
-    def __init__(self, user: UserId = _USER, *, silent: bool = False) -> None:
+    def __init__(self, user: UserId = _USER, *, silent: bool = False, device: str | None = None) -> None:
         self.files: dict[str, str] = {}
         self.calls: list[str] = []
         self.silent = silent
-        self.session = HostAgentSession(user, self._send)
+        self.session = HostAgentSession(user, self._send, device_id=device)
 
     async def _send(self, frame: dict[str, Any]) -> None:
         method, call_id, params = frame["method"], frame["id"], frame["params"]
@@ -493,3 +493,63 @@ class TestACeleryWorkerDoesNotWarmWhisper:
         settings = tasks._worker_settings()
         monkeypatch.delenv("AURA_VOICE_STT_WARM_ON_STARTUP", raising=False)
         assert settings.voice.stt_warm_on_startup is False
+
+
+class TestSeveralComputersOfOnePerson:
+    """Audit D1 (2026-11-30): sessions were keyed by user only, so with two paired computers the
+    Engineer acted on whichever connected last -- possibly a machine nobody was watching."""
+
+    @pytest.mark.anyio
+    async def test_each_computer_is_reached_by_its_own_id_from_any_worker(self, workers) -> None:
+        _, a, b = workers
+        laptop, desktop = _Daemon(device="laptop"), _Daemon(device="desktop")
+        await a.register(laptop.session)
+        await b.register(desktop.session)
+
+        assert await a.resolve(_USER, "laptop") is laptop.session
+        remote = await a.resolve(_USER, "desktop")
+        assert isinstance(remote, RemoteHostAgentSession) and remote.device_id == "desktop"
+        await remote.call("write_file", {"path": "x", "content": "on the desktop"}, timeout_s=5)
+        assert desktop.files == {"x": "on the desktop"} and laptop.files == {}
+
+    @pytest.mark.anyio
+    async def test_a_second_computer_does_not_supersede_the_first(self, workers) -> None:
+        _, a, b = workers
+        laptop, desktop = _Daemon(device="laptop"), _Daemon(device="desktop")
+        await a.register(laptop.session)
+        await b.register(desktop.session)
+        await asyncio.sleep(0.05)  # let any superseded notice land
+
+        assert await a.resolve(_USER, "laptop") is laptop.session, "the laptop stays connected"
+
+    @pytest.mark.anyio
+    async def test_without_a_device_the_newest_computer_answers_and_then_the_other(self, workers) -> None:
+        _, a, b = workers
+        laptop, desktop = _Daemon(device="laptop"), _Daemon(device="desktop")
+        await a.register(laptop.session)
+        await b.register(desktop.session)
+
+        newest = await a.resolve(_USER)
+        assert isinstance(newest, RemoteHostAgentSession) and newest.device_id == "desktop"
+
+        await b.unregister(desktop.session)
+        assert await a.resolve(_USER) is laptop.session
+
+    @pytest.mark.anyio
+    async def test_a_named_computer_that_is_offline_is_none_never_another(self, workers) -> None:
+        _, a, b = workers
+        await a.register(_Daemon(device="laptop").session)
+        assert await b.resolve(_USER, "desktop") is None
+        assert await a.resolve(_USER, "desktop") is None
+
+    @pytest.mark.anyio
+    async def test_a_reconnect_of_the_same_computer_on_another_worker_replaces_it(self, workers) -> None:
+        _, a, b = workers
+        old, new = _Daemon(device="laptop"), _Daemon(device="laptop")
+        await a.register(old.session)
+        await b.register(new.session)
+        await asyncio.sleep(0.05)
+
+        assert await a._local(_USER, "laptop") is None, "A dropped the superseded socket"
+        assert await b.resolve(_USER, "laptop") is new.session
+

@@ -150,6 +150,9 @@ class ResumedTurn:
     #: an approved command runs where the user saw it proposed, not in whatever workspace the
     #: client has open by the time it sends the approval.
     workspace_root: str | None = None
+    #: The paired computer the held turn was proposed for (audit D1), pinned the same way: an
+    #: approved command runs on that computer, not on whichever one connected since.
+    host_device_id: str | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -162,6 +165,7 @@ class HeldTurn:
     tainted: bool
     origin_turn_id: str | None = None
     workspace_root: str | None = None
+    host_device_id: str | None = None
 
 
 class PendingConfirmationStore:
@@ -199,8 +203,14 @@ class PendingConfirmationStore:
         calls: Sequence[PendingCall],
         turn_id: str | None = None,
         workspace_root: str | None = None,
+        ttl_s: int | None = None,
+        host_device_id: str | None = None,
     ) -> dict[str, str]:
-        """Store the pending turn; return ``{call_id: approval_id}`` for each held call."""
+        """Store the pending turn; return ``{call_id: approval_id}`` for each held call.
+
+        ``ttl_s`` overrides how long this hold waits: a background task's held push or pull
+        request waits a day (``AGENT_TASKS_APPROVAL_TTL_S``, ADR-065), not a chat turn's hour."""
+        hold_ttl_s = max(1, int(ttl_s)) if ttl_s else self._ttl_s
         if not calls:
             return {}
         token = secrets.token_urlsafe(18)
@@ -227,13 +237,14 @@ class PendingConfirmationStore:
             "tainted": bool(tainted),
             "turn_id": turn_id,
             "workspace_root": workspace_root,
+            "host_device_id": host_device_id,
             "plan": _plan_to_dict(plan),
             "calls": entries,
         }
         await self._cache.set(
             _RECORD_KEY.format(token=token),
             json.dumps(record, ensure_ascii=False, default=str).encode("utf-8"),
-            ttl_s=self._ttl_s,
+            ttl_s=hold_ttl_s,
         )
         if self._ledger is not None:
             created = self._clock()
@@ -241,7 +252,7 @@ class PendingConfirmationStore:
                 ToolApproval(
                     id=approval_ids[e["call_id"]], owner_id=UserId(user_id), tool=e["tool"],
                     call_id=e["call_id"], digest=e["digest"], session_id=session_id, turn_id=turn_id,
-                    created_at=created, expires_at=created + timedelta(seconds=self._ttl_s),
+                    created_at=created, expires_at=created + timedelta(seconds=hold_ttl_s),
                 )
                 for e in entries
             ]
@@ -322,6 +333,7 @@ class PendingConfirmationStore:
             tainted=bool(record.get("tainted")),
             origin_turn_id=record.get("turn_id"),
             workspace_root=record.get("workspace_root") or None,
+            host_device_id=record.get("host_device_id") or None,
         )
 
     async def claim(
@@ -360,6 +372,7 @@ class PendingConfirmationStore:
             approved_call_ids=tuple(approved),
             origin_turn_id=record.get("turn_id"),
             workspace_root=record.get("workspace_root") or None,
+            host_device_id=record.get("host_device_id") or None,
         )
 
     # -- reject --------------------------------------------------------------------------

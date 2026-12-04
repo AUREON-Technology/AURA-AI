@@ -227,6 +227,10 @@ class WorkloadHint:
     user_key: str | None = None
     #: Explicit override of the workload class's priority (1 = most urgent).
     priority_override: int | None = None
+    #: The person is exempt from a provider's per-user daily allowance (``USER_TPD``): an Admin
+    #: account, by the owner's decision (2026-12-01). Only that limit: the provider-wide budget,
+    #: rates and per-user fair queueing (``user_key`` is kept) still apply.
+    user_quota_exempt: bool = False
 
     def __post_init__(self) -> None:
         if self.priority_override is not None and not 1 <= self.priority_override <= 9:

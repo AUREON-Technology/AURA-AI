@@ -9,6 +9,53 @@ class AppLocalizationsEn extends AppLocalizations {
   AppLocalizationsEn([String locale = 'en']) : super(locale);
 
   @override
+  String get chatArchive => 'Archive';
+
+  @override
+  String get chatUnarchive => 'Unarchive';
+
+  @override
+  String get chatConversationArchived => 'Chat archived';
+
+  @override
+  String chatArchivedHeader(int count) {
+    return 'ARCHIVED ($count)';
+  }
+
+  @override
+  String get chatConversationActions => 'Chat actions';
+
+  @override
+  String get chatRename => 'Rename';
+
+  @override
+  String get chatPin => 'Pin';
+
+  @override
+  String get chatUnpin => 'Unpin';
+
+  @override
+  String get chatPinnedHeader => 'PINNED';
+
+  @override
+  String get chatRenameTitle => 'Rename chat';
+
+  @override
+  String get chatRenameHint => 'Leave empty to name it after its first message';
+
+  @override
+  String get chatSearchConversations => 'Search chats';
+
+  @override
+  String get chatNoConversationMatches => 'No chats match your search';
+
+  @override
+  String get chatSourcesAndTools => 'Knowledge, memory and tools';
+
+  @override
+  String get chatRetryAnswer => 'Retry this answer';
+
+  @override
   String get chatRetryOnlyLatestTurn =>
       'Later messages followed this one, so it can\'t be retried here. Send it again if you still need an answer.';
 
@@ -1064,6 +1111,19 @@ class AppLocalizationsEn extends AppLocalizations {
   String get knowledgeSearchLabel => 'Look up a passage';
 
   @override
+  String knowledgeSearchFailed(String reason) {
+    return 'Search didn\'t run: $reason';
+  }
+
+  @override
+  String get knowledgeSearchUnreachable =>
+      'Search didn\'t run: AURA\'s server couldn\'t be reached. Check your connection and try again.';
+
+  @override
+  String get notificationsServerUnreachable =>
+      'Couldn\'t reach the server, so only this device\'s notifications are shown.';
+
+  @override
   String get knowledgeSearchEmpty =>
       'Searched your library — nothing relevant turned up.';
 
@@ -1427,6 +1487,19 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String hostBackendLabel(String url) {
     return 'Backend: $url';
+  }
+
+  @override
+  String hostOrphanedCommandsNotice(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other:
+          '$count commands from a dropped connection are still running on this computer. Their output will not reach the Engineer.',
+      one:
+          'A command from a dropped connection is still running on this computer. Its output will not reach the Engineer.',
+    );
+    return '$_temp0';
   }
 
   @override
@@ -2589,6 +2662,14 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
+  String get ideStatusUpdateCheckFailed => 'Update check failed';
+
+  @override
+  String ideStatusUpdateCheckFailedTooltip(String reason) {
+    return 'AURA could not check for updates: $reason. Tap to try again.';
+  }
+
+  @override
   String ideStatusUpdateTo(String version) {
     return 'Update to $version';
   }
@@ -3659,6 +3740,17 @@ class AppLocalizationsEn extends AppLocalizations {
   String get chatConfirmWriteFile => 'Write file';
 
   @override
+  String chatConfirmWriteFiles(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count files',
+      one: '1 file',
+    );
+    return 'Change $_temp0';
+  }
+
+  @override
   String chatConfirmEditFile(String path) {
     return 'Edit $path';
   }
@@ -3718,6 +3810,24 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get chatTurnKnowledgeUnavailable =>
       'Knowledge search is being updated, so this answer doesn\'t use your documents or the shared library.';
+
+  @override
+  String get chatServerApprovalsTitle => 'Waiting for your approval';
+
+  @override
+  String chatServerApprovalsBody(String tools) {
+    return 'AURA paused before running $tools in this chat, on another device or before this one was set up. Approve to run it as it was proposed.';
+  }
+
+  @override
+  String get chatServerApprovalsApprove => 'Approve and run';
+
+  @override
+  String get chatServerApprovalsReject => 'Reject';
+
+  @override
+  String get chatTurnPrivateContextSkipped =>
+      'This answer didn\'t use your documents or memories: this server can\'t send them to its model yet.';
 
   @override
   String chatMoreLines(int count) {
@@ -3834,6 +3944,26 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get chatBlockedNotice =>
       'AURA did not answer this request: it was stopped by a safety check.';
+
+  @override
+  String get engineerUnservableTitle =>
+      'The Engineer can\'t run on this server yet';
+
+  @override
+  String get engineerUnavailableTitle =>
+      'The Engineer isn\'t available to your account';
+
+  @override
+  String get engineerUnavailableMessage =>
+      'Your role or your workspace\'s plan doesn\'t include the Engineer. Ask your workspace owner or administrator if you need it.';
+
+  @override
+  String get engineerUnavailableNotice =>
+      'The Engineer can\'t work on this server yet: it has no model that is allowed to handle your code. Ask whoever runs your AURA server to set one up.';
+
+  @override
+  String get chatPrivateContentUnavailableNotice =>
+      'This server has no model that may read private content, and this message used some (your documents, memories or a tool\'s results). Turn off Knowledge, Memory and Tools for it and ask again.';
 
   @override
   String get chatFeatureUnavailableNotice =>
@@ -4676,6 +4806,14 @@ class AppLocalizationsEn extends AppLocalizations {
       'The Host Daemon couldn\'t tell where this request came from, so it refused it. Update the app and try again.';
 
   @override
+  String get hostdCodeSecretReadRemote =>
+      'That looks like a file of secrets in a folder you haven\'t trusted, so it can\'t be read from your phone or the web. Read it from the desktop app, or trust the folder there.';
+
+  @override
+  String get hostdCodeUnknownTask =>
+      'The AURA daemon on this computer restarted during this task, so it no longer knows it. Ask again to start a new one.';
+
+  @override
   String get hostdCodeDiagnosticsUntrusted =>
       'Problems runs only in trusted folders. Trust this folder to check it.';
 
@@ -4735,6 +4873,10 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get hostdCodeApprovalQueueFull =>
       'Too many changes are waiting for your approval; answer some first.';
+
+  @override
+  String get chatApprovalAlreadyUsedNotice =>
+      'This was already approved and has run; its answer was cut off. Check the result before asking again.';
 
   @override
   String get chatApprovalExpiredNotice => 'This approval expired. Ask again.';
@@ -5334,7 +5476,7 @@ class AppLocalizationsEn extends AppLocalizations {
       'This action changes things outside the chat.';
 
   @override
-  String get engineeringTasksTooltip => 'Agent tasks';
+  String get engineeringTasksTooltip => 'Projects and tasks';
 
   @override
   String get engineeringRunSearchTooltip => 'Search runs';
@@ -5343,7 +5485,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get engineeringUsageTooltip => 'Usage and cost';
 
   @override
-  String get agentTasksTitle => 'Agent tasks';
+  String get agentTasksTitle => 'Projects and tasks';
 
   @override
   String get agentTasksGoalHint => 'Describe the task for the agent';
@@ -5394,7 +5536,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get agentTasksSendAgain => 'Send again as a new task';
 
   @override
-  String get agentTasksSentTitle => 'Recent tasks';
+  String get agentTasksSentTitle => 'Recent projects and tasks';
 
   @override
   String get agentTasksNoneYet => 'No tasks yet';
@@ -5412,6 +5554,25 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get agentTaskStatusRunning => 'Running';
+
+  @override
+  String get agentTaskReview => 'Review and approve';
+
+  @override
+  String get agentTaskReviewTitle => 'This task is waiting for your approval';
+
+  @override
+  String get agentTaskReviewNothingPending =>
+      'It is not waiting on anything any more.';
+
+  @override
+  String get agentTaskReviewLater => 'Not now';
+
+  @override
+  String get agentTaskApprove => 'Approve and run';
+
+  @override
+  String get agentTaskCancelTask => 'Cancel task';
 
   @override
   String get agentTaskStatusAwaitingApproval => 'Needs your approval';
@@ -5877,4 +6038,855 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get chatPlanFeedbackFailed => 'Couldn\'t send your note. Try again.';
+
+  @override
+  String get chatAttachDocument => 'Add a document to Knowledge';
+
+  @override
+  String get chatDocumentUploading => 'Uploading document';
+
+  @override
+  String chatDocumentResult(String name, String message) {
+    return '$name: $message';
+  }
+
+  @override
+  String get accountDetailsTitle => 'Your details';
+
+  @override
+  String accountRoleLabel(String role) {
+    return 'Role: $role';
+  }
+
+  @override
+  String get accountDisplayNameLabel => 'Display name';
+
+  @override
+  String get accountLanguageLabel => 'Language';
+
+  @override
+  String get accountTimezoneLabel => 'Time zone';
+
+  @override
+  String get accountTimezoneHint => 'For example Africa/Cairo';
+
+  @override
+  String get accountInvalidTimezone =>
+      'That is not a time zone name. Use one like Africa/Cairo.';
+
+  @override
+  String get accountSave => 'Save';
+
+  @override
+  String get accountSaved => 'Your details are saved.';
+
+  @override
+  String get accountChangePassword => 'Change password';
+
+  @override
+  String get accountPasswordCurrent => 'Current password';
+
+  @override
+  String get accountPasswordNew => 'New password';
+
+  @override
+  String get accountPasswordConfirm => 'Confirm new password';
+
+  @override
+  String get accountPasswordRules =>
+      'At least 12 characters, with upper and lower case letters, a digit and a symbol.';
+
+  @override
+  String get accountPasswordMismatch => 'The new passwords do not match.';
+
+  @override
+  String get accountPasswordWeak =>
+      'That password is too weak. It needs at least 12 characters, with upper and lower case letters, a digit and a symbol.';
+
+  @override
+  String get accountPasswordWrongCurrent =>
+      'The current password is not right.';
+
+  @override
+  String get accountPasswordNotEnabled =>
+      'This account signs in without a password, so there is none to change. Add one under Sign-in methods.';
+
+  @override
+  String get accountPasswordUnavailable =>
+      'Password changes are not available on this server right now.';
+
+  @override
+  String get accountPasswordTooMany =>
+      'Too many attempts. Try again in a few minutes.';
+
+  @override
+  String get accountPasswordFailed =>
+      'The password was not changed. Try again in a minute.';
+
+  @override
+  String get accountPasswordChanged =>
+      'Your password is changed. Sign in again on each of your devices.';
+
+  @override
+  String get modelPrefsTitle => 'Model preferences';
+
+  @override
+  String get modelPrefsExplainer =>
+      'Choose how your chats are routed. Which model may see your content is still decided by how sensitive it is; these preferences work inside those limits.';
+
+  @override
+  String get modelPrefsPolicyLabel => 'Routing';
+
+  @override
+  String modelPrefsPolicyDefault(String policy) {
+    return 'Server default ($policy)';
+  }
+
+  @override
+  String get modelPolicyLocalFirst => 'Local first';
+
+  @override
+  String get modelPolicyCheapest => 'Cheapest';
+
+  @override
+  String get modelPolicyFastest => 'Fastest';
+
+  @override
+  String get modelPolicyQualityFirst => 'Best quality';
+
+  @override
+  String get modelPolicyBalanced => 'Balanced';
+
+  @override
+  String get modelPrefsRequireLocal =>
+      'Only use models on this server\'s own hardware';
+
+  @override
+  String get modelPrefsRequireLocalNone =>
+      'No local model is configured on this server, so this cannot be turned on.';
+
+  @override
+  String get modelPrefsReset => 'Reset to defaults';
+
+  @override
+  String get modelPrefsSaved => 'Preferences saved.';
+
+  @override
+  String get modelsCatalogTitle => 'Models on this server';
+
+  @override
+  String get modelsCatalogEmpty => 'This server lists no models.';
+
+  @override
+  String get modelLocal => 'Self-hosted';
+
+  @override
+  String get modelThirdParty => 'Hosted by a third party';
+
+  @override
+  String get modelUnavailable => 'Not answering right now';
+
+  @override
+  String get modelTrainsOnPrompts => 'May train on prompts';
+
+  @override
+  String get usageServerTitle => 'Your plan this month';
+
+  @override
+  String get usageNotMetered => 'Your account has no usage limits.';
+
+  @override
+  String usagePlan(String plan) {
+    return 'Plan: $plan';
+  }
+
+  @override
+  String usageMessages(int used, int allowed) {
+    return 'Messages: $used of $allowed';
+  }
+
+  @override
+  String usageStorage(String used, String allowed) {
+    return 'Storage: $used of $allowed';
+  }
+
+  @override
+  String usageTokens(int tokens, int turns) {
+    return '$tokens tokens over $turns replies this month';
+  }
+
+  @override
+  String usageResets(String date) {
+    return 'Resets on $date';
+  }
+
+  @override
+  String get usageHistoryTitle => 'Messages by month';
+
+  @override
+  String get accountDataTitle => 'Your data';
+
+  @override
+  String get accountDataExplainer =>
+      'Download what this server keeps about you: your custom agents, settings, notifications, approvals, memories and the titles of your documents. Chat history is encrypted on your devices and is not in the file.';
+
+  @override
+  String get accountDataDownload => 'Download my data';
+
+  @override
+  String accountDataSaved(String fileName) {
+    return 'Saved $fileName.';
+  }
+
+  @override
+  String get accountDataTooSoon =>
+      'You downloaded your data a moment ago. Try again later.';
+
+  @override
+  String get engineerPrefsTitle => 'Engineer preferences';
+
+  @override
+  String get settingsEngineerPrefsSubtitle =>
+      'How much it asks, and lessons to review';
+
+  @override
+  String get reviewProfileTitle => 'How much the Engineer asks';
+
+  @override
+  String get reviewProfileExplainer =>
+      'Choose when the Engineer stops to ask before it changes something. It always asks when what it read could be untrusted, and for tasks started from another device.';
+
+  @override
+  String get reviewProfileStrict => 'Strict';
+
+  @override
+  String get reviewProfileStrictHelp =>
+      'Asks before every change, and never uses network tools.';
+
+  @override
+  String get reviewProfileStandard => 'Standard';
+
+  @override
+  String get reviewProfileStandardHelp =>
+      'Asks before changes that write, send or delete.';
+
+  @override
+  String get reviewProfileAutonomous => 'Autonomous';
+
+  @override
+  String get reviewProfileAutonomousHelp =>
+      'Acts without asking where that is safe. It still asks whenever a tool requires it.';
+
+  @override
+  String get reviewProfileAutonomousOff => 'Not enabled on this server.';
+
+  @override
+  String reviewProfileRunsAs(String chosen, String effective) {
+    return 'You chose $chosen, which this server has not enabled, so the Engineer works as $effective.';
+  }
+
+  @override
+  String get reviewProfileSaved => 'Saved. New Engineer turns use it.';
+
+  @override
+  String get lessonsTitle => 'Lessons waiting for you';
+
+  @override
+  String get lessonsExplainer =>
+      'After a task, the Engineer notes what it learned. A lesson is used only after you approve it.';
+
+  @override
+  String get lessonsEmpty => 'No lessons are waiting.';
+
+  @override
+  String get lessonsUnavailable => 'Lessons are not available on this server.';
+
+  @override
+  String get lessonApprove => 'Approve';
+
+  @override
+  String get lessonReject => 'Discard';
+
+  @override
+  String get lessonApproved => 'Approved. The Engineer will remember it.';
+
+  @override
+  String get lessonRejected => 'Discarded.';
+
+  @override
+  String lessonExpires(String date) {
+    return 'Discarded on $date unless you approve it.';
+  }
+
+  @override
+  String get customAgentsTitle => 'Custom agents';
+
+  @override
+  String get settingsCustomAgentsSubtitle =>
+      'Your own versions of the assistants';
+
+  @override
+  String get customAgentsExplainer =>
+      'Your own versions of AURA\'s assistants: a name, an extra instruction, and how far they may go. Each one runs on a built-in assistant and can only narrow it. Pick one in chat like any other assistant.';
+
+  @override
+  String get customAgentsEmpty => 'You have no custom agents yet.';
+
+  @override
+  String get customAgentNew => 'New agent';
+
+  @override
+  String get customAgentEditTitle => 'Edit agent';
+
+  @override
+  String get customAgentEdit => 'Edit';
+
+  @override
+  String get customAgentDuplicate => 'Duplicate';
+
+  @override
+  String get customAgentActions => 'Actions';
+
+  @override
+  String get customAgentName => 'Name';
+
+  @override
+  String get customAgentNameRequired => 'Give the agent a name.';
+
+  @override
+  String get customAgentNameTaken =>
+      'You already have an agent with this name.';
+
+  @override
+  String get customAgentDescription => 'Description';
+
+  @override
+  String get customAgentBase => 'Built on';
+
+  @override
+  String customAgentBuiltOn(String base) {
+    return 'Built on $base';
+  }
+
+  @override
+  String get customAgentInstruction => 'Instructions';
+
+  @override
+  String get customAgentInstructionHint =>
+      'For example: answer in short bullet points, and always cite the document you used.';
+
+  @override
+  String get customAgentRisk => 'Most sensitive data its tools may reach';
+
+  @override
+  String customAgentRiskSameAs(String base) {
+    return 'Same as $base';
+  }
+
+  @override
+  String get riskCeilingPublic => 'Public information only';
+
+  @override
+  String get riskCeilingPersonal => 'Up to your personal data';
+
+  @override
+  String get riskCeilingConfidential => 'Up to confidential data';
+
+  @override
+  String get riskCeilingSystem => 'Up to system actions';
+
+  @override
+  String get customAgentSaved => 'Agent saved.';
+
+  @override
+  String get customAgentDuplicated => 'Agent duplicated.';
+
+  @override
+  String get customAgentDeleted => 'Agent deleted.';
+
+  @override
+  String customAgentDeleteTitle(String name) {
+    return 'Delete $name?';
+  }
+
+  @override
+  String get customAgentDeleteBody =>
+      'Chats that used it keep their messages. New messages in them go to the main assistant.';
+
+  @override
+  String customAgentLimit(int max) {
+    return 'You have $max agents, the most allowed. Delete one to add another.';
+  }
+
+  @override
+  String get customAgentFallbackName => 'Custom agent';
+
+  @override
+  String get agentTaskStatusPlanReady => 'Plan ready for review';
+
+  @override
+  String get agentTaskStatusPlanApproved => 'Plan approved';
+
+  @override
+  String get agentTaskStatusPlanRevised => 'Plan revised';
+
+  @override
+  String get agentTaskStatusPlanRejected => 'Plan rejected';
+
+  @override
+  String get agentTaskDetailTitle => 'Task';
+
+  @override
+  String get agentTaskPlanHeading => 'Plan';
+
+  @override
+  String get agentTaskResultHeading => 'Result';
+
+  @override
+  String get agentTaskPlanNote =>
+      'Approving starts the Engineer. Each push, commit and pull request will still ask you first.';
+
+  @override
+  String get agentTaskApprovePlan => 'Approve plan';
+
+  @override
+  String get agentTaskRequestChanges => 'Request changes';
+
+  @override
+  String get agentTaskRejectPlan => 'Reject';
+
+  @override
+  String get agentTaskFeedbackHint => 'What should change?';
+
+  @override
+  String get agentTaskSendFeedback => 'Send changes';
+
+  @override
+  String get agentTaskRejectConfirmTitle => 'Reject this plan?';
+
+  @override
+  String get agentTaskRejectConfirmBody =>
+      'Nothing will be built. You can submit the task again later.';
+
+  @override
+  String get agentTaskPlanApprovedSnack =>
+      'Plan approved. The Engineer has started.';
+
+  @override
+  String get agentTaskPlanRevisingSnack => 'Asked for a revised plan.';
+
+  @override
+  String get agentTaskPlanRejectedSnack => 'Plan rejected. Nothing was built.';
+
+  @override
+  String get agentTaskOpenEngineerTask => 'Open the Engineer task';
+
+  @override
+  String get agentTaskOpenRevisedPlan => 'Open the revised plan';
+
+  @override
+  String get agentTaskOpenSourcePlan => 'Open the plan this came from';
+
+  @override
+  String get agentTaskNotFoundTitle => 'This task is no longer stored';
+
+  @override
+  String get agentTaskNotFoundMessage =>
+      'Tasks are kept for a limited time. Submit it again if you still need it.';
+
+  @override
+  String agentTaskDeliveryPullRequest(String branch, String repo, String base) {
+    return 'Draft pull request from $branch into $repo ($base)';
+  }
+
+  @override
+  String get agentTaskDeliveryZip => 'Delivered as a ZIP download';
+
+  @override
+  String get agentTaskDeliveryFolder => 'Left in your folder on this computer';
+
+  @override
+  String get agentTaskDefaultBranch => 'default branch';
+
+  @override
+  String get agentTaskComplexityHigh =>
+      'Complexity: high. The Engineer will use the strongest model available.';
+
+  @override
+  String get agentTaskComplexityMedium =>
+      'Complexity: medium. The Engineer will use the standard coding model.';
+
+  @override
+  String get agentTaskComplexityLow =>
+      'Complexity: low. The Engineer will use the standard coding model.';
+
+  @override
+  String get agentTaskWaitingHeading => 'Waiting for you';
+
+  @override
+  String get agentTaskWaitingNote =>
+      'The Engineer stopped before doing this. Nothing happens until you approve it.';
+
+  @override
+  String get agentTaskApproveCall => 'Approve';
+
+  @override
+  String get agentTaskApprovedSnack => 'Approved. The Engineer continues.';
+
+  @override
+  String get agentTaskStopTask => 'Stop task';
+
+  @override
+  String get agentTaskStopConfirmTitle => 'Stop this task?';
+
+  @override
+  String get agentTaskStopConfirmBody =>
+      'The Engineer stops, and nothing that is waiting for your approval runs.';
+
+  @override
+  String get agentTaskStoppedSnack => 'Task stopped.';
+
+  @override
+  String get agentTaskDeliveryHeading => 'Delivery';
+
+  @override
+  String agentTaskStepPush(String branch) {
+    return 'Push the work to $branch';
+  }
+
+  @override
+  String get agentTaskStepPullRequest => 'Open the draft pull request';
+
+  @override
+  String get agentTaskStepPackage => 'Package the project as a ZIP';
+
+  @override
+  String get agentTaskStepDone => 'Done';
+
+  @override
+  String get agentTaskStepWaiting => 'Waiting for you';
+
+  @override
+  String get agentTaskStepToDo => 'Not yet';
+
+  @override
+  String get agentTaskDeliveredHeading => 'Delivered';
+
+  @override
+  String get agentTaskOpenPullRequest => 'Open pull request';
+
+  @override
+  String get agentTaskDownloadZip => 'Download ZIP';
+
+  @override
+  String agentTaskZipDetails(int files, String size) {
+    return '$files files, $size';
+  }
+
+  @override
+  String agentTaskZipSkipped(String names) {
+    return 'Not included (not text): $names';
+  }
+
+  @override
+  String agentTaskZipSaved(String name) {
+    return 'Saved $name.';
+  }
+
+  @override
+  String get agentTaskZipExpired =>
+      'This download has expired. Ask the Engineer to package the project again.';
+
+  @override
+  String get agentTaskFolderResult =>
+      'The files are in the folder you chose on your computer.';
+
+  @override
+  String get agentTaskCouldNotOpen => 'Could not open the link.';
+
+  @override
+  String agentTaskCallRepo(String value) {
+    return 'Repository: $value';
+  }
+
+  @override
+  String agentTaskCallBranch(String value) {
+    return 'Branch: $value';
+  }
+
+  @override
+  String agentTaskCallBase(String value) {
+    return 'Into: $value';
+  }
+
+  @override
+  String agentTaskCallTitle(String value) {
+    return 'Title: $value';
+  }
+
+  @override
+  String agentTaskCallFiles(int count) {
+    return 'Files: $count';
+  }
+
+  @override
+  String agentTaskCallCommand(String value) {
+    return 'Command: $value';
+  }
+
+  @override
+  String agentTaskCallPath(String value) {
+    return 'File: $value';
+  }
+
+  @override
+  String get newProjectTitle => 'New project';
+
+  @override
+  String get newProjectSpecLabel => 'What should be built?';
+
+  @override
+  String get newProjectSpecHint =>
+      'Describe the project: what it does, who uses it, the features, any technology you want, and how you will know it is done.';
+
+  @override
+  String newProjectCounter(int count, int max) {
+    return '$count / $max';
+  }
+
+  @override
+  String newProjectTooLong(int max) {
+    return 'The description is over the $max-character limit.';
+  }
+
+  @override
+  String get newProjectFilesHeading => 'Files';
+
+  @override
+  String get newProjectAttach => 'Attach files';
+
+  @override
+  String get newProjectAttachNote =>
+      'Any type. Documents, spreadsheets, PDFs, code, text and ZIPs are read in full for the analyst; other files are attached by name.';
+
+  @override
+  String get attachStatusRead => 'Read';
+
+  @override
+  String get attachStatusPartly => 'Partly read';
+
+  @override
+  String get attachStatusUnreadable => 'Attached, not readable';
+
+  @override
+  String get attachStatusUploading => 'Uploading…';
+
+  @override
+  String get attachStatusFailed => 'Upload failed';
+
+  @override
+  String get attachRemove => 'Remove';
+
+  @override
+  String get attachRetry => 'Retry';
+
+  @override
+  String get newProjectDeliveryHeading => 'Delivery';
+
+  @override
+  String get newProjectUseRepo => 'Use a GitHub repository';
+
+  @override
+  String get newProjectUseRepoNote =>
+      'The code arrives as a draft pull request from a branch the agents create.';
+
+  @override
+  String get newProjectNoRepoCloud =>
+      'Without a repository, a cloud project is delivered as a ZIP you download.';
+
+  @override
+  String get newProjectNoRepoDesktop =>
+      'Without a repository, the files are written into your folder on this computer.';
+
+  @override
+  String get newProjectRepoLabel => 'Repository';
+
+  @override
+  String get newProjectBaseLabel => 'Pull request into (branch)';
+
+  @override
+  String get newProjectBaseHint =>
+      'Leave empty for the repository\'s default branch';
+
+  @override
+  String get newProjectBaseInvalid => 'That is not a valid branch name.';
+
+  @override
+  String get newProjectConnectGithub => 'Connect GitHub to choose a repository';
+
+  @override
+  String get newProjectNoRepos =>
+      'Your GitHub account has no repositories you can push to.';
+
+  @override
+  String get newProjectRunsHeading => 'Where it runs';
+
+  @override
+  String get newProjectRunsCloud => 'Cloud';
+
+  @override
+  String get newProjectRunsDesktop => 'This computer';
+
+  @override
+  String get newProjectRunsDesktopNote =>
+      'Needs AURA Desktop paired with your account.';
+
+  @override
+  String get newProjectSubmit => 'Ask the analyst for a plan';
+
+  @override
+  String get newProjectSubmitted => 'Sent. The analyst is writing the plan.';
+
+  @override
+  String get notifPlanReadyTitle => 'A plan is ready';
+
+  @override
+  String get notifPlanReadyMessage =>
+      'The analyst\'s plan is waiting for your review.';
+
+  @override
+  String get notifTaskFinishedTitle => 'Project finished';
+
+  @override
+  String get notifTaskFinishedMessage =>
+      'The Engineer has finished. Open it to see what was delivered.';
+
+  @override
+  String get notifTaskStoppedTitle => 'Project stopped';
+
+  @override
+  String get notifTaskStoppedMessage =>
+      'The Engineer did not finish. Open it to see why.';
+
+  @override
+  String get agentTaskTryAgain => 'Try again';
+
+  @override
+  String get agentTaskRetriedSnack => 'Trying again.';
+
+  @override
+  String agentTaskRunningFor(int minutes) {
+    return 'Running for $minutes min';
+  }
+
+  @override
+  String agentTaskQueuedPosition(int position) {
+    return 'Waiting to start (number $position in line)';
+  }
+
+  @override
+  String get agentTaskLongNote =>
+      'A project can take several minutes. You can leave this page; you will be notified when it needs you or is done.';
+
+  @override
+  String agentTaskStepOf(int step, int total, String current) {
+    return 'Step $step of $total: $current';
+  }
+
+  @override
+  String agentTaskStepsDone(int done, int total) {
+    return '$done of $total steps done';
+  }
+
+  @override
+  String get newProjectRunsDesktopOffline =>
+      'No computer is connected. Open AURA Desktop and sign in to run the project there.';
+
+  @override
+  String get webTasksPaneTitle => 'Choose a task';
+
+  @override
+  String get webTasksPaneMessage =>
+      'Pick a task from the list to see its plan, progress and result.';
+
+  @override
+  String get projectChainPlanned => 'Planned by the analyst';
+
+  @override
+  String projectChainRevised(int count) {
+    return 'Plan revised $count times';
+  }
+
+  @override
+  String get projectChainBuilt =>
+      'Planned by the analyst, built by the Engineer';
+
+  @override
+  String get historyProjectsHeading => 'Projects in progress';
+
+  @override
+  String get historySeeAllProjects => 'See all projects';
+
+  @override
+  String get agentTaskPrivateContentUnavailable =>
+      'No model on this server may read this task\'s private content (attached files, your documents or code) right now. Try again once the server\'s private model is back, or ask whoever runs your AURA server.';
+
+  @override
+  String get agentTaskModelUnavailable =>
+      'No model on this server answered. Try again in a few minutes.';
+
+  @override
+  String get agentTaskAllowanceSpent =>
+      'Today\'s model allowance for your account is used up. Try again after it resets.';
+
+  @override
+  String get planTokensTitle => 'Tokens per member';
+
+  @override
+  String planTokensPerMember(String allowed) {
+    return 'Each member can use $allowed tokens a month in this workspace.';
+  }
+
+  @override
+  String get planTokensUnlimited => 'This plan sets no token limit.';
+
+  @override
+  String get planTokensExplainer =>
+      'Tokens are what the model reads and writes for each message. A member who reaches the limit can send again when the month resets; teammates keep their own share.';
+
+  @override
+  String get planTokensYou => 'You';
+
+  @override
+  String planTokensUsedOf(String used, String allowed) {
+    return '$used of $allowed';
+  }
+
+  @override
+  String planTokensUsed(String used) {
+    return '$used used';
+  }
+
+  @override
+  String get planTokensYouReached =>
+      'You have used your tokens for this month.';
+
+  @override
+  String get planTokensMemberReached => 'Has used this month\'s tokens.';
+
+  @override
+  String get planTokensOnlyYours =>
+      'Owners and admins see every member\'s usage.';
+
+  @override
+  String usagePlanTokens(String used, String allowed) {
+    return 'Tokens: $used of $allowed';
+  }
+
+  @override
+  String get engineeringGithubWaiting =>
+      'Finish connecting in your browser. This page updates when you come back.';
+
+  @override
+  String get engineeringGithubCheckNow => 'Check now';
 }

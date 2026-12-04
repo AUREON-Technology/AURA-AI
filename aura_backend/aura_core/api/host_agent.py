@@ -160,7 +160,11 @@ def register_host_agent(
         async def close_for_stop() -> None:
             await websocket.close(code=_CLOSE_STOPPED)
 
-        session = HostAgentSession(principal.user_id, send, close=close_for_stop)
+        # Keyed by (user, device) so a second paired computer does not replace this one (audit D1).
+        session = HostAgentSession(
+            principal.user_id, send, close=close_for_stop, device_id=getattr(principal, "device_id", None),
+            require_hello=True,
+        )
         credential = LiveCredential(
             token=token, principal=principal, recheck_s=recheck_s or ws_auth.DEFAULT_RECHECK_S,
             check=lambda t: _authenticate_frame({"token": t}, authenticator),
@@ -237,6 +241,38 @@ def register_host_agent(
                     if not await host_allowed(renewed):
                         break
                     credential.renew(str(frame.get("token") or ""), renewed)
+                elif ftype == "hello":
+                    # Audit D5: the daemon's protocol and the features it enforces.
+                    session.declare(frame.get("protocol"), frame.get("capabilities"))
+                    logger.info(
+                        "host agent hello",
+                        extra={"user_id": principal.user_id.value, "protocol": session.protocol},
+                    )
+                elif ftype == "renew":
+                    # Audit D3: the daemon's device token nears its 30-day end. A successor is
+                    # minted for the token this socket authenticated with (never one the frame
+                    # names), sent back, and adopted here at once; the daemon saves it.
+                    renewer = getattr(container, "device_token_renewer", None)
+                    issued = None
+                    if renewer is not None:
+                        try:
+                            issued = await renewer(credential.token)
+                        except Exception:
+                            logger.warning("host agent token renewal failed", exc_info=True)
+                    if issued:
+                        new_token = str(issued["access_token"])
+                        try:
+                            renewed = await _authenticate_frame({"token": new_token}, authenticator)
+                        except Exception:
+                            renewed = None
+                        if renewed is not None and renewed.user_id == principal.user_id:
+                            credential.renew(new_token, renewed)
+                            await websocket.send_json({
+                                "type": "renewed", "token": new_token,
+                                "expires_in": issued.get("expires_in"),
+                            })
+                            continue
+                    await websocket.send_json({"type": "renew_refused"})
                 # Any other frame type is ignored -- forward compatible with a newer daemon that
                 # sends frames this version does not understand, rather than dropping the session.
         except WebSocketDisconnect:

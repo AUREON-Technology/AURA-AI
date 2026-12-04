@@ -98,7 +98,7 @@ def register_usage_ops(
         month_start = datetime(current.year, current.month, 1, tzinfo=timezone.utc)
         body: dict[str, Any] = {
             "period": period, "resets_at": period_resets_at(period).isoformat(), "metered": metered(caller),
-            "workspace": None, "plan": None, "messages": None, "storage": None,
+            "workspace": None, "plan": None, "messages": None, "storage": None, "plan_tokens": None,
             "subscription": None, "billing_enabled": False,
         }
         if body["metered"]:
@@ -111,6 +111,11 @@ def register_usage_ops(
             }
             body["messages"] = {"used": usage["messages_used"], "allowed": usage["messages_allowed"]}
             body["storage"] = {"used_bytes": usage["storage_used"], "allowed_bytes": usage["storage_allowed"]}
+            # The plan's per-member monthly tokens in this (personal) workspace: what a turn here
+            # is refused at. 0 allowed means the plan sets no token limit.
+            mine = await container.plans.member_tokens(workspace.id, [user])
+            allowed, source = await container.plans.token_allowance(workspace.id, user)
+            body["plan_tokens"] = {"used": mine.get(user, 0), "allowed": allowed, "source": source}
             billing = getattr(container, "billing", None)
             body["billing_enabled"] = bool(billing is not None and billing.settings.enabled)
             if body["billing_enabled"]:
@@ -171,6 +176,7 @@ def register_usage_ops(
                 "messages_pooled_per_seat": p.messages_pooled_per_seat,
                 "engineer": p.engineer,
                 "storage_bytes": p.storage_bytes,
+                "tokens_per_user_per_month": p.tokens_per_user_per_month,
                 "min_seats": p.min_seats,
                 "max_seats": p.max_seats,
                 "workspace_kinds": sorted(k.value for k in p.workspace_kinds),

@@ -261,6 +261,7 @@ def _domain(
             category=ToolCategory.PRODUCTIVITY,
             sensitivity=ToolSensitivity.PERSONAL,
             side_effecting=True,
+            audit_target=("record_id",),
         )
         async def update(context: ToolContext, record_id: str, **kwargs: Any) -> str:
             existing = await _owned(context, record_id)
@@ -286,6 +287,7 @@ def _domain(
             category=ToolCategory.PRODUCTIVITY,
             sensitivity=ToolSensitivity.PERSONAL,
             side_effecting=True,
+            audit_target=("record_id",),
         )
         async def delete(context: ToolContext, record_id: str) -> str:
             existing = await _owned(context, record_id)

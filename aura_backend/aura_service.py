@@ -408,6 +408,11 @@ def create_app():
     from services.device_kill import revoke_paired_devices
 
     container.device_revoker = revoke_paired_devices
+    # Audit D3: a paired daemon renews its 30-day device token over its live socket. Minting is
+    # a legacy service (jwt_auth), attached here like the revoker above.
+    from services.jwt_auth import renew_device_token
+
+    container.device_token_renewer = renew_device_token
     authenticator = _build_authenticator(
         settings, service_keys=container.service_keys, tenancy=container.tenancy
     )

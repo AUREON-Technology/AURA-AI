@@ -4,6 +4,9 @@ The gateway asks this service before work that a plan limits:
 
 * a chat turn reserves one ``messages`` unit (:meth:`admit_message`) and gives it back if the turn
   fails (:meth:`release`), so a failed turn never uses up the month;
+* a turn is refused once its person has used the plan's monthly tokens in this workspace
+  (:meth:`admit_tokens`); what each turn used is added afterwards (:meth:`record_tokens`), so a
+  person can go over by at most the turn that crossed the line;
 * an Engineer turn needs a plan with ``engineer`` (:meth:`require_engineer`);
 * an ingest reserves its bytes against ``storage_bytes`` (:meth:`admit_storage`), a delete gives
   them back (:meth:`free_storage`);
@@ -25,9 +28,11 @@ from ..domain.plans import (
     Entitlement,
     PlanLimitError,
     PlanLimits,
+    TokenLimitOverride,
     monthly_message_limit,
     period_for,
     period_resets_at,
+    token_metric,
 )
 from ..domain.tenancy import WorkspaceKind
 from ..ports.runtime import AuditEvent
@@ -58,6 +63,8 @@ class PlanService:
     clock: Any
     audit: Any
     catalogue: Mapping[str, PlanLimits]
+    #: Per-person monthly token limits a SuperAdmin set in the console; ``None``: plans only.
+    token_limits: Any = None
 
     async def entitlement(self, workspace_id: str) -> tuple[PlanLimits, int]:
         row = await self.entitlements.get(workspace_id)
@@ -93,6 +100,65 @@ class PlanService:
                 used=used, allowed=allowed, resets_at=period_resets_at(period),
             )
         return Reservation(workspace_id, MESSAGES, period, 1)
+
+    async def admit_tokens(self, workspace_id: str, user_id: str) -> str:
+        """Refuse a turn when ``user_id`` has used this plan's monthly tokens in this workspace.
+        Returns the period the turn's tokens are counted in. A plan with no token limit admits."""
+        plan, _seats = await self.entitlement(workspace_id)
+        period = period_for(self.clock.now())
+        allowed, _source = await self.token_allowance(workspace_id, user_id)
+        if allowed > 0:
+            used = await self.meter.get(workspace_id, token_metric(user_id), period)
+            if used >= allowed:
+                raise PlanLimitError(
+                    "you have used your tokens for the month in this workspace", limit="tokens",
+                    plan=plan.id, used=used, allowed=allowed, resets_at=period_resets_at(period),
+                )
+        return period
+
+    async def token_allowance(self, workspace_id: str, user_id: str) -> tuple[int, str]:
+        """``(tokens a month, source)`` for ``user_id`` in this workspace: a SuperAdmin's limit for
+        the person (``"override"``) or else the plan's per-member allowance (``"plan"``). 0: none."""
+        if self.token_limits is not None:
+            override = await self.token_limits.get(user_id)
+            if override is not None:
+                return override.tokens_per_month, "override"
+        plan, _seats = await self.entitlement(workspace_id)
+        return plan.tokens_per_user_per_month, "plan"
+
+    async def set_token_limit(self, actor: str, user_id: str, tokens_per_month: int | None) -> TokenLimitOverride | None:
+        """A SuperAdmin setting one person's monthly tokens in every workspace (0: no limit), or
+        ``None`` to go back to each plan's allowance. Audited (``plan.token_limit``)."""
+        if self.token_limits is None:
+            raise ValidationError("per-person token limits are not stored on this deployment")
+        if not user_id.strip():
+            raise ValidationError("a user is needed")
+        before = await self.token_limits.get(user_id)
+        if tokens_per_month is None:
+            await self.token_limits.delete(user_id)
+            override = None
+        else:
+            if isinstance(tokens_per_month, bool) or not isinstance(tokens_per_month, int) or tokens_per_month < 0:
+                raise ValidationError("tokens_per_month must be a non-negative integer (0 means no limit)")
+            override = TokenLimitOverride(user_id, tokens_per_month, self.clock.now(), actor)
+            await self.token_limits.put(override)
+        await self.audit.record(AuditEvent(
+            action="plan.token_limit", actor=actor, outcome="ok", resource=f"user:{user_id}",
+            at=self.clock.now(),
+            detail={"from": before.tokens_per_month if before else None, "to": tokens_per_month},
+        ))
+        return override
+
+    async def record_tokens(self, workspace_id: str, user_id: str, period: str, tokens: int) -> None:
+        """Add what a finished turn used. Counted on every plan, limited or not, so the usage page
+        can show it either way."""
+        if tokens > 0:
+            await self.meter.add(workspace_id, token_metric(user_id), period, tokens)
+
+    async def member_tokens(self, workspace_id: str, user_ids: list[str]) -> dict[str, int]:
+        """This month's tokens for each of ``user_ids`` in this workspace."""
+        period = period_for(self.clock.now())
+        return {uid: await self.meter.get(workspace_id, token_metric(uid), period) for uid in user_ids}
 
     async def release(self, reservation: Reservation) -> None:
         if reservation.released:
@@ -155,6 +221,8 @@ class PlanService:
             "storage_allowed": plan.storage_bytes,
             "engineer": plan.engineer,
             "seat_limit": await self.seat_limit(workspace_id),
+            # Per member, never pooled; 0 means this plan sets no token limit.
+            "tokens_per_user_allowed": plan.tokens_per_user_per_month,
         }
 
     async def set_plan(self, actor: str, workspace_id: str, plan_id: str, seats: int) -> Entitlement:

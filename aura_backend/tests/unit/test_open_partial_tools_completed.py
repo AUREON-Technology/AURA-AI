@@ -34,6 +34,7 @@ from aura_core.tools.open import data_ext, diagram_ext, profile_ext, release_ext
 from aura_core.tools.open.api_ext import classify_changes, generate_tests, load_spec, validate_spec
 from aura_core.tools.open.review_ext import deep_review, module_name_from_path
 from aura_core.tools.open.sql_schema_ext import generate_select, parse_schema, query_smells, schema_report
+from aura_core.adapters.coding_fakes import InMemorySandboxRunner
 from aura_core.tools.open_exec import build_open_exec_tools
 from aura_core.tools.registry import ToolRegistry
 from aura_core.tools.release import build_release_tools
@@ -41,7 +42,7 @@ from aura_core.tools.research import build_research_tools
 from aura_core.tools.websearch import build_web_search_tool
 
 _ANALYSIS = {t.spec.name: t for t in build_analysis_tools()}
-_EXEC = {t.spec.name: t for t in build_open_exec_tools()}
+_EXEC = {t.spec.name: t for t in build_open_exec_tools(InMemorySandboxRunner())}
 
 
 @pytest.fixture

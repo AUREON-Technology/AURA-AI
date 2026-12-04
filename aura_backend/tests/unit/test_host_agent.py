@@ -296,6 +296,136 @@ class TestHostAgentRegistry:
         assert await registry.resolve(UserId("u1")) is second
 
 
+class TestHello:
+    """Audit D5 (2026-11-30): daemon and backend now agree on a protocol. A daemon that did not
+    declare it enforces `confirmed` (an older one ignores the flag) gets no remote task."""
+
+    @staticmethod
+    def _session(sent: list) -> HostAgentSession:
+        session: HostAgentSession
+
+        async def send(frame):
+            sent.append(frame["method"])
+            session.resolve({"type": "result", "id": frame["id"], "result": {"task_id": "t1"}})
+
+        session = HostAgentSession(UserId("u1"), send, require_hello=True)
+        return session
+
+    @pytest.mark.anyio
+    async def test_a_remote_task_needs_a_daemon_that_enforces_confirmed(self, monkeypatch) -> None:
+        import aura_core.adapters.host_agent as module
+
+        monkeypatch.setattr(module, "_HELLO_WAIT_S", 0.05)
+        sent: list = []
+        silent = self._session(sent)
+        with pytest.raises(SandboxError, match="too old"):
+            await silent.call("create_task", {"origin": "remote"}, timeout_s=5)
+        assert sent == [], "nothing reached the daemon"
+
+        old = self._session(sent)
+        old.declare(1, ["origin"])
+        with pytest.raises(SandboxError, match="too old"):
+            await old.call("create_task", {"origin": "remote"}, timeout_s=5)
+
+        current = self._session(sent)
+        current.declare(1, ["origin", "confirmed"])
+        assert await current.call("create_task", {"origin": "remote"}, timeout_s=5) == {"task_id": "t1"}
+        assert current.protocol == 1
+
+    @pytest.mark.anyio
+    async def test_desktop_tasks_do_not_wait_for_a_hello(self) -> None:
+        sent: list = []
+        session = self._session(sent)
+        assert await session.call("create_task", {"origin": "desktop"}, timeout_s=5) == {"task_id": "t1"}
+
+    @pytest.mark.anyio
+    async def test_a_remote_task_sent_just_after_connecting_waits_for_the_hello(self) -> None:
+        sent: list = []
+        session = self._session(sent)
+
+        async def hello_soon():
+            await asyncio.sleep(0.05)
+            session.declare(1, ["confirmed"])
+
+        asyncio.ensure_future(hello_soon())
+        assert await session.call("create_task", {"origin": "remote"}, timeout_s=5) == {"task_id": "t1"}
+
+
+class TestSeveralComputers:
+    """Audit D1 (2026-11-30): one person, two paired computers."""
+
+    @staticmethod
+    def _daemon(device: str | None, sent: list) -> HostAgentSession:
+        session: HostAgentSession
+
+        async def send(frame):
+            sent.append((device, frame["method"]))
+            result = {"task_id": f"t-{device}"} if frame["method"] == "create_task" else {"exit_code": 0, "stdout": "", "stderr": ""}
+            session.resolve({"type": "result", "id": frame["id"], "result": result})
+
+        session = HostAgentSession(UserId("u1"), send, device_id=device)
+        return session
+
+    @pytest.mark.anyio
+    async def test_both_computers_stay_connected_and_each_is_found_by_its_id(self) -> None:
+        registry = HostAgentRegistry()
+        laptop, desktop = self._daemon("laptop", []), self._daemon("desktop", [])
+        await registry.register(laptop)
+        await registry.register(desktop)
+
+        assert await registry.resolve(UserId("u1"), "laptop") is laptop
+        assert await registry.resolve(UserId("u1"), "desktop") is desktop
+        assert await registry.resolve(UserId("u1")) is desktop, "no device: the newest"
+        assert await registry.resolve(UserId("u1"), "tablet") is None, "never another computer"
+
+    @pytest.mark.anyio
+    async def test_a_turn_naming_its_computer_runs_there_even_after_another_connects(self) -> None:
+        sent: list = []
+        registry = HostAgentRegistry()
+        runner = HostAgentSandboxRunner(registry)
+        await registry.register(self._daemon("laptop", sent))
+        handle = await runner.create_task(user_id=UserId("u1"), host_device_id="laptop")
+
+        await registry.register(self._daemon("desktop", sent))  # connects mid-task, newest now
+        await runner.run(handle, ["ls"], timeout_s=5)
+
+        assert sent == [("laptop", "create_task"), ("laptop", "run")]
+
+    @pytest.mark.anyio
+    async def test_a_task_started_without_a_name_stays_on_the_computer_it_started_on(self) -> None:
+        sent: list = []
+        registry = HostAgentRegistry()
+        runner = HostAgentSandboxRunner(registry)
+        await registry.register(self._daemon("laptop", sent))
+        handle = await runner.create_task(user_id=UserId("u1"))
+        await registry.register(self._daemon("desktop", sent))
+        await runner.run(handle, ["ls"], timeout_s=5)
+
+        assert sent == [("laptop", "create_task"), ("laptop", "run")]
+
+    @pytest.mark.anyio
+    async def test_a_named_computer_that_is_not_connected_is_refused(self) -> None:
+        registry = HostAgentRegistry()
+        runner = HostAgentSandboxRunner(registry)
+        await registry.register(self._daemon("desktop", []))
+        with pytest.raises(SandboxError, match="not connected"):
+            await runner.create_task(user_id=UserId("u1"), host_device_id="laptop")
+
+    @pytest.mark.anyio
+    async def test_stop_user_stops_every_computer(self) -> None:
+        registry = HostAgentRegistry()
+        stopped: list[str] = []
+
+        def make(device):
+            async def close():
+                stopped.append(device)
+            return HostAgentSession(UserId("u1"), lambda f: asyncio.sleep(0), close=close, device_id=device)
+
+        await registry.register(make("laptop"))
+        await registry.register(make("desktop"))
+        assert await registry.stop_user(UserId("u1"), reason="kill switch") == 2
+
+
 class TestHostAgentSandboxRunner:
     @pytest.mark.anyio
     async def test_create_task_without_a_connected_session_raises(self) -> None:

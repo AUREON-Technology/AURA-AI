@@ -313,3 +313,76 @@ async def test_delete_all_frees_the_storage_every_document_counted(client, conta
     assert done.status_code == 200 and done.json()["deleted"] == 2
     assert (await container.plans.usage(ws))["storage_used"] == 0
     assert client.get("/api/v3/knowledge", headers=_as("kit")).json()["storage"]["used_bytes"] == 0
+
+
+# -- per-member monthly tokens ---------------------------------------------------------------
+
+
+def _set_tokens(container, plan_id: str, allowed: int) -> None:
+    catalogue = dict(container.plans.catalogue)
+    catalogue[plan_id] = replace(catalogue[plan_id], tokens_per_user_per_month=allowed)
+    container.plans.catalogue = MappingProxyType(catalogue)
+
+
+async def _tokens(container, person: str, workspace_id: str | None = None) -> int:
+    ws = workspace_id or (await container.tenancy.ensure_personal(person)).id
+    return (await container.plans.member_tokens(ws, [person]))[person]
+
+
+async def test_a_turn_counts_its_tokens_and_the_member_is_refused_at_the_allowance(client, container) -> None:
+    _set_tokens(container, "free", 1)
+    assert _chat(client, _as("tia")).status_code == 200
+    used = await _tokens(container, "tia")
+    assert used > 0, "the turn's tokens were not counted against the plan"
+
+    refused = _chat(client, _as("tia"))
+    assert refused.status_code == 402
+    details = refused.json()["details"]
+    assert details["limit"] == "tokens" and details["allowed"] == 1 and details["used"] == used
+    # Refused on tokens, so no message was spent either.
+    assert await _used(container, "tia") == 1
+
+
+async def test_the_usage_page_shows_the_plan_tokens(client, container) -> None:
+    assert _chat(client, _as("uma")).status_code == 200
+    body = client.get("/api/v3/me/usage", headers=_as("uma")).json()
+    assert body["plan_tokens"]["allowed"] == DEFAULT_CATALOGUE["free"].tokens_per_user_per_month
+    assert body["plan_tokens"]["used"] == await _tokens(container, "uma") > 0
+
+
+async def test_team_plan_lists_every_member_for_owners_and_only_yourself_for_members(client, container) -> None:
+    team = await container.tenancy.create_team("vic", "Vic Co")
+    _invite, token = await container.tenancy.invite("vic", team.id, "wes@example.com", WorkspaceRole.MEMBER)
+    await container.tenancy.accept("wes", token)
+    assert _chat(client, _as("wes", team.id)).status_code == 200
+
+    owner_view = client.get(f"/api/v3/workspaces/{team.id}/plan", headers=_as("vic")).json()["tokens"]
+    assert owner_view["scope"] == "all_members"
+    by_user = {m["user_id"]: m for m in owner_view["members"]}
+    assert set(by_user) == {"vic", "wes"}
+    assert by_user["wes"]["used"] == await _tokens(container, "wes", team.id) > 0
+    assert by_user["vic"]["used"] == 0 and by_user["vic"]["you"] is True
+    # A new team is on Free until it upgrades.
+    assert owner_view["per_user_allowed"] == DEFAULT_CATALOGUE["free"].tokens_per_user_per_month
+
+    member_view = client.get(f"/api/v3/workspaces/{team.id}/plan", headers=_as("wes")).json()["tokens"]
+    assert member_view["scope"] == "self"
+    assert [m["user_id"] for m in member_view["members"]] == ["wes"]
+
+
+async def test_the_kernel_reports_a_turns_tokens_and_passes_the_counter_to_tools(container) -> None:
+    from aura_core.domain.identifiers import UserId
+    from aura_core.kernel import TurnRequest
+
+    seen: list[int] = []
+
+    async def on_tokens(n: int) -> None:
+        seen.append(n)
+
+    await container.startup()
+    request = TurnRequest(message="hi", user_id=UserId("xan"), use_tools=False, on_tokens=on_tokens)
+    await container.kernel.run(request)
+    assert seen and seen[0] > 0, "the kernel did not report the turn's tokens"
+    # ...and the tool context carries it, which delegate_to_agent hands to the child turn
+    # (tests/unit/test_delegation.py checks that half).
+    assert container.kernel._tool_context(request, False).metadata["on_tokens"] is on_tokens

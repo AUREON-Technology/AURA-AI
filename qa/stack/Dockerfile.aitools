@@ -1,0 +1,9 @@
+# DeepEval, hash-pinned, in its own image: it depends on hosted-vendor SDKs the backend must never
+# carry. It only ever runs on the `internal` network, with a local judge. Build context is
+# qa/requirements.
+FROM python:3.11-slim@sha256:7032841967d07aa3353905945dc186901c89b6b319c61425f4439f677a4a8a34
+ENV PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1 PIP_DISABLE_PIP_VERSION_CHECK=1 \
+    DEEPEVAL_TELEMETRY_OPT_OUT=YES DEEPEVAL_UPDATE_WARNING_OPT_IN=NO ERROR_REPORTING=NO
+COPY ai.lock /locks/ai.lock
+RUN pip install --no-cache-dir --require-hashes -r /locks/ai.lock
+WORKDIR /work

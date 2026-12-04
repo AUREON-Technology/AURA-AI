@@ -134,4 +134,53 @@ void main() {
           throwsA(isA<InvalidBackendUrlError>()));
     });
   });
+
+  // Audit D1 (2026-11-30): the app routes a turn to this computer by the device token's claim.
+  group('deviceIdFromToken', () {
+    String token(Map<String, Object?> claims) {
+      String part(Object value) => base64Url.encode(utf8.encode(jsonEncode(value))).replaceAll('=', '');
+      return '${part({'alg': 'HS256'})}.${part(claims)}.signature';
+    }
+
+    test('reads the device_id claim', () {
+      expect(deviceIdFromToken(token({'sub': 'u1', 'device_id': 'dev-laptop'})), 'dev-laptop');
+    });
+
+    test('is null for no token, a token without the claim, or a malformed one', () {
+      expect(deviceIdFromToken(null), isNull);
+      expect(deviceIdFromToken(token({'sub': 'u1'})), isNull);
+      expect(deviceIdFromToken('not-a-jwt'), isNull);
+      expect(deviceIdFromToken('a.%%%.c'), isNull);
+    });
+  });
+
+  // Audit D8 (2026-11-30): truncate-then-write could leave config.json empty after a crash,
+  // losing the pairing token and the folder grants.
+  group('writeFileAtomically', () {
+    late Directory dir;
+    setUp(() => dir = Directory.systemTemp.createTempSync('hostd_atomic'));
+    tearDown(() => dir.deleteSync(recursive: true));
+
+    test('replaces the content and leaves no temporary file behind', () {
+      final file = File(p.join(dir.path, 'config.json'))..writeAsStringSync('old');
+      writeFileAtomically(file, 'new');
+      expect(file.readAsStringSync(), 'new');
+      expect(dir.listSync().map((e) => p.basename(e.path)), ['config.json']);
+    });
+
+    test('a write that fails leaves the old content intact', () {
+      final file = File(p.join(dir.path, 'config.json'))..writeAsStringSync('old');
+      // A directory where the temporary file would go makes the write fail.
+      Directory('${file.path}.tmp-$pid').createSync();
+      expect(() => writeFileAtomically(file, 'new'), throwsA(isA<FileSystemException>()));
+      expect(file.readAsStringSync(), 'old');
+    });
+
+    test('a private file is owner-only', () {
+      final file = File(p.join(dir.path, 'config.json'));
+      writePrivateFile(file, 'secret');
+      expect(file.statSync().mode & 0x1FF, 0x180);
+    }, testOn: '!windows');
+  });
 }
+

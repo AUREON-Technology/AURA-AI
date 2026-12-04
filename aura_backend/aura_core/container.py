@@ -52,6 +52,9 @@ from .context.tokenizer import get_tokenizer, tokenizer_for
 from .domain.errors import ConfigurationError
 from .domain.identifiers import SessionId
 from .execution.agentic_loop import AgenticExecutor
+from .execution.authoring import FileAuthor
+from .tasks.artifacts import TaskArtifactStore
+from .tasks.attachments import TaskAttachmentStore
 from .execution.critic import Critic, LLMCritic
 from .execution.recovery import RecoveryPolicy
 from .execution.stuck import StuckConfig
@@ -291,7 +294,8 @@ class Container:
         self.prompts = build_default_registry(pins=self.prompt_pins)
         self._prompt_pin_sync_task: asyncio.Task[None] | None = None
         self.agents = build_default_agent_registry(
-            engineer_token_budget=settings.reasoning.engineer_token_budget
+            engineer_token_budget=settings.reasoning.engineer_token_budget,
+            engineer_max_plan_steps=settings.reasoning.engineer_max_plan_steps,
         )
         if settings.adaptation.enabled:
             # Track AP7: the same registry interface, over a snapshot a blueprint deploy can swap
@@ -441,6 +445,7 @@ class Container:
                 max_shrink=learning.gate_max_shrink,
             ),
             allowed_licenses=settings.knowledge.allowed_licenses,
+            state_cache=self.cache_backend,
         )
 
         self.memory = (
@@ -512,6 +517,15 @@ class Container:
         # ADR-038: None unless AURA_ALLOW_EXTRACTION_INFERENCE is on. Before the tools, which
         # register ``extract_structured`` only when there is an extractor to call.
         self.structured_extractor = self._build_structured_extractor()
+        # ADR-063: a project task's downloadable ZIP, in the shared cache. Built before the tools,
+        # which file into it (`package_workspace`), and read by the task routes.
+        self.task_artifacts = TaskArtifactStore(
+            self.cache_backend, ttl_s=settings.agent_tasks.artifact_ttl_s,
+        )
+        # ADR-064: files a person attached to a project, waiting to be attached to a task.
+        self.task_attachments = TaskAttachmentStore(
+            self.cache_backend, ttl_s=settings.agent_tasks.attachment_ttl_s,
+        )
         self.tools = self._build_tools()
         self.planner = (
             PlanningEngine(
@@ -526,6 +540,18 @@ class Container:
                 # CompletionRequest default of 60s, a cold prefill on a CPU-only provider
                 # silently downgrades every plan-worthy turn to a tool-less direct answer.
                 request_timeout_s=settings.llm.request_timeout_s,
+            )
+            if settings.reasoning.planning_enabled
+            else None
+        )
+        # ADR-062: the Engineer's generate steps write one file each. Nothing to call until a
+        # step asks; without planning there are no steps to ask.
+        self.file_author = (
+            FileAuthor(
+                self.router, self.prompts,
+                max_tokens=700,
+                preferred_max_tokens=settings.reasoning.engineer_author_max_tokens,
+                timeout_s=settings.llm.request_timeout_s,
             )
             if settings.reasoning.planning_enabled
             else None
@@ -739,6 +765,7 @@ class Container:
                 reasoner=self.reasoner,
                 executor=self.executor,
                 agentic_executor=self.agentic_executor,
+                file_author=self.file_author,
                 push_notifier=self.push_notifier,
                 engineer_runs=self.engineer_runs,
                 engineer_consent=self.engineer_consent,
@@ -781,6 +808,7 @@ class Container:
                 store=self.agent_task_store,
                 runner=KernelTaskRunner(self.kernel, custom_agents=self.custom_agents),
                 settings=settings.agent_tasks, clock=self.clock,
+                on_finished=self._notify_task_update,
             )
             if settings.agent_tasks.enabled else None
         )
@@ -1879,18 +1907,25 @@ class Container:
         from .plans import PlanService
 
         if self.settings.infrastructure.document_backend == "postgres":
-            from .adapters.postgres_plans import PostgresEntitlementStore, PostgresUsageMeter
+            from .adapters.postgres_plans import (
+                PostgresEntitlementStore,
+                PostgresTokenLimitStore,
+                PostgresUsageMeter,
+            )
 
             url = self.settings.infrastructure.database_url
             entitlements: Any = PostgresEntitlementStore(url, pool=self._postgres_pool())
             meter: Any = PostgresUsageMeter(url, pool=self._postgres_pool())
+            token_limits: Any = PostgresTokenLimitStore(url, pool=self._postgres_pool())
         else:
-            from .adapters.plans import InMemoryEntitlementStore, InMemoryUsageMeter
+            from .adapters.plans import InMemoryEntitlementStore, InMemoryTokenLimitStore, InMemoryUsageMeter
 
             entitlements, meter = InMemoryEntitlementStore(), InMemoryUsageMeter()
+            token_limits = InMemoryTokenLimitStore()
         return PlanService(
             entitlements=entitlements, meter=meter, tenancy=self.tenancy, clock=self.clock,
             audit=self.audit, catalogue=load_catalogue(self.settings.tenancy.plan_catalogue_json),
+            token_limits=token_limits,
         )
 
     def _build_billing(self) -> Any:
@@ -2229,6 +2264,7 @@ class Container:
                 knowledge_engine=self.knowledge, memory_engine=self.memory,
                 personal_os_store=self.personal_os_store,
                 sandbox_runner=self.sandbox_runner,
+                task_artifacts=self.task_artifacts,
                 github_client_resolver=self.github_client_resolver,
                 github_default_repo=github_default_repo,
                 workspace_manager=self.workspace_manager,
@@ -2443,6 +2479,8 @@ class Container:
             cpu_limit=self.settings.sandbox.cpu_limit,
             host_root=self.settings.sandbox.host_root,
             proxy_url=self.settings.sandbox.proxy_url,
+            # One command may not grow a workspace past its quota while it runs.
+            disk_limit_mb=self.settings.sandbox.workspace_disk_quota_mb,
         )
 
     def _build_github_client(self) -> Any:
@@ -2463,6 +2501,28 @@ class Container:
         return GitHubClient(
             token=self.settings.github.token, allowed_repos=self.settings.github.allowed_repos
         )
+
+    async def _notify_task_update(self, task: Any) -> None:
+        """ADR-065: tell the person a project's plan waits for them, or its Engineer task ended --
+        in the inbox (a kind and ids; the app words it) and as a generic push. Only project tasks
+        (the analyst's plan, the Engineer's build); approval-waiting already notifies on hold."""
+        from .domain.notifications import NotificationKind
+        from .tasks import TaskStatus
+
+        if task.persona == "analyst" and task.status == TaskStatus.PLAN_READY:
+            kind, params = NotificationKind.PLAN_READY, {"task_id": task.id}
+        elif task.persona == "engineer" and task.status in (
+            TaskStatus.SUCCEEDED, TaskStatus.FAILED, TaskStatus.CANCELLED,
+        ):
+            kind, params = NotificationKind.TASK_FINISHED, {"task_id": task.id, "status": task.status}
+        else:
+            return
+        stored = await self.inbox.notify(
+            task.owner, kind, params, dedupe_key=f"task:{task.id}:{task.status}:{task.attempts}",
+        )
+        notifier = getattr(self, "push_notifier", None)
+        if stored and notifier is not None and hasattr(notifier, "notify_task_update"):
+            await notifier.notify_task_update(task.owner, kind=kind, task_id=task.id)
 
     def _build_github_client_resolver(self) -> Any:
         """Per-user `GitHubClient` factory for the engineer agent's GitHub tools, keyed by
@@ -2838,6 +2898,18 @@ class Container:
         """
         self._readiness_checks[name] = check
 
+    def mcp_status(self, *, detail: bool) -> dict[str, Any]:
+        """Whether MCP tools are on, and how many were skipped because their name collided with
+        another's or was too long for a provider to accept (KAN-41). ``detail`` adds the entries:
+        server and tool names are configuration, so only the admin route asks for them."""
+        status: dict[str, Any] = {
+            "enabled": self.mcp_client is not None,
+            "collisions": len(self.mcp_tool_collisions),
+        }
+        if detail:
+            status["skipped"] = [dict(c) for c in self.mcp_tool_collisions]
+        return status
+
     async def health(self) -> dict[str, Any]:
         """Dependency health, for the readiness probe."""
         providers = await self.router.health()
@@ -2911,6 +2983,10 @@ class Container:
                 "semantic": not isinstance(self.embedder, HashEmbeddingProvider),
             },
             "extraction": extraction,
+            # KAN-41. Informational, never gates readiness: a skipped MCP tool is a missing
+            # capability, not a reason to evict the gateway. Counts only -- this route is
+            # unauthenticated; which tools collided is on /admin/status.
+            "mcp": self.mcp_status(detail=False),
             "healthy": healthy,
             # Informational, never gates readiness: `healthy` needs any provider, but a turn sent
             # with `require_local` (service callers such as Flame default to it) can only use a

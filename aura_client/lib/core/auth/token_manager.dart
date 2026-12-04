@@ -137,6 +137,12 @@ class TokenManager {
   DateTime? _accessTokenExpiry;
   String? _refreshToken;
 
+  /// Whether other instances of the app (browser tabs) share [_store] with this one.
+  /// Overridable for tests.
+  @visibleForTesting
+  bool sharedAcrossTabsOverride = false;
+  bool get _sharedAcrossTabs => kIsWeb || sharedAcrossTabsOverride;
+
   /// Shared by concurrent [getValidAccessToken] callers so a rotated
   /// refresh token is not spent twice (AURA-010).
   Future<String?>? _inFlightAccessToken;
@@ -151,6 +157,18 @@ class TokenManager {
   bool _renewalRefused = false;
 
   Future<void> _loadCachedRefreshToken() async {
+    if (_sharedAcrossTabs) {
+      // Audit C3 (2026-11-30): on the web every tab of the app shares this storage. When another
+      // tab has rotated the refresh token, the copy in memory here is spent, and sending it is a
+      // replay the server answers by revoking the whole session family -- every tab signed out
+      // about every 15 minutes. Adopt what storage holds now instead.
+      final stored = await _store.read();
+      if (stored != null && stored.isNotEmpty && stored != _refreshToken) {
+        _refreshToken = stored;
+        final pending = _unansweredRefresh;
+        if (pending != null && pending.token != stored) _unansweredRefresh = null;
+      }
+    }
     _refreshToken ??= await _store.read();
     if (_unansweredLoaded) return;
     _unansweredLoaded = true;

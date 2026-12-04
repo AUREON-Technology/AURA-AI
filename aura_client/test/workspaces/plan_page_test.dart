@@ -38,6 +38,91 @@ void main() {
     expect(find.text('Engineer agent: Pro and Team plans'), findsOneWidget);
   });
 
+  PlanUsage withTokens(PlanTokens? tokens) => PlanUsage(plan: 'team', seats: 3, messagesUsed: 1, messagesAllowed: 4500,
+      storageUsed: 0, storageAllowed: 1024, engineer: true, resetsAt: DateTime.utc(2026, 12, 1), tokens: tokens);
+
+  testWidgets('an owner sees every member\'s tokens against the per-member allowance', (tester) async {
+    await pumpPlan(tester, teamActive: true, setup: (f) => f.usage = withTokens(const PlanTokens(
+          perUserAllowed: 3000000,
+          allMembers: true,
+          members: [
+            MemberTokens(userId: 'me', email: 'me@example.com', used: 1200, isYou: true),
+            MemberTokens(userId: 'u2', email: 'sam@example.com', used: 3000000),
+          ],
+        )));
+    await tester.ensureVisible(find.byKey(const Key('plan-tokens')));
+    await tester.pumpAndSettle();
+    expect(find.text('Each member can use 3,000,000 tokens a month in this workspace.'), findsOneWidget);
+    expect(find.text('You'), findsOneWidget);
+    expect(find.text('sam@example.com'), findsOneWidget);
+    expect(find.text('1,200 of 3,000,000'), findsOneWidget);
+    expect(find.text('Has used this month\'s tokens.'), findsOneWidget);
+    expect(find.text('Owners and admins see every member\'s usage.'), findsNothing);
+  });
+
+  testWidgets('a member with their own limit is shown against it, not the plan\'s', (tester) async {
+    await pumpPlan(tester, teamActive: true, setup: (f) => f.usage = withTokens(const PlanTokens(
+          perUserAllowed: 3000000,
+          allMembers: true,
+          members: [
+            MemberTokens(userId: 'me', used: 10, isYou: true, allowed: 3000000),
+            MemberTokens(userId: 'u2', email: 'lim@example.com', used: 600, allowed: 500),
+          ],
+        )));
+    await tester.ensureVisible(find.byKey(const Key('plan-tokens')));
+    await tester.pumpAndSettle();
+    expect(find.text('600 of 500'), findsOneWidget);
+    expect(find.text('Has used this month\'s tokens.'), findsOneWidget);
+  });
+
+  testWidgets('a member sees only their own line', (tester) async {
+    await pumpPlan(tester, teamActive: true, role: 'member', setup: (f) => f.usage = withTokens(const PlanTokens(
+          perUserAllowed: 3000000,
+          allMembers: false,
+          members: [MemberTokens(userId: 'me', used: 10, isYou: true)],
+        )));
+    await tester.ensureVisible(find.byKey(const Key('plan-tokens')));
+    await tester.pumpAndSettle();
+    expect(find.text('10 of 3,000,000'), findsOneWidget);
+    expect(find.text('Owners and admins see every member\'s usage.'), findsOneWidget);
+  });
+
+  testWidgets('a plan without a token limit says so and still shows use', (tester) async {
+    await pumpPlan(tester, setup: (f) => f.usage = withTokens(const PlanTokens(
+          perUserAllowed: 0,
+          allMembers: true,
+          members: [MemberTokens(userId: 'me', used: 42, isYou: true)],
+        )));
+    await tester.ensureVisible(find.byKey(const Key('plan-tokens')));
+    await tester.pumpAndSettle();
+    expect(find.text('This plan sets no token limit.'), findsOneWidget);
+    expect(find.text('42 used'), findsOneWidget);
+    expect(find.byType(LinearProgressIndicator), findsNothing);
+  });
+
+  testWidgets('an older server that reports no tokens shows no tokens card', (tester) async {
+    await pumpPlan(tester, setup: (f) => f.usage = withTokens(null));
+    expect(find.byKey(const Key('plan-tokens')), findsNothing);
+  });
+
+  test('PlanUsage reads the tokens block', () {
+    final usage = PlanUsage.fromJson({
+      'plan': 'team', 'seats': 2, 'messages_used': 0, 'messages_allowed': 3000, 'storage_used': 0,
+      'storage_allowed': 1, 'engineer': true,
+      'tokens': {
+        'per_user_allowed': 3000000, 'scope': 'all_members',
+        'members': [
+          {'user_id': 'a', 'email': 'a@x', 'role': 'owner', 'used': 7, 'you': true},
+          {'user_id': 'b', 'email': 'b@x', 'role': 'member', 'used': 9, 'you': false},
+        ],
+      },
+    });
+    expect(usage.tokens!.limited, isTrue);
+    expect(usage.tokens!.allMembers, isTrue);
+    expect(usage.tokens!.members.map((m) => m.used), [7, 9]);
+    expect(usage.tokens!.members.first.isYou, isTrue);
+  });
+
   testWidgets('an owner on the web checks out and sees the Fawry reference', (tester) async {
     await pumpPlan(tester);
     await tester.tap(find.byKey(const Key('plan-buy')));

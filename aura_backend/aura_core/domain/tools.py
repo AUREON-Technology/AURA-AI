@@ -162,6 +162,15 @@ class ToolSpec:
     ADR-014, and `tests/architecture/test_workspace_local_tools.py`, which pins the exact set.
     """
 
+    audit_target: tuple[str, ...] = ()
+    """Names of the arguments that say *what this call acts on* (a path, a repository, a branch, a
+    record id), for the audit log (KAN-204). The registry records their values -- shortened, with
+    URL credentials stripped, and for ``command`` only the program name -- as the audit row's
+    ``target``, so the log can say what was written, pushed or deleted and not only that something
+    was. Arguments that carry content or secrets (``content``, ``body``, ``token``) must never be
+    listed. Each name must be one of the tool's parameters. Only read for ``side_effecting`` tools.
+    """
+
     preview: Any = None
     """D6 (``docs/architecture/015-desktop-ide.md``): an optional
     ``Callable[[Mapping[str, Any], ToolContext], Awaitable[str | None]]`` called by
@@ -206,6 +215,11 @@ class ToolSpec:
         names = [p.name for p in self.parameters]
         if len(names) != len(set(names)):
             raise ValueError(f"tool {self.name!r} has duplicate parameter names")
+        unknown = [n for n in self.audit_target if n not in names]
+        if unknown:
+            raise ValueError(
+                f"tool {self.name!r}: audit_target names {unknown} that are not parameters"
+            )
         if self.output_schema is not None:
             check_output_schema(self.output_schema)
             if self.output_schema.get("type") not in ("object", "array"):

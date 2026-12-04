@@ -1297,6 +1297,10 @@ class ReasoningSettings:
     auto_select: bool = True
     planning_enabled: bool = True
     max_plan_steps: int = 12
+    #: The Engineer's total step budget across its replans (``AgentSpec.max_plan_steps``).
+    engineer_max_plan_steps: int = 48
+    #: The Engineer's per-turn model-call allowance (ADR-066): planning plus one call per file.
+    engineer_max_engine_generations: int = 72
     max_replans: int = 2
     self_consistency_samples: int = 3
     tot_breadth: int = 3
@@ -1310,6 +1314,9 @@ class ReasoningSettings:
     #: tools/registry.py HOST_APPROVAL_WINDOW_S), or an approved command is cut off mid-run
     #: (audit FSA-041).
     engineer_loop_deadline_s: float = 960.0
+    #: The most tokens one Engineer `generate` step may write for one file (ADR-062), on a provider
+    #: that declares it can finish them in time; every other provider gets 700, as the planner does.
+    engineer_author_max_tokens: int = 4096
     #: How many `delegate_to_agent` hops a call tree may contain (`aura_core/tools/delegation.py`).
     #: `1` means a delegating persona's own sub-turn cannot itself delegate further -- the default
     #: ceiling, combined with only `orchestrator` holding the tool, caps recursion at exactly one
@@ -1376,12 +1383,15 @@ class ReasoningSettings:
             auto_select=_bool("REASONING_AUTO_SELECT", True),
             planning_enabled=_bool("PLANNING_ENABLED", True),
             max_plan_steps=_int("PLANNING_MAX_STEPS", 12, minimum=1, maximum=64),
+            engineer_max_plan_steps=_int("PLANNING_ENGINEER_MAX_STEPS", 48, minimum=1, maximum=64),
+            engineer_max_engine_generations=_int("ENGINEER_MAX_ENGINE_GENERATIONS", 72, minimum=0, maximum=512),
             max_replans=_int("PLANNING_MAX_REPLANS", 2, minimum=0, maximum=10),
             self_consistency_samples=_int("REASONING_SELF_CONSISTENCY_SAMPLES", 3, minimum=2, maximum=9),
             tot_breadth=_int("REASONING_TOT_BREADTH", 3, minimum=2, maximum=6),
             tot_depth=_int("REASONING_TOT_DEPTH", 3, minimum=1, maximum=6),
             tot_max_nodes=_int("REASONING_TOT_MAX_NODES", 12, minimum=2, maximum=64),
             verification_enabled=_bool("REASONING_VERIFICATION_ENABLED", True),
+            engineer_author_max_tokens=_int("ENGINEER_AUTHOR_MAX_TOKENS", 4096, minimum=700, maximum=16384),
             engineer_loop_deadline_s=_float(
                 "REASONING_ENGINEER_LOOP_DEADLINE_S", 960.0, minimum=10.0, maximum=3600.0
             ),
@@ -1440,6 +1450,10 @@ class ObservabilitySettings:
     #: sends none up front (live, 2026-11-22), so with 404 it can never pass. A wrong or malformed
     #: credential still gets 404, and the metrics stay unreadable without the token.
     metrics_challenge: bool = False
+    #: How often a scrape probes every active provider's health, so provider alerts do not depend
+    #: on user traffic or on someone calling readiness. One probe per interval across workers
+    #: (shared cache); each costs one health request per provider. ``0`` turns probing off.
+    metrics_provider_probe_interval_s: float = 60.0
     #: How long audit events and turn telemetry are kept (audit FSA-016). Both hold personal
     #: data (the audit actor is an email or subject, with a source IP; telemetry names a user's
     #: conversations) and were kept forever. ``0`` keeps rows indefinitely. The daily
@@ -1464,6 +1478,7 @@ class ObservabilitySettings:
             trace_content_sampling=_float("TRACE_CONTENT_SAMPLING", 0.0, minimum=0.0, maximum=1.0),
             metrics_token=(_env("METRICS_TOKEN", "") or "").strip(),
             metrics_challenge=_bool("METRICS_CHALLENGE", False),
+            metrics_provider_probe_interval_s=_float("METRICS_PROVIDER_PROBE_INTERVAL_S", 60.0, minimum=0.0),
         )
 
 
@@ -1761,10 +1776,26 @@ class McpServerConfig:
     command: str = ""
     args: tuple[str, ...] = ()
     url: str = ""
+    #: Seconds the connect + ``initialize`` handshake may take. A server that starts but never
+    #: answers is abandoned after this, so it cannot hold up startup discovery or other servers.
+    connect_timeout_s: float = 30.0
+    #: Seconds one ``list_tools`` / ``call_tool`` may take. On expiry the call fails and the
+    #: connection is dropped (its state is unknown), so queued calls fail too and the next call
+    #: reconnects instead of waiting behind a hung one.
+    call_timeout_s: float = 120.0
 
     def __post_init__(self) -> None:
         if not self.name:
             raise ConfigurationError("an MCP server entry must declare a name")
+        for label, value in (
+            ("connect_timeout_s", self.connect_timeout_s),
+            ("call_timeout_s", self.call_timeout_s),
+        ):
+            if not (0 < value < float("inf")):
+                raise ConfigurationError(
+                    f"MCP server {self.name!r} {label} must be a positive number of seconds",
+                    details={"value": value},
+                )
         if self.transport not in {"stdio", "sse"}:
             raise ConfigurationError(
                 f"MCP server {self.name!r} has unknown transport {self.transport!r}",
@@ -1812,6 +1843,16 @@ def _parse_mcp_servers(raw: str) -> tuple[McpServerConfig, ...]:
     for item in items:
         if not isinstance(item, Mapping):
             raise ConfigurationError("each AURA_MCP_SERVERS_JSON entry must be a JSON object")
+        timeouts: dict[str, float] = {}
+        for key in ("connect_timeout_s", "call_timeout_s"):
+            if key in item:
+                try:
+                    timeouts[key] = float(item[key])
+                except (TypeError, ValueError) as exc:
+                    raise ConfigurationError(
+                        f"MCP server {item.get('name', '')!r} {key} must be a number of seconds",
+                        details={"value": item[key]},
+                    ) from exc
         servers.append(
             McpServerConfig(
                 name=str(item.get("name", "")),
@@ -1819,6 +1860,7 @@ def _parse_mcp_servers(raw: str) -> tuple[McpServerConfig, ...]:
                 command=str(item.get("command", "")),
                 args=tuple(str(a) for a in item.get("args", [])),
                 url=str(item.get("url", "")),
+                **timeouts,
             )
         )
     _check_mcp_server_collisions(servers)
@@ -1933,10 +1975,10 @@ class OpenToolsSettings:
     patterns, licences, SQL linting, ...). No I/O, no capability: on by default.
 
     ``exec_enabled`` -- ``generate_and_run_tests`` and ``analyze_test_quality`` run project code
-    (pytest, coverage, mutation) in a child process of the *gateway*. They need the
-    ``engineer_agent`` capability and a confirmation on every call, and run with a scrubbed
-    environment, but there is no container boundary under them -- off by default, and a deliberate
-    operator decision to turn on (GAP-066).
+    (pytest, coverage, mutation) inside the configured ``SandboxRunner`` (server-side Docker or
+    cloud sandbox, or the caller's paired desktop -- never in the gateway process). They need the
+    ``engineer_agent`` capability, a confirmation on every call, and a reachable sandbox or paired
+    desktop -- off by default (GAP-066).
 
     ``desktop_ops_enabled`` -- ``docker_build``/``docker_compose``/``profile_python``, which run on
     the user's own paired desktop through ``aura_hostd``. Registered whenever a host-agent
@@ -2402,6 +2444,13 @@ class AgentTaskSettings:
     task_timeout_s: float = 900.0
     #: How long a task's record (status and result) is kept after its last update.
     record_ttl_s: int = 7 * 86_400
+    #: How long a project task's downloadable ZIP is kept (ADR-063).
+    artifact_ttl_s: int = 7 * 86_400
+    #: A project attachment upload (ADR-064): its size limit and how long it waits to be attached.
+    attachment_max_bytes: int = 25_000_000
+    attachment_ttl_s: int = 86_400
+    #: How long a background task's held push/commit/PR waits for approval (ADR-065).
+    approval_ttl_s: int = 86_400
     #: How often the owning process refreshes a live task's heartbeat, and how long a silent one
     #: is believed. A queued/running task whose heartbeat is older reads as ``failed``
     #: (``interrupted``): its process died.
@@ -2436,6 +2485,10 @@ class AgentTaskSettings:
             ),
             task_timeout_s=_float("AGENT_TASKS_TIMEOUT_S", 900.0, minimum=5.0, maximum=86_400.0),
             record_ttl_s=_int("AGENT_TASKS_RECORD_TTL_S", 7 * 86_400, minimum=3600, maximum=90 * 86_400),
+            artifact_ttl_s=_int("AGENT_TASKS_ARTIFACT_TTL_S", 7 * 86_400, minimum=3600, maximum=30 * 86_400),
+            attachment_max_bytes=_int("AGENT_TASKS_ATTACHMENT_MAX_BYTES", 25_000_000, minimum=1, maximum=100_000_000),
+            attachment_ttl_s=_int("AGENT_TASKS_ATTACHMENT_TTL_S", 86_400, minimum=600, maximum=7 * 86_400),
+            approval_ttl_s=_int("AGENT_TASKS_APPROVAL_TTL_S", 86_400, minimum=3600, maximum=7 * 86_400),
             heartbeat_s=_float("AGENT_TASKS_HEARTBEAT_S", 10.0, minimum=0.2, maximum=300.0),
             stale_after_s=_float("AGENT_TASKS_STALE_AFTER_S", 90.0, minimum=1.0, maximum=3600.0),
             aging_s=_float("AGENT_TASKS_AGING_S", 120.0, minimum=1.0, maximum=86_400.0),

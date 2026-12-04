@@ -57,6 +57,10 @@ def turn_to_spec(turn: TurnRequest) -> dict[str, Any]:
         "use_memory": turn.use_memory,
         "use_tools": turn.use_tools,
         "plan": turn.plan,
+        "plan_mode": turn.plan_mode,
+        "complexity": turn.complexity,
+        "delivery": dict(turn.delivery) if turn.delivery else None,
+        "workspace_files": [dict(f) for f in turn.workspace_files],
         "success_criteria": list(turn.success_criteria),
         "strategy": turn.strategy.value if turn.strategy else None,
         "routing_policy": turn.routing_policy.value if turn.routing_policy else None,
@@ -97,6 +101,10 @@ def spec_to_turn(spec: Mapping[str, Any], *, task: AgentTask) -> TurnRequest:
         use_memory=bool(spec.get("use_memory", True)),
         use_tools=bool(spec.get("use_tools", True)),
         plan=spec.get("plan"),
+        plan_mode=spec.get("plan_mode"),
+        complexity=spec.get("complexity"),
+        delivery=spec.get("delivery"),
+        workspace_files=tuple(dict(f) for f in spec.get("workspace_files") or ()),
         success_criteria=tuple(spec.get("success_criteria") or ()),
         strategy=ReasoningStrategy(spec["strategy"]) if spec.get("strategy") else None,
         routing_policy=RoutingPolicy(spec["routing_policy"]) if spec.get("routing_policy") else None,
@@ -226,7 +234,16 @@ class KernelTaskRunner:
                                "acceptance": result.agent_loop.get("acceptance")}}
                if turn.success_criteria and result.agent_loop is not None else {}),
         }
+        if pending:
+            status = TaskStatus.AWAITING_APPROVAL
+        elif result.resolved_agent == "analyst":
+            # The analyst's answer is a project plan the person must approve before any Engineer
+            # work starts (D-6). Keyed on the persona that actually ran, not the one requested:
+            # a turn that fell back to another persona produced no plan to approve.
+            status = TaskStatus.PLAN_READY
+        else:
+            status = TaskStatus.SUCCEEDED
         return TaskOutcome(
-            status=TaskStatus.AWAITING_APPROVAL if pending else TaskStatus.SUCCEEDED,
+            status=status,
             result=body, run_id=result.agent_run_id, turn_id=turn_id,
         )

@@ -8,6 +8,7 @@ import 'package:aura_client/core/network/idempotency.dart';
 import '../../config/backend_url_provider.dart';
 import '../../auth/token_manager.dart';
 import '../../network/aura_api_error.dart';
+import 'package:aura_client/l10n/l10n.dart';
 import '../../security/device_validation_service.dart';
 import '../../../features/knowledge/domain/knowledge_document.dart';
 
@@ -330,7 +331,12 @@ class KnowledgeCenter {
         "limit": limit,
       });
       if (response.statusCode != 200) {
-        return const KnowledgeSearchResult(results: [], searchedButEmpty: false);
+        final error = AuraApiError.fromResponse(statusCode: response.statusCode, body: response.body);
+        return KnowledgeSearchResult(
+          results: const [],
+          searchedButEmpty: false,
+          failure: currentL10n.knowledgeSearchFailed(error.message),
+        );
       }
       final parsed = jsonDecode(response.body);
       final results = parsed["results"] as List?;
@@ -340,7 +346,11 @@ class KnowledgeCenter {
       );
     } catch (e) {
       debugPrint("KnowledgeCenter: Query failed: $e");
-      return const KnowledgeSearchResult(results: [], searchedButEmpty: false);
+      return KnowledgeSearchResult(
+        results: const [],
+        searchedButEmpty: false,
+        failure: currentL10n.knowledgeSearchUnreachable,
+      );
     }
   }
 
@@ -366,6 +376,10 @@ class KnowledgeCenter {
     final tokens = _ref.read(tokenManagerProvider);
     // The route accepts an Idempotency-Key: one key for the 401 re-send and the caller's retry.
     final key = idempotencyKey ?? newIdempotencyKey();
+    // One client for this upload and its 401 re-send, closed when it is done (audit C8: it used
+    // to open a client per attempt and never close one). An injected client is the caller's.
+    final ownClient = _http == null ? http.Client() : null;
+    final client = _http ?? ownClient!;
     Future<http.StreamedResponse> send() async {
       final token = await tokens.getValidAccessToken();
       final uri = Uri.parse("$_backendUrl/documents/upload");
@@ -380,14 +394,14 @@ class KnowledgeCenter {
           backendUrl: _ref.read(backendUrlProvider),
         ),
       );
-      final client = _http;
-      return client != null ? client.send(request) : http.Client().send(request);
+      return client.send(request);
     }
 
     Future<http.Response> exchange() async {
       var streamed = await send();
       if (streamed.statusCode == 401) {
         tokens.invalidateAccessToken();
+        await streamed.stream.drain<void>(); // free the refused answer before re-sending
         streamed = await send();
       }
       final response = await http.Response.fromStream(streamed);
@@ -404,6 +418,8 @@ class KnowledgeCenter {
     } catch (e) {
       debugPrint("KnowledgeCenter: PDF upload failed: $e");
       return const KnowledgeIngestResult.failed(KnowledgeIngestFailure.network);
+    } finally {
+      ownClient?.close();
     }
   }
 

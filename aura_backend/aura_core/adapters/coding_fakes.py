@@ -12,7 +12,9 @@ exercise the same tool-layer code production runs.
 from __future__ import annotations
 
 import asyncio
+import os
 import shutil
+import sys
 import tempfile
 import uuid
 from datetime import datetime, timezone
@@ -61,6 +63,7 @@ class InMemorySandboxRunner:
     async def create_task(
         self, *, user_id: Any | None = None, session_id: str | None = None, isolate: bool = False,
         workspace_root: str | None = None, origin: str | None = None,
+        host_device_id: str | None = None,
     ) -> SandboxHandle:
         # `origin` (WP8) is only meaningful to a paired desktop; accepted and ignored here, like
         # `workspace_root`, so a remote-origin turn does not fail with a TypeError on this runner.
@@ -92,9 +95,14 @@ class InMemorySandboxRunner:
         self, handle: SandboxHandle, command: Sequence[str], *, timeout_s: float
     ) -> SandboxResult:
         root = self._scratch(handle)
+        env = dict(os.environ)
+        py_bin = str(Path(sys.executable).absolute().parent)
+        path_parts = [p for p in env.get("PATH", "").split(os.pathsep) if p]
+        if not path_parts or path_parts[0] != py_bin:
+            env["PATH"] = os.pathsep.join([py_bin, *path_parts])
         try:
             process = await asyncio.create_subprocess_exec(
-                *command, cwd=str(root),
+                *command, cwd=str(root), env=env,
                 stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.PIPE,
             )
             stdout, stderr = await asyncio.wait_for(process.communicate(), timeout=timeout_s)
@@ -276,6 +284,21 @@ class InMemoryGitHubClient:
         self._pulls: dict[tuple[str, int], Mapping[str, Any]] = {}
         self._next_pr_number = 1
         self._default_branches: dict[str, str] = {}
+        self._repositories: list[dict[str, Any]] = []
+
+    def seed_repository(
+        self, full_name: str, *, default_branch: str = "main", can_push: bool = True, private: bool = False,
+    ) -> None:
+        """A repository the account can see; the last seeded counts as the most recently pushed."""
+        self._repositories.append({"full_name": full_name, "default_branch": default_branch,
+                                   "private": private, "can_push": can_push})
+        self._default_branches.setdefault(full_name, default_branch)
+
+    async def list_repositories(self, *, limit: int = 100) -> list[dict[str, Any]]:
+        return [
+            {k: r[k] for k in ("full_name", "default_branch", "private")}
+            for r in reversed(self._repositories) if r["can_push"]
+        ][:limit]
 
     def set_default_branch(self, repo: str, branch: str) -> None:
         self._default_branches[repo] = branch

@@ -38,10 +38,19 @@ def _turn(user: str, at: datetime, prompt: int = 100, completion: int = 20, cost
     )
 
 
+class _PinnedClock:
+    """The routes read ``container.clock``; pinned to this module's ``NOW`` so a run that
+    crosses midnight at a month's end does not compare November's period with December's."""
+
+    def now(self) -> datetime:
+        return NOW
+
+
 @pytest.fixture
 def app_container(container):
     container.owner_ref = _make_ref()
     container.telemetry_sink = InMemoryTelemetrySink()
+    container.clock = _PinnedClock()
     return container
 
 
@@ -318,7 +327,9 @@ class TestPlans:
         assert {"free", "pro", "team"} <= set(by_id)
         for plan in by_id.values():
             assert set(plan) == {"id", "messages_per_month", "messages_pooled_per_seat", "engineer", "storage_bytes",
-                                 "min_seats", "max_seats", "workspace_kinds"}
+                                 "min_seats", "max_seats", "workspace_kinds", "tokens_per_user_per_month"}
         assert by_id["free"]["engineer"] is False and by_id["pro"]["messages_per_month"] > by_id["free"]["messages_per_month"]
         assert by_id["team"]["workspace_kinds"] == ["team"] and by_id["team"]["messages_pooled_per_seat"] is True
         assert "personal" in by_id["free"]["workspace_kinds"]
+        # Per member, never pooled; the upgrade screen shows it next to the message limit.
+        assert by_id["pro"]["tokens_per_user_per_month"] > by_id["free"]["tokens_per_user_per_month"] > 0

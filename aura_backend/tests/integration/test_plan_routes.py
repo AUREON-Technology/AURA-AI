@@ -75,3 +75,87 @@ def test_set_plan_rejects_wrong_kind_422(client) -> None:
     ws = _team(client)
     response = client.put(f"/api/v3/admin/workspaces/{ws}/plan", headers=_as("sa"), json={"plan": "pro", "seats": 1})
     assert response.status_code == 422
+
+
+# -- the console's Users page: one person's plans and token limit -----------------------------
+
+
+def _chat(client, person: str, workspace: str | None = None):
+    headers = _as(person)
+    if workspace:
+        headers["x-aura-workspace"] = workspace
+    return client.post("/api/v3/chat", headers=headers, json={"message": "hello", "use_tools": False})
+
+
+def test_superadmin_sees_a_persons_workspaces_plans_and_tokens(client) -> None:
+    team = _team(client, owner="bea")
+    assert _chat(client, "bea").status_code == 200
+
+    view = client.get("/api/v3/admin/users/bea/plans", headers=_as("sa"))
+    assert view.status_code == 200, view.text
+    body = view.json()
+    kinds = {w["kind"]: w for w in body["workspaces"]}
+    assert set(kinds) == {"personal", "team"} and kinds["team"]["workspace_id"] == team
+    personal = kinds["personal"]
+    assert personal["plan"] == "free" and personal["plan_source"] == "default"
+    assert personal["tokens_used"] > 0 and personal["tokens_allowed_source"] == "plan"
+    assert body["token_limit"] is None
+    assert {p["id"] for p in body["plans"]} >= {"free", "pro", "team"}
+
+
+def test_only_a_superadmin_reads_or_sets_a_persons_plans(client) -> None:
+    for who in ("admin", "bea"):
+        assert client.get("/api/v3/admin/users/bea/plans", headers=_as(who)).status_code == 403
+        refused = client.put("/api/v3/admin/users/bea/token-limit", headers=_as(who), json={"tokens_per_month": 5})
+        assert refused.status_code == 403
+
+
+def test_a_persons_token_limit_replaces_the_plan_and_is_enforced(client, container) -> None:
+    team = _team(client, owner="cal")
+    set_limit = client.put("/api/v3/admin/users/cal/token-limit", headers=_as("sa"), json={"tokens_per_month": 1})
+    assert set_limit.status_code == 200, set_limit.text
+    body = set_limit.json()
+    assert body["token_limit"]["tokens_per_month"] == 1 and body["token_limit"]["updated_by"] == "sa@example.com"
+    assert {w["tokens_allowed"] for w in body["workspaces"]} == {1}
+    assert {w["tokens_allowed_source"] for w in body["workspaces"]} == {"override"}
+
+    # In every workspace: the first turn goes through, the next is refused on tokens.
+    for ws in (None, team):
+        assert _chat(client, "cal", ws).status_code == 200
+        refused = _chat(client, "cal", ws)
+        assert refused.status_code == 402 and refused.json()["details"]["limit"] == "tokens"
+
+    # The member-facing pages show the person's own limit.
+    usage = client.get("/api/v3/me/usage", headers=_as("cal")).json()
+    assert usage["plan_tokens"]["allowed"] == 1 and usage["plan_tokens"]["source"] == "override"
+    plan = client.get(f"/api/v3/workspaces/{team}/plan", headers=_as("cal")).json()
+    assert plan["tokens"]["members"][0]["allowed"] == 1
+
+    # Null goes back to the plan; 0 means no limit at all.
+    back = client.put("/api/v3/admin/users/cal/token-limit", headers=_as("sa"), json={"tokens_per_month": None}).json()
+    assert back["token_limit"] is None and {w["tokens_allowed_source"] for w in back["workspaces"]} == {"plan"}
+    client.put("/api/v3/admin/users/cal/token-limit", headers=_as("sa"), json={"tokens_per_month": 0})
+    assert _chat(client, "cal").status_code == 200
+
+    import asyncio
+
+    recorded = asyncio.run(container.audit.query(action="plan.token_limit"))
+    assert [e.detail["to"] for e in reversed(recorded)] == [1, None, 0]
+    assert {e.resource for e in recorded} == {"user:cal"}
+
+
+def test_a_negative_token_limit_is_refused(client) -> None:
+    refused = client.put("/api/v3/admin/users/dee/token-limit", headers=_as("sa"), json={"tokens_per_month": -1})
+    assert refused.status_code == 422
+
+
+def test_superadmin_upgrades_a_persons_personal_workspace(client) -> None:
+    personal = next(w for w in client.get("/api/v3/admin/users/eli/plans", headers=_as("sa")).json()["workspaces"]
+                    if w["kind"] == "personal")
+    upgraded = client.put(f"/api/v3/admin/workspaces/{personal['workspace_id']}/plan", headers=_as("sa"),
+                          json={"plan": "pro", "seats": 1})
+    assert upgraded.status_code == 200, upgraded.text
+    after = client.get("/api/v3/admin/users/eli/plans", headers=_as("sa")).json()["workspaces"]
+    row = next(w for w in after if w["kind"] == "personal")
+    assert row["plan"] == "pro" and row["plan_source"] == "manual"
+    assert row["tokens_allowed"] == 3_000_000

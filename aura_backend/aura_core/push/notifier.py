@@ -77,6 +77,22 @@ class PushNotifier:
         )
         return await self._deliver(user_id, message)
 
+    async def notify_task_update(self, user_id: str, *, kind: str, task_id: str) -> int:
+        """Push that a project needs a look (``plan_ready``) or is done (``task_finished``), in
+        generic words only -- no goal text on a lock screen (ADR-060, ADR-065). Never raises."""
+        if self._sender is None:
+            return 0
+        body = ("A plan is ready for your review." if kind == "plan_ready"
+                else "A task has finished.")
+        message = PushMessage(
+            title="AURA", body=body, collapse_key=f"task-{task_id}",
+            data={"type": kind, "task_id": task_id},
+        )
+        try:
+            return await self._deliver(user_id, message)
+        except Exception:
+            return 0
+
     async def _deliver(self, user_id: str, message: PushMessage) -> int:
         delivered = 0
         try:
