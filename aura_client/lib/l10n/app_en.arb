@@ -8808,5 +8808,9 @@
   "usagePlanTokens": "Tokens: {used} of {allowed}",
   "@usagePlanTokens": {"placeholders": {"used": {"type": "String"}, "allowed": {"type": "String"}}},
   "engineeringGithubWaiting": "Finish connecting in your browser. This page updates when you come back.",
-  "engineeringGithubCheckNow": "Check now"
+  "engineeringGithubCheckNow": "Check now",
+  "engineerActivityTitle": "Activity",
+  "@engineerActivityTitle": {"description": "Engineer: the page listing what the Engineer did"},
+  "engineerCloudWorkspacesTitle": "Cloud workspaces",
+  "@engineerCloudWorkspacesTitle": {"description": "Engineer: the page of the server-side workspaces"}
 }

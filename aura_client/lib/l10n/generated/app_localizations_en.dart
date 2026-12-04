@@ -6953,4 +6953,10 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get engineeringGithubCheckNow => 'Check now';
+
+  @override
+  String get engineerActivityTitle => 'Activity';
+
+  @override
+  String get engineerCloudWorkspacesTitle => 'Cloud workspaces';
 }

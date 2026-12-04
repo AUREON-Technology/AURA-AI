@@ -1923,5 +1923,7 @@
   "planTokensOnlyYours": "يرى المالكون والمشرفون استخدام كل الأعضاء.",
   "usagePlanTokens": "الرموز: {used} من {allowed}",
   "engineeringGithubWaiting": "أكمل الربط في المتصفح. ستتحدث هذه الصفحة عند عودتك.",
-  "engineeringGithubCheckNow": "تحقق الآن"
+  "engineeringGithubCheckNow": "تحقق الآن",
+  "engineerActivityTitle": "النشاط",
+  "engineerCloudWorkspacesTitle": "مساحات الشغل السحابية"
 }

@@ -20,7 +20,9 @@ import '../sync/sync_alert_banner.dart';
 import '../../features/engineering/presentation/agent_task_detail_page.dart';
 import '../../features/engineering/presentation/agent_tasks_page.dart';
 import '../../features/engineering/presentation/new_project_page.dart';
+import '../../features/engineering/presentation/engineer_activity_page.dart';
 import '../../features/engineering/presentation/engineer_history_page.dart';
+import '../../features/engineering/presentation/engineer_workspaces_page.dart';
 import '../../features/engineering/presentation/engineer_preferences_page.dart';
 import '../../features/agents/presentation/custom_agents_page.dart';
 import '../../features/engineering/presentation/run_history_page.dart';
@@ -109,6 +111,8 @@ class ShellLayout extends ConsumerWidget {
   /// Engineer's pages, which the Engineer tab opens.
   static bool _isEngineerPath(String path) =>
       path.startsWith('/engineer-history') ||
+      path.startsWith('/engineer-activity') ||
+      path.startsWith('/engineer-workspaces') ||
       path.startsWith('/engineer-preferences') ||
       path.startsWith('/engineer-tasks') ||
       path.startsWith('/engineer-runs') ||
@@ -283,9 +287,13 @@ class _WebContentFrame extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    // History and the tasks list split into list and detail themselves (UX-10), so they get
-    // the whole width rather than a reading column.
-    if (!isWeb || path.startsWith('/chat') || path.startsWith('/engineer-history') || path == '/engineer-tasks') {
+    // History, Activity and the tasks list split into list and detail themselves (UX-10), so
+    // they get the whole width rather than a reading column.
+    if (!isWeb ||
+        path.startsWith('/chat') ||
+        path.startsWith('/engineer-history') ||
+        path == '/engineer-activity' ||
+        path == '/engineer-tasks') {
       return child;
     }
     return LayoutBuilder(
@@ -781,6 +789,14 @@ final routerProvider = Provider<GoRouter>((ref) {
           GoRoute(
             path: '/engineer-history',
             builder: (context, state) => const EngineerHistoryPage(),
+          ),
+          GoRoute(
+            path: '/engineer-activity',
+            builder: (context, state) => const EngineerActivityPage(),
+          ),
+          GoRoute(
+            path: '/engineer-workspaces',
+            builder: (context, state) => const EngineerWorkspacesPage(),
           ),
           GoRoute(
             path: '/engineer-tasks',

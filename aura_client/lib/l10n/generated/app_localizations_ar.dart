@@ -6962,4 +6962,10 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String get engineeringGithubCheckNow => 'تحقق الآن';
+
+  @override
+  String get engineerActivityTitle => 'النشاط';
+
+  @override
+  String get engineerCloudWorkspacesTitle => 'مساحات الشغل السحابية';
 }

@@ -11645,6 +11645,18 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Check now'**
   String get engineeringGithubCheckNow;
+
+  /// Engineer: the page listing what the Engineer did
+  ///
+  /// In en, this message translates to:
+  /// **'Activity'**
+  String get engineerActivityTitle;
+
+  /// Engineer: the page of the server-side workspaces
+  ///
+  /// In en, this message translates to:
+  /// **'Cloud workspaces'**
+  String get engineerCloudWorkspacesTitle;
 }
 
 class _AppLocalizationsDelegate
