@@ -51,7 +51,10 @@ test("store and active subscriptions offer no grace action", async ({ page }) =>
   await openAsSuper(page);
   await expect(page.getByRole("row").filter({ hasText: "Mona" }).getByRole("button")).toHaveCount(0);
   await page.getByRole("button", { name: "Load more" }).click();
-  await expect(page.getByRole("row").filter({ hasText: "Nile Labs" }).getByRole("button")).toHaveCount(0);
+  // Nile Labs pays through Fawry and is up to date: it can have a payment recorded, but no grace.
+  const nile = page.getByRole("row").filter({ hasText: "Nile Labs" });
+  await expect(nile.getByRole("button", { name: /Extend grace/ })).toHaveCount(0);
+  await expect(nile.getByRole("button", { name: /Record a payment for/ })).toHaveCount(1);
 });
 
 test("the gateway's refusal shows in the dialog and leaves the row as it was", async ({ page }) => {

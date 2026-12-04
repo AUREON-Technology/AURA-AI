@@ -17,9 +17,10 @@ Every route answers 503 ``billing_unavailable`` until ``AURA_BILLING_ENABLED`` i
 
 # No `from __future__ import annotations`: request models are defined inside the register
 # function, and FastAPI must resolve their annotations at decoration time (as in v3.py).
+from datetime import date
 from typing import Any, Callable
 
-from ..domain.billing import BillingUnavailableError, PaymentStatus
+from ..domain.billing import PER_SEAT_PLANS, BillingUnavailableError, PaymentStatus
 from ..domain.errors import (
     AuthenticationError,
     AuthorizationError,
@@ -232,11 +233,42 @@ def register_billing_ops(
         model_config = ConfigDict(extra="forbid")
         days: int = Field(ge=1, le=30)
 
+    class OfflinePaymentRequest(BaseModel):
+        model_config = ConfigDict(extra="forbid")
+        plan: str = Field(min_length=1, max_length=40)
+        seats: int = Field(default=1, ge=1, le=10_000)
+        amount_piastres: int = Field(gt=0, le=10**10)
+        #: cash | bank_transfer | instapay | vodafone_cash | other (the service says which are valid)
+        method: str = Field(min_length=1, max_length=30)
+        reference: str = Field(min_length=1, max_length=200)
+        paid_on: date
+        note: str = Field(default="", max_length=500)
+        #: Where the receipt, and later notices, go. Optional: without it nothing is emailed.
+        email: str | None = Field(default=None, max_length=320)
+
+    async def require_step_up(request: Request, caller=Depends(principal)) -> None:
+        """Recording money received is as weighty as a control-center change (ADR-037): it needs a
+        fresh sign-in. Checked *before* the idempotency guard, so a refusal for a missing grant is
+        never stored under the key and replayed to the retry that carries one."""
+        require_super_admin(caller)
+        await container.step_up.require(subject=caller.user_id.value, grant=request.headers.get("x-aura-step-up"))
+
     @router.get("/admin/customers")
     async def list_customers(limit: int = 50, after: str | None = None, caller=Depends(principal)) -> JSONResponse:
         """The console's read-only Customers page (SaaS P1-F1)."""
         require_super_admin(caller)
-        return JSONResponse(content=await billing.customers(max(1, min(limit, 200)), after))
+        body = await billing.customers(max(1, min(limit, 200)), after)
+        # What an operator can sell, with its list price, so "record a payment" can offer the plans
+        # that fit a workspace and prefill the amount (even before there is a first customer).
+        body["plans"] = [
+            {
+                "id": plan.id, "workspace_kinds": sorted(k.value for k in plan.workspace_kinds),
+                "min_seats": plan.min_seats, "max_seats": plan.max_seats,
+                "price_piastres": billing.prices[plan.id], "per_seat": plan.id in PER_SEAT_PLANS,
+            }
+            for plan in container.plans.catalogue.values() if plan.id in billing.prices
+        ]
+        return JSONResponse(content=body)
 
     # Keyed (audit AUD-12): extending grace moves `grace_until` forward from `max(grace_until, now)`
     # on every call, so a resend after a lost answer would extend it twice.
@@ -244,6 +276,16 @@ def register_billing_ops(
     async def extend_grace(workspace_id: str, payload: GraceRequest, caller=Depends(principal)) -> JSONResponse:
         require_super_admin(caller)
         return JSONResponse(content=await billing.extend_grace(str(caller.user_id), workspace_id, payload.days))
+
+    @router.post("/admin/customers/{workspace_id}/record-payment", dependencies=[Depends(require_step_up), *idempotent])
+    async def record_offline_payment(workspace_id: str, payload: OfflinePaymentRequest, caller=Depends(principal)) -> JSONResponse:
+        """SaaS P1-G: the operator records a payment received outside the system. Audited."""
+        require_super_admin(caller)
+        return JSONResponse(content=await billing.record_offline_payment(
+            caller.email or str(caller.user_id), workspace_id, plan_id=payload.plan, seats=payload.seats,
+            amount_piastres=payload.amount_piastres, method=payload.method, reference=payload.reference,
+            paid_on=payload.paid_on, note=payload.note, email=payload.email,
+        ))
 
     @router.post("/admin/billing/run-cycle", dependencies=idempotent)
     async def run_billing_cycle(caller=Depends(principal)) -> JSONResponse:
