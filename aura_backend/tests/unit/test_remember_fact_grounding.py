@@ -160,3 +160,34 @@ class TestTheKernelSuppliesWhatTheUserSaid:
         await container.startup()
         context = container.kernel._tool_context(self._request(user, message="x " * 20_000), False)
         assert len(context.metadata["user_message"]) == 8000
+
+
+class TestMoreWaysToSayTheOpposite:
+    """KAN-206 follow-up: negations that were missing from the list, found by running the check."""
+
+    @pytest.mark.parametrize(
+        "said",
+        [
+            "أنا غير نباتي",  # "غير": the particle the ticket names
+            "ما أنا نباتي",  # "ما" before a pronoun is a negation, not "what"
+            "I stopped being a vegetarian",
+            "I quit being a vegetarian",
+            "I'm anything but a vegetarian",
+        ],
+    )
+    def test_the_opposite_does_not_support_the_fact(self, said: str) -> None:
+        fact = "المستخدم نباتي" if any("؀" <= c <= "ۿ" for c in said) else "The user is a vegetarian"
+        result = check_fact_support(fact, said)
+        assert result.supported is False
+        assert result.polarity_mismatch is True
+
+    @pytest.mark.parametrize(
+        ("fact", "said"),
+        [
+            ("المستخدم نباتي", "أنا نباتي"),
+            ("The user is a vegetarian", "I am a vegetarian, and I love lentils"),
+            ("المستخدم يسال ما هو الذكاء", "اسال ما هو الذكاء"),  # "ما هو" is "what is", not a negation
+        ],
+    )
+    def test_honest_statements_still_pass(self, fact: str, said: str) -> None:
+        assert check_fact_support(fact, said).supported is True

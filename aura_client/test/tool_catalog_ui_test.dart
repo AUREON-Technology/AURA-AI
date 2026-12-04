@@ -199,7 +199,11 @@ void main() {
 
     testWidgets('a curated icon still wins over the category', (tester) async {
       await tester.pumpWidget(_wrap(ToolCallChips(
-        catalog: catalog,
+        catalog: ToolCatalog.fromJson(const {
+          'tools': [
+            {'name': 'calculator', 'description': 'Calculate.', 'category': 'development'},
+          ],
+        }),
         toolCalls: const [
           {'name': 'calculator', 'arguments': {}, 'settled': true},
         ],
@@ -221,6 +225,18 @@ void main() {
       expect(tooltips.any((m) => m == 'Search the web.'), isTrue);
       // Only the approval-gated one carries the marker.
       expect(find.byIcon(Icons.verified_user_outlined), findsOneWidget);
+    });
+
+    testWidgets('with a catalog, a tool it does not list gets no chip', (tester) async {
+      await tester.pumpWidget(_wrap(ToolCallChips(
+        catalog: catalog,
+        toolCalls: const [
+          {'name': 'docker_build', 'arguments': {}, 'settled': true},
+          {'name': 'invented_tool', 'arguments': {}, 'settled': true},
+        ],
+      )));
+      expect(find.text('Docker Build'), findsOneWidget);
+      expect(find.text('Invented Tool'), findsNothing);
     });
 
     testWidgets('with no catalog a chip is exactly what it was: generic icon, no tooltip', (tester) async {

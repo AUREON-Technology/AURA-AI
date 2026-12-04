@@ -131,8 +131,9 @@ bool _isGitEscapeFlag(String token) {
 /// the command would open, symlinks included (F16):
 /// - every argument, as [pathOutsideWorkspace] resolves it for a trusted folder: a symlink inside
 ///   the folder whose target is outside (`cat docs/ref.txt`, `ref.txt -> ~/.ssh/id_rsa`), or a
-///   `..` climbing out of one, leaves the read-only tier. On POSIX the same check runs once more
-///   with backslashes removed, since the shell drops them before the path is opened;
+///   `..` climbing out of one, leaves the read-only tier. The same check runs once more with
+///   backslashes removed, on every platform, since the shell (Git Bash included) drops them before
+///   the path is opened;
 /// - [_mayFollowLinkOutside]: what a glob or a recursive read reaches *beyond* the words written.
 ///   `cat docs/*` opens whatever `docs/` holds and `grep -R x .` follows every symlink it finds,
 ///   so the folders they cover are scanned (bounded) for a symlink that resolves outside.
@@ -160,7 +161,11 @@ bool _escapesReadOnlyTier(String command, {String? workspaceRoot, String? cwd}) 
   if (workspaceRoot == null) return false;
   final base = cwd ?? workspaceRoot;
   if (pathOutsideWorkspace(command, workspaceRoot: workspaceRoot, cwd: base) != null) return true;
-  if (!commandPolicyIsWindows && command.contains(r'\')) {
+  // The command runs under `sh` (Git Bash on Windows), where a backslash escapes the next character
+  // and is dropped before the path is opened: `.\./x` opens `../x`. That reading is judged on every
+  // platform, in addition to the Windows one above (a backslash as a separator), so a command is
+  // kept in the read-only tier only if it stays inside under both.
+  if (command.contains(r'\')) {
     final unescaped = command.replaceAll(r'\', '');
     if (pathOutsideWorkspace(unescaped, workspaceRoot: workspaceRoot, cwd: base) != null) {
       return true;
@@ -288,8 +293,8 @@ bool _isShortCluster(String word) => word.startsWith('-') && !word.startsWith('-
 final RegExp _globCharacter = RegExp(r'[*?\[{]');
 
 /// The words of an untrusted-tier [command] (which has no shell operators left by then) as the
-/// shell would pass them -- quotes removed and, on POSIX, a backslash dropping out before the
-/// character it escapes -- each with whether it holds a glob or brace character the shell would
+/// shell would pass them -- quotes removed and a backslash dropping out before the character it
+/// escapes (the shell is `sh` on every platform, Git Bash on Windows) -- each with whether it holds a glob or brace character the shell would
 /// expand: one outside quotes and not escaped. `'*.md'` is a literal; `*.md` is a glob.
 List<({String word, bool glob})> _wordsWithGlobs(String command) {
   final words = <({String word, bool glob})>[];
@@ -318,7 +323,7 @@ List<({String word, bool glob})> _wordsWithGlobs(String command) {
     } else if (char == "'" || char == '"') {
       quote = char;
       started = true;
-    } else if (char == r'\' && !commandPolicyIsWindows) {
+    } else if (char == r'\') {
       escaped = true;
       started = true;
     } else if (char.trim().isEmpty) {
@@ -535,6 +540,9 @@ CommandVerdict evaluateCommand(
     if (invokesGitPush(trimmed)) {
       return askOrRefuse(_gitPushReason, HostdErrorCode.gitPushNeedsApproval);
     }
+    if (retargetsGitRemote(trimmed)) {
+      return askOrRefuse(_gitRetargetReason, HostdErrorCode.commandNeedsApproval);
+    }
     final outside = pathOutsideWorkspace(trimmed, workspaceRoot: workspaceRoot, cwd: cwd);
     if (outside != null) {
       return askOrRefuse(
@@ -712,6 +720,80 @@ PolicyRefusal? protectedGitWriteRefusal(String absolutePath) {
 const String _gitPushReason =
     'git push publishes work with your credentials, so the agent\'s git push always needs '
     'approval, in every folder (D-07)';
+
+const String _gitRetargetReason =
+    'changing where a git remote points decides where the next push goes, so it needs approval '
+    'even in a trusted folder';
+
+/// `git remote` verbs that create, move or delete a remote.
+const Set<String> _gitRemoteWriteVerbs = {
+  'add',
+  'set-url',
+  'remove',
+  'rm',
+  'rename',
+  'set-branches',
+};
+
+/// `git config` flags that only read a value.
+const Set<String> _gitConfigReadFlags = {'--get', '--get-all', '--get-regexp', '--list', '-l'};
+
+final RegExp _gitRemoteConfigKey = RegExp(
+  r'^(remote\.[^=\s]*\.(url|pushurl)|url\..*\.(pushinsteadof|insteadof))(=|$)',
+  caseSensitive: false,
+);
+
+/// Whether [command] changes where a git remote points (`git remote add/set-url/remove/rename`,
+/// `git config remote.<name>.url|pushurl`, `url.<base>.insteadOf`, or the same given with
+/// `-c`), anywhere in it, by the same reading as [invokesGitPush]. In a trusted folder this is the
+/// one way an agent can redirect the *user's own* later push (or the agent push a human approves
+/// by name) to a repository nobody chose, so it is queued for approval like a push is. Reading
+/// the remotes (`git remote -v`, `get-url`, `show`) is unaffected. Like [invokesGitPush] it sees
+/// plain spellings, not a command assembled at run time.
+bool retargetsGitRemote(String command) {
+  final words = _shellWords(command);
+  for (var i = 0; i < words.length; i++) {
+    final word = words[i];
+    if (!_isOperatorWord(word) &&
+        word.contains(RegExp(r'[\s;&|`(]')) &&
+        retargetsGitRemote(word)) {
+      return true;
+    }
+    final name = word.split(RegExp(r'[/\\]')).last.toLowerCase();
+    if (name != 'git' && name != 'git.exe') continue;
+
+    String? subcommand;
+    var reading = false;
+    var j = i + 1;
+    for (; j < words.length && !_isOperatorWord(words[j]); j++) {
+      final arg = words[j];
+      if (subcommand == null) {
+        if (arg == '-c' && j + 1 < words.length) {
+          if (_gitRemoteConfigKey.hasMatch(words[j + 1])) return true;
+          j++;
+          continue;
+        }
+        if (_gitValueOptions.contains(arg)) {
+          j++;
+          continue;
+        }
+        if (arg.startsWith('-')) continue;
+        subcommand = arg;
+        continue;
+      }
+      if (subcommand == 'remote' && _gitRemoteWriteVerbs.contains(arg)) return true;
+      if (subcommand == 'config') {
+        if (_gitConfigReadFlags.contains(arg)) {
+          reading = true;
+        } else if (!reading && _gitRemoteConfigKey.hasMatch(arg)) {
+          return true;
+        }
+      }
+    }
+    i = j - 1;
+  }
+  return false;
+}
 
 /// Words of [command] roughly as a POSIX shell would split them: whitespace separates words,
 /// single and double quotes group (and are removed), and `; & | ( ) < >`, backtick and newline are

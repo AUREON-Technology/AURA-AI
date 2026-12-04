@@ -1682,9 +1682,9 @@ gaps:
       deferred, 6 not exposed) and pinned by tests/architecture/test_open_tools_classification.py;
       still no live evidence.
     target_state: >-
-      Group B runs on the SandboxRunner port (Docker) so no project code executes in the gateway
-      process; the dev-server and browser tools exist as aura_hostd RPCs with an SSRF policy; and
-      Groups A and C have live evidence.
+      Group B (already on the SandboxRunner port since KAN-201, so no project code executes in the
+      gateway process) has a live run against a real sandbox; the dev-server and browser tools exist
+      as aura_hostd RPCs with an SSRF policy; and Groups A and C have live evidence.
     owner: platform-core
     dependencies: [GAP-026]
     test: >-
@@ -1699,8 +1699,9 @@ gaps:
       docs/reports/open-tools-*.md committed showing (1) GET /api/v3/tools on the live gateway
       lists the Group A tools for a plain user and neither Group B nor C, (2) one docker_build
       through a real paired desktop, approved in the daemon's queue, with a refusal for a user
-      with no desktop, and (3) either Group B migrated onto SandboxRunner or a recorded decision
-      to keep it gateway-side with the flag on in a named environment.
+      with no desktop, and (3) one generate_and_run_tests run through a real sandbox or paired
+      desktop with the flag on in a named environment (the migration onto SandboxRunner itself is
+      done, KAN-201; what is missing is the live run).
     status: built_not_proven
   - gap_id: GAP-067
     component: console/control-center

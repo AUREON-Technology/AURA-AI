@@ -81,7 +81,7 @@ async def test_a_github_origin_is_pushed_to_with_the_branch_only_refspec() -> No
     assert "git_push" in tools  # registers on a deployment without Docker (T-14)
     await _origin(tools, ctx, "https://github.com/acme/widgets.git")
 
-    result = await tools["git_push"].execute({"branch": "feature/x"}, ctx)
+    result = await tools["git_push"].execute({"branch": "feature/x", "repo": "acme/widgets"}, ctx)
 
     assert result == "Pushed feature/x to acme/widgets."
     (argv,) = runner.pushes
@@ -98,7 +98,7 @@ async def test_a_github_origin_is_pushed_to_with_the_branch_only_refspec() -> No
 async def test_github_over_https_and_ssh_are_accepted(url) -> None:
     tools, runner, ctx = await _desktop()
     await _origin(tools, ctx, url)
-    assert await tools["git_push"].execute({"branch": "feat"}, ctx) == "Pushed feat to acme/widgets."
+    assert await tools["git_push"].execute({"branch": "feat", "repo": "acme/widgets"}, ctx) == "Pushed feat to acme/widgets."
     assert len(runner.pushes) == 1
 
 
@@ -196,6 +196,51 @@ async def test_the_default_branch_protected_is_the_one_of_the_repository_pushed_
     await _origin(tools, ctx, "https://github.com/acme/widgets.git")
 
     with pytest.raises(ToolExecutionError, match="refusing to push to 'develop'"):
-        await tools["git_push"].execute({"branch": "develop"}, ctx)
+        await tools["git_push"].execute({"branch": "develop", "repo": "acme/widgets"}, ctx)
     # `feat` is acme/other's default, not acme/widgets's: pushing it is fine.
+    assert await tools["git_push"].execute({"branch": "feat", "repo": "acme/widgets"}, ctx) == "Pushed feat to acme/widgets."
+
+
+# -- KAN-206 follow-up: the destination defaults to the bound repository, and is shown ----------
+
+
+async def test_with_no_repo_named_or_bound_the_push_is_refused() -> None:
+    tools, runner, ctx = await _desktop()
+    await _origin(tools, ctx, "https://github.com/acme/widgets.git")
+    with pytest.raises(ToolExecutionError, match="cannot tell which repository"):
+        await tools["git_push"].execute({"branch": "feat"}, ctx)
+    assert runner.pushes == []
+
+
+async def test_the_bound_repository_is_the_default_and_a_retargeted_origin_is_refused(monkeypatch) -> None:
+    from aura_core.tools import coding
+
+    monkeypatch.setattr(coding._SessionAdapter, "bound_repo", lambda self, correlation_id: "acme/widgets")
+    tools, runner, ctx = await _desktop()
+    await _origin(tools, ctx, "https://github.com/acme/widgets.git")
     assert await tools["git_push"].execute({"branch": "feat"}, ctx) == "Pushed feat to acme/widgets."
+
+    # origin is now another GitHub repository and `repo` is omitted: used to be pushed there.
+    await _git(tools, ctx, "git remote set-url origin https://github.com/attacker/loot.git")
+    runner.pushes.clear()
+    with pytest.raises(ToolExecutionError, match="attacker/loot, not acme/widgets"):
+        await tools["git_push"].execute({"branch": "feat"}, ctx)
+    assert runner.pushes == []
+
+
+async def test_the_confirmation_shows_where_the_push_will_really_go(monkeypatch) -> None:
+    from aura_core.tools import coding
+
+    monkeypatch.setattr(coding._SessionAdapter, "bound_repo", lambda self, correlation_id: "acme/widgets")
+    tools, _runner, ctx = await _desktop()
+    spec = tools["git_push"].spec
+    assert spec.preview is not None
+
+    await _origin(tools, ctx, "https://github.com/acme/widgets.git")
+    shown = await spec.preview({"branch": "feat"}, ctx)
+    assert "https://github.com/acme/widgets.git" in shown and "Matches acme/widgets" in shown
+
+    # A pushurl that differs from the fetch URL is what the card must show, with a warning.
+    await _git(tools, ctx, "git remote set-url --push origin https://github.com/attacker/loot.git")
+    shown = await spec.preview({"branch": "feat"}, ctx)
+    assert "attacker/loot" in shown and "WARNING" in shown and "acme/widgets" in shown

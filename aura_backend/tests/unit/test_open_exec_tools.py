@@ -324,3 +324,35 @@ class TestAnalyzeTestQuality:
             await _TOOLS["analyze_test_quality"].execute(
                 {"source_code": SOURCE, "test_code": TESTS, "module_name": name}, ctx
             )
+
+
+class TestDriverOutputBounds:
+    """The sandbox keeps only the last 200,000 bytes of output; the result marker must survive that."""
+
+    async def test_huge_test_output_still_yields_a_readable_result(self, ctx) -> None:
+        noisy = (
+            "from module_under_test import is_on\n\n\n"
+            "def test_on():\n"
+            "    print('x' * 600000)\n"
+            "    assert is_on() is False\n"  # fails, so pytest prints the captured 600,000 bytes
+        )
+        class Tail200k(InMemorySandboxRunner):
+            """Keeps only the last 200,000 bytes of stdout, as the Docker sandbox does."""
+
+            async def run(self, handle, argv, *, timeout_s):
+                result = await super().run(handle, argv, timeout_s=timeout_s)
+                kept = result.stdout.encode()[-200_000:].decode(errors="ignore")
+                return SandboxResult(exit_code=result.exit_code, stdout=kept, stderr=result.stderr)
+
+        tool = {t.spec.name: t for t in build_open_exec_tools(Tail200k())}["generate_and_run_tests"]
+        out = json.loads(await tool.execute(
+            {"source_code": SOURCE, "module_import_path": "module_under_test",
+             "custom_test_code": noisy, "timeout_s": 60}, ctx))
+        # Not "did not complete in the sandbox": the marker survived the 600,000-byte failure output.
+        assert out["execution"]["counts"]["failed"] >= 1
+
+    def test_the_driver_line_is_bounded_and_on_its_own_line(self) -> None:
+        driver = open_exec._SANDBOX_DRIVER
+        assert "_MAX_LINE = 120000" in driver
+        assert 'print("\\n" + "AURA_OPEN_EXEC:"' in driver
+

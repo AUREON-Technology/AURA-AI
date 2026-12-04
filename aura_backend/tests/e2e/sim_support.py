@@ -170,16 +170,22 @@ def simulate_public_hosts(monkeypatch: Any, mapping: dict[str, int]) -> None:
     import socket
 
     real_getaddrinfo, real_connect = socket.getaddrinfo, socket.create_connection
+    # One distinct public-looking address per simulated name. open_guarded pins the connection to the
+    # address it resolved (KAN-205 follow-up), so it dials this address, not the name: map it back.
+    fake_ip = {name.lower(): f"93.184.216.{10 + i}" for i, name in enumerate(mapping)}
+    port_of_ip = {fake_ip[name.lower()]: port for name, port in mapping.items()}
 
     def getaddrinfo(host, port, *args, **kwargs):
         if isinstance(host, str) and host.lower() in mapping:
-            return [(socket.AF_INET, socket.SOCK_STREAM, 6, "", ("93.184.216.34", port or 80))]
+            return [(socket.AF_INET, socket.SOCK_STREAM, 6, "", (fake_ip[host.lower()], port or 80))]
         return real_getaddrinfo(host, port, *args, **kwargs)
 
     def create_connection(address, *args, **kwargs):
         host, _port = address
         if isinstance(host, str) and host.lower() in mapping:
             return real_connect(("127.0.0.1", mapping[host.lower()]), *args, **kwargs)
+        if host in port_of_ip:
+            return real_connect(("127.0.0.1", port_of_ip[host]), *args, **kwargs)
         return real_connect(address, *args, **kwargs)
 
     monkeypatch.setattr(socket, "getaddrinfo", getaddrinfo)
