@@ -3,7 +3,10 @@
 :func:`turn_to_spec` / :func:`spec_to_turn` carry a validated :class:`TurnRequest` across the wait
 between acceptance and execution. They carry exactly what the gateway built at submission --
 identity, capability grant, persona, flags, evidence -- so a task runs *as the person who
-submitted it, with what they held then*; nothing is looked up again or widened. What they
+submitted it, with what they held then*; nothing is widened. The one thing looked up again is a
+custom agent (:func:`with_custom_agent`): the spec keeps only its id, and it is found under its
+owner when the task runs -- so an edit made after submission applies, and a deleted agent fails
+the task instead of letting it run as the wider base persona it narrows (audit AG-005). What they
 deliberately do not carry, because it is per-request and must not be stored:
 
 * connector sign-ins (``X-Aura-Connector-Token``): a background task has no live caller to hold
@@ -17,9 +20,11 @@ error kinds, the same retryability).
 
 from __future__ import annotations
 
+from dataclasses import replace
 from typing import Any, Mapping
 
 from ..domain.caller_context import CallerContext
+from ..domain.custom_agents import is_custom_agent_id
 from ..domain.identifiers import CorrelationId, SessionId, UserId
 from ..domain.llm import RoutingPolicy
 from ..domain.reasoning import ReasoningStrategy
@@ -27,7 +32,10 @@ from ..kernel.kernel import TurnRequest
 from ..observability.logging import get_logger
 from .models import AgentTask, TaskOutcome, TaskStatus
 
-__all__ = ["KernelTaskRunner", "turn_to_spec", "spec_to_turn", "SPEC_VERSION"]
+__all__ = [
+    "CustomAgentGone", "KernelTaskRunner", "SPEC_VERSION", "custom_agent_id_of", "spec_to_turn",
+    "turn_to_spec", "with_custom_agent",
+]
 
 logger = get_logger("tasks.runner")
 
@@ -71,6 +79,12 @@ def turn_to_spec(turn: TurnRequest) -> dict[str, Any]:
             {"id": c.id, "text": c.text.raw(), "source": c.source} for c in turn.caller_context
         ],
         "preferred_language": turn.preferred_language,
+        # The id only: the agent is looked up again, under its owner, when the task runs, so an
+        # edit or a deletion made after submission applies (audit AG-005).
+        "custom_agent": turn.custom_agent.id if turn.custom_agent is not None else None,
+        # The user's clock for the record tools: a task can run hours after the request that
+        # carried the header, so it travels with the spec (older specs simply lack it).
+        "timezone": turn.timezone,
     }
 
 
@@ -108,17 +122,61 @@ def spec_to_turn(spec: Mapping[str, Any], *, task: AgentTask) -> TurnRequest:
             for c in spec.get("caller_context") or ()
         ),
         preferred_language=spec.get("preferred_language"),
+        timezone=spec.get("timezone"),
         task_id=task.id,
     )
 
 
+class CustomAgentGone(Exception):
+    """The custom agent a task was submitted with no longer exists (or never was this owner's)."""
+
+
+def custom_agent_id_of(spec: Mapping[str, Any], task: AgentTask) -> str | None:
+    """The custom agent the task runs as, or ``None`` for a built-in persona.
+
+    The spec names it; a task stored before the spec did still has it as ``persona`` (the record
+    keeps whatever the person asked for), which is enough to run it as that agent.
+    """
+    named = spec.get("custom_agent")
+    if named:
+        return str(named)
+    return task.persona if is_custom_agent_id(task.persona) else None
+
+
+async def with_custom_agent(
+    turn: TurnRequest, spec: Mapping[str, Any], task: AgentTask, custom_agents: Any
+) -> TurnRequest:
+    """``turn`` with its custom agent attached, looked up under the task's owner.
+
+    A custom agent only ever narrows its base persona, so a turn that should have run as one
+    must not quietly run as the base: if the agent cannot be found the task fails
+    (:class:`CustomAgentGone`) rather than widening.
+    """
+    agent_id = custom_agent_id_of(spec, task)
+    if agent_id is None:
+        return turn
+    found = await custom_agents.get(turn.user_id, agent_id) if custom_agents is not None else None
+    if found is None:
+        raise CustomAgentGone(agent_id)
+    return replace(turn, custom_agent=found)
+
+
 class KernelTaskRunner:
-    def __init__(self, kernel: Any) -> None:
+    def __init__(self, kernel: Any, custom_agents: Any = None) -> None:
         self._kernel = kernel
+        self._custom_agents = custom_agents
 
     async def __call__(self, task: AgentTask, spec: Mapping[str, Any]) -> TaskOutcome:
         try:
             turn = spec_to_turn(spec, task=task)
+            turn = await with_custom_agent(turn, spec, task, self._custom_agents)
+        except CustomAgentGone:
+            return TaskOutcome(
+                status=TaskStatus.FAILED, release_reservation=True,
+                error={"kind": "agent_not_found", "retryable": False, "details": {},
+                       "message": "the custom agent this task was submitted with no longer "
+                                  "exists, so it was not run as a different agent"},
+            )
         except Exception as exc:
             logger.warning("a task's stored request is unusable", exc_info=True)
             return TaskOutcome(

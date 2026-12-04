@@ -74,6 +74,16 @@ Ingest, upload, delete and pin/unpin require `manage_knowledge` (Owner or Admin)
 
 - **Personal memory in team turns.** A team chat turn does not recall the person's private memory
   (spec §5.2), because teammates read the answer.
+- **Private data in team turns, everywhere it could enter.** The rule above is enforced by the
+  turn's *scope* (`knowledge_owner` is not the person), not by the `use_memory` flag, because a
+  delegated sub-turn is built without that flag yet carries the parent's scope. In a team turn the
+  kernel loads neither memory nor the person's goals, does not offer the tools tagged
+  `personal_data`, and `ToolPolicy` refuses them (`team_scope_private_data`, a deny, not a
+  confirmation: the person approving is not who reads the answer). The tagged tools are
+  `recall_memory`, the four `list_*` Personal-OS readers, `recall_session_checkpoint` (it accepts
+  another conversation's session id), `project_status` and `list_agent_tasks`. Writes are not
+  tagged: they land on the person and answer with an id. A new tool that reads a per-person store
+  belongs in that list.
 - **The response cache.** It is namespaced by person *and* scope, so an answer built from team
   documents is never served in the person's personal workspace, including after they leave the
   team.

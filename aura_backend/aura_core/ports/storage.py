@@ -327,7 +327,12 @@ class PersonalOsStore(Protocol):
     async def put(self, record: PersonalOsRecord) -> PersonalOsRecord | None:
         """Store a new record. May return the record as stored when it differs from the one
         given -- e.g. a health record merged onto that day's existing row, under that row's id.
-        ``None`` means it was stored as given."""
+        ``None`` means it was stored as given.
+
+        A health day is one record: a *different* record for a day that already has one is merged
+        onto it, adding to the running totals (``ADDITIVE_HEALTH_FIELDS``) and replacing weight --
+        the same arithmetic as the app's own ``logWater`` and friends (audit AG-003). The same
+        record put again states its values again; it does not add them twice."""
         ...
 
     async def get(self, record_id: PersonalOsRecordId, *, owner_id: UserId) -> PersonalOsRecord | None:

@@ -57,13 +57,16 @@ from ..history.run_search import parse_bound
 from ..observability.logging import get_logger
 from ..tasks import (
     AgentTask,
+    CustomAgentGone,
     IdempotencyInProgressError,
     IdempotencyKeyReusedError,
     TaskPriority,
     TaskStatus,
+    custom_agent_id_of,
     is_stale,
     spec_to_turn,
     turn_to_spec,
+    with_custom_agent,
 )
 from .idempotency import IDEMPOTENCY_HEADER, REPLAYED_HEADER, parse_idempotency_key
 
@@ -265,6 +268,21 @@ def register_agent_task_ops(
             raise NotFoundError("task not found")
         return await _fresh(task)
 
+    async def _with_agent(turn: Any, spec: Any, task: AgentTask) -> Any:
+        """``turn`` (rebuilt from a stored spec) with the task's custom agent attached.
+
+        The spec is rewritten from this turn when a task is approved or retried, so the agent has
+        to be on it or the next run would drop its narrowing (audit AG-005). One that is gone is
+        refused (404), not carried on to the wider base persona.
+        """
+        try:
+            return await with_custom_agent(turn, spec, task, getattr(container, "custom_agents", None))
+        except CustomAgentGone:
+            raise NotFoundError(
+                "the custom agent this task was submitted with no longer exists",
+                details={"agent_id": custom_agent_id_of(spec, task)},
+            ) from None
+
     def _view(task: AgentTask, *, with_queue: bool = False, replay: bool | None = None) -> dict[str, Any]:
         body: dict[str, Any] = {"task": task.public()}
         if with_queue:
@@ -353,7 +371,8 @@ def register_agent_task_ops(
         delivery_view = delivery.to_dict(task_id, goal) if delivery is not None else None
         if delivery_view is not None:
             turn = replace(turn, delivery=delivery_view)
-        reservation, turn = await admit_turn(caller, persona, turn)
+        # `turn.agent`, as /chat does: the persona the turn runs on (a custom agent's base).
+        reservation, turn = await admit_turn(caller, turn.agent, turn)
         try:
             # Consent is refused here, at submission, not discovered later in a failed task.
             # After admission, because admission can grant a customer's Engineer capability
@@ -731,7 +750,8 @@ def register_agent_task_ops(
             if spec is None:
                 raise NotFoundError("the task's request is no longer stored; submit it again")
             turn = spec_to_turn({**spec, "approval_ids": list(payload.approval_ids)}, task=task)
-            reservation, turn = await admit_turn(caller, task.persona, turn)
+            turn = await _with_agent(turn, spec, task)
+            reservation, turn = await admit_turn(caller, turn.agent, turn)
             try:
                 now = _now()
                 queued = task.with_(
@@ -790,7 +810,8 @@ def register_agent_task_ops(
             if spec is None:
                 raise NotFoundError("the task's request is no longer stored; submit it again")
             turn = spec_to_turn(spec, task=task)
-            reservation, turn = await admit_turn(caller, task.persona, turn)
+            turn = await _with_agent(turn, spec, task)
+            reservation, turn = await admit_turn(caller, turn.agent, turn)
             try:
                 await container.kernel.preflight(turn)
                 now = _now()

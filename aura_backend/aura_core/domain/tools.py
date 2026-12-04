@@ -37,6 +37,7 @@ __all__ = [
     "intersect_tool_grants",
     "NESTED_DISPATCH_TAG",
     "NETWORK_TAG",
+    "PERSONAL_DATA_TAG",
 ]
 
 #: A tool tagged with this runs further tool calls through the same ``ToolRegistry`` while it
@@ -49,6 +50,12 @@ NESTED_DISPATCH_TAG = "nested_dispatch"
 #: Marks a tool that reaches a network service on the caller's behalf (a web fetch, a forge call,
 #: a bridged MCP server). The ``strict`` autonomy profile refuses these outright (ADR-041).
 NETWORK_TAG = "network"
+
+#: Marks a tool that *reads* the person's own never-shared data -- memory, Personal-OS records
+#: (tasks, calendar, finance, health), session history, agent runs (ADR-034 §2). A team-scoped turn
+#: refuses it, whoever asked: a teammate reads the answer (ADR-034 §5). Writes are not tagged;
+#: they land on the person and answer with an id.
+PERSONAL_DATA_TAG = "personal_data"
 
 
 class ToolSensitivity(int, enum.Enum):

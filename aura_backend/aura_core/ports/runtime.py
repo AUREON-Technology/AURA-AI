@@ -124,6 +124,40 @@ class ToolContext:
         """Whether this turn's agent-level grant (names and prefixes) permits ``name``."""
         return tool_grant_permits(name, self.allowed_tools, self.allowed_tool_prefixes)
 
+    @property
+    def persona_ids(self) -> tuple[str, ...]:
+        """Every persona id a policy rule scoped to ``personas`` may name for this turn.
+
+        A custom agent runs under ``custom:<id>`` but is its base persona plus narrowing, so a rule
+        written for the base must govern it too -- otherwise creating a custom agent would turn an
+        operator's deny into a pass (ADR-041: a rule can only make a call stricter; audit AG-007).
+        The base rides ``metadata["base_agent_id"]``, set by the kernel for a custom turn.
+        """
+        ids: list[str] = []
+        for candidate in (self.agent_id, self.metadata.get("base_agent_id")):
+            if isinstance(candidate, str) and candidate and candidate not in ids:
+                ids.append(candidate)
+        return tuple(ids)
+
+    @property
+    def team_scoped(self) -> bool:
+        """Whether this turn runs in a team workspace (ADR-034): its shareable-data owner is a
+        ``workspace:`` scope, not the person. A team turn's answer is read by teammates, so it may
+        not draw on the person's never-shared data -- memory, goals, Personal-OS records, session
+        history, agent runs (``PERSONAL_DATA_TAG``)."""
+        return self.knowledge_owner is not None and self.knowledge_owner != self.user_id
+
+    @property
+    def timezone(self) -> str | None:
+        """The user's IANA zone name for this turn, or ``None`` when the client sent none.
+
+        Caller data rather than a policy input, so it rides ``metadata`` (like ``origin``) and not
+        a dedicated slot. The kernel validates it before it gets here; a tool that turns it into a
+        ``ZoneInfo`` should still go through ``aura_core.text.timezone.resolve_timezone``.
+        """
+        value = self.metadata.get("timezone")
+        return value if isinstance(value, str) and value else None
+
 
 @runtime_checkable
 class Tool(Protocol):

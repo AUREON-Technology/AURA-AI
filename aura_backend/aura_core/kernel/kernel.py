@@ -79,6 +79,7 @@ from ..domain.identifiers import PlanId, StepId
 from ..domain.planning import Plan, PlanStep, StepKind, StepStatus
 from ..domain.reasoning import ReasoningStrategy
 from ..domain.tools import (
+    PERSONAL_DATA_TAG,
     ToolSensitivity,
     intersect_tool_grants,
     tool_grant_permits,
@@ -295,6 +296,11 @@ class TurnRequest:
     #: when the message has no clear language (a link, a number, code). ``None`` -- an old app,
     #: a service key -- leaves such a message to the model, as before.
     preferred_language: str | None = None
+    #: The user's IANA timezone (``"Asia/Riyadh"``), from ``X-Client-Timezone``, already validated.
+    #: The personal-OS tools read a time written without an offset in this zone and show instants
+    #: back in it (``ToolContext.timezone``; audit AG-002). ``None`` -- an old app, a service key --
+    #: leaves such a value exactly as written, as before.
+    timezone: str | None = None
     #: The agent task (``aura_core/tasks``, ADR-043) this turn runs for, set only by the task
     #: queue. It changes nothing about how the turn runs; it is carried onto the turn's usage
     #: record so spend can be grouped by task.
@@ -1680,9 +1686,14 @@ class AIKernel:
         skip_private = self._private_context_unservable(request)
         if skip_private:
             self._note_private_context_skipped(request)
+        # ADR-034 §2/§5: a team turn's answer is read by teammates, so it draws on the team's corpus
+        # and never on the person's memory or goals. Decided by the scope, not by `use_memory`: a
+        # delegated sub-turn is built without that flag (it defaults on) yet carries the parent's
+        # `knowledge_owner`, and a flag nobody remembers to copy is how it leaked (audit AG-004).
+        team_scoped = self._team_scoped(request)
 
         async def recall() -> list[MemoryHit]:
-            if skip_private or not (request.use_memory and deps.memory is not None):
+            if team_scoped or skip_private or not (request.use_memory and deps.memory is not None):
                 return []
             try:
                 return await deps.memory.recall(
@@ -1736,7 +1747,7 @@ class AIKernel:
                 return Conversation(), "", False
 
         async def load_goals() -> Sequence[GoalSnapshot]:
-            if skip_private or deps.goals is None:
+            if team_scoped or skip_private or deps.goals is None:
                 return ()
             try:
                 return await deps.goals.active_summaries(request.user_id)
@@ -2495,6 +2506,13 @@ class AIKernel:
             lookups.desktop[key] = active
         return active
 
+    @staticmethod
+    def _team_scoped(request: TurnRequest) -> bool:
+        """Whether the turn runs in a team workspace: its shareable-data owner is not the person
+        (``ToolContext.team_scoped`` is the same fact for a tool)."""
+        owner = request.knowledge_owner
+        return owner is not None and owner != request.user_id
+
     async def _tool_declarations(self, request: TurnRequest) -> tuple[Mapping[str, Any], ...]:
         deps = self._deps
         if not (request.use_tools and deps.tools is not None):
@@ -2521,6 +2539,13 @@ class AIKernel:
             )
             if allowed_tools is not None:
                 allowed_tools = allowed_tools - unavailable
+        if self._team_scoped(request):
+            # Not offered, not requested: `ToolPolicy` refuses these in a team turn anyway
+            # (ADR-034 §5), so offering them only invites a call that comes back denied.
+            declarations = tuple(
+                d for d in declarations
+                if PERSONAL_DATA_TAG not in self._tool_tags(str(d.get("name", "")))
+            )
         # A capability bound to another persona (the Engineer's) is not advertised either: the
         # policy would refuse the call (ADR-058), so offering it only teaches the model a tool it
         # cannot use. Applied before the grant check so the unrestricted orchestrator is covered.
@@ -2540,6 +2565,19 @@ class AIKernel:
             d for d in declarations
             if tool_grant_permits(str(d.get("name", "")), allowed_tools, allowed_prefixes)
         )
+
+    def _base_agent_id(self, request: TurnRequest, agent: Any) -> str | None:
+        """The built-in persona the turn runs on: itself, or what its custom agent is built on --
+        resolved as the turn resolves it, so a base the caller may not use is the orchestrator."""
+        if request.custom_agent is None or self._deps.agents is None:
+            return agent.id if agent is not None else None
+        return self._deps.agents.resolve(request.agent, capabilities=request.capabilities).id
+
+    def _tool_tags(self, name: str) -> tuple[str, ...]:
+        try:
+            return tuple(self._deps.tools.spec(name).tags)
+        except Exception:
+            return ()
 
     def _is_side_effecting(self, name: str) -> bool:
         try:
@@ -2804,6 +2842,11 @@ class AIKernel:
                 "workspace_root": request.workspace_root,
                 "host_device_id": request.host_device_id,
                 "origin": request.origin,
+                # The built-in persona a custom agent is built on, so an operator's persona-scoped
+                # policy rule governs the custom agent too (`ToolContext.persona_ids`, AG-007).
+                "base_agent_id": self._base_agent_id(request, agent),
+                # The user's IANA zone, for the record tools (`ToolContext.timezone`, AG-002).
+                "timezone": request.timezone,
                 # ADR-063: which task this turn works for and where its code must go.
                 "task_id": request.task_id,
                 "delivery": dict(request.delivery) if request.delivery else None,

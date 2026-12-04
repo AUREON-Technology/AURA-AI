@@ -56,6 +56,11 @@ _UNRESOLVED_REFERENCE = object()
 #: docstrings rather than shared code.
 _OUTPUT_TOKEN = re.compile(r"\$\{\s*([A-Za-z0-9_.\-]+)\.output\s*\}")
 
+#: How deep into an array/object argument references are resolved. Real arguments are one or two
+#: levels (`operations[].content`); the cap exists only so a pathologically nested value cannot
+#: exhaust the stack.
+_MAX_RESOLVE_DEPTH = 32
+
 
 def _resolve_output_tokens(
     arguments: Mapping[str, Any], plan: Plan
@@ -65,25 +70,37 @@ def _resolve_output_tokens(
     This is what stops a dependent step from ever calling its tool with LLM-fabricated content
     standing in for "whatever the earlier step produced": a token that names a step which never
     ran, is not yet SUCCEEDED, or produced no result is left unresolved and reported back, so the
-    caller can fail the step instead of dispatching it. Non-string argument values pass through
-    unchanged -- a token can only appear inside text a model wrote.
+    caller can fail the step instead of dispatching it. Strings are resolved wherever they sit --
+    top level, or as a value inside an array or object argument (``write_files.operations``,
+    ``github_commit_files.files``) -- because a reference there is just as much a placeholder and
+    would otherwise be written into the file verbatim. Numbers, booleans and dictionary keys pass
+    through unchanged.
     """
     unresolved: list[str] = []
     by_id = {s.id.value: s for s in plan.steps}
 
-    def resolve(value: Any) -> Any:
-        if not isinstance(value, str):
+    def repl(match: "re.Match[str]") -> str:
+        ref = match.group(1)
+        dep = by_id.get(ref)
+        if dep is None or dep.status is not StepStatus.SUCCEEDED or dep.result is None:
+            unresolved.append(ref)
+            return match.group(0)
+        return dep.result
+
+    def resolve(value: Any, depth: int = 0) -> Any:
+        if isinstance(value, str):
+            return _OUTPUT_TOKEN.sub(repl, value)
+        # Past the cap a value is left as it is; the schema check scans iteratively and refuses a
+        # reference that survives there, so deep nesting cannot smuggle a placeholder through.
+        if depth >= _MAX_RESOLVE_DEPTH:
             return value
-
-        def repl(match: "re.Match[str]") -> str:
-            ref = match.group(1)
-            dep = by_id.get(ref)
-            if dep is None or dep.status is not StepStatus.SUCCEEDED or dep.result is None:
-                unresolved.append(ref)
-                return match.group(0)
-            return dep.result
-
-        return _OUTPUT_TOKEN.sub(repl, value)
+        if isinstance(value, Mapping):
+            return {key: resolve(item, depth + 1) for key, item in value.items()}
+        if isinstance(value, list):
+            return [resolve(item, depth + 1) for item in value]
+        if isinstance(value, tuple):
+            return tuple(resolve(item, depth + 1) for item in value)
+        return value
 
     resolved = {key: resolve(value) for key, value in arguments.items()}
     return resolved, unresolved

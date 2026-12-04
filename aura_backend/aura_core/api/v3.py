@@ -49,6 +49,7 @@ from ..domain.model_settings import SERVER_DEFAULTS, ModelSettings
 from ..domain.plans import PlanLimitError
 from ..llm.workload import workload_class_for_turn
 from ..text.language import CLIENT_LANGUAGE_HEADER, normalize_language
+from ..text.timezone import TIMEZONE_HEADER, normalize_timezone
 from ..domain.memory import MemoryKind, MemoryQuery
 from ..domain.output_schema import check_output_schema
 from ..agents.registry import CONDITIONAL_TOOLS
@@ -111,6 +112,11 @@ _MAX_CONNECTOR_TOKEN_CHARS = 8192
 def _client_language(request: Any) -> str | None:
     """The app's display language from ``X-Client-Language`` (``"ar"``/``"en"``), or ``None``."""
     return normalize_language(request.headers.get(CLIENT_LANGUAGE_HEADER))
+
+
+def _client_timezone(request: Any) -> str | None:
+    """The user's IANA zone from ``X-Client-Timezone``, or ``None`` when absent or not a real zone."""
+    return normalize_timezone(request.headers.get(TIMEZONE_HEADER))
 
 
 def _connector_tokens(request: Any) -> dict[str, Credential]:
@@ -838,6 +844,9 @@ def build_router(container: Any, *, authenticator: Any, rate_limiter: Any = None
             # The app's display language (X-Client-Language), the fallback for a message with no
             # clear language of its own (prompts/language.py). A service key has no app.
             preferred_language=None if caller.is_service else _client_language(request),
+            # The user's own zone (X-Client-Timezone): the record tools read a time written
+            # without an offset in it. A service key has no user clock.
+            timezone=None if caller.is_service else _client_timezone(request),
         )
 
     def vision_status() -> dict[str, bool]:

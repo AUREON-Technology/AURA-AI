@@ -139,18 +139,31 @@ class TestTemplateTokenScanIsLinear:
         assert validate_arguments(tool_spec, {"text": payload}) == {"text": payload}
         assert time.perf_counter() - started < 1.0
 
-    def test_a_real_token_is_still_refused(self) -> None:
+    def test_a_real_step_reference_is_still_refused(self) -> None:
         spec = ParameterSpec(name="text", type="string", description="d")
         tool_spec = ToolSpec(name="t", description="d", parameters=(spec,))
-        for text in ("${step.output}", "x ${ y } z", "${}", "}${a}", "${ ${a}"):
+        for text in ("${step.output}", "x ${ s1.output } z", "}${a.output}", "${ ${a.output}"):
             with pytest.raises(ValidationError):
                 validate_arguments(tool_spec, {"text": text})
 
+    def test_other_interpolation_is_content_not_a_placeholder(self) -> None:
+        # Audit AG-001: shell/JS/Dart interpolation must reach the tool untouched.
+        spec = ParameterSpec(name="text", type="string", description="d")
+        tool_spec = ToolSpec(name="t", description="d", parameters=(spec,))
+        for text in ("x ${ y } z", "${}", "}${a}", "${ ${a}", 'echo "${HOME}"'):
+            assert validate_arguments(tool_spec, {"text": text}) == {"text": text}
+
     def test_the_linear_scan_agrees_with_the_pattern_it_replaces(self) -> None:
         rng = random.Random(20261122)
+        # An alphabet that can spell `${ s1.output }`, so both outcomes are actually exercised.
+        pieces = ["${", "}", "a", " ", ".output", "$", "."]
+        hits = 0
         for _ in range(4000):
-            text = "".join(rng.choice("${}ab ") for _ in range(rng.randint(0, 14)))
-            assert _has_template_token(text) == bool(_TEMPLATE_TOKEN.search(text)), text
+            text = "".join(rng.choice(pieces) for _ in range(rng.randint(0, 10)))
+            expected = bool(_TEMPLATE_TOKEN.search(text))
+            hits += expected
+            assert _has_template_token(text) == expected, text
+        assert 0 < hits < 4000
 
 
 # ------------------------------------------------------------------------- domain/tools.py

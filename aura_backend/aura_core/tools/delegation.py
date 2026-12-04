@@ -43,7 +43,9 @@ from ..domain.caller_context import CallerContext
 from ..domain.connectors import CONNECTOR_TOKEN_PREFIX
 from ..domain.errors import ToolExecutionError
 from ..domain.identifiers import CorrelationId
-from ..domain.tools import NESTED_DISPATCH_TAG, ToolCategory, ToolSensitivity, intersect_tool_grants
+from ..domain.tools import (
+    NESTED_DISPATCH_TAG, PERSONAL_DATA_TAG, ToolCategory, ToolSensitivity, intersect_tool_grants,
+)
 from ..observability.logging import get_logger
 from ..ports.runtime import Tool, ToolContext
 from .base import param, tool
@@ -255,6 +257,9 @@ def build_delegation_tools(
             # WP8: a delegated sub-turn acts for the same device as its parent, so a phone cannot
             # reach the desktop unheld by going through the orchestrator.
             origin=(context.metadata or {}).get("origin"),
+            # The same person's clock: a delegated sub-turn writing a calendar event reads "14:30"
+            # in the user's zone, not the server's.
+            timezone=context.timezone,
             # The same person's delegated-connector tokens (AP10): a sub-turn reads as its caller.
             connector_tokens={key.removeprefix(CONNECTOR_TOKEN_PREFIX): token
                               for key, token in context.credentials.items()
@@ -423,6 +428,10 @@ def _build_task_tools(tasks: AgentTaskManager, handoffs: HandoffStore | None) ->
         category=ToolCategory.SYSTEM,
         sensitivity=ToolSensitivity.PERSONAL,
         timeout_s=10.0,
+        # It lists every one of the person's background tasks with the text of its subtask, which
+        # can carry what they said in a personal conversation: never read in a team turn
+        # (ADR-034 §5). Reading one task by the id this turn was given is not tagged.
+        tags=(PERSONAL_DATA_TAG,),
     )
     async def list_agent_tasks(context: ToolContext, limit: int = 10) -> str:
         found = await tasks.list(context.user_id.value, limit=limit)

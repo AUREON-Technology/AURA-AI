@@ -59,7 +59,7 @@ from pathlib import Path
 from typing import Any, Mapping, Sequence
 
 from ..domain.errors import ToolExecutionError
-from ..domain.tools import ParameterSpec, ToolCategory, ToolSensitivity
+from ..domain.tools import PERSONAL_DATA_TAG, ParameterSpec, ToolCategory, ToolSensitivity
 from ..ports.runtime import Tool, ToolContext
 from . import workspace_deps as wd
 from .analysis import _finite, _lists, _strings
@@ -1400,7 +1400,8 @@ def _project_status_tool(engineer_runs: Any, agent_runs: Any) -> Tool:
               required=False, default="both", enum=("engineer", "agent", "both")),
         param("limit", "integer", "Most recent records to read (default 100).", required=False, default=100,
               minimum=1, maximum=200),
-        timeout_s=30.0, max_result_chars=30_000, **_common(),
+        timeout_s=30.0, max_result_chars=30_000,
+        **{**_common(), "tags": (*_common()["tags"], PERSONAL_DATA_TAG)},
     )
     async def project_status(context: ToolContext, question: str = "What is the status and were there any errors?",
                              source: str = "both", limit: int = 100) -> str:

@@ -37,7 +37,12 @@ scoped by `personas`, `sensitivities` and `host_routed`. `ToolPolicy.evaluate` c
   user (a call the user has already confirmed passes);
 - `allow_only` is a *mismatch → deny or confirm* rule (`on_mismatch`), never a grant; it matches
   with `fullmatch`, because a search would let `pytest; rm -rf /` satisfy `pytest`;
-- nothing a rule says can make a denied, capability-less or tool-declared-confirm call easier.
+- nothing a rule says can make a denied, capability-less or tool-declared-confirm call easier;
+- a rule scoped to `personas` also governs every **custom agent** built on that persona. A custom
+  agent runs under `custom:<id>` but is its base persona plus narrowing, so the policy matches
+  `personas` against all of `ToolContext.persona_ids` (the agent's own id and, from the kernel,
+  its base). Matching the custom id alone would let anyone turn an operator's deny into a pass by
+  creating an agent on that base.
 
 The decision's reason names the rule (`policy_rule_deny:<id>`) and the registry's audit event
 carries the `rule` and the `autonomy` profile in its `detail`. An argument named `path` (or

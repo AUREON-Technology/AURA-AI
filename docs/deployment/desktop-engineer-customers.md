@@ -16,8 +16,16 @@ Startup refuses `AURA_ENGINEER_FOR_CUSTOMERS=true` together with any of these:
 | `AURA_MCP_ENABLED` | `false` | MCP servers are the operator's. |
 | `AURA_TOOLS_REQUIRE_CONFIRMATION` | `true` (default) | Per-call confirmation stays mandatory. |
 | `AURA_ENGINEER_AGENT_ROLES` | must not contain `User` | That grant would give every account the Engineer, plan or not. |
+| `AURA_OPS_LOKI_URL`, `AURA_OPS_PROMETHEUS_URL`, `AURA_OPS_TEMPO_URL`, `AURA_OPS_RAILWAY_*` | not set | They register `query_telemetry`, which reads the operator's logs and metrics with the operator's token. Those hold every other customer's data, and a customer's plan is all the Engineer persona needs to be offered it. |
+| `AURA_OPEN_EXEC_TOOLS_ENABLED` | `false` (default) | `generate_and_run_tests` runs code in a child of the gateway process, as the gateway's user, with its environment in reach. |
+| `AURA_TOOLS_FILES_ROOT` | not set (default) | `list_files`, `read_file` and the workspace readers would show every customer the one operator directory. |
 
-The Railway target already meets all four, unless one was changed by hand.
+The first five are met by the Railway target unless one was changed by hand. **Check the last
+three on the Railway service before turning the switch on, and before deploying a build that
+contains these refusals**: if the switch is already on and any of them is set, the gateway will
+refuse to start. (`AURA_OPS_PLATFORM_ORIGINS`, which only probes the platform's public
+`/health/*` endpoints, is not affected.) The operator's own telemetry and exec tools belong on a
+deployment that does not serve customers' Engineers.
 
 ## Turn it on
 

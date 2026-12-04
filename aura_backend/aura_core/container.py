@@ -805,7 +805,8 @@ class Container:
         )
         self.task_queue = (
             AgentTaskQueue(
-                store=self.agent_task_store, runner=KernelTaskRunner(self.kernel),
+                store=self.agent_task_store,
+                runner=KernelTaskRunner(self.kernel, custom_agents=self.custom_agents),
                 settings=settings.agent_tasks, clock=self.clock,
                 on_finished=self._notify_task_update,
             )

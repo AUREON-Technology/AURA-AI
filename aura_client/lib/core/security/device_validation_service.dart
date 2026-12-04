@@ -7,6 +7,7 @@ import 'package:http/http.dart' as http;
 import '../config/backend_url_policy.dart';
 import '../config/config.dart';
 import '../platform/client_language.dart';
+import '../platform/device_timezone.dart';
 import 'app_attest_client.dart';
 import 'hardware_attestation_client.dart';
 import 'play_integrity_client.dart';
@@ -149,6 +150,10 @@ class DeviceValidationService {
     if (attestation.nonce != null) {
       headers['X-Device-Attestation-Nonce'] = attestation.nonce!;
     }
+    // The user's own zone, so the assistant's calendar and task tools read "14:30" as theirs
+    // (audit AG-002). Omitted, not sent empty, when the platform cannot say.
+    final zone = await ClientTimezone.current();
+    if (zone != null) headers[clientTimezoneHeader] = zone;
     return headers;
   }
 
