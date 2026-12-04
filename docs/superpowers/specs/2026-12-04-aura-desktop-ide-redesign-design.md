@@ -112,9 +112,9 @@ not used.
 
 ### 4.3 Pairing
 
-1. On the phone (or web app): Remote Control > pair a desktop. The phone spec places that screen
-   (it proposes the Engineer tab's menu, since the phone's You settings stay as they are; the owner
-   is asked to confirm there). The server issues a key
+1. On the phone (or web app): Remote Control > pair a desktop. On the phone, Remote Control opens
+   from the Engineer tab and from one row under You > Settings (owner's answer, given in the phone
+   spec session). The server issues a key
    `XXXX-XXXX-XXXX`, from the 31-character alphabet today's codes use (no `0 O 1 I L`).
 2. At the computer: IDE Settings > Remote Control, type the key, Connect.
 3. The key works once, for 10 minutes, with a cap on wrong tries.
@@ -233,9 +233,12 @@ disconnects (`with_keepalive`, `aura_core/api/v3.py:158-188`). It must become a 
   that needs a yes waits.
 - Existing step, time and spend limits bound a turn nobody is watching.
 
-**How long an approval waits:** today a held chat action expires after 1 hour
-(`confirmations.py:72`) and background tasks wait 24 hours. With alerts and quiet hours one hour
-may be too short; the owner is asked in the phone spec session.
+**How long an approval waits:** a held action in an Engineer session stays valid **24 hours**;
+Copilot holds stay at 1 hour (owner's answer, given in the phone spec session). Today a held chat
+action expires after 1 hour (`confirmations.py:72`), so this is a change, and the longer window
+belongs in the phase 4 ADR.
+
+**Cloud sessions** are for operator accounts only for now; customers see them greyed (same source).
 
 ### 4.7 Projects (P2, O9)
 
@@ -500,8 +503,6 @@ be built on today's remote control, but file reading needs phase 4 and joining n
 
 ## 13. Still undecided
 
-- How long a held approval waits (4.6), and where the phone puts Remote Control (4.3); both
-  being asked in the phone spec session.
 - How the new "project" relates to today's Engineer Projects (4.7).
 - Whether Connectors (only GitHub has a user-facing backend today) and Test & Debug are specced
   next, and when.
