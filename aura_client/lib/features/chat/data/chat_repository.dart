@@ -705,9 +705,13 @@ class ChatRepository {
   /// local copy of the held turn, so it resends just their approval ids. The server resumes the
   /// held turn as it was proposed -- its own message, persona, folder and computer -- and streams
   /// the answer into this conversation. Returns whether the turn was answered.
+  ///
+  /// [agentId] is the persona of the screen that approved, which the reply is asked for and
+  /// labelled with; null means the active persona.
   Future<bool> approveServerHeld({
     required String conversationId,
     required List<ServerApproval> approvals,
+    String? agentId,
   }) async {
     if (approvals.isEmpty || _isStreaming(conversationId)) return false;
     return sendChatMessage(
@@ -716,6 +720,7 @@ class ChatRepository {
       userContent: 'approve',
       approvalIds: [for (final a in approvals) a.approvalId],
       persistUserMessage: false,
+      agentId: agentId,
     );
   }
 

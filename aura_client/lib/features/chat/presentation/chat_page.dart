@@ -262,7 +262,9 @@ class _ChatPageState extends ConsumerState<ChatPage> {
                     ),
                     PendingActionsCard(conversationId: activeSessionId),
                     // Audit E3: held calls of this chat raised on another device.
-                    AuraReadableWidth(child: ServerApprovalsBanner(conversationId: activeSessionId)),
+                    AuraReadableWidth(
+                      child: ServerApprovalsBanner(conversationId: activeSessionId, agentId: agentId),
+                    ),
                     // WP8: which folder on the user's computer an Engineer turn works in.
                     if (isEngineer) const EngineerDesktopBar(),
                     AuraReadableWidth(

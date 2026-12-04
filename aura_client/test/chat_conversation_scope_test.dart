@@ -16,12 +16,14 @@ import 'package:aura_client/features/chat/data/active_agent.dart';
 import 'package:aura_client/features/chat/data/agents_repository.dart';
 import 'package:aura_client/features/chat/data/chat_connection_error.dart';
 import 'package:aura_client/features/chat/data/chat_repository.dart';
+import 'package:aura_client/features/chat/data/server_approvals.dart';
 import 'package:aura_client/features/chat/data/tool_catalog_repository.dart';
 import 'package:aura_client/features/chat/data/turn_meta.dart';
 import 'package:aura_client/features/chat/presentation/chat_view_model.dart';
 import 'package:aura_client/features/chat/presentation/widgets/chat_composer.dart';
 import 'package:aura_client/features/chat/presentation/widgets/message_bubble.dart';
 import 'package:aura_client/features/chat/presentation/widgets/pending_actions_card.dart';
+import 'package:aura_client/features/chat/presentation/widgets/server_approvals_banner.dart';
 import 'package:aura_client/features/workspaces/data/workspaces_client.dart';
 import 'package:aura_client/features/workspaces/presentation/share_with_team_button.dart';
 import 'package:aura_client/l10n/generated/app_localizations.dart';
@@ -71,6 +73,7 @@ void main() {
         databaseProvider.overrideWith((ref) => db),
         sseAgentClientProvider.overrideWith((ref) => ControlledSseClient(ref)),
         toolCatalogProvider.overrideWith((ref) async => ToolCatalog.empty),
+        serverApprovalsClientProvider.overrideWithValue(_HeldOnServer()),
       ],
     );
     sse = container.read(sseAgentClientProvider) as ControlledSseClient;
@@ -216,6 +219,27 @@ void main() {
     await tester.pumpWidget(const SizedBox());
   });
 
+  // A call held on another device is approved by its id alone, so the screen has to say who
+  // answers: without it the Engineer session's reply was asked for and labelled as Copilot.
+  testWidgets("approving a server-held call sends as the screen's persona", (tester) async {
+    await tester.pumpWidget(app(const ServerApprovalsBanner(conversationId: 'eng', agentId: 'engineer')));
+    await pumpUntil(tester, () => find.byKey(const ValueKey('server-approvals-approve')).evaluate().isNotEmpty);
+
+    await tester.tap(find.byKey(const ValueKey('server-approvals-approve')));
+    await pumpUntil(tester, () => sse.requests.isNotEmpty);
+
+    expect(sse.requests.single.sessionId, 'eng');
+    expect(sse.requests.single.approvalIds, ['apr.server.1']);
+    expect(sse.requests.single.agentId, 'engineer');
+    sse.reply('eng').done();
+    await pumpUntil(tester, () => container.read(streamingMessageIdProvider('eng')) == null);
+    late List<Message> rows;
+    await tester.runAsync(() async => rows = await rowsOf('eng'));
+    expect(rows.single.agentId, 'engineer');
+    expectCopilotUntouched();
+    await tester.pumpWidget(const SizedBox());
+  });
+
   test("an image attached in 'copilot' is not sent with a message in 'eng'", () async {
     container
         .read(pendingChatImagesProvider('copilot').notifier)
@@ -324,6 +348,14 @@ void main() {
     expect(workspaces.calls, contains('share:eng:2'));
     await tester.pumpWidget(const SizedBox());
   });
+}
+
+/// One call of the Engineer session that the server holds and this device never received.
+class _HeldOnServer implements ServerApprovalsClient {
+  @override
+  Future<List<ServerApproval>> pending() async => const [
+        ServerApproval(approvalId: 'apr.server.1', tool: 'run_command', sessionId: 'eng', turnId: 't9', expiresAt: null),
+      ];
 }
 
 class _InTeam extends ActiveWorkspace {

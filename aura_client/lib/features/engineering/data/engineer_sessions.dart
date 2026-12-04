@@ -3,6 +3,7 @@
 /// server's list of held approvals; nothing about a session run elsewhere is guessed.
 library;
 
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter/foundation.dart';
@@ -27,6 +28,7 @@ class EngineerSession {
     this.lastCommand,
     this.workspaceRoot,
     this.archived = false,
+    this.heldUntil,
   });
 
   /// The conversation id.
@@ -45,11 +47,15 @@ class EngineerSession {
   final String? workspaceRoot;
 
   final bool archived;
+
+  /// When the call this device holds stops being approvable, or null when it holds none.
+  final DateTime? heldUntil;
 }
 
 /// The session as its newest reply shows it. The status is the first that applies: running while a
 /// reply streams; needing approval while the server lists one, or this device still holds an
-/// unanswered call inside the server's window ([kHeldTurnTtl]); failed; stopped; else done.
+/// unanswered call inside the server's window ([kHeldTurnTtl]); failed (no connection, or the
+/// turn was refused or withheld); stopped; else done.
 EngineerSession engineerSessionFrom({
   required String id,
   required Message latestAssistant,
@@ -68,7 +74,7 @@ EngineerSession engineerSessionFrom({
     status = EngineerSessionStatus.running;
   } else if (serverPending || heldHere) {
     status = EngineerSessionStatus.needsApproval;
-  } else if (latestAssistant.content.startsWith(kChatConnectionErrorPrefix)) {
+  } else if (isChatConnectionErrorText(latestAssistant.content) || isChatRefusedText(latestAssistant.content)) {
     status = EngineerSessionStatus.failed;
   } else if (meta.interrupted) {
     status = EngineerSessionStatus.stopped;
@@ -83,6 +89,7 @@ EngineerSession engineerSessionFrom({
     lastCommand: _lastCommand(latestAssistant, meta),
     workspaceRoot: meta.workspaceRoot,
     archived: archived,
+    heldUntil: heldHere ? latestAssistant.createdAt.add(kHeldTurnTtl) : null,
   );
 }
 
@@ -124,18 +131,17 @@ final _latestRepliesProvider = StreamProvider.autoDispose<Map<String, Message>>(
   (ref) => ref.watch(chatRepositoryProvider).watchLatestAssistantMessages(),
 );
 
-/// The conversations the server holds an approval for. Empty when it keeps no approval ledger or
-/// cannot be reached: the list then shows what this device knows.
-final _serverHeldSessionsProvider = FutureProvider.autoDispose<Set<String>>((ref) async {
+/// The approvals the server is waiting on. Empty when it keeps no approval ledger or cannot be
+/// reached: the list then shows what this device knows.
+final _serverHeldProvider = FutureProvider.autoDispose<List<ServerApproval>>((ref) async {
   // Asked again when this device's held calls or replies in flight change.
   ref.watch(pendingConfirmationProvider);
   ref.watch(streamingMessagesProvider);
   try {
-    final pending = await ref.read(serverApprovalsClientProvider).pending();
-    return {for (final approval in pending) ?approval.sessionId};
+    return await ref.read(serverApprovalsClientProvider).pending();
   } catch (e) {
     debugPrint('[Engineer] could not read held approvals: $e');
-    return const {};
+    return const [];
   }
 }, retry: (_, _) => null);
 
@@ -145,7 +151,8 @@ final engineerSessionsProvider = Provider.autoDispose<AsyncValue<List<EngineerSe
   final titles = ref.watch(conversationTitlesProvider).value ?? const <String, String?>{};
   final settings = ref.watch(conversationSettingsProvider).value ?? const <String, ChatConversation>{};
   final streaming = ref.watch(streamingMessagesProvider);
-  final held = ref.watch(_serverHeldSessionsProvider).value ?? const <String>{};
+  final serverHeld = ref.watch(_serverHeldProvider).value ?? const <ServerApproval>[];
+  final held = {for (final approval in serverHeld) ?approval.sessionId};
 
   for (final source in [ids, replies]) {
     if (source.hasError) return AsyncError(source.error!, source.stackTrace ?? StackTrace.empty);
@@ -153,7 +160,7 @@ final engineerSessionsProvider = Provider.autoDispose<AsyncValue<List<EngineerSe
   if (!ids.hasValue || !replies.hasValue) return const AsyncLoading();
 
   final now = DateTime.now();
-  return AsyncData([
+  final sessions = [
     for (final id in ids.requireValue)
       if (replies.requireValue[id] case final reply?)
         engineerSessionFrom(
@@ -165,5 +172,21 @@ final engineerSessionsProvider = Provider.autoDispose<AsyncValue<List<EngineerSe
           title: settings[id]?.title ?? titles[id],
           archived: settings[id]?.archived ?? false,
         ),
-  ]..sort(_byUrgencyThenNewest));
+  ]..sort(_byUrgencyThenNewest);
+
+  // An approval stops waiting when its window closes, with nothing written to say so: look again
+  // at the first such moment still ahead.
+  final ahead = [
+    for (final session in sessions) ?session.heldUntil,
+    for (final approval in serverHeld) ?approval.expiresAt,
+  ].where((moment) => moment.isAfter(now)).toList()
+    ..sort();
+  if (ahead.isNotEmpty) {
+    final timer = Timer(ahead.first.difference(now) + const Duration(milliseconds: 500), () {
+      ref.invalidate(_serverHeldProvider);
+      ref.invalidateSelf();
+    });
+    ref.onDispose(timer.cancel);
+  }
+  return AsyncData(sessions);
 });

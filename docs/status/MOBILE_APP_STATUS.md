@@ -17,8 +17,11 @@ Plan: `docs/superpowers/plans/2026-12-04-aura-engineer-phone-phase1.md` (Tasks 1
 
 - **Chat engine:** one reply in flight per conversation instead of one per app; the composer,
   approval card, suggested actions, attachments and Share with team act on a named conversation.
-  One change a Copilot user can notice: attached images now stay with the chat they were attached
-  in instead of following to the next one opened.
+  Two changes a Copilot user can notice (mobile, web and the desktop agent panel): attached images
+  now stay with the chat they were attached in instead of following to the next one opened; and a
+  reply streaming in one chat no longer locks the others, so one person can have several replies
+  being generated at once. The server's per-person limit
+  (`user_max_concurrent_generations`) defaults to none.
 - **Session summaries** (`features/engineering/data/engineer_sessions.dart`): built; no screen
   shows them yet.
 - **Activity** (`/engineer-activity`) and **Cloud workspaces** (`/engineer-workspaces`) pages
@@ -28,12 +31,12 @@ Plan: `docs/superpowers/plans/2026-12-04-aura-engineer-phone-phase1.md` (Tasks 1
   6, 7, 8). They wait for the desktop Engineer palette and `AuraUnavailable`, not on `main` on
   2026-12-05.
 
-Evidence: `flutter analyze` clean; `flutter test` 1806 passed, 5 skipped, 0 failed (before the
+Evidence: `flutter analyze` clean; `flutter test` 1810 passed, 5 skipped, 0 failed (before the
 change, `a2880aeb`: 1761 passed, 5 skipped); `test/ux`, `test/l10n` and the contrast test 258
 passed; `flutter build web` succeeded; `flutter build apk --release` succeeded (87.7 MB, signed
 with the debug key because this machine has no release signing, never installed). **Not shown:**
 any screen on a device, screens beside the design, the by-hand check that an Engineer send leaves
-Copilot's chat alone, screen-reader output, right-to-left layout by eye.
+Copilot's chat alone, two Copilot chats answering at once against a real server, screen-reader output, right-to-left layout by eye.
 
 ## Update 2026-12-02 (chat UI from the client UX audit, branch `anas/jolly-pasteur-upn4f7`, draft PR #343)
 

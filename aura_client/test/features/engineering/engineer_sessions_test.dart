@@ -51,6 +51,7 @@ EngineerSession _from(Message reply, {bool streaming = false, bool serverPending
       now: _now,
     );
 
+/// Answers as the server does: an approval past its expiry is no longer listed.
 class _Approvals implements ServerApprovalsClient {
   _Approvals([this.rows = const [], this.fails = false]);
 
@@ -60,7 +61,7 @@ class _Approvals implements ServerApprovalsClient {
   @override
   Future<List<ServerApproval>> pending() async {
     if (fails) throw AuraApiError(error: 'unreachable', message: 'no network', retryable: true);
-    return rows;
+    return [for (final row in rows) if (row.expiresAt?.isAfter(DateTime.now()) ?? true) row];
   }
 }
 
@@ -99,6 +100,23 @@ void main() {
     test('a connection failure is failed', () {
       final reply = _reply(content: '$kChatConnectionErrorPrefix: timed out');
       expect(_from(reply).status, EngineerSessionStatus.failed);
+    });
+
+    // A turn that was refused or withheld ended in failure, whatever words its row carries.
+    test('a refused turn is failed, not done', () {
+      for (final content in [
+        '$kChatPlanLimitPrefix: no messages left',
+        kChatBlockedText,
+        kChatWithheldText,
+        kChatFeatureUnavailableText,
+        kChatApprovalExpiredText,
+        kChatEngineerConsentNeededText,
+        engineerLimitReachedText({'reset_at': '2026-12-05T01:00:00Z'}),
+      ]) {
+        expect(_from(_reply(content: content)).status, EngineerSessionStatus.failed, reason: content);
+      }
+      // This one ran; only its answer was lost.
+      expect(_from(_reply(content: kChatApprovalAlreadyUsedText)).status, EngineerSessionStatus.done);
     });
 
     test('a reply cut short is stopped', () {
@@ -186,6 +204,61 @@ void main() {
         ServerApproval(approvalId: 'apr.9', tool: 'run_command', sessionId: 'c1', turnId: 't', expiresAt: null),
       ])));
       expect(list.single.status, EngineerSessionStatus.needsApproval);
+    });
+
+    /// Lets [span] of real time pass, then reads the list again; nothing else has changed.
+    Future<List<EngineerSession>> listedAfter(
+      ProviderSubscription<AsyncValue<List<EngineerSession>>> subscription,
+      Duration span,
+    ) async {
+      await Future<void>.delayed(span);
+      for (var i = 0; i < 20; i++) {
+        await pumpEventQueue();
+      }
+      return subscription.read().requireValue;
+    }
+
+    test('a held call stops needing approval when its window closes, with nothing else changing', () async {
+      // Stored in whole seconds, so the window closes between two and three seconds from now.
+      final at = DateTime.now().subtract(kHeldTurnTtl - const Duration(seconds: 3));
+      await db.into(db.messages).insert(MessagesCompanion.insert(
+            id: 'a1',
+            conversationId: 'c1',
+            role: 'assistant',
+            content: '',
+            agentId: const Value('engineer'),
+            turnMetaJson: Value(const TurnMeta(pendingToolCalls: [_held]).encode()),
+            createdAt: at,
+            updatedAt: Value(at),
+          ));
+      final container = containerWith();
+      final subscription = container.listen(engineerSessionsProvider, (_, _) {});
+
+      expect((await listedAfter(subscription, Duration.zero)).single.status, EngineerSessionStatus.needsApproval);
+      expect(
+        (await listedAfter(subscription, const Duration(seconds: 4))).single.status,
+        EngineerSessionStatus.done,
+      );
+    });
+
+    test('a server-listed approval stops showing once it expires', () async {
+      await session('c1');
+      final container = containerWith(_Approvals([
+        ServerApproval(
+          approvalId: 'apr.9',
+          tool: 'run_command',
+          sessionId: 'c1',
+          turnId: 't',
+          expiresAt: DateTime.now().add(const Duration(seconds: 2)),
+        ),
+      ]));
+      final subscription = container.listen(engineerSessionsProvider, (_, _) {});
+
+      expect((await listedAfter(subscription, Duration.zero)).single.status, EngineerSessionStatus.needsApproval);
+      expect(
+        (await listedAfter(subscription, const Duration(seconds: 4))).single.status,
+        EngineerSessionStatus.done,
+      );
     });
 
     test('a synced reply with no turn data is done, with no workspaceRoot', () async {
