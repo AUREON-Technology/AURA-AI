@@ -1,0 +1,10 @@
+# Manual release waivers. Each needs every field; an invalid or expired entry blocks the release
+# until it is removed, so a waiver cannot be forgotten in place.
+#
+# [[waiver]]
+# id = "W-2026-001"
+# suite = "backend-pytest"
+# test = "tests.unit.test_example::*"        # optional glob; omitted means the whole suite
+# reviewer = "github-login"                  # must be listed in gate.toml
+# justification = "Why shipping with this is acceptable, and the tracking issue"
+# expires = "2026-12-20"

@@ -5,9 +5,23 @@ from __future__ import annotations
 
 import asyncio
 
-from ..domain.plans import Entitlement
+from ..domain.plans import Entitlement, TokenLimitOverride
 
-__all__ = ["InMemoryEntitlementStore", "InMemoryUsageMeter"]
+__all__ = ["InMemoryEntitlementStore", "InMemoryTokenLimitStore", "InMemoryUsageMeter"]
+
+
+class InMemoryTokenLimitStore:
+    def __init__(self) -> None:
+        self._rows: dict[str, TokenLimitOverride] = {}
+
+    async def get(self, user_id: str) -> TokenLimitOverride | None:
+        return self._rows.get(user_id)
+
+    async def put(self, override: TokenLimitOverride) -> None:
+        self._rows[override.user_id] = override
+
+    async def delete(self, user_id: str) -> bool:
+        return self._rows.pop(user_id, None) is not None
 
 
 class InMemoryEntitlementStore:

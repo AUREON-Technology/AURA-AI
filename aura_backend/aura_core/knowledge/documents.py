@@ -253,6 +253,16 @@ def extract_html(content: str) -> DocumentExtraction:
 MAX_PDF_PAGES = 500
 
 
+class UnreadableDocumentError(KnowledgeError):
+    """The file the caller sent cannot be read: their input, not a server failure.
+
+    A :class:`KnowledgeError` of the same ``kind``, so every caller that records an unreadable
+    document per document keeps doing so; only the HTTP status differs.
+    """
+
+    http_status = 422
+
+
 class DocumentTooLargeError(KnowledgeError):
     """A document is within the byte limit but has more pages than ``MAX_PDF_PAGES``.
 
@@ -313,7 +323,7 @@ def extract_pdf(
         reader = PdfReader(io.BytesIO(data))
         count = len(reader.pages)
     except Exception as exc:
-        raise KnowledgeError(
+        raise UnreadableDocumentError(
             "could not parse the uploaded PDF",
             details={"reason": type(exc).__name__},
         ) from exc
@@ -325,7 +335,7 @@ def extract_pdf(
     try:
         pages = list(reader.pages)
     except Exception as exc:
-        raise KnowledgeError(
+        raise UnreadableDocumentError(
             "could not parse the uploaded PDF",
             details={"reason": type(exc).__name__},
         ) from exc

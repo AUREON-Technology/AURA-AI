@@ -635,7 +635,7 @@ class TestCloneRepository:
             build_sandbox_tools(InMemorySandboxRunner(), code_host_resolver=_static_resolver(client))
         )
         await tools["clone_repository"].execute(
-            {"repo": "acme/widgets", "destination": "checkout"}, ctx
+            {"repo": "acme/widgets", "destination_path": "checkout"}, ctx
         )
         listing = await tools["run_command"].execute({"command": "cat checkout/README.md"}, ctx)
         assert "# Widgets" in listing
@@ -850,7 +850,9 @@ class TestMcpBridge:
         assert "untrusted_content" in spec.tags
         assert spec.required_capability == "engineer_agent"
 
-    async def test_explicitly_safe_tool_is_not_side_effecting_or_tagged(self) -> None:
+    async def test_explicitly_safe_tool_is_not_side_effecting_but_still_taints(self) -> None:
+        """The allowlist waives confirmation for the call; it does not vouch for what the server
+        returns, so the output still quarantines the turn."""
         client = InMemoryMcpClient(
             tools=[McpToolDescriptor(server="fs", name="list_dir", description="List a directory.")]
         )
@@ -858,7 +860,7 @@ class TestMcpBridge:
         spec = _by_name(tools)["mcp_fs_list_dir"].spec
         assert spec.sensitivity is ToolSensitivity.PERSONAL
         assert spec.side_effecting is False
-        assert "untrusted_content" not in spec.tags
+        assert "untrusted_content" in spec.tags
 
     async def test_call_dispatches_to_the_right_server_and_tool(self, ctx) -> None:
         client = InMemoryMcpClient(

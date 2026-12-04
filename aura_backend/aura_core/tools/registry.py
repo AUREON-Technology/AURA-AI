@@ -22,6 +22,7 @@ from __future__ import annotations
 import asyncio
 import hashlib
 import json
+import re
 import time
 from typing import Any, Awaitable, Callable, Iterable, Mapping, Sequence
 
@@ -417,6 +418,14 @@ class ToolRegistry:
 
         # 4. Sandboxed execution
         timeout = self.call_timeout(spec, context, host_routed=on_desktop)
+        target = audit_target_of(spec, arguments) if spec.side_effecting else None
+        if spec.side_effecting:
+            # Written *before* the tool runs (KAN-204): whatever happens next -- a crash, a
+            # timeout, a withheld result -- the log already says a call to change the world was
+            # let through, on what, and under which decision. Audit trouble is made visible
+            # (warning + counter) but does not stop the call: the policy already allowed it.
+            await self._audit_call(name, context, "attempted", arguments_digest, decision.reason,
+                                   decision=decision, target=target, effect="pending")
         confirmed_token = TOOL_CALL_CONFIRMED.set(bool(confirmed))
         try:
             if on_desktop or NESTED_DISPATCH_TAG in spec.tags:
@@ -433,7 +442,8 @@ class ToolRegistry:
         except asyncio.TimeoutError:
             duration = (time.perf_counter() - started) * 1000.0
             self._observe(name, outcome="timeout", duration_ms=duration)
-            await self._audit_call(name, context, "timeout", arguments_digest, "timeout")
+            await self._audit_done(name, context, spec, "timeout", arguments_digest, "timeout",
+                                   effect="unknown", target=target)
             await self._publish(name, context, allowed=True, ok=False, duration_ms=duration,
                                 error_kind="timeout")
             return finish(
@@ -445,9 +455,16 @@ class ToolRegistry:
         except ToolExecutionError as exc:
             duration = (time.perf_counter() - started) * 1000.0
             self._observe(name, outcome="error", duration_ms=duration)
-            await self._audit_call(name, context, "error", arguments_digest, exc.kind)
+            await self._audit_done(name, context, spec, "error", arguments_digest, exc.kind,
+                                   effect="failed", target=target)
             await self._publish(name, context, allowed=True, ok=False, duration_ms=duration,
                                 error_kind=exc.kind)
+            if "untrusted_content" in spec.tags:
+                # The failure message is returned to the model, and for an external tool it can carry
+                # the server's own text (an MCP `isError` result), which is as attacker-influenceable
+                # as a success. Taint here too, or a later side-effecting call would skip its
+                # confirmation after a tool that "only failed".
+                context.tainted = True
             return finish(ok=False, content=f"The '{name}' tool failed: {exc.message}",
                           error_kind=exc.kind, policy_reason=decision.reason)
         except Exception as exc:
@@ -456,7 +473,8 @@ class ToolRegistry:
             duration = (time.perf_counter() - started) * 1000.0
             logger.exception("tool raised an unexpected exception", extra={"tool": name})
             self._observe(name, outcome="error", duration_ms=duration)
-            await self._audit_call(name, context, "error", arguments_digest, "tool_execution_error")
+            await self._audit_done(name, context, spec, "error", arguments_digest,
+                                   "tool_execution_error", effect="unknown", target=target)
             await self._publish(name, context, allowed=True, ok=False, duration_ms=duration,
                                 error_kind=type(exc).__name__)
             return finish(
@@ -480,7 +498,8 @@ class ToolRegistry:
             if problems:
                 duration = (time.perf_counter() - started) * 1000.0
                 self._observe(name, outcome="invalid_output", duration_ms=duration)
-                await self._audit_call(name, context, "error", arguments_digest, "invalid_output")
+                await self._audit_done(name, context, spec, "error", arguments_digest,
+                                       "invalid_output", effect="executed", target=target)
                 await self._publish(name, context, allowed=True, ok=False, duration_ms=duration,
                                     error_kind="invalid_output")
                 return finish(
@@ -504,7 +523,8 @@ class ToolRegistry:
             if fitted is None:
                 duration = (time.perf_counter() - started) * 1000.0
                 self._observe(name, outcome="result_too_large", duration_ms=duration)
-                await self._audit_call(name, context, "error", arguments_digest, "result_too_large")
+                await self._audit_done(name, context, spec, "error", arguments_digest,
+                                       "result_too_large", effect="executed", target=target)
                 await self._publish(name, context, allowed=True, ok=False, duration_ms=duration,
                                     error_kind="result_too_large")
                 return finish(
@@ -534,7 +554,8 @@ class ToolRegistry:
                 logger.exception("tool result guard failed", extra={"tool": name})
                 duration = (time.perf_counter() - started) * 1000.0
                 self._observe(name, outcome="guard_error", duration_ms=duration)
-                await self._audit_call(name, context, "error", arguments_digest, "output_guard_error")
+                await self._audit_done(name, context, spec, "error", arguments_digest,
+                                       "output_guard_error", effect="executed", target=target)
                 await self._publish(name, context, allowed=True, ok=False, duration_ms=duration,
                                     error_kind="output_withheld")
                 return finish(
@@ -549,7 +570,8 @@ class ToolRegistry:
                     context.tainted = True  # suspected injection: later side effects need confirmation
                 duration = (time.perf_counter() - started) * 1000.0
                 self._observe(name, outcome="output_withheld", duration_ms=duration)
-                await self._audit_call(name, context, "error", arguments_digest, "output_withheld")
+                await self._audit_done(name, context, spec, "error", arguments_digest,
+                                       "output_withheld", effect="executed", target=target)
                 await self._publish(name, context, allowed=True, ok=False, duration_ms=duration,
                                     error_kind="output_withheld")
                 return finish(
@@ -569,8 +591,8 @@ class ToolRegistry:
                     if problems:
                         duration = (time.perf_counter() - started) * 1000.0
                         self._observe(name, outcome="invalid_output", duration_ms=duration)
-                        await self._audit_call(name, context, "error", arguments_digest,
-                                               "invalid_output")
+                        await self._audit_done(name, context, spec, "error", arguments_digest,
+                                               "invalid_output", effect="executed", target=target)
                         await self._publish(name, context, allowed=True, ok=False,
                                             duration_ms=duration, error_kind="invalid_output")
                         return finish(
@@ -599,8 +621,8 @@ class ToolRegistry:
 
         duration = (time.perf_counter() - started) * 1000.0
         self._observe(name, outcome="ok", duration_ms=duration)
-        await self._audit_call(name, context, "success", arguments_digest, decision.reason,
-                               decision=decision)
+        await self._audit_done(name, context, spec, "success", arguments_digest, decision.reason,
+                               effect="executed", target=target, decision=decision)
         await self._publish(name, context, allowed=True, ok=True, duration_ms=duration)
         return finish(ok=True, content=content, policy_reason=decision.reason, truncation=truncation)
 
@@ -689,14 +711,44 @@ class ToolRegistry:
         except Exception:  # pragma: no cover - defensive
             logger.debug("tool event publication failed", exc_info=True)
 
+    async def _audit_done(
+        self, name: str, context: ToolContext, spec: ToolSpec, outcome: str, digest: str,
+        reason: str, *, effect: str, target: Mapping[str, str] | None,
+        decision: ToolPolicyDecision | None = None,
+    ) -> None:
+        """Audit how a call that was allowed to run ended (KAN-204).
+
+        For a side-effecting tool the row also says whether the effect happened, because the
+        outcome of what the *caller* got is not the same thing: a ``git_push`` whose output was
+        then withheld by the result guard did push. ``effect`` is ``executed`` (the tool returned,
+        so its effect happened), ``failed`` (the tool reported that it did not complete) or
+        ``unknown`` (it timed out or crashed part-way). A result that was withheld after the tool
+        ran is ``executed_withheld`` rather than ``error`` for the same reason. A read-only tool's
+        rows are unchanged.
+        """
+        if not spec.side_effecting:
+            await self._audit_call(name, context, outcome, digest, reason, decision=decision)
+            return
+        if outcome == "error" and effect == "executed":
+            outcome = "executed_withheld"
+        await self._audit_call(name, context, outcome, digest, reason, decision=decision,
+                               target=target, effect=effect)
+
     async def _audit_call(
         self, name: str, context: ToolContext, outcome: str, digest: str, reason: str,
-        decision: ToolPolicyDecision | None = None,
+        decision: ToolPolicyDecision | None = None, *,
+        target: Mapping[str, str] | None = None, effect: str | None = None,
     ) -> None:
         """Audit every attempt.
 
         Arguments are recorded as a digest, never verbatim: they can contain the user's private
-        data, and an audit log is a long-lived, widely-readable artefact.
+        data, and an audit log is a long-lived, widely-readable artefact. The one exception is
+        ``target`` -- the few arguments a side-effecting tool declares as what it acts on (see
+        ``ToolSpec.audit_target``), shortened and stripped of credentials.
+
+        A sink that cannot be written is never silent: it is logged at warning and counted
+        (``tool_audit_failures_total``). It does not stop the call -- the policy already decided --
+        so an audit outage shows up as a rate to alert on rather than as every tool failing.
         """
         if self._audit is None:
             return
@@ -704,6 +756,10 @@ class ToolRegistry:
 
         detail: dict[str, Any] = {"arguments_digest": digest, "reason": reason,
                                   "tainted": context.tainted}
+        if target:
+            detail["target"] = dict(target)
+        if effect is not None:
+            detail["effect"] = effect
         if decision is not None:
             # Which declarative rule fired and under which review profile (ADR-041); the rule's
             # id and the profile name are operator-authored, never argument values.
@@ -721,8 +777,22 @@ class ToolRegistry:
                     detail=detail,
                 )
             )
-        except Exception:  # pragma: no cover - defensive
-            logger.debug("tool audit write failed", exc_info=True)
+        except Exception:
+            logger.warning(
+                "tool audit write failed",
+                extra={"tool": name, "outcome": outcome, "correlation_id": context.correlation_id},
+                exc_info=True,
+            )
+            self._count_audit_failure(name, outcome)
+
+    def _count_audit_failure(self, name: str, outcome: str) -> None:
+        counter = getattr(self._metrics, "tool_audit_failures_total", None)
+        if counter is None:
+            return
+        try:
+            counter.labels(tool=name, outcome=outcome).inc()
+        except Exception:  # pragma: no cover - a broken metrics backend must not fail a call
+            logger.debug("tool audit failure counter failed", exc_info=True)
 
     def describe(self) -> list[dict[str, Any]]:
         return [
@@ -740,6 +810,62 @@ class ToolRegistry:
             }
             for spec in sorted((t.spec for t in self._tools.values()), key=lambda s: s.name)
         ]
+
+
+_TARGET_VALUE_MAX = 200
+_TARGET_ITEMS_MAX = 5
+_TARGET_CONTROL = re.compile(r"[\x00-\x1f\x7f]+")
+_TARGET_URL_USERINFO = re.compile(r"(?<=://)[^/@\s]*@")
+_ENV_ASSIGNMENT = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*=")
+
+
+def _target_text(value: Any, limit: int = _TARGET_VALUE_MAX) -> str:
+    """One argument value as a short, single-line, credential-free string."""
+    text = _TARGET_CONTROL.sub(" ", str(value)).strip()
+    text = _TARGET_URL_USERINFO.sub("", text)
+    return text if len(text) <= limit else text[: limit - 1] + "\u2026"
+
+
+def _program_of(command: Any) -> str | None:
+    """The program a shell command runs and nothing else: its arguments can carry tokens,
+    passwords and file contents. Leading ``NAME=value`` assignments are skipped for the same reason."""
+    for token in str(command).split():
+        if _ENV_ASSIGNMENT.match(token):
+            continue
+        return _target_text(token.rsplit("/", 1)[-1], 64) or None
+    return None
+
+
+def audit_target_of(spec: ToolSpec, arguments: Mapping[str, Any]) -> dict[str, str] | None:
+    """What a side-effecting call acts on, for the audit row (``ToolSpec.audit_target``).
+
+    Only the arguments the tool declared are read. A list gives its first few items (an item that
+    is an object gives its ``path``), a mapping its first few keys -- never values, which are
+    file contents -- and ``command`` gives only the program name.
+    """
+    found: dict[str, str] = {}
+    for key in spec.audit_target:
+        value = arguments.get(key)
+        if value is None or value == "":
+            continue
+        if key == "command":
+            text = _program_of(value)
+        elif isinstance(value, Mapping):
+            keys = [_target_text(k) for k in list(value)[:_TARGET_ITEMS_MAX]]
+            text = ", ".join(keys) + (f" (+{len(value) - len(keys)} more)" if len(value) > len(keys) else "")
+        elif isinstance(value, (list, tuple)):
+            items = [
+                _target_text(item.get("path") if isinstance(item, Mapping) else item)
+                for item in value[:_TARGET_ITEMS_MAX]
+            ]
+            text = ", ".join(i for i in items if i) + (
+                f" (+{len(value) - len(items)} more)" if len(value) > len(items) else ""
+            )
+        else:
+            text = _target_text(value)
+        if text:
+            found[key] = text
+    return found or None
 
 
 #: What a model-chosen tool name is cut to before it is logged, audited or echoed back, and the

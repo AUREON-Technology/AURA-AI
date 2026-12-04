@@ -138,7 +138,7 @@ CI-proven yet, not deployed, not proven live.
 | E4 | **fixed** | Task tile: Review and approve, Cancel task. |
 | E5 | **fixed** (app + lifecycle routes) | Tab says when the account has no Engineer; start/restart need the Engineer. GitHub `/connect` left open: product decision (GitHub may serve more than the Engineer). |
 | E7 | **fixed** | A refused re-approval checks `GET /approvals/{id}` and says the action already ran. |
-| E8 | **partly fixed** | Workspace list refreshes after a failed delete. Open: OAuth deep link back to the app; consent copy naming Anthropic without a slot (owner/legal). |
+| E8 | **fixed in code**; owner/legal: consent copy | Workspace list refreshes after a failed delete. GitHub connect: there is still no deep link (the app registers no URL scheme), so after Connect the page waits and checks on its own -- on returning to the app and every 3 s for 5 minutes -- and confirms as soon as the account is linked; "Check now" stays for a slow browser. The success page says the app updates on its own. Tests: `test/engineer/github_connect_wait_test.dart`. Open: consent copy naming Anthropic without a slot (owner/legal). |
 | D1 | **fixed** | Sessions keyed by (user, device); the desktop app names its computer; ADR-011 amended. |
 | D2 | **fixed in code**; owner: signing key | Failed update checks shown; release refuses a placeholder key. |
 | D3 | **fixed** | Daemon renews its device token over the socket in its last week. |

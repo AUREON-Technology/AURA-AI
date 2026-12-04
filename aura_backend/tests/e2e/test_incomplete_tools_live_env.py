@@ -238,6 +238,8 @@ def _allow_loopback(monkeypatch, port: int) -> None:
 
     monkeypatch.setattr(browser_subagent, "check_url", check)
     monkeypatch.setattr(_ops_common, "check_url", check)
+    # open_guarded's connection is pinned to public addresses as well; this loopback server needs that lifted too.
+    monkeypatch.setattr(_ops_common, "_require_public", lambda host, addresses: None)
 
 
 @needs_env

@@ -70,7 +70,7 @@ _MUST_NOT_BE_WORKSPACE_LOCAL = {
     "github_create_draft_pull_request",
     "fetch_url",
     # ADR-036. `docker` and a profiled program act on the user's own machine, and the two
-    # code-running tools execute inside the gateway: none of them is confined to a workspace.
+    # code-running tools may also route to a paired desktop's Python: none of them skips confirmation.
     "docker_build",
     "docker_compose",
     "profile_python",

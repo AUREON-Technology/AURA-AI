@@ -30,7 +30,7 @@ async def test_propose_task_payload_matches_client_executor(ctx: ToolContext) ->
     tools = _tools()
     raw = await tools["propose_task"].execute(
         {"title": "Buy milk", "priority": "high", "category": "personal",
-         "dueDate": "2026-08-22T10:00:00"},
+         "due_date": "2026-08-22T10:00:00"},
         ctx,
     )
     payload = json.loads(raw)
@@ -48,12 +48,15 @@ async def test_propose_task_payload_matches_client_executor(ctx: ToolContext) ->
 async def test_propose_event_expense_income_and_health(ctx: ToolContext) -> None:
     tools = _tools()
     event = json.loads(await tools["propose_event"].execute(
-        {"title": "Dentist", "startTime": "2026-08-22T09:00:00",
-         "endTime": "2026-08-22T10:00:00"},
+        {"title": "Dentist", "start_time": "2026-08-22T09:00:00",
+         "end_time": "2026-08-22T10:00:00"},
         ctx,
     ))
     assert event["type"] == "add_event"
     assert event["params"]["title"] == "Dentist"
+    # The arguments are snake_case (T-18); the payload keeps the camelCase keys the app reads.
+    assert event["params"]["startTime"] == "2026-08-22T09:00:00"
+    assert event["params"]["endTime"] == "2026-08-22T10:00:00"
 
     expense = json.loads(await tools["propose_expense"].execute(
         {"amount": 12.5, "category": "Food"}, ctx,
@@ -66,7 +69,7 @@ async def test_propose_event_expense_income_and_health(ctx: ToolContext) -> None
     assert income["type"] == "add_income"
 
     health = json.loads(await tools["propose_health_log"].execute(
-        {"waterIntakeMl": 500, "weight": 72.5}, ctx,
+        {"water_ml": 500, "weight_kg": 72.5}, ctx,
     ))
     assert health["type"] == "log_health"
     assert health["params"]["waterIntakeMl"] == 500

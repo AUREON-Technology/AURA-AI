@@ -639,6 +639,12 @@ class Metrics:
         self.tool_denied_total = self._counter(
             "tool_denied_total", "Tool calls refused by policy.", ("tool", "reason")
         )
+        self.tool_audit_failures_total = self._counter(
+            "tool_audit_failures_total",
+            "Tool audit records that could not be written (the call itself still ran); any rate "
+            "above zero means the audit log is missing rows.",
+            ("tool", "outcome"),
+        )
 
         # -- planning / reasoning ------------------------------------------------------
         self.plans_created_total = self._counter("plans_created_total", "Plans created.", ("agent",))

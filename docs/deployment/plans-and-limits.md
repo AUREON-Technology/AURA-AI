@@ -39,6 +39,21 @@ leaves it out, or sets 0, has no token limit (tokens are still counted and shown
 }
 ```
 
+## The console's Users page (SuperAdmin)
+
+Find a person by the email they sign in with, then, on one page:
+
+- **Role.** User, Developer, Admin or SuperAdmin (the same route as the Access page; a role an env
+  list grants is a floor the page cannot lower).
+- **Monthly token limit.** Their own limit, in every workspace they work in, replacing each plan's
+  per-member allowance. 0 means no limit; "Use the plan's limit" removes it. Takes effect on their
+  next turn, audited as `plan.token_limit`, stored in `aura_user_token_limits` (Alembic 0043).
+- **Plan.** Each of their workspaces with its plan, seats and their tokens this month; "Change plan"
+  sets the plan and seats by hand (the route below), offering only plans that fit the workspace.
+
+Behind it: `GET /api/v3/admin/users/lookup?email=`, `GET /api/v3/admin/users/<subject>/plans`,
+`PUT /api/v3/admin/users/<subject>/token-limit` (`{"tokens_per_month": n | null}`), all SuperAdmin.
+
 ## Giving a customer a plan by hand (until billing, Plan D)
 
 ```bash

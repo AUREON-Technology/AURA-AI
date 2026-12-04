@@ -117,6 +117,7 @@ def build_deploy_tools(
         param("reason", "string", "Why this deploy is being started (audited).", max_length=300),
         param("ref", "string", "Branch to deploy (default: the first allowed).", required=False, max_length=100),
         category=ToolCategory.DEVELOPMENT, sensitivity=ToolSensitivity.CONFIDENTIAL, side_effecting=True,
+        audit_target=("workflow", "ref"),
         required_capability="engineer_agent", timeout_s=30.0, tags=(NETWORK_TAG,),
     )
     async def deploy_release(workflow: str, reason: str, context: ToolContext, ref: str | None = None) -> str:
@@ -139,6 +140,7 @@ def build_deploy_tools(
         param("sha", "string", "The earlier commit to redeploy (7-40 hex characters).", max_length=40),
         param("reason", "string", "Why this rollback is needed (audited).", max_length=300),
         category=ToolCategory.DEVELOPMENT, sensitivity=ToolSensitivity.CONFIDENTIAL, side_effecting=True,
+        audit_target=("workflow", "sha"),
         required_capability="engineer_agent", timeout_s=30.0, tags=(NETWORK_TAG,),
     )
     async def rollback_release(workflow: str, sha: str, reason: str, context: ToolContext) -> str:

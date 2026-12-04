@@ -39,10 +39,13 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
 # rules from the scanned repository. Roughly +300 MB.
 ARG SEMGREP_VERSION=1.187.0
 ARG BANDIT_VERSION=1.9.4
+ARG PYTEST_VERSION=9.2.0
+ARG COVERAGE_VERSION=7.17.2
 ARG GITLEAKS_VERSION=8.28.0
 ARG GITLEAKS_SHA256=a65b5253807a68ac0cafa4414031fd740aeb55f54fb7e55f386acb52e6a840eb
 ARG SEMGREP_RULES_COMMIT=a5ad1714f00c9f7fde980cab0ea1d6dc6d414fd2
-RUN python -m venv /opt/aura/scanners \
+RUN pip install --no-cache-dir "pytest==${PYTEST_VERSION}" "coverage==${COVERAGE_VERSION}" \
+    && python -m venv /opt/aura/scanners \
     && /opt/aura/scanners/bin/pip install --no-cache-dir "semgrep==${SEMGREP_VERSION}" "bandit==${BANDIT_VERSION}" \
     && curl -fsSL -o /tmp/gitleaks.tgz \
         "https://github.com/gitleaks/gitleaks/releases/download/v${GITLEAKS_VERSION}/gitleaks_${GITLEAKS_VERSION}_linux_x64.tar.gz" \

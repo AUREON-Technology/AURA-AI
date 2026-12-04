@@ -76,6 +76,55 @@ class TestCompact:
         assert len((await memory.load(session, UserId("owner"))).messages) == 8
 
 
+class TestCompactKeepsTaint:
+    """KAN-101: folding must not launder taint. ``append`` carried it into the summary;
+    ``compact`` dropped the marked messages and left ``summary_tainted`` unset, so the next turn
+    read a tainted summary as clean and no longer held side-effecting tools for confirmation."""
+
+    async def test_folding_a_tainted_message_taints_the_summary(self) -> None:
+        memory, _ = _memory()
+        user, session = UserId("u"), SessionId("s")
+        await memory.append(session, user, user_message="read it", assistant_message="planted",
+                            tainted=True)
+        await _seed(memory, user, session, 3)
+
+        assert await memory.compact(session, user, keep_last=2) is True
+
+        assert (await memory.load(session, user)).summary_tainted is True
+        assert (await memory.history_snapshot(session, user)).tainted is True
+
+    async def test_a_later_clean_compaction_keeps_the_summary_tainted(self) -> None:
+        memory, _ = _memory()
+        user, session = UserId("u"), SessionId("s")
+        await memory.append(session, user, user_message="q", assistant_message="a", tainted=True)
+        await _seed(memory, user, session, 1)
+        await memory.compact(session, user, keep_last=2)
+        await _seed(memory, user, session, 2)
+
+        await memory.compact(session, user, keep_last=2)
+
+        assert (await memory.load(session, user)).summary_tainted is True
+
+    async def test_clean_history_stays_clean(self) -> None:
+        memory, _ = _memory()
+        user, session = UserId("u"), SessionId("s")
+        await _seed(memory, user, session, 4)
+        await memory.compact(session, user, keep_last=2)
+        assert (await memory.load(session, user)).summary_tainted is False
+
+    async def test_a_tainted_message_that_stays_verbatim_does_not_taint_the_summary(self) -> None:
+        memory, _ = _memory()
+        user, session = UserId("u"), SessionId("s")
+        await _seed(memory, user, session, 3)
+        await memory.append(session, user, user_message="q", assistant_message="a", tainted=True)
+
+        await memory.compact(session, user, keep_last=2)
+
+        state = await memory.load(session, user)
+        assert state.summary_tainted is False
+        assert (await memory.history_snapshot(session, user)).tainted is True, "still marked verbatim"
+
+
 class TestThroughARealTurn:
     async def test_the_kernel_folds_the_sessions_older_turns_once_pressure_fires(self, monkeypatch) -> None:
         container = make_container(monkeypatch, LLM_MAX_PROMPT_TOKENS="8000", CRITIC_ENABLED="false",

@@ -1,0 +1,6 @@
+# Schemathesis, hash-pinned, apart from the backend's locks. Build context is qa/requirements.
+FROM python:3.11-slim@sha256:7032841967d07aa3353905945dc186901c89b6b319c61425f4439f677a4a8a34
+ENV PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1 PIP_DISABLE_PIP_VERSION_CHECK=1
+COPY api.lock /locks/api.lock
+RUN pip install --no-cache-dir --require-hashes -r /locks/api.lock
+WORKDIR /work

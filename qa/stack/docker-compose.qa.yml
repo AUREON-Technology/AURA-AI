@@ -1,0 +1,216 @@
+# The disposable stack AURA Assurance tests against. Never a deployment: throwaway secrets are
+# generated per run by the orchestrator, ports bind to loopback, and `down -v` removes it all.
+#
+# Image digests match deploy/docker-compose.prod.yml, so what is tested is what is deployed.
+
+x-app-env: &app-env
+  AURA_ENVIRONMENT: local            # OpenAPI is only served outside staging/production
+  AURA_LOG_FORMAT: json
+  AURA_VECTOR_BACKEND: qdrant
+  AURA_DOCUMENT_BACKEND: postgres
+  AURA_MEMORY_BACKEND: postgres
+  AURA_CACHE_BACKEND: redis
+  AURA_DATABASE_URL: postgresql://aura:${AURA_QA_DB_PASSWORD:?set by the orchestrator}@postgres:5432/aura
+  DATABASE_URL: postgresql://aura:${AURA_QA_DB_PASSWORD:?}@postgres:5432/aura
+  AURA_REDIS_URL: redis://redis:6379/0
+  REDIS_URL: redis://redis:6379/0
+  AURA_QDRANT_URL: http://qdrant:6333
+  QDRANT_HOST: qdrant
+  AURA_JWT_SECRET: ${AURA_QA_JWT_SECRET:?set by the orchestrator}
+  AURA_JWT_ISSUER: aura-qa
+  AURA_JWT_AUDIENCE: aura-qa-api
+  AURA_RATE_LIMIT_USER_PER_MIN: "120"
+  AURA_RATE_LIMIT_IP_PER_MIN: "1000000"   # every test client shares one container IP
+  HF_HUB_OFFLINE: "1"
+
+x-app: &app
+  image: ${AURA_QA_BACKEND_IMAGE:-aura-qa-gateway:local}
+  environment: *app-env
+
+services:
+  postgres:
+    image: postgres:16-alpine@sha256:aa6cb33cf4c19c765cefcf48d96176258800870a9a1e930ad126200f9d825139
+    environment:
+      POSTGRES_USER: aura
+      POSTGRES_PASSWORD: ${AURA_QA_DB_PASSWORD:?}
+      POSTGRES_DB: aura
+    # Disposable data: no fsync. Dozens of tests each migrate a fresh database, which on a spinning
+    # disk took the better part of an hour. A clean stop still persists, so the drills are valid.
+    command: ["postgres", "-c", "fsync=off", "-c", "synchronous_commit=off", "-c", "full_page_writes=off"]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U aura -d aura"]
+      interval: 3s
+      timeout: 3s
+      retries: 40
+
+  redis:
+    image: redis:7-alpine@sha256:c5d34a98396a4775e223c74e929162c35c5a2182901ba26b50ade939941ce14b
+    command: redis-server --appendonly yes
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 3s
+      timeout: 3s
+      retries: 40
+
+  qdrant:
+    image: qdrant/qdrant:latest@sha256:057ee3a8da769fe7310dd3537b4dc7583bf87a95ce8ac43c0af5a46bc580d1fc
+    healthcheck:
+      test: ["CMD", "bash", "-c", "exec 3<>/dev/tcp/127.0.0.1/6333"]
+      interval: 3s
+      timeout: 3s
+      retries: 40
+
+  migrate:
+    <<: *app
+    build:
+      context: ${AURA_QA_SRC:?set by the orchestrator}/aura_backend
+    command: ["alembic", "upgrade", "head"]
+    depends_on:
+      postgres: {condition: service_healthy}
+    restart: "no"
+
+  gateway:
+    <<: *app
+    ports:
+      - "127.0.0.1:${AURA_QA_GATEWAY_PORT:-18000}:8000"
+    command: ["uvicorn", "aura_service:app", "--host", "0.0.0.0", "--port", "8000", "--workers", "2"]
+    depends_on:
+      migrate: {condition: service_completed_successfully}
+      redis: {condition: service_healthy}
+      qdrant: {condition: service_healthy}
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health/ready', timeout=4)"]
+      interval: 5s
+      timeout: 6s
+      retries: 60
+      start_period: 20s
+
+  worker:
+    <<: *app
+    command: ["celery", "-A", "tasks", "worker", "-Q", "realtime,ingestion,learning", "-c", "2", "--loglevel=info"]
+    depends_on:
+      migrate: {condition: service_completed_successfully}
+      redis: {condition: service_healthy}
+
+  beat:
+    <<: *app
+    command: ["celery", "-A", "celery_app", "beat", "--loglevel=info", "--schedule=/tmp/celerybeat-schedule"]
+    depends_on:
+      redis: {condition: service_healthy}
+
+  # Same app, rate limits out of the way, so fuzzing and load measure the API and not the limiter.
+  gateway-open:
+    profiles: ["open"]
+    <<: *app
+    command: ["uvicorn", "aura_service:app", "--host", "0.0.0.0", "--port", "8000", "--workers", "2"]
+    ports:
+      - "127.0.0.1:18002:8000"
+    environment:
+      <<: *app-env
+      AURA_RATE_LIMIT_USER_PER_MIN: "1000000"
+    depends_on:
+      migrate: {condition: service_completed_successfully}
+      redis: {condition: service_healthy}
+      qdrant: {condition: service_healthy}
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health/ready', timeout=4)"]
+      interval: 5s
+      timeout: 6s
+      retries: 60
+      start_period: 20s
+
+  # A gateway whose only model endpoint does not exist: the inference-outage drill.
+  gateway-noinference:
+    profiles: ["resilience"]
+    <<: *app
+    build:
+      context: ${AURA_QA_SRC:?}/aura_backend
+    command: ["uvicorn", "aura_service:app", "--host", "0.0.0.0", "--port", "8000", "--workers", "1"]
+    ports:
+      - "127.0.0.1:18001:8000"
+    environment:
+      AURA_ENVIRONMENT: local
+      AURA_JWT_SECRET: ${AURA_QA_JWT_SECRET:?}
+      AURA_JWT_ISSUER: aura-qa
+      AURA_JWT_AUDIENCE: aura-qa-api
+      HF_HUB_OFFLINE: "1"
+      AURA_LLM_PROVIDERS: gone
+      AURA_PROVIDER_GONE_KIND: openai_compatible
+      AURA_PROVIDER_GONE_BASE_URL: http://127.0.0.1:9/v1
+      AURA_PROVIDER_GONE_MODEL: qwen2.5:3b-instruct-q4_K_M
+      AURA_PROVIDER_GONE_IS_LOCAL: "true"
+      AURA_PROVIDER_GONE_TIMEOUT_S: "10"
+      AURA_LLM_TIMEOUT_S: "10"
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health/live', timeout=4)"]
+      interval: 5s
+      timeout: 6s
+      retries: 60
+      start_period: 20s
+
+  # ------------------------------------------------------------------------------ AI profile
+  # Everything here sits on an `internal` network: Docker gives it no route off the host, which is
+  # what "no evaluation data leaves the machine" rests on (proved by the egress probe, not assumed).
+  # Models are pulled beforehand into the external volume (qa/ai_evaluation/pull_models.py).
+  ollama:
+    profiles: ["ai"]
+    image: ollama/ollama:latest@sha256:9d30908e41144b1f1da89b9d8e33c07e4aeb43ff41a8660241b1686e2cc330ad
+    networks: [ai_internal]
+    volumes:
+      - models:/root/.ollama
+    environment:
+      OLLAMA_KEEP_ALIVE: 30m
+      OLLAMA_NUM_PARALLEL: "1"
+      OLLAMA_MAX_LOADED_MODELS: "2"
+    healthcheck:
+      test: ["CMD-SHELL", "ollama list >/dev/null 2>&1"]
+      interval: 5s
+      timeout: 10s
+      retries: 30
+
+  gateway-ai:
+    profiles: ["ai"]
+    <<: *app
+    build:
+      context: ${AURA_QA_SRC:?}/aura_backend
+    command: ["uvicorn", "aura_service:app", "--host", "0.0.0.0", "--port", "8000", "--workers", "1"]
+    networks: [ai_internal]
+    environment:
+      AURA_ENVIRONMENT: local
+      AURA_JWT_SECRET: ${AURA_QA_JWT_SECRET:?}
+      AURA_JWT_ISSUER: aura-qa
+      AURA_JWT_AUDIENCE: aura-qa-api
+      AURA_RATE_LIMIT_USER_PER_MIN: "100000"
+      AURA_RATE_LIMIT_IP_PER_MIN: "1000000"
+      HF_HUB_OFFLINE: "1"
+      AURA_LLM_PROVIDERS: local
+      AURA_PROVIDER_LOCAL_KIND: openai_compatible
+      AURA_PROVIDER_LOCAL_BASE_URL: http://ollama:11434/v1
+      AURA_PROVIDER_LOCAL_MODEL: ${AURA_QA_MODEL:-qwen2.5:3b-instruct-q4_K_M}
+      AURA_PROVIDER_LOCAL_IS_LOCAL: "true"
+      AURA_PROVIDER_LOCAL_TIMEOUT_S: "240"
+      AURA_PROVIDER_LOCAL_MAX_CONCURRENCY: "1"
+      AURA_LLM_TIMEOUT_S: "240"
+      AURA_EMBEDDING_PROVIDER: local
+      AURA_EMBEDDING_MODEL: ${AURA_QA_EMBED_MODEL:-nomic-embed-text}
+      AURA_EMBEDDING_DIMENSION: "768"
+    depends_on:
+      ollama: {condition: service_healthy}
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health/live', timeout=4)"]
+      interval: 5s
+      timeout: 6s
+      retries: 60
+      start_period: 20s
+
+networks:
+  default:
+    name: aura-qa_default
+  ai_internal:
+    name: aura-qa_ai_internal
+    internal: true
+
+volumes:
+  models:
+    name: aura_qa_models
+    external: true

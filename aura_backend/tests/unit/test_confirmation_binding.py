@@ -414,6 +414,26 @@ class TestKernelResume:
         (held_again,) = second.pending_tool_calls
         assert held_again["tool"] == "create_note" and held_again["approval_id"]
 
+    async def test_tools_disabled_stops_resumed_confirmation(self, container, calls) -> None:
+        """Audit T-09: TOOLS_ENABLED=false (deps.tools=None) must stop a resumed confirmation."""
+        await container.startup()
+        _register(container, calls)
+        container.kernel._deps.planner = _ScriptedPlanner(_plan(_step("s1", "delete_record", "A")))
+        (pending,) = (await container.kernel.run(_turn())).pending_tool_calls
+        approval = (pending["approval_id"],)
+
+        container.kernel._deps.tools = None
+        assert container.kernel._plan_decision(_turn("yes"), (), resumed=True).plan is False
+
+        resumed_run = await container.kernel.run(_turn("yes", approval_ids=approval))
+        assert resumed_run.telemetry.error_kind == "confirmation_invalid"
+        assert calls.ran == []
+
+        frames = [f async for f in container.kernel.stream(_turn("yes", approval_ids=approval))]
+        assert frames[-1]["type"] == "error"
+        assert frames[-1]["error"] == "confirmation_invalid"
+        assert calls.ran == []
+
 
 # -- the HTTP contract -----------------------------------------------------------------------------
 
