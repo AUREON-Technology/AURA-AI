@@ -32,7 +32,7 @@ from ..domain.connectors import (
     IdentityMode,
 )
 from ..domain.discovery import DiscoveryBudget
-from ..domain.errors import ValidationError
+from ..domain.errors import FeatureDisabledError, ValidationError
 from ..domain.serialization import to_data
 
 __all__ = ["register_adaptation_ops"]
@@ -87,9 +87,9 @@ def register_adaptation_ops(
     def registry() -> Any:
         connectors = getattr(container, "connectors", None)
         if connectors is None:
-            raise HTTPException(
-                status_code=503,
-                detail="the adaptation layer is disabled on this install (AURA_ADAPTATION_ENABLED)",
+            raise FeatureDisabledError(
+                "the adaptation layer is disabled on this install (AURA_ADAPTATION_ENABLED)",
+                feature="adaptation",
             )
         return connectors
 

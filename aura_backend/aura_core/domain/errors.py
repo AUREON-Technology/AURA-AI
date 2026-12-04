@@ -37,6 +37,7 @@ __all__ = [
     "BudgetExceededError",
     "TimeoutError",
     "DependencyUnavailableError",
+    "FeatureDisabledError",
     "ProviderError",
     "AllProvidersFailedError",
     "CapabilityUnavailableError",
@@ -268,6 +269,27 @@ class DependencyUnavailableError(AuraError):
 # --------------------------------------------------------------------------------------
 # LLM / embeddings
 # --------------------------------------------------------------------------------------
+
+
+class FeatureDisabledError(AuraError):
+    """A capability this install does not have switched on (memory, CAG, the adaptation layer...).
+
+    The one answer for "not configured", so a client reads ``error == "feature_disabled"`` and
+    ``details["feature"]`` instead of matching prose. Unlike :class:`DependencyUnavailableError`
+    it is not retryable: nothing is down, an operator has not turned it on. A *list* read still
+    answers ``200`` with ``"enabled": false`` so a screen can show an empty state; this is for a
+    write, or a read of one named thing.
+    """
+
+    kind = "feature_disabled"
+    http_status = 503
+    retryable = False
+
+    def __init__(self, message: str, *, feature: str, **kwargs: Any) -> None:
+        details = dict(kwargs.pop("details", None) or {})
+        details.setdefault("feature", feature)
+        super().__init__(message, details=details, **kwargs)
+        self.feature = feature
 
 
 class ProviderError(AuraError):

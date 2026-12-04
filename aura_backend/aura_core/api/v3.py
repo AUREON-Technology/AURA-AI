@@ -30,6 +30,7 @@ from ..domain.errors import (
     AuthorizationError,
     ConflictError,
     DependencyUnavailableError,
+    FeatureDisabledError,
     KnowledgeError,
     NotFoundError,
     OverloadedError,
@@ -1949,7 +1950,7 @@ def build_router(container: Any, *, authenticator: Any, rate_limiter: Any = None
     ) -> JSONResponse:
         await enforce_rate_limit(request, caller, "read")
         if container.memory is None:
-            raise HTTPException(status_code=503, detail={"error": "memory_disabled"})
+            raise FeatureDisabledError("memory is not enabled on this install", feature="memory")
         record = await container.memory.remember(
             owner_id=caller.user_id,
             content=payload.content,
@@ -1965,7 +1966,7 @@ def build_router(container: Any, *, authenticator: Any, rate_limiter: Any = None
     ) -> JSONResponse:
         await enforce_rate_limit(request, caller, "read")
         if container.memory is None:
-            raise HTTPException(status_code=503, detail={"error": "memory_disabled"})
+            raise FeatureDisabledError("memory is not enabled on this install", feature="memory")
         from ..domain.identifiers import MemoryId
 
         try:
@@ -1984,7 +1985,7 @@ def build_router(container: Any, *, authenticator: Any, rate_limiter: Any = None
             # Memory is a person's (AR-4): a service key has none, so it has no lessons to review.
             raise HTTPException(status_code=403, detail={"error": "forbidden"})
         if container.memory is None:
-            raise HTTPException(status_code=503, detail={"error": "memory_disabled"})
+            raise FeatureDisabledError("memory is not enabled on this install", feature="memory")
         return container.memory
 
     @router.get("/memory/lessons")
@@ -2532,10 +2533,7 @@ def build_router(container: Any, *, authenticator: Any, rate_limiter: Any = None
             )
         store = getattr(container, "engineer_consent", None)
         if store is None:
-            raise HTTPException(
-                status_code=503,
-                detail=DependencyUnavailableError("consent store is not configured").to_dict(),
-            )
+            raise FeatureDisabledError("the consent store is not configured on this install", feature="consent")
         return store
 
     @router.get("/engineering/consent")

@@ -10,8 +10,8 @@ from datetime import datetime
 from typing import Any, Callable, Literal, Sequence
 
 from ..domain.errors import (
-    AuthorizationError,
     ConflictError,
+    FeatureDisabledError,
     KnowledgeError,
     NotFoundError,
     ValidationError,
@@ -260,7 +260,7 @@ def register_admin_ops(
             # owner is never caller-chosen; the trust tier is capped rather than silently lowered.
             twins = getattr(container, "twins", None)
             if twins is None:
-                raise HTTPException(status_code=503, detail="Track AP is not enabled on this install")
+                raise FeatureDisabledError("Track AP is not enabled on this install", feature="track_ap")
             if payload.trust_tier > int(TrustTier.COMMUNITY):
                 raise ValidationError("connector content is untrusted: trust_tier must be 0 or 1",
                                       details={"trust_tier": payload.trust_tier})
@@ -483,7 +483,7 @@ def register_admin_ops(
         """Pin a global INTERNAL/VERIFIED document into every user's CAG handbook."""
         require_admin(caller)
         if container.cag is None:
-            raise HTTPException(status_code=503, detail="CAG is disabled")
+            raise FeatureDisabledError("CAG is disabled on this install", feature="cag")
         from ..domain.identifiers import DocumentId
 
         document = await container.cag.set_pin(
@@ -507,7 +507,7 @@ def register_admin_ops(
     ) -> JSONResponse:
         require_admin(caller)
         if container.cag is None:
-            raise HTTPException(status_code=503, detail="CAG is disabled")
+            raise FeatureDisabledError("CAG is disabled on this install", feature="cag")
         from ..domain.identifiers import DocumentId
 
         document = await container.cag.set_pin(
@@ -968,10 +968,7 @@ def register_admin_ops(
         require_super_admin(caller)
         provider = _ollama(container)
         if provider is None:
-            raise HTTPException(
-                status_code=503,
-                detail=AuthorizationError("no local Ollama provider is configured").to_dict(),
-            )
+            raise FeatureDisabledError("no local Ollama provider is configured", feature="local_models")
 
         async def pull() -> dict[str, Any]:
             last: dict[str, Any] = {}
@@ -1010,10 +1007,7 @@ def register_admin_ops(
         require_super_admin(caller)
         provider = _ollama(container)
         if provider is None:
-            raise HTTPException(
-                status_code=503,
-                detail=AuthorizationError("no local Ollama provider is configured").to_dict(),
-            )
+            raise FeatureDisabledError("no local Ollama provider is configured", feature="local_models")
         deleted = await provider.delete_model(name)
         await audit_admin(request, caller, "admin.local_model.delete", name, "ok")
         return JSONResponse(content={"deleted": bool(deleted)})
