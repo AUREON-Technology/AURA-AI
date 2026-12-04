@@ -93,9 +93,10 @@ class _ChatPageState extends ConsumerState<ChatPage> {
   Future<void> _sendMessage() async {
     final text = _messageController.text;
     final chat = ref.read(chatViewModelProvider);
-    final isStreaming = ref.read(streamingMessageIdProvider) != null;
+    final conversationId = ref.read(activeConversationIdProvider);
+    final isStreaming = ref.read(streamingMessageIdProvider(conversationId)) != null;
     final hasImages = ref.read(pendingChatImagesProvider).isNotEmpty;
-    if (!chat.canSend(text, isStreaming: isStreaming, hasImages: hasImages)) return;
+    if (!chat.canSend(text, conversationId: conversationId, isStreaming: isStreaming, hasImages: hasImages)) return;
     // Before the composer is cleared: after "Not now" the message is still there to send later.
     if (!await _engineerConsentGiven() || !mounted) return;
 

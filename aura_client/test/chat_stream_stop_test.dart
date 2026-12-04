@@ -85,13 +85,13 @@ void main() {
         .read(chatRepositoryProvider)
         .sendChatMessage(conversationId: 'conv-1', userContent: 'hello');
     await pumpEventQueue();
-    expect(container.read(streamingMessageIdProvider), isNotNull);
+    expect(container.read(streamingMessageIdProvider('conv-1')), isNotNull);
 
     // Without the idle timeout this future never completes.
     await send.timeout(const Duration(seconds: 5));
     stopwatch.stop();
 
-    expect(container.read(streamingMessageIdProvider), isNull);
+    expect(container.read(streamingMessageIdProvider('conv-1')), isNull);
     expect(stopwatch.elapsed, lessThan(const Duration(seconds: 3)));
     final assistant = await assistantRow();
     expect(assistant.content, 'Partial answer');
@@ -131,11 +131,11 @@ void main() {
     final repo = container.read(chatRepositoryProvider);
     final send = repo.sendChatMessage(conversationId: 'conv-1', userContent: 'hello');
     await pumpEventQueue();
-    expect(container.read(streamingMessageIdProvider), isNotNull);
+    expect(container.read(streamingMessageIdProvider('conv-1')), isNotNull);
 
-    repo.stopStreaming();
+    repo.stopStreaming('conv-1');
     // Synchronously: the chat is unlocked before the turn has even finished saving.
-    expect(container.read(streamingMessageIdProvider), isNull);
+    expect(container.read(streamingMessageIdProvider('conv-1')), isNull);
 
     await send.timeout(const Duration(seconds: 2));
     final assistant = await assistantRow();
@@ -155,7 +155,7 @@ void main() {
       ],
     );
     addTearDown(container.dispose);
-    container.read(streamingMessageIdProvider.notifier).set('assistant-1');
+    container.read(streamingMessagesProvider.notifier).start('default_session', 'assistant-1');
 
     await tester.pumpWidget(
       UncontrolledProviderScope(
@@ -183,7 +183,7 @@ void main() {
     await tester.tap(stop);
     await tester.pump();
 
-    expect(container.read(streamingMessageIdProvider), isNull);
+    expect(container.read(streamingMessageIdProvider('default_session')), isNull);
     expect(find.byTooltip(kStopGeneratingLabel), findsNothing);
     expect(find.byIcon(Icons.send), findsOneWidget);
     semantics.dispose();

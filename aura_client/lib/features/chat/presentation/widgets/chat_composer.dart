@@ -38,8 +38,9 @@ class ChatComposer extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final palette = AuraPalette.of(context);
     final chat = ref.watch(chatViewModelProvider);
-    final isStreaming = ref.watch(streamingMessageIdProvider) != null;
-    final locked = chat.composerLocked(isStreaming: isStreaming);
+    final conversationId = ref.watch(activeConversationIdProvider);
+    final isStreaming = ref.watch(streamingMessageIdProvider(conversationId)) != null;
+    final locked = chat.composerLocked(conversationId, isStreaming: isStreaming);
     final (personaLabel, _) = personaDisplay(ref.watch(activeAgentIdProvider));
     final l10n = context.l10n;
     final enterSends = enterSendsMessage(width: MediaQuery.of(context).size.width);
@@ -111,7 +112,7 @@ class ChatComposer extends ConsumerWidget {
                         key: const ValueKey('chat-stop-button'),
                         tooltip: l10n.chatStopGenerating,
                         icon: Icon(Icons.stop_rounded, color: palette.onBrand),
-                        onPressed: () => ref.read(chatRepositoryProvider).stopStreaming(),
+                        onPressed: () => ref.read(chatRepositoryProvider).stopStreaming(conversationId),
                       )
                     : IconButton(
                         tooltip: l10n.chatSend,

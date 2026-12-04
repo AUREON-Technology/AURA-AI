@@ -133,7 +133,7 @@ void main() {
       expect(prompt!.conversationId, 'conv-1');
       expect(prompt.messageId, assistant.id);
       expect(prompt.currentVersion, '2026-11-17');
-      expect(container.read(streamingMessageIdProvider), isNull,
+      expect(container.read(streamingMessageIdProvider('conv-1')), isNull,
           reason: 'released before the prompt, so agreeing can resend');
 
       // The cached "accepted" was stale: it is fetched again.

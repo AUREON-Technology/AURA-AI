@@ -114,9 +114,10 @@ class _AgentPanelState extends ConsumerState<AgentPanel> {
   Future<void> _send() async {
     final text = _controller.text;
     final chat = ref.read(chatViewModelProvider);
-    final isStreaming = ref.read(streamingMessageIdProvider) != null;
+    final conversationId = ref.read(activeConversationIdProvider);
+    final isStreaming = ref.read(streamingMessageIdProvider(conversationId)) != null;
     final hasImages = ref.read(pendingChatImagesProvider).isNotEmpty;
-    if (!chat.canSend(text, isStreaming: isStreaming, hasImages: hasImages)) return;
+    if (!chat.canSend(text, conversationId: conversationId, isStreaming: isStreaming, hasImages: hasImages)) return;
     // D-03: everything sent from here is an Engineer turn, so it waits for consent -- before
     // the composer is cleared, so "Not now" leaves the message there to send later.
     if (!await ensureEngineerConsent(context, ref) || !mounted) return;

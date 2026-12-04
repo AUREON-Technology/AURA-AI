@@ -244,9 +244,9 @@ void main() {
 
     test('an image alone is enough to send', () {
       const state = ChatUiState();
-      expect(state.canSend('  ', isStreaming: false), isFalse);
-      expect(state.canSend('  ', isStreaming: false, hasImages: true), isTrue);
-      expect(state.canSend('', isStreaming: true, hasImages: true), isFalse);
+      expect(state.canSend('  ', conversationId: 'a', isStreaming: false), isFalse);
+      expect(state.canSend('  ', conversationId: 'a', isStreaming: false, hasImages: true), isTrue);
+      expect(state.canSend('', conversationId: 'a', isStreaming: true, hasImages: true), isFalse);
     });
 
     test('the transcript note mirrors the server marker', () {

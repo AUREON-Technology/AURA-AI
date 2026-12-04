@@ -111,7 +111,8 @@ class _EngineerConfirmationCardState extends ConsumerState<EngineerConfirmationC
     if (pending.isEmpty) return const SizedBox.shrink();
 
     final ownsConfirm = widget.onConfirm != null;
-    final streaming = !ownsConfirm && ref.watch(streamingMessageIdProvider) != null;
+    final streaming = !ownsConfirm &&
+        ref.watch(streamingMessageIdProvider(ref.watch(activeConversationIdProvider))) != null;
     // Only a call the server issued an approval id for can be approved from here; a caller with
     // its own confirm path (live voice) approves server-side state and needs none.
     final confirmable = ownsConfirm ? pending : pending.where((c) => c.canConfirm).toList();

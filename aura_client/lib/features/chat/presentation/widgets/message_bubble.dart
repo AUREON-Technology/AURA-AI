@@ -200,7 +200,7 @@ class MessageBubble extends ConsumerWidget {
     }
 
     final isStreaming =
-        !isUser && ref.watch(streamingMessageIdProvider) == message.id;
+        !isUser && ref.watch(streamingMessageIdProvider(message.conversationId)) == message.id;
     final showSkeleton = isStreaming && message.content.isEmpty;
     final citations = isUser
         ? const <String>[]
@@ -414,7 +414,9 @@ class MessageBubble extends ConsumerWidget {
                             tooltip: context.l10n.chatRetryAnswer,
                             visualDensity: VisualDensity.compact,
                             icon: Icon(Icons.refresh, size: 18, color: palette.textSecondary),
-                            onPressed: ref.watch(streamingMessageIdProvider) != null ? null : () => _retry(ref),
+                            onPressed: ref.watch(streamingMessageIdProvider(message.conversationId)) != null
+                                ? null
+                                : () => _retry(ref),
                           ),
                         if (!isStreaming && message.content.trim().isNotEmpty)
                           VoicePlaybackButton(text: message.content),
