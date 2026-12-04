@@ -3943,6 +3943,43 @@ class AppLocalizationsEn extends AppLocalizations {
       'This run was redirected by your new instructions.';
 
   @override
+  String get approvalsTitle => 'Approvals';
+
+  @override
+  String get approvalsTileSubtitle =>
+      'What AURA asked to do, and what you decided';
+
+  @override
+  String get approvalsEmpty => 'Nothing here yet.';
+
+  @override
+  String get approvalsFilterAll => 'All';
+
+  @override
+  String get approvalsLoadMore => 'Load more';
+
+  @override
+  String get approvalsUnknownTool => 'An action';
+
+  @override
+  String get approvalsStatusPending => 'Waiting for you';
+
+  @override
+  String get approvalsStatusApproved => 'Approved';
+
+  @override
+  String get approvalsStatusRejected => 'Refused';
+
+  @override
+  String get approvalsStatusSuperseded => 'Replaced';
+
+  @override
+  String get approvalsStatusExpired => 'Expired';
+
+  @override
+  String get approvalsStatusUnknown => 'Unknown';
+
+  @override
   String get chatCapabilityEngineer => 'the Engineer capability';
 
   @override

@@ -31,7 +31,7 @@ Live Railway/VPS environment values; `aura_admin` and `aura_hostd` call sites be
 - **11 (partly done):** `deploy_release` and `rollback_release` record `workflow` and `ref` / `sha` as the audit target. `profile_python` has none on purpose: its only identifying argument is source code, and the audit never records contents.
 - **12 (documented, not built):** `AURA_TOOLS_FILES_ROOT` stays one directory for all users; the limit is stated in `settings.py` and `docs/deployment/tool-inventory.md`. Per-user roots would be a feature.
 - **13 (warned, not blocked):** the shared-token path logs a warning at boot. Blocking it would break a legitimate single-operator install.
-- **14 (not done):** the client already lists pending approvals in a banner (`server_approvals.dart`); a history screen is a new page and needs a decision about where it lives.
+- **14 (done):** an Approvals row in the You page opens `/approvals`, a read-only list of the ledger (`GET /approvals`) with status filters and load-more (`features/approvals/`, `test/approvals/approvals_page_test.dart`). Refusing a held call stays in the chat that holds it. Not seen on a device.
 - **15 (premise wrong, no change):** `tools/drift.py` already stores in the `Cache` port, which is Redis when Redis is configured. What is unknown is whether Redis is configured on Railway.
 - **16 (not done):** `check_url` resolves a name and `urllib` resolves it again. It is a known limit stated in its docstring; pinning it touches 23 callers and proxy handling, which was judged riskier than the gap.
 - **17 (fixed):** `extract_structured` keeps its shared daily cap (it bounds spend on a paid service) and adds a per-user share, three quarters of it by default (`test_extract_tool.py`).

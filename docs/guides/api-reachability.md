@@ -160,7 +160,7 @@ Every route the production gateway (`aura_service.app`) mounts, and where the Fl
 | PATCH | `/api/v3/agents/{agent_id}` | `aura_client/lib/features/agents/data/custom_agents_repository.dart:85`, `aura_client/lib/features/agents/data/custom_agents_repository.dart:113` (+11) | — | — | called |  |
 | POST | `/api/v3/agents/{agent_id}/clone` | `aura_client/lib/features/agents/data/custom_agents_repository.dart:120` | — | — | called |  |
 | PUT | `/api/v3/agents/{agent_id}/config` | — | — | — | none | not needed by the app: it edits a custom agent through PATCH /agents/{id}; PUT /config replaces the instruction, tools and risk ceiling in one call, for API users (api/agents.py) |
-| GET | `/api/v3/approvals` | `aura_client/lib/features/chat/data/server_approvals.dart:1`, `aura_client/lib/features/chat/data/server_approvals.dart:52` | — | — | called |  |
+| GET | `/api/v3/approvals` | `aura_client/lib/features/approvals/data/approvals_history.dart:1`, `aura_client/lib/features/approvals/data/approvals_history.dart:79` (+2) | — | — | called |  |
 | GET | `/api/v3/approvals/{approval_id}` | `aura_client/lib/features/chat/data/chat_repository.dart:707` | `aura_admin/app/(console)/models/page.tsx:302` | — | called |  |
 | POST | `/api/v3/approvals/{approval_id}/reject` | `aura_client/lib/features/chat/data/chat_repository.dart:690`, `aura_client/lib/features/chat/data/chat_repository.dart:882` | — | — | called |  |
 | POST | `/api/v3/auth/consumer/token` | `aura_client/lib/core/auth/token_manager.dart:98`, `aura_client/lib/core/auth/token_manager.dart:495` | — | — | called |  |

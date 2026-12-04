@@ -6630,6 +6630,78 @@ abstract class AppLocalizations {
   /// **'This run was redirected by your new instructions.'**
   String get chatLoopRedirected;
 
+  /// Approvals screen title, and the name of its row in the You page
+  ///
+  /// In en, this message translates to:
+  /// **'Approvals'**
+  String get approvalsTitle;
+
+  /// Subtitle of the Approvals row in the You page
+  ///
+  /// In en, this message translates to:
+  /// **'What AURA asked to do, and what you decided'**
+  String get approvalsTileSubtitle;
+
+  /// Approvals screen: no entries for the chosen filter
+  ///
+  /// In en, this message translates to:
+  /// **'Nothing here yet.'**
+  String get approvalsEmpty;
+
+  /// Approvals screen: filter chip showing every status
+  ///
+  /// In en, this message translates to:
+  /// **'All'**
+  String get approvalsFilterAll;
+
+  /// Approvals screen: button that loads the next page
+  ///
+  /// In en, this message translates to:
+  /// **'Load more'**
+  String get approvalsLoadMore;
+
+  /// Approvals screen: row title when the server sent no tool name
+  ///
+  /// In en, this message translates to:
+  /// **'An action'**
+  String get approvalsUnknownTool;
+
+  /// Approval status: waiting for a decision
+  ///
+  /// In en, this message translates to:
+  /// **'Waiting for you'**
+  String get approvalsStatusPending;
+
+  /// Approval status: approved
+  ///
+  /// In en, this message translates to:
+  /// **'Approved'**
+  String get approvalsStatusApproved;
+
+  /// Approval status: refused
+  ///
+  /// In en, this message translates to:
+  /// **'Refused'**
+  String get approvalsStatusRejected;
+
+  /// Approval status: replaced by a later request
+  ///
+  /// In en, this message translates to:
+  /// **'Replaced'**
+  String get approvalsStatusSuperseded;
+
+  /// Approval status: expired without a decision
+  ///
+  /// In en, this message translates to:
+  /// **'Expired'**
+  String get approvalsStatusExpired;
+
+  /// Approval status the app does not recognise
+  ///
+  /// In en, this message translates to:
+  /// **'Unknown'**
+  String get approvalsStatusUnknown;
+
   /// Persona picker: name of the capability the Engineer persona needs, inserted into chatPersonaRequires
   ///
   /// In en, this message translates to:

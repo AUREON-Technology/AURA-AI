@@ -5303,6 +5303,54 @@
   "@chatLoopRedirected": {
     "description": "Chat: note under an answer when the person redirected a running agent loop"
   },
+  "approvalsTitle": "Approvals",
+  "@approvalsTitle": {
+    "description": "Approvals screen title, and the name of its row in the You page"
+  },
+  "approvalsTileSubtitle": "What AURA asked to do, and what you decided",
+  "@approvalsTileSubtitle": {
+    "description": "Subtitle of the Approvals row in the You page"
+  },
+  "approvalsEmpty": "Nothing here yet.",
+  "@approvalsEmpty": {
+    "description": "Approvals screen: no entries for the chosen filter"
+  },
+  "approvalsFilterAll": "All",
+  "@approvalsFilterAll": {
+    "description": "Approvals screen: filter chip showing every status"
+  },
+  "approvalsLoadMore": "Load more",
+  "@approvalsLoadMore": {
+    "description": "Approvals screen: button that loads the next page"
+  },
+  "approvalsUnknownTool": "An action",
+  "@approvalsUnknownTool": {
+    "description": "Approvals screen: row title when the server sent no tool name"
+  },
+  "approvalsStatusPending": "Waiting for you",
+  "@approvalsStatusPending": {
+    "description": "Approval status: waiting for a decision"
+  },
+  "approvalsStatusApproved": "Approved",
+  "@approvalsStatusApproved": {
+    "description": "Approval status: approved"
+  },
+  "approvalsStatusRejected": "Refused",
+  "@approvalsStatusRejected": {
+    "description": "Approval status: refused"
+  },
+  "approvalsStatusSuperseded": "Replaced",
+  "@approvalsStatusSuperseded": {
+    "description": "Approval status: replaced by a later request"
+  },
+  "approvalsStatusExpired": "Expired",
+  "@approvalsStatusExpired": {
+    "description": "Approval status: expired without a decision"
+  },
+  "approvalsStatusUnknown": "Unknown",
+  "@approvalsStatusUnknown": {
+    "description": "Approval status the app does not recognise"
+  },
   "chatCapabilityEngineer": "the Engineer capability",
   "@chatCapabilityEngineer": {
     "description": "Persona picker: name of the capability the Engineer persona needs, inserted into chatPersonaRequires"
