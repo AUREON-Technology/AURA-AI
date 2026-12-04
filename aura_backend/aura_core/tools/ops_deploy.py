@@ -119,7 +119,6 @@ def build_deploy_tools(
         category=ToolCategory.DEVELOPMENT, sensitivity=ToolSensitivity.CONFIDENTIAL, side_effecting=True,
         audit_target=("workflow", "ref"),
         required_capability="engineer_agent", timeout_s=30.0, tags=(NETWORK_TAG,),
-        audit_target=("workflow", "ref"),
     )
     async def deploy_release(workflow: str, reason: str, context: ToolContext, ref: str | None = None) -> str:
         name = "deploy_release"
@@ -143,7 +142,6 @@ def build_deploy_tools(
         category=ToolCategory.DEVELOPMENT, sensitivity=ToolSensitivity.CONFIDENTIAL, side_effecting=True,
         audit_target=("workflow", "sha"),
         required_capability="engineer_agent", timeout_s=30.0, tags=(NETWORK_TAG,),
-        audit_target=("workflow", "sha"),
     )
     async def rollback_release(workflow: str, sha: str, reason: str, context: ToolContext) -> str:
         name = "rollback_release"
