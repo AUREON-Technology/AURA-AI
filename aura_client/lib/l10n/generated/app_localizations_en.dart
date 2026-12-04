@@ -3922,6 +3922,27 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
+  String get chatLoopStuck => 'AURA stopped because it was repeating itself.';
+
+  @override
+  String chatLoopCritic(int count) {
+    return 'A self-check flagged $count issue(s) during this run.';
+  }
+
+  @override
+  String chatLoopContextPressure(int percent) {
+    return 'The conversation filled $percent% of the model\'s context.';
+  }
+
+  @override
+  String get chatLoopPauseTimeout =>
+      'A paused step timed out while waiting for you.';
+
+  @override
+  String get chatLoopRedirected =>
+      'This run was redirected by your new instructions.';
+
+  @override
   String get chatCapabilityEngineer => 'the Engineer capability';
 
   @override

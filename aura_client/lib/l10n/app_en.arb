@@ -5273,6 +5273,36 @@
       }
     }
   },
+  "chatLoopStuck": "AURA stopped because it was repeating itself.",
+  "@chatLoopStuck": {
+    "description": "Chat: note under an answer when the agent loop's stuck detector ended the run"
+  },
+  "chatLoopCritic": "A self-check flagged {count} issue(s) during this run.",
+  "@chatLoopCritic": {
+    "description": "Chat: note under an answer when the agent loop's critic reported findings",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "chatLoopContextPressure": "The conversation filled {percent}% of the model's context.",
+  "@chatLoopContextPressure": {
+    "description": "Chat: note under an answer when the agent loop's context pressure crossed its threshold",
+    "placeholders": {
+      "percent": {
+        "type": "int"
+      }
+    }
+  },
+  "chatLoopPauseTimeout": "A paused step timed out while waiting for you.",
+  "@chatLoopPauseTimeout": {
+    "description": "Chat: note under an answer when a paused agent run was not resumed in time"
+  },
+  "chatLoopRedirected": "This run was redirected by your new instructions.",
+  "@chatLoopRedirected": {
+    "description": "Chat: note under an answer when the person redirected a running agent loop"
+  },
   "chatCapabilityEngineer": "the Engineer capability",
   "@chatCapabilityEngineer": {
     "description": "Persona picker: name of the capability the Engineer persona needs, inserted into chatPersonaRequires"

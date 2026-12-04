@@ -24,7 +24,7 @@ Live Railway/VPS environment values; `aura_admin` and `aura_hostd` call sites be
 - **TB-02 mitigated (item 5):** `tests/unit/test_tool_inventory_script.py` fails when a persona grant names a tool no configuration registers (with every opt-in flag on, 128 tools register; the only grants still missing are 6 that need an OCR/vision engine, a workspace manager or a telemetry URL, listed with their reason in the test). It does **not** show what a given deployment registers: that is still TB-01.
 
 ## Backlog items 6-20 (2026-12-03)
-- **6, 7 (done):** the Flutter client reads the loop frames, `error.retryable` and the agentic `done` fields (`sse_agent_client.dart`, `turn_meta.dart`, `loop_frames_test.dart`). No screen shows the notes yet.
+- **6, 7 (done):** the Flutter client reads the loop frames, `error.retryable` and the agentic `done` fields (`sse_agent_client.dart`, `turn_meta.dart`, `loop_frames_test.dart`). `LoopNotesRow` now shows them under a finished answer (`loop_notes_row_test.dart`).
 - **8 (done):** the frame list in `api/v3.py` and `docs/guides/api-reference.md` names the six loop frames and the extra `done` fields.
 - **9 (documented, not changed):** a list read answers `200` with `enabled:false`, a write or single read answers `503`. That split is deliberate and the client reads `enabled`; the convention is now in the API reference. The `503` body shape still differs between routes (`memory_disabled` object vs plain string) and was left alone.
 - **10 (fixed):** `force` on `POST /admin/models/{id}/transition` now needs a Super Admin (`test_admin_console_contract.py::TestForcedModelTransition`). `decide_approval` was already safe: an unknown id is a 404 from the service, and a test pinned it.

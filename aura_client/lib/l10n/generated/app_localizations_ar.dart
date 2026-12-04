@@ -3969,6 +3969,25 @@ class AppLocalizationsAr extends AppLocalizations {
   }
 
   @override
+  String get chatLoopStuck => 'AURA وقف لأنه كان بيكرر نفس الخطوات.';
+
+  @override
+  String chatLoopCritic(int count) {
+    return 'المراجعة الذاتية لاحظت $count ملاحظة أثناء التشغيل.';
+  }
+
+  @override
+  String chatLoopContextPressure(int percent) {
+    return 'المحادثة ملت $percent% من سياق النموذج.';
+  }
+
+  @override
+  String get chatLoopPauseTimeout => 'خطوة متوقفة انتهت مهلتها وهي مستنياك.';
+
+  @override
+  String get chatLoopRedirected => 'التشغيل ده اتغيّر مساره بتعليماتك الجديدة.';
+
+  @override
   String get chatCapabilityEngineer => 'صلاحية المهندس';
 
   @override
