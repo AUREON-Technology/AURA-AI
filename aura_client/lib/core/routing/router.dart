@@ -43,6 +43,7 @@ import '../../features/settings/presentation/desktop_devices_page.dart';
 import '../../features/settings/presentation/settings_page.dart';
 import '../../features/workspaces/presentation/invite_accept_page.dart';
 import '../../features/workspaces/presentation/pending_invite.dart';
+import '../../features/approvals/presentation/approvals_page.dart';
 import '../../features/workspaces/presentation/plan_page.dart';
 import '../../features/workspaces/presentation/shared_chats_page.dart';
 import '../../features/workspaces/presentation/team_settings_page.dart';
@@ -585,7 +586,7 @@ const _desktopScreens = [
   // How much the Engineer asks before acting on this computer, and its lessons (audit C7).
   '/engineer-preferences',
   // Account screens of the customer workspace (SaaS P1-F2).
-  '/workspaces', '/plan', '/sign-in-methods', '/two-step', '/invite', '/team-chats',
+  '/workspaces', '/plan', '/sign-in-methods', '/two-step', '/invite', '/team-chats', '/approvals',
 ];
 
 /// Whether a signed-in build shows this screen. The mobile app has Chat and
@@ -710,6 +711,7 @@ final routerProvider = Provider<GoRouter>((ref) {
             builder: (context, state) => const SettingsPage(),
           ),
           GoRoute(path: '/plan', builder: (context, state) => const PlanPage()),
+          GoRoute(path: '/approvals', builder: (context, state) => const ApprovalsPage()),
           GoRoute(path: '/sign-in-methods', builder: (context, state) => const LinkedAccountsPage()),
           GoRoute(path: '/two-step', builder: (context, state) => const TwoStepPage()),
           GoRoute(path: '/invite', builder: (context, state) => InviteAcceptPage(token: state.uri.queryParameters['token'])),

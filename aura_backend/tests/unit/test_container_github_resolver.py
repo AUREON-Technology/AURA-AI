@@ -135,3 +135,26 @@ async def test_oauth_path_returns_none_when_expired_with_no_refresh_token(monkey
     )
 
     assert await container.github_client_resolver(UserId("alice")) is None
+
+
+async def test_the_shared_credential_path_warns_and_the_oauth_path_does_not(monkeypatch) -> None:
+    import logging
+
+    seen: list[str] = []
+
+    class _Capture(logging.Handler):
+        def emit(self, record: logging.LogRecord) -> None:
+            seen.append(record.getMessage())
+
+    # Attached to the container's own logger: it does not propagate to the root, so caplog misses it.
+    logger = logging.getLogger("aura.container")
+    handler = _Capture(level=logging.WARNING)
+    logger.addHandler(handler)
+    try:
+        _build_container(monkeypatch, AURA_GITHUB_ENABLED="true", AURA_GITHUB_TOKEN="ghp_admin")
+        assert any("one shared credential" in m for m in seen)
+        seen.clear()
+        _build_container(monkeypatch, **_OAUTH_ENV)
+        assert not any("one shared credential" in m for m in seen)
+    finally:
+        logger.removeHandler(handler)

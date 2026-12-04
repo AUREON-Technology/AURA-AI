@@ -30,6 +30,7 @@ from ..domain.errors import (
     AuthorizationError,
     ConflictError,
     DependencyUnavailableError,
+    FeatureDisabledError,
     KnowledgeError,
     NotFoundError,
     OverloadedError,
@@ -1084,6 +1085,11 @@ def build_router(container: Any, *, authenticator: Any, rate_limiter: Any = None
         Frames are ``token``, ``citations``, ``tool_calls``, ``step``, ``actions``, ``revision``,
         ``done``, and ``error`` -- typed rather than a raw token stream the client must
         string-split for an ``[ACTIONS]`` marker, which is the v1 protocol's fragility (TD-12).
+
+        An agentic turn adds the loop's own frames (ADR-039, ``execution/loop_events.py``):
+        ``critic``, ``stuck``, ``budget``, ``context_pressure``, ``pause_timeout`` and
+        ``redirected``. A client must ignore a frame type it does not know. The field tables are
+        in ``docs/guides/api-reference.md``.
         """
         if payload.response_schema is not None:
             # A streamed answer reaches the client before it can be validated (AR-6).
@@ -1949,7 +1955,7 @@ def build_router(container: Any, *, authenticator: Any, rate_limiter: Any = None
     ) -> JSONResponse:
         await enforce_rate_limit(request, caller, "read")
         if container.memory is None:
-            raise HTTPException(status_code=503, detail={"error": "memory_disabled"})
+            raise FeatureDisabledError("memory is not enabled on this install", feature="memory")
         record = await container.memory.remember(
             owner_id=caller.user_id,
             content=payload.content,
@@ -1966,7 +1972,7 @@ def build_router(container: Any, *, authenticator: Any, rate_limiter: Any = None
     ) -> JSONResponse:
         await enforce_rate_limit(request, caller, "read")
         if container.memory is None:
-            raise HTTPException(status_code=503, detail={"error": "memory_disabled"})
+            raise FeatureDisabledError("memory is not enabled on this install", feature="memory")
         from ..domain.identifiers import MemoryId
 
         try:
@@ -1985,7 +1991,7 @@ def build_router(container: Any, *, authenticator: Any, rate_limiter: Any = None
             # Memory is a person's (AR-4): a service key has none, so it has no lessons to review.
             raise HTTPException(status_code=403, detail={"error": "forbidden"})
         if container.memory is None:
-            raise HTTPException(status_code=503, detail={"error": "memory_disabled"})
+            raise FeatureDisabledError("memory is not enabled on this install", feature="memory")
         return container.memory
 
     @router.get("/memory/lessons")
@@ -2572,10 +2578,7 @@ def build_router(container: Any, *, authenticator: Any, rate_limiter: Any = None
             )
         store = getattr(container, "engineer_consent", None)
         if store is None:
-            raise HTTPException(
-                status_code=503,
-                detail=DependencyUnavailableError("consent store is not configured").to_dict(),
-            )
+            raise FeatureDisabledError("the consent store is not configured on this install", feature="consent")
         return store
 
     @router.get("/engineering/consent")

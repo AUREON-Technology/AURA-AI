@@ -3969,6 +3969,61 @@ class AppLocalizationsAr extends AppLocalizations {
   }
 
   @override
+  String get chatLoopStuck => 'AURA وقف لأنه كان بيكرر نفس الخطوات.';
+
+  @override
+  String chatLoopCritic(int count) {
+    return 'المراجعة الذاتية لاحظت $count ملاحظة أثناء التشغيل.';
+  }
+
+  @override
+  String chatLoopContextPressure(int percent) {
+    return 'المحادثة ملت $percent% من سياق النموذج.';
+  }
+
+  @override
+  String get chatLoopPauseTimeout => 'خطوة متوقفة انتهت مهلتها وهي مستنياك.';
+
+  @override
+  String get chatLoopRedirected => 'التشغيل ده اتغيّر مساره بتعليماتك الجديدة.';
+
+  @override
+  String get approvalsTitle => 'الموافقات';
+
+  @override
+  String get approvalsTileSubtitle => 'اللي AURA طلب يعمله، واللي قررته';
+
+  @override
+  String get approvalsEmpty => 'مفيش حاجة هنا لسه.';
+
+  @override
+  String get approvalsFilterAll => 'الكل';
+
+  @override
+  String get approvalsLoadMore => 'حمّل المزيد';
+
+  @override
+  String get approvalsUnknownTool => 'إجراء';
+
+  @override
+  String get approvalsStatusPending => 'مستني قرارك';
+
+  @override
+  String get approvalsStatusApproved => 'اتوافق عليه';
+
+  @override
+  String get approvalsStatusRejected => 'اترفض';
+
+  @override
+  String get approvalsStatusSuperseded => 'اتحل محله طلب أحدث';
+
+  @override
+  String get approvalsStatusExpired => 'انتهت مهلته';
+
+  @override
+  String get approvalsStatusUnknown => 'غير معروف';
+
+  @override
   String get chatCapabilityEngineer => 'صلاحية المهندس';
 
   @override

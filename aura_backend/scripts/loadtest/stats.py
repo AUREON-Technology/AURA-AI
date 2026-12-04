@@ -50,6 +50,7 @@ ERROR_KIND_STATUS: Mapping[str, int] = {
     "turn_stopped": 409,
     "timeout": 504,
     "dependency_unavailable": 503,
+    "feature_disabled": 503,
     "provider_error": 502,
     "all_providers_failed": 503,
     "capability_unavailable": 503,

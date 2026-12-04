@@ -289,6 +289,40 @@ class TestFileTools:
             await read_file.execute({"path": "escape.txt"}, ctx)
         assert "escapes the workspace" in str(excinfo.value)
 
+    @pytest.mark.parametrize("path", [
+        ".env", ".env.production", ".git/config", "sub/.git/HEAD", ".ssh/id_rsa", ".aws/credentials",
+        ".netrc", ".npmrc", "sub/.ENV",
+    ])
+    async def test_credential_and_repository_internals_are_never_opened(
+        self, workspace, ctx, path,
+    ) -> None:
+        """list_files hides dotfiles, so read_file must not open one just because it was guessed."""
+        target = workspace / path
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_text("TOKEN=hunter2", encoding="utf-8")
+
+        _, read_file = build_file_tools(workspace)
+        with pytest.raises(ToolExecutionError) as excinfo:
+            await read_file.execute({"path": path}, ctx)
+        assert "credentials or repository-internals" in str(excinfo.value)
+
+    async def test_a_symlink_into_a_secret_file_is_refused_too(self, workspace, ctx) -> None:
+        (workspace / ".env").write_text("TOKEN=hunter2", encoding="utf-8")
+        (workspace / "innocent.txt").symlink_to(workspace / ".env")
+
+        _, read_file = build_file_tools(workspace)
+        with pytest.raises(ToolExecutionError):
+            await read_file.execute({"path": "innocent.txt"}, ctx)
+
+    @pytest.mark.parametrize("path", [".env.example", ".gitignore", ".github/ci.yml"])
+    async def test_documentation_dotfiles_stay_readable(self, workspace, ctx, path) -> None:
+        target = workspace / path
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_text("harmless", encoding="utf-8")
+
+        _, read_file = build_file_tools(workspace)
+        assert "harmless" in await read_file.execute({"path": path}, ctx)
+
     async def test_a_null_byte_in_a_path_is_refused(self, workspace, ctx) -> None:
         _, read_file = build_file_tools(workspace)
         with pytest.raises(ToolExecutionError) as excinfo:

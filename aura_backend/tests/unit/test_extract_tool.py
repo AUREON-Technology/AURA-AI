@@ -62,8 +62,9 @@ class _Rig:
             extractor=self.extractor, audit=self.audit, clock=self.clock, **kw
         )
 
-    async def call(self, text: str = TEXT, fields=FIELDS) -> dict:
-        return json.loads(await self.tool.execute({"text": text, "fields": fields}, _ctx()))
+    async def call(self, text: str = TEXT, fields=FIELDS, user: str = "user-1") -> dict:
+        ctx = ToolContext(user_id=UserId(user), correlation_id="corr-1", deadline_s=30.0)
+        return json.loads(await self.tool.execute({"text": text, "fields": fields}, ctx))
 
     async def events(self):
         return await self.audit.query(action=EXTRACT_AUDIT_ACTION)
@@ -214,6 +215,17 @@ class TestTheDailyCap:
         with data_scope(INTERNAL):
             await rig.call()
             await rig.call()
+
+    async def test_one_user_cannot_spend_the_whole_shared_allowance(self) -> None:
+        rig = _Rig(daily_call_cap=4)  # a user's own share defaults to 3 of the 4
+        with data_scope(INTERNAL):
+            for _ in range(3):
+                await rig.call(user="heavy")
+            with pytest.raises(ToolExecutionError, match="your share"):
+                await rig.call(user="heavy")
+            assert (await rig.call(user="other"))  # the rest is still there for someone else
+            with pytest.raises(ToolExecutionError, match="allowance is spent"):
+                await rig.call(user="third")  # but the shared cap is still the ceiling
 
     def test_the_cap_object_directly(self) -> None:
         clock = FrozenClock()

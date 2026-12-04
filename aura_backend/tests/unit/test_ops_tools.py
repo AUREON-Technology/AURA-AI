@@ -529,6 +529,11 @@ class TestDeployTools:
             assert specs[name].required_capability == "engineer_agent"
         assert not specs["list_workflow_runs"].side_effecting
 
+    def test_a_dispatch_records_what_it_deployed_in_the_audit_row(self, github) -> None:
+        specs = {t.spec.name: t.spec for t in deploy(github)}
+        assert specs["deploy_release"].audit_target == ("workflow", "ref")
+        assert specs["rollback_release"].audit_target == ("workflow", "sha")
+
     async def test_without_a_confirmation_nothing_is_dispatched(self, github) -> None:
         result = await call(deploy(github), "deploy_release", workflow="deploy-backend.yml", reason="ship the fix to prod")
         assert not result.ok and github.dispatched == []

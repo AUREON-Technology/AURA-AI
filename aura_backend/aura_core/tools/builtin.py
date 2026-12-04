@@ -980,6 +980,7 @@ def default_tools(
     memory_engine: Any = None,
     personal_os_store: Any = None,
     workspace: str | Path | None = None,
+    read_ledger: Any = None,
     allowed_http_hosts: Sequence[str] = (),
     enable_weather: bool = False,
     sandbox_runner: Any = None,
@@ -1046,7 +1047,7 @@ def default_tools(
         tools += build_personal_os_crud_tools(personal_os_store)
     # ADR-045: one ledger of what the agent last read or wrote, shared by read_file, the Engineer's
     # write_file/edit_file and check_file_staleness (in memory; a restart only loses baselines).
-    read_ledger = FileReadLedger()
+    read_ledger = read_ledger if read_ledger is not None else FileReadLedger()
     if workspace is not None:
         tools += build_file_tools(workspace, read_ledger=read_ledger)
         # ADR-042: structured readers over the same confined directory. Each is registered only if what
