@@ -22,7 +22,13 @@ class AuraThemeV2 {
   static final ThemeData light = _build(AuraPalette.light, Brightness.light);
   static final ThemeData dark = _build(AuraPalette.dark, Brightness.dark);
 
-  static ThemeData _build(AuraPalette palette, Brightness brightness) {
+  /// The desktop IDE's themes: the Engineer palettes, set in Inter.
+  static final ThemeData engineerLight =
+      _build(AuraPalette.engineerLight, Brightness.light, inter: true);
+  static final ThemeData engineerDark =
+      _build(AuraPalette.engineerDark, Brightness.dark, inter: true);
+
+  static ThemeData _build(AuraPalette palette, Brightness brightness, {bool inter = false}) {
     final colorScheme = ColorScheme.fromSeed(
       seedColor: palette.brand,
       brightness: brightness,
@@ -36,7 +42,7 @@ class AuraThemeV2 {
     // Component label styles below derive from this so they carry the brand
     // font: a bare `TextStyle` in a component theme replaces, rather than
     // merges with, the text theme, and would fall back to the platform font.
-    final textTheme = AuraTypography.textTheme(palette);
+    final textTheme = AuraTypography.textTheme(palette, inter: inter);
 
     return ThemeData(
       useMaterial3: true,
@@ -70,7 +76,10 @@ class AuraThemeV2 {
             borderRadius: BorderRadius.circular(AuraRadius.md),
           ),
           minimumSize: const Size(44, 44),
-          textStyle: const TextStyle(fontSize: 16, fontWeight: FontWeight.w600),
+          // The Engineer themes name their font here; phone and web keep the bare style.
+          textStyle: inter
+              ? textTheme.labelLarge?.copyWith(fontSize: 16)
+              : const TextStyle(fontSize: 16, fontWeight: FontWeight.w600),
         ),
       ),
       outlinedButtonTheme: OutlinedButtonThemeData(
@@ -124,7 +133,9 @@ class AuraThemeV2 {
       ),
       snackBarTheme: SnackBarThemeData(
         backgroundColor: palette.surfaceVariant,
-        contentTextStyle: TextStyle(color: palette.textPrimary),
+        contentTextStyle: inter
+            ? textTheme.bodyMedium?.copyWith(color: palette.textPrimary)
+            : TextStyle(color: palette.textPrimary),
         behavior: SnackBarBehavior.floating,
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(AuraRadius.md),

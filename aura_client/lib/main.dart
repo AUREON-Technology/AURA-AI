@@ -10,6 +10,7 @@ import 'core/config/config.dart';
 import 'core/config/firebase_web_options.dart';
 import 'core/design_system/design_system.dart';
 import 'core/locale/app_language.dart';
+import 'core/platform/aura_platform.dart';
 import 'core/platform/document_language.dart';
 import 'core/theme/theme_mode_controller.dart';
 import 'core/routing/router.dart';
@@ -83,6 +84,12 @@ void _warnIfAndroidDebugUsesLoopback() {
   );
 }
 
+/// The light and dark themes and the product name of this build: the desktop IDE is
+/// "AURA AI IDE" in the grey-and-blue Engineer themes; phone and web are "AURA AI" in indigo.
+({ThemeData light, ThemeData dark, String title}) appThemes({required bool desktopIde}) => desktopIde
+    ? (light: AuraThemeV2.engineerLight, dark: AuraThemeV2.engineerDark, title: 'AURA AI IDE')
+    : (light: AuraThemeV2.light, dark: AuraThemeV2.dark, title: 'AURA AI');
+
 class AuraApp extends ConsumerWidget {
   const AuraApp({super.key});
 
@@ -96,12 +103,13 @@ class AuraApp extends ConsumerWidget {
 
     final themeMode = ref.watch(themeModeProvider);
     final language = ref.watch(appLanguageProvider);
+    final app = appThemes(desktopIde: isDesktopIde);
 
     return MaterialApp.router(
-      title: 'AURA AI',
+      title: app.title,
       debugShowCheckedModeBanner: false,
-      theme: AuraThemeV2.light,
-      darkTheme: AuraThemeV2.dark,
+      theme: app.light,
+      darkTheme: app.dark,
       themeMode: themeMode,
       routerConfig: router,
       // English and Egyptian Arabic (docs/plans/arabic-language_plan.md). `locale` is the
