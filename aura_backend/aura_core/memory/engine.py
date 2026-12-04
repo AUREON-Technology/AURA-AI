@@ -79,6 +79,12 @@ def _source_trust(source: str | None, document_ref: str | None = None) -> int:
     return 1
 
 
+def _subject_key(subject: str | None) -> str:
+    """A subject label compared case-, spacing- and diacritic-insensitively ("Manager" == "manager")."""
+    return _NON_WORD.sub(" ", fold_arabic(subject or "").casefold()).strip()
+
+
+
 def _same_statement(a: str, b: str) -> bool:
     """Whether two memory texts say the same thing in the same words.
 
@@ -155,8 +161,18 @@ class MemoryEngine:
         metadata: Mapping[str, Any] | None = None,
         scope: str = SHARED_MEMORY_SCOPE,
         ttl: timedelta | None = None,
+        corrects_subject: bool = False,
     ) -> MemoryRecord:
         """Write one memory, reconciling it with a near-duplicate if one exists.
+
+        ``corrects_subject=True`` (with a ``subject``) says this write *corrects* what was recorded
+        about that subject: the active records on it are superseded, however different the new
+        wording looks to the embedder. That has to be said, not inferred: with the production
+        embedder (multilingual-e5-small) "the manager is Sara" / "...is Omar" score 0.90, below the
+        0.94 duplicate threshold, while the additive "likes tea" / "likes coffee" score 0.91, so no
+        similarity threshold separates a correction from an additional fact. An older record the
+        person wrote themselves (trust 3) is never superseded by a lower-trust write, exactly as for
+        a near-duplicate.
 
         A near-duplicate is reinforced (same words), kept alongside (a different subject), kept
         as stored (same fact, lower-trust write) or superseded (same fact, a correction); the
@@ -231,6 +247,32 @@ class MemoryEngine:
                 subject = effective_subject
                 replacing = duplicate
 
+        superseding: list[MemoryRecord] = [replacing] if replacing is not None else []
+        if corrects_subject and subject and _subject_key(subject):
+            wanted = _subject_key(subject)
+            stale = [
+                r for r in await self._store.list_for_owner(owner_id, kinds=[kind], limit=500)
+                if r.is_active
+                and _subject_key(r.subject) == wanted
+                and (r.metadata.get(SCOPE_METADATA_KEY) or SHARED_MEMORY_SCOPE)
+                == (scope or SHARED_MEMORY_SCOPE)
+                and not _same_statement(r.content, text)
+            ]
+            mine = _source_trust(source, document_ref)
+            held = [r for r in stale if _source_trust(
+                r.provenance.source, r.provenance.document_ref) > mine]
+            if held:
+                logger.info(
+                    "memory correction kept the better-trusted record",
+                    extra={"kind": str(kind), "memory_id": held[0].id.value},
+                )
+                return held[0]
+            seen = {r.id for r in superseding}
+            superseding += [r for r in stale if r.id not in seen]
+            superseding.sort(key=lambda r: r.created_at, reverse=True)
+            if superseding and replacing is None:
+                replacing = superseding[0]
+
         record = MemoryRecord(
             id=MemoryId.new(),
             kind=kind,
@@ -258,6 +300,7 @@ class MemoryEngine:
                 **dict(metadata or {}),
                 SCOPE_METADATA_KEY: scope or SHARED_MEMORY_SCOPE,
                 **({"replaces": replacing.id.value} if replacing is not None else {}),
+                **({"replaced_count": len(superseding)} if len(superseding) > 1 else {}),
             },
         )
 
@@ -284,18 +327,19 @@ class MemoryEngine:
             ],
         )
 
-        if replacing is not None:
+        if superseding:
             # After the new record is stored: a failure in between leaves both, never neither.
             # Superseded, not deleted: the old record stays in the store for audit and erasure
             # (`forget_owner` includes superseded rows), and `recall` and `_find_duplicate` skip
             # it because it is no longer active. Its vector point stays in the index; `update`
             # never creates a row, so a record forgotten in the meantime stays forgotten.
-            await self._store.update(replacing.superseded(record.id))
-            logger.info(
-                "memory superseded by a newer statement",
-                extra={"kind": str(kind), "memory_id": record.id.value,
-                       "superseded": replacing.id.value},
-            )
+            for old in superseding:
+                await self._store.update(old.superseded(record.id))
+                logger.info(
+                    "memory superseded by a newer statement",
+                    extra={"kind": str(kind), "memory_id": record.id.value,
+                           "superseded": old.id.value},
+                )
 
         if self._metrics is not None:
             self._metrics.memory_writes_total.labels(kind=str(kind)).inc()

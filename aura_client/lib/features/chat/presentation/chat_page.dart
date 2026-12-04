@@ -9,7 +9,7 @@ import 'package:aura_client/core/design_system/design_system.dart';
 import 'package:aura_client/core/database/database.dart';
 
 import '../../engineering/presentation/engineer_consent_sheet.dart';
-import '../data/agent_config_repository.dart';
+import '../data/active_agent.dart';
 import '../data/chat_repository.dart';
 import '../data/engineer_remote_folder.dart';
 import 'chat_scroll.dart';

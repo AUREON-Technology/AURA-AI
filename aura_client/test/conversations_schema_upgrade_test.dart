@@ -40,6 +40,6 @@ void main() {
     expect((await upgraded.select(upgraded.conversations).getSingle()).title, 'Release');
     expect((await upgraded.select(upgraded.messages).getSingle()).content, 'Plan the release');
     final version = await upgraded.customSelect('PRAGMA user_version').getSingle();
-    expect(version.data.values.single, 17);
+    expect(version.data.values.single, 18);
   });
 }

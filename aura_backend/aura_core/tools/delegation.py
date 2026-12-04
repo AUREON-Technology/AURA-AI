@@ -131,8 +131,11 @@ def build_delegation_tools(
             max_length=4_000,
         ),
     ]
+    # The planner chooses tools from this text (the answering model never does), so the limit that
+    # matters most -- read-only sub-tasks only -- leads, where a clipped tool line still shows it.
     description = (
-        "Hand off a self-contained sub-task to a specialist persona and return its answer. "
+        "Read-only sub-tasks only: a write that needs confirmation is refused, so do those "
+        "yourself. Hand off a self-contained sub-task to a specialist persona and return its answer. "
         "The target persona sees only the `subtask` text, not the ongoing conversation -- write "
         "it as a standalone instruction with all the context it needs. Does not support a "
         "sub-task whose plan would need the user's own confirmation (e.g. one that logs an "

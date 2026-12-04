@@ -1233,6 +1233,12 @@ class ToolSettings:
     max_calls_per_turn: int = 6
     default_timeout_s: float = 15.0
     max_parallel: int = 4
+    #: Per-user share of ``max_parallel`` (audit problem 8): at most this many of one user's tool
+    #: calls run at once in this process; the rest wait, and wait *without* holding a shared slot,
+    #: so one user's burst can no longer fill every slot and starve everyone else. ``0`` (the
+    #: default) keeps the old single shared pool. No value is chosen here: it is a capacity
+    #: decision (see docs/architecture/061-per-user-tool-concurrency.md). Must be <= max_parallel.
+    user_max_parallel: int = 0
     require_confirmation_for_side_effects: bool = True
     #: Directory ``list_files`` / ``read_file`` are confined to (``tools/builtin.py::build_file_tools``).
     #: Empty (the default) registers neither tool: a file tool with no root would be advertised and
@@ -1277,6 +1283,7 @@ class ToolSettings:
             max_calls_per_turn=_int("TOOLS_MAX_CALLS_PER_TURN", 6, minimum=0, maximum=50),
             default_timeout_s=_float("TOOLS_DEFAULT_TIMEOUT_S", 15.0, minimum=0.5),
             max_parallel=_int("TOOLS_MAX_PARALLEL", 4, minimum=1, maximum=32),
+            user_max_parallel=_int("TOOLS_USER_MAX_PARALLEL", 0, minimum=0, maximum=32),
             require_confirmation_for_side_effects=_bool("TOOLS_REQUIRE_CONFIRMATION", True),
             files_root=(_env("TOOLS_FILES_ROOT", "") or "").strip(),
             http_allowed_hosts=_list("TOOLS_HTTP_ALLOWED_HOSTS"),
@@ -3163,6 +3170,10 @@ class AuraSettings:
         if self.email.enabled and not (self.email.smtp_host and self.email.from_address and self.email.app_base_url):
             problems.append("AURA_EMAIL_ENABLED needs AURA_SMTP_HOST, AURA_EMAIL_FROM and AURA_APP_BASE_URL")
 
+        if self.tools.user_max_parallel > self.tools.max_parallel:
+            problems.append(
+                "AURA_TOOLS_USER_MAX_PARALLEL must be <= AURA_TOOLS_MAX_PARALLEL "
+                f"({self.tools.user_max_parallel} > {self.tools.max_parallel})")
         root = self.tools.files_root
         if root and (not root.startswith("/") or root.rstrip("/") == "" or ".." in root.split("/")):
             problems.append("AURA_TOOLS_FILES_ROOT must be an absolute path that is not '/' and has no '..'")

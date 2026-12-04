@@ -58,6 +58,7 @@ class ToolContext:
         "user_id", "correlation_id", "deadline_s", "tainted", "credentials", "metadata",
         "agent_id", "allowed_tools", "allowed_tool_prefixes", "max_sensitivity", "memory_scope",
         "capabilities", "delegation_depth", "knowledge_owner", "session_id", "autonomy", "cancel_event",
+        "withheld_capabilities",
     )
 
     def __init__(
@@ -80,6 +81,7 @@ class ToolContext:
         session_id: str | None = None,
         autonomy: str = "standard",
         cancel_event: Any = None,
+        withheld_capabilities: frozenset[str] = frozenset(),
     ) -> None:
         self.user_id = user_id
         # The conversation this turn belongs to (``None`` for a turn without one). Carried for the
@@ -113,6 +115,10 @@ class ToolContext:
         # ToolContext is the one object that already flows from kernel to tool unchanged.
         self.capabilities = capabilities
         self.delegation_depth = delegation_depth
+        #: Capabilities whose tools this turn's persona may not reach, whatever the caller holds
+        #: (``domain/tools.py::PERSONA_BOUND_CAPABILITIES``): the persona-level half of a tool's
+        #: ``required_capability`` gate, so one persona's tools never ride on another's turn.
+        self.withheld_capabilities = frozenset(withheld_capabilities)
 
     def permits_tool(self, name: str) -> bool:
         """Whether this turn's agent-level grant (names and prefixes) permits ``name``."""

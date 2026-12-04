@@ -282,8 +282,8 @@ Every route the production gateway (`aura_service.app`) mounts, and where the Fl
 | GET | `/api/v3/sessions/{session_id}/checkpoint` | — | — | — | none | to wire: session checkpoint (row 26, ADR-040) is backend-only until the client shows a resume card; backend scope |
 | POST | `/api/v3/sessions/{session_id}/checkpoint` | — | — | — | none | to wire: session checkpoint (row 26, ADR-040) is backend-only until the client shows a resume card; backend scope |
 | GET | `/api/v3/sessions/{session_id}/export` | — | — | — | none | to wire: an export action on a chat; the server's copy is partial (summary + unsummarised turns) because synced chats are encrypted, so the app should export from its own database and use this only as a fallback (api/export.py) |
-| GET | `/api/v3/sync` | `aura_client/lib/core/database/database.dart:257`, `aura_client/lib/core/database/database.dart:284` (+3) | — | — | called |  |
-| POST | `/api/v3/sync` | `aura_client/lib/core/database/database.dart:257`, `aura_client/lib/core/database/database.dart:284` (+3) | — | — | called |  |
+| GET | `/api/v3/sync` | `aura_client/lib/core/database/database.dart:248`, `aura_client/lib/core/database/database.dart:275` (+3) | — | — | called |  |
+| POST | `/api/v3/sync` | `aura_client/lib/core/database/database.dart:248`, `aura_client/lib/core/database/database.dart:275` (+3) | — | — | called |  |
 | GET | `/api/v3/tools` | `aura_client/lib/features/chat/data/tool_catalog_repository.dart:7`, `aura_client/lib/features/chat/data/tool_catalog_repository.dart:119` (+3) | — | — | called |  |
 | GET | `/api/v3/turns/{turn_id}/usage` | — | — | — | none | to wire: usage by turn id (read it later); the app already gets the same numbers inline on /chat and the stream's done frame |
 | GET | `/api/v3/usage/summary` | `aura_client/lib/features/engineering/data/usage_repository.dart:9`, `aura_client/lib/features/engineering/data/usage_repository.dart:137` | — | — | called |  |

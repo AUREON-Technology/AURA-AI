@@ -4,7 +4,7 @@ import 'package:aura_client/core/design_system/design_system.dart';
 import 'package:aura_client/core/network/aura_api_error.dart';
 import 'package:aura_client/features/agents/data/custom_agents_repository.dart';
 import 'package:aura_client/features/agents/presentation/custom_agents_page.dart';
-import 'package:aura_client/features/chat/data/agent_config_repository.dart';
+import 'package:aura_client/features/chat/data/active_agent.dart';
 import 'package:aura_client/features/chat/data/agents_repository.dart';
 import 'package:aura_client/l10n/generated/app_localizations.dart';
 import 'package:flutter/material.dart';

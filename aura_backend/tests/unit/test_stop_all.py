@@ -223,8 +223,20 @@ class TestTheDesktop:
         # (WP8) and never reach the wire, which is a different, already-tested rule.
         with _client(container, desktop=True) as client:
             client.portal.call(container.host_agent_registry.register, session)
+            # `run_command` is an Engineer tool, reachable only as that persona (ADR-058), with the
+            # person's consent on record.
+            from datetime import datetime, timezone
+
+            from aura_core.domain.engineering import ENGINEER_CONSENT_NOTICE_VERSION
+
+            async def _consent() -> None:
+                await container.engineer_consent.accept(
+                    UserId("alice"), ENGINEER_CONSENT_NOTICE_VERSION,
+                    at=datetime(2026, 11, 30, tzinfo=timezone.utc))
+
+            client.portal.call(_consent)
             thread, box = _in_thread(lambda: client.post(
-                "/api/v3/chat", json={"message": "run it"},
+                "/api/v3/chat", json={"message": "run it", "agent": "engineer"},
                 headers=_auth("alice")))
             assert called.wait(10), f"the command never reached the desktop wire: {wire}"
             stop = client.post("/api/v3/agents/stop-all", headers=_auth("alice")).json()

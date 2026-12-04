@@ -4,7 +4,7 @@ import 'package:flutter_test/flutter_test.dart';
 
 import 'package:aura_client/core/design_system/design_system.dart';
 import 'package:aura_client/core/sync/sync_client.dart';
-import 'package:aura_client/features/chat/data/agent_config_repository.dart';
+import 'package:aura_client/features/chat/data/active_agent.dart';
 import 'package:aura_client/features/chat/data/agents_repository.dart';
 import 'package:aura_client/features/chat/presentation/widgets/chat_header.dart';
 import 'package:aura_client/features/chat/presentation/widgets/persona_picker.dart';

@@ -186,6 +186,12 @@ class ToolPolicy:
         if not context.permits_tool(spec.name):
             return ToolPolicyDecision.deny("outside_agent_grant", **audit)
 
+        # A capability bound to one persona (the Engineer's) is not reachable from another persona's
+        # turn, even for a caller who holds it: that turn has none of the persona's consent,
+        # workload, memory-scope or budget controls (ADR-058).
+        if spec.required_capability and spec.required_capability in context.withheld_capabilities:
+            return ToolPolicyDecision.deny("capability_bound_to_persona", **audit)
+
         effective_max_sensitivity = (
             self._max_sensitivity if context.max_sensitivity is None
             else min(self._max_sensitivity, context.max_sensitivity)

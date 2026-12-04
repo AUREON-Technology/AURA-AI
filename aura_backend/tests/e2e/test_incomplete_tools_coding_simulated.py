@@ -70,6 +70,8 @@ async def rig(container):
     runner = InMemorySandboxRunner()
     for tool in build_sandbox_tools(runner):
         container.tools.register(tool, overwrite=True)
+    # The kernel hides write tools when no runner is available (audit T-13); this one is.
+    container.kernel._deps.sandbox_runner = runner
     return Rig(container.tools, runner)
 
 
@@ -183,6 +185,8 @@ async def test_row3_11_docker_leg_one_hardened_throwaway_container_per_command_n
     runner._client = fake
     for tool in build_sandbox_tools(runner):
         container.tools.register(tool, overwrite=True)
+    # The kernel hides write tools when no runner is available (audit T-13); this one is.
+    container.kernel._deps.sandbox_runner = runner
 
     written, _ = await call(container.tools, "write_file", path="hello.py", content="print('hi from the sandbox')\n")
     assert written.ok, written.content
@@ -429,15 +433,29 @@ async def test_row62_strict_profile_holds_a_workspace_write_and_denies_network_t
     assert not read_report.needs_confirmation, "strict leaves reads alone"
 
 
+async def _consent_engineer(container, user) -> None:
+    """Engineer tools are reachable only as that persona, with consent on record (ADR-058)."""
+    from datetime import datetime, timezone
+
+    from aura_core.domain.engineering import ENGINEER_CONSENT_NOTICE_VERSION
+
+    await container.engineer_consent.accept(
+        user, ENGINEER_CONSENT_NOTICE_VERSION, at=datetime(2026, 11, 30, tzinfo=timezone.utc))
+
+
+
 async def test_row62_a_stored_strict_profile_reaches_a_real_kernel_turn(container) -> None:
     await container.startup()
     runner = InMemorySandboxRunner()
     for tool in build_sandbox_tools(runner):
         container.tools.register(tool, overwrite=True)
+    # The kernel hides write tools when no runner is available (audit T-13); this one is.
+    container.kernel._deps.sandbox_runner = runner
     user = UserId("strict-sim")
     await container.autonomy.put(user, "strict", at="2026-11-23T00:00:00+00:00")
     container.kernel._deps.planner = ScriptedPlanner("write_file", {"path": "note.txt", "content": "hello"})
-    result = await container.kernel.run(TurnRequest(message="write a note", user_id=user, capabilities=ENGINEER))
+    await _consent_engineer(container, user)
+    result = await container.kernel.run(TurnRequest(message="write a note", user_id=user, capabilities=ENGINEER, agent="engineer"))
     assert result.needs_confirmation == ("write_file",) and result.pending_tool_calls
     assert not any((root / "note.txt").exists() for root in runner._scratch_dirs.values())
 

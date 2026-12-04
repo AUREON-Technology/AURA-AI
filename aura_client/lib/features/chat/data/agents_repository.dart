@@ -8,9 +8,6 @@ import 'package:aura_client/l10n/l10n.dart';
 
 /// One persona from `GET /api/v3/agents` (`aura_core/agents/registry.py`'s
 /// `AgentRegistry`, plus any `bp_*` agents a deployed blueprint adds).
-/// Distinct from `agent_config_repository.dart`'s per-agent custom
-/// system-prompt overrides, which have no v3 equivalent and are not
-/// surfaced by the rebuilt chat screen.
 class AgentInfo {
   final String id;
 

@@ -78,7 +78,12 @@ from ..execution.progress import progress_sink
 from ..domain.identifiers import PlanId, StepId
 from ..domain.planning import Plan, PlanStep, StepKind, StepStatus
 from ..domain.reasoning import ReasoningStrategy
-from ..domain.tools import ToolSensitivity, intersect_tool_grants, tool_grant_permits
+from ..domain.tools import (
+    ToolSensitivity,
+    intersect_tool_grants,
+    tool_grant_permits,
+    withheld_capabilities,
+)
 from ..domain.telemetry import (
     CacheOutcome,
     RetrievalTelemetry,
@@ -821,6 +826,7 @@ class AIKernel:
                             name=report.tool, ok=report.ok,
                             duration_ms=report.duration_ms,
                             error_kind=report.error_kind, allowed=report.allowed,
+                            side_effecting=self._tool_is_side_effecting(report.tool),
                         )
                     )
                     if report.needs_confirmation:
@@ -929,11 +935,14 @@ class AIKernel:
                 usage = (usage or TokenUsage(prompt_tokens=assembled.prompt_tokens)) + repair_usage
 
         # 9c. Answers nothing backs (audit A1, C1) ------------------------------------
-        empty_generation_fallback = unbacked_claim = False
+        empty_generation_fallback = unbacked_claim = empty_unanswered = False
         if request.response_schema is None:
             if not answer.strip():
                 empty_generation_fallback = True
                 answer = self._empty_answer_text(needs_confirmation)
+                empty_unanswered = self._empty_without_result(
+                    tool_telemetry, needs_confirmation, pending_tool_calls
+                )
             elif self._is_unbacked_claim(
                 answer, tool_telemetry, needs_confirmation, pending_tool_calls
             ):
@@ -942,7 +951,9 @@ class AIKernel:
 
         # 10. Persist session state --------------------------------------------------
         # Awaited here: `run` returns one complete result, so nothing is gained by deferring it.
-        await self._persist_exchange(request, answer, tainted=tainted or tools_tainted)
+        await self._persist_exchange(
+            request, answer, tainted=tainted or tools_tainted, answered=not empty_unanswered
+        )
 
         self._dispatch_lessons(
             request, resolved_agent, message, answer, plan_outcome,
@@ -955,9 +966,11 @@ class AIKernel:
             session_id=request.session_id,
             owner_ref=self._owner_ref(request),
             route=request.route,
-            agent=request.agent,
+            agent=resolved_agent,
+            requested_agent=request.agent,
             strategy=str(strategy),
-            outcome=TurnOutcome.SUCCESS,
+            outcome=TurnOutcome.DEGRADED if empty_unanswered else TurnOutcome.SUCCESS,
+            error_kind="empty_generation" if empty_unanswered else None,
             provider=provider,
             model=model,
             # Every generation of the turn the router served from a fallback (audit C2);
@@ -1223,6 +1236,7 @@ class AIKernel:
                                 name=report.tool, ok=report.ok,
                                 duration_ms=report.duration_ms,
                                 error_kind=report.error_kind, allowed=report.allowed,
+                                side_effecting=self._tool_is_side_effecting(report.tool),
                             )
                         )
                         if report.needs_confirmation:
@@ -1316,7 +1330,7 @@ class AIKernel:
                         }
 
                 answer = "".join(collected)
-                empty_generation_fallback = False
+                empty_generation_fallback = empty_unanswered = False
                 if not answer.strip():
                     # No text: either native tool-calls only (informational here, ADR-006, never
                     # executed) or nothing at all (audit C1). Either way the turn would otherwise
@@ -1330,6 +1344,9 @@ class AIKernel:
                         },
                     )
                     empty_generation_fallback = True
+                    empty_unanswered = self._empty_without_result(
+                        tool_telemetry, needs_confirmation, pending_tool_calls
+                    )
                     answer = self._empty_answer_text(needs_confirmation)
                     yield {"type": "token", "text": answer}
 
@@ -1432,8 +1449,10 @@ class AIKernel:
                     session_id=request.session_id,
                     owner_ref=self._owner_ref(request),
                     route=request.route,
-                    agent=request.agent,
-                    outcome=TurnOutcome.SUCCESS,
+                    agent=resolved_agent,
+                    requested_agent=request.agent,
+                    outcome=TurnOutcome.DEGRADED if empty_unanswered else TurnOutcome.SUCCESS,
+                    error_kind="empty_generation" if empty_unanswered else None,
                     provider=provider,
                     model=model,
                     # A failover before the first token is invisible in the frames (audit C2).
@@ -1474,6 +1493,7 @@ class AIKernel:
                     self._finish_streamed_turn(
                         request, answer, scope if mark_after_done else None, telemetry,
                         tainted=tainted or bool(getattr(outcome, "tainted", False)),
+                        answered=not empty_unanswered,
                     ),
                 )
                 degraded_reasons = list(telemetry.degraded_reasons)
@@ -2501,6 +2521,16 @@ class AIKernel:
             )
             if allowed_tools is not None:
                 allowed_tools = allowed_tools - unavailable
+        # A capability bound to another persona (the Engineer's) is not advertised either: the
+        # policy would refuse the call (ADR-058), so offering it only teaches the model a tool it
+        # cannot use. Applied before the grant check so the unrestricted orchestrator is covered.
+        if agent is not None:
+            withheld = withheld_capabilities(agent.required_capabilities)
+            if withheld:
+                declarations = tuple(
+                    d for d in declarations
+                    if not self._capability_withheld(str(d.get("name", "")), withheld)
+                )
         if allowed_tools is None:
             return declarations
         # Not advertised, not requested: a tool outside the agent's grant should not appear in
@@ -2635,6 +2665,22 @@ class AIKernel:
         return lambda fact: restates(fact, statements)
 
     @staticmethod
+    def _empty_without_result(
+        tools: Sequence[ToolTelemetry], needs_confirmation: Sequence[str],
+        pending_tool_calls: Sequence[Any],
+    ) -> bool:
+        """An empty answer that nothing the turn did can stand in for (audit C1).
+
+        Not so when a tool ran and succeeded, or an action awaits the person's confirmation: the turn
+        did something, and its fallback text says so. Otherwise the turn produced no answer at all:
+        it is ``degraded`` with ``error_kind="empty_generation"`` and nothing is written to history
+        as the assistant's reply.
+        """
+        if needs_confirmation or pending_tool_calls:
+            return False
+        return not any(t.ok and t.allowed for t in tools)
+
+    @staticmethod
     def _empty_answer_text(needs_confirmation: Sequence[str]) -> str:
         """The fixed answer for a generation that returned no text (audit C1)."""
         if needs_confirmation:
@@ -2653,15 +2699,44 @@ class AIKernel:
     ) -> bool:
         """The answer claims a completed action, and nothing this turn did could back it (A1).
 
-        Backed means any tool ran and succeeded, or something awaits the person's confirmation.
-        Deliberately generous: a succeeded read-only tool also counts, so the check fires only
-        when no tool ran at all -- the case the audit found, and one with no false "backing".
+        Backed means a *side-effecting* tool step succeeded (``propose_*``, ``create_*``,
+        ``remember_fact``, ...), or something awaits the person's confirmation. A read that
+        succeeded (``list_tasks``) does not back "I've added the task": the planner may have run
+        the wrong tool, and the model then reports the write it was asked for rather than the
+        read it got. A tool whose spec could not be read counts as side-effecting, so an unknown
+        tool never produces a false hit.
         """
         if needs_confirmation or pending_tool_calls:
             return False
-        if any(t.ok and t.allowed for t in tools):
+        if any(t.ok and t.allowed and t.side_effecting for t in tools):
             return False
         return claims_completed_action(answer)
+
+    def _resolved_agent_id(self, request: TurnRequest) -> str:
+        """The persona that runs ``request`` (the registry's answer), else the one it named."""
+        try:
+            spec = self._resolve_agent(request)
+        except Exception:
+            spec = None
+        return spec.id if spec is not None else request.agent
+
+    def _capability_withheld(self, name: str, withheld: frozenset[str]) -> bool:
+        """Whether tool ``name`` is gated by a capability this persona may not reach."""
+        try:
+            required = self._deps.tools.spec(name).required_capability
+        except Exception:
+            return False  # unknown here: the registry refuses it at dispatch
+        return bool(required) and required in withheld
+
+    def _tool_is_side_effecting(self, name: str) -> bool:
+        """Whether tool ``name`` changes state outside AURA; ``True`` when that is unknown."""
+        tools = self._deps.tools
+        if tools is None:
+            return True
+        try:
+            return bool(tools.spec(name).side_effecting)
+        except Exception:
+            return True
 
     @staticmethod
     def _with_unbacked_note(request: TurnRequest, answer: str) -> str:
@@ -2708,6 +2783,10 @@ class AIKernel:
             memory_scope=agent.memory_scope if agent is not None else "shared",
             capabilities=request.capabilities,
             delegation_depth=request.delegation_depth,
+            withheld_capabilities=(
+                withheld_capabilities(agent.required_capabilities) if agent is not None
+                else frozenset()
+            ),
             session_id=request.session_id.value if request.session_id else None,
             autonomy=autonomy,
             credentials={connector_token_key(c): token for c, token in (request.connector_tokens or {}).items()},
@@ -4011,7 +4090,8 @@ class AIKernel:
             session_id=request.session_id,
             owner_ref=self._owner_ref(request),
             route=request.route,
-            agent=request.agent,
+            agent=self._resolved_agent_id(request),
+            requested_agent=request.agent,
             outcome=outcome,
             error_kind=exc.kind,
             total_ms=(time.perf_counter() - started) * 1000.0,
@@ -4100,7 +4180,7 @@ class AIKernel:
     # -- after the answer (KAN-110) -------------------------------------------------------
 
     async def _persist_exchange(
-        self, request: TurnRequest, answer: str, *, tainted: bool = False
+        self, request: TurnRequest, answer: str, *, tainted: bool = False, answered: bool = True
     ) -> None:
         """Append the exchange to session history. Never raises.
 
@@ -4114,7 +4194,9 @@ class AIKernel:
             await deps.episodic.append(
                 request.session_id, request.user_id,
                 user_message=self._persistable(self._history_message(request)),
-                assistant_message=self._persistable(answer),
+                # `answered=False`: nothing produced an answer, so the fallback text shown to the
+                # person is not the assistant's turn and is not replayed as one.
+                assistant_message=self._persistable(answer) if answered else None,
                 tainted=tainted,
             )
         except Exception:
@@ -4130,6 +4212,7 @@ class AIKernel:
         telemetry: TurnTelemetry,
         *,
         tainted: bool = False,
+        answered: bool = True,
     ) -> None:
         """What a streamed turn still owes once its ``done`` frame is out.
 
@@ -4143,7 +4226,7 @@ class AIKernel:
             if clean_scope is not None:
                 await self._remember_session_classification(request, clean_scope)
             await self._persist_telemetry(telemetry, request)
-            await self._persist_exchange(request, answer, tainted=tainted)
+            await self._persist_exchange(request, answer, tainted=tainted, answered=answered)
 
     @staticmethod
     def _post_turn_key(request: TurnRequest) -> str | None:
