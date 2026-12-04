@@ -91,6 +91,12 @@ def test_propose_and_create_tools_spell_the_same_fields_the_same_way(specs) -> N
     shared = {
         "propose_task": ("create_task", {"due_date"}),
         "propose_event": ("create_calendar_event", {"start_time", "end_time"}),
+        # KAN-143: the health metrics were the one family still spelled two ways
+        # (water_intake_ml / calories_consumed / weight against water_ml / calories / weight_kg).
+        "propose_health_log": (
+            "create_health_record",
+            {"water_ml", "sleep_minutes", "calories", "exercise_minutes", "weight_kg"},
+        ),
     }
     for propose, (create, fields) in shared.items():
         proposed = {p.name for p in specs[propose].parameters}

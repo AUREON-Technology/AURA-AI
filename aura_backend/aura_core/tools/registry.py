@@ -459,6 +459,12 @@ class ToolRegistry:
                                    effect="failed", target=target)
             await self._publish(name, context, allowed=True, ok=False, duration_ms=duration,
                                 error_kind=exc.kind)
+            if "untrusted_content" in spec.tags:
+                # The failure message is returned to the model, and for an external tool it can carry
+                # the server's own text (an MCP `isError` result), which is as attacker-influenceable
+                # as a success. Taint here too, or a later side-effecting call would skip its
+                # confirmation after a tool that "only failed".
+                context.tainted = True
             return finish(ok=False, content=f"The '{name}' tool failed: {exc.message}",
                           error_kind=exc.kind, policy_reason=decision.reason)
         except Exception as exc:

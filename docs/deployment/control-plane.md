@@ -20,6 +20,31 @@ see `docs/deployment/architecture.md` for the ownership boundary this rests on.
 
 ## 2. Railway services to create
 
+> **Production does not match this section (checked 2026-12-03).** The project behind
+> `api.aureon-ai.tech` has the gateway (`AURA-AI`) and no worker or `beat` service, so **no
+> scheduled job runs there**: the outbox drain, hourly insights, daily briefings, memory
+> consolidation, knowledge refresh, workspace reaping, the idempotency-key purge and the audit and
+> telemetry retention purge. The sign was `AuraOutboxBacklog`: 3 events pending for 7.8 days with
+> none dead-lettered, which means nothing ever tried to deliver them.
+
+**The smallest setup** is one extra service with one replica, running a worker with beat embedded:
+
+```
+celery -A tasks worker -B -Q realtime -c 1 --schedule=/tmp/celerybeat-schedule --loglevel=info --max-tasks-per-child=200
+```
+
+- `--schedule` is needed here. The image runs as an unprivileged user and `/app` is root-owned, so
+  beat's default file in the working directory cannot be written. The same applies to the separate
+  `beat` command in the table below. (Read from the Dockerfile; not yet run on Railway.)
+- Never scale it past one replica: each replica would run its own beat and schedule every job twice.
+- It needs the gateway's variables (database, Redis, Qdrant, secrets, providers and their keys),
+  no public domain, no healthcheck path and no pre-deploy command.
+- `-Q realtime` covers the outbox drain, insights, daily briefings, the workspace reap and both
+  purges. **The purges delete rows** (audit past 365 days, telemetry past 90 by default), and
+  insights and briefings start appearing for users. Memory consolidation and knowledge refresh are
+  on the `learning` queue: add it (`-Q realtime,learning`) to run them, and size memory for it.
+  Beat still enqueues for queues nothing consumes, so those messages collect in Redis.
+
 Railway has no first-class "one service, many processes" primitive for a Celery-based stack —
 create **four services from the same repo**, each with `aura_backend/` as its Root Directory
 (so all four share one build) and a different Start Command override:

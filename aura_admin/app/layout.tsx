@@ -30,9 +30,46 @@ const cairo = localFont({
   ],
 });
 
+// Link preview (WhatsApp, Telegram, Slack, X, LinkedIn): crawlers read the raw HTML without a
+// session, and an unauthenticated page redirects to /login, which inherits this. The image and the
+// icons live in public/ and need the base path spelled out: the VPS stack serves the console under
+// /console, Railway at the root. Override the origin with NEXT_PUBLIC_SITE_URL.
+const basePath = process.env.NEXT_PUBLIC_BASE_PATH || process.env.NEXT_BASE_PATH || "";
+const siteUrl = (process.env.NEXT_PUBLIC_SITE_URL || "https://console.aureon-ai.tech").replace(/\/+$/, "");
+const previewTitle = "AURA Console";
+const previewDescription = "Operator console for the AURA AI gateway: providers, customers and usage.";
+
 export const metadata: Metadata = {
-  title: "AURA Console",
-  description: "Operator console for the AURA AI gateway",
+  metadataBase: new URL(siteUrl),
+  title: { default: previewTitle, template: "%s · AURA Console" },
+  description: previewDescription,
+  applicationName: "AURA Console",
+  icons: {
+    icon: [{ url: `${basePath}/favicon.svg`, type: "image/svg+xml" }],
+    apple: [{ url: `${basePath}/apple-touch-icon.png`, sizes: "192x192", type: "image/png" }],
+  },
+  openGraph: {
+    type: "website",
+    siteName: "AURA AI",
+    title: previewTitle,
+    description: previewDescription,
+    url: `${basePath}/`,
+    images: [
+      {
+        url: `${basePath}/og.png`,
+        width: 1200,
+        height: 630,
+        type: "image/png",
+        alt: "AURA Console: the operator console for the AURA AI gateway",
+      },
+    ],
+  },
+  twitter: {
+    card: "summary_large_image",
+    title: previewTitle,
+    description: previewDescription,
+    images: [`${basePath}/og.png`],
+  },
 };
 
 export default async function RootLayout({ children }: { children: React.ReactNode }) {

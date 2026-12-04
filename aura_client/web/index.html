@@ -34,6 +34,26 @@
   <link rel="icon" type="image/png" href="favicon.png"/>
 
   <title>AURA AI</title>
+
+  <!-- Link preview (WhatsApp, Telegram, Slack, iMessage, X, LinkedIn). Crawlers read the raw HTML
+       and need ABSOLUTE urls; the page is a static shell, so the invite and desktop-sign-in links
+       share this card and never put their token in og:url. -->
+  <link rel="canonical" href="https://web.aureon-ai.tech/app/">
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="AURA AI">
+  <meta property="og:title" content="AURA AI: your private AI copilot">
+  <meta property="og:description" content="Memory, knowledge and tools, in your browser. Sign in and pick up where you left off.">
+  <meta property="og:url" content="https://web.aureon-ai.tech/app/">
+  <meta property="og:image" content="https://web.aureon-ai.tech/app/og.png">
+  <meta property="og:image:type" content="image/png">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta property="og:image:alt" content="AURA AI: your private AI copilot, in your browser">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="AURA AI: your private AI copilot">
+  <meta name="twitter:description" content="Memory, knowledge and tools, in your browser.">
+  <meta name="twitter:image" content="https://web.aureon-ai.tech/app/og.png">
+
   <link rel="manifest" href="manifest.json">
   <link rel="stylesheet" href="splash.css">
   <script src="firebase-sdk.js"></script>

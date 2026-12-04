@@ -331,3 +331,5 @@ class TestPlans:
         assert by_id["free"]["engineer"] is False and by_id["pro"]["messages_per_month"] > by_id["free"]["messages_per_month"]
         assert by_id["team"]["workspace_kinds"] == ["team"] and by_id["team"]["messages_pooled_per_seat"] is True
         assert "personal" in by_id["free"]["workspace_kinds"]
+        # Per member, never pooled; the upgrade screen shows it next to the message limit.
+        assert by_id["pro"]["tokens_per_user_per_month"] > by_id["free"]["tokens_per_user_per_month"] > 0

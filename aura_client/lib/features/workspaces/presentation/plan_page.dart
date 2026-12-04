@@ -338,39 +338,48 @@ class PlanTokensCard extends StatelessWidget {
         ),
         if (tokens.limited) Text(l10n.planTokensExplainer, style: small),
         const SizedBox(height: AuraSpacing.md),
-        for (final member in rows) ...[
-          Row(children: [
-            Expanded(
-              child: Text(
-                member.isYou ? l10n.planTokensYou : (member.email ?? member.userId),
-                overflow: TextOverflow.ellipsis,
-                style: member.isYou ? const TextStyle(fontWeight: FontWeight.w600) : null,
-              ),
-            ),
-            Text(
-              tokens.limited
-                  ? l10n.planTokensUsedOf(_tokenCount(member.used), _tokenCount(tokens.perUserAllowed))
-                  : l10n.planTokensUsed(_tokenCount(member.used)),
-              key: Key('plan-tokens-${member.userId}'),
-              style: small,
-            ),
-          ]),
-          if (tokens.limited) ...[
-            const SizedBox(height: AuraSpacing.xs),
-            LinearProgressIndicator(
-              value: (member.used / tokens.perUserAllowed).clamp(0.0, 1.0),
-              color: member.used >= tokens.perUserAllowed ? palette.danger : null,
-            ),
-            if (member.used >= tokens.perUserAllowed)
-              Text(
-                member.isYou ? l10n.planTokensYouReached : l10n.planTokensMemberReached,
-                style: TextStyle(fontSize: 12, color: palette.danger),
-              ),
-          ],
-          const SizedBox(height: AuraSpacing.sm),
-        ],
+        for (final member in rows) ..._memberLine(context, member, tokens, small),
         if (!tokens.allMembers) Text(l10n.planTokensOnlyYours, style: small),
       ]),
     );
   }
+}
+
+/// One member's line. Their own limit (a SuperAdmin may set one) wins over the plan's.
+List<Widget> _memberLine(BuildContext context, MemberTokens member, PlanTokens tokens, TextStyle small) {
+  final l10n = context.l10n;
+  final palette = AuraPalette.of(context);
+  final allowed = member.allowed ?? tokens.perUserAllowed;
+  final reached = allowed > 0 && member.used >= allowed;
+  return [
+    Row(children: [
+      Expanded(
+        child: Text(
+          member.isYou ? l10n.planTokensYou : (member.email ?? member.userId),
+          overflow: TextOverflow.ellipsis,
+          style: member.isYou ? const TextStyle(fontWeight: FontWeight.w600) : null,
+        ),
+      ),
+      Text(
+        allowed > 0
+            ? l10n.planTokensUsedOf(_tokenCount(member.used), _tokenCount(allowed))
+            : l10n.planTokensUsed(_tokenCount(member.used)),
+        key: Key('plan-tokens-${member.userId}'),
+        style: small,
+      ),
+    ]),
+    if (allowed > 0) ...[
+      const SizedBox(height: AuraSpacing.xs),
+      LinearProgressIndicator(
+        value: (member.used / allowed).clamp(0.0, 1.0),
+        color: reached ? palette.danger : null,
+      ),
+      if (reached)
+        Text(
+          member.isYou ? l10n.planTokensYouReached : l10n.planTokensMemberReached,
+          style: TextStyle(fontSize: 12, color: palette.danger),
+        ),
+    ],
+    const SizedBox(height: AuraSpacing.sm),
+  ];
 }

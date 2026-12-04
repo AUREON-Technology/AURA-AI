@@ -383,6 +383,21 @@ def path_refusal(path: str) -> Optional[str]:
     return None
 
 
+def _require_public(host: str, addresses: Sequence[str]) -> None:
+    """Raise :class:`UrlRefused` unless every address is a public, unicast one."""
+    for address in addresses:
+        try:
+            ip = ipaddress.ip_address(address)
+        except ValueError:
+            raise UrlRefused(f"Host {host!r} resolved to an unreadable address.") from None
+        if isinstance(ip, ipaddress.IPv6Address) and ip.ipv4_mapped is not None:
+            ip = ip.ipv4_mapped
+        if not ip.is_global or ip.is_multicast:
+            raise UrlRefused(
+                f"Host {host!r} is not a public address (loopback, private, link-local, reserved or metadata)."
+            )
+
+
 def check_url(url: Any) -> str:
     """Validate ``url`` against the outbound policy and return it unchanged. Raises :class:`UrlRefused`.
 
@@ -400,17 +415,10 @@ def check_url(url: Any) -> str:
 
     Name checks run before any lookup, so a refused URL never causes a DNS query or a connection.
 
-    :func:`open_guarded` connects to the addresses checked here (:func:`_check_and_resolve`), so a
-    name is resolved once per request and a hostile DNS server cannot answer differently the second
-    time (rebinding). That holds only when the request goes straight to the host; behind an HTTP
-    proxy the proxy resolves the name and the policy cannot pin it.
+    This function only *checks*. A caller that connects with its own HTTP client resolves the name
+    again; :func:`open_guarded` is the entry point that pins the connection to a checked public
+    address (and re-checks every redirect hop), so use it rather than ``check_url`` plus a client.
     """
-    _check_and_resolve(url)
-    return url
-
-
-def _check_and_resolve(url: Any) -> list[str]:
-    """The policy of :func:`check_url`, returning the addresses it checked (one DNS lookup)."""
     if not isinstance(url, str) or not url.strip():
         raise UrlRefused("A URL is required.")
     if len(url) > _MAX_URL_LEN:
@@ -446,18 +454,8 @@ def _check_and_resolve(url: Any) -> list[str]:
         addresses = [info[4][0].split("%", 1)[0] for info in infos]
         if not addresses:
             raise UrlRefused(f"Cannot resolve host {host!r}.")
-    for address in addresses:
-        try:
-            ip = ipaddress.ip_address(address)
-        except ValueError:
-            raise UrlRefused(f"Host {host!r} resolved to an unreadable address.") from None
-        if isinstance(ip, ipaddress.IPv6Address) and ip.ipv4_mapped is not None:
-            ip = ip.ipv4_mapped
-        if not ip.is_global or ip.is_multicast:
-            raise UrlRefused(
-                f"Host {host!r} is not a public address (loopback, private, link-local, reserved or metadata)."
-            )
-    return list(addresses)
+    _require_public(host, addresses)
+    return url
 
 
 class _GuardedRedirect(urllib.request.HTTPRedirectHandler):
@@ -482,68 +480,64 @@ class _GuardedRedirect(urllib.request.HTTPRedirectHandler):
         return super().redirect_request(req, fp, code, msg, headers, newurl)
 
 
-class _PinnedConnectionMixin:
-    """Connects to addresses checked beforehand instead of resolving the host again."""
-
-    _pinned: Sequence[str] = ()
-
-    def _connect_pinned(self) -> socket.socket:
-        last: Optional[OSError] = None
-        for address in self._pinned:
-            try:
-                return socket.create_connection(
-                    (address, self.port), self.timeout, getattr(self, "source_address", None)  # type: ignore[attr-defined]
-                )
-            except OSError as exc:
-                last = exc
-        raise last if last is not None else OSError("no checked address to connect to")
+def _proxied(scheme: str) -> bool:
+    """True when the environment routes ``scheme`` through a proxy (the proxy then resolves the name)."""
+    return scheme in urllib.request.getproxies()
 
 
-class _PinnedHTTPConnection(_PinnedConnectionMixin, http.client.HTTPConnection):
-    def connect(self) -> None:
-        self.sock = self._connect_pinned()
-        self.sock.setsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY, 1)
+def _pinned_create_connection(address, timeout=socket._GLOBAL_DEFAULT_TIMEOUT, source_address=None):  # type: ignore[no-untyped-def]
+    """``socket.create_connection`` that connects only to a public address it resolved itself.
+
+    The lookup that is policy-checked is the lookup that is connected to, so a name that answers
+    publicly for a separate check and privately for the connection (DNS rebinding) cannot get through.
+    The hostname stays in the request: ``Host`` and, for https, SNI and certificate verification still
+    use it, because only the socket's destination is replaced.
+    """
+    host, port = address[0], address[1]
+    if _is_ip_literal(str(host)):
+        addresses = [str(host)]
+    else:
+        try:
+            infos = socket.getaddrinfo(host, port, type=socket.SOCK_STREAM)
+        except (socket.gaierror, UnicodeError, OSError):
+            raise UrlRefused(f"Cannot resolve host {host!r}.") from None
+        addresses = [info[4][0].split("%", 1)[0] for info in infos]
+    if not addresses:
+        raise UrlRefused(f"Cannot resolve host {host!r}.")
+    _require_public(str(host), addresses)
+    last: Optional[OSError] = None
+    for ip in addresses:
+        try:
+            return socket.create_connection((ip, port), timeout, source_address)
+        except OSError as exc:
+            last = exc
+    raise last if last is not None else OSError(f"Cannot connect to {host!r}.")
 
 
-class _PinnedHTTPSConnection(_PinnedConnectionMixin, http.client.HTTPSConnection):
-    def connect(self) -> None:
-        sock = self._connect_pinned()
-        sock.setsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY, 1)
-        # The name checked against the certificate and sent as SNI is still the URL's host.
-        self.sock = self._context.wrap_socket(sock, server_hostname=self.host)  # type: ignore[attr-defined]
+class _PinnedHTTPConnection(http.client.HTTPConnection):
+    def __init__(self, *args, **kwargs):  # type: ignore[no-untyped-def]
+        super().__init__(*args, **kwargs)
+        self._create_connection = _pinned_create_connection
 
 
-def _pinnable(req: urllib.request.Request) -> bool:
-    """True when the request goes straight to the host in its URL (no proxy rewrote it)."""
-    return urllib.parse.urlsplit(req.full_url).netloc.lower() == (req.host or "").lower()
+class _PinnedHTTPSConnection(http.client.HTTPSConnection):
+    def __init__(self, *args, **kwargs):  # type: ignore[no-untyped-def]
+        super().__init__(*args, **kwargs)
+        self._create_connection = _pinned_create_connection
 
 
 class _PinnedHTTPHandler(urllib.request.HTTPHandler):
     def http_open(self, req):  # type: ignore[no-untyped-def]
-        if not _pinnable(req):
+        if _proxied("http"):
             return super().http_open(req)
-        addresses = _check_and_resolve(req.full_url)
-
-        def make(host: str, **kwargs: Any) -> _PinnedHTTPConnection:
-            conn = _PinnedHTTPConnection(host, **kwargs)
-            conn._pinned = addresses
-            return conn
-
-        return self.do_open(make, req)
+        return self.do_open(_PinnedHTTPConnection, req)
 
 
 class _PinnedHTTPSHandler(urllib.request.HTTPSHandler):
     def https_open(self, req):  # type: ignore[no-untyped-def]
-        if not _pinnable(req):
+        if _proxied("https"):
             return super().https_open(req)
-        addresses = _check_and_resolve(req.full_url)
-
-        def make(host: str, **kwargs: Any) -> _PinnedHTTPSConnection:
-            conn = _PinnedHTTPSConnection(host, **kwargs)
-            conn._pinned = addresses
-            return conn
-
-        return self.do_open(make, req, context=self._context, check_hostname=self._check_hostname)
+        return self.do_open(_PinnedHTTPSConnection, req, context=self._context)
 
 
 def open_guarded(
@@ -554,8 +548,9 @@ def open_guarded(
 ):
     """``urlopen`` under :func:`check_url`'s policy, for the first URL and for every redirect hop.
 
-    Each hop connects to the addresses that were checked for it, so the name is not resolved a
-    second time between the check and the connection.
+    The connection itself is pinned: it connects only to a public address resolved at connect time, so
+    DNS rebinding between the check and the connection cannot reach a private host (KAN-205 follow-up).
+    With an HTTP(S) proxy configured the proxy resolves the name, so only the URL check applies.
     """
     url = request if isinstance(request, str) else request.full_url
     check_url(url)

@@ -121,7 +121,7 @@ class PlanTokens {
 
 @immutable
 class MemberTokens {
-  const MemberTokens({required this.userId, required this.used, this.email, this.role, this.isYou = false});
+  const MemberTokens({required this.userId, required this.used, this.email, this.role, this.isYou = false, this.allowed});
 
   final String userId;
   final String? email;
@@ -129,12 +129,17 @@ class MemberTokens {
   final int used;
   final bool isYou;
 
+  /// This member's own monthly tokens: a SuperAdmin may have set them apart from the plan's.
+  /// Null from a server that does not report it; 0 means no limit.
+  final int? allowed;
+
   factory MemberTokens.fromJson(Map<String, dynamic> json) => MemberTokens(
         userId: '${json['user_id']}',
         email: json['email'] as String?,
         role: json['role'] as String?,
         used: _int(json['used']),
         isYou: json['you'] == true,
+        allowed: json['allowed'] == null ? null : _int(json['allowed']),
       );
 }
 

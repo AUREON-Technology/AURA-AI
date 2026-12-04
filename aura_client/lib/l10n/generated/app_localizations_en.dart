@@ -6940,4 +6940,11 @@ class AppLocalizationsEn extends AppLocalizations {
   String usagePlanTokens(String used, String allowed) {
     return 'Tokens: $used of $allowed';
   }
+
+  @override
+  String get engineeringGithubWaiting =>
+      'Finish connecting in your browser. This page updates when you come back.';
+
+  @override
+  String get engineeringGithubCheckNow => 'Check now';
 }

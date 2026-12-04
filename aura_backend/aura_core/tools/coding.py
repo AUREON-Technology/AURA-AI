@@ -778,6 +778,15 @@ class _WorkspaceResolver:
         while len(self._quota_ok) > 256:
             self._quota_ok.pop(next(iter(self._quota_ok)))
 
+    def invalidate_quota(self) -> None:
+        """Forget every cached quota pass.
+
+        A command can grow a workspace (and the disk watchdog can kill it for doing so) inside
+        the ``_QUOTA_RECHECK_S`` window, so the next write must measure again rather than trust
+        a pass recorded before the command ran. Cheap: it only forces one tree walk.
+        """
+        self._quota_ok.clear()
+
     def bound_repo(self, correlation_id: str) -> str | None:
         return self._bindings.get(correlation_id)
 
@@ -876,6 +885,10 @@ class _SessionAdapter:
     async def enforce_quota(self, opened: Any, *, tool_name: str) -> None:
         if self._resolver is not None:
             await self._resolver.enforce_quota(opened, tool_name=tool_name)
+
+    def invalidate_quota(self) -> None:
+        if self._resolver is not None:
+            self._resolver.invalidate_quota()
 
     def bound_repo(self, correlation_id: str) -> str | None:
         return self._resolver.bound_repo(correlation_id) if self._resolver else None
@@ -1449,6 +1462,14 @@ def build_sandbox_tools(
             outcome = await _pdf_cat(handle, pdf_target)
             if outcome is not None:
                 return outcome
+        try:
+            return await _run_command_body(command, handle, pdf_target, timeout_s)
+        finally:
+            sessions.invalidate_quota()
+
+    async def _run_command_body(
+        command: str, handle: Any, pdf_target: Any, timeout_s: float
+    ) -> str:
         if isinstance(sandbox_runner, StreamingSandboxRunner):
             # Streaming and non-streaming runners return the same shape either way -- the
             # difference `run_streaming` makes today is bounding memory while output is still
@@ -2149,11 +2170,25 @@ def build_sandbox_tools(
                 tool="git_push",
             )
         remote_slug = next(iter(sorted(s for s in remote_slugs if s)))
-        if explicit_slug is not None and explicit_slug.lower() != remote_slug.lower():
+        if explicit_slug is None:
+            # The description promises `repo` defaults to the repository that was cloned. Without a
+            # named or bound repository there is nothing to hold origin to, and a remote changed to
+            # another GitHub repository would be pushed to without anyone having named it.
+            bound = sessions.bound_repo(context.correlation_id)
+            if bound and bound != _WorkspaceResolver.SCRATCH:
+                explicit_slug = bound
+            else:
+                raise ToolExecutionError(
+                    "git_push cannot tell which repository to publish to: none was named and none "
+                    "is bound to this turn. Pass `repo` ('owner/name') so origin can be checked "
+                    "against it.",
+                    tool="git_push",
+                )
+        if explicit_slug.lower() != remote_slug.lower():
             raise ToolExecutionError(
                 f"origin pushes to {remote_slug}, not {explicit_slug}; refusing to push to a "
-                "repository other than the one named. Point origin at the right repository, or "
-                "omit `repo`.",
+                "repository other than the one named or cloned. Point origin at the right "
+                "repository, or name the repository you mean with `repo`.",
                 tool="git_push",
             )
 
@@ -2198,10 +2233,45 @@ def build_sandbox_tools(
             )
         return _with_clone_note(context, f"Pushed {branch} to {slug}.")
 
+    async def _preview_git_push(arguments: Mapping[str, Any], context: ToolContext) -> str | None:
+        """Where the push will actually go, for the person approving: the resolved destination.
+
+        On a paired desktop that is what ``origin`` really pushes to (``pushurl`` and ``insteadOf``
+        included), read from the checkout, not what the model says it intends. Read-only.
+        """
+        branch = str(arguments.get("branch") or "?")
+        named = arguments.get("repo")
+        want = _strict_slug(str(named), "git_push") if named else sessions.bound_repo(context.correlation_id)
+        if want == _WorkspaceResolver.SCRATCH:
+            want = None
+        if not await sessions._desktop_active(context):
+            return (f"Push branch `{branch}` to GitHub repository {want}." if want
+                    else f"Push branch `{branch}`; no repository is bound, so this will be refused.")
+        handle = await sessions.handle(context)
+        where = await _checkout_args(context, handle, arguments.get("repo_path"), tool_name="git_push")
+        res = await _git(handle, ["git", *where, "remote", "get-url", "--all", "--push", "origin"], timeout_s=10.0)
+        urls = [u.strip() for u in res.stdout.splitlines() if u.strip()] if res.exit_code == 0 else []
+        if not urls:
+            return f"Push branch `{branch}`; origin has no push URL, so this will be refused."
+        slugs = {_github_slug_of(u) for u in urls}
+        lines = [f"Push branch `{branch}` to: " + ", ".join(_redact_url(u) for u in urls)]
+        if None in slugs:
+            lines.append("WARNING: that is not a github.com repository; git_push will refuse it.")
+        elif len({x.lower() for x in slugs if x}) > 1:
+            lines.append("WARNING: origin pushes to more than one repository; git_push will refuse it.")
+        elif want is None:
+            lines.append("WARNING: no repository was named or bound for this turn; git_push will refuse it.")
+        elif next(iter(slugs)).lower() != want.lower():
+            lines.append(f"WARNING: this is not {want}, the repository named or cloned for this turn; "
+                         "git_push will refuse it.")
+        else:
+            lines.append(f"Matches {want}.")
+        return "\n".join(lines)
+
     @tool(
         "git_push",
         "Push a branch of the workspace repository to GitHub. Takes `branch`, optional `repo` "
-        "('owner/name'; default: the one you cloned) and `repo_path`. Returns 'Pushed <branch> to "
+        "('owner/name'; default: the one you cloned, and refused when there is none) and `repo_path`. Returns 'Pushed <branch> to "
         "<repo>.' The user is always asked first, and the default branch is refused. On a paired "
         "desktop `origin` must be a github.com remote for that repository. Commit with git_commit "
         "first. Not for opening a pull request (use github_create_draft_pull_request).",
@@ -2222,6 +2292,7 @@ def build_sandbox_tools(
         required_capability=_ENGINEER_CAPABILITY,
         timeout_s=300.0,
         tags=(NETWORK_TAG,),
+        preview=_preview_git_push,
     )
     async def git_push(
         branch: str, context: ToolContext, repo: str | None = None, repo_path: str | None = None,
@@ -3468,6 +3539,7 @@ async def build_mcp_bridge_tools(
                 # reaches the model, so its output must still quarantine the turn (ADR-006).
                 tags=("untrusted_content", NETWORK_TAG),
                 output_schema=_supported_output_schema(descriptor),
+                audit_target=() if is_safe else _mcp_audit_target(params),
             )
         except (ValueError, TypeError) as exc:
             logger.warning(
@@ -3477,6 +3549,28 @@ async def build_mcp_bridge_tools(
             continue
         tools.append(_McpTool(spec, mcp_client, descriptor.server, descriptor.name))
     return tools
+
+
+#: Argument names that, on a bridged MCP tool, say *what* a call acts on rather than carrying the
+#: payload. The server's own schema is the only thing known about the tool, so the audit row
+#: (``ToolSpec.audit_target``) takes the declared parameters that read as a target. Content-like
+#: names (``content``, ``body``, ``text``, ``data``) are never in this set: a target is a short
+#: identifier, and the audit row must not become a copy of what was written.
+_MCP_TARGET_PARAMS = (
+    "path", "file", "filename", "file_path", "url", "uri", "repo", "repository", "owner",
+    "project", "id", "name", "target", "resource", "table", "database", "channel", "branch",
+    "issue", "key", "to", "recipient",
+)
+_MCP_TARGET_MAX = 3
+
+
+def _mcp_audit_target(params: Sequence[ParameterSpec]) -> tuple[str, ...]:
+    """Up to three declared parameters that name what an MCP tool call acts on (may be empty)."""
+    declared = {p.name: p for p in params}
+    return tuple(
+        name for name in _MCP_TARGET_PARAMS
+        if name in declared and declared[name].type in ("string", "integer", "number")
+    )[:_MCP_TARGET_MAX]
 
 
 def _supported_output_schema(descriptor: McpToolDescriptor) -> Mapping[str, Any] | None:

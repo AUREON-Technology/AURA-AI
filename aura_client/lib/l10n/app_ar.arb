@@ -1919,5 +1919,7 @@
   "planTokensYouReached": "استخدمت رموزك لهذا الشهر.",
   "planTokensMemberReached": "استخدم رموز هذا الشهر.",
   "planTokensOnlyYours": "يرى المالكون والمشرفون استخدام كل الأعضاء.",
-  "usagePlanTokens": "الرموز: {used} من {allowed}"
+  "usagePlanTokens": "الرموز: {used} من {allowed}",
+  "engineeringGithubWaiting": "أكمل الربط في المتصفح. ستتحدث هذه الصفحة عند عودتك.",
+  "engineeringGithubCheckNow": "تحقق الآن"
 }
