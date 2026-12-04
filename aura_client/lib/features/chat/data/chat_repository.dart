@@ -96,7 +96,12 @@ class PlanFeedbackOutcome {
   final List<PendingToolCall> calls;
 }
 
+/// The suggested actions of one conversation, waiting for the user.
 class PendingActions extends Notifier<List<dynamic>> {
+  PendingActions(this.conversationId);
+
+  final String conversationId;
+
   @override
   List<dynamic> build() => [];
   
@@ -104,9 +109,8 @@ class PendingActions extends Notifier<List<dynamic>> {
   void clear() => state = [];
 }
 
-final pendingActionsProvider = NotifierProvider<PendingActions, List<dynamic>>(() {
-  return PendingActions();
-});
+final pendingActionsProvider =
+    NotifierProvider.family<PendingActions, List<dynamic>, String>(PendingActions.new);
 
 class PendingConfirmation extends Notifier<List<PendingToolCall>> {
   @override
@@ -436,7 +440,7 @@ class ChatRepository {
     final String activeAgentId;
 
     try {
-      _ref.read(pendingActionsProvider.notifier).clear();
+      _ref.read(pendingActionsProvider(conversationId).notifier).clear();
       // Pending confirmations are turn-scoped (each `PendingToolCall.turnId`), not cleared wholesale
       // here -- a new message must not silently discard a still-unresolved earlier turn's pending
       // calls. `confirmPendingCalls`/`rejectPendingCalls` remove entries as they resolve.
@@ -1016,7 +1020,7 @@ class ChatRepository {
             }
             break;
           case SseEventKind.actions:
-            _ref.read(pendingActionsProvider.notifier).setActions(event.actions ?? []);
+            _ref.read(pendingActionsProvider(sessionId).notifier).setActions(event.actions ?? []);
             break;
           case SseEventKind.citations:
             citations

@@ -10,12 +10,15 @@ import 'package:aura_client/l10n/l10n.dart';
 /// understand images (`GET /api/v3/capabilities`): an attach button that can only produce a 503
 /// is worse than none.
 class AttachImageButton extends ConsumerWidget {
+  /// Whose next message the picked images go with.
+  final String conversationId;
+
   final bool enabled;
 
   /// Seam for tests: returns the picked files. Defaults to the platform file picker.
   final Future<List<PlatformFile>> Function()? pickFiles;
 
-  const AttachImageButton({super.key, required this.enabled, this.pickFiles});
+  const AttachImageButton({super.key, required this.conversationId, required this.enabled, this.pickFiles});
 
   static Future<List<PlatformFile>> _platformPick() async {
     final picked = await FilePicker.platform.pickFiles(
@@ -41,7 +44,7 @@ class AttachImageButton extends ConsumerWidget {
     }
     final capabilities = check.value;
     if (capabilities == null || !capabilities.canAttach) return const SizedBox.shrink();
-    final count = ref.watch(pendingChatImagesProvider).length;
+    final count = ref.watch(pendingChatImagesProvider(conversationId)).length;
     final full = count >= capabilities.maxImages;
 
     return IconButton(
@@ -54,7 +57,7 @@ class AttachImageButton extends ConsumerWidget {
   Future<void> _attach(BuildContext context, WidgetRef ref, VisionCapabilities limits) async {
     final files = await (pickFiles ?? _platformPick)();
     if (files.isEmpty || !context.mounted) return;
-    final pending = ref.read(pendingChatImagesProvider.notifier);
+    final pending = ref.read(pendingChatImagesProvider(conversationId).notifier);
     String? problem;
     for (final file in files) {
       final bytes = file.bytes;
@@ -84,13 +87,14 @@ class AttachImageButton extends ConsumerWidget {
 
 /// Thumbnails of the images that will go with the next message, each removable.
 class PendingImagesStrip extends ConsumerWidget {
+  final String conversationId;
   final bool enabled;
 
-  const PendingImagesStrip({super.key, required this.enabled});
+  const PendingImagesStrip({super.key, required this.conversationId, required this.enabled});
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final images = ref.watch(pendingChatImagesProvider);
+    final images = ref.watch(pendingChatImagesProvider(conversationId));
     if (images.isEmpty) return const SizedBox.shrink();
     final palette = AuraPalette.of(context);
 
@@ -132,7 +136,7 @@ class PendingImagesStrip extends ConsumerWidget {
                       visualDensity: VisualDensity.compact,
                       icon: Icon(Icons.cancel, color: palette.textSecondary),
                       onPressed: enabled
-                          ? () => ref.read(pendingChatImagesProvider.notifier).removeAt(i)
+                          ? () => ref.read(pendingChatImagesProvider(conversationId).notifier).removeAt(i)
                           : null,
                     ),
                   ),

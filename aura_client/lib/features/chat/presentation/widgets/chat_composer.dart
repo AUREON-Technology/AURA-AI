@@ -6,7 +6,6 @@ import 'package:aura_client/core/ai/vision/chat_images.dart';
 import 'package:aura_client/core/design_system/design_system.dart';
 import 'package:aura_client/core/platform/web_capabilities.dart';
 
-import '../../data/active_agent.dart';
 import '../../data/agents_repository.dart';
 import '../../data/chat_repository.dart';
 import '../chat_view_model.dart';
@@ -27,21 +26,27 @@ class ChatComposer extends ConsumerWidget {
   final bool isMobile;
   final VoidCallback onSend;
 
+  /// The conversation this composer writes to, and the persona that answers there. Its lock,
+  /// Stop button and attachments are that conversation's alone.
+  final String conversationId;
+  final String agentId;
+
   const ChatComposer({
     super.key,
     required this.controller,
     required this.isMobile,
     required this.onSend,
+    required this.conversationId,
+    required this.agentId,
   });
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final palette = AuraPalette.of(context);
     final chat = ref.watch(chatViewModelProvider);
-    final conversationId = ref.watch(activeConversationIdProvider);
     final isStreaming = ref.watch(streamingMessageIdProvider(conversationId)) != null;
     final locked = chat.composerLocked(conversationId, isStreaming: isStreaming);
-    final (personaLabel, _) = personaDisplay(ref.watch(activeAgentIdProvider));
+    final (personaLabel, _) = personaDisplay(agentId);
     final l10n = context.l10n;
     final enterSends = enterSendsMessage(width: MediaQuery.of(context).size.width);
 
@@ -52,14 +57,15 @@ class ChatComposer extends ConsumerWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          PendingImagesStrip(enabled: !locked),
-          if (ref.watch(pendingChatImagesProvider).isNotEmpty) const SizedBox(height: AuraSpacing.sm),
+          PendingImagesStrip(conversationId: conversationId, enabled: !locked),
+          if (ref.watch(pendingChatImagesProvider(conversationId)).isNotEmpty)
+            const SizedBox(height: AuraSpacing.sm),
           Row(
             // Send stays at the bottom edge as the field grows to several lines.
             crossAxisAlignment: CrossAxisAlignment.end,
             children: [
               ContextOptionsButton(enabled: !locked),
-              AttachImageButton(enabled: !locked),
+              AttachImageButton(conversationId: conversationId, enabled: !locked),
               AttachDocumentButton(enabled: !locked),
               Expanded(
                 // Arabic typed into an English app reads right-to-left, and English or code typed

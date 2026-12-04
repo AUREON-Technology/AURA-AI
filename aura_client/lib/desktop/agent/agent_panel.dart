@@ -116,7 +116,7 @@ class _AgentPanelState extends ConsumerState<AgentPanel> {
     final chat = ref.read(chatViewModelProvider);
     final conversationId = ref.read(activeConversationIdProvider);
     final isStreaming = ref.read(streamingMessageIdProvider(conversationId)) != null;
-    final hasImages = ref.read(pendingChatImagesProvider).isNotEmpty;
+    final hasImages = ref.read(pendingChatImagesProvider(conversationId)).isNotEmpty;
     if (!chat.canSend(text, conversationId: conversationId, isStreaming: isStreaming, hasImages: hasImages)) return;
     // D-03: everything sent from here is an Engineer turn, so it waits for consent -- before
     // the composer is cleared, so "Not now" leaves the message there to send later.
@@ -129,7 +129,13 @@ class _AgentPanelState extends ConsumerState<AgentPanel> {
         .read(chatViewModelProvider.notifier)
         // WP4 (D-09): each Engineer chat works in its own git worktree (branch `aura/task-…`),
         // reviewed and merged from the Control Center.
-        .sendMessage(text, workspaceRoot: workspaceRoot, desktopTaskIsolation: true);
+        .sendMessage(
+          text,
+          conversationId: conversationId,
+          agentId: ref.read(activeAgentIdProvider),
+          workspaceRoot: workspaceRoot,
+          desktopTaskIsolation: true,
+        );
     if (!sent || !mounted) return;
     Future.delayed(const Duration(milliseconds: 100), () {
       if (mounted) _scrollToBottom();
@@ -256,9 +262,15 @@ class _AgentPanelState extends ConsumerState<AgentPanel> {
                 ),
               ),
             ),
-            const PendingActionsCard(),
+            PendingActionsCard(conversationId: conversationId),
             const _HostRequiredBanner(),
-            ChatComposer(controller: _controller, isMobile: true, onSend: _send),
+            ChatComposer(
+              controller: _controller,
+              isMobile: true,
+              onSend: _send,
+              conversationId: conversationId,
+              agentId: ref.watch(activeAgentIdProvider),
+            ),
             ],
           ],
         ),

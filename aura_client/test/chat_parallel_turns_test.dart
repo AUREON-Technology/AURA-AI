@@ -240,7 +240,6 @@ void main() {
       ],
     );
     addTearDown(scope.dispose);
-    scope.read(activeConversationIdProvider.notifier).setSession('b');
     scope.read(streamingMessagesProvider.notifier).start('a', 'reply-a');
 
     await tester.pumpWidget(
@@ -249,7 +248,13 @@ void main() {
         child: MaterialApp(
           theme: AuraThemeV2.light,
           home: Scaffold(
-            body: ChatComposer(controller: TextEditingController(), isMobile: true, onSend: () {}),
+            body: ChatComposer(
+              controller: TextEditingController(),
+              isMobile: true,
+              onSend: () {},
+              conversationId: 'b',
+              agentId: 'engineer',
+            ),
           ),
         ),
       ),

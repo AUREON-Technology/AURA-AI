@@ -26,7 +26,7 @@ import 'sandbox_terminal_view.dart';
 ///
 /// Confirming sends the selected calls' server-issued approval ids, bound to this card's turn
 /// (F-04). A call without an approval id cannot be confirmed, and Confirm is disabled while
-/// another chat reply is still streaming -- a send then would be dropped, losing the approval.
+/// that conversation has a reply streaming -- a send then would be dropped, losing the approval.
 class EngineerConfirmationCard extends ConsumerStatefulWidget {
   const EngineerConfirmationCard({
     super.key,
@@ -34,9 +34,14 @@ class EngineerConfirmationCard extends ConsumerStatefulWidget {
     this.calls,
     this.onConfirm,
     this.onCancel,
+    this.conversationId,
   });
 
   final String? turnId;
+
+  /// The conversation the held turn belongs to: where Confirm resends and feedback goes. Null
+  /// means the app's active conversation.
+  final String? conversationId;
 
   /// When set, the calls to show, instead of reading [pendingConfirmationProvider].
   final List<PendingToolCall>? calls;
@@ -72,7 +77,9 @@ class _EngineerConfirmationCardState extends ConsumerState<EngineerConfirmationC
     if (text.isEmpty || _sending) return;
     final l10n = context.l10n;
     setState(() => _sending = true);
-    final outcome = await ref.read(chatViewModelProvider.notifier).revisePlan(pending, text);
+    final outcome = await ref
+        .read(chatViewModelProvider.notifier)
+        .revisePlan(pending, text, conversationId: widget.conversationId);
     if (!mounted) return;
     final settled = outcome.status == PlanFeedbackStatus.revised || outcome.status == PlanFeedbackStatus.unchanged;
     setState(() {
@@ -112,7 +119,9 @@ class _EngineerConfirmationCardState extends ConsumerState<EngineerConfirmationC
 
     final ownsConfirm = widget.onConfirm != null;
     final streaming = !ownsConfirm &&
-        ref.watch(streamingMessageIdProvider(ref.watch(activeConversationIdProvider))) != null;
+        ref.watch(streamingMessageIdProvider(
+                widget.conversationId ?? ref.watch(activeConversationIdProvider))) !=
+            null;
     // Only a call the server issued an approval id for can be approved from here; a caller with
     // its own confirm path (live voice) approves server-side state and needs none.
     final confirmable = ownsConfirm ? pending : pending.where((c) => c.canConfirm).toList();
@@ -171,7 +180,9 @@ class _EngineerConfirmationCardState extends ConsumerState<EngineerConfirmationC
                     onPressed: !canPress
                         ? null
                         : (widget.onConfirm ??
-                            () => ref.read(chatViewModelProvider.notifier).confirmTools(toConfirm)),
+                            () => ref
+                                .read(chatViewModelProvider.notifier)
+                                .confirmTools(toConfirm, conversationId: widget.conversationId)),
                   ),
                 ),
               ],

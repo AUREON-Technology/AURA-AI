@@ -359,6 +359,7 @@ class MessageBubble extends ConsumerWidget {
                       const SizedBox(height: AuraSpacing.sm),
                       EngineerConfirmationCard(
                         turnId: turnMeta.turnId ?? message.id,
+                        conversationId: message.conversationId,
                       ),
                     ],
                     if (citations.isNotEmpty) ...[

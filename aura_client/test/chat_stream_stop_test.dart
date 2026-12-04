@@ -167,6 +167,8 @@ void main() {
               controller: TextEditingController(),
               isMobile: true,
               onSend: () {},
+              conversationId: 'default_session',
+              agentId: 'orchestrator',
             ),
           ),
         ),
