@@ -5,12 +5,10 @@ library;
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:file_picker/file_picker.dart';
 import 'package:aura_client/core/database/database.dart';
 import 'package:aura_client/core/design_system/design_system.dart';
-import 'package:aura_client/core/hostd/hostd_providers.dart' hide HostdRoot;
 import 'package:aura_client/desktop/state/state_notifiers.dart';
-import 'package:aura_client/desktop/state/desktop_application_state.dart';
+import 'package:aura_client/desktop/workspace/open_folder.dart';
 import 'package:aura_client/l10n/l10n.dart';
 
 class WorkspaceWelcomePage extends ConsumerWidget {
@@ -66,7 +64,7 @@ class WorkspaceWelcomePage extends ConsumerWidget {
                   AuraButton(
                     label: context.l10n.workspaceOpenFolder,
                     icon: Icons.folder_open,
-                    onPressed: () => _openFolder(context, ref),
+                    onPressed: () => openFolderFlow(context, ref),
                   ),
                   const SizedBox(height: AuraSpacing.lg),
 
@@ -104,60 +102,6 @@ class WorkspaceWelcomePage extends ConsumerWidget {
           ),
         ),
       ),
-    );
-  }
-
-  Future<void> _openFolder(BuildContext context, WidgetRef ref) async {
-    final path = await FilePicker.platform.getDirectoryPath();
-    if (path == null) return;
-
-    final workspaceId = 'ws_${DateTime.now().millisecondsSinceEpoch}';
-    final displayName = path.split('/').last.split('\\').last;
-
-    await ref
-        .read(workspaceNotifierProvider.notifier)
-        .createWorkspace(
-          id: workspaceId,
-          rootPath: path,
-          displayName: displayName,
-        );
-
-    // Offer to grant to hostd
-    final hostStatus = await ref
-        .read(hostdControlClientProvider)
-        .status()
-        .catchError((_) => <String, dynamic>{});
-    if (hostStatus['authenticated'] == true) {
-      if (!context.mounted) return;
-      final shouldGrant = await _showGrantDialog(context, path);
-      if (shouldGrant == true) {
-        try {
-          await ref.read(hostdControlClientProvider).grantRoot(path);
-          ref.read(workspaceNotifierProvider.notifier).updateHostdRoots([
-            ...ref.read(workspaceNotifierProvider).hostdRoots,
-            HostdRoot(path: path, trusted: false),
-          ]);
-        } catch (e) {
-          if (context.mounted) {
-            AuraSnackbar.show(
-              context,
-              message: context.l10n.explorerGrantFailed(e.toString()),
-              kind: AuraSnackbarKind.error,
-            );
-          }
-        }
-      }
-    }
-  }
-
-  Future<bool?> _showGrantDialog(BuildContext context, String path) {
-    return AuraDialog.show<bool>(
-      context: context,
-      title: context.l10n.explorerGrantTitle,
-      child: Text(context.l10n.workspaceGrantBody(path)),
-      confirmLabel: context.l10n.explorerGrant,
-      cancelLabel: context.l10n.workspaceNotNow,
-      onConfirm: () => Navigator.of(context).pop(true),
     );
   }
 }

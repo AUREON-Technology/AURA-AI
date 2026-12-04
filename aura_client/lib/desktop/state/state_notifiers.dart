@@ -1418,7 +1418,7 @@ final workspaceNotifierProvider = StateNotifierProvider<WorkspaceNotifier, Works
   // Keep hostdRoots in sync with the daemon's actual granted/trusted roots, the same way
   // hostNotifierProvider mirrors hostdStatusProvider into its own grantedRoots. Without this,
   // hostdRoots stayed at its default empty list until the user re-ran the "Open Folder" grant
-  // flow in *this* session (the only other writer, in workspace_welcome_page.dart /
+  // flow in *this* session (the only other writer, in open_folder.dart /
   // workspace_manager_page.dart) -- so reopening an already-granted workspace from Recent left
   // GitPanel/TerminalView showing "Grant this workspace..." for a root the daemon already trusts.
   ref.listen(hostdStatusProvider, (previous, next) {
