@@ -582,12 +582,15 @@ Future<String?> resolveAppRedirect({
 Widget desktopIdeShellBuilder(BuildContext context, GoRouterState state, Widget child) =>
     isDesktopIde ? DesktopShell(child: child) : const DesktopIdeUnavailablePage();
 
-/// Screens the desktop app (Windows, Linux) shows besides the IDE: account and
-/// settings, nothing else.
+/// Screens the desktop app (Windows, Linux) shows besides the IDE: account,
+/// settings and the local daemon, nothing else.
 const _desktopScreens = [
   '/you', '/profile', '/appearance', '/server-environment',
   // How much the Engineer asks before acting on this computer, and its lessons (audit C7).
   '/engineer-preferences',
+  // This computer's daemon, which the IDE's Host panel opens as "Full settings": its executable
+  // path, folder grants and output, plus the read-only browser under it.
+  '/engineer-daemon',
   // Account screens of the customer workspace (SaaS P1-F2).
   '/workspaces', '/plan', '/sign-in-methods', '/two-step', '/invite', '/team-chats', '/approvals',
 ];

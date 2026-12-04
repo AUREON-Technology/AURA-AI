@@ -24,6 +24,8 @@ import 'package:aura_client/desktop/shell/desktop_shell.dart';
 import 'package:aura_client/desktop/state/state_notifiers.dart';
 import 'package:aura_client/features/auth/presentation/auth_provider.dart';
 import 'package:aura_client/features/auth/presentation/profile_page.dart';
+import 'package:aura_client/features/engineering/presentation/host_daemon_page.dart';
+import 'package:aura_client/features/engineering/presentation/host_file_browser_page.dart';
 import 'package:aura_client/features/onboarding/presentation/onboarding_gate.dart';
 import 'package:aura_client/features/settings/presentation/settings_page.dart';
 import 'package:aura_client/l10n/l10n.dart';
@@ -261,6 +263,36 @@ void main() {
       expect(find.text(l10n.settingsProfileTitle), findsOneWidget);
       expect(find.text(l10n.appearanceTitle), findsOneWidget);
       expect(find.text(l10n.engineerPrefsTitle), findsOneWidget);
+    });
+  });
+
+  testWidgets("the Host panel's Full settings opens the daemon page, and the rail returns to the IDE",
+      (tester) async {
+    await withApp(tester, TargetPlatform.windows, (router) async {
+      final shell = tester.state(find.byType(DesktopShell));
+      // The Explorer shows the Host panel once a folder is open and the daemon is not connected.
+      await ProviderScope.containerOf(tester.element(find.byType(DesktopShell)))
+          .read(workspaceNotifierProvider.notifier)
+          .createWorkspace(id: 'ws-1', rootPath: '/tmp/ws-1', displayName: 'ws-1');
+      await settle(tester);
+
+      await tester.tap(find.text(l10n.hostFullSettings));
+      await settle(tester);
+      expect(location(router), '/engineer-daemon');
+      expect(find.byType(HostDaemonPage), findsOneWidget);
+
+      // The browser under it, opened as the page's own "browse" button does, with a way back.
+      router.push('/engineer-daemon/browse', extra: '/tmp/ws-1');
+      await settle(tester);
+      expect(find.byType(HostFileBrowserPage), findsOneWidget);
+      await tester.tap(find.byType(BackButton));
+      await settle(tester);
+      expect(location(router), '/engineer-daemon');
+
+      await tester.tap(find.text(l10n.settingsDesktopIdeTitle));
+      await settle(tester);
+      expect(location(router), '/ide');
+      expect(tester.state(find.byType(DesktopShell)), same(shell));
     });
   });
 
