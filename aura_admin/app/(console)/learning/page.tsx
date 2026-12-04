@@ -7,7 +7,7 @@ import { CircleCheck, Download, RefreshCw, Sparkles, Users, PenLine } from "luci
 
 import { Alert } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
-import { Button, buttonVariants } from "@/components/ui/button";
+import { Button } from "@/components/ui/button";
 import { Card, CardHeader, CardTitle } from "@/components/ui/card";
 import { Metric, MetricGrid } from "@/components/ui/metric";
 import { PageHeader } from "@/components/ui/page-header";
@@ -47,6 +47,26 @@ type Job = {
 
 export default function LearningPage() {
   const { t, errorText } = useI18n();
+
+  // Audit A7: the export is JSON `{digest, format, jsonl}`; a plain link opened that JSON in the
+  // tab. Fetch it and save the JSONL itself as a file.
+  async function exportChatml(digest: string) {
+    try {
+      const body = await api<{ jsonl: string }>(
+        `/admin/learning/datasets/${encodeURIComponent(digest)}?format=chatml`,
+      );
+      const url = URL.createObjectURL(new Blob([body.jsonl], { type: "application/jsonl" }));
+      const link = document.createElement("a");
+      link.href = url;
+      link.download = `aura-dataset-${digest.slice(0, 12)}.chatml.jsonl`;
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      URL.revokeObjectURL(url);
+    } catch (err) {
+      setError(err);
+    }
+  }
   const [recommendation, setRecommendation] = useState<Recommendation | null>(null);
   const [approvalId, setApprovalId] = useState<string | null>(null);
   const [jobs, setJobs] = useState<Job[]>([]);
@@ -174,13 +194,13 @@ export default function LearningPage() {
             {t("learning.requestApproval")}
           </ConfirmDialog>
           {recommendation?.dataset_digest ? (
-            <a
-              className={buttonVariants({ size: "sm" })}
-              href={`${process.env.NEXT_PUBLIC_BASE_PATH || ""}/api/v3/admin/learning/datasets/${recommendation.dataset_digest}?format=chatml`}
+            <Button
+              size="sm"
+              onClick={() => exportChatml(recommendation.dataset_digest as string)}
             >
               <Download aria-hidden="true" />
               {t("learning.exportChatml")}
-            </a>
+            </Button>
           ) : null}
         </div>
         {!loading && !recommendation?.dataset_digest ? (

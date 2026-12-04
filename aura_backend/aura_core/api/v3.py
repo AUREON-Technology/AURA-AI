@@ -354,6 +354,11 @@ def build_router(container: Any, *, authenticator: Any, rate_limiter: Any = None
         #: of every `run_command`, which runs there only if it lies inside a granted root. Ignored
         #: by the server-side sandbox; absent, the daemon uses its first granted root as before.
         workspace_root: str | None = Field(default=None, max_length=1024)
+        #: Desktop IDE only (audit D1): the device id of the daemon paired on this computer, from
+        #: its `/status`. The task then reaches that computer and no other one this person paired
+        #: (a request can only ever name the caller's own computers: sessions are per user).
+        #: Absent: the most recently connected computer, as before.
+        host_device_id: str | None = Field(default=None, max_length=128, pattern=r"^[A-Za-z0-9._:-]+$")
         #: AR-5: evidence for this turn, carried on the DATA channel (fenced, guarded, tainting)
         #: -- never in `message`, which is the USER channel and is read as instructions.
         context: list[ContextEntry] = Field(default_factory=list, max_length=MAX_CALLER_CONTEXT)
@@ -520,10 +525,18 @@ def build_router(container: Any, *, authenticator: Any, rate_limiter: Any = None
             if "engineer_agent" in turn.capabilities:
                 turn = replace(turn, capabilities=tuple(c for c in turn.capabilities if c != "engineer_agent"))
         try:
-            return await plans.admit_message(workspace_id), turn
+            # Tokens first: a person over their monthly tokens must not use up a message too.
+            user = caller.user_id.value
+            period = await plans.admit_tokens(workspace_id, user)
+            reservation = await plans.admit_message(workspace_id)
         except PlanLimitError as exc:
             await notify_plan_limit(caller, exc)
             raise
+
+        async def count_tokens(tokens: int, _ws: str = workspace_id, _user: str = user, _period: str = period) -> None:
+            await plans.record_tokens(_ws, _user, _period, tokens)
+
+        return reservation, replace(turn, on_tokens=count_tokens)
 
     async def engineer_granted(caller: Principal) -> bool:
         """Whether the caller has the Engineer outside a turn: by role (``granted``) or, with
@@ -813,6 +826,7 @@ def build_router(container: Any, *, authenticator: Any, rate_limiter: Any = None
             temperature=_first(payload.temperature, preferences.temperature, SERVER_DEFAULTS["temperature"]),
             desktop_task_isolation=payload.desktop_task_isolation,
             workspace_root=payload.workspace_root,
+            host_device_id=payload.host_device_id,
             # WP8: from the token's signed claim, never from the request body.
             origin=caller.origin,
             # Defence in depth behind use_tools=False: an empty grant intersects to no tools.
@@ -1568,7 +1582,8 @@ def build_router(container: Any, *, authenticator: Any, rate_limiter: Any = None
         request: Request,
         caller: Principal = Depends(principal),
         limit: int = Query(default=50, ge=1, le=100),
-        offset: int = Query(default=0, ge=0),
+        # Bounded: an offset past int64 reached the database and came back as an outage.
+        offset: int = Query(default=0, ge=0, le=1_000_000_000),
     ) -> JSONResponse:
         await enforce_rate_limit(request, caller, "read")
         documents = await container.documents.list_active(
@@ -1957,7 +1972,11 @@ def build_router(container: Any, *, authenticator: Any, rate_limiter: Any = None
             raise HTTPException(status_code=503, detail={"error": "memory_disabled"})
         from ..domain.identifiers import MemoryId
 
-        deleted = await container.memory.forget(MemoryId(memory_id), owner_id=caller.user_id)
+        try:
+            wanted = MemoryId(memory_id)
+        except ValueError:  # no memory can have such an id
+            raise HTTPException(status_code=404, detail={"error": "not_found"}) from None
+        deleted = await container.memory.forget(wanted, owner_id=caller.user_id)
         if not deleted:
             raise HTTPException(status_code=404, detail={"error": "not_found"})
         return JSONResponse(content={"deleted": True})
@@ -2338,6 +2357,7 @@ def build_router(container: Any, *, authenticator: Any, rate_limiter: Any = None
         # D-03: whether this caller must agree to the Anthropic notice before the persona runs,
         # so a client can show the notice before the first send instead of after a refusal.
         consent_current = await _engineer_consent_current(caller)
+        serves_sensitive = bool(getattr(container.router, "serves_sensitive", True))
         return JSONResponse(
             content={
                 "agents": [
@@ -2364,6 +2384,14 @@ def build_router(container: Any, *, authenticator: Any, rate_limiter: Any = None
                         "consent_required": (
                             workload_class_for_turn("chat", spec.id) is WorkloadClass.ENGINEER
                             and not consent_current
+                        ),
+                        # Audit E1: whether this deployment has a model allowed to receive this
+                        # persona's turns at all. Every Engineer turn starts SENSITIVE; with no
+                        # provider permitted SENSITIVE content, each one is refused.
+                        "servable": (
+                            serves_sensitive
+                            if workload_class_for_turn("chat", spec.id) is WorkloadClass.ENGINEER
+                            else True
                         ),
                     }
                     for spec in container.agents
@@ -2484,6 +2512,7 @@ def build_router(container: Any, *, authenticator: Any, rate_limiter: Any = None
         router, container, principal=principal, enforce_rate_limit=enforce_rate_limit,
         idempotent=idempotent, Depends=Depends, HTTPException=HTTPException,
         JSONResponse=JSONResponse, Request=Request,
+        engineer_granted=engineer_granted, AuthorizationError=AuthorizationError,
     )
 
     class EngineerConsentRequest(BaseModel):
@@ -3080,6 +3109,7 @@ def build_router(container: Any, *, authenticator: Any, rate_limiter: Any = None
                 "worker_pid": os.getpid(),
                 "prompts": await _shared_prompt_inventory(),
                 "tools": container.tools.describe(),
+                "mcp": container.mcp_status(detail=True),
                 "settings": container.settings.as_dict(),
                 "learning": extra_payload.get("learning") or {},
                 "refresh": report.as_dict() if report else None,
@@ -3089,10 +3119,28 @@ def build_router(container: Any, *, authenticator: Any, rate_limiter: Any = None
 
     @router.post("/admin/index/rebuild", dependencies=idempotent)
     async def rebuild_index(
-        request: Request, caller: Principal = Depends(principal)
+        request: Request, caller: Principal = Depends(principal),
+        background: bool = Query(default=False),
     ) -> JSONResponse:
-        """Build a candidate index and promote it if the gates pass (ADR-007)."""
+        """Build a candidate index and promote it if the gates pass (ADR-007). With
+        ``?background=true`` the answer is ``202`` and an operation to poll at
+        ``GET /admin/operations/{id}`` (audit A6): a large corpus outlasts a proxy's timeout."""
         require_admin(caller)
+        if not background:
+            return JSONResponse(content=await _rebuild(request, caller))
+        from .admin_operations import operations_for
+
+        identity = container.index_manager.identity_for_current_embedder()
+        operation = await operations_for(container).start(
+            "index_rebuild", target=identity.physical_name,
+            started_by=caller.email or caller.user_id.value,
+            work=lambda: _rebuild(request, caller),
+        )
+        if operation is None:
+            raise ConflictError("an index rebuild is already running", details={"kind": "index_rebuild"})
+        return JSONResponse(status_code=202, content={"operation": operation.as_dict()})
+
+    async def _rebuild(request: Request, caller: Principal) -> dict[str, Any]:
         identity = container.index_manager.identity_for_current_embedder()
         report = await container.index_manager.build(identity=identity)
         gate = await container.index_manager.evaluate_promotion(identity, report=report)
@@ -3105,17 +3153,15 @@ def build_router(container: Any, *, authenticator: Any, rate_limiter: Any = None
             "promoted" if promoted else "gated",
             detail={"gate_failures": list(gate.failures)},
         )
-        return JSONResponse(
-            content={
-                "index": identity.physical_name,
-                "documents": report.documents,
-                "chunks": report.chunks,
-                "failures": report.failures,
-                "promoted": promoted,
-                "gate_failures": list(gate.failures),
-                "measurements": dict(gate.measurements),
-            }
-        )
+        return {
+            "index": identity.physical_name,
+            "documents": report.documents,
+            "chunks": report.chunks,
+            "failures": report.failures,
+            "promoted": promoted,
+            "gate_failures": list(gate.failures),
+            "measurements": dict(gate.measurements),
+        }
 
     @router.post("/admin/prompts/{template_id}/pin")
     async def pin_prompt(
@@ -3524,8 +3570,30 @@ async def refresh_scrape_gauges(container: Any) -> None:
     The outbox is drained by the Celery worker, a different process (on the VPS, a different
     container) from the gateway Prometheus scrapes, so a gauge the worker set would not be in
     this process's exposition. The backlog is a fact of the database, so it is read here.
+
+    The reads run at the same time, each with its own bound and its own error handling: a scrape
+    has to answer when things are down, so its worst case is the slowest read, not their sum.
     """
-    await _refresh_billing_gauges(container)
+    from .scrape_health import refresh_datastore_gauges, refresh_provider_gauges
+
+    async def guarded(what: str, read: Any) -> None:
+        try:
+            await read(container)
+        except Exception:
+            logger.debug("%s gauge refresh failed", what, exc_info=True)
+
+    await asyncio.gather(
+        guarded("billing", _refresh_billing_gauges),
+        guarded("gpu", _refresh_gpu_gauges),
+        guarded("model drift", _refresh_model_drift_gauges),
+        guarded("knowledge refresh", _refresh_knowledge_gauges),
+        guarded("datastore", refresh_datastore_gauges),
+        guarded("provider", refresh_provider_gauges),
+        guarded("outbox", _refresh_outbox_gauges),
+    )
+
+
+async def _refresh_gpu_gauges(container: Any) -> None:
     try:  # read-only and cached; a host without a GPU leaves the gauges unset (ADR-055)
         from ..adapters.gpu_probe import GpuProbe
 
@@ -3535,6 +3603,9 @@ async def refresh_scrape_gauges(container: Any) -> None:
         await asyncio.wait_for(probe.refresh_gauges(container.metrics), timeout=SCRAPE_REFRESH_TIMEOUT_S + 2)
     except Exception:
         logger.debug("gpu gauge refresh failed", exc_info=True)
+
+
+async def _refresh_model_drift_gauges(container: Any) -> None:
     try:  # the monitor runs in a worker; its report is in the shared cache, so read it here (ADR-052)
         from datetime import datetime, timezone
 
@@ -3547,6 +3618,25 @@ async def refresh_scrape_gauges(container: Any) -> None:
             container.metrics.set_model_drift(report, age_s=(datetime.now(timezone.utc) - made).total_seconds())
     except Exception:
         logger.debug("model drift gauge refresh failed", exc_info=True)
+
+
+async def _refresh_knowledge_gauges(container: Any) -> None:
+    try:  # the nightly refresh runs in a worker too; its result is in the shared cache
+        from ..learning.refresh_state import last_state
+
+        cache = getattr(container, "cache_backend", None)
+        state = await asyncio.wait_for(last_state(cache), timeout=SCRAPE_REFRESH_TIMEOUT_S) if cache else None
+        if state:
+            container.metrics.set_refresh_state(
+                last_attempt=float(state.get("last_attempt") or 0),
+                last_success=float(state.get("last_success") or 0),
+                held=int(state.get("held") or 0),
+            )
+    except Exception:
+        logger.debug("knowledge refresh gauge refresh failed", exc_info=True)
+
+
+async def _refresh_outbox_gauges(container: Any) -> None:
     outbox = getattr(container, "event_outbox", None)
     stats = getattr(outbox, "stats", None)
     if not callable(stats):

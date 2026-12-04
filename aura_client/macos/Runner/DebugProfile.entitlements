@@ -8,6 +8,9 @@
 	<true/>
 	<key>com.apple.security.network.server</key>
 	<true/>
+	<!-- Audit D10: outgoing connections (AURA's backend). -->
+	<key>com.apple.security.network.client</key>
+	<true/>
 	<!-- Phase F2: recording a voice note for POST /api/v3/voice/transcribe. -->
 	<key>com.apple.security.device.audio-input</key>
 	<true/>

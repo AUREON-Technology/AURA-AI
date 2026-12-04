@@ -4,9 +4,21 @@ from __future__ import annotations
 
 from typing import Protocol
 
-from ..domain.plans import Entitlement
+from ..domain.plans import Entitlement, TokenLimitOverride
 
-__all__ = ["EntitlementStore", "UsageMeter"]
+__all__ = ["EntitlementStore", "TokenLimitStore", "UsageMeter"]
+
+
+class TokenLimitStore(Protocol):
+    """Per-person monthly token limits an operator set. No row: the plan's allowance applies."""
+
+    async def get(self, user_id: str) -> TokenLimitOverride | None: ...
+
+    async def put(self, override: TokenLimitOverride) -> None:
+        """Insert or replace."""
+
+    async def delete(self, user_id: str) -> bool:
+        """Whether a row was removed."""
 
 
 class EntitlementStore(Protocol):

@@ -344,7 +344,7 @@ class TestFetchUrl:
         import httpx
 
         real = httpx.AsyncClient
-        monkeypatch.setattr(httpx, "AsyncClient", functools.partial(real, transport=httpx.MockTransport(handler)))
+        monkeypatch.setattr(httpx, "AsyncClient", lambda *a, **k: real(*a, **{**k, "transport": httpx.MockTransport(handler)}))
         monkeypatch.setattr(
             socket, "getaddrinfo",
             lambda host, port, *a, **k: [(socket.AF_INET, socket.SOCK_STREAM, 6, "", ("93.184.216.34", 0))],
@@ -446,14 +446,14 @@ class TestProposals:
 
     async def test_a_bad_date_fails_here_where_the_model_can_retry(self, tools, ctx) -> None:
         with pytest.raises(ToolExecutionError, match="ISO 8601"):
-            await tools["propose_task"].execute({"title": "x", "dueDate": "next tuesday"}, ctx)
+            await tools["propose_task"].execute({"title": "x", "due_date": "next tuesday"}, ctx)
         with pytest.raises(ToolExecutionError, match="ISO 8601"):
-            await tools["propose_event"].execute({"title": "x", "startTime": "tomorrow"}, ctx)
+            await tools["propose_event"].execute({"title": "x", "start_time": "tomorrow"}, ctx)
 
     async def test_an_event_ending_before_it_starts_is_refused(self, tools, ctx) -> None:
-        with pytest.raises(ToolExecutionError, match="endTime"):
+        with pytest.raises(ToolExecutionError, match="end_time"):
             await tools["propose_event"].execute(
-                {"title": "x", "startTime": "2026-09-01T10:00:00", "endTime": "2026-09-01T09:00:00"}, ctx)
+                {"title": "x", "start_time": "2026-09-01T10:00:00", "end_time": "2026-09-01T09:00:00"}, ctx)
 
     async def test_a_blank_title_and_an_empty_health_log_are_refused(self, tools, ctx) -> None:
         with pytest.raises(ToolExecutionError):

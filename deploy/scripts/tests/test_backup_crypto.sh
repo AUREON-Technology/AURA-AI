@@ -23,6 +23,14 @@ set -eu
 HERE=$(CDPATH='' cd -- "$(dirname -- "$0")" && pwd)
 LIB="$HERE/../backup-lib.sh"
 
+# Overwrite one byte with its complement, so the file always changes. Writing a fixed byte left
+# the file intact whenever that random ciphertext byte already held it (1 run in 256): the
+# "corrupted" copy verified and the tamper tests failed at random (main at 54dd6ae9).
+flip_byte() {
+    _b=$(od -An -tu1 -j "$2" -N1 "$1" | tr -d ' \n')
+    printf '%b' "$(printf '\\0%03o' $((_b ^ 255)))" | dd of="$1" bs=1 seek="$2" conv=notrunc 2>/dev/null
+}
+
 if ! command -v age >/dev/null 2>&1 || ! command -v age-keygen >/dev/null 2>&1; then
     if [ "${REQUIRE_AGE:-0}" = 1 ]; then
         echo "FAIL: REQUIRE_AGE=1 but age/age-keygen are not installed" >&2
@@ -112,7 +120,7 @@ tamper_copy() { rm -rf "$T/tampered"; cp -R "$SET" "$T/tampered"; }
 tamper_copy
 f="$T/tampered/postgres-$STAMP.dump.age"
 size=$(wc -c < "$f")
-printf 'X' | dd of="$f" bs=1 seek=$((size / 2)) conv=notrunc 2>/dev/null
+flip_byte "$f" $((size / 2))
 expect_fail "single-byte flip in a ciphertext fails CHECKSUMS" bk_verify_set "$T/tampered"
 
 tamper_copy
@@ -133,7 +141,7 @@ BACKUP_AGE_IDENTITY_FILE="$T/id.key"; export BACKUP_AGE_IDENTITY_FILE
 tamper_copy
 f="$T/tampered/redis-$STAMP.rdb.age"
 size=$(wc -c < "$f")
-printf 'X' | dd of="$f" bs=1 seek=$((size - 10)) conv=notrunc 2>/dev/null
+flip_byte "$f" $((size - 10))
 bk_write_manifest "$T/tampered" "$T/tampered/CHECKSUMS.sha256" CHECKSUMS.sha256
 expect_ok "(setup) re-checksummed tampered set passes the keyless check" bk_verify_set "$T/tampered"
 expect_fail "...but decryption rejects the modified ciphertext" bk_open_set "$T/tampered" "$T/out-t1"
@@ -280,7 +288,9 @@ case "$cmd" in
             case "$2" in *"$STUB_CORRUPT_DST"*) corrupt=1 ;; esac
         fi
         if [ "$corrupt" = 1 ]; then
-            f=$(find "$dst" -name '*.dump.age' | head -n 1); printf 'Z' | dd of="$f" bs=1 seek=40 conv=notrunc 2>/dev/null
+            f=$(find "$dst" -name '*.dump.age' | head -n 1)
+            b=$(od -An -tu1 -j 40 -N1 "$f" | tr -d ' \n')  # complement: always a change (see flip_byte)
+            printf '%b' "$(printf '\\0%03o' $((b ^ 255)))" | dd of="$f" bs=1 seek=40 conv=notrunc 2>/dev/null
         fi ;;
     check)
         src=$(map "$1"); dst=$(map "$2")
@@ -406,7 +416,7 @@ echo "# backup-fetch.sh: newest set from the first target whose copy verifies"
 FETCH="$HERE/../backup-fetch.sh"
 OLD=aura-20260101T000000Z
 reset_fetch() { rm -rf "$T/remote/fetch-a" "$T/remote/fetch-b" "$T/fetch-out"; mkdir -p "$T/remote/fetch-a" "$T/remote/fetch-b"; }
-corrupt_remote() { f=$(find "$1" -name '*.dump.age' | head -n 1); printf 'Z' | dd of="$f" bs=1 seek=40 conv=notrunc 2>/dev/null; }
+corrupt_remote() { f=$(find "$1" -name '*.dump.age' | head -n 1); flip_byte "$f" 40; }
 fetch() { BACKUP_OFFSITE_TARGETS="stub-a:fetch-a stub-b:fetch-b" sh "$FETCH" "$T/fetch-out" "$@" 2>>"$T/fetch.log"; }
 
 reset_fetch

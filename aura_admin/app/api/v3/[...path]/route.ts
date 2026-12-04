@@ -107,6 +107,10 @@ export async function POST(request: Request, ctx: { params: Promise<{ path: stri
 export async function PATCH(request: Request, ctx: { params: Promise<{ path: string[] }> }) {
   return proxy(request, (await ctx.params).path);
 }
+// Audit A9: PUT routes exist on the gateway (a workspace's plan, a source's provenance).
+export async function PUT(request: Request, ctx: { params: Promise<{ path: string[] }> }) {
+  return proxy(request, (await ctx.params).path);
+}
 export async function DELETE(request: Request, ctx: { params: Promise<{ path: string[] }> }) {
   return proxy(request, (await ctx.params).path);
 }

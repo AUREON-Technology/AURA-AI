@@ -562,7 +562,7 @@ class TestStreamToolExecution:
         stream delivered as an `actions` frame."""
         await container.startup()
         container.kernel._deps.planner = _FixedPlanner(
-            _tool_plan("propose_task", {"title": "Water the plants", "dueDate": "2026-12-01T09:00:00"})
+            _tool_plan("propose_task", {"title": "Water the plants", "due_date": "2026-12-01T09:00:00"})
         )
         result = await container.kernel.run(_request("add a task called Water the plants", plan=True))
         assert [(a["type"], a["params"]["title"]) for a in result.actions] == [("add_task", "Water the plants")]

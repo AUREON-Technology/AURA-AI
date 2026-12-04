@@ -23,6 +23,7 @@ class _Destination {
 List<_Destination> _destinations(AppLocalizations l10n) => [
   _Destination(l10n.navCopilot, Icons.auto_awesome_outlined, '/chat'),
   _Destination(l10n.settingsEngineerTitle, Icons.code_outlined, '/engineer-history'),
+  _Destination(l10n.newProjectTitle, Icons.add_box_outlined, '/engineer-tasks/new'),
   _Destination(l10n.navYou, Icons.person_outline, '/you'),
   _Destination(l10n.knowledgeTitle, Icons.folder_shared_outlined, '/knowledge'),
   _Destination(l10n.memoryTitle, Icons.psychology_outlined, '/memory'),
@@ -32,6 +33,8 @@ List<_Destination> _destinations(AppLocalizations l10n) => [
   _Destination(l10n.settingsAutomationsTitle, Icons.bolt_outlined, '/automations'),
   _Destination(l10n.settingsUsageTitle, Icons.phone_iphone_outlined, '/analytics'),
   _Destination(l10n.settingsProfileTitle, Icons.person_outline, '/profile'),
+  _Destination(l10n.engineerPrefsTitle, Icons.rule_outlined, '/engineer-preferences'),
+  _Destination(l10n.customAgentsTitle, Icons.tune, '/custom-agents'),
 ];
 
 Future<void> showCommandPalette(BuildContext context, WidgetRef ref) {

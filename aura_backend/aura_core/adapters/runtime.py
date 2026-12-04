@@ -266,6 +266,7 @@ class InMemoryAuditSink:
         actor: str | None = None,
         action: str | None = None,
         since: datetime | None = None,
+        before: datetime | None = None,
         limit: int = 100,
     ) -> Sequence[AuditEvent]:
         matches = [
@@ -273,6 +274,7 @@ class InMemoryAuditSink:
             if (actor is None or e.actor == actor)
             and (action is None or e.action.startswith(action))
             and (since is None or (e.at is not None and e.at >= since))
+            and (before is None or (e.at is not None and e.at < before))
         ]
         return matches[:limit]
 

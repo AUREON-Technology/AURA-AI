@@ -475,12 +475,12 @@ def build_devtools(sandbox_runner: Any, sessions: Any) -> list[Tool]:
 
     @tool(
         "lint_code",
-        "Lint the engineer workspace's code and return STRUCTURED findings (file, line, column, rule "
-        "code, severity, message) with counts. linter 'auto' runs ruff on Python (pyflakes if ruff is "
-        "missing) and eslint when the paths name JS/TS files; name 'mypy' for type checking or 'eslint' "
-        "for a directory. A linter that is not installed, timed out or crashed is reported as such and "
-        "never as 'clean'; `clean` is true only when every linter actually ran and found nothing. "
-        "Read-only: nothing is auto-fixed.",
+        "Lint the workspace's code with ruff, pyflakes, mypy or eslint. Takes optional `paths`, "
+        "`linter` (default auto: ruff for Python, eslint for JS/TS), `limit` and `timeout_s`. "
+        "Returns JSON with structured findings (file, line, column, rule, severity, message), "
+        "counts and per-linter status; `clean` is true only when every linter ran and found "
+        "nothing, and a linter that is missing or failed is reported, never as clean. Read-only. "
+        "Not for formatting (use check_format) or security (use scan_security).",
         param("paths", "array", "Files or directories inside the workspace (default: the whole workspace).",
               required=False, item_type="string"),
         param("linter", "string", "Which linter to run.", required=False, default="auto",
@@ -491,6 +491,7 @@ def build_devtools(sandbox_runner: Any, sessions: Any) -> list[Tool]:
               minimum=5, maximum=300),
         timeout_s=605.0,
         **common,
+        audit_target=("paths",),
     )
     async def lint_code(
         context: ToolContext,
@@ -556,11 +557,12 @@ def build_devtools(sandbox_runner: Any, sessions: Any) -> list[Tool]:
 
     @tool(
         "check_format",
-        "Check (never rewrite) whether the workspace's files are formatted: `ruff format --check` for "
-        "Python and `prettier --check` for JS/TS/JSON/CSS/Markdown. Returns STRUCTURED results: which "
-        "files would change, which could not be parsed, and per-formatter status. A formatter that is "
-        "not installed is reported as such, never as 'formatted'. To apply formatting use run_command "
-        "with the formatter's own write mode.",
+        "Check, without rewriting anything, whether the workspace's files are formatted: ruff "
+        "format for Python, prettier for JS/TS/JSON/CSS/Markdown. Takes optional `paths`, "
+        "`formatter` (default auto), `limit` and `timeout_s`. Returns JSON listing the files that "
+        "would change, files that could not be parsed, and per-formatter status; a missing "
+        "formatter is reported, never as formatted. Not for applying formatting (use run_command "
+        "with the formatter's write mode) or linting (use lint_code).",
         param("paths", "array", "Files or directories inside the workspace (default: the whole workspace).",
               required=False, item_type="string"),
         param("formatter", "string", "Which formatter to run (auto: ruff for Python, prettier when the "
@@ -571,6 +573,7 @@ def build_devtools(sandbox_runner: Any, sessions: Any) -> list[Tool]:
               minimum=5, maximum=300),
         timeout_s=605.0,
         **common,
+        audit_target=("paths",),
     )
     async def check_format(
         context: ToolContext,
@@ -667,9 +670,10 @@ def build_devtools(sandbox_runner: Any, sessions: Any) -> list[Tool]:
 
     @tool(
         "scan_security",
-        "Run Semgrep (bundled rules), Gitleaks (secrets, optionally git history) and Bandit (Python) in the "
-        "sandbox; STRUCTURED findings, never secret values. A scanner that is missing, timed out, crashed or "
-        "could not read some files is reported as such and never as clean.",
+        "Scan the workspace for security problems with Semgrep, Gitleaks and Bandit. Takes optional "
+        "`paths`, `scanners`, `history`, `limit`, `timeout_s`. Returns JSON findings, never secret "
+        "values; a missing, timed-out or crashed scanner is reported, never as clean. Read-only. Not "
+        "for style (use lint_code) or licences (use scan_dependency_licenses).",
         param("paths", "array", "Workspace files or folders (default: all).", required=False, item_type="string"),
         param("scanners", "array", "Subset of semgrep, gitleaks, bandit (default: all).", required=False,
               item_type="string"),
@@ -680,6 +684,7 @@ def build_devtools(sandbox_runner: Any, sessions: Any) -> list[Tool]:
               minimum=10, maximum=900),
         timeout_s=2_800.0,
         **common,
+        audit_target=("paths",),
     )
     async def scan_security(
         context: ToolContext,
@@ -732,9 +737,10 @@ def build_devtools(sandbox_runner: Any, sessions: Any) -> list[Tool]:
 
     @tool(
         "gpu_status",
-        "Read the GPUs of the machine the sandbox runs on (the paired desktop or the server): name, memory used and "
-        "free, utilisation, temperature, from nvidia-smi. Reports only; it cannot reserve or allocate a GPU. "
-        "No driver or GPU is reported as unavailable, never as zero usage.",
+        "Read the GPUs of the machine the sandbox runs on (the paired desktop or the server) "
+        "through nvidia-smi. Takes no arguments. Returns JSON with each GPU's name, memory used and "
+        "free, utilisation and temperature; no driver or no GPU is reported as unavailable, never "
+        "as zero usage. Read-only. Not for reserving or allocating a GPU, which it cannot do.",
         timeout_s=40.0,
         **common,
     )

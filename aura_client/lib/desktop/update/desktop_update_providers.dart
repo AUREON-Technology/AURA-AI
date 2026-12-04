@@ -8,9 +8,11 @@ import 'package:aura_client/desktop/update/desktop_update.dart';
 
 final desktopUpdaterProvider = Provider<DesktopUpdater>((ref) => DesktopUpdater());
 
-/// The update this build should offer, checked once per launch. `null` when there is none, when
-/// updates are off (a source build), or when the check failed: an unreachable channel must never
-/// get in the way of using the IDE, so a failure is logged and treated as "nothing to offer".
+/// The update this build should offer, checked once per launch. `null` when there is none or
+/// updates are off (a source build). A failed check is an error, not `null` (audit D2): reading it
+/// as "nothing to offer" left every installed copy on its version with nobody able to tell -- a
+/// build without a signing key fails every check. The status bar shows it as "Update check
+/// failed" (tap to retry); it never blocks using the IDE.
 final desktopUpdateProvider = FutureProvider<AvailableUpdate?>((ref) async {
   final updater = ref.watch(desktopUpdaterProvider);
   if (!updater.enabled) return null;
@@ -18,6 +20,6 @@ final desktopUpdateProvider = FutureProvider<AvailableUpdate?>((ref) async {
     return await updater.check();
   } catch (error) {
     debugPrint('[DesktopUpdate] update check failed: $error');
-    return null;
+    rethrow;
   }
-});
+}, retry: (_, _) => null);

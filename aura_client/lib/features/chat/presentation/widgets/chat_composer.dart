@@ -2,6 +2,7 @@ import 'package:aura_client/core/locale/text_direction.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import 'package:aura_client/core/ai/vision/chat_images.dart';
 import 'package:aura_client/core/design_system/design_system.dart';
 import 'package:aura_client/core/platform/web_capabilities.dart';
 
@@ -10,6 +11,7 @@ import '../../data/agents_repository.dart';
 import '../../data/chat_repository.dart';
 import '../chat_view_model.dart';
 import 'enter_to_send.dart';
+import 'chat_document_upload.dart';
 import 'chat_image_attachments.dart';
 import 'voice_recorder_button.dart';
 import 'package:aura_client/l10n/l10n.dart';
@@ -43,45 +45,21 @@ class ChatComposer extends ConsumerWidget {
     final enterSends = enterSendsMessage(width: MediaQuery.of(context).size.width);
 
     return Container(
-      // Phones give the conversation the room: the composer is already three rows tall there.
+      // Phones give the conversation the room.
       padding: EdgeInsets.all(isMobile ? AuraSpacing.md : AuraSpacing.xl),
       decoration: BoxDecoration(border: Border(top: BorderSide(color: palette.border, width: 1))),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Wrap(
-            spacing: AuraSpacing.sm,
-            children: [
-              FilterChip(
-                label: Text(l10n.chatToggleKnowledge),
-                selected: chat.useRag,
-                onSelected: locked
-                    ? null
-                    : (v) => ref.read(chatViewModelProvider.notifier).setUseRag(v),
-              ),
-              FilterChip(
-                label: Text(l10n.chatToggleMemory),
-                selected: chat.useMemory,
-                onSelected: locked
-                    ? null
-                    : (v) => ref.read(chatViewModelProvider.notifier).setUseMemory(v),
-              ),
-              FilterChip(
-                label: Text(l10n.chatToggleTools),
-                selected: chat.useTools,
-                onSelected: locked
-                    ? null
-                    : (v) => ref.read(chatViewModelProvider.notifier).setUseTools(v),
-              ),
-            ],
-          ),
           PendingImagesStrip(enabled: !locked),
-          const SizedBox(height: AuraSpacing.md),
+          if (ref.watch(pendingChatImagesProvider).isNotEmpty) const SizedBox(height: AuraSpacing.sm),
           Row(
             // Send stays at the bottom edge as the field grows to several lines.
             crossAxisAlignment: CrossAxisAlignment.end,
             children: [
+              ContextOptionsButton(enabled: !locked),
               AttachImageButton(enabled: !locked),
+              AttachDocumentButton(enabled: !locked),
               Expanded(
                 // Arabic typed into an English app reads right-to-left, and English or code typed
                 // into an Arabic app left-to-right: the field follows its own first strong letter.
@@ -144,6 +122,59 @@ class ChatComposer extends ConsumerWidget {
             ],
           ),
         ],
+      ),
+    );
+  }
+}
+
+/// Knowledge, Memory and Tools for the next turn, folded into one menu in the input row (audit F5).
+/// They used to be three chips above the field, always on screen, which made the composer three
+/// rows tall on a phone for settings most turns never change. A dot on the button says when one
+/// of them is off, so a turn that will not search knowledge is still visible before sending.
+class ContextOptionsButton extends ConsumerWidget {
+  const ContextOptionsButton({super.key, required this.enabled});
+
+  final bool enabled;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final palette = AuraPalette.of(context);
+    final l10n = context.l10n;
+    final chat = ref.watch(chatViewModelProvider);
+    final vm = ref.read(chatViewModelProvider.notifier);
+    final anyOff = !chat.useRag || !chat.useMemory || !chat.useTools;
+
+    return MenuAnchor(
+      menuChildren: [
+        CheckboxMenuButton(
+          key: const ValueKey('chat-option-knowledge'),
+          value: chat.useRag,
+          onChanged: (v) => vm.setUseRag(v ?? true),
+          child: Text(l10n.chatToggleKnowledge),
+        ),
+        CheckboxMenuButton(
+          key: const ValueKey('chat-option-memory'),
+          value: chat.useMemory,
+          onChanged: (v) => vm.setUseMemory(v ?? true),
+          child: Text(l10n.chatToggleMemory),
+        ),
+        CheckboxMenuButton(
+          key: const ValueKey('chat-option-tools'),
+          value: chat.useTools,
+          onChanged: (v) => vm.setUseTools(v ?? true),
+          child: Text(l10n.chatToggleTools),
+        ),
+      ],
+      builder: (context, controller, _) => IconButton(
+        key: const ValueKey('chat-options-button'),
+        tooltip: l10n.chatSourcesAndTools,
+        onPressed: enabled ? () => controller.isOpen ? controller.close() : controller.open() : null,
+        icon: Badge(
+          isLabelVisible: anyOff,
+          smallSize: 8,
+          backgroundColor: palette.warning,
+          child: Icon(Icons.tune, color: palette.textSecondary),
+        ),
       ),
     );
   }

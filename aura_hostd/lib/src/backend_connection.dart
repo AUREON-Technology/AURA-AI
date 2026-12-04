@@ -63,6 +63,9 @@ class BackendConnection {
 
   int? get lastCloseCode => _client?.lastCloseCode;
 
+  /// Commands from a dropped connection that are still running (audit D7).
+  List<Map<String, Object?>> get orphanedCommands => _client?.taskHandler.orphanedCommands() ?? const [];
+
   /// Starts the connection if a token is stored and no live client is running. A client that
   /// has finished -- the server rejected its token -- does not count as running, so a re-pair
   /// after a 4401 connects again instead of being ignored (INT-003).
@@ -93,6 +96,9 @@ class BackendConnection {
       authToken: token,
       taskHandler: handler,
     );
+    // Audit D3: a renewed device token is saved at once, so a restart reconnects with it.
+    client.onTokenRenewed = (renewed) =>
+        configStore.saveCredentials(backendUrl: config.backendUrl, authToken: renewed);
     _client = client;
     _logger('Connecting to ${config.backendUrl} ...');
     unawaited(client.run());

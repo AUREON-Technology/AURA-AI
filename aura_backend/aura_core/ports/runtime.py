@@ -287,8 +287,11 @@ class AuditSink(Protocol):
         actor: str | None = None,
         action: str | None = None,
         since: datetime | None = None,
+        before: datetime | None = None,
         limit: int = 100,
     ) -> Sequence[AuditEvent]:
+        """Newest first. ``before`` (exclusive) pages back: pass the oldest ``at`` of the page
+        you hold to get the next one (the console's "Load more", audit A5)."""
         ...
 
     async def purge_before(self, cutoff: datetime) -> int:

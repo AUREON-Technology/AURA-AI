@@ -1,6 +1,7 @@
 # ADR-036 — Exposing the `tools/open` code-analysis classes to the agent, in three risk tiers
 
-**Status:** Proposed (built, not proven) · **Date:** 2026-11-20 · **Related:** ADR-006 (trust
+**Status:** Proposed (built, not proven) — decisions implemented and test-pinned; last reviewed
+2026-12-02, see *Update 2026-12-02* · **Date:** 2026-11-20 · **Related:** ADR-006 (trust
 channels, confirmation), ADR-008 (human-in-the-loop promotion), ADR-011 (desktop engineer agent),
 ADR-013/014 (engineer workspaces, `workspace_local`), ADR-022 (repository code is parsed, never
 run) · **Gap:** GAP-066
@@ -49,26 +50,37 @@ Deliberately **not** exposed from these classes: every method that takes a files
 (`analyze_file`, `scan_file`, `check_lockfile_presence`, `BackupRestoreVerifier`), `run_pip_check`,
 Bandit, and `check_runtime_imports` (it imports modules the analysed source names).
 
-### Group B — code execution (`tools/open_exec.py`): off by default, accepted risk
+### Group B — code execution (`tools/open_exec.py`): off by default, runs in a sandbox
 
 `generate_and_run_tests` and `analyze_test_quality` run pytest, coverage and a boolean-mutation
-pass against code the caller supplies, **in a child process of the gateway**. The owner chose to
-register these with a per-call confirmation rather than defer them; this ADR records that as an
-accepted risk (GAP-066), not as a safe design. The fences:
+pass against code the caller supplies. **Project code never runs in the gateway process.** Since
+KAN-201 (2026-12-02) the run goes through the `SandboxRunner` port: a server-side Docker or cloud
+sandbox, or the caller's paired desktop via `aura_hostd`. Test generation, diff parsing and mutant
+selection are pure `ast`/regex work and stay in memory on the gateway; only `pytest` and `coverage`
+execute, inside an ephemeral sandbox task (`deploy/sandbox/Dockerfile` and `aura_sandbox_broker`
+bundle both packages). Without a reachable sandbox or paired desktop the tools are hidden from the
+tool declarations and fail closed on direct invocation.
+
+*History.* This ADR first registered the group with the code running in a child process of the
+gateway, because the owner chose a flag-gated, confirmed registration over deferring until a sandbox
+runner existed. That was recorded as an accepted risk (GAP-066) with the migration as its exit
+condition; the migration is now done, so the accepted-risk framing no longer applies to where the
+code runs. What remains is that nothing has been run live (*Not proven*).
+
+The fences, all still in force beside the sandbox boundary:
 
 - Off unless `AURA_OPEN_EXEC_TOOLS_ENABLED=true`.
 - `engineer_agent` capability, `side_effecting` at `CONFIDENTIAL`, so `ToolSpec` forces a
-  confirmation on every call. Not `workspace_local`.
+  confirmation on every call. Not `workspace_local`: on a paired desktop the runner executes on the
+  user's own machine.
 - Tagged `untrusted_content`: pytest output echoes the code it ran, so the turn is tainted.
-- **Inline text only.** No parameter is a path; the child runs in a fresh temp directory.
-- **Scrubbed environment** (`tools/open/_process.py`): only `PATH`, `TEMP`, locale and similar are
-  passed, so the code under test cannot read the gateway's provider keys or JWT secret. Third-party
-  pytest plugins do not auto-load.
-- At most two children at once; per-run timeouts; output capped so the JSON stays valid.
-
-What this does **not** give: isolation. The child shares the host's filesystem, network and CPU.
-The proper home for this group is the `SandboxRunner` port, and it moves there when a Docker-backed
-runner is wired for these tools (exit condition of GAP-066).
+- **Inline text only.** No parameter is a path; the sandbox stages files in a throwaway directory
+  and removes the payload on start.
+- **Scrubbed environment**: the code under test sees no ambient credentials, and third-party pytest
+  plugins do not auto-load. (`tools/open/_process.py` is the original gateway-side helper; the
+  sandbox driver applies the same scrub.)
+- At most two concurrent sandbox runs across the gateway; per-run timeouts; output capped so the
+  JSON stays valid.
 
 ### Group C — desktop operations (`tools/desktop_ops.py`): needs a paired desktop
 
@@ -117,12 +129,14 @@ are literals in `agents/registry.py` (it does not import `tools`), and
   17 tools add about 5.8K characters (~1.5K tokens) to the tool list `PlanningEngine` renders for
   the orchestrator and the engineer, on a baseline of about 4.6K characters. Specialised personas
   see only their grant. `tests/unit/test_analysis_tools.py::TestPlannerPromptBudget` pins a 7,000
-  character ceiling, so adding to the group is a decision. The effect on plan quality and latency
+  character ceiling, so adding to the group is a decision (the ceiling is 8,500 since ADR-046; see
+  *Update 2026-12-02*). The effect on plan quality and latency
   on the production model is not measured.
 - Railway auto-deploys every `main` push with no CI gate, so the safe default matters: only
   Group A and the (inert without a paired desktop) Group C are on by default; Group B is off.
-- Group B is real code execution in the gateway when enabled. The mitigations above lower the
-  blast radius; they do not remove it.
+- Group B is code execution when enabled, but in a sandbox or on the user's own paired desktop, not
+  in the gateway process. Its cost is per-call sandbox startup and a dependency on a reachable
+  sandbox runner; without one the tools disappear instead of running locally.
 - The fixes to the classes change a few contracts (`QualityGateAggregator` check arguments default
   to "not run", drift reports `drift_detected: True` with `status: "invalid_input"`); nothing else
   in the repo called them.
@@ -131,9 +145,9 @@ are literals in `agents/registry.py` (it does not import `tools`), and
 
 - **Register all 29 as-is.** Rejected: `eval`/`exec`, `shell=True`, global process table, path
   reads on the gateway, and a model registry that bypasses the approval gate.
-- **Defer Group B until a sandbox runner exists.** The sound option; overruled by the owner in
-  favour of an opt-in, flag-gated, confirmed registration. Recorded as GAP-066 with the migration as
-  its exit condition.
+- **Defer Group B until a sandbox runner exists.** The sound option; overruled by the owner at first
+  in favour of an opt-in, flag-gated, confirmed registration with the code in a gateway child
+  process. Recorded as GAP-066 with the migration as its exit condition, which KAN-201 then met.
 - **One tool per method.** Rejected: ~80 specs in the planner prompt.
 
 ## Addendum — triage of the 25 modules added 2026-11-19 (2026-11-21, KAN-30…35)
@@ -230,9 +244,48 @@ exposed: `archive_extractor`, `ui_visual_verifier`, `push_notification_dispatche
 The table above is the 2026-11-21 decision and is left as written. This is **built, not proven**: no
 live run of the workspace readers on a deployment with `AURA_TOOLS_FILES_ROOT` set exists yet.
 
+## Update 2026-12-02: status review and `tools/open` evidence (KAN-11)
+
+*Corrected 2026-12-03 (KAN-144): the Group B section above and its Consequences, Alternatives and
+Not proven entries still described the gateway child process after KAN-201 had moved the run into
+the sandbox; they now say what the code does.*
+
+KAN-11 ("Organizing Tools - Integration") was written on 2026-11-21 against `main` at `1671021c`
+and asked for a blocker fix, a triage of the 25 modules added on 2026-11-19, and tests pinning the
+classification. All of it has landed (KAN-30…35, ADR-044/045/046). This section re-checks each
+acceptance criterion against the tree and records what the evidence is. Checked on `princess` at
+`4c13290e`, 2026-12-02.
+
+**Status stays *Proposed (built, not proven)*.** The decision this ADR records is implemented and
+pinned by tests, but GAP-066's exit condition asks for live evidence that does not exist (below), and
+the repository's rule is that "built" and "tested" are not "proven". Nothing here changes
+`gap_register.yaml` status.
+
+| KAN-11 acceptance criterion | Evidence now |
+|---|---|
+| `python -c "import aura_service"` exits 0 | Exits 0. No file under `aura_core/tools/open/` contains a conflict marker. |
+| Full `pytest` collects with 0 errors | Not re-run in full here (the suite takes over ten minutes locally). The 15 files below collect and run clean. |
+| `test_open_tools_fixes`, `test_analysis_tools`, `test_superseded_open_tools_unused`, `test_open_tools_expanded` pass | Pass. Together with the other `tests/unit/test_open_*.py`, `test_desktop_ops_tools.py`, `test_workspace_local_tools.py` and `test_untrusted_content_tags.py`: 1,692 passed, 3 skipped, 0 failed (counted from the progress output; the repo's pytest config suppresses the summary line). |
+| Every module under `open/` is classified in ADR-036, and a test pins it | `tools/open/_classification.py` lists **68** modules: **54 wrapped, 6 superseded, 2 deferred, 6 not exposed**. `tests/architecture/test_open_tools_classification.py` fails on an unlisted module, a stale entry, a builder importing a non-wrapped module, a non-wrapped module imported anywhere else under `aura_core`, a missing status header, an unimportable module or a conflict marker. |
+| Each newly registered tool has a persona grant and its own test | The grants are literals in `agents/registry.py`, pinned by `tests/unit/test_analysis_tools.py`; the tools added by ADR-044/045/046 have their own files (`test_open_pure_tools.py`, `test_open_workspace_tools.py`, `test_open_partial_tools_completed.py`, `test_open_review_*.py`). |
+| `TestPlannerPromptBudget` still passes | Passes, against a **raised ceiling**. ADR-046 moved it from 7,000 to 8,500 characters because twelve existing tools gained operations instead of new names. The 18 Group A tools measure **7,558** characters of planner prompt today (5,837 at the start of this ADR, 6,077 after `validate_structured_text`). The default container registers **95** tools in total. |
+| None of the four unsafe modules is reachable from a persona | **No longer true as written, on purpose.** `background_task_manager`, `push_notification_dispatcher` and `remote_session_controller` are not exposed and imported by nothing. `binary_file_inspector`, `notebook_reader`, `file_type_detector_router` and `stale_context_detector` were re-exposed by ADR-044/045 after their path access was replaced: bytes in for the detector, and for the rest a root that only exists when `AURA_TOOLS_FILES_ROOT` is set, every path resolved through `tools/confinement.py::resolve_within`, Engineer persona only, tagged `untrusted_content`. A test keeps those four reachable only through the builder that confines them. |
+
+**The six modules still not exposed** are `performance_profiler`, `archive_extractor`,
+`background_task_manager`, `push_notification_dispatcher`, `remote_session_controller` and
+`ui_visual_verifier`. Deferred: `dev_server_manager`, `browser_subagent`. Superseded:
+`knowledge_graph_manager`, `model_registry_and_evaluation_manager`, `workflow_dependency_validator`,
+`agent_tool_test_harness`, `data_lineage_provenance_tracker`, `gpu_resource_scheduler`.
+
+**What this evidence does not show.** Unchanged from *Not proven* below, plus: the full suite was not
+run for this review, CI was not consulted (Backend CI has been unreliable since CB-44), the workspace
+readers have never run on a deployment with `AURA_TOOLS_FILES_ROOT` set, and the planner-prompt cost
+is a character count, not a measurement of plan quality or latency on the production model.
+
 ## Not proven
 
 Built and unit/architecture tested. No live evidence: Group C needs a paired desktop running a
-real daemon, Group B has not been run with the flag on in a deployed environment, and the planner
+real daemon, Group B has not been run with the flag on against a real sandbox in a deployed
+environment, and the planner
 prompt cost on the production model is unmeasured. GAP-066 stays `built_not_proven` until a report
 under `docs/reports/` shows those three.

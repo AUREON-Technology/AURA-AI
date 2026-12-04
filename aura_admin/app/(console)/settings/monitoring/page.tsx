@@ -84,17 +84,24 @@ export default function MonitoringPage() {
         <ul className="grid gap-1 text-[13px] sm:grid-cols-2">
           {overview.rules.groups.map((g) => {
             const result = applied?.results.find((r) => r.group === g.name);
-            const ok = result ? result.ok : g.loaded;
+            const ok = result ? result.ok : g.state ? g.state === "current" : g.loaded;
+            const note = !result && (g.state === "outdated" || g.state === "unknown") ? g.state : null;
             return (
               <li key={g.name} className="flex items-center gap-2" data-testid={`rule-group-${g.name}`}>
                 {ok ? <CircleCheck aria-hidden="true" className="size-4 text-ok" /> : <CircleDashed aria-hidden="true" className="size-4 text-faint" />}
                 <code dir="ltr">{g.name}</code>
                 <span className="text-faint">{t("settings.monitoring.ruleCount", { count: g.rules })}</span>
+                {note ? <span className="text-bad">{t(`settings.monitoring.rule.${note}` as MessageKey)}</span> : null}
                 {result && !result.ok ? <span className="text-bad">{result.error}</span> : null}
               </li>
             );
           })}
         </ul>
+        {overview.rules.extra?.length ? (
+          <p className="text-[13px] text-muted" data-testid="monitoring-extra">
+            {t("settings.monitoring.extra", { names: overview.rules.extra.join(", ") })}
+          </p>
+        ) : null}
         <div>
           <ConfirmDialog
             title={t("settings.monitoring.applyTitle")}

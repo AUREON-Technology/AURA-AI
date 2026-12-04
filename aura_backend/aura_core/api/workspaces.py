@@ -125,9 +125,29 @@ def register_workspace_ops(
 
     @router.get("/workspaces/{workspace_id}/plan")
     async def workspace_plan(workspace_id: str, caller=Depends(principal)) -> JSONResponse:
-        """The workspace's plan, its limits and this month's usage (SaaS P1-C). Any member."""
-        await tenancy.resolve(person(caller), workspace_id)
-        return JSONResponse(content=await container.plans.usage(workspace_id))
+        """The workspace's plan, its limits and this month's usage (SaaS P1-C). Any member.
+
+        ``tokens``: each member's tokens this month against the plan's per-member allowance.
+        Owners and admins get every member's line; anyone else only their own."""
+        me = person(caller)
+        _ws, mine = await tenancy.resolve(me, workspace_id)
+        body = await container.plans.usage(workspace_id)
+        sees_all = mine.role in (WorkspaceRole.OWNER, WorkspaceRole.ADMIN)
+        members = await tenancy.list_members(me, workspace_id) if sees_all else [mine]
+        used = await container.plans.member_tokens(workspace_id, [m.user_id for m in members])
+        rows = []
+        for m in members:
+            # A SuperAdmin may have set this person's own limit (console); otherwise the plan's.
+            allowed, source = await container.plans.token_allowance(workspace_id, m.user_id)
+            rows.append({"user_id": m.user_id, "email": m.email, "role": m.role.value,
+                         "used": used.get(m.user_id, 0), "allowed": allowed, "allowed_source": source,
+                         "you": m.user_id == me})
+        body["tokens"] = {
+            "per_user_allowed": body.get("tokens_per_user_allowed", 0),
+            "scope": "all_members" if sees_all else "self",
+            "members": rows,
+        }
+        return JSONResponse(content=body)
 
     @router.patch("/workspaces/{workspace_id}/members/{user_id}", dependencies=idempotent)
     async def change_role(workspace_id: str, user_id: str, payload: RoleRequest, caller=Depends(principal)) -> Response:

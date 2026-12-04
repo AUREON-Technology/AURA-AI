@@ -14,14 +14,16 @@ import 'package:aura_client/features/chat/data/chat_connection_error.dart';
 import 'package:aura_client/features/chat/data/chat_repository.dart';
 import 'package:drift/native.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:aura_client/l10n/generated/app_localizations_en.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 /// Replays the error frame `AIKernel.stream()` sends for a
 /// `CapabilityUnavailableError`, or for a plain outage when [kind] says so.
 class _ErrorFrameSseClient extends SseAgentClient {
-  _ErrorFrameSseClient(super.ref, this.kind);
+  _ErrorFrameSseClient(super.ref, this.kind, [this.details]);
 
   final String kind;
+  final Map<String, Object?>? details;
 
   @override
   Stream<SseChatEvent> streamAgentEvents({
@@ -44,6 +46,7 @@ class _ErrorFrameSseClient extends SseAgentClient {
       'error': kind,
       'message': 'all 1 provider attempt(s) failed before streaming began (hfspace:provider_error)',
       'retryable': kind != 'capability_unavailable',
+      if (details != null) 'details': details,
     });
   }
 }
@@ -101,20 +104,20 @@ void main() {
       db = AppDatabase.forTesting(NativeDatabase.memory());
     });
 
-    Future<String> sendWith(String kind) async {
+    Future<String> sendWith(String kind, {Map<String, Object?>? details, String? agentId}) async {
       final container = ProviderContainer(
         overrides: [
           databaseProvider.overrideWith((ref) {
             ref.onDispose(db.close);
             return db;
           }),
-          sseAgentClientProvider.overrideWith((ref) => _ErrorFrameSseClient(ref, kind)),
+          sseAgentClientProvider.overrideWith((ref) => _ErrorFrameSseClient(ref, kind, details)),
         ],
       );
       addTearDown(container.dispose);
       await container
           .read(chatRepositoryProvider)
-          .sendChatMessage(conversationId: 'conv-1', userContent: 'summarise my notes');
+          .sendChatMessage(conversationId: 'conv-1', userContent: 'summarise my notes', agentId: agentId);
       final assistant = (await db.select(db.messages).get())
           .singleWhere((m) => m.role == 'assistant');
       return assistant.content;
@@ -124,6 +127,28 @@ void main() {
       final text = await sendWith('capability_unavailable');
       expect(text, kChatFeatureUnavailableText);
       expect(isChatConnectionErrorText(text), isFalse);
+    });
+
+    // Audit E1/C4 (2026-11-30): every Engineer turn, and any turn carrying documents, memories
+    // or tool output, is `sensitive`; "coming soon" misdescribed why such a turn was refused.
+    test('a sensitive Engineer turn says the Engineer has no model here', () async {
+      final text = await sendWith('capability_unavailable',
+          details: {'refused_for_content': ['hosted1'], 'data_classification': 'sensitive'},
+          agentId: 'engineer');
+      expect(text, AppLocalizationsEn().engineerUnavailableNotice);
+      expect(isChatConnectionErrorText(text), isFalse);
+    });
+
+    test('another sensitive turn says private content is what was refused', () async {
+      final text = await sendWith('capability_unavailable',
+          details: {'refused_for_content': ['hosted1'], 'data_classification': 'sensitive'});
+      expect(text, AppLocalizationsEn().chatPrivateContentUnavailableNotice);
+    });
+
+    test('a refusal for another reason keeps the general notice', () async {
+      final text = await sendWith('capability_unavailable',
+          details: {'refused_for_content': ['hosted1'], 'data_classification': 'internal'});
+      expect(text, kChatFeatureUnavailableText);
     });
 
     test('an ordinary provider failure is still a retryable connection error', () async {

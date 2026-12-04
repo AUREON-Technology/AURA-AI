@@ -22,6 +22,7 @@ export default function ProvidersPage() {
   function load() {
     api<AdminStatus>("/admin/status")
       .then((status) => {
+        setError(null); // audit A8: a successful reload clears an earlier failure
         setRows(status.providers ?? []);
         setScope({ scope: status.providers_scope, pid: status.worker_pid });
       })

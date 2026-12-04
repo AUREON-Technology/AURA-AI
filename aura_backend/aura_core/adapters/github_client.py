@@ -67,8 +67,11 @@ class GitHubClient:
         allowed_repos: tuple[str, ...] = (),
         base_url: str = "https://api.github.com",
         timeout_s: float = 20.0,
+        transport: Any = None,
     ) -> None:
         self._token = token
+        #: An ``httpx`` transport for tests (``httpx.MockTransport``); ``None`` is the network.
+        self._transport = transport
         self._allowed_repos = frozenset(allowed_repos)
         self._base_url = base_url.rstrip("/")
         self._timeout_s = timeout_s
@@ -97,6 +100,7 @@ class GitHubClient:
                     "X-GitHub-Api-Version": "2022-11-28",
                     "User-Agent": "AURA-engineer-agent",
                 },
+                **({"transport": self._transport} if self._transport is not None else {}),
             )
         return self._client
 
@@ -123,6 +127,24 @@ class GitHubClient:
         response = await client.request(method, path, json=json)
         self._check(response, method, path)
         return response.json() if response.content else {}
+
+    async def list_repositories(self, *, limit: int = 100) -> list[dict[str, Any]]:
+        """The repositories this account can push to, most recently pushed first (ADR-064), as
+        ``{full_name, default_branch, private}``; only allowlisted ones when an allowlist is set."""
+        rows = await self._request(
+            "GET", f"/user/repos?per_page={max(1, min(limit, 100))}&sort=pushed"
+            "&affiliation=owner,collaborator,organization_member",
+        )
+        out: list[dict[str, Any]] = []
+        for row in rows if isinstance(rows, list) else ():
+            name = str(row.get("full_name") or "")
+            if not name or not (row.get("permissions") or {}).get("push"):
+                continue
+            if self._allowed_repos and name not in self._allowed_repos:
+                continue
+            out.append({"full_name": name, "default_branch": str(row.get("default_branch") or "main"),
+                        "private": bool(row.get("private"))})
+        return out
 
     async def _request_raw(self, path: str) -> bytes:
         """A file's exact bytes. The JSON contents API returns ``content: ""`` for anything over

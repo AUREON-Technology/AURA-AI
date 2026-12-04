@@ -338,6 +338,10 @@ OPEN_WEIGHT_MODEL_PATTERNS: tuple[str, ...] = (
     r"(microsoft/)?phi-",
     r"(moonshotai/)?kimi-k2",
     r"(zai-org/|z-ai/|thudm/)?glm-",
+    # Amazon Ergo (open weights, 2026-12-01; Amazon Ergo Open-Weights License). The publisher is
+    # required, unlike most entries: every other ``amazon/`` model (Nova) is closed, so a bare
+    # ``amazon/`` prefix must never match. Admitted by docs/plans/ergo-hosted-slot_plan.md.
+    r"amazon/ergo-|amazon-fmr/ergo(?:-|$)",
 )
 
 _OPEN_WEIGHT_RE = re.compile("|".join(f"(?:{p})" for p in OPEN_WEIGHT_MODEL_PATTERNS))

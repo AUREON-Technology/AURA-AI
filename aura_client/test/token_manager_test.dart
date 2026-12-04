@@ -630,4 +630,53 @@ void main() {
     expect(store.token, 'refresh-2');
     expect(store.unanswered, isNull);
   });
+
+  // Audit C3 (2026-11-30): two web tabs share the stored refresh token. A tab holding a copy that
+  // another tab already rotated sent it, the server saw a replay and revoked the whole session.
+  group('tabs sharing one store', () {
+    (MockClient, List<String>) server() {
+      var next = 2;
+      var valid = 'refresh-1';
+      final sent = <String>[];
+      final client = MockClient((request) async {
+        final token = jsonDecode(request.body)['refresh_token'] as String;
+        sent.add(token);
+        if (token != valid) return http.Response(jsonEncode({'detail': 'refresh token replayed'}), 401);
+        valid = 'refresh-${next++}';
+        return http.Response(
+          jsonEncode({'access_token': 'access-$valid', 'refresh_token': valid, 'expires_in': 900}), 200);
+      });
+      return (client, sent);
+    }
+
+    TokenManager tab(ProviderContainer container) => container.read(tokenManagerProvider);
+
+    ProviderContainer container(MockClient client, RefreshTokenStore store, {required bool shared}) {
+      final c = ProviderContainer(overrides: [
+        authProvider.overrideWith(_SignedInAuth.new),
+        tokenManagerProvider.overrideWith(
+          (ref) => TokenManager(ref, httpClient: client, store: store)..sharedAcrossTabsOverride = shared,
+        ),
+      ]);
+      addTearDown(c.dispose);
+      return c;
+    }
+
+    test('a tab adopts the token another tab rotated instead of replaying its stale copy', () async {
+      final (client, sent) = server();
+      final store = _MemoryRefreshTokenStore('refresh-1');
+      final b = container(client, store, shared: true);
+      final a = container(client, store, shared: true);
+
+      expect(await tab(b).getValidAccessToken(), 'access-refresh-2'); // B: 1 -> 2
+      tab(a).invalidateAccessToken();
+      expect(await tab(a).getValidAccessToken(), 'access-refresh-3'); // A: 2 -> 3
+
+      tab(b).invalidateAccessToken(); // B's access token runs out
+      expect(await tab(b).getValidAccessToken(), 'access-refresh-4');
+      expect(sent, ['refresh-1', 'refresh-2', 'refresh-3'], reason: 'B sent 3, never its spent 2');
+      expect(store.token, 'refresh-4');
+    });
+  });
 }
+

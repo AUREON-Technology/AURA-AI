@@ -23,7 +23,7 @@ import secrets
 from datetime import datetime, timedelta, timezone
 from urllib.parse import urlencode
 
-from fastapi import APIRouter, Depends, Form, HTTPException, Query
+from fastapi import APIRouter, Depends, Form, HTTPException, Query, Request
 from fastapi.responses import HTMLResponse
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -72,7 +72,7 @@ async def _get_user(db: AsyncSession, auth_subject: str) -> User:
 
 
 @router.get("/connect")
-async def connect(user_info: dict = Depends(verify_access_token)):
+async def connect(request: Request, user_info: dict = Depends(verify_access_token)):
     """Returns the GitHub authorization URL for the client to open itself, in a system browser
     or custom tab -- deliberately *not* a 302. A plain HTTP redirect only carries the caller's
     identity along when a browser session cookie does the authenticating; here the caller
@@ -82,6 +82,11 @@ async def connect(user_info: dict = Depends(verify_access_token)):
     """
     settings = _settings()
     _require_configured(settings)
+    # Audit E5 (2026-11-30): GitHub is connected for the Engineer, which uses it; an account
+    # without the Engineer stored a token it could never use.
+    from api.v2.auth import require_engineer
+
+    await require_engineer(request, user_info)
 
     state = secrets.token_urlsafe(32)
     store_state(state, user_info["uid"])
@@ -204,7 +209,7 @@ async def confirm_callback(
     login = github_user.get("login") or "your GitHub account"
     return _page(
         f"Connected to GitHub as {login}",
-        "<p>You can close this window and return to AURA.</p>",
+        "<p>You can close this window and return to AURA. The app shows the connection when you come back.</p>",
     )
 
 

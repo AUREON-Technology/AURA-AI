@@ -65,7 +65,12 @@ class PlanUsage {
     required this.engineer,
     this.resetsAt,
     this.seatLimit,
+    this.tokens,
   });
+
+  /// Each member's tokens this month against the plan's per-member allowance. Null from a server
+  /// too old to report it.
+  final PlanTokens? tokens;
 
   final String plan;
   final int seats;
@@ -87,6 +92,54 @@ class PlanUsage {
         engineer: json['engineer'] == true,
         resetsAt: _time(json['resets_at']),
         seatLimit: json['seat_limit'] == null ? null : _int(json['seat_limit']),
+        tokens: json['tokens'] is Map ? PlanTokens.fromJson((json['tokens'] as Map).cast<String, dynamic>()) : null,
+      );
+}
+
+/// `tokens` on `GET /workspaces/{id}/plan`: the plan's monthly tokens per member, and what each
+/// member used. Owners and admins get every member ([allMembers]); anyone else only themself.
+@immutable
+class PlanTokens {
+  const PlanTokens({required this.perUserAllowed, required this.allMembers, required this.members});
+
+  /// 0: the plan sets no token limit.
+  final int perUserAllowed;
+  final bool allMembers;
+  final List<MemberTokens> members;
+
+  bool get limited => perUserAllowed > 0;
+
+  factory PlanTokens.fromJson(Map<String, dynamic> json) => PlanTokens(
+        perUserAllowed: _int(json['per_user_allowed']),
+        allMembers: json['scope'] == 'all_members',
+        members: [
+          for (final m in json['members'] is List ? json['members'] as List : const [])
+            if (m is Map) MemberTokens.fromJson(m.cast<String, dynamic>()),
+        ],
+      );
+}
+
+@immutable
+class MemberTokens {
+  const MemberTokens({required this.userId, required this.used, this.email, this.role, this.isYou = false, this.allowed});
+
+  final String userId;
+  final String? email;
+  final String? role;
+  final int used;
+  final bool isYou;
+
+  /// This member's own monthly tokens: a SuperAdmin may have set them apart from the plan's.
+  /// Null from a server that does not report it; 0 means no limit.
+  final int? allowed;
+
+  factory MemberTokens.fromJson(Map<String, dynamic> json) => MemberTokens(
+        userId: '${json['user_id']}',
+        email: json['email'] as String?,
+        role: json['role'] as String?,
+        used: _int(json['used']),
+        isYou: json['you'] == true,
+        allowed: json['allowed'] == null ? null : _int(json['allowed']),
       );
 }
 

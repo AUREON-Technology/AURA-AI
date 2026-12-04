@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:aura_client/core/ai/ai_router/aura_ai_router.dart';
 import 'package:aura_client/core/design_system/design_system.dart';
 import 'package:aura_client/l10n/l10n.dart';
+import 'package:aura_client/features/account/presentation/account_sections.dart';
 
 class ModelManagerPage extends ConsumerWidget {
   const ModelManagerPage({super.key});
@@ -56,6 +57,9 @@ class ModelManagerPage extends ConsumerWidget {
               ],
             ),
           ),
+          const SizedBox(height: AuraSpacing.lg),
+          // Audit C7: which models serve this person, and their standing routing preferences.
+          const ModelPreferencesSection(),
           const SizedBox(height: AuraSpacing.lg),
           AuraCard(
             child: Text(

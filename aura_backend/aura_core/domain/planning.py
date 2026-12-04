@@ -191,6 +191,9 @@ class Plan:
     #: is the single-RESPOND stand-in. ``None`` for a real plan, including one where the model
     #: chose to just answer. The kernel reads it to mark the turn degraded (CB-14).
     fallback_reason: str | None = None
+    #: The planner was told to author files as ``generate`` + ``write_file`` steps (ADR-062): an
+    #: Engineer turn with a file author wired. Carried so every replan is told the same.
+    authoring: bool = False
 
     def __post_init__(self) -> None:
         ids = [s.id for s in self.steps]

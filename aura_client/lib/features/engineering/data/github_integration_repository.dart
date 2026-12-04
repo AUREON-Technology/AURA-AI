@@ -1,5 +1,6 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:aura_client/core/network/aura_api_client.dart';
+import 'package:aura_client/core/network/aura_api_error.dart';
 
 /// `GET /api/v3/integrations/github/status` -- whether the signed-in user has connected a
 /// personal GitHub account through the engineer agent's OAuth flow. Distinct from whatever admin
@@ -73,3 +74,35 @@ Future<void> disconnectGithub(AuraApiClient api) async {
     path: '/api/v3/integrations/github/disconnect',
   );
 }
+
+/// A repository the person's linked GitHub account can push to (ADR-064).
+class GithubRepository {
+  const GithubRepository({required this.fullName, required this.defaultBranch, this.private = false});
+
+  final String fullName;
+  final String defaultBranch;
+  final bool private;
+}
+
+/// `GET /api/v3/integrations/github/repos`: newest push first. Null when no GitHub account is
+/// linked (the composer then offers Connect GitHub).
+final githubRepositoriesProvider = FutureProvider.autoDispose<List<GithubRepository>?>((ref) async {
+  try {
+    final decoded = await ref.read(auraApiClientProvider).json(
+          method: 'GET',
+          path: '/api/v3/integrations/github/repos',
+        );
+    final rows = decoded['repositories'];
+    return [
+      for (final r in (rows is List ? rows : const []).whereType<Map>())
+        GithubRepository(
+          fullName: r['full_name']?.toString() ?? '',
+          defaultBranch: r['default_branch']?.toString() ?? 'main',
+          private: r['private'] == true,
+        ),
+    ];
+  } on AuraApiError catch (e) {
+    if (e.statusCode == 409 && e.error == 'github_not_connected') return null;
+    rethrow;
+  }
+});

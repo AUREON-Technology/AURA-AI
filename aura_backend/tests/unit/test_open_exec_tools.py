@@ -1,28 +1,36 @@
-"""ADR-036 group B: the tools that run project code in a child of the gateway.
+"""ADR-036 group B: ``generate_and_run_tests`` and ``analyze_test_quality`` run inside ``SandboxRunner``.
 
-These tests are mostly about the *fences* -- capability, confirmation, taint, no paths, no secrets,
-bounded concurrency -- because the group's honest risk statement is that there is no container
-under it, so each fence has to be shown to hold rather than assumed.
+Project code never executes in the gateway process: AST test generation, diff parsing and mutant
+selection run purely in memory on the gateway, and every ``pytest`` / ``coverage`` execution goes
+through ``SandboxRunner`` (with capability, confirmation, taint, inline-text-only, scrubbed child
+environment and bounded concurrency fences intact).
 """
 
 from __future__ import annotations
 
+import asyncio
 import json
+import subprocess
 import threading
+from typing import Any
 
 import pytest
 
+from aura_core.adapters.coding_fakes import InMemorySandboxRunner
+from aura_core.adapters.host_agent import CompositeSandboxRunner, HostAgentRegistry, HostAgentSandboxRunner
 from aura_core.domain.errors import ToolExecutionError
 from aura_core.domain.identifiers import ToolCallId
 from aura_core.domain.messages import ToolCall
 from aura_core.domain.tools import ToolSensitivity
+from aura_core.ports.coding import SandboxHandle, SandboxResult
 from aura_core.ports.runtime import ToolContext
 from aura_core.tools import open_exec
 from aura_core.tools.builtin import default_tools
 from aura_core.tools.open_exec import OPEN_EXEC_TOOL_NAMES, build_open_exec_tools
 from aura_core.tools.registry import ToolRegistry
 
-_TOOLS = {t.spec.name: t for t in build_open_exec_tools()}
+_RUNNER = InMemorySandboxRunner()
+_TOOLS = {t.spec.name: t for t in build_open_exec_tools(_RUNNER)}
 
 SOURCE = "def is_on():\n    return True\n"
 TESTS = "from module_under_test import is_on\n\n\ndef test_on():\n    assert is_on() is True\n"
@@ -62,7 +70,7 @@ class TestFences:
 
     async def test_the_registry_denies_without_the_capability_and_asks_with_it(self, ctx) -> None:
         registry = ToolRegistry()
-        registry.register_all(default_tools(enable_open_exec_tools=True))
+        registry.register_all(default_tools(sandbox_runner=_RUNNER, enable_open_exec_tools=True))
         call = ToolCall(id=ToolCallId("c1"), name="generate_and_run_tests", arguments={"source_code": SOURCE})
 
         denied, _ = await registry.execute(call, ctx)
@@ -74,7 +82,7 @@ class TestFences:
 
     async def test_a_confirmed_call_runs_and_taints_the_turn(self, ctx) -> None:
         registry = ToolRegistry()
-        registry.register_all(default_tools(enable_open_exec_tools=True))
+        registry.register_all(default_tools(sandbox_runner=_RUNNER, enable_open_exec_tools=True))
         result, _ = await registry.execute(
             ToolCall(id=ToolCallId("c2"), name="generate_and_run_tests", arguments={"source_code": SOURCE}),
             ctx, capabilities=("engineer_agent",), confirmed=True,
@@ -82,6 +90,141 @@ class TestFences:
         assert result.ok, result.content
         assert json.loads(result.content)["verified"] is True
         assert ctx.tainted is True  # pytest output echoes the code it ran
+
+
+class _RecordingSandboxRunner:
+    """Stub SandboxRunner that answers without touching the OS, to prove the gateway never spawns."""
+
+    def __init__(self, *, fail_run: bool = False) -> None:
+        self.events: list[tuple[str, Any]] = []
+        self._payloads: dict[str, str] = {}
+        self._fail_run = fail_run
+
+    async def create_task(self, *, user_id=None, **kwargs) -> SandboxHandle:
+        self.events.append(("create_task", user_id))
+        return SandboxHandle(task_id="stub-task-1")
+
+    async def write_file(self, handle: SandboxHandle, path: str, content: str) -> None:
+        self.events.append(("write_file", path))
+        self._payloads[path] = content
+
+    async def run(self, handle: SandboxHandle, command, *, timeout_s: float) -> SandboxResult:
+        argv = list(command)
+        self.events.append(("run", argv[0]))
+        if self._fail_run:
+            raise RuntimeError("simulated sandbox crash")
+        spec = json.loads(self._payloads[argv[3]])
+        nonce = spec["nonce"]
+        if spec["mode"] == "pytest":
+            payload = {
+                "proc": {
+                    "timed_out": False,
+                    "returncode": 0,
+                    "stdout": "2 passed in 0.01s\n",
+                    "stderr": "",
+                    "duration_ms": 10.0,
+                }
+            }
+        else:
+            payload = {
+                "coverage": {
+                    "proc": {"timed_out": False, "returncode": 0, "stdout": "1 passed", "stderr": "", "duration_ms": 8.0},
+                    "report": {
+                        "totals": {"percent_covered": 100.0, "covered_lines": 2, "num_statements": 2},
+                        "files": {
+                            "module_under_test.py": {
+                                "executed_lines": [1, 2],
+                                "missing_lines": [],
+                                "summary": {"covered_lines": 2, "num_statements": 2, "percent_covered": 100.0},
+                            }
+                        },
+                    },
+                },
+                "mutation": {"baseline_failed": False, "outcomes": ["killed"]},
+            }
+        return SandboxResult(stdout=f"AURA_OPEN_EXEC:{nonce} {json.dumps(payload)}\n", stderr="", exit_code=0)
+
+    async def delete_file(self, handle: SandboxHandle, path: str) -> None:
+        self.events.append(("delete_file", path))
+        self._payloads.pop(path, None)
+
+    async def destroy(self, handle: SandboxHandle) -> None:
+        self.events.append(("destroy", handle.task_id))
+
+
+class TestSandboxIsolation:
+    async def test_refuses_when_no_sandbox_runner_is_wired(self, ctx) -> None:
+        unwired = {t.spec.name: t for t in build_open_exec_tools(None)}
+        with pytest.raises(ToolExecutionError, match="requires a configured sandbox runner"):
+            await unwired["generate_and_run_tests"].execute({"source_code": SOURCE}, ctx)
+        with pytest.raises(ToolExecutionError, match="requires a configured sandbox runner"):
+            await unwired["analyze_test_quality"].execute(
+                {"source_code": SOURCE, "test_code": TESTS}, ctx
+            )
+
+    async def test_refuses_when_composite_runner_has_no_desktop_and_no_server_sandbox(self, ctx) -> None:
+        composite = CompositeSandboxRunner(
+            host_runner=HostAgentSandboxRunner(HostAgentRegistry()),
+            fallback=None,
+        )
+        tools = {t.spec.name: t for t in build_open_exec_tools(composite)}
+        with pytest.raises(ToolExecutionError, match="no desktop app is connected and no server-side sandbox"):
+            await tools["generate_and_run_tests"].execute({"source_code": SOURCE}, ctx)
+        with pytest.raises(ToolExecutionError, match="no desktop app is connected and no server-side sandbox"):
+            await tools["analyze_test_quality"].execute(
+                {"source_code": SOURCE, "test_code": TESTS}, ctx
+            )
+
+    async def test_never_spawns_a_gateway_subprocess_and_always_cleans_up(self, ctx, monkeypatch) -> None:
+        def forbid_gateway_spawn(*_args, **_kwargs):
+            raise AssertionError("open_exec must never spawn a subprocess in the gateway process")
+
+        monkeypatch.setattr(subprocess, "Popen", forbid_gateway_spawn)
+        monkeypatch.setattr(asyncio, "create_subprocess_exec", forbid_gateway_spawn)
+
+        runner = _RecordingSandboxRunner()
+        tools = {t.spec.name: t for t in build_open_exec_tools(runner)}
+
+        gen_out = json.loads(await tools["generate_and_run_tests"].execute({"source_code": SOURCE}, ctx))
+        assert gen_out["verified"] is True
+        assert [e[0] for e in runner.events] == ["create_task", "write_file", "run", "delete_file", "destroy"]
+
+        runner.events.clear()
+        qual_out = json.loads(
+            await tools["analyze_test_quality"].execute({"source_code": SOURCE, "test_code": TESTS}, ctx)
+        )
+        assert qual_out["coverage"]["passed"] is True
+        assert qual_out["mutation"]["mutants_killed"] == 1
+        assert [e[0] for e in runner.events] == ["create_task", "write_file", "run", "delete_file", "destroy"]
+
+        failing_runner = _RecordingSandboxRunner(fail_run=True)
+        failing_tools = {t.spec.name: t for t in build_open_exec_tools(failing_runner)}
+        with pytest.raises(ToolExecutionError, match="simulated sandbox crash"):
+            await failing_tools["generate_and_run_tests"].execute({"source_code": SOURCE}, ctx)
+        assert [e[0] for e in failing_runner.events] == ["create_task", "write_file", "run", "delete_file", "destroy"]
+
+    async def test_hidden_from_tool_declarations_when_no_sandbox_or_desktop_exists(
+        self, monkeypatch, user
+    ) -> None:
+        from aura_core.config.settings import load_settings
+        from aura_core.container import Container
+        from aura_core.kernel import TurnRequest
+
+        monkeypatch.setenv("AURA_OPEN_EXEC_TOOLS_ENABLED", "true")
+        try:
+            c = Container(load_settings(refresh=True, validate=False))
+            await c.startup()
+            req = TurnRequest(message="test", user_id=user, agent="engineer", capabilities=("engineer_agent",))
+            without_runner = {d["name"] for d in await c.kernel._tool_declarations(req)}
+            assert not (OPEN_EXEC_TOOL_NAMES & without_runner)
+
+            c.sandbox_runner._fallback = InMemorySandboxRunner()
+            with_runner = {d["name"] for d in await c.kernel._tool_declarations(req)}
+            assert OPEN_EXEC_TOOL_NAMES <= with_runner
+            await c.shutdown()
+        finally:
+            monkeypatch.delenv("AURA_OPEN_EXEC_TOOLS_ENABLED", raising=False)
+            load_settings(refresh=True, validate=False)
 
 
 class TestGenerateAndRunTests:
@@ -181,3 +324,35 @@ class TestAnalyzeTestQuality:
             await _TOOLS["analyze_test_quality"].execute(
                 {"source_code": SOURCE, "test_code": TESTS, "module_name": name}, ctx
             )
+
+
+class TestDriverOutputBounds:
+    """The sandbox keeps only the last 200,000 bytes of output; the result marker must survive that."""
+
+    async def test_huge_test_output_still_yields_a_readable_result(self, ctx) -> None:
+        noisy = (
+            "from module_under_test import is_on\n\n\n"
+            "def test_on():\n"
+            "    print('x' * 600000)\n"
+            "    assert is_on() is False\n"  # fails, so pytest prints the captured 600,000 bytes
+        )
+        class Tail200k(InMemorySandboxRunner):
+            """Keeps only the last 200,000 bytes of stdout, as the Docker sandbox does."""
+
+            async def run(self, handle, argv, *, timeout_s):
+                result = await super().run(handle, argv, timeout_s=timeout_s)
+                kept = result.stdout.encode()[-200_000:].decode(errors="ignore")
+                return SandboxResult(exit_code=result.exit_code, stdout=kept, stderr=result.stderr)
+
+        tool = {t.spec.name: t for t in build_open_exec_tools(Tail200k())}["generate_and_run_tests"]
+        out = json.loads(await tool.execute(
+            {"source_code": SOURCE, "module_import_path": "module_under_test",
+             "custom_test_code": noisy, "timeout_s": 60}, ctx))
+        # Not "did not complete in the sandbox": the marker survived the 600,000-byte failure output.
+        assert out["execution"]["counts"]["failed"] >= 1
+
+    def test_the_driver_line_is_bounded_and_on_its_own_line(self) -> None:
+        driver = open_exec._SANDBOX_DRIVER
+        assert "_MAX_LINE = 120000" in driver
+        assert 'print("\\n" + "AURA_OPEN_EXEC:"' in driver
+

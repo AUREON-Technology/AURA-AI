@@ -151,6 +151,15 @@ class SettingsPage extends ConsumerWidget {
                       ),
                       const _RowDivider(),
                       AuraListTile(
+                        key: const Key('custom-agents-tile'),
+                        icon: Icons.tune,
+                        title: l10n.customAgentsTitle,
+                        subtitle: l10n.settingsCustomAgentsSubtitle,
+                        selected: _isOpen(context, '/custom-agents'),
+                        onTap: () => _open(context, '/custom-agents'),
+                      ),
+                      const _RowDivider(),
+                      AuraListTile(
                         icon: Icons.rate_review_outlined,
                         title: l10n.feedbackTitle,
                         subtitle: l10n.settingsFeedbackSubtitle,
@@ -172,6 +181,15 @@ class SettingsPage extends ConsumerWidget {
                         subtitle: l10n.settingsEngineerSubtitle,
                         selected: _isOpen(context, '/engineer-history'),
                         onTap: () => _open(context, '/engineer-history'),
+                      ),
+                      const _RowDivider(),
+                      AuraListTile(
+                        key: const Key('engineer-preferences-tile'),
+                        icon: Icons.rule_outlined,
+                        title: l10n.engineerPrefsTitle,
+                        subtitle: l10n.settingsEngineerPrefsSubtitle,
+                        selected: _isOpen(context, '/engineer-preferences'),
+                        onTap: () => _open(context, '/engineer-preferences'),
                       ),
                       const _RowDivider(),
                       AuraListTile(

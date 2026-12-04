@@ -1,5 +1,7 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 import 'package:intl/intl.dart';
 
 import 'package:aura_client/core/design_system/design_system.dart';
@@ -10,6 +12,7 @@ import 'package:aura_client/l10n/l10n.dart';
 
 import '../data/agent_task_outbox.dart';
 import '../data/agent_task_repository.dart';
+import 'agent_task_detail_page.dart';
 
 /// Send a task to the agent task gateway and watch it (ADR-043, inventory row 91).
 ///
@@ -17,8 +20,13 @@ import '../data/agent_task_repository.dart';
 /// as "waiting to send" and replayed in order under the same `client_request_id`, so the server
 /// can never run it twice. A task the server refuses for good stays on the list as "not sent",
 /// with the reason, until the person dismisses it.
+///
+/// On a wide web window the list stays beside the open task (UX-10, as History does); below the
+/// split width, and in the mobile app, a task opens as its own page.
 class AgentTasksPage extends ConsumerStatefulWidget {
-  const AgentTasksPage({super.key});
+  const AgentTasksPage({super.key, @visibleForTesting this.isWeb = kIsWeb});
+
+  final bool isWeb;
 
   @override
   ConsumerState<AgentTasksPage> createState() => _AgentTasksPageState();
@@ -27,6 +35,7 @@ class AgentTasksPage extends ConsumerStatefulWidget {
 class _AgentTasksPageState extends ConsumerState<AgentTasksPage> {
   final _goal = TextEditingController();
   bool _submitting = false;
+  String? _selectedTaskId;
 
   @override
   void dispose() {
@@ -40,7 +49,9 @@ class _AgentTasksPageState extends ConsumerState<AgentTasksPage> {
     if (text.isEmpty || _submitting) return;
     setState(() => _submitting = true);
     final outbox = ref.read(agentTaskOutboxProvider.notifier);
-    final entry = await outbox.enqueue(text);
+    // A project starts with the analyst, who writes the plan the person approves before the
+    // Engineer builds anything (owner decision D-6, ADR-061).
+    final entry = await outbox.enqueue(text, persona: 'analyst');
     if (!mounted) return;
     setState(() => _submitting = false);
     final messenger = ScaffoldMessenger.of(context);
@@ -70,10 +81,7 @@ class _AgentTasksPageState extends ConsumerState<AgentTasksPage> {
     final queued = outbox.forOwner(owner);
     final tasksAsync = ref.watch(agentTasksProvider);
 
-    return Scaffold(
-      backgroundColor: palette.background,
-      appBar: AppBar(backgroundColor: palette.background, title: Text(l10n.agentTasksTitle)),
-      body: RefreshIndicator(
+    Widget list(bool split) => RefreshIndicator(
         onRefresh: () async {
           await ref.read(agentTaskOutboxProvider.notifier).flush(force: true);
           ref.invalidate(agentTasksProvider);
@@ -82,6 +90,14 @@ class _AgentTasksPageState extends ConsumerState<AgentTasksPage> {
           physics: const AlwaysScrollableScrollPhysics(),
           padding: const EdgeInsets.all(AuraSpacing.md),
           children: [
+            AuraButton(
+              key: const ValueKey('agent-tasks-new-project'),
+              label: l10n.newProjectTitle,
+              icon: Icons.add_box_outlined,
+              expand: true,
+              onPressed: () => context.push('/engineer-tasks/new'),
+            ),
+            const SizedBox(height: AuraSpacing.md),
             AuraTextField(
               controller: _goal,
               hintText: l10n.agentTasksGoalHint,
@@ -107,12 +123,19 @@ class _AgentTasksPageState extends ConsumerState<AgentTasksPage> {
                       title: l10n.agentTasksNoneYet,
                       message: l10n.agentTasksNoneYetMessage,
                     )
+                  // A plan and the build it became are one row (UX-03); it opens the latest.
                   : Column(
                       children: [
-                        for (final t in tasks)
+                        for (final p in groupProjects(tasks))
                           Padding(
                             padding: const EdgeInsets.only(bottom: AuraSpacing.sm),
-                            child: _TaskTile(task: t),
+                            child: _TaskTile(
+                              project: p,
+                              selected: split && p.tasks.any((t) => t.id == _selectedTaskId),
+                              onTap: split
+                                  ? () => setState(() => _selectedTaskId = p.latest.id)
+                                  : () => context.push('/engineer-tasks/${p.latest.id}'),
+                            ),
                           ),
                       ],
                     ),
@@ -129,6 +152,28 @@ class _AgentTasksPageState extends ConsumerState<AgentTasksPage> {
             ),
           ],
         ),
+      );
+
+    return Scaffold(
+      backgroundColor: palette.background,
+      appBar: AppBar(backgroundColor: palette.background, title: Text(l10n.agentTasksTitle)),
+      body: LayoutBuilder(
+        builder: (context, box) {
+          final split = masterDetailSplits(box.maxWidth, isWeb: widget.isWeb);
+          if (!split) return list(false);
+          final id = _selectedTaskId;
+          return AuraMasterDetail(
+            masterWidth: 400,
+            master: list(true),
+            detail: id == null
+                ? AuraDetailPlaceholder(
+                    icon: Icons.task_alt_outlined,
+                    title: l10n.webTasksPaneTitle,
+                    message: l10n.webTasksPaneMessage,
+                  )
+                : AgentTaskDetailPage(key: ValueKey(id), taskId: id),
+          );
+        },
       ),
     );
   }
@@ -163,7 +208,7 @@ class _QueuedTaskTile extends ConsumerWidget {
             Text(
               label,
               key: ValueKey(failed ? 'agent-task-not-sent-label' : 'agent-task-waiting-label'),
-              style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: accent),
+              style: Theme.of(context).textTheme.labelMedium?.copyWith(fontWeight: FontWeight.w600, color: accent),
             ),
           ],
         ),
@@ -171,7 +216,7 @@ class _QueuedTaskTile extends ConsumerWidget {
         Text(entry.goal, maxLines: 4, overflow: TextOverflow.ellipsis),
         if (reason != null && reason.isNotEmpty) ...[
           const SizedBox(height: AuraSpacing.xs),
-          Text(reason, style: TextStyle(fontSize: 12, color: palette.textSecondary)),
+          Text(reason, style: Theme.of(context).textTheme.labelMedium?.copyWith(color: palette.textSecondary)),
         ],
         Wrap(
           spacing: AuraSpacing.sm,
@@ -218,16 +263,40 @@ String agentTaskStatusLabel(AppLocalizations l10n, String status) => switch (sta
       'succeeded' => l10n.agentTaskStatusSucceeded,
       'failed' => l10n.agentTaskStatusFailed,
       'cancelled' => l10n.agentTaskStatusCancelled,
+      'plan_ready' => l10n.agentTaskStatusPlanReady,
+      'plan_approved' => l10n.agentTaskStatusPlanApproved,
+      'plan_revised' => l10n.agentTaskStatusPlanRevised,
+      'plan_rejected' => l10n.agentTaskStatusPlanRejected,
       _ => status,
     };
 
-class _TaskTile extends StatelessWidget {
-  const _TaskTile({required this.task});
+class _TaskTile extends ConsumerWidget {
+  const _TaskTile({required this.project, required this.onTap, this.selected = false});
 
-  final AgentTask task;
+  final AgentProject project;
+  AgentTask get task => project.latest;
+  final VoidCallback onTap;
+
+  /// Drawn as the open one, in the wide layout's list.
+  final bool selected;
+
+  /// Audit E4 (2026-11-30): a task awaiting approval showed only a status chip, with no way to
+  /// approve, refuse or cancel it. Review opens the task (what tapping the tile does), where each
+  /// held call is approved on its own: push, commit and pull request are separate decisions
+  /// (owner decision D-7), so the list does not approve them all in one tap.
+  Future<void> _cancel(BuildContext context, WidgetRef ref) async {
+    final messenger = ScaffoldMessenger.of(context);
+    final palette = AuraPalette.of(context);
+    try {
+      await ref.read(agentTaskRepositoryProvider).cancel(task.id);
+    } catch (e) {
+      AuraSnackbar.showOn(messenger, palette: palette, message: AuraFailure.from(e).message, kind: AuraSnackbarKind.error);
+    }
+    ref.invalidate(agentTasksProvider);
+  }
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final palette = AuraPalette.of(context);
     final l10n = context.l10n;
     final failed = task.isFailed;
@@ -235,13 +304,14 @@ class _TaskTile extends StatelessWidget {
         ? palette.danger
         : switch (task.status) {
             'succeeded' => palette.success,
-            'awaiting_approval' => palette.warning,
+            'awaiting_approval' || 'plan_ready' => palette.warning,
+            'plan_approved' => palette.success,
             _ => palette.textSecondary,
           };
     final word = agentTaskStatusLabel(l10n, task.status);
-    return Semantics(
-      label: '$word: ${task.goal}',
-      child: AuraCard(
+    final card = AuraCard(
+        // Opens the task: its plan and the plan actions, its result, where it led (UX-03).
+        onTap: onTap,
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
@@ -249,28 +319,83 @@ class _TaskTile extends StatelessWidget {
               children: [
                 Icon(failed ? Icons.error_outline : Icons.circle, size: failed ? 16 : 8, color: color),
                 const SizedBox(width: 6),
-                Text(
-                  word,
-                  key: failed ? const ValueKey('agent-task-failed-label') : null,
-                  style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: color),
+                // The label gives way to the date on a narrow screen rather than overflowing.
+                Expanded(
+                  child: Text(
+                    word,
+                    key: failed ? const ValueKey('agent-task-failed-label') : null,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: Theme.of(context).textTheme.labelMedium?.copyWith(fontWeight: FontWeight.w600, color: color),
+                  ),
                 ),
-                const Spacer(),
+                const SizedBox(width: AuraSpacing.sm),
                 Text(
                   DateFormat.yMMMd().add_jm().format(task.createdAt.toLocal()),
-                  style: TextStyle(fontSize: 11, color: palette.textSecondary),
+                  style: Theme.of(context).textTheme.labelSmall?.copyWith(color: palette.textSecondary),
                 ),
               ],
             ),
             const SizedBox(height: AuraSpacing.xs),
-            Text(task.goal, maxLines: 3, overflow: TextOverflow.ellipsis),
-            if (failed && task.errorMessage != null)
+            Text(project.goal, maxLines: 3, overflow: TextOverflow.ellipsis),
+            if (_chainLine(l10n) case final line?)
               Padding(
                 padding: const EdgeInsets.only(top: AuraSpacing.xs),
-                child: Text(task.errorMessage!, style: TextStyle(fontSize: 12, color: palette.danger)),
+                child: Text(
+                  line,
+                  key: const ValueKey('agent-project-chain'),
+                  style: Theme.of(context).textTheme.labelSmall?.copyWith(color: palette.textSecondary),
+                ),
+              ),
+            if (failed && agentTaskErrorText(l10n, task) != null)
+              Padding(
+                padding: const EdgeInsets.only(top: AuraSpacing.xs),
+                child: Text(agentTaskErrorText(l10n, task)!, style: Theme.of(context).textTheme.labelMedium?.copyWith(color: palette.danger)),
+              ),
+            if (task.status == 'awaiting_approval' || task.status == 'queued' || task.status == 'running')
+              Wrap(
+                spacing: AuraSpacing.sm,
+                children: [
+                  if (task.status == 'awaiting_approval')
+                    TextButton(
+                      key: ValueKey('agent-task-review-${task.id}'),
+                      onPressed: onTap,
+                      child: Text(l10n.agentTaskReview),
+                    )
+                  else
+                    TextButton(
+                      key: ValueKey('agent-task-cancel-${task.id}'),
+                      onPressed: () => _cancel(context, ref),
+                      child: Text(l10n.agentTaskCancelTask),
+                    ),
+                ],
               ),
           ],
         ),
+      );
+    return Semantics(
+      label: '$word: ${project.goal}',
+      button: true,
+      selected: selected,
+      child: DecoratedBox(
+        decoration: BoxDecoration(
+          borderRadius: BorderRadius.circular(AuraRadius.lg),
+          border: selected ? Border.all(color: palette.brand, width: 2) : null,
+        ),
+        child: card,
       ),
     );
+  }
+}
+
+extension on _TaskTile {
+  /// How the project got here: planned, revised, built. Null for a task that is not a project.
+  String? _chainLine(AppLocalizations l10n) {
+    if (project.first.persona != 'analyst') return null;
+    final parts = [
+      project.built ? l10n.projectChainBuilt : l10n.projectChainPlanned,
+      if (project.revisions > 0) l10n.projectChainRevised(project.revisions),
+    ];
+    return parts.join(' · ');
   }
 }

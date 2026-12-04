@@ -11,6 +11,7 @@ import 'verify_email_banner.dart';
 import 'package:aura_client/core/network/aura_failure.dart';
 import 'package:aura_client/core/network/aura_failure_view.dart';
 import 'package:aura_client/l10n/l10n.dart';
+import 'package:aura_client/features/account/presentation/account_sections.dart';
 
 class ProfilePage extends ConsumerStatefulWidget {
   const ProfilePage({super.key});
@@ -87,6 +88,11 @@ class _ProfilePageState extends ConsumerState<ProfilePage> {
                   _buildProfileHeader(profile, avatarUrl),
                   const SizedBox(height: 24),
                   const VerifyEmailBanner(),
+                  // Audit C7: the details and password this server keeps (`/api/v3/me`).
+                  const AccountDetailsCard(),
+                  const SizedBox(height: 24),
+                  const AccountDataCard(),
+                  const SizedBox(height: 24),
                   _buildDeviceValidationCard(),
                   const SizedBox(height: 24),
                   _buildSignOutCard(),

@@ -6,6 +6,8 @@ library;
 import 'dart:convert';
 import 'dart:io';
 
+import 'config.dart';
+
 import 'containment.dart';
 
 class WorkspaceStore {
@@ -62,7 +64,9 @@ class WorkspaceStore {
   void save(WorkspaceRoots roots) {
     _file.parent.createSync(recursive: true);
     final json = jsonEncode(roots.all.map((r) => r.toJson()).toList());
-    _file.writeAsStringSync(json);
+    // Atomic (audit D8): a crash mid-write must not leave an empty grants file, which would
+    // silently revoke every folder.
+    writeFileAtomically(_file, json);
     final live = _live;
     if (live != null && !identical(live, roots)) live.replaceAll(roots.all);
   }

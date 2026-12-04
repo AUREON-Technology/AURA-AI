@@ -166,14 +166,18 @@ Original finding:
 - **Not cumulative across delegation:** each sub-turn gets a fresh cap.
 - `test_kernel_tool_budget.py` checks the wiring, not a refusal.
 
-**T-09 · GAP · `TOOLS_ENABLED=false` does not stop a resumed confirmation.** (CODE)
+**T-09 · FIXED · `TOOLS_ENABLED=false` does not stop a resumed confirmation.** (CODE)
+
+> **Fix:** `AIKernel._claim_confirmation` (`kernel.py`) now raises `ConfirmationInvalidError` before claiming the pending record when `self._deps.tools is None`, and `AIKernel._plan_decision` returns `plan=False` for a resumed turn when `deps.tools is None` or `deps.executor is None`. `tests/unit/test_confirmation_binding.py::TestKernelResume::test_tools_disabled_stops_resumed_confirmation` pins both `run()` and `stream()`.
+
+Original finding:
 The flag nulls `deps.tools`, but the resume path executes its stored plan through the executor, which still holds the registry (`container.py:456-461`; `kernel.py:473,783,1746`). Untested.
 
 **T-10 · FIXED · MCP name collisions silently drop tools.** (CODE)
 
 > **Fix:** `_parse_mcp_servers` and `McpSettings` (`config/settings.py`) refuse two MCP servers whose names sanitise to the same identifier (`My-Server` vs `my_server`) with `ConfigurationError`. `build_mcp_bridge_tools` (`tools/coding.py`) tracks `taken` tool names by their winning `McpToolDescriptor`, skips colliding or unusable MCP tool declarations without aborting discovery for the remaining tools, logs both sides of a collision (`collides_with_server`, `collides_with_name`), and populates an optional `collisions` list stored on `Container.mcp_tool_collisions` (`tests/unit/test_tools_review_engineer.py`). A qualified name longer than 64 characters (the provider limit, which rejects the whole request) is now skipped and reported in the same list with `reason: "name_too_long"`.
 >
-> **Still open:** the collision list is logged and kept on the container, but no API, health or admin view shows it.
+> **Exposed (KAN-41):** `GET /health/ready` carries `mcp: {enabled, collisions}` (a count only: the route is unauthenticated and never gates readiness), and `GET /api/v3/admin/status` (Admin) lists each skipped tool under `mcp.skipped` with the colliding server and name. Tests: `tests/integration/test_mcp_collision_exposure.py`.
 
 Original finding:
 - `My-Server` / `my_server`, or server `a` + tool `b_c` vs server `a_b` + tool `c`, sanitize to the same name.
@@ -212,6 +216,8 @@ Original finding:
 
 > **Fix:** `build_sandbox_tools` (`tools/coding.py`) now registers `git_push` whenever `host_git` or `host_agent_registry` is wired (and passes `host_agent_registry` to `_SessionAdapter` even when `workspace_manager is None`). When a paired desktop session is active (`sessions._desktop_active`), `git_push` runs `_desktop_git_push` against the desktop checkout via the host-agent runner with the same plain-branch validation (`_is_plain_branch_name`), default-branch protection (`origin/HEAD`, `main`/`master`, and GitHub's `default_branch` when connected), and explicit `refs/heads/<branch>:refs/heads/<branch>` refspec as server-side `git_push` (`tests/unit/test_tools_review_engineer.py::TestGitPush`). When neither a paired desktop nor a server-side sandbox exists, `AIKernel._tool_declarations` hides `git_push` alongside the other sandbox/git tools (`_REQUIRES_SANDBOX_OR_DESKTOP`).
 
+> **Follow-up (desktop remote check):** `_desktop_git_push` used to trust `origin` as found. It now reads every URL the push will really use (`git remote get-url --all --push origin`, which includes `pushurl` and `insteadOf` rewrites), requires each to be a `github.com` repository over https or ssh, requires them to be one repository, requires that repository to equal an explicit `repo` argument, and looks up the default branch of that repository rather than of the argument. Local paths, `file://`, `ext::`, plain `http` and other hosts are refused, and a refused URL's credentials are not echoed. The URL pattern also had a hole (`ssh://evil.example/x@github.com/o/n` matched), now closed. Tests: `tests/unit/test_desktop_git_push_remote.py`, which records the final `git push` instead of sending it, so a push to a real local remote is no longer exercised.
+
 Original finding:
 - `git_push` needs `host_git`, which needs the Docker workspace runner. On Railway it never exists, and the engineer grant names it regardless.
 - A desktop user's only route to a push is `run_command "git push"` through daemon approval.
@@ -240,7 +246,11 @@ Blueprint agents (`bp_*`) can never be delegation targets.
 Original finding:
 `GET /api/v3/tools`, `/api/v3/agents/runs` and `/agents/runs/{id}` have no caller. This agrees with `docs/guides/api-reachability.md:76-77,129`.
 
-**T-18 · GAP · Two naming conventions for the same entities.** (RUN)
+**T-18 · FIXED · Two naming conventions for the same entities.** (RUN)
+
+> **Fix (KAN-56):** the `propose_*` tools now take snake_case arguments (`due_date`, `start_time`, `end_time`, and for `propose_health_log` `water_ml`, `sleep_minutes`, `calories`, `exercise_minutes`, `weight_kg`), the same spellings `create_*` use. (The first pass of KAN-56 renamed the health fields to `water_intake_ml`, `calories_consumed` and `weight`, which still differed from `create_health_record`; KAN-143 finished it and the naming test now covers the health tools too.) The action payload sent to the app keeps its camelCase keys (`dueDate`, `startTime`, ...): that is the app's wire contract, and renaming it would break every installed client. The Engineer tools' descriptions were rewritten to state purpose, arguments, return value and when not to use each tool, `clone_repository`'s `destination` became `destination_path`, and no description points the model to `cat`. `tests/unit/test_tool_surface.py` checks every registered tool's description length and field names, and the Engineer tools' shape.
+
+Original finding:
 `propose_task` takes `dueDate` / `startTime`; `create_task` / `create_calendar_event` take `due_date` / `start_time`. A planner switching between the two tool families has to switch conventions.
 
 **T-19 · FIXED · `confirmation_invalid` has no client handling.** (CODE)

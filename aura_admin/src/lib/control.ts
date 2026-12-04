@@ -365,8 +365,14 @@ export type CloudflareOverview = {
 
 export type MonitoringOverview = {
   stack: { slug: string; grafana_url: string };
-  rules: { namespace: string; groups: { name: string; rules: number; loaded: boolean }[]; all_loaded: boolean };
-  scrape: { state: "up" | "down" | "missing"; job: string; url: string; interval_s: number; auth: string; metrics_token_set: boolean };
+  rules: {
+    namespace: string;
+    // state and extra are absent from a gateway older than the console.
+    groups: { name: string; rules: number; loaded: boolean; state?: "current" | "outdated" | "missing" | "unknown" }[];
+    all_loaded: boolean;
+    extra?: string[];
+  };
+  scrape: { state: "up" | "down" | "missing" | "unknown";job: string; url: string; interval_s: number; auth: string; metrics_token_set: boolean };
   uptime: {
     checks: { name: string; url: string; frequency_s: number; success: string }[];
     observed: { job: string; instance: string; success_ratio: number | null }[];

@@ -392,7 +392,12 @@ class TestDeepOutputDoesNotEscapeAfterTheToolActed:
         result, _ = await registry.execute(_call("writer"), _ctx())
         assert acted == ["wrote"]
         assert not result.ok and result.error_kind == "invalid_output"
-        assert audit.events == [("tool.writer", "error", "invalid_output", "writer")]
+        # A side-effecting tool is audited before it runs and again after, and the second row says
+        # the write happened even though the caller was refused its output (KAN-204).
+        assert audit.events == [
+            ("tool.writer", "attempted", "policy_ok", "writer"),
+            ("tool.writer", "executed_withheld", "invalid_output", "writer"),
+        ]
 
     async def test_an_oversized_deep_result_is_too_large_not_a_crash(self) -> None:
         async def handler() -> str:
@@ -567,6 +572,7 @@ def _all_tools() -> dict[str, ToolSpec]:
         knowledge_engine=object(), memory_engine=object(), personal_os_store=object(),
         workspace="/tmp", allowed_http_hosts=("example.com",), enable_weather=True,
         sandbox_runner=object(), github_client_resolver=resolver, github_default_repo="a/b",
+        task_artifacts=object(),  # ADR-063: registers package_workspace
         workspace_manager=object(), host_git=object(), github_token_resolver=resolver,
         host_agent_registry=object(), enable_analysis_tools=True, enable_open_exec_tools=True,
         enable_desktop_ops_tools=True, episodic_memory=object(),

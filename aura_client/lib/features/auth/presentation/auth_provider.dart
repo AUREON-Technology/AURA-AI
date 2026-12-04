@@ -4,6 +4,10 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:aura_client/core/workspaces/active_workspace.dart';
 import 'package:aura_client/features/engineering/data/agent_task_outbox.dart';
+import 'package:aura_client/features/automations/presentation/drive_view_model.dart';
+import 'package:aura_client/features/automations/presentation/github_view_model.dart';
+import 'package:aura_client/features/automations/presentation/gmail_view_model.dart';
+import 'package:aura_client/features/knowledge/presentation/knowledge_view_model.dart';
 import 'package:aura_client/core/auth/account_client.dart';
 import 'package:aura_client/core/auth/desktop_oauth_client.dart';
 import 'package:aura_client/core/auth/identity_service.dart';
@@ -567,6 +571,13 @@ class AuthNotifier extends AsyncNotifier<UserProfile?> {
 
     // Nor may it replay this one's queued agent tasks (they are saved locally, not in the DB).
     await ref.read(agentTaskOutboxProvider.notifier).clear();
+
+    // App-wide view models that hold this account's server data in memory: their next reader
+    // must load for the next account, not show this one's (audit C2).
+    ref.invalidate(knowledgeViewModelProvider);
+    ref.invalidate(gmailViewModelProvider);
+    ref.invalidate(gitHubViewModelProvider);
+    ref.invalidate(driveViewModelProvider);
 
     await _storage.deleteAll();
     // Shared storage also drops the DB encryption-key copy. Tokens must be

@@ -6,6 +6,7 @@ marked with ``require_super_admin``.
 """
 
 import asyncio
+from datetime import datetime
 from typing import Any, Callable, Literal, Sequence
 
 from ..domain.errors import (
@@ -28,6 +29,7 @@ from ..learning.approval import ApprovalKind
 from ..learning.refresh_runs import RefreshRunTracker
 from ..mlops.model_registry import ModelStage
 from ..observability.logging import get_logger
+from .admin_operations import operations_for
 
 logger = get_logger("api.v3.admin")
 
@@ -225,10 +227,17 @@ def register_admin_ops(
         actor: str | None = Query(default=None),
         action: str | None = Query(default=None),
         limit: int = Query(default=100, ge=1, le=500),
+        before: datetime | None = Query(default=None),
     ) -> JSONResponse:
+        """Newest first. ``next_before`` (when a full page came back) is the ``before`` for the
+        next, older page (audit A5: events past the newest 100 were unreachable)."""
         require_admin(caller)
-        events = await container.audit.query(actor=actor, action=action, limit=limit)
-        return JSONResponse(content={"events": [event.as_dict() for event in events]})
+        events = await container.audit.query(actor=actor, action=action, before=before, limit=limit)
+        oldest = events[-1].at if events and len(events) == limit else None
+        return JSONResponse(content={
+            "events": [event.as_dict() for event in events],
+            "next_before": oldest.isoformat() if oldest is not None else None,
+        })
 
     @router.get("/admin/sources")
     async def list_sources(caller=Depends(principal)) -> JSONResponse:
@@ -945,8 +954,12 @@ def register_admin_ops(
 
     @router.post("/admin/local-models/pull")
     async def pull_local_model(
-        request: Request, payload: LocalModelPullRequest, caller=Depends(principal)
+        request: Request, payload: LocalModelPullRequest, caller=Depends(principal),
+        background: bool = Query(default=False),
     ) -> JSONResponse:
+        """Pull a model onto the local Ollama host. A pull can take many minutes: with
+        ``?background=true`` the answer is ``202`` and an operation to poll at
+        ``GET /admin/operations/{id}`` (audit A6), instead of a request a proxy cuts off."""
         require_super_admin(caller)
         provider = _ollama(container)
         if provider is None:
@@ -954,11 +967,33 @@ def register_admin_ops(
                 status_code=503,
                 detail=AuthorizationError("no local Ollama provider is configured").to_dict(),
             )
-        last: dict[str, Any] = {}
-        async for event in provider.pull_model(payload.name):
-            last = dict(event)
-        await audit_admin(request, caller, "admin.local_model.pull", payload.name, "ok")
-        return JSONResponse(content={"pulled": payload.name, "progress": last})
+
+        async def pull() -> dict[str, Any]:
+            last: dict[str, Any] = {}
+            async for event in provider.pull_model(payload.name):
+                last = dict(event)
+            await audit_admin(request, caller, "admin.local_model.pull", payload.name, "ok")
+            return {"pulled": payload.name, "progress": last}
+
+        if not background:
+            return JSONResponse(content=await pull())
+        operation = await operations_for(container).start(
+            "local_model_pull", target=payload.name,
+            started_by=caller.email or caller.user_id.value, work=pull,
+        )
+        if operation is None:
+            raise ConflictError("a model pull is already running", details={"kind": "local_model_pull"})
+        return JSONResponse(status_code=202, content={"operation": operation.as_dict()})
+
+    @router.get("/admin/operations/{operation_id}")
+    async def get_admin_operation(operation_id: str, caller=Depends(principal)) -> JSONResponse:
+        """A background admin operation (audit A6): ``running``, ``succeeded`` with ``result``,
+        or ``failed`` with ``error``. Readable from any worker."""
+        require_admin(caller)
+        operation = await operations_for(container).get(operation_id)
+        if operation is None:
+            raise NotFoundError("no such operation", details={"operation_id": operation_id})
+        return JSONResponse(content={"operation": operation.as_dict()})
 
     # ``:path`` so a namespaced Ollama tag (``library/llama3:8b``, ``user/model``) reaches the
     # handler: the gateway sees the path already percent-decoded, so ``%2F`` is a real '/'

@@ -58,6 +58,7 @@ from ...domain.discovery import (
 from ...domain.errors import DependencyUnavailableError, ToolExecutionError, ValidationError
 from ...domain.templates import ReadTemplate, TemplateKind, render_http
 from ...domain.network import is_internal_address
+from ...security.pinned_http import pinned_transport
 from ...domain.untrusted import MAX_UNTRUSTED_CHARS, UntrustedText
 from ...observability.logging import get_logger
 
@@ -479,8 +480,11 @@ class OpenApiConnector:
         if bearer is not None:
             headers["Authorization"] = f"Bearer {bearer.reveal()}"
         try:
+            # Connect only to the addresses checked above, never to a second DNS answer
+            # (DNS rebinding). An injected transport (tests) stands in for the network itself.
+            transport = self._transport or pinned_transport(parts.hostname, addresses)
             async with httpx.AsyncClient(timeout=self.descriptor.timeout_s, follow_redirects=False,
-                                         transport=self._transport) as client:
+                                         transport=transport) as client:
                 async with client.stream("GET", url, headers=headers) as response:
                     if response.is_redirect:
                         return None, "redirect_refused"
