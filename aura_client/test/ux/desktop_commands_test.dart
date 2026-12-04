@@ -11,6 +11,7 @@ import 'package:aura_client/core/design_system/components/aura_command_palette.d
 import 'package:aura_client/core/security/encryption_service.dart';
 import 'package:aura_client/desktop/events/ide_event_bus.dart';
 import 'package:aura_client/desktop/shell/desktop_commands.dart';
+import 'package:aura_client/desktop/state/desktop_application_state.dart';
 import 'package:aura_client/desktop/state/state_notifiers.dart';
 import 'package:drift/native.dart';
 import 'package:flutter/material.dart';
@@ -137,6 +138,18 @@ void main() {
     ]) {
       expect(byId(commands, id).isEnabled, isTrue, reason: id);
     }
+  });
+
+  testWidgets('the old Control Center command now shows Agent tasks, in Source Control', (tester) async {
+    final (commands, ref) = await build(tester);
+    final command = byId(commands, 'view.controlCenter');
+
+    expect(command.title, 'Show Agent Tasks');
+    command.onInvoke!();
+    await tester.pumpAndSettle();
+
+    expect(ref.read(layoutNotifierProvider).primarySidebarPanel, PrimarySidebarPanel.sourceControl);
+    expect(ref.read(layoutNotifierProvider).showPrimarySidebar, isTrue);
   });
 
   testWidgets('a toggle is titled for what it will do, not for what it is',

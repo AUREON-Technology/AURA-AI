@@ -1,11 +1,14 @@
-/// "Agent Review" panel for Desktop IDE (D9 -- Multi-Agent Control Center).
+/// "Agent tasks": the section at the foot of Source Control that lists the Engineer's isolated
+/// task branches (D9, once the Control Center, a sidebar panel of its own).
 ///
-/// Shown in the primary sidebar when `ActivityBar`'s "AURA" item is selected
-/// (`desktop_shell.dart`'s switch on `LayoutState.primarySidebarPanel`, closing the D6 stub).
 /// One card per isolated per-task worktree (`GET /tasks`), each with an inline branch-range diff
 /// (reusing `SandboxDiffView`) and the two human-only actions D9 adds on top of the existing D5/D6
 /// write-gating: Merge and Discard. Neither action is reachable via the agent-facing RPC surface
 /// -- see `control_center_notifier.dart`'s own doc comments on `merge`/`discard`.
+///
+/// The tasks are not those of the open workspace (a task's worktree lives inside whichever project
+/// it was carved from), so the section depends on no workspace, no shared folder and no git status:
+/// `GitPanel` shows it under all of its states.
 ///
 /// Note on scope: `aura_hostd` does not track a `status` field
 /// (`in_progress`/`awaiting_review`/`merged`/`discarded`) for a task -- it only knows whether a
@@ -23,15 +26,18 @@ import 'package:aura_client/desktop/control_center/control_center_notifier.dart'
 import 'package:aura_client/features/chat/presentation/widgets/sandbox_diff_view.dart';
 import 'package:aura_client/l10n/l10n.dart';
 
-class ControlCenterPanel extends ConsumerStatefulWidget {
-  const ControlCenterPanel({super.key});
+/// Collapsible, as tall as its content, and never taller than the height its parent allows: past
+/// that the task list scrolls under the header.
+class AgentTasksSection extends ConsumerStatefulWidget {
+  const AgentTasksSection({super.key});
 
   @override
-  ConsumerState<ControlCenterPanel> createState() => _ControlCenterPanelState();
+  ConsumerState<AgentTasksSection> createState() => _AgentTasksSectionState();
 }
 
-class _ControlCenterPanelState extends ConsumerState<ControlCenterPanel> {
+class _AgentTasksSectionState extends ConsumerState<AgentTasksSection> {
   bool _refreshed = false;
+  bool _expanded = true;
 
   void _maybeRefresh() {
     if (_refreshed) return;
@@ -93,79 +99,104 @@ class _ControlCenterPanelState extends ConsumerState<ControlCenterPanel> {
     _maybeRefresh();
     final state = ref.watch(controlCenterNotifierProvider);
 
-    return Container(
+    // A Material rather than a coloured Container, so the ink of the buttons inside shows.
+    return Material(
       color: palette.surface,
+      shape: Border(top: BorderSide(color: palette.border)),
       child: Column(
+        mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Padding(
-            padding: const EdgeInsets.all(AuraSpacing.md),
-            child: Row(
-              children: [
-                Icon(Icons.auto_awesome_outlined, size: 16, color: palette.textSecondary),
-                const SizedBox(width: AuraSpacing.xs),
-                Expanded(
-                  child: Text(
-                    context.l10n.controlCenterTitle,
-                    style: TextStyle(color: palette.textPrimary, fontWeight: FontWeight.w600),
-                  ),
-                ),
-                if (state.loading)
-                  const Padding(
-                    padding: EdgeInsets.symmetric(horizontal: AuraSpacing.xs),
-                    child: SizedBox(width: 14, height: 14, child: CircularProgressIndicator(strokeWidth: 2)),
-                  ),
-                IconButton(
-                  icon: const Icon(Icons.refresh, size: 18),
-                  tooltip: context.l10n.commonRefresh,
-                  onPressed: () => ref.read(controlCenterNotifierProvider.notifier).refresh(),
-                ),
-              ],
-            ),
-          ),
-          if (state.error != null)
-            Container(
-              width: double.infinity,
-              margin: const EdgeInsets.symmetric(horizontal: AuraSpacing.md),
-              padding: const EdgeInsets.all(AuraSpacing.sm),
-              decoration: BoxDecoration(
-                color: palette.danger.withValues(alpha: 0.1),
-                borderRadius: BorderRadius.circular(AuraRadius.sm),
-              ),
-              child: Text(state.error!, style: TextStyle(color: palette.danger, fontSize: 12)),
-            ),
-          Expanded(
-            child: state.tasks.isEmpty
-                ? Center(
+          Row(
+            children: [
+              Expanded(
+                child: Semantics(
+                  button: true,
+                  expanded: _expanded,
+                  child: InkWell(
+                    onTap: () => setState(() => _expanded = !_expanded),
                     child: Padding(
-                      padding: const EdgeInsets.all(AuraSpacing.lg),
+                      padding: const EdgeInsets.all(AuraSpacing.md),
+                      child: Row(
+                        children: [
+                          Icon(
+                            _expanded ? Icons.expand_more : Icons.chevron_right,
+                            size: 16,
+                            color: palette.textSecondary,
+                          ),
+                          const SizedBox(width: AuraSpacing.xs),
+                          Flexible(
+                            child: Text(
+                              context.l10n.controlCenterTitle,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(color: palette.textPrimary, fontWeight: FontWeight.w600),
+                            ),
+                          ),
+                          const SizedBox(width: AuraSpacing.sm),
+                          Text('${state.tasks.length}', style: TextStyle(color: palette.textSecondary, fontSize: 12)),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+              if (state.loading)
+                const Padding(
+                  padding: EdgeInsets.symmetric(horizontal: AuraSpacing.xs),
+                  child: SizedBox(width: 14, height: 14, child: CircularProgressIndicator(strokeWidth: 2)),
+                ),
+              IconButton(
+                icon: const Icon(Icons.refresh, size: 18),
+                tooltip: context.l10n.commonRefresh,
+                onPressed: () => ref.read(controlCenterNotifierProvider.notifier).refresh(),
+              ),
+              const SizedBox(width: AuraSpacing.xs),
+            ],
+          ),
+          if (_expanded)
+            Flexible(
+              child: ListView(
+                shrinkWrap: true,
+                padding: const EdgeInsets.only(bottom: AuraSpacing.sm),
+                children: [
+                  if (state.error != null)
+                    Container(
+                      width: double.infinity,
+                      margin: const EdgeInsets.symmetric(horizontal: AuraSpacing.md),
+                      padding: const EdgeInsets.all(AuraSpacing.sm),
+                      decoration: BoxDecoration(
+                        color: palette.danger.withValues(alpha: 0.1),
+                        borderRadius: BorderRadius.circular(AuraRadius.sm),
+                      ),
+                      child: Text(state.error!, style: TextStyle(color: palette.danger, fontSize: 12)),
+                    ),
+                  if (state.tasks.isEmpty)
+                    Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: AuraSpacing.lg, vertical: AuraSpacing.sm),
                       child: Text(
                         context.l10n.controlCenterEmpty,
                         textAlign: TextAlign.center,
                         style: TextStyle(color: palette.textSecondary, fontSize: 12),
                       ),
-                    ),
-                  )
-                : ListView(
-                    padding: const EdgeInsets.symmetric(vertical: AuraSpacing.sm),
-                    children: [
-                      for (final task in state.tasks)
-                        _TaskCard(
-                          task: task,
-                          palette: palette,
-                          busy: state.busyTaskKey == task.taskKey,
-                          expanded: state.expandedTaskKey == task.taskKey,
-                          diffText: state.diffText,
-                          hasConflict: state.conflictTaskKey == task.taskKey,
-                          conflictedFiles: state.conflictedFiles,
-                          onToggleDiff: () => ref.read(controlCenterNotifierProvider.notifier).toggleDiff(task),
-                          onMerge: () => _merge(task),
-                          onMergeSquash: () => _merge(task, squash: true),
-                          onDiscard: () => _confirmDiscard(task),
-                        ),
-                    ],
-                  ),
-          ),
+                    )
+                  else
+                    for (final task in state.tasks)
+                      _TaskCard(
+                        task: task,
+                        palette: palette,
+                        busy: state.busyTaskKey == task.taskKey,
+                        expanded: state.expandedTaskKey == task.taskKey,
+                        diffText: state.diffText,
+                        hasConflict: state.conflictTaskKey == task.taskKey,
+                        conflictedFiles: state.conflictedFiles,
+                        onToggleDiff: () => ref.read(controlCenterNotifierProvider.notifier).toggleDiff(task),
+                        onMerge: () => _merge(task),
+                        onMergeSquash: () => _merge(task, squash: true),
+                        onDiscard: () => _confirmDiscard(task),
+                      ),
+                ],
+              ),
+            ),
         ],
       ),
     );

@@ -115,11 +115,12 @@ List<AuraCommandItem> buildDesktopCommands(
       onInvoke: layoutNotifier.showSourceControlPanel,
     ),
     AuraCommandItem(
+      // The id predates the move into Source Control and stays, so nothing keyed on it breaks.
       id: 'view.controlCenter',
       group: groupView,
-      title: l10n.ideCmdShowControlCenter,
+      title: l10n.ideCmdShowAgentTasks,
       icon: Icons.auto_awesome_outlined,
-      onInvoke: layoutNotifier.showControlCenterPanel,
+      onInvoke: layoutNotifier.showSourceControlPanel,
     ),
     AuraCommandItem(
       id: 'view.toggleSidebar',

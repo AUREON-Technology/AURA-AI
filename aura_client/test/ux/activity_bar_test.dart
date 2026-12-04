@@ -111,12 +111,13 @@ void main() {
       _goToFileTooltip,
       'Source Control',
       'AURA Agents (Ctrl+J)',
-      'AURA Control Center',
       _panelTooltip,
       'Settings and sign out',
     ]) {
       expect(find.byTooltip(tooltip), findsOneWidget, reason: 'missing tooltip: $tooltip');
     }
+    // The Control Center is a section of Source Control now, not a destination of its own.
+    expect(find.byTooltip('AURA Control Center'), findsNothing);
   });
 
   testWidgets('Go to File is disabled, not silently inert, with no workspace open',

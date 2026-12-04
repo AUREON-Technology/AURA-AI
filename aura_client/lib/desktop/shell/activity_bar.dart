@@ -1,7 +1,7 @@
 /// Activity bar for Desktop IDE.
 ///
 /// Far-left vertical bar: Explorer, Go to File, Source Control, AURA Agents,
-/// AURA Control Center, and at the bottom the Panel toggle and Settings.
+/// and at the bottom the Panel toggle and Settings.
 library;
 
 import 'package:flutter/material.dart';
@@ -156,24 +156,6 @@ class ActivityBar extends ConsumerWidget {
             tooltip: context.l10n.ideActivityAgentsTooltip,
             isSelected: layoutState.showSecondarySidebar,
             onTap: () => ref.read(layoutNotifierProvider.notifier).toggleSecondarySidebar(),
-            density: ideDensity,
-          ),
-          _ActivityItem(
-            icon: Icons.auto_awesome_outlined,
-            selectedIcon: Icons.auto_awesome,
-            label: 'AURA',
-            tooltip: context.l10n.ideActivityControlCenterTooltip,
-            isSelected: layoutState.showPrimarySidebar &&
-                layoutState.primarySidebarPanel == PrimarySidebarPanel.controlCenter,
-            onTap: () {
-              final notifier = ref.read(layoutNotifierProvider.notifier);
-              _openPrimary(
-                notifier,
-                layoutState,
-                PrimarySidebarPanel.controlCenter,
-                notifier.showControlCenterPanel,
-              );
-            },
             density: ideDensity,
           ),
           const Spacer(),

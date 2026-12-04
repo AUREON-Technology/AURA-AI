@@ -3104,10 +3104,10 @@ abstract class AppLocalizations {
   /// **'Keep it'**
   String get controlCenterKeepIt;
 
-  /// Agent Review panel: header title
+  /// Desktop IDE Source Control: header of the Agent tasks section
   ///
   /// In en, this message translates to:
-  /// **'Agent Review'**
+  /// **'Agent tasks'**
   String get controlCenterTitle;
 
   /// Control Center: no isolated Engineer tasks yet. True since WP4: every Engineer turn on the computer asks for its own worktree (D-09)
@@ -4514,12 +4514,6 @@ abstract class AppLocalizations {
   /// **'AURA Agents (Ctrl+J)'**
   String get ideActivityAgentsTooltip;
 
-  /// Desktop IDE activity bar: Control Center item tooltip
-  ///
-  /// In en, this message translates to:
-  /// **'AURA Control Center'**
-  String get ideActivityControlCenterTooltip;
-
   /// Desktop IDE activity bar: bottom panel toggle label
   ///
   /// In en, this message translates to:
@@ -4634,11 +4628,17 @@ abstract class AppLocalizations {
   /// **'Show Source Control'**
   String get ideCmdShowSourceControl;
 
-  /// Desktop IDE command palette
+  /// Desktop IDE command palette: opens Source Control, which holds the Agent tasks section
   ///
   /// In en, this message translates to:
-  /// **'Show AURA Control Center'**
-  String get ideCmdShowControlCenter;
+  /// **'Show Agent Tasks'**
+  String get ideCmdShowAgentTasks;
+
+  /// Desktop IDE: tooltip on a greyed control whose feature is not built yet
+  ///
+  /// In en, this message translates to:
+  /// **'Not available yet'**
+  String get ideNotAvailableYet;
 
   /// Desktop IDE command palette: opens the app's Settings (You) screen
   ///

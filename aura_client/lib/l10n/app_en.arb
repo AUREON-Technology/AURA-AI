@@ -2255,9 +2255,9 @@
   "@controlCenterKeepIt": {
     "description": "Agent Review panel: keep the merged worktree"
   },
-  "controlCenterTitle": "Agent Review",
+  "controlCenterTitle": "Agent tasks",
   "@controlCenterTitle": {
-    "description": "Agent Review panel: header title"
+    "description": "Desktop IDE Source Control: header of the Agent tasks section"
   },
   "controlCenterEmpty": "No Engineer tasks to review yet. Each Engineer chat works in its own copy of the folder, on a branch named aura/task-…, and shows up here for you to review and merge.",
   "@controlCenterEmpty": {
@@ -3427,10 +3427,6 @@
   "@ideActivityAgentsTooltip": {
     "description": "Desktop IDE activity bar: AI agent panel item tooltip with its shortcut"
   },
-  "ideActivityControlCenterTooltip": "AURA Control Center",
-  "@ideActivityControlCenterTooltip": {
-    "description": "Desktop IDE activity bar: Control Center item tooltip"
-  },
   "ideActivityPanel": "Panel",
   "@ideActivityPanel": {
     "description": "Desktop IDE activity bar: bottom panel toggle label"
@@ -3517,9 +3513,13 @@
   "@ideCmdShowSourceControl": {
     "description": "Desktop IDE command palette"
   },
-  "ideCmdShowControlCenter": "Show AURA Control Center",
-  "@ideCmdShowControlCenter": {
-    "description": "Desktop IDE command palette"
+  "ideCmdShowAgentTasks": "Show Agent Tasks",
+  "@ideCmdShowAgentTasks": {
+    "description": "Desktop IDE command palette: opens Source Control, which holds the Agent tasks section"
+  },
+  "ideNotAvailableYet": "Not available yet",
+  "@ideNotAvailableYet": {
+    "description": "Desktop IDE: tooltip on a greyed control whose feature is not built yet"
   },
   "ideCmdOpenSettings": "Open Settings",
   "@ideCmdOpenSettings": {

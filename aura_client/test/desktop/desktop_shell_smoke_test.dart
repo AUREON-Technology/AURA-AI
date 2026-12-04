@@ -24,7 +24,7 @@
 /// (`%APPDATA%/aura_hostd` on Windows, `$XDG_CONFIG_HOME/aura_hostd` or
 /// `~/.aura_hostd` elsewhere). On a machine where the daemon has ever run, that
 /// file exists, and its asynchronous read never completes inside the test's
-/// fake-async zone -- Control Center then shows its loading spinner forever and
+/// fake-async zone -- Agent tasks then shows its loading spinner forever and
 /// every test that opens it fails with "pumpAndSettle timed out" (seen on a
 /// developer's Windows machine; reproduced on Linux by planting the file).
 library;
@@ -37,9 +37,10 @@ import 'package:aura_client/core/hostd/hostd_providers.dart';
 import 'package:aura_client/core/platform/aura_platform.dart';
 import 'package:aura_client/core/security/encryption_service.dart';
 import 'package:aura_client/desktop/agent/agent_panel.dart';
-import 'package:aura_client/desktop/control_center/control_center_panel.dart';
+import 'package:aura_client/desktop/control_center/agent_tasks_section.dart';
 import 'package:aura_client/desktop/events/ide_event_bus.dart';
 import 'package:aura_client/desktop/explorer/explorer_panel.dart';
+import 'package:aura_client/desktop/git/git_panel.dart';
 import 'package:aura_client/desktop/shell/bottom_panel.dart';
 import 'package:aura_client/desktop/shell/desktop_shell.dart';
 import 'package:aura_client/desktop/state/state_notifiers.dart';
@@ -54,7 +55,6 @@ const _destinations = [
   'Explorer (Ctrl+B)',
   'Source Control',
   'AURA Agents (Ctrl+J)',
-  'AURA Control Center',
   'Terminal, Output & Problems (Ctrl+Shift+J)',
 ];
 
@@ -206,16 +206,17 @@ void main() {
       for (final entry in {'standard': sizes['standard']!, 'compact': sizes['compact']!}.entries) {
         final label = '${entry.key} ${direction.name}';
 
-        testWidgets('one click reaches Control Center while the AI panel floats — ${platform.name} $label',
+        testWidgets('one click reaches Source Control and its Agent tasks while the AI panel floats — ${platform.name} $label',
             (tester) async {
           await withShell(tester, platform, entry.value, direction, () async {
             await click(tester, 'AURA Agents (Ctrl+J)');
             expect(find.byType(AgentPanel), findsOneWidget);
             expect(scrim, findsOneWidget);
 
-            await click(tester, 'AURA Control Center');
+            await click(tester, 'Source Control');
             expect(find.byType(AgentPanel), findsNothing);
-            expect(find.byType(ControlCenterPanel), findsOneWidget);
+            expect(find.byType(GitPanel), findsOneWidget);
+            expect(find.byType(AgentTasksSection), findsOneWidget);
           });
         });
 

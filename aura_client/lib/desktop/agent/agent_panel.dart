@@ -127,7 +127,7 @@ class _AgentPanelState extends ConsumerState<AgentPanel> {
     final sent = await ref
         .read(chatViewModelProvider.notifier)
         // WP4 (D-09): each Engineer chat works in its own git worktree (branch `aura/task-…`),
-        // reviewed and merged from the Control Center.
+        // reviewed and merged from Agent tasks in Source Control.
         .sendMessage(text, workspaceRoot: workspaceRoot, desktopTaskIsolation: true);
     if (!sent || !mounted) return;
     Future.delayed(const Duration(milliseconds: 100), () {

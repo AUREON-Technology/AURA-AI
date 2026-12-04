@@ -131,6 +131,26 @@ void main() {
     expect(second.state.showPrimarySidebar, isTrue);
   });
 
+  test('a saved controlCenter panel opens Source Control', () async {
+    // The Control Center is now the "Agent tasks" section of Source Control; a layout saved by
+    // an earlier version must open there, not fall back to the Explorer.
+    await db.into(db.desktopLayoutState).insert(
+          DesktopLayoutStateCompanion.insert(
+            workspaceId: 'ws-old',
+            windowGeometryJson: '{}',
+            panelVisibilityJson: '{"showPrimarySidebar":true,"primarySidebarPanel":"controlCenter"}',
+          ),
+        );
+
+    final notifier = LayoutNotifier(db, eventBus);
+    addTearDown(notifier.dispose);
+    eventBus.publish(const WorkspaceOpened('ws-old'));
+    await pumpEvents();
+
+    expect(notifier.state.workspaceId, 'ws-old');
+    expect(notifier.state.primarySidebarPanel, PrimarySidebarPanel.sourceControl);
+  });
+
   test('a workspace that has never been saved falls back to defaults, not another workspace\'s layout', () async {
     final first = LayoutNotifier(db, eventBus);
     eventBus.publish(const WorkspaceOpened('ws-a'));

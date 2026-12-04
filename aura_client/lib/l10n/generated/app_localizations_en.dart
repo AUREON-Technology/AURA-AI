@@ -1679,7 +1679,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get controlCenterKeepIt => 'Keep it';
 
   @override
-  String get controlCenterTitle => 'Agent Review';
+  String get controlCenterTitle => 'Agent tasks';
 
   @override
   String get controlCenterEmpty =>
@@ -2516,9 +2516,6 @@ class AppLocalizationsEn extends AppLocalizations {
   String get ideActivityAgentsTooltip => 'AURA Agents (Ctrl+J)';
 
   @override
-  String get ideActivityControlCenterTooltip => 'AURA Control Center';
-
-  @override
   String get ideActivityPanel => 'Panel';
 
   @override
@@ -2587,7 +2584,10 @@ class AppLocalizationsEn extends AppLocalizations {
   String get ideCmdShowSourceControl => 'Show Source Control';
 
   @override
-  String get ideCmdShowControlCenter => 'Show AURA Control Center';
+  String get ideCmdShowAgentTasks => 'Show Agent Tasks';
+
+  @override
+  String get ideNotAvailableYet => 'Not available yet';
 
   @override
   String get ideCmdOpenSettings => 'Open Settings';

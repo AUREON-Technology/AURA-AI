@@ -1107,14 +1107,18 @@ class LayoutNotifier extends StateNotifier<LayoutState> {
         showPrimarySidebar: visibility['showPrimarySidebar'] as bool? ?? defaults.showPrimarySidebar,
         showSecondarySidebar: visibility['showSecondarySidebar'] as bool? ?? defaults.showSecondarySidebar,
         showBottomPanel: visibility['showBottomPanel'] as bool? ?? defaults.showBottomPanel,
-        primarySidebarPanel: PrimarySidebarPanel.values
-                .firstWhereOrNull((p) => p.name == visibility['primarySidebarPanel']) ??
-            defaults.primarySidebarPanel,
+        primarySidebarPanel: _panelNamed(visibility['primarySidebarPanel']) ?? defaults.primarySidebarPanel,
       );
     } catch (_) {
       state = LayoutState(workspaceId: workspaceId);
     }
   }
+
+  /// The panel stored as [name]. Layouts saved before the Control Center moved into Source Control
+  /// as "Agent tasks" name it `controlCenter`.
+  static PrimarySidebarPanel? _panelNamed(Object? name) => name == 'controlCenter'
+      ? PrimarySidebarPanel.sourceControl
+      : PrimarySidebarPanel.values.firstWhereOrNull((p) => p.name == name);
 
   /// Persists the full current layout immediately -- used for toggles/panel
   /// switches, which are infrequent enough not to need debouncing.
@@ -1197,14 +1201,6 @@ class LayoutNotifier extends StateNotifier<LayoutState> {
   /// Shows the Source Control (Git) panel in the primary sidebar -- D5's activity-bar wiring.
   void showSourceControlPanel() {
     state = state.copyWith(showPrimarySidebar: true, primarySidebarPanel: PrimarySidebarPanel.sourceControl);
-    _publishVisibility('primary', true);
-    unawaited(_persist());
-  }
-
-  /// Shows the "Agent Review" panel in the primary sidebar -- D9's activity-bar wiring, closing
-  /// the D6 stub on `ActivityBar`'s "AURA" item.
-  void showControlCenterPanel() {
-    state = state.copyWith(showPrimarySidebar: true, primarySidebarPanel: PrimarySidebarPanel.controlCenter);
     _publishVisibility('primary', true);
     unawaited(_persist());
   }
