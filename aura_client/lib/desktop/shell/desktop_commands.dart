@@ -36,8 +36,8 @@ String modifierLabel(TargetPlatform platform) =>
 /// state is a snapshot of the moment the palette was summoned, and the palette
 /// does not outlive that moment.
 ///
-/// The Windows app is the IDE, so there is no "Leave IDE" command: there is
-/// no other screen to leave to.
+/// The desktop app is the IDE, so there is no "Leave IDE" command. Settings is
+/// the one screen beside it, and has its own command.
 List<AuraCommandItem> buildDesktopCommands(
   WidgetRef ref, {
   required TargetPlatform platform,
@@ -149,6 +149,13 @@ List<AuraCommandItem> buildDesktopCommands(
         }
         eventBus.publish(const FocusTerminalRequested());
       },
+    ),
+    AuraCommandItem(
+      id: 'view.settings',
+      group: groupView,
+      title: l10n.ideCmdOpenSettings,
+      icon: Icons.settings_outlined,
+      onInvoke: () => eventBus.publish(const ShowSettingsRequested()),
     ),
     AuraCommandItem(
       id: 'aura.toggleAgentPanel',

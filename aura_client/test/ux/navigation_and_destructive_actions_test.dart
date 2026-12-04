@@ -95,6 +95,12 @@ void main() {
       }
     });
 
+    test("desktop: the daemon page the IDE's Host panel opens, and its file browser", () async {
+      for (final location in ['/engineer-daemon', '/engineer-daemon/browse']) {
+        expect(await redirect(location, desktop: true), isNull, reason: location);
+      }
+    });
+
     test('desktop: every other screen goes to the IDE', () async {
       for (final location in ['/chat', '/engineer-history', '/life', '/knowledge']) {
         expect(await redirect(location, desktop: true), '/ide', reason: location);

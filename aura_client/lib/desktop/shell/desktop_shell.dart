@@ -7,6 +7,7 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 import 'package:aura_client/core/design_system/design_system.dart';
 import 'package:aura_client/desktop/shell/activity_bar.dart';
 import 'package:aura_client/desktop/shell/bottom_panel.dart';
@@ -49,6 +50,9 @@ class _DesktopShellState extends ConsumerState<DesktopShell> {
     _eventSub = ref.read(ideEventBusProvider).stream.listen((event) {
       if (event is ShowQuickOpenRequested) _showQuickOpen();
       if (event is ShowCommandPaletteRequested) _showCommandPalette();
+      // Pushed, not replaced, so the IDE stays mounted behind Settings and "Desktop IDE" in
+      // the rail returns to it as it was left.
+      if (event is ShowSettingsRequested && mounted) context.push('/you');
     });
   }
 

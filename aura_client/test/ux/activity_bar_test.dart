@@ -113,6 +113,7 @@ void main() {
       'AURA Agents (Ctrl+J)',
       'AURA Control Center',
       _panelTooltip,
+      'Settings and sign out',
     ]) {
       expect(find.byTooltip(tooltip), findsOneWidget, reason: 'missing tooltip: $tooltip');
     }

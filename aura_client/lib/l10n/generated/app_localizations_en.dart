@@ -2523,6 +2523,9 @@ class AppLocalizationsEn extends AppLocalizations {
       'Terminal, Output & Problems (Ctrl+Shift+J)';
 
   @override
+  String get ideActivitySettings => 'Settings and sign out';
+
+  @override
   String ideActivityPanelProblems(int count) {
     String _temp0 = intl.Intl.pluralLogic(
       count,
@@ -2582,6 +2585,9 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get ideCmdShowControlCenter => 'Show AURA Control Center';
+
+  @override
+  String get ideCmdOpenSettings => 'Open Settings';
 
   @override
   String get ideCmdHideSidebar => 'Hide Side Bar';

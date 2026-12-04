@@ -2514,6 +2514,9 @@ class AppLocalizationsAr extends AppLocalizations {
       'التيرمينال والمخرجات والمشاكل (Ctrl+Shift+J)';
 
   @override
+  String get ideActivitySettings => 'الإعدادات وتسجيل الخروج';
+
+  @override
   String ideActivityPanelProblems(int count) {
     String _temp0 = intl.Intl.pluralLogic(
       count,
@@ -2577,6 +2580,9 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String get ideCmdShowControlCenter => 'إظهار مركز تحكم AURA';
+
+  @override
+  String get ideCmdOpenSettings => 'فتح الإعدادات';
 
   @override
   String get ideCmdHideSidebar => 'إخفاء الشريط الجانبي';

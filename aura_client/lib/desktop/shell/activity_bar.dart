@@ -1,7 +1,7 @@
 /// Activity bar for Desktop IDE.
 ///
 /// Far-left vertical bar: Explorer, Go to File, Source Control, AURA Agents,
-/// AURA Control Center, and the bottom Panel toggle.
+/// AURA Control Center, and at the bottom the Panel toggle and Settings.
 library;
 
 import 'package:flutter/material.dart';
@@ -180,8 +180,7 @@ class ActivityBar extends ConsumerWidget {
           // This has always called `toggleBottomPanel()`. It was labelled
           // "Settings" with a gear, which taught the wrong model of where
           // settings live and left the panel itself undiscoverable. Labelled
-          // for its behaviour; a real Settings entry is tracked separately
-          // (UX_BASELINE_AUDIT.md F-02) rather than faked here.
+          // for its behaviour; the real Settings entry is below it.
           _ActivityItem(
             icon: Icons.terminal_outlined,
             selectedIcon: Icons.terminal,
@@ -191,6 +190,16 @@ class ActivityBar extends ConsumerWidget {
             badgeSemanticLabel: (count) => context.l10n.ideActivityPanelProblems(count),
             isSelected: layoutState.showBottomPanel,
             onTap: () => _openBottomPanel(ref.read(layoutNotifierProvider.notifier), layoutState),
+            density: ideDensity,
+          ),
+          // The IDE's only visible way to You, and so to Profile and sign-out.
+          _ActivityItem(
+            icon: Icons.settings_outlined,
+            selectedIcon: Icons.settings,
+            label: context.l10n.ideActivitySettings,
+            tooltip: context.l10n.ideActivitySettings,
+            isSelected: false,
+            onTap: () => ref.read(ideEventBusProvider).publish(const ShowSettingsRequested()),
             density: ideDensity,
           ),
           SizedBox(height: ideDensity.spacingScale * AuraSpacing.md),

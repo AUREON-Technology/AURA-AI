@@ -1,10 +1,9 @@
 /// Host panel for Desktop IDE sidebar.
 ///
-/// Start/Stop/Pair/Full Settings logic ported from `HostDaemonPage`
-/// (`features/engineering/presentation/host_daemon_page.dart`) -- that page's route
-/// (`/engineer-daemon`) is otherwise unreachable from the Desktop IDE shell (no nav item, no
-/// command-palette entry), so this sidebar panel is the only place a person using the IDE shell
-/// can actually control `aura_hostd`.
+/// Start/Stop/Pair logic ported from `HostDaemonPage`
+/// (`features/engineering/presentation/host_daemon_page.dart`). "Full settings" opens that page
+/// (`/engineer-daemon`), and is the Desktop IDE shell's only way to it: no nav item and no
+/// command-palette entry.
 library;
 
 import 'dart:async';

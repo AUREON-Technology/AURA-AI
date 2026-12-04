@@ -219,6 +219,12 @@ class ShowCommandPaletteRequested extends IdeEvent {
   const ShowCommandPaletteRequested();
 }
 
+/// Open the app's Settings (You), where Profile and sign-out are. Consumed by DesktopShell,
+/// which has the BuildContext to navigate from.
+class ShowSettingsRequested extends IdeEvent {
+  const ShowSettingsRequested();
+}
+
 class FocusTerminalRequested extends IdeEvent {
   const FocusTerminalRequested();
 }
