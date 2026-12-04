@@ -170,16 +170,22 @@ def simulate_public_hosts(monkeypatch: Any, mapping: dict[str, int]) -> None:
     import socket
 
     real_getaddrinfo, real_connect = socket.getaddrinfo, socket.create_connection
+    # One distinct public address per name: the guard connects to the address it checked, not to
+    # the name, so the dial has to be mapped back from the address.
+    address_of = {name.lower(): f"93.184.216.{34 + i}" for i, name in enumerate(mapping)}
+    port_of_address = {address_of[name.lower()]: port for name, port in mapping.items()}
 
     def getaddrinfo(host, port, *args, **kwargs):
         if isinstance(host, str) and host.lower() in mapping:
-            return [(socket.AF_INET, socket.SOCK_STREAM, 6, "", ("93.184.216.34", port or 80))]
+            return [(socket.AF_INET, socket.SOCK_STREAM, 6, "", (address_of[host.lower()], port or 80))]
         return real_getaddrinfo(host, port, *args, **kwargs)
 
     def create_connection(address, *args, **kwargs):
         host, _port = address
         if isinstance(host, str) and host.lower() in mapping:
             return real_connect(("127.0.0.1", mapping[host.lower()]), *args, **kwargs)
+        if host in port_of_address:
+            return real_connect(("127.0.0.1", port_of_address[host]), *args, **kwargs)
         return real_connect(address, *args, **kwargs)
 
     monkeypatch.setattr(socket, "getaddrinfo", getaddrinfo)

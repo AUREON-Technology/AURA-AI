@@ -291,6 +291,7 @@ class TestWebhookDispatch:
         # The outbound policy refuses loopback with no switch to relax it, so the check is
         # replaced here only to reach a local server; the no-redirect behaviour is the real one.
         monkeypatch.setattr("aura_core.tools.open._ops_common.check_url", lambda url: url)
+        monkeypatch.setattr("aura_core.tools.open._ops_common._check_and_resolve", lambda url: ["127.0.0.1"])
         hits: list[str] = []
 
         class Handler(http.server.BaseHTTPRequestHandler):
@@ -325,6 +326,7 @@ class TestWebhookDispatch:
 
     def test_a_2xx_reply_is_success(self, monkeypatch) -> None:
         monkeypatch.setattr("aura_core.tools.open._ops_common.check_url", lambda url: url)
+        monkeypatch.setattr("aura_core.tools.open._ops_common._check_and_resolve", lambda url: ["127.0.0.1"])
 
         class Handler(http.server.BaseHTTPRequestHandler):
             def do_POST(self):  # noqa: N802
