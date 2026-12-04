@@ -1,22 +1,27 @@
 "use client";
 
-import { useEffect, useId, useState } from "react";
+import { useEffect, useId, useMemo, useState } from "react";
 
 import { ConfirmDialog } from "@/components/confirm-dialog";
 import { Alert } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { RecordPaymentPanel, egp, type PaymentTarget } from "@/components/record-payment-panel";
 import { PageHeader } from "@/components/ui/page-header";
 import { Table, TableBody, TableCell, TableEmpty, TableHead, TableHeader, TableRow, TableSkeleton } from "@/components/ui/table";
 import { api, fetchMe } from "@/lib/api";
+import { StepUp } from "@/lib/control";
 import { useI18n } from "@/lib/i18n/context";
-import type { Customer, CustomersPage } from "@/lib/types";
+import type { MessageKey } from "@/lib/i18n";
+import type { Customer, CustomersPage, Me, SellablePlan } from "@/lib/types";
 
-// SaaS P1-F3 (spec §5.4 "Owner tooling"): read-only customers plus one audited write. Both
-// routes are SuperAdmin-only (aura_core/api/billing.py), so nobody else is sent to them.
+// SaaS P1-F3 (spec §5.4 "Owner tooling"): customers, one audited write (extend grace), and (P1-G)
+// recording a payment received outside the system. Every route is SuperAdmin-only
+// (aura_core/api/billing.py), so nobody else is sent to them. Recording needs a step-up grant.
 const PAGE_SIZE = 50;
 // BillingService.extend_grace refuses anything else with 409; a store owns its own subscriptions.
+const GRACE_PROVIDERS = new Set(["fawry", "manual"]);
 const BEHIND = new Set(["past_due", "grace", "expired"]);
 
 function statusTone(status: string) {
@@ -28,10 +33,6 @@ function statusTone(status: string) {
 
 function day(iso: string | null | undefined): string {
   return iso ? iso.slice(0, 10) : "—";
-}
-
-function egp(piastres: number): string {
-  return `EGP ${(piastres / 100).toFixed(2)}`;
 }
 
 function GraceAction({ row, onDone }: { row: Customer; onDone: (graceUntil: string) => void }) {
@@ -85,6 +86,11 @@ export default function CustomersPage() {
   const [next, setNext] = useState<string | null>(null);
   const [error, setError] = useState<unknown>(null);
   const [loading, setLoading] = useState(false);
+  const [me, setMe] = useState<Me | null>(null);
+  const [plans, setPlans] = useState<SellablePlan[]>([]);
+  // null: closed; {target: null}: add a customer (find them first); {target}: this workspace.
+  const [panel, setPanel] = useState<{ target: PaymentTarget | null } | null>(null);
+  const stepUp = useMemo(() => (me ? new StepUp(me.email) : null), [me]);
 
   function load(after: string | null) {
     setLoading(true);
@@ -98,6 +104,7 @@ export default function CustomersPage() {
           return [...current, ...body.customers.filter((row) => !seen.has(row.workspace_id))];
         });
         setNext(body.next);
+        if (body.plans) setPlans(body.plans);
       })
       .catch((err: unknown) => setError(err))
       .finally(() => setLoading(false));
@@ -106,9 +113,10 @@ export default function CustomersPage() {
   function start() {
     setError(null);
     fetchMe()
-      .then((me) => {
-        setAllowed(me.is_super_admin);
-        if (me.is_super_admin) load(null);
+      .then((who) => {
+        setMe(who);
+        setAllowed(who.is_super_admin);
+        if (who.is_super_admin) load(null);
       })
       .catch((err: unknown) => {
         setAllowed(null);
@@ -117,6 +125,12 @@ export default function CustomersPage() {
   }
 
   useEffect(start, []);
+
+  function reload() {
+    setRows([]);
+    setNext(null);
+    load(null);
+  }
 
   function graceExtended(workspaceId: string, graceUntil: string) {
     setRows((current) =>
@@ -128,8 +142,25 @@ export default function CustomersPage() {
 
   return (
     <>
-      <PageHeader title={t("nav.customers")}>{t("customers.sub")}</PageHeader>
+      <PageHeader
+        title={t("nav.customers")}
+        actions={
+          allowed && stepUp ? <Button variant="primary" onClick={() => setPanel({ target: null })}>{t("customers.addCustomer")}</Button> : null
+        }
+      >
+        {t("customers.sub")}
+      </PageHeader>
       {error ? <Alert>{errorText(error)}</Alert> : null}
+      {panel && stepUp ? (
+        <RecordPaymentPanel
+          key={panel.target?.workspace_id ?? "new"}
+          plans={plans}
+          stepUp={stepUp}
+          target={panel.target}
+          onClose={() => setPanel(null)}
+          onRecorded={reload}
+        />
+      ) : null}
       {allowed === false ? (
         <Alert>{t("customers.superAdminOnly")}</Alert>
       ) : (
@@ -163,7 +194,9 @@ export default function CustomersPage() {
                       {row.status}
                     </Badge>
                   </TableCell>
-                  <TableCell className="text-muted">{row.provider}</TableCell>
+                  <TableCell className="text-muted">
+                    {row.provider === "manual" ? t("customers.providerManual") : row.provider}
+                  </TableCell>
                   <TableCell>
                     <div>{day(row.period_end)}</div>
                     {row.grace_until ? (
@@ -179,17 +212,43 @@ export default function CustomersPage() {
                         <div className="text-[12px] text-muted">
                           {row.last_payment.status} · {day(row.last_payment.at)}
                         </div>
+                        {row.last_payment.method?.startsWith("OFFLINE:") ? (
+                          <div className="text-[12px] text-muted">
+                            {t("customers.viaOffline", {
+                              method: t(`customers.rec.method.${row.last_payment.method.slice(8)}` as MessageKey),
+                              reference: row.last_payment.reference ?? "—",
+                            })}
+                          </div>
+                        ) : null}
                       </>
                     ) : (
                       "—"
                     )}
                   </TableCell>
                   <TableCell>
-                    {row.provider === "fawry" && BEHIND.has(row.status) ? (
-                      <div className="flex justify-end">
+                    <div className="flex justify-end gap-2">
+                      {GRACE_PROVIDERS.has(row.provider) && BEHIND.has(row.status) ? (
                         <GraceAction row={row} onDone={(until) => graceExtended(row.workspace_id, until)} />
-                      </div>
-                    ) : null}
+                      ) : null}
+                      {stepUp && row.provider !== "apple" && row.provider !== "google" ? (
+                        <Button
+                          aria-label={t("customers.recordPaymentFor", { name: row.workspace_name || row.workspace_id })}
+                          onClick={() =>
+                            setPanel({
+                              target: {
+                                workspace_id: row.workspace_id,
+                                name: row.workspace_name || row.workspace_id,
+                                kind: row.kind ?? "personal",
+                                plan: row.plan,
+                                seats: row.seats,
+                              },
+                            })
+                          }
+                        >
+                          {t("customers.recordPayment")}
+                        </Button>
+                      ) : null}
+                    </div>
                   </TableCell>
                 </TableRow>
               ))}

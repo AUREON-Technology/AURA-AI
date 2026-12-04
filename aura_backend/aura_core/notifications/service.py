@@ -92,6 +92,27 @@ class Notifier:
             "deleted.\n"
         ))
 
+    async def past_due_offline(self, to: str, workspace_name: str, grace_until: datetime | None) -> None:
+        """For a plan paid outside the system: there is no reference code to pay, so say who to tell."""
+        name = _one_line(workspace_name, 60)
+        await self._send(to, f"Payment needed for {name} on AURA", "past_due_offline", (
+            f"We have not recorded a new payment for {name}. You keep full access until "
+            f"{_date(grace_until)}; after that the workspace returns to the Free plan. Nothing is "
+            "deleted.\n\nTo keep your plan, pay the way you did before and send the receipt to AURA "
+            "support, who will record it.\n"
+        ))
+
+    async def sign_in_invite(self, to: str, inviter_email: str | None) -> None:
+        """For someone with no account yet: an operator wants to set up their plan, which needs them
+        to sign in once. The link is the app's address; it carries no token."""
+        link = self.settings.app_base_url.rstrip("/")
+        by = f"{_one_line(inviter_email, 80)} asked" if inviter_email else "We were asked"
+        await self._send(to, "Sign in to start using AURA", "signin_invite", (
+            f"{by} us to set up your AURA plan, but you have not signed in yet.\n\n"
+            f"Sign in once to start using AURA:\n{link}\n\n"
+            "If you did not expect this, ignore this email.\n"
+        ))
+
     async def _send(self, to: str, subject: str, tag: str, text: str) -> None:
         subject = _one_line(subject, 150)
         try:

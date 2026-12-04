@@ -609,7 +609,7 @@ const state = {
     {
       workspace_id: "ws-ali", workspace_name: "Ali", kind: "personal", plan: "pro", seats: 1,
       status: "past_due", provider: "fawry", period_end: "2026-11-10T00:00:00+00:00", grace_until: null,
-      last_payment: { status: "failed", amount_piastres: 25000, at: "2026-11-10T00:05:00+00:00" },
+      last_payment: { status: "failed", amount_piastres: 25000, method: "PAYATFAWRY", reference: null, at: "2026-11-10T00:05:00+00:00" },
     },
     {
       workspace_id: "ws-ios", workspace_name: "Mona", kind: "personal", plan: "pro", seats: 1,
@@ -619,24 +619,33 @@ const state = {
     {
       workspace_id: "ws-refund", workspace_name: "Refunded Co", kind: "team", plan: "team", seats: 3,
       status: "past_due", provider: "fawry", period_end: "2026-11-11T00:00:00+00:00", grace_until: null,
-      last_payment: { status: "refunded", amount_piastres: 90000, at: "2026-10-11T09:00:00+00:00" },
+      last_payment: { status: "refunded", amount_piastres: 90000, method: "PAYATFAWRY", reference: null, at: "2026-10-11T09:00:00+00:00" },
     },
     {
       workspace_id: "ws-team", workspace_name: "Nile Labs", kind: "team", plan: "team", seats: 5,
       status: "active", provider: "fawry", period_end: "2026-12-01T00:00:00+00:00", grace_until: null,
-      last_payment: { status: "paid", amount_piastres: 150000, at: "2026-11-01T10:00:00+00:00" },
+      last_payment: { status: "paid", amount_piastres: 150000, method: "PAYATFAWRY", reference: null, at: "2026-11-01T10:00:00+00:00" },
     },
   ],
   customerLists: 0,
   graceCalls: 0,
   // Idempotency-Key of each extend-grace call, in order (audit A2).
   graceKeys: [],
+  // Recorded offline payments (SaaS P1-G): each call's Idempotency-Key and what it carried.
+  recordKeys: [],
+  recorded: [],
+  invites: [],
   // Background admin operations by id (audit A6); each succeeds shortly after it starts.
   operations: {},
   operationPolls: 0,
 };
 
 const CUSTOMERS_AT_START = JSON.stringify(state.customers);
+// aura_core/api/billing.py: the plans with a list price (free is not for sale).
+const SELLABLE_PLANS = [
+  { id: "pro", workspace_kinds: ["personal"], min_seats: 1, max_seats: 1, price_piastres: 15000, per_seat: false },
+  { id: "team", workspace_kinds: ["team"], min_seats: 2, max_seats: 50, price_piastres: 12000, per_seat: true },
+];
 
 // The Users page (api/admin_platform.py lookup, aura_core/api/admin_plans.py): one person, their
 // workspaces and plans, and their own token limit. Reset by /__test/reset-users.
@@ -649,9 +658,18 @@ const PLAN_CATALOGUE = [
     messages_per_month: 1500, tokens_per_user_per_month: 3000000 },
 ];
 const USERS_AT_START = JSON.stringify({
-  people: [{ email: "mona@example.com", subject: "u-mona", display_name: "Mona", role: "User", granted_by: null }],
+  people: [
+    { email: "mona@example.com", subject: "u-mona", display_name: "Mona", role: "User", granted_by: null },
+    { email: "amir@example.com", subject: "u-amir", display_name: "Amir", role: "User", granted_by: null },
+    { email: "bassem@example.com", subject: "u-bassem", display_name: "Bassem", role: "User", granted_by: null },
+    { email: "dina@example.com", subject: "u-dina", display_name: "Dina", role: "User", granted_by: null },
+  ],
   limits: {},
   workspaces: {
+    "u-amir": [
+      { workspace_id: "ws-amir", name: "Amir Personal", kind: "personal", role: "owner", plan: "free", seats: 1,
+        plan_source: "default", tokens_used: 0 },
+    ],
     "u-mona": [
       { workspace_id: "ws-mona", name: "Personal", kind: "personal", role: "owner", plan: "free", seats: 1,
         plan_source: "default", tokens_used: 1500 },
@@ -861,7 +879,8 @@ const server = http.createServer(async (request, response) => {
   }
 
   if (method === "GET" && path === "/__test/customer-lists") {
-    json(response, 200, { calls: state.customerLists, grace_calls: state.graceCalls, grace_keys: state.graceKeys });
+    json(response, 200, { calls: state.customerLists, grace_calls: state.graceCalls, grace_keys: state.graceKeys,
+      record_keys: state.recordKeys, recorded: state.recorded, invites: state.invites });
     return;
   }
 
@@ -947,6 +966,10 @@ const server = http.createServer(async (request, response) => {
   }
   if (method === "POST" && path === "/__test/reset-customers") {
     state.customers = JSON.parse(CUSTOMERS_AT_START);
+    state.recordKeys = [];
+    state.recorded = [];
+    state.invites = [];
+    state.users = JSON.parse(USERS_AT_START);
     json(response, 200, { reset: true });
     return;
   }
@@ -1923,6 +1946,54 @@ const server = http.createServer(async (request, response) => {
     json(response, 200, {
       customers: page,
       next: page.length === limit ? page[page.length - 1].workspace_id : null,
+      plans: SELLABLE_PLANS,
+    });
+    return;
+  }
+
+  // aura_core/api/billing.py record_offline_payment (SaaS P1-G): SuperAdmin, a step-up grant, and
+  // the same validation. The grant is checked first, as the gateway does, so a refusal is never keyed.
+  const record = path.match(/^\/api\/v3\/admin\/customers\/([^/]+)\/record-payment$/);
+  if (method === "POST" && record) {
+    if (!coreGate(response, who, "SuperAdmin")) return;
+    const grant = request.headers["x-aura-step-up"];
+    const found = grant && state.control.grants[grant];
+    if (!found || found.sub !== who.uid || found.expires < Date.now()) {
+      auraError(response, 403, "authorization_error", "this change needs a fresh sign-in", false, { reason: "step_up_required" });
+      return;
+    }
+    const body = await readBody(request);
+    state.recordKeys.push(request.headers["idempotency-key"] ?? null);
+    const workspaceId = decodeURIComponent(record[1]);
+    const owned = Object.values(state.users.workspaces).flat().find((w) => w.workspace_id === workspaceId);
+    const existing = state.customers.find((item) => item.workspace_id === workspaceId);
+    const target = owned || (existing && { kind: existing.kind, name: existing.workspace_name });
+    const plan = SELLABLE_PLANS.find((p) => p.id === body.plan);
+    const today = Date.now();
+    const paidOn = Date.parse(`${body.paid_on}T00:00:00Z`);
+    if (!target) return auraError(response, 422, "validation_error", "no such workspace");
+    if (!plan || !plan.workspace_kinds.includes(target.kind)) return auraError(response, 422, "validation_error", `plan '${body.plan}' is not for a ${target.kind} workspace`);
+    if (!Number.isInteger(body.amount_piastres) || body.amount_piastres <= 0) return auraError(response, 422, "validation_error", "the amount must be more than zero");
+    if (!["cash", "bank_transfer", "instapay", "vodafone_cash", "other"].includes(body.method)) return auraError(response, 422, "validation_error", "unknown payment method");
+    if (!body.reference || !String(body.reference).trim()) return auraError(response, 422, "validation_error", "a reference is needed");
+    if (!(paidOn <= today) || paidOn < today - 61 * 86_400_000) return auraError(response, 422, "validation_error", "the payment date must be within the last 60 days");
+    if (existing && (existing.provider === "apple" || existing.provider === "google")) return auraError(response, 409, "conflict", "this workspace is subscribed through an app store; cancel it there first");
+    const periodEnd = new Date(Date.now() + 30 * 86_400_000).toISOString();
+    const last = { status: "paid", amount_piastres: body.amount_piastres, method: `OFFLINE:${body.method}`, reference: body.reference, at: new Date(paidOn).toISOString() };
+    if (existing) {
+      Object.assign(existing, { plan: plan.id, seats: body.seats, status: "active", provider: "manual", period_end: periodEnd, grace_until: null, last_payment: last });
+    } else {
+      state.customers.push({
+        workspace_id: workspaceId, workspace_name: target.name, kind: target.kind, plan: plan.id, seats: body.seats,
+        status: "active", provider: "manual", period_end: periodEnd, grace_until: null, last_payment: last,
+      });
+      state.customers.sort((a, b) => (a.workspace_id < b.workspace_id ? -1 : 1));
+    }
+    if (owned) Object.assign(owned, { plan: plan.id, seats: body.seats, plan_source: "subscription" });
+    state.recorded.push({ workspace_id: workspaceId, ...body });
+    json(response, 200, {
+      payment_id: `pay-${state.recorded.length}`, status: "paid", provider: "manual", plan: plan.id, seats: body.seats,
+      period_end: periodEnd, receipt: body.email ? "sent" : "no_address",
     });
     return;
   }
@@ -1938,7 +2009,7 @@ const server = http.createServer(async (request, response) => {
       return;
     }
     const row = state.customers.find((item) => item.workspace_id === grace[1]);
-    if (!row || row.provider !== "fawry" || !["past_due", "grace", "expired"].includes(row.status)) {
+    if (!row || !["fawry", "manual"].includes(row.provider) || !["past_due", "grace", "expired"].includes(row.status)) {
       auraError(response, 409, "conflict", "only a Fawry subscription that is past due, in grace or expired can get more grace");
       return;
     }
@@ -2047,6 +2118,35 @@ const server = http.createServer(async (request, response) => {
       failed: [],
       not_erased: notErased,
     });
+    return;
+  }
+
+  // api/admin_platform.py list_users: everyone who has signed in, by email; q matches part of an
+  // email or name; next is the last email of a full page (the real one fetches one extra row).
+  if (method === "GET" && path === "/api/v3/admin/users") {
+    if (!platformGate(response, who, "SuperAdmin")) return;
+    const q = (url.searchParams.get("q") || "").trim().toLowerCase();
+    const after = (url.searchParams.get("after") || "").toLowerCase();
+    const limit = Math.max(1, Math.min(Number(url.searchParams.get("limit") || 50), 100, Number(process.env.MOCK_DIRECTORY_PAGE || 3)));
+    const all = state.users.people
+      .filter((row) => !q || row.email.toLowerCase().includes(q) || (row.display_name || "").toLowerCase().includes(q))
+      .filter((row) => !after || row.email.toLowerCase() > after)
+      .sort((a, b) => (a.email.toLowerCase() < b.email.toLowerCase() ? -1 : 1));
+    const page = all.slice(0, limit);
+    json(response, 200, { users: page, next: all.length > limit ? page[page.length - 1].email : null });
+    return;
+  }
+
+  if (method === "POST" && path === "/api/v3/admin/users/invite-signin") {
+    if (!platformGate(response, who, "SuperAdmin")) return;
+    const body = await readBody(request);
+    const wanted = String(body.email || "").trim().toLowerCase();
+    if (state.users.people.some((row) => row.email.toLowerCase() === wanted)) {
+      json(response, 409, { detail: "they already have an account; find them in the user list" });
+      return;
+    }
+    state.invites.push(wanted);
+    json(response, 200, { email: wanted, sent: true });
     return;
   }
 

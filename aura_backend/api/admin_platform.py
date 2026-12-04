@@ -315,6 +315,98 @@ async def assign_role(
         return {"email": user.email, "role": role, "granted_by": granted_by, "revoked": revoked}
 
 
+#: Rows a page of the user directory holds at most.
+MAX_DIRECTORY_PAGE = 100
+
+
+def _like_escape(text: str) -> str:
+    return text.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
+
+
+@router.get("/users")
+async def list_users(
+    q: str = "", limit: int = 50, after: str | None = None,
+    user_info: dict = Depends(require_role("SuperAdmin")),
+):
+    """Every person who has signed in, by email, so the Users page can show who exists instead of
+    needing the exact address. ``q`` matches part of an email or name (case-insensitive); ``after``
+    is the last email of the previous page. Only people who signed in appear: an account is made by
+    signing in, and there is nothing to plan for before that."""
+    from infrastructure.db.base import get_session_factory, is_configured
+    from infrastructure.db.models import User
+
+    if not is_configured():
+        raise _unavailable()
+    limit = max(1, min(int(limit), MAX_DIRECTORY_PAGE))
+    needle = (q or "").strip()[:200]
+    statement = select(User).order_by(func.lower(User.email), User.id).limit(limit + 1)
+    if needle:
+        pattern = f"%{_like_escape(needle.lower())}%"
+        statement = statement.where(or_(
+            func.lower(User.email).like(pattern, escape="\\"),
+            func.lower(User.display_name).like(pattern, escape="\\"),
+        ))
+    if after:
+        statement = statement.where(func.lower(User.email) > after.strip().lower())
+    try:
+        async with get_session_factory()() as db:
+            found = list((await db.execute(statement)).scalars().all())
+    except Exception:
+        logger.exception("user directory lookup failed")
+        raise HTTPException(status_code=503, detail={
+            "error": "user_directory_unavailable",
+            "message": "The user directory could not be read. Try again shortly.", "retryable": True,
+        })
+    page = found[:limit]
+    users = []
+    for user in page:
+        role, granted_by = effective_role(user)
+        users.append({
+            "email": user.email, "subject": user.auth_subject, "display_name": user.display_name,
+            "role": role, "granted_by": granted_by,
+            "created_at": user.created_at.isoformat() if getattr(user, "created_at", None) else None,
+        })
+    return {"users": users, "next": page[-1].email if len(found) > limit and page else None}
+
+
+class SignInInvite(BaseModel):
+    email: str = Field(min_length=3, max_length=320)
+
+
+@router.post("/users/invite-signin")
+async def invite_to_sign_in(
+    payload: SignInInvite, request: Request, user_info: dict = Depends(require_role("SuperAdmin")),
+):
+    """For someone who has no account yet: email them to sign in once, so their plan can be set up
+    afterwards. Nothing is created. 409 if they already have an account."""
+    from infrastructure.db.base import get_session_factory, is_configured
+    from infrastructure.db.models import User
+
+    if not is_configured():
+        raise _unavailable()
+    email = payload.email.strip()
+    if any(c in email for c in "\r\n,;<> \t") or "@" not in email or "." not in email.rsplit("@", 1)[-1]:
+        raise HTTPException(status_code=422, detail="that is not a valid email address")
+    container = getattr(request.app.state, "aura", None)
+    notifier = getattr(getattr(container, "billing", None), "notifier", None) or getattr(container, "notifier", None)
+    if notifier is None:
+        raise HTTPException(status_code=503, detail={
+            "error": "email_unavailable", "message": "Email is not turned on for this deployment.", "retryable": False,
+        })
+    async with get_session_factory()() as db:
+        existing = (await db.execute(select(User).where(func.lower(User.email) == email.lower()))).scalars().first()
+    if existing is not None:
+        raise HTTPException(status_code=409, detail="they already have an account; find them in the user list")
+    before = getattr(notifier, "failures", 0)
+    await notifier.sign_in_invite(email, user_info.get("email"))
+    if getattr(notifier, "failures", 0) > before:
+        raise HTTPException(status_code=502, detail={
+            "error": "email_failed", "message": "The email could not be sent. Try again shortly.", "retryable": True,
+        })
+    await _audit(request, user_info, "admin.user.invite_signin", "user:invited", "ok", detail={"email_domain": email.rsplit("@", 1)[-1]})
+    return {"email": email, "sent": True}
+
+
 @router.get("/users/lookup")
 async def lookup_user(email: str, user_info: dict = Depends(require_role("SuperAdmin"))):
     """Find one person by the email they signed in with: their account subject (which the plan

@@ -27,6 +27,11 @@ __all__ = [
     "PaymentStatus",
     "Payment",
     "DEFAULT_PRICES",
+    "MANUAL_PROVIDER",
+    "OFFLINE_MAX_BACKDATE_DAYS",
+    "OFFLINE_METHODS",
+    "OFFLINE_PREFIX",
+    "is_offline",
     "load_prices",
     "price_for",
     "proration_for",
@@ -154,6 +159,19 @@ def add_month(at: datetime) -> datetime:
     return at.replace(year=year, month=month, day=min(at.day, calendar.monthrange(year, month)[1]))
 
 
+#: Payments an operator records after money changed hands outside the system (SaaS P1-G). Their
+#: ``Payment.method`` is ``OFFLINE:<kind>`` and they make a subscription with provider ``manual``.
+MANUAL_PROVIDER = "manual"
+OFFLINE_PREFIX = "OFFLINE:"
+OFFLINE_METHODS = ("cash", "bank_transfer", "instapay", "vodafone_cash", "other")
+#: How far back a recorded payment may be dated, in days.
+OFFLINE_MAX_BACKDATE_DAYS = 60
+
+
+def is_offline(payment: Payment) -> bool:
+    return payment.method.startswith(OFFLINE_PREFIX)
+
+
 def apply_payment(sub: Subscription | None, payment: Payment, now: datetime) -> Subscription:
     """A paid payment: activate, or extend. Paid early, the new period follows the current one;
     paid after the period ended (past due or in grace), it starts now. The caller applies each
@@ -170,8 +188,9 @@ def apply_payment(sub: Subscription | None, payment: Payment, now: datetime) -> 
         seats=payment.seats,
         status=SubscriptionStatus.ACTIVE,
         # A Fawry payment makes this a Fawry subscription, even one that was a store's: otherwise
-        # the cycle would never issue its renewals (it skips store-renewed subscriptions).
-        provider="fawry",
+        # the cycle would never issue its renewals (it skips store-renewed subscriptions). One an
+        # operator recorded makes it a ``manual`` one, which the cycle never bills.
+        provider=MANUAL_PROVIDER if is_offline(payment) else "fawry",
         period_start=start,
         period_end=add_month(start),
         updated_at=now,

@@ -24,10 +24,14 @@ import json
 import logging
 import secrets
 from dataclasses import dataclass, replace
-from datetime import timedelta
+from datetime import date, datetime, time, timedelta, timezone
 from typing import Any, Mapping
 
 from ..domain.billing import (
+    MANUAL_PROVIDER,
+    OFFLINE_MAX_BACKDATE_DAYS,
+    OFFLINE_METHODS,
+    OFFLINE_PREFIX,
     Payment,
     PaymentStatus,
     SubscriptionStatus,
@@ -49,6 +53,14 @@ BILLING_HEARTBEAT_KEY = "billing:cycle:heartbeat"
 #: Kept a week: long enough that "stale" is read from its age, not from a vanished key.
 HEARTBEAT_TTL_S = 7 * 24 * 3600
 FREE_PLAN = "free"
+
+
+def _plausible_address(value: str) -> bool:
+    """One address, no list or header tricks; the notifier checks it again before sending."""
+    if len(value) > 320 or any(c in value for c in "\r\n,;<> \t"):
+        return False
+    local, _, domain = value.partition("@")
+    return bool(local) and "." in domain and not domain.startswith(".") and not domain.endswith(".") and "@" not in domain
 
 
 @dataclass
@@ -122,7 +134,7 @@ class BillingService:
             sub = await self.subscriptions.get(workspace_id)
             if sub is None or sub.status in (SubscriptionStatus.EXPIRED, SubscriptionStatus.CANCELED):
                 raise ConflictError("there is no subscription to cancel")
-            if sub.provider != "fawry":
+            if sub.provider not in ("fawry", MANUAL_PROVIDER):
                 # Only the store can stop its own renewals: marking it canceled here would leave
                 # the person charged while AURA said otherwise (SaaS P1-F2b).
                 raise ConflictError("this subscription is managed in the App Store or Google Play; cancel it there")
@@ -174,7 +186,11 @@ class BillingService:
         page = await self.subscriptions.list_page(limit, after)
         for sub in page:
             workspace = await self.tenancy.store.get_workspace(sub.workspace_id)
-            last = (await self.payments.for_workspace(sub.workspace_id, limit=1) or [None])[0]
+            # The payment that bought the current period (``last_payment_id``), not whatever was
+            # created last: a pending renewal reference is not money received (audit CUS-01).
+            last = await self.payments.get(sub.last_payment_id) if sub.last_payment_id else None
+            if last is None:
+                last = (await self.payments.for_workspace(sub.workspace_id, limit=1) or [None])[0]
             rows.append({
                 "workspace_id": sub.workspace_id,
                 "workspace_name": workspace.name if workspace else None,
@@ -184,23 +200,24 @@ class BillingService:
                 "grace_until": sub.grace_until.isoformat() if sub.grace_until else None,
                 "last_payment": None if last is None else {
                     "status": last.status.value, "amount_piastres": last.amount_piastres,
+                    "method": last.method, "reference": last.reference_number if last.method.startswith(OFFLINE_PREFIX) else None,
                     "at": (last.paid_at or last.created_at).isoformat(),
                 },
             })
         return {"customers": rows, "next": page[-1].workspace_id if len(page) == limit else None}
 
     async def extend_grace(self, actor: str, workspace_id: str, days: int) -> dict:
-        """The operator's one write: more grace for a Fawry subscription that is behind on
-        payment -- or already expired, which brings its plan back. A store owns its own
-        subscriptions, so theirs are refused. Audited."""
+        """More grace for a Fawry or recorded-offline subscription that is behind on payment -- or
+        already expired, which brings its plan back. A store owns its own subscriptions, so theirs
+        are refused. Audited."""
         if isinstance(days, bool) or not isinstance(days, int) or not 1 <= days <= 30:
             raise ValidationError("days must be between 1 and 30")
         lock = await self.locks.lock_workspace(workspace_id)
         try:
             sub = await self.subscriptions.get(workspace_id)
             behind = (SubscriptionStatus.PAST_DUE, SubscriptionStatus.GRACE, SubscriptionStatus.EXPIRED)
-            if sub is None or sub.provider != "fawry" or sub.status not in behind:
-                raise ConflictError("only a Fawry subscription that is past due, in grace or expired can get more grace")
+            if sub is None or sub.provider not in ("fawry", MANUAL_PROVIDER) or sub.status not in behind:
+                raise ConflictError("only a Fawry or offline subscription that is past due, in grace or expired can get more grace")
             last = await self.payments.get(sub.last_payment_id) if sub.last_payment_id else None
             if last is not None and last.status is PaymentStatus.REFUNDED:
                 raise ConflictError("this subscription's last payment was refunded")
@@ -223,6 +240,75 @@ class BillingService:
         await self._audit("billing.grace_extended", actor, workspace_id,
                           {"days": days, "was": sub.status.value, "grace_until": until.isoformat()})
         return {"status": "grace", "grace_until": until.isoformat()}
+
+    async def record_offline_payment(
+        self, actor: str, workspace_id: str, *, plan_id: str, seats: int, amount_piastres: int,
+        method: str, reference: str, paid_on: date, note: str = "", email: str | None = None,
+    ) -> dict:
+        """The operator records money received outside the system (cash, bank transfer, InstaPay,
+        Vodafone Cash). It goes through the same ``_apply`` a Fawry notification does, so the period,
+        the plan and the receipt follow one set of rules; the subscription it makes is ``manual``,
+        which the cycle moves along but never bills. Audited."""
+        if method not in OFFLINE_METHODS:
+            raise ValidationError("unknown payment method", details={"methods": list(OFFLINE_METHODS)})
+        if isinstance(amount_piastres, bool) or not isinstance(amount_piastres, int) or amount_piastres <= 0:
+            raise ValidationError("the amount must be more than zero")
+        reference = (reference or "").strip()
+        note = (note or "").strip()
+        if not 1 <= len(reference) <= 200:
+            raise ValidationError("a reference of 1 to 200 characters is needed (a receipt or transfer number)")
+        if len(note) > 500:
+            raise ValidationError("the note is at most 500 characters")
+        email = (email or "").strip() or None
+        if email is not None and not _plausible_address(email):
+            raise ValidationError("the receipt address is not a valid email address")
+        now = self.clock.now()
+        today = now.date()
+        if paid_on > today:
+            raise ValidationError("the payment date cannot be in the future")
+        if paid_on < today - timedelta(days=OFFLINE_MAX_BACKDATE_DAYS):
+            raise ValidationError(f"the payment date cannot be more than {OFFLINE_MAX_BACKDATE_DAYS} days ago")
+        await self.plans.validate_plan(workspace_id, plan_id, seats)
+        list_price = price_for(self.prices, plan_id, seats)
+        owner = next((m for m in await self.tenancy.store.list_members(workspace_id) if m.role is WorkspaceRole.OWNER), None)
+        if email is not None and self.contacts is not None:
+            await self.contacts.put(workspace_id, email, now, set_by=owner.user_id if owner is not None else None)
+        lock = await self.locks.lock_workspace(workspace_id)
+        try:
+            current = await self.subscriptions.get(workspace_id)
+            if current is not None and current.provider in ("apple", "google") and current.status in (
+                    SubscriptionStatus.ACTIVE, SubscriptionStatus.PAST_DUE, SubscriptionStatus.GRACE):
+                raise ConflictError("this workspace is subscribed through an app store; cancel it there first")
+            # They paid us directly, so a Fawry reference still waiting must not be paid twice.
+            await self._void_pending_renewals(workspace_id)
+            running = current is not None and current.status in (
+                SubscriptionStatus.ACTIVE, SubscriptionStatus.PAST_DUE, SubscriptionStatus.GRACE, SubscriptionStatus.CANCELED)
+            paid_at = min(datetime.combine(paid_on, time(12), tzinfo=timezone.utc), now)
+            payment = Payment(
+                id=secrets.token_hex(12), workspace_id=workspace_id, plan_id=plan_id, seats=seats,
+                amount_piastres=amount_piastres, method=f"{OFFLINE_PREFIX}{method}",
+                purpose="renewal" if running else "initial", status=PaymentStatus.RECEIVED,
+                provider_ref=None, reference_number=reference, created_at=now, expires_at=None, paid_at=paid_at,
+            )
+            await self.payments.put(payment)
+            if self.notifier is None or self.contacts is None:
+                receipt = "email_off"
+            else:
+                receipt = "sent" if await self.contacts.get(workspace_id) else "no_address"
+            await self._apply(payment, None)
+            sub = await self.subscriptions.get(workspace_id)
+        finally:
+            await lock.release()
+        await self._audit("billing.offline_payment_recorded", actor, workspace_id, {
+            "payment_id": payment.id, "plan": plan_id, "seats": seats, "method": method, "reference": reference,
+            "amount_piastres": amount_piastres, "list_price_piastres": list_price,
+            "differs_from_list": amount_piastres != list_price, "paid_on": paid_on.isoformat(), "note": note,
+        })
+        return {
+            "payment_id": payment.id, "status": "paid", "provider": MANUAL_PROVIDER, "plan": plan_id, "seats": seats,
+            "period_end": sub.period_end.isoformat(),
+            "receipt": receipt,
+        }
 
     # -- the provider's answer ------------------------------------------------------------
 
@@ -462,7 +548,7 @@ class BillingService:
                 return
         lead = timedelta(days=self.settings.renewal_lead_days)
         if (sub.status is not SubscriptionStatus.CANCELED and sub.status is not SubscriptionStatus.EXPIRED
-                and sub.period_end - lead <= now and sub.provider not in ("apple", "google")
+                and sub.period_end - lead <= now and sub.provider not in ("apple", "google", MANUAL_PROVIDER)
                 and not await self._renewal_pending(workspace_id, now)):
             try:
                 amount = price_for(self.prices, sub.plan_id, sub.seats)
@@ -496,8 +582,11 @@ class BillingService:
             unpaid = (SubscriptionStatus.PAST_DUE, SubscriptionStatus.GRACE)
             if moved.status in unpaid and sub.status not in unpaid and sub.provider not in ("apple", "google"):
                 # Once, when it first falls behind; the stores tell their own customers.
-                await self._email(workspace_id, lambda to, name: self.notifier.past_due(
-                    to, name, moved.grace_until or (moved.period_end + grace)))
+                until = moved.grace_until or (moved.period_end + grace)
+                if sub.provider == MANUAL_PROVIDER:  # nothing was asked of them by reference code
+                    await self._email(workspace_id, lambda to, name: self.notifier.past_due_offline(to, name, until))
+                else:
+                    await self._email(workspace_id, lambda to, name: self.notifier.past_due(to, name, until))
                 await self._inbox(workspace_id, "payment_past_due", {
                     "workspace_id": workspace_id,
                     "grace_until": (moved.grace_until or (moved.period_end + grace)).isoformat(),
