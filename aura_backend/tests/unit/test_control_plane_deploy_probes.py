@@ -116,3 +116,13 @@ def test_the_revision_check_reads_the_version_route_from_the_same_origin() -> No
     verify = _steps()["Verify the deployed revision"]
     assert '"$origin/health/version"' in verify
     assert "%/health}" not in verify, "the old suffix-stripping derivation is back"
+
+def test_a_rollback_verifies_the_commit_it_checked_out() -> None:
+    """A dispatch with ``sha`` checks that commit out; both probes must expect the same one, or a
+    correct rollback is reported as a failed deploy (and a wrong one could pass)."""
+    workflow = (Path(__file__).resolve().parents[3] / ".github" / "workflows"
+                / "control-plane-deploy.yml").read_text(encoding="utf-8")
+    expected = "${{ github.event.workflow_run.head_sha || inputs.sha || github.sha }}"
+    assert f"ref: {expected}" in workflow
+    assert workflow.count(f"EXPECTED_SHA: {expected}") == 2
+    assert workflow.count("EXPECTED_SHA: ${{") == 2

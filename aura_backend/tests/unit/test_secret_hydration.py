@@ -28,8 +28,16 @@ _ENV_KEYS = (
 
 @pytest.fixture(autouse=True)
 def _clean_env(monkeypatch):
+    # hydrate_secrets_from_files() writes os.environ directly, which monkeypatch cannot undo for a
+    # key that was absent when delenv ran. Restore the whole environment afterwards, or the keys
+    # leak (e.g. a two-line AURA_DATA_ENCRYPTION_KEYS that is not a Fernet key) and make every
+    # later load_settings() in the same process fail validation.
+    saved = dict(os.environ)
     for key in _ENV_KEYS:
         monkeypatch.delenv(key, raising=False)
+    yield
+    os.environ.clear()
+    os.environ.update(saved)
 
 
 def test_secrets_encryption_key_hydrated_from_file(monkeypatch, tmp_path) -> None:

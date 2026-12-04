@@ -8,15 +8,21 @@ groups:
   - name: aura-availability
     rules:
       - alert: AuraGatewayDown
-        expr: up{job="aura-gateway"} == 0 or absent(aura_billing_enabled{job="aura-gateway"})
+        # Two labels for one job name: Grafana Cloud's Metrics Endpoint carries it in
+        # scrape_job (its own `job` is generated), the VPS Prometheus in job. on() makes the
+        # right side count only when the left is empty, and keeps one outage to one alert.
+        expr: >
+          (up{scrape_job="aura-gateway"} == 0 or up{job="aura-gateway"} == 0)
+          or on() (absent(aura_billing_enabled{scrape_job="aura-gateway"})
+          and on() absent(aura_billing_enabled{job="aura-gateway"}))
         for: 2m
         labels: {severity: critical}
         annotations:
           summary: "AURA gateway is not scrapeable"
           description: >
-            No successful scrape for 2 minutes, or no AURA metrics at all under job
-            aura-gateway (a deleted or misnamed scrape job). Check the gateway's logs and the
-            scrape job.
+            No successful scrape for 2 minutes, or no AURA metrics at all from the scrape job
+            aura-gateway (a deleted or misnamed job). Check the gateway's logs and the scrape
+            job.
 
       - alert: AuraAllProvidersUnhealthy
         expr: sum(aura_dependency_up{dependency=~"provider:.+"}) == 0

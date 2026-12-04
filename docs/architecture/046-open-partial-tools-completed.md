@@ -78,8 +78,9 @@ tests stay as they were. Two new tools are justified because they need something
 * **Row 5** is still a rule engine. It is not an independent or model-based reviewer and says so in
   `deep_review.method`; a partial diff hunk is checked by line patterns, not the AST.
 * **Row 6**: behaviour tests check contracts and docstring examples. A function with neither a doctest nor
-  simple type hints gets nothing (listed under `behaviour.skipped`). Execution is still a child process of
-  the gateway behind the existing operator flag and per-call confirmation (GAP-066).
+  simple type hints gets nothing (listed under `behaviour.skipped`). Execution was a child process of
+  the gateway when this was written; since KAN-201 it runs in the sandbox or on the paired desktop
+  (ADR-036 Group B), still behind the operator flag and per-call confirmation (GAP-066).
 * **Row 8** draws what the code and DDL contain; it runs no Mermaid renderer, so `valid` means "passes the
   checks listed", not "renders".
 * **Row 21**: surviving mutants include equivalent ones; a survivor is a question about the tests.

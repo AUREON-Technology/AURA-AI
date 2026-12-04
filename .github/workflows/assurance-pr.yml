@@ -1,0 +1,71 @@
+name: Assurance (PR)
+
+# The checks the per-app workflows do not cover: the running stack, its API, security scans and the
+# console against a real gateway. Backend, Client, Host Daemon, Admin, Eval and Hygiene CI keep
+# gating unit, architecture, static and mock-gateway tests; none of that is repeated here.
+#
+# `assurance-gate` is the one status check to require on main. No path filter on purpose: a
+# required check that does not run blocks the merge for ever.
+
+on:
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  assurance:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: stack
+            args: --profile full --suite api-journeys --suite infrastructure --suite backend-postgres --suite backend-legacy-integration --suite deployment-contract --suite deployment-image
+          - name: api-security
+            args: --profile full --suite orchestrator --suite api-contract --suite backend-security --suite python-audit --suite npm-audit --suite secret-scan
+          - name: console
+            args: --profile full --suite console-live-e2e
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
+        with:
+          python-version: "3.11"
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: "22"
+      - name: Run suites
+        env:
+          ASSURANCE_ARGS: ${{ matrix.args }}
+        run: |
+          # shellcheck disable=SC2086  # the argument list is meant to split
+          python scripts/aura-test.py --env ci $ASSURANCE_ARGS
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        if: always()
+        with:
+          name: assurance-${{ matrix.name }}
+          path: |
+            qa/reports/runs/*/report.*
+            qa/reports/runs/*/summary.md
+            qa/reports/runs/*/junit.xml
+            qa/reports/runs/*/suites/**
+            qa/reports/runs/*/stack-*.txt
+          retention-days: 14
+
+  assurance-gate:
+    needs: assurance
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Require every assurance job
+        env:
+          RESULT: ${{ needs.assurance.result }}
+        run: |
+          echo "assurance jobs: $RESULT"
+          test "$RESULT" = success

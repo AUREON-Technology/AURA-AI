@@ -433,12 +433,20 @@ class EpisodicMemory:
                 current = await self.load(session_id, owner_id)
                 if current.folded != state.folded or not _same_prefix(current.messages, overflow):
                     return False
+                folded_now = current.messages[: len(overflow)]
                 await self._write(key, replace(
                     current,
                     messages=current.messages[len(overflow):],
                     summary=summary,
                     folded=current.folded + len(overflow),
                     updated_at=time.time(),
+                    # Same rule as `append`: folding must not launder taint (KAN-101). Without it
+                    # the next turn reads a poisoned summary as clean and stops holding
+                    # side-effecting tools for confirmation.
+                    summary_tainted=(
+                        current.summary_tainted
+                        or any(is_tainted(m) for m in (*folded_now, *overflow))
+                    ),
                 ))
                 return True
         finally:

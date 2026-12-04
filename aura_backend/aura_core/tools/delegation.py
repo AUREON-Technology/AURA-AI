@@ -460,6 +460,7 @@ def _build_task_tools(tasks: AgentTaskManager, handoffs: HandoffStore | None) ->
         # Changes state (stops work the user asked for), so in a turn whose context was
         # quarantined it waits for confirmation (ADR-006), like any other side effect.
         side_effecting=True,
+        audit_target=("agent_task_id",),
         timeout_s=15.0,
     )
     async def cancel_agent_task(agent_task_id: str, context: ToolContext) -> str:

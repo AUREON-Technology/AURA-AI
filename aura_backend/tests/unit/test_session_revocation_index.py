@@ -96,6 +96,10 @@ class FakeRedis:
 @pytest.fixture
 def redis(monkeypatch) -> FakeRedis:
     fake = FakeRedis()
+    # Device ownership is also read from process-global dicts; start from none of another test's.
+    for name in ("_local_refresh_store", "_local_device_owners", "_local_device_meta"):
+        getattr(jwt_auth, name).clear()
+    jwt_auth._local_revoked_devices.clear()
     monkeypatch.setattr(jwt_auth, "get_redis_client", lambda: fake)
     monkeypatch.setattr(jwt_auth, "_legacy_tokens_until", lambda: PAST)
     # A mature deployment: the indexed code first ran here longer ago than any record lives,

@@ -16,6 +16,12 @@ const nextConfig: NextConfig = {
   // edge 302 the other way is ERR_TOO_MANY_REDIRECTS after login.
   skipTrailingSlashRedirect: true,
   poweredByHeader: false,
+  // `next dev` only: the e2e suite opens the dev server as 127.0.0.1, which Next 16 blocks by
+  // default, so pages never hydrate. Has no effect on a production build.
+  allowedDevOrigins: ["127.0.0.1"],
+  // Keep `next dev`/`next build` from writing AGENTS.md instructions into this directory.
+  agentRules: false,
+  experimental: { agentUpgrade: false },
   // Security headers on every response (audit F50): on Railway nothing sits in front of the
   // console to add them. Pages get their nonce CSP from middleware.ts; see
   // src/lib/security-headers.ts. Sources here are relative to basePath.

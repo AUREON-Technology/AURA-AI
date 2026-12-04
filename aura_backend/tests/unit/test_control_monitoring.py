@@ -130,6 +130,16 @@ class TestMonitoring:
         assert "aura-billing" in result["change"]["reason"]
         assert [r["ok"] for r in result["results"] if r["group"] == "aura-billing"] == [False]
 
+    async def test_a_grafana_cloud_scrape_is_found_by_its_scrape_job_label(self) -> None:
+        # Seen live 2026-12-03: the series carry scrape_job="aura-gateway" and a `job` Grafana
+        # chooses, so the tab read "not set up" for a scrape that worked.
+        container = _container()
+        await _connect(container, Platform.GRAFANA, "https://aurastack.grafana.net")
+        container.grafana_api.answers = {
+            'up{scrape_job="aura-gateway"}': [{"metric": {"scrape_job": "aura-gateway"}, "value": 1.0}]}
+        overview = await container.monitoring.overview(public_url="https://gw")
+        assert overview["scrape"]["state"] == "up"
+
     async def test_a_query_that_cannot_run_is_reported_not_read_as_all_clear(self) -> None:
         container = _container()
         await _connect(container, Platform.GRAFANA, "https://aurastack.grafana.net")

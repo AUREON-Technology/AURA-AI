@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
@@ -15,8 +17,10 @@ import '../data/github_integration_repository.dart';
 /// agent's GitHub tools, as an alternative to a deployment-wide admin PAT
 /// (`AURA_GITHUB_TOKEN`) an operator might otherwise have to configure. Connecting opens
 /// GitHub's authorization page in the system browser; GitHub redirects back to the *backend*
-/// (not this app) to finish the exchange, so the flow ends with the user manually returning here
-/// and pulling to refresh -- there is no deep link back into the app to wire up.
+/// (not this app) to finish the exchange. There is no deep link back into the app (no custom URL
+/// scheme is registered), so once Connect has opened GitHub this page waits: it checks again
+/// whenever the app comes back to the foreground, and every few seconds for a while, and says
+/// so as soon as the account is linked (audit E8). Pull to refresh still works.
 class GithubConnectionPage extends ConsumerWidget {
   const GithubConnectionPage({super.key});
 
@@ -50,6 +54,17 @@ class GithubConnectionPage extends ConsumerWidget {
   }
 }
 
+/// Fetches GitHub's authorization URL and opens it in the system browser (a new tab on the web).
+/// False when no browser could be opened. A seam: a widget test cannot open a browser.
+final githubAuthorizeLauncherProvider = Provider<Future<bool> Function()>((ref) => () async {
+      final authorizeUrl = await fetchGithubAuthorizeUrl(ref.read(auraApiClientProvider));
+      return launchUrl(Uri.parse(authorizeUrl), mode: LaunchMode.externalApplication);
+    });
+
+/// How long the page keeps checking on its own after Connect, and how often.
+const githubConnectWaitFor = Duration(minutes: 5);
+const githubConnectPollEvery = Duration(seconds: 3);
+
 class _StatusView extends ConsumerStatefulWidget {
   const _StatusView({required this.status});
 
@@ -62,20 +77,76 @@ class _StatusView extends ConsumerStatefulWidget {
 class _StatusViewState extends ConsumerState<_StatusView> {
   bool _busy = false;
 
+  /// Connect opened GitHub and the account is not linked yet.
+  bool _waiting = false;
+  Timer? _poll;
+  AppLifecycleListener? _lifecycle;
+
+  void _check() => ref.invalidate(githubConnectionStatusProvider);
+
+  void _startWaiting() {
+    _stopWaiting();
+    // Counted in ticks, not wall-clock time, so it is the same under a test's fake clock.
+    final ticks = githubConnectWaitFor.inMilliseconds ~/ githubConnectPollEvery.inMilliseconds;
+    _poll = Timer.periodic(githubConnectPollEvery, (timer) {
+      if (timer.tick > ticks) {
+        // Still offered by "Check now" and pull to refresh; no need to poll for ever.
+        _poll?.cancel();
+        _poll = null;
+        return;
+      }
+      _check();
+    });
+    // Back from the browser: the most likely moment the account was just linked.
+    _lifecycle = AppLifecycleListener(onResume: _check);
+    setState(() => _waiting = true);
+  }
+
+  void _stopWaiting() {
+    _poll?.cancel();
+    _poll = null;
+    _lifecycle?.dispose();
+    _lifecycle = null;
+    _waiting = false;
+  }
+
+  @override
+  void didUpdateWidget(covariant _StatusView oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (_waiting && widget.status.connected && !oldWidget.status.connected) {
+      _stopWaiting();
+      final login = widget.status.githubLogin;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted) return;
+        AuraSnackbar.show(
+          context,
+          message: login == null
+              ? context.l10n.engineeringGithubConnectedUnknown
+              : context.l10n.engineeringGithubConnectedAs(login),
+          kind: AuraSnackbarKind.success,
+        );
+      });
+    }
+  }
+
+  @override
+  void dispose() {
+    _stopWaiting();
+    super.dispose();
+  }
+
   Future<void> _connect() async {
     setState(() => _busy = true);
     try {
-      final authorizeUrl = await fetchGithubAuthorizeUrl(ref.read(auraApiClientProvider));
-      final opened = await launchUrl(
-        Uri.parse(authorizeUrl),
-        mode: LaunchMode.externalApplication,
-      );
+      final opened = await ref.read(githubAuthorizeLauncherProvider)();
       if (!opened && mounted) {
         AuraSnackbar.show(
           context,
           message: context.l10n.engineeringGithubBrowserFailed,
           kind: AuraSnackbarKind.error,
         );
+      } else if (opened && mounted) {
+        _startWaiting();
       }
     } catch (e) {
       if (mounted) {
@@ -148,6 +219,27 @@ class _StatusViewState extends ConsumerState<_StatusView> {
                     : context.l10n.engineeringGithubDisconnectedBody,
                 style: TextStyle(color: palette.textSecondary),
               ),
+              if (_waiting && !status.connected) ...[
+                const SizedBox(height: AuraSpacing.md),
+                Row(
+                  key: const Key('github-waiting'),
+                  children: [
+                    const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2)),
+                    const SizedBox(width: AuraSpacing.sm),
+                    Expanded(
+                      child: Text(
+                        context.l10n.engineeringGithubWaiting,
+                        style: TextStyle(fontSize: 13, color: palette.textSecondary),
+                      ),
+                    ),
+                    TextButton(
+                      key: const Key('github-check-now'),
+                      onPressed: _check,
+                      child: Text(context.l10n.engineeringGithubCheckNow),
+                    ),
+                  ],
+                ),
+              ],
               const SizedBox(height: AuraSpacing.lg),
               AuraButton(
                 label: status.connected ? context.l10n.engineeringGithubDisconnect : context.l10n.engineeringGithubConnect,

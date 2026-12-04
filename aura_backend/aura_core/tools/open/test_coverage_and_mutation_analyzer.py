@@ -159,6 +159,11 @@ class TestCoverageAndMutationAnalyzer:
             data = json.loads(read.text)
         except (json.JSONDecodeError, RecursionError) as exc:
             return {"loaded": False, "error": f"Invalid JSON: {exc}"}
+        return TestCoverageAndMutationAnalyzer.parse_coverage_data(data)
+
+    @staticmethod
+    def parse_coverage_data(data: Any) -> Dict[str, Any]:
+        """Summarise a decoded coverage.py JSON object into per-file and overall metrics."""
         if not isinstance(data, dict) or not isinstance(data.get("totals"), dict) \
                 or not isinstance(data.get("files", {}), dict):
             return {"loaded": False, "error": "Not a coverage.py JSON report (no 'totals' / 'files' objects)."}

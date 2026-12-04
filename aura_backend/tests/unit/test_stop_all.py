@@ -255,6 +255,17 @@ class TestTheDesktop:
 
 
 class TestRevokingDevices:
+    @pytest.fixture(autouse=True)
+    def _leave_no_devices_behind(self):
+        """jwt_auth keeps device ownership in process-global dicts; clear them so a test that
+        sorts or shards after this one does not see ``alice`` still owning these devices."""
+        from services import jwt_auth
+
+        yield
+        for name in ("_local_refresh_store", "_local_device_owners", "_local_device_meta"):
+            getattr(jwt_auth, name).clear()
+        jwt_auth._local_revoked_devices.clear()
+
     def test_revoke_devices_revokes_paired_daemons_and_leaves_the_app_login(self, container) -> None:
         from services import jwt_auth
         from services.device_kill import revoke_paired_devices

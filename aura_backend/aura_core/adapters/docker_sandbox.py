@@ -44,7 +44,9 @@ import os
 import shutil
 import stat
 import tempfile
+import threading
 import uuid
+from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Callable, Sequence
 
@@ -66,7 +68,8 @@ _WORKSPACE_LABEL = "aura.workspace"
 
 #: Marks a throwaway container started to run exactly one command. It is removed as soon as the
 #: command finishes; the label exists so one orphaned by this process dying mid-command is
-#: findable (`docker ps -a --filter label=aura.sandbox.oneshot`) rather than anonymous.
+#: findable, and :meth:`DockerSandboxRunner.reap_orphaned_commands` removes it (at startup
+#: reconciliation and on every periodic workspace reap).
 _ONESHOT_LABEL = "aura.sandbox.oneshot"
 
 #: Seconds to let a workspace's processes finish on pause before the daemon kills them. Short --
@@ -77,6 +80,57 @@ _STOP_TIMEOUT_S = 10
 #: The inner `container.wait(timeout=...)` is what normally enforces the deadline; this only
 #: bounds the case where the daemon itself stops answering, which would otherwise hang the turn.
 _WAIT_GRACE_S = 15.0
+
+#: The longest a one-shot command can legitimately run: ``run_command``'s own ceiling
+#: (``tools/coding.py::_RUN_COMMAND_MAX_TIMEOUT_S``, pinned equal by
+#: ``tests/unit/test_sandbox_orphans_and_disk.py``) plus the grace above.
+_ONESHOT_MAX_LIFETIME_S = 600 + _WAIT_GRACE_S
+
+#: A one-shot container older than this was abandoned by whoever started it (a gateway killed
+#: mid-command, a removal the daemon refused) and is removed by :meth:`reap_orphaned_commands`.
+#: The margin covers clock skew and a slow log read; nothing in flight is ever this old, so the
+#: reaper cannot take a container another gateway worker is still waiting on.
+_ONESHOT_ORPHAN_AGE_S = _ONESHOT_MAX_LIFETIME_S + 60.0
+
+#: How often a running command's workspace is measured against its disk allowance. A command
+#: writing faster than the disk fills between two checks can overshoot by at most one interval's
+#: worth of writes before it is killed.
+_DISK_POLL_S = 2.0
+
+
+def _tree_bytes(root: Path, *, stop_after: int | None = None) -> int:
+    """Bytes of regular files under ``root``, not following symlinks.
+
+    Stops early once the total passes ``stop_after``: the watchdog only needs to know that the
+    limit was crossed, and a runaway command is exactly when a full walk is most expensive.
+    """
+    total = 0
+    for directory, _dirs, files in os.walk(root, followlinks=False, onerror=lambda _e: None):
+        for name in files:
+            try:
+                info = os.lstat(os.path.join(directory, name))
+            except OSError:
+                continue
+            if stat.S_ISREG(info.st_mode):
+                total += info.st_size
+        if stop_after is not None and total > stop_after:
+            return total
+    return total
+
+
+def _container_created(container: Any) -> datetime | None:
+    """When the daemon created ``container``. ``GET /containers/json`` (what ``list`` returns)
+    gives a Unix timestamp; ``inspect`` gives RFC 3339 with nanoseconds. Either is accepted."""
+    created = (getattr(container, "attrs", None) or {}).get("Created")
+    if isinstance(created, (int, float)):
+        return datetime.fromtimestamp(created, tz=timezone.utc)
+    if isinstance(created, str) and len(created) >= 19:
+        try:
+            return datetime.strptime(created[:19], "%Y-%m-%dT%H:%M:%S").replace(tzinfo=timezone.utc)
+        except ValueError:
+            return None
+    return None
+
 
 #: Most of one stream (stdout or stderr) a one-shot command may hand back, in bytes. Deliberately
 #: the same size as `tools/coding.py::_RUN_COMMAND_STREAM_CAP_CHARS`, which caps the streaming
@@ -388,8 +442,15 @@ class DockerSandboxRunner:
         cpu_limit: float = 1.0,
         host_root: str = "",
         proxy_url: str = "",
+        disk_limit_mb: int = 0,
     ) -> None:
+        """``disk_limit_mb`` (the workspace disk quota; 0 disables) bounds how far one command
+        may grow its workspace while it runs -- see :meth:`run`."""
         self._image = image
+        self._disk_limit_bytes = max(0, int(disk_limit_mb)) * 1024 * 1024
+        #: One-shot containers this process is waiting on; the reaper never touches them.
+        self._inflight: set[str] = set()
+        self._inflight_lock = threading.Lock()
         self._network = network
         self._memory_limit = memory_limit
         self._cpu_limit = cpu_limit
@@ -586,7 +647,34 @@ class DockerSandboxRunner:
             # Never restart: a command that failed should stay failed and be reported, not be
             # retried by the daemon behind the agent's back.
             run_kwargs["restart_policy"] = {"Name": "no"}
+            # Measured before the command starts: the allowance is the quota or what the
+            # workspace already holds, whichever is larger. So a command can always *shrink* a
+            # workspace that is over quota (`rm -rf node_modules` must keep working) but can
+            # never grow one past it.
+            disk_ceiling = (
+                max(self._disk_limit_bytes, _tree_bytes(scratch)) if self._disk_limit_bytes else 0
+            )
             container = client.containers.run(**run_kwargs)
+            container_id = str(getattr(container, "id", "") or id(container))
+            with self._inflight_lock:
+                self._inflight.add(container_id)
+            stop_watch = threading.Event()
+            over_quota: dict[str, int] = {}
+            watchdog: threading.Thread | None = None
+            if disk_ceiling:
+                def _watch() -> None:
+                    while not stop_watch.wait(_DISK_POLL_S):
+                        used = _tree_bytes(scratch, stop_after=disk_ceiling)
+                        if used > disk_ceiling:
+                            over_quota["bytes"] = used
+                            try:
+                                container.kill()
+                            except Exception:
+                                logger.debug("over-quota kill failed", extra={"task": handle.task_id})
+                            return
+
+                watchdog = threading.Thread(target=_watch, name="sandbox-disk-watch", daemon=True)
+                watchdog.start()
             try:
                 try:
                     status = container.wait(timeout=timeout_s)
@@ -616,12 +704,30 @@ class DockerSandboxRunner:
                 # command, so its whole log *is* that command's output. Only the tail of each
                 # is asked for and held (see _read_streams).
                 stdout, stderr = _read_streams(container)
+                stop_watch.set()
+                if watchdog is not None:
+                    watchdog.join(timeout=_DISK_POLL_S * 2)
+                if over_quota:
+                    note = (
+                        f"command killed: the workspace grew past its "
+                        f"{disk_ceiling / (1024 * 1024):.0f} MiB disk allowance "
+                        f"({over_quota['bytes'] / (1024 * 1024):.0f} MiB). Remove build artefacts "
+                        "(for example `rm -rf node_modules`) before running it again."
+                    )
+                    return SandboxResult(
+                        stdout=stdout,
+                        stderr=f"{stderr}\n{note}" if stderr else note,
+                        exit_code=137,
+                    )
                 return SandboxResult(
                     stdout=stdout,
                     stderr=stderr,
                     exit_code=int(status.get("StatusCode", 0) or 0),
                 )
             finally:
+                stop_watch.set()
+                with self._inflight_lock:
+                    self._inflight.discard(container_id)
                 try:
                     container.remove(force=True)
                 except Exception:
@@ -792,6 +898,40 @@ class DockerSandboxRunner:
             scratch = self._host_root / handle.task_id
         if scratch is not None:
             await asyncio.to_thread(shutil.rmtree, scratch, True)
+
+    async def reap_orphaned_commands(self, *, older_than_s: float = _ONESHOT_ORPHAN_AGE_S) -> int:
+        """Remove one-shot command containers nobody is waiting on any more. Returns how many.
+
+        :meth:`run` removes its container itself, but not if this process dies mid-command or the
+        daemon refuses the removal; such a container (and its writable layer) would otherwise stay
+        until someone ran ``docker ps -a --filter label=aura.sandbox.oneshot`` by hand. A container
+        is taken only when it is older than any command can run, so one that another gateway
+        worker is still waiting on is never touched, and never one this process has in flight.
+        """
+
+        def _reap() -> int:
+            client = self._get_client()
+            now = datetime.now(timezone.utc)
+            with self._inflight_lock:
+                inflight = set(self._inflight)
+            removed = 0
+            for container in client.containers.list(all=True, filters={"label": _ONESHOT_LABEL}):
+                if str(getattr(container, "id", "")) in inflight:
+                    continue
+                created = _container_created(container)
+                if created is None or (now - created).total_seconds() < older_than_s:
+                    continue
+                try:
+                    container.remove(force=True)
+                    removed += 1
+                except Exception:
+                    logger.warning(
+                        "could not remove an orphaned one-shot container",
+                        extra={"container": str(getattr(container, "id", ""))[:12]},
+                    )
+            return removed
+
+        return await asyncio.to_thread(_reap)
 
     async def workspace_keys(self) -> Sequence[str]:
         def _keys() -> list[str]:

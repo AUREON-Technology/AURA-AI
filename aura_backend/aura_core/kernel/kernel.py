@@ -37,6 +37,7 @@ from ..domain.errors import (
     AllProvidersFailedError,
     AuraError,
     BudgetExceededError,
+    ConfirmationInvalidError,
     ConsentRequiredError,
     DependencyUnavailableError,
     OutputInvalidError,
@@ -2449,13 +2450,15 @@ class AIKernel:
     #: on the server, even when a Docker sandbox is available.
     _REQUIRES_PAIRED_DESKTOP = frozenset({"docker_build", "docker_compose", "profile_python"})
     #: Tools that require either a paired desktop or a server-side sandbox runner (`tools/coding.py`,
-    #: `tools/devtools.py`). When neither is available for this user's turn (e.g. Railway with no
-    #: paired desktop, audit T-13), advertising them only produces calls that always fail.
+    #: `tools/devtools.py`, `tools/open_exec.py`). When neither is available for this user's turn
+    #: (e.g. Railway with no paired desktop and no cloud sandbox, audit T-13), advertising them only
+    #: produces calls that always fail.
     _REQUIRES_SANDBOX_OR_DESKTOP = frozenset({
         "write_file", "write_files", "edit_file", "run_command", "clone_repository",
         "git_diff", "git_commit", "git_checkout_branch", "git_status", "git_push",
         "workspace_snapshot", "list_workspace_snapshots", "workspace_restore",
         "lint_code", "check_format", "scan_security",
+        "generate_and_run_tests", "analyze_test_quality",
     }) | _REQUIRES_PAIRED_DESKTOP
 
     def _has_server_sandbox(self) -> bool:
@@ -2562,6 +2565,9 @@ class AIKernel:
         deps = self._deps
         asked = normalise_mode(request.plan_mode)
         if resumed:
+            if deps.tools is None or deps.executor is None:
+                return PlanDecision(plan=False, mode=asked or "default", requested=asked,
+                                    reason="no_tools_or_planner")
             return PlanDecision(plan=True, mode="resumed", requested=asked, reason="approved_plan")
         if deps.planner is None or deps.executor is None or not tools:
             return PlanDecision(plan=False, mode=asked or "default", requested=asked,
@@ -3286,6 +3292,8 @@ class AIKernel:
         """
         if not request.approval_ids:
             return None
+        if self._deps.tools is None:
+            raise ConfirmationInvalidError("tools are disabled on this server")
         resume = await self._confirmations.claim(
             request.approval_ids,
             user_id=request.user_id.value,

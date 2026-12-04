@@ -200,6 +200,7 @@ def build_drift_tools(cache: Cache) -> list[Tool]:
         param("values", "array", "A sample of numbers (record).", required=False, item_type="number"),
         param("note", "string", "Free text, e.g. the eval set or release.", required=False, max_length=200),
         category=ToolCategory.DATA, sensitivity=ToolSensitivity.PERSONAL, side_effecting=True, timeout_s=10.0,
+        audit_target=("model", "metric"),
     )
     async def record_model_metric(
         operation: str, model: str, metric: str, context: ToolContext, value: float | None = None,

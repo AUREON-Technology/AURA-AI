@@ -1,0 +1,8 @@
+{
+  "name": "aura-red-team",
+  "private": true,
+  "description": "Promptfoo, pinned. Runs only on the isolated evaluation network.",
+  "dependencies": {
+    "promptfoo": "0.126.0"
+  }
+}

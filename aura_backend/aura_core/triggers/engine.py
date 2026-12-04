@@ -1,8 +1,14 @@
 """The trigger dispatch loop.
 
 Mirrors :class:`~aura_core.adapters.runtime.InMemoryEventBus`'s own rule: one broken reaction
-must never break another, or break the publisher that caused it. A trigger's ``action`` runs
-inside a try/except exactly like an event-bus handler does, and for the same reason.
+must never break another. A trigger's ``action`` runs inside a try/except, so every matching
+spec still runs, and the failures are raised together after the last of them. The outbox drain
+(``run_outbox_drain``) deletes an entry whose dispatch returns, so swallowing a failure here
+would delete an event whose reaction never happened. On the live bus the raise is caught and
+counted by the bus itself, so it never reaches the publisher.
+
+Delivery is therefore at-least-once: a retry runs every matching action again, including the
+ones that succeeded, so an action must be idempotent.
 """
 
 from __future__ import annotations
@@ -10,6 +16,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import Awaitable, Callable
 
+from ..domain.errors import ExecutionError
 from ..domain.events import DomainEvent
 from ..observability.logging import get_logger
 from ..ports.storage import InsightSink
@@ -42,6 +49,7 @@ class TriggerEngine:
 
     async def handle(self, event: DomainEvent, *, context: TriggerContext) -> list[str]:
         fired: list[str] = []
+        failures: list[tuple[str, Exception]] = []
         for spec in self._specs:
             if not isinstance(event, spec.event_types):
                 continue
@@ -54,8 +62,20 @@ class TriggerEngine:
             try:
                 await spec.action(event, context)
                 fired.append(spec.name)
-            except Exception:
-                logger.warning("trigger action failed", extra={"trigger": spec.name})
+            except Exception as exc:
+                logger.warning(
+                    "trigger action failed",
+                    extra={"trigger": spec.name, "error": type(exc).__name__},
+                )
+                failures.append((spec.name, exc))
+        if failures:
+            raise ExecutionError(
+                "trigger action failed: "
+                + "; ".join(f"{name}: {type(exc).__name__}: {exc}" for name, exc in failures),
+                details={"triggers": [name for name, _ in failures]},
+                cause=failures[0][1],
+                retryable=True,
+            )
         return fired
 
     def __len__(self) -> int:

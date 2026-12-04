@@ -2,6 +2,7 @@
 // Browser smoke test for the AURA web app: loads it in headless Chromium at a desktop and a phone
 // width and fails on anything that would break it for a visitor:
 //   - the splash never goes away (Flutter did not paint),
+//   - read-aloud audio (a data: URL) blocked by the CSP,
 //   - a Content-Security-Policy violation, a failed request, a >=400 response, or a console error,
 //   - an invite link that leaves its single-use token in the address bar.
 //
@@ -47,6 +48,16 @@ async function visit(browser, name, viewport, url, wait) {
     problems.push('the loading splash never went away: the app did not paint');
   }
   await page.waitForTimeout(wait || 3000);
+  // Read-aloud plays the /voice/speak WAV from a data: URL (audioplayers_web), which the policy's
+  // media-src must allow; a violation here means the speaker button fails in a browser.
+  const mediaViolation = await page.evaluate(() => new Promise((resolve) => {
+    const onViolation = (e) => resolve(e.violatedDirective);
+    document.addEventListener('securitypolicyviolation', onViolation, { once: true });
+    const audio = new Audio('data:audio/wav;base64,UklGRiQAAABXQVZFZm10IBAAAAABAAEAQB8AAEAfAAABAAgAZGF0YQAAAAA=');
+    audio.load();
+    setTimeout(() => resolve(null), 1500);
+  }));
+  if (mediaViolation) problems.push(`CSP blocks data: audio (${mediaViolation}): read-aloud would fail`);
   const painted = await page.evaluate(() => !!document.querySelector('flutter-view, flt-glass-pane'));
   if (!painted) problems.push('no Flutter view in the page');
   if (shots) await page.screenshot({ path: path.join(shots, `${name}.png`) });

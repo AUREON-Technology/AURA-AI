@@ -32,6 +32,7 @@ from urllib.parse import urlparse
 from ..domain.errors import ToolExecutionError
 from ..domain.memory import SHARED_MEMORY_SCOPE, MemoryKind, MemoryQuery, readable_scopes
 from ..domain.network import is_internal_address
+from ..security.pinned_http import pinned_transport
 from ..domain.tools import NETWORK_TAG, ToolCategory, ToolSensitivity
 from ..ports.runtime import Tool, ToolContext
 from .fact_grounding import check_fact_support
@@ -709,22 +710,25 @@ def _assert_public_url(url: str, allowed_hosts: frozenset[str], tool_name: str) 
     return url
 
 
-async def _assert_resolves_publicly(host: str, tool_name: str) -> None:
-    """Reject a hostname whose DNS resolves to a private or internal address.
+async def _assert_resolves_publicly(host: str, tool_name: str) -> tuple[str, ...]:
+    """Resolve ``host`` once, refuse it if any answer is private, and return the answers.
 
     ``_assert_public_url`` only inspects the literal URL string: an IP-literal URL is checked
     directly, but an allowlisted *hostname* is only checked against the allowlist, never against
     what it actually resolves to. That gap is a DNS-rebinding SSRF -- an allowlisted domain whose
     record points at ``169.254.169.254`` or ``127.0.0.1`` (now, or once the operator no longer
     controls its DNS) would otherwise be fetched without complaint, string allowlist satisfied.
-    Resolving immediately before the request narrows, though does not eliminate, the TOCTOU window
-    a full IP-pinning fetch would close -- DNS could still change in the moment between this check
-    and the connection ``httpx`` makes a line later.
+
+    Checking is only half of it. If the HTTP client resolved the name again to connect, a record
+    with a zero TTL could answer publicly here and privately a moment later. So the addresses
+    returned here are the *only* ones the fetch may connect to (:func:`_pinned_transport`); the
+    name is never resolved a second time.
     """
     try:
         infos = await asyncio.to_thread(socket.getaddrinfo, host, None)
     except socket.gaierror as exc:
         raise ToolExecutionError(f"could not resolve host {host!r}: {exc}", tool=tool_name) from exc
+    addresses: list[str] = []
     for _family, _kind, _proto, _canon, sockaddr in infos:
         # getaddrinfo reports scoped IPv6 as "fe80::1%eth0"; the scope id is not part of the
         # address and would make ip_address() raise instead of refusing.
@@ -734,6 +738,15 @@ async def _assert_resolves_publicly(host: str, tool_name: str) -> None:
                 f"host {host!r} resolves to a private address ({address}); refusing to fetch",
                 tool=tool_name,
             )
+        if str(address) not in addresses:
+            addresses.append(str(address))
+    if not addresses:
+        raise ToolExecutionError(f"host {host!r} resolved to no address", tool=tool_name)
+    return tuple(addresses)
+
+
+#: Module-level so tests can substitute a mock transport for the pinned one.
+_pinned_transport = pinned_transport
 
 
 _MARKUP_BLOCK_OPEN = re.compile(r"<(?:script|style)\b", re.I)
@@ -812,7 +825,8 @@ def build_http_tool(
     )
     async def fetch_url(url: str, offset: int = 0) -> str:
         _assert_public_url(url, allowlist, "fetch_url")
-        await _assert_resolves_publicly(urlparse(url).hostname or "", "fetch_url")
+        host = urlparse(url).hostname or ""
+        addresses = await _assert_resolves_publicly(host, "fetch_url")
         try:
             import httpx
         except ImportError as exc:  # pragma: no cover
@@ -820,7 +834,8 @@ def build_http_tool(
 
         notes: list[str] = []
         async with httpx.AsyncClient(
-            timeout=timeout_s, follow_redirects=False, headers={"User-Agent": "AURA/3.0"}
+            timeout=timeout_s, follow_redirects=False, headers={"User-Agent": "AURA/3.0"},
+            transport=_pinned_transport(host, addresses),
         ) as client:
             # Redirects are not followed: a redirect is a trivial allowlist bypass, since the
             # allowed host can redirect to an internal address.
@@ -1110,7 +1125,7 @@ def default_tools(
 
         tools += build_graph_tools(graph_store)
     if enable_open_exec_tools:
-        # ADR-036 group B: runs project code in a child of *this* process. Operator opt-in only,
-        # and each tool still needs `engineer_agent` plus a per-call confirmation.
-        tools += build_open_exec_tools()
+        # ADR-036 group B: runs generated/supplied tests inside `sandbox_runner` (never in the
+        # gateway process). Operator opt-in only, behind `engineer_agent` plus confirmation.
+        tools += build_open_exec_tools(sandbox_runner)
     return tools
