@@ -142,7 +142,8 @@ class ShellLayout extends ConsumerWidget {
 
   bool _showCaptureFab(BuildContext context) {
     final path = GoRouterState.of(context).uri.path;
-    return !path.startsWith('/chat');
+    // It asks Copilot, so a build without Copilot (the desktop app) has no button.
+    return !path.startsWith('/chat') && isReachableRoute('/chat', desktop: isDesktopIde);
   }
 
   @override
@@ -400,7 +401,9 @@ class _RailShortcuts extends StatelessWidget {
         l10n.settingsAutomationsTitle,
         '/automations',
       ),
-    ];
+    ].where((link) => isReachableRoute(link.$3, desktop: isDesktopIde)).toList();
+    // The desktop app shows none of them, so no heading over an empty list either.
+    if (links.isEmpty) return const SizedBox.shrink();
     return SizedBox(
       width: 232,
       child: Padding(

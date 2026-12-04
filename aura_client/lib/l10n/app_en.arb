@@ -3435,6 +3435,10 @@
   "@ideActivityPanelTooltip": {
     "description": "Desktop IDE activity bar: bottom panel toggle tooltip with its shortcut"
   },
+  "ideActivitySettings": "Settings and sign out",
+  "@ideActivitySettings": {
+    "description": "Desktop IDE activity bar: opens the app's Settings (You) screen"
+  },
   "ideActivityPanelProblems": "Panel, {count, plural, =1{1 problem} other{{count} problems}}",
   "@ideActivityPanelProblems": {
     "description": "Desktop IDE activity bar: screen-reader label of the bottom panel toggle when it carries a problem-count badge",
@@ -3512,6 +3516,10 @@
   "ideCmdShowControlCenter": "Show AURA Control Center",
   "@ideCmdShowControlCenter": {
     "description": "Desktop IDE command palette"
+  },
+  "ideCmdOpenSettings": "Open Settings",
+  "@ideCmdOpenSettings": {
+    "description": "Desktop IDE command palette: opens the app's Settings (You) screen"
   },
   "ideCmdHideSidebar": "Hide Side Bar",
   "@ideCmdHideSidebar": {

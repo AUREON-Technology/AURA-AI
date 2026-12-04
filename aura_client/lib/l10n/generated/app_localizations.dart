@@ -4526,6 +4526,12 @@ abstract class AppLocalizations {
   /// **'Terminal, Output & Problems (Ctrl+Shift+J)'**
   String get ideActivityPanelTooltip;
 
+  /// Desktop IDE activity bar: opens the app's Settings (You) screen
+  ///
+  /// In en, this message translates to:
+  /// **'Settings and sign out'**
+  String get ideActivitySettings;
+
   /// Desktop IDE activity bar: screen-reader label of the bottom panel toggle when it carries a problem-count badge
   ///
   /// In en, this message translates to:
@@ -4627,6 +4633,12 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Show AURA Control Center'**
   String get ideCmdShowControlCenter;
+
+  /// Desktop IDE command palette: opens the app's Settings (You) screen
+  ///
+  /// In en, this message translates to:
+  /// **'Open Settings'**
+  String get ideCmdOpenSettings;
 
   /// Desktop IDE command palette: toggle the primary sidebar (currently shown)
   ///
