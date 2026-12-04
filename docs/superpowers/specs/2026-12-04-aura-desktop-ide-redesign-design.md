@@ -245,12 +245,15 @@ belongs in the phase 4 ADR.
 One server record: name, description, code link (a folder on a computer, or a GitHub repo), its
 sessions, its files. The phone spec defines the phone screens.
 
-> **Correction, found after approval.** The app already has "Engineer Projects": a task that gets a
-> written plan, the owner's approval, a build and a delivery, with a New project screen, a Projects
-> list and push alerts when it needs the person or finishes (`docs/superpowers/plans/*engineer-projects*`,
-> `/engineer-tasks`). The project described here is a different thing with the same name. Phase 5
-> must not be planned until the owner says whether they are one, linked, or renamed. Phase 5 should
-> also reuse that feature's alerts and longer approval wait where it can. Not checked further.
+**Projects and today's "Engineer Projects" are linked, not one** (owner's answer, given in the
+phone spec session). "Project" means the record above. Today's Engineer Projects (a task with a
+written plan, approval, build and delivery; `/engineer-tasks`) are renamed **"Builds"** in every
+UI. A build can optionally belong to a project and then takes its code link and files; builds
+without a project keep working; planning, approval and delivery are unchanged. The build-to-project
+link and its migration are the phone spec's (section 8, P9). Any "Projects" text for those tasks
+that the desktop app shows takes the same rename; the desktop build does not route
+`/engineer-tasks` today. Phase 5 should reuse that feature's alerts and approval waiting where it
+can.
 
 In the IDE (the designer drew none, so reuse the design's popover style):
 
@@ -274,7 +277,7 @@ In the IDE (the designer drew none, so reuse the design's popover style):
 | Choosing a computer | `host_device_id` accepted; else the most recently connected | the phone always sends the computer it shows |
 | Held actions | arguments only on the originating turn; `/approvals` has none | 4.6 |
 | Pairing, auto-approve, live sessions | none | 4.3, 4.4, 4.6 |
-| Projects | "Engineer Projects" exist as project tasks (see 4.7) | 4.7 |
+| Projects | none; today's "Engineer Projects" become "Builds" (4.7) | 4.7 |
 
 Approval itself stays `POST /chat` with `approval_ids`. Push alerts (needs approval, finished,
 failed), their sending for held actions, push registration, quiet hours and "chat replies"
@@ -503,7 +506,6 @@ be built on today's remote control, but file reading needs phase 4 and joining n
 
 ## 13. Still undecided
 
-- How the new "project" relates to today's Engineer Projects (4.7).
 - Whether Connectors (only GitHub has a user-facing backend today) and Test & Debug are specced
   next, and when.
 - The phone's cloud sessions and GitHub tasks beyond what is said here (phone spec).
