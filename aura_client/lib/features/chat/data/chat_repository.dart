@@ -280,6 +280,28 @@ class ChatRepository {
     });
   }
 
+  /// Every conversation's newest assistant reply at once, by conversation id: what a list of
+  /// sessions needs to say how each one stands. One query, as [watchConversationTitles] is, and
+  /// mapped through the table so the encrypted columns are decrypted as everywhere else.
+  Stream<Map<String, Message>> watchLatestAssistantMessages() {
+    return _db
+        .customSelect(
+          'SELECT m.* FROM messages m WHERE m.role = \'assistant\' AND m.created_at = '
+          '(SELECT MAX(f.created_at) FROM messages f '
+          'WHERE f.conversation_id = m.conversation_id AND f.role = \'assistant\')',
+          readsFrom: {_db.messages},
+        )
+        .watch()
+        .map((rows) {
+      final latest = <String, Message>{};
+      for (final row in rows) {
+        final message = _db.messages.map(row.data);
+        latest.putIfAbsent(message.conversationId, () => message);
+      }
+      return latest;
+    });
+  }
+
   /// What the person set on each chat (its title, pin and archive flag), by conversation id. Only chats that
   /// have something set are present.
   Stream<Map<String, ChatConversation>> watchConversationSettings() {
