@@ -135,14 +135,17 @@ def register_workspace_ops(
         sees_all = mine.role in (WorkspaceRole.OWNER, WorkspaceRole.ADMIN)
         members = await tenancy.list_members(me, workspace_id) if sees_all else [mine]
         used = await container.plans.member_tokens(workspace_id, [m.user_id for m in members])
+        rows = []
+        for m in members:
+            # A SuperAdmin may have set this person's own limit (console); otherwise the plan's.
+            allowed, source = await container.plans.token_allowance(workspace_id, m.user_id)
+            rows.append({"user_id": m.user_id, "email": m.email, "role": m.role.value,
+                         "used": used.get(m.user_id, 0), "allowed": allowed, "allowed_source": source,
+                         "you": m.user_id == me})
         body["tokens"] = {
             "per_user_allowed": body.get("tokens_per_user_allowed", 0),
             "scope": "all_members" if sees_all else "self",
-            "members": [
-                {"user_id": m.user_id, "email": m.email, "role": m.role.value,
-                 "used": used.get(m.user_id, 0), "you": m.user_id == me}
-                for m in members
-            ],
+            "members": rows,
         }
         return JSONResponse(content=body)
 

@@ -8720,5 +8720,7 @@
   "planTokensMemberReached": "Has used this month's tokens.",
   "planTokensOnlyYours": "Owners and admins see every member's usage.",
   "usagePlanTokens": "Tokens: {used} of {allowed}",
-  "@usagePlanTokens": {"placeholders": {"used": {"type": "String"}, "allowed": {"type": "String"}}}
+  "@usagePlanTokens": {"placeholders": {"used": {"type": "String"}, "allowed": {"type": "String"}}},
+  "engineeringGithubWaiting": "Finish connecting in your browser. This page updates when you come back.",
+  "engineeringGithubCheckNow": "Check now"
 }
