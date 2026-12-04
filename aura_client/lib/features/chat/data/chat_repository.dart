@@ -14,7 +14,7 @@ import 'package:aura_client/core/undo/undoable_deletes.dart';
 import 'package:aura_client/core/network/aura_api_client.dart';
 import 'package:aura_client/core/network/aura_api_error.dart';
 import 'package:aura_client/core/ai/engineer/engineer_consent_repository.dart';
-import 'agent_config_repository.dart';
+import 'active_agent.dart';
 import 'chat_connection_error.dart';
 import 'server_approvals.dart';
 import 'turn_meta.dart';
@@ -927,6 +927,7 @@ class ChatRepository {
     final toolCalls = <Map<String, dynamic>>[];
     var meta = TurnMeta(workspaceRoot: workspaceRoot, desktopTaskIsolation: desktopTaskIsolation);
     final steps = <TurnStep>[];
+    final loopNotes = <String>[];
     // F21: only a `done` frame says the turn finished. A stream that simply ends without one was
     // cut short (a proxy closing the connection, a server restart) and must not read as complete.
     var sawDone = false;
@@ -1089,6 +1090,8 @@ class ChatRepository {
             meta = done.copyWith(
               revised: meta.revised,
               steps: steps,
+              // The loop's own frames arrive before `done`, which does not repeat them.
+              loopNotes: loopNotes,
               // Client-side: where the turn ran, so approving its held calls after a restart
               // resumes it in the same folder and worktree (G-14a, WP4).
               workspaceRoot: workspaceRoot,
@@ -1113,6 +1116,14 @@ class ChatRepository {
             }
             // No name-only fallback any more: a tool name cannot approve anything (F-04), so a
             // guessed entry from informational `tool_calls` frames could never be confirmed.
+            break;
+          case SseEventKind.loop:
+            final note = loopFrameNote(event.loopType, event.loopData);
+            if (note != null && !loopNotes.contains(note)) {
+              loopNotes.add(note);
+              meta = meta.copyWith(loopNotes: List.of(loopNotes));
+              await _updateMessageTurnMeta(assistantMsgId, meta);
+            }
             break;
           case SseEventKind.unknown:
             debugPrint("[ChatRepository] ignoring unrecognised SSE frame type: ${event.unknownType}");

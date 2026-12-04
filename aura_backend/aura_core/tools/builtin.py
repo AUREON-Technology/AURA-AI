@@ -350,12 +350,19 @@ def build_memory_tools(memory_engine: Any) -> list[Tool]:
               "words.", max_length=500),
         param("subject", "string", "A 1-3 word topic label, e.g. 'diet' or 'work location'.",
               required=False, max_length=64),
+        param("corrects_earlier", "boolean", "True only when the user is correcting or updating "
+              "something they said before on this same subject (\"actually my manager is Omar "
+              "now\"): the earlier fact on that subject is replaced. Needs a subject. Leave it "
+              "false for an additional fact (\"I also like coffee\").", required=False),
         category=ToolCategory.MEMORY,
         sensitivity=ToolSensitivity.PERSONAL,
         side_effecting=True,
         timeout_s=10.0,
     )
-    async def remember_fact(fact: str, context: ToolContext, subject: str | None = None) -> str:
+    async def remember_fact(
+        fact: str, context: ToolContext, subject: str | None = None,
+        corrects_earlier: bool = False,
+    ) -> str:
         # A NUL byte is legal Python and illegal in a Postgres text column; stripping it here keeps
         # one odd character from turning into a storage error.
         fact = fact.replace("\x00", "").strip()
@@ -394,6 +401,12 @@ def build_memory_tools(memory_engine: Any) -> list[Tool]:
                 raise ToolExecutionError(
                     f"the fact was not stored: {support.explain()}", tool="remember_fact"
                 )
+        if corrects_earlier and not subject:
+            raise ToolExecutionError(
+                "a correction needs a subject (a 1-3 word topic label) so it is clear what it "
+                "replaces; call again with one, or without corrects_earlier for a new fact",
+                tool="remember_fact",
+            )
         record = await memory_engine.remember(
             owner_id=context.user_id,
             content=fact,
@@ -401,6 +414,7 @@ def build_memory_tools(memory_engine: Any) -> list[Tool]:
             subject=subject or None,
             source=f"tool:remember_fact:{context.correlation_id}",
             scope=getattr(context, "memory_scope", None) or SHARED_MEMORY_SCOPE,
+            corrects_subject=bool(corrects_earlier),
         )
         return f"Recorded: {record.content}"
 
@@ -981,6 +995,7 @@ def default_tools(
     memory_engine: Any = None,
     personal_os_store: Any = None,
     workspace: str | Path | None = None,
+    read_ledger: Any = None,
     allowed_http_hosts: Sequence[str] = (),
     enable_weather: bool = False,
     sandbox_runner: Any = None,
@@ -1047,7 +1062,7 @@ def default_tools(
         tools += build_personal_os_crud_tools(personal_os_store)
     # ADR-045: one ledger of what the agent last read or wrote, shared by read_file, the Engineer's
     # write_file/edit_file and check_file_staleness (in memory; a restart only loses baselines).
-    read_ledger = FileReadLedger()
+    read_ledger = read_ledger if read_ledger is not None else FileReadLedger()
     if workspace is not None:
         tools += build_file_tools(workspace, read_ledger=read_ledger)
         # ADR-042: structured readers over the same confined directory. Each is registered only if what

@@ -18,7 +18,7 @@ import 'package:aura_client/core/auth/token_manager.dart';
 import 'package:aura_client/core/network/aura_api_client.dart';
 import 'package:aura_client/core/network/aura_api_error.dart';
 import 'package:aura_client/core/security/encryption_service.dart';
-import 'package:aura_client/features/chat/data/agent_config_repository.dart';
+import 'package:aura_client/features/chat/data/active_agent.dart';
 import 'package:aura_client/features/chat/data/chat_connection_error.dart';
 import 'package:aura_client/features/chat/data/chat_repository.dart';
 import 'package:aura_client/features/chat/data/turn_meta.dart';

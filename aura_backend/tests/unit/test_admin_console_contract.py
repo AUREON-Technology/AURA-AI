@@ -149,3 +149,25 @@ class TestNamespacedLocalModels:
             response = client.delete("/api/v3/admin/local-models/library%2Fllama3%3A8b")
         assert response.status_code == 200
         assert deleted == ["library/llama3:8b"]
+
+
+class TestForcedModelTransition:
+    """``force`` skips the stage graph, so it is a Super Admin's call (backlog item 10)."""
+
+    URL = "/api/v3/admin/models/no-such-model/transition?version=1"
+
+    def test_an_admin_cannot_force_a_transition(self, container) -> None:
+        with _client(container, role="Admin") as client:
+            response = client.post(self.URL, json={"to": "production", "force": True})
+        assert response.status_code == 403
+
+    def test_a_super_admin_passes_the_force_gate(self, container) -> None:
+        # The model does not exist, so getting a 404 (not a 403) shows the gate let them through.
+        with _client(container, role="SuperAdmin") as client:
+            response = client.post(self.URL, json={"to": "production", "force": True})
+        assert response.status_code == 404
+
+    def test_an_unforced_transition_is_still_an_admin_call(self, container) -> None:
+        with _client(container, role="Admin") as client:
+            response = client.post(self.URL, json={"to": "canary"})
+        assert response.status_code == 404

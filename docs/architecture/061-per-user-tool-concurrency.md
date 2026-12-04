@@ -1,0 +1,118 @@
+# ADR-061 — A per-user share of the shared tool pool
+
+**Status:** Accepted (mechanism); the production value is an open decision · **Date:** 2026-11-30 ·
+**Related:** ADR-058, audit problem 8 of the Execution Lifecycle ticket (KAN-11)
+
+## Context
+
+`ToolRegistry` runs sandboxed tool calls under one `asyncio.Semaphore` per process, sized by
+`AURA_TOOLS_MAX_PARALLEL` (default 4). The slots are shared by every user. One user with a burst of
+slow calls (a planned turn with `max_parallel` ready steps, several open chats, a background task)
+could hold every slot, and each other user's calls waited behind them.
+
+What existed before, and what it does not cover:
+
+| Existing control | Scope | Does it stop this? |
+|---|---|---|
+| `AURA_TOOLS_MAX_CALLS_PER_TURN` (6) and a persona's `tool_budget` | one turn | No: it counts calls, not concurrency, and says nothing about a user's other turns |
+| `AURA_RATE_LIMIT_USER_PER_MINUTE` (60) | HTTP requests per user | No: one request can fan out to many tool calls |
+| `AURA_AGENT_TASKS_MAX_CONCURRENT_PER_USER` (1) | background task runs | Only the task queue, not the tools a task's turn runs |
+| `AURA_LLM_USER_MAX_CONCURRENT_GENERATIONS` (0 = off) | model generations | Different resource; same design, used here as the precedent |
+
+## Decision
+
+Add `AURA_TOOLS_USER_MAX_PARALLEL` (`ToolSettings.user_max_parallel`). When above `0`, no user may
+have more than that many tool calls running at once in a process. Further calls of that user **wait**
+(they do not fail), and wait *before* taking a pool slot, so they hold nothing while queued. It must
+be `<= AURA_TOOLS_MAX_PARALLEL`; a larger value is a configuration error.
+
+**Default `0` = off.** This ADR does not choose a number. The right share depends on the pool size,
+the number of workers and how many users are active together, which is a capacity decision. A
+sensible starting point, if the operator wants one, is `max_parallel / 2`; with the default pool
+of 4 that is `2`, so one user can use half the pool and two users together can fill it.
+
+### Why it holds on every path
+
+Every tool call, from every entry point, goes through `ToolRegistry.execute`, which is where the
+pool slot is taken, so that is where the share is taken, keyed on `ToolContext.user_id`:
+
+| Path | Why it is covered |
+|---|---|
+| `/chat` and `/chat/stream` | `kernel.run` and `kernel.stream` both execute plans through the registry (tested for both together) |
+| Delegation (`delegate_to_agent`) | a sub-turn runs the kernel again with the parent's `user_id`; its tool calls take the same user's share (tested). The delegating tool itself holds no share while it waits (it is tagged `NESTED_DISPATCH_TAG`, as it already holds no pool slot): if it held one, a user whose share is 1 could never run its own child |
+| Background tasks | they run the kernel with the task owner's `user_id` |
+| Another persona (Orchestrator, a specialist) | the key is the user, not the persona; asking as another persona opens no second allowance (tested) |
+| Concurrent requests | the count is kept in the process, and entries are created and counted before the first `await`, so there is no check-then-act window (tested with 6-10 simultaneous calls) |
+
+Nothing is read from the client: the key is `context.user_id`, which the gateway sets from the
+authenticated principal.
+
+Host-routed calls (the user's own desktop) take neither a pool slot nor a share, as before: the
+work is on the user's machine, and most of the wait is a human approving.
+
+### What a cancelled or failed call does
+
+The call is counted when it starts waiting and un-counted in a `finally`, whether it ran, failed,
+timed out or was cancelled while queued (tested). An entry with no holders or waiters is removed, so
+the table does not grow with the number of users ever seen (tested).
+
+## Limits, stated plainly
+
+- **Per process.** `AURA_WORKERS` gateway workers and each Celery worker build their own registry,
+  so a user's real ceiling is `share x processes`. The LLM admission controller has the same limit.
+  A cross-process (Redis) version is not built.
+- **This is concurrency, not a quota.** It does not cap how many tool calls a user makes per day or
+  per hour. That would be a product limit with a number nobody has chosen; it is an open decision
+  (below), not something to hardcode.
+- The pool itself is still first come first served among users who are under their share.
+
+## Effective limit with several workers
+
+The share and the pool are **per process**; nothing is shared between processes (no Redis counter).
+The gateway runs `AURA_WORKERS` uvicorn processes (default 4 in `docker-compose.prod.yml`, the image
+`CMD` and therefore Railway; 2 in `docker-compose.dev.yml`; the bootstrap script suggests 2 on a
+16 GB host and 4 from 24 GB). Background delegation (`delegate_to_agent background=true`) runs as an
+asyncio task *inside the gateway process* that started it, so it uses that process's share. The Celery
+workers (`worker-realtime -c 4`, `worker-ingestion -c 2`) build their own registries, and what they run
+is scheduled jobs (insights, briefings, ingestion, consolidation), not a user's chat turns; whether any
+of those calls user-facing tools was not traced and is not counted below.
+
+With pool `P = AURA_TOOLS_MAX_PARALLEL` (4), share `S = AURA_TOOLS_USER_MAX_PARALLEL` and `W` gateway
+workers, in the worst case, when one user's requests land on different workers:
+
+| | per process | across the gateway |
+|---|---|---|
+| Pool (all users) | `P` | `P x W` |
+| One user, share off (`S = 0`) | up to `P` | up to `P x W` |
+| One user, share on | up to `S` | up to `S x W` |
+
+Examples: `W = 4, P = 4` gives a pool of 16 for everyone; `S = 2` lets one user take at most 8 of them
+(half), `S = 1` at most 4 (a quarter). Requests of one user are not pinned to a worker, so the
+aggregate is the figure to plan with; it is the *per-process* figure only if `W = 1`. The LLM
+admission controller deals with the same arithmetic by dividing the declared cap by
+`AURA_LLM_ADMISSION_PROCESSES`; that is not possible here, because a share cannot go below 1.
+
+### Starting values (not measured, not applied)
+
+Nothing in the repository sets `AURA_TOOLS_MAX_PARALLEL` or `AURA_TOOLS_USER_MAX_PARALLEL` for any
+target, so both run on code defaults (4 and 0). These are starting points to load-test, not decisions:
+
+| Target | Workers (from the repo) | `AURA_TOOLS_MAX_PARALLEL` | `AURA_TOOLS_USER_MAX_PARALLEL` | Aggregate for one user |
+|---|---|---|---|---|
+| VPS (`docker-compose.prod.yml`) | `AURA_WORKERS`, default 4 (2 on a 16 GB host) | keep 4 | 2 | 8 of 16 (4 of 8 with 2 workers) |
+| Railway gateway | image default `AURA_WORKERS` 4; **the actual value is set in the dashboard and is not in the repo** | keep 4 | 2, once the real worker count is known | `2 x W` |
+
+Why 2 and not 1: a planned turn may have up to `max_parallel` independent ready steps, and a share of
+1 would run them one after another, which costs latency on legitimate multi-step turns. Why not 3-4:
+the point is that no single user can take the whole pool of a worker. Missing information that would
+change this: the Railway service's `AURA_WORKERS`, instance CPU and memory, the number of concurrently
+active users in production, and the measured duration of the slowest tools (the share matters only
+when calls are slow enough to overlap). A load test with `tests/load` against a real stack would
+settle it; it was not run.
+
+## Open decisions for the owner
+
+1. The production value of `AURA_TOOLS_USER_MAX_PARALLEL` (and whether the VPS and Railway targets
+   differ). Until it is set, behaviour is unchanged.
+2. Whether a per-user call-count quota (per hour or per day) is wanted at all. If yes: the unit,
+   the window and what happens at the limit (refuse, or wait).

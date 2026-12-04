@@ -20,7 +20,7 @@ import 'package:aura_client/core/design_system/design_system.dart';
 import 'package:aura_client/core/network/aura_failure.dart';
 import 'package:aura_client/core/network/aura_failure_view.dart';
 import 'package:aura_client/core/workspaces/active_workspace.dart';
-import 'package:aura_client/features/chat/data/agent_config_repository.dart';
+import 'package:aura_client/features/chat/data/active_agent.dart';
 import 'package:aura_client/features/chat/data/agents_repository.dart';
 import 'package:aura_client/features/chat/data/chat_repository.dart';
 import 'package:aura_client/features/chat/presentation/chat_view_model.dart';

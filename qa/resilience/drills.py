@@ -97,6 +97,18 @@ def finds(who: users.SyntheticUser, marker: str) -> tuple[bool, str]:
     return status == 200 and marker in body, f"{status} {body[:300]}"
 
 
+def wait_found(who: users.SyntheticUser, marker: str, within_s: float = RECOVER_WITHIN_S) -> tuple[bool, str]:
+    """``finds``, retried while the restarted service comes back. Readiness cannot be the signal:
+    it stays healthy with Postgres or Redis stopped, so it answers before they have returned.
+    Data that really was lost still fails once the time runs out."""
+    deadline = time.monotonic() + within_s
+    while True:
+        found, detail = finds(who, marker)
+        if found or time.monotonic() >= deadline:
+            return found, detail
+        time.sleep(2)
+
+
 def drill(results: Results, service: str, who: users.SyntheticUser, marker: str, probe) -> None:
     identifier = container(service)
     print(f"--- stopping {service}", flush=True)
@@ -114,8 +126,9 @@ def drill(results: Results, service: str, who: users.SyntheticUser, marker: str,
     results.check(f"{service}-restart: gateway recovers without a restart", recovered is not None,
                   f"not ready after {RECOVER_WITHIN_S}s", severity="critical")
     if recovered is not None:
-        results.metrics[f"{service}_recovery_s"] = round(recovered, 1)
-        found, detail = finds(who, marker)
+        started = time.monotonic()
+        found, detail = wait_found(who, marker)
+        results.metrics[f"{service}_recovery_s"] = round(recovered + time.monotonic() - started, 1)
         results.check(f"{service}-restart: data written before the outage survives", found, detail,
                       severity="critical")
 

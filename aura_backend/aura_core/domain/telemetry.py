@@ -30,6 +30,11 @@ __all__ = [
 
 class TurnOutcome(str, enum.Enum):
     SUCCESS = "success"
+    #: The turn ended with a reply the person can read, but not the one it was meant to produce:
+    #: the model returned nothing and nothing the turn did could stand in for an answer
+    #: (``error_kind="empty_generation"``). Delivered like a success (HTTP 200, the fallback text),
+    #: counted apart from one, and never written to history as the assistant's answer.
+    DEGRADED = "degraded"
     BLOCKED = "blocked"
     ERROR = "error"
     RATE_LIMITED = "rate_limited"
@@ -133,6 +138,10 @@ class ToolTelemetry:
     duration_ms: float
     error_kind: str | None = None
     allowed: bool = True
+    #: Whether the tool changes state outside AURA. What backs an action claim (audit A1) is a
+    #: successful *side-effecting* step: a read that succeeded says nothing about a write. Unknown
+    #: counts as side-effecting, so a tool whose spec cannot be read never causes a false hit.
+    side_effecting: bool = True
 
 
 @dataclass(frozen=True, slots=True)
@@ -148,7 +157,14 @@ class TurnTelemetry:
     #: (no log line, no metric label, no payload JSON).
     owner_ref: str | None = None
     route: str = "chat"
+    #: The persona that actually ran the turn: the *resolved* agent. A caller who asks for a persona
+    #: they lack the capability for (or an unknown id) is answered by the orchestrator, and that is
+    #: what this records, so per-persona dashboards describe what ran, not what was asked for.
     agent: str = "orchestrator"
+    #: The persona the request named. Differs from ``agent`` exactly when the turn fell back
+    #: (an Engineer request from a caller without ``engineer_agent`` runs as the orchestrator).
+    #: Empty means "not recorded", read as "the same as ``agent``".
+    requested_agent: str = ""
     strategy: str = "direct"
     outcome: TurnOutcome = TurnOutcome.SUCCESS
     error_kind: str | None = None
@@ -269,6 +285,7 @@ class TurnTelemetry:
             "session_id": self.session_id.value if self.session_id else None,
             "route": self.route,
             "agent": self.agent,
+            "requested_agent": self.requested_agent or self.agent,
             "strategy": self.strategy,
             "outcome": str(self.outcome),
             "error_kind": self.error_kind,

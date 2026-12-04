@@ -18,6 +18,15 @@ def _on(**sections):
     return settings
 
 
+def _accepted(settings) -> None:
+    """``validate()``, naming what it refused: the exception's own text does not, and a failure
+    here that happens only in one environment is otherwise undiagnosable."""
+    try:
+        settings.validate()
+    except ConfigurationError as exc:
+        pytest.fail(f"refused: {exc.details['problems']}")
+
+
 def _refused(settings, word: str) -> None:
     with pytest.raises(ConfigurationError) as exc:
         settings.validate()
@@ -32,7 +41,7 @@ def test_switch_defaults_off(monkeypatch) -> None:
 
 
 def test_switch_alone_is_valid() -> None:
-    _on().validate()
+    _accepted(_on())
 
 
 def test_switch_refuses_server_sandbox() -> None:
@@ -41,7 +50,7 @@ def test_switch_refuses_server_sandbox() -> None:
 
 def test_switch_refuses_shared_github_token() -> None:
     _refused(_on(github={"enabled": True, "oauth_enabled": False}), "GITHUB")
-    _on(github={"enabled": False, "oauth_enabled": True}).validate()
+    _accepted(_on(github={"enabled": False, "oauth_enabled": True}))
 
 
 def test_switch_refuses_mcp() -> None:

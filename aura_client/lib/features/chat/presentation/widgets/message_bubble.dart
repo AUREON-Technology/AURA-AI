@@ -23,6 +23,7 @@ import 'engineer_confirmation_card.dart';
 import 'feedback_sheet.dart';
 import 'persona_badge.dart';
 import 'incomplete_plan_notice.dart';
+import 'loop_notes_row.dart';
 import 'step_log_panel.dart';
 import 'streaming_message_skeleton.dart';
 import '../../data/tool_catalog_repository.dart';
@@ -366,6 +367,8 @@ class MessageBubble extends ConsumerWidget {
                     ],
                     if (!isStreaming)
                       TurnStatusRow(meta: turnMeta, hasCitations: citations.isNotEmpty),
+                    if (!isStreaming && turnMeta.loopNotes.isNotEmpty)
+                      LoopNotesRow(notes: turnMeta.loopNotes),
                     const SizedBox(height: AuraSpacing.sm),
                     Row(
                       children: [

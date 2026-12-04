@@ -1233,11 +1233,25 @@ class ToolSettings:
     max_calls_per_turn: int = 6
     default_timeout_s: float = 15.0
     max_parallel: int = 4
+    #: Per-user share of ``max_parallel`` (audit problem 8): at most this many of one user's tool
+    #: calls run at once in this process; the rest wait, and wait *without* holding a shared slot,
+    #: so one user's burst can no longer fill every slot and starve everyone else. ``0`` (the
+    #: default) keeps the old single shared pool. No value is chosen here: it is a capacity
+    #: decision (see docs/architecture/061-per-user-tool-concurrency.md). Must be <= max_parallel.
+    user_max_parallel: int = 0
     require_confirmation_for_side_effects: bool = True
     #: Directory ``list_files`` / ``read_file`` are confined to (``tools/builtin.py::build_file_tools``).
     #: Empty (the default) registers neither tool: a file tool with no root would be advertised and
     #: then refuse every call. Must be an absolute path that is not ``/``; it is created if missing.
+    #: One directory for every user: nothing here partitions it by caller, so on a multi-user
+    #: install any user's turn can list and read what another user's files sit under it. Point it at
+    #: a directory that is meant to be shared (backlog item 12); per-user roots are not built.
     files_root: str = ""
+    #: Give each user their own directory under ``files_root`` (``tools/per_user_workspace.py``)
+    #: instead of one directory every user's turn can read. Off by default: turning it on makes
+    #: files already sitting in the root invisible to the tools until they are moved into a user's
+    #: directory.
+    files_per_user: bool = False
     #: Hosts ``fetch_url`` may reach (``build_http_tool``); subdomains are not implied. Empty (the
     #: default) registers no ``fetch_url``. Private/loopback addresses are refused regardless.
     http_allowed_hosts: tuple[str, ...] = ()
@@ -1277,8 +1291,10 @@ class ToolSettings:
             max_calls_per_turn=_int("TOOLS_MAX_CALLS_PER_TURN", 6, minimum=0, maximum=50),
             default_timeout_s=_float("TOOLS_DEFAULT_TIMEOUT_S", 15.0, minimum=0.5),
             max_parallel=_int("TOOLS_MAX_PARALLEL", 4, minimum=1, maximum=32),
+            user_max_parallel=_int("TOOLS_USER_MAX_PARALLEL", 0, minimum=0, maximum=32),
             require_confirmation_for_side_effects=_bool("TOOLS_REQUIRE_CONFIRMATION", True),
             files_root=(_env("TOOLS_FILES_ROOT", "") or "").strip(),
+            files_per_user=_bool("TOOLS_FILES_PER_USER", False),
             http_allowed_hosts=_list("TOOLS_HTTP_ALLOWED_HOSTS"),
             weather_enabled=_bool("TOOLS_WEATHER_ENABLED", False),
             web_search_url=(_env("WEB_SEARCH_URL", "") or "").strip(),
@@ -3190,9 +3206,15 @@ class AuraSettings:
         if self.email.enabled and not (self.email.smtp_host and self.email.from_address and self.email.app_base_url):
             problems.append("AURA_EMAIL_ENABLED needs AURA_SMTP_HOST, AURA_EMAIL_FROM and AURA_APP_BASE_URL")
 
+        if self.tools.user_max_parallel > self.tools.max_parallel:
+            problems.append(
+                "AURA_TOOLS_USER_MAX_PARALLEL must be <= AURA_TOOLS_MAX_PARALLEL "
+                f"({self.tools.user_max_parallel} > {self.tools.max_parallel})")
         root = self.tools.files_root
         if root and (not root.startswith("/") or root.rstrip("/") == "" or ".." in root.split("/")):
             problems.append("AURA_TOOLS_FILES_ROOT must be an absolute path that is not '/' and has no '..'")
+        if self.tools.files_per_user and not root:
+            problems.append("AURA_TOOLS_FILES_PER_USER needs AURA_TOOLS_FILES_ROOT")
         if self.tools.web_search_url:
             from ..domain.network import validate_search_url
 

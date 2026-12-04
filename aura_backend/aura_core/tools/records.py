@@ -280,6 +280,11 @@ def _domain(
             await builder.store.update(updated)
             return f"Updated {noun} {record_id}."
 
+        # Deliberately NOT confirmation-gated (module-readiness TB-01, decided 2026-12-03): these CRUD
+        # tools run without a client approval card, and personal-data personas must hold no
+        # confirmation-gated tool (tests/unit/test_tools_review_engine.py). A delete is limited to
+        # a record this user owns (`_owned`) and is audited (`audit_target`). Gating it means
+        # changing that persona rule first, which is a product decision, not a tool flag.
         @tool(
             f"delete_{noun}", f"Permanently delete an existing {noun.replace('_', ' ')} "
             f"this user owns.",

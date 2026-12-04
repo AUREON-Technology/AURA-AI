@@ -150,6 +150,24 @@ checksum makes an un-bumped edit detectable, and telemetry records which version
 
 ---
 
+## Delegation (`delegate_to_agent`)
+
+The orchestrator can hand a self-contained sub-task to a specialist persona (`tools/delegation.py`).
+It runs the kernel again as that persona, so every control of a normal turn applies to it: the input
+guards, the Engineer's consent check, persona-bound capabilities (ADR-058), and a risk ceiling and
+tool grant that are the **intersection** of both personas', never the union. Depth is capped at
+`AURA_REASONING_MAX_DELEGATION_DEPTH` (default 1), the tool's deadline is
+`delegation_deadline_s` (default 180 s), taint is inherited, and the sub-turn is charged to the turn
+that started it (`TurnBudget.parent`).
+
+**Known limit: a delegated write that needs the person's confirmation is not supported.** A sub-turn
+whose plan would need confirmation (a task, finance or health write, any Engineer write) is refused
+with "delegation does not support nested confirmation", because the confirmation card belongs to
+the parent turn and there is no way to approve a call inside a stateless sub-turn. Delegation is
+therefore for read-only sub-tasks. The orchestrator's prompt says so (`system.orchestrator` 1.3.0):
+it handles writes itself through planning. Tests: `tests/unit/test_delegation.py`,
+`tests/unit/test_delegation_controls.py`.
+
 ## Conventions
 
 **Errors are typed.** Every failure is an `AuraError` subclass with a stable `kind` slug (used

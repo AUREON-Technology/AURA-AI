@@ -3922,6 +3922,64 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
+  String get chatLoopStuck => 'AURA stopped because it was repeating itself.';
+
+  @override
+  String chatLoopCritic(int count) {
+    return 'A self-check flagged $count issue(s) during this run.';
+  }
+
+  @override
+  String chatLoopContextPressure(int percent) {
+    return 'The conversation filled $percent% of the model\'s context.';
+  }
+
+  @override
+  String get chatLoopPauseTimeout =>
+      'A paused step timed out while waiting for you.';
+
+  @override
+  String get chatLoopRedirected =>
+      'This run was redirected by your new instructions.';
+
+  @override
+  String get approvalsTitle => 'Approvals';
+
+  @override
+  String get approvalsTileSubtitle =>
+      'What AURA asked to do, and what you decided';
+
+  @override
+  String get approvalsEmpty => 'Nothing here yet.';
+
+  @override
+  String get approvalsFilterAll => 'All';
+
+  @override
+  String get approvalsLoadMore => 'Load more';
+
+  @override
+  String get approvalsUnknownTool => 'An action';
+
+  @override
+  String get approvalsStatusPending => 'Waiting for you';
+
+  @override
+  String get approvalsStatusApproved => 'Approved';
+
+  @override
+  String get approvalsStatusRejected => 'Refused';
+
+  @override
+  String get approvalsStatusSuperseded => 'Replaced';
+
+  @override
+  String get approvalsStatusExpired => 'Expired';
+
+  @override
+  String get approvalsStatusUnknown => 'Unknown';
+
+  @override
   String get chatCapabilityEngineer => 'the Engineer capability';
 
   @override

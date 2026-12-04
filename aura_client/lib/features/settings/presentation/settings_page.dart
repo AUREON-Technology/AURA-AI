@@ -71,6 +71,15 @@ class SettingsPage extends ConsumerWidget {
                       ),
                       const _RowDivider(),
                       AuraListTile(
+                        key: const Key('approvals-tile'),
+                        icon: Icons.fact_check_outlined,
+                        title: l10n.approvalsTitle,
+                        subtitle: l10n.approvalsTileSubtitle,
+                        selected: _isOpen(context, '/approvals'),
+                        onTap: () => _open(context, '/approvals'),
+                      ),
+                      const _RowDivider(),
+                      AuraListTile(
                         icon: Icons.person_outline,
                         title: l10n.settingsProfileTitle,
                         subtitle: l10n.settingsProfileSubtitle,

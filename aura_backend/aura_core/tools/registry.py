@@ -106,8 +106,59 @@ class ToolExecutionReport:
         self.diff_preview = diff_preview
 
 
+class _UserSlot:
+    """Async context manager for one user's share of the tool pool; entries are freed when idle."""
+
+    __slots__ = ("_slots", "_key", "_limit", "_entry")
+
+    def __init__(self, slots: dict[str, list[Any]], key: str, limit: int) -> None:
+        self._slots, self._key, self._limit = slots, key, limit
+        self._entry: list[Any] | None = None
+
+    async def __aenter__(self) -> None:
+        entry = self._slots.get(self._key)
+        if entry is None:
+            entry = self._slots[self._key] = [asyncio.Semaphore(self._limit), 0]
+        entry[1] += 1  # counted before waiting, so a cancelled waiter is always un-counted below
+        self._entry = entry
+        try:
+            await entry[0].acquire()
+        except BaseException:
+            self._drop(entry)
+            raise
+
+    async def __aexit__(self, *exc: object) -> None:
+        entry = self._entry
+        if entry is not None:
+            entry[0].release()
+            self._drop(entry)
+
+    def _drop(self, entry: list[Any]) -> None:
+        entry[1] -= 1
+        if entry[1] <= 0 and self._slots.get(self._key) is entry:
+            del self._slots[self._key]
+
+
+class _NoSlot:
+    async def __aenter__(self) -> None:
+        return None
+
+    async def __aexit__(self, *exc: object) -> None:
+        return None
+
+
 class ToolRegistry:
     """Holds tools and executes them under policy."""
+
+    def _user_slot(self, user_id: Any) -> Any:
+        if not self._user_limit:
+            return _NoSlot()
+        return _UserSlot(self._user_slots, str(user_id), self._user_limit)
+
+    def user_tools_in_flight(self, user_id: Any) -> int:
+        """Calls of this user running or waiting for a slot in this process (introspection)."""
+        entry = self._user_slots.get(str(user_id))
+        return entry[1] if entry else 0
 
     def __init__(
         self,
@@ -116,6 +167,7 @@ class ToolRegistry:
         allowlist: Sequence[str] = (),
         denylist: Sequence[str] = (),
         max_parallel: int = 4,
+        user_max_parallel: int = 0,
         default_timeout_s: float = 15.0,
         metrics: Any = None,
         event_bus: Any = None,
@@ -134,6 +186,10 @@ class ToolRegistry:
         self._allowlist = frozenset(allowlist)
         self._denylist = frozenset(denylist)
         self._semaphore = asyncio.Semaphore(max(1, max_parallel))
+        # Per-user share of the pool (audit problem 8). 0 = off. Capped at the pool size, since a
+        # larger share could never be used.
+        self._user_limit = max(0, min(user_max_parallel, max(1, max_parallel)))
+        self._user_slots: dict[str, list[Any]] = {}  # user -> [semaphore, holders+waiters]
         self._default_timeout = default_timeout_s
         self._metrics = metrics
         self._events = event_bus
@@ -437,8 +493,12 @@ class ToolRegistry:
                 # parent holding one while it waits is a deadlock once `max_parallel` of them run.
                 raw = await asyncio.wait_for(tool.execute(arguments, context), timeout=timeout)
             else:
-                async with self._semaphore:
-                    raw = await asyncio.wait_for(tool.execute(arguments, context), timeout=timeout)
+                # The user's own share first, then a shared slot: a user over their share waits
+                # here, holding nothing, so it cannot crowd other users out of the pool. The
+                # timeout covers execution only, as before.
+                async with self._user_slot(context.user_id):
+                    async with self._semaphore:
+                        raw = await asyncio.wait_for(tool.execute(arguments, context), timeout=timeout)
         except asyncio.TimeoutError:
             duration = (time.perf_counter() - started) * 1000.0
             self._observe(name, outcome="timeout", duration_ms=duration)

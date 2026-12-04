@@ -6600,6 +6600,108 @@ abstract class AppLocalizations {
   /// **'Blocked: {detail}'**
   String chatStepBlocked(String detail);
 
+  /// Chat: note under an answer when the agent loop's stuck detector ended the run
+  ///
+  /// In en, this message translates to:
+  /// **'AURA stopped because it was repeating itself.'**
+  String get chatLoopStuck;
+
+  /// Chat: note under an answer when the agent loop's critic reported findings
+  ///
+  /// In en, this message translates to:
+  /// **'A self-check flagged {count} issue(s) during this run.'**
+  String chatLoopCritic(int count);
+
+  /// Chat: note under an answer when the agent loop's context pressure crossed its threshold
+  ///
+  /// In en, this message translates to:
+  /// **'The conversation filled {percent}% of the model\'s context.'**
+  String chatLoopContextPressure(int percent);
+
+  /// Chat: note under an answer when a paused agent run was not resumed in time
+  ///
+  /// In en, this message translates to:
+  /// **'A paused step timed out while waiting for you.'**
+  String get chatLoopPauseTimeout;
+
+  /// Chat: note under an answer when the person redirected a running agent loop
+  ///
+  /// In en, this message translates to:
+  /// **'This run was redirected by your new instructions.'**
+  String get chatLoopRedirected;
+
+  /// Approvals screen title, and the name of its row in the You page
+  ///
+  /// In en, this message translates to:
+  /// **'Approvals'**
+  String get approvalsTitle;
+
+  /// Subtitle of the Approvals row in the You page
+  ///
+  /// In en, this message translates to:
+  /// **'What AURA asked to do, and what you decided'**
+  String get approvalsTileSubtitle;
+
+  /// Approvals screen: no entries for the chosen filter
+  ///
+  /// In en, this message translates to:
+  /// **'Nothing here yet.'**
+  String get approvalsEmpty;
+
+  /// Approvals screen: filter chip showing every status
+  ///
+  /// In en, this message translates to:
+  /// **'All'**
+  String get approvalsFilterAll;
+
+  /// Approvals screen: button that loads the next page
+  ///
+  /// In en, this message translates to:
+  /// **'Load more'**
+  String get approvalsLoadMore;
+
+  /// Approvals screen: row title when the server sent no tool name
+  ///
+  /// In en, this message translates to:
+  /// **'An action'**
+  String get approvalsUnknownTool;
+
+  /// Approval status: waiting for a decision
+  ///
+  /// In en, this message translates to:
+  /// **'Waiting for you'**
+  String get approvalsStatusPending;
+
+  /// Approval status: approved
+  ///
+  /// In en, this message translates to:
+  /// **'Approved'**
+  String get approvalsStatusApproved;
+
+  /// Approval status: refused
+  ///
+  /// In en, this message translates to:
+  /// **'Refused'**
+  String get approvalsStatusRejected;
+
+  /// Approval status: replaced by a later request
+  ///
+  /// In en, this message translates to:
+  /// **'Replaced'**
+  String get approvalsStatusSuperseded;
+
+  /// Approval status: expired without a decision
+  ///
+  /// In en, this message translates to:
+  /// **'Expired'**
+  String get approvalsStatusExpired;
+
+  /// Approval status the app does not recognise
+  ///
+  /// In en, this message translates to:
+  /// **'Unknown'**
+  String get approvalsStatusUnknown;
+
   /// Persona picker: name of the capability the Engineer persona needs, inserted into chatPersonaRequires
   ///
   /// In en, this message translates to:

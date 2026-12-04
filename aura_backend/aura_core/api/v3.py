@@ -30,6 +30,7 @@ from ..domain.errors import (
     AuthorizationError,
     ConflictError,
     DependencyUnavailableError,
+    FeatureDisabledError,
     KnowledgeError,
     NotFoundError,
     OverloadedError,
@@ -51,7 +52,9 @@ from ..text.language import CLIENT_LANGUAGE_HEADER, normalize_language
 from ..text.timezone import TIMEZONE_HEADER, normalize_timezone
 from ..domain.memory import MemoryKind, MemoryQuery
 from ..domain.output_schema import check_output_schema
+from ..agents.registry import CONDITIONAL_TOOLS
 from ..domain.reasoning import ReasoningStrategy
+from ..domain.tools import withheld_capabilities
 from ..domain.tenancy import WorkspaceContext, WorkspaceKind, workspace_scope
 from ..domain.tenancy import can as can_in_workspace
 from ..domain.untrusted import MAX_UNTRUSTED_CHARS
@@ -413,6 +416,9 @@ def build_router(container: Any, *, authenticator: Any, rate_limiter: Any = None
         content: str = Field(min_length=1, max_length=2000)
         subject: str | None = Field(default=None, max_length=64)
         kind: str = "semantic"
+        # True when this write corrects what was saved about ``subject``: the earlier records on that
+        # subject are superseded (kept for audit, no longer recalled). Needs a subject.
+        corrects_subject: bool = False
 
     class FeedbackRequest(BaseModel):
         turn_id: str
@@ -913,7 +919,7 @@ def build_router(container: Any, *, authenticator: Any, rate_limiter: Any = None
         except BaseException:
             await release_turn(reservation)
             raise
-        if result.telemetry.outcome.value != "success":
+        if result.telemetry.outcome.value not in ("success", "degraded"):
             # A failed turn does not use up the month: the same rule as /chat/stream, where a
             # message counts once its first token is sent -- a failed turn sends this caller
             # no answer text at all (F6).
@@ -938,7 +944,7 @@ def build_router(container: Any, *, authenticator: Any, rate_limiter: Any = None
                     "correlation_id": result.telemetry.correlation_id.value,
                 },
             )
-        if result.telemetry.outcome.value != "success":
+        if result.telemetry.outcome.value not in ("success", "degraded"):
             # The kernel already produced telemetry for the failure; surface the domain error's
             # status rather than a generic 500.
             status = {"blocked": 400, "budget_exceeded": 429, "rate_limited": 429}.get(
@@ -1088,6 +1094,11 @@ def build_router(container: Any, *, authenticator: Any, rate_limiter: Any = None
         Frames are ``token``, ``citations``, ``tool_calls``, ``step``, ``actions``, ``revision``,
         ``done``, and ``error`` -- typed rather than a raw token stream the client must
         string-split for an ``[ACTIONS]`` marker, which is the v1 protocol's fragility (TD-12).
+
+        An agentic turn adds the loop's own frames (ADR-039, ``execution/loop_events.py``):
+        ``critic``, ``stuck``, ``budget``, ``context_pressure``, ``pause_timeout`` and
+        ``redirected``. A client must ignore a frame type it does not know. The field tables are
+        in ``docs/guides/api-reference.md``.
         """
         if payload.response_schema is not None:
             # A streamed answer reaches the client before it can be validated (AR-6).
@@ -1953,13 +1964,14 @@ def build_router(container: Any, *, authenticator: Any, rate_limiter: Any = None
     ) -> JSONResponse:
         await enforce_rate_limit(request, caller, "read")
         if container.memory is None:
-            raise HTTPException(status_code=503, detail={"error": "memory_disabled"})
+            raise FeatureDisabledError("memory is not enabled on this install", feature="memory")
         record = await container.memory.remember(
             owner_id=caller.user_id,
             content=payload.content,
             subject=payload.subject,
             kind=_parse_enum(MemoryKind, payload.kind) or MemoryKind.SEMANTIC,
             source=f"api:v3:{caller.user_id.value}",
+            corrects_subject=payload.corrects_subject,
         )
         return JSONResponse(content={"id": record.id.value, "content": record.content})
 
@@ -1969,7 +1981,7 @@ def build_router(container: Any, *, authenticator: Any, rate_limiter: Any = None
     ) -> JSONResponse:
         await enforce_rate_limit(request, caller, "read")
         if container.memory is None:
-            raise HTTPException(status_code=503, detail={"error": "memory_disabled"})
+            raise FeatureDisabledError("memory is not enabled on this install", feature="memory")
         from ..domain.identifiers import MemoryId
 
         try:
@@ -1988,7 +2000,7 @@ def build_router(container: Any, *, authenticator: Any, rate_limiter: Any = None
             # Memory is a person's (AR-4): a service key has none, so it has no lessons to review.
             raise HTTPException(status_code=403, detail={"error": "forbidden"})
         if container.memory is None:
-            raise HTTPException(status_code=503, detail={"error": "memory_disabled"})
+            raise FeatureDisabledError("memory is not enabled on this install", feature="memory")
         return container.memory
 
     @router.get("/memory/lessons")
@@ -2357,6 +2369,41 @@ def build_router(container: Any, *, authenticator: Any, rate_limiter: Any = None
         # D-03: whether this caller must agree to the Anthropic notice before the persona runs,
         # so a client can show the notice before the first send instead of after a refusal.
         consent_current = await _engineer_consent_current(caller)
+
+        def _agent_tools(spec: Any) -> tuple[list[str], list[dict[str, str]]]:
+            """What this persona can actually use for this caller, and what its grant names but
+            the caller cannot (audit F-tools, ADR-058).
+
+            A grant is a ceiling, not a promise: a tool that is not registered here (a deployment
+            opt-in, ``CONDITIONAL_TOOLS``) or that the caller's capabilities or the persona's risk
+            ceiling exclude must not be advertised as usable, or the client offers a capability
+            the turn will refuse.
+            """
+            withheld = withheld_capabilities(spec.required_capabilities)
+            usable = sorted(
+                t.name for t in container.tools.available(
+                    capabilities=caps, max_sensitivity=spec.risk_ceiling
+                )
+                if spec.permits_tool(t.name)
+                and not (t.required_capability and t.required_capability in withheld)
+            )
+            if spec.allowed_tools is None:
+                return usable, []
+            have = set(usable)
+            unavailable: list[dict[str, str]] = []
+            for name in sorted(spec.allowed_tools):
+                if name in have:
+                    continue
+                if name in container.tools:
+                    unavailable.append({"name": name, "reason": "not_permitted"})
+                    continue
+                entry = {"name": name, "reason": "not_registered"}
+                if name in CONDITIONAL_TOOLS:
+                    entry["condition"] = CONDITIONAL_TOOLS[name]
+                unavailable.append(entry)
+            return usable, unavailable
+
+        agent_tools = {spec.id: _agent_tools(spec) for spec in container.agents}
         serves_sensitive = bool(getattr(container.router, "serves_sensitive", True))
         return JSONResponse(
             content={
@@ -2370,8 +2417,12 @@ def build_router(container: Any, *, authenticator: Any, rate_limiter: Any = None
                         # None means "no restriction beyond your own capabilities" (the
                         # orchestrator); a list is this persona's actual tool grant (Phase C1).
                         "allowed_tools": (
-                            sorted(spec.allowed_tools) if spec.allowed_tools is not None else None
+                            agent_tools[spec.id][0] if spec.allowed_tools is not None else None
                         ),
+                        # What this caller can use as this persona, and what the grant names but
+                        # is not usable here (not registered on this deployment, or not permitted).
+                        "available_tools": agent_tools[spec.id][0],
+                        "unavailable_tools": agent_tools[spec.id][1],
                         # Name prefixes extending that grant (the engineer's `mcp_`, audit T-03).
                         "allowed_tool_prefixes": sorted(spec.allowed_tool_prefixes),
                         "risk_ceiling": spec.risk_ceiling.name,
@@ -2536,10 +2587,7 @@ def build_router(container: Any, *, authenticator: Any, rate_limiter: Any = None
             )
         store = getattr(container, "engineer_consent", None)
         if store is None:
-            raise HTTPException(
-                status_code=503,
-                detail=DependencyUnavailableError("consent store is not configured").to_dict(),
-            )
+            raise FeatureDisabledError("the consent store is not configured on this install", feature="consent")
         return store
 
     @router.get("/engineering/consent")

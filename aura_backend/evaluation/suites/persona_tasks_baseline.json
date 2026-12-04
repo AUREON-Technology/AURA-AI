@@ -1,0 +1,9 @@
+{
+  "suite": "persona_tasks",
+  "metrics": {
+    "pass_rate": 1.0,
+    "tool_success_rate": 1.0,
+    "task_completion_rate": 1.0,
+    "agent_resolution_rate": 1.0
+  }
+}
