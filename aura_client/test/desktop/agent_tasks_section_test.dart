@@ -30,6 +30,7 @@ class _FakeHostd extends HostdControlClient {
   List<String> branches = ['aura/task-1'];
   String? gitError;
   List<String> conflicted = const [];
+  int commitCount = 0;
   final merged = <String>[];
 
   @override
@@ -61,6 +62,14 @@ class _FakeHostd extends HostdControlClient {
 
   @override
   Future<Map<String, dynamic>> gitBranches({required String root}) async => {'branches': <dynamic>[]};
+
+  @override
+  Future<Map<String, dynamic>> gitLog({required String root, int limit = 30}) async => {
+        'commits': [
+          for (var i = 1; i <= commitCount; i++)
+            {'sha': 'abcdef0$i', 'author': 'dev', 'date': '2026-12-05', 'subject': 'commit $i'},
+        ],
+      };
 
   @override
   Future<Map<String, dynamic>> gitTaskDiffStat({required String taskKey, required String base}) async =>
@@ -133,6 +142,32 @@ void main() {
             body: Align(
               alignment: Alignment.topLeft,
               child: SizedBox(width: 560, height: height, child: const GitPanel()),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+  }
+
+  /// The section alone, as wide as the sidebar it sits in.
+  Future<void> pumpSection(WidgetTester tester, {required double width}) async {
+    container = ProviderContainer(overrides: [
+      databaseProvider.overrideWithValue(db),
+      ideEventBusProvider.overrideWithValue(bus),
+      hostdControlClientProvider.overrideWithValue(hostd),
+    ]);
+    await tester.pumpWidget(
+      UncontrolledProviderScope(
+        container: container,
+        child: MaterialApp(
+          theme: AuraThemeV2.dark,
+          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          supportedLocales: AppLocalizations.supportedLocales,
+          home: Scaffold(
+            body: Align(
+              alignment: Alignment.topLeft,
+              child: SizedBox(width: width, height: 760, child: const AgentTasksSection()),
             ),
           ),
         ),
@@ -214,6 +249,53 @@ void main() {
     await pumpPanel(tester);
 
     expect(find.text(l10n.controlCenterEmpty), findsOneWidget);
+  });
+
+  // 280 px is the sidebar's default width and 180 px the narrowest it can be dragged to.
+  for (final width in [180.0, 280.0]) {
+    testWidgets('every task action can be reached at ${width.toInt()} px', (tester) async {
+      await pumpSection(tester, width: width);
+      expect(tester.takeException(), isNull);
+
+      final section = tester.getRect(find.byType(AgentTasksSection));
+      final actions = {
+        'view diff': find.widgetWithText(TextButton, l10n.controlCenterViewDiff),
+        'discard': find.widgetWithIcon(IconButton, Icons.delete_outline),
+        'squash merge': find.widgetWithText(TextButton, l10n.controlCenterSquashMerge),
+        'merge': find.widgetWithText(FilledButton, l10n.controlCenterMerge),
+      };
+      for (final MapEntry(key: name, value: action) in actions.entries) {
+        expect(action.hitTestable(), findsOneWidget, reason: '$name cannot be hit');
+        final rect = tester.getRect(action);
+        expect(rect.left, greaterThanOrEqualTo(section.left), reason: '$name is cut off');
+        expect(rect.right, lessThanOrEqualTo(section.right), reason: '$name is cut off');
+      }
+    });
+  }
+
+  testWidgets('a long history scrolls with the file list, above the tasks', (tester) async {
+    hostd.branches = ['aura/task-1', 'aura/task-2', 'aura/task-3'];
+    hostd.commitCount = 30;
+    await pumpPanel(tester, height: 700);
+
+    // The git view is short here, so History starts below its fold.
+    await tester.ensureVisible(find.text(l10n.gitHistory));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text(l10n.gitHistory));
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+
+    final last = find.text('commit 30');
+    await tester.scrollUntilVisible(
+      last,
+      200,
+      scrollable: find.ancestor(of: find.text(l10n.gitHistory), matching: find.byType(Scrollable)).first,
+    );
+    await tester.pumpAndSettle();
+
+    expect(last.hitTestable(), findsOneWidget);
+    expect(find.text('aura/task-1'), findsOneWidget);
+    expect(tester.takeException(), isNull);
   });
 
   // The section takes part of the panel's height. Neither half may overflow when the window is

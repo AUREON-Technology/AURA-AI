@@ -293,25 +293,35 @@ class _TaskCard extends StatelessWidget {
             ),
           Padding(
             padding: const EdgeInsets.only(top: AuraSpacing.xs),
-            child: Row(
+            // Wraps rather than overflows: the sidebar is 280 px by default and can be 180.
+            child: Wrap(
+              alignment: WrapAlignment.spaceBetween,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              runSpacing: AuraSpacing.xs,
               children: [
                 TextButton(
                   onPressed: onToggleDiff,
                   child: Text(expanded ? context.l10n.controlCenterHideDiff : context.l10n.controlCenterViewDiff),
                 ),
-                const Spacer(),
-                IconButton(
-                  icon: const Icon(Icons.delete_outline, size: 16),
-                  tooltip: context.l10n.controlCenterDiscard,
-                  onPressed: busy ? null : onDiscard,
-                ),
-                TextButton(
-                  onPressed: busy ? null : onMergeSquash,
-                  child: Text(context.l10n.controlCenterSquashMerge),
-                ),
-                FilledButton(
-                  onPressed: busy ? null : onMerge,
-                  child: busy ? Text(context.l10n.controlCenterWorking) : Text(context.l10n.controlCenterMerge),
+                Wrap(
+                  alignment: WrapAlignment.end,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  runSpacing: AuraSpacing.xs,
+                  children: [
+                    IconButton(
+                      icon: const Icon(Icons.delete_outline, size: 16),
+                      tooltip: context.l10n.controlCenterDiscard,
+                      onPressed: busy ? null : onDiscard,
+                    ),
+                    TextButton(
+                      onPressed: busy ? null : onMergeSquash,
+                      child: Text(context.l10n.controlCenterSquashMerge),
+                    ),
+                    FilledButton(
+                      onPressed: busy ? null : onMerge,
+                      child: busy ? Text(context.l10n.controlCenterWorking) : Text(context.l10n.controlCenterMerge),
+                    ),
+                  ],
                 ),
               ],
             ),

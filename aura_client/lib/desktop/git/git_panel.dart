@@ -155,8 +155,8 @@ class _GitPanelState extends ConsumerState<GitPanel> {
     );
   }
 
-  /// The height the git view's fixed rows and a little of the file list need. Given less, the
-  /// view scrolls as a whole instead of overflowing.
+  /// The height the git view's fixed rows and a little of the list under them (history and files)
+  /// need. Given less, the view scrolls as a whole instead of overflowing.
   static const _minGitViewHeight = 440.0;
   static const _conflictHeaderHeight = 56.0;
   static const _conflictRowHeight = 44.0;
@@ -338,35 +338,37 @@ class _GitPanelState extends ConsumerState<GitPanel> {
                           },
                   ),
                 ),
-                ExpansionTile(
-                  title: Text(
-                    context.l10n.gitHistory,
-                    style: TextStyle(color: palette.textSecondary, fontSize: 11, fontWeight: FontWeight.w600),
-                  ),
-                  tilePadding: const EdgeInsets.symmetric(horizontal: AuraSpacing.md),
-                  initiallyExpanded: _historyExpanded,
-                  onExpansionChanged: (expanded) {
-                    setState(() => _historyExpanded = expanded);
-                    if (expanded && ref.read(gitNotifierProvider).commits.isEmpty) {
-                      ref.read(gitNotifierProvider.notifier).loadLog();
-                    }
-                  },
-                  children: [
-                    if (git.commits.isEmpty)
-                      Padding(
-                        padding: const EdgeInsets.fromLTRB(AuraSpacing.md, 0, AuraSpacing.md, AuraSpacing.sm),
-                        child: Align(
-                          alignment: AlignmentDirectional.centerStart,
-                          child: Text(context.l10n.gitNoCommits, style: TextStyle(color: palette.textDisabled, fontSize: 12)),
-                        ),
-                      )
-                    else
-                      for (final commit in git.commits) _CommitRow(commit: commit, palette: palette),
-                  ],
-                ),
                 Expanded(
                   child: ListView(
                     children: [
+                      // History scrolls with the file list: it has no bound of its own, and
+                      // outside a scroll view a long log overflows the panel.
+                      ExpansionTile(
+                        title: Text(
+                          context.l10n.gitHistory,
+                          style: TextStyle(color: palette.textSecondary, fontSize: 11, fontWeight: FontWeight.w600),
+                        ),
+                        tilePadding: const EdgeInsets.symmetric(horizontal: AuraSpacing.md),
+                        initiallyExpanded: _historyExpanded,
+                        onExpansionChanged: (expanded) {
+                          setState(() => _historyExpanded = expanded);
+                          if (expanded && ref.read(gitNotifierProvider).commits.isEmpty) {
+                            ref.read(gitNotifierProvider.notifier).loadLog();
+                          }
+                        },
+                        children: [
+                          if (git.commits.isEmpty)
+                            Padding(
+                              padding: const EdgeInsets.fromLTRB(AuraSpacing.md, 0, AuraSpacing.md, AuraSpacing.sm),
+                              child: Align(
+                                alignment: AlignmentDirectional.centerStart,
+                                child: Text(context.l10n.gitNoCommits, style: TextStyle(color: palette.textDisabled, fontSize: 12)),
+                              ),
+                            )
+                          else
+                            for (final commit in git.commits) _CommitRow(commit: commit, palette: palette),
+                        ],
+                      ),
                       if (staged.isNotEmpty)
                         _Section(
                           title: context.l10n.gitStagedChanges,
