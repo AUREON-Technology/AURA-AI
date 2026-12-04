@@ -209,7 +209,7 @@ async def confirm_callback(
     login = github_user.get("login") or "your GitHub account"
     return _page(
         f"Connected to GitHub as {login}",
-        "<p>You can close this window and return to AURA.</p>",
+        "<p>You can close this window and return to AURA. The app shows the connection when you come back.</p>",
     )
 
 

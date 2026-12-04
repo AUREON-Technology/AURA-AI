@@ -206,3 +206,29 @@ async def test_tokens_reset_with_the_month(services, clock) -> None:
         await plans.admit_tokens(ws, "u1")
     clock.advance(32 * 24 * 3600)
     await plans.admit_tokens(ws, "u1")
+
+
+async def test_a_persons_token_limit_overrides_the_plan_everywhere(clock, audit) -> None:
+    from aura_core.adapters.plans import InMemoryTokenLimitStore
+
+    tenancy = TenancyService(store=InMemoryTenancyStore(), clock=clock, audit=audit,
+                             settings=TenancySettings(default_team_seats=5))
+    plans = PlanService(entitlements=InMemoryEntitlementStore(), meter=InMemoryUsageMeter(),
+                        tenancy=tenancy, clock=clock, audit=audit, catalogue=DEFAULT_CATALOGUE,
+                        token_limits=InMemoryTokenLimitStore())
+    ws = (await tenancy.ensure_personal("u1")).id
+    assert await plans.token_allowance(ws, "u1") == (DEFAULT_CATALOGUE["free"].tokens_per_user_per_month, "plan")
+
+    await plans.set_token_limit("sa@example.com", "u1", 10)
+    assert await plans.token_allowance(ws, "u1") == (10, "override")
+    period = await plans.admit_tokens(ws, "u1")
+    await plans.record_tokens(ws, "u1", period, 10)
+    with pytest.raises(PlanLimitError):
+        await plans.admit_tokens(ws, "u1")
+
+    await plans.set_token_limit("sa@example.com", "u1", 0)  # no limit
+    await plans.admit_tokens(ws, "u1")
+    await plans.set_token_limit("sa@example.com", "u1", None)  # back to the plan
+    assert (await plans.token_allowance(ws, "u1"))[1] == "plan"
+    with pytest.raises(ValidationError):
+        await plans.set_token_limit("sa@example.com", "u1", -5)

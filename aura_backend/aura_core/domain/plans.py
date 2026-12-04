@@ -23,6 +23,7 @@ from .tenancy import WorkspaceKind
 __all__ = [
     "PlanLimits",
     "Entitlement",
+    "TokenLimitOverride",
     "DEFAULT_CATALOGUE",
     "DEFAULT_PLAN",
     "STORAGE_PERIOD",
@@ -57,6 +58,17 @@ class PlanLimits:
     #: plan. Per person, never pooled: one heavy user cannot spend a teammate's share. 0 means no
     #: token limit, which is what a catalogue written before this field existed gets.
     tokens_per_user_per_month: int = 0
+
+
+@dataclass(frozen=True, slots=True)
+class TokenLimitOverride:
+    """A SuperAdmin's monthly token limit for one person, set in the console. It replaces the
+    plan's per-member allowance in every workspace they work in; ``0`` means no limit."""
+
+    user_id: str
+    tokens_per_month: int
+    updated_at: datetime
+    updated_by: str
 
 
 @dataclass(frozen=True, slots=True)

@@ -10,7 +10,7 @@ from datetime import datetime, timezone
 
 from fastapi import APIRouter, Depends, HTTPException, Request
 from pydantic import BaseModel, Field
-from sqlalchemy import or_, select
+from sqlalchemy import func, or_, select
 
 from services.jwt_auth import mark_account_erased, revoke_all_devices_for_uid, revoke_all_for_uid
 from services.rbac import (
@@ -313,6 +313,34 @@ async def assign_role(
                     "granted_by": granted_by, "revoked": revoked},
         )
         return {"email": user.email, "role": role, "granted_by": granted_by, "revoked": revoked}
+
+
+@router.get("/users/lookup")
+async def lookup_user(email: str, user_info: dict = Depends(require_role("SuperAdmin"))):
+    """Find one person by the email they signed in with: their account subject (which the plan
+    routes take), name and effective role. Exact match, case-insensitive. 404 for someone who has
+    never signed in -- they have no account, plan or role to change yet."""
+    from infrastructure.db.base import get_session_factory, is_configured
+    from infrastructure.db.models import User
+
+    wanted = (email or "").strip()
+    if not wanted or len(wanted) > 320:
+        raise HTTPException(status_code=422, detail="an email is needed")
+    if not is_configured():
+        raise _unavailable()
+    async with get_session_factory()() as db:
+        result = await db.execute(select(User).where(func.lower(User.email) == wanted.lower()))
+        user = result.scalars().first()
+    if user is None:
+        raise HTTPException(status_code=404, detail="no user with that email -- they must sign in once first")
+    role, granted_by = effective_role(user)
+    return {
+        "email": user.email,
+        "subject": user.auth_subject,
+        "display_name": user.display_name,
+        "role": role,
+        "granted_by": granted_by,
+    }
 
 
 @router.post("/operators/{email}/revoke-sessions")

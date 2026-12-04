@@ -226,7 +226,27 @@ class _ServerSession:
             raise self._connection_error()
         future: asyncio.Future = asyncio.get_running_loop().create_future()
         self._requests.put_nowait((kind, payload, future))
-        return await future
+        try:
+            return await future
+        except asyncio.CancelledError:
+            # The caller gave up -- in practice the tool registry's deadline, which is shorter than
+            # ``call_timeout_s``. If this call is the one the server is working on, its answer may
+            # never come and calls queued behind it would each wait out their own deadline, so the
+            # connection is dropped now (its state is unknown) and the next call reconnects.
+            if self._in_flight is future and self.alive:
+                self._abandon_in_flight()
+            raise
+
+    def _abandon_in_flight(self) -> None:
+        self._failed = McpConnectionError(
+            f"MCP server {self._config.name!r} call was abandoned by its caller while in flight"
+        )
+        logger.warning(
+            "MCP call abandoned by its caller; dropping the connection",
+            extra={"server": self._config.name},
+        )
+        if self._task is not None:
+            self._task.cancel()
 
     async def list_tools(self) -> Any:
         return await self._submit("list_tools", None)

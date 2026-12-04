@@ -7,6 +7,7 @@ import 'package:test/test.dart';
 /// Both platforms' branches run on every runner: the host OS only picks the default, so a
 /// Linux-only CI cannot silently stop covering the Windows reading (and vice versa).
 void main() {
+  group("sh reading of a backslash", shellReadingTests);
   final hostIsWindows = Platform.isWindows;
   tearDown(() {
     commandPolicyIsWindows = hostIsWindows;
@@ -87,5 +88,72 @@ void main() {
       expect(Process.killPid(child, ProcessSignal.sigcont), isFalse,
           reason: 'the grandchild must be gone');
     });
+
+    // Platform-neutral: no pid crosses the shell boundary (Git Bash's `$!` is not a Windows pid),
+    // so the grandchild is watched by what it writes. A live detached child keeps appending to the
+    // heartbeat file; after `kill()` the file must stop growing, on POSIX and on Windows alike.
+    test('a detached grandchild stops running when the tree is killed (every platform)', () async {
+      final dir = Directory.systemTemp.createTempSync('aura-hostd-tree-');
+      addTearDown(() => dir.deleteSync(recursive: true));
+      final beat = File('${dir.path}/beat.txt');
+      final tree = await ProcessTree.start(
+        ['sh', '-c', '(while true; do echo x >> beat.txt; sleep 0.1; done) & wait'],
+        workingDirectory: dir.path,
+        environment: {'PATH': Platform.environment['PATH'] ?? ''},
+      );
+      final deadline = DateTime.now().add(const Duration(seconds: 10));
+      while ((!beat.existsSync() || beat.lengthSync() < 3) && DateTime.now().isBefore(deadline)) {
+        await Future<void>.delayed(const Duration(milliseconds: 100));
+      }
+      expect(beat.existsSync() && beat.lengthSync() >= 3, isTrue,
+          reason: 'the premise: the grandchild is running');
+      await tree.kill();
+      await Future<void>.delayed(const Duration(seconds: 1));
+      final settled = beat.lengthSync();
+      await Future<void>.delayed(const Duration(milliseconds: 800));
+      expect(beat.lengthSync(), settled, reason: 'the grandchild kept writing after the kill');
+    }, timeout: const Timeout(Duration(seconds: 40)));
   });
+}
+
+/// The command runs under `sh` (Git Bash on Windows) on every platform, so a backslash is an escape
+/// there even when the policy also reads it as a Windows separator. A command stays in the
+/// read-only tier only if it stays inside under both readings.
+void shellReadingTests() {
+  final hostIsWindows = Platform.isWindows;
+  late Directory sandbox;
+  late String root;
+
+  setUp(() {
+    sandbox = Directory.systemTemp.createTempSync('aura-hostd-bs-');
+    root = Directory('${sandbox.path}/work').absolute.path;
+    Directory(root).createSync();
+    File('${sandbox.path}/outside-dummy.txt').writeAsStringSync('secret');
+    root = Directory(root).resolveSymbolicLinksSync();
+  });
+  tearDown(() {
+    commandPolicyIsWindows = hostIsWindows;
+    sandbox.deleteSync(recursive: true);
+  });
+
+  CommandVerdict untrusted(String c) =>
+      evaluateCommand(c, workspaceTrusted: false, workspaceRoot: root, cwd: root);
+
+  for (final windows in [false, true]) {
+    test(r'untrusted: `cat .\./outside-dummy.txt` is not read-only (windows reading=' '$windows)', () {
+      commandPolicyIsWindows = windows;
+      // sh turns `.\.` into `..`, so this opens the parent folder's file.
+      final shell = Process.runSync('sh', ['-c', r'cat .\./outside-dummy.txt'],
+          workingDirectory: root);
+      if (!hostIsWindows) expect(shell.stdout, 'secret', reason: 'the premise: sh reads the parent');
+      final verdict = untrusted(r'cat .\./outside-dummy.txt');
+      expect(verdict.decision, CommandDecision.needsApproval);
+    });
+
+    test(r'untrusted: an in-folder file is still read-only (windows reading=' '$windows)', () {
+      commandPolicyIsWindows = windows;
+      File('$root/note.txt').writeAsStringSync('hi');
+      expect(untrusted('cat note.txt').isAllowed, isTrue);
+    });
+  }
 }

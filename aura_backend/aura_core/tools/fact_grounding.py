@@ -65,12 +65,16 @@ _WORD = re.compile(r"[^\W_]+", re.UNICODE)
 #: Words that turn a clause into its opposite. English contractions are listed both with the
 #: apostrophe dropped ("dont") and as the token pair ``_WORD`` splits them into ("don" + "t"),
 #: which :func:`_is_negated` recognises. Arabic: the standard particles and the Egyptian/Gulf
-#: colloquial ones. "ما" and "ولا" are left out on purpose -- they are as often "what" and "or".
+#: colloquial ones, and "غير" ("not", also "other": a clause that only says "other" is refused, which
+#: fails safe). "stopped"/"quit"/"ceased" reverse a state ("I stopped being a vegetarian"). "ما" and
+#: "ولا" are left out on purpose -- they are as often "what" and "or" -- except "ما" directly before
+#: a first-person pronoun ("ما أنا نباتي"; not "ما هو", which is "what is"), which :func:`_normalise` rewrites, and "anything but", likewise.
 _NEGATIONS = frozenset(
     """
     not no never neither nor none nobody nothing nowhere without cannot
     dont doesnt didnt isnt arent wasnt werent cant couldnt wont wouldnt shouldnt havent hasnt hadnt
-    لا لم لن ليس ليست لست لسنا ليسوا لستم مش مو مب ابدا بدون
+    stopped quit ceased
+    لا لم لن ليس ليست لست لسنا ليسوا لستم مش مو مب ابدا بدون غير
     """.split()
 )
 
@@ -80,6 +84,8 @@ _CLAUSE_BREAK = re.compile(
     r"[.!?;,\n\u060c\u061b\u061f]+|\b(?:but|however|although|though|whereas)\b|(?:لكن|بس|بينما)",
     re.IGNORECASE,
 )
+_ANYTHING_BUT = re.compile(r"\banything\s+but\b")
+_MA_BEFORE_PRONOUN = re.compile(r"(?<!\w)ما\s+(?=(?:انا|احنا|نحن)(?!\w))")
 _ARABIC_MARKS = re.compile("[ً-ٰٟـ]")  # diacritics and tatweel
 _STEM_LEN = 5
 
@@ -116,7 +122,11 @@ def _normalise(text: str) -> str:
     text = unicodedata.normalize("NFKC", text or "").casefold()
     text = _ARABIC_MARKS.sub("", text)
     # Alef variants and ta marbuta/ya spellings differ between writers of the same word.
-    return text.translate(str.maketrans({"أ": "ا", "إ": "ا", "آ": "ا", "ى": "ي", "ة": "ه"}))
+    text = text.translate(str.maketrans({"أ": "ا", "إ": "ا", "آ": "ا", "ى": "ي", "ة": "ه"}))
+    # "anything but X" negates X, but "but" would otherwise cut the clause in two; "ما أنا نباتي" is
+    # "I am not vegetarian" because a pronoun follows, where a bare "ما" is as often "what".
+    text = _ANYTHING_BUT.sub("not", text)
+    return _MA_BEFORE_PRONOUN.sub("مش ", text)
 
 
 _FILLER_NORMAL = frozenset(_normalise(w) for w in _FILLER)

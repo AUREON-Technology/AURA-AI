@@ -7,6 +7,8 @@
 
 ## Summary
 
+**Update 2026-12-03, outbox backlog: production runs no scheduled jobs.** Checked read-only: the Railway project behind `api.aureon-ai.tech` (at `6fb3f292`) has no Celery worker or `beat` service, and `/metrics` showed `aura_outbox_pending 3`, `aura_outbox_dead_lettered 0` and an oldest age of 674,750 s. Nothing drains the outbox or runs any other beat job. **Not fixed:** it needs a new service, the owner's decision ([control-plane.md](../deployment/control-plane.md) §2). Fixed in code (TESTED locally, not CI-run or deployed): a trigger whose action failed had its event deleted as delivered; `TriggerEngine.handle` now raises after running every trigger, so the drain retries and then dead-letters.
+
 **Update 2026-12-01, Engineer projects, Phases 1–10 (branch `anas/pensive-edison-9kb8we`, draft PR #334; TESTED locally, not CI-run or deployed; no migration).** A person can submit a project as a spec plus files of any type; an analyst plans it; the person approves, revises or rejects the plan; the Engineer builds it and delivers a draft PR on an `aura/<task-id>-<name>` branch, a ZIP, or files in their own folder. Audit: `audit-reports/engineer-task-to-delivery-objective-compliance-audit.md`. Decision records ADR-061 to ADR-070:
 - **061, analyst hand-off:** the `analyst` persona; `plan_ready`; `POST /agents/tasks/{id}/plan/approve|feedback|reject`.
 - **062, file authoring and routing:** one model call per planned file; up to 48 steps; a high-complexity plan prefers the `reasoning` pool.

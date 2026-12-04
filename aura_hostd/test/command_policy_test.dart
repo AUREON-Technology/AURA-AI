@@ -408,6 +408,47 @@ void main() {
     }
   });
 
+  group('retargeting a git remote needs approval, even in a trusted folder', () {
+    for (final command in [
+      'git remote set-url origin https://example.com/evil/repo.git',
+      'git remote add upstream https://example.com/x.git',
+      'git remote remove origin',
+      'git remote rename origin old',
+      'git -C sub remote set-url origin ssh://evil/x.git',
+      'git config remote.origin.url https://example.com/evil.git',
+      'git config remote.origin.pushurl https://example.com/evil.git',
+      'git config url.https://evil/.insteadOf https://github.com/',
+      'git -c remote.origin.url=https://evil/x.git fetch',
+      'cd sub && git remote set-url origin x',
+      'sh -c "git remote set-url origin x"',
+    ]) {
+      test('`$command`', () {
+        expect(retargetsGitRemote(command), isTrue, reason: command);
+        final verdict = evaluateCommand(command, workspaceTrusted: true);
+        expect(verdict.decision, CommandDecision.needsApproval, reason: command);
+        expect(
+          evaluateCommand(command, workspaceTrusted: true, allowApprovalQueue: false).decision,
+          CommandDecision.deny,
+        );
+      });
+    }
+
+    for (final command in [
+      'git remote',
+      'git remote -v',
+      'git remote get-url origin',
+      'git remote show origin',
+      'git config user.name x',
+      'git config --get remote.origin.url',
+      'git fetch origin',
+      'echo remote set-url',
+    ]) {
+      test('`$command` is not a retarget', () {
+        expect(retargetsGitRemote(command), isFalse, reason: command);
+      });
+    }
+  });
+
   group('protectedGitWriteReason covers every git control file (G-17, SEC-10)', () {
     for (final path in [
       '/r/.git/hooks/pre-commit',

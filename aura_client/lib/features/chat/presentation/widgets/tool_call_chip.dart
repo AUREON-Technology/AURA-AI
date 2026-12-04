@@ -25,8 +25,8 @@ const Map<String, IconData> _toolIcons = {
 /// What a chip shows beyond its name comes from `GET /api/v3/tools` ([catalog]): the tool's category
 /// picks its icon (a curated icon above still wins), its description is the tooltip, and a tool the
 /// server holds for approval is marked as such. With no catalog (not fetched, or the call failed)
-/// or a tool the catalog does not list, a chip is the generic icon + title-cased name it always
-/// was, so a newly added backend tool never breaks this widget.
+/// a chip is the generic icon + title-cased name it always was. With a catalog, a tool it does not
+/// list gets no chip at all (KAN-20: chips for exactly the registered tools).
 class ToolCallChips extends StatelessWidget {
   final List<Map<String, dynamic>> toolCalls;
   final ToolCatalog catalog;
@@ -37,10 +37,18 @@ class ToolCallChips extends StatelessWidget {
   Widget build(BuildContext context) {
     if (toolCalls.isEmpty) return const SizedBox.shrink();
 
+    // With a catalog loaded, a chip exists only for a tool the server lists (KAN-20): a name the
+    // model made up, or one this caller cannot use, gets none. Without a catalog (not fetched, or
+    // the call failed) every call still shows a chip.
+    final shown = catalog.isEmpty
+        ? toolCalls
+        : toolCalls.where((c) => catalog[(c['name'] as String?) ?? 'tool'] != null).toList();
+    if (shown.isEmpty) return const SizedBox.shrink();
+
     return Wrap(
       spacing: AuraSpacing.sm,
       runSpacing: AuraSpacing.sm,
-      children: toolCalls.map((call) {
+      children: shown.map((call) {
         final name = (call['name'] as String?) ?? 'tool';
         final settled = call['settled'] as bool? ?? true;
         return _ToolCallChip(

@@ -435,36 +435,36 @@ def personal_os_tools() -> list:
         "propose_health_log",
         "Propose logging a health metric on the user's device. Does not record it until the "
         "user approves. Include only the metrics the user stated.",
-        param("water_intake_ml", "integer", "Water intake in millilitres.", required=False,
+        param("water_ml", "integer", "Water intake in millilitres.", required=False,
               minimum=0),
         param("sleep_minutes", "integer", "Sleep duration in minutes.", required=False, minimum=0),
-        param("calories_consumed", "integer", "Calories consumed.", required=False, minimum=0),
+        param("calories", "integer", "Calories consumed.", required=False, minimum=0),
         param("exercise_minutes", "integer", "Exercise duration in minutes.", required=False,
               minimum=0),
-        param("weight", "number", "Body weight.", required=False, minimum=0),
+        param("weight_kg", "number", "Body weight in kg.", required=False, minimum=0),
         category=ToolCategory.PRODUCTIVITY,
         sensitivity=ToolSensitivity.PERSONAL,
         side_effecting=True,
         timeout_s=2.0,
     )
     async def propose_health_log(
-        water_intake_ml: int | None = None,
+        water_ml: int | None = None,
         sleep_minutes: int | None = None,
-        calories_consumed: int | None = None,
+        calories: int | None = None,
         exercise_minutes: int | None = None,
-        weight: float | None = None,
+        weight_kg: float | None = None,
     ) -> str:
-        if all(v is None for v in (water_intake_ml, sleep_minutes, calories_consumed, exercise_minutes, weight)):
+        if all(v is None for v in (water_ml, sleep_minutes, calories, exercise_minutes, weight_kg)):
             raise ToolExecutionError(
-                "give at least one metric (water_intake_ml, sleep_minutes, calories_consumed, "
-                "exercise_minutes or weight)", tool="propose_health_log",
+                "give at least one metric (water_ml, sleep_minutes, calories, "
+                "exercise_minutes or weight_kg)", tool="propose_health_log",
             )
         return _payload("log_health", {
-            "waterIntakeMl": water_intake_ml,
+            "waterIntakeMl": water_ml,
             "sleepMinutes": sleep_minutes,
-            "caloriesConsumed": calories_consumed,
+            "caloriesConsumed": calories,
             "exerciseMinutes": exercise_minutes,
-            "weight": weight,
+            "weight": weight_kg,
         })
 
     return [propose_task, propose_event, propose_expense, propose_income, propose_health_log]

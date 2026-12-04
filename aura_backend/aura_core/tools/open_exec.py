@@ -224,7 +224,30 @@ elif mode == "quality":
 else:
     raise SystemExit(2)
 
-print("AURA_OPEN_EXEC:" + spec["nonce"] + " " + json.dumps(payload, ensure_ascii=False), flush=True)
+
+
+def _cap(value, limit):
+    # Keep the tail of every long string (a pytest summary is at the end), at any depth.
+    if isinstance(value, str):
+        return value if len(value) <= limit else "...[truncated] " + value[-limit:]
+    if isinstance(value, dict):
+        return {k: _cap(v, limit) for k, v in value.items()}
+    if isinstance(value, list):
+        return [_cap(v, limit) for v in value]
+    return value
+
+
+# The sandbox keeps only the last 200,000 bytes of output, and the marker line must arrive whole: a
+# marker cut at its start is unreadable. So the line is bounded well under that, on a line of its own.
+_MAX_LINE = 120000
+line = ""
+for limit in (20000, 4000, 800):
+    line = json.dumps(_cap(payload, limit), ensure_ascii=True)
+    if len(line) <= _MAX_LINE:
+        break
+else:
+    line = json.dumps({"oversize": True})
+print("\\n" + "AURA_OPEN_EXEC:" + spec["nonce"] + " " + line, flush=True)
 """
 
 
@@ -329,6 +352,11 @@ async def _run_in_sandbox(
     assert result is not None
     parsed = _parse_driver_output(result.stdout, nonce)
     if parsed is not None:
+        if parsed.get("oversize"):
+            raise ToolExecutionError(
+                f"{tool_name} produced more output than the sandbox result can carry; reduce the test output",
+                tool=tool_name,
+            )
         return parsed
     detail = (result.stderr or result.stdout or f"exit_code={result.exit_code}").strip()[:600]
     raise ToolExecutionError(
