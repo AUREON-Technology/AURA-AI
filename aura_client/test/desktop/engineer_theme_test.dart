@@ -102,6 +102,19 @@ void main() {
     expect(desktop.dark.extension<AuraPalette>(), same(AuraPalette.engineerDark));
   });
 
+  testWidgets('engineer input hints take textDisabled; phone and web keep their faded hint',
+      (tester) async {
+    for (final theme in [AuraThemeV2.engineerLight, AuraThemeV2.engineerDark]) {
+      final palette = theme.extension<AuraPalette>()!;
+      expect(theme.inputDecorationTheme.hintStyle!.color, palette.textDisabled);
+    }
+    for (final theme in [AuraThemeV2.light, AuraThemeV2.dark]) {
+      final palette = theme.extension<AuraPalette>()!;
+      expect(theme.inputDecorationTheme.hintStyle!.color,
+          palette.textSecondary.withValues(alpha: 0.6));
+    }
+  });
+
   testWidgets('engineer themes read Inter and keep the Arabic fallback; others keep Outfit',
       (tester) async {
     for (final theme in [AuraThemeV2.engineerLight, AuraThemeV2.engineerDark]) {

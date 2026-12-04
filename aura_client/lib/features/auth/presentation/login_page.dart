@@ -11,6 +11,7 @@ import 'package:aura_client/core/auth/platform_login_support.dart';
 import 'package:aura_client/core/config/app_links.dart';
 import 'package:aura_client/core/design_system/design_system.dart';
 import 'package:aura_client/core/network/aura_failure.dart';
+import 'package:aura_client/core/platform/aura_platform.dart';
 import 'package:aura_client/l10n/l10n.dart';
 
 /// The device's biometric API, behind a provider so tests can stand in for it.
@@ -256,7 +257,7 @@ class _LoginPageState extends ConsumerState<LoginPage> {
                           ],
                         ).createShader(bounds),
                         child: Text(
-                          l10n.appName,
+                          isDesktopIde ? l10n.appNameIde : l10n.appName,
                           style: Theme.of(context).textTheme.displayLarge
                               ?.copyWith(
                                 letterSpacing: 4.0,

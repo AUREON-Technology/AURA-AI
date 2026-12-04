@@ -106,8 +106,9 @@ class AuraThemeV2 {
         filled: true,
         fillColor: palette.surfaceVariant,
         labelStyle: TextStyle(color: palette.textSecondary),
+        // Engineer hints take textDisabled (spec 4.1): a faded textSecondary is below AA there.
         hintStyle: TextStyle(
-          color: palette.textSecondary.withValues(alpha: 0.6),
+          color: inter ? palette.textDisabled : palette.textSecondary.withValues(alpha: 0.6),
         ),
         contentPadding: const EdgeInsets.symmetric(
           horizontal: AuraSpacing.lg,

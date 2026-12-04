@@ -896,6 +896,12 @@ abstract class AppLocalizations {
   /// **'AURA AI'**
   String get appName;
 
+  /// Product name shown on the sign-in screen of the desktop IDE (Windows, Linux)
+  ///
+  /// In en, this message translates to:
+  /// **'AURA AI IDE'**
+  String get appNameIde;
+
   /// Generic cancel action
   ///
   /// In en, this message translates to:

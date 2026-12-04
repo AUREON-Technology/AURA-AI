@@ -565,6 +565,10 @@
   "@appName": {
     "description": "Product name shown on the sign-in screen"
   },
+  "appNameIde": "AURA AI IDE",
+  "@appNameIde": {
+    "description": "Product name shown on the sign-in screen of the desktop IDE (Windows, Linux)"
+  },
   "cancel": "Cancel",
   "@cancel": {
     "description": "Generic cancel action"

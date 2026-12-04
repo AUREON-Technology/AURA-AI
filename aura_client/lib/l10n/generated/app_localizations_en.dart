@@ -438,6 +438,9 @@ class AppLocalizationsEn extends AppLocalizations {
   String get appName => 'AURA AI';
 
   @override
+  String get appNameIde => 'AURA AI IDE';
+
+  @override
   String get cancel => 'Cancel';
 
   @override

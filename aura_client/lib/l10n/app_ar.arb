@@ -157,6 +157,7 @@
   "serverSwitchConfirm": "تغيير",
   "serverSwitchExplainer": "تغيير السيرفر بيمسح جلستك على الجهاز ده. سجّل دخول تاني بعد ما تغيّر البيئة.",
   "appName": "AURA AI",
+  "appNameIde": "AURA AI IDE",
   "cancel": "إلغاء",
   "signOut": "تسجيل الخروج",
   "signOutConfirmTitle": "عايز تسجّل خروج؟",
