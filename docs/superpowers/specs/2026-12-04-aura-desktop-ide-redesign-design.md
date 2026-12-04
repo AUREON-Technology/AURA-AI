@@ -205,8 +205,8 @@ route to attach to a running turn was found.
 - **Stop:** the phone can stop the running turn.
 - Sessions started from the phone appear in the IDE's history, and the reverse.
 - Only sessions of a computer the device is paired with.
-- **Exception (added after approval; proposed by the phone spec, section 11.3, and approved by the
-  owner only with it):** cloud and no-code sessions have no computer, so pairing does not apply to
+- **Exception (added after approval; phone spec section 11.3; the phone spec session reports the
+  owner approved it there):** cloud and no-code sessions have no computer, so pairing does not apply to
   them. Any of the owner's signed-in devices may follow and approve them, under today's
   confirmation rules; auto-approve does not apply. **The lock is checked on the computer a call
   would actually reach, not on the session's label:** an unpaired device can never reach a
