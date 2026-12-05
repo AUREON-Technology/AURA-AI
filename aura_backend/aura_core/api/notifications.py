@@ -5,17 +5,19 @@
     POST   /notifications/{id}/read         mark one read
     POST   /notifications/read-all          mark every unread one read
     DELETE /notifications/{id}              remove one
-    GET    /me/notification-settings        which kinds are on
-    PUT    /me/notification-settings        switch kinds off (replaces: a kind not listed is on)
+    GET    /me/notification-settings        which kinds are on, the push switch, quiet hours
+    PUT    /me/notification-settings        switch kinds off (replaces: a kind not listed is on); optionally
+                                            ``push_enabled`` and ``quiet_hours`` (a field left out is unchanged)
 
 **A notification is a kind and its parameters, never prose** (``domain/notifications.py``): the
 client renders and translates them, so the server stores no user-visible text and nothing of a
 person's own content. No credential travels in one either: an approval notification names the tool
 and the conversation; the id that would release the call is behind ``GET /approvals``.
 
-**There is no push.** A client learns of a new notification by asking (``unread-count`` is cheap, for
-polling). Pushing to a closed app needs device tokens and a push service the deployment does not
-have; the inbox is what a push would point at.
+**Push is a separate, optional layer** (``push/notifier.py``, ADR-060): it sends only when the deployment has a
+sender, and it obeys these settings -- a kind switched off, ``push_enabled: false`` or quiet hours
+each stop the push. Quiet hours silence pushes only; the inbox still records. A client without push
+learns of a new notification by asking (``unread-count`` is cheap, for polling).
 
 **The emails stay as they are.** Invites, receipts, renewal reminders and past-due notices are
 transactional email from ``notifications/service.py`` and have no switch here; the billing ones are
@@ -31,7 +33,7 @@ from datetime import datetime, timezone
 from typing import Any, Callable
 
 from ..domain.errors import NotFoundError, ValidationError
-from ..domain.notifications import KINDS, NotificationSettings
+from ..domain.notifications import KINDS, NotificationSettings, QuietHours
 from .agent_runs import decode_run_cursor, encode_run_cursor
 
 DEFAULT_LIMIT = 50
@@ -54,8 +56,17 @@ def register_notification_ops(
     from fastapi import Query
     from pydantic import BaseModel, Field
 
+    class QuietHoursRequest(BaseModel):
+        enabled: bool
+        start: str = Field(default="22:00", max_length=5)
+        end: str = Field(default="07:00", max_length=5)
+        timezone: str = Field(default="UTC", max_length=64)
+
     class SettingsRequest(BaseModel):
-        disabled_kinds: list[str] = Field(default_factory=list, max_length=len(KINDS))
+        #: ``None`` (left out) keeps what is stored; a list replaces it.
+        disabled_kinds: list[str] | None = Field(default=None, max_length=len(KINDS))
+        push_enabled: bool | None = None
+        quiet_hours: QuietHoursRequest | None = None
 
     def store() -> Any:
         found = getattr(container, "notification_store", None)
@@ -136,9 +147,18 @@ def register_notification_ops(
 
     @router.put("/me/notification-settings", dependencies=idempotent)
     async def put_settings(request: Request, payload: SettingsRequest, caller: Any = Depends(principal)) -> Any:
-        """Replace which kinds are off. A kind not listed is on; listing none turns everything on."""
+        """Replace which kinds are off (when ``disabled_kinds`` is sent; listing none turns everything
+        on) and set the push switch and quiet hours (when sent). A field left out is unchanged, except that an empty body turns every kind on (as it always did)."""
         await enforce_rate_limit(request, caller, "read")
         owner = person(caller)
-        wanted = NotificationSettings(disabled_kinds=frozenset(payload.disabled_kinds))
+        current = await settings_store().get(owner) or NotificationSettings()
+        if payload.disabled_kinds is None and payload.push_enabled is None and payload.quiet_hours is None:
+            # An empty body is the original "turn everything on" (kinds only; push and quiet hours stay).
+            payload.disabled_kinds = []
+        wanted = NotificationSettings(
+            disabled_kinds=frozenset(payload.disabled_kinds) if payload.disabled_kinds is not None else current.disabled_kinds,
+            push_enabled=payload.push_enabled if payload.push_enabled is not None else current.push_enabled,
+            quiet_hours=QuietHours(**payload.quiet_hours.model_dump()) if payload.quiet_hours is not None else current.quiet_hours,
+        )
         stored = await settings_store().put(owner, wanted, at=now())
         return JSONResponse(content=stored.as_dict())

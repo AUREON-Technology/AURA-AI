@@ -16,6 +16,7 @@ import 'package:aura_client/core/theme/theme_mode_controller.dart';
 import 'package:aura_client/desktop/shell/unavailable.dart';
 import 'package:aura_client/desktop/state/desktop_application_state.dart';
 import 'package:aura_client/desktop/state/state_notifiers.dart';
+import 'package:aura_client/desktop/remote/remote_control_dialog.dart';
 import 'package:aura_client/features/engineering/presentation/remote_control_toggle.dart';
 import 'package:aura_client/features/workspaces/presentation/workspace_tile.dart';
 import 'package:aura_client/l10n/l10n.dart';
@@ -312,6 +313,13 @@ class _RemoteControlSettings extends ConsumerWidget {
                 ? HostdRemoteControlToggle(enabled: status.remoteControl)
                 : Text(l10n.ideSettingsDaemonOffline, style: Theme.of(context).textTheme.bodySmall),
           ),
+        const SizedBox(height: AuraSpacing.md),
+        // Pair a phone: it shows a key, this takes it (docs/superpowers/specs/2026-12-05-ide-remote-shared-contract.md).
+        AuraListTile(
+          icon: Icons.smartphone,
+          title: l10n.ideRemotePairTile,
+          onTap: () => showRemoteControlDialog(context),
+        ),
         const SizedBox(height: AuraSpacing.md),
         const _DaemonRow(),
       ],

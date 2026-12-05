@@ -7615,4 +7615,196 @@ class AppLocalizationsAr extends AppLocalizations {
   @override
   String get chatModelClassSensitive =>
       'حساس (مستنداتك أو ذاكرتك أو نتائج الأدوات)';
+
+  @override
+  String get ideRemotePairTile => 'إقران هاتف';
+
+  @override
+  String get ideRemoteIntro =>
+      'تحكّم في هذا الكمبيوتر من هاتفك. افتح Engineer على الهاتف ثم الأجهزة المتصلة ثم إقران جوال. سيعرض مفتاحًا، أدخله هنا خلال 10 دقائق.';
+
+  @override
+  String get ideRemoteKeyLabel => 'مفتاح الإقران';
+
+  @override
+  String get ideRemoteKeyHint => 'مثال: A7K-92X';
+
+  @override
+  String get ideRemotePair => 'إقران الهاتف';
+
+  @override
+  String get ideRemotePaired => 'تم إقران الهاتف.';
+
+  @override
+  String get ideRemoteNoPhones => 'لا يوجد هاتف مقترن.';
+
+  @override
+  String get ideRemotePhonesTitle => 'الهواتف المقترنة';
+
+  @override
+  String get ideRemoteUnnamedPhone => 'هاتف';
+
+  @override
+  String get ideRemoteUnlink => 'إلغاء الربط';
+
+  @override
+  String get ideRemoteKeyInvalid =>
+      'المفتاح خاطئ أو منتهي أو مستخدم. اطلب مفتاحًا جديدًا من الهاتف.';
+
+  @override
+  String get ideRemoteTooMany => 'مفاتيح خاطئة كثيرة. حاول بعد بضع دقائق.';
+
+  @override
+  String get ideRemoteFailed =>
+      'تعذّر الوصول إلى AURA. تحقق من الاتصال وحاول مجددًا.';
+
+  @override
+  String get ideRemoteApprovalNote =>
+      'كل أمر أو تعديل ملف يبدأ من الهاتف تتم الموافقة عليه على الهاتف أولًا. ويظل مفتاح \"السماح بالتحكم من أجهزة أخرى\" في هذا الكمبيوتر ساريًا.';
+
+  @override
+  String get engineerNotifTitle => 'الإشعارات';
+
+  @override
+  String get engineerNotifIntro =>
+      'التنبيهات بتوصل موبايلك وهو مقفول. بتقول إيه اللي حصل بس، مش كان بيعمل إيه.';
+
+  @override
+  String get engineerNotifNeedsApproval => 'محتاج موافقة';
+
+  @override
+  String get engineerNotifNeedsApprovalHelp =>
+      'جلسة مستنية موافقتك، أو خطة بناء جاهزة للمراجعة.';
+
+  @override
+  String get engineerNotifFinished => 'الجلسة خلصت';
+
+  @override
+  String get engineerNotifFinishedHelp => 'جلسة أو بناء خلص.';
+
+  @override
+  String get engineerNotifFailed => 'أخطاء واختبارات فشلت';
+
+  @override
+  String get engineerNotifFailedHelp =>
+      'جلسة فشلت، أو آخر أمر أو اختبار فيها فشل.';
+
+  @override
+  String get engineerQuietTitle => 'ساعات الهدوء';
+
+  @override
+  String get engineerQuietHelp =>
+      'مفيش تنبيهات خالص في الفترة دي. بتفضل تظهر جوه التطبيق.';
+
+  @override
+  String get engineerQuietFrom => 'من';
+
+  @override
+  String get engineerQuietTo => 'إلى';
+
+  @override
+  String engineerQuietZone(String zone) {
+    return 'المنطقة الزمنية: $zone';
+  }
+
+  @override
+  String get engineerNotifDenied =>
+      'التنبيهات مقفولة من إعدادات موبايلك. فعّلها من هناك علشان توصلك والموبايل مقفول.';
+
+  @override
+  String get engineerNotifUnsupported =>
+      'الجهاز ده لسه مبيستقبلش التنبيهات. بتظهر جوه التطبيق.';
+
+  @override
+  String get engineerNotifSaveFailed => 'معرفناش نحفظ إعداداتك. جرّب تاني.';
+
+  @override
+  String get engineerRcTitle => 'التحكم عن بُعد';
+
+  @override
+  String get engineerRcDesktops => 'أجهزة الكمبيوتر المتصلة';
+
+  @override
+  String get engineerRcNone => 'مفيش كمبيوتر مربوط';
+
+  @override
+  String get engineerRcNoneMessage =>
+      'افتح AURA AI IDE على الكمبيوتر وسجّل دخول بنفس الحساب. هيظهر هنا أول ما يتربط.';
+
+  @override
+  String get engineerRcOnline => 'متصل';
+
+  @override
+  String get engineerRcOffline => 'مش متصل';
+
+  @override
+  String engineerRcLastSeen(String when) {
+    return 'آخر ظهور $when';
+  }
+
+  @override
+  String get engineerRcNeverSeen => 'لسه ما ظهرش';
+
+  @override
+  String get engineerRcRemoteOn => 'التحكم عن بُعد شغال';
+
+  @override
+  String get engineerRcRemoteOff => 'التحكم عن بُعد مقفول على الكمبيوتر';
+
+  @override
+  String get engineerRcDisconnect => 'افصل';
+
+  @override
+  String engineerRcDisconnectTitle(String name) {
+    return 'تفصل $name؟';
+  }
+
+  @override
+  String get engineerRcDisconnectBody =>
+      'لازم الكمبيوتر يتربط تاني قبل ما المهندس يقدر يستخدمه.';
+
+  @override
+  String get engineerRcDisconnected => 'اتفصل';
+
+  @override
+  String get engineerRcCommandsAlwaysAsk =>
+      'الأوامر بتسألك الأول دايماً، على الموبايل.';
+
+  @override
+  String get engineerRcAutoApprove => 'موافقة تلقائية على تعديل الملفات';
+
+  @override
+  String get engineerRcOldServer => 'السيرفر ده لسه مبيعرضش أجهزتك.';
+
+  @override
+  String get engineerRcUnnamed => 'كمبيوتر من غير اسم';
+
+  @override
+  String get engineerChangesTitle => 'التغييرات';
+
+  @override
+  String get engineerChangesCopy => 'انسخ';
+
+  @override
+  String get engineerChangesCut => 'كبير أوي ومش هيتعرض كله. الآخر مقصوص.';
+
+  @override
+  String get engineerChangesSecret => 'الملف ده مش بيتعرض.';
+
+  @override
+  String get engineerChangesBasis =>
+      'متبني على اللي المهندس اتطلب منه يغيّره، مش على الملف اللي على كمبيوترك.';
+
+  @override
+  String get engineerChangesNone => 'مفيش تغيير متسجّل.';
+
+  @override
+  String engineerChangeCounts(int added, int removed) {
+    return 'أضاف $added · حذف $removed';
+  }
+
+  @override
+  String engineerChangeCountsUnknown(int added) {
+    return 'أضاف $added';
+  }
 }

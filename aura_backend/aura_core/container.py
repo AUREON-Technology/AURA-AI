@@ -205,6 +205,7 @@ class Container:
         from .notifications.inbox import Inbox
 
         self.inbox = Inbox(self.notification_store, self.notification_settings, self.clock)
+        self.remote_control = self._build_remote_control_store()
         # One store for the kernel (holds and approvals) and the approvals routes (rejection), both
         # over the shared cache, so any worker can act on a hold another worker made.
         self.tool_confirmations = PendingConfirmationStore(
@@ -1515,6 +1516,20 @@ class Container:
 
         return InMemoryNotificationStore(), InMemoryNotificationSettingsStore()
 
+    def _build_remote_control_store(self) -> Any:
+        """Phone <-> desktop IDE links, and what the IDE publishes for the phone. Postgres with the
+        other per-user stores, so a link made on one gateway worker is served by any other."""
+        backend = self.settings.infrastructure.memory_backend
+        if backend == "postgres":
+            from .adapters.postgres_remote_control import PostgresRemoteControlStore
+
+            return PostgresRemoteControlStore(self.settings.infrastructure.database_url, pool=self._postgres_pool())
+        if backend != "memory":
+            raise ConfigurationError(f"unknown memory backend {backend!r}")
+        from .adapters.remote_control import InMemoryRemoteControlStore
+
+        return InMemoryRemoteControlStore()
+
     def _build_model_settings_store(self) -> Any:
         """A person's standing model preferences. Postgres with the other per-user stores, so a
         preference set on one gateway worker applies to the next chat on any other."""
@@ -2082,7 +2097,10 @@ class Container:
             sender = FcmPushSender(push.fcm_credentials_file)
         from .push import PushNotifier
 
-        return PushNotifier(store, sender, include_detail=push.include_detail)
+        return PushNotifier(
+            store, sender, include_detail=push.include_detail,
+            settings=self.notification_settings, wall_clock=lambda: self.clock.now(),
+        )
 
     def _build_prompt_pins(self) -> Any:
         """Prompt-version pins (INT-004). Postgres-backed with the other stores, so a pin reaches

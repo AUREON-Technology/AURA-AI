@@ -33,6 +33,7 @@ from datetime import datetime, timezone
 from typing import Any, AsyncIterator, Awaitable, Callable, Mapping, Sequence
 
 from ..context.engine import ContextEngine, ContextRequest, AssembledContext
+from ..domain.engineer_output import run_detail
 from ..domain.errors import (
     AllProvidersFailedError,
     AuraError,
@@ -2199,6 +2200,7 @@ class AIKernel:
                  "git_checkout_branch", "workspace_snapshot", "workspace_restore")
                 else None
             )
+            detail = run_detail(report.tool, report.arguments, text, ok=bool(report.ok))
             rows.append(EngineerRun(
                 id=EngineerRunId.new(),
                 user_id=request.user_id,
@@ -2214,6 +2216,11 @@ class AIKernel:
                 branch=dict(report.arguments).get("branch"),
                 commit_sha=commit_sha,
                 sandbox_transcript=sandbox_transcript,
+                path=detail["path"],
+                added=detail["added"],
+                removed=detail["removed"],
+                diff=detail["diff"],
+                blocks=tuple(detail["blocks"]),
             ))
         if not rows:
             return

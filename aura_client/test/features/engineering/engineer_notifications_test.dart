@@ -1,0 +1,234 @@
+// Phone Engineer tab: notification settings (switches and quiet hours) and push registration.
+
+import 'package:aura_client/core/notifications/push_registrar.dart';
+import 'package:aura_client/core/notifications/push_registration.dart';
+import 'package:aura_client/core/notifications/push_token_source.dart';
+import 'package:aura_client/features/engineering/data/notification_settings_repository.dart';
+import 'package:aura_client/features/engineering/presentation/engineer_notifications_page.dart';
+import 'package:aura_client/l10n/generated/app_localizations.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+final AppLocalizations _en = lookupAppLocalizations(const Locale('en'));
+
+class _FakeSettingsRepo implements NotificationSettingsRepository {
+  _FakeSettingsRepo(this.stored, {this.failSave = false});
+
+  NotificationSettings stored;
+  final bool failSave;
+  final saves = <NotificationSettings>[];
+
+  @override
+  Future<NotificationSettings> load() async => stored;
+
+  @override
+  Future<NotificationSettings> save(NotificationSettings settings) async {
+    if (failSave) throw StateError('offline');
+    saves.add(settings);
+    return stored = settings;
+  }
+
+  @override
+  Future<String> deviceZone() async => 'Africa/Cairo';
+}
+
+class _FakeSource implements PushTokenSource {
+  _FakeSource({this.supported = true, this.state = PushPermission.notAsked, this.answer = PushPermission.granted});
+
+  @override
+  final bool supported;
+  PushPermission state;
+  final PushPermission answer;
+  int prompts = 0;
+
+  @override
+  Future<PushPermission> permission() async => supported ? state : PushPermission.unsupported;
+
+  @override
+  Future<PushPermission> request() async {
+    prompts++;
+    return state = answer;
+  }
+
+  @override
+  Future<String?> token() async => 'tok-1';
+
+  @override
+  Stream<String> get tokenRefreshes => const Stream.empty();
+
+  @override
+  Stream<PushOpen> get opens => const Stream.empty();
+}
+
+class _FakeClient implements PushRegistrationClient {
+  final registered = <(String, String, String)>[];
+  final removed = <String>[];
+
+  @override
+  Future<PushRegistration> register({required String deviceId, required String token, required String platform}) async {
+    registered.add((deviceId, token, platform));
+    return const PushRegistration(registered: true, delivering: true);
+  }
+
+  @override
+  Future<bool> unregister(String deviceId) async {
+    removed.add(deviceId);
+    return true;
+  }
+}
+
+void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+
+  group('settings model', () {
+    test('a switch is on only when every kind it covers is on, and flips them together', () {
+      const s = NotificationSettings(disabledKinds: {'session_failed'});
+      expect(s.isOn(EngineerAlertKinds.failed), isFalse, reason: 'one of its two kinds is off');
+      final on = s.withKinds(EngineerAlertKinds.failed, on: true);
+      expect(on.disabledKinds, isEmpty);
+      expect(on.withKinds(EngineerAlertKinds.failed, on: false).disabledKinds, {'session_failed', 'run_failed'});
+    });
+
+    test('kinds the page does not show survive an edit', () {
+      final s = NotificationSettings.fromJson({
+        'kinds': {'renewal_due': false, 'approval_pending': true, 'session_finished': true},
+        'quiet_hours': {'enabled': true, 'start': '23:00', 'end': '06:00', 'timezone': 'Africa/Cairo'},
+      });
+      final edited = s.withKinds(EngineerAlertKinds.sessionFinished, on: false);
+      expect(edited.toJson()['disabled_kinds'], ['renewal_due', 'session_finished', 'task_finished']);
+      expect((edited.toJson()['quiet_hours'] as Map)['timezone'], 'Africa/Cairo');
+    });
+
+    test('times go over the wire as HH:MM and an unreadable time falls back to the default window', () {
+      final q = QuietHours.fromJson({'enabled': true, 'start': '23:05', 'end': '06:30', 'timezone': 'UTC'});
+      expect((q.startMinute, q.endMinute), (23 * 60 + 5, 6 * 60 + 30));
+      expect(q.toJson(), {'enabled': true, 'start': '23:05', 'end': '06:30', 'timezone': 'UTC'});
+      expect(QuietHours.fromJson({'enabled': true, 'start': '25:00', 'end': 'x'}).startMinute, 22 * 60);
+    });
+
+    test('a server that sends no quiet hours reads as off', () {
+      expect(NotificationSettings.fromJson({'kinds': {}}).quietHours.enabled, isFalse);
+    });
+  });
+
+  group('page', () {
+    Future<_FakeSettingsRepo> pump(
+      WidgetTester tester, {
+      NotificationSettings initial = const NotificationSettings(),
+      bool failSave = false,
+      PushPermission permission = PushPermission.granted,
+    }) async {
+      final repo = _FakeSettingsRepo(initial, failSave: failSave);
+      await tester.pumpWidget(ProviderScope(
+        overrides: [
+          notificationSettingsRepositoryProvider.overrideWithValue(repo),
+          pushTokenSourceProvider.overrideWithValue(_FakeSource(state: permission)),
+        ],
+        child: const MaterialApp(
+          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          supportedLocales: AppLocalizations.supportedLocales,
+          home: EngineerNotificationsPage(),
+        ),
+      ));
+      await tester.pumpAndSettle();
+      return repo;
+    }
+
+    testWidgets('switches show their state and saving sends every off kind', (tester) async {
+      final repo = await pump(tester, initial: const NotificationSettings(disabledKinds: {'renewal_due'}));
+      expect(tester.widget<SwitchListTile>(find.byKey(const Key('notif-needs-approval'))).value, isTrue);
+      await tester.tap(find.byKey(const Key('notif-finished')));
+      await tester.pumpAndSettle();
+      expect(repo.saves.single.disabledKinds, {'renewal_due', 'session_finished', 'task_finished'});
+      expect(tester.widget<SwitchListTile>(find.byKey(const Key('notif-finished'))).value, isFalse);
+    });
+
+    testWidgets('quiet hours: off hides the times; on shows them in this phone\'s zone and saves', (tester) async {
+      final repo = await pump(tester);
+      expect(find.byKey(const Key('quiet-from')), findsNothing);
+      await tester.tap(find.byKey(const Key('quiet-hours-switch')));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('quiet-from')), findsOneWidget);
+      expect(find.text(_en.engineerQuietZone('Africa/Cairo')), findsOneWidget);
+      expect(repo.saves.single.quietHours.enabled, isTrue);
+      expect(repo.saves.single.quietHours.timezone, 'Africa/Cairo');
+    });
+
+    testWidgets('a failed save puts the switch back and says so', (tester) async {
+      await pump(tester, failSave: true);
+      await tester.tap(find.byKey(const Key('notif-failed')));
+      await tester.pumpAndSettle();
+      expect(tester.widget<SwitchListTile>(find.byKey(const Key('notif-failed'))).value, isTrue);
+      expect(find.text(_en.engineerNotifSaveFailed), findsOneWidget);
+    });
+
+    testWidgets('refused permission is said in words', (tester) async {
+      await pump(tester, permission: PushPermission.denied);
+      expect(find.text(_en.engineerNotifDenied), findsOneWidget);
+    });
+
+    testWidgets('a build that cannot receive push says so', (tester) async {
+      await pump(tester, permission: PushPermission.unsupported);
+      expect(find.text(_en.engineerNotifUnsupported), findsOneWidget);
+    });
+  });
+
+  group('registrar', () {
+    setUp(() => SharedPreferences.setMockInitialValues({}));
+
+    test('permission is asked on enable, once, and the token is registered under a stable id', () async {
+      final source = _FakeSource();
+      final client = _FakeClient();
+      final registrar = PushRegistrar(source, client);
+      expect(await registrar.enable(), PushPermission.granted);
+      expect(await registrar.enable(), PushPermission.granted);
+      expect(source.prompts, 1, reason: 'already answered the second time');
+      expect(client.registered.length, 2);
+      expect(client.registered[0].$1, client.registered[1].$1, reason: 'one id per install');
+      expect(client.registered.first.$2, 'tok-1');
+    });
+
+    test('a refusal registers nothing and is reported', () async {
+      final client = _FakeClient();
+      final registrar = PushRegistrar(_FakeSource(answer: PushPermission.denied), client);
+      expect(await registrar.enable(), PushPermission.denied);
+      expect(client.registered, isEmpty);
+    });
+
+    test('syncIfAllowed never prompts', () async {
+      final source = _FakeSource();
+      final client = _FakeClient();
+      await PushRegistrar(source, client).syncIfAllowed();
+      expect(source.prompts, 0);
+      expect(client.registered, isEmpty);
+    });
+
+    test('an unsupported build does nothing at all', () async {
+      final source = _FakeSource(supported: false);
+      final client = _FakeClient();
+      final registrar = PushRegistrar(source, client);
+      expect(await registrar.enable(), PushPermission.unsupported);
+      await registrar.unregister();
+      expect(client.registered, isEmpty);
+      expect(client.removed, isEmpty);
+    });
+
+    test('sign-out unregisters the id it registered', () async {
+      final client = _FakeClient();
+      final registrar = PushRegistrar(_FakeSource(state: PushPermission.granted), client);
+      await registrar.register();
+      await registrar.unregister();
+      expect(client.removed, [client.registered.single.$1]);
+    });
+
+    test('alerts open their session or build, and nothing else', () {
+      expect(routeForPush(const PushOpen(type: 'session_failed', sessionId: 's 1')), '/engineer-session/s%201');
+      expect(routeForPush(const PushOpen(type: 'approval_needed', sessionId: 's1')), '/engineer-session/s1');
+      expect(routeForPush(const PushOpen(type: 'plan_ready', taskId: 't9')), '/engineer-tasks/t9');
+      expect(routeForPush(const PushOpen(type: 'session_finished')), '/engineer-history');
+      expect(routeForPush(const PushOpen(type: 'something_new')), isNull);
+    });
+  });
+}

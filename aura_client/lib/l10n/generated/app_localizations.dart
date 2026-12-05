@@ -12843,6 +12843,342 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'sensitive (your documents, memory or tool results)'**
   String get chatModelClassSensitive;
+
+  /// Settings > Remote Control: opens the pairing key dialog
+  ///
+  /// In en, this message translates to:
+  /// **'Pair a phone'**
+  String get ideRemotePairTile;
+
+  /// Remote Control dialog: how to pair
+  ///
+  /// In en, this message translates to:
+  /// **'Control this computer from your phone. On the phone open Engineer, then Connected desktops, then Pair mobile. It shows a key; enter it here within 10 minutes.'**
+  String get ideRemoteIntro;
+
+  /// Remote Control dialog: key field label
+  ///
+  /// In en, this message translates to:
+  /// **'Pairing key'**
+  String get ideRemoteKeyLabel;
+
+  /// Remote Control dialog: key field hint
+  ///
+  /// In en, this message translates to:
+  /// **'A7K-92X'**
+  String get ideRemoteKeyHint;
+
+  /// Remote Control dialog: button
+  ///
+  /// In en, this message translates to:
+  /// **'Pair phone'**
+  String get ideRemotePair;
+
+  /// Remote Control dialog: success message
+  ///
+  /// In en, this message translates to:
+  /// **'Phone paired.'**
+  String get ideRemotePaired;
+
+  /// Remote Control dialog: empty list
+  ///
+  /// In en, this message translates to:
+  /// **'No phone is paired.'**
+  String get ideRemoteNoPhones;
+
+  /// Remote Control dialog: list heading
+  ///
+  /// In en, this message translates to:
+  /// **'Paired phones'**
+  String get ideRemotePhonesTitle;
+
+  /// Remote Control dialog: a paired phone that sent no name
+  ///
+  /// In en, this message translates to:
+  /// **'Phone'**
+  String get ideRemoteUnnamedPhone;
+
+  /// Remote Control dialog: remove a paired phone
+  ///
+  /// In en, this message translates to:
+  /// **'Unlink'**
+  String get ideRemoteUnlink;
+
+  /// Remote Control dialog: 400 from the server
+  ///
+  /// In en, this message translates to:
+  /// **'That key is wrong, expired or already used. Ask the phone for a new one.'**
+  String get ideRemoteKeyInvalid;
+
+  /// Remote Control dialog: 429 from the server
+  ///
+  /// In en, this message translates to:
+  /// **'Too many wrong keys. Try again in a few minutes.'**
+  String get ideRemoteTooMany;
+
+  /// Remote Control dialog: network error
+  ///
+  /// In en, this message translates to:
+  /// **'Could not reach AURA. Check your connection and try again.'**
+  String get ideRemoteFailed;
+
+  /// Remote Control dialog: what pairing does not grant
+  ///
+  /// In en, this message translates to:
+  /// **'Every command or file change started from the phone is approved on the phone first. This computer\'s own \"allow control from other devices\" switch still applies.'**
+  String get ideRemoteApprovalNote;
+
+  /// Phone Engineer tab
+  ///
+  /// In en, this message translates to:
+  /// **'Notifications'**
+  String get engineerNotifTitle;
+
+  /// Phone Engineer tab
+  ///
+  /// In en, this message translates to:
+  /// **'Alerts reach your phone when it is locked. They say what happened, never what the session was doing.'**
+  String get engineerNotifIntro;
+
+  /// Phone Engineer tab
+  ///
+  /// In en, this message translates to:
+  /// **'Needs approval'**
+  String get engineerNotifNeedsApproval;
+
+  /// Phone Engineer tab
+  ///
+  /// In en, this message translates to:
+  /// **'A session is waiting for your yes, or a build\'s plan is ready to review.'**
+  String get engineerNotifNeedsApprovalHelp;
+
+  /// Phone Engineer tab
+  ///
+  /// In en, this message translates to:
+  /// **'Session finished'**
+  String get engineerNotifFinished;
+
+  /// Phone Engineer tab
+  ///
+  /// In en, this message translates to:
+  /// **'A session or a build finished.'**
+  String get engineerNotifFinishedHelp;
+
+  /// Phone Engineer tab
+  ///
+  /// In en, this message translates to:
+  /// **'Errors and failed tests'**
+  String get engineerNotifFailed;
+
+  /// Phone Engineer tab
+  ///
+  /// In en, this message translates to:
+  /// **'A session failed, or its last command or test failed.'**
+  String get engineerNotifFailedHelp;
+
+  /// Phone Engineer tab
+  ///
+  /// In en, this message translates to:
+  /// **'Quiet hours'**
+  String get engineerQuietTitle;
+
+  /// Phone Engineer tab
+  ///
+  /// In en, this message translates to:
+  /// **'No alerts at all in this window. They still appear in the app.'**
+  String get engineerQuietHelp;
+
+  /// Phone Engineer tab
+  ///
+  /// In en, this message translates to:
+  /// **'From'**
+  String get engineerQuietFrom;
+
+  /// Phone Engineer tab
+  ///
+  /// In en, this message translates to:
+  /// **'To'**
+  String get engineerQuietTo;
+
+  /// Phone Engineer tab
+  ///
+  /// In en, this message translates to:
+  /// **'Time zone: {zone}'**
+  String engineerQuietZone(String zone);
+
+  /// Phone Engineer tab
+  ///
+  /// In en, this message translates to:
+  /// **'Alerts are off in your phone\'s settings. Turn them on there to get them while your phone is locked.'**
+  String get engineerNotifDenied;
+
+  /// Phone Engineer tab
+  ///
+  /// In en, this message translates to:
+  /// **'This device cannot receive alerts yet. They appear in the app.'**
+  String get engineerNotifUnsupported;
+
+  /// Phone Engineer tab
+  ///
+  /// In en, this message translates to:
+  /// **'Could not save your settings. Try again.'**
+  String get engineerNotifSaveFailed;
+
+  /// Phone Engineer tab
+  ///
+  /// In en, this message translates to:
+  /// **'Remote Control'**
+  String get engineerRcTitle;
+
+  /// Phone Engineer tab
+  ///
+  /// In en, this message translates to:
+  /// **'Connected desktops'**
+  String get engineerRcDesktops;
+
+  /// Phone Engineer tab
+  ///
+  /// In en, this message translates to:
+  /// **'No desktop is paired'**
+  String get engineerRcNone;
+
+  /// Phone Engineer tab
+  ///
+  /// In en, this message translates to:
+  /// **'Open AURA AI IDE on your computer and sign in with this account. It shows up here once it is paired.'**
+  String get engineerRcNoneMessage;
+
+  /// Phone Engineer tab
+  ///
+  /// In en, this message translates to:
+  /// **'Online'**
+  String get engineerRcOnline;
+
+  /// Phone Engineer tab
+  ///
+  /// In en, this message translates to:
+  /// **'Offline'**
+  String get engineerRcOffline;
+
+  /// Phone Engineer tab
+  ///
+  /// In en, this message translates to:
+  /// **'Last seen {when}'**
+  String engineerRcLastSeen(String when);
+
+  /// Phone Engineer tab
+  ///
+  /// In en, this message translates to:
+  /// **'Not seen yet'**
+  String get engineerRcNeverSeen;
+
+  /// Phone Engineer tab
+  ///
+  /// In en, this message translates to:
+  /// **'Remote Control is on'**
+  String get engineerRcRemoteOn;
+
+  /// Phone Engineer tab
+  ///
+  /// In en, this message translates to:
+  /// **'Remote Control is off at the computer'**
+  String get engineerRcRemoteOff;
+
+  /// Phone Engineer tab
+  ///
+  /// In en, this message translates to:
+  /// **'Disconnect'**
+  String get engineerRcDisconnect;
+
+  /// Phone Engineer tab
+  ///
+  /// In en, this message translates to:
+  /// **'Disconnect {name}?'**
+  String engineerRcDisconnectTitle(String name);
+
+  /// Phone Engineer tab
+  ///
+  /// In en, this message translates to:
+  /// **'The computer has to be paired again before the Engineer can use it.'**
+  String get engineerRcDisconnectBody;
+
+  /// Phone Engineer tab
+  ///
+  /// In en, this message translates to:
+  /// **'Disconnected'**
+  String get engineerRcDisconnected;
+
+  /// Phone Engineer tab
+  ///
+  /// In en, this message translates to:
+  /// **'Commands always ask you first, on the phone.'**
+  String get engineerRcCommandsAlwaysAsk;
+
+  /// Phone Engineer tab
+  ///
+  /// In en, this message translates to:
+  /// **'Auto-approve file edits'**
+  String get engineerRcAutoApprove;
+
+  /// Phone Engineer tab
+  ///
+  /// In en, this message translates to:
+  /// **'This server cannot list your computers yet.'**
+  String get engineerRcOldServer;
+
+  /// Phone Engineer tab
+  ///
+  /// In en, this message translates to:
+  /// **'Unnamed computer'**
+  String get engineerRcUnnamed;
+
+  /// Phone Engineer tab
+  ///
+  /// In en, this message translates to:
+  /// **'Changes'**
+  String get engineerChangesTitle;
+
+  /// Phone Engineer tab
+  ///
+  /// In en, this message translates to:
+  /// **'Copy'**
+  String get engineerChangesCopy;
+
+  /// Phone Engineer tab
+  ///
+  /// In en, this message translates to:
+  /// **'Too large to show in full. The end is cut.'**
+  String get engineerChangesCut;
+
+  /// Phone Engineer tab
+  ///
+  /// In en, this message translates to:
+  /// **'This file is not shown.'**
+  String get engineerChangesSecret;
+
+  /// Phone Engineer tab
+  ///
+  /// In en, this message translates to:
+  /// **'Built from what the Engineer was asked to change, not from the file on your computer.'**
+  String get engineerChangesBasis;
+
+  /// Phone Engineer tab
+  ///
+  /// In en, this message translates to:
+  /// **'No change was recorded.'**
+  String get engineerChangesNone;
+
+  /// Phone Engineer tab
+  ///
+  /// In en, this message translates to:
+  /// **'+{added} −{removed}'**
+  String engineerChangeCounts(int added, int removed);
+
+  /// Phone Engineer tab
+  ///
+  /// In en, this message translates to:
+  /// **'+{added}'**
+  String engineerChangeCountsUnknown(int added);
 }
 
 class _AppLocalizationsDelegate
