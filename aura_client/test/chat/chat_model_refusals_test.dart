@@ -16,6 +16,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 /// Refuses the first turn, answers the next, and records whether each carried a confirmation.
 class _ScriptedClient extends SseAgentClient {
+  // ignore: use_super_parameters
   _ScriptedClient(Ref ref, {required this.kind, required this.details})
       : _testRef = ref,
         super(ref);
