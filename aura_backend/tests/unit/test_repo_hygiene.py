@@ -563,3 +563,20 @@ class TestContainerImagesArePinnedByDigest:
         readme = (self.SPACE / "README.md").read_text(encoding="utf-8")
         row = next(l for l in readme.splitlines() if l.startswith("| `VLLM_MODEL_REVISION`"))
         assert "required" in row.lower() and "(unset)" not in row, row
+
+
+class TestTheBackendSuiteIsShardedAndTheFloorIsStillApplied:
+    """The aura_core suite runs as three shards so a deploy does not wait 20-30 minutes for one
+    process. Splitting must not lose the coverage ratchet: it moves to a job that merges the shards."""
+
+    def test_three_shards_each_keep_their_coverage_and_a_job_applies_the_floor_to_the_merge(self) -> None:
+        text = (WORKFLOWS / "backend-ci.yml").read_text(encoding="utf-8")
+        assert re.search(r"shard:\s*\[0, 1, 2\]", text)
+        assert text.count("--shard-count 3") == 1
+        coverage_job = text.split("\n  coverage:\n", 1)[1].split("\n  legacy:\n", 1)[0]
+        assert "needs: test" in coverage_job
+        assert "coverage combine" in coverage_job
+        assert "--fail-under=82" in coverage_job
+        assert "--cov-fail-under" not in text.split("\n  coverage:\n", 1)[0], (
+            "a shard sees a third of the tests: the floor belongs on the merged data"
+        )

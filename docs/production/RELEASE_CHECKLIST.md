@@ -23,7 +23,7 @@ Phases 23–24. It complements the launch-day walkthrough in
 
 | Gate | Workflow / job | Trigger today | Link to run |
 | --- | --- | --- | --- |
-| [ ] Syntax check, `aura_core` pytest with coverage, architecture fitness functions, legacy unittest | `backend-ci.yml` → `test` (lines 32-90) | PR/push touching `aura_backend/**`, `deploy/**` | |
+| [ ] Syntax check, `aura_core` pytest with coverage, architecture fitness functions, legacy unittest | `backend-ci.yml` → `test` (3 shards) + `coverage` (merged floor) + `legacy` | PR/push touching `aura_backend/**`, `deploy/**` | |
 | [ ] Dependency CVE audit of `requirements.lock` (fails on unauditable pins too) | `backend-ci.yml` → `pip-audit` (92-129) | same | |
 | [ ] Gateway image **and** sandbox image build | `backend-ci.yml` → `docker-build` (131-153) | same | |
 | [ ] `flutter analyze` (info-level fatal) + `flutter test` | `client-ci.yml` → `analyze-and-test` | PR/push touching `aura_client/**` | |
