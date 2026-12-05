@@ -7701,4 +7701,129 @@ class AppLocalizationsEn extends AppLocalizations {
   String engineerChangeCountsUnknown(int added) {
     return '+$added';
   }
+
+  @override
+  String get engineerRcPair => 'Pair a desktop';
+
+  @override
+  String get engineerRcKeyHelp =>
+      'At your computer, open AURA AI IDE, go to Settings, then Remote Control, and type this key.';
+
+  @override
+  String get engineerRcKeyExpires => 'Works once, for 10 minutes.';
+
+  @override
+  String engineerRcKeyLinked(String name) {
+    return '$name is connected';
+  }
+
+  @override
+  String get engineerRcKeyExpired => 'The key expired. Make a new one.';
+
+  @override
+  String get engineerRcKeyFailed => 'Could not make a key. Try again.';
+
+  @override
+  String get engineerRcKeyNew => 'New key';
+
+  @override
+  String get engineerRcIdle => 'Disconnected after inactivity';
+
+  @override
+  String get engineerBlockPassed => 'Passed';
+
+  @override
+  String engineerBlockExitCode(int code) {
+    return 'Failed, exit code $code';
+  }
+
+  @override
+  String get engineerBlockCut => 'Output cut: too long to show in full.';
+
+  @override
+  String get engineerBlockTestsPassed => 'Tests passed';
+
+  @override
+  String get engineerBlockTestsFailed => 'Tests failed';
+
+  @override
+  String get engineerRcReconnect => 'Reconnect';
+
+  @override
+  String get engineerProjectsTitle => 'Projects';
+
+  @override
+  String get engineerProjectsNone => 'No projects yet';
+
+  @override
+  String get engineerProjectsNoneMessage =>
+      'Projects appear here once AURA AI IDE on a linked computer publishes them.';
+
+  @override
+  String get engineerProjectsOldServer =>
+      'This server cannot list projects yet.';
+
+  @override
+  String engineerProjectFiles(int count) {
+    return '$count files';
+  }
+
+  @override
+  String engineerProjectSessions(int count) {
+    return '$count sessions';
+  }
+
+  @override
+  String get engineerProjectOffline => 'Computer offline';
+
+  @override
+  String get engineerProjectNoSessions => 'No sessions in this project';
+
+  @override
+  String get engineerRemoteSession => 'IDE session';
+
+  @override
+  String get engineerRemoteStatusRunning => 'Running';
+
+  @override
+  String get engineerRemoteStatusWaiting => 'Waiting for approval';
+
+  @override
+  String get engineerRemoteStatusDone => 'Done';
+
+  @override
+  String get engineerRemoteStatusFailed => 'Failed';
+
+  @override
+  String get engineerRemoteMessageHint => 'Message this session…';
+
+  @override
+  String get engineerRemoteStop => 'Stop';
+
+  @override
+  String get engineerRemoteIdle =>
+      'This computer was disconnected after inactivity. Reconnect, then send again.';
+
+  @override
+  String get engineerRemoteOffline =>
+      'That computer is offline. Nothing was sent.';
+
+  @override
+  String get engineerRemoteGone => 'This session is no longer available.';
+
+  @override
+  String get engineerRemoteLost => 'Lost the connection to this session.';
+
+  @override
+  String get engineerRemoteRetry => 'Try again';
+
+  @override
+  String get engineerRemoteNoEvents =>
+      'Nothing has happened in this session yet.';
+
+  @override
+  String get engineerRemoteSent => 'Sent to the computer';
+
+  @override
+  String get engineerRemoteDiffNone => 'The IDE did not report this file.';
 }
