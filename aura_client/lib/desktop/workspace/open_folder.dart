@@ -17,9 +17,10 @@ import 'package:aura_client/l10n/l10n.dart';
 /// text, never added a second time. [pickDirectory] defaults to the system folder picker; `null`
 /// from it means the person cancelled, and nothing changes.
 ///
-/// [context] and [ref] are only used before the picker is shown. Opening the folder can replace
-/// the widget that called this (the welcome page gives way to the workspace), so everything after
-/// that goes through the provider container and the root navigator, which outlive it.
+/// [context] is only used before the picker is shown, and [ref] not at all. Opening the folder can
+/// replace the widget that called this (the welcome page gives way to the workspace), taking its
+/// context and ref with it, so everything goes through the provider container and the root
+/// navigator, both found from [context] first, which outlive it.
 Future<void> openFolderFlow(
   BuildContext context,
   WidgetRef ref, {
