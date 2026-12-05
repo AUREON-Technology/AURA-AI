@@ -12,13 +12,13 @@ import 'package:flutter_test/flutter_test.dart';
 // the palette, lower its number here in the same change. Raising one needs a reason that
 // survives review.
 const Map<String, int> _ceilings = {
-  'accentAmber': 6,
-  'accentIndigo': 6,
-  'accentTeal': 8,
-  'background': 2,
-  'cardBg': 8,
+  'accentAmber': 5,
+  'accentIndigo': 3,
+  'accentTeal': 6,
+  'background': 1,
+  'cardBg': 5,
   'primaryGradient': 0,
-  'textSecondary': 7,
+  'textSecondary': 4,
   // Driven to zero by F-32: every remaining use was primary text on a theme surface.
   'textPrimary': 0,
 };

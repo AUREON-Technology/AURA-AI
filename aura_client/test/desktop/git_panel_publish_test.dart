@@ -27,6 +27,11 @@ class _FakeHostd extends HostdControlClient {
   List<String> remotes = ['origin'];
   final published = <String>[];
 
+  /// The panel's Agent tasks section asks too; unanswered, the real client would go looking for
+  /// this machine's daemon.
+  @override
+  Future<List<Map<String, dynamic>>> tasksList() async => const [];
+
   @override
   Future<Map<String, dynamic>> gitStatus({required String root}) async => {
         'branch': 'feature/login',

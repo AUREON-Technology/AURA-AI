@@ -3,8 +3,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import 'package:aura_client/core/config/backend_url_provider.dart';
+import 'package:aura_client/core/design_system/aura_palette.dart';
 import 'package:aura_client/core/security/device_validation_service.dart';
-import 'package:aura_client/core/theme/theme.dart';
 import 'auth_provider.dart';
 import 'sign_out_confirmation.dart';
 import 'verify_email_banner.dart';
@@ -60,21 +60,22 @@ class _ProfilePageState extends ConsumerState<ProfilePage> {
   @override
   Widget build(BuildContext context) {
     final authState = ref.watch(authProvider);
+    final palette = AuraPalette.of(context);
 
     return Scaffold(
-      backgroundColor: AuraTheme.background,
+      backgroundColor: palette.background,
       appBar: AppBar(
         backgroundColor: Colors.transparent,
         elevation: 0,
         title: Text(
           context.l10n.profileTitle,
-          style: const TextStyle(fontWeight: FontWeight.bold, color: Colors.white),
+          style: TextStyle(fontWeight: FontWeight.bold, color: palette.textPrimary),
         ),
       ),
       body: authState.when(
         data: (profile) {
           if (profile == null) {
-            return Center(child: Text(context.l10n.profileNotSignedIn, style: const TextStyle(color: Colors.white70)));
+            return Center(child: Text(context.l10n.profileNotSignedIn, style: TextStyle(color: palette.textSecondary)));
           }
 
           final avatarUrl = profile.photoUrl ?? 'https://api.dicebear.com/7.x/bottts/png?seed=${profile.displayName}';
@@ -101,7 +102,7 @@ class _ProfilePageState extends ConsumerState<ProfilePage> {
             ),
           );
         },
-        loading: () => const Center(child: CircularProgressIndicator(color: AuraTheme.accentIndigo)),
+        loading: () => Center(child: CircularProgressIndicator(color: palette.brand)),
         error: (err, _) => Center(
           child: SingleChildScrollView(
             child: AuraFailureView(failure: AuraFailure.from(err)),
@@ -112,8 +113,8 @@ class _ProfilePageState extends ConsumerState<ProfilePage> {
   }
 
   Widget _buildProfileHeader(UserProfile profile, String avatarUrl) {
+    final palette = AuraPalette.of(context);
     return Card(
-      color: AuraTheme.cardBg,
       child: Padding(
         padding: const EdgeInsets.all(24.0),
         child: Column(
@@ -121,28 +122,28 @@ class _ProfilePageState extends ConsumerState<ProfilePage> {
             CircleAvatar(
               radius: 46,
               backgroundImage: NetworkImage(avatarUrl),
-              backgroundColor: Colors.white10,
+              backgroundColor: palette.surfaceVariant,
             ),
             const SizedBox(height: 18),
             Text(
               profile.displayName,
-              style: const TextStyle(fontSize: 20, fontWeight: FontWeight.bold, color: Colors.white),
+              style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold, color: palette.textPrimary),
             ),
             const SizedBox(height: 4),
             Text(
               profile.email,
-              style: const TextStyle(color: AuraTheme.textSecondary, fontSize: 13),
+              style: TextStyle(color: palette.textSecondary, fontSize: 13),
             ),
             const SizedBox(height: 12),
             Container(
               padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
               decoration: BoxDecoration(
-                color: AuraTheme.accentIndigo.withValues(alpha: 0.15),
+                color: palette.brand.withValues(alpha: 0.15),
                 borderRadius: BorderRadius.circular(20),
               ),
               child: Text(
                 context.l10n.authAuthorizedUser,
-                style: const TextStyle(color: AuraTheme.accentIndigo, fontSize: 11, fontWeight: FontWeight.bold),
+                style: TextStyle(color: palette.brandOnSurfaceText, fontSize: 11, fontWeight: FontWeight.bold),
               ),
             )
           ],
@@ -152,8 +153,8 @@ class _ProfilePageState extends ConsumerState<ProfilePage> {
   }
 
   Widget _buildDeviceValidationCard() {
+    final palette = AuraPalette.of(context);
     return Card(
-      color: AuraTheme.cardBg,
       child: Padding(
         padding: const EdgeInsets.all(20.0),
         child: Column(
@@ -161,12 +162,12 @@ class _ProfilePageState extends ConsumerState<ProfilePage> {
           children: [
             Row(
               children: [
-                const Icon(Icons.security, color: AuraTheme.accentTeal, size: 24),
+                Icon(Icons.security, color: palette.brandOnSurfaceText, size: 24),
                 const SizedBox(width: 12),
                 Expanded(
                   child: Text(
                     context.l10n.authAttestationHeading,
-                    style: const TextStyle(fontSize: 15, fontWeight: FontWeight.bold, color: Colors.white),
+                    style: TextStyle(fontSize: 15, fontWeight: FontWeight.bold, color: palette.textPrimary),
                   ),
                 ),
               ],
@@ -174,7 +175,7 @@ class _ProfilePageState extends ConsumerState<ProfilePage> {
             const SizedBox(height: 10),
             Text(
               context.l10n.authAttestationExplainer,
-              style: const TextStyle(fontSize: 12, color: AuraTheme.textSecondary, height: 1.4),
+              style: TextStyle(fontSize: 12, color: palette.textSecondary, height: 1.4),
             ),
             const SizedBox(height: 20),
             Row(
@@ -183,16 +184,13 @@ class _ProfilePageState extends ConsumerState<ProfilePage> {
                   child: ElevatedButton.icon(
                     onPressed: _isValidating ? null : _runDeviceCheck,
                     icon: _isValidating
-                        ? const SizedBox(
+                        ? SizedBox(
                             width: 16,
                             height: 16,
-                            child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white),
+                            child: CircularProgressIndicator(strokeWidth: 2, color: palette.textSecondary),
                           )
                         : const Icon(Icons.info_outline, size: 16),
                     label: Text(context.l10n.profileShowAttestation),
-                    style: ElevatedButton.styleFrom(
-                      backgroundColor: AuraTheme.accentTeal,
-                    ),
                   ),
                 ),
               ],
@@ -203,9 +201,9 @@ class _ProfilePageState extends ConsumerState<ProfilePage> {
                 width: double.infinity,
                 padding: const EdgeInsets.all(12),
                 decoration: BoxDecoration(
-                  color: Colors.black26,
+                  color: palette.surfaceVariant,
                   borderRadius: BorderRadius.circular(8),
-                  border: Border.all(color: Colors.white10),
+                  border: Border.all(color: palette.border),
                 ),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
@@ -214,10 +212,10 @@ class _ProfilePageState extends ConsumerState<ProfilePage> {
                       padding: const EdgeInsets.only(bottom: 4.0),
                       child: Text(
                         '> $log',
-                        style: const TextStyle(
+                        style: TextStyle(
                           fontFamily: 'monospace',
                           fontSize: 11,
-                          color: AuraTheme.textSecondary,
+                          color: palette.textSecondary,
                         ),
                       ),
                     );
@@ -231,8 +229,8 @@ class _ProfilePageState extends ConsumerState<ProfilePage> {
                 child: Text(
                   _validationStatus!,
                   textAlign: TextAlign.center,
-                  style: const TextStyle(
-                    color: AuraTheme.accentAmber,
+                  style: TextStyle(
+                    color: palette.warning,
                     fontWeight: FontWeight.bold,
                     fontSize: 13,
                   ),
@@ -246,8 +244,8 @@ class _ProfilePageState extends ConsumerState<ProfilePage> {
   }
 
   Widget _buildSignOutCard() {
+    final palette = AuraPalette.of(context);
     return Card(
-      color: AuraTheme.cardBg,
       child: Padding(
         padding: const EdgeInsets.all(16.0),
         child: Row(
@@ -255,7 +253,7 @@ class _ProfilePageState extends ConsumerState<ProfilePage> {
             Expanded(
               child: Text(
                 context.l10n.authSessionOperations,
-                style: const TextStyle(fontWeight: FontWeight.bold, color: Colors.white, fontSize: 14),
+                style: TextStyle(fontWeight: FontWeight.bold, color: palette.textPrimary, fontSize: 14),
               ),
             ),
             TextButton.icon(
@@ -265,8 +263,8 @@ class _ProfilePageState extends ConsumerState<ProfilePage> {
                   context.go('/login');
                 }
               },
-              icon: const Icon(Icons.logout, size: 16, color: Colors.redAccent),
-              label: Text(context.l10n.signOut, style: const TextStyle(color: Colors.redAccent)),
+              icon: Icon(Icons.logout, size: 16, color: palette.danger),
+              label: Text(context.l10n.signOut, style: TextStyle(color: palette.danger)),
             ),
           ],
         ),

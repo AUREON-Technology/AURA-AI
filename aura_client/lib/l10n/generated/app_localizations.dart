@@ -896,6 +896,12 @@ abstract class AppLocalizations {
   /// **'AURA AI'**
   String get appName;
 
+  /// Product name shown on the sign-in screen of the desktop IDE (Windows, Linux)
+  ///
+  /// In en, this message translates to:
+  /// **'AURA AI IDE'**
+  String get appNameIde;
+
   /// Generic cancel action
   ///
   /// In en, this message translates to:
@@ -3098,10 +3104,10 @@ abstract class AppLocalizations {
   /// **'Keep it'**
   String get controlCenterKeepIt;
 
-  /// Agent Review panel: header title
+  /// Desktop IDE Source Control: header of the Agent tasks section
   ///
   /// In en, this message translates to:
-  /// **'Agent Review'**
+  /// **'Agent tasks'**
   String get controlCenterTitle;
 
   /// Control Center: no isolated Engineer tasks yet. True since WP4: every Engineer turn on the computer asks for its own worktree (D-09)
@@ -4478,65 +4484,83 @@ abstract class AppLocalizations {
   /// **'Explorer (Ctrl+B)'**
   String get ideActivityExplorerTooltip;
 
-  /// Desktop IDE activity bar: Quick Open item label
-  ///
-  /// In en, this message translates to:
-  /// **'Go to File'**
-  String get ideActivityGoToFile;
-
-  /// Desktop IDE activity bar: Quick Open item tooltip with its shortcut
-  ///
-  /// In en, this message translates to:
-  /// **'Go to File (Ctrl+P)'**
-  String get ideActivityGoToFileTooltip;
-
   /// Desktop IDE activity bar: Source Control (Git) item label and tooltip
   ///
   /// In en, this message translates to:
   /// **'Source Control'**
   String get ideActivitySourceControl;
 
-  /// Desktop IDE activity bar: AI agent panel item label
-  ///
-  /// In en, this message translates to:
-  /// **'AURA Agents'**
-  String get ideActivityAgents;
-
-  /// Desktop IDE activity bar: AI agent panel item tooltip with its shortcut
-  ///
-  /// In en, this message translates to:
-  /// **'AURA Agents (Ctrl+J)'**
-  String get ideActivityAgentsTooltip;
-
-  /// Desktop IDE activity bar: Control Center item tooltip
-  ///
-  /// In en, this message translates to:
-  /// **'AURA Control Center'**
-  String get ideActivityControlCenterTooltip;
-
-  /// Desktop IDE activity bar: bottom panel toggle label
-  ///
-  /// In en, this message translates to:
-  /// **'Panel'**
-  String get ideActivityPanel;
-
-  /// Desktop IDE activity bar: bottom panel toggle tooltip with its shortcut
-  ///
-  /// In en, this message translates to:
-  /// **'Terminal, Output & Problems (Ctrl+Shift+J)'**
-  String get ideActivityPanelTooltip;
-
-  /// Desktop IDE activity bar: opens the app's Settings (You) screen
+  /// Desktop IDE activity bar: opens the IDE's Settings view
   ///
   /// In en, this message translates to:
   /// **'Settings and sign out'**
   String get ideActivitySettings;
 
-  /// Desktop IDE activity bar: screen-reader label of the bottom panel toggle when it carries a problem-count badge
+  /// Desktop IDE activity bar: connectors (not available yet)
   ///
   /// In en, this message translates to:
-  /// **'Panel, {count, plural, =1{1 problem} other{{count} problems}}'**
-  String ideActivityPanelProblems(int count);
+  /// **'Connectors'**
+  String get ideActivityConnectors;
+
+  /// Desktop IDE activity bar: the testing view (not available yet)
+  ///
+  /// In en, this message translates to:
+  /// **'Test & Debug'**
+  String get ideActivityTestAndDebug;
+
+  /// Desktop IDE activity bar: search across files (not available yet)
+  ///
+  /// In en, this message translates to:
+  /// **'Search'**
+  String get ideActivitySearch;
+
+  /// Desktop IDE activity bar: remote explorer (not available yet)
+  ///
+  /// In en, this message translates to:
+  /// **'Remote Explorer'**
+  String get ideActivityRemoteExplorer;
+
+  /// Desktop IDE activity bar: extensions (not available yet)
+  ///
+  /// In en, this message translates to:
+  /// **'Extensions'**
+  String get ideActivityExtensions;
+
+  /// Desktop IDE activity bar: screen-reader label of Source Control when its badge counts changed files plus agent tasks
+  ///
+  /// In en, this message translates to:
+  /// **'Source Control, {count, plural, =1{1 pending item} other{{count} pending items}}'**
+  String ideActivitySourceControlBadge(int count);
+
+  /// Desktop IDE Explorer: header of the symbol outline section (not available yet)
+  ///
+  /// In en, this message translates to:
+  /// **'Outline'**
+  String get ideExplorerOutline;
+
+  /// Desktop IDE Explorer: header of the file history section (not available yet)
+  ///
+  /// In en, this message translates to:
+  /// **'Timeline'**
+  String get ideExplorerTimeline;
+
+  /// Desktop IDE bottom panel: forwarded ports tab (not available yet)
+  ///
+  /// In en, this message translates to:
+  /// **'Ports'**
+  String get ideBottomPorts;
+
+  /// Desktop IDE bottom panel: comments tab (not available yet)
+  ///
+  /// In en, this message translates to:
+  /// **'Comments'**
+  String get ideBottomComments;
+
+  /// Desktop IDE empty editor: beside the keyboard shortcut that opens the chat
+  ///
+  /// In en, this message translates to:
+  /// **'Code with Agent'**
+  String get ideEmptyCodeWithAgent;
 
   /// Desktop IDE bottom panel: Terminal tab
   ///
@@ -4628,11 +4652,11 @@ abstract class AppLocalizations {
   /// **'Show Source Control'**
   String get ideCmdShowSourceControl;
 
-  /// Desktop IDE command palette
+  /// Desktop IDE command palette: opens Source Control, which holds the Agent tasks section
   ///
   /// In en, this message translates to:
-  /// **'Show AURA Control Center'**
-  String get ideCmdShowControlCenter;
+  /// **'Show Agent Tasks'**
+  String get ideCmdShowAgentTasks;
 
   /// Desktop IDE: tooltip on a greyed control whose feature is not built yet
   ///
@@ -4640,7 +4664,7 @@ abstract class AppLocalizations {
   /// **'Not available yet'**
   String get ideNotAvailableYet;
 
-  /// Desktop IDE command palette: opens the app's Settings (You) screen
+  /// Desktop IDE command palette: opens the IDE's Settings view
   ///
   /// In en, this message translates to:
   /// **'Open Settings'**
@@ -4801,6 +4825,54 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Mixed'**
   String get ideStatusLineEndingMixed;
+
+  /// Desktop IDE status bar: tooltip and screen reader label of the branch item
+  ///
+  /// In en, this message translates to:
+  /// **'{branch}, open Source Control'**
+  String ideStatusBranchTooltip(String branch);
+
+  /// Desktop IDE status bar: tooltip and screen reader label of the error and warning counts
+  ///
+  /// In en, this message translates to:
+  /// **'{errors, plural, =1{1 error} other{{errors} errors}}, {warnings, plural, =1{1 warning} other{{warnings} warnings}}'**
+  String ideStatusProblems(int errors, int warnings);
+
+  /// Desktop IDE status bar: tooltip of the error and warning counts when no scan of the open folder has succeeded
+  ///
+  /// In en, this message translates to:
+  /// **'Not checked yet'**
+  String get ideStatusProblemsUnchecked;
+
+  /// Desktop IDE status bar: indentation settings (not available yet)
+  ///
+  /// In en, this message translates to:
+  /// **'Tab Settings'**
+  String get ideStatusTabSettings;
+
+  /// Desktop IDE status bar: the open file is of no known language
+  ///
+  /// In en, this message translates to:
+  /// **'Plain Text'**
+  String get ideStatusPlainText;
+
+  /// Desktop IDE status bar: opens the account settings. A product name
+  ///
+  /// In en, this message translates to:
+  /// **'AURA'**
+  String get ideStatusAccount;
+
+  /// Desktop IDE status bar: the bell and the title of what it opens
+  ///
+  /// In en, this message translates to:
+  /// **'Notifications'**
+  String get ideStatusNotifications;
+
+  /// Desktop IDE status bar: the bell has nothing to list
+  ///
+  /// In en, this message translates to:
+  /// **'No new notifications'**
+  String get ideStatusNoNotifications;
 
   /// Desktop update dialog title (rollback)
   ///
@@ -11651,6 +11723,690 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Check now'**
   String get engineeringGithubCheckNow;
+
+  /// Desktop IDE Settings view: header
+  ///
+  /// In en, this message translates to:
+  /// **'Settings'**
+  String get ideSettingsTitle;
+
+  /// Desktop IDE Settings view: tooltip of the close button
+  ///
+  /// In en, this message translates to:
+  /// **'Close Settings'**
+  String get ideSettingsClose;
+
+  /// Desktop IDE Settings view: search box hint (not available yet)
+  ///
+  /// In en, this message translates to:
+  /// **'Search settings'**
+  String get ideSettingsSearch;
+
+  /// Desktop IDE Settings view: category
+  ///
+  /// In en, this message translates to:
+  /// **'Commonly Used'**
+  String get ideSettingsCommonlyUsed;
+
+  /// Desktop IDE Settings view: category
+  ///
+  /// In en, this message translates to:
+  /// **'Text Editor'**
+  String get ideSettingsTextEditor;
+
+  /// Desktop IDE Settings view: category
+  ///
+  /// In en, this message translates to:
+  /// **'Workbench'**
+  String get ideSettingsWorkbench;
+
+  /// Desktop IDE Settings view: category
+  ///
+  /// In en, this message translates to:
+  /// **'Window'**
+  String get ideSettingsWindow;
+
+  /// Desktop IDE Settings view: category
+  ///
+  /// In en, this message translates to:
+  /// **'Features'**
+  String get ideSettingsFeatures;
+
+  /// Desktop IDE Settings view: category
+  ///
+  /// In en, this message translates to:
+  /// **'Agent'**
+  String get ideSettingsAgent;
+
+  /// Desktop IDE Settings view: category
+  ///
+  /// In en, this message translates to:
+  /// **'Remote Control'**
+  String get ideSettingsRemoteControl;
+
+  /// Desktop IDE Settings view: category
+  ///
+  /// In en, this message translates to:
+  /// **'Extensions'**
+  String get ideSettingsExtensions;
+
+  /// Desktop IDE Settings view: setting name
+  ///
+  /// In en, this message translates to:
+  /// **'Color Theme'**
+  String get ideSettingsColorTheme;
+
+  /// Desktop IDE Settings view: what the Color Theme setting does
+  ///
+  /// In en, this message translates to:
+  /// **'Specifies the color theme used in the workbench.'**
+  String get ideSettingsColorThemeDescription;
+
+  /// Desktop IDE Settings view: Remote Control when aura_hostd is not running
+  ///
+  /// In en, this message translates to:
+  /// **'The host daemon isn\'t running, so remote control can\'t be changed here.'**
+  String get ideSettingsDaemonOffline;
+
+  /// Desktop IDE Settings view: subtitle of the Profile row, which holds sign-out
+  ///
+  /// In en, this message translates to:
+  /// **'Signed-in account, security and sign out'**
+  String get ideSettingsProfileSubtitle;
+
+  /// Desktop IDE Settings view: opens the app's You screen
+  ///
+  /// In en, this message translates to:
+  /// **'All account settings'**
+  String get ideSettingsAllAccount;
+
+  /// Desktop IDE command palette: why a command that edits the open file is disabled while Settings is shown
+  ///
+  /// In en, this message translates to:
+  /// **'Settings is covering the file'**
+  String get ideCmdSettingsCoversFile;
+
+  /// Desktop IDE menu bar: File menu
+  ///
+  /// In en, this message translates to:
+  /// **'File'**
+  String get ideMenuFile;
+
+  /// Desktop IDE menu bar: Edit menu
+  ///
+  /// In en, this message translates to:
+  /// **'Edit'**
+  String get ideMenuEdit;
+
+  /// Desktop IDE menu bar: Selection menu
+  ///
+  /// In en, this message translates to:
+  /// **'Selection'**
+  String get ideMenuSelection;
+
+  /// Desktop IDE menu bar: View menu
+  ///
+  /// In en, this message translates to:
+  /// **'View'**
+  String get ideMenuView;
+
+  /// Desktop IDE menu bar: Go menu
+  ///
+  /// In en, this message translates to:
+  /// **'Go'**
+  String get ideMenuGo;
+
+  /// Desktop IDE menu bar: Run menu, and the Run view in the View menu
+  ///
+  /// In en, this message translates to:
+  /// **'Run'**
+  String get ideMenuRun;
+
+  /// Desktop IDE menu bar: Terminal menu
+  ///
+  /// In en, this message translates to:
+  /// **'Terminal'**
+  String get ideMenuTerminal;
+
+  /// Desktop IDE menu bar: Help menu
+  ///
+  /// In en, this message translates to:
+  /// **'Help'**
+  String get ideMenuHelp;
+
+  /// Desktop IDE title bar: the one button that holds every menu on a narrow window
+  ///
+  /// In en, this message translates to:
+  /// **'Application menu'**
+  String get ideMenuApplication;
+
+  /// Desktop IDE File menu entry
+  ///
+  /// In en, this message translates to:
+  /// **'New File'**
+  String get ideMenuNewFile;
+
+  /// Desktop IDE File menu entry
+  ///
+  /// In en, this message translates to:
+  /// **'New Window'**
+  String get ideMenuNewWindow;
+
+  /// Desktop IDE File menu entry
+  ///
+  /// In en, this message translates to:
+  /// **'Open File...'**
+  String get ideMenuOpenFile;
+
+  /// Desktop IDE File menu entry, and its command in the palette
+  ///
+  /// In en, this message translates to:
+  /// **'Open Folder...'**
+  String get ideMenuOpenFolder;
+
+  /// Desktop IDE File menu entry
+  ///
+  /// In en, this message translates to:
+  /// **'Open Recent'**
+  String get ideMenuOpenRecent;
+
+  /// Desktop IDE File menu entry
+  ///
+  /// In en, this message translates to:
+  /// **'Save'**
+  String get ideMenuSave;
+
+  /// Desktop IDE File menu entry
+  ///
+  /// In en, this message translates to:
+  /// **'Save As...'**
+  String get ideMenuSaveAs;
+
+  /// Desktop IDE File menu entry
+  ///
+  /// In en, this message translates to:
+  /// **'Save All'**
+  String get ideMenuSaveAll;
+
+  /// Desktop IDE File menu entry
+  ///
+  /// In en, this message translates to:
+  /// **'Auto Save'**
+  String get ideMenuAutoSave;
+
+  /// Desktop IDE File menu entry: opens the IDE's Settings
+  ///
+  /// In en, this message translates to:
+  /// **'Preferences'**
+  String get ideMenuPreferences;
+
+  /// Desktop IDE File menu entry
+  ///
+  /// In en, this message translates to:
+  /// **'Close Folder'**
+  String get ideMenuCloseFolder;
+
+  /// Desktop IDE File menu entry: closes the app
+  ///
+  /// In en, this message translates to:
+  /// **'Exit'**
+  String get ideMenuExit;
+
+  /// Desktop IDE Edit menu entry, and its command
+  ///
+  /// In en, this message translates to:
+  /// **'Undo'**
+  String get ideMenuUndo;
+
+  /// Desktop IDE Edit menu entry, and its command
+  ///
+  /// In en, this message translates to:
+  /// **'Redo'**
+  String get ideMenuRedo;
+
+  /// Desktop IDE Edit menu entry, and its command
+  ///
+  /// In en, this message translates to:
+  /// **'Cut'**
+  String get ideMenuCut;
+
+  /// Desktop IDE Edit menu entry, and its command
+  ///
+  /// In en, this message translates to:
+  /// **'Copy'**
+  String get ideMenuCopy;
+
+  /// Desktop IDE Edit menu entry, and its command
+  ///
+  /// In en, this message translates to:
+  /// **'Paste'**
+  String get ideMenuPaste;
+
+  /// Desktop IDE Edit menu entry
+  ///
+  /// In en, this message translates to:
+  /// **'Find'**
+  String get ideMenuFind;
+
+  /// Desktop IDE Edit menu entry
+  ///
+  /// In en, this message translates to:
+  /// **'Replace'**
+  String get ideMenuReplace;
+
+  /// Desktop IDE Edit menu entry
+  ///
+  /// In en, this message translates to:
+  /// **'Find in Files'**
+  String get ideMenuFindInFiles;
+
+  /// Desktop IDE Edit menu entry
+  ///
+  /// In en, this message translates to:
+  /// **'Toggle Line Comment'**
+  String get ideMenuToggleLineComment;
+
+  /// Desktop IDE Edit menu entry
+  ///
+  /// In en, this message translates to:
+  /// **'Toggle Block Comment'**
+  String get ideMenuToggleBlockComment;
+
+  /// Desktop IDE Selection menu entry, and its command
+  ///
+  /// In en, this message translates to:
+  /// **'Select All'**
+  String get ideMenuSelectAll;
+
+  /// Desktop IDE Selection menu entry
+  ///
+  /// In en, this message translates to:
+  /// **'Expand Selection'**
+  String get ideMenuExpandSelection;
+
+  /// Desktop IDE Selection menu entry
+  ///
+  /// In en, this message translates to:
+  /// **'Shrink Selection'**
+  String get ideMenuShrinkSelection;
+
+  /// Desktop IDE Selection menu entry
+  ///
+  /// In en, this message translates to:
+  /// **'Copy Line Up'**
+  String get ideMenuCopyLineUp;
+
+  /// Desktop IDE Selection menu entry
+  ///
+  /// In en, this message translates to:
+  /// **'Copy Line Down'**
+  String get ideMenuCopyLineDown;
+
+  /// Desktop IDE Selection menu entry
+  ///
+  /// In en, this message translates to:
+  /// **'Move Line Up'**
+  String get ideMenuMoveLineUp;
+
+  /// Desktop IDE Selection menu entry
+  ///
+  /// In en, this message translates to:
+  /// **'Move Line Down'**
+  String get ideMenuMoveLineDown;
+
+  /// Desktop IDE Selection menu entry
+  ///
+  /// In en, this message translates to:
+  /// **'Add Cursor Above'**
+  String get ideMenuAddCursorAbove;
+
+  /// Desktop IDE Selection menu entry
+  ///
+  /// In en, this message translates to:
+  /// **'Add Cursor Below'**
+  String get ideMenuAddCursorBelow;
+
+  /// Desktop IDE View menu entry: opens the command palette
+  ///
+  /// In en, this message translates to:
+  /// **'Command Palette...'**
+  String get ideMenuCommandPalette;
+
+  /// Desktop IDE View menu entry
+  ///
+  /// In en, this message translates to:
+  /// **'Open View...'**
+  String get ideMenuOpenView;
+
+  /// Desktop IDE View menu entry
+  ///
+  /// In en, this message translates to:
+  /// **'Appearance'**
+  String get ideMenuAppearance;
+
+  /// Desktop IDE View menu entry
+  ///
+  /// In en, this message translates to:
+  /// **'Editor Layout'**
+  String get ideMenuEditorLayout;
+
+  /// Desktop IDE View menu entry
+  ///
+  /// In en, this message translates to:
+  /// **'Explorer'**
+  String get ideMenuExplorer;
+
+  /// Desktop IDE View menu entry: the Search view
+  ///
+  /// In en, this message translates to:
+  /// **'Search'**
+  String get ideMenuSearch;
+
+  /// Desktop IDE View menu entry
+  ///
+  /// In en, this message translates to:
+  /// **'Source Control'**
+  String get ideMenuSourceControl;
+
+  /// Desktop IDE View menu entry: opens Source Control, which holds the Agent tasks section
+  ///
+  /// In en, this message translates to:
+  /// **'Agent Tasks'**
+  String get ideMenuAgentTasks;
+
+  /// Desktop IDE View menu entry: shows or hides the chat panel
+  ///
+  /// In en, this message translates to:
+  /// **'Chat'**
+  String get ideMenuChat;
+
+  /// Desktop IDE View menu entry
+  ///
+  /// In en, this message translates to:
+  /// **'Extensions'**
+  String get ideMenuExtensions;
+
+  /// Desktop IDE Go menu entry
+  ///
+  /// In en, this message translates to:
+  /// **'Back'**
+  String get ideMenuBack;
+
+  /// Desktop IDE Go menu entry
+  ///
+  /// In en, this message translates to:
+  /// **'Forward'**
+  String get ideMenuForward;
+
+  /// Desktop IDE Go menu entry
+  ///
+  /// In en, this message translates to:
+  /// **'Go to Symbol...'**
+  String get ideMenuGoToSymbol;
+
+  /// Desktop IDE Go menu entry
+  ///
+  /// In en, this message translates to:
+  /// **'Go to Definition'**
+  String get ideMenuGoToDefinition;
+
+  /// Desktop IDE Go menu entry
+  ///
+  /// In en, this message translates to:
+  /// **'Go to Line/Column...'**
+  String get ideMenuGoToLine;
+
+  /// Desktop IDE Go menu entry
+  ///
+  /// In en, this message translates to:
+  /// **'Next Problem'**
+  String get ideMenuNextProblem;
+
+  /// Desktop IDE Go menu entry
+  ///
+  /// In en, this message translates to:
+  /// **'Previous Problem'**
+  String get ideMenuPreviousProblem;
+
+  /// Desktop IDE Run menu entry
+  ///
+  /// In en, this message translates to:
+  /// **'Start Debugging'**
+  String get ideMenuStartDebugging;
+
+  /// Desktop IDE Run menu entry
+  ///
+  /// In en, this message translates to:
+  /// **'Run Without Debugging'**
+  String get ideMenuRunWithoutDebugging;
+
+  /// Desktop IDE Run menu entry
+  ///
+  /// In en, this message translates to:
+  /// **'Stop Debugging'**
+  String get ideMenuStopDebugging;
+
+  /// Desktop IDE Run menu entry
+  ///
+  /// In en, this message translates to:
+  /// **'Restart Debugging'**
+  String get ideMenuRestartDebugging;
+
+  /// Desktop IDE Run menu entry
+  ///
+  /// In en, this message translates to:
+  /// **'Open Configurations'**
+  String get ideMenuOpenConfigurations;
+
+  /// Desktop IDE Run menu entry
+  ///
+  /// In en, this message translates to:
+  /// **'Add Configuration...'**
+  String get ideMenuAddConfiguration;
+
+  /// Desktop IDE Run menu entry
+  ///
+  /// In en, this message translates to:
+  /// **'Step Over'**
+  String get ideMenuStepOver;
+
+  /// Desktop IDE Run menu entry
+  ///
+  /// In en, this message translates to:
+  /// **'Step Into'**
+  String get ideMenuStepInto;
+
+  /// Desktop IDE Run menu entry
+  ///
+  /// In en, this message translates to:
+  /// **'Step Out'**
+  String get ideMenuStepOut;
+
+  /// Desktop IDE Run menu entry
+  ///
+  /// In en, this message translates to:
+  /// **'Toggle Breakpoint'**
+  String get ideMenuToggleBreakpoint;
+
+  /// Desktop IDE Terminal menu entry
+  ///
+  /// In en, this message translates to:
+  /// **'New Terminal'**
+  String get ideMenuNewTerminal;
+
+  /// Desktop IDE Terminal menu entry
+  ///
+  /// In en, this message translates to:
+  /// **'Split Terminal'**
+  String get ideMenuSplitTerminal;
+
+  /// Desktop IDE Terminal menu entry
+  ///
+  /// In en, this message translates to:
+  /// **'Run Task...'**
+  String get ideMenuRunTask;
+
+  /// Desktop IDE Terminal menu entry
+  ///
+  /// In en, this message translates to:
+  /// **'Run Build Task...'**
+  String get ideMenuRunBuildTask;
+
+  /// Desktop IDE Terminal menu entry
+  ///
+  /// In en, this message translates to:
+  /// **'Run Active File'**
+  String get ideMenuRunActiveFile;
+
+  /// Desktop IDE Terminal menu entry
+  ///
+  /// In en, this message translates to:
+  /// **'Configure Tasks...'**
+  String get ideMenuConfigureTasks;
+
+  /// Desktop IDE Help menu entry
+  ///
+  /// In en, this message translates to:
+  /// **'Welcome'**
+  String get ideMenuWelcome;
+
+  /// Desktop IDE Help menu entry
+  ///
+  /// In en, this message translates to:
+  /// **'Documentation'**
+  String get ideMenuDocumentation;
+
+  /// Desktop IDE Help menu entry, and the command palette's own command
+  ///
+  /// In en, this message translates to:
+  /// **'Show All Commands'**
+  String get ideMenuShowAllCommands;
+
+  /// Desktop IDE Help menu entry
+  ///
+  /// In en, this message translates to:
+  /// **'Keyboard Shortcuts'**
+  String get ideMenuKeyboardShortcuts;
+
+  /// Desktop IDE Help menu entry
+  ///
+  /// In en, this message translates to:
+  /// **'Report Issue'**
+  String get ideMenuReportIssue;
+
+  /// Desktop IDE Help menu entry
+  ///
+  /// In en, this message translates to:
+  /// **'Toggle Developer Tools'**
+  String get ideMenuToggleDevTools;
+
+  /// Desktop IDE Help menu entry
+  ///
+  /// In en, this message translates to:
+  /// **'Check for Updates...'**
+  String get ideMenuCheckForUpdates;
+
+  /// Desktop IDE Help menu entry
+  ///
+  /// In en, this message translates to:
+  /// **'About'**
+  String get ideMenuAbout;
+
+  /// Desktop IDE command palette: group heading for text editing commands
+  ///
+  /// In en, this message translates to:
+  /// **'Edit'**
+  String get ideCmdGroupEdit;
+
+  /// Desktop IDE command palette: closes the app, after backing up unsaved files
+  ///
+  /// In en, this message translates to:
+  /// **'Exit AURA AI IDE'**
+  String get ideCmdExit;
+
+  /// Desktop IDE command palette: shows the bottom panel on its Problems tab
+  ///
+  /// In en, this message translates to:
+  /// **'Show Problems'**
+  String get ideCmdShowProblems;
+
+  /// Desktop IDE command palette: shows the bottom panel on its Output tab
+  ///
+  /// In en, this message translates to:
+  /// **'Show Output'**
+  String get ideCmdShowOutput;
+
+  /// Desktop IDE command palette: shows the bottom panel on its Debug Console tab
+  ///
+  /// In en, this message translates to:
+  /// **'Show Debug Console'**
+  String get ideCmdShowDebugConsole;
+
+  /// Desktop IDE command palette: why a text-editing command is disabled there (the palette takes the focus it would act on)
+  ///
+  /// In en, this message translates to:
+  /// **'Use the Edit menu or the keyboard'**
+  String get ideCmdEditUseMenu;
+
+  /// Desktop IDE menu: why a text-editing command is disabled
+  ///
+  /// In en, this message translates to:
+  /// **'No text field had focus'**
+  String get ideCmdNoTextFocus;
+
+  /// Desktop IDE menu: why Cut or Copy is disabled
+  ///
+  /// In en, this message translates to:
+  /// **'Nothing is selected'**
+  String get ideCmdNothingSelected;
+
+  /// Desktop IDE menu: why Cut, Paste, Undo or Redo is disabled in read-only text
+  ///
+  /// In en, this message translates to:
+  /// **'This text can\'t be edited'**
+  String get ideCmdReadOnlyText;
+
+  /// Desktop IDE command palette: why Open Folder is disabled when nothing can show the folder picker
+  ///
+  /// In en, this message translates to:
+  /// **'Open it from the IDE window'**
+  String get ideCmdNeedsWindow;
+
+  /// Desktop IDE title bar: toggle that shows the chat panel
+  ///
+  /// In en, this message translates to:
+  /// **'Show Chat'**
+  String get ideTitleShowChat;
+
+  /// Desktop IDE title bar: toggle that hides the chat panel
+  ///
+  /// In en, this message translates to:
+  /// **'Hide Chat'**
+  String get ideTitleHideChat;
+
+  /// Desktop IDE title bar: window button
+  ///
+  /// In en, this message translates to:
+  /// **'Minimize'**
+  String get ideWindowMinimize;
+
+  /// Desktop IDE title bar: window button, maximises or restores the window
+  ///
+  /// In en, this message translates to:
+  /// **'Maximize'**
+  String get ideWindowMaximize;
+
+  /// Desktop IDE title bar: window button, closes the app after backing up unsaved files
+  ///
+  /// In en, this message translates to:
+  /// **'Close'**
+  String get ideWindowClose;
+
+  /// Desktop IDE title bar: tooltip of the button that opens the command palette
+  ///
+  /// In en, this message translates to:
+  /// **'Search commands ({shortcut})'**
+  String ideTitleSearch(String shortcut);
 
   /// Engineer: the page listing what the Engineer did
   ///

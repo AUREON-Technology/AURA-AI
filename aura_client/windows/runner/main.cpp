@@ -27,7 +27,7 @@ int APIENTRY wWinMain(_In_ HINSTANCE instance, _In_opt_ HINSTANCE prev,
   FlutterWindow window(project);
   Win32Window::Point origin(10, 10);
   Win32Window::Size size(1280, 720);
-  if (!window.Create(L"AURA AI", origin, size)) {
+  if (!window.Create(L"AURA AI IDE", origin, size)) {
     return EXIT_FAILURE;
   }
   window.SetQuitOnClose(true);
@@ -37,6 +37,11 @@ int APIENTRY wWinMain(_In_ HINSTANCE instance, _In_opt_ HINSTANCE prev,
     ::TranslateMessage(&msg);
     ::DispatchMessage(&msg);
   }
+
+  // A quit that did not come from closing the window (window_manager's destroy, or the
+  // framework's exit request) leaves the window alive. Destroy it here, while the object is
+  // whole and COM is up: left to the destructors it crashes the process on the way out.
+  window.Destroy();
 
   ::CoUninitialize();
   return EXIT_SUCCESS;

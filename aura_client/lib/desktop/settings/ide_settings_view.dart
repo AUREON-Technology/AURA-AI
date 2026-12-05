@@ -1,0 +1,411 @@
+/// The Desktop IDE's Settings, drawn over the editor area.
+///
+/// It lists the design's categories plus Account. Only what really does something is live: the
+/// colour theme, the daemon's remote control switch, and the way to each account screen. The rest
+/// is greyed through [AuraUnavailable].
+library;
+
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
+
+import 'package:aura_client/core/config/backend_url_settings.dart';
+import 'package:aura_client/core/design_system/design_system.dart';
+import 'package:aura_client/core/hostd/hostd_providers.dart';
+import 'package:aura_client/core/theme/theme_mode_controller.dart';
+import 'package:aura_client/desktop/shell/unavailable.dart';
+import 'package:aura_client/desktop/state/desktop_application_state.dart';
+import 'package:aura_client/desktop/state/state_notifiers.dart';
+import 'package:aura_client/features/engineering/presentation/remote_control_toggle.dart';
+import 'package:aura_client/features/workspaces/presentation/workspace_tile.dart';
+import 'package:aura_client/l10n/l10n.dart';
+
+/// The categories with something behind them.
+const _liveCategories = {
+  IdeSettingsCategory.commonlyUsed,
+  IdeSettingsCategory.remoteControl,
+  IdeSettingsCategory.account,
+};
+
+/// Under this width the categories move from a column beside the settings to a row above them.
+const _sideBySideMinWidth = 560.0;
+const _categoryColumnWidth = 200.0;
+
+/// A settings list stretched across a desktop window is hard to scan.
+const _maxContentWidth = 960.0;
+
+String _categoryLabel(AppLocalizations l10n, IdeSettingsCategory category) => switch (category) {
+      IdeSettingsCategory.commonlyUsed => l10n.ideSettingsCommonlyUsed,
+      IdeSettingsCategory.textEditor => l10n.ideSettingsTextEditor,
+      IdeSettingsCategory.workbench => l10n.ideSettingsWorkbench,
+      IdeSettingsCategory.window => l10n.ideSettingsWindow,
+      IdeSettingsCategory.features => l10n.ideSettingsFeatures,
+      IdeSettingsCategory.agent => l10n.ideSettingsAgent,
+      IdeSettingsCategory.remoteControl => l10n.ideSettingsRemoteControl,
+      IdeSettingsCategory.account => l10n.settingsSectionAccount,
+      IdeSettingsCategory.extensions => l10n.ideSettingsExtensions,
+    };
+
+class IdeSettingsView extends ConsumerStatefulWidget {
+  const IdeSettingsView({super.key});
+
+  @override
+  ConsumerState<IdeSettingsView> createState() => _IdeSettingsViewState();
+}
+
+class _IdeSettingsViewState extends ConsumerState<IdeSettingsView> {
+  final _focus = FocusNode(debugLabel: 'IdeSettingsView');
+
+  @override
+  void initState() {
+    super.initState();
+    // The files under this view just lost focus. Take it, so the IDE's shortcuts still reach.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) _focus.requestFocus();
+    });
+  }
+
+  @override
+  void dispose() {
+    _focus.dispose();
+    super.dispose();
+  }
+
+  Widget _category(IdeSettingsCategory category, {required bool selected}) {
+    final label = _categoryLabel(context.l10n, category);
+    final live = _liveCategories.contains(category);
+    final item = _CategoryItem(
+      key: Key('ide-settings-category-${category.name}'),
+      label: label,
+      selected: selected,
+      onTap: live ? () => ref.read(layoutNotifierProvider.notifier).openSettings(category) : null,
+    );
+    return live ? item : AuraUnavailable(label: label, child: item);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = AuraPalette.of(context);
+    final l10n = context.l10n;
+    final requested = ref.watch(layoutNotifierProvider.select((s) => s.settingsCategory));
+    final shown = _liveCategories.contains(requested) ? requested : IdeSettingsCategory.commonlyUsed;
+
+    return Focus(
+      focusNode: _focus,
+      child: Material(
+        color: palette.surface,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Padding(
+              padding: const EdgeInsetsDirectional.only(start: AuraSpacing.lg, end: AuraSpacing.xs),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: Text(l10n.ideSettingsTitle, style: Theme.of(context).textTheme.titleSmall),
+                  ),
+                  IconButton(
+                    tooltip: l10n.ideSettingsClose,
+                    icon: const Icon(Icons.close, size: 18),
+                    visualDensity: VisualDensity.compact,
+                    onPressed: () => ref.read(layoutNotifierProvider.notifier).closeSettings(),
+                  ),
+                ],
+              ),
+            ),
+            Divider(height: 1, color: palette.border),
+            Expanded(
+              child: LayoutBuilder(
+                builder: (context, constraints) {
+                  final categories = [
+                    for (final category in IdeSettingsCategory.values)
+                      _category(category, selected: category == shown),
+                  ];
+                  final content = switch (shown) {
+                    IdeSettingsCategory.remoteControl => const _RemoteControlSettings(),
+                    IdeSettingsCategory.account => const _AccountSettings(),
+                    _ => const _CommonlyUsedSettings(),
+                  };
+                  // One scroll view for all of it: the editor area can be both narrow and short.
+                  return SingleChildScrollView(
+                    padding: const EdgeInsets.all(AuraSpacing.lg),
+                    child: Align(
+                      alignment: Alignment.topCenter,
+                      child: ConstrainedBox(
+                        constraints: const BoxConstraints(maxWidth: _maxContentWidth),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            AuraUnavailable(
+                              label: l10n.ideSettingsSearch,
+                              child: TextField(
+                                decoration: InputDecoration(isDense: true, hintText: l10n.ideSettingsSearch),
+                              ),
+                            ),
+                            const SizedBox(height: AuraSpacing.lg),
+                            if (constraints.maxWidth >= _sideBySideMinWidth)
+                              Row(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  SizedBox(
+                                    width: _categoryColumnWidth,
+                                    child: Column(
+                                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                                      children: categories,
+                                    ),
+                                  ),
+                                  const SizedBox(width: AuraSpacing.xl),
+                                  Expanded(child: content),
+                                ],
+                              )
+                            else ...[
+                              Wrap(
+                                spacing: AuraSpacing.xs,
+                                runSpacing: AuraSpacing.xs,
+                                children: categories,
+                              ),
+                              const SizedBox(height: AuraSpacing.lg),
+                              content,
+                            ],
+                          ],
+                        ),
+                      ),
+                    ),
+                  );
+                },
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _CategoryItem extends StatelessWidget {
+  const _CategoryItem({super.key, required this.label, required this.selected, required this.onTap});
+
+  final String label;
+  final bool selected;
+
+  /// `null` for a category drawn inside [AuraUnavailable].
+  final VoidCallback? onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = AuraPalette.of(context);
+    return Semantics(
+      button: true,
+      selected: selected,
+      child: Material(
+        color: selected ? palette.surfaceVariant : Colors.transparent,
+        borderRadius: BorderRadius.circular(AuraRadius.sm),
+        child: InkWell(
+          borderRadius: BorderRadius.circular(AuraRadius.sm),
+          onTap: onTap,
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: AuraSpacing.md, vertical: AuraSpacing.sm),
+            child: Text(
+              label,
+              style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                    color: selected ? palette.textPrimary : palette.textSecondary,
+                  ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Lines a category's own text up with the rows of an [AuraListTile].
+const _textInset = EdgeInsets.symmetric(horizontal: AuraSpacing.lg);
+
+/// A category's heading over its settings.
+class _Category extends StatelessWidget {
+  const _Category({required this.category, required this.children});
+
+  final IdeSettingsCategory category;
+  final List<Widget> children;
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Padding(
+          padding: _textInset,
+          child: Text(_categoryLabel(context.l10n, category), style: Theme.of(context).textTheme.titleLarge),
+        ),
+        const SizedBox(height: AuraSpacing.md),
+        ...children,
+      ],
+    );
+  }
+}
+
+class _CommonlyUsedSettings extends ConsumerWidget {
+  const _CommonlyUsedSettings();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final l10n = context.l10n;
+    final textTheme = Theme.of(context).textTheme;
+    return _Category(
+      category: IdeSettingsCategory.commonlyUsed,
+      children: [
+        Padding(
+          padding: _textInset,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(l10n.ideSettingsColorTheme, style: textTheme.titleSmall),
+              const SizedBox(height: AuraSpacing.xs),
+              Text(l10n.ideSettingsColorThemeDescription, style: textTheme.bodySmall),
+              const SizedBox(height: AuraSpacing.sm),
+              ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 260),
+                child: DropdownButton<ThemeMode>(
+                  key: const Key('ide-settings-color-theme'),
+                  isExpanded: true,
+                  value: ref.watch(themeModeProvider),
+                  items: [
+                    for (final mode in ThemeMode.values)
+                      DropdownMenuItem(
+                        value: mode,
+                        child: Text(switch (mode) {
+                          ThemeMode.system => l10n.themeSystem,
+                          ThemeMode.light => l10n.themeLight,
+                          ThemeMode.dark => l10n.themeDark,
+                        }),
+                      ),
+                  ],
+                  onChanged: (mode) {
+                    if (mode != null) ref.read(themeModeProvider.notifier).setMode(mode);
+                  },
+                ),
+              ),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+class _RemoteControlSettings extends ConsumerWidget {
+  const _RemoteControlSettings();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final l10n = context.l10n;
+    // `null` until the first status poll answers. The switch talks to the daemon, so it is only
+    // there while the daemon is.
+    final status = ref.watch(hostdStatusProvider).value;
+    return _Category(
+      category: IdeSettingsCategory.remoteControl,
+      children: [
+        if (status != null)
+          Padding(
+            padding: _textInset,
+            child: status.reachable
+                ? HostdRemoteControlToggle(enabled: status.remoteControl)
+                : Text(l10n.ideSettingsDaemonOffline, style: Theme.of(context).textTheme.bodySmall),
+          ),
+        const SizedBox(height: AuraSpacing.md),
+        const _DaemonRow(),
+      ],
+    );
+  }
+}
+
+/// An account screen, pushed over the IDE so that going back returns to it as it was left.
+class _RouteRow extends StatelessWidget {
+  const _RouteRow({required this.route, required this.icon, required this.title, this.subtitle});
+
+  final String route;
+  final IconData icon;
+  final String title;
+  final String? subtitle;
+
+  @override
+  Widget build(BuildContext context) {
+    return AuraListTile(
+      icon: icon,
+      title: title,
+      subtitle: subtitle,
+      onTap: () => context.push(route),
+    );
+  }
+}
+
+class _DaemonRow extends StatelessWidget {
+  const _DaemonRow();
+
+  @override
+  Widget build(BuildContext context) => _RouteRow(
+        route: '/engineer-daemon',
+        icon: Icons.computer_outlined,
+        title: context.l10n.engineeringDaemonTitle,
+      );
+}
+
+/// The screens You links to, under the same names. The ones You has beyond these (team chats,
+/// Engineer consent, deleting the account) are behind the last row.
+class _AccountSettings extends StatelessWidget {
+  const _AccountSettings();
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = context.l10n;
+    return _Category(
+      category: IdeSettingsCategory.account,
+      children: [
+        _RouteRow(
+          route: '/profile',
+          icon: Icons.person_outline,
+          title: l10n.settingsProfileTitle,
+          subtitle: l10n.ideSettingsProfileSubtitle,
+        ),
+        _RouteRow(
+          route: '/appearance',
+          icon: Icons.palette_outlined,
+          title: l10n.appearanceTitle,
+          subtitle: l10n.settingsAppearanceSubtitle,
+        ),
+        _RouteRow(route: '/plan', icon: Icons.workspace_premium_outlined, title: l10n.planTitle),
+        // Not a route: workspaces are chosen in the switcher, which leads to each one's settings.
+        const WorkspaceTile(),
+        _RouteRow(
+          route: '/sign-in-methods',
+          icon: Icons.key_outlined,
+          title: l10n.signInMethodsTitle,
+          subtitle: l10n.signInMethodsSubtitle,
+        ),
+        _RouteRow(route: '/two-step', icon: Icons.verified_user_outlined, title: l10n.twoStepTitle),
+        // A release build has one server to offer, so no picker.
+        if (BackendUrlSettings.offersEnvironmentChoice)
+          _RouteRow(
+            route: '/server-environment',
+            icon: Icons.dns_outlined,
+            title: l10n.serverEnvironmentTitle,
+            subtitle: l10n.settingsServerEnvironmentSubtitle,
+          ),
+        _RouteRow(
+          route: '/approvals',
+          icon: Icons.fact_check_outlined,
+          title: l10n.approvalsTitle,
+          subtitle: l10n.approvalsTileSubtitle,
+        ),
+        _RouteRow(
+          route: '/engineer-preferences',
+          icon: Icons.rule_outlined,
+          title: l10n.engineerPrefsTitle,
+          subtitle: l10n.settingsEngineerPrefsSubtitle,
+        ),
+        const _DaemonRow(),
+        _RouteRow(route: '/you', icon: Icons.manage_accounts_outlined, title: l10n.ideSettingsAllAccount),
+      ],
+    );
+  }
+}

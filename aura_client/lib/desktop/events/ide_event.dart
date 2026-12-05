@@ -6,6 +6,8 @@ library;
 
 import 'package:flutter/foundation.dart';
 
+import 'package:aura_client/desktop/state/desktop_application_state.dart' show IdeSettingsCategory;
+
 /// Base class for all IDE events.
 sealed class IdeEvent {
   const IdeEvent();
@@ -219,14 +221,27 @@ class ShowCommandPaletteRequested extends IdeEvent {
   const ShowCommandPaletteRequested();
 }
 
-/// Open the app's Settings (You), where Profile and sign-out are. Consumed by DesktopShell,
-/// which has the BuildContext to navigate from.
+/// Open the IDE's Settings view on [category]; its Account category leads to Profile and sign-out.
+/// Consumed by DesktopShell, which knows whether a floating panel is covering the editor area it is
+/// drawn on.
 class ShowSettingsRequested extends IdeEvent {
-  const ShowSettingsRequested();
+  const ShowSettingsRequested([this.category = IdeSettingsCategory.commonlyUsed]);
+  final IdeSettingsCategory category;
 }
 
 class FocusTerminalRequested extends IdeEvent {
   const FocusTerminalRequested();
+}
+
+/// The bottom panel's tabs, by what they are rather than where they are: the panel maps each to
+/// its position (`bottomTabIndex` in bottom_panel.dart), so reordering the tabs changes one place.
+enum BottomTab { terminal, problems, debugConsole, output }
+
+/// Bring [tab] to the front of the bottom panel. Consumed by BottomPanel, the same way it handles
+/// [FocusTerminalRequested]; the caller shows the panel first (see `showBottomTab`).
+class ShowBottomTabRequested extends IdeEvent {
+  const ShowBottomTabRequested(this.tab);
+  final BottomTab tab;
 }
 
 /// D6 Part D: the active editor should request one inline completion at the cursor.
