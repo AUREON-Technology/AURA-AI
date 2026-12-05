@@ -755,6 +755,7 @@
   "ideCmdShowExplorer": "إظهار المستكشف",
   "ideCmdShowSourceControl": "إظهار Source Control",
   "ideCmdShowControlCenter": "إظهار مركز تحكم AURA",
+  "ideNotAvailableYet": "غير متاح بعد",
   "ideCmdOpenSettings": "فتح الإعدادات",
   "ideCmdHideSidebar": "إخفاء الشريط الجانبي",
   "ideCmdShowSidebar": "إظهار الشريط الجانبي",

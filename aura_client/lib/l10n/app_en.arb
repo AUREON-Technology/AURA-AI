@@ -3517,6 +3517,10 @@
   "@ideCmdShowControlCenter": {
     "description": "Desktop IDE command palette"
   },
+  "ideNotAvailableYet": "Not available yet",
+  "@ideNotAvailableYet": {
+    "description": "Desktop IDE: tooltip on a greyed control whose feature is not built yet"
+  },
   "ideCmdOpenSettings": "Open Settings",
   "@ideCmdOpenSettings": {
     "description": "Desktop IDE command palette: opens the app's Settings (You) screen"

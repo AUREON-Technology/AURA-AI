@@ -2587,6 +2587,9 @@ class AppLocalizationsEn extends AppLocalizations {
   String get ideCmdShowControlCenter => 'Show AURA Control Center';
 
   @override
+  String get ideNotAvailableYet => 'Not available yet';
+
+  @override
   String get ideCmdOpenSettings => 'Open Settings';
 
   @override

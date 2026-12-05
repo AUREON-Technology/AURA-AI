@@ -7,7 +7,12 @@ import 'package:aura_client/core/design_system/contrast.dart';
 // normal `flutter test` suite, so no separate tooling/CI step is needed.
 void main() {
   group('AuraPalette WCAG AA contrast', () {
-    for (final entry in {'light': AuraPalette.light, 'dark': AuraPalette.dark}.entries) {
+    for (final entry in {
+      'light': AuraPalette.light,
+      'dark': AuraPalette.dark,
+      'engineerLight': AuraPalette.engineerLight,
+      'engineerDark': AuraPalette.engineerDark,
+    }.entries) {
       final themeName = entry.key;
       final palette = entry.value;
 
