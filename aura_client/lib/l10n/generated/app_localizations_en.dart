@@ -7096,4 +7096,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get ideTestDebugTestsNotBuilt => 'Test discovery is not built yet.';
+
+  @override
+  String get ideTestDebugRemoveBreakpoint => 'Remove breakpoint';
 }

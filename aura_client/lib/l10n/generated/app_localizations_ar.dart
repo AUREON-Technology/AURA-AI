@@ -7003,7 +7003,7 @@ class AppLocalizationsAr extends AppLocalizations {
   String get ideRemoteKeyLabel => 'مفتاح الإقران';
 
   @override
-  String get ideRemoteKeyHint => 'A7K-92X';
+  String get ideRemoteKeyHint => 'مثال: A7K-92X';
 
   @override
   String get ideRemotePair => 'إقران الهاتف';
@@ -7057,7 +7057,7 @@ class AppLocalizationsAr extends AppLocalizations {
   String get ideConnectorsUnknown => 'الحالة غير متاحة';
 
   @override
-  String get ideConnectorsGithub => 'GitHub';
+  String get ideConnectorsGithub => 'غيت هب';
 
   @override
   String ideConnectorsGithubAs(String login) {
@@ -7104,4 +7104,7 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String get ideTestDebugTestsNotBuilt => 'اكتشاف الاختبارات غير مبني بعد.';
+
+  @override
+  String get ideTestDebugRemoveBreakpoint => 'إزالة نقطة التوقف';
 }

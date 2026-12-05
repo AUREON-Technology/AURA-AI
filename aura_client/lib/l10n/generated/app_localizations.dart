@@ -11909,6 +11909,12 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Test discovery is not built yet.'**
   String get ideTestDebugTestsNotBuilt;
+
+  /// Test and Debug panel: remove a breakpoint button tooltip
+  ///
+  /// In en, this message translates to:
+  /// **'Remove breakpoint'**
+  String get ideTestDebugRemoveBreakpoint;
 }
 
 class _AppLocalizationsDelegate
