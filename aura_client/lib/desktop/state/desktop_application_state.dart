@@ -326,18 +326,33 @@ class GitFileChange {
 
 @immutable
 class GitCommit {
-  const GitCommit({required this.sha, required this.author, required this.date, required this.subject});
+  const GitCommit({
+    required this.sha,
+    required this.author,
+    required this.date,
+    required this.subject,
+    this.parents = const [],
+    this.refs = const [],
+  });
 
   final String sha;
   final String author;
   final String date;
   final String subject;
 
+  /// Parent shas (two for a merge); empty from a daemon that predates the graph fields.
+  final List<String> parents;
+
+  /// Decorations as git prints them: `HEAD -> main`, `origin/main`, `tag: v1`.
+  final List<String> refs;
+
   static GitCommit fromJson(Map<String, dynamic> json) => GitCommit(
         sha: json['sha'] as String,
         author: json['author'] as String,
         date: json['date'] as String,
         subject: json['subject'] as String,
+        parents: ((json['parents'] as List?) ?? const []).whereType<String>().toList(),
+        refs: ((json['refs'] as List?) ?? const []).whereType<String>().toList(),
       );
 }
 

@@ -1,0 +1,121 @@
+import 'package:aura_client/core/network/aura_api_error.dart';
+import 'package:aura_client/desktop/remote/remote_control_client.dart';
+import 'package:aura_client/desktop/remote/remote_control_dialog.dart';
+import 'package:aura_client/l10n/generated/app_localizations.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_test/flutter_test.dart';
+
+class _FakeClient implements RemoteControlClient {
+  _FakeClient({this.failWith});
+  final AuraApiError? failWith;
+  final List<String> accepted = [];
+  final List<String> unlinked = [];
+  List<LinkedPhone> list = const [];
+
+  @override
+  Future<LinkedPhone> accept({required String key, required String deviceName, required String platform}) async {
+    if (failWith != null) throw failWith!;
+    accepted.add(key);
+    list = [const LinkedPhone(linkId: 'l1', phoneName: 'Pixel')];
+    return list.single;
+  }
+
+  @override
+  Future<List<LinkedPhone>> phones() async => list;
+
+  @override
+  Future<void> unlink(String linkId) async {
+    unlinked.add(linkId);
+    list = const [];
+  }
+}
+
+Future<void> _open(WidgetTester tester, _FakeClient client) async {
+  await tester.pumpWidget(ProviderScope(
+    overrides: [remoteControlClientProvider.overrideWithValue(client)],
+    child: MaterialApp(
+      localizationsDelegates: AppLocalizations.localizationsDelegates,
+      supportedLocales: AppLocalizations.supportedLocales,
+      home: Builder(
+        builder: (context) => TextButton(onPressed: () => showRemoteControlDialog(context), child: const Text('open')),
+      ),
+    ),
+  ));
+  await tester.tap(find.text('open'));
+  await tester.pumpAndSettle();
+}
+
+void main() {
+  group('pairing key helpers', () {
+    test('format as the person types', () {
+      expect(formatPairingKey('a7'), 'A7');
+      expect(formatPairingKey('a7k9'), 'A7K-9');
+      expect(formatPairingKey('a7k-92x'), 'A7K-92X');
+      expect(formatPairingKey('a7k92x999'), 'A7K-92X'); // capped at six
+    });
+
+    test('characters outside the alphabet are dropped', () {
+      expect(normalizePairingKey('a7k 0o1il 92x'), 'A7K92X'); // 0 O 1 I L are never in a key
+    });
+
+    test('complete means exactly six', () {
+      expect(isCompletePairingKey('A7K-92'), isFalse);
+      expect(isCompletePairingKey('a7k-92x'), isTrue);
+    });
+
+    test('a phone parses from the server shape', () {
+      final p = LinkedPhone.fromJson({'link_id': 'x', 'phone_name': null, 'linked_at': '2026-12-05T09:00:00Z'});
+      expect(p.phoneName, isNull);
+      expect(p.linkedAt, DateTime.utc(2026, 12, 5, 9));
+      expect(() => LinkedPhone.fromJson({}), throwsFormatException);
+    });
+  });
+
+  group('Remote Control dialog', () {
+    testWidgets('Pair stays disabled until the key is complete, then pairs and lists the phone', (tester) async {
+      final client = _FakeClient();
+      await _open(tester, client);
+      FilledButton pair() => tester.widget<FilledButton>(find.widgetWithText(FilledButton, 'Pair phone'));
+      expect(pair().onPressed, isNull);
+
+      await tester.enterText(find.byType(TextField), 'a7k92');
+      await tester.pump();
+      expect(pair().onPressed, isNull);
+
+      await tester.enterText(find.byType(TextField), 'a7k92x');
+      await tester.pump();
+      expect(tester.widget<TextField>(find.byType(TextField)).controller!.text, 'A7K-92X');
+      await tester.tap(find.widgetWithText(FilledButton, 'Pair phone'));
+      await tester.pumpAndSettle();
+
+      expect(client.accepted, ['A7K-92X']);
+      expect(find.text('Phone paired.'), findsOneWidget);
+      expect(find.text('Pixel'), findsOneWidget);
+    });
+
+    testWidgets('a refused key says so and pairs nothing', (tester) async {
+      final client = _FakeClient(
+        failWith: const AuraApiError(error: 'bad', message: 'x', retryable: false, statusCode: 400),
+      );
+      await _open(tester, client);
+      await tester.enterText(find.byType(TextField), 'ZZZ999');
+      await tester.pump();
+      await tester.tap(find.widgetWithText(FilledButton, 'Pair phone'));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('remote-error')), findsOneWidget);
+      expect(find.textContaining('wrong, expired or already used'), findsOneWidget);
+      expect(find.text('Phone paired.'), findsNothing);
+    });
+
+    testWidgets('unlink removes the phone from the list', (tester) async {
+      final client = _FakeClient()..list = const [LinkedPhone(linkId: 'l1', phoneName: 'Pixel')];
+      await _open(tester, client);
+      expect(find.text('Pixel'), findsOneWidget);
+      await tester.tap(find.text('Unlink'));
+      await tester.pumpAndSettle();
+      expect(client.unlinked, ['l1']);
+      expect(find.text('No phone is paired.'), findsOneWidget);
+    });
+  });
+}

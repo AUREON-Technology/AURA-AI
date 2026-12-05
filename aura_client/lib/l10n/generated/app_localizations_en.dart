@@ -7508,6 +7508,53 @@ class AppLocalizationsEn extends AppLocalizations {
       'Pick a session from the list to read it and reply.';
 
   @override
+  String get ideRemotePairTile => 'Pair a phone';
+
+  @override
+  String get ideRemoteIntro =>
+      'Control this computer from your phone. On the phone open Engineer, then Connected desktops, then Pair mobile. It shows a key; enter it here within 10 minutes.';
+
+  @override
+  String get ideRemoteKeyLabel => 'Pairing key';
+
+  @override
+  String get ideRemoteKeyHint => 'A7K-92X';
+
+  @override
+  String get ideRemotePair => 'Pair phone';
+
+  @override
+  String get ideRemotePaired => 'Phone paired.';
+
+  @override
+  String get ideRemoteNoPhones => 'No phone is paired.';
+
+  @override
+  String get ideRemotePhonesTitle => 'Paired phones';
+
+  @override
+  String get ideRemoteUnnamedPhone => 'Phone';
+
+  @override
+  String get ideRemoteUnlink => 'Unlink';
+
+  @override
+  String get ideRemoteKeyInvalid =>
+      'That key is wrong, expired or already used. Ask the phone for a new one.';
+
+  @override
+  String get ideRemoteTooMany =>
+      'Too many wrong keys. Try again in a few minutes.';
+
+  @override
+  String get ideRemoteFailed =>
+      'Could not reach AURA. Check your connection and try again.';
+
+  @override
+  String get ideRemoteApprovalNote =>
+      'Every command or file change started from the phone is approved on the phone first. This computer\'s own \"allow control from other devices\" switch still applies.';
+
+  @override
   String get engineerNotifTitle => 'Notifications';
 
   @override
