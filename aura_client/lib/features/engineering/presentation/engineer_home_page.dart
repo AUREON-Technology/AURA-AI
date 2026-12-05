@@ -171,6 +171,7 @@ class _EngineerHomePageState extends ConsumerState<EngineerHomePage> {
       onSelected: (route) => unawaited(context.push(route)),
       itemBuilder: (context) => [
         entry('remote-control', l10n.engineerMenuRemoteControl, '/engineer-remote-control'),
+        entry('projects', l10n.engineerProjectsTitle, '/engineer-projects'),
         entry('new-build', l10n.newProjectTitle, '/engineer-tasks/new'),
         entry('builds', l10n.agentTasksTitle, '/engineer-tasks'),
         entry('activity', l10n.engineerActivityTitle, '/engineer-activity'),

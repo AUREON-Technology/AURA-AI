@@ -13,6 +13,7 @@ import 'package:aura_client/l10n/l10n.dart';
 
 import '../data/engineer_run_repository.dart';
 import 'engineer_changes_view.dart';
+import 'output_blocks_view.dart';
 
 /// "Activity": everything the Engineer agent has done -- PRs opened, branches created, commits
 /// made, sandbox commands run -- across every conversation, not scoped to one chat. Unlike the
@@ -441,7 +442,10 @@ class _EngineerRunDetailBody extends StatelessWidget {
             ],
           ),
         ],
-        if (run.path != null) ...[
+        if (run.blocks.isNotEmpty) ...[
+          const SizedBox(height: AuraSpacing.md),
+          OutputBlocksView(blocks: run.blocks),
+        ] else if (run.path != null) ...[
           const SizedBox(height: AuraSpacing.md),
           Text(run.path!, style: AuraTypography.code(palette, color: palette.textPrimary)),
           const SizedBox(height: AuraSpacing.xs),

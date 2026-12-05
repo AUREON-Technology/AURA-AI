@@ -7726,4 +7726,126 @@ class AppLocalizationsAr extends AppLocalizations {
   @override
   String get ideRemoteIdleNote =>
       'الهاتف الذي يصمت بعد المهلة ينقطع هنا. يعيد الاتصال من الهاتف دون مفتاح جديد.';
+
+  @override
+  String get engineerRcPair => 'اربط كمبيوتر';
+
+  @override
+  String get engineerRcKeyHelp =>
+      'على الكمبيوتر افتح AURA AI IDE، وادخل على الإعدادات ثم التحكم عن بُعد، واكتب المفتاح ده.';
+
+  @override
+  String get engineerRcKeyExpires => 'بيشتغل مرة واحدة، لمدة ١٠ دقايق.';
+
+  @override
+  String engineerRcKeyLinked(String name) {
+    return '$name اتوصّل';
+  }
+
+  @override
+  String get engineerRcKeyExpired => 'المفتاح خلص. اعمل واحد جديد.';
+
+  @override
+  String get engineerRcKeyFailed => 'معرفناش نعمل مفتاح. جرّب تاني.';
+
+  @override
+  String get engineerRcKeyNew => 'مفتاح جديد';
+
+  @override
+  String get engineerRcIdle => 'اتفصل بسبب عدم النشاط';
+
+  @override
+  String get engineerBlockPassed => 'نجح';
+
+  @override
+  String engineerBlockExitCode(int code) {
+    return 'فشل، رمز الخروج $code';
+  }
+
+  @override
+  String get engineerBlockCut => 'المخرجات مقصوصة: طويلة أوي على العرض الكامل.';
+
+  @override
+  String get engineerBlockTestsPassed => 'الاختبارات نجحت';
+
+  @override
+  String get engineerBlockTestsFailed => 'الاختبارات فشلت';
+
+  @override
+  String get engineerRcReconnect => 'أعد الاتصال';
+
+  @override
+  String get engineerProjectsTitle => 'المشاريع';
+
+  @override
+  String get engineerProjectsNone => 'لسه مفيش مشاريع';
+
+  @override
+  String get engineerProjectsNoneMessage =>
+      'المشاريع بتظهر هنا لما AURA AI IDE على كمبيوتر مربوط ينشرها.';
+
+  @override
+  String get engineerProjectsOldServer => 'السيرفر ده لسه مبيعرضش المشاريع.';
+
+  @override
+  String engineerProjectFiles(int count) {
+    return '$count ملف';
+  }
+
+  @override
+  String engineerProjectSessions(int count) {
+    return '$count جلسة';
+  }
+
+  @override
+  String get engineerProjectOffline => 'الكمبيوتر مش متصل';
+
+  @override
+  String get engineerProjectNoSessions => 'مفيش جلسات في المشروع ده';
+
+  @override
+  String get engineerRemoteSession => 'جلسة من IDE';
+
+  @override
+  String get engineerRemoteStatusRunning => 'شغّالة';
+
+  @override
+  String get engineerRemoteStatusWaiting => 'مستنية موافقة';
+
+  @override
+  String get engineerRemoteStatusDone => 'خلصت';
+
+  @override
+  String get engineerRemoteStatusFailed => 'فشلت';
+
+  @override
+  String get engineerRemoteMessageHint => 'ابعت رسالة للجلسة…';
+
+  @override
+  String get engineerRemoteStop => 'إيقاف';
+
+  @override
+  String get engineerRemoteIdle =>
+      'الكمبيوتر ده اتفصل بسبب عدم النشاط. أعد الاتصال وبعدين ابعت تاني.';
+
+  @override
+  String get engineerRemoteOffline => 'الكمبيوتر ده مش متصل. مفيش حاجة اتبعتت.';
+
+  @override
+  String get engineerRemoteGone => 'الجلسة دي مبقتش متاحة.';
+
+  @override
+  String get engineerRemoteLost => 'فقدنا الاتصال بالجلسة دي.';
+
+  @override
+  String get engineerRemoteRetry => 'جرّب تاني';
+
+  @override
+  String get engineerRemoteNoEvents => 'لسه مفيش حاجة حصلت في الجلسة دي.';
+
+  @override
+  String get engineerRemoteSent => 'اتبعتت للكمبيوتر';
+
+  @override
+  String get engineerRemoteDiffNone => 'الـ IDE ما بلّغش عن الملف ده.';
 }
