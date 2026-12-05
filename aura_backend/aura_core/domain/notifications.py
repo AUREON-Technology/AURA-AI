@@ -50,6 +50,9 @@ class NotificationKind:
     #: The assistant answered in a phone-linked IDE session, or a background chat finished -- never
     #: an interactive reply the person is watching. params: session_id, link_id.
     CHAT_REPLY = "chat_reply"
+    #: A phone-linked IDE code session ended. params: session_id, link_id.
+    SESSION_FINISHED = "session_finished"
+    SESSION_FAILED = "session_failed"
 
 
 #: Every kind a notification may have; the settings route accepts only these.
@@ -57,6 +60,7 @@ KINDS = (
     NotificationKind.APPROVAL_PENDING, NotificationKind.RUN_FAILED, NotificationKind.PAYMENT_RECEIVED,
     NotificationKind.RENEWAL_DUE, NotificationKind.PAYMENT_PAST_DUE, NotificationKind.USAGE_LIMIT_REACHED,
     NotificationKind.PLAN_READY, NotificationKind.TASK_FINISHED, NotificationKind.CHAT_REPLY,
+    NotificationKind.SESSION_FINISHED, NotificationKind.SESSION_FAILED,
 )
 #: A notification's parameters are identifiers and short values; this is a generous ceiling.
 MAX_PARAMS_BYTES = 2048

@@ -501,6 +501,8 @@ def register_remote_ops(
         await touch(link, side="desktop")
         if any(e["kind"] == "message" and e["role"] == "assistant" for e, _ in cleaned):
             await _announce_reply(owner, link_id, session_id, last_seq)
+        if new_status in ("done", "failed") and session.status != new_status:
+            await _announce_end(owner, link_id, session_id, new_status)
         return JSONResponse(content={"last_seq": last_seq})
 
     async def _announce_reply(owner: str, link_id: str, session_id: str, seq: int) -> None:
@@ -515,6 +517,16 @@ def register_remote_ops(
         notifier = getattr(container, "push_notifier", None)
         if notifier is not None and hasattr(notifier, "notify_chat_reply"):
             await notifier.notify_chat_reply(owner, session_id=session_id, link_id=link_id)
+
+    async def _announce_end(owner: str, link_id: str, session_id: str, status: str) -> None:
+        kind = NotificationKind.SESSION_FINISHED if status == "done" else NotificationKind.SESSION_FAILED
+        inbox = getattr(container, "inbox", None)
+        if inbox is not None:
+            await inbox.notify(owner, kind, {"session_id": session_id, "link_id": link_id},
+                               dedupe_key=f"session:{session_id}:{status}")
+        notifier = getattr(container, "push_notifier", None)
+        if notifier is not None and hasattr(notifier, "notify_session_event"):
+            await notifier.notify_session_event(owner, kind=kind, session_id=session_id, link_id=link_id)
 
     async def long_poll(fetch: Callable, wait_s: int) -> Any:
         """``fetch()`` now; if empty and ``wait_s`` > 0, again every half second until it has rows or

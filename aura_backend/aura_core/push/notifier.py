@@ -140,6 +140,24 @@ class PushNotifier:
         except Exception:  # noqa: BLE001
             return 0
 
+    async def notify_session_event(self, user_id: str, *, kind: str, session_id: str, link_id: str = "") -> int:
+        """Push that a phone-linked IDE session finished or failed -- generic words, ids only. Never raises."""
+        if self._sender is None:
+            return 0
+        try:
+            if kind not in (NotificationKind.SESSION_FINISHED, NotificationKind.SESSION_FAILED):
+                return 0
+            if not await self._allowed(user_id, kind):
+                return 0
+            body = "A code session has finished." if kind == NotificationKind.SESSION_FINISHED else "A code session has failed."
+            message = PushMessage(
+                title="AURA", body=body, collapse_key=f"session-{session_id}",
+                data={"type": kind, "session_id": session_id, "link_id": link_id},
+            )
+            return await self._deliver(user_id, message)
+        except Exception:  # noqa: BLE001
+            return 0
+
     async def _deliver(self, user_id: str, message: PushMessage) -> int:
         delivered = 0
         try:

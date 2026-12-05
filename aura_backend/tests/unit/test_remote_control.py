@@ -516,6 +516,21 @@ class TestChatReplyAndSettings:
         [(_, message)] = sender.sent
         assert message.data["type"] == "chat_reply" and "Done" not in message.body + str(message.data)
 
+    async def test_a_session_ending_notifies_once_per_outcome(self, env) -> None:
+        client, container, sender = env
+        await container.push_notifier.register("alice", "pixel", "tok", "android")
+        _, link = _pair(client)
+        client.put(f"/api/v3/remote/links/{link}/sessions/s1", headers=A, json={"project_id": "p"})
+        url = f"/api/v3/remote/links/{link}/sessions/s1/events"
+        for _ in range(2):  # the same ending reported twice is one notification
+            client.post(url, headers=A, json={"events": [{"kind": "status", "text": "done"}]})
+        client.put(f"/api/v3/remote/links/{link}/sessions/s2", headers=A, json={"project_id": "p"})
+        client.post(f"/api/v3/remote/links/{link}/sessions/s2/events", headers=A, json={"events": [{"kind": "status", "text": "failed"}]})
+        kinds = sorted(n["kind"] for n in client.get("/api/v3/notifications", headers=A).json()["notifications"])
+        assert kinds == ["session_failed", "session_finished"]
+        assert sorted(m.data["type"] for _, m in sender.sent) == ["session_failed", "session_finished"]
+        assert all(m.data["session_id"] in ("s1", "s2") and "done" not in m.body.lower() for _, m in sender.sent)
+
     async def test_the_kind_switched_off_means_no_inbox_row_and_no_push(self, env) -> None:
         client, container, sender = env
         await container.push_notifier.register("alice", "pixel", "tok", "android")

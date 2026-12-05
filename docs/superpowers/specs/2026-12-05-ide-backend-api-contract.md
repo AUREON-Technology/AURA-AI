@@ -213,6 +213,8 @@ A window may cross midnight. Unknown timezone -> 422.
   these checks; before this change they ignored the settings entirely.
 * Push stays generic (no file paths, commands or message text), as ADR-060 requires.
 
+**Per-computer online** is `GET /remote/desktops` (there is no `/host/devices`). **Secret files**: a change to a path like `.env`, `*.pem`, `*secret*` keeps its counts but never its body; `/engineering/runs/{id}/file` and `/remote/sessions/{id}/files/content` answer `403 {details:{reason:"secret_file"}}`.
+
 ## 7. Push events the phone can rely on
 
 | Event | `data.type` | Fired when |
@@ -221,6 +223,7 @@ A window may cross midnight. Unknown timezone -> 422.
 | Task finished | `task_finished` | an Engineer task ends (succeeded/failed/cancelled) |
 | Plan ready | `plan_ready` | an analyst plan waits for review |
 | Chat reply | `chat_reply` | section 6 |
+| Session finished / failed | `session_finished` / `session_failed` | the IDE reports a session `status` event of `done` / `failed` (once per outcome); also notification kinds of the same names |
 
 `data` carries ids only (`turn_id`, `session_id`, `task_id`, `link_id`). Throttle: one approval push per
 user per 20 s (existing).
