@@ -18,6 +18,13 @@ class EngineerRun {
   final String? branch;
   final String? commitSha;
   final String? sandboxTranscript;
+
+  /// The file a file-change call touched and its line counts (server migration 0044). Null on a row
+  /// from before it, or one that changed no file. [linesRemoved] null with a path means the server
+  /// could not tell: unknown, not zero.
+  final String? path;
+  final int? linesAdded;
+  final int? linesRemoved;
   final DateTime createdAt;
   final DateTime updatedAt;
 
@@ -33,6 +40,9 @@ class EngineerRun {
     this.branch,
     this.commitSha,
     this.sandboxTranscript,
+    this.path,
+    this.linesAdded,
+    this.linesRemoved,
     required this.createdAt,
     required this.updatedAt,
   });
@@ -50,6 +60,9 @@ class EngineerRun {
       branch: json['branch']?.toString(),
       commitSha: json['commit_sha']?.toString(),
       sandboxTranscript: json['sandbox_transcript']?.toString(),
+      path: json['path'] is String && (json['path'] as String).isNotEmpty ? json['path'] as String : null,
+      linesAdded: json['lines_added'] is int ? json['lines_added'] as int : null,
+      linesRemoved: json['lines_removed'] is int ? json['lines_removed'] as int : null,
       createdAt: DateTime.tryParse(json['created_at']?.toString() ?? '') ?? DateTime.now(),
       updatedAt: DateTime.tryParse(json['updated_at']?.toString() ?? '') ?? DateTime.now(),
     );
@@ -72,4 +85,29 @@ final engineerRunsProvider = FutureProvider.autoDispose<List<EngineerRun>>((ref)
       .whereType<Map>()
       .map((r) => EngineerRun.fromJson(r.map((k, v) => MapEntry(k.toString(), v))))
       .toList();
+});
+
+
+/// One recorded file change as a small unified diff (`GET /engineering/runs/{id}/diff`). It is built
+/// from what the Engineer was asked to change, not read from the file on the computer, so it works
+/// with the computer off ([basis] says so).
+class RunDiff {
+  const RunDiff({required this.path, required this.diff, required this.truncated});
+
+  final String path;
+  final String diff;
+  final bool truncated;
+}
+
+/// Throws an [AuraApiError]; a 403 whose `reason` is `secret_file` means the file is never shown.
+final engineerRunDiffProvider = FutureProvider.autoDispose.family<RunDiff, String>((ref, runId) async {
+  final decoded = await ref.read(auraApiClientProvider).json(
+        method: 'GET',
+        path: '/api/v3/engineering/runs/${Uri.encodeComponent(runId)}/diff',
+      );
+  return RunDiff(
+    path: decoded['path']?.toString() ?? '',
+    diff: decoded['diff']?.toString() ?? '',
+    truncated: decoded['truncated'] == true,
+  );
 });
