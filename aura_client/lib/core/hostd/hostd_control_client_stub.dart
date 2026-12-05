@@ -50,7 +50,7 @@ class HostdControlClient {
   Future<Map<String, dynamic>> gitStatus({required String root}) async => _unavailable();
   Future<Map<String, dynamic>> gitDiff({required String root, String? file, bool staged = false}) async =>
       _unavailable();
-  Future<Map<String, dynamic>> gitLog({required String root, int limit = 30}) async => _unavailable();
+  Future<Map<String, dynamic>> gitLog({required String root, int limit = 30, bool all = false}) async => _unavailable();
   Future<Map<String, dynamic>> gitStage({required String root, required List<String> paths}) async =>
       _unavailable();
   Future<Map<String, dynamic>> gitUnstage({required String root, required List<String> paths}) async =>

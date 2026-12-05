@@ -6947,4 +6947,153 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get engineeringGithubCheckNow => 'Check now';
+
+  @override
+  String get ideActivitySearch => 'Search';
+
+  @override
+  String get ideActivityRemoteExplorer => 'Remote Explorer';
+
+  @override
+  String get ideActivityExtensions => 'Extensions';
+
+  @override
+  String get ideActivityConnectors => 'Connectors';
+
+  @override
+  String get ideActivityTestDebug => 'Test & Debug';
+
+  @override
+  String get ideActivityNotBuilt => 'Coming soon';
+
+  @override
+  String get ideAccountTooltip => 'Account';
+
+  @override
+  String ideAccountSignedInAs(String name) {
+    return 'Signed in as $name';
+  }
+
+  @override
+  String get ideAccountNotSignedIn => 'Not signed in';
+
+  @override
+  String get ideAccountRemoteControl => 'Remote Control';
+
+  @override
+  String get ideAccountControlCenter => 'Control Center';
+
+  @override
+  String get ideAccountSignOut => 'Sign out';
+
+  @override
+  String get ideRemoteIntro =>
+      'Control this computer from your phone. On the phone open Engineer, then Connected desktops, then Pair mobile. It shows a key; enter it here within 10 minutes.';
+
+  @override
+  String get ideRemoteKeyLabel => 'Pairing key';
+
+  @override
+  String get ideRemoteKeyHint => 'A7K-92X';
+
+  @override
+  String get ideRemotePair => 'Pair phone';
+
+  @override
+  String get ideRemotePaired => 'Phone paired.';
+
+  @override
+  String get ideRemoteNoPhones => 'No phone is paired.';
+
+  @override
+  String get ideRemotePhonesTitle => 'Paired phones';
+
+  @override
+  String get ideRemoteUnnamedPhone => 'Phone';
+
+  @override
+  String get ideRemoteUnlink => 'Unlink';
+
+  @override
+  String get ideRemoteKeyInvalid =>
+      'That key is wrong, expired or already used. Ask the phone for a new one.';
+
+  @override
+  String get ideRemoteTooMany =>
+      'Too many wrong keys. Try again in a few minutes.';
+
+  @override
+  String get ideRemoteFailed =>
+      'Could not reach AURA. Check your connection and try again.';
+
+  @override
+  String get ideRemoteApprovalNote =>
+      'Every command or file change started from the phone is approved on the phone first. This computer\'s own \"allow control from other devices\" switch still applies.';
+
+  @override
+  String get ideConnectorsTitle => 'Connectors';
+
+  @override
+  String get ideConnectorsComputer => 'This computer';
+
+  @override
+  String get ideConnectorsConnected => 'Connected';
+
+  @override
+  String get ideConnectorsNotConnected => 'Not connected';
+
+  @override
+  String get ideConnectorsChecking => 'Checking...';
+
+  @override
+  String get ideConnectorsUnknown => 'Status unavailable';
+
+  @override
+  String get ideConnectorsGithub => 'GitHub';
+
+  @override
+  String ideConnectorsGithubAs(String login) {
+    return 'Connected as $login';
+  }
+
+  @override
+  String get ideConnectorsRefresh => 'Refresh';
+
+  @override
+  String get ideTestDebugTitle => 'Test & Debug';
+
+  @override
+  String ideTestDebugStatus(String status) {
+    return 'Debugger: $status';
+  }
+
+  @override
+  String get ideTestDebugRunFile => 'Debug current file';
+
+  @override
+  String get ideTestDebugContinue => 'Continue';
+
+  @override
+  String get ideTestDebugStepOver => 'Step over';
+
+  @override
+  String get ideTestDebugStepIn => 'Step in';
+
+  @override
+  String get ideTestDebugStepOut => 'Step out';
+
+  @override
+  String get ideTestDebugStop => 'Stop';
+
+  @override
+  String get ideTestDebugBreakpoints => 'Breakpoints';
+
+  @override
+  String get ideTestDebugNoBreakpoints => 'No breakpoints set.';
+
+  @override
+  String get ideTestDebugNoFile => 'Open a file to debug it.';
+
+  @override
+  String get ideTestDebugTestsNotBuilt => 'Test discovery is not built yet.';
 }

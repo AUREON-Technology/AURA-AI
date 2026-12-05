@@ -10,6 +10,7 @@ import 'package:aura_client/core/design_system/design_system.dart';
 import 'package:aura_client/desktop/diagnostics/diagnostics_notifier.dart';
 import 'package:aura_client/desktop/events/ide_event.dart';
 import 'package:aura_client/desktop/events/ide_event_bus.dart';
+import 'package:aura_client/desktop/shell/account_menu.dart';
 import 'package:aura_client/desktop/state/desktop_application_state.dart';
 import 'package:aura_client/desktop/state/state_notifiers.dart';
 import 'package:aura_client/l10n/l10n.dart';
@@ -101,6 +102,10 @@ class ActivityBar extends ConsumerWidget {
           ),
           // Activity items sit right under the logo, as in every IDE: they used to be centred
           // between two Spacers, leaving a third of the bar empty above them.
+          Expanded(
+            child: SingleChildScrollView(
+              child: Column(
+                children: [
           _ActivityItem(
             icon: Icons.folder_outlined,
             selectedIcon: Icons.folder,
@@ -121,8 +126,8 @@ class ActivityBar extends ConsumerWidget {
           // (find a file by name), not for the workspace-wide content search
           // that does not exist yet.
           _ActivityItem(
-            icon: Icons.search_outlined,
-            selectedIcon: Icons.search,
+            icon: Icons.find_in_page_outlined,
+            selectedIcon: Icons.find_in_page,
             label: context.l10n.ideActivityGoToFile,
             tooltip: context.l10n.ideActivityGoToFileTooltip,
             isSelected: false,
@@ -176,7 +181,67 @@ class ActivityBar extends ConsumerWidget {
             },
             density: ideDensity,
           ),
-          const Spacer(),
+          _ActivityItem(
+            icon: Icons.hub_outlined,
+            selectedIcon: Icons.hub,
+            label: context.l10n.ideActivityConnectors,
+            tooltip: context.l10n.ideActivityConnectors,
+            isSelected: layoutState.showPrimarySidebar &&
+                layoutState.primarySidebarPanel == PrimarySidebarPanel.connectors,
+            onTap: () {
+              final notifier = ref.read(layoutNotifierProvider.notifier);
+              _openPrimary(notifier, layoutState, PrimarySidebarPanel.connectors,
+                  () => notifier.showPrimaryPanel(PrimarySidebarPanel.connectors));
+            },
+            density: ideDensity,
+          ),
+          _ActivityItem(
+            icon: Icons.bug_report_outlined,
+            selectedIcon: Icons.bug_report,
+            label: context.l10n.ideActivityTestDebug,
+            tooltip: context.l10n.ideActivityTestDebug,
+            isSelected: layoutState.showPrimarySidebar &&
+                layoutState.primarySidebarPanel == PrimarySidebarPanel.testDebug,
+            onTap: () {
+              final notifier = ref.read(layoutNotifierProvider.notifier);
+              _openPrimary(notifier, layoutState, PrimarySidebarPanel.testDebug,
+                  () => notifier.showPrimaryPanel(PrimarySidebarPanel.testDebug));
+            },
+            density: ideDensity,
+          ),
+          // Visible but not built (2026-12-05 spec D-4): disabled, and the tooltip says why.
+          _ActivityItem(
+            icon: Icons.search_outlined,
+            selectedIcon: Icons.search,
+            label: context.l10n.ideActivitySearch,
+            tooltip: '${context.l10n.ideActivitySearch} - ${context.l10n.ideActivityNotBuilt}',
+            isSelected: false,
+            onTap: null,
+            density: ideDensity,
+          ),
+          _ActivityItem(
+            icon: Icons.computer_outlined,
+            selectedIcon: Icons.computer,
+            label: context.l10n.ideActivityRemoteExplorer,
+            tooltip: '${context.l10n.ideActivityRemoteExplorer} - ${context.l10n.ideActivityNotBuilt}',
+            isSelected: false,
+            onTap: null,
+            density: ideDensity,
+          ),
+          _ActivityItem(
+            icon: Icons.extension_outlined,
+            selectedIcon: Icons.extension,
+            label: context.l10n.ideActivityExtensions,
+            tooltip: '${context.l10n.ideActivityExtensions} - ${context.l10n.ideActivityNotBuilt}',
+            isSelected: false,
+            onTap: null,
+            density: ideDensity,
+          ),
+                ],
+              ),
+            ),
+          ),
+          const AccountMenuButton(),
           // This has always called `toggleBottomPanel()`. It was labelled
           // "Settings" with a gear, which taught the wrong model of where
           // settings live and left the panel itself undiscoverable. Labelled

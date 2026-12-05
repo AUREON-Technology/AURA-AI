@@ -17,7 +17,10 @@ import 'package:aura_client/desktop/shell/desktop_shortcuts.dart';
 import 'package:aura_client/desktop/shell/resize_handle.dart';
 import 'package:aura_client/desktop/agent/agent_panel.dart';
 import 'package:aura_client/desktop/control_center/control_center_panel.dart';
+import 'package:aura_client/desktop/connectors/connectors_panel.dart';
+import 'package:aura_client/desktop/debug/test_debug_panel.dart';
 import 'package:aura_client/desktop/explorer/explorer_panel.dart';
+import 'package:aura_client/desktop/shell/aura_ide_theme.dart';
 import 'package:aura_client/desktop/git/git_panel.dart';
 import 'package:aura_client/desktop/editor/editor_tab_bar.dart';
 import 'package:aura_client/desktop/editor/code_editor_view.dart';
@@ -103,7 +106,8 @@ class _DesktopShellState extends ConsumerState<DesktopShell> {
     final Map<Object, ThemeExtension<dynamic>> ideExtensions =
         Map<Object, ThemeExtension<dynamic>>.of(appTheme.extensions);
     ideExtensions[AuraIdeDensity] = AuraIdeDensity.defaultDensity;
-    final ideTheme = appTheme.copyWith(extensions: ideExtensions.values);
+    // The IDE look (grey + blue) is applied here and nowhere else: see aura_ide_theme.dart.
+    final ideTheme = applyAuraIdeTheme(appTheme.copyWith(extensions: ideExtensions.values));
 
     // The LayoutBuilder sits outside DesktopShortcuts on purpose: the Escape
     // binding that dismisses a floating panel has to be registered at or
@@ -170,6 +174,8 @@ class _ShellBody extends ConsumerWidget {
         PrimarySidebarPanel.explorer => const ExplorerPanel(),
         PrimarySidebarPanel.sourceControl => const GitPanel(),
         PrimarySidebarPanel.controlCenter => const ControlCenterPanel(),
+        PrimarySidebarPanel.connectors => const ConnectorsPanel(),
+        PrimarySidebarPanel.testDebug => const TestDebugPanel(),
       };
 
   @override

@@ -9,6 +9,8 @@ library;
 
 import 'package:aura_client/desktop/host/host_access.dart';
 import 'package:flutter/material.dart';
+import 'package:aura_client/desktop/git/git_graph_layout.dart';
+import 'package:aura_client/desktop/git/git_graph_view.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'package:aura_client/core/design_system/design_system.dart';
@@ -295,7 +297,7 @@ class _GitPanelState extends ConsumerState<GitPanel> {
                       if (!committed || !mounted) return;
                       _messageController.clear();
                       if (_historyExpanded) {
-                        await ref.read(gitNotifierProvider.notifier).loadLog();
+                        await ref.read(gitNotifierProvider.notifier).loadLog(all: true);
                       }
                     },
             ),
@@ -310,7 +312,7 @@ class _GitPanelState extends ConsumerState<GitPanel> {
             onExpansionChanged: (expanded) {
               setState(() => _historyExpanded = expanded);
               if (expanded && ref.read(gitNotifierProvider).commits.isEmpty) {
-                ref.read(gitNotifierProvider.notifier).loadLog();
+                ref.read(gitNotifierProvider.notifier).loadLog(all: true);
               }
             },
             children: [
@@ -323,7 +325,7 @@ class _GitPanelState extends ConsumerState<GitPanel> {
                   ),
                 )
               else
-                for (final commit in git.commits) _CommitRow(commit: commit, palette: palette),
+                ..._graphRows(git.commits, palette),
             ],
           ),
           Expanded(
@@ -533,31 +535,66 @@ class _SyncButton extends StatelessWidget {
   }
 }
 
+List<Widget> _graphRows(List<GitCommit> commits, AuraPalette palette) {
+  final rows = layoutGitGraph(commits);
+  final widest = rows.fold<int>(1, (m, r) => r.laneCount > m ? r.laneCount : m);
+  return [for (final row in rows) _CommitRow(commit: row.commit, palette: palette, graph: row, maxLanes: widest)];
+}
+
 class _CommitRow extends StatelessWidget {
-  const _CommitRow({required this.commit, required this.palette});
+  const _CommitRow({required this.commit, required this.palette, this.graph, this.maxLanes = 1});
 
   final GitCommit commit;
   final AuraPalette palette;
+  final GraphRow? graph;
+  final int maxLanes;
 
   @override
   Widget build(BuildContext context) {
     final sha = commit.sha.length >= 7 ? commit.sha.substring(0, 7) : commit.sha;
     final date = commit.date.length >= 10 ? commit.date.substring(0, 10) : commit.date;
-    return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: AuraSpacing.md, vertical: AuraSpacing.xs),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(
-            commit.subject,
-            overflow: TextOverflow.ellipsis,
-            style: TextStyle(color: palette.textPrimary, fontSize: 13),
-          ),
-          Text(
-            '$sha · ${commit.author} · $date',
-            style: TextStyle(color: palette.textDisabled, fontSize: 11),
-          ),
-        ],
+    final refs = parseGraphRefs(commit.refs);
+    final text = Column(
+      mainAxisAlignment: MainAxisAlignment.center,
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Row(
+          children: [
+            for (final ref in refs) GitRefChip(ref: ref),
+            Expanded(
+              child: Text(
+                commit.subject,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(color: palette.textPrimary, fontSize: 13),
+              ),
+            ),
+          ],
+        ),
+        Text(
+          '$sha · ${commit.author} · $date',
+          overflow: TextOverflow.ellipsis,
+          style: TextStyle(color: palette.textDisabled, fontSize: 11),
+        ),
+      ],
+    );
+    final graph = this.graph;
+    if (graph == null) {
+      return Padding(
+        padding: const EdgeInsets.symmetric(horizontal: AuraSpacing.md, vertical: AuraSpacing.xs),
+        child: text,
+      );
+    }
+    return SizedBox(
+      height: kGitGraphRowHeight,
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: AuraSpacing.md),
+        child: Row(
+          children: [
+            GitGraphGutter(row: graph, maxLanes: maxLanes),
+            const SizedBox(width: AuraSpacing.sm),
+            Expanded(child: text),
+          ],
+        ),
       ),
     );
   }

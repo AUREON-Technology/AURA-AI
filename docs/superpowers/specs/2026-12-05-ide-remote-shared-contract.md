@@ -93,7 +93,7 @@ failures per user in 10 minutes -> `429`.
 
 | Origin of the call | Who approves | Where |
 |---|---|---|
-| Typed in the IDE agent panel | the person at the IDE | IDE approval card (new, desktop spec §5.3) |
+| Typed in the IDE agent panel | the person at the IDE | IDE approval card (deferred, desktop spec §5.3) |
 | Started from the phone | the person on the phone | `EngineerConfirmationCard`; daemon refuses without `confirmed: true` |
 
 The IDE never auto-approves a phone-started call, and the phone never approves an IDE-started one.

@@ -322,11 +322,13 @@ class GitService {
     return {'stat': result.stdout};
   }
 
-  Future<Map<String, Object?>> log(String cwd, {int limit = 30}) async {
+  /// [all] walks every branch and tag (`--all --topo-order`), which the IDE's graph needs; the
+  /// default stays the current branch only. `parents` and `refs` are additive fields.
+  Future<Map<String, Object?>> log(String cwd, {int limit = 30, bool all = false}) async {
     // Unit-separator (\x1f) delimited so a commit subject containing arbitrary text (including a
     // literal pipe or comma) can't break parsing -- matches this file's own containment
     // discipline of never trusting command output to be shell-safe.
-    final result = await _run(cwd, ['log', '-n', '$limit', '--format=%H%x1f%an%x1f%aI%x1f%s']);
+    final result = await _run(cwd, ['log', if (all) ...['--all', '--topo-order'], '-n', '$limit', '--format=%H%x1f%an%x1f%aI%x1f%s%x1f%P%x1f%D']);
     if (result.exitCode != 0) {
       if (_looksLikeNotARepo(result.stderr)) {
         throw GitNotARepositoryError('not a git repository');
@@ -340,8 +342,15 @@ class GitService {
     for (final line in const LineSplitter().convert(result.stdout)) {
       if (line.isEmpty) continue;
       final parts = line.split('\x1f');
-      if (parts.length != 4) continue;
-      commits.add({'sha': parts[0], 'author': parts[1], 'date': parts[2], 'subject': parts[3]});
+      if (parts.length != 6) continue;
+      commits.add({
+        'sha': parts[0],
+        'author': parts[1],
+        'date': parts[2],
+        'subject': parts[3],
+        'parents': parts[4].isEmpty ? const <String>[] : parts[4].split(' '),
+        'refs': parts[5].isEmpty ? const <String>[] : parts[5].split(', '),
+      });
     }
     return {'commits': commits};
   }

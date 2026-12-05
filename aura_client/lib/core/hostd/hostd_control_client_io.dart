@@ -218,8 +218,8 @@ class HostdControlClient {
     return _request('GET', '/git/diff?$query');
   }
 
-  Future<Map<String, dynamic>> gitLog({required String root, int limit = 30}) =>
-      _request('GET', '/git/log?root=${Uri.encodeQueryComponent(root)}&limit=$limit');
+  Future<Map<String, dynamic>> gitLog({required String root, int limit = 30, bool all = false}) =>
+      _request('GET', '/git/log?root=${Uri.encodeQueryComponent(root)}&limit=$limit${all ? '&all=1' : ''}');
 
   Future<Map<String, dynamic>> gitStage({required String root, required List<String> paths}) =>
       _request('POST', '/git/stage', body: {'root': root, 'paths': paths});

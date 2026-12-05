@@ -6956,4 +6956,152 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String get engineeringGithubCheckNow => 'تحقق الآن';
+
+  @override
+  String get ideActivitySearch => 'بحث';
+
+  @override
+  String get ideActivityRemoteExplorer => 'المستكشف البعيد';
+
+  @override
+  String get ideActivityExtensions => 'الإضافات';
+
+  @override
+  String get ideActivityConnectors => 'الموصّلات';
+
+  @override
+  String get ideActivityTestDebug => 'الاختبار والتصحيح';
+
+  @override
+  String get ideActivityNotBuilt => 'قريبًا';
+
+  @override
+  String get ideAccountTooltip => 'الحساب';
+
+  @override
+  String ideAccountSignedInAs(String name) {
+    return 'مسجّل الدخول باسم $name';
+  }
+
+  @override
+  String get ideAccountNotSignedIn => 'غير مسجّل الدخول';
+
+  @override
+  String get ideAccountRemoteControl => 'التحكم عن بُعد';
+
+  @override
+  String get ideAccountControlCenter => 'مركز التحكم';
+
+  @override
+  String get ideAccountSignOut => 'تسجيل الخروج';
+
+  @override
+  String get ideRemoteIntro =>
+      'تحكّم في هذا الكمبيوتر من هاتفك. افتح Engineer على الهاتف ثم الأجهزة المتصلة ثم إقران جوال. سيعرض مفتاحًا، أدخله هنا خلال 10 دقائق.';
+
+  @override
+  String get ideRemoteKeyLabel => 'مفتاح الإقران';
+
+  @override
+  String get ideRemoteKeyHint => 'A7K-92X';
+
+  @override
+  String get ideRemotePair => 'إقران الهاتف';
+
+  @override
+  String get ideRemotePaired => 'تم إقران الهاتف.';
+
+  @override
+  String get ideRemoteNoPhones => 'لا يوجد هاتف مقترن.';
+
+  @override
+  String get ideRemotePhonesTitle => 'الهواتف المقترنة';
+
+  @override
+  String get ideRemoteUnnamedPhone => 'هاتف';
+
+  @override
+  String get ideRemoteUnlink => 'إلغاء الربط';
+
+  @override
+  String get ideRemoteKeyInvalid =>
+      'المفتاح خاطئ أو منتهي أو مستخدم. اطلب مفتاحًا جديدًا من الهاتف.';
+
+  @override
+  String get ideRemoteTooMany => 'مفاتيح خاطئة كثيرة. حاول بعد بضع دقائق.';
+
+  @override
+  String get ideRemoteFailed =>
+      'تعذّر الوصول إلى AURA. تحقق من الاتصال وحاول مجددًا.';
+
+  @override
+  String get ideRemoteApprovalNote =>
+      'كل أمر أو تعديل ملف يبدأ من الهاتف تتم الموافقة عليه على الهاتف أولًا. ويظل مفتاح \"السماح بالتحكم من أجهزة أخرى\" في هذا الكمبيوتر ساريًا.';
+
+  @override
+  String get ideConnectorsTitle => 'الموصّلات';
+
+  @override
+  String get ideConnectorsComputer => 'هذا الكمبيوتر';
+
+  @override
+  String get ideConnectorsConnected => 'متصل';
+
+  @override
+  String get ideConnectorsNotConnected => 'غير متصل';
+
+  @override
+  String get ideConnectorsChecking => 'جارٍ التحقق...';
+
+  @override
+  String get ideConnectorsUnknown => 'الحالة غير متاحة';
+
+  @override
+  String get ideConnectorsGithub => 'GitHub';
+
+  @override
+  String ideConnectorsGithubAs(String login) {
+    return 'متصل باسم $login';
+  }
+
+  @override
+  String get ideConnectorsRefresh => 'تحديث';
+
+  @override
+  String get ideTestDebugTitle => 'الاختبار والتصحيح';
+
+  @override
+  String ideTestDebugStatus(String status) {
+    return 'المصحّح: $status';
+  }
+
+  @override
+  String get ideTestDebugRunFile => 'تصحيح الملف الحالي';
+
+  @override
+  String get ideTestDebugContinue => 'متابعة';
+
+  @override
+  String get ideTestDebugStepOver => 'تخطّي';
+
+  @override
+  String get ideTestDebugStepIn => 'الدخول';
+
+  @override
+  String get ideTestDebugStepOut => 'الخروج';
+
+  @override
+  String get ideTestDebugStop => 'إيقاف';
+
+  @override
+  String get ideTestDebugBreakpoints => 'نقاط التوقف';
+
+  @override
+  String get ideTestDebugNoBreakpoints => 'لا توجد نقاط توقف.';
+
+  @override
+  String get ideTestDebugNoFile => 'افتح ملفًا لتصحيحه.';
+
+  @override
+  String get ideTestDebugTestsNotBuilt => 'اكتشاف الاختبارات غير مبني بعد.';
 }

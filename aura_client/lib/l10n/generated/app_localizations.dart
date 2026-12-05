@@ -11633,6 +11633,282 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Check now'**
   String get engineeringGithubCheckNow;
+
+  /// Desktop IDE activity bar: workspace search (not built yet)
+  ///
+  /// In en, this message translates to:
+  /// **'Search'**
+  String get ideActivitySearch;
+
+  /// Desktop IDE activity bar: remote explorer (not built yet)
+  ///
+  /// In en, this message translates to:
+  /// **'Remote Explorer'**
+  String get ideActivityRemoteExplorer;
+
+  /// Desktop IDE activity bar: extensions (not built yet)
+  ///
+  /// In en, this message translates to:
+  /// **'Extensions'**
+  String get ideActivityExtensions;
+
+  /// Desktop IDE activity bar: Connectors item
+  ///
+  /// In en, this message translates to:
+  /// **'Connectors'**
+  String get ideActivityConnectors;
+
+  /// Desktop IDE activity bar: Test and Debug item
+  ///
+  /// In en, this message translates to:
+  /// **'Test & Debug'**
+  String get ideActivityTestDebug;
+
+  /// Tooltip suffix on an activity bar item that is visible but disabled
+  ///
+  /// In en, this message translates to:
+  /// **'Coming soon'**
+  String get ideActivityNotBuilt;
+
+  /// Desktop IDE activity bar: account menu button
+  ///
+  /// In en, this message translates to:
+  /// **'Account'**
+  String get ideAccountTooltip;
+
+  /// Account menu header; {name} is the user's name or email
+  ///
+  /// In en, this message translates to:
+  /// **'Signed in as {name}'**
+  String ideAccountSignedInAs(String name);
+
+  /// Account menu header when there is no session
+  ///
+  /// In en, this message translates to:
+  /// **'Not signed in'**
+  String get ideAccountNotSignedIn;
+
+  /// Account menu item and dialog title: pair a phone
+  ///
+  /// In en, this message translates to:
+  /// **'Remote Control'**
+  String get ideAccountRemoteControl;
+
+  /// Account menu item: opens the AURA Control Center panel
+  ///
+  /// In en, this message translates to:
+  /// **'Control Center'**
+  String get ideAccountControlCenter;
+
+  /// Account menu item
+  ///
+  /// In en, this message translates to:
+  /// **'Sign out'**
+  String get ideAccountSignOut;
+
+  /// Remote Control dialog: how to pair
+  ///
+  /// In en, this message translates to:
+  /// **'Control this computer from your phone. On the phone open Engineer, then Connected desktops, then Pair mobile. It shows a key; enter it here within 10 minutes.'**
+  String get ideRemoteIntro;
+
+  /// Remote Control dialog: key field label
+  ///
+  /// In en, this message translates to:
+  /// **'Pairing key'**
+  String get ideRemoteKeyLabel;
+
+  /// Remote Control dialog: key field hint
+  ///
+  /// In en, this message translates to:
+  /// **'A7K-92X'**
+  String get ideRemoteKeyHint;
+
+  /// Remote Control dialog: button
+  ///
+  /// In en, this message translates to:
+  /// **'Pair phone'**
+  String get ideRemotePair;
+
+  /// Remote Control dialog: success message
+  ///
+  /// In en, this message translates to:
+  /// **'Phone paired.'**
+  String get ideRemotePaired;
+
+  /// Remote Control dialog: empty list
+  ///
+  /// In en, this message translates to:
+  /// **'No phone is paired.'**
+  String get ideRemoteNoPhones;
+
+  /// Remote Control dialog: list heading
+  ///
+  /// In en, this message translates to:
+  /// **'Paired phones'**
+  String get ideRemotePhonesTitle;
+
+  /// Remote Control dialog: a paired phone that sent no name
+  ///
+  /// In en, this message translates to:
+  /// **'Phone'**
+  String get ideRemoteUnnamedPhone;
+
+  /// Remote Control dialog: remove a paired phone
+  ///
+  /// In en, this message translates to:
+  /// **'Unlink'**
+  String get ideRemoteUnlink;
+
+  /// Remote Control dialog: 400 from the server
+  ///
+  /// In en, this message translates to:
+  /// **'That key is wrong, expired or already used. Ask the phone for a new one.'**
+  String get ideRemoteKeyInvalid;
+
+  /// Remote Control dialog: 429 from the server
+  ///
+  /// In en, this message translates to:
+  /// **'Too many wrong keys. Try again in a few minutes.'**
+  String get ideRemoteTooMany;
+
+  /// Remote Control dialog: network error
+  ///
+  /// In en, this message translates to:
+  /// **'Could not reach AURA. Check your connection and try again.'**
+  String get ideRemoteFailed;
+
+  /// Remote Control dialog: what pairing does not grant
+  ///
+  /// In en, this message translates to:
+  /// **'Every command or file change started from the phone is approved on the phone first. This computer\'s own \"allow control from other devices\" switch still applies.'**
+  String get ideRemoteApprovalNote;
+
+  /// Connectors panel heading
+  ///
+  /// In en, this message translates to:
+  /// **'Connectors'**
+  String get ideConnectorsTitle;
+
+  /// Connectors panel: the AURA daemon row
+  ///
+  /// In en, this message translates to:
+  /// **'This computer'**
+  String get ideConnectorsComputer;
+
+  /// Connectors panel: status
+  ///
+  /// In en, this message translates to:
+  /// **'Connected'**
+  String get ideConnectorsConnected;
+
+  /// Connectors panel: status
+  ///
+  /// In en, this message translates to:
+  /// **'Not connected'**
+  String get ideConnectorsNotConnected;
+
+  /// Connectors panel: status while loading
+  ///
+  /// In en, this message translates to:
+  /// **'Checking...'**
+  String get ideConnectorsChecking;
+
+  /// Connectors panel: status when the request failed
+  ///
+  /// In en, this message translates to:
+  /// **'Status unavailable'**
+  String get ideConnectorsUnknown;
+
+  /// Connectors panel: the GitHub row
+  ///
+  /// In en, this message translates to:
+  /// **'GitHub'**
+  String get ideConnectorsGithub;
+
+  /// Connectors panel: GitHub account
+  ///
+  /// In en, this message translates to:
+  /// **'Connected as {login}'**
+  String ideConnectorsGithubAs(String login);
+
+  /// Connectors panel: refresh button
+  ///
+  /// In en, this message translates to:
+  /// **'Refresh'**
+  String get ideConnectorsRefresh;
+
+  /// Test and Debug panel heading
+  ///
+  /// In en, this message translates to:
+  /// **'Test & Debug'**
+  String get ideTestDebugTitle;
+
+  /// Test and Debug panel status line
+  ///
+  /// In en, this message translates to:
+  /// **'Debugger: {status}'**
+  String ideTestDebugStatus(String status);
+
+  /// Test and Debug panel: start a session
+  ///
+  /// In en, this message translates to:
+  /// **'Debug current file'**
+  String get ideTestDebugRunFile;
+
+  /// Debug control
+  ///
+  /// In en, this message translates to:
+  /// **'Continue'**
+  String get ideTestDebugContinue;
+
+  /// Debug control
+  ///
+  /// In en, this message translates to:
+  /// **'Step over'**
+  String get ideTestDebugStepOver;
+
+  /// Debug control
+  ///
+  /// In en, this message translates to:
+  /// **'Step in'**
+  String get ideTestDebugStepIn;
+
+  /// Debug control
+  ///
+  /// In en, this message translates to:
+  /// **'Step out'**
+  String get ideTestDebugStepOut;
+
+  /// Debug control
+  ///
+  /// In en, this message translates to:
+  /// **'Stop'**
+  String get ideTestDebugStop;
+
+  /// Test and Debug panel: section
+  ///
+  /// In en, this message translates to:
+  /// **'Breakpoints'**
+  String get ideTestDebugBreakpoints;
+
+  /// Test and Debug panel: empty
+  ///
+  /// In en, this message translates to:
+  /// **'No breakpoints set.'**
+  String get ideTestDebugNoBreakpoints;
+
+  /// Test and Debug panel: no active file
+  ///
+  /// In en, this message translates to:
+  /// **'Open a file to debug it.'**
+  String get ideTestDebugNoFile;
+
+  /// Test and Debug panel: tests half
+  ///
+  /// In en, this message translates to:
+  /// **'Test discovery is not built yet.'**
+  String get ideTestDebugTestsNotBuilt;
 }
 
 class _AppLocalizationsDelegate

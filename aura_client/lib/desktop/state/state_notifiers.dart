@@ -1209,6 +1209,13 @@ class LayoutNotifier extends StateNotifier<LayoutState> {
     unawaited(_persist());
   }
 
+  /// Shows [panel] in the primary sidebar (Connectors, Test & Debug, ...).
+  void showPrimaryPanel(PrimarySidebarPanel panel) {
+    state = state.copyWith(showPrimarySidebar: true, primarySidebarPanel: panel);
+    _publishVisibility('primary', true);
+    unawaited(_persist());
+  }
+
   void toggleSecondarySidebar() {
     state = state.copyWith(showSecondarySidebar: !state.showSecondarySidebar);
     _publishVisibility('secondary', state.showSecondarySidebar);
