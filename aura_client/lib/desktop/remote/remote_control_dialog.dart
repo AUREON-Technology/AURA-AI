@@ -83,7 +83,7 @@ class _RemoteControlDialogState extends ConsumerState<RemoteControlDialog> {
     final ready = isCompletePairingKey(_controller.text);
     return AlertDialog(
       backgroundColor: palette.surfaceVariant,
-      title: Text(l10n.ideAccountRemoteControl),
+      title: Text(l10n.ideSettingsRemoteControl),
       content: SizedBox(
         width: 440,
         child: SingleChildScrollView(

@@ -110,7 +110,9 @@ test("someone who never signed in is reported, not shown as empty", async ({ pag
   await page.getByRole("link", { name: "Users" }).click();
   await page.getByLabel("Email they sign in with").fill("ghost@example.com");
   await page.getByRole("button", { name: "Find" }).click();
-  await expect(page.getByText(/must sign in once first/)).toBeVisible();
+  // Said in words, with the way forward: an email asking them to sign in once.
+  await expect(page.getByTestId("invite-box")).toContainText("There is no account for ghost@example.com");
+  await expect(page.getByRole("button", { name: "Email them to sign in" })).toBeVisible();
 });
 
 test("a Developer is told the page is SuperAdmin-only and has no Users link", async ({ page }) => {

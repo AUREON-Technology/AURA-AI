@@ -107,7 +107,7 @@ void main() {
     final repo = container.read(chatRepositoryProvider);
     await repo.sendChatMessage(conversationId: 'conv-1', userContent: 'add a task');
 
-    final actions = container.read(pendingActionsProvider);
+    final actions = container.read(pendingActionsProvider('conv-1'));
     expect(actions, hasLength(1));
     expect(actions.first['type'], 'add_task');
     expect(actions.first['params']['title'], 'Buy milk');

@@ -4,16 +4,21 @@ import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
 import 'package:firebase_core/firebase_core.dart';
+import 'package:go_router/go_router.dart';
 import 'core/auth/token_manager.dart';
 import 'core/config/backend_url_policy.dart';
 import 'core/config/config.dart';
 import 'core/config/firebase_web_options.dart';
 import 'core/design_system/design_system.dart';
 import 'core/locale/app_language.dart';
+import 'core/platform/aura_platform.dart';
 import 'core/platform/document_language.dart';
 import 'core/theme/theme_mode_controller.dart';
 import 'core/routing/router.dart';
 import 'core/security/encryption_service.dart';
+import 'desktop/shell/title_bar.dart' show AppWindowFrame, isIdeLocation;
+import 'desktop/state/state_notifiers.dart' show editorNotifierProvider;
+import 'desktop/window/window_chrome.dart';
 import 'features/sync/signed_in_session.dart';
 import 'features/workspaces/presentation/store_purchase.dart';
 import 'l10n/l10n.dart';
@@ -43,7 +48,14 @@ void main() async {
     debugPrint("Firebase initialization skipped/failed: $e. Running in local/developer mode.");
   }
 
-  final container = ProviderContainer();
+  // The window is set up before the first frame, which is when the runner shows it. This never
+  // throws and cannot hang: if window management fails, the system title bar stays.
+  late final ProviderContainer container;
+  final windowChrome = await initWindowChrome(
+    beforeClose: () => flushUnsavedBuffers(container),
+    hideSystemTitleBar: hidesSystemTitleBar(defaultTargetPlatform),
+  );
+  container = ProviderContainer(overrides: [windowChromeProvider.overrideWithValue(windowChrome)]);
   // From app start, so a store transaction left unfinished (the app was killed mid-purchase) is
   // finished on the next launch (SaaS P1-F2b). A no-op where there is no store.
   container.read(storePurchaseListenerProvider);
@@ -54,6 +66,14 @@ void main() async {
       child: const AuraApp(),
     ),
   );
+}
+
+/// Writes the editor's pending hot-exit backups, so closing the window loses nothing typed. An
+/// editor that was never opened has nothing to write and is not created to find that out.
+@visibleForTesting
+Future<void> flushUnsavedBuffers(ProviderContainer container) async {
+  if (!container.exists(editorNotifierProvider)) return;
+  await container.read(editorNotifierProvider.notifier).flushBackups();
 }
 
 /// `debugPrint` is not stripped from a release build: it writes to logcat and the iOS device
@@ -83,6 +103,16 @@ void _warnIfAndroidDebugUsesLoopback() {
   );
 }
 
+/// The light and dark themes and the product name of this build: the desktop IDE is
+/// "AURA AI IDE" in the grey-and-blue Engineer themes; phone and web are "AURA AI" in indigo.
+({ThemeData light, ThemeData dark, String title}) appThemes({required bool desktopIde}) => desktopIde
+    ? (light: AuraThemeV2.engineerLight, dark: AuraThemeV2.engineerDark, title: 'AURA AI IDE')
+    : (light: AuraThemeV2.light, dark: AuraThemeV2.dark, title: 'AURA AI');
+
+/// Whether the screen on top is the IDE shell.
+bool _ideOnScreen(GoRouter router) =>
+    isIdeLocation(router.routerDelegate.currentConfiguration.lastOrNull?.matchedLocation);
+
 class AuraApp extends ConsumerWidget {
   const AuraApp({super.key});
 
@@ -96,12 +126,13 @@ class AuraApp extends ConsumerWidget {
 
     final themeMode = ref.watch(themeModeProvider);
     final language = ref.watch(appLanguageProvider);
+    final app = appThemes(desktopIde: isDesktopIde);
 
     return MaterialApp.router(
-      title: 'AURA AI',
+      title: app.title,
       debugShowCheckedModeBanner: false,
-      theme: AuraThemeV2.light,
-      darkTheme: AuraThemeV2.dark,
+      theme: app.light,
+      darkTheme: app.dark,
       themeMode: themeMode,
       routerConfig: router,
       // English and Egyptian Arabic (docs/plans/arabic-language_plan.md). `locale` is the
@@ -128,22 +159,31 @@ class AuraApp extends ConsumerWidget {
         setDocumentLanguage(languageCode);
         setCurrentL10n(AppLocalizations.of(context));
         final failure = ref.watch(authExchangeFailureProvider);
-        if (failure != AuthExchangeFailure.deviceAttestationRejected) return child;
-        return Column(
-          children: [
-            MaterialBanner(
-              content: Text(context.l10n.deviceUnverifiedBanner),
-              actions: [
-                TextButton(
-                  onPressed: () => ref
-                      .read(authExchangeFailureProvider.notifier)
-                      .set(AuthExchangeFailure.none),
-                  child: Text(context.l10n.commonDismiss),
-                ),
-              ],
-            ),
-            Expanded(child: child),
-          ],
+        final content = failure != AuthExchangeFailure.deviceAttestationRejected
+            ? child
+            : Column(
+                children: [
+                  MaterialBanner(
+                    content: Text(context.l10n.deviceUnverifiedBanner),
+                    actions: [
+                      TextButton(
+                        onPressed: () => ref
+                            .read(authExchangeFailureProvider.notifier)
+                            .set(AuthExchangeFailure.none),
+                        child: Text(context.l10n.commonDismiss),
+                      ),
+                    ],
+                  ),
+                  Expanded(child: child),
+                ],
+              );
+        if (!isDesktopIde) return content;
+        // Above the router, so a hidden system title bar never leaves a screen (sign-in included)
+        // without window buttons; the IDE's own title bar has them, so that screen gets no second
+        // bar.
+        return ListenableBuilder(
+          listenable: router.routerDelegate,
+          builder: (context, _) => AppWindowFrame(ideOnScreen: _ideOnScreen(router), child: content),
         );
       },
     );

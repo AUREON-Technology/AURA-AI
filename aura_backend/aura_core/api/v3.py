@@ -3501,7 +3501,11 @@ def build_app(
     # edge on any target that runs the gateway as its own service (Railway, the CLI), and a live
     # probe of the Railway Control Plane found no security headers at all and /metrics readable by
     # anyone. See aura_core/api/security_headers.py for why CSP is not sent from here.
+    from .request_hygiene import RejectNulMiddleware
     from .security_headers import MetricsAuthMiddleware, SecurityHeadersMiddleware
+
+    # Innermost of the edge layers, so its 422 still carries the security headers and is counted.
+    app.add_middleware(RejectNulMiddleware)
 
     # Fail closed where the app may be the edge: a production-like deployment without a token
     # hides the endpoint (token=None answers 404 to everyone) instead of publishing it.

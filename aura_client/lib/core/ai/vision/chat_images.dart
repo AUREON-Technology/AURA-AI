@@ -134,8 +134,12 @@ final visionCapabilitiesProvider = FutureProvider.autoDispose<VisionCapabilities
 /// the turn would exceed the server's per-request total, which it refuses as a whole.
 enum AttachRejection { tooMany, tooLarge, totalTooLarge }
 
-/// Images waiting to go with the next message.
+/// Images waiting to go with the next message of one conversation.
 class PendingChatImages extends Notifier<List<ChatImageAttachment>> {
+  PendingChatImages(this.conversationId);
+
+  final String conversationId;
+
   @override
   List<ChatImageAttachment> build() => const [];
 
@@ -161,7 +165,7 @@ class PendingChatImages extends Notifier<List<ChatImageAttachment>> {
 }
 
 final pendingChatImagesProvider =
-    NotifierProvider<PendingChatImages, List<ChatImageAttachment>>(PendingChatImages.new);
+    NotifierProvider.family<PendingChatImages, List<ChatImageAttachment>, String>(PendingChatImages.new);
 
 /// The note a user turn carries in the local transcript, mirroring the server's history marker.
 String imagesAttachedNote(int count) =>

@@ -105,7 +105,10 @@ export async function api<T>(path: string, init: RequestInit = {}): Promise<T> {
   const headers = new Headers(init.headers);
   headers.set("x-correlation-id", crypto.randomUUID());
   const method = (init.method || "GET").toUpperCase();
-  if (idempotencyScope && method !== "GET" && method !== "HEAD" && !headers.has("idempotency-key")) {
+  // The step-up sign-in is not a write of the dialog's: counting it would move the real write's key
+  // depending on whether a fresh grant was needed, so a retry would not repeat its key.
+  const stepUpCall = path.startsWith("/admin/control/step-up");
+  if (idempotencyScope && !stepUpCall && method !== "GET" && method !== "HEAD" && !headers.has("idempotency-key")) {
     headers.set("idempotency-key", `${idempotencyScope.key}.${idempotencyScope.n++}`);
   }
   if (init.body && !headers.has("content-type")) {

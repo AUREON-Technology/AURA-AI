@@ -123,6 +123,16 @@ String? localizedEngineerRefusal(String content, AppLocalizations l10n) {
 bool isChatConnectionErrorText(String text) =>
     text.startsWith(kChatConnectionErrorPrefix);
 
+/// True when [content] is the row of a turn that was refused or withheld, so it gave no answer.
+/// Not [kChatApprovalAlreadyUsedText]: that turn ran, and only its answer was lost.
+bool isChatRefusedText(String content) =>
+    isChatPlanLimitText(content) ||
+    content == kChatWithheldText ||
+    content == kChatBlockedText ||
+    content == kChatFeatureUnavailableText ||
+    content == kChatApprovalExpiredText ||
+    localizedEngineerRefusal(content, _en) != null;
+
 /// True when [error] means the host was unreachable (socket, TLS handshake,
 /// connect timeout, or an [http.ClientException] wrapping the same).
 bool isUnreachableBackendError(Object error) {

@@ -565,6 +565,10 @@
   "@appName": {
     "description": "Product name shown on the sign-in screen"
   },
+  "appNameIde": "AURA AI IDE",
+  "@appNameIde": {
+    "description": "Product name shown on the sign-in screen of the desktop IDE (Windows, Linux)"
+  },
   "cancel": "Cancel",
   "@cancel": {
     "description": "Generic cancel action"
@@ -2251,9 +2255,9 @@
   "@controlCenterKeepIt": {
     "description": "Agent Review panel: keep the merged worktree"
   },
-  "controlCenterTitle": "Agent Review",
+  "controlCenterTitle": "Agent tasks",
   "@controlCenterTitle": {
-    "description": "Agent Review panel: header title"
+    "description": "Desktop IDE Source Control: header of the Agent tasks section"
   },
   "controlCenterEmpty": "No Engineer tasks to review yet. Each Engineer chat works in its own copy of the folder, on a branch named aura/task-…, and shows up here for you to review and merge.",
   "@controlCenterEmpty": {
@@ -3403,46 +3407,62 @@
   "@ideActivityExplorerTooltip": {
     "description": "Desktop IDE activity bar: Explorer item tooltip with its shortcut"
   },
-  "ideActivityGoToFile": "Go to File",
-  "@ideActivityGoToFile": {
-    "description": "Desktop IDE activity bar: Quick Open item label"
-  },
-  "ideActivityGoToFileTooltip": "Go to File (Ctrl+P)",
-  "@ideActivityGoToFileTooltip": {
-    "description": "Desktop IDE activity bar: Quick Open item tooltip with its shortcut"
-  },
   "ideActivitySourceControl": "Source Control",
   "@ideActivitySourceControl": {
     "description": "Desktop IDE activity bar: Source Control (Git) item label and tooltip"
   },
-  "ideActivityAgents": "AURA Agents",
-  "@ideActivityAgents": {
-    "description": "Desktop IDE activity bar: AI agent panel item label"
+  "ideActivitySettings": "Settings and sign out",
+  "@ideActivitySettings": {
+    "description": "Desktop IDE activity bar: opens the IDE's Settings view"
   },
-  "ideActivityAgentsTooltip": "AURA Agents (Ctrl+J)",
-  "@ideActivityAgentsTooltip": {
-    "description": "Desktop IDE activity bar: AI agent panel item tooltip with its shortcut"
+  "ideActivityConnectors": "Connectors",
+  "@ideActivityConnectors": {
+    "description": "Desktop IDE activity bar: connectors (not available yet)"
   },
-  "ideActivityControlCenterTooltip": "AURA Control Center",
-  "@ideActivityControlCenterTooltip": {
-    "description": "Desktop IDE activity bar: Control Center item tooltip"
+  "ideActivityTestAndDebug": "Test & Debug",
+  "@ideActivityTestAndDebug": {
+    "description": "Desktop IDE activity bar: the testing view (not available yet)"
   },
-  "ideActivityPanel": "Panel",
-  "@ideActivityPanel": {
-    "description": "Desktop IDE activity bar: bottom panel toggle label"
+  "ideActivitySearch": "Search",
+  "@ideActivitySearch": {
+    "description": "Desktop IDE activity bar: search across files (not available yet)"
   },
-  "ideActivityPanelTooltip": "Terminal, Output & Problems (Ctrl+Shift+J)",
-  "@ideActivityPanelTooltip": {
-    "description": "Desktop IDE activity bar: bottom panel toggle tooltip with its shortcut"
+  "ideActivityRemoteExplorer": "Remote Explorer",
+  "@ideActivityRemoteExplorer": {
+    "description": "Desktop IDE activity bar: remote explorer (not available yet)"
   },
-  "ideActivityPanelProblems": "Panel, {count, plural, =1{1 problem} other{{count} problems}}",
-  "@ideActivityPanelProblems": {
-    "description": "Desktop IDE activity bar: screen-reader label of the bottom panel toggle when it carries a problem-count badge",
+  "ideActivityExtensions": "Extensions",
+  "@ideActivityExtensions": {
+    "description": "Desktop IDE activity bar: extensions (not available yet)"
+  },
+  "ideActivitySourceControlBadge": "Source Control, {count, plural, =1{1 pending item} other{{count} pending items}}",
+  "@ideActivitySourceControlBadge": {
+    "description": "Desktop IDE activity bar: screen-reader label of Source Control when its badge counts changed files plus agent tasks",
     "placeholders": {
       "count": {
         "type": "int"
       }
     }
+  },
+  "ideExplorerOutline": "Outline",
+  "@ideExplorerOutline": {
+    "description": "Desktop IDE Explorer: header of the symbol outline section (not available yet)"
+  },
+  "ideExplorerTimeline": "Timeline",
+  "@ideExplorerTimeline": {
+    "description": "Desktop IDE Explorer: header of the file history section (not available yet)"
+  },
+  "ideBottomPorts": "Ports",
+  "@ideBottomPorts": {
+    "description": "Desktop IDE bottom panel: forwarded ports tab (not available yet)"
+  },
+  "ideBottomComments": "Comments",
+  "@ideBottomComments": {
+    "description": "Desktop IDE bottom panel: comments tab (not available yet)"
+  },
+  "ideEmptyCodeWithAgent": "Code with Agent",
+  "@ideEmptyCodeWithAgent": {
+    "description": "Desktop IDE empty editor: beside the keyboard shortcut that opens the chat"
   },
   "ideBottomTerminal": "Terminal",
   "@ideBottomTerminal": {
@@ -3509,9 +3529,17 @@
   "@ideCmdShowSourceControl": {
     "description": "Desktop IDE command palette"
   },
-  "ideCmdShowControlCenter": "Show AURA Control Center",
-  "@ideCmdShowControlCenter": {
-    "description": "Desktop IDE command palette"
+  "ideCmdShowAgentTasks": "Show Agent Tasks",
+  "@ideCmdShowAgentTasks": {
+    "description": "Desktop IDE command palette: opens Source Control, which holds the Agent tasks section"
+  },
+  "ideNotAvailableYet": "Not available yet",
+  "@ideNotAvailableYet": {
+    "description": "Desktop IDE: tooltip on a greyed control whose feature is not built yet"
+  },
+  "ideCmdOpenSettings": "Open Settings",
+  "@ideCmdOpenSettings": {
+    "description": "Desktop IDE command palette: opens the IDE's Settings view"
   },
   "ideCmdHideSidebar": "Hide Side Bar",
   "@ideCmdHideSidebar": {
@@ -3654,6 +3682,51 @@
   "ideStatusLineEndingMixed": "Mixed",
   "@ideStatusLineEndingMixed": {
     "description": "Desktop IDE status bar: the file mixes LF/CRLF/CR line endings"
+  },
+  "ideStatusBranchTooltip": "{branch}, open Source Control",
+  "@ideStatusBranchTooltip": {
+    "description": "Desktop IDE status bar: tooltip and screen reader label of the branch item",
+    "placeholders": {
+      "branch": {
+        "type": "String"
+      }
+    }
+  },
+  "ideStatusProblems": "{errors, plural, =1{1 error} other{{errors} errors}}, {warnings, plural, =1{1 warning} other{{warnings} warnings}}",
+  "@ideStatusProblems": {
+    "description": "Desktop IDE status bar: tooltip and screen reader label of the error and warning counts",
+    "placeholders": {
+      "errors": {
+        "type": "int"
+      },
+      "warnings": {
+        "type": "int"
+      }
+    }
+  },
+  "ideStatusProblemsUnchecked": "Not checked yet",
+  "@ideStatusProblemsUnchecked": {
+    "description": "Desktop IDE status bar: tooltip of the error and warning counts when no scan of the open folder has succeeded"
+  },
+  "ideStatusTabSettings": "Tab Settings",
+  "@ideStatusTabSettings": {
+    "description": "Desktop IDE status bar: indentation settings (not available yet)"
+  },
+  "ideStatusPlainText": "Plain Text",
+  "@ideStatusPlainText": {
+    "description": "Desktop IDE status bar: the open file is of no known language"
+  },
+  "ideStatusAccount": "AURA",
+  "@ideStatusAccount": {
+    "description": "Desktop IDE status bar: opens the account settings. A product name"
+  },
+  "ideStatusNotifications": "Notifications",
+  "@ideStatusNotifications": {
+    "description": "Desktop IDE status bar: the bell and the title of what it opens"
+  },
+  "ideStatusNoNotifications": "No new notifications",
+  "@ideStatusNoNotifications": {
+    "description": "Desktop IDE status bar: the bell has nothing to list"
   },
   "ideUpdateRollbackTitle": "Roll back to AURA {version}?",
   "@ideUpdateRollbackTitle": {
@@ -7375,7 +7448,7 @@
   "@chatToolChangesThings": {
     "description": "Confirmation card: caption on a pending tool call that has side effects"
   },
-  "engineeringTasksTooltip": "Projects and tasks",
+  "engineeringTasksTooltip": "Builds",
   "@engineeringTasksTooltip": {
     "description": "Engineer history: app bar button to the agent tasks screen"
   },
@@ -7387,7 +7460,7 @@
   "@engineeringUsageTooltip": {
     "description": "Engineer history: app bar button to the usage screen"
   },
-  "agentTasksTitle": "Projects and tasks",
+  "agentTasksTitle": "Builds",
   "@agentTasksTitle": {
     "description": "Agent tasks screen title"
   },
@@ -7452,7 +7525,7 @@
   "@agentTasksSendAgain": {
     "description": "Agent tasks: button on a refused submission"
   },
-  "agentTasksSentTitle": "Recent projects and tasks",
+  "agentTasksSentTitle": "Recent builds",
   "@agentTasksSentTitle": {
     "description": "Agent tasks: header of the list the server holds"
   },
@@ -8513,7 +8586,7 @@
       }
     }
   },
-  "newProjectTitle": "New project",
+  "newProjectTitle": "New build",
   "@newProjectTitle": {
     "description": "New project page title and entry-point label"
   },
@@ -8521,7 +8594,7 @@
   "@newProjectSpecLabel": {
     "description": "New project: spec field label"
   },
-  "newProjectSpecHint": "Describe the project: what it does, who uses it, the features, any technology you want, and how you will know it is done.",
+  "newProjectSpecHint": "Describe what to build: what it does, who uses it, the features, any technology you want, and how you will know it is done.",
   "@newProjectSpecHint": {
     "description": "New project: spec field hint"
   },
@@ -8598,7 +8671,7 @@
   "@newProjectUseRepoNote": {
     "description": "New project: what a repository means"
   },
-  "newProjectNoRepoCloud": "Without a repository, a cloud project is delivered as a ZIP you download.",
+  "newProjectNoRepoCloud": "Without a repository, a cloud build is delivered as a ZIP you download.",
   "@newProjectNoRepoCloud": {
     "description": "New project: no repository, cloud"
   },
@@ -8662,7 +8735,7 @@
   "@notifPlanReadyMessage": {
     "description": "Notification body"
   },
-  "notifTaskFinishedTitle": "Project finished",
+  "notifTaskFinishedTitle": "Build finished",
   "@notifTaskFinishedTitle": {
     "description": "Notification: an Engineer task ended successfully"
   },
@@ -8670,7 +8743,7 @@
   "@notifTaskFinishedMessage": {
     "description": "Notification body"
   },
-  "notifTaskStoppedTitle": "Project stopped",
+  "notifTaskStoppedTitle": "Build stopped",
   "@notifTaskStoppedTitle": {
     "description": "Notification: an Engineer task failed or was cancelled"
   },
@@ -8704,7 +8777,7 @@
       }
     }
   },
-  "agentTaskLongNote": "A project can take several minutes. You can leave this page; you will be notified when it needs you or is done.",
+  "agentTaskLongNote": "A build can take several minutes. You can leave this page; you will be notified when it needs you or is done.",
   "@agentTaskLongNote": {
     "description": "Task detail: progress note"
   },
@@ -8735,7 +8808,7 @@
       }
     }
   },
-  "newProjectRunsDesktopOffline": "No computer is connected. Open AURA Desktop and sign in to run the project there.",
+  "newProjectRunsDesktopOffline": "No computer is connected. Open AURA Desktop and sign in to run the build there.",
   "@newProjectRunsDesktopOffline": {
     "description": "New project: why This computer is disabled"
   },
@@ -8764,11 +8837,11 @@
   "@projectChainBuilt": {
     "description": "Projects list: a project whose plan was approved and built"
   },
-  "historyProjectsHeading": "Projects in progress",
+  "historyProjectsHeading": "Builds in progress",
   "@historyProjectsHeading": {
     "description": "Engineer page: projects that are not finished"
   },
-  "historySeeAllProjects": "See all projects",
+  "historySeeAllProjects": "See all builds",
   "@historySeeAllProjects": {
     "description": "Engineer page: open the projects list"
   },
@@ -8801,207 +8874,354 @@
   "@usagePlanTokens": {"placeholders": {"used": {"type": "String"}, "allowed": {"type": "String"}}},
   "engineeringGithubWaiting": "Finish connecting in your browser. This page updates when you come back.",
   "engineeringGithubCheckNow": "Check now",
-  "ideActivitySearch": "Search",
-  "@ideActivitySearch": {
-    "description": "Desktop IDE activity bar: workspace search (not built yet)"
-  },
-  "ideActivityRemoteExplorer": "Remote Explorer",
-  "@ideActivityRemoteExplorer": {
-    "description": "Desktop IDE activity bar: remote explorer (not built yet)"
-  },
-  "ideActivityExtensions": "Extensions",
-  "@ideActivityExtensions": {
-    "description": "Desktop IDE activity bar: extensions (not built yet)"
-  },
-  "ideActivityConnectors": "Connectors",
-  "@ideActivityConnectors": {
-    "description": "Desktop IDE activity bar: Connectors item"
-  },
-  "ideActivityTestDebug": "Test & Debug",
-  "@ideActivityTestDebug": {
-    "description": "Desktop IDE activity bar: Test and Debug item"
-  },
-  "ideActivityNotBuilt": "Coming soon",
-  "@ideActivityNotBuilt": {
-    "description": "Tooltip suffix on an activity bar item that is visible but disabled"
-  },
-  "ideAccountTooltip": "Account",
-  "@ideAccountTooltip": {
-    "description": "Desktop IDE activity bar: account menu button"
-  },
-  "ideAccountSignedInAs": "Signed in as {name}",
-  "@ideAccountSignedInAs": {
-    "description": "Account menu header; {name} is the user's name or email",
-    "placeholders": {
-      "name": {
-        "type": "String"
-      }
-    }
-  },
-  "ideAccountNotSignedIn": "Not signed in",
-  "@ideAccountNotSignedIn": {
-    "description": "Account menu header when there is no session"
-  },
-  "ideAccountRemoteControl": "Remote Control",
-  "@ideAccountRemoteControl": {
-    "description": "Account menu item and dialog title: pair a phone"
-  },
-  "ideAccountControlCenter": "Control Center",
-  "@ideAccountControlCenter": {
-    "description": "Account menu item: opens the AURA Control Center panel"
-  },
-  "ideAccountSignOut": "Sign out",
-  "@ideAccountSignOut": {
-    "description": "Account menu item"
-  },
+  "ideSettingsTitle": "Settings",
+  "@ideSettingsTitle": {"description": "Desktop IDE Settings view: header"},
+  "ideSettingsClose": "Close Settings",
+  "@ideSettingsClose": {"description": "Desktop IDE Settings view: tooltip of the close button"},
+  "ideSettingsSearch": "Search settings",
+  "@ideSettingsSearch": {"description": "Desktop IDE Settings view: search box hint (not available yet)"},
+  "ideSettingsCommonlyUsed": "Commonly Used",
+  "@ideSettingsCommonlyUsed": {"description": "Desktop IDE Settings view: category"},
+  "ideSettingsTextEditor": "Text Editor",
+  "@ideSettingsTextEditor": {"description": "Desktop IDE Settings view: category"},
+  "ideSettingsWorkbench": "Workbench",
+  "@ideSettingsWorkbench": {"description": "Desktop IDE Settings view: category"},
+  "ideSettingsWindow": "Window",
+  "@ideSettingsWindow": {"description": "Desktop IDE Settings view: category"},
+  "ideSettingsFeatures": "Features",
+  "@ideSettingsFeatures": {"description": "Desktop IDE Settings view: category"},
+  "ideSettingsAgent": "Agent",
+  "@ideSettingsAgent": {"description": "Desktop IDE Settings view: category"},
+  "ideSettingsRemoteControl": "Remote Control",
+  "@ideSettingsRemoteControl": {"description": "Desktop IDE Settings view: category"},
+  "ideSettingsExtensions": "Extensions",
+  "@ideSettingsExtensions": {"description": "Desktop IDE Settings view: category"},
+  "ideSettingsColorTheme": "Color Theme",
+  "@ideSettingsColorTheme": {"description": "Desktop IDE Settings view: setting name"},
+  "ideSettingsColorThemeDescription": "Specifies the color theme used in the workbench.",
+  "@ideSettingsColorThemeDescription": {"description": "Desktop IDE Settings view: what the Color Theme setting does"},
+  "ideSettingsDaemonOffline": "The host daemon isn't running, so remote control can't be changed here.",
+  "@ideSettingsDaemonOffline": {"description": "Desktop IDE Settings view: Remote Control when aura_hostd is not running"},
+  "ideSettingsProfileSubtitle": "Signed-in account, security and sign out",
+  "@ideSettingsProfileSubtitle": {"description": "Desktop IDE Settings view: subtitle of the Profile row, which holds sign-out"},
+  "ideSettingsAllAccount": "All account settings",
+  "@ideSettingsAllAccount": {"description": "Desktop IDE Settings view: opens the app's You screen"},
+  "ideCmdSettingsCoversFile": "Settings is covering the file",
+  "@ideCmdSettingsCoversFile": {"description": "Desktop IDE command palette: why a command that edits the open file is disabled while Settings is shown"},
+  "ideMenuFile": "File",
+  "@ideMenuFile": {"description": "Desktop IDE menu bar: File menu"},
+  "ideMenuEdit": "Edit",
+  "@ideMenuEdit": {"description": "Desktop IDE menu bar: Edit menu"},
+  "ideMenuSelection": "Selection",
+  "@ideMenuSelection": {"description": "Desktop IDE menu bar: Selection menu"},
+  "ideMenuView": "View",
+  "@ideMenuView": {"description": "Desktop IDE menu bar: View menu"},
+  "ideMenuGo": "Go",
+  "@ideMenuGo": {"description": "Desktop IDE menu bar: Go menu"},
+  "ideMenuRun": "Run",
+  "@ideMenuRun": {"description": "Desktop IDE menu bar: Run menu, and the Run view in the View menu"},
+  "ideMenuTerminal": "Terminal",
+  "@ideMenuTerminal": {"description": "Desktop IDE menu bar: Terminal menu"},
+  "ideMenuHelp": "Help",
+  "@ideMenuHelp": {"description": "Desktop IDE menu bar: Help menu"},
+  "ideMenuApplication": "Application menu",
+  "@ideMenuApplication": {"description": "Desktop IDE title bar: the one button that holds every menu on a narrow window"},
+  "ideMenuNewFile": "New File",
+  "@ideMenuNewFile": {"description": "Desktop IDE File menu entry"},
+  "ideMenuNewWindow": "New Window",
+  "@ideMenuNewWindow": {"description": "Desktop IDE File menu entry"},
+  "ideMenuOpenFile": "Open File...",
+  "@ideMenuOpenFile": {"description": "Desktop IDE File menu entry"},
+  "ideMenuOpenFolder": "Open Folder...",
+  "@ideMenuOpenFolder": {"description": "Desktop IDE File menu entry, and its command in the palette"},
+  "ideMenuOpenRecent": "Open Recent",
+  "@ideMenuOpenRecent": {"description": "Desktop IDE File menu entry"},
+  "ideMenuSave": "Save",
+  "@ideMenuSave": {"description": "Desktop IDE File menu entry"},
+  "ideMenuSaveAs": "Save As...",
+  "@ideMenuSaveAs": {"description": "Desktop IDE File menu entry"},
+  "ideMenuSaveAll": "Save All",
+  "@ideMenuSaveAll": {"description": "Desktop IDE File menu entry"},
+  "ideMenuAutoSave": "Auto Save",
+  "@ideMenuAutoSave": {"description": "Desktop IDE File menu entry"},
+  "ideMenuPreferences": "Preferences",
+  "@ideMenuPreferences": {"description": "Desktop IDE File menu entry: opens the IDE's Settings"},
+  "ideMenuCloseFolder": "Close Folder",
+  "@ideMenuCloseFolder": {"description": "Desktop IDE File menu entry"},
+  "ideMenuExit": "Exit",
+  "@ideMenuExit": {"description": "Desktop IDE File menu entry: closes the app"},
+  "ideMenuUndo": "Undo",
+  "@ideMenuUndo": {"description": "Desktop IDE Edit menu entry, and its command"},
+  "ideMenuRedo": "Redo",
+  "@ideMenuRedo": {"description": "Desktop IDE Edit menu entry, and its command"},
+  "ideMenuCut": "Cut",
+  "@ideMenuCut": {"description": "Desktop IDE Edit menu entry, and its command"},
+  "ideMenuCopy": "Copy",
+  "@ideMenuCopy": {"description": "Desktop IDE Edit menu entry, and its command"},
+  "ideMenuPaste": "Paste",
+  "@ideMenuPaste": {"description": "Desktop IDE Edit menu entry, and its command"},
+  "ideMenuFind": "Find",
+  "@ideMenuFind": {"description": "Desktop IDE Edit menu entry"},
+  "ideMenuReplace": "Replace",
+  "@ideMenuReplace": {"description": "Desktop IDE Edit menu entry"},
+  "ideMenuFindInFiles": "Find in Files",
+  "@ideMenuFindInFiles": {"description": "Desktop IDE Edit menu entry"},
+  "ideMenuToggleLineComment": "Toggle Line Comment",
+  "@ideMenuToggleLineComment": {"description": "Desktop IDE Edit menu entry"},
+  "ideMenuToggleBlockComment": "Toggle Block Comment",
+  "@ideMenuToggleBlockComment": {"description": "Desktop IDE Edit menu entry"},
+  "ideMenuSelectAll": "Select All",
+  "@ideMenuSelectAll": {"description": "Desktop IDE Selection menu entry, and its command"},
+  "ideMenuExpandSelection": "Expand Selection",
+  "@ideMenuExpandSelection": {"description": "Desktop IDE Selection menu entry"},
+  "ideMenuShrinkSelection": "Shrink Selection",
+  "@ideMenuShrinkSelection": {"description": "Desktop IDE Selection menu entry"},
+  "ideMenuCopyLineUp": "Copy Line Up",
+  "@ideMenuCopyLineUp": {"description": "Desktop IDE Selection menu entry"},
+  "ideMenuCopyLineDown": "Copy Line Down",
+  "@ideMenuCopyLineDown": {"description": "Desktop IDE Selection menu entry"},
+  "ideMenuMoveLineUp": "Move Line Up",
+  "@ideMenuMoveLineUp": {"description": "Desktop IDE Selection menu entry"},
+  "ideMenuMoveLineDown": "Move Line Down",
+  "@ideMenuMoveLineDown": {"description": "Desktop IDE Selection menu entry"},
+  "ideMenuAddCursorAbove": "Add Cursor Above",
+  "@ideMenuAddCursorAbove": {"description": "Desktop IDE Selection menu entry"},
+  "ideMenuAddCursorBelow": "Add Cursor Below",
+  "@ideMenuAddCursorBelow": {"description": "Desktop IDE Selection menu entry"},
+  "ideMenuCommandPalette": "Command Palette...",
+  "@ideMenuCommandPalette": {"description": "Desktop IDE View menu entry: opens the command palette"},
+  "ideMenuOpenView": "Open View...",
+  "@ideMenuOpenView": {"description": "Desktop IDE View menu entry"},
+  "ideMenuAppearance": "Appearance",
+  "@ideMenuAppearance": {"description": "Desktop IDE View menu entry"},
+  "ideMenuEditorLayout": "Editor Layout",
+  "@ideMenuEditorLayout": {"description": "Desktop IDE View menu entry"},
+  "ideMenuExplorer": "Explorer",
+  "@ideMenuExplorer": {"description": "Desktop IDE View menu entry"},
+  "ideMenuSearch": "Search",
+  "@ideMenuSearch": {"description": "Desktop IDE View menu entry: the Search view"},
+  "ideMenuSourceControl": "Source Control",
+  "@ideMenuSourceControl": {"description": "Desktop IDE View menu entry"},
+  "ideMenuAgentTasks": "Agent Tasks",
+  "@ideMenuAgentTasks": {"description": "Desktop IDE View menu entry: opens Source Control, which holds the Agent tasks section"},
+  "ideMenuChat": "Chat",
+  "@ideMenuChat": {"description": "Desktop IDE View menu entry: shows or hides the chat panel"},
+  "ideMenuExtensions": "Extensions",
+  "@ideMenuExtensions": {"description": "Desktop IDE View menu entry"},
+  "ideMenuBack": "Back",
+  "@ideMenuBack": {"description": "Desktop IDE Go menu entry"},
+  "ideMenuForward": "Forward",
+  "@ideMenuForward": {"description": "Desktop IDE Go menu entry"},
+  "ideMenuGoToSymbol": "Go to Symbol...",
+  "@ideMenuGoToSymbol": {"description": "Desktop IDE Go menu entry"},
+  "ideMenuGoToDefinition": "Go to Definition",
+  "@ideMenuGoToDefinition": {"description": "Desktop IDE Go menu entry"},
+  "ideMenuGoToLine": "Go to Line/Column...",
+  "@ideMenuGoToLine": {"description": "Desktop IDE Go menu entry"},
+  "ideMenuNextProblem": "Next Problem",
+  "@ideMenuNextProblem": {"description": "Desktop IDE Go menu entry"},
+  "ideMenuPreviousProblem": "Previous Problem",
+  "@ideMenuPreviousProblem": {"description": "Desktop IDE Go menu entry"},
+  "ideMenuStartDebugging": "Start Debugging",
+  "@ideMenuStartDebugging": {"description": "Desktop IDE Run menu entry"},
+  "ideMenuRunWithoutDebugging": "Run Without Debugging",
+  "@ideMenuRunWithoutDebugging": {"description": "Desktop IDE Run menu entry"},
+  "ideMenuStopDebugging": "Stop Debugging",
+  "@ideMenuStopDebugging": {"description": "Desktop IDE Run menu entry"},
+  "ideMenuRestartDebugging": "Restart Debugging",
+  "@ideMenuRestartDebugging": {"description": "Desktop IDE Run menu entry"},
+  "ideMenuOpenConfigurations": "Open Configurations",
+  "@ideMenuOpenConfigurations": {"description": "Desktop IDE Run menu entry"},
+  "ideMenuAddConfiguration": "Add Configuration...",
+  "@ideMenuAddConfiguration": {"description": "Desktop IDE Run menu entry"},
+  "ideMenuStepOver": "Step Over",
+  "@ideMenuStepOver": {"description": "Desktop IDE Run menu entry"},
+  "ideMenuStepInto": "Step Into",
+  "@ideMenuStepInto": {"description": "Desktop IDE Run menu entry"},
+  "ideMenuStepOut": "Step Out",
+  "@ideMenuStepOut": {"description": "Desktop IDE Run menu entry"},
+  "ideMenuToggleBreakpoint": "Toggle Breakpoint",
+  "@ideMenuToggleBreakpoint": {"description": "Desktop IDE Run menu entry"},
+  "ideMenuNewTerminal": "New Terminal",
+  "@ideMenuNewTerminal": {"description": "Desktop IDE Terminal menu entry"},
+  "ideMenuSplitTerminal": "Split Terminal",
+  "@ideMenuSplitTerminal": {"description": "Desktop IDE Terminal menu entry"},
+  "ideMenuRunTask": "Run Task...",
+  "@ideMenuRunTask": {"description": "Desktop IDE Terminal menu entry"},
+  "ideMenuRunBuildTask": "Run Build Task...",
+  "@ideMenuRunBuildTask": {"description": "Desktop IDE Terminal menu entry"},
+  "ideMenuRunActiveFile": "Run Active File",
+  "@ideMenuRunActiveFile": {"description": "Desktop IDE Terminal menu entry"},
+  "ideMenuConfigureTasks": "Configure Tasks...",
+  "@ideMenuConfigureTasks": {"description": "Desktop IDE Terminal menu entry"},
+  "ideMenuWelcome": "Welcome",
+  "@ideMenuWelcome": {"description": "Desktop IDE Help menu entry"},
+  "ideMenuDocumentation": "Documentation",
+  "@ideMenuDocumentation": {"description": "Desktop IDE Help menu entry"},
+  "ideMenuShowAllCommands": "Show All Commands",
+  "@ideMenuShowAllCommands": {"description": "Desktop IDE Help menu entry, and the command palette's own command"},
+  "ideMenuKeyboardShortcuts": "Keyboard Shortcuts",
+  "@ideMenuKeyboardShortcuts": {"description": "Desktop IDE Help menu entry"},
+  "ideMenuReportIssue": "Report Issue",
+  "@ideMenuReportIssue": {"description": "Desktop IDE Help menu entry"},
+  "ideMenuToggleDevTools": "Toggle Developer Tools",
+  "@ideMenuToggleDevTools": {"description": "Desktop IDE Help menu entry"},
+  "ideMenuCheckForUpdates": "Check for Updates...",
+  "@ideMenuCheckForUpdates": {"description": "Desktop IDE Help menu entry"},
+  "ideMenuAbout": "About",
+  "@ideMenuAbout": {"description": "Desktop IDE Help menu entry"},
+  "ideCmdGroupEdit": "Edit",
+  "@ideCmdGroupEdit": {"description": "Desktop IDE command palette: group heading for text editing commands"},
+  "ideCmdExit": "Exit AURA AI IDE",
+  "@ideCmdExit": {"description": "Desktop IDE command palette: closes the app, after backing up unsaved files"},
+  "ideCmdShowProblems": "Show Problems",
+  "@ideCmdShowProblems": {"description": "Desktop IDE command palette: shows the bottom panel on its Problems tab"},
+  "ideCmdShowOutput": "Show Output",
+  "@ideCmdShowOutput": {"description": "Desktop IDE command palette: shows the bottom panel on its Output tab"},
+  "ideCmdShowDebugConsole": "Show Debug Console",
+  "@ideCmdShowDebugConsole": {"description": "Desktop IDE command palette: shows the bottom panel on its Debug Console tab"},
+  "ideCmdEditUseMenu": "Use the Edit menu or the keyboard",
+  "@ideCmdEditUseMenu": {"description": "Desktop IDE command palette: why a text-editing command is disabled there (the palette takes the focus it would act on)"},
+  "ideCmdNoTextFocus": "No text field had focus",
+  "@ideCmdNoTextFocus": {"description": "Desktop IDE menu: why a text-editing command is disabled"},
+  "ideCmdNothingSelected": "Nothing is selected",
+  "@ideCmdNothingSelected": {"description": "Desktop IDE menu: why Cut or Copy is disabled"},
+  "ideCmdReadOnlyText": "This text can't be edited",
+  "@ideCmdReadOnlyText": {"description": "Desktop IDE menu: why Cut, Paste, Undo or Redo is disabled in read-only text"},
+  "ideCmdNeedsWindow": "Open it from the IDE window",
+  "@ideCmdNeedsWindow": {"description": "Desktop IDE command palette: why Open Folder is disabled when nothing can show the folder picker"},
+  "ideTitleShowChat": "Show Chat",
+  "@ideTitleShowChat": {"description": "Desktop IDE title bar: toggle that shows the chat panel"},
+  "ideTitleHideChat": "Hide Chat",
+  "@ideTitleHideChat": {"description": "Desktop IDE title bar: toggle that hides the chat panel"},
+  "ideWindowMinimize": "Minimize",
+  "@ideWindowMinimize": {"description": "Desktop IDE title bar: window button"},
+  "ideWindowMaximize": "Maximize",
+  "@ideWindowMaximize": {"description": "Desktop IDE title bar: window button, maximises or restores the window"},
+  "ideWindowClose": "Close",
+  "@ideWindowClose": {"description": "Desktop IDE title bar: window button, closes the app after backing up unsaved files"},
+  "ideTitleSearch": "Search commands ({shortcut})",
+  "@ideTitleSearch": {"description": "Desktop IDE title bar: tooltip of the button that opens the command palette", "placeholders": {"shortcut": {"type": "String", "example": "Ctrl+Shift+P"}}},
+  "engineerActivityTitle": "Activity",
+  "@engineerActivityTitle": {"description": "Engineer: the page listing what the Engineer did"},
+  "engineerCloudWorkspacesTitle": "Cloud workspaces",
+  "@engineerCloudWorkspacesTitle": {"description": "Engineer: the page of the server-side workspaces"},
+  "engineerNewSession": "New session",
+  "@engineerNewSession": {"description": "Phone Engineer tab"},
+  "engineerMore": "More",
+  "@engineerMore": {"description": "Phone Engineer tab"},
+  "engineerSearchSessions": "Search sessions",
+  "@engineerSearchSessions": {"description": "Phone Engineer tab"},
+  "engineerSectionActive": "Active",
+  "@engineerSectionActive": {"description": "Phone Engineer tab"},
+  "engineerSectionEarlier": "Earlier",
+  "@engineerSectionEarlier": {"description": "Phone Engineer tab"},
+  "engineerShowArchived": "Show archived",
+  "@engineerShowArchived": {"description": "Phone Engineer tab"},
+  "engineerHideArchived": "Hide archived",
+  "@engineerHideArchived": {"description": "Phone Engineer tab"},
+  "engineerStatusNeedsApproval": "Needs approval",
+  "@engineerStatusNeedsApproval": {"description": "Phone Engineer tab"},
+  "engineerStatusRunning": "Running",
+  "@engineerStatusRunning": {"description": "Phone Engineer tab"},
+  "engineerStatusDone": "Done",
+  "@engineerStatusDone": {"description": "Phone Engineer tab"},
+  "engineerStatusFailed": "Failed",
+  "@engineerStatusFailed": {"description": "Phone Engineer tab"},
+  "engineerStatusStopped": "Stopped",
+  "@engineerStatusStopped": {"description": "Phone Engineer tab"},
+  "engineerUntitledSession": "Untitled session",
+  "@engineerUntitledSession": {"description": "Phone Engineer tab"},
+  "engineerNoSessionsTitle": "No code sessions yet",
+  "@engineerNoSessionsTitle": {"description": "Phone Engineer tab"},
+  "engineerNoSessionsMessage": "Start one to ask the Engineer about your code.",
+  "@engineerNoSessionsMessage": {"description": "Phone Engineer tab"},
+  "engineerNoSessionsMatch": "No sessions match",
+  "@engineerNoSessionsMatch": {"description": "Phone Engineer tab"},
+  "engineerComputerConnected": "Computer connected",
+  "@engineerComputerConnected": {"description": "Phone Engineer tab"},
+  "engineerMenuRemoteControl": "Remote Control",
+  "@engineerMenuRemoteControl": {"description": "Phone Engineer tab"},
+  "engineerMenuRunHistory": "Run history",
+  "@engineerMenuRunHistory": {"description": "Phone Engineer tab"},
+  "engineerMenuUsage": "Usage",
+  "@engineerMenuUsage": {"description": "Phone Engineer tab"},
+  "engineerMenuGithub": "GitHub",
+  "@engineerMenuGithub": {"description": "Phone Engineer tab"},
+  "engineerMenuPreferences": "Engineer preferences",
+  "@engineerMenuPreferences": {"description": "Phone Engineer tab"},
+  "engineerMenuDaemon": "Computer daemon",
+  "@engineerMenuDaemon": {"description": "Phone Engineer tab"},
+  "engineerMenuNotifications": "Notifications",
+  "@engineerMenuNotifications": {"description": "Phone Engineer tab"},
+  "engineerJustNow": "Just now",
+  "@engineerJustNow": {"description": "Phone Engineer tab"},
+  "engineerMinutesAgo": "{count} min ago",
+  "@engineerMinutesAgo": {"description": "Phone Engineer tab", "placeholders": {"count": {"type": "int"}}},
+  "engineerYesterday": "Yesterday",
+  "@engineerYesterday": {"description": "Phone Engineer tab"},
+  "engineerOnComputer": "On your computer · {folder}",
+  "@engineerOnComputer": {"description": "Phone Engineer tab", "placeholders": {"folder": {"type": "String"}}},
+  "engineerSessionNoFolder": "No folder",
+  "@engineerSessionNoFolder": {"description": "Phone Engineer tab"},
+  "engineerSessionWorkingIn": "Working in {folder}",
+  "@engineerSessionWorkingIn": {"description": "Phone Engineer tab", "placeholders": {"folder": {"type": "String"}}},
+  "engineerSessionChangeFolder": "Change",
+  "@engineerSessionChangeFolder": {"description": "Phone Engineer tab"},
+  "engineerSessionChooseFolder": "Choose a folder or continue without one",
+  "@engineerSessionChooseFolder": {"description": "Phone Engineer tab"},
+  "engineerSessionContinueWithout": "Continue without one",
+  "@engineerSessionContinueWithout": {"description": "Phone Engineer tab"},
+  "engineerSessionFolderNotShared": "Your computer no longer shares this folder",
+  "@engineerSessionFolderNotShared": {"description": "Phone Engineer tab"},
+  "engineerDetailsNotOnPhone": "Details are not available on this phone.",
+  "@engineerDetailsNotOnPhone": {"description": "Phone Engineer tab"},
+  "engineerApprove": "Approve",
+  "@engineerApprove": {"description": "Phone Engineer tab"},
+  "engineerDeny": "Deny",
+  "@engineerDeny": {"description": "Phone Engineer tab"},
+  "engineerWhereLabel": "Where",
+  "@engineerWhereLabel": {"description": "Phone Engineer tab"},
+  "engineerWhereComputer": "Computer",
+  "@engineerWhereComputer": {"description": "Phone Engineer tab"},
+  "engineerWhereCloud": "Cloud",
+  "@engineerWhereCloud": {"description": "Phone Engineer tab"},
+  "engineerWhereNoCode": "No code",
+  "@engineerWhereNoCode": {"description": "Phone Engineer tab"},
+  "engineerFirstMessageHint": "What should the Engineer do?",
+  "@engineerFirstMessageHint": {"description": "Phone Engineer tab"},
+  "engineerStartSession": "Start",
+  "@engineerStartSession": {"description": "Phone Engineer tab"},
+  "engineerPaneTitle": "Choose a session",
+  "@engineerPaneTitle": {"description": "Phone Engineer tab"},
+  "engineerPaneMessage": "Pick a session from the list to read it and reply.",
+  "@engineerPaneMessage": {"description": "Phone Engineer tab"},
+  "ideRemotePairTile": "Pair a phone",
+  "@ideRemotePairTile": {"description": "Settings > Remote Control: opens the pairing key dialog"},
   "ideRemoteIntro": "Control this computer from your phone. On the phone open Engineer, then Connected desktops, then Pair mobile. It shows a key; enter it here within 10 minutes.",
-  "@ideRemoteIntro": {
-    "description": "Remote Control dialog: how to pair"
-  },
+  "@ideRemoteIntro": {"description": "Remote Control dialog: how to pair"},
   "ideRemoteKeyLabel": "Pairing key",
-  "@ideRemoteKeyLabel": {
-    "description": "Remote Control dialog: key field label"
-  },
+  "@ideRemoteKeyLabel": {"description": "Remote Control dialog: key field label"},
   "ideRemoteKeyHint": "A7K-92X",
-  "@ideRemoteKeyHint": {
-    "description": "Remote Control dialog: key field hint"
-  },
+  "@ideRemoteKeyHint": {"description": "Remote Control dialog: key field hint"},
   "ideRemotePair": "Pair phone",
-  "@ideRemotePair": {
-    "description": "Remote Control dialog: button"
-  },
+  "@ideRemotePair": {"description": "Remote Control dialog: button"},
   "ideRemotePaired": "Phone paired.",
-  "@ideRemotePaired": {
-    "description": "Remote Control dialog: success message"
-  },
+  "@ideRemotePaired": {"description": "Remote Control dialog: success message"},
   "ideRemoteNoPhones": "No phone is paired.",
-  "@ideRemoteNoPhones": {
-    "description": "Remote Control dialog: empty list"
-  },
+  "@ideRemoteNoPhones": {"description": "Remote Control dialog: empty list"},
   "ideRemotePhonesTitle": "Paired phones",
-  "@ideRemotePhonesTitle": {
-    "description": "Remote Control dialog: list heading"
-  },
+  "@ideRemotePhonesTitle": {"description": "Remote Control dialog: list heading"},
   "ideRemoteUnnamedPhone": "Phone",
-  "@ideRemoteUnnamedPhone": {
-    "description": "Remote Control dialog: a paired phone that sent no name"
-  },
+  "@ideRemoteUnnamedPhone": {"description": "Remote Control dialog: a paired phone that sent no name"},
   "ideRemoteUnlink": "Unlink",
-  "@ideRemoteUnlink": {
-    "description": "Remote Control dialog: remove a paired phone"
-  },
+  "@ideRemoteUnlink": {"description": "Remote Control dialog: remove a paired phone"},
   "ideRemoteKeyInvalid": "That key is wrong, expired or already used. Ask the phone for a new one.",
-  "@ideRemoteKeyInvalid": {
-    "description": "Remote Control dialog: 400 from the server"
-  },
+  "@ideRemoteKeyInvalid": {"description": "Remote Control dialog: 400 from the server"},
   "ideRemoteTooMany": "Too many wrong keys. Try again in a few minutes.",
-  "@ideRemoteTooMany": {
-    "description": "Remote Control dialog: 429 from the server"
-  },
+  "@ideRemoteTooMany": {"description": "Remote Control dialog: 429 from the server"},
   "ideRemoteFailed": "Could not reach AURA. Check your connection and try again.",
-  "@ideRemoteFailed": {
-    "description": "Remote Control dialog: network error"
-  },
+  "@ideRemoteFailed": {"description": "Remote Control dialog: network error"},
   "ideRemoteApprovalNote": "Every command or file change started from the phone is approved on the phone first. This computer's own \"allow control from other devices\" switch still applies.",
-  "@ideRemoteApprovalNote": {
-    "description": "Remote Control dialog: what pairing does not grant"
-  },
-  "ideConnectorsTitle": "Connectors",
-  "@ideConnectorsTitle": {
-    "description": "Connectors panel heading"
-  },
-  "ideConnectorsComputer": "This computer",
-  "@ideConnectorsComputer": {
-    "description": "Connectors panel: the AURA daemon row"
-  },
-  "ideConnectorsConnected": "Connected",
-  "@ideConnectorsConnected": {
-    "description": "Connectors panel: status"
-  },
-  "ideConnectorsNotConnected": "Not connected",
-  "@ideConnectorsNotConnected": {
-    "description": "Connectors panel: status"
-  },
-  "ideConnectorsChecking": "Checking...",
-  "@ideConnectorsChecking": {
-    "description": "Connectors panel: status while loading"
-  },
-  "ideConnectorsUnknown": "Status unavailable",
-  "@ideConnectorsUnknown": {
-    "description": "Connectors panel: status when the request failed"
-  },
-  "ideConnectorsGithub": "GitHub",
-  "@ideConnectorsGithub": {
-    "description": "Connectors panel: the GitHub row"
-  },
-  "ideConnectorsGithubAs": "Connected as {login}",
-  "@ideConnectorsGithubAs": {
-    "description": "Connectors panel: GitHub account",
-    "placeholders": {
-      "login": {
-        "type": "String"
-      }
-    }
-  },
-  "ideConnectorsRefresh": "Refresh",
-  "@ideConnectorsRefresh": {
-    "description": "Connectors panel: refresh button"
-  },
-  "ideTestDebugTitle": "Test & Debug",
-  "@ideTestDebugTitle": {
-    "description": "Test and Debug panel heading"
-  },
-  "ideTestDebugStatus": "Debugger: {status}",
-  "@ideTestDebugStatus": {
-    "description": "Test and Debug panel status line",
-    "placeholders": {
-      "status": {
-        "type": "String"
-      }
-    }
-  },
-  "ideTestDebugRunFile": "Debug current file",
-  "@ideTestDebugRunFile": {
-    "description": "Test and Debug panel: start a session"
-  },
-  "ideTestDebugContinue": "Continue",
-  "@ideTestDebugContinue": {
-    "description": "Debug control"
-  },
-  "ideTestDebugStepOver": "Step over",
-  "@ideTestDebugStepOver": {
-    "description": "Debug control"
-  },
-  "ideTestDebugStepIn": "Step in",
-  "@ideTestDebugStepIn": {
-    "description": "Debug control"
-  },
-  "ideTestDebugStepOut": "Step out",
-  "@ideTestDebugStepOut": {
-    "description": "Debug control"
-  },
-  "ideTestDebugStop": "Stop",
-  "@ideTestDebugStop": {
-    "description": "Debug control"
-  },
-  "ideTestDebugBreakpoints": "Breakpoints",
-  "@ideTestDebugBreakpoints": {
-    "description": "Test and Debug panel: section"
-  },
-  "ideTestDebugNoBreakpoints": "No breakpoints set.",
-  "@ideTestDebugNoBreakpoints": {
-    "description": "Test and Debug panel: empty"
-  },
-  "ideTestDebugNoFile": "Open a file to debug it.",
-  "@ideTestDebugNoFile": {
-    "description": "Test and Debug panel: no active file"
-  },
-  "ideTestDebugTestsNotBuilt": "Test discovery is not built yet.",
-  "@ideTestDebugTestsNotBuilt": {
-    "description": "Test and Debug panel: tests half"
-  },
-  "ideTestDebugRemoveBreakpoint": "Remove breakpoint",
-  "@ideTestDebugRemoveBreakpoint": {
-    "description": "Test and Debug panel: remove a breakpoint button tooltip"
-  }
+  "@ideRemoteApprovalNote": {"description": "Remote Control dialog: what pairing does not grant"}
 }

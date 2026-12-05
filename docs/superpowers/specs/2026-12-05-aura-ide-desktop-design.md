@@ -4,6 +4,17 @@ Date 2026-12-05. Branch `anas/aura-ide-desktop`. Inputs: `2026-12-04-aura-ide-de
 (designs, gaps) and `2026-12-05-ide-remote-shared-contract.md` (what the phone session builds
 against). Plan: `plans/2026-12-05-aura-ide-desktop.md`.
 
+
+> **Update after merging `main` (2026-12-05).** `main` landed its own IDE redesign while this branch
+> was open: the grey/blue palette, title bar and menus, a Settings view (with a Remote Control
+> category and account screens) and greyed-out Connectors / Test & Debug / Search / Remote Explorer /
+> Extensions, all with their own tests. Where this spec duplicated that, **main wins** and the
+> duplicate was removed: the `AuraIdeTheme` extension (sec. 3), the account menu, and the live
+> Connectors and Test & Debug panels (sec. 5.2, 5.3) -- those two stay greyed as main has them.
+> What this branch still adds: the Git graph (5.1), the phone pairing dialog, opened from
+> Settings > Remote Control (5.4), and the backend routes (5.5). Sections 3, 5.2, 5.3 and the
+> account menu in 5.4 describe work that is no longer part of this change.
+
 ## 1. Goal and scope
 
 Bring `aura_client/lib/desktop/` closer to the 2026-12-04 designer's IDE, **only the parts the

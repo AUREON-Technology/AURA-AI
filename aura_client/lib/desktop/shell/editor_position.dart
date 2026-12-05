@@ -77,3 +77,36 @@ String? lineEndingLabelFor(String text) {
   if (kinds.length > 1) return 'Mixed';
   return kinds.first;
 }
+
+/// The language mode of the file at [path], going by its extension; `plaintext` when none is
+/// known. The editor highlights by it and the status bar names it.
+String languageIdFor(String path) {
+  final ext = path.contains('.') ? path.split('.').last.toLowerCase() : '';
+  return switch (ext) {
+    'dart' => 'dart',
+    'py' => 'python',
+    'js' => 'javascript',
+    'ts' => 'typescript',
+    'json' => 'json',
+    'yaml' || 'yml' => 'yaml',
+    'md' => 'markdown',
+    'sh' => 'shell',
+    'ps1' => 'powershell',
+    _ => 'plaintext',
+  };
+}
+
+/// What [languageId] is called -- the language's own name, which is not translated. `null` for
+/// plain text, which is a phrase the caller does translate.
+String? languageNameFor(String languageId) => switch (languageId) {
+      'dart' => 'Dart',
+      'python' => 'Python',
+      'javascript' => 'JavaScript',
+      'typescript' => 'TypeScript',
+      'json' => 'JSON',
+      'yaml' => 'YAML',
+      'markdown' => 'Markdown',
+      'shell' => 'Shell',
+      'powershell' => 'PowerShell',
+      _ => null,
+    };

@@ -358,7 +358,13 @@ class TestNotebookAndBinary:
 
 
 class TestVerifyBackup:
-    async def test_checksum_file_restore_drill_and_comparison(self, ws, reg) -> None:
+    async def test_checksum_file_restore_drill_and_comparison(self, ws, reg, tmp_path, monkeypatch) -> None:
+        # A private temp directory: the last assertion looks for leftover drill folders, and the
+        # shared system temp also holds another process's (the assurance release gate runs suites
+        # side by side), which made it fail on a folder this test never made.
+        scratch = tmp_path / "tmp"
+        scratch.mkdir()
+        monkeypatch.setattr(tempfile, "tempdir", str(scratch))
         before = sorted(p.relative_to(ws) for p in ws.rglob("*"))
         out = await ok(reg, "verify_backup", path="backups/billing.tar.gz",
                        checksum_file="backups/billing.tar.gz.sha256", compare_to="billing-proj", strip_components=1)
@@ -369,7 +375,7 @@ class TestVerifyBackup:
             1, ["src/main.py"], ["data.csv"], ["NEW.txt"])
         assert cmp_["restored_workspace_matches_archive"] is False
         assert before == sorted(p.relative_to(ws) for p in ws.rglob("*"))  # nothing written to the workspace
-        assert not [p for p in os.listdir(tempfile.gettempdir()) if p.startswith("aura_restore_drill_")]
+        assert not [p for p in os.listdir(scratch) if p.startswith("aura_restore_drill_")]
 
     async def test_wrong_checksum_and_truncated_archive_are_not_ready(self, reg) -> None:
         wrong = await ok(reg, "verify_backup", path="backups/billing.tar.gz", expected_sha256="0" * 64)

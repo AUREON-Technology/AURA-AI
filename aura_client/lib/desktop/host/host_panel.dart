@@ -1,10 +1,9 @@
 /// Host panel for Desktop IDE sidebar.
 ///
-/// Start/Stop/Pair/Full Settings logic ported from `HostDaemonPage`
-/// (`features/engineering/presentation/host_daemon_page.dart`) -- that page's route
-/// (`/engineer-daemon`) is otherwise unreachable from the Desktop IDE shell (no nav item, no
-/// command-palette entry), so this sidebar panel is the only place a person using the IDE shell
-/// can actually control `aura_hostd`.
+/// Start/Stop/Pair logic ported from `HostDaemonPage`
+/// (`features/engineering/presentation/host_daemon_page.dart`). "Full settings" opens that page
+/// (`/engineer-daemon`), and is the Desktop IDE shell's only way to it: no nav item and no
+/// command-palette entry.
 library;
 
 import 'dart:async';
@@ -49,16 +48,20 @@ class _HostPanelState extends ConsumerState<HostPanel> {
         crossAxisAlignment: CrossAxisAlignment.start,
         mainAxisSize: MainAxisSize.min,
         children: [
-          Row(
-            children: [
-              Expanded(
-                child: Text(context.l10n.hostPanelTitle, style: Theme.of(context).textTheme.titleSmall),
-              ),
-              TextButton(
-                onPressed: () => context.push('/engineer-daemon'),
-                child: Text(context.l10n.hostFullSettings),
-              ),
-            ],
+          // A Wrap: in a narrow window the sidebar can be too narrow for both side by side.
+          SizedBox(
+            width: double.infinity,
+            child: Wrap(
+              alignment: WrapAlignment.spaceBetween,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              children: [
+                Text(context.l10n.hostPanelTitle, style: Theme.of(context).textTheme.titleSmall),
+                TextButton(
+                  onPressed: () => context.push('/engineer-daemon'),
+                  child: Text(context.l10n.hostFullSettings),
+                ),
+              ],
+            ),
           ),
           const SizedBox(height: AuraSpacing.sm),
           statusAsync.when(
@@ -115,27 +118,30 @@ class _HostPanelState extends ConsumerState<HostPanel> {
               size: 10,
             ),
             const SizedBox(width: AuraSpacing.xs),
-            Text(
-              gaveUp
-                  ? context.l10n.hostStatusGaveUp
-                  : restarting
-                      ? context.l10n.hostStatusRestarting(supervisorState.nextRestartIn?.inSeconds ?? 0)
-                      : !isRunning
-                  ? context.l10n.hostStatusNotRunning
-                  : !isPaired
-                      ? context.l10n.hostStatusRunningNotPaired
-                      // INT-003: the backend refused the stored token and the daemon stopped
-                      // trying. Saying "reconnecting" here left the user waiting forever.
-                      : status.needsRepair
-                          ? context.l10n.hostStatusRepairRequired
-                      : otherServer
-                      ? context.l10n.hostStatusRunningOtherServer
-                      : switch (isConnected) {
-                          true => context.l10n.hostStatusRunningPaired,
-                          false => context.l10n.hostStatusReconnecting,
-                          null => context.l10n.hostStatusPairedUpdateDaemon,
-                        },
-              style: TextStyle(fontSize: 12, color: palette.textPrimary),
+            // Flexible: the state wraps in a narrow sidebar instead of overflowing it.
+            Flexible(
+              child: Text(
+                gaveUp
+                    ? context.l10n.hostStatusGaveUp
+                    : restarting
+                        ? context.l10n.hostStatusRestarting(supervisorState.nextRestartIn?.inSeconds ?? 0)
+                        : !isRunning
+                    ? context.l10n.hostStatusNotRunning
+                    : !isPaired
+                        ? context.l10n.hostStatusRunningNotPaired
+                        // INT-003: the backend refused the stored token and the daemon stopped
+                        // trying. Saying "reconnecting" here left the user waiting forever.
+                        : status.needsRepair
+                            ? context.l10n.hostStatusRepairRequired
+                        : otherServer
+                        ? context.l10n.hostStatusRunningOtherServer
+                        : switch (isConnected) {
+                            true => context.l10n.hostStatusRunningPaired,
+                            false => context.l10n.hostStatusReconnecting,
+                            null => context.l10n.hostStatusPairedUpdateDaemon,
+                          },
+                style: TextStyle(fontSize: 12, color: palette.textPrimary),
+              ),
             ),
           ],
         ),

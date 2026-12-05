@@ -4,6 +4,7 @@ library;
 
 export 'aura_palette.dart';
 export 'aura_theme_v2.dart';
+export 'engineer_theme.dart';
 export 'tokens.dart';
 export 'typography.dart';
 export 'contrast.dart';

@@ -10,6 +10,55 @@ iOS:
 
 Evidence scale and refresh steps: [README.md](README.md).
 
+## Update 2026-12-05 (phone Engineer tab, phase 1 screens; branch `Anas/phone-engineer-phase1-screens`)
+
+**TESTED locally (Windows, Flutter 3.44.6), not live, not run on a device or emulator.** Built on
+top of the entry below (which is merged, PR #365):
+
+- **Engineer colours:** every Engineer screen is grey with `#3170DC`; the bottom bar, Copilot and
+  You are unchanged, and the Ask Copilot button is hidden on Engineer screens.
+- **Engineer home** replaces the history page: code sessions (Active, Earlier, archived on
+  request), builds in progress, the computer's state, search, and a menu with everything the tab
+  had. Remote Control and Notifications are shown as not available.
+- **Session page** (`/engineer-session/:id`): transcript, status, approval card, the folder a send
+  works in; it asks before the first reply of a session this phone never ran.
+- **New-session sheet** (**+**): a folder on the paired computer or no code, then the first
+  message. Cloud is shown as not available.
+
+Evidence: `flutter analyze` clean; `flutter test` 2111 passed, 5 skipped, 0 failed.
+**Not shown:** any screen on a device, screens beside the design, right-to-left layout by eye,
+screen-reader output. One thing to check on a device: with the wide test font the approval card's
+buttons overflow in a 420 px view.
+
+## Update 2026-12-05 (phone Engineer tab redesign, phase 1 in part; branch `Anas/phone-engineer-phase1-build-af322c`)
+
+**TESTED locally (Windows, Flutter 3.44.6), not CI-run, not live, not run on a device or emulator.**
+Plan: `docs/superpowers/plans/2026-12-04-aura-engineer-phone-phase1.md` (Tasks 1, 2, 4, 5 and 9).
+
+- **Chat engine:** one reply in flight per conversation instead of one per app; the composer,
+  approval card, suggested actions, attachments and Share with team act on a named conversation.
+  Three changes a Copilot user can notice (mobile, web and the desktop agent panel): attached images
+  now stay with the chat they were attached in instead of following to the next one opened; the
+  card of suggested actions shows only in the chat that produced it, and a send in another chat no
+  longer clears it; and a reply streaming in one chat no longer locks the others, so one person can
+  have several replies being generated at once. The server's per-person limit
+  (`user_max_concurrent_generations`) defaults to none.
+- **Session summaries** (`features/engineering/data/engineer_sessions.dart`): built; no screen
+  shows them yet.
+- **Activity** (`/engineer-activity`) and **Cloud workspaces** (`/engineer-workspaces`) pages
+  exist; no menu links to them yet, and the Engineer tab still shows both lists itself.
+- **Engineer "Projects" are called "Builds"** in English and Arabic.
+- **Not built:** the Engineer colours, Engineer home, session page and new-session sheet (Tasks 3,
+  6, 7, 8). They wait for the desktop Engineer palette and `AuraUnavailable`, not on `main` on
+  2026-12-05.
+
+Evidence: `flutter analyze` clean; `flutter test` 1810 passed, 5 skipped, 0 failed (before the
+change, `a2880aeb`: 1761 passed, 5 skipped); `test/ux`, `test/l10n` and the contrast test 258
+passed; `flutter build web` succeeded; `flutter build apk --release` succeeded (87.7 MB, signed
+with the debug key because this machine has no release signing, never installed). **Not shown:**
+any screen on a device, screens beside the design, the by-hand check that an Engineer send leaves
+Copilot's chat alone, two Copilot chats answering at once against a real server, screen-reader output, right-to-left layout by eye.
+
 ## Update 2026-12-02 (chat UI from the client UX audit, branch `anas/jolly-pasteur-upn4f7`, draft PR #343)
 
 **TESTED locally (Flutter 3.44.6: `flutter analyze` clean, `flutter test` 1719 passed, 4 skipped), not live, not tried on a device.** Findings F1–F8 of a UI/UX audit against Claude's clients:

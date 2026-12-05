@@ -896,6 +896,12 @@ abstract class AppLocalizations {
   /// **'AURA AI'**
   String get appName;
 
+  /// Product name shown on the sign-in screen of the desktop IDE (Windows, Linux)
+  ///
+  /// In en, this message translates to:
+  /// **'AURA AI IDE'**
+  String get appNameIde;
+
   /// Generic cancel action
   ///
   /// In en, this message translates to:
@@ -3098,10 +3104,10 @@ abstract class AppLocalizations {
   /// **'Keep it'**
   String get controlCenterKeepIt;
 
-  /// Agent Review panel: header title
+  /// Desktop IDE Source Control: header of the Agent tasks section
   ///
   /// In en, this message translates to:
-  /// **'Agent Review'**
+  /// **'Agent tasks'**
   String get controlCenterTitle;
 
   /// Control Center: no isolated Engineer tasks yet. True since WP4: every Engineer turn on the computer asks for its own worktree (D-09)
@@ -4478,59 +4484,83 @@ abstract class AppLocalizations {
   /// **'Explorer (Ctrl+B)'**
   String get ideActivityExplorerTooltip;
 
-  /// Desktop IDE activity bar: Quick Open item label
-  ///
-  /// In en, this message translates to:
-  /// **'Go to File'**
-  String get ideActivityGoToFile;
-
-  /// Desktop IDE activity bar: Quick Open item tooltip with its shortcut
-  ///
-  /// In en, this message translates to:
-  /// **'Go to File (Ctrl+P)'**
-  String get ideActivityGoToFileTooltip;
-
   /// Desktop IDE activity bar: Source Control (Git) item label and tooltip
   ///
   /// In en, this message translates to:
   /// **'Source Control'**
   String get ideActivitySourceControl;
 
-  /// Desktop IDE activity bar: AI agent panel item label
+  /// Desktop IDE activity bar: opens the IDE's Settings view
   ///
   /// In en, this message translates to:
-  /// **'AURA Agents'**
-  String get ideActivityAgents;
+  /// **'Settings and sign out'**
+  String get ideActivitySettings;
 
-  /// Desktop IDE activity bar: AI agent panel item tooltip with its shortcut
+  /// Desktop IDE activity bar: connectors (not available yet)
   ///
   /// In en, this message translates to:
-  /// **'AURA Agents (Ctrl+J)'**
-  String get ideActivityAgentsTooltip;
+  /// **'Connectors'**
+  String get ideActivityConnectors;
 
-  /// Desktop IDE activity bar: Control Center item tooltip
+  /// Desktop IDE activity bar: the testing view (not available yet)
   ///
   /// In en, this message translates to:
-  /// **'AURA Control Center'**
-  String get ideActivityControlCenterTooltip;
+  /// **'Test & Debug'**
+  String get ideActivityTestAndDebug;
 
-  /// Desktop IDE activity bar: bottom panel toggle label
+  /// Desktop IDE activity bar: search across files (not available yet)
   ///
   /// In en, this message translates to:
-  /// **'Panel'**
-  String get ideActivityPanel;
+  /// **'Search'**
+  String get ideActivitySearch;
 
-  /// Desktop IDE activity bar: bottom panel toggle tooltip with its shortcut
+  /// Desktop IDE activity bar: remote explorer (not available yet)
   ///
   /// In en, this message translates to:
-  /// **'Terminal, Output & Problems (Ctrl+Shift+J)'**
-  String get ideActivityPanelTooltip;
+  /// **'Remote Explorer'**
+  String get ideActivityRemoteExplorer;
 
-  /// Desktop IDE activity bar: screen-reader label of the bottom panel toggle when it carries a problem-count badge
+  /// Desktop IDE activity bar: extensions (not available yet)
   ///
   /// In en, this message translates to:
-  /// **'Panel, {count, plural, =1{1 problem} other{{count} problems}}'**
-  String ideActivityPanelProblems(int count);
+  /// **'Extensions'**
+  String get ideActivityExtensions;
+
+  /// Desktop IDE activity bar: screen-reader label of Source Control when its badge counts changed files plus agent tasks
+  ///
+  /// In en, this message translates to:
+  /// **'Source Control, {count, plural, =1{1 pending item} other{{count} pending items}}'**
+  String ideActivitySourceControlBadge(int count);
+
+  /// Desktop IDE Explorer: header of the symbol outline section (not available yet)
+  ///
+  /// In en, this message translates to:
+  /// **'Outline'**
+  String get ideExplorerOutline;
+
+  /// Desktop IDE Explorer: header of the file history section (not available yet)
+  ///
+  /// In en, this message translates to:
+  /// **'Timeline'**
+  String get ideExplorerTimeline;
+
+  /// Desktop IDE bottom panel: forwarded ports tab (not available yet)
+  ///
+  /// In en, this message translates to:
+  /// **'Ports'**
+  String get ideBottomPorts;
+
+  /// Desktop IDE bottom panel: comments tab (not available yet)
+  ///
+  /// In en, this message translates to:
+  /// **'Comments'**
+  String get ideBottomComments;
+
+  /// Desktop IDE empty editor: beside the keyboard shortcut that opens the chat
+  ///
+  /// In en, this message translates to:
+  /// **'Code with Agent'**
+  String get ideEmptyCodeWithAgent;
 
   /// Desktop IDE bottom panel: Terminal tab
   ///
@@ -4622,11 +4652,23 @@ abstract class AppLocalizations {
   /// **'Show Source Control'**
   String get ideCmdShowSourceControl;
 
-  /// Desktop IDE command palette
+  /// Desktop IDE command palette: opens Source Control, which holds the Agent tasks section
   ///
   /// In en, this message translates to:
-  /// **'Show AURA Control Center'**
-  String get ideCmdShowControlCenter;
+  /// **'Show Agent Tasks'**
+  String get ideCmdShowAgentTasks;
+
+  /// Desktop IDE: tooltip on a greyed control whose feature is not built yet
+  ///
+  /// In en, this message translates to:
+  /// **'Not available yet'**
+  String get ideNotAvailableYet;
+
+  /// Desktop IDE command palette: opens the IDE's Settings view
+  ///
+  /// In en, this message translates to:
+  /// **'Open Settings'**
+  String get ideCmdOpenSettings;
 
   /// Desktop IDE command palette: toggle the primary sidebar (currently shown)
   ///
@@ -4783,6 +4825,54 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Mixed'**
   String get ideStatusLineEndingMixed;
+
+  /// Desktop IDE status bar: tooltip and screen reader label of the branch item
+  ///
+  /// In en, this message translates to:
+  /// **'{branch}, open Source Control'**
+  String ideStatusBranchTooltip(String branch);
+
+  /// Desktop IDE status bar: tooltip and screen reader label of the error and warning counts
+  ///
+  /// In en, this message translates to:
+  /// **'{errors, plural, =1{1 error} other{{errors} errors}}, {warnings, plural, =1{1 warning} other{{warnings} warnings}}'**
+  String ideStatusProblems(int errors, int warnings);
+
+  /// Desktop IDE status bar: tooltip of the error and warning counts when no scan of the open folder has succeeded
+  ///
+  /// In en, this message translates to:
+  /// **'Not checked yet'**
+  String get ideStatusProblemsUnchecked;
+
+  /// Desktop IDE status bar: indentation settings (not available yet)
+  ///
+  /// In en, this message translates to:
+  /// **'Tab Settings'**
+  String get ideStatusTabSettings;
+
+  /// Desktop IDE status bar: the open file is of no known language
+  ///
+  /// In en, this message translates to:
+  /// **'Plain Text'**
+  String get ideStatusPlainText;
+
+  /// Desktop IDE status bar: opens the account settings. A product name
+  ///
+  /// In en, this message translates to:
+  /// **'AURA'**
+  String get ideStatusAccount;
+
+  /// Desktop IDE status bar: the bell and the title of what it opens
+  ///
+  /// In en, this message translates to:
+  /// **'Notifications'**
+  String get ideStatusNotifications;
+
+  /// Desktop IDE status bar: the bell has nothing to list
+  ///
+  /// In en, this message translates to:
+  /// **'No new notifications'**
+  String get ideStatusNoNotifications;
 
   /// Desktop update dialog title (rollback)
   ///
@@ -9243,7 +9333,7 @@ abstract class AppLocalizations {
   /// Engineer history: app bar button to the agent tasks screen
   ///
   /// In en, this message translates to:
-  /// **'Projects and tasks'**
+  /// **'Builds'**
   String get engineeringTasksTooltip;
 
   /// Engineer history: app bar button to run search
@@ -9261,7 +9351,7 @@ abstract class AppLocalizations {
   /// Agent tasks screen title
   ///
   /// In en, this message translates to:
-  /// **'Projects and tasks'**
+  /// **'Builds'**
   String get agentTasksTitle;
 
   /// Agent tasks: goal field hint
@@ -9351,7 +9441,7 @@ abstract class AppLocalizations {
   /// Agent tasks: header of the list the server holds
   ///
   /// In en, this message translates to:
-  /// **'Recent projects and tasks'**
+  /// **'Recent builds'**
   String get agentTasksSentTitle;
 
   /// Agent tasks: empty state title
@@ -11223,7 +11313,7 @@ abstract class AppLocalizations {
   /// New project page title and entry-point label
   ///
   /// In en, this message translates to:
-  /// **'New project'**
+  /// **'New build'**
   String get newProjectTitle;
 
   /// New project: spec field label
@@ -11235,7 +11325,7 @@ abstract class AppLocalizations {
   /// New project: spec field hint
   ///
   /// In en, this message translates to:
-  /// **'Describe the project: what it does, who uses it, the features, any technology you want, and how you will know it is done.'**
+  /// **'Describe what to build: what it does, who uses it, the features, any technology you want, and how you will know it is done.'**
   String get newProjectSpecHint;
 
   /// New project: characters used of the limit
@@ -11331,7 +11421,7 @@ abstract class AppLocalizations {
   /// New project: no repository, cloud
   ///
   /// In en, this message translates to:
-  /// **'Without a repository, a cloud project is delivered as a ZIP you download.'**
+  /// **'Without a repository, a cloud build is delivered as a ZIP you download.'**
   String get newProjectNoRepoCloud;
 
   /// New project: no repository, desktop
@@ -11427,7 +11517,7 @@ abstract class AppLocalizations {
   /// Notification: an Engineer task ended successfully
   ///
   /// In en, this message translates to:
-  /// **'Project finished'**
+  /// **'Build finished'**
   String get notifTaskFinishedTitle;
 
   /// Notification body
@@ -11439,7 +11529,7 @@ abstract class AppLocalizations {
   /// Notification: an Engineer task failed or was cancelled
   ///
   /// In en, this message translates to:
-  /// **'Project stopped'**
+  /// **'Build stopped'**
   String get notifTaskStoppedTitle;
 
   /// Notification body
@@ -11475,7 +11565,7 @@ abstract class AppLocalizations {
   /// Task detail: progress note
   ///
   /// In en, this message translates to:
-  /// **'A project can take several minutes. You can leave this page; you will be notified when it needs you or is done.'**
+  /// **'A build can take several minutes. You can leave this page; you will be notified when it needs you or is done.'**
   String get agentTaskLongNote;
 
   /// Task detail: the step running now, from the task's progress
@@ -11493,7 +11583,7 @@ abstract class AppLocalizations {
   /// New project: why This computer is disabled
   ///
   /// In en, this message translates to:
-  /// **'No computer is connected. Open AURA Desktop and sign in to run the project there.'**
+  /// **'No computer is connected. Open AURA Desktop and sign in to run the build there.'**
   String get newProjectRunsDesktopOffline;
 
   /// Web, wide window: the task detail pane before a task is chosen
@@ -11529,13 +11619,13 @@ abstract class AppLocalizations {
   /// Engineer page: projects that are not finished
   ///
   /// In en, this message translates to:
-  /// **'Projects in progress'**
+  /// **'Builds in progress'**
   String get historyProjectsHeading;
 
   /// Engineer page: open the projects list
   ///
   /// In en, this message translates to:
-  /// **'See all projects'**
+  /// **'See all builds'**
   String get historySeeAllProjects;
 
   /// Task failed: no provider may receive sensitive content (capability_unavailable, data_classification sensitive)
@@ -11634,77 +11724,977 @@ abstract class AppLocalizations {
   /// **'Check now'**
   String get engineeringGithubCheckNow;
 
-  /// Desktop IDE activity bar: workspace search (not built yet)
+  /// Desktop IDE Settings view: header
   ///
   /// In en, this message translates to:
-  /// **'Search'**
-  String get ideActivitySearch;
+  /// **'Settings'**
+  String get ideSettingsTitle;
 
-  /// Desktop IDE activity bar: remote explorer (not built yet)
+  /// Desktop IDE Settings view: tooltip of the close button
   ///
   /// In en, this message translates to:
-  /// **'Remote Explorer'**
-  String get ideActivityRemoteExplorer;
+  /// **'Close Settings'**
+  String get ideSettingsClose;
 
-  /// Desktop IDE activity bar: extensions (not built yet)
+  /// Desktop IDE Settings view: search box hint (not available yet)
   ///
   /// In en, this message translates to:
-  /// **'Extensions'**
-  String get ideActivityExtensions;
+  /// **'Search settings'**
+  String get ideSettingsSearch;
 
-  /// Desktop IDE activity bar: Connectors item
+  /// Desktop IDE Settings view: category
   ///
   /// In en, this message translates to:
-  /// **'Connectors'**
-  String get ideActivityConnectors;
+  /// **'Commonly Used'**
+  String get ideSettingsCommonlyUsed;
 
-  /// Desktop IDE activity bar: Test and Debug item
+  /// Desktop IDE Settings view: category
   ///
   /// In en, this message translates to:
-  /// **'Test & Debug'**
-  String get ideActivityTestDebug;
+  /// **'Text Editor'**
+  String get ideSettingsTextEditor;
 
-  /// Tooltip suffix on an activity bar item that is visible but disabled
+  /// Desktop IDE Settings view: category
   ///
   /// In en, this message translates to:
-  /// **'Coming soon'**
-  String get ideActivityNotBuilt;
+  /// **'Workbench'**
+  String get ideSettingsWorkbench;
 
-  /// Desktop IDE activity bar: account menu button
+  /// Desktop IDE Settings view: category
   ///
   /// In en, this message translates to:
-  /// **'Account'**
-  String get ideAccountTooltip;
+  /// **'Window'**
+  String get ideSettingsWindow;
 
-  /// Account menu header; {name} is the user's name or email
+  /// Desktop IDE Settings view: category
   ///
   /// In en, this message translates to:
-  /// **'Signed in as {name}'**
-  String ideAccountSignedInAs(String name);
+  /// **'Features'**
+  String get ideSettingsFeatures;
 
-  /// Account menu header when there is no session
+  /// Desktop IDE Settings view: category
   ///
   /// In en, this message translates to:
-  /// **'Not signed in'**
-  String get ideAccountNotSignedIn;
+  /// **'Agent'**
+  String get ideSettingsAgent;
 
-  /// Account menu item and dialog title: pair a phone
+  /// Desktop IDE Settings view: category
   ///
   /// In en, this message translates to:
   /// **'Remote Control'**
-  String get ideAccountRemoteControl;
+  String get ideSettingsRemoteControl;
 
-  /// Account menu item: opens the AURA Control Center panel
+  /// Desktop IDE Settings view: category
   ///
   /// In en, this message translates to:
-  /// **'Control Center'**
-  String get ideAccountControlCenter;
+  /// **'Extensions'**
+  String get ideSettingsExtensions;
 
-  /// Account menu item
+  /// Desktop IDE Settings view: setting name
   ///
   /// In en, this message translates to:
-  /// **'Sign out'**
-  String get ideAccountSignOut;
+  /// **'Color Theme'**
+  String get ideSettingsColorTheme;
+
+  /// Desktop IDE Settings view: what the Color Theme setting does
+  ///
+  /// In en, this message translates to:
+  /// **'Specifies the color theme used in the workbench.'**
+  String get ideSettingsColorThemeDescription;
+
+  /// Desktop IDE Settings view: Remote Control when aura_hostd is not running
+  ///
+  /// In en, this message translates to:
+  /// **'The host daemon isn\'t running, so remote control can\'t be changed here.'**
+  String get ideSettingsDaemonOffline;
+
+  /// Desktop IDE Settings view: subtitle of the Profile row, which holds sign-out
+  ///
+  /// In en, this message translates to:
+  /// **'Signed-in account, security and sign out'**
+  String get ideSettingsProfileSubtitle;
+
+  /// Desktop IDE Settings view: opens the app's You screen
+  ///
+  /// In en, this message translates to:
+  /// **'All account settings'**
+  String get ideSettingsAllAccount;
+
+  /// Desktop IDE command palette: why a command that edits the open file is disabled while Settings is shown
+  ///
+  /// In en, this message translates to:
+  /// **'Settings is covering the file'**
+  String get ideCmdSettingsCoversFile;
+
+  /// Desktop IDE menu bar: File menu
+  ///
+  /// In en, this message translates to:
+  /// **'File'**
+  String get ideMenuFile;
+
+  /// Desktop IDE menu bar: Edit menu
+  ///
+  /// In en, this message translates to:
+  /// **'Edit'**
+  String get ideMenuEdit;
+
+  /// Desktop IDE menu bar: Selection menu
+  ///
+  /// In en, this message translates to:
+  /// **'Selection'**
+  String get ideMenuSelection;
+
+  /// Desktop IDE menu bar: View menu
+  ///
+  /// In en, this message translates to:
+  /// **'View'**
+  String get ideMenuView;
+
+  /// Desktop IDE menu bar: Go menu
+  ///
+  /// In en, this message translates to:
+  /// **'Go'**
+  String get ideMenuGo;
+
+  /// Desktop IDE menu bar: Run menu, and the Run view in the View menu
+  ///
+  /// In en, this message translates to:
+  /// **'Run'**
+  String get ideMenuRun;
+
+  /// Desktop IDE menu bar: Terminal menu
+  ///
+  /// In en, this message translates to:
+  /// **'Terminal'**
+  String get ideMenuTerminal;
+
+  /// Desktop IDE menu bar: Help menu
+  ///
+  /// In en, this message translates to:
+  /// **'Help'**
+  String get ideMenuHelp;
+
+  /// Desktop IDE title bar: the one button that holds every menu on a narrow window
+  ///
+  /// In en, this message translates to:
+  /// **'Application menu'**
+  String get ideMenuApplication;
+
+  /// Desktop IDE File menu entry
+  ///
+  /// In en, this message translates to:
+  /// **'New File'**
+  String get ideMenuNewFile;
+
+  /// Desktop IDE File menu entry
+  ///
+  /// In en, this message translates to:
+  /// **'New Window'**
+  String get ideMenuNewWindow;
+
+  /// Desktop IDE File menu entry
+  ///
+  /// In en, this message translates to:
+  /// **'Open File...'**
+  String get ideMenuOpenFile;
+
+  /// Desktop IDE File menu entry, and its command in the palette
+  ///
+  /// In en, this message translates to:
+  /// **'Open Folder...'**
+  String get ideMenuOpenFolder;
+
+  /// Desktop IDE File menu entry
+  ///
+  /// In en, this message translates to:
+  /// **'Open Recent'**
+  String get ideMenuOpenRecent;
+
+  /// Desktop IDE File menu entry
+  ///
+  /// In en, this message translates to:
+  /// **'Save'**
+  String get ideMenuSave;
+
+  /// Desktop IDE File menu entry
+  ///
+  /// In en, this message translates to:
+  /// **'Save As...'**
+  String get ideMenuSaveAs;
+
+  /// Desktop IDE File menu entry
+  ///
+  /// In en, this message translates to:
+  /// **'Save All'**
+  String get ideMenuSaveAll;
+
+  /// Desktop IDE File menu entry
+  ///
+  /// In en, this message translates to:
+  /// **'Auto Save'**
+  String get ideMenuAutoSave;
+
+  /// Desktop IDE File menu entry: opens the IDE's Settings
+  ///
+  /// In en, this message translates to:
+  /// **'Preferences'**
+  String get ideMenuPreferences;
+
+  /// Desktop IDE File menu entry
+  ///
+  /// In en, this message translates to:
+  /// **'Close Folder'**
+  String get ideMenuCloseFolder;
+
+  /// Desktop IDE File menu entry: closes the app
+  ///
+  /// In en, this message translates to:
+  /// **'Exit'**
+  String get ideMenuExit;
+
+  /// Desktop IDE Edit menu entry, and its command
+  ///
+  /// In en, this message translates to:
+  /// **'Undo'**
+  String get ideMenuUndo;
+
+  /// Desktop IDE Edit menu entry, and its command
+  ///
+  /// In en, this message translates to:
+  /// **'Redo'**
+  String get ideMenuRedo;
+
+  /// Desktop IDE Edit menu entry, and its command
+  ///
+  /// In en, this message translates to:
+  /// **'Cut'**
+  String get ideMenuCut;
+
+  /// Desktop IDE Edit menu entry, and its command
+  ///
+  /// In en, this message translates to:
+  /// **'Copy'**
+  String get ideMenuCopy;
+
+  /// Desktop IDE Edit menu entry, and its command
+  ///
+  /// In en, this message translates to:
+  /// **'Paste'**
+  String get ideMenuPaste;
+
+  /// Desktop IDE Edit menu entry
+  ///
+  /// In en, this message translates to:
+  /// **'Find'**
+  String get ideMenuFind;
+
+  /// Desktop IDE Edit menu entry
+  ///
+  /// In en, this message translates to:
+  /// **'Replace'**
+  String get ideMenuReplace;
+
+  /// Desktop IDE Edit menu entry
+  ///
+  /// In en, this message translates to:
+  /// **'Find in Files'**
+  String get ideMenuFindInFiles;
+
+  /// Desktop IDE Edit menu entry
+  ///
+  /// In en, this message translates to:
+  /// **'Toggle Line Comment'**
+  String get ideMenuToggleLineComment;
+
+  /// Desktop IDE Edit menu entry
+  ///
+  /// In en, this message translates to:
+  /// **'Toggle Block Comment'**
+  String get ideMenuToggleBlockComment;
+
+  /// Desktop IDE Selection menu entry, and its command
+  ///
+  /// In en, this message translates to:
+  /// **'Select All'**
+  String get ideMenuSelectAll;
+
+  /// Desktop IDE Selection menu entry
+  ///
+  /// In en, this message translates to:
+  /// **'Expand Selection'**
+  String get ideMenuExpandSelection;
+
+  /// Desktop IDE Selection menu entry
+  ///
+  /// In en, this message translates to:
+  /// **'Shrink Selection'**
+  String get ideMenuShrinkSelection;
+
+  /// Desktop IDE Selection menu entry
+  ///
+  /// In en, this message translates to:
+  /// **'Copy Line Up'**
+  String get ideMenuCopyLineUp;
+
+  /// Desktop IDE Selection menu entry
+  ///
+  /// In en, this message translates to:
+  /// **'Copy Line Down'**
+  String get ideMenuCopyLineDown;
+
+  /// Desktop IDE Selection menu entry
+  ///
+  /// In en, this message translates to:
+  /// **'Move Line Up'**
+  String get ideMenuMoveLineUp;
+
+  /// Desktop IDE Selection menu entry
+  ///
+  /// In en, this message translates to:
+  /// **'Move Line Down'**
+  String get ideMenuMoveLineDown;
+
+  /// Desktop IDE Selection menu entry
+  ///
+  /// In en, this message translates to:
+  /// **'Add Cursor Above'**
+  String get ideMenuAddCursorAbove;
+
+  /// Desktop IDE Selection menu entry
+  ///
+  /// In en, this message translates to:
+  /// **'Add Cursor Below'**
+  String get ideMenuAddCursorBelow;
+
+  /// Desktop IDE View menu entry: opens the command palette
+  ///
+  /// In en, this message translates to:
+  /// **'Command Palette...'**
+  String get ideMenuCommandPalette;
+
+  /// Desktop IDE View menu entry
+  ///
+  /// In en, this message translates to:
+  /// **'Open View...'**
+  String get ideMenuOpenView;
+
+  /// Desktop IDE View menu entry
+  ///
+  /// In en, this message translates to:
+  /// **'Appearance'**
+  String get ideMenuAppearance;
+
+  /// Desktop IDE View menu entry
+  ///
+  /// In en, this message translates to:
+  /// **'Editor Layout'**
+  String get ideMenuEditorLayout;
+
+  /// Desktop IDE View menu entry
+  ///
+  /// In en, this message translates to:
+  /// **'Explorer'**
+  String get ideMenuExplorer;
+
+  /// Desktop IDE View menu entry: the Search view
+  ///
+  /// In en, this message translates to:
+  /// **'Search'**
+  String get ideMenuSearch;
+
+  /// Desktop IDE View menu entry
+  ///
+  /// In en, this message translates to:
+  /// **'Source Control'**
+  String get ideMenuSourceControl;
+
+  /// Desktop IDE View menu entry: opens Source Control, which holds the Agent tasks section
+  ///
+  /// In en, this message translates to:
+  /// **'Agent Tasks'**
+  String get ideMenuAgentTasks;
+
+  /// Desktop IDE View menu entry: shows or hides the chat panel
+  ///
+  /// In en, this message translates to:
+  /// **'Chat'**
+  String get ideMenuChat;
+
+  /// Desktop IDE View menu entry
+  ///
+  /// In en, this message translates to:
+  /// **'Extensions'**
+  String get ideMenuExtensions;
+
+  /// Desktop IDE Go menu entry
+  ///
+  /// In en, this message translates to:
+  /// **'Back'**
+  String get ideMenuBack;
+
+  /// Desktop IDE Go menu entry
+  ///
+  /// In en, this message translates to:
+  /// **'Forward'**
+  String get ideMenuForward;
+
+  /// Desktop IDE Go menu entry
+  ///
+  /// In en, this message translates to:
+  /// **'Go to Symbol...'**
+  String get ideMenuGoToSymbol;
+
+  /// Desktop IDE Go menu entry
+  ///
+  /// In en, this message translates to:
+  /// **'Go to Definition'**
+  String get ideMenuGoToDefinition;
+
+  /// Desktop IDE Go menu entry
+  ///
+  /// In en, this message translates to:
+  /// **'Go to Line/Column...'**
+  String get ideMenuGoToLine;
+
+  /// Desktop IDE Go menu entry
+  ///
+  /// In en, this message translates to:
+  /// **'Next Problem'**
+  String get ideMenuNextProblem;
+
+  /// Desktop IDE Go menu entry
+  ///
+  /// In en, this message translates to:
+  /// **'Previous Problem'**
+  String get ideMenuPreviousProblem;
+
+  /// Desktop IDE Run menu entry
+  ///
+  /// In en, this message translates to:
+  /// **'Start Debugging'**
+  String get ideMenuStartDebugging;
+
+  /// Desktop IDE Run menu entry
+  ///
+  /// In en, this message translates to:
+  /// **'Run Without Debugging'**
+  String get ideMenuRunWithoutDebugging;
+
+  /// Desktop IDE Run menu entry
+  ///
+  /// In en, this message translates to:
+  /// **'Stop Debugging'**
+  String get ideMenuStopDebugging;
+
+  /// Desktop IDE Run menu entry
+  ///
+  /// In en, this message translates to:
+  /// **'Restart Debugging'**
+  String get ideMenuRestartDebugging;
+
+  /// Desktop IDE Run menu entry
+  ///
+  /// In en, this message translates to:
+  /// **'Open Configurations'**
+  String get ideMenuOpenConfigurations;
+
+  /// Desktop IDE Run menu entry
+  ///
+  /// In en, this message translates to:
+  /// **'Add Configuration...'**
+  String get ideMenuAddConfiguration;
+
+  /// Desktop IDE Run menu entry
+  ///
+  /// In en, this message translates to:
+  /// **'Step Over'**
+  String get ideMenuStepOver;
+
+  /// Desktop IDE Run menu entry
+  ///
+  /// In en, this message translates to:
+  /// **'Step Into'**
+  String get ideMenuStepInto;
+
+  /// Desktop IDE Run menu entry
+  ///
+  /// In en, this message translates to:
+  /// **'Step Out'**
+  String get ideMenuStepOut;
+
+  /// Desktop IDE Run menu entry
+  ///
+  /// In en, this message translates to:
+  /// **'Toggle Breakpoint'**
+  String get ideMenuToggleBreakpoint;
+
+  /// Desktop IDE Terminal menu entry
+  ///
+  /// In en, this message translates to:
+  /// **'New Terminal'**
+  String get ideMenuNewTerminal;
+
+  /// Desktop IDE Terminal menu entry
+  ///
+  /// In en, this message translates to:
+  /// **'Split Terminal'**
+  String get ideMenuSplitTerminal;
+
+  /// Desktop IDE Terminal menu entry
+  ///
+  /// In en, this message translates to:
+  /// **'Run Task...'**
+  String get ideMenuRunTask;
+
+  /// Desktop IDE Terminal menu entry
+  ///
+  /// In en, this message translates to:
+  /// **'Run Build Task...'**
+  String get ideMenuRunBuildTask;
+
+  /// Desktop IDE Terminal menu entry
+  ///
+  /// In en, this message translates to:
+  /// **'Run Active File'**
+  String get ideMenuRunActiveFile;
+
+  /// Desktop IDE Terminal menu entry
+  ///
+  /// In en, this message translates to:
+  /// **'Configure Tasks...'**
+  String get ideMenuConfigureTasks;
+
+  /// Desktop IDE Help menu entry
+  ///
+  /// In en, this message translates to:
+  /// **'Welcome'**
+  String get ideMenuWelcome;
+
+  /// Desktop IDE Help menu entry
+  ///
+  /// In en, this message translates to:
+  /// **'Documentation'**
+  String get ideMenuDocumentation;
+
+  /// Desktop IDE Help menu entry, and the command palette's own command
+  ///
+  /// In en, this message translates to:
+  /// **'Show All Commands'**
+  String get ideMenuShowAllCommands;
+
+  /// Desktop IDE Help menu entry
+  ///
+  /// In en, this message translates to:
+  /// **'Keyboard Shortcuts'**
+  String get ideMenuKeyboardShortcuts;
+
+  /// Desktop IDE Help menu entry
+  ///
+  /// In en, this message translates to:
+  /// **'Report Issue'**
+  String get ideMenuReportIssue;
+
+  /// Desktop IDE Help menu entry
+  ///
+  /// In en, this message translates to:
+  /// **'Toggle Developer Tools'**
+  String get ideMenuToggleDevTools;
+
+  /// Desktop IDE Help menu entry
+  ///
+  /// In en, this message translates to:
+  /// **'Check for Updates...'**
+  String get ideMenuCheckForUpdates;
+
+  /// Desktop IDE Help menu entry
+  ///
+  /// In en, this message translates to:
+  /// **'About'**
+  String get ideMenuAbout;
+
+  /// Desktop IDE command palette: group heading for text editing commands
+  ///
+  /// In en, this message translates to:
+  /// **'Edit'**
+  String get ideCmdGroupEdit;
+
+  /// Desktop IDE command palette: closes the app, after backing up unsaved files
+  ///
+  /// In en, this message translates to:
+  /// **'Exit AURA AI IDE'**
+  String get ideCmdExit;
+
+  /// Desktop IDE command palette: shows the bottom panel on its Problems tab
+  ///
+  /// In en, this message translates to:
+  /// **'Show Problems'**
+  String get ideCmdShowProblems;
+
+  /// Desktop IDE command palette: shows the bottom panel on its Output tab
+  ///
+  /// In en, this message translates to:
+  /// **'Show Output'**
+  String get ideCmdShowOutput;
+
+  /// Desktop IDE command palette: shows the bottom panel on its Debug Console tab
+  ///
+  /// In en, this message translates to:
+  /// **'Show Debug Console'**
+  String get ideCmdShowDebugConsole;
+
+  /// Desktop IDE command palette: why a text-editing command is disabled there (the palette takes the focus it would act on)
+  ///
+  /// In en, this message translates to:
+  /// **'Use the Edit menu or the keyboard'**
+  String get ideCmdEditUseMenu;
+
+  /// Desktop IDE menu: why a text-editing command is disabled
+  ///
+  /// In en, this message translates to:
+  /// **'No text field had focus'**
+  String get ideCmdNoTextFocus;
+
+  /// Desktop IDE menu: why Cut or Copy is disabled
+  ///
+  /// In en, this message translates to:
+  /// **'Nothing is selected'**
+  String get ideCmdNothingSelected;
+
+  /// Desktop IDE menu: why Cut, Paste, Undo or Redo is disabled in read-only text
+  ///
+  /// In en, this message translates to:
+  /// **'This text can\'t be edited'**
+  String get ideCmdReadOnlyText;
+
+  /// Desktop IDE command palette: why Open Folder is disabled when nothing can show the folder picker
+  ///
+  /// In en, this message translates to:
+  /// **'Open it from the IDE window'**
+  String get ideCmdNeedsWindow;
+
+  /// Desktop IDE title bar: toggle that shows the chat panel
+  ///
+  /// In en, this message translates to:
+  /// **'Show Chat'**
+  String get ideTitleShowChat;
+
+  /// Desktop IDE title bar: toggle that hides the chat panel
+  ///
+  /// In en, this message translates to:
+  /// **'Hide Chat'**
+  String get ideTitleHideChat;
+
+  /// Desktop IDE title bar: window button
+  ///
+  /// In en, this message translates to:
+  /// **'Minimize'**
+  String get ideWindowMinimize;
+
+  /// Desktop IDE title bar: window button, maximises or restores the window
+  ///
+  /// In en, this message translates to:
+  /// **'Maximize'**
+  String get ideWindowMaximize;
+
+  /// Desktop IDE title bar: window button, closes the app after backing up unsaved files
+  ///
+  /// In en, this message translates to:
+  /// **'Close'**
+  String get ideWindowClose;
+
+  /// Desktop IDE title bar: tooltip of the button that opens the command palette
+  ///
+  /// In en, this message translates to:
+  /// **'Search commands ({shortcut})'**
+  String ideTitleSearch(String shortcut);
+
+  /// Engineer: the page listing what the Engineer did
+  ///
+  /// In en, this message translates to:
+  /// **'Activity'**
+  String get engineerActivityTitle;
+
+  /// Engineer: the page of the server-side workspaces
+  ///
+  /// In en, this message translates to:
+  /// **'Cloud workspaces'**
+  String get engineerCloudWorkspacesTitle;
+
+  /// Phone Engineer tab
+  ///
+  /// In en, this message translates to:
+  /// **'New session'**
+  String get engineerNewSession;
+
+  /// Phone Engineer tab
+  ///
+  /// In en, this message translates to:
+  /// **'More'**
+  String get engineerMore;
+
+  /// Phone Engineer tab
+  ///
+  /// In en, this message translates to:
+  /// **'Search sessions'**
+  String get engineerSearchSessions;
+
+  /// Phone Engineer tab
+  ///
+  /// In en, this message translates to:
+  /// **'Active'**
+  String get engineerSectionActive;
+
+  /// Phone Engineer tab
+  ///
+  /// In en, this message translates to:
+  /// **'Earlier'**
+  String get engineerSectionEarlier;
+
+  /// Phone Engineer tab
+  ///
+  /// In en, this message translates to:
+  /// **'Show archived'**
+  String get engineerShowArchived;
+
+  /// Phone Engineer tab
+  ///
+  /// In en, this message translates to:
+  /// **'Hide archived'**
+  String get engineerHideArchived;
+
+  /// Phone Engineer tab
+  ///
+  /// In en, this message translates to:
+  /// **'Needs approval'**
+  String get engineerStatusNeedsApproval;
+
+  /// Phone Engineer tab
+  ///
+  /// In en, this message translates to:
+  /// **'Running'**
+  String get engineerStatusRunning;
+
+  /// Phone Engineer tab
+  ///
+  /// In en, this message translates to:
+  /// **'Done'**
+  String get engineerStatusDone;
+
+  /// Phone Engineer tab
+  ///
+  /// In en, this message translates to:
+  /// **'Failed'**
+  String get engineerStatusFailed;
+
+  /// Phone Engineer tab
+  ///
+  /// In en, this message translates to:
+  /// **'Stopped'**
+  String get engineerStatusStopped;
+
+  /// Phone Engineer tab
+  ///
+  /// In en, this message translates to:
+  /// **'Untitled session'**
+  String get engineerUntitledSession;
+
+  /// Phone Engineer tab
+  ///
+  /// In en, this message translates to:
+  /// **'No code sessions yet'**
+  String get engineerNoSessionsTitle;
+
+  /// Phone Engineer tab
+  ///
+  /// In en, this message translates to:
+  /// **'Start one to ask the Engineer about your code.'**
+  String get engineerNoSessionsMessage;
+
+  /// Phone Engineer tab
+  ///
+  /// In en, this message translates to:
+  /// **'No sessions match'**
+  String get engineerNoSessionsMatch;
+
+  /// Phone Engineer tab
+  ///
+  /// In en, this message translates to:
+  /// **'Computer connected'**
+  String get engineerComputerConnected;
+
+  /// Phone Engineer tab
+  ///
+  /// In en, this message translates to:
+  /// **'Remote Control'**
+  String get engineerMenuRemoteControl;
+
+  /// Phone Engineer tab
+  ///
+  /// In en, this message translates to:
+  /// **'Run history'**
+  String get engineerMenuRunHistory;
+
+  /// Phone Engineer tab
+  ///
+  /// In en, this message translates to:
+  /// **'Usage'**
+  String get engineerMenuUsage;
+
+  /// Phone Engineer tab
+  ///
+  /// In en, this message translates to:
+  /// **'GitHub'**
+  String get engineerMenuGithub;
+
+  /// Phone Engineer tab
+  ///
+  /// In en, this message translates to:
+  /// **'Engineer preferences'**
+  String get engineerMenuPreferences;
+
+  /// Phone Engineer tab
+  ///
+  /// In en, this message translates to:
+  /// **'Computer daemon'**
+  String get engineerMenuDaemon;
+
+  /// Phone Engineer tab
+  ///
+  /// In en, this message translates to:
+  /// **'Notifications'**
+  String get engineerMenuNotifications;
+
+  /// Phone Engineer tab
+  ///
+  /// In en, this message translates to:
+  /// **'Just now'**
+  String get engineerJustNow;
+
+  /// Phone Engineer tab
+  ///
+  /// In en, this message translates to:
+  /// **'{count} min ago'**
+  String engineerMinutesAgo(int count);
+
+  /// Phone Engineer tab
+  ///
+  /// In en, this message translates to:
+  /// **'Yesterday'**
+  String get engineerYesterday;
+
+  /// Phone Engineer tab
+  ///
+  /// In en, this message translates to:
+  /// **'On your computer · {folder}'**
+  String engineerOnComputer(String folder);
+
+  /// Phone Engineer tab
+  ///
+  /// In en, this message translates to:
+  /// **'No folder'**
+  String get engineerSessionNoFolder;
+
+  /// Phone Engineer tab
+  ///
+  /// In en, this message translates to:
+  /// **'Working in {folder}'**
+  String engineerSessionWorkingIn(String folder);
+
+  /// Phone Engineer tab
+  ///
+  /// In en, this message translates to:
+  /// **'Change'**
+  String get engineerSessionChangeFolder;
+
+  /// Phone Engineer tab
+  ///
+  /// In en, this message translates to:
+  /// **'Choose a folder or continue without one'**
+  String get engineerSessionChooseFolder;
+
+  /// Phone Engineer tab
+  ///
+  /// In en, this message translates to:
+  /// **'Continue without one'**
+  String get engineerSessionContinueWithout;
+
+  /// Phone Engineer tab
+  ///
+  /// In en, this message translates to:
+  /// **'Your computer no longer shares this folder'**
+  String get engineerSessionFolderNotShared;
+
+  /// Phone Engineer tab
+  ///
+  /// In en, this message translates to:
+  /// **'Details are not available on this phone.'**
+  String get engineerDetailsNotOnPhone;
+
+  /// Phone Engineer tab
+  ///
+  /// In en, this message translates to:
+  /// **'Approve'**
+  String get engineerApprove;
+
+  /// Phone Engineer tab
+  ///
+  /// In en, this message translates to:
+  /// **'Deny'**
+  String get engineerDeny;
+
+  /// Phone Engineer tab
+  ///
+  /// In en, this message translates to:
+  /// **'Where'**
+  String get engineerWhereLabel;
+
+  /// Phone Engineer tab
+  ///
+  /// In en, this message translates to:
+  /// **'Computer'**
+  String get engineerWhereComputer;
+
+  /// Phone Engineer tab
+  ///
+  /// In en, this message translates to:
+  /// **'Cloud'**
+  String get engineerWhereCloud;
+
+  /// Phone Engineer tab
+  ///
+  /// In en, this message translates to:
+  /// **'No code'**
+  String get engineerWhereNoCode;
+
+  /// Phone Engineer tab
+  ///
+  /// In en, this message translates to:
+  /// **'What should the Engineer do?'**
+  String get engineerFirstMessageHint;
+
+  /// Phone Engineer tab
+  ///
+  /// In en, this message translates to:
+  /// **'Start'**
+  String get engineerStartSession;
+
+  /// Phone Engineer tab
+  ///
+  /// In en, this message translates to:
+  /// **'Choose a session'**
+  String get engineerPaneTitle;
+
+  /// Phone Engineer tab
+  ///
+  /// In en, this message translates to:
+  /// **'Pick a session from the list to read it and reply.'**
+  String get engineerPaneMessage;
+
+  /// Settings > Remote Control: opens the pairing key dialog
+  ///
+  /// In en, this message translates to:
+  /// **'Pair a phone'**
+  String get ideRemotePairTile;
 
   /// Remote Control dialog: how to pair
   ///
@@ -11783,138 +12773,6 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Every command or file change started from the phone is approved on the phone first. This computer\'s own \"allow control from other devices\" switch still applies.'**
   String get ideRemoteApprovalNote;
-
-  /// Connectors panel heading
-  ///
-  /// In en, this message translates to:
-  /// **'Connectors'**
-  String get ideConnectorsTitle;
-
-  /// Connectors panel: the AURA daemon row
-  ///
-  /// In en, this message translates to:
-  /// **'This computer'**
-  String get ideConnectorsComputer;
-
-  /// Connectors panel: status
-  ///
-  /// In en, this message translates to:
-  /// **'Connected'**
-  String get ideConnectorsConnected;
-
-  /// Connectors panel: status
-  ///
-  /// In en, this message translates to:
-  /// **'Not connected'**
-  String get ideConnectorsNotConnected;
-
-  /// Connectors panel: status while loading
-  ///
-  /// In en, this message translates to:
-  /// **'Checking...'**
-  String get ideConnectorsChecking;
-
-  /// Connectors panel: status when the request failed
-  ///
-  /// In en, this message translates to:
-  /// **'Status unavailable'**
-  String get ideConnectorsUnknown;
-
-  /// Connectors panel: the GitHub row
-  ///
-  /// In en, this message translates to:
-  /// **'GitHub'**
-  String get ideConnectorsGithub;
-
-  /// Connectors panel: GitHub account
-  ///
-  /// In en, this message translates to:
-  /// **'Connected as {login}'**
-  String ideConnectorsGithubAs(String login);
-
-  /// Connectors panel: refresh button
-  ///
-  /// In en, this message translates to:
-  /// **'Refresh'**
-  String get ideConnectorsRefresh;
-
-  /// Test and Debug panel heading
-  ///
-  /// In en, this message translates to:
-  /// **'Test & Debug'**
-  String get ideTestDebugTitle;
-
-  /// Test and Debug panel status line
-  ///
-  /// In en, this message translates to:
-  /// **'Debugger: {status}'**
-  String ideTestDebugStatus(String status);
-
-  /// Test and Debug panel: start a session
-  ///
-  /// In en, this message translates to:
-  /// **'Debug current file'**
-  String get ideTestDebugRunFile;
-
-  /// Debug control
-  ///
-  /// In en, this message translates to:
-  /// **'Continue'**
-  String get ideTestDebugContinue;
-
-  /// Debug control
-  ///
-  /// In en, this message translates to:
-  /// **'Step over'**
-  String get ideTestDebugStepOver;
-
-  /// Debug control
-  ///
-  /// In en, this message translates to:
-  /// **'Step in'**
-  String get ideTestDebugStepIn;
-
-  /// Debug control
-  ///
-  /// In en, this message translates to:
-  /// **'Step out'**
-  String get ideTestDebugStepOut;
-
-  /// Debug control
-  ///
-  /// In en, this message translates to:
-  /// **'Stop'**
-  String get ideTestDebugStop;
-
-  /// Test and Debug panel: section
-  ///
-  /// In en, this message translates to:
-  /// **'Breakpoints'**
-  String get ideTestDebugBreakpoints;
-
-  /// Test and Debug panel: empty
-  ///
-  /// In en, this message translates to:
-  /// **'No breakpoints set.'**
-  String get ideTestDebugNoBreakpoints;
-
-  /// Test and Debug panel: no active file
-  ///
-  /// In en, this message translates to:
-  /// **'Open a file to debug it.'**
-  String get ideTestDebugNoFile;
-
-  /// Test and Debug panel: tests half
-  ///
-  /// In en, this message translates to:
-  /// **'Test discovery is not built yet.'**
-  String get ideTestDebugTestsNotBuilt;
-
-  /// Test and Debug panel: remove a breakpoint button tooltip
-  ///
-  /// In en, this message translates to:
-  /// **'Remove breakpoint'**
-  String get ideTestDebugRemoveBreakpoint;
 }
 
 class _AppLocalizationsDelegate

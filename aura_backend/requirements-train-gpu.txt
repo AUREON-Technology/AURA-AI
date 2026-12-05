@@ -1,0 +1,28 @@
+# GPU extras for the domain fine-tuning kit (deploy/finetune/alexu-cds/). Not part of the gateway
+# image, the training image or any lockfile: the kit's own Dockerfile installs this file.
+#
+# Versions match requirements.lock / requirements-train.txt for everything they share, so a kit
+# run trains with the same transformers and peft the backend's own tests exercise. torch is NOT
+# listed: the kit image installs the CUDA build of the lock's torch (2.13.0) itself, because the
+# lock pins the CPU build. bitsandbytes is the only package that exists only here (4-bit NF4 for
+# QLoRA); it needs a CUDA GPU and cannot be installed usefully on CPU.
+#
+# Not hash-locked (the CPU lock procedure does not cover CUDA wheels). Pin hashes before relying on
+# this for anything beyond a throwaway training box.
+transformers==5.15.1
+tokenizers==0.22.2
+safetensors==0.8.0
+huggingface-hub==1.28.0
+numpy==2.4.6
+pyyaml==6.0.3
+peft==0.21.0
+accelerate==1.15.0
+psutil==7.2.2
+bitsandbytes==0.50.2
+# Imported (not used at runtime here) by aura_core's logging/metrics modules that the trainer and
+# the dataset checks pull in. Same pins as requirements.lock.
+opentelemetry-api==1.45.2
+opentelemetry-sdk==1.45.2
+opentelemetry-semantic-conventions==0.66b2
+prometheus-client==0.26.0
+typing-extensions==4.16.0

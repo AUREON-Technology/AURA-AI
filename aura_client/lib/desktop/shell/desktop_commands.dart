@@ -24,6 +24,8 @@ import 'package:aura_client/desktop/events/ide_event.dart';
 import 'package:aura_client/desktop/events/ide_event_bus.dart';
 import 'package:aura_client/desktop/shell/desktop_actions.dart';
 import 'package:aura_client/desktop/state/state_notifiers.dart';
+import 'package:aura_client/desktop/workspace/open_folder.dart';
+import 'package:aura_client/desktop/workspace/workspace_welcome_page.dart';
 import 'package:aura_client/l10n/l10n.dart';
 
 /// Platform-appropriate modifier name for the shortcut hints.
@@ -36,19 +38,27 @@ String modifierLabel(TargetPlatform platform) =>
 /// state is a snapshot of the moment the palette was summoned, and the palette
 /// does not outlive that moment.
 ///
-/// The Windows app is the IDE, so there is no "Leave IDE" command: there is
-/// no other screen to leave to.
+/// The desktop app is the IDE, so there is no "Leave IDE" command. Settings is
+/// drawn inside it, and has its own command.
+///
+/// The menus (`menu/desktop_menus.dart`) are built from this same list, so a command is live or
+/// greyed in one place.
 List<AuraCommandItem> buildDesktopCommands(
   WidgetRef ref, {
   required TargetPlatform platform,
-  // Lets Save show a failure or a changed-on-disk question; without one Save still works, it just
-  // cannot ask, so it never overwrites a changed file.
+  // Lets Save show a failure or a changed-on-disk question, and Open Folder its dialogs; without
+  // one Save still works, it just cannot ask, so it never overwrites a changed file. It and [ref]
+  // must outlive whatever showed the command: Open Folder uses both after its picker returns.
   BuildContext? context,
+  // What the Edit commands act on: the focus from just before the menu opened. `null` (the
+  // palette, which takes that focus itself) leaves them disabled, saying where they work.
+  BuildContext? editTarget,
 }) {
   final mod = modifierLabel(platform);
   final layout = ref.read(layoutNotifierProvider);
   final layoutNotifier = ref.read(layoutNotifierProvider.notifier);
   final workspace = ref.read(workspaceNotifierProvider).activeWorkspace;
+  final hasRecent = ref.read(workspaceNotifierProvider).workspaces.isNotEmpty;
   final editor = ref.read(editorNotifierProvider);
   final eventBus = ref.read(ideEventBusProvider);
   final hasWorkspace = workspace != null;
@@ -61,8 +71,46 @@ List<AuraCommandItem> buildDesktopCommands(
   final noFileOpen = l10n.ideCmdNoFileOpen;
   final groupFile = l10n.ideCmdGroupFile;
   final groupView = l10n.ideCmdGroupView;
+  final groupEdit = l10n.ideCmdGroupEdit;
+  final target = _TextTarget.of(editTarget);
+
+  AuraCommandItem edit(String id, String title, IconData icon, String? shortcut, Intent intent) {
+    final reason = editTarget == null ? l10n.ideCmdEditUseMenu : target.whyNot(intent, l10n);
+    return AuraCommandItem(
+      id: id,
+      group: groupEdit,
+      title: title,
+      icon: icon,
+      trailing: shortcut,
+      disabledReason: reason,
+      // The same intent the field's own keyboard shortcut sends, through the same actions, so a
+      // field that handles the key differently (the code editor's undo history) does the same here.
+      // The menu runs it after closing; a field gone by then is left alone.
+      onInvoke: reason == null
+          ? () {
+              if (editTarget!.mounted) Actions.maybeInvoke(editTarget, intent);
+            }
+          : null,
+    );
+  }
 
   return [
+    AuraCommandItem(
+      id: 'file.openFolder',
+      group: groupFile,
+      title: l10n.ideMenuOpenFolder,
+      icon: Icons.folder_open_outlined,
+      disabledReason: context == null ? l10n.ideCmdNeedsWindow : null,
+      onInvoke: context == null ? null : () => openFolderFlow(context, ref),
+    ),
+    AuraCommandItem(
+      id: 'file.openRecent',
+      group: groupFile,
+      title: l10n.ideMenuOpenRecent,
+      icon: Icons.history,
+      disabledReason: context == null ? l10n.ideCmdNeedsWindow : (hasRecent ? null : l10n.workspaceNoRecent),
+      onInvoke: context == null || !hasRecent ? null : () => showRecentFolders(context),
+    ),
     AuraCommandItem(
       id: 'file.goToFile',
       group: groupFile,
@@ -94,10 +142,31 @@ List<AuraCommandItem> buildDesktopCommands(
       title: l10n.ideCmdCloseEditor,
       icon: Icons.close,
       trailing: '$mod+W',
-      disabledReason: activeTab == null ? noFileOpen : null,
-      onInvoke: activeTab == null
-          ? null
-          : () => ref.read(editorNotifierProvider.notifier).closeTab(activeTab.id),
+      // Settings counts as an editor to close: it is what covers the files while it is open.
+      disabledReason: activeTab == null && !layout.showSettings ? noFileOpen : null,
+      onInvoke: activeTab == null && !layout.showSettings ? null : () => closeActiveEditor(ref),
+    ),
+    AuraCommandItem(
+      id: 'app.exit',
+      group: groupFile,
+      title: l10n.ideCmdExit,
+      icon: Icons.exit_to_app,
+      // Through the window, so unsaved buffers are backed up first, as the close button does.
+      onInvoke: () => closeIdeWindow(ref),
+    ),
+    edit('edit.undo', l10n.ideMenuUndo, Icons.undo, '$mod+Z', const UndoTextIntent(SelectionChangedCause.keyboard)),
+    edit('edit.redo', l10n.ideMenuRedo, Icons.redo, '$mod+Shift+Z', const RedoTextIntent(SelectionChangedCause.keyboard)),
+    edit('edit.cut', l10n.ideMenuCut, Icons.content_cut, '$mod+X', const CopySelectionTextIntent.cut(SelectionChangedCause.keyboard)),
+    edit('edit.copy', l10n.ideMenuCopy, Icons.content_copy, '$mod+C', CopySelectionTextIntent.copy),
+    edit('edit.paste', l10n.ideMenuPaste, Icons.content_paste, '$mod+V', const PasteTextIntent(SelectionChangedCause.keyboard)),
+    edit('edit.selectAll', l10n.ideMenuSelectAll, Icons.select_all, '$mod+A', const SelectAllTextIntent(SelectionChangedCause.keyboard)),
+    AuraCommandItem(
+      id: 'view.commandPalette',
+      group: groupView,
+      title: l10n.ideMenuShowAllCommands,
+      icon: Icons.keyboard_command_key,
+      trailing: '$mod+Shift+P',
+      onInvoke: () => eventBus.publish(const ShowCommandPaletteRequested()),
     ),
     AuraCommandItem(
       id: 'view.explorer',
@@ -115,11 +184,12 @@ List<AuraCommandItem> buildDesktopCommands(
       onInvoke: layoutNotifier.showSourceControlPanel,
     ),
     AuraCommandItem(
+      // The id predates the move into Source Control and stays, so nothing keyed on it breaks.
       id: 'view.controlCenter',
       group: groupView,
-      title: l10n.ideCmdShowControlCenter,
+      title: l10n.ideCmdShowAgentTasks,
       icon: Icons.auto_awesome_outlined,
-      onInvoke: layoutNotifier.showControlCenterPanel,
+      onInvoke: layoutNotifier.showSourceControlPanel,
     ),
     AuraCommandItem(
       id: 'view.toggleSidebar',
@@ -151,6 +221,35 @@ List<AuraCommandItem> buildDesktopCommands(
       },
     ),
     AuraCommandItem(
+      id: 'view.problems',
+      group: groupView,
+      title: l10n.ideCmdShowProblems,
+      icon: Icons.error_outline,
+      onInvoke: () => showBottomTab(ref, BottomTab.problems),
+    ),
+    AuraCommandItem(
+      id: 'view.output',
+      group: groupView,
+      title: l10n.ideCmdShowOutput,
+      icon: Icons.notes,
+      onInvoke: () => showBottomTab(ref, BottomTab.output),
+    ),
+    AuraCommandItem(
+      id: 'view.debugConsole',
+      group: groupView,
+      title: l10n.ideCmdShowDebugConsole,
+      icon: Icons.bug_report_outlined,
+      onInvoke: () => showBottomTab(ref, BottomTab.debugConsole),
+    ),
+    AuraCommandItem(
+      id: 'view.settings',
+      group: groupView,
+      title: l10n.ideCmdOpenSettings,
+      icon: Icons.settings_outlined,
+      trailing: '$mod+,',
+      onInvoke: () => eventBus.publish(const ShowSettingsRequested()),
+    ),
+    AuraCommandItem(
       id: 'aura.toggleAgentPanel',
       group: 'AURA',
       title: layout.showSecondarySidebar ? l10n.ideCmdHideAgent : l10n.ideCmdShowAgent,
@@ -164,8 +263,10 @@ List<AuraCommandItem> buildDesktopCommands(
       title: l10n.ideCmdInlineCompletion,
       icon: Icons.auto_fix_high_outlined,
       trailing: '$mod+Space',
-      disabledReason: activeTab == null ? noFileOpen : null,
-      onInvoke: activeTab == null
+      disabledReason: activeTab == null
+          ? noFileOpen
+          : (layout.showSettings ? l10n.ideCmdSettingsCoversFile : null),
+      onInvoke: activeTab == null || layout.showSettings
           ? null
           : () => eventBus.publish(const RequestInlineCompletionRequested()),
     ),
@@ -183,4 +284,39 @@ List<AuraCommandItem> buildDesktopCommands(
           : null,
     ),
   ];
+}
+
+/// The text field an Edit command would act on, read from its [EditableText] without registering
+/// any dependency on it.
+class _TextTarget {
+  const _TextTarget(this._field);
+
+  factory _TextTarget.of(BuildContext? context) {
+    if (context == null || !context.mounted) return const _TextTarget(null);
+    final field = context is StatefulElement && context.state is EditableTextState
+        ? context.state as EditableTextState
+        : context.findAncestorStateOfType<EditableTextState>();
+    return _TextTarget(field);
+  }
+
+  final EditableTextState? _field;
+
+  /// Why [intent] cannot run on this field, or `null` when it can. Mirrors what EditableText
+  /// itself allows, so nothing is offered that the field would then ignore.
+  String? whyNot(Intent intent, AppLocalizations l10n) {
+    final field = _field;
+    if (field == null || !field.mounted) return l10n.ideCmdNoTextFocus;
+    final readOnly = field.widget.readOnly;
+    final selection = field.textEditingValue.selection;
+    final hasSelection = selection.isValid && !selection.isCollapsed;
+    return switch (intent) {
+      CopySelectionTextIntent(collapseSelection: false) =>
+        hasSelection && !field.widget.obscureText ? null : l10n.ideCmdNothingSelected,
+      CopySelectionTextIntent() => readOnly
+          ? l10n.ideCmdReadOnlyText
+          : (hasSelection && !field.widget.obscureText ? null : l10n.ideCmdNothingSelected),
+      SelectAllTextIntent() => null,
+      _ => readOnly ? l10n.ideCmdReadOnlyText : null,
+    };
+  }
 }

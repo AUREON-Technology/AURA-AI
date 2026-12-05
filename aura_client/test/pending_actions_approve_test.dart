@@ -37,7 +37,7 @@ void main() {
   ProviderContainer scope() {
     final container = ProviderContainer(overrides: [databaseProvider.overrideWith((ref) => db)]);
     addTearDown(container.dispose);
-    container.read(pendingActionsProvider.notifier).setActions(List.of(_actions));
+    container.read(pendingActionsProvider('default_session').notifier).setActions(List.of(_actions));
     return container;
   }
 
@@ -49,7 +49,7 @@ void main() {
 
     expect(await db.select(db.tasks).get(), hasLength(1));
     expect(outcomes.whereType<Object>(), hasLength(1), reason: 'the second tap is ignored');
-    expect(c.read(pendingActionsProvider), isEmpty);
+    expect(c.read(pendingActionsProvider('default_session')), isEmpty);
     expect(c.read(chatViewModelProvider).approvingActions, isFalse);
   });
 
@@ -71,7 +71,7 @@ void main() {
         // No Aura theme: its Google Fonts would be fetched over the network inside runAsync.
         localizationsDelegates: AppLocalizations.localizationsDelegates,
         supportedLocales: AppLocalizations.supportedLocales,
-        home: const Scaffold(body: PendingActionsCard()),
+        home: const Scaffold(body: PendingActionsCard(conversationId: 'default_session')),
       ),
     ));
     await tester.pump();

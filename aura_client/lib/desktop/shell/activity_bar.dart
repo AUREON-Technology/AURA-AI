@@ -1,33 +1,27 @@
-/// Activity bar for Desktop IDE.
+/// Activity bar (the rail) for the Desktop IDE (docs/design/aura-ide/main-window.jpg).
 ///
-/// Far-left vertical bar: Explorer, Go to File, Source Control, AURA Agents,
-/// AURA Control Center, and the bottom Panel toggle.
+/// Explorer and Source Control, then what the design draws but is not built yet (greyed), and
+/// Settings at the foot. Go to File and the bottom panel are in the menus, on the keyboard and in
+/// the command palette; the chat and the panel also have title bar toggles.
 library;
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:aura_client/core/design_system/design_system.dart';
-import 'package:aura_client/desktop/diagnostics/diagnostics_notifier.dart';
+import 'package:aura_client/desktop/control_center/control_center_notifier.dart';
 import 'package:aura_client/desktop/events/ide_event.dart';
 import 'package:aura_client/desktop/events/ide_event_bus.dart';
-import 'package:aura_client/desktop/shell/account_menu.dart';
+import 'package:aura_client/desktop/shell/unavailable.dart';
 import 'package:aura_client/desktop/state/desktop_application_state.dart';
 import 'package:aura_client/desktop/state/state_notifiers.dart';
 import 'package:aura_client/l10n/l10n.dart';
 
 class ActivityBar extends ConsumerWidget {
-  const ActivityBar({
-    super.key,
-    this.agentPanelFloating = false,
-    this.sidebarFloating = false,
-  });
+  const ActivityBar({super.key, this.agentPanelFloating = false});
 
   /// The AI panel is floating over the content area (narrow windows), so a
   /// primary sidebar opened underneath it would not be visible.
   final bool agentPanelFloating;
-
-  /// The primary sidebar is floating over the content area.
-  final bool sidebarFloating;
 
   /// Opens [panel] in the primary sidebar, or closes it if it is already the
   /// one showing.
@@ -54,212 +48,110 @@ class ActivityBar extends ConsumerWidget {
     }
   }
 
-  /// Toggles the bottom panel -- or, while something floats over the content
-  /// area, closes what floats and shows the bottom panel, which would
-  /// otherwise open behind the scrim.
-  void _openBottomPanel(LayoutNotifier notifier, LayoutState layoutState) {
-    if (!agentPanelFloating && !sidebarFloating) {
-      notifier.toggleBottomPanel();
-      return;
-    }
-    if (agentPanelFloating) notifier.toggleSecondarySidebar();
-    if (sidebarFloating) notifier.togglePrimarySidebar();
-    if (!layoutState.showBottomPanel) notifier.toggleBottomPanel();
-  }
-
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    final l10n = context.l10n;
     final ideDensity = context.ideDensity;
     final palette = AuraPalette.of(context);
     final layoutState = ref.watch(layoutNotifierProvider);
-    // Quick Open searches the *workspace*, so with no workspace open there is
-    // nothing for it to search. DesktopShell's handler already returns early in
-    // that case -- disabling the control says so instead of swallowing the tap.
-    final hasWorkspace = ref.watch(workspaceNotifierProvider).activeWorkspace != null;
-    // The bottom panel is collapsed by default (LayoutState.showBottomPanel),
-    // and the Problems count lives on that panel's own tab strip -- so until
-    // now a new diagnostic was invisible in exactly the state the IDE starts
-    // in. This is the only always-visible surface it has.
-    final problemCount = ref.watch(diagnosticsNotifierProvider.select((s) => s.totalCount));
+    // The git status is only the open folder's own: after a switch to a folder that has not been
+    // read, the previous one's changes are not this one's.
+    final folder = ref.watch(workspaceNotifierProvider.select((w) => w.activeWorkspaceId));
+    final changedFiles = ref.watch(
+      gitNotifierProvider.select((g) => folder != null && g.workspaceId == folder ? g.files.length : 0),
+    );
+    // Agent tasks belong to no particular folder.
+    final tasks = ref.watch(controlCenterNotifierProvider.select((s) => s.tasks.length));
+    final gap = SizedBox(height: ideDensity.spacingScale * AuraSpacing.md);
 
-    return Container(
-      width: ideDensity.activityBarWidth,
-      color: palette.surface,
-      child: Column(
-        children: [
-          // App icon / logo
-          Padding(
-            padding: EdgeInsets.all(ideDensity.spacingScale * AuraSpacing.md),
-            child: ClipRRect(
-              borderRadius: BorderRadius.circular(AuraRadius.sm),
-              child: Image.asset(
-                'assets/app_icon.png',
-                width: 28,
-                height: 28,
-                fit: BoxFit.contain,
-              ),
+    // Spaced as the live items are (see _ActivityItem).
+    Widget unavailable(String label, IconData icon) => Padding(
+          padding: EdgeInsets.symmetric(vertical: ideDensity.spacingScale * AuraSpacing.xs),
+          child: AuraUnavailable(
+            label: label,
+            child: SizedBox.square(
+              dimension: ideDensity.activityBarWidth,
+              child: Icon(icon, size: 20, color: palette.textSecondary),
             ),
           ),
-          // Activity items sit right under the logo, as in every IDE: they used to be centred
-          // between two Spacers, leaving a third of the bar empty above them.
-          Expanded(
-            child: SingleChildScrollView(
-              child: Column(
-                children: [
-          _ActivityItem(
-            icon: Icons.folder_outlined,
-            selectedIcon: Icons.folder,
-            label: context.l10n.ideActivityExplorer,
-            tooltip: context.l10n.ideActivityExplorerTooltip,
-            isSelected: layoutState.showPrimarySidebar &&
-                layoutState.primarySidebarPanel == PrimarySidebarPanel.explorer,
-            onTap: () {
-              final notifier = ref.read(layoutNotifierProvider.notifier);
-              _openPrimary(notifier, layoutState, PrimarySidebarPanel.explorer, notifier.showExplorerPanel);
-            },
-            density: ideDensity,
-          ),
-          // Was an enabled icon wired to `onTap: () {}`. A control that renders
-          // as actionable and does nothing teaches the user the app is
-          // unreliable, so this now drives the Quick Open flow that already
-          // exists on the event bus -- and is named for what it actually does
-          // (find a file by name), not for the workspace-wide content search
-          // that does not exist yet.
-          _ActivityItem(
-            icon: Icons.find_in_page_outlined,
-            selectedIcon: Icons.find_in_page,
-            label: context.l10n.ideActivityGoToFile,
-            tooltip: context.l10n.ideActivityGoToFileTooltip,
-            isSelected: false,
-            onTap: hasWorkspace
-                ? () => ref.read(ideEventBusProvider).publish(const ShowQuickOpenRequested())
-                : null,
-            density: ideDensity,
-          ),
-          _ActivityItem(
-            icon: Icons.source_outlined,
-            selectedIcon: Icons.source,
-            label: context.l10n.ideActivitySourceControl,
-            tooltip: context.l10n.ideActivitySourceControl,
-            isSelected: layoutState.showPrimarySidebar &&
-                layoutState.primarySidebarPanel == PrimarySidebarPanel.sourceControl,
-            onTap: () {
-              final notifier = ref.read(layoutNotifierProvider.notifier);
-              _openPrimary(
-                notifier,
-                layoutState,
-                PrimarySidebarPanel.sourceControl,
-                notifier.showSourceControlPanel,
-              );
-            },
-            density: ideDensity,
-          ),
-          _ActivityItem(
-            icon: Icons.smart_toy_outlined,
-            selectedIcon: Icons.smart_toy,
-            label: context.l10n.ideActivityAgents,
-            tooltip: context.l10n.ideActivityAgentsTooltip,
-            isSelected: layoutState.showSecondarySidebar,
-            onTap: () => ref.read(layoutNotifierProvider.notifier).toggleSecondarySidebar(),
-            density: ideDensity,
-          ),
-          _ActivityItem(
-            icon: Icons.auto_awesome_outlined,
-            selectedIcon: Icons.auto_awesome,
-            label: 'AURA',
-            tooltip: context.l10n.ideActivityControlCenterTooltip,
-            isSelected: layoutState.showPrimarySidebar &&
-                layoutState.primarySidebarPanel == PrimarySidebarPanel.controlCenter,
-            onTap: () {
-              final notifier = ref.read(layoutNotifierProvider.notifier);
-              _openPrimary(
-                notifier,
-                layoutState,
-                PrimarySidebarPanel.controlCenter,
-                notifier.showControlCenterPanel,
-              );
-            },
-            density: ideDensity,
-          ),
-          _ActivityItem(
-            icon: Icons.hub_outlined,
-            selectedIcon: Icons.hub,
-            label: context.l10n.ideActivityConnectors,
-            tooltip: context.l10n.ideActivityConnectors,
-            isSelected: layoutState.showPrimarySidebar &&
-                layoutState.primarySidebarPanel == PrimarySidebarPanel.connectors,
-            onTap: () {
-              final notifier = ref.read(layoutNotifierProvider.notifier);
-              _openPrimary(notifier, layoutState, PrimarySidebarPanel.connectors,
-                  () => notifier.showPrimaryPanel(PrimarySidebarPanel.connectors));
-            },
-            density: ideDensity,
-          ),
-          _ActivityItem(
-            icon: Icons.bug_report_outlined,
-            selectedIcon: Icons.bug_report,
-            label: context.l10n.ideActivityTestDebug,
-            tooltip: context.l10n.ideActivityTestDebug,
-            isSelected: layoutState.showPrimarySidebar &&
-                layoutState.primarySidebarPanel == PrimarySidebarPanel.testDebug,
-            onTap: () {
-              final notifier = ref.read(layoutNotifierProvider.notifier);
-              _openPrimary(notifier, layoutState, PrimarySidebarPanel.testDebug,
-                  () => notifier.showPrimaryPanel(PrimarySidebarPanel.testDebug));
-            },
-            density: ideDensity,
-          ),
-          // Visible but not built (2026-12-05 spec D-4): disabled, and the tooltip says why.
-          _ActivityItem(
-            icon: Icons.search_outlined,
-            selectedIcon: Icons.search,
-            label: context.l10n.ideActivitySearch,
-            tooltip: '${context.l10n.ideActivitySearch} - ${context.l10n.ideActivityNotBuilt}',
-            isSelected: false,
-            onTap: null,
-            density: ideDensity,
-          ),
-          _ActivityItem(
-            icon: Icons.computer_outlined,
-            selectedIcon: Icons.computer,
-            label: context.l10n.ideActivityRemoteExplorer,
-            tooltip: '${context.l10n.ideActivityRemoteExplorer} - ${context.l10n.ideActivityNotBuilt}',
-            isSelected: false,
-            onTap: null,
-            density: ideDensity,
-          ),
-          _ActivityItem(
-            icon: Icons.extension_outlined,
-            selectedIcon: Icons.extension,
-            label: context.l10n.ideActivityExtensions,
-            tooltip: '${context.l10n.ideActivityExtensions} - ${context.l10n.ideActivityNotBuilt}',
-            isSelected: false,
-            onTap: null,
-            density: ideDensity,
-          ),
-                ],
+        );
+
+    return Material(
+      color: palette.background,
+      child: SizedBox(
+        width: ideDensity.activityBarWidth,
+        child: Column(
+          children: [
+            // The items scroll in a window too short for them; Settings stays at the foot.
+            Expanded(
+              child: ScrollConfiguration(
+                behavior: ScrollConfiguration.of(context).copyWith(scrollbars: false),
+                child: SingleChildScrollView(
+                  child: Column(
+                    children: [
+                      gap,
+                      _ActivityItem(
+                        icon: Icons.folder_outlined,
+                        selectedIcon: Icons.folder,
+                        label: l10n.ideActivityExplorer,
+                        tooltip: l10n.ideActivityExplorerTooltip,
+                        isSelected: layoutState.showPrimarySidebar &&
+                            layoutState.primarySidebarPanel == PrimarySidebarPanel.explorer,
+                        onTap: () {
+                          final notifier = ref.read(layoutNotifierProvider.notifier);
+                          _openPrimary(
+                              notifier, layoutState, PrimarySidebarPanel.explorer, notifier.showExplorerPanel);
+                        },
+                        density: ideDensity,
+                      ),
+                      _ActivityItem(
+                        icon: Icons.source_outlined,
+                        selectedIcon: Icons.source,
+                        label: l10n.ideActivitySourceControl,
+                        tooltip: l10n.ideActivitySourceControl,
+                        badgeCount: changedFiles + tasks,
+                        badgeSemanticLabel: l10n.ideActivitySourceControlBadge,
+                        isSelected: layoutState.showPrimarySidebar &&
+                            layoutState.primarySidebarPanel == PrimarySidebarPanel.sourceControl,
+                        onTap: () {
+                          final notifier = ref.read(layoutNotifierProvider.notifier);
+                          _openPrimary(
+                            notifier,
+                            layoutState,
+                            PrimarySidebarPanel.sourceControl,
+                            notifier.showSourceControlPanel,
+                          );
+                        },
+                        density: ideDensity,
+                      ),
+                      unavailable(l10n.ideActivityConnectors, Icons.power_outlined),
+                      unavailable(l10n.ideActivityTestAndDebug, Icons.science_outlined),
+                      gap,
+                      unavailable(l10n.ideActivitySearch, Icons.search),
+                      unavailable(l10n.ideActivityRemoteExplorer, Icons.desktop_windows_outlined),
+                      unavailable(l10n.ideActivityExtensions, Icons.extension_outlined),
+                    ],
+                  ),
+                ),
               ),
             ),
-          ),
-          const AccountMenuButton(),
-          // This has always called `toggleBottomPanel()`. It was labelled
-          // "Settings" with a gear, which taught the wrong model of where
-          // settings live and left the panel itself undiscoverable. Labelled
-          // for its behaviour; a real Settings entry is tracked separately
-          // (UX_BASELINE_AUDIT.md F-02) rather than faked here.
-          _ActivityItem(
-            icon: Icons.terminal_outlined,
-            selectedIcon: Icons.terminal,
-            label: context.l10n.ideActivityPanel,
-            tooltip: context.l10n.ideActivityPanelTooltip,
-            badgeCount: problemCount,
-            badgeSemanticLabel: (count) => context.l10n.ideActivityPanelProblems(count),
-            isSelected: layoutState.showBottomPanel,
-            onTap: () => _openBottomPanel(ref.read(layoutNotifierProvider.notifier), layoutState),
-            density: ideDensity,
-          ),
-          SizedBox(height: ideDensity.spacingScale * AuraSpacing.md),
-        ],
+            // The IDE's only visible way to Settings, and so to Profile and sign-out.
+            _ActivityItem(
+              icon: Icons.settings_outlined,
+              selectedIcon: Icons.settings,
+              label: l10n.ideActivitySettings,
+              tooltip: l10n.ideActivitySettings,
+              isSelected: layoutState.showSettings,
+              // Again while Settings is open: brought back in front of anything floating over it,
+              // on the category it already shows rather than back on the first one.
+              onTap: () => ref.read(ideEventBusProvider).publish(ShowSettingsRequested(
+                    layoutState.showSettings ? layoutState.settingsCategory : IdeSettingsCategory.commonlyUsed,
+                  )),
+              density: ideDensity,
+            ),
+            gap,
+          ],
+        ),
       ),
     );
   }
@@ -283,9 +175,7 @@ class _ActivityItem extends StatelessWidget {
   final String label;
   final bool isSelected;
 
-  /// `null` renders the item disabled. The bar had an item wired to an empty
-  /// callback instead, which looks identical to an enabled one.
-  final VoidCallback? onTap;
+  final VoidCallback onTap;
   final AuraIdeDensity density;
 
   /// The bar is icon-only, so without this the label exists for screen
@@ -295,8 +185,8 @@ class _ActivityItem extends StatelessWidget {
   /// Count of things needing attention behind this item. `0` renders nothing.
   final int badgeCount;
 
-  /// The whole semantic label for a non-zero [badgeCount], e.g. "Panel, 3
-  /// problems" (localized, so the plural is the language's own). A bare
+  /// The whole semantic label for a non-zero [badgeCount], e.g. "Source Control,
+  /// 3 pending items" (localized, so the plural is the language's own). A bare
   /// number read aloud says nothing about what it counts, and a coloured dot
   /// says nothing at all.
   final String Function(int count)? badgeSemanticLabel;
@@ -304,12 +194,7 @@ class _ActivityItem extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final palette = AuraPalette.of(context);
-    final isEnabled = onTap != null;
-    final iconColor = !isEnabled
-        ? palette.textDisabled
-        : isSelected
-            ? palette.brand
-            : palette.textSecondary;
+    final iconColor = isSelected ? palette.brand : palette.textSecondary;
 
     final badgeText = badgeCount > 99 ? '99+' : '$badgeCount';
     final semanticLabel = badgeCount > 0 && badgeSemanticLabel != null
@@ -322,7 +207,7 @@ class _ActivityItem extends StatelessWidget {
       // Selection is otherwise conveyed by a tint and a 6px dot -- i.e. by
       // colour and a shape a screen reader never sees.
       selected: isSelected,
-      enabled: isEnabled,
+      enabled: true,
       child: Tooltip(
         message: tooltip ?? label,
         waitDuration: AuraMotion.emphasized,
@@ -366,7 +251,8 @@ class _ActivityItem extends StatelessWidget {
                           padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 1),
                           constraints: const BoxConstraints(minWidth: 14),
                           decoration: BoxDecoration(
-                            color: palette.danger,
+                            // A count of work waiting, not an error.
+                            color: palette.brand,
                             borderRadius: BorderRadius.circular(AuraRadius.pill),
                           ),
                           child: Text(
