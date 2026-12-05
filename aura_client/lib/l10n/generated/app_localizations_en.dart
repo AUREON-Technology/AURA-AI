@@ -7506,4 +7506,152 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get engineerPaneMessage =>
       'Pick a session from the list to read it and reply.';
+
+  @override
+  String get engineerNotifTitle => 'Notifications';
+
+  @override
+  String get engineerNotifIntro =>
+      'Alerts reach your phone when it is locked. They say what happened, never what the session was doing.';
+
+  @override
+  String get engineerNotifNeedsApproval => 'Needs approval';
+
+  @override
+  String get engineerNotifNeedsApprovalHelp =>
+      'A session is waiting for your yes, or a build\'s plan is ready to review.';
+
+  @override
+  String get engineerNotifFinished => 'Session finished';
+
+  @override
+  String get engineerNotifFinishedHelp => 'A session or a build finished.';
+
+  @override
+  String get engineerNotifFailed => 'Errors and failed tests';
+
+  @override
+  String get engineerNotifFailedHelp =>
+      'A session failed, or its last command or test failed.';
+
+  @override
+  String get engineerQuietTitle => 'Quiet hours';
+
+  @override
+  String get engineerQuietHelp =>
+      'No alerts at all in this window. They still appear in the app.';
+
+  @override
+  String get engineerQuietFrom => 'From';
+
+  @override
+  String get engineerQuietTo => 'To';
+
+  @override
+  String engineerQuietZone(String zone) {
+    return 'Time zone: $zone';
+  }
+
+  @override
+  String get engineerNotifDenied =>
+      'Alerts are off in your phone\'s settings. Turn them on there to get them while your phone is locked.';
+
+  @override
+  String get engineerNotifUnsupported =>
+      'This device cannot receive alerts yet. They appear in the app.';
+
+  @override
+  String get engineerNotifSaveFailed =>
+      'Could not save your settings. Try again.';
+
+  @override
+  String get engineerRcTitle => 'Remote Control';
+
+  @override
+  String get engineerRcDesktops => 'Connected desktops';
+
+  @override
+  String get engineerRcNone => 'No desktop is paired';
+
+  @override
+  String get engineerRcNoneMessage =>
+      'Open AURA AI IDE on your computer and sign in with this account. It shows up here once it is paired.';
+
+  @override
+  String get engineerRcOnline => 'Online';
+
+  @override
+  String get engineerRcOffline => 'Offline';
+
+  @override
+  String engineerRcLastSeen(String when) {
+    return 'Last seen $when';
+  }
+
+  @override
+  String get engineerRcNeverSeen => 'Not seen yet';
+
+  @override
+  String get engineerRcRemoteOn => 'Remote Control is on';
+
+  @override
+  String get engineerRcRemoteOff => 'Remote Control is off at the computer';
+
+  @override
+  String get engineerRcDisconnect => 'Disconnect';
+
+  @override
+  String engineerRcDisconnectTitle(String name) {
+    return 'Disconnect $name?';
+  }
+
+  @override
+  String get engineerRcDisconnectBody =>
+      'The computer has to be paired again before the Engineer can use it.';
+
+  @override
+  String get engineerRcDisconnected => 'Disconnected';
+
+  @override
+  String get engineerRcCommandsAlwaysAsk =>
+      'Commands always ask you first, on the phone.';
+
+  @override
+  String get engineerRcAutoApprove => 'Auto-approve file edits';
+
+  @override
+  String get engineerRcOldServer =>
+      'This server cannot list your computers yet.';
+
+  @override
+  String get engineerRcUnnamed => 'Unnamed computer';
+
+  @override
+  String get engineerChangesTitle => 'Changes';
+
+  @override
+  String get engineerChangesCopy => 'Copy';
+
+  @override
+  String get engineerChangesCut => 'Too large to show in full. The end is cut.';
+
+  @override
+  String get engineerChangesSecret => 'This file is not shown.';
+
+  @override
+  String get engineerChangesBasis =>
+      'Built from what the Engineer was asked to change, not from the file on your computer.';
+
+  @override
+  String get engineerChangesNone => 'No change was recorded.';
+
+  @override
+  String engineerChangeCounts(int added, int removed) {
+    return '+$added −$removed';
+  }
+
+  @override
+  String engineerChangeCountsUnknown(int added) {
+    return '+$added';
+  }
 }

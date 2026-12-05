@@ -18,6 +18,7 @@ import 'package:aura_client/core/config/app_links.dart';
 import 'package:aura_client/core/config/backend_url_provider.dart';
 import 'package:aura_client/core/config/config.dart';
 import 'package:aura_client/core/database/database_provider.dart';
+import 'package:aura_client/core/notifications/push_registrar.dart';
 import 'package:aura_client/core/security/aura_secure_storage.dart';
 import 'package:aura_client/core/sync/sync_client.dart';
 import 'package:aura_client/core/undo/undoable_deletes.dart';
@@ -500,6 +501,8 @@ class AuthNotifier extends AsyncNotifier<UserProfile?> {
       debugPrint("[Auth] pending deletes before sign-out failed (continuing): $e");
     }
     await _abandonIdentity(); // also fine when this device never used the identity provider
+    // Stop alerts for this install while the token still works. Best effort and bounded.
+    await ref.read(pushRegistrarProvider).unregister();
 
     // Last chance to upload offline edits before they are wiped below.
     // Best effort and bounded: signing out must work offline too, and an
