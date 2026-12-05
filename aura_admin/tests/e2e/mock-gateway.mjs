@@ -633,6 +633,7 @@ const state = {
   graceKeys: [],
   // Recorded offline payments (SaaS P1-G): each call's Idempotency-Key and what it carried.
   recordKeys: [],
+  voided: [],
   recorded: [],
   invites: [],
   // Background admin operations by id (audit A6); each succeeds shortly after it starts.
@@ -880,7 +881,7 @@ const server = http.createServer(async (request, response) => {
 
   if (method === "GET" && path === "/__test/customer-lists") {
     json(response, 200, { calls: state.customerLists, grace_calls: state.graceCalls, grace_keys: state.graceKeys,
-      record_keys: state.recordKeys, recorded: state.recorded, invites: state.invites });
+      record_keys: state.recordKeys, voided: state.voided, recorded: state.recorded, invites: state.invites });
     return;
   }
 
@@ -967,6 +968,7 @@ const server = http.createServer(async (request, response) => {
   if (method === "POST" && path === "/__test/reset-customers") {
     state.customers = JSON.parse(CUSTOMERS_AT_START);
     state.recordKeys = [];
+    state.voided = [];
     state.recorded = [];
     state.invites = [];
     state.users = JSON.parse(USERS_AT_START);
@@ -1979,7 +1981,7 @@ const server = http.createServer(async (request, response) => {
     if (!(paidOn <= today) || paidOn < today - 61 * 86_400_000) return auraError(response, 422, "validation_error", "the payment date must be within the last 60 days");
     if (existing && (existing.provider === "apple" || existing.provider === "google")) return auraError(response, 409, "conflict", "this workspace is subscribed through an app store; cancel it there first");
     const periodEnd = new Date(Date.now() + 30 * 86_400_000).toISOString();
-    const last = { status: "paid", amount_piastres: body.amount_piastres, method: `OFFLINE:${body.method}`, reference: body.reference, at: new Date(paidOn).toISOString() };
+    const last = { id: `pay-${state.recorded.length + 1}`, status: "paid", amount_piastres: body.amount_piastres, method: `OFFLINE:${body.method}`, reference: body.reference, at: new Date(paidOn).toISOString() };
     if (existing) {
       Object.assign(existing, { plan: plan.id, seats: body.seats, status: "active", provider: "manual", period_end: periodEnd, grace_until: null, last_payment: last });
     } else {
@@ -1992,9 +1994,34 @@ const server = http.createServer(async (request, response) => {
     if (owned) Object.assign(owned, { plan: plan.id, seats: body.seats, plan_source: "subscription" });
     state.recorded.push({ workspace_id: workspaceId, ...body });
     json(response, 200, {
-      payment_id: `pay-${state.recorded.length}`, status: "paid", provider: "manual", plan: plan.id, seats: body.seats,
+      payment_id: last.id, status: "paid", provider: "manual", plan: plan.id, seats: body.seats,
       period_end: periodEnd, receipt: body.email ? "sent" : "no_address",
     });
+    return;
+  }
+
+  // aura_core/api/billing.py void_offline_payment (SaaS P1-G): SuperAdmin + step-up grant; only the
+  // payment holding the current period of a manual subscription; the plan ends.
+  const voidMatch = path.match(/^\/api\/v3\/admin\/customers\/([^/]+)\/void-payment$/);
+  if (method === "POST" && voidMatch) {
+    if (!coreGate(response, who, "SuperAdmin")) return;
+    const grant = request.headers["x-aura-step-up"];
+    const found = grant && state.control.grants[grant];
+    if (!found || found.sub !== who.uid || found.expires < Date.now()) {
+      auraError(response, 403, "authorization_error", "this change needs a fresh sign-in", false, { reason: "step_up_required" });
+      return;
+    }
+    const body = await readBody(request);
+    const workspaceId = decodeURIComponent(voidMatch[1]);
+    const row = state.customers.find((item) => item.workspace_id === workspaceId);
+    if (!body.reason || !String(body.reason).trim()) return auraError(response, 422, "validation_error", "a reason is needed");
+    if (!row || row.provider !== "manual" || !row.last_payment || row.last_payment.id !== body.payment_id) {
+      return auraError(response, 409, "conflict", "that is not the offline payment holding the current period");
+    }
+    Object.assign(row, { status: "expired" });
+    row.last_payment = { ...row.last_payment, status: "refunded" };
+    state.voided.push({ workspace_id: workspaceId, payment_id: body.payment_id, reason: body.reason });
+    json(response, 200, { payment_id: body.payment_id, status: "refunded", subscription: "expired" });
     return;
   }
 

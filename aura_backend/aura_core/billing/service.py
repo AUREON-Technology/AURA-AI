@@ -37,6 +37,7 @@ from ..domain.billing import (
     SubscriptionStatus,
     advance,
     apply_payment,
+    is_offline,
     price_for,
     proration_for,
 )
@@ -199,7 +200,7 @@ class BillingService:
                 "period_end": sub.period_end.isoformat(),
                 "grace_until": sub.grace_until.isoformat() if sub.grace_until else None,
                 "last_payment": None if last is None else {
-                    "status": last.status.value, "amount_piastres": last.amount_piastres,
+                    "id": last.id, "status": last.status.value, "amount_piastres": last.amount_piastres,
                     "method": last.method, "reference": last.reference_number if last.method.startswith(OFFLINE_PREFIX) else None,
                     "at": (last.paid_at or last.created_at).isoformat(),
                 },
@@ -240,6 +241,39 @@ class BillingService:
         await self._audit("billing.grace_extended", actor, workspace_id,
                           {"days": days, "was": sub.status.value, "grace_until": until.isoformat()})
         return {"status": "grace", "grace_until": until.isoformat()}
+
+    async def void_offline_payment(self, actor: str, workspace_id: str, payment_id: str, reason: str) -> dict:
+        """Undo a recorded offline payment entered by mistake: the payment becomes ``refunded``, the
+        period it bought ends and the plan returns to Free (unless an operator set one by hand).
+        Only the payment that holds the current period can be voided, so an older one cannot leave a
+        later period standing on money that was taken back. Audited; a replay finishes the ending."""
+        reason = (reason or "").strip()
+        if not 1 <= len(reason) <= 500:
+            raise ValidationError("a reason of 1 to 500 characters is needed")
+        lock = await self.locks.lock_workspace(workspace_id)
+        try:
+            payment = await self.payments.get(payment_id)
+            if payment is None or payment.workspace_id != workspace_id or not is_offline(payment):
+                raise ConflictError("that is not an offline payment recorded for this workspace")
+            sub = await self.subscriptions.get(workspace_id)
+            if sub is None or sub.provider != MANUAL_PROVIDER or sub.last_payment_id != payment.id:
+                raise ConflictError("only the payment that holds the current period can be voided; void the newer one first")
+            now = self.clock.now()
+            marked = await self.payments.mark(payment.id, PaymentStatus.REFUNDED, provider_ref=None, paid_at=None,
+                                              expected=(PaymentStatus.PAID, PaymentStatus.RECEIVED))
+            if marked is None and payment.status is not PaymentStatus.REFUNDED:
+                raise ConflictError("this payment cannot be voided in its current state")
+            # Free first, then the status, so a failure in between is finished by a retry (as F8).
+            await self._downgrade(workspace_id)
+            if sub.status is not SubscriptionStatus.EXPIRED:
+                await self.subscriptions.put(replace(sub, status=SubscriptionStatus.EXPIRED, updated_at=now))
+        finally:
+            await lock.release()
+        if marked is not None:
+            await self._audit("billing.offline_payment_voided", actor, workspace_id,
+                              {"payment_id": payment_id, "amount_piastres": payment.amount_piastres,
+                               "method": payment.method, "reference": payment.reference_number, "reason": reason})
+        return {"payment_id": payment_id, "status": "refunded", "subscription": "expired"}
 
     async def record_offline_payment(
         self, actor: str, workspace_id: str, *, plan_id: str, seats: int, amount_piastres: int,

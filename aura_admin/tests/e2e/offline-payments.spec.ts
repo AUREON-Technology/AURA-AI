@@ -9,6 +9,7 @@ const gateway = process.env.AURA_API_URL || "http://127.0.0.1:8010";
 
 type Mock = {
   record_keys: (string | null)[];
+  voided: { workspace_id: string; payment_id: string; reason: string }[];
   recorded: { workspace_id: string; method: string; amount_piastres: number; reference: string; email: string | null; seats: number }[];
   invites: string[];
 };
@@ -148,4 +149,29 @@ test("the Users lookup offers to email someone who has no account", async ({ pag
   await confirm(page, "invite");
   await expect(page.getByTestId("invite-box")).toContainText("Invitation sent");
   expect((await mock(request)).invites).toContain("ghost@example.com");
+});
+
+test("a payment entered by mistake can be voided, with a reason, and the customer goes back to expired", async ({ page, request }) => {
+  await openCustomers(page);
+  await page.getByRole("button", { name: "Record a payment for Ali" }).click();
+  await fillPayment(page, "WRONG-1", "Cash");
+  await page.getByRole("button", { name: "Review and record" }).click();
+  await confirm(page, "record");
+  await expect(page.getByTestId("record-done")).toBeVisible();
+  const row = page.getByRole("row").filter({ hasText: "Ali" });
+  await expect(row).toContainText("active");
+
+  await page.getByRole("button", { name: "Void the recorded payment for Ali" }).click();
+  // No reason: said in words, nothing sent.
+  await page.getByLabel("Type void").fill("void");
+  await page.getByRole("button", { name: "Confirm" }).click();
+  await expect(page.getByText("Say why, in a few words.")).toBeVisible();
+  expect((await mock(request)).voided).toEqual([]);
+
+  await page.getByLabel("Why is it being voided?").fill("typed the wrong customer");
+  await page.getByRole("button", { name: "Confirm" }).click();
+  await expect(row).toContainText("expired");
+  await expect(row).toContainText("refunded");
+  await expect(page.getByRole("button", { name: "Void the recorded payment for Ali" })).toHaveCount(0);
+  expect((await mock(request)).voided).toMatchObject([{ reason: "typed the wrong customer" }]);
 });

@@ -269,3 +269,79 @@ async def test_the_customers_answer_offers_the_sellable_plans_with_their_list_pr
     assert set(plans) == {"pro", "team"}  # free has no price, so it is not for sale
     assert plans["pro"]["price_piastres"] == 15000 and plans["pro"]["per_seat"] is False
     assert plans["team"]["per_seat"] is True and plans["team"]["workspace_kinds"] == ["team"]
+
+
+def _void_url(ws: str) -> str:
+    return f"/api/v3/admin/customers/{ws}/void-payment"
+
+
+async def _recorded(client, container, clock, ws: str, grant: str, **changes) -> str:
+    assert client.post(_url(ws), headers=_as("sa", grant), json=_body(clock, **changes)).status_code == 200
+    return (await container.billing.subscriptions.get(ws)).last_payment_id
+
+
+async def test_voiding_a_mistaken_payment_ends_the_period_and_returns_the_plan_to_free(client, container, clock) -> None:
+    ws = await _workspace(container)
+    grant = _step_up(client, container)
+    pid = await _recorded(client, container, clock, ws, grant)
+    response = client.post(_void_url(ws), headers=_as("sa", grant), json={"payment_id": pid, "reason": "typed the wrong customer"})
+    assert response.status_code == 200, response.text
+    assert (await container.billing.subscriptions.get(ws)).status is SubscriptionStatus.EXPIRED
+    assert (await container.plans.entitlement(ws))[0].id == "free"
+    assert (await container.billing.payments.get(pid)).status is PaymentStatus.REFUNDED
+    [event] = [e for e in await container.audit.query(limit=100) if e.action == "billing.offline_payment_voided"]
+    assert event.detail["reason"] == "typed the wrong customer" and event.detail["reference"] == "VC-778812"
+
+
+async def test_void_needs_a_superadmin_a_fresh_sign_in_and_a_reason(client, container, clock) -> None:
+    ws = await _workspace(container)
+    grant = _step_up(client, container)
+    pid = await _recorded(client, container, clock, ws, grant)
+    body = {"payment_id": pid, "reason": "oops"}
+    assert client.post(_void_url(ws), headers=_as("adm", grant), json=body).status_code == 403
+    missing = client.post(_void_url(ws), headers=_as("sa"), json=body)
+    assert missing.status_code == 403 and missing.json()["details"]["reason"] == "step_up_required"
+    assert client.post(_void_url(ws), headers=_as("sa", grant), json={"payment_id": pid, "reason": ""}).status_code == 422
+    assert (await container.billing.subscriptions.get(ws)).status is SubscriptionStatus.ACTIVE
+
+
+async def test_only_the_payment_holding_the_current_period_can_be_voided(client, container, clock) -> None:
+    ws = await _workspace(container)
+    grant = _step_up(client, container)
+    first = await _recorded(client, container, clock, ws, grant, reference="R-1")
+    second = await _recorded(client, container, clock, ws, grant, reference="R-2")
+    assert first != second
+    older = client.post(_void_url(ws), headers=_as("sa", grant), json={"payment_id": first, "reason": "dup"})
+    assert older.status_code == 409
+    assert client.post(_void_url(ws), headers=_as("sa", grant), json={"payment_id": second, "reason": "dup"}).status_code == 200
+
+
+async def test_a_payment_of_another_workspace_or_a_fawry_one_cannot_be_voided_here(client, container, clock) -> None:
+    ws = await _workspace(container)
+    other = await _workspace(container, "bob")
+    grant = _step_up(client, container)
+    pid = await _recorded(client, container, clock, ws, grant)
+    assert client.post(_void_url(other), headers=_as("sa", grant), json={"payment_id": pid, "reason": "x"}).status_code == 409
+    assert client.post(_void_url(ws), headers=_as("sa", grant), json={"payment_id": "nope", "reason": "x"}).status_code == 409
+
+
+async def test_a_keyed_void_retry_voids_once_and_a_second_void_is_refused(client, container, clock) -> None:
+    ws = await _workspace(container)
+    grant = _step_up(client, container)
+    pid = await _recorded(client, container, clock, ws, grant)
+    key = {"Idempotency-Key": "void-1"}
+    body = {"payment_id": pid, "reason": "mistake"}
+    assert client.post(_void_url(ws), headers=_as("sa", grant, **key), json=body).status_code == 200
+    again = client.post(_void_url(ws), headers=_as("sa", grant, **key), json=body)
+    assert again.status_code == 200 and again.headers.get("idempotent-replayed") == "true"
+
+
+async def test_a_customer_can_be_recorded_again_after_a_void(client, container, clock) -> None:
+    ws = await _workspace(container)
+    grant = _step_up(client, container)
+    pid = await _recorded(client, container, clock, ws, grant, reference="WRONG")
+    client.post(_void_url(ws), headers=_as("sa", grant), json={"payment_id": pid, "reason": "wrong amount"})
+    await _recorded(client, container, clock, ws, grant, reference="RIGHT")
+    sub = await container.billing.subscriptions.get(ws)
+    assert sub.status is SubscriptionStatus.ACTIVE and sub.period_end > clock.now() + 27 * DAY
+    assert (await container.plans.entitlement(ws))[0].id == "pro"

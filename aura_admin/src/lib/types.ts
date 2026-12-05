@@ -131,6 +131,8 @@ export type Customer = {
   period_end: string;
   grace_until: string | null;
   last_payment: {
+    /** The payment's id, which "Void payment" names. */
+    id: string;
     status: string;
     amount_piastres: number;
     /** `PAYATFAWRY`, `CARD`, or `OFFLINE:<kind>` for a payment an operator recorded. */
