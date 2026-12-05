@@ -109,7 +109,8 @@ class ShellLayout extends ConsumerWidget {
   }
 
   /// Engineer's pages, which the Engineer tab opens.
-  static bool _isEngineerPath(String path) =>
+  static bool isEngineerPath(String path) =>
+      path.startsWith('/engineer-session') ||
       path.startsWith('/engineer-history') ||
       path.startsWith('/engineer-activity') ||
       path.startsWith('/engineer-workspaces') ||
@@ -125,7 +126,7 @@ class ShellLayout extends ConsumerWidget {
     // The desktop shell only ever shows the IDE and You; You is index 1 there.
     if (isDesktopIde) return 1;
     if (path.startsWith('/chat')) return 0;
-    if (_isEngineerPath(path)) return 1;
+    if (isEngineerPath(path)) return 1;
     return 2;
   }
 
@@ -146,8 +147,9 @@ class ShellLayout extends ConsumerWidget {
 
   bool _showCaptureFab(BuildContext context) {
     final path = GoRouterState.of(context).uri.path;
-    // It asks Copilot, so a build without Copilot (the desktop app) has no button.
-    return !path.startsWith('/chat') && isReachableRoute('/chat', desktop: isDesktopIde);
+    // It asks Copilot, so a build without Copilot (the desktop app) has no button. On the
+    // Engineer screens it would cover the composer.
+    return !path.startsWith('/chat') && !isEngineerPath(path) && isReachableRoute('/chat', desktop: isDesktopIde);
   }
 
   @override
@@ -298,7 +300,7 @@ class _WebContentFrame extends StatelessWidget {
     }
     return LayoutBuilder(
       builder: (context, box) {
-        final youPage = !ShellLayout._isEngineerPath(path);
+        final youPage = !ShellLayout.isEngineerPath(path);
         if (youPage && masterDetailSplits(box.maxWidth, isWeb: isWeb)) {
           final l10n = context.l10n;
           return AuraMasterDetail(
@@ -652,6 +654,13 @@ String? _webInitialLocation() {
   return location;
 }
 
+/// A page of the Engineer tab: shown in the Engineer theme, with the shell outside it. Every
+/// route [ShellLayout.isEngineerPath] matches is one of these.
+class EngineerRoute extends GoRoute {
+  EngineerRoute({required super.path, required Widget Function(BuildContext, GoRouterState) page})
+      : super(builder: (context, state) => EngineerTheme(child: page(context, state)));
+}
+
 final routerProvider = Provider<GoRouter>((ref) {
   final notifier = RouterTransitionNotifier(ref);
 
@@ -778,58 +787,58 @@ final routerProvider = Provider<GoRouter>((ref) {
             path: '/models',
             builder: (context, state) => const ModelManagerPage(),
           ),
-          GoRoute(
+          EngineerRoute(
             path: '/engineer-preferences',
-            builder: (context, state) => const EngineerPreferencesPage(),
+            page: (context, state) => const EngineerPreferencesPage(),
           ),
           GoRoute(
             path: '/custom-agents',
             builder: (context, state) => const CustomAgentsPage(),
           ),
-          GoRoute(
+          EngineerRoute(
             path: '/engineer-history',
-            builder: (context, state) => const EngineerHistoryPage(),
+            page: (context, state) => const EngineerHistoryPage(),
           ),
-          GoRoute(
+          EngineerRoute(
             path: '/engineer-activity',
-            builder: (context, state) => const EngineerActivityPage(),
+            page: (context, state) => const EngineerActivityPage(),
           ),
-          GoRoute(
+          EngineerRoute(
             path: '/engineer-workspaces',
-            builder: (context, state) => const EngineerWorkspacesPage(),
+            page: (context, state) => const EngineerWorkspacesPage(),
           ),
-          GoRoute(
+          EngineerRoute(
             path: '/engineer-tasks',
-            builder: (context, state) => const AgentTasksPage(),
+            page: (context, state) => const AgentTasksPage(),
           ),
           // Before ':id', which would otherwise take "new" for a task id.
-          GoRoute(
+          EngineerRoute(
             path: '/engineer-tasks/new',
-            builder: (context, state) => const NewProjectPage(),
+            page: (context, state) => const NewProjectPage(),
           ),
-          GoRoute(
+          EngineerRoute(
             path: '/engineer-tasks/:id',
-            builder: (context, state) => AgentTaskDetailPage(taskId: state.pathParameters['id']!),
+            page: (context, state) => AgentTaskDetailPage(taskId: state.pathParameters['id']!),
           ),
-          GoRoute(
+          EngineerRoute(
             path: '/engineer-runs',
-            builder: (context, state) => const RunHistoryPage(),
+            page: (context, state) => const RunHistoryPage(),
           ),
-          GoRoute(
+          EngineerRoute(
             path: '/usage',
-            builder: (context, state) => const UsagePage(),
+            page: (context, state) => const UsagePage(),
           ),
-          GoRoute(
+          EngineerRoute(
             path: '/github-connect',
-            builder: (context, state) => const GithubConnectionPage(),
+            page: (context, state) => const GithubConnectionPage(),
           ),
-          GoRoute(
+          EngineerRoute(
             path: '/engineer-daemon',
-            builder: (context, state) => const HostDaemonPage(),
+            page: (context, state) => const HostDaemonPage(),
           ),
-          GoRoute(
+          EngineerRoute(
             path: '/engineer-daemon/browse',
-            builder: (context, state) =>
+            page: (context, state) =>
                 HostFileBrowserPage(root: state.extra as String),
           ),
           GoRoute(
