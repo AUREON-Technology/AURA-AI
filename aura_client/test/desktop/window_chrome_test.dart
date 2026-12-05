@@ -22,7 +22,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:window_manager/window_manager.dart' show DragToMoveArea;
+import 'package:window_manager/window_manager.dart' show DragToMoveArea, ResizeEdge;
 
 /// Records what the chrome asks of the window; any named call can be made to throw or hang.
 class FakeWindowPlugin implements WindowPlugin {
@@ -74,6 +74,9 @@ class FakeWindowPlugin implements WindowPlugin {
 
   @override
   Future<void> unmaximize() => _call('unmaximize', () => maximized = false);
+
+  @override
+  Future<void> startResizing(ResizeEdge edge) => _call('resize', () => log.add('resize:${edge.name}'));
 
   @override
   Future<void> destroy() => _call('destroy', () => log.add('close'));
@@ -368,7 +371,7 @@ void main() {
 
   group('the top resize strip', () {
     /// The real frame of a screen outside the IDE, around the real resize area.
-    Future<void> pumpFramed(WidgetTester tester, WindowChrome chrome) async {
+    Future<void> pumpFramed(WidgetTester tester, WindowChrome chrome, {Locale locale = const Locale('en')}) async {
       tester.view.physicalSize = const Size(1200, 800);
       tester.view.devicePixelRatio = 1.0;
       addTearDown(tester.view.reset);
@@ -377,6 +380,7 @@ void main() {
           overrides: [windowChromeProvider.overrideWithValue(chrome)],
           child: MaterialApp(
             theme: AuraThemeV2.engineerDark,
+            locale: locale,
             localizationsDelegates: AppLocalizations.localizationsDelegates,
             supportedLocales: AppLocalizations.supportedLocales,
             builder: (context, child) => AppWindowFrame(ideOnScreen: false, child: child!),
@@ -391,28 +395,46 @@ void main() {
     Offset topOf(WidgetTester tester, String button) =>
         Offset(tester.getCenter(find.byIcon(button == 'Close' ? Icons.close : Icons.crop_square)).dx, 1);
 
-    for (final maximized in [false, true]) {
-      final state = maximized ? 'maximised' : 'restored';
-      chromeTest('$state: a click on the top pixel of Close closes the window', (tester) async {
-        final plugin = FakeWindowPlugin()..maximized = maximized;
+    // The window buttons are on the physical right in both languages, and so is the gap in the
+    // strip; Arabic must not mirror it onto them.
+    for (final locale in const [Locale('en'), Locale('ar')]) {
+      final lang = locale.languageCode;
+      for (final maximized in [false, true]) {
+        final state = maximized ? 'maximised' : 'restored';
+        chromeTest('$lang, $state: a click on the top pixel of Close closes the window', (tester) async {
+          final plugin = FakeWindowPlugin()..maximized = maximized;
+          final chrome = await initWindowChrome(plugin: plugin, hideSystemTitleBar: true);
+          await pumpFramed(tester, chrome, locale: locale);
+
+          await tester.tapAt(topOf(tester, 'Close'));
+          await tester.pump(const Duration(milliseconds: 50));
+
+          expect(plugin.log, contains('close'));
+        });
+
+        chromeTest('$lang, $state: a click on the top pixel of Maximize reaches it', (tester) async {
+          final plugin = FakeWindowPlugin()..maximized = maximized;
+          final chrome = await initWindowChrome(plugin: plugin, hideSystemTitleBar: true);
+          await pumpFramed(tester, chrome, locale: locale);
+
+          await tester.tapAt(topOf(tester, 'Maximize'));
+          await tester.pump(const Duration(milliseconds: 50));
+
+          expect(plugin.maximized, !maximized);
+        });
+      }
+
+      chromeTest('$lang: dragging the top edge resizes from the top; the top-left corner from there',
+          (tester) async {
+        final plugin = FakeWindowPlugin();
         final chrome = await initWindowChrome(plugin: plugin, hideSystemTitleBar: true);
-        await pumpFramed(tester, chrome);
+        await pumpFramed(tester, chrome, locale: locale);
 
-        await tester.tapAt(topOf(tester, 'Close'));
-        await tester.pump(const Duration(milliseconds: 50));
+        await tester.dragFrom(const Offset(600, 1), const Offset(0, -30));
+        await tester.dragFrom(const Offset(1, 1), const Offset(-30, -30));
+        await tester.pump();
 
-        expect(plugin.log, contains('close'));
-      });
-
-      chromeTest('$state: a click on the top pixel of Maximize reaches it', (tester) async {
-        final plugin = FakeWindowPlugin()..maximized = maximized;
-        final chrome = await initWindowChrome(plugin: plugin, hideSystemTitleBar: true);
-        await pumpFramed(tester, chrome);
-
-        await tester.tapAt(topOf(tester, 'Maximize'));
-        await tester.pump(const Duration(milliseconds: 50));
-
-        expect(plugin.maximized, !maximized);
+        expect(plugin.log.where((e) => e.startsWith('resize:')), ['resize:top', 'resize:topLeft']);
       });
     }
 

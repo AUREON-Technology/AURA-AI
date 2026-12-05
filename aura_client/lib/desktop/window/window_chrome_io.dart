@@ -38,6 +38,9 @@ abstract class WindowPlugin {
   Future<void> maximize();
   Future<void> unmaximize();
 
+  /// Resizes the window from [edge], following the pointer that is down now.
+  Future<void> startResizing(ResizeEdge edge);
+
   /// Closes the window whatever [setPreventClose] says.
   Future<void> destroy();
 }
@@ -96,6 +99,9 @@ class _WindowManagerPlugin with WindowListener implements WindowPlugin {
 
   @override
   Future<void> unmaximize() => windowManager.unmaximize();
+
+  @override
+  Future<void> startResizing(ResizeEdge edge) => windowManager.startResizing(edge);
 
   @override
   Future<void> destroy() => windowManager.destroy();
@@ -168,12 +174,14 @@ class _ManagedWindowChrome implements WindowChrome {
   Widget resizeArea({required Widget child}) => isCustom
       ? Stack(
           alignment: Alignment.topLeft,
-          // The window buttons are on the physical right in every language, so the strip's
-          // start and end are resolved left to right; the app's own direction is untouched.
-          textDirection: TextDirection.ltr,
           children: [
             child,
-            PositionedDirectional(
+            // The window buttons are on the physical right in every language, so the strip's
+            // start and end are resolved left to right whatever the app's direction (which
+            // PositionedDirectional would take from the ambient Directionality, mirroring the
+            // strip onto the buttons in Arabic).
+            Positioned.directional(
+              textDirection: TextDirection.ltr,
               start: 0,
               top: 0,
               end: kWindowButtonsWidth,
@@ -181,7 +189,7 @@ class _ManagedWindowChrome implements WindowChrome {
               child: ValueListenableBuilder<bool>(
                 valueListenable: _maximized,
                 builder: (context, maximized, _) =>
-                    maximized ? const SizedBox.shrink() : const _TopResizeStrip(key: kTopResizeStripKey),
+                    maximized ? const SizedBox.shrink() : _TopResizeStrip(key: kTopResizeStripKey, plugin: _plugin),
               ),
             ),
           ],
@@ -191,13 +199,15 @@ class _ManagedWindowChrome implements WindowChrome {
 
 /// The top-left corner and the top edge.
 class _TopResizeStrip extends StatelessWidget {
-  const _TopResizeStrip({super.key});
+  const _TopResizeStrip({super.key, required this.plugin});
 
-  static Widget _edge(ResizeEdge edge, MouseCursor cursor) => MouseRegion(
+  final WindowPlugin plugin;
+
+  Widget _edge(ResizeEdge edge, MouseCursor cursor) => MouseRegion(
         cursor: cursor,
         child: GestureDetector(
           behavior: HitTestBehavior.opaque,
-          onPanStart: (_) => windowManager.startResizing(edge),
+          onPanStart: (_) => unawaited(plugin.startResizing(edge).catchError((Object _) {})),
         ),
       );
 
