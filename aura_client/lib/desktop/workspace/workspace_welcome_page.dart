@@ -82,7 +82,7 @@ class WorkspaceWelcomePage extends ConsumerWidget {
                   ),
                   const SizedBox(height: AuraSpacing.md),
                   Text(
-                    'AURA Desktop IDE',
+                    context.l10n.appNameIde,
                     textAlign: TextAlign.center,
                     style: Theme.of(context).textTheme.headlineMedium?.copyWith(
                       fontWeight: FontWeight.w700,
@@ -199,7 +199,9 @@ class _RecentWorkspacesList extends ConsumerWidget {
             padding: EdgeInsets.all(ideDensity.spacingScale * AuraSpacing.md),
             child: InkWell(
               onTap: () {
-                ref.read(workspaceNotifierProvider.notifier).setActiveWorkspace(ws.id);
+                // Not the folder already open: that would reload its session under the open
+                // files, dropping their buffers and what they were read from on disk.
+                if (!isActive) ref.read(workspaceNotifierProvider.notifier).setActiveWorkspace(ws.id);
                 onOpened?.call();
               },
               borderRadius: BorderRadius.circular(AuraRadius.md),

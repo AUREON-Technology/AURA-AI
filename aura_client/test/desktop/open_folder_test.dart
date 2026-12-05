@@ -7,6 +7,7 @@ import 'package:aura_client/core/design_system/design_system.dart';
 import 'package:aura_client/core/hostd/hostd_control_client_io.dart';
 import 'package:aura_client/core/hostd/hostd_providers.dart';
 import 'package:aura_client/core/security/encryption_service.dart';
+import 'package:aura_client/desktop/events/ide_event.dart';
 import 'package:aura_client/desktop/events/ide_event_bus.dart';
 import 'package:aura_client/desktop/state/state_notifiers.dart';
 import 'package:aura_client/desktop/workspace/open_folder.dart';
@@ -106,6 +107,44 @@ void main() {
 
     expectOpened(container);
     expect(tester.takeException(), isNull);
+  });
+
+  // A second entry for it would be a new session: every open tab would close.
+  testWidgets('picking the folder already open changes nothing', (tester) async {
+    final opened = <WorkspaceOpened>[];
+    bus.stream.listen((event) {
+      if (event is WorkspaceOpened) opened.add(event);
+    });
+    late BuildContext context;
+    late WidgetRef ref;
+    final container = await pumpHome(
+      tester,
+      Consumer(
+        builder: (c, r, _) {
+          context = c;
+          ref = r;
+          return const SizedBox.shrink();
+        },
+      ),
+    );
+
+    await openFolderFlow(context, ref, pickDirectory: () async => folder.path);
+    await tester.pumpAndSettle();
+    final first = container.read(workspaceNotifierProvider).activeWorkspaceId;
+    // The picker may answer with a trailing separator.
+    await openFolderFlow(context, ref, pickDirectory: () async => '${folder.path}${Platform.pathSeparator}');
+    await tester.pumpAndSettle();
+
+    expectOpened(container);
+    expect(container.read(workspaceNotifierProvider).activeWorkspaceId, first);
+    expect(opened, hasLength(1));
+  });
+
+  testWidgets('the welcome page is headed with the product name', (tester) async {
+    await pumpHome(tester, const WorkspaceWelcomePage());
+
+    expect(find.text('AURA AI IDE'), findsOneWidget);
+    expect(find.text('AURA Desktop IDE'), findsNothing);
   });
 
   testWidgets('a cancelled picker changes nothing', (tester) async {

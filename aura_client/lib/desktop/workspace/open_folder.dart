@@ -4,6 +4,7 @@ library;
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:file_picker/file_picker.dart';
+import 'package:path/path.dart' as p;
 import 'package:aura_client/core/design_system/design_system.dart';
 import 'package:aura_client/core/hostd/hostd_providers.dart' hide HostdRoot;
 import 'package:aura_client/desktop/state/state_notifiers.dart';
@@ -11,7 +12,8 @@ import 'package:aura_client/desktop/state/desktop_application_state.dart';
 import 'package:aura_client/l10n/l10n.dart';
 
 /// Asks for a folder, makes it the active workspace and, when the host daemon is paired, offers to
-/// grant it. [pickDirectory] defaults to the system folder picker; `null` from it means the person
+/// grant it. Picking the folder already open keeps it as it is (only the offer is made again).
+/// [pickDirectory] defaults to the system folder picker; `null` from it means the person
 /// cancelled, and nothing changes.
 ///
 /// [context] and [ref] are used again after the picker returns, so they must belong to a widget
@@ -21,19 +23,27 @@ Future<void> openFolderFlow(
   WidgetRef ref, {
   Future<String?> Function()? pickDirectory,
 }) async {
-  final path = await (pickDirectory ?? FilePicker.platform.getDirectoryPath)();
-  if (path == null) return;
+  final picked = await (pickDirectory ?? FilePicker.platform.getDirectoryPath)();
+  if (picked == null) return;
 
-  final workspaceId = 'ws_${DateTime.now().millisecondsSinceEpoch}';
-  final displayName = path.split('/').last.split('\\').last;
+  // A second entry for the open folder would be a new session, closing every open tab.
+  final open = ref.read(workspaceNotifierProvider).activeWorkspace;
+  final alreadyOpen = open != null && p.equals(open.rootPath, picked);
+  // As stored, which is what the daemon's granted roots are compared with.
+  final path = alreadyOpen ? open.rootPath : picked;
 
-  await ref
-      .read(workspaceNotifierProvider.notifier)
-      .createWorkspace(
-        id: workspaceId,
-        rootPath: path,
-        displayName: displayName,
-      );
+  if (!alreadyOpen) {
+    final workspaceId = 'ws_${DateTime.now().millisecondsSinceEpoch}';
+    final displayName = path.split('/').last.split('\\').last;
+
+    await ref
+        .read(workspaceNotifierProvider.notifier)
+        .createWorkspace(
+          id: workspaceId,
+          rootPath: path,
+          displayName: displayName,
+        );
+  }
 
   // Offer to grant to hostd
   final hostStatus = await ref

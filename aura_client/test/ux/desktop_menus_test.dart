@@ -345,6 +345,35 @@ void main() {
       });
     });
 
+    // Reloading the session would drop the buffers and disk bases under tabs whose views are not
+    // rebuilt: a save could then overwrite a change on disk without asking.
+    testWidgets('File > Open Recent on the folder already open leaves its files alone', (tester) async {
+      await harness.withApp(tester, TargetPlatform.windows, (router, container) async {
+        await container
+            .read(workspaceNotifierProvider.notifier)
+            .createWorkspace(id: 'ws-1', rootPath: '/tmp/ws-1', displayName: 'folder ws-1');
+        await settle(tester);
+        final editor = container.read(editorNotifierProvider.notifier);
+        // Buffered, so nothing reads the disk.
+        editor.setContent('a.txt', 'on disk');
+        await editor.openTab(tabId: 'a.txt', path: 'a.txt', workspaceId: 'ws-1');
+        editor.recordDiskBase('a.txt', 'on disk');
+        await settle(tester);
+        expect(editor.hasDiskChanged('a.txt', 'changed by git'), isTrue);
+
+        await choose(tester, 'File', 'Open Recent');
+        await settle(tester);
+        await tester.tap(find.descendant(of: find.byType(AlertDialog), matching: find.text('folder ws-1')));
+        await settle(tester);
+
+        expect(find.byType(AlertDialog), findsNothing);
+        expect(editor.contentFor('a.txt'), 'on disk');
+        expect(editor.hasDiskChanged('a.txt', 'changed by git'), isTrue);
+        // Let the editor's debounced writes happen before the database closes.
+        await tester.pump(const Duration(seconds: 2));
+      });
+    });
+
     testWidgets('File > Open Recent says why it cannot run with nothing recent', (tester) async {
       await harness.withApp(tester, TargetPlatform.windows, (router, container) async {
         await tester.tap(find.widgetWithText(SubmenuButton, 'File'));
