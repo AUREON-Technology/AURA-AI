@@ -245,3 +245,35 @@ Built and tested in-memory by `pytest` (counts in the PR). **Not proven** until:
 round-trips on real Postgres (`tests/load/test_migration_roundtrip_postgres.py`, runs in CI), an
 FCM sender is configured and a locked phone receives an `approval_needed` push, and a phone paired
 with a real IDE shows the session. None of these ran here.
+
+## 10. Addendum (2026-12-05, later phases): route index and guarantees
+
+All four later-phase items are **already built on this branch**; the shapes are in the sections
+named below, unchanged. This index is what the phone and desktop sessions code against.
+
+| Item | Routes (all `/api/v3`) | Shapes |
+|---|---|---|
+| 1. Structured command/test output | `GET /engineering/runs`, `GET /engineering/runs/{id}` (`blocks`); live: `succeeded` `step` frames on `/chat/stream` and the task stream carry `blocks` (+ `path/added/removed` for edit tools) | section 5 |
+| 2. Reconnect after idle | `GET /remote/desktops` (`status: "idle_disconnected"`), `POST /remote/desktops/{link_id}/reconnect` -> `{status:"active"}`, `PATCH /remote/links/{link_id}` `{idle_timeout_minutes}` | section 2 |
+| 3. Join/observe an IDE session | IDE: `PUT /remote/links/{link_id}/sessions/{session_id}`, `POST .../events`, `GET .../commands`. Phone: `GET /remote/sessions`, `GET /remote/sessions/{id}`, `GET /remote/sessions/{id}/events?after&wait_s`, `POST /remote/sessions/{id}/commands` `{kind: message\|stop, text}`, `GET /remote/sessions/{id}/files[/content]` | sections 3-4 |
+| 4. Projects with file counts | IDE: `PUT /remote/links/{link_id}/projects/{project_id}`; phone: `GET /remote/projects`, `GET /remote/projects/{link_id}/{project_id}/sessions` | section 3 |
+
+Guarantees (each has a test):
+
+* **Reconnect needs no re-pairing** and is owner-checked: another account's `link_id` is a 404, and a
+  phone heartbeat never revives an idle link; only `reconnect` does. While idle, phone commands are
+  `409 {"error":"link_idle"}`; with the desktop offline, `409 {"error":"desktop_offline"}`.
+* **Approvals are never a `/remote` command.** `kind` accepts only `message` and `stop`; anything else
+  (including `approve`) is 422. A held call is released only by `POST /chat` with its `approval_ids`
+  (bound to that call, one time), after `GET /approvals` lists it. Rejecting is `POST /approvals/{id}/reject`.
+  There is no auto-approve setting anywhere.
+* **Ownership**: every route above is covered in `tests/security/test_idor.py` (user B gets 404/403 and
+  sees no content).
+* **Secret files** keep counts but never a body (section 6 note).
+* **Notifications** `chat_reply`, `session_finished`, `session_failed` are created and pushed when the IDE
+  posts an assistant message or a `status` event of `done` / `failed`.
+
+Not covered by tests that run here: delivery to a real locked phone (needs the FCM service-account key
+on the deployment) and a real IDE paired with a real phone. The default pytest run has
+`skipped` tests that pre-date this work (the legacy unittest suite reports 45 skipped); none were added
+or disabled by this branch.
