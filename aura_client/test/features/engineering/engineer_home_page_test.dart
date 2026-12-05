@@ -7,7 +7,6 @@ import 'package:aura_client/core/database/database_provider.dart';
 import 'package:aura_client/core/design_system/design_system.dart';
 import 'package:aura_client/core/security/encryption_service.dart';
 import 'package:aura_client/core/sync/sync_client.dart';
-import 'package:aura_client/desktop/shell/unavailable.dart';
 import 'package:aura_client/features/chat/data/agents_repository.dart';
 import 'package:aura_client/features/chat/data/engineer_remote_folder.dart';
 import 'package:aura_client/features/chat/data/server_approvals.dart';
@@ -98,6 +97,8 @@ void main() {
           '/github-connect',
           '/engineer-preferences',
           '/engineer-daemon',
+          '/engineer-remote-control',
+          '/engineer-notifications',
         ])
           GoRoute(
             path: path,
@@ -201,8 +202,9 @@ void main() {
     expect(find.text('at /engineer-tasks/todo'), findsOneWidget);
   });
 
-  testWidgets('every menu entry opens its route; Remote Control and Notifications are unavailable', (tester) async {
+  testWidgets('every menu entry opens its route, Remote Control and Notifications included', (tester) async {
     const routes = {
+      'remote-control': '/engineer-remote-control',
       'new-build': '/engineer-tasks/new',
       'builds': '/engineer-tasks',
       'activity': '/engineer-activity',
@@ -212,23 +214,17 @@ void main() {
       'github': '/github-connect',
       'preferences': '/engineer-preferences',
       'daemon': '/engineer-daemon',
+      'notifications': '/engineer-notifications',
     };
     await pump(tester, app());
     await tester.tap(find.byTooltip(_en.engineerMore));
     await tester.pumpAndSettle();
 
     // In the order of the plan.
-    final order = ['remote-control', ...routes.keys, 'notifications']
+    final order = routes.keys
         .map((name) => tester.getTopLeft(find.byKey(ValueKey('engineer-menu-$name'))).dy)
         .toList();
     expect(order, [...order]..sort());
-    for (final name in ['remote-control', 'notifications']) {
-      expect(
-        find.descendant(of: find.byKey(ValueKey('engineer-menu-$name')), matching: find.byType(AuraUnavailable)),
-        findsOneWidget,
-        reason: name,
-      );
-    }
     await tester.tapAt(const Offset(5, 5));
     await tester.pumpAndSettle();
 

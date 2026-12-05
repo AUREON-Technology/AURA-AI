@@ -10,7 +10,7 @@ import 'package:aura_client/core/ai/engineer/host_folders_client.dart';
 import 'package:aura_client/core/design_system/design_system.dart';
 import 'package:aura_client/core/network/aura_failure.dart';
 import 'package:aura_client/core/network/aura_failure_view.dart';
-import 'package:aura_client/desktop/shell/unavailable.dart';
+import 'package:aura_client/core/notifications/push_registrar.dart';
 import 'package:aura_client/features/chat/data/agents_repository.dart' show AgentInfo, agentsProvider;
 import 'package:aura_client/l10n/l10n.dart';
 
@@ -68,6 +68,8 @@ class _EngineerHomePageState extends ConsumerState<EngineerHomePage> {
     try {
       final start = await showNewSessionSheet(context);
       if (start == null || !mounted) return;
+      // The alerts prompt is asked here, when a first session is started, never at launch.
+      unawaited(ref.read(pushRegistrarProvider).enable());
       _open('session_${DateTime.now().millisecondsSinceEpoch}', start: start);
     } finally {
       _sheetOpen = false;
@@ -163,18 +165,12 @@ class _EngineerHomePageState extends ConsumerState<EngineerHomePage> {
           value: route,
           child: Text(label),
         );
-    // Designed but not built yet: shown, and plainly not usable.
-    PopupMenuEntry<String> later(String name, String label) => PopupMenuItem<String>(
-          key: ValueKey('engineer-menu-$name'),
-          enabled: false,
-          child: AuraUnavailable(label: label, child: Text(label, style: TextStyle(color: palette.textPrimary))),
-        );
     return PopupMenuButton<String>(
       tooltip: l10n.engineerMore,
       icon: const Icon(Icons.more_horiz),
       onSelected: (route) => unawaited(context.push(route)),
       itemBuilder: (context) => [
-        later('remote-control', l10n.engineerMenuRemoteControl),
+        entry('remote-control', l10n.engineerMenuRemoteControl, '/engineer-remote-control'),
         entry('new-build', l10n.newProjectTitle, '/engineer-tasks/new'),
         entry('builds', l10n.agentTasksTitle, '/engineer-tasks'),
         entry('activity', l10n.engineerActivityTitle, '/engineer-activity'),
@@ -184,7 +180,7 @@ class _EngineerHomePageState extends ConsumerState<EngineerHomePage> {
         entry('github', l10n.engineerMenuGithub, '/github-connect'),
         entry('preferences', l10n.engineerMenuPreferences, '/engineer-preferences'),
         entry('daemon', l10n.engineerMenuDaemon, '/engineer-daemon'),
-        later('notifications', l10n.engineerMenuNotifications),
+        entry('notifications', l10n.engineerMenuNotifications, '/engineer-notifications'),
       ],
     );
   }

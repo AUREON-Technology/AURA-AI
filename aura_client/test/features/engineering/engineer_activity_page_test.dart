@@ -26,6 +26,9 @@ EngineerRun _run(
   String? commitSha,
   String? prUrl,
   String? output,
+  String? path,
+  int? added,
+  int? removed,
   int hour = 10,
 }) =>
     EngineerRun(
@@ -40,6 +43,9 @@ EngineerRun _run(
       commitSha: commitSha,
       prUrl: prUrl,
       sandboxTranscript: output,
+      path: path,
+      linesAdded: added,
+      linesRemoved: removed,
       createdAt: DateTime(2026, 12, 4, hour),
       updatedAt: DateTime(2026, 12, 4, hour),
     );
@@ -127,6 +133,28 @@ void main() {
       expect(find.descendant(of: sheet, matching: find.text(text)), findsOneWidget, reason: text);
     }
     expect(find.descendant(of: sheet, matching: find.textContaining('Tests: 12 passed')), findsOneWidget);
+  });
+
+  testWidgets('a file change shows its path and +added −removed, and opens its diff', (tester) async {
+    _size(tester, 390, 800);
+    await tester.pumpWidget(_host(
+      const EngineerActivityPage(isWeb: false),
+      [
+        ..._overrides([_run('1', tool: 'edit_file', path: 'src/server.js', added: 9, removed: 2)]),
+        engineerRunDiffProvider('1').overrideWith(
+          (ref) async => const RunDiff(path: 'src/server.js', diff: '-old\n+new\n', truncated: false),
+        ),
+      ],
+    ));
+    await tester.pumpAndSettle();
+
+    expect(find.textContaining('src/server.js'), findsOneWidget);
+    expect(find.textContaining('+9 −2'), findsOneWidget);
+    await tester.tap(find.textContaining('src/server.js'));
+    await tester.pumpAndSettle();
+    final sheet = find.byType(BottomSheet);
+    expect(find.descendant(of: sheet, matching: find.textContaining('+new')), findsOneWidget);
+    expect(find.descendant(of: sheet, matching: find.byKey(const Key('change-counts'))), findsOneWidget);
   });
 
   testWidgets('a wide web window keeps the list beside the open run', (tester) async {

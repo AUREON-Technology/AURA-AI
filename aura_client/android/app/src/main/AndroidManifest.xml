@@ -5,6 +5,8 @@
     <uses-permission android:name="android.permission.RECORD_AUDIO"/>
     <!-- Phase H: voice-communication AEC path for live duplex. -->
     <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS"/>
+    <!-- Phone Engineer tab: alerts when a session needs approval, finishes or fails (Android 13+ asks). -->
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS"/>
     <application
         android:label="AURA AI"
         android:supportsRtl="true"
