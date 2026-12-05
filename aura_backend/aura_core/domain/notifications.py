@@ -19,12 +19,13 @@ import json
 from dataclasses import dataclass, field
 from datetime import datetime
 from typing import Any, Mapping
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from .errors import ValidationError
 from .identifiers import UserId
 
 __all__ = [
-    "KINDS", "MAX_PARAMS_BYTES", "NotificationKind", "Notification", "NotificationSettings",
+    "KINDS", "MAX_PARAMS_BYTES", "NotificationKind", "Notification", "NotificationSettings", "QuietHours",
 ]
 
 
@@ -45,13 +46,20 @@ class NotificationKind:
     PLAN_READY = "plan_ready"
     #: A project's Engineer task ended. params: task_id, status (succeeded/failed/cancelled).
     TASK_FINISHED = "task_finished"
+    #: An Engineer session's turn ended. params: session_id. Phone Engineer tab "Session finished".
+    SESSION_FINISHED = "session_finished"
+    #: An Engineer session's turn ended failing, or its last command or test failed. params: session_id.
+    SESSION_FAILED = "session_failed"
+    #: A chat reply arrived for a device that was not watching. params: session_id.
+    CHAT_REPLY = "chat_reply"
 
 
 #: Every kind a notification may have; the settings route accepts only these.
 KINDS = (
     NotificationKind.APPROVAL_PENDING, NotificationKind.RUN_FAILED, NotificationKind.PAYMENT_RECEIVED,
     NotificationKind.RENEWAL_DUE, NotificationKind.PAYMENT_PAST_DUE, NotificationKind.USAGE_LIMIT_REACHED,
-    NotificationKind.PLAN_READY, NotificationKind.TASK_FINISHED,
+    NotificationKind.PLAN_READY, NotificationKind.TASK_FINISHED, NotificationKind.SESSION_FINISHED,
+    NotificationKind.SESSION_FAILED, NotificationKind.CHAT_REPLY,
 )
 #: A notification's parameters are identifiers and short values; this is a generous ceiling.
 MAX_PARAMS_BYTES = 2048
@@ -93,12 +101,51 @@ class Notification:
 
 
 @dataclass(frozen=True, slots=True)
+class QuietHours:
+    """A daily window in which no push is sent (the inbox still gets the item). ``start_minute`` and
+    ``end_minute`` are minutes after local midnight in ``timezone`` (an IANA name); the window may
+    cross midnight (22:00 to 07:00), and equal bounds mean an empty window, not a whole day."""
+
+    enabled: bool = False
+    start_minute: int = 22 * 60
+    end_minute: int = 7 * 60
+    timezone: str = "UTC"
+
+    def __post_init__(self) -> None:
+        for name in ("start_minute", "end_minute"):
+            value = getattr(self, name)
+            if isinstance(value, bool) or not isinstance(value, int) or not 0 <= value <= 1439:
+                raise ValidationError(f"{name} must be a minute of the day, 0 to 1439", details={"field": name})
+        try:
+            ZoneInfo(self.timezone)
+        except (ZoneInfoNotFoundError, ValueError, OSError) as exc:
+            raise ValidationError("timezone must be an IANA time zone name", details={"field": "timezone"}) from exc
+
+    def contains(self, moment: datetime) -> bool:
+        """Whether ``moment`` (timezone-aware, any zone) falls inside the window. Always False when off."""
+        if not self.enabled or self.start_minute == self.end_minute:
+            return False
+        local = moment.astimezone(ZoneInfo(self.timezone))
+        minute = local.hour * 60 + local.minute
+        if self.start_minute < self.end_minute:
+            return self.start_minute <= minute < self.end_minute
+        return minute >= self.start_minute or minute < self.end_minute
+
+    def as_dict(self) -> dict[str, Any]:
+        return {
+            "enabled": self.enabled, "start_minute": self.start_minute,
+            "end_minute": self.end_minute, "timezone": self.timezone,
+        }
+
+
+@dataclass(frozen=True, slots=True)
 class NotificationSettings:
     """Which kinds the person does not want in their inbox. Everything is on by default, so a new
     kind reaches people until they turn it off."""
 
     disabled_kinds: frozenset[str] = frozenset()
     updated_at: datetime | None = None
+    quiet_hours: QuietHours = QuietHours()
 
     def __post_init__(self) -> None:
         unknown = sorted(set(self.disabled_kinds) - set(KINDS))
@@ -113,5 +160,6 @@ class NotificationSettings:
     def as_dict(self) -> dict[str, Any]:
         return {
             "kinds": {kind: self.enabled(kind) for kind in KINDS},
+            "quiet_hours": self.quiet_hours.as_dict(),
             "updated_at": self.updated_at.isoformat() if self.updated_at else None,
         }

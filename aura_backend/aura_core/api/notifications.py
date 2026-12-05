@@ -6,16 +6,17 @@
     POST   /notifications/read-all          mark every unread one read
     DELETE /notifications/{id}              remove one
     GET    /me/notification-settings        which kinds are on
-    PUT    /me/notification-settings        switch kinds off (replaces: a kind not listed is on)
+    PUT    /me/notification-settings        switch kinds off (replaces: a kind not listed is on); optional quiet_hours (kept when omitted)
 
 **A notification is a kind and its parameters, never prose** (``domain/notifications.py``): the
 client renders and translates them, so the server stores no user-visible text and nothing of a
 person's own content. No credential travels in one either: an approval notification names the tool
 and the conversation; the id that would release the call is behind ``GET /approvals``.
 
-**There is no push.** A client learns of a new notification by asking (``unread-count`` is cheap, for
-polling). Pushing to a closed app needs device tokens and a push service the deployment does not
-have; the inbox is what a push would point at.
+**Push is separate.** The inbox is what a push points at. ``push/notifier.py`` reads these settings
+before it sends (a switched-off kind, or quiet hours, sends nothing; the inbox item is still written
+unless the kind is off). A client without push learns of a new notification by asking
+(``unread-count`` is cheap, for polling).
 
 **The emails stay as they are.** Invites, receipts, renewal reminders and past-due notices are
 transactional email from ``notifications/service.py`` and have no switch here; the billing ones are
@@ -31,7 +32,7 @@ from datetime import datetime, timezone
 from typing import Any, Callable
 
 from ..domain.errors import NotFoundError, ValidationError
-from ..domain.notifications import KINDS, NotificationSettings
+from ..domain.notifications import KINDS, NotificationSettings, QuietHours
 from .agent_runs import decode_run_cursor, encode_run_cursor
 
 DEFAULT_LIMIT = 50
@@ -54,8 +55,16 @@ def register_notification_ops(
     from fastapi import Query
     from pydantic import BaseModel, Field
 
+    class QuietHoursRequest(BaseModel):
+        enabled: bool
+        start_minute: int = Field(ge=0, le=1439)
+        end_minute: int = Field(ge=0, le=1439)
+        timezone: str = Field(min_length=1, max_length=64)
+
     class SettingsRequest(BaseModel):
         disabled_kinds: list[str] = Field(default_factory=list, max_length=len(KINDS))
+        #: Left out, the stored quiet hours are kept: an older client that knows only kinds cannot clear them.
+        quiet_hours: QuietHoursRequest | None = None
 
     def store() -> Any:
         found = getattr(container, "notification_store", None)
@@ -139,6 +148,11 @@ def register_notification_ops(
         """Replace which kinds are off. A kind not listed is on; listing none turns everything on."""
         await enforce_rate_limit(request, caller, "read")
         owner = person(caller)
-        wanted = NotificationSettings(disabled_kinds=frozenset(payload.disabled_kinds))
+        stored_before = await settings_store().get(owner) or NotificationSettings()
+        quiet = (
+            QuietHours(**payload.quiet_hours.model_dump()) if payload.quiet_hours is not None
+            else stored_before.quiet_hours
+        )
+        wanted = NotificationSettings(disabled_kinds=frozenset(payload.disabled_kinds), quiet_hours=quiet)
         stored = await settings_store().put(owner, wanted, at=now())
         return JSONResponse(content=stored.as_dict())
