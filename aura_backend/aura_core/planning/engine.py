@@ -99,7 +99,13 @@ _MULTI_STEP_MARKERS = (
                r"\b(?:then|and|before|after)\b", re.I),
     re.compile(r"\bfor each\b|\bevery one of\b", re.I),
 )
-_STEP_KINDS = {k.value for k in StepKind}
+#: What a planner may emit. Only these have a real executor: ``tool`` dispatches through the
+#: registry and ``respond`` is the turn's own answer. ``retrieve``/``recall``/``verify``/``reflect``
+#: have no handler anywhere, so a step of that kind is SKIPPED and everything depending on it is
+#: BLOCKED (KAN-138). ``generate`` is executable only on an authoring turn (ADR-062), where the
+#: kernel passes a file-author handler.
+_PLANNABLE_KINDS = frozenset({StepKind.TOOL.value, StepKind.RESPOND.value})
+_AUTHORING_KINDS = _PLANNABLE_KINDS | {StepKind.GENERATE.value}
 
 #: ``${step_id.output}`` -- the data-flow token a plan step's argument uses to say "the actual
 #: value here is whatever an earlier step produced", instead of the model authoring free-text
@@ -420,7 +426,10 @@ class PlanningEngine:
             )
             usage = getattr(response, "usage", None)
             generation_tokens = int(getattr(usage, "total_tokens", 0) or 0)
-            steps = self._parse_steps(response.text, available_tools={t.get("name") for t in available_tools})
+            steps = self._parse_steps(
+                response.text, available_tools={t.get("name") for t in available_tools},
+                authoring=authoring,
+            )
             if not steps:
                 # The router call succeeded -- this is not the except-block's "provider is
                 # down" case -- but the response still produced nothing usable. Without this,
@@ -463,7 +472,9 @@ class PlanningEngine:
         )
         return plan
 
-    def _parse_steps(self, text: str, *, available_tools: set[str | None]) -> list[PlanStep]:
+    def _parse_steps(
+        self, text: str, *, available_tools: set[str | None], authoring: bool = False,
+    ) -> list[PlanStep]:
         """Parse and *validate* the model's plan.
 
         Three things are enforced here, each of which the model gets wrong regularly:
@@ -485,9 +496,14 @@ class PlanningEngine:
         for index, raw in enumerate(raw_steps):
             if not isinstance(raw, Mapping):
                 continue
-            kind_value = str(raw.get("kind", "generate")).lower()
-            if kind_value not in _STEP_KINDS:
-                kind_value = "generate"
+            allowed = _AUTHORING_KINDS if authoring else _PLANNABLE_KINDS
+            kind_value = str(raw.get("kind", "respond")).strip().lower()
+            if kind_value not in allowed:
+                # Normalise to RESPOND rather than drop: dropping would orphan `depends_on`
+                # references, and a respond step is the one non-tool step that is executed.
+                logger.debug("plan step kind not executable; normalised to respond",
+                             extra={"kind": kind_value})
+                kind_value = "respond"
             kind = StepKind(kind_value)
 
             tool = raw.get("tool") or None
