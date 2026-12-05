@@ -70,7 +70,7 @@ today's behaviour and greys what the server cannot do.
   `PUT /me/notification-settings` accepts `quiet_hours` **optionally**. A request without it leaves
   the stored value alone, so today's client, which sends only `disabled_kinds`, cannot clear it.
   An invalid time or time zone is a 422.
-- Migration `0044` adds the four columns to `aura_notification_settings` (all with defaults, so
+- Migration `0045` adds the four columns to `aura_notification_settings` (all with defaults, so
   existing rows read as "quiet hours off"). The downgrade drops them.
 
 ### 4.2 Push follows the settings
@@ -91,13 +91,13 @@ today's behaviour and greys what the server cannot do.
 
 ### 4.3 Line counts and the path on a change
 
-- `edit_file`, `write_file`, `write_files`, `delete_file` and `rename_file` end their result with
-  ` (+A -R)` per file. Existing prefixes are unchanged, so no caller or test that matches on the
-  start of the text breaks.
-- `EngineerRun` gains `path`, `lines_added` and `lines_removed` (all optional). A `write_files`
-  call is recorded as one row per file, with the call id suffixed `#<n>`.
-- `GET /api/v3/engineering/runs` returns the three fields. Migration `0045` adds the columns
-  (nullable); its downgrade drops them.
+- `edit_file`, `write_file`, `write_files` and `delete_file` end their result with ` (+A -R)` per
+  file (a rename changes no lines and is not counted). Existing prefixes are unchanged, so no caller
+  or test that matches on the start of the text breaks.
+- `EngineerRun` gains `path`, `lines_added`, `lines_removed` and `change_diff` (all optional). A
+  `write_files` call is recorded as one row per file, with the call id suffixed `#<n>`.
+- `GET /api/v3/engineering/runs` returns `path`, `lines_added` and `lines_removed`. Migration `0044`
+  adds the four columns (nullable); its downgrade drops them.
 - Counts for a whole-file write are lines added against the previous content when the tool could
   read it, and all lines added when the file is new. `write_files` with `content` cannot read the
   old file; its removed count is reported as `null`, not zero.
@@ -105,17 +105,22 @@ today's behaviour and greys what the server cannot do.
 ### 4.4 Reading one file's diff
 
 `GET /api/v3/engineering/runs/{run_id}/diff` returns the run's `path`, counts and a unified diff,
-capped at 64 KB (`truncated` says so). Only the owner's own runs; another person's id is a 404.
-A secret file (`.env`, keys, credentials) answers 403 with no content. The diff comes from what the
-run recorded (the edit's find and replace), so it works with the computer off. It is **not** a
+capped at 64 KB (`truncated` says so; `basis` is `tool_arguments`). Only the owner's own runs; another person's id is a 404.
+A secret file (`.env`, keys, credentials) answers 403 with `details.reason = secret_file` and no
+content. The diff is built from what the call was *given* (an edit's find and replace, or a new
+file's content) and kept with the run, so it works with the computer off; it is **not** the file's
+real diff against disk, and the screen says so. It is **not** a
 general file browser (shared contract 4.8).
 
 ### 4.5 Which computers are online
 
-`GET /api/v3/host/devices` lists the caller's paired computers: `device_id`, `name`, `online`,
-`last_seen`, and the capabilities it last declared (`remote_control`, `terminal`) when it is online.
-It reads the existing device list and the live host-agent registry. It writes nothing and never
-starts a computer.
+`GET /api/v3/host/devices` lists the caller's paired computers: `device_id`, `name`, `online`
+(the live host-agent registry's answer), `last_seen` (a best-effort record in the shared cache,
+written when the computer connects, while it stays and when it leaves; `null` when unknown),
+`paired_at`, and `remote_control` as the computer itself reports it (`null` when offline, too old
+to say, or slow to answer). `terminal` is **not** reported: the daemon does not declare it to the
+server today. App sign-ins are not computers and are not listed. `supported: false` on a
+deployment with no device registry. The route writes nothing and never starts a computer.
 
 ## 5. Client
 
@@ -131,12 +136,17 @@ All Engineer screens already use `EngineerTheme`. New text goes in `app_en.arb` 
   in the phone's settings when permission is refused. Saving sends the whole list of off kinds and
   the quiet hours, and never drops kinds the page does not show (billing and others): it merges into
   what the server returned.
-- **Remote Control page** (Engineer menu, and one row under You > Settings): "Connected desktops"
-  with online or last seen and what each allows; **Disconnect** (today's revoke); **Pair a
-  desktop**, which opens today's flow; and the lines that commands always ask. "Auto-approve file
-  edits" is shown greyed as "Not available yet".
-- **Changes.** Session tool rows for edits show `+A −R` and open the diff in a view with a copy
-  button. The view says when the diff was cut.
+- **Remote Control page** (Engineer menu, and one row under You > Settings on phone and web):
+  "Connected desktops" with online or last seen and whether Remote Control is on; **Disconnect**
+  (today's revoke, after a confirmation that says the computer must be paired again); the line that
+  commands always ask. With none paired the page says how a computer gets paired (sign in on it).
+  There is **no Pair button**: the phone cannot pair a computer today (the daemon is paired from
+  the computer itself), and the phone-shows-a-key direction is not built (section 2b). "Auto-approve
+  file edits" is shown greyed as "Not available yet".
+- **Changes.** The Activity list shows `path  +A −R` on a file-change row, and its detail shows the
+  diff with a copy button, a note when it was cut, and the note that it is built from what the
+  Engineer was asked to change. Session tool rows do not show counts: a run row names a turn, not
+  the conversation, so mapping it into a transcript is future work.
 
 ## 6. States the screens must say in words
 
@@ -151,7 +161,10 @@ offline (with last seen); server too old for the page (greyed with the reason); 
   time zone and a stale app cannot defeat them.
 - Alert text names only the kind. Payloads carry ids, never content.
 - Android first for push. iOS needs the owner's Apple key and a Firebase iOS file the repository
-  does not have.
+  does not have, so on iOS and the web the registrar does nothing and the Notifications page says
+  alerts are not available on this device.
+- Push text is fixed English: the server stores no language per person. The payload carries `type`
+  and `session_id`, so the app can localise when it handles the message itself.
 
 ## 8. Evidence required
 

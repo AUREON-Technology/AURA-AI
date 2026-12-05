@@ -67,3 +67,10 @@ def test_a_cut_diff_says_so(container) -> None:
     run_id = _record(container, diff="+x\n" + CUT_MARKER)
     with _client(container, "alice") as client:
         assert client.get(f"/api/v3/engineering/runs/{run_id}/diff").json()["truncated"] is True
+
+
+def test_the_refusal_names_its_reason_so_the_phone_can_say_why(container) -> None:
+    run_id = _record(container, path="keys/server.pem", diff="+PRIVATE\n")
+    with _client(container, "alice") as client:
+        body = client.get(f"/api/v3/engineering/runs/{run_id}/diff").json()
+    assert body["details"]["reason"] == "secret_file" and "PRIVATE" not in str(body)

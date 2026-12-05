@@ -174,3 +174,29 @@ async def test_the_two_stores_agree_on_the_rules(database_url) -> None:
         assert await drive(real) == await drive(memory)
     finally:
         await pool.close()
+
+
+async def test_quiet_hours_round_trip_and_default_off(stores) -> None:
+    from aura_core.domain.notifications import QuietHours
+
+    _, settings, _ = stores
+    assert await settings.get(ALICE) is None
+    quiet = QuietHours(enabled=True, start_minute=1380, end_minute=360, timezone="Africa/Cairo")
+    await settings.put(ALICE, NotificationSettings(disabled_kinds=frozenset({"run_failed"}), quiet_hours=quiet), at=T0)
+    got = await settings.get(ALICE)
+    assert got.quiet_hours == quiet and got.disabled_kinds == {"run_failed"}
+    # A row written the old way (kinds only) reads as quiet hours off, through the column defaults.
+    await settings.put(BOB, NotificationSettings(disabled_kinds=frozenset({"renewal_due"})), at=T0)
+    assert (await settings.get(BOB)).quiet_hours == QuietHours()
+
+
+async def test_the_quiet_hours_checks_refuse_a_bad_minute(stores) -> None:
+    import asyncpg
+
+    _, _, pool = stores
+    real = await pool._get_pool()
+    async with real.acquire() as conn:
+        with pytest.raises(asyncpg.CheckViolationError):
+            await conn.execute(
+                "INSERT INTO aura_notification_settings (owner_id, updated_at, quiet_start_minute) VALUES ('x', now(), 2000)"
+            )
