@@ -19,6 +19,7 @@ import '../data/engineer_sessions.dart';
 import 'agent_tasks_page.dart' show agentTaskStatusLabel;
 import 'engineer_session_page.dart';
 import 'engineer_session_status.dart';
+import 'new_session_sheet.dart';
 
 /// The Engineer tab: the person's code sessions, the builds still in progress, and a menu with
 /// everything else the tab offers.
@@ -36,9 +37,11 @@ class EngineerHomePage extends ConsumerStatefulWidget {
 class _EngineerHomePageState extends ConsumerState<EngineerHomePage> {
   final _search = TextEditingController();
   bool _showArchived = false;
+  bool _sheetOpen = false;
 
   /// The session in the pane beside the list (wide web only).
   String? _selected;
+  NewSessionRequest? _selectedStart;
   bool _split = false;
 
   @override
@@ -47,11 +50,27 @@ class _EngineerHomePageState extends ConsumerState<EngineerHomePage> {
     super.dispose();
   }
 
-  void _open(String id) {
+  void _open(String id, {NewSessionRequest? start}) {
     if (_split) {
-      setState(() => _selected = id);
+      setState(() {
+        _selected = id;
+        _selectedStart = start;
+      });
     } else {
-      unawaited(context.push('/engineer-session/$id'));
+      unawaited(context.push('/engineer-session/$id', extra: start));
+    }
+  }
+
+  Future<void> _newSession() async {
+    // A second tap while the sheet is opening must not stack another.
+    if (_sheetOpen) return;
+    _sheetOpen = true;
+    try {
+      final start = await showNewSessionSheet(context);
+      if (start == null || !mounted) return;
+      _open('session_${DateTime.now().millisecondsSinceEpoch}', start: start);
+    } finally {
+      _sheetOpen = false;
     }
   }
 
@@ -92,6 +111,8 @@ class _EngineerHomePageState extends ConsumerState<EngineerHomePage> {
     }
 
     final folders = ref.watch(hostFoldersProvider);
+    // With no way to reach the server, starting a session would only fail.
+    final canStart = !(folders.hasError && !folders.isLoading);
 
     return Scaffold(
       backgroundColor: palette.background,
@@ -100,22 +121,18 @@ class _EngineerHomePageState extends ConsumerState<EngineerHomePage> {
         title: Text(l10n.settingsEngineerTitle),
         actions: [
           _menu(l10n, palette),
-          // The new-session sheet is not built yet.
-          AuraUnavailable(
-            label: l10n.engineerNewSession,
-            child: IconButton(
-              key: const ValueKey('engineer-new-session'),
-              tooltip: l10n.engineerNewSession,
-              icon: const Icon(Icons.add),
-              onPressed: () {},
-            ),
+          IconButton(
+            key: const ValueKey('engineer-new-session'),
+            tooltip: l10n.engineerNewSession,
+            icon: const Icon(Icons.add),
+            onPressed: canStart ? _newSession : null,
           ),
         ],
       ),
       body: LayoutBuilder(
         builder: (context, box) {
           _split = masterDetailSplits(box.maxWidth, isWeb: widget.isWeb);
-          final list = _list(folders);
+          final list = _list(folders, canStart: canStart);
           if (!_split) return list;
           final selected = _selected;
           return AuraMasterDetail(
@@ -130,6 +147,8 @@ class _EngineerHomePageState extends ConsumerState<EngineerHomePage> {
                 : EngineerSessionPage(
                     key: ValueKey(selected),
                     sessionId: selected,
+                    initialMessage: _selectedStart?.message,
+                    initialWorkspaceRoot: _selectedStart?.workspaceRoot,
                     onClosed: () => setState(() => _selected = null),
                   ),
           );
@@ -170,7 +189,7 @@ class _EngineerHomePageState extends ConsumerState<EngineerHomePage> {
     );
   }
 
-  Widget _list(AsyncValue<HostFolders> folders) {
+  Widget _list(AsyncValue<HostFolders> folders, {required bool canStart}) {
     final palette = AuraPalette.of(context);
     final l10n = context.l10n;
     final sessionsAsync = ref.watch(engineerSessionsProvider);
@@ -239,6 +258,8 @@ class _EngineerHomePageState extends ConsumerState<EngineerHomePage> {
               icon: Icons.code_outlined,
               title: l10n.engineerNoSessionsTitle,
               message: l10n.engineerNoSessionsMessage,
+              actionLabel: canStart ? l10n.engineerNewSession : null,
+              onAction: canStart ? _newSession : null,
             )
           else if (noMatch)
             Padding(

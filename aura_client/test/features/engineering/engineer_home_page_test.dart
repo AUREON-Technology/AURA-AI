@@ -9,11 +9,13 @@ import 'package:aura_client/core/security/encryption_service.dart';
 import 'package:aura_client/core/sync/sync_client.dart';
 import 'package:aura_client/desktop/shell/unavailable.dart';
 import 'package:aura_client/features/chat/data/agents_repository.dart';
+import 'package:aura_client/features/chat/data/engineer_remote_folder.dart';
 import 'package:aura_client/features/chat/data/server_approvals.dart';
 import 'package:aura_client/features/engineering/data/agent_task_repository.dart';
 import 'package:aura_client/features/engineering/data/engineer_sessions.dart';
 import 'package:aura_client/features/engineering/presentation/engineer_home_page.dart';
 import 'package:aura_client/features/engineering/presentation/engineer_session_page.dart';
+import 'package:aura_client/features/engineering/presentation/new_session_sheet.dart';
 import 'package:aura_client/l10n/generated/app_localizations.dart';
 import 'package:drift/native.dart';
 import 'package:flutter/material.dart';
@@ -99,7 +101,17 @@ void main() {
         ])
           GoRoute(
             path: path,
-            builder: (_, state) => Scaffold(appBar: AppBar(), body: Text('at ${state.uri.path}')),
+            builder: (_, state) {
+              // A new session arrives with what the sheet chose.
+              final start = state.extra is NewSessionRequest ? state.extra! as NewSessionRequest : null;
+              return Scaffold(
+                appBar: AppBar(),
+                body: Column(children: [
+                  Text('at ${state.uri.path}'),
+                  if (start != null) Text('starts with ${start.message} in ${start.workspaceRoot}'),
+                ]),
+              );
+            },
           ),
       ],
     );
@@ -114,6 +126,7 @@ void main() {
         hostFoldersProvider.overrideWith((ref) async => folders ?? (throw StateError('unreachable'))),
         agentTasksProvider.overrideWith((ref) async => builds),
         serverApprovalsClientProvider.overrideWithValue(_NoneHeld()),
+        engineerFolderAccountProvider.overrideWithValue(null),
         engineerSessionsProvider.overrideWithValue(AsyncData(sessions)),
       ],
       child: MaterialApp.router(
@@ -242,12 +255,14 @@ void main() {
     }
   });
 
-  testWidgets('when the computer check cannot reach the server, it says so and the list still shows',
+  testWidgets('when the computer check cannot reach the server, + is disabled and the list still shows',
       (tester) async {
     await pump(tester, app(folders: null, sessions: [_session('ok', EngineerSessionStatus.done)]));
 
     expect(find.text(_en.engineerDesktopCheckFailed), findsOneWidget);
     expect(find.text('Session ok'), findsOneWidget);
+    final add = tester.widget<IconButton>(find.byKey(const ValueKey('engineer-new-session')));
+    expect(add.onPressed, isNull);
   });
 
   testWidgets('a locked account and an unservable server show their states, with no menu and no +', (tester) async {
@@ -289,22 +304,41 @@ void main() {
     expect(find.text(_en.engineerNoSessionsMatch), findsOneWidget);
   });
 
-  testWidgets('no sessions and no builds: an empty state that says where sessions come from', (tester) async {
+  testWidgets('no sessions and no builds: an empty state that offers a new session', (tester) async {
     await pump(tester, app());
 
     expect(find.text(_en.engineerNoSessionsTitle), findsOneWidget);
-    expect(find.text(_en.engineerNoSessionsMessage), findsOneWidget);
-    expect(find.byType(AuraButton), findsNothing);
+    await tester.tap(find.widgetWithText(AuraButton, _en.engineerNewSession));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('new-session-message')), findsOneWidget);
   });
 
-  // Until the new-session sheet exists, + is plainly unusable rather than a button doing nothing.
-  testWidgets('starting a session here is shown as not available yet', (tester) async {
+  testWidgets('a double tap on + opens one sheet', (tester) async {
     await pump(tester, app());
+    final add = find.byKey(const ValueKey('engineer-new-session'));
 
-    expect(
-      find.ancestor(of: find.byKey(const ValueKey('engineer-new-session')), matching: find.byType(AuraUnavailable)),
-      findsOneWidget,
-    );
+    await tester.tap(add);
+    await tester.tap(add, warnIfMissed: false);
+    await tester.pumpAndSettle();
+
+    expect(find.byKey(const ValueKey('new-session-message')), findsOneWidget);
+    await tester.tapAt(const Offset(10, 10));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('new-session-message')), findsNothing, reason: 'only one to close');
+  });
+
+  testWidgets('starting from the sheet opens a new session with the message and folder', (tester) async {
+    await pump(tester, app());
+    await tester.tap(find.byKey(const ValueKey('engineer-new-session')));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byKey(const ValueKey('new-session-message')), 'Fix the login test');
+    await tester.pump();
+    await tester.ensureVisible(find.byKey(const ValueKey('new-session-start')));
+    await tester.tap(find.byKey(const ValueKey('new-session-start')));
+    await tester.pumpAndSettle();
+
+    expect(find.textContaining('at /engineer-session/session_'), findsOneWidget);
+    expect(find.text('starts with Fix the login test in /home/me/api'), findsOneWidget);
   });
 
   testWidgets('a wide web window opens the session beside the list', (tester) async {

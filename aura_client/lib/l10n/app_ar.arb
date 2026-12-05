@@ -2067,7 +2067,7 @@
   "engineerStatusStopped": "اتوقفت",
   "engineerUntitledSession": "جلسة من غير اسم",
   "engineerNoSessionsTitle": "مفيش جلسات كود لسه",
-  "engineerNoSessionsMessage": "المحادثات اللي مع المهندس بتظهر هنا.",
+  "engineerNoSessionsMessage": "ابدأ جلسة واسأل المهندس عن الكود بتاعك.",
   "engineerNoSessionsMatch": "مفيش جلسات مطابقة",
   "engineerComputerConnected": "الكمبيوتر متوصل",
   "engineerMenuRemoteControl": "التحكم عن بُعد",

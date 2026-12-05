@@ -7405,7 +7405,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get engineerNoSessionsMessage =>
-      'Chats you have with the Engineer show up here.';
+      'Start one to ask the Engineer about your code.';
 
   @override
   String get engineerNoSessionsMatch => 'No sessions match';

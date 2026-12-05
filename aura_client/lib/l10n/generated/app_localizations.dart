@@ -12507,7 +12507,7 @@ abstract class AppLocalizations {
   /// Phone Engineer tab
   ///
   /// In en, this message translates to:
-  /// **'Chats you have with the Engineer show up here.'**
+  /// **'Start one to ask the Engineer about your code.'**
   String get engineerNoSessionsMessage;
 
   /// Phone Engineer tab
