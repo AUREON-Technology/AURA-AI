@@ -111,3 +111,14 @@ async def test_unreadable_settings_fail_open() -> None:
     notifier = PushNotifier(InMemoryPushDeviceStore(), sender, settings=Broken())
     await notifier.register(ALICE, "phone", "tok", "android")
     assert await notifier.notify_approval_needed(ALICE) == 1
+
+
+async def test_push_switched_off_stops_every_kind() -> None:
+    sender = RecordingPushSender()
+    settings = InMemoryNotificationSettingsStore()
+    notifier = PushNotifier(InMemoryPushDeviceStore(), sender, settings=settings)
+    await notifier.register(ALICE, "phone", "tok", "android")
+    await settings.put(UserId(ALICE), NotificationSettings(push_enabled=False), at=datetime(2026, 12, 5, tzinfo=timezone.utc))
+    assert await notifier.notify_approval_needed(ALICE) == 0
+    assert await notifier.notify_session_event(ALICE, kind="session_failed", session_id="s") == 0
+    assert await notifier.notify_task_update(ALICE, kind="plan_ready", task_id="t") == 0 and not sender.sent

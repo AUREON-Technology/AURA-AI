@@ -94,11 +94,18 @@ void main() {
     test('kinds the page does not show survive an edit', () {
       final s = NotificationSettings.fromJson({
         'kinds': {'renewal_due': false, 'approval_pending': true, 'session_finished': true},
-        'quiet_hours': {'enabled': true, 'start_minute': 1380, 'end_minute': 360, 'timezone': 'Africa/Cairo'},
+        'quiet_hours': {'enabled': true, 'start': '23:00', 'end': '06:00', 'timezone': 'Africa/Cairo'},
       });
       final edited = s.withKinds(EngineerAlertKinds.sessionFinished, on: false);
       expect(edited.toJson()['disabled_kinds'], ['renewal_due', 'session_finished', 'task_finished']);
       expect((edited.toJson()['quiet_hours'] as Map)['timezone'], 'Africa/Cairo');
+    });
+
+    test('times go over the wire as HH:MM and an unreadable time falls back to the default window', () {
+      final q = QuietHours.fromJson({'enabled': true, 'start': '23:05', 'end': '06:30', 'timezone': 'UTC'});
+      expect((q.startMinute, q.endMinute), (23 * 60 + 5, 6 * 60 + 30));
+      expect(q.toJson(), {'enabled': true, 'start': '23:05', 'end': '06:30', 'timezone': 'UTC'});
+      expect(QuietHours.fromJson({'enabled': true, 'start': '25:00', 'end': 'x'}).startMinute, 22 * 60);
     });
 
     test('a server that sends no quiet hours reads as off', () {

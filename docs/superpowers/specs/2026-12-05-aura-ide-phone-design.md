@@ -64,13 +64,15 @@ today's behaviour and greys what the server cannot do.
   `session_failed` (it ended failing, or its last command or test failed) and `chat_reply` (a chat
   reply arrived for a device that was not watching). `approval_pending` already exists and is the
   "needs approval" toggle.
-- `NotificationSettings` gains `quiet_hours`: `enabled`, `start_minute` and `end_minute` (0 to 1439,
-  local), and `timezone` (an IANA name). A window may cross midnight.
+- `NotificationSettings` gains `quiet_hours`: `enabled`, `start` and `end` (`"HH:MM"`, local), and
+  `timezone` (an IANA name), and `push_enabled` (false stops every push and keeps the inbox). A
+  window may cross midnight. These are the names the IDE backend contract
+  (`anas/aura-ide-backend`, section 6) gives, adopted so the two do not fork.
 - `GET /me/notification-settings` returns the kinds as today plus `quiet_hours`.
-  `PUT /me/notification-settings` accepts `quiet_hours` **optionally**. A request without it leaves
+  `PUT /me/notification-settings` accepts `quiet_hours` and `push_enabled` **optionally**. A request without it leaves
   the stored value alone, so today's client, which sends only `disabled_kinds`, cannot clear it.
   An invalid time or time zone is a 422.
-- Migration `0045` adds the four columns to `aura_notification_settings` (all with defaults, so
+- Migration `0045` adds the five columns to `aura_notification_settings` (all with defaults, so
   existing rows read as "quiet hours off"). The downgrade drops them.
 
 ### 4.2 Push follows the settings
@@ -96,16 +98,18 @@ today's behaviour and greys what the server cannot do.
   or test that matches on the start of the text breaks.
 - `EngineerRun` gains `path`, `lines_added`, `lines_removed` and `change_diff` (all optional). A
   `write_files` call is recorded as one row per file, with the call id suffixed `#<n>`.
-- `GET /api/v3/engineering/runs` returns `path`, `lines_added` and `lines_removed`. Migration `0044`
-  adds the four columns (nullable); its downgrade drops them.
+- `GET /api/v3/engineering/runs` returns `path`, `added`, `removed` and `diff` (cut to 16 KB), as the
+  IDE backend contract (section 5) names them. Migration `0044` adds the four columns (nullable);
+  its downgrade drops them.
 - Counts for a whole-file write are lines added against the previous content when the tool could
   read it, and all lines added when the file is new. `write_files` with `content` cannot read the
   old file; its removed count is reported as `null`, not zero.
 
 ### 4.4 Reading one file's diff
 
-`GET /api/v3/engineering/runs/{run_id}/diff` returns the run's `path`, counts and a unified diff,
-capped at 64 KB (`truncated` says so; `basis` is `tool_arguments`). Only the owner's own runs; another person's id is a 404.
+`GET /api/v3/engineering/runs/{run_id}/file` (the contract's route) returns the run's `path`,
+`added`, `removed`, a unified `diff` capped at 64 KB (`truncated` says so; `basis` is
+`tool_arguments`) and `content: null`: a run keeps the change, not the file. Only the owner's own runs; another person's id is a 404.
 A secret file (`.env`, keys, credentials) answers 403 with `details.reason = secret_file` and no
 content. The diff is built from what the call was *given* (an edit's find and replace, or a new
 file's content) and kept with the run, so it works with the computer off; it is **not** the file's
@@ -178,9 +182,28 @@ Built is not proven. For this change:
   the design, right-to-left layout by eye. A live check goes in `docs/reports/`; until it does,
   this is **built, not proven**.
 
-## 9. Open items for the owner
+## 9. Overlap with the sibling sessions
 
-1. Re-read `anas/aura-ide-desktop` when it is pushed; its contract may change pairing or approvals.
+Two sibling branches published contracts while this was being built: `anas/aura-ide-desktop`
+(`2026-12-05-ide-remote-shared-contract.md`, with `/remote/*` pairing routes) and
+`anas/aura-ide-backend` (`2026-12-05-ide-backend-api-contract.md`). They overlap this change:
+
+- **Names adopted from them:** quiet hours as `start`/`end` `"HH:MM"` plus `push_enabled`; run rows
+  as `path`/`added`/`removed`/`diff`; the file route as `/engineering/runs/{id}/file`.
+- **Not adopted, and why:** the contract's `edit_file` result text `(1 replacement, +A -R)` would
+  break `test_open_workspace_tools.py`, which matches the start `Edited <path> (1 replacement)`;
+  this change appends ` (+A -R)` instead. Whichever merges second must reconcile the parser
+  (`domain/change_summary.py::parse_changes`).
+- **Migrations:** this change uses `0044` (engineer run changes) and `0045` (quiet hours and
+  `push_enabled`). The backend contract also names `0044`; the second to merge renumbers.
+- **Remote Control page:** it lists `GET /host/devices` (paired daemons with a live per-computer
+  `online`). The contract's `GET /remote/desktops` (phone-to-IDE links, with the phone-shows-key
+  pairing) is not on `main`, so the page does not call it yet; moving the list to it, and adding
+  "pair a desktop" with a key, is the follow-up once that lands.
+
+## 10. Open items for the owner
+
+1. Re-read `anas/aura-ide-desktop` and `anas/aura-ide-backend` before merging (section 9).
 2. Phone-shows-a-key pairing needs the server to issue and redeem a key and `aura_hostd` to ask for
    it. Decide who builds the server half (the desktop session owns the contract).
 3. Whether the live server has push configured.

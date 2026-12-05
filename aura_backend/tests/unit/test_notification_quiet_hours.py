@@ -64,7 +64,7 @@ class TestRoute:
         return {"Authorization": f"Bearer {user}"}
 
     def test_quiet_hours_round_trip(self, container) -> None:
-        q = {"enabled": True, "start_minute": 1380, "end_minute": 360, "timezone": "Africa/Cairo"}
+        q = {"enabled": True, "start": "23:00", "end": "06:00", "timezone": "Africa/Cairo"}
         with self._client(container) as client:
             assert client.get("/api/v3/me/notification-settings", headers=self._h()).json()["quiet_hours"]["enabled"] is False
             put = client.put("/api/v3/me/notification-settings", json={"disabled_kinds": [], "quiet_hours": q}, headers=self._h())
@@ -72,7 +72,7 @@ class TestRoute:
         assert put.status_code == 200 and got["quiet_hours"] == q
 
     def test_an_older_client_sending_only_kinds_keeps_the_quiet_hours(self, container) -> None:
-        q = {"enabled": True, "start_minute": 1380, "end_minute": 360, "timezone": "UTC"}
+        q = {"enabled": True, "start": "23:00", "end": "06:00", "timezone": "UTC"}
         with self._client(container) as client:
             client.put("/api/v3/me/notification-settings", json={"quiet_hours": q}, headers=self._h())
             client.put("/api/v3/me/notification-settings", json={"disabled_kinds": ["run_failed"]}, headers=self._h())
@@ -81,14 +81,33 @@ class TestRoute:
 
     def test_a_bad_time_zone_or_minute_is_a_422_and_changes_nothing(self, container) -> None:
         with self._client(container) as client:
-            for q in ({"enabled": True, "start_minute": 0, "end_minute": 1, "timezone": "Mars/Olympus"},
-                      {"enabled": True, "start_minute": 1500, "end_minute": 1, "timezone": "UTC"}):
+            for q in ({"enabled": True, "start": "00:00", "end": "00:01", "timezone": "Mars/Olympus"},
+                      {"enabled": True, "start": "25:00", "end": "00:01", "timezone": "UTC"},
+                      {"enabled": True, "start": "7:00", "end": "08:00", "timezone": "UTC"}):
                 r = client.put("/api/v3/me/notification-settings", json={"quiet_hours": q}, headers=self._h())
                 assert r.status_code == 422, r.text
             assert client.get("/api/v3/me/notification-settings", headers=self._h()).json()["quiet_hours"]["enabled"] is False
 
     def test_quiet_hours_are_per_person(self, container) -> None:
-        q = {"enabled": True, "start_minute": 0, "end_minute": 60, "timezone": "UTC"}
+        q = {"enabled": True, "start": "00:00", "end": "01:00", "timezone": "UTC"}
         with self._client(container) as client:
             client.put("/api/v3/me/notification-settings", json={"quiet_hours": q}, headers=self._h("alice"))
             assert client.get("/api/v3/me/notification-settings", headers=self._h("bob")).json()["quiet_hours"]["enabled"] is False
+
+
+    def test_push_enabled_round_trips_and_is_kept_when_omitted(self, container) -> None:
+        with self._client(container) as client:
+            assert client.get("/api/v3/me/notification-settings", headers=self._h()).json()["push_enabled"] is True
+            client.put("/api/v3/me/notification-settings", json={"push_enabled": False}, headers=self._h())
+            client.put("/api/v3/me/notification-settings", json={"disabled_kinds": ["run_failed"]}, headers=self._h())
+            got = client.get("/api/v3/me/notification-settings", headers=self._h()).json()
+        assert got["push_enabled"] is False and got["kinds"]["run_failed"] is False
+
+
+def test_clock_helpers() -> None:
+    from aura_core.domain.notifications import format_clock, parse_clock
+
+    assert format_clock(1380) == "23:00" and parse_clock("06:05") == 365
+    for bad in ("6:05", "24:00", "12:60", "abc", "12-30"):
+        with pytest.raises(ValidationError):
+            parse_clock(bad)

@@ -29,7 +29,7 @@ EngineerRun _run({int? added = 9, int? removed = 2, String? path = 'src/app.py'}
 void main() {
   test('a run row carries its path and counts; an older row has none', () {
     final r = EngineerRun.fromJson({
-      'id': 'r', 'tool': 'edit_file', 'path': 'a.py', 'lines_added': 3, 'lines_removed': null,
+      'id': 'r', 'tool': 'edit_file', 'path': 'a.py', 'added': 3, 'removed': null,
       'created_at': '2026-12-05T10:00:00+00:00', 'updated_at': '2026-12-05T10:00:00+00:00',
     });
     expect((r.path, r.linesAdded, r.linesRemoved), ('a.py', 3, null));

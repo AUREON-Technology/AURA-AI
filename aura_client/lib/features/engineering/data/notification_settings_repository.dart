@@ -15,6 +15,19 @@ class EngineerAlertKinds {
   static const failed = ['session_failed', 'run_failed'];
 }
 
+/// "HH:MM" to minutes after midnight, or null when it is not a time of day.
+int? parseClock(Object? text) {
+  if (text is! String) return null;
+  final m = RegExp(r'^(\d{2}):(\d{2})$').firstMatch(text);
+  if (m == null) return null;
+  final h = int.parse(m.group(1)!);
+  final min = int.parse(m.group(2)!);
+  return h <= 23 && min <= 59 ? h * 60 + min : null;
+}
+
+String formatClock(int minute) =>
+    '${(minute ~/ 60).toString().padLeft(2, '0')}:${(minute % 60).toString().padLeft(2, '0')}';
+
 /// A daily window with no push. Minutes are after local midnight in [timezone]; it may cross
 /// midnight. The server evaluates it, so a phone in another time zone cannot defeat it.
 class QuietHours {
@@ -37,22 +50,22 @@ class QuietHours {
         timezone: timezone ?? this.timezone,
       );
 
+  /// The server's wire shape (IDE backend contract, section 6): `start` and `end` as "HH:MM".
   factory QuietHours.fromJson(Object? raw) {
     if (raw is! Map) return const QuietHours();
-    int minute(Object? v, int fallback) => v is int && v >= 0 && v <= 1439 ? v : fallback;
     final zone = raw['timezone'];
     return QuietHours(
       enabled: raw['enabled'] == true,
-      startMinute: minute(raw['start_minute'], 22 * 60),
-      endMinute: minute(raw['end_minute'], 7 * 60),
+      startMinute: parseClock(raw['start']) ?? 22 * 60,
+      endMinute: parseClock(raw['end']) ?? 7 * 60,
       timezone: zone is String && zone.isNotEmpty ? zone : 'UTC',
     );
   }
 
   Map<String, dynamic> toJson() => {
         'enabled': enabled,
-        'start_minute': startMinute,
-        'end_minute': endMinute,
+        'start': formatClock(startMinute),
+        'end': formatClock(endMinute),
         'timezone': timezone,
       };
 

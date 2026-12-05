@@ -268,6 +268,18 @@ class Principal:
         return self.role == "SuperAdmin"
 
 
+_LIST_DIFF_BYTES = 16 * 1024
+
+
+def _cap_list_diff(diff: str | None) -> str | None:
+    """A run row's diff, cut to 16 KB so a list of 200 rows stays small; the file route has it whole."""
+    from ..domain.change_summary import CUT_MARKER
+
+    if diff is None or len(diff.encode("utf-8")) <= _LIST_DIFF_BYTES:
+        return diff
+    return diff.encode("utf-8")[:_LIST_DIFF_BYTES].decode("utf-8", errors="ignore") + "\n" + CUT_MARKER
+
+
 def build_router(container: Any, *, authenticator: Any, rate_limiter: Any = None) -> Any:
     """Construct the ``/api/v3`` router.
 
@@ -3028,9 +3040,11 @@ def build_router(container: Any, *, authenticator: Any, rate_limiter: Any = None
                         "branch": r.branch,
                         "commit_sha": r.commit_sha,
                         "sandbox_transcript": r.sandbox_transcript,
+                        # Names and limits as the IDE backend contract (section 5) gives them.
                         "path": r.path,
-                        "lines_added": r.lines_added,
-                        "lines_removed": r.lines_removed,
+                        "added": r.lines_added,
+                        "removed": r.lines_removed,
+                        "diff": _cap_list_diff(r.change_diff),
                         "created_at": r.created_at.isoformat(),
                         "updated_at": r.updated_at.isoformat(),
                     }
@@ -3039,9 +3053,11 @@ def build_router(container: Any, *, authenticator: Any, rate_limiter: Any = None
             }
         )
 
-    @router.get("/engineering/runs/{run_id}/diff")
-    async def engineer_run_diff(run_id: str, caller: Principal = Depends(principal)) -> JSONResponse:
+    @router.get("/engineering/runs/{run_id}/file")
+    async def engineer_run_file(run_id: str, caller: Principal = Depends(principal)) -> JSONResponse:
         """One recorded file change as a small unified diff, for the phone's Changes view.
+
+        ``content`` is always null: a run keeps the change, not the file.
 
         It is built from what the call was given (an edit's find and replace, or a new file's
         content), kept when the run was recorded, so it works with the computer off. It is not a
@@ -3062,8 +3078,8 @@ def build_router(container: Any, *, authenticator: Any, rate_limiter: Any = None
         diff = run.change_diff or ""
         return JSONResponse(content={
             "id": run.id.value, "tool": run.tool, "path": run.path,
-            "lines_added": run.lines_added, "lines_removed": run.lines_removed,
-            "diff": diff, "truncated": diff.endswith(CUT_MARKER),
+            "added": run.lines_added, "removed": run.lines_removed,
+            "diff": diff, "content": None, "truncated": diff.endswith(CUT_MARKER),
             "basis": "tool_arguments",
         })
 

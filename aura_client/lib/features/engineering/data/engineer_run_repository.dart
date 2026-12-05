@@ -61,8 +61,8 @@ class EngineerRun {
       commitSha: json['commit_sha']?.toString(),
       sandboxTranscript: json['sandbox_transcript']?.toString(),
       path: json['path'] is String && (json['path'] as String).isNotEmpty ? json['path'] as String : null,
-      linesAdded: json['lines_added'] is int ? json['lines_added'] as int : null,
-      linesRemoved: json['lines_removed'] is int ? json['lines_removed'] as int : null,
+      linesAdded: json['added'] is int ? json['added'] as int : null,
+      linesRemoved: json['removed'] is int ? json['removed'] as int : null,
       createdAt: DateTime.tryParse(json['created_at']?.toString() ?? '') ?? DateTime.now(),
       updatedAt: DateTime.tryParse(json['updated_at']?.toString() ?? '') ?? DateTime.now(),
     );
@@ -88,7 +88,7 @@ final engineerRunsProvider = FutureProvider.autoDispose<List<EngineerRun>>((ref)
 });
 
 
-/// One recorded file change as a small unified diff (`GET /engineering/runs/{id}/diff`). It is built
+/// One recorded file change as a small unified diff (`GET /engineering/runs/{id}/file`). It is built
 /// from what the Engineer was asked to change, not read from the file on the computer, so it works
 /// with the computer off ([basis] says so).
 class RunDiff {
@@ -103,7 +103,7 @@ class RunDiff {
 final engineerRunDiffProvider = FutureProvider.autoDispose.family<RunDiff, String>((ref, runId) async {
   final decoded = await ref.read(auraApiClientProvider).json(
         method: 'GET',
-        path: '/api/v3/engineering/runs/${Uri.encodeComponent(runId)}/diff',
+        path: '/api/v3/engineering/runs/${Uri.encodeComponent(runId)}/file',
       );
   return RunDiff(
     path: decoded['path']?.toString() ?? '',

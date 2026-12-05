@@ -144,7 +144,7 @@ class PostgresNotificationSettingsStore:
         async with pool.acquire() as conn:
             row = await conn.fetchrow(
                 "SELECT disabled_kinds, updated_at, quiet_enabled, quiet_start_minute, quiet_end_minute, "
-                "quiet_timezone FROM aura_notification_settings WHERE owner_id = $1",
+                "quiet_timezone, push_enabled FROM aura_notification_settings WHERE owner_id = $1",
                 owner_id.value,
             )
         if row is None:
@@ -156,7 +156,10 @@ class PostgresNotificationSettingsStore:
             enabled=row["quiet_enabled"], start_minute=row["quiet_start_minute"],
             end_minute=row["quiet_end_minute"], timezone=row["quiet_timezone"],
         )
-        return NotificationSettings(disabled_kinds=frozenset(kinds), updated_at=row["updated_at"], quiet_hours=quiet)
+        return NotificationSettings(
+            disabled_kinds=frozenset(kinds), updated_at=row["updated_at"], quiet_hours=quiet,
+            push_enabled=row["push_enabled"],
+        )
 
     async def put(self, owner_id: UserId, settings: NotificationSettings, *, at: datetime) -> NotificationSettings:
         quiet = settings.quiet_hours
@@ -164,15 +167,18 @@ class PostgresNotificationSettingsStore:
         async with pool.acquire() as conn:
             await conn.execute(
                 "INSERT INTO aura_notification_settings (owner_id, disabled_kinds, updated_at, quiet_enabled, "
-                "quiet_start_minute, quiet_end_minute, quiet_timezone) VALUES ($1, $2::jsonb, $3, $4, $5, $6, $7) "
+                "quiet_start_minute, quiet_end_minute, quiet_timezone, push_enabled) VALUES ($1, $2::jsonb, $3, $4, $5, $6, $7, $8) "
                 "ON CONFLICT (owner_id) DO UPDATE SET disabled_kinds = EXCLUDED.disabled_kinds, "
                 "updated_at = EXCLUDED.updated_at, quiet_enabled = EXCLUDED.quiet_enabled, "
                 "quiet_start_minute = EXCLUDED.quiet_start_minute, quiet_end_minute = EXCLUDED.quiet_end_minute, "
-                "quiet_timezone = EXCLUDED.quiet_timezone",
+                "quiet_timezone = EXCLUDED.quiet_timezone, push_enabled = EXCLUDED.push_enabled",
                 owner_id.value, json.dumps(sorted(settings.disabled_kinds)), at, quiet.enabled,
-                quiet.start_minute, quiet.end_minute, quiet.timezone,
+                quiet.start_minute, quiet.end_minute, quiet.timezone, settings.push_enabled,
             )
-        return NotificationSettings(disabled_kinds=settings.disabled_kinds, updated_at=at, quiet_hours=quiet)
+        return NotificationSettings(
+            disabled_kinds=settings.disabled_kinds, updated_at=at, quiet_hours=quiet,
+            push_enabled=settings.push_enabled,
+        )
 
     async def delete(self, owner_id: UserId) -> bool:
         pool = await self._pool._get_pool()

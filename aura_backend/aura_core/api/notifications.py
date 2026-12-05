@@ -6,7 +6,7 @@
     POST   /notifications/read-all          mark every unread one read
     DELETE /notifications/{id}              remove one
     GET    /me/notification-settings        which kinds are on
-    PUT    /me/notification-settings        switch kinds off (replaces: a kind not listed is on); optional quiet_hours (kept when omitted)
+    PUT    /me/notification-settings        switch kinds off (replaces: a kind not listed is on); optional quiet_hours and push_enabled (each kept when omitted)
 
 **A notification is a kind and its parameters, never prose** (``domain/notifications.py``): the
 client renders and translates them, so the server stores no user-visible text and nothing of a
@@ -32,7 +32,7 @@ from datetime import datetime, timezone
 from typing import Any, Callable
 
 from ..domain.errors import NotFoundError, ValidationError
-from ..domain.notifications import KINDS, NotificationSettings, QuietHours
+from ..domain.notifications import KINDS, NotificationSettings, QuietHours, parse_clock
 from .agent_runs import decode_run_cursor, encode_run_cursor
 
 DEFAULT_LIMIT = 50
@@ -57,14 +57,16 @@ def register_notification_ops(
 
     class QuietHoursRequest(BaseModel):
         enabled: bool
-        start_minute: int = Field(ge=0, le=1439)
-        end_minute: int = Field(ge=0, le=1439)
+        start: str = Field(min_length=5, max_length=5, description="HH:MM, 24-hour")
+        end: str = Field(min_length=5, max_length=5, description="HH:MM, 24-hour")
         timezone: str = Field(min_length=1, max_length=64)
 
     class SettingsRequest(BaseModel):
         disabled_kinds: list[str] = Field(default_factory=list, max_length=len(KINDS))
         #: Left out, the stored quiet hours are kept: an older client that knows only kinds cannot clear them.
         quiet_hours: QuietHoursRequest | None = None
+        #: Left out, unchanged. False stops every push and keeps the inbox.
+        push_enabled: bool | None = None
 
     def store() -> Any:
         found = getattr(container, "notification_store", None)
@@ -150,9 +152,14 @@ def register_notification_ops(
         owner = person(caller)
         stored_before = await settings_store().get(owner) or NotificationSettings()
         quiet = (
-            QuietHours(**payload.quiet_hours.model_dump()) if payload.quiet_hours is not None
-            else stored_before.quiet_hours
+            QuietHours(
+                enabled=payload.quiet_hours.enabled, start_minute=parse_clock(payload.quiet_hours.start),
+                end_minute=parse_clock(payload.quiet_hours.end), timezone=payload.quiet_hours.timezone,
+            ) if payload.quiet_hours is not None else stored_before.quiet_hours
         )
-        wanted = NotificationSettings(disabled_kinds=frozenset(payload.disabled_kinds), quiet_hours=quiet)
+        push_enabled = stored_before.push_enabled if payload.push_enabled is None else payload.push_enabled
+        wanted = NotificationSettings(
+            disabled_kinds=frozenset(payload.disabled_kinds), quiet_hours=quiet, push_enabled=push_enabled,
+        )
         stored = await settings_store().put(owner, wanted, at=now())
         return JSONResponse(content=stored.as_dict())

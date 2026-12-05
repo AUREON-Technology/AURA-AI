@@ -25,7 +25,7 @@ from .errors import ValidationError
 from .identifiers import UserId
 
 __all__ = [
-    "KINDS", "MAX_PARAMS_BYTES", "NotificationKind", "Notification", "NotificationSettings", "QuietHours",
+    "KINDS", "MAX_PARAMS_BYTES", "NotificationKind", "Notification", "NotificationSettings", "QuietHours", "format_clock", "parse_clock",
 ]
 
 
@@ -100,6 +100,22 @@ class Notification:
         }
 
 
+def format_clock(minute: int) -> str:
+    return f"{minute // 60:02d}:{minute % 60:02d}"
+
+
+def parse_clock(text: str) -> int:
+    """``HH:MM`` (24-hour) to minutes after midnight."""
+    try:
+        hours, minutes = text.split(":")
+        value = int(hours) * 60 + int(minutes)
+        if len(hours) == 2 and len(minutes) == 2 and 0 <= int(hours) <= 23 and 0 <= int(minutes) <= 59:
+            return value
+    except (ValueError, AttributeError):
+        pass
+    raise ValidationError("time must be HH:MM, 00:00 to 23:59", details={"field": "start/end"})
+
+
 @dataclass(frozen=True, slots=True)
 class QuietHours:
     """A daily window in which no push is sent (the inbox still gets the item). ``start_minute`` and
@@ -132,9 +148,10 @@ class QuietHours:
         return minute >= self.start_minute or minute < self.end_minute
 
     def as_dict(self) -> dict[str, Any]:
+        """The wire shape the IDE backend contract names: ``start`` and ``end`` as ``HH:MM``."""
         return {
-            "enabled": self.enabled, "start_minute": self.start_minute,
-            "end_minute": self.end_minute, "timezone": self.timezone,
+            "enabled": self.enabled, "start": format_clock(self.start_minute),
+            "end": format_clock(self.end_minute), "timezone": self.timezone,
         }
 
 
@@ -146,6 +163,8 @@ class NotificationSettings:
     disabled_kinds: frozenset[str] = frozenset()
     updated_at: datetime | None = None
     quiet_hours: QuietHours = QuietHours()
+    #: False stops every push and keeps the inbox (IDE backend contract, section 6).
+    push_enabled: bool = True
 
     def __post_init__(self) -> None:
         unknown = sorted(set(self.disabled_kinds) - set(KINDS))
@@ -160,6 +179,7 @@ class NotificationSettings:
     def as_dict(self) -> dict[str, Any]:
         return {
             "kinds": {kind: self.enabled(kind) for kind in KINDS},
+            "push_enabled": self.push_enabled,
             "quiet_hours": self.quiet_hours.as_dict(),
             "updated_at": self.updated_at.isoformat() if self.updated_at else None,
         }

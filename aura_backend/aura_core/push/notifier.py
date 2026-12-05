@@ -6,8 +6,8 @@ that finished or failed. The message is generic on purpose (see ``domain/push.py
 the operator must opt into because it will be shown on a lock screen. A session event never carries
 a title, command, file name or headline.
 
-**The person's settings come first** (``/me/notification-settings``): a kind they switched off sends
-nothing, and inside their quiet hours nothing of any kind is sent (the inbox item is still written
+**The person's settings come first** (``/me/notification-settings``): push switched off, or a kind
+they switched off, sends nothing, and inside their quiet hours nothing of any kind is sent (the inbox item is still written
 by the producer). An unreadable setting fails open, because missing an approval alert is worse than
 sending one a person did not want; quiet hours and switched-off kinds are a preference, not safety.
 """
@@ -80,7 +80,7 @@ class PushNotifier:
             return True
         try:
             preferences = await self._settings.get(UserId(user_id)) or NotificationSettings()
-            if not preferences.enabled(kind):
+            if not preferences.push_enabled or not preferences.enabled(kind):
                 return False
             return not preferences.quiet_hours.contains(self._now())
         except Exception:

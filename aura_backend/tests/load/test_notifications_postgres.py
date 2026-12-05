@@ -187,7 +187,9 @@ async def test_quiet_hours_round_trip_and_default_off(stores) -> None:
     assert got.quiet_hours == quiet and got.disabled_kinds == {"run_failed"}
     # A row written the old way (kinds only) reads as quiet hours off, through the column defaults.
     await settings.put(BOB, NotificationSettings(disabled_kinds=frozenset({"renewal_due"})), at=T0)
-    assert (await settings.get(BOB)).quiet_hours == QuietHours()
+    assert (await settings.get(BOB)).quiet_hours == QuietHours() and (await settings.get(BOB)).push_enabled is True
+    await settings.put(BOB, NotificationSettings(push_enabled=False), at=T0)
+    assert (await settings.get(BOB)).push_enabled is False
 
 
 async def test_the_quiet_hours_checks_refuse_a_bad_minute(stores) -> None:
