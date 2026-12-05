@@ -624,9 +624,10 @@ class ControlServer {
       return;
     }
     final limit = int.tryParse(request.uri.queryParameters['limit'] ?? '') ?? 30;
+    final all = request.uri.queryParameters['all'] == '1';
     try {
       final root = _requireRoot(workspaceStore.load(), rootParam);
-      await _respond(request, 200, await gitService.log(root.canonicalPath, limit: limit));
+      await _respond(request, 200, await gitService.log(root.canonicalPath, limit: limit, all: all));
     } on RootNotFoundError {
       await _fail(request, 404, HostdErrorCode.rootNotGranted, '$rootParam is not a granted root');
     } on GitNotARepositoryError {

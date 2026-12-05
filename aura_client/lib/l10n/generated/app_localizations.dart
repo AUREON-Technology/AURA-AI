@@ -12689,6 +12689,90 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Pick a session from the list to read it and reply.'**
   String get engineerPaneMessage;
+
+  /// Settings > Remote Control: opens the pairing key dialog
+  ///
+  /// In en, this message translates to:
+  /// **'Pair a phone'**
+  String get ideRemotePairTile;
+
+  /// Remote Control dialog: how to pair
+  ///
+  /// In en, this message translates to:
+  /// **'Control this computer from your phone. On the phone open Engineer, then Connected desktops, then Pair mobile. It shows a key; enter it here within 10 minutes.'**
+  String get ideRemoteIntro;
+
+  /// Remote Control dialog: key field label
+  ///
+  /// In en, this message translates to:
+  /// **'Pairing key'**
+  String get ideRemoteKeyLabel;
+
+  /// Remote Control dialog: key field hint
+  ///
+  /// In en, this message translates to:
+  /// **'A7K-92X'**
+  String get ideRemoteKeyHint;
+
+  /// Remote Control dialog: button
+  ///
+  /// In en, this message translates to:
+  /// **'Pair phone'**
+  String get ideRemotePair;
+
+  /// Remote Control dialog: success message
+  ///
+  /// In en, this message translates to:
+  /// **'Phone paired.'**
+  String get ideRemotePaired;
+
+  /// Remote Control dialog: empty list
+  ///
+  /// In en, this message translates to:
+  /// **'No phone is paired.'**
+  String get ideRemoteNoPhones;
+
+  /// Remote Control dialog: list heading
+  ///
+  /// In en, this message translates to:
+  /// **'Paired phones'**
+  String get ideRemotePhonesTitle;
+
+  /// Remote Control dialog: a paired phone that sent no name
+  ///
+  /// In en, this message translates to:
+  /// **'Phone'**
+  String get ideRemoteUnnamedPhone;
+
+  /// Remote Control dialog: remove a paired phone
+  ///
+  /// In en, this message translates to:
+  /// **'Unlink'**
+  String get ideRemoteUnlink;
+
+  /// Remote Control dialog: 400 from the server
+  ///
+  /// In en, this message translates to:
+  /// **'That key is wrong, expired or already used. Ask the phone for a new one.'**
+  String get ideRemoteKeyInvalid;
+
+  /// Remote Control dialog: 429 from the server
+  ///
+  /// In en, this message translates to:
+  /// **'Too many wrong keys. Try again in a few minutes.'**
+  String get ideRemoteTooMany;
+
+  /// Remote Control dialog: network error
+  ///
+  /// In en, this message translates to:
+  /// **'Could not reach AURA. Check your connection and try again.'**
+  String get ideRemoteFailed;
+
+  /// Remote Control dialog: what pairing does not grant
+  ///
+  /// In en, this message translates to:
+  /// **'Every command or file change started from the phone is approved on the phone first. This computer\'s own \"allow control from other devices\" switch still applies.'**
+  String get ideRemoteApprovalNote;
 }
 
 class _AppLocalizationsDelegate

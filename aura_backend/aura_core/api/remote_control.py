@@ -44,8 +44,9 @@ from ..domain.remote import (
     SESSION_STATUSES, DeviceLink, FileChange, PairingKey, RemoteProject, RemoteSession, clip,
     format_key, generate_key, normalize_key, valid_client_id,
 )
+from ..domain.remote import KEY_ALPHABET  # noqa: E402  (re-exported)
 
-__all__ = ["register_remote_ops"]
+__all__ = ["register_remote_ops", "normalize_key", "KEY_ALPHABET"]
 
 KEYS_PER_HOUR = 10
 FAILED_ACCEPTS = 5

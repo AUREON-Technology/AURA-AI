@@ -69,7 +69,7 @@ class _FakeHostd extends HostdControlClient {
   Future<Map<String, dynamic>> gitBranches({required String root}) async => {'branches': <dynamic>[]};
 
   @override
-  Future<Map<String, dynamic>> gitLog({required String root, int limit = 30}) async => {
+  Future<Map<String, dynamic>> gitLog({required String root, int limit = 30, bool all = false}) async => {
         'commits': [
           for (var i = 1; i <= commitCount; i++)
             {'sha': 'abcdef0$i', 'author': 'dev', 'date': '2026-12-05', 'subject': 'commit $i'},

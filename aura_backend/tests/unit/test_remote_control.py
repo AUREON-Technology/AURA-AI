@@ -314,6 +314,21 @@ class TestPairing:
         assert client.post("/api/v3/remote/pair/keys", headers=B).status_code == 201
 
 
+class TestAuth:
+    def test_routes_refuse_an_unauthenticated_caller(self, env) -> None:
+        client, _, _ = env
+        for method, path in [("POST", "/api/v3/remote/pair/keys"), ("GET", "/api/v3/remote/desktops"),
+                             ("GET", "/api/v3/remote/phones"), ("POST", "/api/v3/remote/pair/accept"),
+                             ("DELETE", "/api/v3/remote/desktops/x"), ("GET", "/api/v3/remote/projects"),
+                             ("GET", "/api/v3/remote/sessions")]:
+            assert client.request(method, path).status_code in (401, 403), path
+
+    def test_the_names_the_desktop_session_imports_still_exist(self) -> None:
+        from aura_core.api import remote_control
+
+        assert remote_control.normalize_key("a7k 92x") == "A7K92X" and set(remote_control.KEY_ALPHABET) >= set("A7K92X")
+
+
 class TestDesktops:
     def test_online_is_per_desktop(self, env) -> None:
         client, container, _ = env
