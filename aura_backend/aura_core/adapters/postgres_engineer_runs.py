@@ -44,6 +44,12 @@ def _json(value: Any) -> dict[str, Any]:
     return dict(value)
 
 
+def _json_list(value: Any) -> list[Any]:
+    if value is None:
+        return []
+    return list(json.loads(value) if isinstance(value, str) else value)
+
+
 def _unavailable(message: str, **details: Any) -> DependencyUnavailableError:
     return DependencyUnavailableError(message, dependency="postgres", details=details or None)
 
@@ -75,7 +81,23 @@ class PostgresEngineerRunStore:
             branch=row["branch"],
             commit_sha=row["commit_sha"],
             sandbox_transcript=row["sandbox_transcript"],
+            path=row["path"],
+            added=row["added"],
+            removed=row["removed"],
+            diff=row["diff"],
+            blocks=tuple(_json_list(row["blocks"])),
         )
+
+    async def get_for_user(self, user_id: UserId, run_id: str) -> EngineerRun | None:
+        pool = await self._pool._get_pool()
+        try:
+            async with pool.acquire() as conn:
+                row = await conn.fetchrow(
+                    "SELECT * FROM aura_engineer_runs WHERE user_id = $1 AND id = $2", user_id.value, run_id,
+                )
+        except Exception as exc:
+            raise _unavailable(f"could not read engineer run: {exc}") from exc
+        return self._run(row) if row is not None else None
 
     async def record(self, run: EngineerRun) -> None:
         pool = await self._pool._get_pool()
@@ -85,18 +107,23 @@ class PostgresEngineerRunStore:
                     """
                     INSERT INTO aura_engineer_runs
                         (id, user_id, turn_id, correlation_id, persona, tool, call_id, status,
-                         pr_url, branch, commit_sha, sandbox_transcript, created_at, updated_at)
-                    VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14)
+                         pr_url, branch, commit_sha, sandbox_transcript, created_at, updated_at,
+                         path, added, removed, diff, blocks)
+                    VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14,
+                            $15, $16, $17, $18, $19::jsonb)
                     ON CONFLICT (id) DO UPDATE SET
                         status = EXCLUDED.status, pr_url = EXCLUDED.pr_url,
                         branch = EXCLUDED.branch, commit_sha = EXCLUDED.commit_sha,
                         sandbox_transcript = EXCLUDED.sandbox_transcript,
+                        path = EXCLUDED.path, added = EXCLUDED.added, removed = EXCLUDED.removed,
+                        diff = EXCLUDED.diff, blocks = EXCLUDED.blocks,
                         updated_at = EXCLUDED.updated_at
                     """,
                     run.id.value, run.user_id.value, run.turn_id, run.correlation_id,
                     run.persona, run.tool, run.call_id, run.status,
                     run.pr_url, run.branch, run.commit_sha, run.sandbox_transcript,
                     run.created_at, run.updated_at,
+                    run.path, run.added, run.removed, run.diff, json.dumps([dict(b) for b in run.blocks]),
                 )
         except Exception as exc:
             raise _unavailable(f"could not write engineer run: {exc}") from exc
@@ -113,12 +140,15 @@ class PostgresEngineerRunStore:
                         INSERT INTO aura_engineer_runs
                             (id, user_id, turn_id, correlation_id, persona, tool, call_id, status,
                              pr_url, branch, commit_sha, sandbox_transcript, created_at,
-                             updated_at)
-                        VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14)
+                             updated_at, path, added, removed, diff, blocks)
+                        VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14,
+                                $15, $16, $17, $18, $19::jsonb)
                         ON CONFLICT (id) DO UPDATE SET
                             status = EXCLUDED.status, pr_url = EXCLUDED.pr_url,
                             branch = EXCLUDED.branch, commit_sha = EXCLUDED.commit_sha,
                             sandbox_transcript = EXCLUDED.sandbox_transcript,
+                            path = EXCLUDED.path, added = EXCLUDED.added, removed = EXCLUDED.removed,
+                            diff = EXCLUDED.diff, blocks = EXCLUDED.blocks,
                             updated_at = EXCLUDED.updated_at
                         """,
                         [
@@ -126,6 +156,8 @@ class PostgresEngineerRunStore:
                                 r.id.value, r.user_id.value, r.turn_id, r.correlation_id,
                                 r.persona, r.tool, r.call_id, r.status, r.pr_url, r.branch,
                                 r.commit_sha, r.sandbox_transcript, r.created_at, r.updated_at,
+                                r.path, r.added, r.removed, r.diff,
+                                json.dumps([dict(b) for b in r.blocks]),
                             )
                             for r in runs
                         ],

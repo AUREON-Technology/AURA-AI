@@ -21,6 +21,8 @@ import '../../features/engineering/presentation/agent_task_detail_page.dart';
 import '../../features/engineering/presentation/agent_tasks_page.dart';
 import '../../features/engineering/presentation/new_project_page.dart';
 import '../../features/engineering/presentation/engineer_activity_page.dart';
+import '../../features/engineering/presentation/engineer_notifications_page.dart';
+import '../../features/engineering/presentation/engineer_remote_control_page.dart';
 import '../../features/engineering/presentation/engineer_home_page.dart';
 import '../../features/engineering/presentation/engineer_session_page.dart';
 import '../../features/engineering/presentation/new_session_sheet.dart';
@@ -115,6 +117,8 @@ class ShellLayout extends ConsumerWidget {
       path.startsWith('/engineer-session') ||
       path.startsWith('/engineer-history') ||
       path.startsWith('/engineer-activity') ||
+      path.startsWith('/engineer-remote-control') ||
+      path.startsWith('/engineer-notifications') ||
       path.startsWith('/engineer-workspaces') ||
       path.startsWith('/engineer-preferences') ||
       path.startsWith('/engineer-tasks') ||
@@ -811,6 +815,14 @@ final routerProvider = Provider<GoRouter>((ref) {
                 initialWorkspaceRoot: start?.workspaceRoot,
               );
             },
+          ),
+          EngineerRoute(
+            path: '/engineer-remote-control',
+            page: (context, state) => const EngineerRemoteControlPage(),
+          ),
+          EngineerRoute(
+            path: '/engineer-notifications',
+            page: (context, state) => const EngineerNotificationsPage(),
           ),
           EngineerRoute(
             path: '/engineer-activity',
