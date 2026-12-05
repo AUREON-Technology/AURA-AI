@@ -38,8 +38,12 @@ class _FakePicker extends FilePicker {
 class _PairedHostd extends HostdControlClient {
   _PairedHostd() : super(discoverEndpoint: () async => null);
 
+  /// Answers after a moment, as a real daemon does: by then the welcome page that asked is gone.
   @override
-  Future<Map<String, dynamic>> status() async => {'authenticated': true};
+  Future<Map<String, dynamic>> status() async {
+    await Future<void>.delayed(const Duration(milliseconds: 1));
+    return {'authenticated': true};
+  }
 }
 
 void main() {
@@ -242,10 +246,15 @@ void main() {
     );
 
     await tester.tap(find.text('Open Folder'));
-    await tester.pumpAndSettle();
-
+    // The folder is open and the welcome page gone while the daemon has not answered yet.
+    await tester.pump();
+    await tester.pump();
     expectOpened(container);
     expect(find.byType(WorkspaceWelcomePage), findsNothing);
+    expect(find.text('Grant workspace to hostd?'), findsNothing);
+
+    await tester.pump(const Duration(milliseconds: 1));
+    await tester.pumpAndSettle();
     expect(find.text('Grant workspace to hostd?'), findsOneWidget);
 
     await tester.tap(find.text('Not Now'));

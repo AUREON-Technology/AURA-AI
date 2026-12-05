@@ -5,6 +5,7 @@ library;
 import 'package:aura_client/core/design_system/aura_theme_v2.dart';
 import 'package:aura_client/core/design_system/components/aura_command_palette.dart';
 import 'package:aura_client/desktop/shell/title_bar.dart';
+import 'package:aura_client/desktop/state/desktop_application_state.dart' show LayoutState;
 import 'package:aura_client/desktop/state/state_notifiers.dart';
 import 'package:aura_client/desktop/window/window_chrome.dart';
 import 'package:aura_client/l10n/l10n.dart';
