@@ -93,8 +93,9 @@ today's behaviour and greys what the server cannot do.
 
 ### 4.3 Line counts and the path on a change
 
-- `edit_file`, `write_file`, `write_files` and `delete_file` end their result with ` (+A -R)` per
-  file (a rename changes no lines and is not counted). Existing prefixes are unchanged, so no caller
+- `edit_file`, `write_file` and `write_files` end their result with ` (+A -R)` per file.
+  `delete_file` and `rename_file` keep their exact text (`Deleted <path>`, which a test and the tool
+  description promise) and are not counted. Existing prefixes are unchanged, so no caller
   or test that matches on the start of the text breaks.
 - `EngineerRun` gains `path`, `lines_added`, `lines_removed` and `change_diff` (all optional). A
   `write_files` call is recorded as one row per file, with the call id suffixed `#<n>`.

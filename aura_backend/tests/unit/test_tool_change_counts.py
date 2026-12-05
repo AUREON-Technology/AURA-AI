@@ -42,13 +42,6 @@ async def test_an_edit_reports_its_lines_and_keeps_its_old_prefix(tools) -> None
     assert "(+2 -1)" in result
 
 
-async def test_a_delete_reports_the_lines_it_removed(tools) -> None:
-    ctx = _ctx()
-    await tools["write_file"].execute({"path": "a.py", "content": "a\nb\n"}, ctx)
-    result = await tools["delete_file"].execute({"path": "a.py"}, ctx)
-    assert result == "Deleted a.py (+0 -2)"
-
-
 async def test_write_files_lists_counts_per_file(tools) -> None:
     ctx = _ctx()
     await tools["write_file"].execute({"path": "a.py", "content": "a\nb\n"}, ctx)

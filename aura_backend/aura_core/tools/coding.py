@@ -1404,10 +1404,8 @@ def build_sandbox_tools(
     )
     async def delete_file(path: str, context: ToolContext) -> str:
         handle = await sessions.handle(context)
-        previous = await _read_previous(handle, path)
         await sandbox_runner.delete_file(handle, path)
-        removed = None if previous is None else line_counts(previous, None)[1]
-        return f"Deleted {path} {format_counts(0, removed)}"
+        return f"Deleted {path}"
 
     @tool(
         "rename_file",

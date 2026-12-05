@@ -69,7 +69,7 @@ def parse_changes(tool: str, text: str, arguments: dict | None = None) -> list[F
     """The files a tool call changed, read back from its result text. Empty when the text carries no
     counts (an older result, or a tool that changes nothing)."""
     args = arguments or {}
-    if tool in ("write_file", "edit_file", "delete_file"):
+    if tool in ("write_file", "edit_file"):
         match = _COUNTS.search(text.splitlines()[0] if text else "")
         path = args.get("path")
         if match and isinstance(path, str):

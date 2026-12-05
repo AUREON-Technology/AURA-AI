@@ -21,7 +21,7 @@ def test_unknown_removed_is_not_zero():
 def test_single_file_results_parse_back():
     assert parse_changes("edit_file", "Edited src/a.py (1 replacement) (+9 -2)\nnote", {"path": "src/a.py"}) == [
         FileChange("src/a.py", 9, 2)]
-    assert parse_changes("delete_file", "Deleted a.py (+0 -4)", {"path": "a.py"}) == [FileChange("a.py", 0, 4)]
+    assert parse_changes("delete_file", "Deleted a.py", {"path": "a.py"}) == []  # a delete keeps its exact text
     assert parse_changes("edit_file", "Edited a.py (1 replacement)", {"path": "a.py"}) == []  # an older result
 
 
