@@ -203,7 +203,24 @@ class TestSandboxIsolation:
             await failing_tools["generate_and_run_tests"].execute({"source_code": SOURCE}, ctx)
         assert [e[0] for e in failing_runner.events] == ["create_task", "write_file", "run", "delete_file", "destroy"]
 
-    async def test_hidden_from_tool_declarations_when_no_sandbox_or_desktop_exists(
+    async def test_not_registered_at_all_when_the_flag_is_on_but_no_server_sandbox_exists(
+        self, monkeypatch
+    ) -> None:
+        """KAN-201 acceptance: flag on with no sandbox -> the tools are not registered."""
+        from aura_core.config.settings import load_settings
+        from aura_core.container import Container
+
+        monkeypatch.setenv("AURA_OPEN_EXEC_TOOLS_ENABLED", "true")
+        try:
+            c = Container(load_settings(refresh=True, validate=False))
+            assert c.server_sandbox_runner is None
+            registered = set(c.tools.names())
+            assert not (OPEN_EXEC_TOOL_NAMES & registered)
+        finally:
+            monkeypatch.delenv("AURA_OPEN_EXEC_TOOLS_ENABLED", raising=False)
+            load_settings(refresh=True, validate=False)
+
+    async def test_registered_with_a_sandbox_and_hidden_from_a_turn_that_cannot_reach_one(
         self, monkeypatch, user
     ) -> None:
         from aura_core.config.settings import load_settings
@@ -211,16 +228,21 @@ class TestSandboxIsolation:
         from aura_core.kernel import TurnRequest
 
         monkeypatch.setenv("AURA_OPEN_EXEC_TOOLS_ENABLED", "true")
+        monkeypatch.setattr(
+            Container, "server_sandbox_runner", property(lambda self: InMemorySandboxRunner())
+        )
         try:
             c = Container(load_settings(refresh=True, validate=False))
+            assert OPEN_EXEC_TOOL_NAMES <= set(c.tools.names())
             await c.startup()
             req = TurnRequest(message="test", user_id=user, agent="engineer", capabilities=("engineer_agent",))
-            without_runner = {d["name"] for d in await c.kernel._tool_declarations(req)}
-            assert not (OPEN_EXEC_TOOL_NAMES & without_runner)
-
+            # The composite's server fallback is unset here (no Docker), so this turn has no sandbox.
+            c.sandbox_runner._fallback = None
+            hidden = {d["name"] for d in await c.kernel._tool_declarations(req)}
+            assert not (OPEN_EXEC_TOOL_NAMES & hidden)
             c.sandbox_runner._fallback = InMemorySandboxRunner()
-            with_runner = {d["name"] for d in await c.kernel._tool_declarations(req)}
-            assert OPEN_EXEC_TOOL_NAMES <= with_runner
+            shown = {d["name"] for d in await c.kernel._tool_declarations(req)}
+            assert OPEN_EXEC_TOOL_NAMES <= shown
             await c.shutdown()
         finally:
             monkeypatch.delenv("AURA_OPEN_EXEC_TOOLS_ENABLED", raising=False)

@@ -2241,6 +2241,25 @@ class Container:
         """
         return await self.safety.guard_tool_result(text, tool=tool, user_id=context.user_id)
 
+    def _open_exec_registrable(self) -> bool:
+        """Whether ADR-036 group B (`generate_and_run_tests`, `analyze_test_quality`) may register.
+
+        The tools execute model-authored Python, which must only ever run inside a sandbox (KAN-201).
+        With the operator flag on but no server-side sandbox (Docker or cloud) there is nowhere
+        safe to run it, so the tools are not registered at all rather than registered and hidden
+        per turn. A paired desktop alone does not count: it is a per-user, per-turn fact, and an
+        unregistered tool cannot be turned on later.
+        """
+        if not self.settings.open_tools.exec_enabled:
+            return False
+        if self.server_sandbox_runner is None:
+            logger.warning(
+                "AURA_OPEN_EXEC_TOOLS_ENABLED is on but no server-side sandbox is configured; "
+                "generate_and_run_tests and analyze_test_quality are not registered"
+            )
+            return False
+        return True
+
     def _build_tools(self) -> ToolRegistry:
         registry = ToolRegistry(
             policy=ToolPolicy.from_settings(self.settings.tools),
@@ -2295,7 +2314,7 @@ class Container:
             advisory_max_age_days=self.settings.advisories.max_age_days,
             ops=self.settings.ops,
             graph_store=self.graph if self.settings.knowledge.graph_enabled else None,
-            enable_open_exec_tools=self.settings.open_tools.exec_enabled,
+            enable_open_exec_tools=self._open_exec_registrable(),
             enable_desktop_ops_tools=self.settings.open_tools.desktop_ops_enabled,
             enable_open_pure_tools=self.settings.open_tools.pure_enabled,  # ADR-044
             episodic_memory=self.episodic,
