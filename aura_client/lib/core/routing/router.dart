@@ -22,7 +22,9 @@ import '../../features/engineering/presentation/agent_tasks_page.dart';
 import '../../features/engineering/presentation/new_project_page.dart';
 import '../../features/engineering/presentation/engineer_activity_page.dart';
 import '../../features/engineering/presentation/engineer_notifications_page.dart';
+import '../../features/engineering/presentation/engineer_projects_page.dart';
 import '../../features/engineering/presentation/engineer_remote_control_page.dart';
+import '../../features/engineering/presentation/engineer_remote_session_page.dart';
 import '../../features/engineering/presentation/engineer_home_page.dart';
 import '../../features/engineering/presentation/engineer_session_page.dart';
 import '../../features/engineering/presentation/new_session_sheet.dart';
@@ -118,6 +120,8 @@ class ShellLayout extends ConsumerWidget {
       path.startsWith('/engineer-history') ||
       path.startsWith('/engineer-activity') ||
       path.startsWith('/engineer-remote-control') ||
+      path.startsWith('/engineer-remote-session') ||
+      path.startsWith('/engineer-projects') ||
       path.startsWith('/engineer-notifications') ||
       path.startsWith('/engineer-workspaces') ||
       path.startsWith('/engineer-preferences') ||
@@ -819,6 +823,22 @@ final routerProvider = Provider<GoRouter>((ref) {
           EngineerRoute(
             path: '/engineer-remote-control',
             page: (context, state) => const EngineerRemoteControlPage(),
+          ),
+          EngineerRoute(
+            path: '/engineer-projects',
+            page: (context, state) => const EngineerProjectsPage(),
+          ),
+          EngineerRoute(
+            path: '/engineer-projects/:link/:project',
+            page: (context, state) => EngineerProjectPage(
+              linkId: state.pathParameters['link']!,
+              projectId: state.pathParameters['project']!,
+              name: state.extra is String ? state.extra! as String : null,
+            ),
+          ),
+          EngineerRoute(
+            path: '/engineer-remote-session/:id',
+            page: (context, state) => EngineerRemoteSessionPage(sessionId: state.pathParameters['id']!),
           ),
           EngineerRoute(
             path: '/engineer-notifications',
