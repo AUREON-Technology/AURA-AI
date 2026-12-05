@@ -108,6 +108,11 @@ services:
     environment:
       <<: *app-env
       AURA_RATE_LIMIT_USER_PER_MIN: "1000000"
+      # The plan's monthly message cap is a limiter too: every synthetic user is a Free-plan User
+      # (50 messages a month), so a load run past 50 turns each got HTTP 402 and k6 counted the
+      # refusal as a failed request. Same intent as the rate limit above: measure the API, not the
+      # plan meter (which tests/integration covers). Never set outside this disposable stack.
+      AURA_PLAN_CATALOGUE: '{"free":{"messages_per_month":100000000,"engineer":false,"storage_bytes":1073741824,"min_seats":1,"max_seats":3,"workspace_kinds":["personal","team"]},"pro":{"messages_per_month":100000000,"engineer":true,"storage_bytes":1073741824,"min_seats":1,"max_seats":1,"workspace_kinds":["personal"]},"team":{"messages_per_month":100000000,"messages_pooled_per_seat":true,"engineer":true,"storage_bytes":1073741824,"min_seats":2,"max_seats":50,"workspace_kinds":["team"]}}'
     depends_on:
       migrate: {condition: service_completed_successfully}
       redis: {condition: service_healthy}
