@@ -12689,6 +12689,160 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Pick a session from the list to read it and reply.'**
   String get engineerPaneMessage;
+
+  /// No description provided for @chatModelChipTooltip.
+  ///
+  /// In en, this message translates to:
+  /// **'Choose the model for this chat'**
+  String get chatModelChipTooltip;
+
+  /// No description provided for @chatModelAutomatic.
+  ///
+  /// In en, this message translates to:
+  /// **'Automatic'**
+  String get chatModelAutomatic;
+
+  /// No description provided for @chatModelAutomaticDesc.
+  ///
+  /// In en, this message translates to:
+  /// **'AURA chooses, using your saved preferences.'**
+  String get chatModelAutomaticDesc;
+
+  /// No description provided for @chatModelSheetTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Model for this chat'**
+  String get chatModelSheetTitle;
+
+  /// No description provided for @chatModelSheetIntro.
+  ///
+  /// In en, this message translates to:
+  /// **'Applies to this conversation only. Your saved preferences in Settings do not change.'**
+  String get chatModelSheetIntro;
+
+  /// No description provided for @chatModelSectionRouting.
+  ///
+  /// In en, this message translates to:
+  /// **'How AURA chooses'**
+  String get chatModelSectionRouting;
+
+  /// No description provided for @chatModelSectionModels.
+  ///
+  /// In en, this message translates to:
+  /// **'A specific model'**
+  String get chatModelSectionModels;
+
+  /// No description provided for @chatModelPinnedNote.
+  ///
+  /// In en, this message translates to:
+  /// **'Only this model answers. If it is unavailable you will be asked what to do; AURA will not switch for you.'**
+  String get chatModelPinnedNote;
+
+  /// No description provided for @chatModelLoadFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'The models could not be loaded. Automatic still works.'**
+  String get chatModelLoadFailed;
+
+  /// No description provided for @chatModelNotListed.
+  ///
+  /// In en, this message translates to:
+  /// **'{model} (no longer offered)'**
+  String chatModelNotListed(String model);
+
+  /// No description provided for @chatModelOverrideNeededNotice.
+  ///
+  /// In en, this message translates to:
+  /// **'Not sent: the model you chose needs your confirmation to receive this chat\'s content.'**
+  String get chatModelOverrideNeededNotice;
+
+  /// No description provided for @chatModelUnavailableNotice.
+  ///
+  /// In en, this message translates to:
+  /// **'Not answered: the model you chose cannot answer right now.'**
+  String get chatModelUnavailableNotice;
+
+  /// No description provided for @chatModelOverrideTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Send this chat to {model}?'**
+  String chatModelOverrideTitle(String model);
+
+  /// No description provided for @chatModelOverrideBody.
+  ///
+  /// In en, this message translates to:
+  /// **'This conversation holds content classed as {classification}. {model} is set up to receive up to {ceiling} only, and it is run by a third party. If you continue, this chat\'s content is sent to it. Nothing has been sent yet.'**
+  String chatModelOverrideBody(
+    String classification,
+    String model,
+    String ceiling,
+  );
+
+  /// No description provided for @chatModelOverrideSend.
+  ///
+  /// In en, this message translates to:
+  /// **'Send anyway'**
+  String get chatModelOverrideSend;
+
+  /// No description provided for @chatModelOverrideRefusedTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'This model cannot be used here'**
+  String get chatModelOverrideRefusedTitle;
+
+  /// No description provided for @chatModelOverrideRefusedBody.
+  ///
+  /// In en, this message translates to:
+  /// **'{model} is not allowed to receive this conversation\'s content, and this server does not let you override that. Use Automatic or choose another model.'**
+  String chatModelOverrideRefusedBody(String model);
+
+  /// No description provided for @chatModelUnavailableTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'That model cannot answer right now'**
+  String get chatModelUnavailableTitle;
+
+  /// No description provided for @chatModelUnavailableBody.
+  ///
+  /// In en, this message translates to:
+  /// **'{model} did not answer ({reason}). AURA did not switch to another model.'**
+  String chatModelUnavailableBody(String model, String reason);
+
+  /// No description provided for @chatModelRetry.
+  ///
+  /// In en, this message translates to:
+  /// **'Retry'**
+  String get chatModelRetry;
+
+  /// No description provided for @chatModelUseAutomatic.
+  ///
+  /// In en, this message translates to:
+  /// **'Use Automatic'**
+  String get chatModelUseAutomatic;
+
+  /// No description provided for @chatModelDismiss.
+  ///
+  /// In en, this message translates to:
+  /// **'Close'**
+  String get chatModelDismiss;
+
+  /// No description provided for @chatModelClassPublic.
+  ///
+  /// In en, this message translates to:
+  /// **'public'**
+  String get chatModelClassPublic;
+
+  /// No description provided for @chatModelClassInternal.
+  ///
+  /// In en, this message translates to:
+  /// **'internal'**
+  String get chatModelClassInternal;
+
+  /// No description provided for @chatModelClassSensitive.
+  ///
+  /// In en, this message translates to:
+  /// **'sensitive (your documents, memory or tool results)'**
+  String get chatModelClassSensitive;
 }
 
 class _AppLocalizationsDelegate

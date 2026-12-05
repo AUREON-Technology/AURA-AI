@@ -339,6 +339,16 @@ def build_router(container: Any, *, authenticator: Any, rate_limiter: Any = None
         #: ``None`` = not specified: the caller's stored preference (``/me/model-settings``) applies,
         #: then the server default (False for ``require_local``, 1024 tokens, temperature 0.3).
         require_local: bool | None = None
+        #: Chat model picker: the catalog ``id`` (``GET /models``) of the model this chat's answer
+        #: must come from. No other model is tried: if it cannot answer, the turn fails with
+        #: ``model_unavailable`` (503) or, when its data ceiling is below the content's
+        #: classification, ``model_override_required`` (409). Absent = normal routing.
+        model: str | None = Field(default=None, min_length=1, max_length=64, pattern=r"^[A-Za-z0-9._:-]+$")
+        #: The person confirmed sending this turn's content to ``model`` although its data ceiling
+        #: is below the content's classification. Honoured only when the operator allows it
+        #: (``AURA_ALLOW_USER_MODEL_OVERRIDE``), never for a provider that may train on prompts,
+        #: and audited. Ignored without ``model``.
+        confirm_model_override: bool = False
         #: F-04 (ADR-006): the `approval_id`s, from one turn's `pending_tool_calls`, of the held
         #: calls the user approved. The request then resumes *that* turn -- its stored plan, its
         #: own message -- and runs only calls identical to the approved ones, once. Unknown,
@@ -474,6 +484,23 @@ def build_router(container: Any, *, authenticator: Any, rate_limiter: Any = None
             ))
         except Exception:
             logger.warning("service audit write failed", extra={"action": action}, exc_info=True)
+
+    async def audit_model_override(
+        request: Request, caller: Principal, provider: str, outcome: str, turn_id: str
+    ) -> None:
+        """A person confirmed sending a turn's content to a model above its data ceiling. Recorded
+        whether or not the turn needed the override, so the confirmation itself is traceable; the
+        router's own third-party audit records the classification each generation carried."""
+        try:
+            await container.audit.record(AuditEvent(
+                action="chat.model_override", actor=caller.email or caller.user_id.value,
+                actor_role=caller.role, resource=f"provider:{provider}", outcome=outcome,
+                correlation_id=request.headers.get("x-correlation-id") or "",
+                source_ip=client_ip(request),
+                detail={"provider": provider, "turn_id": turn_id},
+            ))
+        except Exception:
+            logger.warning("model override audit write failed", exc_info=True)
 
     def require_knowledge_write(caller: Principal) -> None:
         """Inside a team only Owners and Admins change the shared corpus (ADR-034); a Member
@@ -802,6 +829,12 @@ def build_router(container: Any, *, authenticator: Any, rate_limiter: Any = None
             raise ValidationError("X-Correlation-Id is not a valid identifier",
                                   details={"field": "x-correlation-id"}) from exc
         preferences = await standing_model_settings(caller)
+        if payload.model is not None:
+            if caller.is_service:
+                raise ValidationError("a service key cannot pin a model", details={"field": "model"})
+            if payload.model not in container.router.provider_names:
+                raise ValidationError("model is not one this deployment serves",
+                                      details={"field": "model", "see": "GET /api/v3/models"})
         return TurnRequest(
             message=message,
             user_id=caller.user_id,
@@ -826,6 +859,8 @@ def build_router(container: Any, *, authenticator: Any, rate_limiter: Any = None
                 RoutingPolicy, payload.routing_policy if payload.routing_policy is not None else preferences.routing_policy,
             ),
             require_local=_first(payload.require_local, preferences.require_local, SERVER_DEFAULTS["require_local"]),
+            pinned_model=payload.model,
+            confirm_model_override=bool(payload.model) and payload.confirm_model_override,
             capabilities=granted(caller),
             approval_ids=tuple(payload.approval_ids),
             max_output_tokens=_first(payload.max_output_tokens, preferences.max_output_tokens, SERVER_DEFAULTS["max_output_tokens"]),
@@ -924,6 +959,9 @@ def build_router(container: Any, *, authenticator: Any, rate_limiter: Any = None
             # message counts once its first token is sent -- a failed turn sends this caller
             # no answer text at all (F6).
             await release_turn(reservation)
+        if turn.confirm_model_override:
+            await audit_model_override(request, caller, turn.pinned_model or "",
+                                       result.telemetry.outcome.value, result.telemetry.turn_id.value)
         if caller.is_service:
             # Chat turns are not audited for people; a service's are, so one interpretation can be
             # traced from the calling system's correlation id to the turn that produced it.
@@ -955,6 +993,20 @@ def build_router(container: Any, *, authenticator: Any, rate_limiter: Any = None
                 # so not retryable as sent -- the turn has to be asked again. `turn_stopped`
                 # (ADR-041) is the caller's own stop-all: likewise a decision, not a fault.
                 status = 409
+            if result.telemetry.error_kind in ("model_override_required", "model_unavailable"):
+                # Nothing was sent to any model. Neither clears by sending the same request: the
+                # first needs the person's confirmation (details.override_allowed says whether this
+                # deployment lets them give it), the second a different choice of model.
+                return JSONResponse(
+                    status_code=409 if result.telemetry.error_kind == "model_override_required" else 503,
+                    content={
+                        "error": result.telemetry.error_kind,
+                        "message": "The turn did not run.",
+                        "retryable": False,
+                        "details": dict(result.error_details or {}),
+                        "correlation_id": result.telemetry.correlation_id.value,
+                    },
+                )
             if result.telemetry.error_kind in ("consent_required", "user_quota_exhausted"):
                 # D-03 / D-05: refused before anything was sent. Neither clears by retrying the
                 # same request -- one needs the person to agree in the app, the other the next
@@ -1106,6 +1158,9 @@ def build_router(container: Any, *, authenticator: Any, rate_limiter: Any = None
         await enforce_rate_limit(request, caller, "chat")
         turn = await to_turn(payload, caller, request)
         reservation, turn = await admit_turn(caller, turn.agent, turn)
+        if turn.confirm_model_override:
+            # A stream has no single outcome to wait for; the confirmation is what is recorded.
+            await audit_model_override(request, caller, turn.pinned_model or "", "started", "")
 
         async def events() -> AsyncIterator[bytes]:
             counted = False

@@ -162,14 +162,14 @@ Every route the production gateway (`aura_service.app`) mounts, and where the Fl
 | POST | `/api/v3/agents/tasks/{task_id}/plan/feedback` | `aura_client/lib/features/engineering/data/agent_task_repository.dart:377` | — | — | called |  |
 | POST | `/api/v3/agents/tasks/{task_id}/plan/reject` | `aura_client/lib/features/engineering/data/agent_task_repository.dart:386` | — | — | called |  |
 | POST | `/api/v3/agents/tasks/{task_id}/retry` | `aura_client/lib/features/engineering/data/agent_task_repository.dart:428` | — | — | called |  |
-| DELETE | `/api/v3/agents/{agent_id}` | `aura_client/lib/features/agents/data/custom_agents_repository.dart:123`, `aura_client/lib/features/engineering/data/agent_task_repository.dart:53` (+3) | — | — | called |  |
-| GET | `/api/v3/agents/{agent_id}` | `aura_client/lib/features/agents/data/custom_agents_repository.dart:85`, `aura_client/lib/features/engineering/data/agent_task_repository.dart:53` (+4) | — | — | called |  |
-| PATCH | `/api/v3/agents/{agent_id}` | `aura_client/lib/features/agents/data/custom_agents_repository.dart:113`, `aura_client/lib/features/engineering/data/agent_task_repository.dart:53` (+3) | — | — | called |  |
+| DELETE | `/api/v3/agents/{agent_id}` | `aura_client/lib/features/agents/data/custom_agents_repository.dart:123`, `aura_client/lib/features/engineering/data/agent_task_repository.dart:53` (+4) | — | — | called |  |
+| GET | `/api/v3/agents/{agent_id}` | `aura_client/lib/features/agents/data/custom_agents_repository.dart:85`, `aura_client/lib/features/engineering/data/agent_task_repository.dart:53` (+5) | — | — | called |  |
+| PATCH | `/api/v3/agents/{agent_id}` | `aura_client/lib/features/agents/data/custom_agents_repository.dart:113`, `aura_client/lib/features/engineering/data/agent_task_repository.dart:53` (+4) | — | — | called |  |
 | POST | `/api/v3/agents/{agent_id}/clone` | `aura_client/lib/features/agents/data/custom_agents_repository.dart:120` | — | — | called |  |
 | PUT | `/api/v3/agents/{agent_id}/config` | — | — | — | none | not needed by the app: it edits a custom agent through PATCH /agents/{id}; PUT /config replaces the instruction, tools and risk ceiling in one call, for API users (api/agents.py) |
 | GET | `/api/v3/approvals` | `aura_client/lib/features/approvals/data/approvals_history.dart:1`, `aura_client/lib/features/approvals/data/approvals_history.dart:79` (+2) | — | — | called |  |
-| GET | `/api/v3/approvals/{approval_id}` | `aura_client/lib/features/chat/data/chat_repository.dart:755` | — | — | called |  |
-| POST | `/api/v3/approvals/{approval_id}/reject` | `aura_client/lib/features/chat/data/chat_repository.dart:738`, `aura_client/lib/features/chat/data/chat_repository.dart:930` | — | — | called |  |
+| GET | `/api/v3/approvals/{approval_id}` | `aura_client/lib/features/chat/data/chat_repository.dart:798` | — | — | called |  |
+| POST | `/api/v3/approvals/{approval_id}/reject` | `aura_client/lib/features/chat/data/chat_repository.dart:781`, `aura_client/lib/features/chat/data/chat_repository.dart:973` | — | — | called |  |
 | POST | `/api/v3/auth/consumer/token` | `aura_client/lib/core/auth/token_manager.dart:98`, `aura_client/lib/core/auth/token_manager.dart:495` | — | — | called |  |
 | GET | `/api/v3/auth/desktop/devices` | `aura_client/lib/core/auth/desktop_devices_client.dart:41` | — | — | called |  |
 | POST | `/api/v3/auth/desktop/devices/revoke` | `aura_client/lib/core/auth/desktop_devices_client.dart:41` | — | — | called |  |
@@ -192,8 +192,8 @@ Every route the production gateway (`aura_service.app`) mounts, and where the Fl
 | POST | `/api/v3/billing/google/notify` | — | — | — | none | server-only: Play RTDN via Pub/Sub push (SaaS P1-D2) |
 | GET | `/api/v3/capabilities` | `aura_client/lib/core/ai/knowledge/knowledge_center.dart:46`, `aura_client/lib/core/ai/knowledge/knowledge_center.dart:78` (+4) | — | — | called |  |
 | POST | `/api/v3/chat` | — | — | — | none | server-to-server: the non-streaming turn is for integrating systems (ADR-029 service keys, AR-6 structured output); the app streams via /chat/stream |
-| POST | `/api/v3/chat/plan-feedback` | `aura_client/lib/features/chat/data/chat_repository.dart:64`, `aura_client/lib/features/chat/data/chat_repository.dart:840` (+1) | — | — | called |  |
-| POST | `/api/v3/chat/stream` | `aura_client/lib/core/ai/online_agents/llm_timeouts.dart:10`, `aura_client/lib/core/ai/online_agents/sse_agent_client.dart:32` (+4) | — | — | called |  |
+| POST | `/api/v3/chat/plan-feedback` | `aura_client/lib/features/chat/data/chat_repository.dart:72`, `aura_client/lib/features/chat/data/chat_repository.dart:883` (+1) | — | — | called |  |
+| POST | `/api/v3/chat/stream` | `aura_client/lib/core/ai/online_agents/llm_timeouts.dart:10`, `aura_client/lib/core/ai/online_agents/sse_agent_client.dart:33` (+4) | — | — | called |  |
 | GET | `/api/v3/chats` | — | — | — | none | to wire: the app lists, pins, archives and renames chats locally (Drift) today; no screen calls the server list or the pin/archive/title routes yet (api/chats.py) |
 | POST | `/api/v3/chats` | — | — | — | none | to wire: the app lists, pins, archives and renames chats locally (Drift) today; no screen calls the server list or the pin/archive/title routes yet (api/chats.py) |
 | DELETE | `/api/v3/chats/{chat_id}` | — | — | — | none | to wire: the app lists, pins, archives and renames chats locally (Drift) today; no screen calls the server list or the pin/archive/title routes yet (api/chats.py) |

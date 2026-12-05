@@ -1,7 +1,7 @@
 """Model management for a person: ``GET /api/v3/models``, ``GET /models/{id}`` and the standing
 preferences at ``/me/model-settings`` (migration 0039).
 
-A person chooses a routing policy, not a model: which model may see a piece of content is the data
+A person chooses a routing policy in Settings, and may pin one model for a single chat (never beyond a model's data ceiling without confirmation): which model may see a piece of content is the data
 classification's decision (ADR-030). So the tests assert two things beyond the shapes: the catalog
 never carries what only an operator may see, and a stored preference is a *default* that a request
 overrides, never one that overrides the request.

@@ -18,6 +18,7 @@ import 'active_agent.dart';
 import 'chat_connection_error.dart';
 import 'server_approvals.dart';
 import 'turn_meta.dart';
+import '../../../core/ai/chat_model_choice.dart';
 
 // `interrupted`: the stream ended early (Stop, a drop, or the idle timeout) and whatever text had
 // arrived was kept, marked [TurnMeta.interrupted] -- never replaced by the error bubble.
@@ -38,6 +39,11 @@ enum _SseSendOutcome {
   quotaExhausted,
   approvalExpired,
   planLimit,
+  // The model the person chose for this chat needs their confirmation to receive the content
+  // (`model_override_required`), or cannot answer (`model_unavailable`). Neither is retried as
+  // sent, and no other model was tried.
+  modelOverrideRequired,
+  modelUnavailable,
 }
 
 class _SseResult {
@@ -54,6 +60,8 @@ _SseSendOutcome? _engineerRefusal(String? errorKind) => switch (errorKind) {
       // G-14b: an approval id the server no longer holds (expired after its TTL, already used,
       // or unknown). Retrying would resend the original message as a brand-new turn.
       'confirmation_invalid' => _SseSendOutcome.approvalExpired,
+      'model_override_required' => _SseSendOutcome.modelOverrideRequired,
+      'model_unavailable' => _SseSendOutcome.modelUnavailable,
       _ => null,
     };
 
@@ -452,6 +460,9 @@ class ChatRepository {
     // G-14c: the persona to ask and to label the reply with. Null means the active persona; an
     // approval resend passes the held turn's own, which the user may have switched away from.
     String? agentId,
+    // The person confirmed sending this chat's content to the model they chose although its data
+    // ceiling is below it (answer to a `model_override_required` prompt). One send only.
+    bool confirmModelOverride = false,
     Future<void> Function()? onAccepted,
   }) async {
     if (_claimingSend.contains(conversationId) || _isStreaming(conversationId)) {
@@ -527,6 +538,7 @@ class ChatRepository {
       _claimingSend.remove(conversationId);
     }
     EngineerConsentPrompt? consentPrompt;
+    ChatModelPrompt? modelPrompt;
     var answered = true;
     try {
       if (onAccepted != null) {
@@ -536,6 +548,9 @@ class ChatRepository {
           debugPrint("[ChatRepository] after-accept step failed: $e");
         }
       }
+      // The person's confirmation covers this one send: the stream client consumes it when it
+      // builds the request, and it is cleared below whether or not it was.
+      if (confirmModelOverride) _ref.read(chatModelConfirmationsProvider.notifier).add(conversationId);
       final sseOutcome = await _sendViaSse(
         message: userContent,
         sessionId: conversationId,
@@ -573,6 +588,21 @@ class ChatRepository {
           messageId: assistantMsgId,
           currentVersion: current is String ? current : null,
         );
+      } else if (sseOutcome.outcome == _SseSendOutcome.modelOverrideRequired ||
+          sseOutcome.outcome == _SseSendOutcome.modelUnavailable) {
+        final needsConfirm = sseOutcome.outcome == _SseSendOutcome.modelOverrideRequired;
+        await _updateMessageText(
+          assistantMsgId,
+          needsConfirm ? kChatModelOverrideNeededText : kChatModelUnavailableText,
+        );
+        modelPrompt = ChatModelPrompt.fromRefusal(
+          kind: needsConfirm ? ChatModelPromptKind.overrideRequired : ChatModelPromptKind.unavailable,
+          conversationId: conversationId,
+          messageId: assistantMsgId,
+          fallbackProvider:
+              (await _ref.read(chatModelChoiceStoreProvider).load(conversationId)).model ?? '',
+          details: sseOutcome.details,
+        );
       } else if (sseOutcome.outcome == _SseSendOutcome.quotaExhausted) {
         await _updateMessageText(assistantMsgId, engineerLimitReachedText(sseOutcome.details));
       } else if (sseOutcome.outcome == _SseSendOutcome.approvalExpired) {
@@ -591,6 +621,7 @@ class ChatRepository {
         await _updateMessageText(assistantMsgId, kChatConnectionErrorMessage);
       }
     } finally {
+      _ref.read(chatModelConfirmationsProvider.notifier).consume(conversationId);
       _stoppedMessageIds.remove(assistantMsgId);
       _ref.read(streamingMessagesProvider.notifier).finish(conversationId, assistantMsgId);
     }
@@ -598,6 +629,9 @@ class ChatRepository {
     // ignored while a stream is still marked in flight.
     if (consentPrompt != null) {
       _ref.read(engineerConsentPromptProvider.notifier).request(consentPrompt);
+    }
+    if (modelPrompt != null) {
+      _ref.read(chatModelPromptProvider.notifier).request(modelPrompt);
     }
     return answered;
   }
@@ -615,6 +649,7 @@ class ChatRepository {
   Future<bool> retryLastFailedTurn({
     required String conversationId,
     required String errorMessageId,
+    bool confirmModelOverride = false,
   }) async {
     if (_retrying.contains(conversationId) || _isStreaming(conversationId)) return false;
     _retrying.add(conversationId);
@@ -640,6 +675,7 @@ class ChatRepository {
         agentId: turn.assistant.agentId,
         workspaceRoot: meta.workspaceRoot,
         desktopTaskIsolation: meta.desktopTaskIsolation,
+        confirmModelOverride: confirmModelOverride,
         onAccepted: () async {
           accepted = true;
           await (_db.delete(_db.messages)..where((m) => m.id.equals(errorMessageId))).go();
