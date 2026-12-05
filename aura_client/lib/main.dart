@@ -15,6 +15,8 @@ import 'core/platform/document_language.dart';
 import 'core/theme/theme_mode_controller.dart';
 import 'core/routing/router.dart';
 import 'core/security/encryption_service.dart';
+import 'desktop/state/state_notifiers.dart' show editorNotifierProvider;
+import 'desktop/window/window_chrome.dart';
 import 'features/sync/signed_in_session.dart';
 import 'features/workspaces/presentation/store_purchase.dart';
 import 'l10n/l10n.dart';
@@ -44,7 +46,14 @@ void main() async {
     debugPrint("Firebase initialization skipped/failed: $e. Running in local/developer mode.");
   }
 
-  final container = ProviderContainer();
+  // The window is set up before the first frame, which is when the runner shows it. This never
+  // throws and cannot hang: if window management fails, the system title bar stays.
+  late final ProviderContainer container;
+  final windowChrome = await initWindowChrome(
+    beforeClose: () => flushUnsavedBuffers(container),
+    hideSystemTitleBar: kDrawsOwnTitleBar,
+  );
+  container = ProviderContainer(overrides: [windowChromeProvider.overrideWithValue(windowChrome)]);
   // From app start, so a store transaction left unfinished (the app was killed mid-purchase) is
   // finished on the next launch (SaaS P1-F2b). A no-op where there is no store.
   container.read(storePurchaseListenerProvider);
@@ -55,6 +64,14 @@ void main() async {
       child: const AuraApp(),
     ),
   );
+}
+
+/// Writes the editor's pending hot-exit backups, so closing the window loses nothing typed. An
+/// editor that was never opened has nothing to write and is not created to find that out.
+@visibleForTesting
+Future<void> flushUnsavedBuffers(ProviderContainer container) async {
+  if (!container.exists(editorNotifierProvider)) return;
+  await container.read(editorNotifierProvider.notifier).flushBackups();
 }
 
 /// `debugPrint` is not stripped from a release build: it writes to logcat and the iOS device
