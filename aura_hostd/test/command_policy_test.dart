@@ -4,6 +4,27 @@ import 'package:aura_hostd/src/command_policy.dart';
 import 'package:path/path.dart' as p;
 import 'package:test/test.dart';
 
+/// Why symlink cases cannot run on this machine, or `null` when they can. They used to be switched
+/// off on Windows outright (`testOn: '!windows'`), which left the untrusted tier's link handling
+/// unproven there. Windows lets a link be created only with the right privilege (an elevated
+/// shell or Developer Mode; GitHub's `windows-latest` runner has it), so the cases try to create
+/// one and run wherever that works, and say so when they are skipped.
+final String? _noSymlinks = _probeSymlinks();
+
+String? _probeSymlinks() {
+  final dir = Directory.systemTemp.createTempSync('aura-hostd-link-probe-');
+  try {
+    final target = Directory(p.join(dir.path, 'target'))..createSync();
+    Link(p.join(dir.path, 'link')).createSync(target.path);
+    return null;
+  } on FileSystemException catch (e) {
+    return 'this machine cannot create symlinks (${e.osError?.message ?? e.message}); on Windows '
+        'that needs an elevated shell or Developer Mode';
+  } finally {
+    dir.deleteSync(recursive: true);
+  }
+}
+
 void main() {
   group('evaluateCommand: hard denylist', () {
     test('refuses rm -rf regardless of trust', () {
@@ -335,7 +356,7 @@ void main() {
         Link(p.join(root, 'keys')).createSync(outside.path);
         expect(evaluate('cat keys/id_rsa').decision, CommandDecision.needsApproval);
         expect(evaluate('cd keys && cat id_rsa').decision, CommandDecision.needsApproval);
-      }, testOn: '!windows');
+      }, skip: _noSymlinks);
 
       test('.. that stays inside the folder runs without asking', () {
         final result = evaluateCommand(
@@ -578,7 +599,7 @@ void main() {
           CommandDecision.needsApproval);
       expect(evaluate(r'cat docs/re\f.txt').decision, CommandDecision.needsApproval,
           reason: 'a backslash escape is removed by the shell before the path is opened');
-    }, testOn: '!windows');
+    }, skip: _noSymlinks);
 
     test('a recursive read over a folder holding an outward link needs approval', () {
       Link(p.join(root, 'src', 'keys')).createSync(outside.path);
@@ -595,14 +616,14 @@ void main() {
       }
       // A recursive read of a sibling folder the link is not in is unaffected.
       expect(evaluate('grep -R guide docs').isAllowed, isTrue);
-    }, testOn: '!windows');
+    }, skip: _noSymlinks);
 
     test('an outward link reached through an inward one is still found', () {
       Directory(p.join(root, 'vendor')).createSync();
       Link(p.join(root, 'vendor', 'keys')).createSync(outside.path);
       Link(p.join(root, 'docs', 'vendor')).createSync(p.join(root, 'vendor'));
       expect(evaluate('grep -R x docs').decision, CommandDecision.needsApproval);
-    }, testOn: '!windows');
+    }, skip: _noSymlinks);
 
     test('a glob that can expand to an outward link needs approval', () {
       Link(p.join(root, 'docs', 'ref.txt')).createSync(p.join(outside.path, 'id_rsa'));
@@ -615,7 +636,7 @@ void main() {
       // A quoted or escaped glob is a literal the shell does not expand.
       expect(evaluate("grep -n 'a*' src/main.dart").isAllowed, isTrue);
       expect(evaluate(r'grep -n a\* src/main.dart').isAllowed, isTrue);
-    }, testOn: '!windows');
+    }, skip: _noSymlinks);
 
     test('a glob over a folder holding an option-like name needs approval', () {
       // `grep x *` would run as `grep x -R docs src`, recursive after all.
@@ -629,6 +650,6 @@ void main() {
       expect(evaluate('cat docs/main.dart').isAllowed, isTrue);
       expect(evaluate('grep -R TODO .').isAllowed, isTrue);
       expect(evaluate('cat docs/*').isAllowed, isTrue);
-    }, testOn: '!windows');
+    }, skip: _noSymlinks);
   });
 }

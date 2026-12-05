@@ -22,7 +22,8 @@ class ChatUiState {
   final bool useRag;
   final bool useMemory;
   final bool useTools;
-  final bool sendInFlight;
+  /// Conversations with a send still being carried out; each locks only its own composer.
+  final Set<String> sendingIn;
   final bool consumedInitialQuery;
 
   /// Suggested actions are being carried out (F20): Approve shows a spinner and a second tap is
@@ -33,16 +34,17 @@ class ChatUiState {
     this.useRag = true,
     this.useMemory = true,
     this.useTools = true,
-    this.sendInFlight = false,
+    this.sendingIn = const {},
     this.consumedInitialQuery = false,
     this.approvingActions = false,
   });
 
-  bool composerLocked({required bool isStreaming}) => sendInFlight || isStreaming;
+  bool composerLocked(String conversationId, {required bool isStreaming}) =>
+      sendingIn.contains(conversationId) || isStreaming;
 
-  /// Text, or at least one attached image, and nothing already in flight.
-  bool canSend(String text, {required bool isStreaming, bool hasImages = false}) {
-    if (composerLocked(isStreaming: isStreaming)) return false;
+  /// Text, or at least one attached image, and nothing already in flight in that conversation.
+  bool canSend(String text, {required String conversationId, required bool isStreaming, bool hasImages = false}) {
+    if (composerLocked(conversationId, isStreaming: isStreaming)) return false;
     return text.trim().isNotEmpty || hasImages;
   }
 
@@ -56,7 +58,7 @@ class ChatUiState {
     bool? useRag,
     bool? useMemory,
     bool? useTools,
-    bool? sendInFlight,
+    Set<String>? sendingIn,
     bool? consumedInitialQuery,
     bool? approvingActions,
   }) {
@@ -64,7 +66,7 @@ class ChatUiState {
       useRag: useRag ?? this.useRag,
       useMemory: useMemory ?? this.useMemory,
       useTools: useTools ?? this.useTools,
-      sendInFlight: sendInFlight ?? this.sendInFlight,
+      sendingIn: sendingIn ?? this.sendingIn,
       consumedInitialQuery: consumedInitialQuery ?? this.consumedInitialQuery,
       approvingActions: approvingActions ?? this.approvingActions,
     );
@@ -74,6 +76,14 @@ class ChatUiState {
 class ChatViewModel extends Notifier<ChatUiState> {
   @override
   ChatUiState build() => const ChatUiState();
+
+  void _startSending(String conversationId) {
+    state = state.copyWith(sendingIn: {...state.sendingIn, conversationId});
+  }
+
+  void _doneSending(String conversationId) {
+    state = state.copyWith(sendingIn: {...state.sendingIn}..remove(conversationId));
+  }
 
   void setUseRag(bool value) {
     state = state.copyWith(useRag: value);
@@ -114,9 +124,10 @@ class ChatViewModel extends Notifier<ChatUiState> {
   /// [workspaceRoot] as for [sendMessage].
   Future<bool> consumeInitialQuery(String query, {String? workspaceRoot, bool desktopTaskIsolation = false}) async {
     if (!state.canConsumeInitialQuery(query)) return false;
-    state = state.copyWith(consumedInitialQuery: true, sendInFlight: true);
+    final sessionId = ref.read(activeConversationIdProvider);
+    state = state.copyWith(consumedInitialQuery: true);
+    _startSending(sessionId);
     try {
-      final sessionId = ref.read(activeConversationIdProvider);
       await ref.read(chatRepositoryProvider).sendChatMessage(
             conversationId: sessionId,
             userContent: query.trim(),
@@ -128,13 +139,17 @@ class ChatViewModel extends Notifier<ChatUiState> {
           );
       return true;
     } finally {
-      state = state.copyWith(sendInFlight: false);
+      _doneSending(sessionId);
     }
   }
 
   /// Send-in-flight lock: ignores empty text and overlapping streams. Attached images
   /// (`pendingChatImagesProvider`) go with this message and are cleared once it is sent; with
   /// images and no text, the question defaults to [kDefaultImageQuestion].
+  ///
+  /// [conversationId] and [agentId] name where it goes and who answers, for a screen that is not
+  /// the app's open chat (an Engineer session). Null means the active conversation and persona;
+  /// naming them changes neither.
   ///
   /// [workspaceRoot] is the folder on the user's computer the turn works in: the Desktop IDE's
   /// active workspace root (FSA-006), or the folder a phone or web Engineer chat picked in its
@@ -143,18 +158,24 @@ class ChatViewModel extends Notifier<ChatUiState> {
   ///
   /// [desktopTaskIsolation] asks the daemon to do the turn's work in the conversation's own git
   /// worktree (WP4, D-09) -- every Engineer turn on the user's computer does.
-  Future<bool> sendMessage(String text, {String? workspaceRoot, bool desktopTaskIsolation = false}) async {
-    final isStreaming = ref.read(streamingMessageIdProvider) != null;
-    final images = ref.read(pendingChatImagesProvider);
-    if (!state.canSend(text, isStreaming: isStreaming, hasImages: images.isNotEmpty)) {
+  Future<bool> sendMessage(
+    String text, {
+    String? conversationId,
+    String? agentId,
+    String? workspaceRoot,
+    bool desktopTaskIsolation = false,
+  }) async {
+    final String sessionId = conversationId ?? ref.read(activeConversationIdProvider);
+    final isStreaming = ref.read(streamingMessageIdProvider(sessionId)) != null;
+    final images = ref.read(pendingChatImagesProvider(sessionId));
+    if (!state.canSend(text, conversationId: sessionId, isStreaming: isStreaming, hasImages: images.isNotEmpty)) {
       return false;
     }
 
-    state = state.copyWith(sendInFlight: true);
+    _startSending(sessionId);
     try {
-      final sessionId = ref.read(activeConversationIdProvider);
       final trimmed = text.trim();
-      ref.read(pendingChatImagesProvider.notifier).clear();
+      ref.read(pendingChatImagesProvider(sessionId).notifier).clear();
       await ref.read(chatRepositoryProvider).sendChatMessage(
             conversationId: sessionId,
             userContent: trimmed.isEmpty ? kDefaultImageQuestion : trimmed,
@@ -162,20 +183,21 @@ class ChatViewModel extends Notifier<ChatUiState> {
             useMemory: state.useMemory,
             useTools: state.useTools,
             images: images,
+            agentId: agentId,
             workspaceRoot: workspaceRoot,
             desktopTaskIsolation: desktopTaskIsolation,
           );
       return true;
     } finally {
-      state = state.copyWith(sendInFlight: false);
+      _doneSending(sessionId);
     }
   }
 
   /// Approves [calls] -- held calls of one turn, as one confirmation card shows them -- by their
   /// server-issued approval ids, never by tool name or by "the latest message" (F-04). Returns
-  /// false, changing nothing, while another reply is still streaming.
-  Future<bool> confirmTools(List<PendingToolCall> calls) {
-    final sessionId = ref.read(activeConversationIdProvider);
+  /// false, changing nothing, while that conversation still has a reply streaming.
+  Future<bool> confirmTools(List<PendingToolCall> calls, {String? conversationId}) {
+    final String sessionId = conversationId ?? ref.read(activeConversationIdProvider);
     return ref.read(chatRepositoryProvider).confirmPendingCalls(
           conversationId: sessionId,
           calls: calls,
@@ -184,9 +206,13 @@ class ChatViewModel extends Notifier<ChatUiState> {
 
   /// Sends free-text feedback on the held plan the given calls belong to; see
   /// [ChatRepository.revisePendingPlan].
-  Future<PlanFeedbackOutcome> revisePlan(List<PendingToolCall> calls, String feedback) {
+  Future<PlanFeedbackOutcome> revisePlan(
+    List<PendingToolCall> calls,
+    String feedback, {
+    String? conversationId,
+  }) {
     return ref.read(chatRepositoryProvider).revisePendingPlan(
-          conversationId: ref.read(activeConversationIdProvider),
+          conversationId: conversationId ?? ref.read(activeConversationIdProvider),
           calls: calls,
           feedback: feedback,
         );
@@ -198,16 +224,18 @@ class ChatViewModel extends Notifier<ChatUiState> {
     unawaited(ref.read(chatRepositoryProvider).rejectPendingCalls(calls));
   }
 
-  void rejectPendingActions() {
-    ref.read(pendingActionsProvider.notifier).clear();
+  void rejectPendingActions({String? conversationId}) {
+    final String sessionId = conversationId ?? ref.read(activeConversationIdProvider);
+    ref.read(pendingActionsProvider(sessionId).notifier).clear();
   }
 
   /// Carries out the suggested actions once. Returns null, doing nothing, while an approval is
   /// already running or when there is nothing to approve (F20): the actions are claimed before
   /// the first one runs, so a double tap cannot run them twice.
-  Future<PendingActionsOutcome?> approvePendingActions() async {
+  Future<PendingActionsOutcome?> approvePendingActions({String? conversationId}) async {
     if (state.approvingActions) return null;
-    final actions = ref.read(pendingActionsProvider);
+    final String sessionId = conversationId ?? ref.read(activeConversationIdProvider);
+    final actions = ref.read(pendingActionsProvider(sessionId));
     if (actions.isEmpty) return null;
     state = state.copyWith(approvingActions: true);
     final executor = PendingActionsExecutor(
@@ -236,8 +264,8 @@ class ChatViewModel extends Notifier<ChatUiState> {
       return await executor.execute(actions);
     } finally {
       // Only these actions: a turn that arrived meanwhile may have suggested new ones.
-      if (identical(ref.read(pendingActionsProvider), actions)) {
-        ref.read(pendingActionsProvider.notifier).clear();
+      if (identical(ref.read(pendingActionsProvider(sessionId)), actions)) {
+        ref.read(pendingActionsProvider(sessionId).notifier).clear();
       }
       state = state.copyWith(approvingActions: false);
     }

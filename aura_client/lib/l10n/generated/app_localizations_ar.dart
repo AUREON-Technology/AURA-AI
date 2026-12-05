@@ -5626,7 +5626,7 @@ class AppLocalizationsAr extends AppLocalizations {
   String get chatToolChangesThings => 'الإجراء ده بيغيّر حاجات برّه الشات.';
 
   @override
-  String get engineeringTasksTooltip => 'المشاريع والمهام';
+  String get engineeringTasksTooltip => 'عمليات البناء';
 
   @override
   String get engineeringRunSearchTooltip => 'دوّر في التشغيلات';
@@ -5635,7 +5635,7 @@ class AppLocalizationsAr extends AppLocalizations {
   String get engineeringUsageTooltip => 'الاستهلاك والتكلفة';
 
   @override
-  String get agentTasksTitle => 'المشاريع والمهام';
+  String get agentTasksTitle => 'عمليات البناء';
 
   @override
   String get agentTasksGoalHint => 'اوصف المهمة للوكيل';
@@ -5685,7 +5685,7 @@ class AppLocalizationsAr extends AppLocalizations {
   String get agentTasksSendAgain => 'ابعتها تاني كمهمة جديدة';
 
   @override
-  String get agentTasksSentTitle => 'آخر المشاريع والمهام';
+  String get agentTasksSentTitle => 'عمليات البناء الأخيرة';
 
   @override
   String get agentTasksNoneYet => 'مفيش مهام لسه';
@@ -6781,14 +6781,14 @@ class AppLocalizationsAr extends AppLocalizations {
   }
 
   @override
-  String get newProjectTitle => 'مشروع جديد';
+  String get newProjectTitle => 'بناء جديد';
 
   @override
   String get newProjectSpecLabel => 'عايز يتبني إيه؟';
 
   @override
   String get newProjectSpecHint =>
-      'اوصف المشروع: بيعمل إيه، مين هيستخدمه، المميزات، أي تقنية عايزها، وهتعرف إزاي إنه خلص.';
+      'اوصف اللي عايز تبنيه: بيعمل إيه، مين هيستخدمه، المميزات، أي تقنية عايزها، وهتعرف إزاي إنه خلص.';
 
   @override
   String newProjectCounter(int count, int max) {
@@ -6843,7 +6843,7 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String get newProjectNoRepoCloud =>
-      'من غير مستودع، مشروع السحابة بيتسلّم كملف ZIP تنزّله.';
+      'من غير مستودع، البناء على السحابة بيتسلّم كملف ZIP تنزّله.';
 
   @override
   String get newProjectNoRepoDesktop =>
@@ -6893,14 +6893,14 @@ class AppLocalizationsAr extends AppLocalizations {
   String get notifPlanReadyMessage => 'خطة المحلل مستنية مراجعتك.';
 
   @override
-  String get notifTaskFinishedTitle => 'المشروع خلص';
+  String get notifTaskFinishedTitle => 'البناء خلص';
 
   @override
   String get notifTaskFinishedMessage =>
       'المهندس خلص. افتحه عشان تشوف اللي اتسلّم.';
 
   @override
-  String get notifTaskStoppedTitle => 'المشروع وقف';
+  String get notifTaskStoppedTitle => 'البناء وقف';
 
   @override
   String get notifTaskStoppedMessage => 'المهندس مكمّلش. افتحه عشان تعرف ليه.';
@@ -6923,7 +6923,7 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String get agentTaskLongNote =>
-      'المشروع ممكن ياخد كذا دقيقة. تقدر تسيب الصفحة دي؛ هيوصلك إشعار لما يحتاجك أو يخلص.';
+      'البناء ممكن ياخد كذا دقيقة. تقدر تسيب الصفحة دي؛ هيوصلك إشعار لما يحتاجك أو يخلص.';
 
   @override
   String agentTaskStepOf(int step, int total, String current) {
@@ -6937,7 +6937,7 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String get newProjectRunsDesktopOffline =>
-      'مفيش كمبيوتر متوصل. افتح AURA Desktop وسجّل دخول عشان المشروع يشتغل عليه.';
+      'مفيش كمبيوتر متوصل. افتح AURA Desktop وسجّل دخول عشان البناء يشتغل عليه.';
 
   @override
   String get webTasksPaneTitle => 'اختار مهمة';
@@ -6958,10 +6958,10 @@ class AppLocalizationsAr extends AppLocalizations {
   String get projectChainBuilt => 'المحلل عمل الخطة والمهندس بناها';
 
   @override
-  String get historyProjectsHeading => 'مشاريع شغالة';
+  String get historyProjectsHeading => 'عمليات بناء جارية';
 
   @override
-  String get historySeeAllProjects => 'شوف كل المشاريع';
+  String get historySeeAllProjects => 'عرض كل عمليات البناء';
 
   @override
   String get agentTaskPrivateContentUnavailable =>
@@ -7370,4 +7370,10 @@ class AppLocalizationsAr extends AppLocalizations {
   String ideTitleSearch(String shortcut) {
     return 'دوّر في الأوامر ($shortcut)';
   }
+
+  @override
+  String get engineerActivityTitle => 'النشاط';
+
+  @override
+  String get engineerCloudWorkspacesTitle => 'مساحات الشغل السحابية';
 }

@@ -12,9 +12,12 @@ import '../../data/server_approvals.dart';
 /// Reject. Approving resends their approval ids on `/chat`; the server resumes the held turn as it
 /// was proposed (its own message, persona, folder and computer).
 class ServerApprovalsBanner extends ConsumerStatefulWidget {
-  const ServerApprovalsBanner({super.key, required this.conversationId});
+  const ServerApprovalsBanner({super.key, required this.conversationId, required this.agentId});
 
   final String conversationId;
+
+  /// The persona of this screen: who an approval from here asks and labels the reply with.
+  final String agentId;
 
   @override
   ConsumerState<ServerApprovalsBanner> createState() => _ServerApprovalsBannerState();
@@ -28,7 +31,11 @@ class _ServerApprovalsBannerState extends ConsumerState<ServerApprovalsBanner> {
     final repo = ref.read(chatRepositoryProvider);
     try {
       if (approve) {
-        await repo.approveServerHeld(conversationId: widget.conversationId, approvals: approvals);
+        await repo.approveServerHeld(
+          conversationId: widget.conversationId,
+          approvals: approvals,
+          agentId: widget.agentId,
+        );
       } else {
         await repo.rejectServerHeld(approvals);
       }

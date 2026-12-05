@@ -134,10 +134,10 @@ void main() {
       expect(ready.title, 'A plan is ready');
       expect(ready.route, '/engineer-tasks/a1');
       final done = AppNotification.fromServerNotification(_note('task_finished', {'task_id': 'e1', 'status': 'succeeded'}));
-      expect(done.title, 'Project finished');
+      expect(done.title, 'Build finished');
       expect(done.isError, isFalse);
       final stopped = AppNotification.fromServerNotification(_note('task_finished', {'task_id': 'e1', 'status': 'failed'}));
-      expect(stopped.title, 'Project stopped');
+      expect(stopped.title, 'Build stopped');
       expect(stopped.isError, isTrue);
       expect(stopped.route, '/engineer-tasks/e1');
     });

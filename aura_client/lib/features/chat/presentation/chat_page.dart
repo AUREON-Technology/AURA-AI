@@ -93,9 +93,10 @@ class _ChatPageState extends ConsumerState<ChatPage> {
   Future<void> _sendMessage() async {
     final text = _messageController.text;
     final chat = ref.read(chatViewModelProvider);
-    final isStreaming = ref.read(streamingMessageIdProvider) != null;
-    final hasImages = ref.read(pendingChatImagesProvider).isNotEmpty;
-    if (!chat.canSend(text, isStreaming: isStreaming, hasImages: hasImages)) return;
+    final conversationId = ref.read(activeConversationIdProvider);
+    final isStreaming = ref.read(streamingMessageIdProvider(conversationId)) != null;
+    final hasImages = ref.read(pendingChatImagesProvider(conversationId)).isNotEmpty;
+    if (!chat.canSend(text, conversationId: conversationId, isStreaming: isStreaming, hasImages: hasImages)) return;
     // Before the composer is cleared: after "Not now" the message is still there to send later.
     if (!await _engineerConsentGiven() || !mounted) return;
 
@@ -106,7 +107,13 @@ class _ChatPageState extends ConsumerState<ChatPage> {
     final root = _remoteWorkspaceRoot();
     final sent = await ref
         .read(chatViewModelProvider.notifier)
-        .sendMessage(text, workspaceRoot: root, desktopTaskIsolation: root != null);
+        .sendMessage(
+          text,
+          conversationId: conversationId,
+          agentId: ref.read(activeAgentIdProvider),
+          workspaceRoot: root,
+          desktopTaskIsolation: root != null,
+        );
     if (!sent || !mounted) return;
     Future.delayed(const Duration(milliseconds: 100), () {
       if (mounted) _scrollToBottom();
@@ -127,7 +134,8 @@ class _ChatPageState extends ConsumerState<ChatPage> {
     final visibleLimit = ref.watch(chatVisibleMessageLimitProvider(activeSessionId));
     final sessionsAsync = ref.watch(conversationsStreamProvider);
     final isMobile = MediaQuery.of(context).size.width < 768;
-    final isEngineer = ref.watch(activeAgentIdProvider) == kEngineerAgentId;
+    final agentId = ref.watch(activeAgentIdProvider);
+    final isEngineer = agentId == kEngineerAgentId;
 
     ref.listen<AsyncValue<List<Message>>>(
       chatMessagesStreamProvider(activeSessionId),
@@ -252,9 +260,11 @@ class _ChatPageState extends ConsumerState<ChatPage> {
                         ),
                       )),
                     ),
-                    const PendingActionsCard(),
+                    PendingActionsCard(conversationId: activeSessionId),
                     // Audit E3: held calls of this chat raised on another device.
-                    AuraReadableWidth(child: ServerApprovalsBanner(conversationId: activeSessionId)),
+                    AuraReadableWidth(
+                      child: ServerApprovalsBanner(conversationId: activeSessionId, agentId: agentId),
+                    ),
                     // WP8: which folder on the user's computer an Engineer turn works in.
                     if (isEngineer) const EngineerDesktopBar(),
                     AuraReadableWidth(
@@ -262,6 +272,8 @@ class _ChatPageState extends ConsumerState<ChatPage> {
                         controller: _messageController,
                         isMobile: isMobile,
                         onSend: _sendMessage,
+                        conversationId: activeSessionId,
+                        agentId: agentId,
                       ),
                     ),
                   ],

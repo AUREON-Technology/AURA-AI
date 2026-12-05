@@ -61,7 +61,10 @@ String shareTitle(List<SharedChatMessage> messages) {
 /// "Share with team" in the chat header: only while a team is active. Sends a copy of this
 /// chat's messages from the local database; the person's own chat stays private.
 class ShareWithTeamButton extends ConsumerWidget {
-  const ShareWithTeamButton({super.key});
+  const ShareWithTeamButton({super.key, this.conversationId});
+
+  /// The chat to share; null means the app's active conversation.
+  final String? conversationId;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -73,9 +76,9 @@ class ShareWithTeamButton extends ConsumerWidget {
       icon: const Icon(Icons.ios_share),
       tooltip: l10n.shareWithTeam,
       onPressed: () async {
-        final conversationId = ref.read(activeConversationIdProvider);
+        final String shared = conversationId ?? ref.read(activeConversationIdProvider);
         try {
-          final rows = await ref.read(chatRepositoryProvider).watchMessages(conversationId).first;
+          final rows = await ref.read(chatRepositoryProvider).watchMessages(shared).first;
           final messages = shareableMessages(rows.map((m) => (role: m.role, text: m.content)));
           if (!context.mounted) return;
           if (messages.isEmpty) {
@@ -95,7 +98,7 @@ class ShareWithTeamButton extends ConsumerWidget {
           }
           await ref
               .read(workspacesClientProvider)
-              .share(active.id, conversationId, shareTitle(messages), fit.messages);
+              .share(active.id, shared, shareTitle(messages), fit.messages);
           if (context.mounted) {
             AuraSnackbar.show(context, message: l10n.sharedWithTeam(active.name), kind: AuraSnackbarKind.success);
           }

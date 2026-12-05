@@ -5594,7 +5594,7 @@ class AppLocalizationsEn extends AppLocalizations {
       'This action changes things outside the chat.';
 
   @override
-  String get engineeringTasksTooltip => 'Projects and tasks';
+  String get engineeringTasksTooltip => 'Builds';
 
   @override
   String get engineeringRunSearchTooltip => 'Search runs';
@@ -5603,7 +5603,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get engineeringUsageTooltip => 'Usage and cost';
 
   @override
-  String get agentTasksTitle => 'Projects and tasks';
+  String get agentTasksTitle => 'Builds';
 
   @override
   String get agentTasksGoalHint => 'Describe the task for the agent';
@@ -5654,7 +5654,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get agentTasksSendAgain => 'Send again as a new task';
 
   @override
-  String get agentTasksSentTitle => 'Recent projects and tasks';
+  String get agentTasksSentTitle => 'Recent builds';
 
   @override
   String get agentTasksNoneYet => 'No tasks yet';
@@ -6758,14 +6758,14 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
-  String get newProjectTitle => 'New project';
+  String get newProjectTitle => 'New build';
 
   @override
   String get newProjectSpecLabel => 'What should be built?';
 
   @override
   String get newProjectSpecHint =>
-      'Describe the project: what it does, who uses it, the features, any technology you want, and how you will know it is done.';
+      'Describe what to build: what it does, who uses it, the features, any technology you want, and how you will know it is done.';
 
   @override
   String newProjectCounter(int count, int max) {
@@ -6820,7 +6820,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get newProjectNoRepoCloud =>
-      'Without a repository, a cloud project is delivered as a ZIP you download.';
+      'Without a repository, a cloud build is delivered as a ZIP you download.';
 
   @override
   String get newProjectNoRepoDesktop =>
@@ -6873,14 +6873,14 @@ class AppLocalizationsEn extends AppLocalizations {
       'The analyst\'s plan is waiting for your review.';
 
   @override
-  String get notifTaskFinishedTitle => 'Project finished';
+  String get notifTaskFinishedTitle => 'Build finished';
 
   @override
   String get notifTaskFinishedMessage =>
       'The Engineer has finished. Open it to see what was delivered.';
 
   @override
-  String get notifTaskStoppedTitle => 'Project stopped';
+  String get notifTaskStoppedTitle => 'Build stopped';
 
   @override
   String get notifTaskStoppedMessage =>
@@ -6904,7 +6904,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get agentTaskLongNote =>
-      'A project can take several minutes. You can leave this page; you will be notified when it needs you or is done.';
+      'A build can take several minutes. You can leave this page; you will be notified when it needs you or is done.';
 
   @override
   String agentTaskStepOf(int step, int total, String current) {
@@ -6918,7 +6918,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get newProjectRunsDesktopOffline =>
-      'No computer is connected. Open AURA Desktop and sign in to run the project there.';
+      'No computer is connected. Open AURA Desktop and sign in to run the build there.';
 
   @override
   String get webTasksPaneTitle => 'Choose a task';
@@ -6940,10 +6940,10 @@ class AppLocalizationsEn extends AppLocalizations {
       'Planned by the analyst, built by the Engineer';
 
   @override
-  String get historyProjectsHeading => 'Projects in progress';
+  String get historyProjectsHeading => 'Builds in progress';
 
   @override
-  String get historySeeAllProjects => 'See all projects';
+  String get historySeeAllProjects => 'See all builds';
 
   @override
   String get agentTaskPrivateContentUnavailable =>
@@ -7354,4 +7354,10 @@ class AppLocalizationsEn extends AppLocalizations {
   String ideTitleSearch(String shortcut) {
     return 'Search commands ($shortcut)';
   }
+
+  @override
+  String get engineerActivityTitle => 'Activity';
+
+  @override
+  String get engineerCloudWorkspacesTitle => 'Cloud workspaces';
 }
