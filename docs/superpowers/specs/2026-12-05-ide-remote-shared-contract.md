@@ -3,7 +3,7 @@
 Status: **Proposed**, owned by the desktop IDE session (`anas/aura-ide-desktop`). The phone
 session reads this and builds against it; change it only through that session. Inputs:
 `2026-12-04-aura-ide-designs-findings.md`. Nothing here is "proven" until the exit checks in
-`2026-12-05-aura-ide-desktop-design.md` ┬¦9 run.
+`2026-12-05-aura-ide-desktop-design.md` §9 run.
 
 ## 1. Decisions and assumptions
 
@@ -93,7 +93,7 @@ failures per user in 10 minutes -> `429`.
 
 | Origin of the call | Who approves | Where |
 |---|---|---|
-| Typed in the IDE agent panel | the person at the IDE | IDE approval card (new, desktop spec ┬¦5.3) |
+| Typed in the IDE agent panel | the person at the IDE | IDE approval card (new, desktop spec §5.3) |
 | Started from the phone | the person on the phone | `EngineerConfirmationCard`; daemon refuses without `confirmed: true` |
 
 The IDE never auto-approves a phone-started call, and the phone never approves an IDE-started one.
