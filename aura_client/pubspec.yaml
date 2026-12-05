@@ -110,6 +110,7 @@ dependencies:
   # closed, and later hide the system title bar for the IDE's own. Only window_chrome_io.dart
   # imports it.
   window_manager: ^0.5.2
+  firebase_messaging: ^16.7.1
 
 dev_dependencies:
   flutter_launcher_icons: ^0.13.1

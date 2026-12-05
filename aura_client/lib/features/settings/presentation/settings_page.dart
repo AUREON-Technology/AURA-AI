@@ -218,6 +218,16 @@ class SettingsPage extends ConsumerWidget {
                       selected: _isOpen(context, '/engineer-preferences'),
                       onTap: () => _open(context, '/engineer-preferences'),
                     ),
+                  // Phone and web only (phone spec P8): the same page as the Engineer menu's.
+                  if (!isDesktopIde && _routed('/engineer-remote-control'))
+                    AuraListTile(
+                      key: const Key('remote-control-tile'),
+                      icon: Icons.settings_remote_outlined,
+                      title: l10n.engineerRcTitle,
+                      subtitle: l10n.engineerRcDesktops,
+                      selected: _isOpen(context, '/engineer-remote-control'),
+                      onTap: () => _open(context, '/engineer-remote-control'),
+                    ),
                   if (_routed('/github-connect'))
                     AuraListTile(
                       icon: Icons.hub_outlined,

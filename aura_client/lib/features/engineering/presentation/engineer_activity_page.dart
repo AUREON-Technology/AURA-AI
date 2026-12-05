@@ -12,6 +12,7 @@ import 'package:aura_client/features/chat/presentation/widgets/sandbox_terminal_
 import 'package:aura_client/l10n/l10n.dart';
 
 import '../data/engineer_run_repository.dart';
+import 'engineer_changes_view.dart';
 
 /// "Activity": everything the Engineer agent has done -- PRs opened, branches created, commits
 /// made, sandbox commands run -- across every conversation, not scoped to one chat. Unlike the
@@ -229,6 +230,7 @@ class _EngineerRunTile extends StatelessWidget {
       _ => palette.warning,
     };
     final statusWord = _statusLabel(context.l10n, run.status);
+    final changeLine = '${run.path ?? ''}  ${changeCounts(context, run)}'.trimRight();
 
     final body = InkWell(
       onTap: onTap,
@@ -249,7 +251,14 @@ class _EngineerRunTile extends StatelessWidget {
                   ),
                 ),
                 const SizedBox(height: 2),
-                if (run.prUrl != null)
+                if (run.path != null)
+                  Text(
+                    changeLine,
+                    key: const ValueKey('engineer-run-change'),
+                    style: AuraTypography.code(palette, color: palette.textSecondary, fontSize: 12),
+                    overflow: TextOverflow.ellipsis,
+                  )
+                else if (run.prUrl != null)
                   Text(
                     run.prUrl!,
                     style: AuraTypography.code(palette, color: palette.brand, fontSize: 12),
@@ -432,7 +441,12 @@ class _EngineerRunDetailBody extends StatelessWidget {
             ],
           ),
         ],
-        if (run.sandboxTranscript != null &&
+        if (run.path != null) ...[
+          const SizedBox(height: AuraSpacing.md),
+          Text(run.path!, style: AuraTypography.code(palette, color: palette.textPrimary)),
+          const SizedBox(height: AuraSpacing.xs),
+          EngineerChangesView(run: run),
+        ] else if (run.sandboxTranscript != null &&
             run.sandboxTranscript!.trim().isNotEmpty) ...[
           const SizedBox(height: AuraSpacing.md),
           Text(
