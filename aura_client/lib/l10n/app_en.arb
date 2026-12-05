@@ -9323,5 +9323,15 @@
   "engineerRcKeyNew": "New key",
   "@engineerRcKeyNew": {"description": "Phone Engineer tab"},
   "engineerRcIdle": "Disconnected after inactivity",
-  "@engineerRcIdle": {"description": "Phone Engineer tab"}
+  "@engineerRcIdle": {"description": "Phone Engineer tab"},
+  "engineerBlockPassed": "Passed",
+  "@engineerBlockPassed": {"description": "Phone Engineer tab"},
+  "engineerBlockExitCode": "Failed, exit code {code}",
+  "@engineerBlockExitCode": {"description": "Phone Engineer tab", "placeholders": {"code": {"type": "int"}}},
+  "engineerBlockCut": "Output cut: too long to show in full.",
+  "@engineerBlockCut": {"description": "Phone Engineer tab"},
+  "engineerBlockTestsPassed": "Tests passed",
+  "@engineerBlockTestsPassed": {"description": "Phone Engineer tab"},
+  "engineerBlockTestsFailed": "Tests failed",
+  "@engineerBlockTestsFailed": {"description": "Phone Engineer tab"}
 }

@@ -7738,4 +7738,21 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String get engineerRcIdle => 'اتفصل بسبب عدم النشاط';
+
+  @override
+  String get engineerBlockPassed => 'نجح';
+
+  @override
+  String engineerBlockExitCode(int code) {
+    return 'فشل، رمز الخروج $code';
+  }
+
+  @override
+  String get engineerBlockCut => 'المخرجات مقصوصة: طويلة أوي على العرض الكامل.';
+
+  @override
+  String get engineerBlockTestsPassed => 'الاختبارات نجحت';
+
+  @override
+  String get engineerBlockTestsFailed => 'الاختبارات فشلت';
 }

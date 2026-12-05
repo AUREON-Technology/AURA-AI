@@ -13073,6 +13073,36 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Disconnected after inactivity'**
   String get engineerRcIdle;
+
+  /// Phone Engineer tab
+  ///
+  /// In en, this message translates to:
+  /// **'Passed'**
+  String get engineerBlockPassed;
+
+  /// Phone Engineer tab
+  ///
+  /// In en, this message translates to:
+  /// **'Failed, exit code {code}'**
+  String engineerBlockExitCode(int code);
+
+  /// Phone Engineer tab
+  ///
+  /// In en, this message translates to:
+  /// **'Output cut: too long to show in full.'**
+  String get engineerBlockCut;
+
+  /// Phone Engineer tab
+  ///
+  /// In en, this message translates to:
+  /// **'Tests passed'**
+  String get engineerBlockTestsPassed;
+
+  /// Phone Engineer tab
+  ///
+  /// In en, this message translates to:
+  /// **'Tests failed'**
+  String get engineerBlockTestsFailed;
 }
 
 class _AppLocalizationsDelegate

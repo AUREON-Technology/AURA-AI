@@ -7728,4 +7728,21 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get engineerRcIdle => 'Disconnected after inactivity';
+
+  @override
+  String get engineerBlockPassed => 'Passed';
+
+  @override
+  String engineerBlockExitCode(int code) {
+    return 'Failed, exit code $code';
+  }
+
+  @override
+  String get engineerBlockCut => 'Output cut: too long to show in full.';
+
+  @override
+  String get engineerBlockTestsPassed => 'Tests passed';
+
+  @override
+  String get engineerBlockTestsFailed => 'Tests failed';
 }

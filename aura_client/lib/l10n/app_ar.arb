@@ -2161,5 +2161,10 @@
   "engineerRcKeyExpired": "المفتاح خلص. اعمل واحد جديد.",
   "engineerRcKeyFailed": "معرفناش نعمل مفتاح. جرّب تاني.",
   "engineerRcKeyNew": "مفتاح جديد",
-  "engineerRcIdle": "اتفصل بسبب عدم النشاط"
+  "engineerRcIdle": "اتفصل بسبب عدم النشاط",
+  "engineerBlockPassed": "نجح",
+  "engineerBlockExitCode": "فشل، رمز الخروج {code}",
+  "engineerBlockCut": "المخرجات مقصوصة: طويلة أوي على العرض الكامل.",
+  "engineerBlockTestsPassed": "الاختبارات نجحت",
+  "engineerBlockTestsFailed": "الاختبارات فشلت"
 }
