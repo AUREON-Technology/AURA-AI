@@ -51,6 +51,10 @@ def opted_in(tmp_path, monkeypatch):
     # the host has the ``tesseract`` binary. Pin "absent" so this fixture means the same on a laptop
     # and on CI's image (which installs tesseract); the engine-present case has its own test below.
     monkeypatch.setattr("aura_core.adapters.tesseract_ocr.tesseract_available", lambda: False)
+    # The open-exec tools also need a server-side sandbox to register (KAN-201); stand one in.
+    from aura_core.adapters.coding_fakes import InMemorySandboxRunner
+
+    monkeypatch.setattr(Container, "server_sandbox_runner", property(lambda self: InMemorySandboxRunner()))
     return Container(load_settings(refresh=True, validate=False))
 
 

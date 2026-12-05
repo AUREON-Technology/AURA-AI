@@ -63,8 +63,8 @@ CONDITIONAL_TOOLS: dict[str, str] = {
     "search_repository": "AURA_TOOLS_FILES_ROOT is set",
     "verify_backup": "AURA_TOOLS_FILES_ROOT is set",
     # Runs project code (ADR-044): off by default
-    "generate_and_run_tests": "AURA_OPEN_EXEC_TOOLS_ENABLED=true",
-    "analyze_test_quality": "AURA_OPEN_EXEC_TOOLS_ENABLED=true",
+    "generate_and_run_tests": "AURA_OPEN_EXEC_TOOLS_ENABLED=true and a server-side sandbox",
+    "analyze_test_quality": "AURA_OPEN_EXEC_TOOLS_ENABLED=true and a server-side sandbox",
     # Code host and persistent workspaces (ADR-013/014)
     "clone_repository": "a code host is configured (AURA_GITHUB_ENABLED)",
     "github_commit_files": "a code host is configured (AURA_GITHUB_ENABLED)",

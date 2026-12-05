@@ -1140,7 +1140,8 @@ def default_tools(
         from .graph_tools import build_graph_tools
 
         tools += build_graph_tools(graph_store)
-    if enable_open_exec_tools:
+    if enable_open_exec_tools and sandbox_runner is not None:
+        # KAN-201: never registered without a sandbox -- there is nowhere safe to run the code.
         # ADR-036 group B: runs generated/supplied tests inside `sandbox_runner` (never in the
         # gateway process). Operator opt-in only, behind `engineer_agent` plus confirmation.
         tools += build_open_exec_tools(sandbox_runner)

@@ -58,8 +58,11 @@ KAN-201 (2026-12-02) the run goes through the `SandboxRunner` port: a server-sid
 sandbox, or the caller's paired desktop via `aura_hostd`. Test generation, diff parsing and mutant
 selection are pure `ast`/regex work and stay in memory on the gateway; only `pytest` and `coverage`
 execute, inside an ephemeral sandbox task (`deploy/sandbox/Dockerfile` and `aura_sandbox_broker`
-bundle both packages). Without a reachable sandbox or paired desktop the tools are hidden from the
-tool declarations and fail closed on direct invocation.
+bundle both packages). With the flag on but no server-side sandbox (Docker or cloud) the tools are
+**not registered at all** (KAN-201; `Container._open_exec_registrable` logs a warning). With one,
+they register, and a turn that can reach neither that sandbox nor a paired desktop still has them
+hidden from the tool declarations; direct invocation fails closed. A paired desktop alone does not
+register them: that is a per-user, per-turn fact and an unregistered tool cannot be turned on later.
 
 *History.* This ADR first registered the group with the code running in a child process of the
 gateway, because the owner chose a flag-gated, confirmed registration over deferring until a sandbox
@@ -69,7 +72,7 @@ code runs. What remains is that nothing has been run live (*Not proven*).
 
 The fences, all still in force beside the sandbox boundary:
 
-- Off unless `AURA_OPEN_EXEC_TOOLS_ENABLED=true`.
+- Off unless `AURA_OPEN_EXEC_TOOLS_ENABLED=true` **and** a server-side sandbox is configured.
 - `engineer_agent` capability, `side_effecting` at `CONFIDENTIAL`, so `ToolSpec` forces a
   confirmation on every call. Not `workspace_local`: on a paired desktop the runner executes on the
   user's own machine.

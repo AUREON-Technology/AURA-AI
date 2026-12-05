@@ -164,7 +164,15 @@ class TestThroughTheContainer:
         from aura_core.container import Container
         from aura_core.tools.open_exec import OPEN_EXEC_TOOL_NAMES
 
+        from aura_core.adapters.coding_fakes import InMemorySandboxRunner
+
         monkeypatch.setenv("AURA_OPEN_EXEC_TOOLS_ENABLED", "true")
+        # Enabled but no server-side sandbox: not registered at all (KAN-201).
+        no_sandbox = Container(load_settings(refresh=True, validate=False))
+        assert not OPEN_EXEC_TOOL_NAMES & {
+            s.name for s in no_sandbox.tools.available(capabilities=("engineer_agent",))}
+        # Enabled with one: registered, and only for a caller holding the engineer capability.
+        monkeypatch.setattr(Container, "server_sandbox_runner", property(lambda self: InMemorySandboxRunner()))
         enabled = Container(load_settings(refresh=True, validate=False))
         assert OPEN_EXEC_TOOL_NAMES <= {s.name for s in enabled.tools.available(capabilities=("engineer_agent",))}
         assert not OPEN_EXEC_TOOL_NAMES & {s.name for s in enabled.tools.available()}  # plain user: still hidden
