@@ -13,6 +13,10 @@ class _FakeClient implements RemoteControlClient {
   final List<String> unlinked = [];
   List<LinkedPhone> list = const [];
 
+  // The publisher's methods are covered by remote_session_publisher_test.dart.
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+
   @override
   Future<LinkedPhone> accept({required String key, required String deviceName, required String platform}) async {
     if (failWith != null) throw failWith!;
