@@ -4634,6 +4634,12 @@ abstract class AppLocalizations {
   /// **'Show AURA Control Center'**
   String get ideCmdShowControlCenter;
 
+  /// Desktop IDE: tooltip on a greyed control whose feature is not built yet
+  ///
+  /// In en, this message translates to:
+  /// **'Not available yet'**
+  String get ideNotAvailableYet;
+
   /// Desktop IDE command palette: opens the app's Settings (You) screen
   ///
   /// In en, this message translates to:
