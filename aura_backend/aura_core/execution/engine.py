@@ -26,6 +26,7 @@ import time
 from dataclasses import replace
 from typing import Any, AsyncIterator, Callable, Mapping, Sequence
 
+from ..domain.engineer_output import COMMAND_TOOLS, DIFF_TOOLS, run_detail
 from ..domain.errors import BudgetExceededError, ExecutionError
 from ..domain.failure_kinds import FailureKind
 from ..domain.identifiers import ToolCallId
@@ -42,6 +43,9 @@ __all__ = ["ExecutionEngine", "ExecutionOutcome", "StepEvent"]
 logger = get_logger("execution")
 
 # Returned as the 4th `_run_step` slot when a kind has no handler. Not a tool report.
+#: The tools whose successful steps carry structured output on the live frame.
+_OUTPUT_TOOLS = COMMAND_TOOLS | DIFF_TOOLS | {"git_diff"}
+
 _NO_HANDLER = object()
 
 # Returned as the 4th `_run_step` slot when a `${step_id.output}` reference in the step's
@@ -106,14 +110,31 @@ def _resolve_output_tokens(
     return resolved, unresolved
 
 
+def _step_output(step: Any, report: Any, text: str) -> dict[str, Any] | None:
+    """The structured output of a successful tool step for the live frame, or ``None`` when the tool
+    has none (``blocks`` empty and no file facts). Bounded: each stream is cut to 4 KB."""
+    tool = getattr(step, "tool", None) or ""
+    if tool not in _OUTPUT_TOOLS:
+        return None
+    arguments = getattr(report, "arguments", None) or getattr(step, "arguments", None) or {}
+    detail = run_detail(tool, arguments, text, ok=True)
+    out: dict[str, Any] = {}
+    if detail["blocks"]:
+        out["blocks"] = detail["blocks"]
+    for key in ("path", "added", "removed"):
+        if detail[key] is not None:
+            out[key] = detail[key]
+    return out or None
+
+
 class StepEvent:
     """A plan-progress notification, streamed to the caller."""
 
-    __slots__ = ("step_id", "kind", "status", "description", "detail", "elapsed_ms")
+    __slots__ = ("step_id", "kind", "status", "description", "detail", "elapsed_ms", "output")
 
     def __init__(
         self, *, step_id: str, kind: str, status: str, description: str,
-        detail: str = "", elapsed_ms: float = 0.0,
+        detail: str = "", elapsed_ms: float = 0.0, output: Mapping[str, Any] | None = None,
     ) -> None:
         self.step_id = step_id
         self.kind = kind
@@ -121,9 +142,13 @@ class StepEvent:
         self.description = description
         self.detail = detail
         self.elapsed_ms = elapsed_ms
+        #: What a successful Engineer tool did, as data (``domain/engineer_output.py``): ``blocks``
+        #: (command / test / diff output) and, for edit tools, ``path``, ``added`` and ``removed``.
+        #: ``None`` for every other step, so their frames are unchanged.
+        self.output = output
 
     def as_dict(self) -> dict[str, Any]:
-        return {
+        frame = {
             "step_id": self.step_id,
             "kind": self.kind,
             "status": self.status,
@@ -131,6 +156,9 @@ class StepEvent:
             "detail": self.detail,
             "elapsed_ms": round(self.elapsed_ms, 2),
         }
+        if self.output:
+            frame.update(self.output)
+        return frame
 
 
 class ExecutionOutcome:
@@ -364,6 +392,7 @@ class ExecutionEngine:
                     StepEvent(
                         step_id=step.id.value, kind=str(step.kind), status="succeeded",
                         description=step.description, elapsed_ms=elapsed,
+                        output=_step_output(step, report, text),
                     ),
                 )
             else:

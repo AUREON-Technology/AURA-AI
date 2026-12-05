@@ -97,8 +97,8 @@ not revive it (use `reconnect`).
 
 ## 3. Projects and code sessions (the IDE publishes, the phone reads)
 
-The server cannot see inside a desktop, so the IDE reports what it has. `project_id` and
-`session_id` are **client-chosen** strings (1..64 chars `[A-Za-z0-9._-]`), unique per link.
+The server cannot see inside a desktop, so the IDE reports what it has. `project_id` is unique per link and `session_id` unique per **account** (use a uuid), both
+**client-chosen** strings (1..64 chars `[A-Za-z0-9._-]`).
 
 IDE: `PUT /remote/links/{link_id}/projects/{project_id}` body
 `{ name, file_count: int|null, branch?: string|null }` -> the project. Idempotent upsert.
@@ -137,6 +137,7 @@ Event = { "kind": "message" | "step" | "output" | "file_change" | "status",
           "file": FileChange | null }         // file_change
 ```
 
+`GET /remote/sessions/{session_id}` -> one `Session`.
 `GET /remote/sessions/{session_id}/events?after=<seq>&limit=100&wait_s=0..25` -> `{ events: [{ seq, at, ...Event }], last_seq }`.
 `wait_s > 0` long-polls until an event past `after` exists or the time is up (no websocket needed).
 
@@ -170,13 +171,15 @@ OutputBlock = { "type": "command", "command": "pytest -q", "exit_code": 1, "stdo
 
 * `path/added/removed/diff` are set for `edit_file`, `write_file`, `write_files` (the first changed
   path for a multi-file call; `blocks` lists one `diff` block per file). `edit_file`'s tool result now
-  reads `Edited <path> (1 replacement, +A -R)`; the old prefix is unchanged.
+  reads `Edited <path> (1 replacement) (+A -R)` and `write_file`'s `Wrote N bytes to <path> (+A -R)`
+  (the trailer is omitted when the old file could not be read, e.g. a new file: then `added` is the
+  new line count and `removed` is `null`, which the phone should show as 0). Old prefixes unchanged.
 * `blocks` are set for `run_command` (a `command` block, plus a `test` block when the output is a
   recognised pytest / `dart test` / `flutter test` / `npm test` / `cargo test` / `go test` summary)
   and `git_diff`. `sandbox_transcript` is unchanged.
 * **Live step events**: a `succeeded` `step` frame on `/chat/stream` and the tasks stream now carries
-  `blocks` (same shape, each stream cut to 4 KB; empty list for other tools) and, for edit tools,
-  `path`, `added`, `removed`. Previously a successful step carried no output at all.
+  `blocks` (same shape, each stream cut to 4 KB) and, for edit tools, `path`, `added`, `removed`;
+  these keys are **absent** on steps of other tools. Previously a successful step carried no output at all.
 * `GET /engineering/runs/{run_id}` -> one row (same shape). `GET /engineering/runs/{run_id}/file` ->
   `{ path, added, removed, diff, content: null }`. **Limitation:** a run's full file content is not
   stored (only the change), so `content` is always `null` here; the phone shows the diff. An IDE
@@ -194,7 +197,8 @@ OutputBlock = { "type": "command", "command": "pytest -q", "exit_code": 1, "stdo
 ```
 
 `PUT /me/notification-settings` body (all optional; **omitted = unchanged**, except `disabled_kinds`
-keeps its existing replace semantics when present):
+keeps its existing replace semantics when present; an entirely **empty body** still means "turn every
+kind on", as before):
 `{ disabled_kinds?: [..], push_enabled?: bool, quiet_hours?: { enabled, start: "HH:MM", end: "HH:MM", timezone: IANA } }`.
 A window may cross midnight. Unknown timezone -> 422.
 

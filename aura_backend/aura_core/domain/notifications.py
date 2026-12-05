@@ -16,15 +16,17 @@ Stdlib only (ADR-001).
 from __future__ import annotations
 
 import json
+import re
 from dataclasses import dataclass, field
-from datetime import datetime
+from datetime import datetime, timezone
 from typing import Any, Mapping
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from .errors import ValidationError
 from .identifiers import UserId
 
 __all__ = [
-    "KINDS", "MAX_PARAMS_BYTES", "NotificationKind", "Notification", "NotificationSettings",
+    "KINDS", "MAX_PARAMS_BYTES", "NotificationKind", "Notification", "NotificationSettings", "QuietHours",
 ]
 
 
@@ -45,13 +47,16 @@ class NotificationKind:
     PLAN_READY = "plan_ready"
     #: A project's Engineer task ended. params: task_id, status (succeeded/failed/cancelled).
     TASK_FINISHED = "task_finished"
+    #: The assistant answered in a phone-linked IDE session, or a background chat finished -- never
+    #: an interactive reply the person is watching. params: session_id, link_id.
+    CHAT_REPLY = "chat_reply"
 
 
 #: Every kind a notification may have; the settings route accepts only these.
 KINDS = (
     NotificationKind.APPROVAL_PENDING, NotificationKind.RUN_FAILED, NotificationKind.PAYMENT_RECEIVED,
     NotificationKind.RENEWAL_DUE, NotificationKind.PAYMENT_PAST_DUE, NotificationKind.USAGE_LIMIT_REACHED,
-    NotificationKind.PLAN_READY, NotificationKind.TASK_FINISHED,
+    NotificationKind.PLAN_READY, NotificationKind.TASK_FINISHED, NotificationKind.CHAT_REPLY,
 )
 #: A notification's parameters are identifiers and short values; this is a generous ceiling.
 MAX_PARAMS_BYTES = 2048
@@ -92,6 +97,51 @@ class Notification:
         }
 
 
+_HHMM = re.compile(r"^([01]\d|2[0-3]):([0-5]\d)$")
+
+
+def _minutes(value: str, name: str) -> int:
+    match = _HHMM.match(str(value or ""))
+    if match is None:
+        raise ValidationError(f"{name} must be HH:MM (24-hour)", details={"field": name})
+    return int(match.group(1)) * 60 + int(match.group(2))
+
+
+@dataclass(frozen=True, slots=True)
+class QuietHours:
+    """A daily window in which pushes are held back. The inbox still records everything; only the
+    nudge to a locked phone is silenced. A window may cross midnight (``22:00`` -> ``07:00``)."""
+
+    enabled: bool = False
+    start: str = "22:00"
+    end: str = "07:00"
+    timezone: str = "UTC"
+
+    def __post_init__(self) -> None:
+        _minutes(self.start, "quiet_hours.start")
+        _minutes(self.end, "quiet_hours.end")
+        try:
+            ZoneInfo(self.timezone)
+        except (ZoneInfoNotFoundError, ValueError, OSError) as exc:
+            raise ValidationError(
+                "quiet_hours.timezone must be an IANA timezone name", details={"field": "quiet_hours.timezone"},
+            ) from exc
+
+    def active(self, now: datetime) -> bool:
+        if not self.enabled:
+            return False
+        moment = now if now.tzinfo else now.replace(tzinfo=timezone.utc)
+        local = moment.astimezone(ZoneInfo(self.timezone))
+        minute = local.hour * 60 + local.minute
+        start, end = _minutes(self.start, "start"), _minutes(self.end, "end")
+        if start == end:
+            return False
+        return start <= minute < end if start < end else (minute >= start or minute < end)
+
+    def as_dict(self) -> dict[str, Any]:
+        return {"enabled": self.enabled, "start": self.start, "end": self.end, "timezone": self.timezone}
+
+
 @dataclass(frozen=True, slots=True)
 class NotificationSettings:
     """Which kinds the person does not want in their inbox. Everything is on by default, so a new
@@ -99,6 +149,9 @@ class NotificationSettings:
 
     disabled_kinds: frozenset[str] = frozenset()
     updated_at: datetime | None = None
+    #: ``False`` stops every push and keeps the inbox.
+    push_enabled: bool = True
+    quiet_hours: QuietHours = QuietHours()
 
     def __post_init__(self) -> None:
         unknown = sorted(set(self.disabled_kinds) - set(KINDS))
@@ -110,8 +163,15 @@ class NotificationSettings:
     def enabled(self, kind: str) -> bool:
         return kind not in self.disabled_kinds
 
+    def push_allowed(self, kind: str, now: datetime) -> bool:
+        """Whether a push of ``kind`` may be sent now: the kind is on, pushes are on, and it is not
+        quiet hours."""
+        return self.enabled(kind) and self.push_enabled and not self.quiet_hours.active(now)
+
     def as_dict(self) -> dict[str, Any]:
         return {
             "kinds": {kind: self.enabled(kind) for kind in KINDS},
+            "push_enabled": self.push_enabled,
+            "quiet_hours": self.quiet_hours.as_dict(),
             "updated_at": self.updated_at.isoformat() if self.updated_at else None,
         }

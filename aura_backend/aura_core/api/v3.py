@@ -3013,28 +3013,65 @@ def build_router(container: Any, *, authenticator: Any, rate_limiter: Any = None
                     detail=ValidationError("`since` must be an ISO-8601 timestamp").to_dict(),
                 )
         runs = await container.engineer_runs.list_for_user(caller.user_id, since=since_dt)
-        return JSONResponse(
-            content={
-                "runs": [
-                    {
-                        "id": r.id.value,
-                        "turn_id": r.turn_id,
-                        "correlation_id": r.correlation_id,
-                        "persona": r.persona,
-                        "tool": r.tool,
-                        "call_id": r.call_id,
-                        "status": r.status,
-                        "pr_url": r.pr_url,
-                        "branch": r.branch,
-                        "commit_sha": r.commit_sha,
-                        "sandbox_transcript": r.sandbox_transcript,
-                        "created_at": r.created_at.isoformat(),
-                        "updated_at": r.updated_at.isoformat(),
-                    }
-                    for r in runs
-                ]
-            }
-        )
+        return JSONResponse(content={"runs": [_engineer_run_view(r) for r in runs]})
+
+    def _engineer_run_view(r: Any) -> dict[str, Any]:
+        """One run as the clients read it. ``path``/``added``/``removed``/``diff``/``blocks`` are the
+        structured detail the phone shows (``domain/engineer_output.py``); null/empty when the tool has none."""
+        return {
+            "id": r.id.value,
+            "turn_id": r.turn_id,
+            "correlation_id": r.correlation_id,
+            "persona": r.persona,
+            "tool": r.tool,
+            "call_id": r.call_id,
+            "status": r.status,
+            "pr_url": r.pr_url,
+            "branch": r.branch,
+            "commit_sha": r.commit_sha,
+            "sandbox_transcript": r.sandbox_transcript,
+            "path": r.path,
+            "added": r.added,
+            "removed": r.removed,
+            "diff": r.diff,
+            "blocks": [dict(b) for b in r.blocks],
+            "created_at": r.created_at.isoformat(),
+            "updated_at": r.updated_at.isoformat(),
+        }
+
+    async def _own_engineer_run(caller: Principal, run_id: str) -> Any:
+        _refuse_service_key(caller, "read engineer runs")
+        store = container.engineer_runs
+        found = await store.get_for_user(caller.user_id, run_id) if store is not None else None
+        if found is None:
+            raise HTTPException(
+                status_code=404, detail=NotFoundError("run not found", details={"run_id": run_id}).to_dict(),
+            )
+        return found
+
+    @router.get("/engineering/runs/{run_id}")
+    async def get_engineer_run(run_id: str, caller: Principal = Depends(principal)) -> JSONResponse:
+        """One of the caller's own runs, in the same shape as the list. Another person's id is a 404."""
+        return JSONResponse(content=await _engineer_run_view_for(caller, run_id))
+
+    async def _engineer_run_view_for(caller: Principal, run_id: str) -> dict[str, Any]:
+        return _engineer_run_view(await _own_engineer_run(caller, run_id))
+
+    @router.get("/engineering/runs/{run_id}/file")
+    async def get_engineer_run_file(run_id: str, caller: Principal = Depends(principal)) -> JSONResponse:
+        """The file an edit call changed and its diff, for the phone's file view. ``content`` is always
+        null: a run records the change, not the file (an IDE session's ``files/content`` has the body).
+        404 when the run changed no file."""
+        run = await _own_engineer_run(caller, run_id)
+        if run.path is None:
+            raise HTTPException(
+                status_code=404,
+                detail=NotFoundError("this run changed no file", details={"run_id": run_id}).to_dict(),
+            )
+        return JSONResponse(content={
+            "path": run.path, "added": run.added, "removed": run.removed,
+            "diff": run.diff or "", "content": None,
+        })
 
     # -- agent tasks (ADR-043) ----------------------------------------------------------
     from .agent_tasks import register_agent_task_ops
@@ -3408,6 +3445,13 @@ def build_router(container: Any, *, authenticator: Any, rate_limiter: Any = None
     from .notifications import register_notification_ops
 
     register_notification_ops(
+        router, container, principal=principal, idempotent=idempotent, Depends=Depends,
+        JSONResponse=JSONResponse, enforce_rate_limit=enforce_rate_limit, Request=Request,
+    )
+
+    from .remote_control import register_remote_ops
+
+    register_remote_ops(
         router, container, principal=principal, idempotent=idempotent, Depends=Depends,
         JSONResponse=JSONResponse, enforce_rate_limit=enforce_rate_limit, Request=Request,
     )
