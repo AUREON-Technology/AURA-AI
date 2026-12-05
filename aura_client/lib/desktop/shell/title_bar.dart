@@ -255,7 +255,7 @@ class _WindowButtonState extends State<_WindowButton> {
         onHover: (hovered) => setState(() => _hovered = hovered),
         hoverColor: hoverFill,
         child: SizedBox(
-          width: 46,
+          width: kWindowButtonsWidth / 3,
           height: double.infinity,
           child: Icon(widget.icon, size: 16, color: iconColor),
         ),
@@ -313,7 +313,13 @@ class AppWindowFrame extends ConsumerWidget {
         children: [
           if (!ideOnScreen) bar,
           // Keyed, so the bar coming and going never rebuilds the app's navigator from scratch.
-          Expanded(key: const ValueKey('app-window-content'), child: child),
+          Expanded(
+            key: const ValueKey('app-window-content'),
+            // Every route's barrier blocks the semantics painted before it, up to the nearest
+            // semantics container: without one here the frame's buttons are invisible to a
+            // screen reader on every screen.
+            child: Semantics(container: true, child: child),
+          ),
         ],
       ),
     );

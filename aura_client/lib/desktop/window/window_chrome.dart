@@ -28,6 +28,10 @@ const bool kDrawsOwnTitleBar = true;
 bool hidesSystemTitleBar(TargetPlatform platform) =>
     kDrawsOwnTitleBar && platform == TargetPlatform.windows;
 
+/// How wide the drawn window buttons (minimise, maximise, close) are together, at the physical
+/// right of the title bar. The top resize strip stops short of them.
+const double kWindowButtonsWidth = 3 * 46;
+
 /// How long closing waits for [WindowChrome.close]'s `beforeClose` before closing anyway.
 const Duration kBeforeCloseLimit = Duration(seconds: 2);
 

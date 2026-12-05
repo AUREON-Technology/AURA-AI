@@ -63,6 +63,23 @@ void main() {
     });
   });
 
+  testWidgets('on the welcome page a screen reader finds the menus and the activity bar', (tester) async {
+    final semantics = tester.ensureSemantics();
+    await harness.withApp(
+      tester,
+      TargetPlatform.windows,
+      overrides: [windowChromeProvider.overrideWithValue(_DrawnFrame())],
+      (router, container) async {
+        await tester.pump();
+        expect(find.bySemanticsLabel('File'), findsOneWidget);
+        expect(find.bySemanticsLabel('Help'), findsOneWidget);
+        expect(find.bySemanticsLabel('Explorer'), findsWidgets);
+        expect(find.bySemanticsLabel('Close'), findsOneWidget);
+        semantics.dispose();
+      },
+    );
+  });
+
   testWidgets('a drawn frame has window buttons that drive the window, on the right', (tester) async {
     final frame = _DrawnFrame();
     await harness.withApp(
@@ -201,6 +218,17 @@ void main() {
       expect(find.byType(WindowButtons), findsOneWidget);
       expect(find.byKey(const Key('drag-area')), findsOneWidget);
       expect(find.text('Sign in'), findsOneWidget);
+    });
+
+    testWidgets('a screen reader finds the frame window buttons over the page', (tester) async {
+      final semantics = tester.ensureSemantics();
+      await pumpFrame(tester, _DrawnFrame(), ideOnScreen: false);
+
+      // The page's route blocks the semantics painted before it unless the page is its own
+      // semantics container.
+      expect(find.bySemanticsLabel('Close'), findsOneWidget);
+      expect(find.bySemanticsLabel('Minimize'), findsOneWidget);
+      semantics.dispose();
     });
 
     testWidgets('on the IDE the IDE title bar is the frame, so there is no second bar', (tester) async {

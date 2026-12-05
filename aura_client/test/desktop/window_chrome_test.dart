@@ -14,12 +14,15 @@ import 'package:aura_client/desktop/window/window_chrome.dart' hide initWindowCh
 import 'package:aura_client/desktop/window/window_chrome_io.dart';
 import 'package:aura_client/desktop/window/window_chrome_stub.dart' show SystemWindowChrome;
 import 'package:aura_client/main.dart' show flushUnsavedBuffers;
+import 'package:aura_client/core/design_system/aura_theme_v2.dart';
+import 'package:aura_client/desktop/shell/title_bar.dart';
+import 'package:aura_client/l10n/l10n.dart';
 import 'package:drift/native.dart';
 import 'package:flutter/foundation.dart';
-import 'package:flutter/widgets.dart';
+import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:window_manager/window_manager.dart' show DragToMoveArea, DragToResizeArea, ResizeEdge;
+import 'package:window_manager/window_manager.dart' show DragToMoveArea;
 
 /// Records what the chrome asks of the window; any named call can be made to throw or hang.
 class FakeWindowPlugin implements WindowPlugin {
@@ -34,6 +37,10 @@ class FakeWindowPlugin implements WindowPlugin {
   bool titleBarHidden = false;
   bool maximized = false;
   void Function()? closeHandler;
+  void Function(bool maximized)? maximizedHandler;
+
+  @override
+  void setMaximizedHandler(void Function(bool maximized)? handler) => maximizedHandler = handler;
 
   Future<void> _call(String name, [void Function()? effect]) {
     if (failing.contains(name)) return Future.error(StateError('$name failed'));
@@ -341,19 +348,12 @@ void main() {
       expect(const SystemWindowChrome().dragArea(child: child), same(child));
     });
 
-    test('a hidden title bar gives back the top resize edge, and only that', () async {
+    test('only a hidden title bar adds the resize area', () async {
       const child = SizedBox();
       final custom = await initWindowChrome(plugin: FakeWindowPlugin(), hideSystemTitleBar: true);
       final system = await initWindowChrome(plugin: FakeWindowPlugin());
 
-      final area = custom.resizeArea(child: child);
-      expect(area, isA<DragToResizeArea>());
-      expect(
-        (area as DragToResizeArea).enableResizeEdges,
-        [ResizeEdge.topLeft, ResizeEdge.top, ResizeEdge.topRight],
-        reason: 'Windows still resizes from the left, right and bottom borders itself',
-      );
-      expect(area.resizeEdgeSize, kTopResizeEdge);
+      expect(custom.resizeArea(child: child), isNot(same(child)));
       expect(system.resizeArea(child: child), same(child));
       expect(const SystemWindowChrome().resizeArea(child: child), same(child));
     });
@@ -363,6 +363,73 @@ void main() {
       addTearDown(container.dispose);
 
       expect(container.read(windowChromeProvider).isCustom, isFalse);
+    });
+  });
+
+  group('the top resize strip', () {
+    /// The real frame of a screen outside the IDE, around the real resize area.
+    Future<void> pumpFramed(WidgetTester tester, WindowChrome chrome) async {
+      tester.view.physicalSize = const Size(1200, 800);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.reset);
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [windowChromeProvider.overrideWithValue(chrome)],
+          child: MaterialApp(
+            theme: AuraThemeV2.engineerDark,
+            localizationsDelegates: AppLocalizations.localizationsDelegates,
+            supportedLocales: AppLocalizations.supportedLocales,
+            builder: (context, child) => AppWindowFrame(ideOnScreen: false, child: child!),
+            home: const Scaffold(body: Text('page')),
+          ),
+        ),
+      );
+      await tester.pump();
+    }
+
+    // The frame above the navigator has no overlay for tooltips: the buttons are found by icon.
+    Offset topOf(WidgetTester tester, String button) =>
+        Offset(tester.getCenter(find.byIcon(button == 'Close' ? Icons.close : Icons.crop_square)).dx, 1);
+
+    for (final maximized in [false, true]) {
+      final state = maximized ? 'maximised' : 'restored';
+      chromeTest('$state: a click on the top pixel of Close closes the window', (tester) async {
+        final plugin = FakeWindowPlugin()..maximized = maximized;
+        final chrome = await initWindowChrome(plugin: plugin, hideSystemTitleBar: true);
+        await pumpFramed(tester, chrome);
+
+        await tester.tapAt(topOf(tester, 'Close'));
+        await tester.pump(const Duration(milliseconds: 50));
+
+        expect(plugin.log, contains('close'));
+      });
+
+      chromeTest('$state: a click on the top pixel of Maximize reaches it', (tester) async {
+        final plugin = FakeWindowPlugin()..maximized = maximized;
+        final chrome = await initWindowChrome(plugin: plugin, hideSystemTitleBar: true);
+        await pumpFramed(tester, chrome);
+
+        await tester.tapAt(topOf(tester, 'Maximize'));
+        await tester.pump(const Duration(milliseconds: 50));
+
+        expect(plugin.maximized, !maximized);
+      });
+    }
+
+    chromeTest('the strip resizes a restored window and is gone while it is maximised', (tester) async {
+      final plugin = FakeWindowPlugin();
+      final chrome = await initWindowChrome(plugin: plugin, hideSystemTitleBar: true);
+      await pumpFramed(tester, chrome);
+      expect(find.byKey(kTopResizeStripKey), findsOneWidget);
+
+      // The window reports being maximised (double click on the title, Win+Up, the button).
+      plugin.maximizedHandler!(true);
+      await tester.pump();
+      expect(find.byKey(kTopResizeStripKey), findsNothing);
+
+      plugin.maximizedHandler!(false);
+      await tester.pump();
+      expect(find.byKey(kTopResizeStripKey), findsOneWidget);
     });
   });
 

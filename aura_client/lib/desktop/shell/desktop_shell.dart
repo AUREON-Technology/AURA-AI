@@ -251,7 +251,9 @@ class _ShellBody extends ConsumerWidget {
                                   const Expanded(child: CodeEditorView()),
                                 ],
                               )
-                            : child,
+                            // The routed page's barrier blocks the semantics painted before
+                            // it (title bar, rail, panels) up to the nearest container.
+                            : Semantics(container: true, child: child),
                       ),
                     ),
                     if (layoutState.showBottomPanel)

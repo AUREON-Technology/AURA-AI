@@ -29,6 +29,10 @@ abstract class WindowPlugin {
   Future<void> setPreventClose(bool prevent);
 
   Future<void> setTitleBarHidden(bool hidden);
+
+  /// [handler] runs when the window is maximised (`true`) or restored (`false`) by any means;
+  /// `null` stops that.
+  void setMaximizedHandler(void Function(bool maximized)? handler);
   Future<void> minimize();
   Future<bool> isMaximized();
   Future<void> maximize();
@@ -40,9 +44,22 @@ abstract class WindowPlugin {
 
 class _WindowManagerPlugin with WindowListener implements WindowPlugin {
   void Function()? _onClose;
+  void Function(bool maximized)? _onMaximized;
 
   @override
   void onWindowClose() => _onClose?.call();
+
+  @override
+  void onWindowMaximize() => _onMaximized?.call(true);
+
+  @override
+  void onWindowUnmaximize() => _onMaximized?.call(false);
+
+  /// Listens while either handler is set.
+  void _listen() {
+    windowManager.removeListener(this);
+    if (_onClose != null || _onMaximized != null) windowManager.addListener(this);
+  }
 
   @override
   Future<void> ensureInitialized() => windowManager.ensureInitialized();
@@ -50,8 +67,13 @@ class _WindowManagerPlugin with WindowListener implements WindowPlugin {
   @override
   void setCloseHandler(void Function()? handler) {
     _onClose = handler;
-    windowManager.removeListener(this);
-    if (handler != null) windowManager.addListener(this);
+    _listen();
+  }
+
+  @override
+  void setMaximizedHandler(void Function(bool maximized)? handler) {
+    _onMaximized = handler;
+    _listen();
   }
 
   @override
@@ -91,13 +113,19 @@ class _ManagedWindowChrome implements WindowChrome {
   /// close request from inside `destroy` (Linux does).
   Future<void>? _closing;
 
+  /// Whether the window is maximised, as the plugin last reported it. A maximised window cannot
+  /// be resized, so the top resize strip is not there to take clicks.
+  final ValueNotifier<bool> _maximized = ValueNotifier(false);
+
   @override
   Future<void> minimize() => _button(_plugin.minimize);
 
   @override
-  Future<void> toggleMaximize() => _button(
-        () async => await _plugin.isMaximized() ? _plugin.unmaximize() : _plugin.maximize(),
-      );
+  Future<void> toggleMaximize() => _button(() async {
+        final maximized = await _plugin.isMaximized();
+        await (maximized ? _plugin.unmaximize() : _plugin.maximize());
+        _maximized.value = !maximized;
+      });
 
   Future<void> _button(Future<void> Function() action) async {
     try {
@@ -132,15 +160,62 @@ class _ManagedWindowChrome implements WindowChrome {
   /// where Windows still resizes the window, but starts the client area at the window's top edge
   /// (Windows 11; 1 px on Windows 10), so the top edge and its corners no longer resize. A thin
   /// strip there asks the window to resize from that edge.
+  ///
+  /// It stops short of the window buttons ([kWindowButtonsWidth], always at the physical right),
+  /// so their whole height stays clickable, and it is gone while the window is maximised, where
+  /// it could only take clicks meant for the bar below it.
   @override
   Widget resizeArea({required Widget child}) => isCustom
-      ? DragToResizeArea(
-          resizeEdgeSize: kTopResizeEdge,
-          enableResizeEdges: const [ResizeEdge.topLeft, ResizeEdge.top, ResizeEdge.topRight],
-          child: child,
+      ? Stack(
+          alignment: Alignment.topLeft,
+          // The window buttons are on the physical right in every language, so the strip's
+          // start and end are resolved left to right; the app's own direction is untouched.
+          textDirection: TextDirection.ltr,
+          children: [
+            child,
+            PositionedDirectional(
+              start: 0,
+              top: 0,
+              end: kWindowButtonsWidth,
+              height: kTopResizeEdge,
+              child: ValueListenableBuilder<bool>(
+                valueListenable: _maximized,
+                builder: (context, maximized, _) =>
+                    maximized ? const SizedBox.shrink() : const _TopResizeStrip(key: kTopResizeStripKey),
+              ),
+            ),
+          ],
         )
       : child;
 }
+
+/// The top-left corner and the top edge.
+class _TopResizeStrip extends StatelessWidget {
+  const _TopResizeStrip({super.key});
+
+  static Widget _edge(ResizeEdge edge, MouseCursor cursor) => MouseRegion(
+        cursor: cursor,
+        child: GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onPanStart: (_) => windowManager.startResizing(edge),
+        ),
+      );
+
+  @override
+  Widget build(BuildContext context) {
+    return Row(
+      textDirection: TextDirection.ltr,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        SizedBox(width: kTopResizeEdge, child: _edge(ResizeEdge.topLeft, SystemMouseCursors.resizeUpLeft)),
+        Expanded(child: _edge(ResizeEdge.top, SystemMouseCursors.resizeUp)),
+      ],
+    );
+  }
+}
+
+@visibleForTesting
+const Key kTopResizeStripKey = Key('top-resize-strip');
 
 /// How tall the top resize strip is: enough to find with the mouse, too little to cover a control.
 @visibleForTesting
@@ -165,7 +240,16 @@ Future<WindowChrome> initWindowChrome({
     // The handler first: a window that is held open must have something to close it.
     used.setCloseHandler(() => unawaited(chrome.close(beforeClose ?? () async {})));
     await used.setPreventClose(true).timeout(_kPluginLimit);
-    if (hideSystemTitleBar) await used.setTitleBarHidden(true).timeout(_kPluginLimit);
+    if (hideSystemTitleBar) {
+      await used.setTitleBarHidden(true).timeout(_kPluginLimit);
+      used.setMaximizedHandler((maximized) => chrome._maximized.value = maximized);
+      // A window that starts maximised has no strip; not knowing counts as restored.
+      try {
+        chrome._maximized.value = await used.isMaximized().timeout(_kPluginLimit);
+      } catch (error) {
+        debugPrint('[WindowChrome] could not tell whether the window is maximised: $error');
+      }
+    }
     return chrome;
   } catch (error) {
     debugPrint('[WindowChrome] keeping the system window: $error');
@@ -179,6 +263,7 @@ Future<WindowChrome> initWindowChrome({
 /// it is the way the window closes.
 void _release(WindowPlugin window, {required bool restoreTitleBar}) {
   if (restoreTitleBar) {
+    window.setMaximizedHandler(null);
     unawaited(Future.sync(() => window.setTitleBarHidden(false)).catchError((Object _) {}));
   }
   unawaited(
