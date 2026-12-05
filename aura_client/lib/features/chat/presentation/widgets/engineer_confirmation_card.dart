@@ -35,7 +35,11 @@ class EngineerConfirmationCard extends ConsumerStatefulWidget {
     this.onConfirm,
     this.onCancel,
     this.conversationId,
+    this.approveDeny = false,
   });
+
+  /// The Engineer tab's wording, "Deny" and "Approve", instead of "Cancel" and "Confirm".
+  final bool approveDeny;
 
   final String? turnId;
 
@@ -165,7 +169,7 @@ class _EngineerConfirmationCardState extends ConsumerState<EngineerConfirmationC
               children: [
                 Expanded(
                   child: AuraButton(
-                    label: context.l10n.cancel,
+                    label: widget.approveDeny ? context.l10n.engineerDeny : context.l10n.cancel,
                     variant: AuraButtonVariant.secondary,
                     onPressed: widget.onCancel ??
                         () => ref.read(chatViewModelProvider.notifier).rejectTools(pending),
@@ -176,7 +180,7 @@ class _EngineerConfirmationCardState extends ConsumerState<EngineerConfirmationC
                   child: AuraButton(
                     label: toConfirm.length < pending.length
                         ? context.l10n.chatConfirmSelected
-                        : context.l10n.commonConfirm,
+                        : (widget.approveDeny ? context.l10n.engineerApprove : context.l10n.commonConfirm),
                     onPressed: !canPress
                         ? null
                         : (widget.onConfirm ??

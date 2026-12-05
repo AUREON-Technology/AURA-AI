@@ -7376,4 +7376,147 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String get engineerCloudWorkspacesTitle => 'مساحات الشغل السحابية';
+
+  @override
+  String get engineerNewSession => 'جلسة جديدة';
+
+  @override
+  String get engineerMore => 'المزيد';
+
+  @override
+  String get engineerSearchSessions => 'دوّر في الجلسات';
+
+  @override
+  String get engineerSectionActive => 'الشغالة';
+
+  @override
+  String get engineerSectionEarlier => 'قبل كده';
+
+  @override
+  String get engineerShowArchived => 'اعرض المؤرشف';
+
+  @override
+  String get engineerHideArchived => 'اخفي المؤرشف';
+
+  @override
+  String get engineerStatusNeedsApproval => 'محتاجة موافقتك';
+
+  @override
+  String get engineerStatusRunning => 'شغالة';
+
+  @override
+  String get engineerStatusDone => 'خلصت';
+
+  @override
+  String get engineerStatusFailed => 'فشلت';
+
+  @override
+  String get engineerStatusStopped => 'اتوقفت';
+
+  @override
+  String get engineerUntitledSession => 'جلسة من غير اسم';
+
+  @override
+  String get engineerNoSessionsTitle => 'مفيش جلسات كود لسه';
+
+  @override
+  String get engineerNoSessionsMessage =>
+      'ابدأ جلسة واسأل المهندس عن الكود بتاعك.';
+
+  @override
+  String get engineerNoSessionsMatch => 'مفيش جلسات مطابقة';
+
+  @override
+  String get engineerComputerConnected => 'الكمبيوتر متوصل';
+
+  @override
+  String get engineerMenuRemoteControl => 'التحكم عن بُعد';
+
+  @override
+  String get engineerMenuRunHistory => 'سجل العمليات';
+
+  @override
+  String get engineerMenuUsage => 'الاستهلاك';
+
+  @override
+  String get engineerMenuGithub => 'ربط GitHub';
+
+  @override
+  String get engineerMenuPreferences => 'إعدادات المهندس';
+
+  @override
+  String get engineerMenuDaemon => 'خدمة الكمبيوتر';
+
+  @override
+  String get engineerMenuNotifications => 'الإشعارات';
+
+  @override
+  String get engineerJustNow => 'دلوقتي';
+
+  @override
+  String engineerMinutesAgo(int count) {
+    return 'من $count دقيقة';
+  }
+
+  @override
+  String get engineerYesterday => 'امبارح';
+
+  @override
+  String engineerOnComputer(String folder) {
+    return 'على الكمبيوتر · $folder';
+  }
+
+  @override
+  String get engineerSessionNoFolder => 'من غير فولدر';
+
+  @override
+  String engineerSessionWorkingIn(String folder) {
+    return 'شغال في $folder';
+  }
+
+  @override
+  String get engineerSessionChangeFolder => 'غيّر';
+
+  @override
+  String get engineerSessionChooseFolder => 'اختار فولدر أو كمّل من غيره';
+
+  @override
+  String get engineerSessionContinueWithout => 'كمّل من غيره';
+
+  @override
+  String get engineerSessionFolderNotShared =>
+      'الكمبيوتر مبقاش بيشارك الفولدر ده';
+
+  @override
+  String get engineerDetailsNotOnPhone => 'التفاصيل مش متاحة على الموبايل ده.';
+
+  @override
+  String get engineerApprove => 'وافق';
+
+  @override
+  String get engineerDeny => 'ارفض';
+
+  @override
+  String get engineerWhereLabel => 'فين';
+
+  @override
+  String get engineerWhereComputer => 'الكمبيوتر';
+
+  @override
+  String get engineerWhereCloud => 'السحابة';
+
+  @override
+  String get engineerWhereNoCode => 'من غير كود';
+
+  @override
+  String get engineerFirstMessageHint => 'عايز المهندس يعمل إيه؟';
+
+  @override
+  String get engineerStartSession => 'ابدأ';
+
+  @override
+  String get engineerPaneTitle => 'اختار جلسة';
+
+  @override
+  String get engineerPaneMessage => 'اختار جلسة من القايمة تقراها وترد.';
 }

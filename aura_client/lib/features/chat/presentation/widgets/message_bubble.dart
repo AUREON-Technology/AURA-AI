@@ -43,7 +43,11 @@ class MessageBubble extends ConsumerWidget {
     required this.message,
     required this.isUser,
     this.userPrompt,
+    this.engineerApproval = false,
   });
+
+  /// Whether this bubble's approval card uses the Engineer tab's wording.
+  final bool engineerApproval;
 
   List<String> _decodeCitations() {
     final raw = message.citationsJson;
@@ -360,6 +364,7 @@ class MessageBubble extends ConsumerWidget {
                       EngineerConfirmationCard(
                         turnId: turnMeta.turnId ?? message.id,
                         conversationId: message.conversationId,
+                        approveDeny: engineerApproval,
                       ),
                     ],
                     if (citations.isNotEmpty) ...[

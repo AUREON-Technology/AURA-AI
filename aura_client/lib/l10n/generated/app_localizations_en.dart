@@ -7360,4 +7360,150 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get engineerCloudWorkspacesTitle => 'Cloud workspaces';
+
+  @override
+  String get engineerNewSession => 'New session';
+
+  @override
+  String get engineerMore => 'More';
+
+  @override
+  String get engineerSearchSessions => 'Search sessions';
+
+  @override
+  String get engineerSectionActive => 'Active';
+
+  @override
+  String get engineerSectionEarlier => 'Earlier';
+
+  @override
+  String get engineerShowArchived => 'Show archived';
+
+  @override
+  String get engineerHideArchived => 'Hide archived';
+
+  @override
+  String get engineerStatusNeedsApproval => 'Needs approval';
+
+  @override
+  String get engineerStatusRunning => 'Running';
+
+  @override
+  String get engineerStatusDone => 'Done';
+
+  @override
+  String get engineerStatusFailed => 'Failed';
+
+  @override
+  String get engineerStatusStopped => 'Stopped';
+
+  @override
+  String get engineerUntitledSession => 'Untitled session';
+
+  @override
+  String get engineerNoSessionsTitle => 'No code sessions yet';
+
+  @override
+  String get engineerNoSessionsMessage =>
+      'Start one to ask the Engineer about your code.';
+
+  @override
+  String get engineerNoSessionsMatch => 'No sessions match';
+
+  @override
+  String get engineerComputerConnected => 'Computer connected';
+
+  @override
+  String get engineerMenuRemoteControl => 'Remote Control';
+
+  @override
+  String get engineerMenuRunHistory => 'Run history';
+
+  @override
+  String get engineerMenuUsage => 'Usage';
+
+  @override
+  String get engineerMenuGithub => 'GitHub';
+
+  @override
+  String get engineerMenuPreferences => 'Engineer preferences';
+
+  @override
+  String get engineerMenuDaemon => 'Computer daemon';
+
+  @override
+  String get engineerMenuNotifications => 'Notifications';
+
+  @override
+  String get engineerJustNow => 'Just now';
+
+  @override
+  String engineerMinutesAgo(int count) {
+    return '$count min ago';
+  }
+
+  @override
+  String get engineerYesterday => 'Yesterday';
+
+  @override
+  String engineerOnComputer(String folder) {
+    return 'On your computer · $folder';
+  }
+
+  @override
+  String get engineerSessionNoFolder => 'No folder';
+
+  @override
+  String engineerSessionWorkingIn(String folder) {
+    return 'Working in $folder';
+  }
+
+  @override
+  String get engineerSessionChangeFolder => 'Change';
+
+  @override
+  String get engineerSessionChooseFolder =>
+      'Choose a folder or continue without one';
+
+  @override
+  String get engineerSessionContinueWithout => 'Continue without one';
+
+  @override
+  String get engineerSessionFolderNotShared =>
+      'Your computer no longer shares this folder';
+
+  @override
+  String get engineerDetailsNotOnPhone =>
+      'Details are not available on this phone.';
+
+  @override
+  String get engineerApprove => 'Approve';
+
+  @override
+  String get engineerDeny => 'Deny';
+
+  @override
+  String get engineerWhereLabel => 'Where';
+
+  @override
+  String get engineerWhereComputer => 'Computer';
+
+  @override
+  String get engineerWhereCloud => 'Cloud';
+
+  @override
+  String get engineerWhereNoCode => 'No code';
+
+  @override
+  String get engineerFirstMessageHint => 'What should the Engineer do?';
+
+  @override
+  String get engineerStartSession => 'Start';
+
+  @override
+  String get engineerPaneTitle => 'Choose a session';
+
+  @override
+  String get engineerPaneMessage =>
+      'Pick a session from the list to read it and reply.';
 }
