@@ -3,6 +3,9 @@
 /// reachable through You stays reachable from here.
 library;
 
+import 'dart:async';
+
+import 'package:aura_client/core/ai/inline_completion_client.dart';
 import 'package:aura_client/core/design_system/design_system.dart';
 import 'package:aura_client/core/hostd/hostd_control_client_io.dart';
 import 'package:aura_client/core/hostd/hostd_providers.dart';
@@ -337,6 +340,73 @@ void main() {
       });
     });
   }
+
+  /// Puts the caret at the start of the open file, with the editor focused.
+  Future<void> placeCaret(WidgetTester tester) async {
+    await tester.tap(find.descendant(of: find.byType(CodeEditorView), matching: find.byType(EditableText)));
+    await settle(tester);
+    editorField(tester).controller.selection = const TextSelection.collapsed(offset: 0);
+    await settle(tester);
+  }
+
+  void expectFileUntouched(WidgetTester tester, ProviderContainer container) {
+    expect(editorField(tester).controller.text, 'void a() {}');
+    expect(container.read(editorNotifierProvider.notifier).contentFor('a.dart'), 'void a() {}');
+    expect(container.read(editorNotifierProvider).activeTab?.isDirty, isFalse);
+  }
+
+  testWidgets('Ctrl+Space under Settings neither sends nor changes the hidden file', (tester) async {
+    var requests = 0;
+    await app.withApp(
+      tester,
+      TargetPlatform.windows,
+      completion: ({required prefix, required suffix, language}) async {
+        requests++;
+        return const InlineCompletionResult(text: 'GHOST', truncated: false);
+      },
+      (router, container) async {
+        await openFile(tester, container, 'a.dart', 'void a() {}');
+        await placeCaret(tester);
+        await press(tester, LogicalKeyboardKey.comma);
+
+        await press(tester, LogicalKeyboardKey.space);
+
+        expect(requests, 0);
+        expectFileUntouched(tester, container);
+
+        // The same keys do complete once the file is on screen again.
+        await tapAndSettle(tester, find.byTooltip(l10n.ideSettingsClose));
+        await press(tester, LogicalKeyboardKey.space);
+        expect(requests, 1);
+        expect(editorField(tester).controller.text, 'GHOSTvoid a() {}');
+      },
+    );
+  });
+
+  testWidgets('a completion that arrives after Settings opens is dropped', (tester) async {
+    final answer = Completer<InlineCompletionResult?>();
+    var requests = 0;
+    await app.withApp(
+      tester,
+      TargetPlatform.windows,
+      completion: ({required prefix, required suffix, language}) {
+        requests++;
+        return answer.future;
+      },
+      (router, container) async {
+        await openFile(tester, container, 'a.dart', 'void a() {}');
+        await placeCaret(tester);
+        await press(tester, LogicalKeyboardKey.space);
+        expect(requests, 1);
+
+        await press(tester, LogicalKeyboardKey.comma);
+        answer.complete(const InlineCompletionResult(text: 'GHOST', truncated: false));
+        await settle(tester);
+
+        expectFileUntouched(tester, container);
+      },
+    );
+  });
 
   testWidgets('the Close Editor command closes Settings first, with or without a file', (tester) async {
     await app.withApp(tester, TargetPlatform.windows, (router, container) async {

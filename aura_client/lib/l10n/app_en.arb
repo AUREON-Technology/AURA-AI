@@ -8844,5 +8844,7 @@
   "ideSettingsProfileSubtitle": "Signed-in account, security and sign out",
   "@ideSettingsProfileSubtitle": {"description": "Desktop IDE Settings view: subtitle of the Profile row, which holds sign-out"},
   "ideSettingsAllAccount": "All account settings",
-  "@ideSettingsAllAccount": {"description": "Desktop IDE Settings view: opens the app's You screen"}
+  "@ideSettingsAllAccount": {"description": "Desktop IDE Settings view: opens the app's You screen"},
+  "ideCmdSettingsCoversFile": "Settings is covering the file",
+  "@ideCmdSettingsCoversFile": {"description": "Desktop IDE command palette: why a command that edits the open file is disabled while Settings is shown"}
 }

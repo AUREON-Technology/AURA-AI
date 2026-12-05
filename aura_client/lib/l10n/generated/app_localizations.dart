@@ -11747,6 +11747,12 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'All account settings'**
   String get ideSettingsAllAccount;
+
+  /// Desktop IDE command palette: why a command that edits the open file is disabled while Settings is shown
+  ///
+  /// In en, this message translates to:
+  /// **'Settings is covering the file'**
+  String get ideCmdSettingsCoversFile;
 }
 
 class _AppLocalizationsDelegate

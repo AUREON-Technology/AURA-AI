@@ -98,13 +98,19 @@ class _EditorContentState extends ConsumerState<_EditorContent> {
     // instance is currently focused -- this widget is the only place that does.
     _ideEventSubscription = ref.read(ideEventBusProvider).stream.listen((event) {
       if (event is RequestInlineCompletionRequested) {
-        _controller?.executeCommand(const RequestInlineCompletionCommand());
+        // This editor stays mounted under Settings, and the bus reaches it there.
+        if (_onScreen) {
+          _controller?.executeCommand(RequestInlineCompletionCommand(stillWanted: () => _onScreen));
+        }
       } else if (event is RevealPositionRequested &&
           ref.read(editorNotifierProvider.notifier).isSameTabPath(event.path, widget.tab.path)) {
         _controller?.executeCommand(RevealPositionCommand(line: event.line, column: event.column));
       }
     });
   }
+
+  /// Whether this file is one the user can see: still mounted, and not covered by Settings.
+  bool get _onScreen => mounted && !ref.read(layoutNotifierProvider).showSettings;
 
   Future<void> _initializeEditor() async {
     final languageId = _getLanguageId(widget.tab.path);

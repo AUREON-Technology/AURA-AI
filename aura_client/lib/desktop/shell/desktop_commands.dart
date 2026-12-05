@@ -172,8 +172,10 @@ List<AuraCommandItem> buildDesktopCommands(
       title: l10n.ideCmdInlineCompletion,
       icon: Icons.auto_fix_high_outlined,
       trailing: '$mod+Space',
-      disabledReason: activeTab == null ? noFileOpen : null,
-      onInvoke: activeTab == null
+      disabledReason: activeTab == null
+          ? noFileOpen
+          : (layout.showSettings ? l10n.ideCmdSettingsCoversFile : null),
+      onInvoke: activeTab == null || layout.showSettings
           ? null
           : () => eventBus.publish(const RequestInlineCompletionRequested()),
     ),

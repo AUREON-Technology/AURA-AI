@@ -124,6 +124,23 @@ void main() {
     }
   });
 
+  testWidgets('inline completion is unavailable while Settings covers the file, and says why', (tester) async {
+    final (_, ref) = await build(tester);
+    await ref
+        .read(editorNotifierProvider.notifier)
+        .openTab(tabId: 'a.dart', path: 'a.dart', workspaceId: 'ws-1');
+    await tester.pumpAndSettle();
+    final (withFile, _) = await build(tester);
+    expect(byId(withFile, 'aura.inlineCompletion').isEnabled, isTrue);
+
+    ref.read(layoutNotifierProvider.notifier).openSettings();
+    await tester.pumpAndSettle();
+    final (covered, _) = await build(tester);
+
+    expect(byId(covered, 'aura.inlineCompletion').isEnabled, isFalse);
+    expect(byId(covered, 'aura.inlineCompletion').disabledReason, 'Settings is covering the file');
+  });
+
   testWidgets('layout commands are always available — they need nothing', (tester) async {
     final (commands, _) = await build(tester);
 

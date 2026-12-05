@@ -1940,5 +1940,6 @@
   "ideSettingsColorThemeDescription": "بيحدد ثيم الألوان المستخدم في مساحة العمل.",
   "ideSettingsDaemonOffline": "الـ Host Daemon مش شغّال، فمينفعش تغيّر التحكم عن بُعد من هنا.",
   "ideSettingsProfileSubtitle": "الحساب والأمان وتسجيل الخروج",
-  "ideSettingsAllAccount": "كل إعدادات الحساب"
+  "ideSettingsAllAccount": "كل إعدادات الحساب",
+  "ideCmdSettingsCoversFile": "الإعدادات مغطية الملف"
 }

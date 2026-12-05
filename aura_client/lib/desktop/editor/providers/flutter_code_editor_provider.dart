@@ -233,8 +233,8 @@ class _FlutterCodeEditorController implements EditorController {
       case RevealPositionCommand(line: final line, column: final column):
         _revealPosition(line, column);
         break;
-      case RequestInlineCompletionCommand():
-        await _requestInlineCompletion();
+      case RequestInlineCompletionCommand(stillWanted: final stillWanted):
+        await _requestInlineCompletion(stillWanted);
         break;
     }
   }
@@ -261,7 +261,7 @@ class _FlutterCodeEditorController implements EditorController {
   /// `flutter_code_editor`'s `CodeController` has no such rendering primitive, and building one
   /// is out of scope here): the user sees exactly what would be inserted, highlighted, and can
   /// either move on (implicit accept) or immediately overwrite it by typing (reject).
-  Future<void> _requestInlineCompletion() async {
+  Future<void> _requestInlineCompletion(bool Function()? stillWanted) async {
     final requester = requestInlineCompletion;
     if (requester == null) return;
 
@@ -286,6 +286,8 @@ class _FlutterCodeEditorController implements EditorController {
       return;
     }
     if (result == null || result.text.isEmpty) return;
+    // Inserting into a file the user cannot see would change it unnoticed.
+    if (stillWanted != null && !stillWanted()) return;
 
     // Stale-response guard: if the cursor moved or the document changed since the request was
     // sent, `cursorOffset` no longer names the place the user was looking at -- drop the

@@ -7007,4 +7007,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get ideSettingsAllAccount => 'All account settings';
+
+  @override
+  String get ideCmdSettingsCoversFile => 'Settings is covering the file';
 }

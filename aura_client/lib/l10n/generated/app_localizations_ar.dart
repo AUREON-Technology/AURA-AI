@@ -7015,4 +7015,7 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String get ideSettingsAllAccount => 'كل إعدادات الحساب';
+
+  @override
+  String get ideCmdSettingsCoversFile => 'الإعدادات مغطية الملف';
 }

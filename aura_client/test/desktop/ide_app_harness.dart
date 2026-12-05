@@ -11,6 +11,7 @@ import 'package:aura_client/core/hostd/hostd_providers.dart';
 import 'package:aura_client/core/routing/router.dart';
 import 'package:aura_client/core/security/encryption_service.dart';
 import 'package:aura_client/core/sync/sync_client.dart';
+import 'package:aura_client/desktop/editor/providers/flutter_code_editor_provider.dart';
 import 'package:aura_client/desktop/events/ide_event_bus.dart';
 import 'package:aura_client/desktop/state/state_notifiers.dart';
 import 'package:aura_client/features/auth/presentation/auth_provider.dart';
@@ -80,6 +81,7 @@ class IdeAppHarness {
   ///
   /// [hostd] is what the daemon's status poll reports (not running, by default) and [control] the
   /// control client; the default one finds no daemon, whatever this machine's config holds.
+  /// [completion] answers the editor's inline completion requests instead of the backend.
   Future<void> withApp(
     WidgetTester tester,
     TargetPlatform platform,
@@ -88,6 +90,7 @@ class IdeAppHarness {
     Locale locale = const Locale('en'),
     HostdStatusSnapshot? hostd,
     Object? control,
+    InlineCompletionRequester? completion,
   }) async {
     tester.view.physicalSize = size;
     tester.view.devicePixelRatio = 1.0;
@@ -110,6 +113,8 @@ class IdeAppHarness {
           ),
           workspaceNotifierProvider.overrideWith((ref) => WorkspaceNotifier(db, bus)),
           layoutNotifierProvider.overrideWith((ref) => LayoutNotifier(db, bus)),
+          if (completion != null)
+            editorProviderProvider.overrideWithValue(FlutterCodeEditorProvider(requestInlineCompletion: completion)),
         ],
       );
       await container.read(authProvider.future);
