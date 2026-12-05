@@ -7519,4 +7519,50 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String get engineerPaneMessage => 'اختار جلسة من القايمة تقراها وترد.';
+
+  @override
+  String get ideRemotePairTile => 'إقران هاتف';
+
+  @override
+  String get ideRemoteIntro =>
+      'تحكّم في هذا الكمبيوتر من هاتفك. افتح Engineer على الهاتف ثم الأجهزة المتصلة ثم إقران جوال. سيعرض مفتاحًا، أدخله هنا خلال 10 دقائق.';
+
+  @override
+  String get ideRemoteKeyLabel => 'مفتاح الإقران';
+
+  @override
+  String get ideRemoteKeyHint => 'مثال: A7K-92X';
+
+  @override
+  String get ideRemotePair => 'إقران الهاتف';
+
+  @override
+  String get ideRemotePaired => 'تم إقران الهاتف.';
+
+  @override
+  String get ideRemoteNoPhones => 'لا يوجد هاتف مقترن.';
+
+  @override
+  String get ideRemotePhonesTitle => 'الهواتف المقترنة';
+
+  @override
+  String get ideRemoteUnnamedPhone => 'هاتف';
+
+  @override
+  String get ideRemoteUnlink => 'إلغاء الربط';
+
+  @override
+  String get ideRemoteKeyInvalid =>
+      'المفتاح خاطئ أو منتهي أو مستخدم. اطلب مفتاحًا جديدًا من الهاتف.';
+
+  @override
+  String get ideRemoteTooMany => 'مفاتيح خاطئة كثيرة. حاول بعد بضع دقائق.';
+
+  @override
+  String get ideRemoteFailed =>
+      'تعذّر الوصول إلى AURA. تحقق من الاتصال وحاول مجددًا.';
+
+  @override
+  String get ideRemoteApprovalNote =>
+      'كل أمر أو تعديل ملف يبدأ من الهاتف تتم الموافقة عليه على الهاتف أولًا. ويظل مفتاح \"السماح بالتحكم من أجهزة أخرى\" في هذا الكمبيوتر ساريًا.';
 }
