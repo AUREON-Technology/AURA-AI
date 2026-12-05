@@ -141,8 +141,12 @@ class ActivityBar extends ConsumerWidget {
               selectedIcon: Icons.settings,
               label: l10n.ideActivitySettings,
               tooltip: l10n.ideActivitySettings,
-              isSelected: false,
-              onTap: () => ref.read(ideEventBusProvider).publish(const ShowSettingsRequested()),
+              isSelected: layoutState.showSettings,
+              // Again while Settings is open: brought back in front of anything floating over it,
+              // on the category it already shows rather than back on the first one.
+              onTap: () => ref.read(ideEventBusProvider).publish(ShowSettingsRequested(
+                    layoutState.showSettings ? layoutState.settingsCategory : IdeSettingsCategory.commonlyUsed,
+                  )),
               density: ideDensity,
             ),
             gap,

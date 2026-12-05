@@ -213,6 +213,26 @@ void main() {
     expect(published.whereType<ShowSettingsRequested>(), hasLength(1));
   });
 
+  testWidgets('the gear shows selected while Settings is open, and keeps its category', (tester) async {
+    final container = await pumpBar(tester);
+    expect(semanticsOf(tester, _settings).properties.selected, isFalse);
+
+    container.read(layoutNotifierProvider.notifier).openSettings(IdeSettingsCategory.account);
+    await tester.pumpAndSettle();
+    expect(semanticsOf(tester, _settings).properties.selected, isTrue);
+
+    await tester.tap(find.byTooltip(_settings));
+    await tester.pumpAndSettle();
+    expect(published.whereType<ShowSettingsRequested>().single.category, IdeSettingsCategory.account);
+
+    container.read(layoutNotifierProvider.notifier).closeSettings();
+    await tester.pumpAndSettle();
+    expect(semanticsOf(tester, _settings).properties.selected, isFalse);
+    await tester.tap(find.byTooltip(_settings));
+    await tester.pumpAndSettle();
+    expect(published.whereType<ShowSettingsRequested>().last.category, IdeSettingsCategory.commonlyUsed);
+  });
+
   testWidgets('selection is exposed to semantics, not only as a colour', (tester) async {
     await pumpBar(tester);
 

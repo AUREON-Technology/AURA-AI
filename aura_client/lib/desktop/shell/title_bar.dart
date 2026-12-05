@@ -54,6 +54,17 @@ class IdeTitleBar extends ConsumerWidget {
     if (!covered || !panelShown) layout.toggleBottomPanel();
   }
 
+  /// Hides the primary sidebar when it is in view. A floating chat is drawn over it, so then, as
+  /// the activity bar does, the chat closes and the sidebar is the one shown.
+  void _toggleSidebar(LayoutNotifier layout, {required bool sidebarShown}) {
+    if (agentPanelFloating) {
+      layout.toggleSecondarySidebar();
+      if (!sidebarShown) layout.togglePrimarySidebar();
+      return;
+    }
+    layout.togglePrimarySidebar();
+  }
+
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final l10n = context.l10n;
@@ -68,6 +79,8 @@ class IdeTitleBar extends ConsumerWidget {
     final title = ideWindowTitle(file: file, folder: folder, product: l10n.appNameIde);
     // Whether the bottom panel can be seen: open, with nothing floating over it.
     final panelInView = layout.showBottomPanel && !agentPanelFloating && !sidebarFloating;
+    // The same for the primary sidebar: shown, with no chat floating over it.
+    final sidebarInView = layout.showPrimarySidebar && !agentPanelFloating;
 
     return Material(
       color: palette.background,
@@ -95,9 +108,9 @@ class IdeTitleBar extends ConsumerWidget {
                   ),
                   _BarButton(
                     icon: Icons.vertical_split_outlined,
-                    selected: layout.showPrimarySidebar,
-                    tooltip: layout.showPrimarySidebar ? l10n.ideCmdHideSidebar : l10n.ideCmdShowSidebar,
-                    onPressed: layoutNotifier.togglePrimarySidebar,
+                    selected: sidebarInView,
+                    tooltip: sidebarInView ? l10n.ideCmdHideSidebar : l10n.ideCmdShowSidebar,
+                    onPressed: () => _toggleSidebar(layoutNotifier, sidebarShown: layout.showPrimarySidebar),
                   ),
                   _BarButton(
                     icon: Icons.horizontal_split_outlined,

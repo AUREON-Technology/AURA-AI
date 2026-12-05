@@ -185,6 +185,28 @@ void main() {
     });
   });
 
+  // Between 520 and 900 px the chat floats over the content area, the sidebar included: showing
+  // the sidebar underneath it would change nothing on screen.
+  testWidgets('with the chat floating, the sidebar toggle closes it and shows the sidebar', (tester) async {
+    await harness.withApp(tester, TargetPlatform.windows, size: const Size(800, 800), (router, container) async {
+      LayoutState layout() => container.read(layoutNotifierProvider);
+
+      await tester.tap(find.byTooltip('Hide Side Bar'));
+      await settle(tester);
+      expect(layout().showPrimarySidebar, isFalse);
+      await tester.tap(find.byTooltip('Show Chat'));
+      await settle(tester);
+      expect(layout().showSecondarySidebar, isTrue);
+
+      await tester.tap(find.byTooltip('Show Side Bar'));
+      await settle(tester);
+      expect(layout().showSecondarySidebar, isFalse);
+      expect(layout().showPrimarySidebar, isTrue);
+      expect(find.byTooltip('Hide Side Bar'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    });
+  });
+
   testWidgets('the command search opens the command palette', (tester) async {
     await harness.withApp(tester, TargetPlatform.windows, (router, container) async {
       await tester.tap(find.byTooltip('Search commands (Ctrl+Shift+P)'));
