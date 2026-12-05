@@ -105,6 +105,7 @@ class _EngineerHomePageState extends ConsumerState<EngineerHomePage> {
             label: l10n.engineerNewSession,
             child: IconButton(
               key: const ValueKey('engineer-new-session'),
+              tooltip: l10n.engineerNewSession,
               icon: const Icon(Icons.add),
               onPressed: () {},
             ),
@@ -335,13 +336,24 @@ class _EngineerHomePageState extends ConsumerState<EngineerHomePage> {
               if (session.lastCommand case final command?)
                 Padding(
                   padding: const EdgeInsets.only(top: AuraSpacing.xs),
-                  // A command reads left to right whatever the app language.
-                  child: Text(
-                    '>_ $command',
+                  // A command, and the terminal mark before it, read left to right whatever
+                  // the app language.
+                  child: Directionality(
                     textDirection: TextDirection.ltr,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: AuraTypography.code(palette, color: palette.textSecondary, fontSize: 12),
+                    child: Row(
+                      children: [
+                        Icon(Icons.terminal, size: 14, color: palette.textSecondary),
+                        const SizedBox(width: AuraSpacing.xs),
+                        Expanded(
+                          child: Text(
+                            command,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: AuraTypography.code(palette, color: palette.textSecondary, fontSize: 12),
+                          ),
+                        ),
+                      ],
+                    ),
                   ),
                 ),
             ],
