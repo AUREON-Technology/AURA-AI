@@ -25,11 +25,15 @@ class LinkedPhone {
     if (id is! String) throw const FormatException('link_id must be a string');
     return LinkedPhone(
       linkId: id,
-      phoneName: json['phone_name'] is String ? json['phone_name'] as String : null,
+      phoneName: json['phone_name'] is String
+          ? json['phone_name'] as String
+          : null,
       linkedAt: DateTime.tryParse('${json['linked_at'] ?? ''}'),
       lastSeenAt: DateTime.tryParse('${json['last_seen_at'] ?? ''}'),
       status: json['status'] is String ? json['status'] as String : 'active',
-      idleTimeoutMinutes: json['idle_timeout_minutes'] is int ? json['idle_timeout_minutes'] as int : null,
+      idleTimeoutMinutes: json['idle_timeout_minutes'] is int
+          ? json['idle_timeout_minutes'] as int
+          : null,
     );
   }
 
@@ -71,7 +75,9 @@ bool isCompletePairingKey(String raw) => normalizePairingKey(raw).length == 6;
 String formatPairingKey(String raw) {
   final key = normalizePairingKey(raw);
   final capped = key.length > 6 ? key.substring(0, 6) : key;
-  return capped.length <= 3 ? capped : '${capped.substring(0, 3)}-${capped.substring(3)}';
+  return capped.length <= 3
+      ? capped
+      : '${capped.substring(0, 3)}-${capped.substring(3)}';
 }
 
 class RemoteControlClient {
@@ -81,20 +87,34 @@ class RemoteControlClient {
 
   /// Links the phone that shows [key]. Returns the link; throws `AuraApiError` (400 for a wrong,
   /// expired or used key, 429 after too many wrong ones).
-  Future<LinkedPhone> accept({required String key, required String deviceName, required String platform}) async {
+  Future<LinkedPhone> accept({
+    required String key,
+    required String deviceName,
+    required String platform,
+  }) async {
     final body = await _api.json(
       method: 'POST',
       path: '/api/v3/remote/pair/accept',
-      body: {'key': normalizePairingKey(key), 'device_name': deviceName, 'platform': platform},
+      body: {
+        'key': normalizePairingKey(key),
+        'device_name': deviceName,
+        'platform': platform,
+      },
     );
-    return LinkedPhone.fromJson({'link_id': body['link_id'], 'phone_name': body['phone_name']});
+    return LinkedPhone.fromJson({
+      'link_id': body['link_id'],
+      'phone_name': body['phone_name'],
+    });
   }
 
   Future<List<LinkedPhone>> phones() async {
     final body = await _api.json(method: 'GET', path: '/api/v3/remote/phones');
     final raw = body['phones'];
     if (raw is! List) throw const FormatException('phones must be a list');
-    return [for (final p in raw) if (p is Map<String, dynamic>) LinkedPhone.fromJson(p)];
+    return [
+      for (final p in raw)
+        if (p is Map<String, dynamic>) LinkedPhone.fromJson(p),
+    ];
   }
 
   /// Marks this IDE alive for [linkId]. Returns the link's status (`active` / `idle_disconnected`).
@@ -126,7 +146,8 @@ class RemoteControlClient {
   }) async {
     await _api.json(
       method: 'PUT',
-      path: '/api/v3/remote/links/${Uri.encodeComponent(linkId)}/projects/${Uri.encodeComponent(projectId)}',
+      path:
+          '/api/v3/remote/links/${Uri.encodeComponent(linkId)}/projects/${Uri.encodeComponent(projectId)}',
       body: {'name': name, 'file_count': fileCount, 'branch': branch},
     );
   }
@@ -140,26 +161,37 @@ class RemoteControlClient {
   }) async {
     await _api.json(
       method: 'PUT',
-      path: '/api/v3/remote/links/${Uri.encodeComponent(linkId)}/sessions/${Uri.encodeComponent(sessionId)}',
+      path:
+          '/api/v3/remote/links/${Uri.encodeComponent(linkId)}/sessions/${Uri.encodeComponent(sessionId)}',
       body: {'project_id': projectId, 'title': title, 'status': status},
     );
   }
 
   /// Appends [events] (max 50) to the session; returns the server's last sequence number.
-  Future<int> postEvents(String linkId, String sessionId, List<Map<String, dynamic>> events) async {
+  Future<int> postEvents(
+    String linkId,
+    String sessionId,
+    List<Map<String, dynamic>> events,
+  ) async {
     final body = await _api.json(
       method: 'POST',
-      path: '/api/v3/remote/links/${Uri.encodeComponent(linkId)}/sessions/${Uri.encodeComponent(sessionId)}/events',
+      path:
+          '/api/v3/remote/links/${Uri.encodeComponent(linkId)}/sessions/${Uri.encodeComponent(sessionId)}/events',
       body: {'events': events},
     );
     return body['last_seq'] is int ? body['last_seq'] as int : 0;
   }
 
   /// Commands the phone sent after [after]. Does not wait (the caller polls).
-  Future<List<RemoteCommand>> commands(String linkId, String sessionId, {required int after}) async {
+  Future<List<RemoteCommand>> commands(
+    String linkId,
+    String sessionId, {
+    required int after,
+  }) async {
     final body = await _api.json(
       method: 'GET',
-      path: '/api/v3/remote/links/${Uri.encodeComponent(linkId)}/sessions/${Uri.encodeComponent(sessionId)}'
+      path:
+          '/api/v3/remote/links/${Uri.encodeComponent(linkId)}/sessions/${Uri.encodeComponent(sessionId)}'
           '/commands?after=$after',
     );
     final raw = body['commands'];
@@ -167,17 +199,25 @@ class RemoteControlClient {
     return [
       for (final c in raw)
         if (c is Map && c['seq'] is int && c['kind'] is String)
-          RemoteCommand(seq: c['seq'] as int, kind: c['kind'] as String, text: c['text'] is String ? c['text'] as String : null),
+          RemoteCommand(
+            seq: c['seq'] as int,
+            kind: c['kind'] as String,
+            text: c['text'] is String ? c['text'] as String : null,
+          ),
     ];
   }
 
   Future<void> unlink(String linkId) async {
-    await _api.json(method: 'DELETE', path: '/api/v3/remote/phones/${Uri.encodeComponent(linkId)}');
+    await _api.json(
+      method: 'DELETE',
+      path: '/api/v3/remote/phones/${Uri.encodeComponent(linkId)}',
+    );
   }
 }
 
-final remoteControlClientProvider =
-    Provider<RemoteControlClient>((ref) => RemoteControlClient(ref.read(auraApiClientProvider)));
+final remoteControlClientProvider = Provider<RemoteControlClient>(
+  (ref) => RemoteControlClient(ref.read(auraApiClientProvider)),
+);
 
 final linkedPhonesProvider = FutureProvider.autoDispose<List<LinkedPhone>>(
   (ref) => ref.read(remoteControlClientProvider).phones(),

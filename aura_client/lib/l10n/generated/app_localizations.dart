@@ -13180,6 +13180,30 @@ abstract class AppLocalizations {
   /// **'+{added}'**
   String engineerChangeCountsUnknown(int added);
 
+  /// Remote Control: a linked phone whose link went idle
+  ///
+  /// In en, this message translates to:
+  /// **'Idle: waiting for the phone to reconnect'**
+  String get ideRemoteIdle;
+
+  /// Remote Control: idle timeout choice
+  ///
+  /// In en, this message translates to:
+  /// **'Never disconnect'**
+  String get ideRemoteIdleNever;
+
+  /// Remote Control: idle timeout choice
+  ///
+  /// In en, this message translates to:
+  /// **'After {minutes} min idle'**
+  String ideRemoteIdleMinutes(int minutes);
+
+  /// Remote Control: what idle disconnect means
+  ///
+  /// In en, this message translates to:
+  /// **'A phone that stays silent past the timeout is disconnected here. It reconnects from the phone, with no new key.'**
+  String get ideRemoteIdleNote;
+
   /// Phone Engineer tab
   ///
   /// In en, this message translates to:
