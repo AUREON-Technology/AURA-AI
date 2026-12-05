@@ -12,31 +12,42 @@ import 'package:aura_client/desktop/state/desktop_application_state.dart';
 import 'package:aura_client/l10n/l10n.dart';
 
 /// Asks for a folder, makes it the active workspace and, when the host daemon is paired, offers to
-/// grant it. Picking the folder already open keeps it as it is (only the offer is made again).
-/// [pickDirectory] defaults to the system folder picker; `null` from it means the person
-/// cancelled, and nothing changes.
+/// grant it. Picking the folder already open keeps it as it is (only the offer is made again); a
+/// folder already in the recent list is reopened as that workspace, with its tabs and unsaved
+/// text, never added a second time. [pickDirectory] defaults to the system folder picker; `null`
+/// from it means the person cancelled, and nothing changes.
 ///
-/// [context] and [ref] are used again after the picker returns, so they must belong to a widget
-/// that stays mounted for the whole call (not a menu item that closes when chosen).
+/// [context] and [ref] are only used before the picker is shown. Opening the folder can replace
+/// the widget that called this (the welcome page gives way to the workspace), so everything after
+/// that goes through the provider container and the root navigator, which outlive it.
 Future<void> openFolderFlow(
   BuildContext context,
   WidgetRef ref, {
   Future<String?> Function()? pickDirectory,
 }) async {
+  final container = ProviderScope.containerOf(context, listen: false);
+  final dialogContext = Navigator.of(context, rootNavigator: true).context;
+
   final picked = await (pickDirectory ?? FilePicker.platform.getDirectoryPath)();
   if (picked == null) return;
 
-  // A second entry for the open folder would be a new session, closing every open tab.
-  final open = ref.read(workspaceNotifierProvider).activeWorkspace;
+  final workspaceState = container.read(workspaceNotifierProvider);
+  // A second entry for a folder already known would be a new session, with none of its tabs or
+  // unsaved text (both are kept by workspace id), and a second line of the same name in Recents.
+  final known = workspaceState.workspaces.where((w) => p.equals(w.rootPath, picked)).firstOrNull;
+  final open = workspaceState.activeWorkspace;
   final alreadyOpen = open != null && p.equals(open.rootPath, picked);
   // As stored, which is what the daemon's granted roots are compared with.
-  final path = alreadyOpen ? open.rootPath : picked;
+  final path = alreadyOpen ? open.rootPath : (known?.rootPath ?? picked);
 
-  if (!alreadyOpen) {
+  // The folder already open is left as it is: reopening it would close and reload every tab.
+  if (!alreadyOpen && known != null) {
+    await container.read(workspaceNotifierProvider.notifier).setActiveWorkspace(known.id);
+  } else if (!alreadyOpen) {
     final workspaceId = 'ws_${DateTime.now().millisecondsSinceEpoch}';
     final displayName = path.split('/').last.split('\\').last;
 
-    await ref
+    await container
         .read(workspaceNotifierProvider.notifier)
         .createWorkspace(
           id: workspaceId,
@@ -46,31 +57,38 @@ Future<void> openFolderFlow(
   }
 
   // Offer to grant to hostd
-  final hostStatus = await ref
+  final hostStatus = await container
       .read(hostdControlClientProvider)
       .status()
       .catchError((_) => <String, dynamic>{});
   if (hostStatus['authenticated'] == true) {
-    if (!context.mounted) return;
-    final shouldGrant = await _showGrantDialog(context, path);
+    if (!dialogContext.mounted) return;
+    final shouldGrant = await _showGrantDialog(dialogContext, path);
     if (shouldGrant == true) {
       try {
-        await ref.read(hostdControlClientProvider).grantRoot(path);
-        ref.read(workspaceNotifierProvider.notifier).updateHostdRoots([
-          ...ref.read(workspaceNotifierProvider).hostdRoots,
-          HostdRoot(path: path, trusted: false),
-        ]);
+        await container.read(hostdControlClientProvider).grantRoot(path);
+        final notifier = container.read(workspaceNotifierProvider.notifier);
+        await notifier.updateHostdRoots(
+          withGrantedRoot(container.read(workspaceNotifierProvider).hostdRoots, path),
+        );
       } catch (e) {
-        if (context.mounted) {
+        if (dialogContext.mounted) {
           AuraSnackbar.show(
-            context,
-            message: context.l10n.explorerGrantFailed(e.toString()),
+            dialogContext,
+            message: dialogContext.l10n.explorerGrantFailed(e.toString()),
             kind: AuraSnackbarKind.error,
           );
         }
       }
     }
   }
+}
+
+/// [roots] with [path] added as a granted, untrusted root, unless it is already one of them
+/// (granting the open folder again must not list it twice).
+List<HostdRoot> withGrantedRoot(List<HostdRoot> roots, String path) {
+  if (roots.any((root) => p.equals(root.path, path))) return roots;
+  return [...roots, HostdRoot(path: path, trusted: false)];
 }
 
 Future<bool?> _showGrantDialog(BuildContext context, String path) {

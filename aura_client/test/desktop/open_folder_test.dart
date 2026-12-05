@@ -5,10 +5,11 @@ import 'package:aura_client/core/database/database.dart';
 import 'package:aura_client/core/database/database_provider.dart';
 import 'package:aura_client/core/design_system/design_system.dart';
 import 'package:aura_client/core/hostd/hostd_control_client_io.dart';
-import 'package:aura_client/core/hostd/hostd_providers.dart';
+import 'package:aura_client/core/hostd/hostd_providers.dart' show hostdControlClientProvider;
 import 'package:aura_client/core/security/encryption_service.dart';
 import 'package:aura_client/desktop/events/ide_event.dart';
 import 'package:aura_client/desktop/events/ide_event_bus.dart';
+import 'package:aura_client/desktop/state/desktop_application_state.dart' show HostdRoot;
 import 'package:aura_client/desktop/state/state_notifiers.dart';
 import 'package:aura_client/desktop/workspace/open_folder.dart';
 import 'package:aura_client/desktop/workspace/workspace_welcome_page.dart';
@@ -33,6 +34,14 @@ class _FakePicker extends FilePicker {
       path;
 }
 
+/// A daemon that is running and paired, so Open Folder offers to share the folder with it.
+class _PairedHostd extends HostdControlClient {
+  _PairedHostd() : super(discoverEndpoint: () async => null);
+
+  @override
+  Future<Map<String, dynamic>> status() async => {'authenticated': true};
+}
+
 void main() {
   late AppDatabase db;
   late IdeEventBus bus;
@@ -52,7 +61,7 @@ void main() {
     folder.deleteSync(recursive: true);
   });
 
-  Future<ProviderContainer> pumpHome(WidgetTester tester, Widget home) async {
+  Future<ProviderContainer> pumpHome(WidgetTester tester, Widget home, {HostdControlClient? hostd}) async {
     await tester.pumpWidget(
       ProviderScope(
         overrides: [
@@ -60,7 +69,7 @@ void main() {
           // No daemon, whatever this machine's own config directory holds. (`dynamic`: the
           // analyzer resolves the provider's conditional export to the web stub.)
           hostdControlClientProvider.overrideWithValue(
-            HostdControlClient(discoverEndpoint: () async => null) as dynamic,
+            (hostd ?? HostdControlClient(discoverEndpoint: () async => null)) as dynamic,
           ),
           workspaceNotifierProvider.overrideWith((ref) => WorkspaceNotifier(db, bus)),
         ],
@@ -170,5 +179,90 @@ void main() {
 
     expectOpened(container);
     expect(tester.takeException(), isNull);
+  });
+
+  // Its tabs and unsaved text are kept under its workspace id: a new id would lose sight of both,
+  // and Recents would list the folder twice.
+  testWidgets('reopening a recent folder returns to its workspace, tabs and unsaved text', (tester) async {
+    final editor = EditorNotifier(db, bus, backupDelay: const Duration(hours: 1));
+    final other = Directory.systemTemp.createTempSync('aura_open_folder_other_');
+    addTearDown(() => other.deleteSync(recursive: true));
+    late BuildContext context;
+    late WidgetRef ref;
+    final container = await pumpHome(
+      tester,
+      Consumer(
+        builder: (c, r, _) {
+          context = c;
+          ref = r;
+          return const SizedBox.shrink();
+        },
+      ),
+    );
+
+    await openFolderFlow(context, ref, pickDirectory: () async => folder.path);
+    await tester.pumpAndSettle();
+    final first = container.read(workspaceNotifierProvider).activeWorkspaceId!;
+    await editor.openTab(tabId: 'tab-1', path: 'lib/main.dart', workspaceId: first);
+    editor.setContent('tab-1', 'half-written');
+    await editor.markDirty('tab-1', true);
+
+    // Leave it for another folder, then pick it again. (A new workspace's id is the time in
+    // milliseconds: let one pass, so the two ids differ.)
+    await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 5)));
+    await openFolderFlow(context, ref, pickDirectory: () async => other.path);
+    await tester.pumpAndSettle();
+    expect(container.read(workspaceNotifierProvider).activeWorkspaceId, isNot(first));
+    await openFolderFlow(context, ref, pickDirectory: () async => folder.path);
+    await tester.pumpAndSettle();
+
+    final state = container.read(workspaceNotifierProvider);
+    expect(state.activeWorkspaceId, first);
+    expect(state.workspaces, hasLength(2));
+    expect(state.workspaces.where((w) => w.rootPath == folder.path), hasLength(1));
+    expect(editor.state.workspaceId, first);
+    expect(editor.state.tabs.single.isDirty, isTrue);
+    expect(editor.contentFor('tab-1'), 'half-written');
+    expect(tester.takeException(), isNull);
+    editor.dispose();
+  });
+
+  // Opening the folder swaps the welcome page for the workspace while the daemon is being asked,
+  // so the offer must not depend on the page that started it.
+  testWidgets('the welcome page offers to share the folder with a paired daemon', (tester) async {
+    FilePicker.platform = _FakePicker(folder.path);
+    final container = await pumpHome(
+      tester,
+      Consumer(
+        builder: (context, ref, _) => ref.watch(workspaceNotifierProvider).activeWorkspace == null
+            ? const WorkspaceWelcomePage()
+            : const SizedBox.shrink(),
+      ),
+      hostd: _PairedHostd(),
+    );
+
+    await tester.tap(find.text('Open Folder'));
+    await tester.pumpAndSettle();
+
+    expectOpened(container);
+    expect(find.byType(WorkspaceWelcomePage), findsNothing);
+    expect(find.text('Grant workspace to hostd?'), findsOneWidget);
+
+    await tester.tap(find.text('Not Now'));
+    await tester.pumpAndSettle();
+    expect(find.text('Grant workspace to hostd?'), findsNothing);
+    expect(container.read(workspaceNotifierProvider).hostdRoots, isEmpty);
+    expect(tester.takeException(), isNull);
+  });
+
+  test('granting a folder that is already granted does not list it twice', () {
+    final once = withGrantedRoot(const [], folder.path);
+    expect(once.single.path, folder.path);
+    expect(once.single.trusted, isFalse);
+
+    expect(withGrantedRoot(once, folder.path), hasLength(1));
+    expect(withGrantedRoot(once, '${folder.path}${Platform.pathSeparator}'), hasLength(1));
+    const trusted = HostdRoot(path: '/elsewhere', trusted: true);
+    expect(withGrantedRoot(const [trusted], folder.path).map((r) => r.path), ['/elsewhere', folder.path]);
   });
 }
