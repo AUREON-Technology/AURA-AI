@@ -2722,6 +2722,9 @@ class AppLocalizationsAr extends AppLocalizations {
   }
 
   @override
+  String get ideStatusProblemsUnchecked => 'لسه ما اتفحصش';
+
+  @override
   String get ideStatusTabSettings => 'إعدادات المسافة البادئة';
 
   @override

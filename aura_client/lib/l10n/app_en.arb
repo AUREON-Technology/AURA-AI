@@ -3688,6 +3688,10 @@
       }
     }
   },
+  "ideStatusProblemsUnchecked": "Not checked yet",
+  "@ideStatusProblemsUnchecked": {
+    "description": "Desktop IDE status bar: tooltip of the error and warning counts when no scan of the open folder has succeeded"
+  },
   "ideStatusTabSettings": "Tab Settings",
   "@ideStatusTabSettings": {
     "description": "Desktop IDE status bar: indentation settings (not available yet)"

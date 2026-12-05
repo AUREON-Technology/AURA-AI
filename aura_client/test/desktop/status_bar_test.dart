@@ -6,6 +6,8 @@
 /// editor and a panel opened behind one would change nothing the user can see.
 library;
 
+import 'dart:async';
+
 import 'package:aura_client/core/design_system/design_system.dart';
 import 'package:aura_client/core/hostd/hostd_control_client.dart' as contract;
 import 'package:aura_client/core/hostd/hostd_control_client_io.dart';
@@ -44,27 +46,39 @@ class _Control extends Fake implements HostdControlClient {
   Future<void> respondToApproval(String id, bool approved) async => responses.add((id, approved));
 }
 
-class _Diagnostics extends DiagnosticsNotifier {
-  _Diagnostics(IdeEventBus bus, {required int errors, required int warnings, int infos = 0})
-      : super(bus, contract.HostdControlClient()) {
-    Diagnostic of(DiagnosticSeverity severity) => Diagnostic(
-          range: const EditorRange(startLine: 1, startColumn: 1, endLine: 1, endColumn: 2),
-          severity: severity,
-          message: severity.name,
-        );
-    // Split over two files: the counts are over all of them.
-    state = DiagnosticsState(
-      detected: true,
-      tool: 'dart_analyze',
-      byFile: {
-        'lib/a.dart': [for (var i = 0; i < errors; i++) of(DiagnosticSeverity.error)],
-        'lib/b.dart': [
-          for (var i = 0; i < warnings; i++) of(DiagnosticSeverity.warning),
-          for (var i = 0; i < infos; i++) of(DiagnosticSeverity.info),
-        ],
-      },
-    );
+/// The daemon's two lint routes, running the real [DiagnosticsNotifier] over them.
+class _Linter extends Fake implements HostdControlClient {
+  String? tool = 'dart_analyze';
+  Object? detectError;
+  int detections = 0;
+
+  /// What a run of the linter in a folder answers.
+  Future<Map<String, dynamic>> Function(String root) answer = (root) async => _ran(root);
+
+  @override
+  Future<Map<String, dynamic>> diagnosticsDetect({required String root}) async {
+    detections++;
+    if (detectError case final Object error) throw error;
+    return {'tool': tool};
   }
+
+  @override
+  Future<Map<String, dynamic>> diagnosticsRun({required String root, required String tool}) => answer(root);
+}
+
+/// A finished `dart analyze --format=machine` run in [root] with that many findings. Like the
+/// real one it exits non-zero when it found something.
+Map<String, dynamic> _ran(String root, {int errors = 0, int warnings = 0, int infos = 0, int? exitCode}) {
+  String lines(String severity, int count, String file) =>
+      [for (var i = 0; i < count; i++) '$severity|TYPE|code|$root/lib/$file|${i + 1}|1|1|message\n'].join();
+  return {
+    // Split over two files: the counts are over all of them.
+    'stdout': lines('ERROR', errors, 'a.dart') + lines('WARNING', warnings, 'b.dart') + lines('INFO', infos, 'b.dart'),
+    'stderr': '',
+    'exit_code': exitCode ?? (errors > 0 ? 3 : (warnings > 0 ? 2 : 0)),
+    'not_found': false,
+    'timed_out': false,
+  };
 }
 
 class _Git extends GitNotifier {
@@ -123,9 +137,6 @@ void main() {
 
   Override update(AvailableUpdate? value) => desktopUpdateProvider.overrideWith((ref) => Future.value(value));
 
-  Override diagnostics({int errors = 0, int warnings = 0, int infos = 0}) => diagnosticsNotifierProvider
-      .overrideWith((ref) => _Diagnostics(app.bus, errors: errors, warnings: warnings, infos: infos));
-
   Override branch(String name) => gitNotifierProvider.overrideWith((ref) => _Git(app.bus, name));
 
   List<PendingApprovalSnapshot> approvals(int count) => [for (var i = 0; i < count; i++) _approval('a$i')];
@@ -151,6 +162,36 @@ void main() {
     editor.setContent(path, content);
     await editor.openTab(tabId: path, path: path, workspaceId: 'ws-1');
     await settle(tester);
+  }
+
+  /// Opens (and activates) the folder [id] without scanning it.
+  Future<void> openFolder(WidgetTester tester, ProviderContainer container, String id) async {
+    await container
+        .read(workspaceNotifierProvider.notifier)
+        .createWorkspace(id: id, rootPath: '/tmp/$id', displayName: id);
+    await settle(tester);
+  }
+
+  /// What the Problems tab does when it is shown: scans the folder [id].
+  Future<void> scan(WidgetTester tester, ProviderContainer container, String id) async {
+    // Not awaited: a test may hold the linter's answer back.
+    unawaited(container.read(diagnosticsNotifierProvider.notifier).open(id, '/tmp/$id'));
+    await settle(tester);
+  }
+
+  void expectCounts(WidgetTester tester, int errors, int warnings) {
+    for (final count in {errors, warnings}) {
+      expect(inItem('problems', find.text('$count')), errors == warnings ? findsNWidgets(2) : findsOneWidget);
+    }
+    expect(find.bySemanticsLabel(l10n.ideStatusProblems(errors, warnings)), findsOneWidget);
+  }
+
+  /// A dash, said to be unchecked -- never a count, and never "0 errors".
+  void expectNotChecked(WidgetTester tester) {
+    expect(inItem('problems', find.text('–')), findsNWidgets(2));
+    expect(inItem('problems', find.textContaining(RegExp('[0-9]'))), findsNothing);
+    expect(inItem('problems', find.byTooltip(l10n.ideStatusProblemsUnchecked)), findsOneWidget);
+    expect(find.bySemanticsLabel(l10n.ideStatusProblems(0, 0)), findsNothing);
   }
 
   testWidgets('the remote button opens the Explorer, with the computer panel', (tester) async {
@@ -247,34 +288,141 @@ void main() {
   });
 
   testWidgets('errors and warnings are the diagnostics counts, and open Problems', (tester) async {
-    await app.withApp(
-      tester,
-      TargetPlatform.windows,
-      overrides: [diagnostics(errors: 2, warnings: 3, infos: 4)],
-      (router, container) async {
-        expect(inItem('problems', find.text('2')), findsOneWidget);
-        expect(inItem('problems', find.text('3')), findsOneWidget);
-        expect(find.bySemanticsLabel(l10n.ideStatusProblems(2, 3)), findsOneWidget);
-        expect(find.byType(BottomPanel), findsNothing);
+    final linter = _Linter()..answer = (root) async => _ran(root, errors: 2, warnings: 3, infos: 4);
+    await app.withApp(tester, TargetPlatform.windows, control: linter, (router, container) async {
+      await openFolder(tester, container, 'ws-1');
+      await scan(tester, container, 'ws-1');
 
+      expectCounts(tester, 2, 3);
+      expect(find.byType(BottomPanel), findsNothing);
+
+      await tap(tester, item('problems'));
+      expect(find.byType(ProblemsPanel), findsOneWidget);
+
+      // Already open on another tab: it moves to Problems.
+      app.bus.publish(const ShowBottomTabRequested(BottomTab.terminal));
+      await settle(tester);
+      expect(find.byType(ProblemsPanel), findsNothing);
+      await tap(tester, item('problems'));
+      expect(find.byType(ProblemsPanel), findsOneWidget);
+    });
+  });
+
+  testWidgets('an unscanned folder is not reported clean, and the bar starts no scan', (tester) async {
+    final linter = _Linter();
+    await app.withApp(tester, TargetPlatform.windows, control: linter, (router, container) async {
+      expectNotChecked(tester);
+      await openFolder(tester, container, 'ws-1');
+      expectNotChecked(tester);
+      expect(linter.detections, 0);
+
+      // Still the way to Problems, whose scan then fills the counts in.
+      await tap(tester, item('problems'));
+
+      expect(find.byType(ProblemsPanel), findsOneWidget);
+      expect(linter.detections, 1);
+      expectCounts(tester, 0, 0);
+    });
+  });
+
+  testWidgets('the first scan is not a result until it answers', (tester) async {
+    final answered = Completer<Map<String, dynamic>>();
+    final linter = _Linter()..answer = (root) => answered.future;
+    await app.withApp(tester, TargetPlatform.windows, control: linter, (router, container) async {
+      await openFolder(tester, container, 'ws-1');
+      await scan(tester, container, 'ws-1');
+      expectNotChecked(tester);
+
+      answered.complete(_ran('/tmp/ws-1', errors: 1));
+      await settle(tester);
+      expectCounts(tester, 1, 0);
+    });
+  });
+
+  testWidgets('after switching folders the previous counts are gone', (tester) async {
+    final linter = _Linter()..answer = (root) async => _ran(root, errors: 2, warnings: 3);
+    await app.withApp(tester, TargetPlatform.windows, control: linter, (router, container) async {
+      await openFolder(tester, container, 'ws-1');
+      await scan(tester, container, 'ws-1');
+      expectCounts(tester, 2, 3);
+
+      // Problems stays closed: nothing scans the second folder.
+      await openFolder(tester, container, 'ws-2');
+      expectNotChecked(tester);
+    });
+  });
+
+  testWidgets("a scan still running for the previous folder is not the next one's result", (tester) async {
+    final slow = Completer<Map<String, dynamic>>();
+    final next = Completer<Map<String, dynamic>>();
+    final linter = _Linter()..answer = (root) => root.endsWith('ws-1') ? slow.future : next.future;
+    await app.withApp(tester, TargetPlatform.windows, control: linter, (router, container) async {
+      await openFolder(tester, container, 'ws-1');
+      await scan(tester, container, 'ws-1');
+      await openFolder(tester, container, 'ws-2');
+      await scan(tester, container, 'ws-2');
+
+      slow.complete(_ran('/tmp/ws-1', errors: 7));
+      await settle(tester);
+
+      expectNotChecked(tester);
+      next.complete(_ran('/tmp/ws-2', warnings: 1));
+      await settle(tester);
+      expectCounts(tester, 0, 1);
+    });
+  });
+
+  final failures = <String, void Function(_Linter linter)>{
+    'no linter matches the folder': (linter) => linter.tool = null,
+    'detection is refused': (linter) => linter.detectError = HostdControlError(403, 'not shared'),
+    'the daemon is gone': (linter) => linter.detectError = HostdControlUnavailable('no daemon'),
+    'the run is refused': (linter) => linter.answer = (root) async => throw HostdControlError(403, 'not trusted'),
+    'the linter is not installed': (linter) =>
+        linter.answer = (root) async => {..._ran(root), 'not_found': true, 'exit_code': -1},
+    'the linter is killed for taking too long': (linter) =>
+        linter.answer = (root) async => {..._ran(root), 'timed_out': true, 'exit_code': -1},
+    'the linter crashes': (linter) => linter.answer = (root) async => _ran(root, exitCode: 1),
+  };
+
+  for (final failure in failures.entries) {
+    testWidgets('not checked, not clean: ${failure.key}', (tester) async {
+      final linter = _Linter();
+      failure.value(linter);
+      await app.withApp(tester, TargetPlatform.windows, control: linter, (router, container) async {
+        await openFolder(tester, container, 'ws-1');
+        await scan(tester, container, 'ws-1');
+
+        expectNotChecked(tester);
         await tap(tester, item('problems'));
         expect(find.byType(ProblemsPanel), findsOneWidget);
+      });
+    });
+  }
 
-        // Already open on another tab: it moves to Problems.
-        app.bus.publish(const ShowBottomTabRequested(BottomTab.terminal));
-        await settle(tester);
-        expect(find.byType(ProblemsPanel), findsNothing);
-        await tap(tester, item('problems'));
-        expect(find.byType(ProblemsPanel), findsOneWidget);
-      },
-    );
+  testWidgets('a rescan that fails takes the earlier counts down', (tester) async {
+    final linter = _Linter()..answer = (root) async => _ran(root, errors: 2);
+    await app.withApp(tester, TargetPlatform.windows, control: linter, (router, container) async {
+      await openFolder(tester, container, 'ws-1');
+      await scan(tester, container, 'ws-1');
+      expectCounts(tester, 2, 0);
+
+      linter.answer = (root) async => throw HostdControlUnavailable('no daemon');
+      await container.read(diagnosticsNotifierProvider.notifier).rescan();
+      await settle(tester);
+      expectNotChecked(tester);
+
+      linter.answer = (root) async => _ran(root);
+      await container.read(diagnosticsNotifierProvider.notifier).rescan();
+      await settle(tester);
+      expectCounts(tester, 0, 0);
+    });
   });
 
   testWidgets('errors and warnings open Problems past the floating panels — narrow', (tester) async {
     await app.withApp(tester, TargetPlatform.windows, size: narrow, (router, container) async {
       // Compact: the Explorer starts out floating over the editor area.
       expect(find.byType(ExplorerPanel), findsOneWidget);
-      expect(inItem('problems', find.text('0')), findsNWidgets(2));
+      expectNotChecked(tester);
 
       await tap(tester, item('problems'));
 
@@ -478,7 +626,6 @@ void main() {
           overrides: [
             update(_update),
             branch('feature/a-very-long-branch-name-that-goes-on'),
-            diagnostics(errors: 120, warnings: 340),
           ],
           (router, container) async {
             // A file in the editor, but no folder: the bar is under test, and the Explorer would

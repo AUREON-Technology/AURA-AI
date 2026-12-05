@@ -785,6 +785,7 @@
   "ideStatusLineEndingMixed": "مختلط",
   "ideStatusBranchTooltip": "{branch}، افتح التحكم في الإصدارات",
   "ideStatusProblems": "{errors, plural, =0{مفيش أخطاء} =1{خطأ واحد} =2{خطأين} few{{errors} أخطاء} many{{errors} خطأ} other{{errors} خطأ}}، {warnings, plural, =0{مفيش تحذيرات} =1{تحذير واحد} =2{تحذيرين} few{{warnings} تحذيرات} many{{warnings} تحذير} other{{warnings} تحذير}}",
+  "ideStatusProblemsUnchecked": "لسه ما اتفحصش",
   "ideStatusTabSettings": "إعدادات المسافة البادئة",
   "ideStatusPlainText": "نص عادي",
   "ideStatusAccount": "AURA",

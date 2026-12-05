@@ -4814,6 +4814,12 @@ abstract class AppLocalizations {
   /// **'{errors, plural, =1{1 error} other{{errors} errors}}, {warnings, plural, =1{1 warning} other{{warnings} warnings}}'**
   String ideStatusProblems(int errors, int warnings);
 
+  /// Desktop IDE status bar: tooltip of the error and warning counts when no scan of the open folder has succeeded
+  ///
+  /// In en, this message translates to:
+  /// **'Not checked yet'**
+  String get ideStatusProblemsUnchecked;
+
   /// Desktop IDE status bar: indentation settings (not available yet)
   ///
   /// In en, this message translates to:

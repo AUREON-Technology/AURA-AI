@@ -2714,6 +2714,9 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
+  String get ideStatusProblemsUnchecked => 'Not checked yet';
+
+  @override
   String get ideStatusTabSettings => 'Tab Settings';
 
   @override

@@ -87,15 +87,12 @@ class StatusBar extends ConsumerWidget {
     final pendingApprovals = ref.watch(approvalNotifierProvider).pendingApprovals;
     final updateCheck = ref.watch(desktopUpdateProvider);
     final update = updateCheck.hasError ? null : updateCheck.value;
-    final (errors, warnings) = ref.watch(diagnosticsNotifierProvider.select((s) {
-      var errors = 0;
-      var warnings = 0;
-      for (final diagnostic in s.byFile.values.expand((list) => list)) {
-        if (diagnostic.severity == DiagnosticSeverity.error) errors++;
-        if (diagnostic.severity == DiagnosticSeverity.warning) warnings++;
-      }
-      return (errors, warnings);
-    }));
+    // `null` when no scan of the open folder has succeeded -- which is not "no problems". The
+    // bar only reports: it is the Problems tab that scans.
+    final folder = ref.watch(workspaceNotifierProvider.select((w) => w.activeWorkspace?.rootPath));
+    final counts = ref.watch(diagnosticsNotifierProvider.select(
+      (s) => s.scanned && s.rootPath == folder ? (s.errorCount, s.warningCount) : null,
+    ));
 
     // Everything below used to be a literal: 'main', 'Ln 1, Col 1', 'LF'.
     // The status bar is the one always-visible readout in the IDE, and a
@@ -143,10 +140,14 @@ class StatusBar extends ConsumerWidget {
               _StatusItem(
                 key: const ValueKey('status-bar-problems'),
                 icon: Icons.cancel_outlined,
-                text: '$errors',
+                text: counts == null ? '–' : '${counts.$1}',
                 secondIcon: Icons.warning_amber_outlined,
-                secondText: '$warnings',
-                tooltip: l10n.ideStatusProblems(errors, warnings),
+                secondText: counts == null ? '–' : '${counts.$2}',
+                tooltip: counts == null
+                    ? l10n.ideStatusProblemsUnchecked
+                    : l10n.ideStatusProblems(counts.$1, counts.$2),
+                // The tooltip alone would not say what was not checked.
+                semanticLabel: counts == null ? l10n.ideBottomProblems : null,
                 onTap: () => _showProblems(ref),
               ),
               if (status?.backendUrl != null)
