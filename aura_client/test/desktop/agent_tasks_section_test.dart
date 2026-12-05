@@ -30,6 +30,9 @@ class _FakeHostd extends HostdControlClient {
   List<String> branches = ['aura/task-1'];
   String? gitError;
   List<String> conflicted = const [];
+
+  /// Modified, unstaged files.
+  List<String> changed = const [];
   int commitCount = 0;
   final merged = <String>[];
 
@@ -56,6 +59,8 @@ class _FakeHostd extends HostdControlClient {
       'files': <Map<String, dynamic>>[
         for (final path in conflicted)
           {'path': path, 'index_status': 'U', 'worktree_status': 'U', 'staged': false},
+        for (final path in changed)
+          {'path': path, 'index_status': ' ', 'worktree_status': 'M', 'staged': false},
       ],
     };
   }
@@ -295,6 +300,32 @@ void main() {
 
     expect(last.hitTestable(), findsOneWidget);
     expect(find.text('aura/task-1'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  // An open history used to sit above the files and push Stage All out of view. It now follows
+  // them, so opening it leaves the changes where they were.
+  testWidgets('an open history stays below the changes, and Stage All does not move', (tester) async {
+    tester.view.physicalSize = const Size(1200, 1600);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.reset);
+    hostd.branches = [];
+    hostd.changed = ['a.dart', 'b.dart', 'c.dart'];
+    hostd.commitCount = 30;
+    await pumpPanel(tester, height: 1500);
+
+    final stageAll = find.text(l10n.gitStageAll);
+    final history = find.text(l10n.gitHistory);
+    expect(stageAll.hitTestable(), findsOneWidget);
+    final before = tester.getRect(stageAll);
+    expect(tester.getRect(history).top, greaterThan(before.bottom));
+
+    await tester.tap(history);
+    await tester.pumpAndSettle();
+
+    expect(find.text('commit 1'), findsOneWidget);
+    expect(tester.getRect(stageAll), before);
+    expect(stageAll.hitTestable(), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 

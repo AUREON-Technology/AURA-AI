@@ -345,34 +345,6 @@ class _GitPanelState extends ConsumerState<GitPanel> {
                 Expanded(
                   child: ListView(
                     children: [
-                      // History scrolls with the file list: it has no bound of its own, and
-                      // outside a scroll view a long log overflows the panel.
-                      ExpansionTile(
-                        title: Text(
-                          context.l10n.gitHistory,
-                          style: TextStyle(color: palette.textSecondary, fontSize: 11, fontWeight: FontWeight.w600),
-                        ),
-                        tilePadding: const EdgeInsets.symmetric(horizontal: AuraSpacing.md),
-                        initiallyExpanded: _historyExpanded,
-                        onExpansionChanged: (expanded) {
-                          setState(() => _historyExpanded = expanded);
-                          if (expanded && ref.read(gitNotifierProvider).commits.isEmpty) {
-                            ref.read(gitNotifierProvider.notifier).loadLog();
-                          }
-                        },
-                        children: [
-                          if (git.commits.isEmpty)
-                            Padding(
-                              padding: const EdgeInsets.fromLTRB(AuraSpacing.md, 0, AuraSpacing.md, AuraSpacing.sm),
-                              child: Align(
-                                alignment: AlignmentDirectional.centerStart,
-                                child: Text(context.l10n.gitNoCommits, style: TextStyle(color: palette.textDisabled, fontSize: 12)),
-                              ),
-                            )
-                          else
-                            for (final commit in git.commits) _CommitRow(commit: commit, palette: palette),
-                        ],
-                      ),
                       if (staged.isNotEmpty)
                         _Section(
                           title: context.l10n.gitStagedChanges,
@@ -420,6 +392,35 @@ class _GitPanelState extends ConsumerState<GitPanel> {
                           padding: const EdgeInsets.all(AuraSpacing.lg),
                           child: Text(context.l10n.gitNoChanges, style: TextStyle(color: palette.textSecondary)),
                         ),
+                      // History scrolls with the file list: it has no bound of its own, and
+                      // outside a scroll view a long log overflows the panel. It comes after the
+                      // files, so an open history never pushes Stage All out of view.
+                      ExpansionTile(
+                        title: Text(
+                          context.l10n.gitHistory,
+                          style: TextStyle(color: palette.textSecondary, fontSize: 11, fontWeight: FontWeight.w600),
+                        ),
+                        tilePadding: const EdgeInsets.symmetric(horizontal: AuraSpacing.md),
+                        initiallyExpanded: _historyExpanded,
+                        onExpansionChanged: (expanded) {
+                          setState(() => _historyExpanded = expanded);
+                          if (expanded && ref.read(gitNotifierProvider).commits.isEmpty) {
+                            ref.read(gitNotifierProvider.notifier).loadLog();
+                          }
+                        },
+                        children: [
+                          if (git.commits.isEmpty)
+                            Padding(
+                              padding: const EdgeInsets.fromLTRB(AuraSpacing.md, 0, AuraSpacing.md, AuraSpacing.sm),
+                              child: Align(
+                                alignment: AlignmentDirectional.centerStart,
+                                child: Text(context.l10n.gitNoCommits, style: TextStyle(color: palette.textDisabled, fontSize: 12)),
+                              ),
+                            )
+                          else
+                            for (final commit in git.commits) _CommitRow(commit: commit, palette: palette),
+                        ],
+                      ),
                     ],
                   ),
                 ),
