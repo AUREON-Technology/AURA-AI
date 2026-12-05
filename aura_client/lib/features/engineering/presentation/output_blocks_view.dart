@@ -101,10 +101,11 @@ class _DiffBlockView extends StatelessWidget {
         : block.removed == null
             ? context.l10n.engineerChangeCountsUnknown(block.added!)
             : context.l10n.engineerChangeCounts(block.added!, block.removed!);
+    final heading = '${block.path}  $counts'.trimRight();
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text('${block.path}  $counts'.trimRight(), style: AuraTypography.code(palette, fontSize: 12)),
+        Text(heading, style: AuraTypography.code(palette, fontSize: 12)),
         if (block.diff.trim().isNotEmpty) SandboxDiffView(diffText: block.diff),
       ],
     );
