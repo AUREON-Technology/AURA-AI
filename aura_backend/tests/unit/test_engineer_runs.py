@@ -191,3 +191,64 @@ class TestRecordEngineerRuns:
             TurnRequest(message="m", user_id=UserId("u1")),
             TurnId("t1"), CorrelationId("c1"), "engineer", outcome,
         )
+
+
+class _FileTools(_FakeTools):
+    _SPECS = {
+        name: ToolSpec(name=name, description="d", category=ToolCategory.DEVELOPMENT,
+                       sensitivity=ToolSensitivity.PERSONAL, side_effecting=True,
+                       required_capability="engineer_agent")
+        for name in ("edit_file", "write_files")
+    }
+
+
+class TestRecordFileChanges:
+    """Phone Engineer: a file change keeps its path, its line counts and a small diff."""
+
+    @staticmethod
+    def _kernel_with(store) -> AIKernel:
+        return AIKernel(KernelDependencies(
+            router=None, prompts=None, context=None, tools=_FileTools(), engineer_runs=store,
+        ))
+
+    async def test_an_edit_records_path_counts_and_diff(self) -> None:
+        store = InMemoryEngineerRunStore()
+        args = {"path": "src/a.py", "find": "x = 1\n", "replace": "x = 2\ny = 3\n"}
+        step = PlanStep(id=StepId("s1"), kind=StepKind.TOOL, tool="edit_file", description="e",
+                        arguments=args).started().succeeded("Edited src/a.py (1 replacement) (+2 -1)", 1.0)
+        outcome = _outcome((step,), [_ToolReport(call_id="step_s1", tool="edit_file", ok=True, arguments=args)])
+
+        await self._kernel_with(store)._record_engineer_runs(
+            TurnRequest(message="m", user_id=UserId("u1")), TurnId("t1"), CorrelationId("c1"), "engineer", outcome)
+
+        (run,) = await store.list_for_user(UserId("u1"))
+        assert (run.path, run.lines_added, run.lines_removed) == ("src/a.py", 2, 1)
+        assert "-x = 1" in run.change_diff and "+y = 3" in run.change_diff
+
+    async def test_a_multi_file_write_is_one_row_per_file(self) -> None:
+        store = InMemoryEngineerRunStore()
+        args = {"operations": [{"path": "a.py", "content": "a\n"}, {"path": "b.py", "find": "o", "replace": "n"}]}
+        text = "Wrote/edited 2 file(s): a.py (+1 -?), b.py (+1 -1)"
+        step = PlanStep(id=StepId("s1"), kind=StepKind.TOOL, tool="write_files", description="w",
+                        arguments=args).started().succeeded(text, 1.0)
+        outcome = _outcome((step,), [_ToolReport(call_id="step_s1", tool="write_files", ok=True, arguments=args)])
+
+        await self._kernel_with(store)._record_engineer_runs(
+            TurnRequest(message="m", user_id=UserId("u1")), TurnId("t1"), CorrelationId("c1"), "engineer", outcome)
+
+        runs = sorted(await store.list_for_user(UserId("u1")), key=lambda r: r.call_id)
+        assert [(r.call_id, r.path, r.lines_removed) for r in runs] == [
+            ("step_s1#1", "a.py", None), ("step_s1#2", "b.py", 1)]
+
+    async def test_a_failed_edit_records_no_counts(self) -> None:
+        store = InMemoryEngineerRunStore()
+        args = {"path": "a.py", "find": "x", "replace": "y"}
+        step = PlanStep(id=StepId("s1"), kind=StepKind.TOOL, tool="edit_file", description="e",
+                        arguments=args).started().failed("expected exactly one occurrence", 1.0)
+        outcome = _outcome((step,), [_ToolReport(call_id="step_s1", tool="edit_file", ok=False, arguments=args)])
+
+        await self._kernel_with(store)._record_engineer_runs(
+            TurnRequest(message="m", user_id=UserId("u1")), TurnId("t1"), CorrelationId("c1"), "engineer", outcome)
+
+        (run,) = await store.list_for_user(UserId("u1"))
+        assert run.path is None and run.lines_added is None

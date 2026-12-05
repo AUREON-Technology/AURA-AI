@@ -682,6 +682,12 @@ class InMemoryEngineerRunStore:
         async with self._lock:
             self._runs.append(run)
 
+    async def get_for_user(self, user_id: UserId, run_id: str) -> EngineerRun | None:
+        for run in self._runs:
+            if run.id.value == run_id and run.user_id == user_id:
+                return run
+        return None
+
     async def record_many(self, runs: Sequence[EngineerRun]) -> None:
         async with self._lock:
             self._runs.extend(runs)

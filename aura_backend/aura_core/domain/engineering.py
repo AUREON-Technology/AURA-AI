@@ -59,6 +59,14 @@ class EngineerRun:
     branch: str | None = None
     commit_sha: str | None = None
     sandbox_transcript: str | None = None
+    #: A file-change call's file, and its line counts (migration 0045). ``lines_removed`` None means
+    #: the tool could not read the previous content: unknown, not zero. ``change_diff`` is a small
+    #: unified diff of what the call was given (an edit's find and replace), capped, for the phone's
+    #: Changes view; it is never the whole file.
+    path: str | None = None
+    lines_added: int | None = None
+    lines_removed: int | None = None
+    change_diff: str | None = None
 
 
 class WorkspaceStatus:

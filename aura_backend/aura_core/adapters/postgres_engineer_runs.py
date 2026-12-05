@@ -75,6 +75,10 @@ class PostgresEngineerRunStore:
             branch=row["branch"],
             commit_sha=row["commit_sha"],
             sandbox_transcript=row["sandbox_transcript"],
+            path=row["path"],
+            lines_added=row["lines_added"],
+            lines_removed=row["lines_removed"],
+            change_diff=row["change_diff"],
         )
 
     async def record(self, run: EngineerRun) -> None:
@@ -85,18 +89,23 @@ class PostgresEngineerRunStore:
                     """
                     INSERT INTO aura_engineer_runs
                         (id, user_id, turn_id, correlation_id, persona, tool, call_id, status,
-                         pr_url, branch, commit_sha, sandbox_transcript, created_at, updated_at)
-                    VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14)
+                         pr_url, branch, commit_sha, sandbox_transcript, created_at, updated_at,
+                         path, lines_added, lines_removed, change_diff)
+                    VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14,
+                            $15, $16, $17, $18)
                     ON CONFLICT (id) DO UPDATE SET
                         status = EXCLUDED.status, pr_url = EXCLUDED.pr_url,
                         branch = EXCLUDED.branch, commit_sha = EXCLUDED.commit_sha,
                         sandbox_transcript = EXCLUDED.sandbox_transcript,
+                        path = EXCLUDED.path, lines_added = EXCLUDED.lines_added,
+                        lines_removed = EXCLUDED.lines_removed, change_diff = EXCLUDED.change_diff,
                         updated_at = EXCLUDED.updated_at
                     """,
                     run.id.value, run.user_id.value, run.turn_id, run.correlation_id,
                     run.persona, run.tool, run.call_id, run.status,
                     run.pr_url, run.branch, run.commit_sha, run.sandbox_transcript,
                     run.created_at, run.updated_at,
+                    run.path, run.lines_added, run.lines_removed, run.change_diff,
                 )
         except Exception as exc:
             raise _unavailable(f"could not write engineer run: {exc}") from exc
@@ -113,12 +122,16 @@ class PostgresEngineerRunStore:
                         INSERT INTO aura_engineer_runs
                             (id, user_id, turn_id, correlation_id, persona, tool, call_id, status,
                              pr_url, branch, commit_sha, sandbox_transcript, created_at,
-                             updated_at)
-                        VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14)
+                             updated_at, path, lines_added, lines_removed, change_diff)
+                        VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14,
+                                $15, $16, $17, $18)
                         ON CONFLICT (id) DO UPDATE SET
                             status = EXCLUDED.status, pr_url = EXCLUDED.pr_url,
                             branch = EXCLUDED.branch, commit_sha = EXCLUDED.commit_sha,
                             sandbox_transcript = EXCLUDED.sandbox_transcript,
+                            path = EXCLUDED.path, lines_added = EXCLUDED.lines_added,
+                            lines_removed = EXCLUDED.lines_removed,
+                            change_diff = EXCLUDED.change_diff,
                             updated_at = EXCLUDED.updated_at
                         """,
                         [
@@ -126,6 +139,7 @@ class PostgresEngineerRunStore:
                                 r.id.value, r.user_id.value, r.turn_id, r.correlation_id,
                                 r.persona, r.tool, r.call_id, r.status, r.pr_url, r.branch,
                                 r.commit_sha, r.sandbox_transcript, r.created_at, r.updated_at,
+                                r.path, r.lines_added, r.lines_removed, r.change_diff,
                             )
                             for r in runs
                         ],
@@ -160,6 +174,19 @@ class PostgresEngineerRunStore:
         except Exception as exc:
             raise _unavailable(f"could not list engineer runs: {exc}") from exc
         return [self._run(row) for row in rows]
+
+    async def get_for_user(self, user_id: UserId, run_id: str) -> EngineerRun | None:
+        """One of the caller's own rows; another person's id reads as absent."""
+        pool = await self._pool._get_pool()
+        try:
+            async with pool.acquire() as conn:
+                row = await conn.fetchrow(
+                    "SELECT * FROM aura_engineer_runs WHERE id = $1 AND user_id = $2",
+                    run_id, user_id.value,
+                )
+        except Exception as exc:
+            raise _unavailable(f"could not read engineer run: {exc}") from exc
+        return self._run(row) if row is not None else None
 
     # -- agent runs (any persona, GAP-024) -------------------------------------------------
 

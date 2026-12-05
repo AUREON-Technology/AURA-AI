@@ -3028,6 +3028,9 @@ def build_router(container: Any, *, authenticator: Any, rate_limiter: Any = None
                         "branch": r.branch,
                         "commit_sha": r.commit_sha,
                         "sandbox_transcript": r.sandbox_transcript,
+                        "path": r.path,
+                        "lines_added": r.lines_added,
+                        "lines_removed": r.lines_removed,
                         "created_at": r.created_at.isoformat(),
                         "updated_at": r.updated_at.isoformat(),
                     }
@@ -3035,6 +3038,34 @@ def build_router(container: Any, *, authenticator: Any, rate_limiter: Any = None
                 ]
             }
         )
+
+    @router.get("/engineering/runs/{run_id}/diff")
+    async def engineer_run_diff(run_id: str, caller: Principal = Depends(principal)) -> JSONResponse:
+        """One recorded file change as a small unified diff, for the phone's Changes view.
+
+        It is built from what the call was given (an edit's find and replace, or a new file's
+        content), kept when the run was recorded, so it works with the computer off. It is not a
+        file browser: only a change a run recorded, only the caller's own (another person's id
+        answers as a missing one), never a secret file, capped at 64 KB.
+        """
+        from ..domain.change_summary import CUT_MARKER, is_secret_path
+
+        if container.engineer_runs is None:
+            raise NotFoundError("run not found", details={"run_id": run_id})
+        run = await container.engineer_runs.get_for_user(caller.user_id, run_id)
+        if run is None or run.path is None:
+            raise NotFoundError("run not found", details={"run_id": run_id})
+        if is_secret_path(run.path):
+            raise AuthorizationError(
+                "this file is not shown", details={"run_id": run_id, "reason": "secret_file"},
+            )
+        diff = run.change_diff or ""
+        return JSONResponse(content={
+            "id": run.id.value, "tool": run.tool, "path": run.path,
+            "lines_added": run.lines_added, "lines_removed": run.lines_removed,
+            "diff": diff, "truncated": diff.endswith(CUT_MARKER),
+            "basis": "tool_arguments",
+        })
 
     # -- agent tasks (ADR-043) ----------------------------------------------------------
     from .agent_tasks import register_agent_task_ops

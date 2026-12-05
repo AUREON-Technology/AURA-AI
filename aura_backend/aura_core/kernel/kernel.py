@@ -73,6 +73,7 @@ from ..domain.memory import MemoryHit, MemoryKind, MemoryQuery, readable_scopes
 from ..domain.output_schema import parse_structured
 from ..domain.messages import Conversation, Message, Role
 from ..domain.text import restates
+from ..domain.change_summary import argument_diffs, parse_changes
 from ..domain.delivery import delivery_note
 from ..execution.progress import progress_sink
 from ..domain.identifiers import PlanId, StepId
@@ -2189,21 +2190,39 @@ class AIKernel:
                  "git_checkout_branch", "workspace_snapshot", "workspace_restore")
                 else None
             )
-            rows.append(EngineerRun(
-                id=EngineerRunId.new(),
+            arguments = dict(report.arguments)
+            changes = parse_changes(report.tool, text, arguments) if report.ok else []
+            diffs = argument_diffs(report.tool, arguments)
+            base = dict(
                 user_id=request.user_id,
                 turn_id=turn_id.value,
                 correlation_id=correlation.value,
                 persona=resolved_agent,
                 tool=report.tool,
-                call_id=report.call_id,
                 status=status,
                 created_at=now,
                 updated_at=now,
                 pr_url=pr_url,
-                branch=dict(report.arguments).get("branch"),
+                branch=arguments.get("branch"),
                 commit_sha=commit_sha,
                 sandbox_transcript=sandbox_transcript,
+            )
+            if len(changes) > 1:
+                # A multi-file call is one row per file, so the phone can show and open each one.
+                for index, change in enumerate(changes, start=1):
+                    rows.append(EngineerRun(
+                        id=EngineerRunId.new(), call_id=f"{report.call_id}#{index}", **base,
+                        path=change.path, lines_added=change.lines_added,
+                        lines_removed=change.lines_removed, change_diff=diffs.get(change.path),
+                    ))
+                continue
+            change = changes[0] if changes else None
+            rows.append(EngineerRun(
+                id=EngineerRunId.new(), call_id=report.call_id, **base,
+                path=change.path if change else None,
+                lines_added=change.lines_added if change else None,
+                lines_removed=change.lines_removed if change else None,
+                change_diff=diffs.get(change.path) if change else None,
             ))
         if not rows:
             return

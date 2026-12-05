@@ -50,6 +50,7 @@ from pathlib import Path
 
 from ..domain.errors import ToolExecutionError, ValidationError
 from ..domain.output_schema import check_output_schema
+from ..domain.change_summary import format_counts, line_counts
 from ..domain.delivery import build_workspace_zip
 from ..domain.repository_identity import RepositoryIdentity
 from ..domain.tools import NETWORK_TAG, ParameterSpec, ToolCategory, ToolSensitivity, ToolSpec
@@ -1054,11 +1055,22 @@ def build_sandbox_tools(
         async with _file_lock(handle, path):
             if read_ledger is not None:
                 note = await _stale_note_overwrite(handle, path, context)
+            previous = await _read_previous(handle, path)
             await sandbox_runner.write_file(handle, path, content)
             if read_ledger is not None:
                 _ledger_wrote(path, content, context)
-        result = f"Wrote {len(content.encode('utf-8'))} bytes to {path}"
+        added, removed = line_counts(previous, content)
+        result = f"Wrote {len(content.encode('utf-8'))} bytes to {path} {format_counts(added, removed)}"
         return f"{result}\n{note}" if note else result
+
+    async def _read_previous(handle: Any, path: str) -> str | None:
+        """What the file held before this call, for the +/- counts. None for a new, binary or
+        unreadable file: the counts then say everything is new, and a failure here never blocks the
+        write."""
+        try:
+            return await sandbox_runner.read_file(handle, path)
+        except Exception:
+            return None
 
     async def _stale_note_overwrite(handle: Any, path: str, context: ToolContext) -> str | None:
         """ADR-045: a warning if the file about to be overwritten differs from what the agent last
@@ -1170,7 +1182,8 @@ def build_sandbox_tools(
             await sandbox_runner.write_file(handle, path, updated)
             if read_ledger is not None:
                 _ledger_wrote(path, updated, context)
-        result = f"Edited {path} (1 replacement)"
+        added, removed = line_counts(current, updated)
+        result = f"Edited {path} (1 replacement) {format_counts(added, removed)}"
         return f"{result}\n{note}" if note else result
 
     _WRITE_FILES_MAX_OPS = 100
@@ -1298,7 +1311,13 @@ def build_sandbox_tools(
             user = str(getattr(context.user_id, "value", context.user_id))
             for op in ops:
                 read_ledger.forget(user, "sandbox", op.path)
-        return f"Wrote/edited {len(ops)} file(s): {', '.join(op.path for op in ops)}"
+        def _op_counts(op: Any) -> str:
+            if op.content is not None:
+                # The previous content of a whole-file write is not read here: removed is unknown.
+                return format_counts(len(op.content.splitlines()), None)
+            return format_counts(*line_counts(op.find, op.replace))
+
+        return f"Wrote/edited {len(ops)} file(s): {', '.join(f'{op.path} {_op_counts(op)}' for op in ops)}"
 
     async def _pdf_cat(handle: Any, pdf_path: str) -> str | None:
         """``cat file.pdf`` -> the PDF's full text, in the same result shape ``run_command`` uses.
@@ -1385,8 +1404,10 @@ def build_sandbox_tools(
     )
     async def delete_file(path: str, context: ToolContext) -> str:
         handle = await sessions.handle(context)
+        previous = await _read_previous(handle, path)
         await sandbox_runner.delete_file(handle, path)
-        return f"Deleted {path}"
+        removed = None if previous is None else line_counts(previous, None)[1]
+        return f"Deleted {path} {format_counts(0, removed)}"
 
     @tool(
         "rename_file",
