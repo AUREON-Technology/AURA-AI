@@ -75,44 +75,50 @@ class ShareWithTeamButton extends ConsumerWidget {
       key: const Key('share-with-team'),
       icon: const Icon(Icons.ios_share),
       tooltip: l10n.shareWithTeam,
-      onPressed: () async {
-        final String shared = conversationId ?? ref.read(activeConversationIdProvider);
-        try {
-          final rows = await ref.read(chatRepositoryProvider).watchMessages(shared).first;
-          final messages = shareableMessages(rows.map((m) => (role: m.role, text: m.content)));
-          if (!context.mounted) return;
-          if (messages.isEmpty) {
-            AuraSnackbar.show(context, message: l10n.shareNothing);
-            return;
-          }
-          // INT-113: the latest messages that fit the server's limits; the confirmation says
-          // how many older ones stay out.
-          final fit = fitShareLimits(messages);
-          final body = fit.omitted == 0
-              ? l10n.shareConfirm(active.name)
-              : '${l10n.shareConfirm(active.name)}\n\n'
-                  '${l10n.shareTruncatedOlder(fit.messages.length, fit.omitted)}';
-          // A copy goes to everyone in the team: say which team, and ask (F2 review #9).
-          if (!await confirm(context, title: l10n.shareWithTeam, body: body, action: l10n.shareWithTeam)) {
-            return;
-          }
-          await ref
-              .read(workspacesClientProvider)
-              .share(active.id, shared, shareTitle(messages), fit.messages);
-          if (context.mounted) {
-            AuraSnackbar.show(context, message: l10n.sharedWithTeam(active.name), kind: AuraSnackbarKind.success);
-          }
-        } on AuraApiError catch (e) {
-          if (!context.mounted) return;
-          if (e.statusCode == 409) {
-            AuraSnackbar.show(context, message: l10n.teamChatsTooMany, kind: AuraSnackbarKind.error);
-          } else {
-            showFailure(context, e);
-          }
-        } catch (e) {
-          if (context.mounted) showFailure(context, e);
-        }
-      },
+      onPressed: () => shareChatWithTeam(context, ref, conversationId ?? ref.read(activeConversationIdProvider)),
     );
+  }
+}
+
+/// Sends a copy of [conversationId]'s messages to the active team, after asking. Does nothing
+/// outside a team.
+Future<void> shareChatWithTeam(BuildContext context, WidgetRef ref, String conversationId) async {
+  final active = ref.read(activeWorkspaceProvider);
+  if (active == null || !active.isTeam) return;
+  final l10n = context.l10n;
+  try {
+    final rows = await ref.read(chatRepositoryProvider).watchMessages(conversationId).first;
+    final messages = shareableMessages(rows.map((m) => (role: m.role, text: m.content)));
+    if (!context.mounted) return;
+    if (messages.isEmpty) {
+      AuraSnackbar.show(context, message: l10n.shareNothing);
+      return;
+    }
+    // INT-113: the latest messages that fit the server's limits; the confirmation says
+    // how many older ones stay out.
+    final fit = fitShareLimits(messages);
+    final body = fit.omitted == 0
+        ? l10n.shareConfirm(active.name)
+        : '${l10n.shareConfirm(active.name)}\n\n'
+            '${l10n.shareTruncatedOlder(fit.messages.length, fit.omitted)}';
+    // A copy goes to everyone in the team: say which team, and ask (F2 review #9).
+    if (!await confirm(context, title: l10n.shareWithTeam, body: body, action: l10n.shareWithTeam)) {
+      return;
+    }
+    await ref
+        .read(workspacesClientProvider)
+        .share(active.id, conversationId, shareTitle(messages), fit.messages);
+    if (context.mounted) {
+      AuraSnackbar.show(context, message: l10n.sharedWithTeam(active.name), kind: AuraSnackbarKind.success);
+    }
+  } on AuraApiError catch (e) {
+    if (!context.mounted) return;
+    if (e.statusCode == 409) {
+      AuraSnackbar.show(context, message: l10n.teamChatsTooMany, kind: AuraSnackbarKind.error);
+    } else {
+      showFailure(context, e);
+    }
+  } catch (e) {
+    if (context.mounted) showFailure(context, e);
   }
 }

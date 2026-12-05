@@ -1,0 +1,429 @@
+import 'dart:async';
+
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
+
+import 'package:aura_client/core/ai/engineer/engineer_consent_repository.dart';
+import 'package:aura_client/core/ai/engineer/host_folders_client.dart';
+import 'package:aura_client/core/ai/vision/chat_images.dart';
+import 'package:aura_client/core/database/database.dart';
+import 'package:aura_client/core/design_system/design_system.dart';
+import 'package:aura_client/core/network/aura_failure.dart';
+import 'package:aura_client/core/network/aura_failure_view.dart';
+import 'package:aura_client/core/workspaces/active_workspace.dart';
+import 'package:aura_client/features/chat/data/agents_repository.dart' show AgentInfo, agentsProvider;
+import 'package:aura_client/features/chat/data/chat_repository.dart';
+import 'package:aura_client/features/chat/data/turn_meta.dart';
+import 'package:aura_client/features/chat/presentation/chat_scroll.dart';
+import 'package:aura_client/features/chat/presentation/chat_view_model.dart';
+import 'package:aura_client/features/chat/presentation/widgets/chat_composer.dart';
+import 'package:aura_client/features/chat/presentation/widgets/chat_sidebar.dart' show RenameConversationDialog;
+import 'package:aura_client/features/chat/presentation/widgets/message_bubble.dart';
+import 'package:aura_client/features/chat/presentation/widgets/pending_actions_card.dart';
+import 'package:aura_client/features/chat/presentation/widgets/server_approvals_banner.dart';
+import 'package:aura_client/features/workspaces/presentation/share_with_team_button.dart';
+import 'package:aura_client/l10n/l10n.dart';
+
+import '../data/engineer_sessions.dart';
+import 'engineer_consent_sheet.dart';
+import 'engineer_session_status.dart';
+import 'git_init_prompt.dart';
+
+/// Where a send from this page would work. [known] is false while the person has to choose.
+typedef _Folder = ({bool known, String? path});
+
+/// One code session: the Engineer's chat, on the engine Copilot uses, without touching Copilot's
+/// open chat or persona.
+class EngineerSessionPage extends ConsumerStatefulWidget {
+  const EngineerSessionPage({
+    super.key,
+    required this.sessionId,
+    this.initialMessage,
+    this.initialWorkspaceRoot,
+    this.onClosed,
+  });
+
+  final String sessionId;
+
+  /// A new session's first message, sent once the page opens.
+  final String? initialMessage;
+
+  /// The folder a new session was started in; null for no code.
+  final String? initialWorkspaceRoot;
+
+  /// Called instead of leaving the route, when the page sits beside the list.
+  final VoidCallback? onClosed;
+
+  @override
+  ConsumerState<EngineerSessionPage> createState() => _EngineerSessionPageState();
+}
+
+class _EngineerSessionPageState extends ConsumerState<EngineerSessionPage> {
+  final _controller = TextEditingController();
+  final _scroll = StickyBottomController();
+
+  /// Set once the person picks a folder, or "none", on this page.
+  bool _picked = false;
+  String? _pickedPath;
+  bool _choosing = false;
+  bool _openedSent = false;
+
+  String get _id => widget.sessionId;
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    _scroll.dispose();
+    super.dispose();
+  }
+
+  /// First match: chosen on this page; the latest turn this device ran; the folder the session
+  /// was started with; none. A session with history that this device never ran has to ask, so the
+  /// folder remembered for another chat is never used silently.
+  _Folder _folderFor(List<Message> messages) {
+    if (_picked) return (known: true, path: _pickedPath);
+    for (final message in messages.reversed) {
+      if (message.role == 'assistant' && message.turnMetaJson != null) {
+        return (known: true, path: TurnMeta.decode(message.turnMetaJson).workspaceRoot);
+      }
+    }
+    if (widget.initialWorkspaceRoot != null) return (known: true, path: widget.initialWorkspaceRoot);
+    return (known: messages.isEmpty || widget.initialMessage != null, path: null);
+  }
+
+  void _pick(String? path) => setState(() {
+        _picked = true;
+        _pickedPath = path;
+        _choosing = false;
+      });
+
+  /// Why the computer cannot take a turn in [path] now, in words; null when it can.
+  String? _computerProblem(AsyncValue<HostFolders> folders, String path) {
+    final l10n = context.l10n;
+    if (folders.hasError && !folders.isLoading) return l10n.engineerDesktopCheckFailed;
+    final value = folders.value;
+    if (value == null) return null;
+    return switch (value.state) {
+      HostFoldersState.notConnected => l10n.engineerDesktopNotConnected,
+      HostFoldersState.remoteControlOff => l10n.engineerDesktopRemoteOff,
+      HostFoldersState.noFolders => l10n.engineerDesktopNoFolders,
+      HostFoldersState.available =>
+        value.roots.any((r) => r.path == path) ? null : l10n.engineerSessionFolderNotShared,
+    };
+  }
+
+  Future<void> _send() async {
+    final messages = ref.read(chatMessagesStreamProvider(_id)).value;
+    if (messages == null) return;
+    final folder = _folderFor(messages);
+    // The question is on screen; the message stays in the composer until it is answered.
+    if (!folder.known) return;
+
+    final text = _controller.text;
+    final canSend = ref.read(chatViewModelProvider).canSend(
+          text,
+          conversationId: _id,
+          isStreaming: ref.read(streamingMessageIdProvider(_id)) != null,
+          hasImages: ref.read(pendingChatImagesProvider(_id)).isNotEmpty,
+        );
+    if (!canSend) return;
+    // Before the composer is cleared: after "Not now" the message is still there.
+    if (!await ensureEngineerConsent(context, ref) || !mounted) return;
+
+    _controller.clear();
+    FocusScope.of(context).unfocus();
+    final root = folder.path;
+    if (root == null) ref.read(chatRepositoryProvider).forgetWorkspace(_id);
+    await ref.read(chatViewModelProvider.notifier).sendMessage(
+          text,
+          conversationId: _id,
+          agentId: kEngineerAgentId,
+          workspaceRoot: root,
+          desktopTaskIsolation: root != null,
+        );
+  }
+
+  /// A new session's first message goes out once, when the session is still empty.
+  void _sendOpeningMessage(List<Message> messages) {
+    final opening = widget.initialMessage?.trim();
+    if (_openedSent || opening == null || opening.isEmpty) return;
+    _openedSent = true;
+    if (messages.isNotEmpty) return;
+    _controller.text = opening;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) unawaited(_send());
+    });
+  }
+
+  Future<void> _rename(String current, {required bool custom}) async {
+    final repo = ref.read(chatRepositoryProvider);
+    final name = await showDialog<String>(context: context, builder: (_) => RenameConversationDialog(initial: current));
+    if (name == null) return;
+    // Saving the automatic name unchanged would freeze it; only a real change is a title.
+    if (!custom && name.trim() == current) return;
+    await repo.renameConversation(_id, name);
+  }
+
+  Future<void> _archive() async {
+    await ref.read(chatRepositoryProvider).setConversationArchived(_id, true);
+    if (!mounted) return;
+    if (widget.onClosed case final closed?) {
+      closed();
+    } else if (context.canPop()) {
+      context.pop();
+    } else {
+      context.go('/engineer-history');
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = AuraPalette.of(context);
+    final l10n = context.l10n;
+    // The same gate as the Engineer home: a link to a session must not offer a composer to an
+    // account the server will not give the Engineer.
+    final agents = ref.watch(agentsProvider).value ?? const <AgentInfo>[];
+    final locked = agents.any((a) => a.id == kEngineerAgentId && !a.usable);
+    final unservable = !locked && agents.any((a) => a.id == kEngineerAgentId && !a.servable);
+    if (locked || unservable) {
+      return Scaffold(
+        backgroundColor: palette.background,
+        appBar: AppBar(backgroundColor: palette.background),
+        body: Center(
+          child: AuraEmptyState(
+            icon: locked ? Icons.lock_outline : Icons.cloud_off_outlined,
+            title: locked ? l10n.engineerUnavailableTitle : l10n.engineerUnservableTitle,
+            message: locked ? l10n.engineerUnavailableMessage : l10n.engineerUnavailableNotice,
+          ),
+        ),
+      );
+    }
+
+    final messagesAsync = ref.watch(chatMessagesStreamProvider(_id));
+    final messages = messagesAsync.value;
+    // A confirmation still waiting from before a restart comes back with its card.
+    ref.watch(pendingConfirmationRehydrationProvider(_id));
+    if (messages != null) _sendOpeningMessage(messages);
+    ref.listen(chatMessagesStreamProvider(_id), (previous, next) {
+      final now = next.value;
+      if (now == null || now.isEmpty) return;
+      final before = previous?.value;
+      if (before != null && before.isNotEmpty && before.last.id == now.last.id) {
+        _scroll.followIfPinned();
+        return;
+      }
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) _scroll.scrollToEnd();
+      });
+    });
+
+    final setting = ref.watch(conversationSettingsProvider).value?[_id];
+    final automatic = ref.watch(conversationTitleProvider(_id)).value;
+    final title = setting?.title ?? automatic ?? l10n.engineerNewSession;
+    final status = ref
+        .watch(engineerSessionsProvider)
+        .value
+        ?.where((s) => s.id == _id)
+        .firstOrNull
+        ?.status;
+
+    final folder = messages == null ? null : _folderFor(messages);
+    final path = folder?.path;
+    // Asked of the computer only when this session works on it, or is asking where to work.
+    final computer = path != null || folder?.known == false || _choosing ? ref.watch(hostFoldersProvider) : null;
+    final problem = path != null && computer != null ? _computerProblem(computer, path) : null;
+    final team = ref.watch(activeWorkspaceProvider)?.isTeam ?? false;
+
+    return EngineerConsentPromptListener(
+      child: Scaffold(
+        backgroundColor: palette.background,
+        appBar: AppBar(
+          backgroundColor: palette.background,
+          title: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text(title, maxLines: 1, overflow: TextOverflow.ellipsis, style: Theme.of(context).textTheme.titleMedium),
+              if (status != null) EngineerStatusLabel(status),
+            ],
+          ),
+          actions: [
+            PopupMenuButton<String>(
+              tooltip: l10n.engineerMore,
+              onSelected: (value) {
+                switch (value) {
+                  case 'rename':
+                    unawaited(_rename(setting?.title ?? automatic ?? '', custom: setting?.title != null));
+                  case 'share':
+                    unawaited(shareChatWithTeam(context, ref, _id));
+                  case 'archive':
+                    unawaited(_archive());
+                }
+              },
+              itemBuilder: (context) => [
+                PopupMenuItem(value: 'rename', child: Text(l10n.chatRename)),
+                if (team) PopupMenuItem(value: 'share', child: Text(l10n.shareWithTeam)),
+                PopupMenuItem(value: 'archive', child: Text(l10n.chatArchive)),
+              ],
+            ),
+          ],
+        ),
+        body: Column(
+          children: [
+            Expanded(
+              child: AuraReadableWidth(
+                child: messagesAsync.when(
+                  data: _transcript,
+                  loading: () => Center(child: CircularProgressIndicator(color: palette.brand)),
+                  error: (err, _) => Center(child: AuraFailureView(failure: AuraFailure.from(err))),
+                ),
+              ),
+            ),
+            PendingActionsCard(conversationId: _id),
+            AuraReadableWidth(child: ServerApprovalsBanner(conversationId: _id, agentId: kEngineerAgentId)),
+            if (folder != null)
+              AuraReadableWidth(child: _folderBar(folder, computer: computer, problem: problem)),
+            AuraReadableWidth(
+              child: ChatComposer(
+                controller: _controller,
+                isMobile: true,
+                onSend: () => unawaited(_send()),
+                conversationId: _id,
+                agentId: kEngineerAgentId,
+                enabled: problem == null,
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _transcript(List<Message> messages) {
+    final limit = ref.watch(chatVisibleMessageLimitProvider(_id));
+    final hasMore = messages.length >= limit;
+    final promptFor = <String, String>{};
+    String? lastUser;
+    for (final m in messages) {
+      if (m.role == 'user') {
+        lastUser = m.content;
+      } else if (lastUser != null) {
+        promptFor[m.id] = lastUser;
+      }
+    }
+    return SelectionArea(
+      child: ListView.builder(
+        controller: _scroll,
+        padding: const EdgeInsets.symmetric(horizontal: AuraSpacing.lg, vertical: AuraSpacing.md),
+        itemCount: messages.length + (hasMore ? 1 : 0),
+        itemBuilder: (context, index) {
+          if (hasMore && index == 0) {
+            return Center(
+              child: TextButton(
+                onPressed: () => ref.read(chatVisibleMessageLimitProvider(_id).notifier).loadMore(),
+                child: Text(context.l10n.chatLoadEarlier),
+              ),
+            );
+          }
+          final message = messages[hasMore ? index - 1 : index];
+          return MessageBubble(
+            message: message,
+            isUser: message.role == 'user',
+            userPrompt: promptFor[message.id],
+            engineerApproval: true,
+          );
+        },
+      ),
+    );
+  }
+
+  /// Which folder a send works in, or the question when that is not known.
+  Widget _folderBar(_Folder folder, {AsyncValue<HostFolders>? computer, String? problem}) {
+    final palette = AuraPalette.of(context);
+    final l10n = context.l10n;
+    final asking = !folder.known || _choosing;
+    final shared = computer?.value?.state == HostFoldersState.available ? computer!.value!.roots : const <HostFolder>[];
+    final notGit = shared.where((r) => r.path == folder.path && r.isGit == false).firstOrNull;
+    final small = TextStyle(fontSize: 12, color: palette.textSecondary);
+
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.symmetric(horizontal: AuraSpacing.md, vertical: AuraSpacing.xs),
+      decoration: BoxDecoration(
+        color: palette.surfaceVariant,
+        border: Border(top: BorderSide(color: palette.border)),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          if (asking) ...[
+            Text(l10n.engineerSessionChooseFolder, style: TextStyle(fontSize: 13, color: palette.textPrimary)),
+            Wrap(
+              spacing: AuraSpacing.sm,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              children: [
+                for (final root in shared)
+                  // A path reads left to right whatever the app language.
+                  OutlinedButton(
+                    onPressed: () => _pick(root.path),
+                    child: Text(root.path, textDirection: TextDirection.ltr),
+                  ),
+                TextButton(onPressed: () => _pick(null), child: Text(l10n.engineerSessionContinueWithout)),
+              ],
+            ),
+            if (computer != null && shared.isEmpty && !computer.isLoading)
+              Text(_computerProblem(computer, '') ?? '', style: small),
+          ] else
+            Row(
+              children: [
+                Icon(
+                  folder.path == null ? Icons.chat_bubble_outline : Icons.computer_outlined,
+                  size: 16,
+                  color: palette.textSecondary,
+                ),
+                const SizedBox(width: AuraSpacing.sm),
+                Expanded(
+                  child: Text(
+                    folder.path == null ? l10n.engineerSessionNoFolder : l10n.engineerSessionWorkingIn(folder.path!),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: small,
+                  ),
+                ),
+                TextButton(
+                  onPressed: () => setState(() => _choosing = true),
+                  child: Text(l10n.engineerSessionChangeFolder),
+                ),
+              ],
+            ),
+          if (!asking && problem != null)
+            Row(
+              children: [
+                Icon(Icons.cloud_off_outlined, size: 16, color: palette.danger),
+                const SizedBox(width: AuraSpacing.sm),
+                Expanded(child: Text(problem, style: TextStyle(fontSize: 12, color: palette.danger))),
+                IconButton(
+                  tooltip: l10n.engineerDesktopRefresh,
+                  visualDensity: VisualDensity.compact,
+                  icon: Icon(Icons.refresh, size: 18, color: palette.textSecondary),
+                  onPressed: () => ref.invalidate(hostFoldersProvider),
+                ),
+              ],
+            ),
+          // Isolating the work needs git; the same offer as in Copilot's Engineer chat.
+          if (!asking && notGit != null)
+            CompactGitInitRow(
+              key: ValueKey('git-init-${notGit.path}'),
+              path: notGit.path,
+              onInit: () async {
+                await ref.read(hostFoldersClientProvider).initGit(notGit.path);
+                ref.invalidate(hostFoldersProvider);
+              },
+            ),
+        ],
+      ),
+    );
+  }
+}

@@ -11663,6 +11663,264 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Cloud workspaces'**
   String get engineerCloudWorkspacesTitle;
+
+  /// Phone Engineer tab
+  ///
+  /// In en, this message translates to:
+  /// **'New session'**
+  String get engineerNewSession;
+
+  /// Phone Engineer tab
+  ///
+  /// In en, this message translates to:
+  /// **'More'**
+  String get engineerMore;
+
+  /// Phone Engineer tab
+  ///
+  /// In en, this message translates to:
+  /// **'Search sessions'**
+  String get engineerSearchSessions;
+
+  /// Phone Engineer tab
+  ///
+  /// In en, this message translates to:
+  /// **'Active'**
+  String get engineerSectionActive;
+
+  /// Phone Engineer tab
+  ///
+  /// In en, this message translates to:
+  /// **'Earlier'**
+  String get engineerSectionEarlier;
+
+  /// Phone Engineer tab
+  ///
+  /// In en, this message translates to:
+  /// **'Show archived'**
+  String get engineerShowArchived;
+
+  /// Phone Engineer tab
+  ///
+  /// In en, this message translates to:
+  /// **'Hide archived'**
+  String get engineerHideArchived;
+
+  /// Phone Engineer tab
+  ///
+  /// In en, this message translates to:
+  /// **'Needs approval'**
+  String get engineerStatusNeedsApproval;
+
+  /// Phone Engineer tab
+  ///
+  /// In en, this message translates to:
+  /// **'Running'**
+  String get engineerStatusRunning;
+
+  /// Phone Engineer tab
+  ///
+  /// In en, this message translates to:
+  /// **'Done'**
+  String get engineerStatusDone;
+
+  /// Phone Engineer tab
+  ///
+  /// In en, this message translates to:
+  /// **'Failed'**
+  String get engineerStatusFailed;
+
+  /// Phone Engineer tab
+  ///
+  /// In en, this message translates to:
+  /// **'Stopped'**
+  String get engineerStatusStopped;
+
+  /// Phone Engineer tab
+  ///
+  /// In en, this message translates to:
+  /// **'Untitled session'**
+  String get engineerUntitledSession;
+
+  /// Phone Engineer tab
+  ///
+  /// In en, this message translates to:
+  /// **'No code sessions yet'**
+  String get engineerNoSessionsTitle;
+
+  /// Phone Engineer tab
+  ///
+  /// In en, this message translates to:
+  /// **'Start one to ask the Engineer about your code.'**
+  String get engineerNoSessionsMessage;
+
+  /// Phone Engineer tab
+  ///
+  /// In en, this message translates to:
+  /// **'No sessions match'**
+  String get engineerNoSessionsMatch;
+
+  /// Phone Engineer tab
+  ///
+  /// In en, this message translates to:
+  /// **'Computer connected'**
+  String get engineerComputerConnected;
+
+  /// Phone Engineer tab
+  ///
+  /// In en, this message translates to:
+  /// **'Remote Control'**
+  String get engineerMenuRemoteControl;
+
+  /// Phone Engineer tab
+  ///
+  /// In en, this message translates to:
+  /// **'Run history'**
+  String get engineerMenuRunHistory;
+
+  /// Phone Engineer tab
+  ///
+  /// In en, this message translates to:
+  /// **'Usage'**
+  String get engineerMenuUsage;
+
+  /// Phone Engineer tab
+  ///
+  /// In en, this message translates to:
+  /// **'GitHub'**
+  String get engineerMenuGithub;
+
+  /// Phone Engineer tab
+  ///
+  /// In en, this message translates to:
+  /// **'Engineer preferences'**
+  String get engineerMenuPreferences;
+
+  /// Phone Engineer tab
+  ///
+  /// In en, this message translates to:
+  /// **'Computer daemon'**
+  String get engineerMenuDaemon;
+
+  /// Phone Engineer tab
+  ///
+  /// In en, this message translates to:
+  /// **'Notifications'**
+  String get engineerMenuNotifications;
+
+  /// Phone Engineer tab
+  ///
+  /// In en, this message translates to:
+  /// **'Just now'**
+  String get engineerJustNow;
+
+  /// Phone Engineer tab
+  ///
+  /// In en, this message translates to:
+  /// **'{count} min ago'**
+  String engineerMinutesAgo(int count);
+
+  /// Phone Engineer tab
+  ///
+  /// In en, this message translates to:
+  /// **'Yesterday'**
+  String get engineerYesterday;
+
+  /// Phone Engineer tab
+  ///
+  /// In en, this message translates to:
+  /// **'On your computer · {folder}'**
+  String engineerOnComputer(String folder);
+
+  /// Phone Engineer tab
+  ///
+  /// In en, this message translates to:
+  /// **'No folder'**
+  String get engineerSessionNoFolder;
+
+  /// Phone Engineer tab
+  ///
+  /// In en, this message translates to:
+  /// **'Working in {folder}'**
+  String engineerSessionWorkingIn(String folder);
+
+  /// Phone Engineer tab
+  ///
+  /// In en, this message translates to:
+  /// **'Change'**
+  String get engineerSessionChangeFolder;
+
+  /// Phone Engineer tab
+  ///
+  /// In en, this message translates to:
+  /// **'Choose a folder or continue without one'**
+  String get engineerSessionChooseFolder;
+
+  /// Phone Engineer tab
+  ///
+  /// In en, this message translates to:
+  /// **'Continue without one'**
+  String get engineerSessionContinueWithout;
+
+  /// Phone Engineer tab
+  ///
+  /// In en, this message translates to:
+  /// **'Your computer no longer shares this folder'**
+  String get engineerSessionFolderNotShared;
+
+  /// Phone Engineer tab
+  ///
+  /// In en, this message translates to:
+  /// **'Details are not available on this phone.'**
+  String get engineerDetailsNotOnPhone;
+
+  /// Phone Engineer tab
+  ///
+  /// In en, this message translates to:
+  /// **'Approve'**
+  String get engineerApprove;
+
+  /// Phone Engineer tab
+  ///
+  /// In en, this message translates to:
+  /// **'Deny'**
+  String get engineerDeny;
+
+  /// Phone Engineer tab
+  ///
+  /// In en, this message translates to:
+  /// **'Where'**
+  String get engineerWhereLabel;
+
+  /// Phone Engineer tab
+  ///
+  /// In en, this message translates to:
+  /// **'Computer'**
+  String get engineerWhereComputer;
+
+  /// Phone Engineer tab
+  ///
+  /// In en, this message translates to:
+  /// **'Cloud'**
+  String get engineerWhereCloud;
+
+  /// Phone Engineer tab
+  ///
+  /// In en, this message translates to:
+  /// **'No code'**
+  String get engineerWhereNoCode;
+
+  /// Phone Engineer tab
+  ///
+  /// In en, this message translates to:
+  /// **'What should the Engineer do?'**
+  String get engineerFirstMessageHint;
+
+  /// Phone Engineer tab
+  ///
+  /// In en, this message translates to:
+  /// **'Start'**
+  String get engineerStartSession;
 }
 
 class _AppLocalizationsDelegate

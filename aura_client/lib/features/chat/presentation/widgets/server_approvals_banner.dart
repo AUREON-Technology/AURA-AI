@@ -73,6 +73,8 @@ class _ServerApprovalsBannerState extends ConsumerState<ServerApprovalsBanner> {
             Text(l10n.chatServerApprovalsTitle, style: const TextStyle(fontWeight: FontWeight.w600)),
             const SizedBox(height: AuraSpacing.xs),
             Text(l10n.chatServerApprovalsBody(tools), style: TextStyle(fontSize: 13, color: palette.textSecondary)),
+            // The server's list names the tool only: there is nothing to preview here.
+            Text(l10n.engineerDetailsNotOnPhone, style: TextStyle(fontSize: 12, color: palette.textSecondary)),
             const SizedBox(height: AuraSpacing.sm),
             Wrap(
               spacing: AuraSpacing.sm,

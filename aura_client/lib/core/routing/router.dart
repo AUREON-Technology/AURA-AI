@@ -22,6 +22,8 @@ import '../../features/engineering/presentation/agent_tasks_page.dart';
 import '../../features/engineering/presentation/new_project_page.dart';
 import '../../features/engineering/presentation/engineer_activity_page.dart';
 import '../../features/engineering/presentation/engineer_history_page.dart';
+import '../../features/engineering/presentation/engineer_session_page.dart';
+import '../../features/engineering/presentation/new_session_sheet.dart';
 import '../../features/engineering/presentation/engineer_workspaces_page.dart';
 import '../../features/engineering/presentation/engineer_preferences_page.dart';
 import '../../features/agents/presentation/custom_agents_page.dart';
@@ -798,6 +800,17 @@ final routerProvider = Provider<GoRouter>((ref) {
           EngineerRoute(
             path: '/engineer-history',
             page: (context, state) => const EngineerHistoryPage(),
+          ),
+          EngineerRoute(
+            path: '/engineer-session/:id',
+            page: (context, state) {
+              final start = state.extra is NewSessionRequest ? state.extra! as NewSessionRequest : null;
+              return EngineerSessionPage(
+                sessionId: state.pathParameters['id']!,
+                initialMessage: start?.message,
+                initialWorkspaceRoot: start?.workspaceRoot,
+              );
+            },
           ),
           EngineerRoute(
             path: '/engineer-activity',

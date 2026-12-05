@@ -192,6 +192,13 @@ class ChatRepository {
 
   ChatRepository(this._db, this._ref);
 
+  /// Forgets the folder [conversationId] last worked in, so a send without one carries none. For
+  /// a screen where the person chose "no folder" after a turn that had one.
+  void forgetWorkspace(String conversationId) {
+    _lastWorkspaceRoot.remove(conversationId);
+    _isolatedConversations.remove(conversationId);
+  }
+
   /// Whether [conversationId] has a reply in flight.
   bool _isStreaming(String conversationId) =>
       _ref.read(streamingMessagesProvider).containsKey(conversationId);

@@ -38,14 +38,18 @@ class ChatComposer extends ConsumerWidget {
     required this.onSend,
     required this.conversationId,
     required this.agentId,
+    this.enabled = true,
   });
+
+  /// False while the screen says sending cannot work right now (its computer is offline).
+  final bool enabled;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final palette = AuraPalette.of(context);
     final chat = ref.watch(chatViewModelProvider);
     final isStreaming = ref.watch(streamingMessageIdProvider(conversationId)) != null;
-    final locked = chat.composerLocked(conversationId, isStreaming: isStreaming);
+    final locked = !enabled || chat.composerLocked(conversationId, isStreaming: isStreaming);
     final (personaLabel, _) = personaDisplay(agentId);
     final l10n = context.l10n;
     final enterSends = enterSendsMessage(width: MediaQuery.of(context).size.width);
@@ -88,7 +92,8 @@ class ChatComposer extends ConsumerWidget {
                       keyboardType: TextInputType.multiline,
                       textInputAction: enterSends ? TextInputAction.send : TextInputAction.newline,
                       decoration: InputDecoration(
-                        hintText: locked
+                        // "Waiting" only while a reply is on the way, not when sending is off.
+                        hintText: locked && enabled
                             ? l10n.chatComposerWaiting(personaLabel)
                             : (enterSends
                                 ? l10n.chatComposerHint(personaLabel)
