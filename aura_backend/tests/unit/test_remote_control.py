@@ -111,6 +111,11 @@ class TestRunDetail:
         b = run_detail("run_command", {"command": "cat f"}, big)["blocks"][0]
         assert len(b["stdout"]) == 4096 and b["truncated"] is True
 
+    def test_a_secret_files_change_is_counted_but_its_body_is_dropped(self) -> None:
+        d = run_detail("edit_file", {"path": "cfg/.env", "find": "A=1", "replace": "A=hunter2"}, "Edited cfg/.env (1 replacement) (+1 -1)")
+        assert (d["path"], d["added"], d["removed"], d["diff"]) == ("cfg/.env", 1, 1, None)
+        assert d["blocks"][0]["diff"] == "" and "hunter2" not in str(d)
+
     def test_other_tools_and_failed_edits_have_nothing(self) -> None:
         assert run_detail("calculator", {}, "4")["blocks"] == []
         assert run_detail("edit_file", {"path": "a"}, "boom", ok=False)["path"] is None
@@ -435,6 +440,16 @@ class TestSessions:
         assert (s["files_changed"], s["added"], s["removed"]) == (2, 5, 1)
         assert client.get("/api/v3/remote/sessions/s1/files/content?path=nope", headers=A).status_code == 404
 
+    def test_a_secret_file_the_ide_reports_is_not_served(self, env) -> None:
+        client, _, _ = env
+        _, link = _pair(client)
+        self._session(client, link)
+        client.post(f"/api/v3/remote/links/{link}/sessions/s1/events", headers=A, json={"events": [
+            {"kind": "file_change", "file": {"path": "app/.env", "added": 1, "removed": 0, "diff": "+KEY=x", "content": "KEY=x"}}]})
+        r = client.get("/api/v3/remote/sessions/s1/files/content?path=app/.env", headers=A)
+        assert r.status_code == 403 and "KEY=x" not in r.text and r.json()["details"]["reason"] == "secret_file"
+        assert client.get("/api/v3/remote/sessions/s1/files", headers=A).json()["files"][0]["path"] == "app/.env"
+
     def test_oversize_diffs_are_cut_and_marked(self, env) -> None:
         client, _, _ = env
         _, link = _pair(client)
@@ -579,5 +594,10 @@ class TestEngineerRunRoutes:
         assert client.get("/api/v3/engineering/runs/r1/file", headers=A).json() == {
             "path": "a.py", "added": 2, "removed": 1, "diff": "@@", "content": None}
         assert client.get("/api/v3/engineering/runs/r2/file", headers=A).status_code == 404
+        await container.engineer_runs.record(EngineerRun(
+            id=EngineerRunId("r3"), user_id=UserId("alice"), turn_id="t", correlation_id="c", persona="engineer",
+            tool="edit_file", call_id="c3", status="succeeded", created_at=now, updated_at=now, path=".env", added=1, removed=0))
+        refused = client.get("/api/v3/engineering/runs/r3/file", headers=A)
+        assert refused.status_code == 403 and refused.json()["details"]["reason"] == "secret_file"
         assert client.get("/api/v3/engineering/runs/r1", headers=B).status_code == 404
         assert client.get("/api/v3/engineering/runs/r1/file", headers=B).status_code == 404

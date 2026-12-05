@@ -3039,6 +3039,8 @@ def build_router(container: Any, *, authenticator: Any, rate_limiter: Any = None
             "updated_at": r.updated_at.isoformat(),
         }
 
+    from ..domain.engineer_output import is_secret_path
+
     async def _own_engineer_run(caller: Principal, run_id: str) -> Any:
         _refuse_service_key(caller, "read engineer runs")
         store = container.engineer_runs
@@ -3067,6 +3069,10 @@ def build_router(container: Any, *, authenticator: Any, rate_limiter: Any = None
             raise HTTPException(
                 status_code=404,
                 detail=NotFoundError("this run changed no file", details={"run_id": run_id}).to_dict(),
+            )
+        if is_secret_path(run.path):
+            raise AuthorizationError(
+                "this file is not shown", details={"run_id": run_id, "reason": "secret_file"},
             )
         return JSONResponse(content={
             "path": run.path, "added": run.added, "removed": run.removed,

@@ -35,7 +35,8 @@ import uuid
 from datetime import timedelta
 from typing import Any, Callable
 
-from ..domain.errors import ConflictError, NotFoundError, RateLimitedError, ValidationError
+from ..domain.engineer_output import is_secret_path
+from ..domain.errors import AuthorizationError, ConflictError, NotFoundError, RateLimitedError, ValidationError
 from ..domain.identifiers import UserId
 from ..domain.notifications import NotificationKind
 from ..domain.remote import (
@@ -564,6 +565,8 @@ def register_remote_ops(
         found = await store().get_file(owner, session_id, path)
         if found is None:
             raise NotFoundError("file not found in this session", details={"path": path})
+        if is_secret_path(found.path):
+            raise AuthorizationError("this file is not shown", details={"reason": "secret_file"})
         return JSONResponse(content={
             "path": found.path, "added": found.added, "removed": found.removed, "diff": found.diff,
             "content": found.content, "truncated": found.truncated,

@@ -18,8 +18,18 @@ from typing import Any, Mapping
 __all__ = [
     "MAX_RUN_DIFF_CHARS", "STREAM_BLOCK_CHARS", "DIFF_TOOLS", "COMMAND_TOOLS", "count_suffix",
     "diff_counts", "unified_diff", "parse_counts", "parse_command_result", "parse_test_summary",
-    "run_detail",
+    "run_detail", "is_secret_path",
 ]
+
+_SECRET_PATH = re.compile(
+    r"(^|/)(\.env[\w.]*|.*\.(pem|key|p12|pfx)|id_(rsa|ed25519|ecdsa).*|.*secret.*|.*credential.*)$", re.I
+)
+
+
+def is_secret_path(path: str | None) -> bool:
+    """Whether ``path`` looks like a file of secrets (``.env``, keys, certificates, credentials). Its
+    change is counted but its body is never stored or shown to the phone."""
+    return bool(path) and _SECRET_PATH.search(str(path).replace("\\", "/")) is not None
 
 #: A run's stored diff and the per-stream text of a live step frame are bounded.
 MAX_RUN_DIFF_CHARS = 16 * 1024
@@ -176,6 +186,12 @@ def run_detail(
                     out["path"] = str(op["path"])
     except Exception:  # noqa: BLE001 -- detail is a courtesy; the run is recorded without it
         return {"path": None, "added": None, "removed": None, "diff": None, "blocks": []}
+    # A secret file's change is counted, never kept: no diff body anywhere in the record.
+    if is_secret_path(out["path"]):
+        out["diff"] = None
+    for block in out["blocks"]:
+        if block.get("type") == "diff" and is_secret_path(block.get("path")):
+            block["diff"] = ""
     return out
 
 
