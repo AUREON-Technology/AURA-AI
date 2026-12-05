@@ -10,6 +10,33 @@ iOS:
 
 Evidence scale and refresh steps: [README.md](README.md).
 
+## Update 2026-12-05 (phone Engineer tab: alerts, quiet hours, Remote Control status, changes; branch `anas/aura-ide-phone`)
+
+**BUILT and TESTED locally, not CI-run, not live, not run on a device.** Spec
+`docs/superpowers/specs/2026-12-05-aura-ide-phone-design.md`, plan `docs/superpowers/plans/2026-12-05-aura-ide-phone.md`.
+The Engineer menu's **Notifications** and **Remote Control** rows, greyed until now, open real pages:
+
+- **Notifications:** Needs approval, Session finished, Errors and failed tests, and quiet hours
+  (start, end, the phone's time zone). Saving sends every switched-off kind back, so billing and
+  other alerts the page does not show are never turned on.
+- **Push registration (Android only):** `firebase_messaging` behind a small interface; the
+  permission prompt is asked when the first session is started, not at launch; unregistered at
+  sign-out; a tap on an alert opens the session or build. iOS and web register nothing: the
+  repository has no iOS Firebase file or Apple push key. **Whether the live server has push
+  configured (`AURA_PUSH_ENABLED`, a Firebase service-account file) was not checked, so no alert is
+  proven to reach a phone.**
+- **Remote Control** (Engineer menu, and one row under You > Settings on phone and web): paired
+  computers with online or offline and last seen, Disconnect. **No Pair button and no key shown on
+  the phone**: pairing a computer from the phone needs the computer's own daemon to redeem a key,
+  which this change does not build. "Auto-approve file edits" is greyed.
+- **Activity** shows `path +A −R` on a file change and opens its diff. The diff is built from what
+  the Engineer was asked to change, not read from the computer, and the page says so.
+
+Evidence: see the PR description for the counts. **Not shown:** an alert on a locked phone, the
+permission prompt on a device, quiet hours on a real clock at the boundary, screens beside the
+design, right-to-left by eye. The Engineer palette is the grey and `#3170DC` one already on `main`
+(the owner's choice in the shared contract), not the design's navy.
+
 ## Update 2026-12-05 (phone Engineer tab, phase 1 screens; branch `Anas/phone-engineer-phase1-screens`)
 
 **TESTED locally (Windows, Flutter 3.44.6), not live, not run on a device or emulator.** Built on
