@@ -11,6 +11,7 @@ import time
 from datetime import datetime, timezone
 from typing import Any, Callable
 
+from ..domain.notifications import NotificationKind, NotificationSettings
 from ..domain.push import MAX_TOKEN_CHARS, PLATFORMS, PushDevice, PushMessage
 from ..observability.logging import get_logger
 from ..ports.push import PushDeviceStore, PushSender
@@ -28,6 +29,7 @@ class PushNotifier:
     def __init__(
         self, store: PushDeviceStore, sender: PushSender | None, *, include_detail: bool = False,
         clock: Callable[[], float] = time.monotonic, metrics: Any = None,
+        settings: Any = None, wall_clock: Callable[[], datetime] | None = None,
     ) -> None:
         self._store = store
         self._sender = sender
@@ -35,6 +37,11 @@ class PushNotifier:
         self._clock = clock
         self._metrics = metrics
         self._last: dict[str, float] = {}
+        self._last_reply: dict[str, float] = {}
+        #: The person's notification settings (kinds, push switch, quiet hours). Without a store,
+        #: every push is allowed -- the behaviour before settings were consulted.
+        self._settings = settings
+        self._wall = wall_clock or (lambda: datetime.now(timezone.utc))
 
     @property
     def delivering(self) -> bool:
@@ -56,11 +63,27 @@ class PushNotifier:
     async def unregister(self, user_id: str, device_id: str) -> bool:
         return await self._store.remove(user_id, device_id)
 
+    async def _allowed(self, user_id: str, kind: str) -> bool:
+        """Whether the person's settings let a push of ``kind`` go out now. A settings read that fails
+        allows it: a push is a nudge, and a database blip must not silence an approval request."""
+        if self._settings is None:
+            return True
+        try:
+            from ..domain.identifiers import UserId
+
+            stored = await self._settings.get(UserId(user_id)) or NotificationSettings()
+            return stored.push_allowed(kind, self._wall())
+        except Exception:  # noqa: BLE001
+            logger.warning("could not read notification settings; allowing the push", exc_info=False)
+            return True
+
     async def notify_approval_needed(self, user_id: str, *, headline: str = "", turn_id: str = "",
                                      session_id: str = "") -> int:
         """Push "something is waiting for you" to the user's devices; how many accepted it. Never
         raises: a push is a nicety and must not break the turn that triggered it."""
         if self._sender is None:
+            return 0
+        if not await self._allowed(user_id, NotificationKind.APPROVAL_PENDING):
             return 0
         now = self._clock()
         last = self._last.get(user_id)
@@ -80,7 +103,7 @@ class PushNotifier:
     async def notify_task_update(self, user_id: str, *, kind: str, task_id: str) -> int:
         """Push that a project needs a look (``plan_ready``) or is done (``task_finished``), in
         generic words only -- no goal text on a lock screen (ADR-060, ADR-065). Never raises."""
-        if self._sender is None:
+        if self._sender is None or not await self._allowed(user_id, kind):
             return 0
         body = ("A plan is ready for your review." if kind == "plan_ready"
                 else "A task has finished.")
@@ -91,6 +114,48 @@ class PushNotifier:
         try:
             return await self._deliver(user_id, message)
         except Exception:
+            return 0
+
+    async def notify_chat_reply(self, user_id: str, *, session_id: str, link_id: str = "") -> int:
+        """Push that the assistant answered in a phone-linked IDE session -- generic words only, at most
+        one per session every ``MIN_INTERVAL_S``. Never raises."""
+        if self._sender is None:
+            return 0
+        try:
+            if not await self._allowed(user_id, NotificationKind.CHAT_REPLY):
+                return 0
+            key, now = f"{user_id}:{session_id}", self._clock()
+            last = self._last_reply.get(key)
+            if last is not None and now - last < MIN_INTERVAL_S:
+                return 0
+            self._last_reply[key] = now
+            if len(self._last_reply) > 5000:
+                for old in sorted(self._last_reply, key=self._last_reply.get)[:2500]:
+                    self._last_reply.pop(old, None)
+            message = PushMessage(
+                title="AURA", body="You have a new reply.", collapse_key=f"reply-{session_id}",
+                data={"type": "chat_reply", "session_id": session_id, "link_id": link_id},
+            )
+            return await self._deliver(user_id, message)
+        except Exception:  # noqa: BLE001
+            return 0
+
+    async def notify_session_event(self, user_id: str, *, kind: str, session_id: str, link_id: str = "") -> int:
+        """Push that a phone-linked IDE session finished or failed -- generic words, ids only. Never raises."""
+        if self._sender is None:
+            return 0
+        try:
+            if kind not in (NotificationKind.SESSION_FINISHED, NotificationKind.SESSION_FAILED):
+                return 0
+            if not await self._allowed(user_id, kind):
+                return 0
+            body = "A code session has finished." if kind == NotificationKind.SESSION_FINISHED else "A code session has failed."
+            message = PushMessage(
+                title="AURA", body=body, collapse_key=f"session-{session_id}",
+                data={"type": kind, "session_id": session_id, "link_id": link_id},
+            )
+            return await self._deliver(user_id, message)
+        except Exception:  # noqa: BLE001
             return 0
 
     async def _deliver(self, user_id: str, message: PushMessage) -> int:

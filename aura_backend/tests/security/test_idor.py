@@ -86,6 +86,42 @@ def _alice_can_still_find_her_document(client) -> bool:
 
 #: (method, path) -> the test(s) in this file that prove the IDOR property for it.
 COVERED = {
+    ("GET", "/api/v3/engineering/runs/{run_id}"):
+        "TestRemoteControl::test_bob_cannot_read_alices_engineer_run_or_its_file",
+    ("GET", "/api/v3/engineering/runs/{run_id}/file"):
+        "TestRemoteControl::test_bob_cannot_read_alices_engineer_run_or_its_file",
+    ("DELETE", "/api/v3/remote/desktops/{link_id}"):
+        "TestRemoteControl::test_bob_cannot_revoke_or_change_alices_link",
+    ("DELETE", "/api/v3/remote/phones/{link_id}"):
+        "TestRemoteControl::test_bob_cannot_revoke_or_change_alices_link",
+    ("PATCH", "/api/v3/remote/links/{link_id}"):
+        "TestRemoteControl::test_bob_cannot_revoke_or_change_alices_link",
+    ("POST", "/api/v3/remote/desktops/{link_id}/reconnect"):
+        "TestRemoteControl::test_bob_cannot_revoke_or_change_alices_link",
+    ("POST", "/api/v3/remote/links/{link_id}/heartbeat"):
+        "TestRemoteControl::test_bob_cannot_revoke_or_change_alices_link",
+    ("GET", "/api/v3/remote/pair/keys/{pairing_id}"):
+        "TestRemoteControl::test_bob_cannot_poll_alices_pairing_key",
+    ("PUT", "/api/v3/remote/links/{link_id}/projects/{project_id}"):
+        "TestRemoteControl::test_bob_cannot_publish_into_alices_link",
+    ("PUT", "/api/v3/remote/links/{link_id}/sessions/{session_id}"):
+        "TestRemoteControl::test_bob_cannot_publish_into_alices_link",
+    ("POST", "/api/v3/remote/links/{link_id}/sessions/{session_id}/events"):
+        "TestRemoteControl::test_bob_cannot_publish_into_alices_link",
+    ("GET", "/api/v3/remote/links/{link_id}/sessions/{session_id}/commands"):
+        "TestRemoteControl::test_bob_cannot_publish_into_alices_link",
+    ("GET", "/api/v3/remote/projects/{link_id}/{project_id}/sessions"):
+        "TestRemoteControl::test_bob_cannot_read_alices_projects_and_sessions",
+    ("GET", "/api/v3/remote/sessions/{session_id}"):
+        "TestRemoteControl::test_bob_cannot_read_alices_projects_and_sessions",
+    ("GET", "/api/v3/remote/sessions/{session_id}/events"):
+        "TestRemoteControl::test_bob_cannot_read_alices_projects_and_sessions",
+    ("GET", "/api/v3/remote/sessions/{session_id}/files"):
+        "TestRemoteControl::test_bob_cannot_read_alices_projects_and_sessions",
+    ("GET", "/api/v3/remote/sessions/{session_id}/files/content"):
+        "TestRemoteControl::test_bob_cannot_read_alices_projects_and_sessions",
+    ("POST", "/api/v3/remote/sessions/{session_id}/commands"):
+        "TestRemoteControl::test_bob_cannot_command_alices_session",
     ("DELETE", "/api/v3/push/devices/{device_id}"):
         "TestPushDevices::test_bob_cannot_remove_alices_push_device",
     ("DELETE", "/api/v3/knowledge/documents/{document_id}"):
@@ -1180,3 +1216,74 @@ class TestWorkspaces:
     def test_bob_cannot_revoke_alices_invite(self, client, team) -> None:
         self._refused(client.delete(f"/api/v3/workspaces/{team[0]}/invites/{team[1]}", headers=AUTH_B))
         assert self._unchanged(client, team[0])
+
+
+class TestRemoteControl:
+    """Phone <-> desktop IDE links and what the IDE publishes: every one is its owner's alone."""
+
+    @staticmethod
+    def _alice(client):
+        key = client.post("/api/v3/remote/pair/keys", headers=AUTH_A).json()
+        link = client.post("/api/v3/remote/pair/accept", headers=AUTH_A,
+                           json={"key": key["key"], "device_name": "ALICE-PC"}).json()["link_id"]
+        client.put(f"/api/v3/remote/links/{link}/projects/p1", headers=AUTH_A, json={"name": "secret-project", "file_count": 9})
+        client.put(f"/api/v3/remote/links/{link}/sessions/s1", headers=AUTH_A, json={"project_id": "p1", "title": "secret-title"})
+        client.post(f"/api/v3/remote/links/{link}/sessions/s1/events", headers=AUTH_A, json={"events": [
+            {"kind": "file_change", "file": {"path": "secret.py", "added": 1, "removed": 0, "diff": "+secret", "content": "secret"}}]})
+        return key, link
+
+    def test_bob_cannot_poll_alices_pairing_key(self, client) -> None:
+        key, _ = self._alice(client)
+        assert client.get(f"/api/v3/remote/pair/keys/{key['pairing_id']}", headers=AUTH_B).status_code == 404
+
+    def test_bob_cannot_revoke_or_change_alices_link(self, client) -> None:
+        _, link = self._alice(client)
+        client.delete(f"/api/v3/remote/desktops/{link}", headers=AUTH_B)
+        client.delete(f"/api/v3/remote/phones/{link}", headers=AUTH_B)
+        assert client.patch(f"/api/v3/remote/links/{link}", headers=AUTH_B, json={"idle_timeout_minutes": 1}).status_code == 404
+        assert client.post(f"/api/v3/remote/desktops/{link}/reconnect", headers=AUTH_B).status_code == 404
+        assert client.post(f"/api/v3/remote/links/{link}/heartbeat", headers=AUTH_B, json={"side": "phone"}).status_code == 404
+        [still] = client.get("/api/v3/remote/desktops", headers=AUTH_A).json()["desktops"]
+        assert still["link_id"] == link and still["idle_timeout_minutes"] is None
+        assert client.get("/api/v3/remote/desktops", headers=AUTH_B).json()["desktops"] == []
+
+    def test_bob_cannot_publish_into_alices_link(self, client) -> None:
+        _, link = self._alice(client)
+        assert client.put(f"/api/v3/remote/links/{link}/projects/p2", headers=AUTH_B, json={"name": "x"}).status_code == 404
+        assert client.put(f"/api/v3/remote/links/{link}/sessions/s1", headers=AUTH_B, json={"project_id": "p1", "title": "pwned"}).status_code == 404
+        assert client.post(f"/api/v3/remote/links/{link}/sessions/s1/events", headers=AUTH_B,
+                           json={"events": [{"kind": "step", "text": "x"}]}).status_code == 404
+        assert client.get(f"/api/v3/remote/links/{link}/sessions/s1/commands", headers=AUTH_B).status_code == 404
+        assert client.get("/api/v3/remote/sessions/s1", headers=AUTH_A).json()["title"] == "secret-title"
+
+    def test_bob_cannot_read_alices_projects_and_sessions(self, client) -> None:
+        _, link = self._alice(client)
+        for url in (f"/api/v3/remote/projects/{link}/p1/sessions", "/api/v3/remote/sessions/s1",
+                    "/api/v3/remote/sessions/s1/events", "/api/v3/remote/sessions/s1/files",
+                    "/api/v3/remote/sessions/s1/files/content?path=secret.py"):
+            r = client.get(url, headers=AUTH_B)
+            assert r.status_code == 404 and "secret" not in r.text, url
+        assert client.get("/api/v3/remote/projects", headers=AUTH_B).json()["projects"] == []
+        assert client.get("/api/v3/remote/sessions", headers=AUTH_B).json()["sessions"] == []
+
+    def test_bob_cannot_command_alices_session(self, client) -> None:
+        _, link = self._alice(client)
+        r = client.post("/api/v3/remote/sessions/s1/commands", headers=AUTH_B, json={"kind": "message", "text": "rm -rf"})
+        assert r.status_code == 404
+        assert client.get(f"/api/v3/remote/links/{link}/sessions/s1/commands", headers=AUTH_A).json()["commands"] == []
+
+    def test_bob_cannot_read_alices_engineer_run_or_its_file(self, container, client) -> None:
+        from datetime import datetime, timezone
+
+        from aura_core.domain.engineering import EngineerRun
+        from aura_core.domain.identifiers import EngineerRunId
+
+        now = datetime.now(timezone.utc)
+        asyncio.run(container.engineer_runs.record(EngineerRun(
+            id=EngineerRunId("alice-run"), user_id=UserId(ALICE), turn_id="t", correlation_id="c", persona="engineer",
+            tool="edit_file", call_id="c1", status="succeeded", created_at=now, updated_at=now,
+            path="private_notes.py", added=1, removed=0, diff="+PELICAN")))
+        for url in ("/api/v3/engineering/runs/alice-run", "/api/v3/engineering/runs/alice-run/file"):
+            r = client.get(url, headers=AUTH_B)
+            assert r.status_code == 404 and "PELICAN" not in r.text
+            assert client.get(url, headers=AUTH_A).status_code == 200

@@ -696,6 +696,9 @@ class InMemoryEngineerRunStore:
         matches.sort(key=lambda r: r.created_at, reverse=True)
         return matches[:limit]
 
+    async def get_for_user(self, user_id: UserId, run_id: str) -> EngineerRun | None:
+        return next((r for r in reversed(self._runs) if r.user_id == user_id and r.id.value == run_id), None)
+
 
 class InMemoryWorkspaceStore:
     """Reference implementation of :class:`~aura_core.ports.coding.WorkspaceStore`.

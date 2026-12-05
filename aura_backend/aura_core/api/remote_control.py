@@ -1,143 +1,75 @@
-"""Phone <-> desktop IDE linking ("Connected desktops" / "Remote Control").
+"""Remote control: a phone linked to a signed-in desktop IDE (``/api/v3/remote/*``).
 
-The contract is ``docs/superpowers/specs/2026-12-05-ide-remote-shared-contract.md``. Direction is
-the reverse of ``/auth/desktop/pair``: the phone asks for a short key, the signed-in IDE accepts it.
+The contract is ``docs/superpowers/specs/2026-12-05-ide-backend-api-contract.md``; the model is
+``domain/remote.py``. In one paragraph: the **phone** makes a short key, the **desktop** redeems it,
+and the pair becomes a *link*. The IDE publishes what only it can see (projects, a code session, its
+events, the files it changed); the phone reads that, sends messages and stop requests back, and
+approves held calls the way it always has -- ``GET /approvals`` and ``POST /chat`` with
+``approval_ids`` -- so approval keeps its one-time, bound-to-the-call guarantees. Nothing here lets a
+phone run anything: a link grants no power over the computer.
 
-    POST   /remote/pair/keys               phone: new key (6 chars, 10 minutes, single use)
-    GET    /remote/pair/keys/{pairing_id}  phone: pending | linked | expired
-    POST   /remote/pair/accept             desktop: spend a key
-    GET    /remote/desktops                phone: linked desktops and whether one is online
-    GET    /remote/phones                  desktop: linked phones
-    DELETE /remote/desktops/{link_id}      either side unlinks (also ``/remote/phones/{link_id}``)
+    PHONE   POST   /remote/pair/keys                       GET /remote/pair/keys/{pairing_id}
+            GET    /remote/desktops                         DELETE /remote/desktops/{link_id}
+            POST   /remote/desktops/{link_id}/reconnect
+            GET    /remote/projects                         GET /remote/projects/{link_id}/{project_id}/sessions
+            GET    /remote/sessions                         GET /remote/sessions/{id}/events
+            GET    /remote/sessions/{id}/files              GET /remote/sessions/{id}/files/content
+            POST   /remote/sessions/{id}/commands
+    DESKTOP POST   /remote/pair/accept                      GET /remote/phones      DELETE /remote/phones/{link_id}
+            PUT    /remote/links/{link_id}/projects/{project_id}
+            PUT    /remote/links/{link_id}/sessions/{session_id}
+            POST   /remote/links/{link_id}/sessions/{session_id}/events
+            GET    /remote/links/{link_id}/sessions/{session_id}/commands
+    EITHER  PATCH  /remote/links/{link_id}                  POST /remote/links/{link_id}/heartbeat
 
-**A link grants nothing by itself.** Running anything on the computer still needs the daemon's own
-remote-control switch and per-call confirmation on the phone (``aura_hostd`` ``task_handler``); a
-link is a label of "this phone and this IDE belong to the same person", which is why both calls
-need the same account (a key spent under another account answers like an unknown key).
+**Both sides are the same account.** Every statement takes the caller's user id; another person's id
+answers exactly as a missing one (404), and a service key is refused. A key redeemed under another
+account is "invalid", never "someone else's".
 
-State is held in this process (like ``services/device_pairing`` without Redis): a restart drops
-pending keys, and the person asks for a new one. Links are rebuilt by pairing again. A deployment
-running several workers must put this behind a shared store before relying on it.
-
-No ``from __future__ import annotations``, like the other API modules.
+No ``from __future__ import annotations``, like the other API modules (FastAPI reads the annotations).
 """
 
-import secrets
+import asyncio
+import json
 import uuid
-from datetime import datetime, timedelta, timezone
+from datetime import timedelta
 from typing import Any, Callable
 
-from ..domain.errors import NotFoundError, RateLimitedError
+from ..domain.engineer_output import is_secret_path
+from ..domain.errors import AuthorizationError, ConflictError, NotFoundError, RateLimitedError, ValidationError
+from ..domain.identifiers import UserId
+from ..domain.notifications import NotificationKind
+from ..domain.remote import (
+    COMMAND_KINDS, EVENT_KINDS, KEY_TTL_S, LINK_IDLE, MAX_CONTENT_CHARS, MAX_DIFF_CHARS, MAX_TEXT_CHARS,
+    SESSION_STATUSES, DeviceLink, FileChange, PairingKey, RemoteProject, RemoteSession, clip,
+    format_key, generate_key, normalize_key, valid_client_id,
+)
+from ..domain.remote import KEY_ALPHABET  # noqa: E402  (re-exported)
 
-KEY_TTL = timedelta(minutes=10)
-KEY_ALPHABET = "ABCDEFGHJKMNPQRSTUVWXYZ23456789"  # no 0/O/1/I/L: read off a phone, typed on a PC
-KEY_LENGTH = 6
+__all__ = ["register_remote_ops", "normalize_key", "KEY_ALPHABET"]
+
 KEYS_PER_HOUR = 10
-WRONG_KEYS = 5
-WRONG_KEY_WINDOW = timedelta(minutes=10)
+FAILED_ACCEPTS = 5
+FAILED_ACCEPT_WINDOW = timedelta(minutes=10)
 MAX_LINKS_PER_USER = 10
-
-__all__ = ["RemotePairings", "normalize_key", "register_remote_control_ops"]
-
-
-def normalize_key(raw: str) -> str:
-    """``a7k 92x`` / ``A7K-92X`` -> ``A7K92X``. Anything not in the alphabet is dropped."""
-    return "".join(c for c in raw.upper() if c in KEY_ALPHABET)
-
-
-def _display(key: str) -> str:
-    return f"{key[:3]}-{key[3:]}"
+MAX_EVENTS_PER_CALL = 50
+MAX_BLOCKS_PER_EVENT = 20
+MAX_BLOCK_BYTES = 16 * 1024
+#: The IDE's writes count as a heartbeat, but are only persisted this often.
+TOUCH_EVERY_S = 15
+MAX_WAIT_S = 25
+_POLL_STEP_S = 0.5
 
 
-class RemotePairings:
-    """Keys and links, per user. Pure: the clock is passed in, so expiry is tested without sleeping."""
-
-    def __init__(self) -> None:
-        self._pending: dict[str, dict[str, Any]] = {}  # pairing_id -> record
-        self._by_key: dict[str, str] = {}  # normalized key -> pairing_id
-        self._links: dict[str, dict[str, dict[str, Any]]] = {}  # user -> link_id -> link
-        self._issued: dict[str, list[datetime]] = {}
-        self._wrong: dict[str, list[datetime]] = {}
-
-    # -- phone ----------------------------------------------------------------------------
-    def create_key(self, user: str, now: datetime, *, phone_name: str | None = None) -> dict[str, Any]:
-        recent = [t for t in self._issued.get(user, []) if now - t < timedelta(hours=1)]
-        if len(recent) >= KEYS_PER_HOUR:
-            raise RateLimitedError("Too many pairing keys; try again later.", retry_after=600)
-        self._issued[user] = recent + [now]
-        for pid, rec in list(self._pending.items()):
-            if rec["user"] == user and rec["status"] == "pending":  # a new key cancels the old one
-                self._drop(pid)
-        pid = str(uuid.uuid4())
-        key = "".join(secrets.choice(KEY_ALPHABET) for _ in range(KEY_LENGTH))
-        while key in self._by_key:  # vanishingly rare; never hand out a live key twice
-            key = "".join(secrets.choice(KEY_ALPHABET) for _ in range(KEY_LENGTH))
-        expires = now + KEY_TTL
-        self._pending[pid] = {"user": user, "key": key, "status": "pending", "expires_at": expires,
-                              "phone_name": (phone_name or "")[:80] or None, "link": None}
-        self._by_key[key] = pid
-        return {"pairing_id": pid, "key": _display(key), "expires_in": int(KEY_TTL.total_seconds()),
-                "expires_at": expires.isoformat().replace("+00:00", "Z")}
-
-    def poll(self, user: str, pairing_id: str, now: datetime) -> dict[str, Any]:
-        rec = self._pending.get(pairing_id)
-        if rec is None or rec["user"] != user:
-            raise NotFoundError("pairing not found", details={"pairing_id": pairing_id})
-        if rec["status"] == "linked":
-            link = rec["link"]
-            return {"status": "linked", "desktop": {
-                "link_id": link["link_id"], "device_name": link["device_name"], "platform": link["platform"]}}
-        if now >= rec["expires_at"]:
-            return {"status": "expired", "desktop": None}
-        return {"status": "pending", "desktop": None}
-
-    # -- desktop --------------------------------------------------------------------------
-    def accept(self, user: str, raw_key: str, now: datetime, *, device_name: str, platform: str) -> dict[str, Any] | None:
-        """The link, or ``None`` for every kind of bad key (unknown, expired, used, foreign account)."""
-        wrong = [t for t in self._wrong.get(user, []) if now - t < WRONG_KEY_WINDOW]
-        if len(wrong) >= WRONG_KEYS:
-            raise RateLimitedError("Too many wrong keys; try again in a few minutes.", retry_after=600)
-        pid = self._by_key.get(normalize_key(raw_key))
-        rec = self._pending.get(pid) if pid else None
-        ok = rec is not None and rec["user"] == user and rec["status"] == "pending" and now < rec["expires_at"]
-        if not ok:
-            self._wrong[user] = wrong + [now]
-            return None
-        mine = self._links.setdefault(user, {})
-        if len(mine) >= MAX_LINKS_PER_USER:
-            oldest = min(mine.values(), key=lambda l: l["linked_at"])
-            mine.pop(oldest["link_id"], None)
-        link = {"link_id": str(uuid.uuid4()), "device_name": (device_name or "Desktop")[:80],
-                "platform": platform if platform in ("windows", "macos", "linux") else "unknown",
-                "phone_name": rec["phone_name"], "linked_at": now, "last_seen_at": None}
-        mine[link["link_id"]] = link
-        rec["status"], rec["link"] = "linked", link
-        self._by_key.pop(rec["key"], None)  # single use
-        self._wrong.pop(user, None)
-        return link
-
-    # -- both -----------------------------------------------------------------------------
-    def links(self, user: str) -> list[dict[str, Any]]:
-        return sorted(self._links.get(user, {}).values(), key=lambda l: l["linked_at"], reverse=True)
-
-    def touch(self, user: str, now: datetime) -> None:
-        for link in self._links.get(user, {}).values():
-            link["last_seen_at"] = now
-
-    def unlink(self, user: str, link_id: str) -> bool:
-        return self._links.get(user, {}).pop(link_id, None) is not None
-
-    def _drop(self, pairing_id: str) -> None:
-        rec = self._pending.pop(pairing_id, None)
-        if rec is not None:
-            self._by_key.pop(rec["key"], None)
+class LinkIdleError(ConflictError):
+    kind = "link_idle"
 
 
-def _iso(value: datetime | None) -> str | None:
-    return value.isoformat().replace("+00:00", "Z") if value else None
+class DesktopOfflineError(ConflictError):
+    kind = "desktop_offline"
 
 
-def register_remote_control_ops(
+def register_remote_ops(
     router: Any,
     container: Any,
     *,
@@ -148,92 +80,548 @@ def register_remote_control_ops(
     enforce_rate_limit: Callable,
     Request: Any,
 ) -> None:
-    from fastapi import HTTPException
+    from fastapi import HTTPException, Query
     from pydantic import BaseModel, Field
 
     class AcceptRequest(BaseModel):
         key: str = Field(min_length=1, max_length=32)
-        device_name: str = Field(default="Desktop", max_length=80)
-        platform: str = Field(default="unknown", max_length=16)
+        device_name: str = Field(min_length=1, max_length=100)
+        platform: str | None = Field(default=None, max_length=32)
+        daemon_device_id: str | None = Field(default=None, max_length=128)
+        idle_timeout_minutes: int | None = Field(default=None, ge=1, le=1440)
 
-    class CreateRequest(BaseModel):
-        phone_name: str | None = Field(default=None, max_length=80)
+    class CreateKeyRequest(BaseModel):
+        phone_name: str | None = Field(default=None, max_length=100)
 
-    def pairings() -> RemotePairings:
-        found = getattr(container, "remote_pairings", None)
+    class PatchLinkRequest(BaseModel):
+        idle_timeout_minutes: int | None = Field(default=None, ge=1, le=1440)
+
+    class HeartbeatRequest(BaseModel):
+        side: str = Field(pattern="^(desktop|phone)$")
+
+    class ProjectRequest(BaseModel):
+        name: str = Field(min_length=1, max_length=200)
+        file_count: int | None = Field(default=None, ge=0)
+        branch: str | None = Field(default=None, max_length=200)
+
+    class SessionRequest(BaseModel):
+        project_id: str = Field(min_length=1, max_length=64)
+        title: str = Field(default="", max_length=300)
+        status: str = Field(default="running", max_length=32)
+
+    class EventIn(BaseModel):
+        kind: str = Field(max_length=32)
+        role: str | None = Field(default=None, max_length=16)
+        text: str = Field(default="", max_length=MAX_TEXT_CHARS * 4)
+        blocks: list[dict[str, Any]] = Field(default_factory=list, max_length=MAX_BLOCKS_PER_EVENT * 4)
+        file: dict[str, Any] | None = None
+
+    class EventsRequest(BaseModel):
+        events: list[EventIn] = Field(min_length=1, max_length=MAX_EVENTS_PER_CALL)
+
+    class CommandRequest(BaseModel):
+        kind: str = Field(max_length=16)
+        text: str = Field(default="", max_length=MAX_TEXT_CHARS * 4)
+
+    # -- helpers -------------------------------------------------------------------------
+
+    def store() -> Any:
+        found = getattr(container, "remote_control", None)
         if found is None:
-            found = RemotePairings()
-            container.remote_pairings = found
+            raise NotFoundError("remote control is not available on this deployment")
         return found
 
-    def person(caller: Any) -> str:
+    def owner_of(caller: Any) -> str:
         if caller.is_service:
             raise NotFoundError("a service key has no linked devices")
         return caller.user_id.value
 
-    def now() -> datetime:
-        return container.clock.now() if getattr(container, "clock", None) else datetime.now(timezone.utc)
+    def now() -> Any:
+        return container.clock.now()
 
-    async def daemon_state(caller: Any) -> tuple[bool, Any]:
+    def iso(value: Any) -> str | None:
+        return value.isoformat() if value is not None else None
+
+    async def link_or_404(owner: str, link_id: str) -> DeviceLink:
+        found = await store().get_link(owner, link_id)
+        if found is None:
+            raise NotFoundError("link not found", details={"link_id": link_id})
+        return found
+
+    async def session_or_404(owner: str, session_id: str) -> RemoteSession:
+        found = await store().get_session(owner, session_id)
+        if found is None:
+            raise NotFoundError("session not found", details={"session_id": session_id})
+        return found
+
+    async def daemon_session(link: DeviceLink) -> Any:
+        """That computer's live daemon session (its own when the IDE gave its daemon id, else the
+        account's most recent one), or ``None``."""
         registry = getattr(container, "host_agent_registry", None)
-        session = await registry.resolve(caller.user_id) if registry is not None else None
-        if session is None:
-            return False, None
+        if registry is None:
+            return None
         try:
-            result = await session.call("list_roots", {}, timeout_s=5.0)
-        except Exception:
-            return True, None
-        flag = result.get("remote_control") if isinstance(result, dict) else None
-        return True, bool(flag) if isinstance(flag, bool) else None
+            uid = UserId(link.owner_id)
+            return await registry.resolve(uid, link.daemon_device_id) if link.daemon_device_id else await registry.resolve(uid)
+        except Exception:  # noqa: BLE001 -- "unknown" must read as "not connected", never as a 500
+            return None
+
+    async def link_view(link: DeviceLink, *, probe_daemon: bool = True) -> dict[str, Any]:
+        at = now()
+        session = await daemon_session(link)
+        remote_control = None
+        if session is not None and probe_daemon:
+            try:
+                result = await session.call("list_roots", {}, timeout_s=3.0)
+                remote_control = bool(result.get("remote_control", False)) if isinstance(result, dict) else None
+            except Exception:  # noqa: BLE001 -- an older daemon, or one that went away mid-call
+                remote_control = None
+        return {
+            "link_id": link.link_id,
+            "device_name": link.device_name,
+            "platform": link.platform,
+            "linked_at": iso(link.created_at),
+            "online": session is not None or link.desktop_alive(at),
+            "daemon_connected": session is not None,
+            "remote_control": remote_control,
+            "last_active_at": iso(link.last_active_at()),
+            "status": link.status(at),
+            "idle_timeout_minutes": link.idle_timeout_minutes,
+        }
+
+    async def desktop_is_online(link: DeviceLink) -> bool:
+        return link.desktop_alive(now()) or await daemon_session(link) is not None
+
+    async def touch(link: DeviceLink, *, side: str, force: bool = False) -> DeviceLink:
+        """Record that ``side`` was just seen. The desktop's writes are frequent, so they are
+        persisted at most every ``TOUCH_EVERY_S``."""
+        at = now()
+        field = "desktop_seen_at" if side == "desktop" else "phone_seen_at"
+        last = getattr(link, field)
+        if not force and last is not None and (at - last).total_seconds() < TOUCH_EVERY_S:
+            return link
+        from dataclasses import replace
+
+        updated = replace(link, **{field: at})
+        await store().save_link(updated)
+        return updated
+
+    async def require_phone_active(link: DeviceLink) -> None:
+        if link.status(now()) == LINK_IDLE:
+            raise LinkIdleError("this link went idle; reconnect it to continue", details={"link_id": link.link_id})
+
+    def project_view(p: RemoteProject, link: DeviceLink, session_count: int, last_activity: Any, online: bool) -> dict[str, Any]:
+        return {
+            "project_id": p.project_id, "link_id": p.link_id, "desktop_name": link.device_name, "name": p.name,
+            "file_count": p.file_count, "branch": p.branch, "session_count": session_count,
+            "last_activity_at": iso(last_activity), "online": online,
+        }
+
+    async def session_view(s: RemoteSession) -> dict[str, Any]:
+        stats = await store().session_stats(s.owner_id, s.session_id)
+        return {
+            "session_id": s.session_id, "link_id": s.link_id, "project_id": s.project_id, "title": s.title,
+            "status": s.status, "created_at": iso(s.created_at), "updated_at": iso(s.updated_at),
+            "last_seq": stats["last_seq"], "files_changed": stats["files_changed"],
+            "added": stats["added"], "removed": stats["removed"],
+        }
+
+    # -- phone: pairing keys -------------------------------------------------------------
 
     @router.post("/remote/pair/keys", status_code=201)
-    async def create_key(request: Request, body: CreateRequest | None = None, caller: Any = Depends(principal)) -> Any:
+    async def create_key(request: Request, payload: CreateKeyRequest | None = None, caller: Any = Depends(principal)) -> Any:
+        """Make a pairing key: six characters shown ``A7K-92X``, ten minutes, single use. Cancels the
+        account's older pending key. Ten a hour."""
         await enforce_rate_limit(request, caller, "read")
-        return JSONResponse(status_code=201, content=pairings().create_key(
-            person(caller), now(), phone_name=body.phone_name if body else None))
+        owner = owner_of(caller)
+        at = now()
+        if await store().keys_created_since(owner, at - timedelta(hours=1)) >= KEYS_PER_HOUR:
+            raise RateLimitedError("too many pairing keys; try again later", retry_after=600)
+        key = PairingKey(
+            pairing_id=uuid.uuid4().hex, owner_id=owner, key=generate_key(), created_at=at,
+            expires_at=at + timedelta(seconds=KEY_TTL_S), phone_name=(payload.phone_name if payload else None),
+        )
+        await store().create_key(key)
+        return JSONResponse(status_code=201, content={
+            "pairing_id": key.pairing_id, "key": format_key(key.key), "expires_in": KEY_TTL_S,
+            "expires_at": key.expires_at.isoformat(),
+        })
 
     @router.get("/remote/pair/keys/{pairing_id}")
     async def poll_key(request: Request, pairing_id: str, caller: Any = Depends(principal)) -> Any:
         await enforce_rate_limit(request, caller, "read")
-        return JSONResponse(content=pairings().poll(person(caller), pairing_id, now()))
+        owner = owner_of(caller)
+        key = await store().get_key(owner, pairing_id)
+        if key is None:
+            raise NotFoundError("pairing key not found", details={"pairing_id": pairing_id})
+        state = key.state(now())
+        desktop = None
+        if state == "linked" and key.link_id:
+            link = await store().get_link(owner, key.link_id)
+            if link is not None:
+                desktop = {"link_id": link.link_id, "device_name": link.device_name, "platform": link.platform}
+            else:
+                state = "expired"  # linked, then revoked before the phone looked
+        return JSONResponse(content={"status": state, "desktop": desktop})
+
+    # -- desktop: redeem -----------------------------------------------------------------
 
     @router.post("/remote/pair/accept")
-    async def accept_key(request: Request, body: AcceptRequest, caller: Any = Depends(principal)) -> Any:
+    async def accept_key(request: Request, payload: AcceptRequest, caller: Any = Depends(principal)) -> Any:
+        """Redeem a phone's key. A wrong, expired, used or foreign key is one answer (400) that never
+        says which; five wrong ones in ten minutes is a 429."""
         await enforce_rate_limit(request, caller, "read")
-        link = pairings().accept(person(caller), body.key, now(), device_name=body.device_name,
-                                 platform=body.platform.lower())
+        owner = owner_of(caller)
+        at = now()
+        if await store().failed_accepts_since(owner, at - FAILED_ACCEPT_WINDOW) >= FAILED_ACCEPTS:
+            raise RateLimitedError("too many wrong keys; try again in a few minutes", retry_after=600)
+        if len(await store().list_links(owner)) >= MAX_LINKS_PER_USER:
+            raise ConflictError(
+                f"this account already has {MAX_LINKS_PER_USER} linked devices; remove one first",
+                details={"reason": "too_many_links"},
+            )
+        normalized = normalize_key(payload.key)
+        link = None
+        if normalized is not None:
+            link = await store().link_with_key(owner, normalized, DeviceLink(
+                link_id=uuid.uuid4().hex, owner_id=owner, device_name=payload.device_name.strip() or "Desktop",
+                platform=payload.platform, created_at=at, daemon_device_id=payload.daemon_device_id,
+                desktop_seen_at=at, idle_timeout_minutes=payload.idle_timeout_minutes,
+            ), at)
         if link is None:
+            await store().note_failed_accept(owner, at)
             raise HTTPException(status_code=400, detail="Key is invalid, expired, or already used.")
-        return JSONResponse(content={"link_id": link["link_id"], "phone_name": link["phone_name"]})
+        return JSONResponse(content={"link_id": link.link_id, "phone_name": link.phone_name})
+
+    # -- links ---------------------------------------------------------------------------
 
     @router.get("/remote/desktops")
     async def list_desktops(request: Request, caller: Any = Depends(principal)) -> Any:
         await enforce_rate_limit(request, caller, "read")
-        user = person(caller)
-        online, remote = await daemon_state(caller)
-        if online:
-            pairings().touch(user, now())
-        return JSONResponse(content={"desktops": [
-            {"link_id": l["link_id"], "device_name": l["device_name"], "platform": l["platform"],
-             "linked_at": _iso(l["linked_at"]), "online": online, "remote_control": remote}
-            for l in pairings().links(user)]})
+        links = await store().list_links(owner_of(caller))
+        return JSONResponse(content={"desktops": list(await asyncio.gather(*(link_view(l) for l in links)))})
+
+    @router.delete("/remote/desktops/{link_id}")
+    async def revoke_desktop(request: Request, link_id: str, caller: Any = Depends(principal)) -> Any:
+        """Revoke a link: it, and everything the IDE published under it, is gone. Idempotent."""
+        await enforce_rate_limit(request, caller, "read")
+        return JSONResponse(content={"removed": await store().delete_link(owner_of(caller), link_id) or True})
+
+    @router.post("/remote/desktops/{link_id}/reconnect")
+    async def reconnect_desktop(request: Request, link_id: str, caller: Any = Depends(principal)) -> Any:
+        await enforce_rate_limit(request, caller, "read")
+        link = await link_or_404(owner_of(caller), link_id)
+        link = await touch(link, side="phone", force=True)
+        return JSONResponse(content={"status": link.status(now())})
 
     @router.get("/remote/phones")
     async def list_phones(request: Request, caller: Any = Depends(principal)) -> Any:
         await enforce_rate_limit(request, caller, "read")
+        at = now()
+        links = await store().list_links(owner_of(caller))
         return JSONResponse(content={"phones": [
-            {"link_id": l["link_id"], "phone_name": l["phone_name"], "linked_at": _iso(l["linked_at"]),
-             "last_seen_at": _iso(l["last_seen_at"])}
-            for l in pairings().links(person(caller))]})
+            {"link_id": l.link_id, "phone_name": l.phone_name, "linked_at": iso(l.created_at),
+             "last_seen_at": iso(l.phone_seen_at), "status": l.status(at),
+             "idle_timeout_minutes": l.idle_timeout_minutes}
+            for l in links
+        ]})
 
-    async def _unlink(request: Request, link_id: str, caller: Any) -> Any:
-        await enforce_rate_limit(request, caller, "read")
-        return JSONResponse(content={"removed": pairings().unlink(person(caller), link_id)})
-
-    @router.delete("/remote/desktops/{link_id}", dependencies=idempotent)
-    async def unlink_desktop(request: Request, link_id: str, caller: Any = Depends(principal)) -> Any:
-        return await _unlink(request, link_id, caller)
-
-    @router.delete("/remote/phones/{link_id}", dependencies=idempotent)
+    @router.delete("/remote/phones/{link_id}")
     async def unlink_phone(request: Request, link_id: str, caller: Any = Depends(principal)) -> Any:
-        return await _unlink(request, link_id, caller)
+        await enforce_rate_limit(request, caller, "read")
+        return JSONResponse(content={"removed": await store().delete_link(owner_of(caller), link_id) or True})
+
+    @router.patch("/remote/links/{link_id}")
+    async def patch_link(request: Request, link_id: str, payload: PatchLinkRequest, caller: Any = Depends(principal)) -> Any:
+        """Set how long the phone may stay silent before the link goes idle (``null`` = never)."""
+        await enforce_rate_limit(request, caller, "read")
+        from dataclasses import replace
+
+        link = await link_or_404(owner_of(caller), link_id)
+        link = replace(link, idle_timeout_minutes=payload.idle_timeout_minutes)
+        await store().save_link(link)
+        return JSONResponse(content=await link_view(link))
+
+    @router.post("/remote/links/{link_id}/heartbeat")
+    async def heartbeat(request: Request, link_id: str, payload: HeartbeatRequest, caller: Any = Depends(principal)) -> Any:
+        """``desktop`` from the open IDE every 30 s; ``phone`` while the Engineer tab is in the
+        foreground. A phone heartbeat does not revive an idle link (``reconnect`` does)."""
+        await enforce_rate_limit(request, caller, "read")
+        link = await link_or_404(owner_of(caller), link_id)
+        if payload.side == "phone" and link.status(now()) == LINK_IDLE:
+            return JSONResponse(content={"status": LINK_IDLE, "idle_timeout_minutes": link.idle_timeout_minutes})
+        link = await touch(link, side=payload.side)
+        return JSONResponse(content={"status": link.status(now()), "idle_timeout_minutes": link.idle_timeout_minutes})
+
+    # -- IDE: publish projects and sessions ----------------------------------------------
+
+    @router.put("/remote/links/{link_id}/projects/{project_id}")
+    async def put_project(
+        request: Request, link_id: str, project_id: str, payload: ProjectRequest, caller: Any = Depends(principal),
+    ) -> Any:
+        await enforce_rate_limit(request, caller, "read")
+        owner = owner_of(caller)
+        valid_client_id(project_id, "project_id")
+        link = await link_or_404(owner, link_id)
+        project = RemoteProject(
+            owner_id=owner, link_id=link_id, project_id=project_id, name=payload.name.strip(),
+            updated_at=now(), file_count=payload.file_count, branch=payload.branch,
+        )
+        await store().upsert_project(project)
+        await touch(link, side="desktop")
+        return JSONResponse(content=project_view(project, link, 0, project.updated_at, True))
+
+    @router.put("/remote/links/{link_id}/sessions/{session_id}")
+    async def put_session(
+        request: Request, link_id: str, session_id: str, payload: SessionRequest, caller: Any = Depends(principal),
+    ) -> Any:
+        await enforce_rate_limit(request, caller, "read")
+        owner = owner_of(caller)
+        valid_client_id(session_id, "session_id")
+        valid_client_id(payload.project_id, "project_id")
+        if payload.status not in SESSION_STATUSES:
+            raise ValidationError(f"status must be one of {', '.join(SESSION_STATUSES)}", details={"field": "status"})
+        link = await link_or_404(owner, link_id)
+        existing = await store().get_session(owner, session_id)
+        if existing is not None and existing.link_id != link_id:
+            raise NotFoundError("session not found", details={"session_id": session_id})
+        at = now()
+        stored = await store().upsert_session(RemoteSession(
+            owner_id=owner, link_id=link_id, session_id=session_id, project_id=payload.project_id,
+            title=payload.title.strip(), status=payload.status, created_at=at, updated_at=at,
+        ))
+        await touch(link, side="desktop")
+        return JSONResponse(content=await session_view(stored))
+
+    # -- phone: read projects and sessions -----------------------------------------------
+
+    @router.get("/remote/projects")
+    async def list_projects(request: Request, caller: Any = Depends(principal)) -> Any:
+        await enforce_rate_limit(request, caller, "read")
+        owner = owner_of(caller)
+        links = {l.link_id: l for l in await store().list_links(owner)}
+        sessions = await store().list_sessions(owner, limit=500)
+        counts: dict[tuple[str, str], int] = {}
+        latest: dict[tuple[str, str], Any] = {}
+        for s in sessions:
+            key = (s.link_id, s.project_id)
+            counts[key] = counts.get(key, 0) + 1
+            latest[key] = max(latest.get(key, s.updated_at), s.updated_at)
+        online = {lid: await desktop_is_online(l) for lid, l in links.items()}
+        out = []
+        for p in await store().list_projects(owner):
+            link = links.get(p.link_id)
+            if link is None:
+                continue
+            key = (p.link_id, p.project_id)
+            out.append(project_view(p, link, counts.get(key, 0), max(latest.get(key, p.updated_at), p.updated_at), online[p.link_id]))
+        out.sort(key=lambda v: v["last_activity_at"] or "", reverse=True)
+        return JSONResponse(content={"projects": out})
+
+    @router.get("/remote/projects/{link_id}/{project_id}/sessions")
+    async def project_sessions(request: Request, link_id: str, project_id: str, caller: Any = Depends(principal)) -> Any:
+        await enforce_rate_limit(request, caller, "read")
+        owner = owner_of(caller)
+        await link_or_404(owner, link_id)
+        rows = await store().list_sessions(owner, link_id=link_id, project_id=project_id, limit=100)
+        return JSONResponse(content={"sessions": [await session_view(s) for s in rows]})
+
+    @router.get("/remote/sessions")
+    async def list_sessions(
+        request: Request, caller: Any = Depends(principal),
+        link_id: str | None = Query(default=None, max_length=100),
+        project_id: str | None = Query(default=None, max_length=64),
+        status: str | None = Query(default=None, max_length=32),
+    ) -> Any:
+        await enforce_rate_limit(request, caller, "read")
+        if status is not None and status not in SESSION_STATUSES:
+            raise ValidationError(f"status must be one of {', '.join(SESSION_STATUSES)}", details={"field": "status"})
+        rows = await store().list_sessions(owner_of(caller), link_id=link_id, project_id=project_id, status=status, limit=100)
+        return JSONResponse(content={"sessions": [await session_view(s) for s in rows]})
+
+    @router.get("/remote/sessions/{session_id}")
+    async def get_session(request: Request, session_id: str, caller: Any = Depends(principal)) -> Any:
+        await enforce_rate_limit(request, caller, "read")
+        return JSONResponse(content=await session_view(await session_or_404(owner_of(caller), session_id)))
+
+    # -- IDE: events ---------------------------------------------------------------------
+
+    def clean_event(raw: Any) -> tuple[dict[str, Any], FileChange | None]:
+        if raw.kind not in EVENT_KINDS:
+            raise ValidationError(f"kind must be one of {', '.join(EVENT_KINDS)}", details={"field": "events.kind"})
+        if raw.role not in (None, "user", "assistant"):
+            raise ValidationError("role must be user or assistant", details={"field": "events.role"})
+        text, _ = clip(raw.text, MAX_TEXT_CHARS)
+        blocks = []
+        for block in raw.blocks[:MAX_BLOCKS_PER_EVENT]:
+            encoded = json.dumps(block, default=str)
+            if len(encoded) > MAX_BLOCK_BYTES:
+                block = {"type": str(block.get("type") or "output"), "truncated": True,
+                         "text": encoded[: MAX_BLOCK_BYTES // 2]}
+            blocks.append(block)
+        file_change: FileChange | None = None
+        file_ref = None
+        if raw.kind == "file_change":
+            f = raw.file or {}
+            path = str(f.get("path") or "").strip()
+            if not path or len(path) > 1024:
+                raise ValidationError("file_change needs a file.path of at most 1024 characters", details={"field": "events.file.path"})
+            diff, diff_cut = clip(f.get("diff"), MAX_DIFF_CHARS)
+            content, content_cut = clip(f.get("content"), MAX_CONTENT_CHARS) if f.get("content") is not None else (None, False)
+            added, removed = int(f.get("added") or 0), int(f.get("removed") or 0)
+            if added < 0 or removed < 0:
+                raise ValidationError("added and removed must not be negative", details={"field": "events.file"})
+            file_change = FileChange(path=path, added=added, removed=removed, diff=diff, changed_at=now(),
+                                     content=content, truncated=diff_cut or content_cut)
+            file_ref = {"path": path, "added": added, "removed": removed}
+        return {"kind": raw.kind, "role": raw.role, "text": text, "blocks": blocks, "file": file_ref}, file_change
+
+    @router.post("/remote/links/{link_id}/sessions/{session_id}/events")
+    async def post_events(
+        request: Request, link_id: str, session_id: str, payload: EventsRequest, caller: Any = Depends(principal),
+    ) -> Any:
+        """The IDE appends its session's events (messages, steps, output, file changes, status). An
+        assistant message also raises a ``chat_reply`` notification and push, subject to the person's
+        settings."""
+        await enforce_rate_limit(request, caller, "read")
+        owner = owner_of(caller)
+        link = await link_or_404(owner, link_id)
+        session = await session_or_404(owner, session_id)
+        if session.link_id != link_id:
+            raise NotFoundError("session not found", details={"session_id": session_id})
+        cleaned = [clean_event(e) for e in payload.events]
+        at = now()
+        for _, change in cleaned:
+            if change is not None:
+                await store().save_file(owner, session_id, change)
+        last_seq = await store().append_events(owner, session_id, [c[0] for c in cleaned], at)
+        new_status = next((e["text"] for e, _ in reversed(cleaned) if e["kind"] == "status" and e["text"] in SESSION_STATUSES), None)
+        from dataclasses import replace
+
+        await store().upsert_session(replace(session, updated_at=at, status=new_status or session.status))
+        await touch(link, side="desktop")
+        if any(e["kind"] == "message" and e["role"] == "assistant" for e, _ in cleaned):
+            await _announce_reply(owner, link_id, session_id, last_seq)
+        if new_status in ("done", "failed") and session.status != new_status:
+            await _announce_end(owner, link_id, session_id, new_status)
+        return JSONResponse(content={"last_seq": last_seq})
+
+    async def _announce_reply(owner: str, link_id: str, session_id: str, seq: int) -> None:
+        """Inbox row and push for an assistant reply. Both honour the person's settings and neither can
+        fail the request (the producers never raise)."""
+        inbox = getattr(container, "inbox", None)
+        if inbox is not None:
+            await inbox.notify(
+                owner, NotificationKind.CHAT_REPLY, {"session_id": session_id, "link_id": link_id},
+                dedupe_key=f"reply:{session_id}:{seq}",
+            )
+        notifier = getattr(container, "push_notifier", None)
+        if notifier is not None and hasattr(notifier, "notify_chat_reply"):
+            await notifier.notify_chat_reply(owner, session_id=session_id, link_id=link_id)
+
+    async def _announce_end(owner: str, link_id: str, session_id: str, status: str) -> None:
+        kind = NotificationKind.SESSION_FINISHED if status == "done" else NotificationKind.SESSION_FAILED
+        inbox = getattr(container, "inbox", None)
+        if inbox is not None:
+            await inbox.notify(owner, kind, {"session_id": session_id, "link_id": link_id},
+                               dedupe_key=f"session:{session_id}:{status}")
+        notifier = getattr(container, "push_notifier", None)
+        if notifier is not None and hasattr(notifier, "notify_session_event"):
+            await notifier.notify_session_event(owner, kind=kind, session_id=session_id, link_id=link_id)
+
+    async def long_poll(fetch: Callable, wait_s: int) -> Any:
+        """``fetch()`` now; if empty and ``wait_s`` > 0, again every half second until it has rows or
+        the time is up. The wait is capped, so a held request cannot outlive a proxy's patience."""
+        rows = await fetch()
+        deadline = min(max(wait_s, 0), MAX_WAIT_S)
+        waited = 0.0
+        while not rows and waited < deadline:
+            await asyncio.sleep(_POLL_STEP_S)
+            waited += _POLL_STEP_S
+            rows = await fetch()
+        return rows
+
+    @router.get("/remote/sessions/{session_id}/events")
+    async def list_events(
+        request: Request, session_id: str, caller: Any = Depends(principal),
+        after: int = Query(default=0, ge=0), limit: int = Query(default=100, ge=1, le=200),
+        wait_s: int = Query(default=0, ge=0, le=MAX_WAIT_S),
+    ) -> Any:
+        await enforce_rate_limit(request, caller, "read")
+        owner = owner_of(caller)
+        await session_or_404(owner, session_id)
+        rows = await long_poll(lambda: store().list_events(owner, session_id, after=after, limit=limit), wait_s)
+        stats = await store().session_stats(owner, session_id)
+        return JSONResponse(content={"events": [e.as_dict() for e in rows], "last_seq": stats["last_seq"]})
+
+    # -- phone: files and diffs ----------------------------------------------------------
+
+    @router.get("/remote/sessions/{session_id}/files")
+    async def list_files(request: Request, session_id: str, caller: Any = Depends(principal)) -> Any:
+        await enforce_rate_limit(request, caller, "read")
+        owner = owner_of(caller)
+        await session_or_404(owner, session_id)
+        files = await store().list_files(owner, session_id)
+        return JSONResponse(content={"files": [
+            {"path": f.path, "added": f.added, "removed": f.removed, "changed_at": iso(f.changed_at)} for f in files
+        ]})
+
+    @router.get("/remote/sessions/{session_id}/files/content")
+    async def file_content(
+        request: Request, session_id: str, caller: Any = Depends(principal),
+        path: str = Query(min_length=1, max_length=1024),
+    ) -> Any:
+        """A file the IDE reported, with its diff and (when the IDE sent it) its content."""
+        await enforce_rate_limit(request, caller, "read")
+        owner = owner_of(caller)
+        await session_or_404(owner, session_id)
+        found = await store().get_file(owner, session_id, path)
+        if found is None:
+            raise NotFoundError("file not found in this session", details={"path": path})
+        if is_secret_path(found.path):
+            raise AuthorizationError("this file is not shown", details={"reason": "secret_file"})
+        return JSONResponse(content={
+            "path": found.path, "added": found.added, "removed": found.removed, "diff": found.diff,
+            "content": found.content, "truncated": found.truncated,
+        })
+
+    # -- phone -> IDE: commands ----------------------------------------------------------
+
+    @router.post("/remote/sessions/{session_id}/commands", status_code=201)
+    async def send_command(
+        request: Request, session_id: str, payload: CommandRequest, caller: Any = Depends(principal),
+    ) -> Any:
+        """The phone's message or stop request, queued for the IDE. Refused when the link is idle or the
+        desktop is offline. Approving is not a command: use ``/approvals`` and ``POST /chat``."""
+        await enforce_rate_limit(request, caller, "read")
+        owner = owner_of(caller)
+        if payload.kind not in COMMAND_KINDS:
+            raise ValidationError(f"kind must be one of {', '.join(COMMAND_KINDS)}", details={"field": "kind"})
+        text, _ = clip(payload.text.strip(), MAX_TEXT_CHARS)
+        if payload.kind == "message" and not text:
+            raise ValidationError("a message command needs text", details={"field": "text"})
+        session = await session_or_404(owner, session_id)
+        link = await link_or_404(owner, session.link_id)
+        await require_phone_active(link)
+        if not await desktop_is_online(link):
+            raise DesktopOfflineError("the desktop is not online", details={"link_id": link.link_id})
+        await touch(link, side="phone", force=True)
+        command = await store().add_command(owner, session_id, uuid.uuid4().hex, payload.kind, text, now())
+        return JSONResponse(status_code=201, content={"command_id": command.command_id, "seq": command.seq})
+
+    @router.get("/remote/links/{link_id}/sessions/{session_id}/commands")
+    async def list_commands(
+        request: Request, link_id: str, session_id: str, caller: Any = Depends(principal),
+        after: int = Query(default=0, ge=0), limit: int = Query(default=50, ge=1, le=100),
+        wait_s: int = Query(default=0, ge=0, le=MAX_WAIT_S),
+    ) -> Any:
+        """The IDE reads what the phone sent; it advances ``after`` and acknowledges nothing."""
+        await enforce_rate_limit(request, caller, "read")
+        owner = owner_of(caller)
+        link = await link_or_404(owner, link_id)
+        session = await session_or_404(owner, session_id)
+        if session.link_id != link_id:
+            raise NotFoundError("session not found", details={"session_id": session_id})
+        await touch(link, side="desktop")
+        rows = await long_poll(lambda: store().list_commands(owner, session_id, after=after, limit=limit), wait_s)
+        return JSONResponse(content={"commands": [c.as_dict() for c in rows]})

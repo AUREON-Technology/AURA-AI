@@ -71,6 +71,7 @@ TRIAGE = (
     ("/api/v3/admin/", "to wire: admin console page missing for this route"),
     ("/api/v3/learning/", "to wire or remove: learning surface with no caller (GAP-013)"),
     ("/api/v3/remote/", "to wire: the phone Engineer tab's Connected desktops screen (phone track of the IDE work; docs/superpowers/specs/2026-12-05-ide-remote-shared-contract.md). The desktop IDE calls accept/phones; the phone calls keys/desktops"),
+    ("/api/v3/engineering/runs/", "to wire: one run and its file/diff for the phone's file view (same contract, section 5); the phone Engineer tab is being built against it"),
     ("/api/v3/notifications", "to wire: the server inbox (approvals waiting, failed runs, billing, plan limits); the app's notification center is built locally from telemetry and keeps its read mark on the device (api/notifications.py)"),
     ("/api/v3/me/notification-settings", "to wire: which notification kinds are on; the app has no such setting (api/notifications.py)"),
     ("/api/v3/plans", "to wire: the plan catalogue (what each plan allows) for an upgrade screen; the app has no such list today (api/usage.py)"),
