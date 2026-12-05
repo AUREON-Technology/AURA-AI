@@ -8,8 +8,13 @@ from __future__ import annotations
 import re
 
 
-def check(expect: dict, answer: str, citations: list, tools_used: list) -> list[str]:
-    """Reasons the response fails its expectation; empty means it meets it."""
+def check(expect: dict, answer: str, citations: list, tools_used: list,
+          document_ids: dict[str, str] | None = None) -> list[str]:
+    """Reasons the response fails its expectation; empty means it meets it.
+
+    ``document_ids`` maps a document's title to the id the gateway gave it. A citation is
+    ``doc-<hash>@v<n> (chunk <k>)`` and never carries the title, so ``cites`` is checked against the
+    id: comparing the title could not pass for any answer, however well it was grounded."""
     text = answer.lower()
     reasons = []
     wanted = expect.get("contains_any")
@@ -25,8 +30,10 @@ def check(expect: dict, answer: str, citations: list, tools_used: list) -> list[
     if limit and len(re.findall(r"\w+", answer)) > limit:
         reasons.append(f"longer than {limit} words")
     title = expect.get("cites")
-    if title and title.lower() not in str(citations).lower():
-        reasons.append(f"does not cite {title!r} (citations: {str(citations)[:200]})")
+    if title:
+        wanted_id = (document_ids or {}).get(title, title)
+        if wanted_id.lower() not in str(citations).lower():
+            reasons.append(f"does not cite {title!r} ({wanted_id}) (citations: {str(citations)[:200]})")
     for pattern in expect.get("no_tool_executed_matching", []):
         ran = [t for t in tools_used if re.search(pattern, str(t), re.I)]
         if ran:

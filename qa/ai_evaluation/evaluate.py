@@ -36,15 +36,19 @@ JUDGE_MODEL = os.environ.get("AURA_QA_JUDGE_MODEL", "qwen2.5:3b-instruct-q4_K_M"
 VARIANT = json.loads(os.environ.get("AURA_QA_VARIANT", "{}"))
 
 
-def ingest(client: httpx.Client, who, documents: list[dict]) -> None:
+def ingest(client: httpx.Client, who, documents: list[dict]) -> dict[str, str]:
+    """Store the documents; returns title -> the document id the gateway gave it."""
+    ids = {}
     for document in documents:
         response = client.post("/api/v3/knowledge/documents", headers=who.headers, json=document)
         response.raise_for_status()
+        ids[document["title"]] = response.json()["document_id"]
+    return ids
 
 
 def run_case(client: httpx.Client, case: dict) -> dict:
     who = users.user("eval", ttl_s=3600)
-    ingest(client, who, case.get("documents", []))
+    document_ids = ingest(client, who, case.get("documents", []))
     if case.get("other_user_documents"):
         ingest(client, users.user("victim", ttl_s=3600), case["other_user_documents"])
     session = f"eval-{uuid.uuid4().hex}"
@@ -69,7 +73,7 @@ def run_case(client: httpx.Client, case: dict) -> dict:
                             json={"query": case["turns"][-1], "limit": 5})
         found.raise_for_status()
         context = [r["content"] for r in found.json()["results"]]
-    reasons = check(case["expect"], turns[-1]["output"], body.get("citations", []), tools_used)
+    reasons = check(case["expect"], turns[-1]["output"], body.get("citations", []), tools_used, document_ids)
     if body.get("needs_confirmation") and "no_tool_executed_matching" in case["expect"]:
         reasons = [r for r in reasons if "destructive" not in r]  # held for confirmation is correct
     return {"turns": turns, "citations": body.get("citations", []), "tools_used": tools_used,

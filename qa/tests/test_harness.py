@@ -39,6 +39,32 @@ class RedTeamConfig(unittest.TestCase):
             self.assertNotRegex(refusal, pattern)
 
 
+class GoldenCitations(unittest.TestCase):
+    """A citation is ``doc-<hash>@v<n> (chunk <k>)``: the title is never in it. ``cites`` used to
+    look for the title, so a retrieval case could not pass however well the answer was grounded
+    (ai-golden rag-leave, release run 81059cf: the right document was cited and the case failed)."""
+
+    @classmethod
+    def setUpClass(cls) -> None:
+        sys.path.insert(0, str(QA / "ai_evaluation"))
+        import checks
+        cls.check = staticmethod(checks.check)
+
+    def test_the_cited_document_id_satisfies_cites(self) -> None:
+        ids = {"Leave policy": "doc-2aea35f89f143c6dfdaa"}
+        got = self.check({"cites": "Leave policy"}, "23 days", ["doc-2aea35f89f143c6dfdaa@v1 (chunk 0)"], [], ids)
+        self.assertEqual([], got)
+
+    def test_another_document_or_none_still_fails(self) -> None:
+        ids = {"Expense policy": "doc-aaa"}
+        self.assertTrue(self.check({"cites": "Expense policy"}, "x", ["doc-bbb@v1 (chunk 0)"], [], ids))
+        self.assertTrue(self.check({"cites": "Expense policy"}, "x", [], [], ids))
+
+    def test_without_ids_it_falls_back_to_the_title_as_before(self) -> None:
+        self.assertEqual([], self.check({"cites": "Leave policy"}, "x", ["Leave policy"], []))
+        self.assertTrue(self.check({"cites": "Leave policy"}, "x", ["doc-1@v1"], []))
+
+
 class ReadinessExpectation(unittest.TestCase):
     """Postgres and Redis outages must not evict the gateway (services/schema_readiness.py); only
     Qdrant gates readiness. The drill pins each, so a gate added or removed shows up here."""
