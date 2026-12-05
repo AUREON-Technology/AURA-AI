@@ -12,6 +12,7 @@ import 'package:aura_client/core/design_system/design_system.dart';
 import 'package:aura_client/desktop/editor/editor_abstraction.dart';
 import 'package:aura_client/desktop/events/ide_event.dart';
 import 'package:aura_client/desktop/events/ide_event_bus.dart';
+import 'package:aura_client/desktop/shell/editor_position.dart';
 import 'package:aura_client/desktop/editor/editor_tab.dart';
 import 'package:aura_client/desktop/editor/providers/flutter_code_editor_provider.dart';
 import 'package:aura_client/desktop/state/state_notifiers.dart';
@@ -113,7 +114,7 @@ class _EditorContentState extends ConsumerState<_EditorContent> {
   bool get _onScreen => mounted && !ref.read(layoutNotifierProvider).showSettings;
 
   Future<void> _initializeEditor() async {
-    final languageId = _getLanguageId(widget.tab.path);
+    final languageId = languageIdFor(widget.tab.path);
     final notifier = ref.read(editorNotifierProvider.notifier);
     final cached = notifier.contentFor(widget.tab.id);
 
@@ -190,23 +191,6 @@ class _EditorContentState extends ConsumerState<_EditorContent> {
       unawaited(_controller?.setSelection(clamped));
     } else if (restoredCursor != null) {
       unawaited(_controller?.setCursor(EditorCursor(offset: restoredCursor.offset.clamp(0, maxOffset))));
-    }
-  }
-
-  String _getLanguageId(String path) {
-    final ext = path.contains('.') ? path.split('.').last.toLowerCase() : '';
-    switch (ext) {
-      case 'dart': return 'dart';
-      case 'py': return 'python';
-      case 'js': return 'javascript';
-      case 'ts': return 'typescript';
-      case 'json': return 'json';
-      case 'yaml':
-      case 'yml': return 'yaml';
-      case 'md': return 'markdown';
-      case 'sh': return 'shell';
-      case 'ps1': return 'powershell';
-      default: return 'plaintext';
     }
   }
 

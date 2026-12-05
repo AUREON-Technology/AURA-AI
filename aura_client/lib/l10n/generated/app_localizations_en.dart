@@ -2692,6 +2692,43 @@ class AppLocalizationsEn extends AppLocalizations {
   String get ideStatusLineEndingMixed => 'Mixed';
 
   @override
+  String ideStatusBranchTooltip(String branch) {
+    return '$branch, open Source Control';
+  }
+
+  @override
+  String ideStatusProblems(int errors, int warnings) {
+    String _temp0 = intl.Intl.pluralLogic(
+      errors,
+      locale: localeName,
+      other: '$errors errors',
+      one: '1 error',
+    );
+    String _temp1 = intl.Intl.pluralLogic(
+      warnings,
+      locale: localeName,
+      other: '$warnings warnings',
+      one: '1 warning',
+    );
+    return '$_temp0, $_temp1';
+  }
+
+  @override
+  String get ideStatusTabSettings => 'Tab Settings';
+
+  @override
+  String get ideStatusPlainText => 'Plain Text';
+
+  @override
+  String get ideStatusAccount => 'AURA';
+
+  @override
+  String get ideStatusNotifications => 'Notifications';
+
+  @override
+  String get ideStatusNoNotifications => 'No new notifications';
+
+  @override
   String ideUpdateRollbackTitle(String version) {
     return 'Roll back to AURA $version?';
   }

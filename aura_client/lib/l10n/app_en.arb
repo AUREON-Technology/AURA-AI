@@ -3667,6 +3667,47 @@
   "@ideStatusLineEndingMixed": {
     "description": "Desktop IDE status bar: the file mixes LF/CRLF/CR line endings"
   },
+  "ideStatusBranchTooltip": "{branch}, open Source Control",
+  "@ideStatusBranchTooltip": {
+    "description": "Desktop IDE status bar: tooltip and screen reader label of the branch item",
+    "placeholders": {
+      "branch": {
+        "type": "String"
+      }
+    }
+  },
+  "ideStatusProblems": "{errors, plural, =1{1 error} other{{errors} errors}}, {warnings, plural, =1{1 warning} other{{warnings} warnings}}",
+  "@ideStatusProblems": {
+    "description": "Desktop IDE status bar: tooltip and screen reader label of the error and warning counts",
+    "placeholders": {
+      "errors": {
+        "type": "int"
+      },
+      "warnings": {
+        "type": "int"
+      }
+    }
+  },
+  "ideStatusTabSettings": "Tab Settings",
+  "@ideStatusTabSettings": {
+    "description": "Desktop IDE status bar: indentation settings (not available yet)"
+  },
+  "ideStatusPlainText": "Plain Text",
+  "@ideStatusPlainText": {
+    "description": "Desktop IDE status bar: the open file is of no known language"
+  },
+  "ideStatusAccount": "AURA",
+  "@ideStatusAccount": {
+    "description": "Desktop IDE status bar: opens the account settings. A product name"
+  },
+  "ideStatusNotifications": "Notifications",
+  "@ideStatusNotifications": {
+    "description": "Desktop IDE status bar: the bell and the title of what it opens"
+  },
+  "ideStatusNoNotifications": "No new notifications",
+  "@ideStatusNoNotifications": {
+    "description": "Desktop IDE status bar: the bell has nothing to list"
+  },
   "ideUpdateRollbackTitle": "Roll back to AURA {version}?",
   "@ideUpdateRollbackTitle": {
     "description": "Desktop update dialog title (rollback)",

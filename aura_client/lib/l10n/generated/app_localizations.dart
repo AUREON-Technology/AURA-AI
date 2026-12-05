@@ -4802,6 +4802,48 @@ abstract class AppLocalizations {
   /// **'Mixed'**
   String get ideStatusLineEndingMixed;
 
+  /// Desktop IDE status bar: tooltip and screen reader label of the branch item
+  ///
+  /// In en, this message translates to:
+  /// **'{branch}, open Source Control'**
+  String ideStatusBranchTooltip(String branch);
+
+  /// Desktop IDE status bar: tooltip and screen reader label of the error and warning counts
+  ///
+  /// In en, this message translates to:
+  /// **'{errors, plural, =1{1 error} other{{errors} errors}}, {warnings, plural, =1{1 warning} other{{warnings} warnings}}'**
+  String ideStatusProblems(int errors, int warnings);
+
+  /// Desktop IDE status bar: indentation settings (not available yet)
+  ///
+  /// In en, this message translates to:
+  /// **'Tab Settings'**
+  String get ideStatusTabSettings;
+
+  /// Desktop IDE status bar: the open file is of no known language
+  ///
+  /// In en, this message translates to:
+  /// **'Plain Text'**
+  String get ideStatusPlainText;
+
+  /// Desktop IDE status bar: opens the account settings. A product name
+  ///
+  /// In en, this message translates to:
+  /// **'AURA'**
+  String get ideStatusAccount;
+
+  /// Desktop IDE status bar: the bell and the title of what it opens
+  ///
+  /// In en, this message translates to:
+  /// **'Notifications'**
+  String get ideStatusNotifications;
+
+  /// Desktop IDE status bar: the bell has nothing to list
+  ///
+  /// In en, this message translates to:
+  /// **'No new notifications'**
+  String get ideStatusNoNotifications;
+
   /// Desktop update dialog title (rollback)
   ///
   /// In en, this message translates to:

@@ -6,6 +6,8 @@ library;
 
 import 'package:flutter/foundation.dart';
 
+import 'package:aura_client/desktop/state/desktop_application_state.dart' show IdeSettingsCategory;
+
 /// Base class for all IDE events.
 sealed class IdeEvent {
   const IdeEvent();
@@ -219,10 +221,12 @@ class ShowCommandPaletteRequested extends IdeEvent {
   const ShowCommandPaletteRequested();
 }
 
-/// Open the IDE's Settings view, whose Account category leads to Profile and sign-out. Consumed by
-/// DesktopShell, which knows whether a floating panel is covering the editor area it is drawn on.
+/// Open the IDE's Settings view on [category]; its Account category leads to Profile and sign-out.
+/// Consumed by DesktopShell, which knows whether a floating panel is covering the editor area it is
+/// drawn on.
 class ShowSettingsRequested extends IdeEvent {
-  const ShowSettingsRequested();
+  const ShowSettingsRequested([this.category = IdeSettingsCategory.commonlyUsed]);
+  final IdeSettingsCategory category;
 }
 
 class FocusTerminalRequested extends IdeEvent {

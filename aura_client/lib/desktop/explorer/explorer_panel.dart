@@ -35,8 +35,15 @@ class _ExplorerPanelState extends ConsumerState<ExplorerPanel> {
     final workspace = ref.watch(workspaceNotifierProvider).activeWorkspace;
     final hostState = ref.watch(hostNotifierProvider);
 
+    // The computer connection panel: the status bar's remote button leads here, so it is there
+    // with or without a folder open. Host daemon controls while the daemon is not paired -- the
+    // toolbar's "Host offline" badge is not clickable and the full settings page
+    // (`/engineer-daemon`) has no other nav entry in this shell -- and the paired computer's
+    // "Allow control from my phone and the web" switch (WP8) once it is.
+    final computer = hostState.isConnected ? const HostdRemoteControlCard() : const HostPanel();
+
     if (workspace == null) {
-      return const _NoWorkspaceSelected();
+      return _NoWorkspaceSelected(computer: computer);
     }
 
     return Column(
@@ -100,14 +107,7 @@ class _ExplorerPanelState extends ConsumerState<ExplorerPanel> {
             ideDensity: ideDensity,
           ),
         ),
-        // Host daemon controls -- shown once the toolbar's "Host offline" badge above fires,
-        // since that badge itself isn't clickable and the full settings page
-        // (`/engineer-daemon`) has no other nav entry in this shell.
-        if (!hostState.isConnected)
-          const HostPanel()
-        else
-          // WP8: the paired computer's "Allow control from my phone and the web" switch.
-          const HostdRemoteControlCard(),
+        computer,
       ],
     );
   }
@@ -230,19 +230,28 @@ class _ExplorerTreeState extends ConsumerState<_ExplorerTree> {
 }
 
 class _NoWorkspaceSelected extends StatelessWidget {
-  const _NoWorkspaceSelected();
+  const _NoWorkspaceSelected({required this.computer});
+
+  final Widget computer;
 
   @override
   Widget build(BuildContext context) {
     // The welcome page this points at is already showing in the editor area
     // beside this panel whenever no file is open, so naming it is the whole
     // instruction — a button here would be a second door to the same room.
+    // One scroll view, so a short window scrolls to the computer panel instead of overflowing.
     return Center(
       child: SingleChildScrollView(
-        child: AuraEmptyState(
-          icon: Icons.folder_outlined,
-          title: context.l10n.explorerNoWorkspaceTitle,
-          message: context.l10n.explorerNoWorkspaceMessage,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            AuraEmptyState(
+              icon: Icons.folder_outlined,
+              title: context.l10n.explorerNoWorkspaceTitle,
+              message: context.l10n.explorerNoWorkspaceMessage,
+            ),
+            computer,
+          ],
         ),
       ),
     );

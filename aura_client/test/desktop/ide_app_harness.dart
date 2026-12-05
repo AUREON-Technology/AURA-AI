@@ -82,8 +82,9 @@ class IdeAppHarness {
   ///
   /// [hostd] is what the daemon's status poll reports (not running, by default) and [control] the
   /// control client; the default one finds no daemon, whatever this machine's config holds.
-  /// [completion] answers the editor's inline completion requests instead of the backend.
-  /// [overrides] are added after the harness's own, so they win.
+  /// [completion] answers the editor's inline completion requests instead of the backend, and
+  /// [approvals] is what the daemon has waiting for one.
+  /// [overrides] are for providers the harness does not override itself.
   Future<void> withApp(
     WidgetTester tester,
     TargetPlatform platform,
@@ -93,6 +94,7 @@ class IdeAppHarness {
     HostdStatusSnapshot? hostd,
     Object? control,
     InlineCompletionRequester? completion,
+    List<PendingApprovalSnapshot> approvals = const [],
     List<Override> overrides = const [],
   }) async {
     tester.view.physicalSize = size;
@@ -109,7 +111,7 @@ class IdeAppHarness {
           ideEventBusProvider.overrideWithValue(bus),
           parkedOutboxCountProvider.overrideWith((ref) => Stream.value(0)),
           hostdStatusProvider.overrideWith((ref) => Stream.value(hostd ?? HostdStatusSnapshot(reachable: false))),
-          pendingApprovalsProvider.overrideWith((ref) => Stream.value(const [])),
+          pendingApprovalsProvider.overrideWith((ref) => Stream.value(approvals)),
           // `dynamic`: the analyzer resolves the provider's conditional export to the web stub.
           hostdControlClientProvider.overrideWithValue(
             (control ?? HostdControlClient(discoverEndpoint: () async => null)) as dynamic,

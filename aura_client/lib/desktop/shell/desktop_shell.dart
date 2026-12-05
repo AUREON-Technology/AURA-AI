@@ -57,7 +57,7 @@ class _DesktopShellState extends ConsumerState<DesktopShell> {
     _eventSub = ref.read(ideEventBusProvider).stream.listen((event) {
       if (event is ShowQuickOpenRequested) _showQuickOpen();
       if (event is ShowCommandPaletteRequested) _showCommandPalette();
-      if (event is ShowSettingsRequested && mounted) _openSettings();
+      if (event is ShowSettingsRequested && mounted) _openSettings(event.category);
       // Opening or picking a file shows the file, even when it was already the active tab.
       if ((event is TabOpened || event is TabActivated) && mounted) {
         ref.read(layoutNotifierProvider.notifier).closeSettings();
@@ -71,12 +71,12 @@ class _DesktopShellState extends ConsumerState<DesktopShell> {
     super.dispose();
   }
 
-  void _openSettings() {
+  void _openSettings(IdeSettingsCategory category) {
     final notifier = ref.read(layoutNotifierProvider.notifier);
     // Settings is drawn on the editor area, so a panel floating over it would hide it.
     if (_regions?.secondaryFloating ?? false) notifier.toggleSecondarySidebar();
     if (_regions?.primaryFloating ?? false) notifier.togglePrimarySidebar();
-    notifier.openSettings();
+    notifier.openSettings(category);
   }
 
   void _showQuickOpen() {
@@ -291,14 +291,18 @@ class _ShellBody extends ConsumerWidget {
         // Status bar
         SizedBox(
           height: ideDensity.statusBarHeight,
-          child: const StatusBar(),
+          child: StatusBar(
+            agentPanelFloating: regions.secondaryFloating,
+            sidebarFloating: regions.primaryFloating,
+          ),
         ),
       ],
     );
 
-    if (!regions.hasFloatingPanel) return shell;
-
+    // A Stack whether or not anything floats: a different tree would rebuild the whole shell when
+    // a panel starts or stops floating, and the bottom panel would lose the tab it was asked for.
     return Stack(
+      fit: StackFit.expand,
       children: [
         shell,
         // A floating panel covers the editor, so it gets a scrim: without one
@@ -306,17 +310,18 @@ class _ShellBody extends ConsumerWidget {
         // being interacted with, and no way to dismiss it by pointer except
         // by finding the same activity-bar item again.
         //
-        // The scrim starts after the activity bar. Covering it too meant a
-        // click on any activity-bar item only closed the panel, so reaching
-        // another destination took two clicks; the activity bar now handles
-        // floating panels itself (see ActivityBar._openPrimary).
-        PositionedDirectional(
-          start: ideDensity.activityBarWidth,
-          top: 0,
-          end: 0,
-          bottom: 0,
-          child: _OverlayScrim(onDismiss: () => _dismissTopPanel(ref, regions)),
-        ),
+        // The scrim starts after the activity bar and stops above the status
+        // bar. Covering them meant a click on any of their items only closed
+        // the panel, so reaching a destination took two clicks; both handle
+        // floating panels themselves (see ActivityBar._openPrimary).
+        if (regions.hasFloatingPanel)
+          PositionedDirectional(
+            start: ideDensity.activityBarWidth,
+            top: 0,
+            end: 0,
+            bottom: ideDensity.statusBarHeight,
+            child: _OverlayScrim(onDismiss: () => _dismissTopPanel(ref, regions)),
+          ),
         if (regions.primaryFloating && !regions.secondaryFloating)
           PositionedDirectional(
             start: ideDensity.activityBarWidth,

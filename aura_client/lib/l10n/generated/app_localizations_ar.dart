@@ -2692,6 +2692,51 @@ class AppLocalizationsAr extends AppLocalizations {
   String get ideStatusLineEndingMixed => 'مختلط';
 
   @override
+  String ideStatusBranchTooltip(String branch) {
+    return '$branch، افتح التحكم في الإصدارات';
+  }
+
+  @override
+  String ideStatusProblems(int errors, int warnings) {
+    String _temp0 = intl.Intl.pluralLogic(
+      errors,
+      locale: localeName,
+      other: '$errors خطأ',
+      many: '$errors خطأ',
+      few: '$errors أخطاء',
+      two: 'خطأين',
+      one: 'خطأ واحد',
+      zero: 'مفيش أخطاء',
+    );
+    String _temp1 = intl.Intl.pluralLogic(
+      warnings,
+      locale: localeName,
+      other: '$warnings تحذير',
+      many: '$warnings تحذير',
+      few: '$warnings تحذيرات',
+      two: 'تحذيرين',
+      one: 'تحذير واحد',
+      zero: 'مفيش تحذيرات',
+    );
+    return '$_temp0، $_temp1';
+  }
+
+  @override
+  String get ideStatusTabSettings => 'إعدادات المسافة البادئة';
+
+  @override
+  String get ideStatusPlainText => 'نص عادي';
+
+  @override
+  String get ideStatusAccount => 'AURA';
+
+  @override
+  String get ideStatusNotifications => 'الإشعارات';
+
+  @override
+  String get ideStatusNoNotifications => 'مفيش إشعارات جديدة';
+
+  @override
   String ideUpdateRollbackTitle(String version) {
     return 'ترجع لـ AURA $version؟';
   }
