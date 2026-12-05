@@ -2,6 +2,7 @@
 // docs/superpowers/specs/2026-12-04-aura-desktop-ide-redesign-design.md).
 // Phone and web keep today's indigo theme.
 import 'package:aura_client/core/design_system/design_system.dart';
+import 'package:aura_client/main.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -84,6 +85,57 @@ void main() {
     final mid = AuraPalette.engineerDark.lerp(AuraPalette.engineerLight, 0.5);
     expect(mid.panel,
         Color.lerp(AuraPalette.engineerDark.panel, AuraPalette.engineerLight.panel, 0.5));
+  });
+
+  testWidgets('the desktop app uses the engineer theme and name; others do not', (tester) async {
+    expect(appThemes(desktopIde: true).dark.extension<AuraPalette>()!.brand, const Color(0xFF3170DC));
+    expect(appThemes(desktopIde: true).title, 'AURA AI IDE');
+    expect(appThemes(desktopIde: false).dark.extension<AuraPalette>()!.brand, const Color(0xFF6366F1));
+    expect(appThemes(desktopIde: false).title, 'AURA AI');
+  });
+
+  testWidgets('light and dark are paired with their own palette', (tester) async {
+    final desktop = appThemes(desktopIde: true);
+    expect(desktop.light.brightness, Brightness.light);
+    expect(desktop.light.extension<AuraPalette>(), same(AuraPalette.engineerLight));
+    expect(desktop.dark.brightness, Brightness.dark);
+    expect(desktop.dark.extension<AuraPalette>(), same(AuraPalette.engineerDark));
+  });
+
+  testWidgets('engineer menus and outlines take the palette greys; phone and web keep the seed',
+      (tester) async {
+    final dark = AuraThemeV2.engineerDark.colorScheme;
+    const d = AuraPalette.engineerDark;
+    // Menus and menu bars draw on surfaceContainer.
+    expect(dark.surfaceContainer, d.surface);
+    expect([dark.surfaceContainerLowest, dark.surfaceContainerLow, dark.surfaceContainerHigh, dark.surfaceContainerHighest],
+        [d.background, d.panel, d.surfaceVariant, d.surfaceVariant]);
+    expect([dark.outline, dark.outlineVariant], [d.textDisabled, d.border]);
+
+    final light = AuraThemeV2.engineerLight.colorScheme;
+    const l = AuraPalette.engineerLight;
+    expect([light.surfaceContainerLowest, light.surfaceContainerLow, light.surfaceContainer, light.surfaceContainerHigh],
+        [l.surface, l.panel, l.background, l.surfaceVariant]);
+    expect([light.outline, light.outlineVariant], [l.textDisabled, l.border]);
+
+    // Phone and web: what the seed gives, untouched.
+    for (final (theme, palette, brightness) in [
+      (AuraThemeV2.dark, AuraPalette.dark, Brightness.dark),
+      (AuraThemeV2.light, AuraPalette.light, Brightness.light),
+    ]) {
+      final seeded = ColorScheme.fromSeed(
+        seedColor: palette.brand,
+        brightness: brightness,
+        primary: palette.brand,
+        onPrimary: palette.onBrand,
+        surface: palette.surface,
+        onSurface: palette.textPrimary,
+        error: palette.danger,
+      );
+      expect(theme.colorScheme.surfaceContainer, seeded.surfaceContainer);
+      expect(theme.colorScheme.outline, seeded.outline);
+      expect(theme.colorScheme.outlineVariant, seeded.outlineVariant);
+    }
   });
 
   testWidgets('engineer input hints take textDisabled; phone and web keep their faded hint',

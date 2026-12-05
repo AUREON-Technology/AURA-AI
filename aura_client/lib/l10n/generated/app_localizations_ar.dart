@@ -437,6 +437,9 @@ class AppLocalizationsAr extends AppLocalizations {
   String get appName => 'AURA AI';
 
   @override
+  String get appNameIde => 'AURA AI IDE';
+
+  @override
   String get cancel => 'إلغاء';
 
   @override
@@ -1673,7 +1676,7 @@ class AppLocalizationsAr extends AppLocalizations {
   String get controlCenterKeepIt => 'سيبه';
 
   @override
-  String get controlCenterTitle => 'مراجعة الـ Agent';
+  String get controlCenterTitle => 'مهام الـ Agent';
 
   @override
   String get controlCenterEmpty =>
@@ -2489,47 +2492,55 @@ class AppLocalizationsAr extends AppLocalizations {
   String get ideActivityExplorerTooltip => 'المستكشف (Ctrl+B)';
 
   @override
-  String get ideActivityGoToFile => 'روح لملف';
-
-  @override
-  String get ideActivityGoToFileTooltip => 'روح لملف (Ctrl+P)';
-
-  @override
   String get ideActivitySourceControl => 'التحكم في الإصدارات';
-
-  @override
-  String get ideActivityAgents => 'وكلاء AURA';
-
-  @override
-  String get ideActivityAgentsTooltip => 'وكلاء AURA (Ctrl+J)';
-
-  @override
-  String get ideActivityControlCenterTooltip => 'مركز تحكم AURA';
-
-  @override
-  String get ideActivityPanel => 'اللوحة';
-
-  @override
-  String get ideActivityPanelTooltip =>
-      'التيرمينال والمخرجات والمشاكل (Ctrl+Shift+J)';
 
   @override
   String get ideActivitySettings => 'الإعدادات وتسجيل الخروج';
 
   @override
-  String ideActivityPanelProblems(int count) {
+  String get ideActivityConnectors => 'الموصّلات';
+
+  @override
+  String get ideActivityTestAndDebug => 'الاختبار والـ Debug';
+
+  @override
+  String get ideActivitySearch => 'البحث';
+
+  @override
+  String get ideActivityRemoteExplorer => 'المستكشف البعيد';
+
+  @override
+  String get ideActivityExtensions => 'الإضافات';
+
+  @override
+  String ideActivitySourceControlBadge(int count) {
     String _temp0 = intl.Intl.pluralLogic(
       count,
       locale: localeName,
-      other: '$count مشكلة',
-      many: '$count مشكلة',
-      few: '$count مشاكل',
-      two: 'مشكلتين',
-      one: 'مشكلة واحدة',
-      zero: 'مفيش مشاكل',
+      other: '$count حاجة مستنية',
+      many: '$count حاجة مستنية',
+      few: '$count حاجات مستنية',
+      two: 'حاجتين مستنيين',
+      one: 'حاجة واحدة مستنية',
+      zero: 'مفيش حاجة مستنية',
     );
-    return 'اللوحة، $_temp0';
+    return 'التحكم في الإصدارات، $_temp0';
   }
+
+  @override
+  String get ideExplorerOutline => 'المخطط';
+
+  @override
+  String get ideExplorerTimeline => 'الخط الزمني';
+
+  @override
+  String get ideBottomPorts => 'المنافذ';
+
+  @override
+  String get ideBottomComments => 'التعليقات';
+
+  @override
+  String get ideEmptyCodeWithAgent => 'اكتب الكود مع الوكيل';
 
   @override
   String get ideBottomTerminal => 'التيرمينال';
@@ -2579,7 +2590,7 @@ class AppLocalizationsAr extends AppLocalizations {
   String get ideCmdShowSourceControl => 'إظهار Source Control';
 
   @override
-  String get ideCmdShowControlCenter => 'إظهار مركز تحكم AURA';
+  String get ideCmdShowAgentTasks => 'إظهار مهام الـ Agent';
 
   @override
   String get ideNotAvailableYet => 'غير متاح بعد';
@@ -2690,6 +2701,54 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String get ideStatusLineEndingMixed => 'مختلط';
+
+  @override
+  String ideStatusBranchTooltip(String branch) {
+    return '$branch، افتح التحكم في الإصدارات';
+  }
+
+  @override
+  String ideStatusProblems(int errors, int warnings) {
+    String _temp0 = intl.Intl.pluralLogic(
+      errors,
+      locale: localeName,
+      other: '$errors خطأ',
+      many: '$errors خطأ',
+      few: '$errors أخطاء',
+      two: 'خطأين',
+      one: 'خطأ واحد',
+      zero: 'مفيش أخطاء',
+    );
+    String _temp1 = intl.Intl.pluralLogic(
+      warnings,
+      locale: localeName,
+      other: '$warnings تحذير',
+      many: '$warnings تحذير',
+      few: '$warnings تحذيرات',
+      two: 'تحذيرين',
+      one: 'تحذير واحد',
+      zero: 'مفيش تحذيرات',
+    );
+    return '$_temp0، $_temp1';
+  }
+
+  @override
+  String get ideStatusProblemsUnchecked => 'لسه ما اتفحصش';
+
+  @override
+  String get ideStatusTabSettings => 'إعدادات المسافة البادئة';
+
+  @override
+  String get ideStatusPlainText => 'نص عادي';
+
+  @override
+  String get ideStatusAccount => 'AURA';
+
+  @override
+  String get ideStatusNotifications => 'الإشعارات';
+
+  @override
+  String get ideStatusNoNotifications => 'مفيش إشعارات جديدة';
 
   @override
   String ideUpdateRollbackTitle(String version) {
@@ -6965,6 +7024,352 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String get engineeringGithubCheckNow => 'تحقق الآن';
+
+  @override
+  String get ideSettingsTitle => 'الإعدادات';
+
+  @override
+  String get ideSettingsClose => 'قفل الإعدادات';
+
+  @override
+  String get ideSettingsSearch => 'دوّر في الإعدادات';
+
+  @override
+  String get ideSettingsCommonlyUsed => 'الأكثر استخدامًا';
+
+  @override
+  String get ideSettingsTextEditor => 'محرر النصوص';
+
+  @override
+  String get ideSettingsWorkbench => 'مساحة العمل';
+
+  @override
+  String get ideSettingsWindow => 'النافذة';
+
+  @override
+  String get ideSettingsFeatures => 'المميزات';
+
+  @override
+  String get ideSettingsAgent => 'الـ Agent';
+
+  @override
+  String get ideSettingsRemoteControl => 'التحكم عن بُعد';
+
+  @override
+  String get ideSettingsExtensions => 'الإضافات';
+
+  @override
+  String get ideSettingsColorTheme => 'ثيم الألوان';
+
+  @override
+  String get ideSettingsColorThemeDescription =>
+      'بيحدد ثيم الألوان المستخدم في مساحة العمل.';
+
+  @override
+  String get ideSettingsDaemonOffline =>
+      'الـ Host Daemon مش شغّال، فمينفعش تغيّر التحكم عن بُعد من هنا.';
+
+  @override
+  String get ideSettingsProfileSubtitle => 'الحساب والأمان وتسجيل الخروج';
+
+  @override
+  String get ideSettingsAllAccount => 'كل إعدادات الحساب';
+
+  @override
+  String get ideCmdSettingsCoversFile => 'الإعدادات مغطية الملف';
+
+  @override
+  String get ideMenuFile => 'ملف';
+
+  @override
+  String get ideMenuEdit => 'تعديل';
+
+  @override
+  String get ideMenuSelection => 'تحديد';
+
+  @override
+  String get ideMenuView => 'عرض';
+
+  @override
+  String get ideMenuGo => 'انتقال';
+
+  @override
+  String get ideMenuRun => 'تشغيل';
+
+  @override
+  String get ideMenuTerminal => 'التيرمينال';
+
+  @override
+  String get ideMenuHelp => 'مساعدة';
+
+  @override
+  String get ideMenuApplication => 'قايمة التطبيق';
+
+  @override
+  String get ideMenuNewFile => 'ملف جديد';
+
+  @override
+  String get ideMenuNewWindow => 'شباك جديد';
+
+  @override
+  String get ideMenuOpenFile => 'فتح ملف...';
+
+  @override
+  String get ideMenuOpenFolder => 'فتح فولدر...';
+
+  @override
+  String get ideMenuOpenRecent => 'فتح الأخير';
+
+  @override
+  String get ideMenuSave => 'حفظ';
+
+  @override
+  String get ideMenuSaveAs => 'حفظ باسم...';
+
+  @override
+  String get ideMenuSaveAll => 'حفظ الكل';
+
+  @override
+  String get ideMenuAutoSave => 'حفظ تلقائي';
+
+  @override
+  String get ideMenuPreferences => 'التفضيلات';
+
+  @override
+  String get ideMenuCloseFolder => 'قفل الفولدر';
+
+  @override
+  String get ideMenuExit => 'خروج';
+
+  @override
+  String get ideMenuUndo => 'تراجع';
+
+  @override
+  String get ideMenuRedo => 'إعادة';
+
+  @override
+  String get ideMenuCut => 'قص';
+
+  @override
+  String get ideMenuCopy => 'نسخ';
+
+  @override
+  String get ideMenuPaste => 'لصق';
+
+  @override
+  String get ideMenuFind => 'بحث';
+
+  @override
+  String get ideMenuReplace => 'استبدال';
+
+  @override
+  String get ideMenuFindInFiles => 'بحث في الملفات';
+
+  @override
+  String get ideMenuToggleLineComment => 'تعليق السطر أو إلغاؤه';
+
+  @override
+  String get ideMenuToggleBlockComment => 'تعليق البلوك أو إلغاؤه';
+
+  @override
+  String get ideMenuSelectAll => 'تحديد الكل';
+
+  @override
+  String get ideMenuExpandSelection => 'توسيع التحديد';
+
+  @override
+  String get ideMenuShrinkSelection => 'تضييق التحديد';
+
+  @override
+  String get ideMenuCopyLineUp => 'نسخ السطر لفوق';
+
+  @override
+  String get ideMenuCopyLineDown => 'نسخ السطر لتحت';
+
+  @override
+  String get ideMenuMoveLineUp => 'نقل السطر لفوق';
+
+  @override
+  String get ideMenuMoveLineDown => 'نقل السطر لتحت';
+
+  @override
+  String get ideMenuAddCursorAbove => 'إضافة مؤشر فوق';
+
+  @override
+  String get ideMenuAddCursorBelow => 'إضافة مؤشر تحت';
+
+  @override
+  String get ideMenuCommandPalette => 'لوحة الأوامر...';
+
+  @override
+  String get ideMenuOpenView => 'فتح عرض...';
+
+  @override
+  String get ideMenuAppearance => 'المظهر';
+
+  @override
+  String get ideMenuEditorLayout => 'ترتيب المحرر';
+
+  @override
+  String get ideMenuExplorer => 'المستكشف';
+
+  @override
+  String get ideMenuSearch => 'البحث';
+
+  @override
+  String get ideMenuSourceControl => 'التحكم في الإصدارات';
+
+  @override
+  String get ideMenuAgentTasks => 'مهام الـ Agent';
+
+  @override
+  String get ideMenuChat => 'الشات';
+
+  @override
+  String get ideMenuExtensions => 'الإضافات';
+
+  @override
+  String get ideMenuBack => 'رجوع';
+
+  @override
+  String get ideMenuForward => 'قدام';
+
+  @override
+  String get ideMenuGoToSymbol => 'روح لرمز...';
+
+  @override
+  String get ideMenuGoToDefinition => 'روح للتعريف';
+
+  @override
+  String get ideMenuGoToLine => 'روح لسطر/عمود...';
+
+  @override
+  String get ideMenuNextProblem => 'المشكلة اللي بعدها';
+
+  @override
+  String get ideMenuPreviousProblem => 'المشكلة اللي قبلها';
+
+  @override
+  String get ideMenuStartDebugging => 'ابدأ الـ Debugging';
+
+  @override
+  String get ideMenuRunWithoutDebugging => 'شغّل من غير Debugging';
+
+  @override
+  String get ideMenuStopDebugging => 'وقّف الـ Debugging';
+
+  @override
+  String get ideMenuRestartDebugging => 'أعد تشغيل الـ Debugging';
+
+  @override
+  String get ideMenuOpenConfigurations => 'فتح إعدادات التشغيل';
+
+  @override
+  String get ideMenuAddConfiguration => 'إضافة إعداد...';
+
+  @override
+  String get ideMenuStepOver => 'تخطّي الخطوة';
+
+  @override
+  String get ideMenuStepInto => 'ادخل في الخطوة';
+
+  @override
+  String get ideMenuStepOut => 'اخرج من الخطوة';
+
+  @override
+  String get ideMenuToggleBreakpoint => 'تفعيل أو إلغاء Breakpoint';
+
+  @override
+  String get ideMenuNewTerminal => 'تيرمينال جديد';
+
+  @override
+  String get ideMenuSplitTerminal => 'تقسيم التيرمينال';
+
+  @override
+  String get ideMenuRunTask => 'تشغيل Task...';
+
+  @override
+  String get ideMenuRunBuildTask => 'تشغيل Build Task...';
+
+  @override
+  String get ideMenuRunActiveFile => 'تشغيل الملف المفتوح';
+
+  @override
+  String get ideMenuConfigureTasks => 'ضبط الـ Tasks...';
+
+  @override
+  String get ideMenuWelcome => 'الترحيب';
+
+  @override
+  String get ideMenuDocumentation => 'التوثيق';
+
+  @override
+  String get ideMenuShowAllCommands => 'إظهار كل الأوامر';
+
+  @override
+  String get ideMenuKeyboardShortcuts => 'اختصارات الكيبورد';
+
+  @override
+  String get ideMenuReportIssue => 'الإبلاغ عن مشكلة';
+
+  @override
+  String get ideMenuToggleDevTools => 'أدوات المطورين';
+
+  @override
+  String get ideMenuCheckForUpdates => 'دوّر على تحديثات...';
+
+  @override
+  String get ideMenuAbout => 'عن البرنامج';
+
+  @override
+  String get ideCmdGroupEdit => 'تعديل';
+
+  @override
+  String get ideCmdExit => 'اقفل AURA AI IDE';
+
+  @override
+  String get ideCmdShowProblems => 'إظهار المشاكل';
+
+  @override
+  String get ideCmdShowOutput => 'إظهار الـ Output';
+
+  @override
+  String get ideCmdShowDebugConsole => 'إظهار الـ Debug Console';
+
+  @override
+  String get ideCmdEditUseMenu => 'استخدم قايمة تعديل أو الكيبورد';
+
+  @override
+  String get ideCmdNoTextFocus => 'مفيش خانة كتابة كانت متحددة';
+
+  @override
+  String get ideCmdNothingSelected => 'مفيش حاجة متحددة';
+
+  @override
+  String get ideCmdReadOnlyText => 'النص ده مينفعش يتعدّل';
+
+  @override
+  String get ideCmdNeedsWindow => 'افتحه من شباك الـ IDE';
+
+  @override
+  String get ideTitleShowChat => 'إظهار الشات';
+
+  @override
+  String get ideTitleHideChat => 'إخفاء الشات';
+
+  @override
+  String get ideWindowMinimize => 'تصغير';
+
+  @override
+  String get ideWindowMaximize => 'تكبير';
+
+  @override
+  String get ideWindowClose => 'قفل';
+
+  @override
+  String ideTitleSearch(String shortcut) {
+    return 'دوّر في الأوامر ($shortcut)';
+  }
 
   @override
   String get engineerActivityTitle => 'النشاط';

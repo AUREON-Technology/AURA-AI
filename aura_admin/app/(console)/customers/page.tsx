@@ -79,6 +79,40 @@ function GraceAction({ row, onDone }: { row: Customer; onDone: (graceUntil: stri
   );
 }
 
+function VoidAction({ row, stepUp, onDone }: { row: Customer; stepUp: StepUp; onDone: () => void }) {
+  const { t } = useI18n();
+  const [reason, setReason] = useState("");
+  const reasonId = useId();
+  const name = row.workspace_name || row.workspace_id;
+  return (
+    <ConfirmDialog
+      title={t("customers.voidTitle", { name })}
+      confirmText={t("customers.voidWord")}
+      label={t("customers.voidFor", { name })}
+      body={
+        <div className="flex flex-col gap-1.5">
+          <p className="text-[13px]">{t("customers.voidBody")}</p>
+          <label htmlFor={reasonId} className="text-[12.5px] font-medium text-muted">
+            {t("customers.voidReason")}
+          </label>
+          <Input id={reasonId} value={reason} maxLength={500} onChange={(e) => setReason(e.target.value)} />
+        </div>
+      }
+      onConfirm={async () => {
+        if (!reason.trim()) throw new Error(t("customers.voidReasonNeeded"));
+        await stepUp.write(`/admin/customers/${encodeURIComponent(row.workspace_id)}/void-payment`, {
+          payment_id: row.last_payment?.id,
+          reason: reason.trim(),
+        });
+        setReason("");
+        onDone();
+      }}
+    >
+      {t("customers.void")}
+    </ConfirmDialog>
+  );
+}
+
 export default function CustomersPage() {
   const { t, errorText } = useI18n();
   const [allowed, setAllowed] = useState<boolean | null>(null);
@@ -130,6 +164,16 @@ export default function CustomersPage() {
     setRows([]);
     setNext(null);
     load(null);
+  }
+
+  function paymentVoided(workspaceId: string) {
+    setRows((current) =>
+      current.map((row) =>
+        row.workspace_id === workspaceId
+          ? { ...row, status: "expired", last_payment: row.last_payment && { ...row.last_payment, status: "refunded" } }
+          : row,
+      ),
+    );
   }
 
   function graceExtended(workspaceId: string, graceUntil: string) {
@@ -229,6 +273,13 @@ export default function CustomersPage() {
                     <div className="flex justify-end gap-2">
                       {GRACE_PROVIDERS.has(row.provider) && BEHIND.has(row.status) ? (
                         <GraceAction row={row} onDone={(until) => graceExtended(row.workspace_id, until)} />
+                      ) : null}
+                      {stepUp &&
+                      row.provider === "manual" &&
+                      row.last_payment?.id &&
+                      row.last_payment.status === "paid" &&
+                      row.last_payment.method.startsWith("OFFLINE:") ? (
+                        <VoidAction row={row} stepUp={stepUp} onDone={() => paymentVoided(row.workspace_id)} />
                       ) : null}
                       {stepUp && row.provider !== "apple" && row.provider !== "google" ? (
                         <Button

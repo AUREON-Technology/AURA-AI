@@ -28,8 +28,27 @@ class AuraThemeV2 {
   static final ThemeData engineerDark =
       _build(AuraPalette.engineerDark, Brightness.dark, inter: true);
 
+  /// The surface containers in Material's order, lowest to highest: away from the page in dark
+  /// (darker to lighter), towards it in light (white, then greyer). Menus sit on
+  /// `surfaceContainer`, so in dark they are the editor grey over the darker title bar.
+  static ColorScheme _engineerGreys(ColorScheme scheme, AuraPalette palette, Brightness brightness) {
+    final dark = brightness == Brightness.dark;
+    return scheme.copyWith(
+      surfaceContainerLowest: dark ? palette.background : palette.surface,
+      surfaceContainerLow: palette.panel,
+      surfaceContainer: dark ? palette.surface : palette.background,
+      surfaceContainerHigh: palette.surfaceVariant,
+      surfaceContainerHighest: palette.surfaceVariant,
+      surfaceDim: dark ? palette.background : palette.surfaceVariant,
+      surfaceBright: dark ? palette.surfaceVariant : palette.surface,
+      onSurfaceVariant: palette.textSecondary,
+      outline: palette.textDisabled,
+      outlineVariant: palette.border,
+    );
+  }
+
   static ThemeData _build(AuraPalette palette, Brightness brightness, {bool inter = false}) {
-    final colorScheme = ColorScheme.fromSeed(
+    final seeded = ColorScheme.fromSeed(
       seedColor: palette.brand,
       brightness: brightness,
       primary: palette.brand,
@@ -38,6 +57,9 @@ class AuraThemeV2 {
       onSurface: palette.textPrimary,
       error: palette.danger,
     );
+    // The Engineer themes take every grey Material draws on its own (menus, menu bars, outlined
+    // fields) from the palette, not from the blue seed (spec 4.1). Phone and web keep the seed's.
+    final colorScheme = inter ? _engineerGreys(seeded, palette, brightness) : seeded;
 
     // Component label styles below derive from this so they carry the brand
     // font: a bare `TextStyle` in a component theme replaces, rather than

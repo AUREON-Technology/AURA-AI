@@ -24,6 +24,7 @@ class WorkspaceManagerPage extends ConsumerWidget {
     final workspaceState = ref.watch(workspaceNotifierProvider);
 
     return Scaffold(
+      backgroundColor: palette.surface,
       appBar: AppBar(
         title: Text(context.l10n.workspaceManagerTitle),
         actions: [

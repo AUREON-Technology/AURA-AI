@@ -14,6 +14,7 @@ import 'package:aura_client/desktop/editor/editor_tab.dart';
 import 'package:aura_client/desktop/events/ide_event.dart';
 import 'package:aura_client/desktop/events/ide_event_bus.dart';
 import 'package:aura_client/desktop/state/state_notifiers.dart';
+import 'package:aura_client/desktop/window/window_chrome.dart';
 import 'package:aura_client/desktop/workspace/workspace_file_service.dart';
 import 'package:aura_client/l10n/l10n.dart';
 
@@ -28,6 +29,50 @@ Future<void> saveActiveFile(WidgetRef ref, {BuildContext? context}) async {
   final activeTab = ref.read(editorNotifierProvider).activeTab;
   if (activeTab == null || !activeTab.isDirty) return;
   await saveEditorTab(ref, activeTab, context: context);
+}
+
+/// Closes what the editor area is showing: Settings when it is drawn over the files, else the
+/// active tab. A dirty tab stays open (closeTab's safe default) -- the unsaved-changes prompt is
+/// on the tab bar's close button, which has a BuildContext to show it from.
+void closeActiveEditor(WidgetRef ref) {
+  if (ref.read(layoutNotifierProvider).showSettings) {
+    ref.read(layoutNotifierProvider.notifier).closeSettings();
+    return;
+  }
+  final activeTab = ref.read(editorNotifierProvider).activeTab;
+  if (activeTab == null) return;
+  ref.read(editorNotifierProvider.notifier).closeTab(activeTab.id);
+}
+
+/// Shows the bottom panel on [tab]. A panel that was hidden is only built on the next frame, so
+/// the tab is asked for after it, when the panel is there to hear it.
+void showBottomTab(WidgetRef ref, BottomTab tab) {
+  final bus = ref.read(ideEventBusProvider);
+  if (ref.read(layoutNotifierProvider).showBottomPanel) {
+    bus.publish(ShowBottomTabRequested(tab));
+    return;
+  }
+  ref.read(layoutNotifierProvider.notifier).toggleBottomPanel();
+  WidgetsBinding.instance
+    ..addPostFrameCallback((_) => bus.publish(ShowBottomTabRequested(tab)))
+    ..ensureVisualUpdate();
+}
+
+/// Opens the chat panel (Ctrl/Cmd+L). Unlike the toggle (Ctrl/Cmd+J), it never closes it.
+void openChat(WidgetRef ref) {
+  if (!ref.read(layoutNotifierProvider).showSecondarySidebar) {
+    ref.read(layoutNotifierProvider.notifier).toggleSecondarySidebar();
+  }
+}
+
+/// Closes the app the way the window's own close button does: unsaved buffers are backed up
+/// first (for at most `kBeforeCloseLimit`), then the window closes whatever happened.
+Future<void> closeIdeWindow(WidgetRef ref) {
+  return ref.read(windowChromeProvider).close(() async {
+    // An editor that was never opened has nothing to back up, and is not created to find out.
+    if (!ref.exists(editorNotifierProvider)) return;
+    await ref.read(editorNotifierProvider.notifier).flushBackups();
+  });
 }
 
 enum _DiskChangedChoice { overwrite, reload }
