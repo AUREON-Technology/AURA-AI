@@ -21,12 +21,14 @@ from kit.config import load_config
 from kit.scoring import load_tasks, run_eval
 
 
-def _generator(cfg, adapter_dir):
+def _generator(cfg, adapter_dir, no_quant=False):
     import torch
     from transformers import AutoModelForCausalLM, AutoTokenizer, BitsAndBytesConfig
 
-    quant = cfg.train.get("quantization", "none") == "4bit" and torch.cuda.is_available()
-    dtype = torch.bfloat16 if (cfg.train.get("bf16") and torch.cuda.is_available()) else torch.float32
+    quant = (cfg.train.get("quantization", "none") == "4bit" and not no_quant
+             and torch.cuda.is_available())
+    dtype = torch.bfloat16 if ((cfg.train.get("bf16") or no_quant) and torch.cuda.is_available()) \
+        else torch.float32
     kw = {"revision": cfg.base_model_revision, "dtype": dtype}
     if quant:
         kw["quantization_config"] = BitsAndBytesConfig(
@@ -73,6 +75,9 @@ def main() -> int:
     ap.add_argument("--tasks", required=True, help="math/code tasks held out from training")
     ap.add_argument("--general", help="general-capability probe tasks (type exact), for forgetting")
     ap.add_argument("--out", required=True)
+    ap.add_argument("--no-quant", action="store_true",
+                    help="load the base in bf16 even if the config trains in 4-bit: evaluate the model "
+                         "as it will be served (merged, or multi-LoRA on the bf16 base)")
     ap.add_argument("--limit", type=int, default=0, help="first N tasks only (smoke runs)")
     a = ap.parse_args()
 
@@ -86,7 +91,7 @@ def main() -> int:
             cfg.base_model_revision not in (manifest["base_model_revision"], ""):
         raise SystemExit("config base_model_revision differs from the one the adapter was trained on")
 
-    base_gen, tuned_gen = _generator(cfg, a.adapter)
+    base_gen, tuned_gen = _generator(cfg, a.adapter, a.no_quant)
     timeout = float(cfg.evaluation.get("code_timeout_s", 10))
     base = run_eval(tasks, base_gen, timeout_s=timeout)
     tuned = run_eval(tasks, tuned_gen, timeout_s=timeout)
@@ -107,7 +112,7 @@ def main() -> int:
     report = {"tag": cfg.tag, "language": cfg.language, "base_model": cfg.base_model,
               "base_model_revision": cfg.base_model_revision,
               "adapter_sha256": manifest.get("adapter_sha256", ""),
-              "tasks_file": a.tasks, "base": base, "tuned": tuned, "checks": checks,
+              "tasks_file": a.tasks, "base_precision": "bf16" if a.no_quant else cfg.train.get("quantization", "none"), "base": base, "tuned": tuned, "checks": checks,
               "passed": bool(checks) and all(checks.values()),
               "warnings": ([] if checks else ["no gate could be evaluated: no math/code tasks"])
               + ([] if manifest.get("adapter_sha256") else ["no training manifest next to the adapter"])}

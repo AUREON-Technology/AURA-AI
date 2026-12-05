@@ -384,6 +384,10 @@ The trainer's new `FineTuneJobSpec` options (`quantization="4bit"`, `bf16`, `gra
 `grad_accum_steps`, `lr_scheduler`, `warmup_ratio`, `eval_jsonl`/`eval_fraction`) are available to the
 approval pipeline too, through the job's `parameters`; each defaults to the old behaviour.
 
+`merge_and_publish.py --adapter-only` publishes a bare adapter for multi-LoRA serving, where one Space serves
+the Arabic and the English run and the gateway picks by the turn's language
+(`docs/deployment/inference-plane.md` §10).
+
 **Not part of the ADR-008 flow.** The kit does not create an approval record or a registry entry, so a
 kit run is not a promoted model. Treat the evaluation report as the evidence, and record the decision
 to serve a model (who, which SHA) in the change that sets the Space and gateway variables.

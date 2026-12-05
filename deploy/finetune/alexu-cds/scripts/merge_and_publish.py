@@ -1,10 +1,13 @@
 #!/usr/bin/env python3
-"""Merge a passing adapter into the full-precision base and (optionally) publish it, privately.
+"""Publish a passing adapter, merged into the base or (--adapter-only) as a bare LoRA adapter.
 
     python scripts/merge_and_publish.py --config configs/ar.yaml \
         --adapter runs/ar/train/alexu-cds-ar-v1/adapter --report runs/ar/eval.json \
         --out runs/ar/merged                       # merge only; nothing leaves this machine
     ... --push --repo <your-namespace>/alexu-cds-ar-v1    # also upload to YOUR private Hub repo
+
+--adapter-only skips the merge and uploads just the adapter (about 1 GB at rank 64): that is the form
+the multi-LoRA Space loads (VLLM_LORA_MODULES), so one GPU serves both the Arabic and English runs.
 
 Refuses unless the evaluation report says passed=true AND names this adapter's sha256 AND the base
 revision matches. The merge is done in bf16 on the unquantised base (never on the 4-bit copy used
@@ -18,6 +21,7 @@ import argparse
 import hashlib
 import json
 import os
+import shutil
 from pathlib import Path
 
 from kit.config import load_config
@@ -74,6 +78,8 @@ def main() -> int:
     ap.add_argument("--adapter", required=True)
     ap.add_argument("--report", required=True)
     ap.add_argument("--out", required=True)
+    ap.add_argument("--adapter-only", action="store_true",
+                    help="publish the LoRA adapter itself, not a merged model (multi-LoRA serving)")
     ap.add_argument("--push", action="store_true")
     ap.add_argument("--repo", help="<namespace>/<name> of YOUR private Hub repo (with --push)")
     a = ap.parse_args()
@@ -92,23 +98,27 @@ def main() -> int:
         print("--push needs HF_TOKEN in the environment")
         return 1
 
-    import torch
-    from peft import PeftModel
-    from transformers import AutoModelForCausalLM, AutoTokenizer
-
     out = Path(a.out)
     out.mkdir(parents=True, exist_ok=True)
-    kw = {"revision": cfg.base_model_revision, "dtype": torch.bfloat16}
-    base = AutoModelForCausalLM.from_pretrained(cfg.base_model, **kw)
-    merged = PeftModel.from_pretrained(base, str(adapter)).merge_and_unload()
-    merged.save_pretrained(str(out), safe_serialization=True)
-    AutoTokenizer.from_pretrained(cfg.base_model, revision=cfg.base_model_revision).save_pretrained(str(out))
     manifest = json.loads((adapter.parent / "training_manifest.json").read_text())
+    if a.adapter_only:
+        shutil.copytree(adapter, out, dirs_exist_ok=True)
+    else:
+        import torch
+        from peft import PeftModel
+        from transformers import AutoModelForCausalLM, AutoTokenizer
+
+        kw = {"revision": cfg.base_model_revision, "dtype": torch.bfloat16}
+        base = AutoModelForCausalLM.from_pretrained(cfg.base_model, **kw)
+        merged = PeftModel.from_pretrained(base, str(adapter)).merge_and_unload()
+        merged.save_pretrained(str(out), safe_serialization=True)
+        AutoTokenizer.from_pretrained(cfg.base_model, revision=cfg.base_model_revision).save_pretrained(str(out))
     (out / "README.md").write_text(model_card(cfg, report, manifest), encoding="utf-8")
     digest = hashlib.sha256()
     for f in sorted(p for p in out.rglob("*") if p.is_file()):
         digest.update(f.relative_to(out).as_posix().encode() + b"\0" + f.read_bytes())
-    print(f"merged model written to {out} (content sha256 {digest.hexdigest()[:16]})")
+    kind = "adapter" if a.adapter_only else "merged model"
+    print(f"{kind} written to {out} (content sha256 {digest.hexdigest()[:16]})")
 
     if not a.push:
         print("Not pushed. Re-run with --push --repo <namespace>/<name> to publish privately.")
@@ -121,6 +131,18 @@ def main() -> int:
         return 1
     info = api.upload_folder(repo_id=a.repo, folder_path=str(out), commit_message=f"{cfg.tag}")
     sha = getattr(info, "oid", None) or api.model_info(a.repo).sha
+    if a.adapter_only:
+        print(f"""
+Published privately (adapter only): {a.repo} @ {sha}
+
+Multi-LoRA Space: add this entry to VLLM_LORA_MODULES (comma-separated with the other run's), keep
+VLLM_MODEL on the full-precision base Qwen/Qwen2.5-7B-Instruct at VLLM_MODEL_REVISION={cfg.base_model_revision},
+set an HF_TOKEN secret with read access, then restart the Space:
+  {cfg.tag}={a.repo}@{sha}
+Gateway: declare a provider for it; see docs/deployment/inference-plane.md (multi-LoRA). Its MODEL is
+the module name `{cfg.tag}`. Rollback: remove or repin the entry.
+Then run deploy/scripts/verify_gpu_source.py; not proven until that report is committed.""")
+        return 0
     print(f"""
 Published privately: {a.repo} @ {sha}
 

@@ -183,3 +183,27 @@ def test_prepare_data_refuses_the_wrong_language_file(tmp_path):
          "--out", str(tmp_path / "d"), "--no-token-stats"], capture_output=True, text=True)
     assert run.returncode == 1 and "language" in run.stdout
     assert not (tmp_path / "d" / "train.jsonl").exists()
+
+
+def test_adapter_only_publish_copies_the_adapter_without_loading_a_model(tmp_path):
+    cfg = load_config(KIT / "configs" / "ar.yaml")
+    adapter = _adapter(tmp_path, cfg)
+    (adapter / "adapter_config.json").write_text("{}")
+    (adapter / "adapter_model.safetensors").write_bytes(b"x")
+    report = tmp_path / "eval.json"
+    report.write_text(json.dumps(_passing_report(cfg)))
+    out = tmp_path / "out"
+    run = subprocess.run(
+        [sys.executable, str(KIT / "scripts" / "merge_and_publish.py"), "--config",
+         str(KIT / "configs" / "ar.yaml"), "--adapter", str(adapter), "--report", str(report),
+         "--out", str(out), "--adapter-only"], capture_output=True, text=True)
+    assert run.returncode == 0, run.stdout + run.stderr
+    assert sorted(p.name for p in out.iterdir()) == ["README.md", "adapter_config.json",
+                                                     "adapter_model.safetensors"]
+    # the gate applies here too
+    report.write_text(json.dumps({**_passing_report(cfg), "passed": False}))
+    refused = subprocess.run(
+        [sys.executable, str(KIT / "scripts" / "merge_and_publish.py"), "--config",
+         str(KIT / "configs" / "ar.yaml"), "--adapter", str(adapter), "--report", str(report),
+         "--out", str(tmp_path / "out2"), "--adapter-only"], capture_output=True, text=True)
+    assert refused.returncode == 1 and not (tmp_path / "out2").exists()

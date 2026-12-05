@@ -95,11 +95,23 @@ It refuses a report that did not pass, that names a different adapter, or a diff
 - the Space: `VLLM_MODEL`, `VLLM_MODEL_REVISION`, and an `HF_TOKEN` secret (read access to the private repo);
 - the gateway on Railway: `AURA_PROVIDER_HFSPACE_MODEL`, `AURA_PROVIDER_HFSPACE_MODEL_REVISION`.
 
-**One Space serves one model**, so serve the Arabic or the English merge, not both. Which one a Space
-serves is a choice you make by setting those values; choosing per request is not built. The merged model
+**A merged model is one model:** serve the Arabic or the English merge, not both. To serve both on one
+GPU, publish adapters instead (next section). The merged model
 is bf16 (about 15 GB), which fits the 24 GB L4 at the default `VLLM_MAX_MODEL_LEN`. Rollback: put the
 previous model and SHA back in the same four places. Then run `deploy/scripts/verify_gpu_source.py`
 against the Space; serving is not proven until that report is committed (`docs/deployment/inference-plane.md`).
+
+## 5. Both runs on one Space (multi-LoRA, opt-in)
+
+```bash
+HF_TOKEN=... python scripts/merge_and_publish.py --config configs/$L.yaml --adapter ... --report ... \
+    --out /work/runs/$L/adapter-out --adapter-only --push --repo <your-namespace>/alexu-cds-$L-v1
+```
+
+Evaluate with `--no-quant` first (the Space serves the bf16 base, not the 4-bit one you trained on).
+The script prints the `VLLM_LORA_MODULES` entry; put both runs' entries in the Space and add the two
+gateway providers. Everything, including the routing caveat on `quality_tier`, is in
+`docs/deployment/inference-plane.md` §10. Built, not proven.
 
 ## What this does not do
 

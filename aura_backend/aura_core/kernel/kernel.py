@@ -2053,6 +2053,7 @@ class AIKernel:
             # Admins (AURA_ADMIN_ROLES) are not held to a provider's per-user daily allowance:
             # the owner's full Engineer access for Admin accounts (2026-12-01).
             user_quota_exempt=_ADMIN_CAPABILITY in request.capabilities,
+            language=reply_language(request.message, request.preferred_language),
         )
 
     async def _require_engineer_consent(self, request: TurnRequest) -> None:

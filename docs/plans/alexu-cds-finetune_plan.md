@@ -155,3 +155,26 @@ keeps routing to `hfspace`); fine-tuning `hosted1`.
    needs per-request model selection in the gateway, so I left it out.
 2. **Data privacy of the private Hub repo:** the merged weights carry the curriculum data's influence;
    the plan publishes only to a private repo you own. Confirm that is acceptable, or tell me where else.
+
+
+## Addendum 2026-12-05 (owner): multi-LoRA, opt-in ("apply multi-LoRA while we need it")
+
+This reverses "served one at a time" and the "multi-LoRA out of scope" line above. Decision: both
+adapters share one Space through vLLM multi-LoRA, selected by language; it is opt-in and off by default.
+
+- **Space:** `entrypoint.sh` accepts `VLLM_LORA_MODULES=name=repo@<sha>,...`, downloads each adapter at its
+  pinned commit, serves them next to a full-precision `Qwen/Qwen2.5-7B-Instruct` base (not AWQ). Refuses
+  unpinned or malformed entries.
+- **Gateway:** the kernel now sets the turn's language on the routing hint (`reply_language`); providers
+  declaring `AURA_PROVIDER_<NAME>_LANGUAGES` are eligible only for that language. No effect when none
+  declares one. Two Railway providers (`hfspace_ar`, `hfspace_en`) share the Space's URL, key and a
+  `CAPACITY_GROUP`. A small kernel change, not env-only, because nothing set the hint's language before.
+- **Kit:** `merge_and_publish.py --adapter-only` publishes the adapter (still behind the evaluation gate);
+  `evaluate.py --no-quant` evaluates on the bf16 base, which is what multi-LoRA serves.
+- **Caveat found:** `quality_tier` caps at 3, so an adapter only outranks `hosted1` once `hosted1` is lowered
+  to 2 (and `hfspace` to 1) under `quality_first`. That is a routing decision for the owner; see
+  `docs/deployment/inference-plane.md` §10.
+- **Contract:** no HTTP, schema or client change. Additive hint field populated.
+- **Still unproven:** vLLM serving the adapters (flags unverified against the pinned `vllm:v0.29.0` image),
+  adapters trained on the 4-bit base then served on bf16 (standard QLoRA practice; evaluate with
+  `--no-quant`), memory fit on the L4, and any quality number.
