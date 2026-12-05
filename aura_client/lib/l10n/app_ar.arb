@@ -2153,5 +2153,9 @@
   "engineerChangesBasis": "متبني على اللي المهندس اتطلب منه يغيّره، مش على الملف اللي على كمبيوترك.",
   "engineerChangesNone": "مفيش تغيير متسجّل.",
   "engineerChangeCounts": "أضاف {added} · حذف {removed}",
-  "engineerChangeCountsUnknown": "أضاف {added}"
+  "engineerChangeCountsUnknown": "أضاف {added}",
+  "ideRemoteIdle": "خامل: بانتظار إعادة اتصال الهاتف",
+  "ideRemoteIdleNever": "لا تقطع الاتصال أبدًا",
+  "ideRemoteIdleMinutes": "بعد {minutes} دقيقة من الخمول",
+  "ideRemoteIdleNote": "الهاتف الذي يصمت بعد المهلة ينقطع هنا. يعيد الاتصال من الهاتف دون مفتاح جديد."
 }

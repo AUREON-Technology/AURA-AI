@@ -9307,5 +9307,13 @@
   "engineerChangeCounts": "+{added} −{removed}",
   "@engineerChangeCounts": {"description": "Phone Engineer tab", "placeholders": {"added": {"type": "int"}, "removed": {"type": "int"}}},
   "engineerChangeCountsUnknown": "+{added}",
-  "@engineerChangeCountsUnknown": {"description": "Phone Engineer tab", "placeholders": {"added": {"type": "int"}}}
+  "@engineerChangeCountsUnknown": {"description": "Phone Engineer tab", "placeholders": {"added": {"type": "int"}}},
+  "ideRemoteIdle": "Idle: waiting for the phone to reconnect",
+  "@ideRemoteIdle": {"description": "Remote Control: a linked phone whose link went idle"},
+  "ideRemoteIdleNever": "Never disconnect",
+  "@ideRemoteIdleNever": {"description": "Remote Control: idle timeout choice"},
+  "ideRemoteIdleMinutes": "After {minutes} min idle",
+  "@ideRemoteIdleMinutes": {"description": "Remote Control: idle timeout choice", "placeholders": {"minutes": {"type": "int"}}},
+  "ideRemoteIdleNote": "A phone that stays silent past the timeout is disconnected here. It reconnects from the phone, with no new key.",
+  "@ideRemoteIdleNote": {"description": "Remote Control: what idle disconnect means"}
 }

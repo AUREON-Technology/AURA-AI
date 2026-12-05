@@ -23,7 +23,11 @@ const int maxEventsPerCall = 50;
 
 /// A chat message ready to publish: settled (no longer streaming) and not a system message.
 class PublishedMessage {
-  const PublishedMessage({required this.id, required this.role, required this.text});
+  const PublishedMessage({
+    required this.id,
+    required this.role,
+    required this.text,
+  });
 
   final String id;
 
@@ -59,9 +63,11 @@ class RemoteSessionPublisher {
   final Duration maxBackoff;
 
   final Map<String, LinkState> _links = {};
-  final Map<String, Set<String>> _sentMessages = {}; // "$link|$session" -> message ids
+  final Map<String, Set<String>> _sentMessages =
+      {}; // "$link|$session" -> message ids
   final Map<String, int> _commandCursor = {}; // "$link|$session" -> last seq
-  final StreamController<RemoteCommand> _commands = StreamController.broadcast();
+  final StreamController<RemoteCommand> _commands =
+      StreamController.broadcast();
   final StreamController<void> _changed = StreamController.broadcast();
 
   /// Commands from any linked phone for the session being polled.
@@ -98,7 +104,8 @@ class RemoteSessionPublisher {
     for (final p in phones) {
       final existing = _links[p.linkId];
       if (existing == null) {
-        _links[p.linkId] = LinkState(p)..health = p.isIdle ? LinkHealth.idle : LinkHealth.active;
+        _links[p.linkId] = LinkState(p)
+          ..health = p.isIdle ? LinkHealth.idle : LinkHealth.active;
         changed = true;
       } else {
         existing.link = p;
@@ -114,13 +121,17 @@ class RemoteSessionPublisher {
       if (_now().isBefore(state.nextHeartbeat)) continue;
       try {
         final status = await _client.heartbeat(entry.key);
-        final health = status == 'idle_disconnected' ? LinkHealth.idle : LinkHealth.active;
+        final health = status == 'idle_disconnected'
+            ? LinkHealth.idle
+            : LinkHealth.active;
         if (health != state.health) {
           state.health = health;
           _changed.add(null);
         }
         state.backoff = Duration.zero;
-        state.nextHeartbeat = _now().add(health == LinkHealth.idle ? idleHeartbeatEvery : heartbeatEvery);
+        state.nextHeartbeat = _now().add(
+          health == LinkHealth.idle ? idleHeartbeatEvery : heartbeatEvery,
+        );
       } on AuraApiError catch (e) {
         if (e.statusCode == 404) {
           _drop(entry.key); // the phone unlinked it
@@ -134,13 +145,16 @@ class RemoteSessionPublisher {
   }
 
   void _backOff(LinkState state) {
-    final next = state.backoff == Duration.zero ? const Duration(seconds: 5) : state.backoff * 2;
+    final next = state.backoff == Duration.zero
+        ? const Duration(seconds: 5)
+        : state.backoff * 2;
     state.backoff = next > maxBackoff ? maxBackoff : next;
     state.nextHeartbeat = _now().add(state.backoff);
   }
 
-  Iterable<String> get _activeLinkIds =>
-      _links.entries.where((e) => e.value.health == LinkHealth.active).map((e) => e.key);
+  Iterable<String> get _activeLinkIds => _links.entries
+      .where((e) => e.value.health == LinkHealth.active)
+      .map((e) => e.key);
 
   Future<void> publishProject({
     required String projectId,
@@ -150,7 +164,13 @@ class RemoteSessionPublisher {
   }) async {
     for (final id in _activeLinkIds.toList()) {
       try {
-        await _client.putProject(id, projectId, name: name, fileCount: fileCount, branch: branch);
+        await _client.putProject(
+          id,
+          projectId,
+          name: name,
+          fileCount: fileCount,
+          branch: branch,
+        );
       } on Object {
         // Best effort: the next refresh sends it again.
       }
@@ -170,8 +190,17 @@ class RemoteSessionPublisher {
       final key = '$id|$sessionId';
       final sent = _sentMessages.putIfAbsent(key, () => <String>{});
       try {
-        await _client.putSession(id, sessionId, projectId: projectId, title: title, status: status);
-        final fresh = [for (final m in messages) if (!sent.contains(m.id) && m.text.trim().isNotEmpty) m];
+        await _client.putSession(
+          id,
+          sessionId,
+          projectId: projectId,
+          title: title,
+          status: status,
+        );
+        final fresh = [
+          for (final m in messages)
+            if (!sent.contains(m.id) && m.text.trim().isNotEmpty) m,
+        ];
         for (var i = 0; i < fresh.length; i += maxEventsPerCall) {
           final batch = fresh.skip(i).take(maxEventsPerCall).toList();
           await _client.postEvents(id, sessionId, [
@@ -179,7 +208,9 @@ class RemoteSessionPublisher {
               {
                 'kind': 'message',
                 'role': m.role,
-                'text': m.text.length > maxEventTextChars ? m.text.substring(0, maxEventTextChars) : m.text,
+                'text': m.text.length > maxEventTextChars
+                    ? m.text.substring(0, maxEventTextChars)
+                    : m.text,
               },
           ]);
           sent.addAll(batch.map((m) => m.id));
@@ -191,7 +222,10 @@ class RemoteSessionPublisher {
   }
 
   /// Output blocks from a finished command (`aura_hostd`'s `blocks`), as an `output` event.
-  Future<void> publishOutput(String sessionId, List<Map<String, dynamic>> blocks) async {
+  Future<void> publishOutput(
+    String sessionId,
+    List<Map<String, dynamic>> blocks,
+  ) async {
     if (blocks.isEmpty) return;
     for (final id in _activeLinkIds.toList()) {
       try {
@@ -210,10 +244,17 @@ class RemoteSessionPublisher {
     for (final id in _activeLinkIds.toList()) {
       final key = '$id|$sessionId';
       try {
-        final list = await _client.commands(id, sessionId, after: _commandCursor[key] ?? 0);
+        final list = await _client.commands(
+          id,
+          sessionId,
+          after: _commandCursor[key] ?? 0,
+        );
         for (final c in list) {
-          _commandCursor[key] = c.seq > (_commandCursor[key] ?? 0) ? c.seq : _commandCursor[key]!;
-          if (c.kind == 'message' && (c.text ?? '').trim().isNotEmpty || c.kind == 'stop') {
+          _commandCursor[key] = c.seq > (_commandCursor[key] ?? 0)
+              ? c.seq
+              : _commandCursor[key]!;
+          if (c.kind == 'message' && (c.text ?? '').trim().isNotEmpty ||
+              c.kind == 'stop') {
             _commands.add(c);
           }
         }

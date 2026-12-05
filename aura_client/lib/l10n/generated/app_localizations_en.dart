@@ -7701,4 +7701,19 @@ class AppLocalizationsEn extends AppLocalizations {
   String engineerChangeCountsUnknown(int added) {
     return '+$added';
   }
+
+  @override
+  String get ideRemoteIdle => 'Idle: waiting for the phone to reconnect';
+
+  @override
+  String get ideRemoteIdleNever => 'Never disconnect';
+
+  @override
+  String ideRemoteIdleMinutes(int minutes) {
+    return 'After $minutes min idle';
+  }
+
+  @override
+  String get ideRemoteIdleNote =>
+      'A phone that stays silent past the timeout is disconnected here. It reconnects from the phone, with no new key.';
 }

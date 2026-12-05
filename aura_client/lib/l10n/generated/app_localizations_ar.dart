@@ -7711,4 +7711,19 @@ class AppLocalizationsAr extends AppLocalizations {
   String engineerChangeCountsUnknown(int added) {
     return 'أضاف $added';
   }
+
+  @override
+  String get ideRemoteIdle => 'خامل: بانتظار إعادة اتصال الهاتف';
+
+  @override
+  String get ideRemoteIdleNever => 'لا تقطع الاتصال أبدًا';
+
+  @override
+  String ideRemoteIdleMinutes(int minutes) {
+    return 'بعد $minutes دقيقة من الخمول';
+  }
+
+  @override
+  String get ideRemoteIdleNote =>
+      'الهاتف الذي يصمت بعد المهلة ينقطع هنا. يعيد الاتصال من الهاتف دون مفتاح جديد.';
 }

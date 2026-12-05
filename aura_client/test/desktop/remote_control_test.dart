@@ -11,6 +11,7 @@ class _FakeClient implements RemoteControlClient {
   final AuraApiError? failWith;
   final List<String> accepted = [];
   final List<String> unlinked = [];
+  final List<String> idleSet = [];
   List<LinkedPhone> list = const [];
 
   // The publisher's methods are covered by remote_session_publisher_test.dart.
@@ -27,6 +28,9 @@ class _FakeClient implements RemoteControlClient {
 
   @override
   Future<List<LinkedPhone>> phones() async => list;
+
+  @override
+  Future<void> setIdleTimeout(String linkId, int? minutes) async => idleSet.add('$linkId=$minutes');
 
   @override
   Future<void> unlink(String linkId) async {
@@ -120,6 +124,18 @@ void main() {
       await tester.pumpAndSettle();
       expect(client.unlinked, ['l1']);
       expect(find.text('No phone is paired.'), findsOneWidget);
+    });
+
+    testWidgets('an idle link says the phone reconnects with no new key, and the timeout can be changed', (tester) async {
+      final client = _FakeClient()
+        ..list = const [LinkedPhone(linkId: 'l1', phoneName: 'Pixel', status: 'idle_disconnected')];
+      await _open(tester, client);
+      expect(find.text('Idle: waiting for the phone to reconnect'), findsOneWidget);
+      await tester.tap(find.byKey(const Key('idle-l1')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('After 30 min idle').last);
+      await tester.pumpAndSettle();
+      expect(client.idleSet, ['l1=30']);
     });
   });
 }
