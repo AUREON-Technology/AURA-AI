@@ -671,10 +671,12 @@ class TestAssembly:
 
         base = {t.spec.name for t in default_tools()}
         with_analysis = {t.spec.name for t in default_tools(enable_analysis_tools=True)}
-        with_exec = {t.spec.name for t in default_tools(enable_open_exec_tools=True)}
+        with_exec = {t.spec.name for t in default_tools(
+            sandbox_runner=object(), enable_open_exec_tools=True)}
+        with_exec_base = {t.spec.name for t in default_tools(sandbox_runner=object())}
 
         assert with_analysis - base == ANALYSIS_TOOL_NAMES
-        assert with_exec - base == OPEN_EXEC_TOOL_NAMES
+        assert with_exec - with_exec_base == OPEN_EXEC_TOOL_NAMES
 
     def test_the_analysis_group_adds_no_side_effecting_tool_and_no_capability(self) -> None:
         """It is on by default in a deployment, so it must not widen what a plain user can *do*."""

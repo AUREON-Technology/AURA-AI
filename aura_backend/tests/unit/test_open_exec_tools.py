@@ -66,7 +66,13 @@ class TestFences:
     def test_off_unless_the_operator_enables_it(self) -> None:
         assert not OPEN_EXEC_TOOL_NAMES & {t.spec.name for t in default_tools()}
         assert not OPEN_EXEC_TOOL_NAMES & {t.spec.name for t in default_tools(enable_analysis_tools=True)}
-        assert OPEN_EXEC_TOOL_NAMES <= {t.spec.name for t in default_tools(enable_open_exec_tools=True)}
+        assert OPEN_EXEC_TOOL_NAMES <= {
+            t.spec.name for t in default_tools(sandbox_runner=_RUNNER, enable_open_exec_tools=True)
+        }
+
+    def test_not_registered_when_there_is_no_sandbox_even_if_enabled(self) -> None:
+        # KAN-201: with nowhere safe to run the code, the tools are absent, not merely failing.
+        assert not OPEN_EXEC_TOOL_NAMES & {t.spec.name for t in default_tools(enable_open_exec_tools=True)}
 
     async def test_the_registry_denies_without_the_capability_and_asks_with_it(self, ctx) -> None:
         registry = ToolRegistry()
