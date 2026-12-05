@@ -1941,7 +1941,7 @@
   "engineerStatusStopped": "اتوقفت",
   "engineerUntitledSession": "جلسة من غير اسم",
   "engineerNoSessionsTitle": "مفيش جلسات كود لسه",
-  "engineerNoSessionsMessage": "ابدأ جلسة واسأل المهندس عن الكود بتاعك.",
+  "engineerNoSessionsMessage": "المحادثات اللي مع المهندس بتظهر هنا.",
   "engineerNoSessionsMatch": "مفيش جلسات مطابقة",
   "engineerComputerConnected": "الكمبيوتر متوصل",
   "engineerMenuRemoteControl": "التحكم عن بُعد",
@@ -1969,5 +1969,7 @@
   "engineerWhereCloud": "السحابة",
   "engineerWhereNoCode": "من غير كود",
   "engineerFirstMessageHint": "عايز المهندس يعمل إيه؟",
-  "engineerStartSession": "ابدأ"
+  "engineerStartSession": "ابدأ",
+  "engineerPaneTitle": "اختار جلسة",
+  "engineerPaneMessage": "اختار جلسة من القايمة تقراها وترد."
 }

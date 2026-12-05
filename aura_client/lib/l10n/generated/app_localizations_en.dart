@@ -7007,7 +7007,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get engineerNoSessionsMessage =>
-      'Start one to ask the Engineer about your code.';
+      'Chats you have with the Engineer show up here.';
 
   @override
   String get engineerNoSessionsMatch => 'No sessions match';
@@ -7101,4 +7101,11 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get engineerStartSession => 'Start';
+
+  @override
+  String get engineerPaneTitle => 'Choose a session';
+
+  @override
+  String get engineerPaneMessage =>
+      'Pick a session from the list to read it and reply.';
 }

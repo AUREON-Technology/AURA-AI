@@ -14,7 +14,7 @@ import 'package:aura_client/features/chat/data/tool_catalog_repository.dart';
 import 'package:aura_client/features/chat/presentation/widgets/engineer_confirmation_card.dart';
 import 'package:aura_client/features/chat/presentation/widgets/tool_call_chip.dart';
 import 'package:aura_client/features/engineering/data/engineer_run_repository.dart';
-import 'package:aura_client/features/engineering/presentation/engineer_history_page.dart';
+import 'package:aura_client/features/engineering/presentation/engineer_activity_page.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_riverpod/misc.dart' show Override;
@@ -297,17 +297,17 @@ void main() {
     });
   });
 
-  group('engineer history: a failed run is red', () {
+  group('engineer activity: a failed run is red', () {
     Future<AuraPalette> pumpPage(WidgetTester tester, List<EngineerRun> runs) async {
       await tester.pumpWidget(_wrap(
-        const EngineerHistoryPage(),
+        const EngineerActivityPage(),
         overrides: [
           engineerRunsProvider.overrideWith((ref) async => runs),
           engineerWorkspacesProvider.overrideWith((ref) async => EngineerWorkspaceList.empty),
         ],
       ));
       await tester.pumpAndSettle();
-      return AuraPalette.of(tester.element(find.byType(EngineerHistoryPage)));
+      return AuraPalette.of(tester.element(find.byType(EngineerActivityPage)));
     }
 
     testWidgets('the whole tile is tinted and outlined in the danger colour', (tester) async {

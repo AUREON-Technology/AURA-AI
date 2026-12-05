@@ -7016,7 +7016,7 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String get engineerNoSessionsMessage =>
-      'ابدأ جلسة واسأل المهندس عن الكود بتاعك.';
+      'المحادثات اللي مع المهندس بتظهر هنا.';
 
   @override
   String get engineerNoSessionsMatch => 'مفيش جلسات مطابقة';
@@ -7108,4 +7108,10 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String get engineerStartSession => 'ابدأ';
+
+  @override
+  String get engineerPaneTitle => 'اختار جلسة';
+
+  @override
+  String get engineerPaneMessage => 'اختار جلسة من القايمة تقراها وترد.';
 }

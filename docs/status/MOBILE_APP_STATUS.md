@@ -10,6 +10,27 @@ iOS:
 
 Evidence scale and refresh steps: [README.md](README.md).
 
+## Update 2026-12-05 (phone Engineer tab, phase 1 screens; branch `Anas/phone-engineer-phase1-screens`)
+
+**TESTED locally in groups (Windows, Flutter 3.44.6), not as one full run, not live, not run on a
+device or emulator.** Built on top of the entry below (which is merged, PR #365):
+
+- **Engineer colours:** every Engineer screen is grey with `#3170DC`; the bottom bar, Copilot and
+  You are unchanged, and the Ask Copilot button is hidden on Engineer screens.
+- **Engineer home** replaces the history page: code sessions (Active, Earlier, archived on
+  request), builds in progress, the computer's state, search, and a menu with everything the tab
+  had. Remote Control and Notifications are shown as not available.
+- **Session page** (`/engineer-session/:id`): transcript, status, approval card, the folder a send
+  works in; it asks before the first reply of a session this phone never ran.
+- **Not built:** the new-session sheet (Task 8). The **+** button is shown as not available, so a
+  session cannot be started from the tab yet; sessions come from chats with the Engineer.
+
+Evidence: `flutter analyze` clean; the new and affected test files pass when run in groups. The
+whole suite was not run on this branch (the machine ran out of memory): CI is the first full run.
+**Not shown:** any screen on a device, screens beside the design, right-to-left layout by eye,
+screen-reader output. One thing to check on a device: with the wide test font the approval card's
+buttons overflow in a 420 px view.
+
 ## Update 2026-12-05 (phone Engineer tab redesign, phase 1 in part; branch `Anas/phone-engineer-phase1-build-af322c`)
 
 **TESTED locally (Windows, Flutter 3.44.6), not CI-run, not live, not run on a device or emulator.**

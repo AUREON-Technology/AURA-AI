@@ -11751,7 +11751,7 @@ abstract class AppLocalizations {
   /// Phone Engineer tab
   ///
   /// In en, this message translates to:
-  /// **'Start one to ask the Engineer about your code.'**
+  /// **'Chats you have with the Engineer show up here.'**
   String get engineerNoSessionsMessage;
 
   /// Phone Engineer tab
@@ -11921,6 +11921,18 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Start'**
   String get engineerStartSession;
+
+  /// Phone Engineer tab
+  ///
+  /// In en, this message translates to:
+  /// **'Choose a session'**
+  String get engineerPaneTitle;
+
+  /// Phone Engineer tab
+  ///
+  /// In en, this message translates to:
+  /// **'Pick a session from the list to read it and reply.'**
+  String get engineerPaneMessage;
 }
 
 class _AppLocalizationsDelegate
