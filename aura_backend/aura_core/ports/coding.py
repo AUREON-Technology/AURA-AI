@@ -580,10 +580,6 @@ class EngineerRunStore(Protocol):
     ) -> Sequence[EngineerRun]:
         ...
 
-    async def get_for_user(self, user_id: UserId, run_id: str) -> EngineerRun | None:
-        """One of the caller's own rows, or None (another person's id reads as absent)."""
-        ...
-
 
 @runtime_checkable
 class AgentRunStore(EngineerRunStore, Protocol):

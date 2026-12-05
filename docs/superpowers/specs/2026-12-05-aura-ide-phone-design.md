@@ -53,7 +53,20 @@ the contract used. **Re-check that branch before merging** (section 9).
 - Auto-approve of file edits; approving from a notification.
 - Undo of a change; reading a file that was not changed by a run.
 
-## 4. Backend
+## 4. Backend (moved out of this branch)
+
+**Scope change from the owner, relayed 2026-12-05:** a backend session (`anas/aura-ide-backend`) owns
+all `aura_backend/` work. This branch therefore carries no backend edits. What this session built
+and tested for it (migrations `0044` and `0045`, line counts, the file route, quiet hours with
+`push_enabled`, the push gate, session alerts, `GET /host/devices`, with 15 real-Postgres checks) is
+preserved unchanged on branch `anas/aura-ide-phone-backend` for that session to take or drop. The
+text below describes that work and the shapes the client codes against; the authority is the
+backend contract `2026-12-05-ide-backend-api-contract.md` on `anas/aura-ide-backend`. The client
+**needs** from it: `/engineering/runs` rows with `path/added/removed/diff`, `/engineering/runs/{id}/file`,
+`quiet_hours {enabled,start,end,timezone}` on `/me/notification-settings`, and kinds
+`session_finished`/`session_failed`. It also calls `GET /host/devices` (per-computer online), which
+the contract does not list; on a server without it the page says it cannot list computers.
+Until those land on `main` the Notifications quiet hours and the diff view do nothing on a live server.
 
 All additions are optional: an older client ignores them, and a phone with an older server keeps
 today's behaviour and greys what the server cannot do.

@@ -12,7 +12,7 @@ Evidence scale and refresh steps: [README.md](README.md).
 
 ## Update 2026-12-05 (phone Engineer tab: alerts, quiet hours, Remote Control status, changes; branch `anas/aura-ide-phone`)
 
-**BUILT and TESTED locally, not CI-run, not live, not run on a device.** Spec
+**BUILT and TESTED locally, not CI-run, not live, not run on a device. Client only: the server routes it reads (quiet hours, run diffs, `/host/devices`, session alerts) are the backend session's and are not on `main`.** Spec
 `docs/superpowers/specs/2026-12-05-aura-ide-phone-design.md`, plan `docs/superpowers/plans/2026-12-05-aura-ide-phone.md`.
 The Engineer menu's **Notifications** and **Remote Control** rows, greyed until now, open real pages:
 

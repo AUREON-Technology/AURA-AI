@@ -86,8 +86,6 @@ def _alice_can_still_find_her_document(client) -> bool:
 
 #: (method, path) -> the test(s) in this file that prove the IDOR property for it.
 COVERED = {
-    ("GET", "/api/v3/engineering/runs/{run_id}/file"):
-        "TestEngineeringLifecycle::test_bob_cannot_read_alices_run_file",
     ("DELETE", "/api/v3/push/devices/{device_id}"):
         "TestPushDevices::test_bob_cannot_remove_alices_push_device",
     ("DELETE", "/api/v3/knowledge/documents/{document_id}"):
@@ -546,26 +544,6 @@ class TestEngineering:
             assert response.status_code == 404
             still = client.get("/api/v3/engineering/workspaces", headers=AUTH_A).json()
         assert [w["repo"] for w in still["workspaces"]] == ["acme/private"]
-
-    def test_bob_cannot_read_alices_run_file(self, container) -> None:
-        from datetime import datetime, timezone
-
-        from fastapi.testclient import TestClient
-
-        from aura_core.domain.engineering import EngineerRun, EngineerRunStatus
-        from aura_core.domain.identifiers import EngineerRunId
-
-        now = datetime.now(timezone.utc)
-        run_id = EngineerRunId.new()
-        asyncio.run(container.engineer_runs.record(EngineerRun(
-            id=run_id, user_id=UserId(ALICE), turn_id="t1", correlation_id="c1", persona="engineer",
-            tool="edit_file", call_id="step_s1", status=EngineerRunStatus.SUCCEEDED, created_at=now,
-            updated_at=now, path="src/private.py", lines_added=1, lines_removed=0, change_diff="+secret\n",
-        )))
-        with TestClient(_app(container)) as client:
-            bob = client.get(f"/api/v3/engineering/runs/{run_id.value}/file", headers=AUTH_B)
-            assert bob.status_code == 404 and "secret" not in bob.text and "private.py" not in bob.text
-            assert client.get(f"/api/v3/engineering/runs/{run_id.value}/file", headers=AUTH_A).status_code == 200
 
     def test_bob_cannot_see_alices_engineer_runs(self, container) -> None:
         from datetime import datetime, timezone

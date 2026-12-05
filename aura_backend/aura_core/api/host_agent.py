@@ -180,17 +180,11 @@ def register_host_agent(
                 principal.user_id.value, connection_id=connection_id,
                 device_id=getattr(principal, "device_id", None), connected_at=datetime.now(timezone.utc),
             )
-        last_seen = getattr(container, "host_last_seen", None)
-        device_id_now = getattr(principal, "device_id", None)
-        if last_seen is not None:
-            await last_seen.mark(principal.user_id.value, device_id_now, datetime.now(timezone.utc))
         last_refresh = time.monotonic()
         try:
             while True:
                 if presence is not None and time.monotonic() - last_refresh >= _PRESENCE_REFRESH_S:
                     await presence.refresh(principal.user_id.value, connection_id)
-                    if last_seen is not None:
-                        await last_seen.mark(principal.user_id.value, device_id_now, datetime.now(timezone.utc))
                     last_refresh = time.monotonic()
                 try:
                     message = await asyncio.wait_for(
@@ -289,8 +283,6 @@ def register_host_agent(
             await registry.unregister(session)
             if presence is not None:
                 await presence.clear(principal.user_id.value, connection_id)
-            if last_seen is not None:
-                await last_seen.mark(principal.user_id.value, device_id_now, datetime.now(timezone.utc))
             try:
                 await websocket.close()
             except Exception:
