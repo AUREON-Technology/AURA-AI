@@ -13,6 +13,9 @@ import 'package:flutter/material.dart';
 @immutable
 class AuraPalette extends ThemeExtension<AuraPalette> {
   final Color background;
+
+  /// The bottom panel and the chat column. Only the Engineer palettes tell it apart from [surface].
+  final Color panel;
   final Color surface;
   final Color surfaceVariant;
   final Color border;
@@ -50,6 +53,7 @@ class AuraPalette extends ThemeExtension<AuraPalette> {
 
   const AuraPalette({
     required this.background,
+    required this.panel,
     required this.surface,
     required this.surfaceVariant,
     required this.border,
@@ -75,6 +79,7 @@ class AuraPalette extends ThemeExtension<AuraPalette> {
 
   static const AuraPalette dark = AuraPalette(
     background: Color(0xFF0F0C1B),
+    panel: Color(0xFF17162B),
     surface: Color(0xFF17162B),
     surfaceVariant: Color(0xFF221F3B),
     border: Color(0x1F94A3B8),
@@ -110,6 +115,7 @@ class AuraPalette extends ThemeExtension<AuraPalette> {
 
   static const AuraPalette light = AuraPalette(
     background: Color(0xFFF8FAFC),
+    panel: Color(0xFFFFFFFF),
     surface: Color(0xFFFFFFFF),
     surfaceVariant: Color(0xFFF1F5F9),
     border: Color(0x14000000),
@@ -145,9 +151,80 @@ class AuraPalette extends ThemeExtension<AuraPalette> {
     ),
   );
 
+  /// The desktop IDE's pair ("Engineer", AURA AI IDE design spec 4.1): greys and one blue accent.
+  /// Phone and web keep [light] and [dark].
+  static const AuraPalette engineerDark = AuraPalette(
+    background: Color(0xFF181818),
+    panel: Color(0xFF1A1A1A),
+    surface: Color(0xFF1E1E1E),
+    surfaceVariant: Color(0xFF242424),
+    border: Color(0x14FFFFFF),
+    textPrimary: Color(0xFFE4E4E4),
+    textSecondary: Color(0xFFA8A8A8),
+    textDisabled: Color(0xFF8C8C8C),
+    brand: Color(0xFF3170DC),
+    brandOnSurfaceText: Color(0xFF6BA1F5),
+    onBrand: Colors.white,
+    success: Color(0xFF10B981),
+    warning: Color(0xFFF59E0B),
+    danger: Color(0xFFF87171),
+    info: Color(0xFF38BDF8),
+    pending: Color(0xFFC4B5FD),
+    brandGradient: LinearGradient(
+      colors: [Color(0xFF3170DC), Color(0xFF3170DC)],
+      begin: Alignment.topLeft,
+      end: Alignment.bottomRight,
+    ),
+    glassGradient: LinearGradient(
+      colors: [Color(0x1F3170DC), Color(0x0A3170DC)],
+      begin: Alignment.topLeft,
+      end: Alignment.bottomRight,
+    ),
+    userBubbleGradient: LinearGradient(
+      colors: [Color(0xFF3170DC), Color(0xFF2A5FBA)],
+      begin: Alignment.topLeft,
+      end: Alignment.bottomRight,
+    ),
+  );
+
+  static const AuraPalette engineerLight = AuraPalette(
+    background: Color(0xFFF3F3F3),
+    panel: Color(0xFFF8F8F8),
+    surface: Color(0xFFFFFFFF),
+    surfaceVariant: Color(0xFFECECEC),
+    border: Color(0x1F000000),
+    textPrimary: Color(0xFF1F1F1F),
+    textSecondary: Color(0xFF454545),
+    textDisabled: Color(0xFF616161),
+    brand: Color(0xFF3170DC),
+    brandOnSurfaceText: Color(0xFF1D58B8),
+    onBrand: Colors.white,
+    success: Color(0xFF047857),
+    warning: Color(0xFF9A4A08),
+    danger: Color(0xFFC42020),
+    info: Color(0xFF0369A1),
+    pending: Color(0xFF6D28D9),
+    brandGradient: LinearGradient(
+      colors: [Color(0xFF3170DC), Color(0xFF3170DC)],
+      begin: Alignment.topLeft,
+      end: Alignment.bottomRight,
+    ),
+    glassGradient: LinearGradient(
+      colors: [Color(0x0F3170DC), Color(0x053170DC)],
+      begin: Alignment.topLeft,
+      end: Alignment.bottomRight,
+    ),
+    userBubbleGradient: LinearGradient(
+      colors: [Color(0xFF3170DC), Color(0xFF2A5FBA)],
+      begin: Alignment.topLeft,
+      end: Alignment.bottomRight,
+    ),
+  );
+
   @override
   AuraPalette copyWith({
     Color? background,
+    Color? panel,
     Color? surface,
     Color? surfaceVariant,
     Color? border,
@@ -168,6 +245,7 @@ class AuraPalette extends ThemeExtension<AuraPalette> {
   }) {
     return AuraPalette(
       background: background ?? this.background,
+      panel: panel ?? this.panel,
       surface: surface ?? this.surface,
       surfaceVariant: surfaceVariant ?? this.surfaceVariant,
       border: border ?? this.border,
@@ -193,6 +271,7 @@ class AuraPalette extends ThemeExtension<AuraPalette> {
     if (other is! AuraPalette) return this;
     return AuraPalette(
       background: Color.lerp(background, other.background, t)!,
+      panel: Color.lerp(panel, other.panel, t)!,
       surface: Color.lerp(surface, other.surface, t)!,
       surfaceVariant: Color.lerp(surfaceVariant, other.surfaceVariant, t)!,
       border: Color.lerp(border, other.border, t)!,
@@ -221,6 +300,9 @@ class AuraPalette extends ThemeExtension<AuraPalette> {
         (textPrimary, surface, 'textPrimary/surface'),
         (textSecondary, background, 'textSecondary/background'),
         (textSecondary, surface, 'textSecondary/surface'),
+        (textPrimary, panel, 'textPrimary/panel'),
+        (textSecondary, panel, 'textSecondary/panel'),
+        (textDisabled, panel, 'textDisabled/panel'),
         (brandOnSurfaceText, surface, 'brandOnSurfaceText/surface'),
         (success, surface, 'success/surface'),
         (warning, surface, 'warning/surface'),
