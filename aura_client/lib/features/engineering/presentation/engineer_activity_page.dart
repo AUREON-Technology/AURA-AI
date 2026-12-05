@@ -230,6 +230,7 @@ class _EngineerRunTile extends StatelessWidget {
       _ => palette.warning,
     };
     final statusWord = _statusLabel(context.l10n, run.status);
+    final changeLine = '${run.path ?? ''}  ${changeCounts(context, run)}'.trimRight();
 
     final body = InkWell(
       onTap: onTap,
@@ -252,7 +253,7 @@ class _EngineerRunTile extends StatelessWidget {
                 const SizedBox(height: 2),
                 if (run.path != null)
                   Text(
-                    '${run.path!}  ${changeCounts(context, run)}'.trimRight(),
+                    changeLine,
                     key: const ValueKey('engineer-run-change'),
                     style: AuraTypography.code(palette, color: palette.textSecondary, fontSize: 12),
                     overflow: TextOverflow.ellipsis,

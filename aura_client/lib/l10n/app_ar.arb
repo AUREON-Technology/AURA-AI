@@ -2138,6 +2138,6 @@
   "engineerChangesSecret": "الملف ده مش بيتعرض.",
   "engineerChangesBasis": "متبني على اللي المهندس اتطلب منه يغيّره، مش على الملف اللي على كمبيوترك.",
   "engineerChangesNone": "مفيش تغيير متسجّل.",
-  "engineerChangeCounts": "+{added} −{removed}",
-  "engineerChangeCountsUnknown": "+{added}"
+  "engineerChangeCounts": "أضاف {added} · حذف {removed}",
+  "engineerChangeCountsUnknown": "أضاف {added}"
 }

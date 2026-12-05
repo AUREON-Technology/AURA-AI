@@ -7658,11 +7658,11 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String engineerChangeCounts(int added, int removed) {
-    return '+$added −$removed';
+    return 'أضاف $added · حذف $removed';
   }
 
   @override
   String engineerChangeCountsUnknown(int added) {
-    return '+$added';
+    return 'أضاف $added';
   }
 }
