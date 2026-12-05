@@ -174,7 +174,7 @@ class ActivityBar extends ConsumerWidget {
             onTap: () => _openBottomPanel(ref.read(layoutNotifierProvider.notifier), layoutState),
             density: ideDensity,
           ),
-          // The IDE's only visible way to You, and so to Profile and sign-out.
+          // The IDE's only visible way to Settings, and so to Profile and sign-out.
           _ActivityItem(
             icon: Icons.settings_outlined,
             selectedIcon: Icons.settings,

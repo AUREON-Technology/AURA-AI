@@ -1217,6 +1217,16 @@ class LayoutNotifier extends StateNotifier<LayoutState> {
     unawaited(_persist());
   }
 
+  /// Draws Settings over the editor area, on [category]. Neither this nor [closeSettings] saves
+  /// anything: see [LayoutState.showSettings].
+  void openSettings([IdeSettingsCategory category = IdeSettingsCategory.commonlyUsed]) {
+    state = state.copyWith(showSettings: true, settingsCategory: category);
+  }
+
+  void closeSettings() {
+    if (state.showSettings) state = state.copyWith(showSettings: false);
+  }
+
   /// No-ops silently when no workspace is open yet -- visibility toggles are reachable
   /// before [_loadLayout] ever runs (e.g. the workspace picker's own shell chrome).
   void _publishVisibility(String panelId, bool visible) {

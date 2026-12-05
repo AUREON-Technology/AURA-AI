@@ -6956,4 +6956,55 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get engineeringGithubCheckNow => 'Check now';
+
+  @override
+  String get ideSettingsTitle => 'Settings';
+
+  @override
+  String get ideSettingsClose => 'Close Settings';
+
+  @override
+  String get ideSettingsSearch => 'Search settings';
+
+  @override
+  String get ideSettingsCommonlyUsed => 'Commonly Used';
+
+  @override
+  String get ideSettingsTextEditor => 'Text Editor';
+
+  @override
+  String get ideSettingsWorkbench => 'Workbench';
+
+  @override
+  String get ideSettingsWindow => 'Window';
+
+  @override
+  String get ideSettingsFeatures => 'Features';
+
+  @override
+  String get ideSettingsAgent => 'Agent';
+
+  @override
+  String get ideSettingsRemoteControl => 'Remote Control';
+
+  @override
+  String get ideSettingsExtensions => 'Extensions';
+
+  @override
+  String get ideSettingsColorTheme => 'Color Theme';
+
+  @override
+  String get ideSettingsColorThemeDescription =>
+      'Specifies the color theme used in the workbench.';
+
+  @override
+  String get ideSettingsDaemonOffline =>
+      'The host daemon isn\'t running, so remote control can\'t be changed here.';
+
+  @override
+  String get ideSettingsProfileSubtitle =>
+      'Signed-in account, security and sign out';
+
+  @override
+  String get ideSettingsAllAccount => 'All account settings';
 }

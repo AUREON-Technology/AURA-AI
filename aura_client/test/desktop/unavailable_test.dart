@@ -53,13 +53,14 @@ void main() {
     expect(find.text('Not available yet'), findsOneWidget);
   });
 
-  testWidgets('unavailable: announced as disabled, by name, with no tap action', (tester) async {
+  testWidgets('unavailable: announced as a disabled button, by name, with no tap action', (tester) async {
     final handle = tester.ensureSemantics();
     await pump(tester, onPressed: () {});
 
     expect(
       tester.getSemantics(find.bySemanticsLabel('Connectors')),
       matchesSemantics(
+        isButton: true,
         label: 'Connectors',
         tooltip: 'Not available yet',
         hasEnabledState: true,

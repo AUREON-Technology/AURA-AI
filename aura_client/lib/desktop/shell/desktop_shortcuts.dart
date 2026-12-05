@@ -1,6 +1,6 @@
 /// Keyboard shortcuts for Desktop IDE.
 ///
-/// Handles Ctrl+S, Ctrl+W, Ctrl+P, Ctrl+`, Ctrl+B, etc.
+/// Handles Ctrl+S, Ctrl+W, Ctrl+P, Ctrl+`, Ctrl+B, Ctrl+, etc.
 library;
 
 import 'package:flutter/material.dart';
@@ -51,6 +51,9 @@ class DesktopShortcuts extends ConsumerWidget {
       // Focus terminal
       const SingleActivator(LogicalKeyboardKey.backquote, control: true): const _FocusTerminalIntent(),
       const SingleActivator(LogicalKeyboardKey.backquote, meta: true): const _FocusTerminalIntent(),
+      // Settings
+      const SingleActivator(LogicalKeyboardKey.comma, control: true): const _OpenSettingsIntent(),
+      const SingleActivator(LogicalKeyboardKey.comma, meta: true): const _OpenSettingsIntent(),
       // Toggle sidebar
       const SingleActivator(LogicalKeyboardKey.keyB, control: true): const _ToggleSidebarIntent(),
       const SingleActivator(LogicalKeyboardKey.keyB, meta: true): const _ToggleSidebarIntent(),
@@ -72,7 +75,10 @@ class DesktopShortcuts extends ConsumerWidget {
     return Actions(
       actions: {
         _SaveIntent: CallbackAction<_SaveIntent>(onInvoke: (_) => saveActiveFile(ref, context: context)),
-        _CloseTabIntent: CallbackAction<_CloseTabIntent>(onInvoke: (_) => _handleCloseTab(ref)),
+        _CloseTabIntent: CallbackAction<_CloseTabIntent>(onInvoke: (_) => closeActiveEditor(ref)),
+        _OpenSettingsIntent: CallbackAction<_OpenSettingsIntent>(
+          onInvoke: (_) => ref.read(ideEventBusProvider).publish(const ShowSettingsRequested()),
+        ),
         _QuickOpenIntent: CallbackAction<_QuickOpenIntent>(onInvoke: (_) => _handleQuickOpen(ref)),
         _CommandPaletteIntent: CallbackAction<_CommandPaletteIntent>(
           onInvoke: (_) =>
@@ -90,15 +96,6 @@ class DesktopShortcuts extends ConsumerWidget {
       },
       child: Shortcuts(shortcuts: shortcuts, child: Focus(autofocus: true, child: child)),
     );
-  }
-
-  void _handleCloseTab(WidgetRef ref) {
-    final activeTab = ref.read(editorNotifierProvider).activeTab;
-    if (activeTab == null) return;
-    // Silently no-ops if the tab is dirty (closeTab's default, safe behavior) —
-    // the unsaved-changes prompt lives on the tab bar's close button
-    // (EditorTabBar), which has a BuildContext to show it from.
-    ref.read(editorNotifierProvider.notifier).closeTab(activeTab.id);
   }
 
   void _handleQuickOpen(WidgetRef ref) {
@@ -131,6 +128,7 @@ class DesktopShortcuts extends ConsumerWidget {
 class _SaveIntent extends Intent { const _SaveIntent(); }
 class _CloseTabIntent extends Intent { const _CloseTabIntent(); }
 class _QuickOpenIntent extends Intent { const _QuickOpenIntent(); }
+class _OpenSettingsIntent extends Intent { const _OpenSettingsIntent(); }
 class _CommandPaletteIntent extends Intent { const _CommandPaletteIntent(); }
 class _FocusTerminalIntent extends Intent { const _FocusTerminalIntent(); }
 class _ToggleSidebarIntent extends Intent { const _ToggleSidebarIntent(); }

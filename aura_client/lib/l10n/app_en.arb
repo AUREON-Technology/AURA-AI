@@ -3437,7 +3437,7 @@
   },
   "ideActivitySettings": "Settings and sign out",
   "@ideActivitySettings": {
-    "description": "Desktop IDE activity bar: opens the app's Settings (You) screen"
+    "description": "Desktop IDE activity bar: opens the IDE's Settings view"
   },
   "ideActivityPanelProblems": "Panel, {count, plural, =1{1 problem} other{{count} problems}}",
   "@ideActivityPanelProblems": {
@@ -3523,7 +3523,7 @@
   },
   "ideCmdOpenSettings": "Open Settings",
   "@ideCmdOpenSettings": {
-    "description": "Desktop IDE command palette: opens the app's Settings (You) screen"
+    "description": "Desktop IDE command palette: opens the IDE's Settings view"
   },
   "ideCmdHideSidebar": "Hide Side Bar",
   "@ideCmdHideSidebar": {
@@ -8812,5 +8812,37 @@
   "usagePlanTokens": "Tokens: {used} of {allowed}",
   "@usagePlanTokens": {"placeholders": {"used": {"type": "String"}, "allowed": {"type": "String"}}},
   "engineeringGithubWaiting": "Finish connecting in your browser. This page updates when you come back.",
-  "engineeringGithubCheckNow": "Check now"
+  "engineeringGithubCheckNow": "Check now",
+  "ideSettingsTitle": "Settings",
+  "@ideSettingsTitle": {"description": "Desktop IDE Settings view: header"},
+  "ideSettingsClose": "Close Settings",
+  "@ideSettingsClose": {"description": "Desktop IDE Settings view: tooltip of the close button"},
+  "ideSettingsSearch": "Search settings",
+  "@ideSettingsSearch": {"description": "Desktop IDE Settings view: search box hint (not available yet)"},
+  "ideSettingsCommonlyUsed": "Commonly Used",
+  "@ideSettingsCommonlyUsed": {"description": "Desktop IDE Settings view: category"},
+  "ideSettingsTextEditor": "Text Editor",
+  "@ideSettingsTextEditor": {"description": "Desktop IDE Settings view: category"},
+  "ideSettingsWorkbench": "Workbench",
+  "@ideSettingsWorkbench": {"description": "Desktop IDE Settings view: category"},
+  "ideSettingsWindow": "Window",
+  "@ideSettingsWindow": {"description": "Desktop IDE Settings view: category"},
+  "ideSettingsFeatures": "Features",
+  "@ideSettingsFeatures": {"description": "Desktop IDE Settings view: category"},
+  "ideSettingsAgent": "Agent",
+  "@ideSettingsAgent": {"description": "Desktop IDE Settings view: category"},
+  "ideSettingsRemoteControl": "Remote Control",
+  "@ideSettingsRemoteControl": {"description": "Desktop IDE Settings view: category"},
+  "ideSettingsExtensions": "Extensions",
+  "@ideSettingsExtensions": {"description": "Desktop IDE Settings view: category"},
+  "ideSettingsColorTheme": "Color Theme",
+  "@ideSettingsColorTheme": {"description": "Desktop IDE Settings view: setting name"},
+  "ideSettingsColorThemeDescription": "Specifies the color theme used in the workbench.",
+  "@ideSettingsColorThemeDescription": {"description": "Desktop IDE Settings view: what the Color Theme setting does"},
+  "ideSettingsDaemonOffline": "The host daemon isn't running, so remote control can't be changed here.",
+  "@ideSettingsDaemonOffline": {"description": "Desktop IDE Settings view: Remote Control when aura_hostd is not running"},
+  "ideSettingsProfileSubtitle": "Signed-in account, security and sign out",
+  "@ideSettingsProfileSubtitle": {"description": "Desktop IDE Settings view: subtitle of the Profile row, which holds sign-out"},
+  "ideSettingsAllAccount": "All account settings",
+  "@ideSettingsAllAccount": {"description": "Desktop IDE Settings view: opens the app's You screen"}
 }

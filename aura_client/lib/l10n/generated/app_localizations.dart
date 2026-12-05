@@ -4526,7 +4526,7 @@ abstract class AppLocalizations {
   /// **'Terminal, Output & Problems (Ctrl+Shift+J)'**
   String get ideActivityPanelTooltip;
 
-  /// Desktop IDE activity bar: opens the app's Settings (You) screen
+  /// Desktop IDE activity bar: opens the IDE's Settings view
   ///
   /// In en, this message translates to:
   /// **'Settings and sign out'**
@@ -4640,7 +4640,7 @@ abstract class AppLocalizations {
   /// **'Not available yet'**
   String get ideNotAvailableYet;
 
-  /// Desktop IDE command palette: opens the app's Settings (You) screen
+  /// Desktop IDE command palette: opens the IDE's Settings view
   ///
   /// In en, this message translates to:
   /// **'Open Settings'**
@@ -11651,6 +11651,102 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Check now'**
   String get engineeringGithubCheckNow;
+
+  /// Desktop IDE Settings view: header
+  ///
+  /// In en, this message translates to:
+  /// **'Settings'**
+  String get ideSettingsTitle;
+
+  /// Desktop IDE Settings view: tooltip of the close button
+  ///
+  /// In en, this message translates to:
+  /// **'Close Settings'**
+  String get ideSettingsClose;
+
+  /// Desktop IDE Settings view: search box hint (not available yet)
+  ///
+  /// In en, this message translates to:
+  /// **'Search settings'**
+  String get ideSettingsSearch;
+
+  /// Desktop IDE Settings view: category
+  ///
+  /// In en, this message translates to:
+  /// **'Commonly Used'**
+  String get ideSettingsCommonlyUsed;
+
+  /// Desktop IDE Settings view: category
+  ///
+  /// In en, this message translates to:
+  /// **'Text Editor'**
+  String get ideSettingsTextEditor;
+
+  /// Desktop IDE Settings view: category
+  ///
+  /// In en, this message translates to:
+  /// **'Workbench'**
+  String get ideSettingsWorkbench;
+
+  /// Desktop IDE Settings view: category
+  ///
+  /// In en, this message translates to:
+  /// **'Window'**
+  String get ideSettingsWindow;
+
+  /// Desktop IDE Settings view: category
+  ///
+  /// In en, this message translates to:
+  /// **'Features'**
+  String get ideSettingsFeatures;
+
+  /// Desktop IDE Settings view: category
+  ///
+  /// In en, this message translates to:
+  /// **'Agent'**
+  String get ideSettingsAgent;
+
+  /// Desktop IDE Settings view: category
+  ///
+  /// In en, this message translates to:
+  /// **'Remote Control'**
+  String get ideSettingsRemoteControl;
+
+  /// Desktop IDE Settings view: category
+  ///
+  /// In en, this message translates to:
+  /// **'Extensions'**
+  String get ideSettingsExtensions;
+
+  /// Desktop IDE Settings view: setting name
+  ///
+  /// In en, this message translates to:
+  /// **'Color Theme'**
+  String get ideSettingsColorTheme;
+
+  /// Desktop IDE Settings view: what the Color Theme setting does
+  ///
+  /// In en, this message translates to:
+  /// **'Specifies the color theme used in the workbench.'**
+  String get ideSettingsColorThemeDescription;
+
+  /// Desktop IDE Settings view: Remote Control when aura_hostd is not running
+  ///
+  /// In en, this message translates to:
+  /// **'The host daemon isn\'t running, so remote control can\'t be changed here.'**
+  String get ideSettingsDaemonOffline;
+
+  /// Desktop IDE Settings view: subtitle of the Profile row, which holds sign-out
+  ///
+  /// In en, this message translates to:
+  /// **'Signed-in account, security and sign out'**
+  String get ideSettingsProfileSubtitle;
+
+  /// Desktop IDE Settings view: opens the app's You screen
+  ///
+  /// In en, this message translates to:
+  /// **'All account settings'**
+  String get ideSettingsAllAccount;
 }
 
 class _AppLocalizationsDelegate

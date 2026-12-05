@@ -6965,4 +6965,54 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String get engineeringGithubCheckNow => 'تحقق الآن';
+
+  @override
+  String get ideSettingsTitle => 'الإعدادات';
+
+  @override
+  String get ideSettingsClose => 'قفل الإعدادات';
+
+  @override
+  String get ideSettingsSearch => 'دوّر في الإعدادات';
+
+  @override
+  String get ideSettingsCommonlyUsed => 'الأكثر استخدامًا';
+
+  @override
+  String get ideSettingsTextEditor => 'محرر النصوص';
+
+  @override
+  String get ideSettingsWorkbench => 'مساحة العمل';
+
+  @override
+  String get ideSettingsWindow => 'النافذة';
+
+  @override
+  String get ideSettingsFeatures => 'المميزات';
+
+  @override
+  String get ideSettingsAgent => 'الـ Agent';
+
+  @override
+  String get ideSettingsRemoteControl => 'التحكم عن بُعد';
+
+  @override
+  String get ideSettingsExtensions => 'الإضافات';
+
+  @override
+  String get ideSettingsColorTheme => 'ثيم الألوان';
+
+  @override
+  String get ideSettingsColorThemeDescription =>
+      'بيحدد ثيم الألوان المستخدم في مساحة العمل.';
+
+  @override
+  String get ideSettingsDaemonOffline =>
+      'الـ Host Daemon مش شغّال، فمينفعش تغيّر التحكم عن بُعد من هنا.';
+
+  @override
+  String get ideSettingsProfileSubtitle => 'الحساب والأمان وتسجيل الخروج';
+
+  @override
+  String get ideSettingsAllAccount => 'كل إعدادات الحساب';
 }

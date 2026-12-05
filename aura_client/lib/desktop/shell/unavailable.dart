@@ -27,6 +27,7 @@ class AuraUnavailable extends StatelessWidget {
     final reason = context.l10n.ideNotAvailableYet;
     return Semantics(
       container: true,
+      button: true,
       enabled: false,
       label: label,
       tooltip: reason,

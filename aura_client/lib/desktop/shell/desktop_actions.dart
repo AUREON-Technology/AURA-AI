@@ -30,6 +30,19 @@ Future<void> saveActiveFile(WidgetRef ref, {BuildContext? context}) async {
   await saveEditorTab(ref, activeTab, context: context);
 }
 
+/// Closes what the editor area is showing: Settings when it is drawn over the files, else the
+/// active tab. A dirty tab stays open (closeTab's safe default) -- the unsaved-changes prompt is
+/// on the tab bar's close button, which has a BuildContext to show it from.
+void closeActiveEditor(WidgetRef ref) {
+  if (ref.read(layoutNotifierProvider).showSettings) {
+    ref.read(layoutNotifierProvider.notifier).closeSettings();
+    return;
+  }
+  final activeTab = ref.read(editorNotifierProvider).activeTab;
+  if (activeTab == null) return;
+  ref.read(editorNotifierProvider.notifier).closeTab(activeTab.id);
+}
+
 enum _DiskChangedChoice { overwrite, reload }
 
 /// Saves [tab]. Returns whether its buffer is now what is on disk.

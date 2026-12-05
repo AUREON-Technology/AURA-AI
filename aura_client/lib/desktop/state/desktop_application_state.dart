@@ -420,6 +420,20 @@ class HostState {
 /// existed.
 enum PrimarySidebarPanel { explorer, sourceControl }
 
+/// The categories of the IDE's Settings view, in the order they are listed. Those with nothing
+/// real behind them yet are drawn greyed.
+enum IdeSettingsCategory {
+  commonlyUsed,
+  textEditor,
+  workbench,
+  window,
+  features,
+  agent,
+  remoteControl,
+  account,
+  extensions,
+}
+
 /// Layout state.
 @immutable
 class LayoutState {
@@ -431,6 +445,8 @@ class LayoutState {
     this.showSecondarySidebar = false,
     this.showBottomPanel = false,
     this.primarySidebarPanel = PrimarySidebarPanel.explorer,
+    this.showSettings = false,
+    this.settingsCategory = IdeSettingsCategory.commonlyUsed,
     this.workspaceId,
   });
 
@@ -441,6 +457,13 @@ class LayoutState {
   final bool showSecondarySidebar;
   final bool showBottomPanel;
   final PrimarySidebarPanel primarySidebarPanel;
+
+  /// Settings is drawn over the editor area. Not part of the saved layout: the IDE always starts
+  /// on the editor.
+  final bool showSettings;
+
+  /// The category [showSettings] shows.
+  final IdeSettingsCategory settingsCategory;
   final String? workspaceId;
 
   LayoutState copyWith({
@@ -451,6 +474,8 @@ class LayoutState {
     bool? showSecondarySidebar,
     bool? showBottomPanel,
     PrimarySidebarPanel? primarySidebarPanel,
+    bool? showSettings,
+    IdeSettingsCategory? settingsCategory,
     String? workspaceId,
   }) {
     return LayoutState(
@@ -461,6 +486,8 @@ class LayoutState {
       showSecondarySidebar: showSecondarySidebar ?? this.showSecondarySidebar,
       showBottomPanel: showBottomPanel ?? this.showBottomPanel,
       primarySidebarPanel: primarySidebarPanel ?? this.primarySidebarPanel,
+      showSettings: showSettings ?? this.showSettings,
+      settingsCategory: settingsCategory ?? this.settingsCategory,
       workspaceId: workspaceId ?? this.workspaceId,
     );
   }

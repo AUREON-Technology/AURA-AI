@@ -7,7 +7,6 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:go_router/go_router.dart';
 import 'package:aura_client/core/design_system/design_system.dart';
 import 'package:aura_client/desktop/shell/activity_bar.dart';
 import 'package:aura_client/desktop/shell/bottom_panel.dart';
@@ -24,6 +23,7 @@ import 'package:aura_client/desktop/editor/code_editor_view.dart';
 import 'package:aura_client/desktop/editor/quick_open_dialog.dart';
 import 'package:aura_client/desktop/events/ide_event.dart';
 import 'package:aura_client/desktop/events/ide_event_bus.dart';
+import 'package:aura_client/desktop/settings/ide_settings_view.dart';
 import 'package:aura_client/desktop/state/desktop_application_state.dart';
 import 'package:aura_client/desktop/state/state_notifiers.dart';
 import 'package:aura_client/l10n/l10n.dart';
@@ -43,15 +43,20 @@ class DesktopShell extends ConsumerStatefulWidget {
 class _DesktopShellState extends ConsumerState<DesktopShell> {
   StreamSubscription<IdeEvent>? _eventSub;
 
+  /// The regions of the last build: which panels are floating over the editor area right now.
+  ShellRegions? _regions;
+
   @override
   void initState() {
     super.initState();
     _eventSub = ref.read(ideEventBusProvider).stream.listen((event) {
       if (event is ShowQuickOpenRequested) _showQuickOpen();
       if (event is ShowCommandPaletteRequested) _showCommandPalette();
-      // Pushed, not replaced, so the IDE stays mounted behind Settings and "Desktop IDE" in
-      // the rail returns to it as it was left.
-      if (event is ShowSettingsRequested && mounted) context.push('/you');
+      if (event is ShowSettingsRequested && mounted) _openSettings();
+      // Opening or picking a file shows the file, even when it was already the active tab.
+      if ((event is TabOpened || event is TabActivated) && mounted) {
+        ref.read(layoutNotifierProvider.notifier).closeSettings();
+      }
     });
   }
 
@@ -59,6 +64,14 @@ class _DesktopShellState extends ConsumerState<DesktopShell> {
   void dispose() {
     _eventSub?.cancel();
     super.dispose();
+  }
+
+  void _openSettings() {
+    final notifier = ref.read(layoutNotifierProvider.notifier);
+    // Settings is drawn on the editor area, so a panel floating over it would hide it.
+    if (_regions?.secondaryFloating ?? false) notifier.toggleSecondarySidebar();
+    if (_regions?.primaryFloating ?? false) notifier.togglePrimarySidebar();
+    notifier.openSettings();
   }
 
   void _showQuickOpen() {
@@ -108,6 +121,13 @@ class _DesktopShellState extends ConsumerState<DesktopShell> {
     ideExtensions[AuraIdeDensity] = AuraIdeDensity.defaultDensity;
     final ideTheme = appTheme.copyWith(extensions: ideExtensions.values);
 
+    // A different file coming to the front (the one before it was closed, renamed or deleted)
+    // takes Settings down with it.
+    ref.listen(
+      editorNotifierProvider.select((s) => s.activeTab?.id),
+      (_, _) => ref.read(layoutNotifierProvider.notifier).closeSettings(),
+    );
+
     // The LayoutBuilder sits outside DesktopShortcuts on purpose: the Escape
     // binding that dismisses a floating panel has to be registered at or
     // above the Focus that DesktopShortcuts autofocuses, or shortcut
@@ -126,6 +146,7 @@ class _DesktopShellState extends ConsumerState<DesktopShell> {
           availableWidth: constraints.maxWidth,
           activityBarWidth: AuraIdeDensity.defaultDensity.activityBarWidth,
         );
+        _regions = regions;
 
         return DesktopShortcuts(
           // Only bound while something is actually floating, so Escape keeps
@@ -208,14 +229,17 @@ class _ShellBody extends ConsumerWidget {
                 child: Column(
                   children: [
                     Expanded(
-                      child: hasActiveTab
-                          ? Column(
-                              children: [
-                                const EditorTabBar(),
-                                const Expanded(child: CodeEditorView()),
-                              ],
-                            )
-                          : child,
+                      child: _EditorArea(
+                        showSettings: layoutState.showSettings,
+                        child: hasActiveTab
+                            ? Column(
+                                children: [
+                                  const EditorTabBar(),
+                                  const Expanded(child: CodeEditorView()),
+                                ],
+                              )
+                            : child,
+                      ),
                     ),
                     if (layoutState.showBottomPanel)
                       ResizeHandle(
@@ -304,6 +328,85 @@ class _ShellBody extends ConsumerWidget {
             ),
           ),
       ],
+    );
+  }
+}
+
+/// The files (or the welcome page), with Settings drawn over them while it is open.
+///
+/// Settings is not an editor tab, so what is underneath stays mounted and untouched -- buffers,
+/// cursor, undo history, hot exit. It is hidden and cannot hold focus meanwhile, so nothing typed
+/// in Settings can land in a file that is not on screen; closing Settings gives focus back.
+class _EditorArea extends StatefulWidget {
+  const _EditorArea({required this.showSettings, required this.child});
+
+  final bool showSettings;
+  final Widget child;
+
+  @override
+  State<_EditorArea> createState() => _EditorAreaState();
+}
+
+class _EditorAreaState extends State<_EditorArea> {
+  /// Holds no focus of its own: it says whether focus is somewhere in this area, and takes it
+  /// when there is nothing better to give it back to, so the IDE's shortcuts still reach.
+  final _focus = FocusNode(debugLabel: 'IdeEditorArea', skipTraversal: true);
+
+  /// What had focus when Settings opened.
+  FocusNode? _before;
+
+  @override
+  void didUpdateWidget(_EditorArea oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.showSettings == oldWidget.showSettings) return;
+    if (widget.showSettings) {
+      // Read here, before the files below are excluded from focus.
+      _before = FocusManager.instance.primaryFocus;
+    } else {
+      final wasInSettings = _focus.hasFocus;
+      WidgetsBinding.instance.addPostFrameCallback((_) => _giveFocusBack(wasInSettings));
+    }
+  }
+
+  void _giveFocusBack(bool wasInSettings) {
+    final before = _before;
+    _before = null;
+    if (!mounted) return;
+    // Settings can also close because a file was opened from elsewhere; focus that is somewhere
+    // of its own stays there.
+    final current = FocusManager.instance.primaryFocus;
+    if (!wasInSettings && current != null && current is! FocusScopeNode) return;
+    // `parent` is null once a node has left the tree.
+    if (before != null && before.parent != null && before is! FocusScopeNode && before.canRequestFocus) {
+      before.requestFocus();
+    } else {
+      _focus.requestFocus();
+    }
+  }
+
+  @override
+  void dispose() {
+    _focus.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    // The same widgets whether or not Settings is open: a different tree would rebuild the child.
+    return Focus(
+      focusNode: _focus,
+      includeSemantics: false,
+      child: Stack(
+        fit: StackFit.expand,
+        children: [
+          Visibility(
+            visible: !widget.showSettings,
+            maintainState: true,
+            child: ExcludeFocus(excluding: widget.showSettings, child: widget.child),
+          ),
+          if (widget.showSettings) const IdeSettingsView(),
+        ],
+      ),
     );
   }
 }

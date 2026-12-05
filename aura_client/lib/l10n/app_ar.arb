@@ -1924,5 +1924,21 @@
   "planTokensOnlyYours": "يرى المالكون والمشرفون استخدام كل الأعضاء.",
   "usagePlanTokens": "الرموز: {used} من {allowed}",
   "engineeringGithubWaiting": "أكمل الربط في المتصفح. ستتحدث هذه الصفحة عند عودتك.",
-  "engineeringGithubCheckNow": "تحقق الآن"
+  "engineeringGithubCheckNow": "تحقق الآن",
+  "ideSettingsTitle": "الإعدادات",
+  "ideSettingsClose": "قفل الإعدادات",
+  "ideSettingsSearch": "دوّر في الإعدادات",
+  "ideSettingsCommonlyUsed": "الأكثر استخدامًا",
+  "ideSettingsTextEditor": "محرر النصوص",
+  "ideSettingsWorkbench": "مساحة العمل",
+  "ideSettingsWindow": "النافذة",
+  "ideSettingsFeatures": "المميزات",
+  "ideSettingsAgent": "الـ Agent",
+  "ideSettingsRemoteControl": "التحكم عن بُعد",
+  "ideSettingsExtensions": "الإضافات",
+  "ideSettingsColorTheme": "ثيم الألوان",
+  "ideSettingsColorThemeDescription": "بيحدد ثيم الألوان المستخدم في مساحة العمل.",
+  "ideSettingsDaemonOffline": "الـ Host Daemon مش شغّال، فمينفعش تغيّر التحكم عن بُعد من هنا.",
+  "ideSettingsProfileSubtitle": "الحساب والأمان وتسجيل الخروج",
+  "ideSettingsAllAccount": "كل إعدادات الحساب"
 }

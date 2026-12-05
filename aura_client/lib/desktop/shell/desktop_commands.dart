@@ -37,7 +37,7 @@ String modifierLabel(TargetPlatform platform) =>
 /// does not outlive that moment.
 ///
 /// The desktop app is the IDE, so there is no "Leave IDE" command. Settings is
-/// the one screen beside it, and has its own command.
+/// drawn inside it, and has its own command.
 List<AuraCommandItem> buildDesktopCommands(
   WidgetRef ref, {
   required TargetPlatform platform,
@@ -94,10 +94,9 @@ List<AuraCommandItem> buildDesktopCommands(
       title: l10n.ideCmdCloseEditor,
       icon: Icons.close,
       trailing: '$mod+W',
-      disabledReason: activeTab == null ? noFileOpen : null,
-      onInvoke: activeTab == null
-          ? null
-          : () => ref.read(editorNotifierProvider.notifier).closeTab(activeTab.id),
+      // Settings counts as an editor to close: it is what covers the files while it is open.
+      disabledReason: activeTab == null && !layout.showSettings ? noFileOpen : null,
+      onInvoke: activeTab == null && !layout.showSettings ? null : () => closeActiveEditor(ref),
     ),
     AuraCommandItem(
       id: 'view.explorer',
@@ -156,6 +155,7 @@ List<AuraCommandItem> buildDesktopCommands(
       group: groupView,
       title: l10n.ideCmdOpenSettings,
       icon: Icons.settings_outlined,
+      trailing: '$mod+,',
       onInvoke: () => eventBus.publish(const ShowSettingsRequested()),
     ),
     AuraCommandItem(
