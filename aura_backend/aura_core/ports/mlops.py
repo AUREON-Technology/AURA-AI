@@ -52,6 +52,26 @@ class FineTuneJobSpec:
     lora_target_modules: tuple[str, ...] = ()
     max_seq_len: int = 512
     seed: int = 0
+    # -- large-model (GPU) options. Every one defaults to the behaviour that existed before they
+    # were added, so a spec built without them trains exactly as it always did.
+    #: ``"none"`` loads the base in full precision (fp32, or bf16 with ``bf16``). ``"4bit"`` loads
+    #: it NF4-quantised with bitsandbytes (QLoRA); that needs a CUDA device and is refused without.
+    quantization: str = "none"
+    #: Load the base (or compute, when quantised) in bfloat16. Ignored on a CPU-only host.
+    bf16: bool = False
+    gradient_checkpointing: bool = False
+    #: Micro-batches whose gradients are summed per optimiser step (effective batch =
+    #: ``batch_size * grad_accum_steps``).
+    grad_accum_steps: int = 1
+    warmup_ratio: float = 0.0
+    #: ``"constant"`` (the historic behaviour) or ``"cosine"`` (decay to zero after warm-up).
+    lr_scheduler: str = "constant"
+    #: Held-out rows never trained on, as JSONL in the same formats as ``dataset_jsonl``. Empty =
+    #: none. Loss on them is reported before and after training.
+    eval_jsonl: str = ""
+    #: Alternatively hold out this fraction of ``dataset_jsonl`` (deterministic in ``seed``).
+    #: Ignored when ``eval_jsonl`` is given. ``0.0`` = hold nothing out.
+    eval_fraction: float = 0.0
 
 
 @dataclass(frozen=True, slots=True)

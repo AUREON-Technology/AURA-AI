@@ -507,6 +507,12 @@ gaps:
       (aura_core/adapters/ml/pytorch_adapter.py:149-170) -- it never loads the base LLM (no
       from_pretrained); peft is not in requirements.lock. ML_ENVIRONMENT_REPORT.md verifies
       generic torch/TF operations on a Windows/Python 3.14 laptop, not AURA fine-tuning.
+      Update 2026-12-05 (partial): LocalLoraTrainer now has QLoRA/bf16/checkpointing/accumulation
+      and held-out loss options, and deploy/finetune/alexu-cds/ adds a standalone GPU kit
+      (prepare_data, train, evaluate with gates, merge_and_publish to a private Hub repo that the
+      vLLM Space serves) for two Qwen2.5-7B-Instruct runs, Arabic and English. Verified on a tiny
+      random model on CPU only (tests/training); a real 7B run, 4-bit on CUDA, serving the merged
+      model and any quality number are NOT done. The kit is outside the ADR-008 approval flow.
     target_state: >-
       Either (a) a real LoRA/QLoRA trainer on the GPU host that loads the pinned base model,
       trains on an approved dataset, produces a merged/adapter artefact, is evaluated against the

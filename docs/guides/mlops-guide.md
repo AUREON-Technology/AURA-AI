@@ -365,6 +365,35 @@ gate on a noisy metric is a gate that gets disabled after the third false alarm.
 
 ---
 
+## Domain fine-tuning on a rented GPU (FCDS programming and maths kit)
+
+For a 7B base the CPU `worker-training` is the wrong place. `deploy/finetune/alexu-cds/` is a
+standalone kit that reuses `LocalLoraTrainer` on a rented GPU, for two independent runs of
+`Qwen/Qwen2.5-7B-Instruct` (one on Arabic data, one on English), then merges a *passing* adapter and
+publishes it to the owner's private Hub repo for the vLLM Space to serve (`hfspace`). Runbook:
+`deploy/finetune/alexu-cds/README.md`; plan and decisions: `docs/plans/alexu-cds-finetune_plan.md`.
+
+| Step | Script | What it guarantees |
+| --- | --- | --- |
+| 1 | `prepare_data.py` | Validates ChatML (structure, balanced code/maths, language, duplicates), splits train/validation/test by group, never edits a row |
+| 2 | `train.py` | One code path with the pipeline (`LocalLoraTrainer`); base revision pinned; held-out loss before/after |
+| 3 | `evaluate.py` | Base vs tuned on *your* held-out tasks (maths exact-match, code pass@1, language fidelity, forgetting probe) against config gates |
+| 4 | `merge_and_publish.py` | Refuses without a passing report for that exact adapter and base revision; private repo only; prints the four variables to set |
+
+The trainer's new `FineTuneJobSpec` options (`quantization="4bit"`, `bf16`, `gradient_checkpointing`,
+`grad_accum_steps`, `lr_scheduler`, `warmup_ratio`, `eval_jsonl`/`eval_fraction`) are available to the
+approval pipeline too, through the job's `parameters`; each defaults to the old behaviour.
+
+`merge_and_publish.py --adapter-only` publishes a bare adapter for multi-LoRA serving, where one Space serves
+the Arabic and the English run and the gateway picks by the turn's language
+(`docs/deployment/inference-plane.md` §10).
+
+**Not part of the ADR-008 flow.** The kit does not create an approval record or a registry entry, so a
+kit run is not a promoted model. Treat the evaluation report as the evidence, and record the decision
+to serve a model (who, which SHA) in the change that sets the Space and gateway variables.
+
+---
+
 ## Local model lifecycle
 
 ```bash

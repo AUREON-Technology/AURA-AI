@@ -1,0 +1,2 @@
+{"id": "m1", "type": "math", "lang": "en", "prompt": "What is 40 plus 41? Give the final answer in a box.", "answer": "81"}
+{"id": "c1", "type": "code", "lang": "en", "prompt": "Write a Python function double(n) that returns 2*n.", "tests": "assert double(4) == 8\nassert double(0) == 0"}

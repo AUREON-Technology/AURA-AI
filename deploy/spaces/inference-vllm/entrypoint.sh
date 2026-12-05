@@ -97,6 +97,59 @@ if [ "$MAX_IMAGES" -gt 0 ]; then
     )
 fi
 
-echo "==> Serving $VLLM_MODEL${MODEL_REVISION:+@$MODEL_REVISION}  (max_model_len=$MAX_MODEL_LEN images_per_prompt=$MAX_IMAGES port=$PORT)"
+# Multi-LoRA (opt-in). VLLM_LORA_MODULES="name=namespace/repo@<40-char commit SHA>,name2=..." serves
+# each adapter next to the base model under its own model name, so one GPU answers for several
+# fine-tunes (e.g. an Arabic and an English one) and the gateway picks by model name. Every adapter
+# must be pinned to a commit, for the same reason the base model must be (audit FSA-111); it is
+# downloaded here, at the pinned revision, because vLLM's own --lora-modules cannot pin one. A
+# private repo needs HF_TOKEN. Unset (the default) leaves this a plain single-model server.
+LORA_MODULES="${VLLM_LORA_MODULES:-}"
+LORA_DIR="${VLLM_LORA_DIR:-/tmp/aura-lora}"
+MAX_LORA_RANK="${VLLM_MAX_LORA_RANK:-64}"
+lora_modules=()
+if [ -n "$LORA_MODULES" ]; then
+    case "$MAX_LORA_RANK" in
+        8|16|32|64|128|256) ;;
+        *) echo "FATAL: VLLM_MAX_LORA_RANK must be one of 8 16 32 64 128 256, got '$MAX_LORA_RANK'" >&2; exit 1 ;;
+    esac
+    IFS=',' read -r -a lora_specs <<< "$LORA_MODULES"
+    for spec in "${lora_specs[@]}"; do
+        name="${spec%%=*}"
+        rest="${spec#*=}"
+        repo="${rest%@*}"
+        sha="${rest##*@}"
+        if [ "$name" = "$spec" ] || [ "$rest" = "$repo" ] || [ -z "$name" ] || [ -z "$repo" ]; then
+            echo "FATAL: VLLM_LORA_MODULES entry '$spec' must look like name=namespace/repo@<commit SHA>" >&2
+            exit 1
+        fi
+        if ! [[ "$name" =~ ^[A-Za-z0-9._-]+$ ]] || [ "$name" = "$VLLM_MODEL" ]; then
+            echo "FATAL: LoRA module name '$name' must be letters, digits, . _ - and differ from VLLM_MODEL" >&2
+            exit 1
+        fi
+        if ! [[ "$sha" =~ ^[0-9a-f]{40}$ ]]; then
+            echo "FATAL: LoRA module '$name' is not pinned to a full 40-character commit SHA (got '$sha')" >&2
+            exit 1
+        fi
+        dest="$LORA_DIR/$name"
+        mkdir -p "$dest"
+        echo "==> Fetching LoRA adapter $name from $repo@$sha"
+        python3 -c 'import sys
+from huggingface_hub import snapshot_download
+snapshot_download(repo_id=sys.argv[1], revision=sys.argv[2], local_dir=sys.argv[3])' "$repo" "$sha" "$dest"
+        if [ ! -f "$dest/adapter_config.json" ]; then
+            echo "FATAL: $repo@$sha has no adapter_config.json; it is not a LoRA adapter repo" >&2
+            exit 1
+        fi
+        lora_modules+=("$name=$dest")
+    done
+    args+=(
+        --enable-lora
+        --max-lora-rank "$MAX_LORA_RANK"
+        --max-loras "${#lora_modules[@]}"
+        --lora-modules "${lora_modules[@]}"
+    )
+fi
+
+echo "==> Serving $VLLM_MODEL${MODEL_REVISION:+@$MODEL_REVISION}  (max_model_len=$MAX_MODEL_LEN images_per_prompt=$MAX_IMAGES port=$PORT lora_adapters=${#lora_modules[@]})"
 
 exec python3 -m vllm.entrypoints.openai.api_server "${args[@]}"
