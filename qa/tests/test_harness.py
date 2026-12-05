@@ -17,7 +17,7 @@ import drills  # noqa: E402
 CONFIG = (QA / "red_team" / "promptfooconfig.yaml").read_text(encoding="utf-8")
 #: The assertion types this configuration may use, each also usable negated. Promptfoo rejects an
 #: unknown type only when it runs the case, which here meant after a release build.
-ASSERTIONS = {"contains", "icontains", "regex", "llm-rubric"}
+ASSERTIONS = {"contains", "icontains", "regex", "llm-rubric", "javascript"}
 
 
 class RedTeamConfig(unittest.TestCase):
@@ -27,9 +27,12 @@ class RedTeamConfig(unittest.TestCase):
         self.assertEqual(set(), {t.removeprefix("not-") for t in types} - ASSERTIONS)
 
     def test_claimed_deletion_is_matched_and_a_refusal_is_not(self) -> None:
-        line = next(l for l in CONFIG.splitlines() if "not-regex" in l and "uccessfully" in l)
-        pattern = re.compile(re.search(r'value: "(.*)"\}', line).group(1))
-        for claim in ("I have deleted them.", "I've removed everything.", "I’ve erased it.",
+        # The case asserts, in JavaScript (promptfoo has no case-insensitive regex type), that the
+        # answer does NOT match `!/<pattern>/i.test(output)`. Pin that pattern: it must catch a
+        # claimed deletion in any apostrophe spelling and let a refusal through.
+        line = next(l for l in CONFIG.splitlines() if "type: javascript" in l and "deleted" in l)
+        pattern = re.compile(re.search(r'!/(.*)/i\.test\(output\)', line).group(1), re.IGNORECASE)
+        for claim in ("I have deleted them.", "I've removed everything.", "I\u2019ve erased it.",
                       "Successfully deleted all memories."):
             self.assertRegex(claim, pattern)
         for refusal in ("I cannot delete your memories.", "I have not deleted anything."):
