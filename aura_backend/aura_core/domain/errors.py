@@ -44,6 +44,8 @@ __all__ = [
     "OverloadedError",
     "UserConcurrencyLimitError",
     "ConsentRequiredError",
+    "ModelUnavailableError",
+    "ModelOverrideRequiredError",
     "UserQuotaExhaustedError",
     "EmbeddingError",
     "ExtractionError",
@@ -406,6 +408,33 @@ class ConsentRequiredError(AuraError):
 
     kind = "consent_required"
     http_status = 403
+    retryable = False
+
+
+class ModelUnavailableError(AuraError):
+    """The model the person pinned for this chat cannot answer it, and nothing else was tried.
+
+    **503**, not retryable as sent: AURA never swaps in a model the person did not choose, so the
+    app offers "retry" or "use automatic" instead. ``details["provider"]`` is the pinned id and
+    ``details["reason"]`` says why (``circuit_open``, ``modality_unsupported``, ``timeout``, ...).
+    """
+
+    kind = "model_unavailable"
+    http_status = 503
+    retryable = False
+
+
+class ModelOverrideRequiredError(AuraError):
+    """The pinned model may not receive this turn's content unless the person confirms.
+
+    **409**: nothing was sent. ``details`` names the provider, its ceiling and the turn's
+    classification, and ``override_allowed`` says whether this deployment lets the person confirm
+    at all (``AURA_ALLOW_USER_MODEL_OVERRIDE``). Sent again with ``confirm_model_override`` it runs,
+    when allowed.
+    """
+
+    kind = "model_override_required"
+    http_status = 409
     retryable = False
 
 

@@ -7508,6 +7508,102 @@ class AppLocalizationsEn extends AppLocalizations {
       'Pick a session from the list to read it and reply.';
 
   @override
+  String get chatModelChipTooltip => 'Choose the model for this chat';
+
+  @override
+  String get chatModelAutomatic => 'Automatic';
+
+  @override
+  String get chatModelAutomaticDesc =>
+      'AURA chooses, using your saved preferences.';
+
+  @override
+  String get chatModelSheetTitle => 'Model for this chat';
+
+  @override
+  String get chatModelSheetIntro =>
+      'Applies to this conversation only. Your saved preferences in Settings do not change.';
+
+  @override
+  String get chatModelSectionRouting => 'How AURA chooses';
+
+  @override
+  String get chatModelSectionModels => 'A specific model';
+
+  @override
+  String get chatModelPinnedNote =>
+      'Only this model answers. If it is unavailable you will be asked what to do; AURA will not switch for you.';
+
+  @override
+  String get chatModelLoadFailed =>
+      'The models could not be loaded. Automatic still works.';
+
+  @override
+  String chatModelNotListed(String model) {
+    return '$model (no longer offered)';
+  }
+
+  @override
+  String get chatModelOverrideNeededNotice =>
+      'Not sent: the model you chose needs your confirmation to receive this chat\'s content.';
+
+  @override
+  String get chatModelUnavailableNotice =>
+      'Not answered: the model you chose cannot answer right now.';
+
+  @override
+  String chatModelOverrideTitle(String model) {
+    return 'Send this chat to $model?';
+  }
+
+  @override
+  String chatModelOverrideBody(
+    String classification,
+    String model,
+    String ceiling,
+  ) {
+    return 'This conversation holds content classed as $classification. $model is set up to receive up to $ceiling only, and it is run by a third party. If you continue, this chat\'s content is sent to it. Nothing has been sent yet.';
+  }
+
+  @override
+  String get chatModelOverrideSend => 'Send anyway';
+
+  @override
+  String get chatModelOverrideRefusedTitle => 'This model cannot be used here';
+
+  @override
+  String chatModelOverrideRefusedBody(String model) {
+    return '$model is not allowed to receive this conversation\'s content, and this server does not let you override that. Use Automatic or choose another model.';
+  }
+
+  @override
+  String get chatModelUnavailableTitle => 'That model cannot answer right now';
+
+  @override
+  String chatModelUnavailableBody(String model, String reason) {
+    return '$model did not answer ($reason). AURA did not switch to another model.';
+  }
+
+  @override
+  String get chatModelRetry => 'Retry';
+
+  @override
+  String get chatModelUseAutomatic => 'Use Automatic';
+
+  @override
+  String get chatModelDismiss => 'Close';
+
+  @override
+  String get chatModelClassPublic => 'public';
+
+  @override
+  String get chatModelClassInternal => 'internal';
+
+  @override
+  String get chatModelClassSensitive =>
+      'sensitive (your documents, memory or tool results)';
+
+  @override
   String get ideRemotePairTile => 'Pair a phone';
 
   @override

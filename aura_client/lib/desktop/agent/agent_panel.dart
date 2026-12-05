@@ -31,6 +31,7 @@ import 'package:aura_client/features/engineering/presentation/engineer_consent_s
 import 'package:aura_client/features/engineering/presentation/git_init_prompt.dart';
 import 'package:aura_client/desktop/state/state_notifiers.dart';
 import 'package:aura_client/l10n/l10n.dart';
+import 'package:aura_client/features/chat/presentation/widgets/chat_model_chip.dart';
 
 const _engineerAgentId = kEngineerAgentId;
 
@@ -170,7 +171,7 @@ class _AgentPanelState extends ConsumerState<AgentPanel> {
     );
 
     return EngineerConsentPromptListener(
-      child: Container(
+      child: ChatModelPromptListener(child: Container(
         color: palette.panel,
         child: Column(
           children: [
@@ -274,7 +275,7 @@ class _AgentPanelState extends ConsumerState<AgentPanel> {
             ],
           ],
         ),
-      ),
+      )),
     );
   }
 }

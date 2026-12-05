@@ -7521,6 +7521,102 @@ class AppLocalizationsAr extends AppLocalizations {
   String get engineerPaneMessage => 'اختار جلسة من القايمة تقراها وترد.';
 
   @override
+  String get chatModelChipTooltip => 'اختر النموذج لهذه المحادثة';
+
+  @override
+  String get chatModelAutomatic => 'تلقائي';
+
+  @override
+  String get chatModelAutomaticDesc =>
+      'يختار AURA بناءً على تفضيلاتك المحفوظة.';
+
+  @override
+  String get chatModelSheetTitle => 'النموذج لهذه المحادثة';
+
+  @override
+  String get chatModelSheetIntro =>
+      'ينطبق على هذه المحادثة فقط. لا تتغير تفضيلاتك المحفوظة في الإعدادات.';
+
+  @override
+  String get chatModelSectionRouting => 'كيف يختار AURA';
+
+  @override
+  String get chatModelSectionModels => 'نموذج محدد';
+
+  @override
+  String get chatModelPinnedNote =>
+      'هذا النموذج وحده يجيب. إذا لم يكن متاحًا سيُطلب منك القرار؛ ولن يبدّل AURA النموذج نيابةً عنك.';
+
+  @override
+  String get chatModelLoadFailed =>
+      'تعذّر تحميل النماذج. الوضع التلقائي ما زال يعمل.';
+
+  @override
+  String chatModelNotListed(String model) {
+    return '$model (لم يعد متاحًا)';
+  }
+
+  @override
+  String get chatModelOverrideNeededNotice =>
+      'لم يُرسل: النموذج الذي اخترته يحتاج إلى تأكيدك لاستقبال محتوى هذه المحادثة.';
+
+  @override
+  String get chatModelUnavailableNotice =>
+      'لم تتم الإجابة: النموذج الذي اخترته لا يستطيع الإجابة الآن.';
+
+  @override
+  String chatModelOverrideTitle(String model) {
+    return 'إرسال هذه المحادثة إلى $model؟';
+  }
+
+  @override
+  String chatModelOverrideBody(
+    String classification,
+    String model,
+    String ceiling,
+  ) {
+    return 'تحتوي هذه المحادثة على محتوى مصنّف $classification. النموذج $model مهيأ لاستقبال محتوى حتى مستوى $ceiling فقط، وتشغّله جهة خارجية. إذا تابعت فسيُرسل محتوى هذه المحادثة إليه. لم يُرسل شيء بعد.';
+  }
+
+  @override
+  String get chatModelOverrideSend => 'أرسل على أي حال';
+
+  @override
+  String get chatModelOverrideRefusedTitle => 'لا يمكن استخدام هذا النموذج هنا';
+
+  @override
+  String chatModelOverrideRefusedBody(String model) {
+    return 'النموذج $model غير مسموح له باستقبال محتوى هذه المحادثة، وهذا الخادم لا يسمح لك بتجاوز ذلك. استخدم الوضع التلقائي أو اختر نموذجًا آخر.';
+  }
+
+  @override
+  String get chatModelUnavailableTitle => 'هذا النموذج لا يستطيع الإجابة الآن';
+
+  @override
+  String chatModelUnavailableBody(String model, String reason) {
+    return 'النموذج $model لم يُجب ($reason). لم يبدّل AURA إلى نموذج آخر.';
+  }
+
+  @override
+  String get chatModelRetry => 'إعادة المحاولة';
+
+  @override
+  String get chatModelUseAutomatic => 'استخدم الوضع التلقائي';
+
+  @override
+  String get chatModelDismiss => 'إغلاق';
+
+  @override
+  String get chatModelClassPublic => 'عام';
+
+  @override
+  String get chatModelClassInternal => 'داخلي';
+
+  @override
+  String get chatModelClassSensitive =>
+      'حساس (مستنداتك أو ذاكرتك أو نتائج الأدوات)';
+
+  @override
   String get ideRemotePairTile => 'إقران هاتف';
 
   @override

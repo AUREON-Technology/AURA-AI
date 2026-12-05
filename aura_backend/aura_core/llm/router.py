@@ -53,6 +53,8 @@ from typing import Any, AsyncIterator, Callable, Iterator, Mapping, Sequence
 
 from ..domain.errors import (
     AllProvidersFailedError,
+    ModelOverrideRequiredError,
+    ModelUnavailableError,
     AuraError,
     BudgetExceededError,
     CapabilityUnavailableError,
@@ -148,11 +150,40 @@ _SPEED_TIER_PRIOR = {1: 2.0, 2: 1.0, 3: 0.5}
 _CONTENT_EXCLUSIONS = frozenset({"data_classification", "third_party_image"})
 
 
+def _pinned_failure(
+    pinned: str,
+    decision: "RoutingDecision",
+    attempts: Sequence[Mapping[str, Any]],
+    *,
+    ceiling: str,
+    override_allowed: bool,
+) -> AuraError:
+    """The error for a turn whose pinned model did not answer. Never names another provider."""
+    reason = decision.excluded.get(pinned)
+    if reason is None:
+        tried = next((a for a in attempts if a.get("provider") == pinned), None)
+        reason = str((tried or {}).get("error") or "unavailable")
+    if reason == "data_classification":
+        return ModelOverrideRequiredError(
+            "this model may not receive this conversation's content unless you confirm",
+            details={
+                "provider": pinned, "ceiling": ceiling,
+                "data_classification": decision.data_classification,
+                "override_allowed": override_allowed,
+            },
+        )
+    return ModelUnavailableError(
+        f"the model you chose ({pinned}) cannot answer this right now: {reason}",
+        details={"provider": pinned, "reason": reason},
+    )
+
+
 def _exhausted(
     message: str,
     decision: "RoutingDecision",
     attempts: Sequence[Mapping[str, Any]],
     quota: QuotaTracker | None = None,
+    pinned: tuple[str, str, bool] | None = None,
 ) -> AuraError:
     """The error for a request no provider answered, naming content refusals when there were any.
 
@@ -160,6 +191,8 @@ def _exhausted(
     does, so "the model is not answering, retry" is the wrong thing to tell the user: retrying
     sends the same content to the same refusal.
     """
+    if pinned is not None:
+        return _pinned_failure(pinned[0], decision, attempts, ceiling=pinned[1], override_allowed=pinned[2])
     over_allowance = sorted(
         {n for n, r in decision.excluded.items() if r == "user_quota_tpd"}
         | {str(a.get("provider")) for a in attempts if a.get("error") == "user_quota_tpd"}
@@ -521,6 +554,7 @@ class ProviderRouter:
         audit: Any = None,
         default_timeout_s: float = 60.0,
         stream_max_s: float = 0.0,
+        allow_classification_override: bool = False,
     ) -> None:
         """``default_max_queue``/``default_queue_timeout_s``/``user_max_concurrent`` default to
         the pre-P2.4 behaviour (unbounded wait, no per-user quota). Each capacity group's slot
@@ -532,6 +566,8 @@ class ProviderRouter:
             raise ValidationError("ProviderRouter requires at least one provider")
         #: The deadline for a request that names none (``CompletionRequest.timeout_s=None``).
         self._default_timeout_s = default_timeout_s
+        #: Whether a request may carry ``classification_override`` (operator switch, off by default).
+        self._allow_override = allow_classification_override
         #: The most a stream may run after its first chunk (PP-07); 0 = no total limit. Each
         #: chunk is separately bounded by the request's own timeout, whatever this is.
         self._stream_max_s = stream_max_s
@@ -719,6 +755,8 @@ class ProviderRouter:
         hint = hint or effective_workload(request)
         if not caps.is_generative:
             return "not_generative"
+        if request.pinned_provider is not None and provider.name != request.pinned_provider:
+            return "not_pinned"
         # Before anything else content-related: an unhinted request is INTERACTIVE here
         # (DEFAULT_WORKLOAD), so a provider fenced to the Engineer never receives it (WP6a).
         if not caps.serves_workload(hint.workload):
@@ -743,7 +781,16 @@ class ProviderRouter:
             return "not_local"
         classification = classification or effective_classification(request)
         if not caps.max_data_classification.permits(classification):
-            return "data_classification"
+            # The one place a ceiling can be passed: this exact provider, named by the person,
+            # confirmed by them, with the operator's switch on, and not one that trains on prompts.
+            overridden = (
+                request.classification_override
+                and self._allow_override
+                and request.pinned_provider == provider.name
+                and not caps.may_train_on_prompts
+            )
+            if not overridden:
+                return "data_classification"
         if request.needs_tools and not caps.supports_tools:
             return "no_tool_support"
         if request.needs_json and not caps.supports_json_mode:
@@ -867,7 +914,7 @@ class ProviderRouter:
             caps = provider.capabilities
             # Pool tiering. With no pool requested, or a generalist provider (no pools
             # declared), there is nothing to tier on -- the legacy behaviour.
-            if wanted is not None and caps.pools and wanted not in caps.pools:
+            if wanted is not None and caps.pools and wanted not in caps.pools and request.pinned_provider is None:
                 if hint.strict_pool or not any(p in FALLBACK_POOLS for p in caps.pools):
                     excluded[name] = "pool_mismatch"
                     continue
@@ -1169,6 +1216,7 @@ class ProviderRouter:
                 decision,
                 [{"provider": n, "reason": r} for n, r in decision.excluded.items()],
                 quota=self._quota,
+                pinned=self._pinned_args(request),
             )
 
         attempts: list[dict[str, Any]] = []
@@ -1307,7 +1355,18 @@ class ProviderRouter:
             decision,
             attempts,
             quota=self._quota,
+            pinned=self._pinned_args(request),
         )
+
+    def _pinned_args(self, request: CompletionRequest) -> tuple[str, str, bool] | None:
+        """What `_exhausted` needs to explain a pinned turn: the id, its ceiling, and whether this
+        deployment lets a person confirm past it. ``None`` for a turn that pinned nothing."""
+        name = request.pinned_provider
+        if name is None or name not in self._providers:
+            return None
+        caps = self._providers[name].capabilities
+        allowed = self._allow_override and not caps.may_train_on_prompts
+        return name, caps.max_data_classification.value, allowed
 
     def _note_fallback(
         self,
@@ -1351,6 +1410,7 @@ class ProviderRouter:
                 decision,
                 [{"provider": n, "reason": r} for n, r in decision.excluded.items()],
                 quota=self._quota,
+                pinned=self._pinned_args(request),
             )
 
         attempts: list[dict[str, Any]] = []
@@ -1548,9 +1608,15 @@ class ProviderRouter:
             decision,
             attempts,
             quota=self._quota,
+            pinned=self._pinned_args(request),
         )
 
     # -- introspection and lifecycle ---------------------------------------------------
+
+    @property
+    def allows_classification_override(self) -> bool:
+        """Whether a person may confirm sending content above a pinned model's data ceiling."""
+        return self._allow_override
 
     @property
     def provider_names(self) -> tuple[str, ...]:
