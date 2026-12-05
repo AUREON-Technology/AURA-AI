@@ -13103,6 +13103,150 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Tests failed'**
   String get engineerBlockTestsFailed;
+
+  /// Phone Engineer tab
+  ///
+  /// In en, this message translates to:
+  /// **'Reconnect'**
+  String get engineerRcReconnect;
+
+  /// Phone Engineer tab
+  ///
+  /// In en, this message translates to:
+  /// **'Projects'**
+  String get engineerProjectsTitle;
+
+  /// Phone Engineer tab
+  ///
+  /// In en, this message translates to:
+  /// **'No projects yet'**
+  String get engineerProjectsNone;
+
+  /// Phone Engineer tab
+  ///
+  /// In en, this message translates to:
+  /// **'Projects appear here once AURA AI IDE on a linked computer publishes them.'**
+  String get engineerProjectsNoneMessage;
+
+  /// Phone Engineer tab
+  ///
+  /// In en, this message translates to:
+  /// **'This server cannot list projects yet.'**
+  String get engineerProjectsOldServer;
+
+  /// Phone Engineer tab
+  ///
+  /// In en, this message translates to:
+  /// **'{count} files'**
+  String engineerProjectFiles(int count);
+
+  /// Phone Engineer tab
+  ///
+  /// In en, this message translates to:
+  /// **'{count} sessions'**
+  String engineerProjectSessions(int count);
+
+  /// Phone Engineer tab
+  ///
+  /// In en, this message translates to:
+  /// **'Computer offline'**
+  String get engineerProjectOffline;
+
+  /// Phone Engineer tab
+  ///
+  /// In en, this message translates to:
+  /// **'No sessions in this project'**
+  String get engineerProjectNoSessions;
+
+  /// Phone Engineer tab
+  ///
+  /// In en, this message translates to:
+  /// **'IDE session'**
+  String get engineerRemoteSession;
+
+  /// Phone Engineer tab
+  ///
+  /// In en, this message translates to:
+  /// **'Running'**
+  String get engineerRemoteStatusRunning;
+
+  /// Phone Engineer tab
+  ///
+  /// In en, this message translates to:
+  /// **'Waiting for approval'**
+  String get engineerRemoteStatusWaiting;
+
+  /// Phone Engineer tab
+  ///
+  /// In en, this message translates to:
+  /// **'Done'**
+  String get engineerRemoteStatusDone;
+
+  /// Phone Engineer tab
+  ///
+  /// In en, this message translates to:
+  /// **'Failed'**
+  String get engineerRemoteStatusFailed;
+
+  /// Phone Engineer tab
+  ///
+  /// In en, this message translates to:
+  /// **'Message this session…'**
+  String get engineerRemoteMessageHint;
+
+  /// Phone Engineer tab
+  ///
+  /// In en, this message translates to:
+  /// **'Stop'**
+  String get engineerRemoteStop;
+
+  /// Phone Engineer tab
+  ///
+  /// In en, this message translates to:
+  /// **'This computer was disconnected after inactivity. Reconnect, then send again.'**
+  String get engineerRemoteIdle;
+
+  /// Phone Engineer tab
+  ///
+  /// In en, this message translates to:
+  /// **'That computer is offline. Nothing was sent.'**
+  String get engineerRemoteOffline;
+
+  /// Phone Engineer tab
+  ///
+  /// In en, this message translates to:
+  /// **'This session is no longer available.'**
+  String get engineerRemoteGone;
+
+  /// Phone Engineer tab
+  ///
+  /// In en, this message translates to:
+  /// **'Lost the connection to this session.'**
+  String get engineerRemoteLost;
+
+  /// Phone Engineer tab
+  ///
+  /// In en, this message translates to:
+  /// **'Try again'**
+  String get engineerRemoteRetry;
+
+  /// Phone Engineer tab
+  ///
+  /// In en, this message translates to:
+  /// **'Nothing has happened in this session yet.'**
+  String get engineerRemoteNoEvents;
+
+  /// Phone Engineer tab
+  ///
+  /// In en, this message translates to:
+  /// **'Sent to the computer'**
+  String get engineerRemoteSent;
+
+  /// Phone Engineer tab
+  ///
+  /// In en, this message translates to:
+  /// **'The IDE did not report this file.'**
+  String get engineerRemoteDiffNone;
 }
 
 class _AppLocalizationsDelegate

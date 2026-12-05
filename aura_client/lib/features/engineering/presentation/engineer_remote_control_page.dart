@@ -54,6 +54,15 @@ class _EngineerRemoteControlPageState extends ConsumerState<EngineerRemoteContro
     }
   }
 
+  Future<void> _reconnect(PairedComputer computer) async {
+    try {
+      await ref.read(hostDevicesRepositoryProvider).reconnect(computer.linkId);
+      ref.invalidate(pairedComputersProvider);
+    } catch (e) {
+      if (mounted) AuraSnackbar.show(context, message: AuraFailure.from(e).message, kind: AuraSnackbarKind.error);
+    }
+  }
+
   Future<void> _pair() async {
     await showDialog<void>(
       context: context,
@@ -92,7 +101,11 @@ class _EngineerRemoteControlPageState extends ConsumerState<EngineerRemoteContro
                 Text(l10n.engineerRcNoneMessage, style: TextStyle(color: palette.textSecondary)),
               ] else
                 for (final computer in result.computers) ...[
-                  _ComputerCard(computer: computer, onDisconnect: () => _disconnect(computer)),
+                  _ComputerCard(
+                    computer: computer,
+                    onDisconnect: () => _disconnect(computer),
+                    onReconnect: () => _reconnect(computer),
+                  ),
                   const SizedBox(height: AuraSpacing.sm),
                 ],
               if (result.supported) ...[
@@ -121,10 +134,11 @@ class _EngineerRemoteControlPageState extends ConsumerState<EngineerRemoteContro
 }
 
 class _ComputerCard extends StatelessWidget {
-  const _ComputerCard({required this.computer, required this.onDisconnect});
+  const _ComputerCard({required this.computer, required this.onDisconnect, required this.onReconnect});
 
   final PairedComputer computer;
   final VoidCallback onDisconnect;
+  final VoidCallback onReconnect;
 
   @override
   Widget build(BuildContext context) {
@@ -158,6 +172,12 @@ class _ComputerCard extends StatelessWidget {
               ],
             ),
           ),
+          if (computer.idle)
+            TextButton(
+              key: Key('reconnect-${computer.linkId}'),
+              onPressed: onReconnect,
+              child: Text(l10n.engineerRcReconnect),
+            ),
           TextButton(
             key: Key('disconnect-${computer.linkId}'),
             onPressed: onDisconnect,

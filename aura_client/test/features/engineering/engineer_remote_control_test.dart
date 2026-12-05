@@ -19,6 +19,11 @@ class _Repo implements HostDevicesRepository {
   @override
   Future<PairedComputers> list() async => result;
 
+  final reconnected = <String>[];
+
+  @override
+  Future<void> reconnect(String linkId) async => reconnected.add(linkId);
+
   PairingState state = PairingState.pending;
   bool failCreate = false;
   int keysMade = 0;
@@ -162,5 +167,21 @@ void main() {
   testWidgets('an older server shows no Pair button', (tester) async {
     await pump(tester, const PairedComputers(computers: [], supported: false));
     expect(find.byKey(const Key('pair-desktop')), findsNothing);
+  });
+
+  testWidgets('an idle link says so and reconnects with one tap', (tester) async {
+    final repo = await pump(
+      tester,
+      const PairedComputers(computers: [PairedComputer(linkId: 'a', name: 'Work desktop', online: true, idle: true)]),
+    );
+    expect(tester.widget<Text>(find.byKey(const Key('status-a'))).data, _en.engineerRcIdle);
+    await tester.tap(find.byKey(const Key('reconnect-a')));
+    await tester.pumpAndSettle();
+    expect(repo.reconnected, ['a']);
+  });
+
+  testWidgets('an active link offers no Reconnect', (tester) async {
+    await pump(tester, const PairedComputers(computers: [PairedComputer(linkId: 'a', name: 'Desk', online: true)]));
+    expect(find.byKey(const Key('reconnect-a')), findsNothing);
   });
 }

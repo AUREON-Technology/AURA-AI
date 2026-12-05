@@ -7745,4 +7745,85 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get engineerBlockTestsFailed => 'Tests failed';
+
+  @override
+  String get engineerRcReconnect => 'Reconnect';
+
+  @override
+  String get engineerProjectsTitle => 'Projects';
+
+  @override
+  String get engineerProjectsNone => 'No projects yet';
+
+  @override
+  String get engineerProjectsNoneMessage =>
+      'Projects appear here once AURA AI IDE on a linked computer publishes them.';
+
+  @override
+  String get engineerProjectsOldServer =>
+      'This server cannot list projects yet.';
+
+  @override
+  String engineerProjectFiles(int count) {
+    return '$count files';
+  }
+
+  @override
+  String engineerProjectSessions(int count) {
+    return '$count sessions';
+  }
+
+  @override
+  String get engineerProjectOffline => 'Computer offline';
+
+  @override
+  String get engineerProjectNoSessions => 'No sessions in this project';
+
+  @override
+  String get engineerRemoteSession => 'IDE session';
+
+  @override
+  String get engineerRemoteStatusRunning => 'Running';
+
+  @override
+  String get engineerRemoteStatusWaiting => 'Waiting for approval';
+
+  @override
+  String get engineerRemoteStatusDone => 'Done';
+
+  @override
+  String get engineerRemoteStatusFailed => 'Failed';
+
+  @override
+  String get engineerRemoteMessageHint => 'Message this session…';
+
+  @override
+  String get engineerRemoteStop => 'Stop';
+
+  @override
+  String get engineerRemoteIdle =>
+      'This computer was disconnected after inactivity. Reconnect, then send again.';
+
+  @override
+  String get engineerRemoteOffline =>
+      'That computer is offline. Nothing was sent.';
+
+  @override
+  String get engineerRemoteGone => 'This session is no longer available.';
+
+  @override
+  String get engineerRemoteLost => 'Lost the connection to this session.';
+
+  @override
+  String get engineerRemoteRetry => 'Try again';
+
+  @override
+  String get engineerRemoteNoEvents =>
+      'Nothing has happened in this session yet.';
+
+  @override
+  String get engineerRemoteSent => 'Sent to the computer';
+
+  @override
+  String get engineerRemoteDiffNone => 'The IDE did not report this file.';
 }

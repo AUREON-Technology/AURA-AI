@@ -105,6 +105,10 @@ class HostDevicesRepository {
   Future<void> disconnect(String linkId) =>
       _api.json(method: 'DELETE', path: '/api/v3/remote/desktops/${Uri.encodeComponent(linkId)}');
 
+  /// Re-opens a link left idle past its limit (`POST /remote/desktops/{id}/reconnect`).
+  Future<void> reconnect(String linkId) =>
+      _api.json(method: 'POST', path: '/api/v3/remote/desktops/${Uri.encodeComponent(linkId)}/reconnect', body: const {});
+
   Future<PairingKey> createKey() async {
     final json = await _api.json(method: 'POST', path: '/api/v3/remote/pair/keys', body: const {});
     final seconds = json['expires_in'];
