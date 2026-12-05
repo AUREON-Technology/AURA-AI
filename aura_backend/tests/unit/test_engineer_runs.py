@@ -252,3 +252,58 @@ class TestRecordFileChanges:
 
         (run,) = await store.list_for_user(UserId("u1"))
         assert run.path is None and run.lines_added is None
+
+
+class _SpyNotifier:
+    delivering = True
+
+    def __init__(self) -> None:
+        self.events: list[tuple[str, str, str]] = []
+
+    async def notify_session_event(self, user_id, *, kind, session_id=""):
+        self.events.append((user_id, kind, session_id))
+        return 1
+
+
+class TestSessionPush:
+    """An Engineer turn that ends tells the phone: finished, or failed (the turn, or its last command)."""
+
+    @staticmethod
+    def _tools():
+        spec = ToolSpec(name="run_command", description="d", category=ToolCategory.DEVELOPMENT,
+                        sensitivity=ToolSensitivity.PERSONAL, side_effecting=True, required_capability="engineer_agent")
+
+        class T(_FakeTools):
+            _SPECS = {"run_command": spec}
+
+        return T()
+
+    async def _run(self, command_result: str, *, ok=True, needs_confirmation=False, agent="engineer", succeeded=True):
+        from aura_core.domain.identifiers import SessionId
+
+        spy = _SpyNotifier()
+        kernel = AIKernel(KernelDependencies(
+            router=None, prompts=None, context=None, tools=self._tools(), push_notifier=spy))
+        step = PlanStep(id=StepId("s1"), kind=StepKind.TOOL, tool="run_command", description="c").started().succeeded(command_result, 1.0)
+        outcome = _outcome((step,), [_ToolReport(call_id="step_s1", tool="run_command", ok=ok, needs_confirmation=needs_confirmation)])
+        outcome.succeeded = succeeded
+        kernel._push_session_event(TurnRequest(message="m", user_id=UserId("u1"), session_id=SessionId("sess")), agent, outcome)
+        import asyncio
+        await asyncio.sleep(0)
+        await asyncio.gather(*list(kernel._lesson_tasks))
+        return spy.events
+
+    async def test_a_clean_turn_is_finished(self) -> None:
+        assert await self._run("exit_code=0\n--- stdout ---\nok") == [("u1", "session_finished", "sess")]
+
+    async def test_a_failing_last_command_is_failed(self) -> None:
+        assert await self._run("exit_code=1\n--- stdout ---\nFAILED") == [("u1", "session_failed", "sess")]
+
+    async def test_a_failed_turn_is_failed(self) -> None:
+        assert await self._run("exit_code=0\n", succeeded=False) == [("u1", "session_failed", "sess")]
+
+    async def test_a_held_call_is_left_to_the_approval_push(self) -> None:
+        assert await self._run("", ok=False, needs_confirmation=True) == []
+
+    async def test_another_persona_is_not_announced(self) -> None:
+        assert await self._run("exit_code=0\n", agent="orchestrator") == []

@@ -146,6 +146,7 @@ _URL_RE = re.compile(r"https?://\S+")
 _FAILED_LINE = re.compile(r"^Failed: (.{1,200}?) \(([a-z_]{1,48})\)\s*$", re.M)
 # `github_create_branch`'s result text ends "... (<sha[:7]>)" -- best-effort extraction, not a
 # guarantee every tool's prose embeds a SHA in this exact shape.
+_FAILED_EXIT_RE = re.compile(r"exit_code=(?!0\b)-?\d+")
 _SHA_RE = re.compile(r"\(([0-9a-f]{7,40})\)\s*$")
 #: ADR-030 Phase 4: a session is "clean" while none of its turns was SENSITIVE. Stored as a
 #: positive marker so that losing it (eviction, a Redis restart) fails *closed*: a session whose
@@ -844,6 +845,7 @@ class AIKernel:
                 await self._record_engineer_runs(
                     request, turn_id, correlation, resolved_agent, outcome
                 )
+                self._push_session_event(request, resolved_agent, outcome)
         if held is not None and held.held:
             plan_summary = list(held.summary)
             pending_tool_calls = list(held.pending)
@@ -1254,6 +1256,7 @@ class AIKernel:
                     await self._record_engineer_runs(
                         request, turn_id, correlation, resolved_agent, outcome
                     )
+                    self._push_session_event(request, resolved_agent, outcome)
                 if held is not None and held.held:
                     plan_summary = list(held.summary)
                     pending_tool_calls = list(held.pending)
@@ -3426,6 +3429,33 @@ class AIKernel:
             pending.append(entry)
         self._push_approval_needed(request, turn_id, pending)
         return pending
+
+    def _push_session_event(self, request: TurnRequest, agent: str, outcome: Any) -> None:
+        """Tell the person's phone an Engineer session finished or did not (phone Engineer tab).
+
+        Not when a call is held (the approval push covers that), not for another persona, and not
+        for a turn that ran no Engineer tool. "Failed" is the turn failing, or the last command it
+        ran exiting non-zero (a failing test run). Fire-and-forget, like the approval push."""
+        notifier = self._deps.push_notifier
+        if (
+            notifier is None or agent != "engineer" or outcome is None
+            or not getattr(notifier, "delivering", False) or not hasattr(notifier, "notify_session_event")
+        ):
+            return
+        reports = list(getattr(outcome, "tool_reports", ()) or ())
+        if not reports or any(getattr(r, "needs_confirmation", False) for r in reports):
+            return
+        steps = {f"step_{st.id.value}": st for st in outcome.plan.steps}
+        last_command = next((r for r in reversed(reports) if r.tool == "run_command"), None)
+        command_text = (steps[last_command.call_id].result or "") if last_command and last_command.call_id in steps else ""
+        failed = (not outcome.succeeded) or bool(_FAILED_EXIT_RE.match(command_text))
+        task = asyncio.ensure_future(notifier.notify_session_event(
+            request.user_id.value,
+            kind="session_failed" if failed else "session_finished",
+            session_id=request.session_id.value if request.session_id else "",
+        ))
+        self._lesson_tasks.add(task)
+        task.add_done_callback(self._lesson_tasks.discard)
 
     def _push_approval_needed(self, request: TurnRequest, turn_id: TurnId, pending: Sequence[Mapping[str, Any]]) -> None:
         """Nudge the person's phone that a call is waiting (ADR-060). Fire-and-forget: held so it is

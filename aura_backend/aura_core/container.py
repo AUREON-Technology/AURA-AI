@@ -93,7 +93,7 @@ from .prompts import PIN_SYNC_INTERVAL_S, build_default_registry
 from .reasoning.engine import ReasoningEngine
 from .safety.pipeline import SafetyPipeline
 from .execution.cancellation import RunCancellation
-from .execution.runtime_presence import RuntimePresence
+from .execution.runtime_presence import LastSeen, RuntimePresence
 from .security.owner_ref import owner_ref_maker
 from .tools.builtin import default_tools
 from .tools.policy import ToolPolicy
@@ -215,6 +215,7 @@ class Container:
         self.run_cancellation = RunCancellation(self.cache_backend)
         # Which paired computer is connected, visible to every worker (best-effort; see the module).
         self.runtime_presence = RuntimePresence(self.cache_backend)
+        self.host_last_seen = LastSeen(self.cache_backend)
         # GAP-024: the same store, under the name of the port it now fully implements
         # (`AgentRunStore` extends `EngineerRunStore`) -- one adapter, one pool, both ledgers.
         self.agent_runs = self.engineer_runs
@@ -2081,7 +2082,10 @@ class Container:
             sender = FcmPushSender(push.fcm_credentials_file)
         from .push import PushNotifier
 
-        return PushNotifier(store, sender, include_detail=push.include_detail)
+        return PushNotifier(
+            store, sender, include_detail=push.include_detail,
+            settings=getattr(self, "notification_settings", None), now=self.clock.now,
+        )
 
     def _build_prompt_pins(self) -> Any:
         """Prompt-version pins (INT-004). Postgres-backed with the other stores, so a pin reaches

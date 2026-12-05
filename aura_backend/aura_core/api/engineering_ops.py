@@ -20,6 +20,7 @@ control from other devices, and the folders it currently grants.
 """
 
 # No `from __future__ import annotations`: FastAPI resolves handler annotations at decoration time.
+import asyncio
 from typing import Any, Callable
 
 from ..domain.engineering import WorkspaceStatus
@@ -163,6 +164,52 @@ def register_engineering_ops(
         workspace = await _owned(caller, workspace_id)
         stats = await _manager().stats(workspace)
         return JSONResponse(content={"workspace": _view(workspace), **stats})
+
+    @router.get("/host/devices")
+    async def host_devices(request: Request, caller: Any = Depends(principal)) -> JSONResponse:
+        """The caller's paired computers, each with whether it is online right now.
+
+        ``online`` is the live registry's answer (a real socket on some worker), never a guess;
+        ``last_seen`` is a best-effort hint from the shared cache and is ``null`` when unknown.
+        ``remote_control`` is what the computer itself said when asked, or ``null`` when it is
+        offline, too old to say, or slow to answer. Nothing is written and no computer is started.
+        An app sign-in is not a computer and is not listed. ``supported`` is false on a deployment
+        with no device registry.
+        """
+        await enforce_rate_limit(request, caller, "read")
+        lister = getattr(container, "paired_device_lister", None)
+        if caller.is_service or lister is None:
+            return JSONResponse(content={"supported": False, "devices": []})
+        registry = getattr(container, "host_agent_registry", None)
+        last_seen = getattr(container, "host_last_seen", None)
+        uid = caller.user_id.value
+
+        async def describe(device: dict[str, Any]) -> dict[str, Any]:
+            device_id = str(device["device_id"])
+            session = None
+            if registry is not None:
+                try:
+                    session = await registry.resolve(caller.user_id, device_id)
+                except Exception:
+                    logger.info("could not resolve a paired computer", exc_info=True)
+            remote_control: bool | None = None
+            if session is not None:
+                try:
+                    answer = await session.call("list_roots", {}, timeout_s=3.0)
+                    if isinstance(answer, dict) and "remote_control" in answer:
+                        remote_control = bool(answer["remote_control"])
+                except Exception:
+                    logger.info("a computer did not answer list_roots", exc_info=True)
+            seen = await last_seen.get(uid, device_id) if last_seen is not None else None
+            return {
+                "device_id": device_id, "name": device.get("name"),
+                "online": session is not None, "last_seen": seen,
+                "paired_at": device.get("created_at"), "remote_control": remote_control,
+            }
+
+        computers = [d for d in lister(uid) if d.get("kind") != "app"]
+        described = await asyncio.gather(*(describe(d) for d in computers))
+        return JSONResponse(content={"supported": True, "devices": list(described)})
 
     @router.get("/host/status")
     async def host_status(request: Request, caller: Any = Depends(principal)) -> JSONResponse:

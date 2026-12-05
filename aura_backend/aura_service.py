@@ -413,6 +413,11 @@ def create_app():
     from services.jwt_auth import renew_device_token
 
     container.device_token_renewer = renew_device_token
+    # Phone Engineer tab: ``GET /host/devices`` lists a person's paired computers from the same
+    # legacy device registry, attached here for the same reason.
+    from services.jwt_auth import list_devices_for_uid
+
+    container.paired_device_lister = list_devices_for_uid
     authenticator = _build_authenticator(
         settings, service_keys=container.service_keys, tenancy=container.tenancy
     )

@@ -26,7 +26,7 @@ from ..observability.logging import get_logger
 
 logger = get_logger("execution.runtime_presence")
 
-__all__ = ["RuntimePresence", "PRESENCE_TTL_S"]
+__all__ = ["RuntimePresence", "PRESENCE_TTL_S", "LastSeen", "LAST_SEEN_TTL_S"]
 
 _PREFIX = "runtime_presence:"
 #: Longer than the socket's credential recheck (60 s by default), which is what refreshes it, so one
@@ -98,3 +98,42 @@ class RuntimePresence:
             logger.debug("could not read runtime presence", exc_info=True)
             return None
         return record if isinstance(record, dict) else None
+
+
+#: How long a computer's "last seen" is kept after it goes quiet: the length of a device token.
+LAST_SEEN_TTL_S = 30 * 24 * 3600
+
+
+class LastSeen:
+    """When each paired computer was last connected, so the phone can say "last seen 3 hours ago".
+
+    One tiny record per person and device in the shared cache, written when the socket connects,
+    while it stays, and when it leaves. Best-effort like the presence record: a miss means unknown,
+    and never changes whether a computer is online (that is always the registry's answer).
+    """
+
+    def __init__(self, cache: Any = None, *, ttl_s: int = LAST_SEEN_TTL_S) -> None:
+        self._cache = cache
+        self._ttl_s = ttl_s
+
+    @staticmethod
+    def _key(user_id: str, device_id: str) -> str:
+        return f"host_last_seen:{user_id}:{device_id}"
+
+    async def mark(self, user_id: str, device_id: str | None, at: datetime) -> None:
+        if self._cache is None or not device_id:
+            return
+        try:
+            await self._cache.set(self._key(user_id, device_id), at.isoformat().encode("utf-8"), ttl_s=self._ttl_s)
+        except Exception:  # noqa: BLE001 -- a hint
+            logger.debug("could not write last seen", exc_info=True)
+
+    async def get(self, user_id: str, device_id: str) -> str | None:
+        if self._cache is None:
+            return None
+        try:
+            raw = await self._cache.get(self._key(user_id, device_id))
+            return raw.decode("utf-8") if raw else None
+        except Exception:  # noqa: BLE001 -- unreadable means unknown
+            logger.debug("could not read last seen", exc_info=True)
+            return None
