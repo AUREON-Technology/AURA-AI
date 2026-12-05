@@ -58,7 +58,7 @@ class ToolContext:
         "user_id", "correlation_id", "deadline_s", "tainted", "credentials", "metadata",
         "agent_id", "allowed_tools", "allowed_tool_prefixes", "max_sensitivity", "memory_scope",
         "capabilities", "delegation_depth", "knowledge_owner", "session_id", "autonomy", "cancel_event",
-        "withheld_capabilities",
+        "withheld_capabilities", "journal",
     )
 
     def __init__(
@@ -119,6 +119,10 @@ class ToolContext:
         #: (``domain/tools.py::PERSONA_BOUND_CAPABILITIES``): the persona-level half of a tool's
         #: ``required_capability`` gate, so one persona's tools never ride on another's turn.
         self.withheld_capabilities = frozenset(withheld_capabilities)
+        #: The agent loop's :class:`~aura_core.tools.journal.ToolCallJournal` for this run, when it
+        #: has one: the registry buffers per-call audit rows and events there instead of awaiting
+        #: a write for each (KAN-14, problem 7). ``None`` for every other caller.
+        self.journal: Any = None
 
     def permits_tool(self, name: str) -> bool:
         """Whether this turn's agent-level grant (names and prefixes) permits ``name``."""

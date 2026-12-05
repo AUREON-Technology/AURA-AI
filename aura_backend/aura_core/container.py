@@ -168,10 +168,13 @@ class Container:
         # exist before `self.events` does, since the durable bus wraps the same inner bus the
         # trigger engine subscribes to.
         self.event_outbox = self._build_event_outbox()
+        self.audit = self._build_audit_sink()  # before the trigger context: a drain replays into it
         self.insight_sink = self._build_insight_sink()
         self.triggers = TriggerEngine(DEFAULT_TRIGGER_SPECS)
-        self.trigger_context = TriggerContext(insight_sink=self.insight_sink)
         events_inner = InMemoryEventBus(metrics=self.metrics)
+        self.trigger_context = TriggerContext(
+            insight_sink=self.insight_sink, audit=self.audit, live_events=events_inner,
+        )
         events_inner.subscribe_all(
             lambda event: self.triggers.handle(event, context=self.trigger_context)
         )
@@ -224,7 +227,6 @@ class Container:
         self.github_identities = self._build_github_identity_port()
         self.graph = self._build_graph_store()
         self.feedback = self._build_feedback_store()
-        self.audit = self._build_audit_sink()
         self.telemetry_sink = self._build_telemetry_sink()
         # Keyed one-way owner reference for per-turn telemetry (usage reads, erasure). The key
         # derives from the JWT secret read at call time; none means turns stay unowned.
@@ -2289,6 +2291,7 @@ class Container:
             metrics=self.metrics,
             event_bus=self.events,
             audit=self.audit,
+            record_sink=self.events.publish,
             host_routed=self._host_routed,
             result_guard=self._guard_tool_result,
         )

@@ -510,10 +510,23 @@ class AgenticExecutor:
             time_limit = min(deadline_s, budget.time_budget_s)
         deadline = self._monotonic() + time_limit
         gate = gate or RunBudgetGate(budget)
+        # KAN-14 (problem 7): when the tool registry can write durably, its per-call audit rows
+        # and events are buffered on a journal that rides the ToolContext, and the recorder
+        # writes them with the pass's other records. The context is restored at the end so a
+        # later run on the same object never appends to a journal nobody flushes.
+        opened = (
+            getattr(getattr(self._executor, "tools", None), "open_journal", lambda: None)()
+            if run_context is not None else None
+        )
+        journal, journal_sink = opened if opened is not None else (None, None)
+        previous_journal = context.journal
+        if journal is not None:
+            context.journal = journal
         recorder = (
             RunRecorder(
                 context=run_context, budget=budget, store=self._runs, clock=self._clock,
                 metrics=self._metrics, inbox=self._inbox,
+                journal=journal, journal_sink=journal_sink,
             )
             if run_context is not None else None
         )
@@ -839,6 +852,7 @@ class AgenticExecutor:
             await recorder.finish(outcome, stop_reason=stop_reason, exhausted_budget=exhausted)
             if outcome is not None:
                 outcome.run_id = recorder.run.id.value
+        context.journal = previous_journal
         if watch is not None:
             await watch.close()
         if outcome is not None:
