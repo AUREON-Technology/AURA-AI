@@ -25,6 +25,7 @@ import 'widgets/server_approvals_banner.dart';
 import 'package:aura_client/core/network/aura_failure.dart';
 import 'package:aura_client/core/network/aura_failure_view.dart';
 import 'package:aura_client/l10n/l10n.dart';
+import 'widgets/chat_model_chip.dart';
 
 /// "Copilot" -- chat, rebuilt on the V2 design system.
 ///
@@ -162,7 +163,7 @@ class _ChatPageState extends ConsumerState<ChatPage> {
     );
 
     return EngineerConsentPromptListener(
-      child: Scaffold(
+      child: ChatModelPromptListener(child: Scaffold(
         key: _scaffoldKey,
         backgroundColor: palette.background,
         drawer: isMobile
@@ -282,7 +283,7 @@ class _ChatPageState extends ConsumerState<ChatPage> {
             ),
           ],
         ),
-      ),
+      )),
     );
   }
 }

@@ -912,6 +912,12 @@ class LLMSettings:
     #: The most a stream may run after its first chunk (PP-07). 0 = no total limit; each chunk
     #: is still bounded by the request timeout. AURA_LLM_STREAM_MAX_S.
     stream_max_s: float = 0.0
+    #: A person may pin a named model for a chat and, after confirming, send content to it even
+    #: though the provider's data ceiling is below the content's classification (chat model picker,
+    #: ADR-030 amendment). Content leaves the ceiling the operator set, so this is a consent flag
+    #: and is off by default: off, the ceiling is absolute exactly as before. A provider that may
+    #: train on prompts is refused either way. AURA_ALLOW_USER_MODEL_OVERRIDE.
+    allow_user_model_override: bool = False
 
     #: Used when nothing is configured, so ``aura_core`` is importable and testable out of the
     #: box. ``validate()`` refuses to let it run in staging/production.
@@ -982,6 +988,7 @@ class LLMSettings:
             ),
             turn_generation_budget_s=_float("LLM_TURN_GENERATION_BUDGET_S", 0.0, minimum=0.0),
             stream_max_s=_float("LLM_STREAM_MAX_S", 0.0, minimum=0.0),
+            allow_user_model_override=_bool("ALLOW_USER_MODEL_OVERRIDE", False),
         )
 
     @property

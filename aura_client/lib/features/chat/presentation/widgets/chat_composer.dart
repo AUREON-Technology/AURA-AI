@@ -12,6 +12,7 @@ import '../chat_view_model.dart';
 import 'enter_to_send.dart';
 import 'chat_document_upload.dart';
 import 'chat_image_attachments.dart';
+import 'chat_model_chip.dart';
 import 'voice_recorder_button.dart';
 import 'package:aura_client/l10n/l10n.dart';
 
@@ -69,6 +70,13 @@ class ChatComposer extends ConsumerWidget {
             crossAxisAlignment: CrossAxisAlignment.end,
             children: [
               ContextOptionsButton(enabled: !locked),
+              LayoutBuilder(
+                builder: (context, c) => ChatModelChip(
+                  conversationId: conversationId,
+                  enabled: !locked,
+                  compact: isMobile || c.maxWidth < 560,
+                ),
+              ),
               AttachImageButton(conversationId: conversationId, enabled: !locked),
               AttachDocumentButton(enabled: !locked),
               Expanded(

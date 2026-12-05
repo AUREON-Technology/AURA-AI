@@ -12690,6 +12690,160 @@ abstract class AppLocalizations {
   /// **'Pick a session from the list to read it and reply.'**
   String get engineerPaneMessage;
 
+  /// No description provided for @chatModelChipTooltip.
+  ///
+  /// In en, this message translates to:
+  /// **'Choose the model for this chat'**
+  String get chatModelChipTooltip;
+
+  /// No description provided for @chatModelAutomatic.
+  ///
+  /// In en, this message translates to:
+  /// **'Automatic'**
+  String get chatModelAutomatic;
+
+  /// No description provided for @chatModelAutomaticDesc.
+  ///
+  /// In en, this message translates to:
+  /// **'AURA chooses, using your saved preferences.'**
+  String get chatModelAutomaticDesc;
+
+  /// No description provided for @chatModelSheetTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Model for this chat'**
+  String get chatModelSheetTitle;
+
+  /// No description provided for @chatModelSheetIntro.
+  ///
+  /// In en, this message translates to:
+  /// **'Applies to this conversation only. Your saved preferences in Settings do not change.'**
+  String get chatModelSheetIntro;
+
+  /// No description provided for @chatModelSectionRouting.
+  ///
+  /// In en, this message translates to:
+  /// **'How AURA chooses'**
+  String get chatModelSectionRouting;
+
+  /// No description provided for @chatModelSectionModels.
+  ///
+  /// In en, this message translates to:
+  /// **'A specific model'**
+  String get chatModelSectionModels;
+
+  /// No description provided for @chatModelPinnedNote.
+  ///
+  /// In en, this message translates to:
+  /// **'Only this model answers. If it is unavailable you will be asked what to do; AURA will not switch for you.'**
+  String get chatModelPinnedNote;
+
+  /// No description provided for @chatModelLoadFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'The models could not be loaded. Automatic still works.'**
+  String get chatModelLoadFailed;
+
+  /// No description provided for @chatModelNotListed.
+  ///
+  /// In en, this message translates to:
+  /// **'{model} (no longer offered)'**
+  String chatModelNotListed(String model);
+
+  /// No description provided for @chatModelOverrideNeededNotice.
+  ///
+  /// In en, this message translates to:
+  /// **'Not sent: the model you chose needs your confirmation to receive this chat\'s content.'**
+  String get chatModelOverrideNeededNotice;
+
+  /// No description provided for @chatModelUnavailableNotice.
+  ///
+  /// In en, this message translates to:
+  /// **'Not answered: the model you chose cannot answer right now.'**
+  String get chatModelUnavailableNotice;
+
+  /// No description provided for @chatModelOverrideTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Send this chat to {model}?'**
+  String chatModelOverrideTitle(String model);
+
+  /// No description provided for @chatModelOverrideBody.
+  ///
+  /// In en, this message translates to:
+  /// **'This conversation holds content classed as {classification}. {model} is set up to receive up to {ceiling} only, and it is run by a third party. If you continue, this chat\'s content is sent to it. Nothing has been sent yet.'**
+  String chatModelOverrideBody(
+    String classification,
+    String model,
+    String ceiling,
+  );
+
+  /// No description provided for @chatModelOverrideSend.
+  ///
+  /// In en, this message translates to:
+  /// **'Send anyway'**
+  String get chatModelOverrideSend;
+
+  /// No description provided for @chatModelOverrideRefusedTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'This model cannot be used here'**
+  String get chatModelOverrideRefusedTitle;
+
+  /// No description provided for @chatModelOverrideRefusedBody.
+  ///
+  /// In en, this message translates to:
+  /// **'{model} is not allowed to receive this conversation\'s content, and this server does not let you override that. Use Automatic or choose another model.'**
+  String chatModelOverrideRefusedBody(String model);
+
+  /// No description provided for @chatModelUnavailableTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'That model cannot answer right now'**
+  String get chatModelUnavailableTitle;
+
+  /// No description provided for @chatModelUnavailableBody.
+  ///
+  /// In en, this message translates to:
+  /// **'{model} did not answer ({reason}). AURA did not switch to another model.'**
+  String chatModelUnavailableBody(String model, String reason);
+
+  /// No description provided for @chatModelRetry.
+  ///
+  /// In en, this message translates to:
+  /// **'Retry'**
+  String get chatModelRetry;
+
+  /// No description provided for @chatModelUseAutomatic.
+  ///
+  /// In en, this message translates to:
+  /// **'Use Automatic'**
+  String get chatModelUseAutomatic;
+
+  /// No description provided for @chatModelDismiss.
+  ///
+  /// In en, this message translates to:
+  /// **'Close'**
+  String get chatModelDismiss;
+
+  /// No description provided for @chatModelClassPublic.
+  ///
+  /// In en, this message translates to:
+  /// **'public'**
+  String get chatModelClassPublic;
+
+  /// No description provided for @chatModelClassInternal.
+  ///
+  /// In en, this message translates to:
+  /// **'internal'**
+  String get chatModelClassInternal;
+
+  /// No description provided for @chatModelClassSensitive.
+  ///
+  /// In en, this message translates to:
+  /// **'sensitive (your documents, memory or tool results)'**
+  String get chatModelClassSensitive;
+
   /// Settings > Remote Control: opens the pairing key dialog
   ///
   /// In en, this message translates to:
@@ -13025,6 +13179,252 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'+{added}'**
   String engineerChangeCountsUnknown(int added);
+
+  /// Remote Control: a linked phone whose link went idle
+  ///
+  /// In en, this message translates to:
+  /// **'Idle: waiting for the phone to reconnect'**
+  String get ideRemoteIdle;
+
+  /// Remote Control: idle timeout choice
+  ///
+  /// In en, this message translates to:
+  /// **'Never disconnect'**
+  String get ideRemoteIdleNever;
+
+  /// Remote Control: idle timeout choice
+  ///
+  /// In en, this message translates to:
+  /// **'After {minutes} min idle'**
+  String ideRemoteIdleMinutes(int minutes);
+
+  /// Remote Control: what idle disconnect means
+  ///
+  /// In en, this message translates to:
+  /// **'A phone that stays silent past the timeout is disconnected here. It reconnects from the phone, with no new key.'**
+  String get ideRemoteIdleNote;
+
+  /// Phone Engineer tab
+  ///
+  /// In en, this message translates to:
+  /// **'Pair a desktop'**
+  String get engineerRcPair;
+
+  /// Phone Engineer tab
+  ///
+  /// In en, this message translates to:
+  /// **'At your computer, open AURA AI IDE, go to Settings, then Remote Control, and type this key.'**
+  String get engineerRcKeyHelp;
+
+  /// Phone Engineer tab
+  ///
+  /// In en, this message translates to:
+  /// **'Works once, for 10 minutes.'**
+  String get engineerRcKeyExpires;
+
+  /// Phone Engineer tab
+  ///
+  /// In en, this message translates to:
+  /// **'{name} is connected'**
+  String engineerRcKeyLinked(String name);
+
+  /// Phone Engineer tab
+  ///
+  /// In en, this message translates to:
+  /// **'The key expired. Make a new one.'**
+  String get engineerRcKeyExpired;
+
+  /// Phone Engineer tab
+  ///
+  /// In en, this message translates to:
+  /// **'Could not make a key. Try again.'**
+  String get engineerRcKeyFailed;
+
+  /// Phone Engineer tab
+  ///
+  /// In en, this message translates to:
+  /// **'New key'**
+  String get engineerRcKeyNew;
+
+  /// Phone Engineer tab
+  ///
+  /// In en, this message translates to:
+  /// **'Disconnected after inactivity'**
+  String get engineerRcIdle;
+
+  /// Phone Engineer tab
+  ///
+  /// In en, this message translates to:
+  /// **'Passed'**
+  String get engineerBlockPassed;
+
+  /// Phone Engineer tab
+  ///
+  /// In en, this message translates to:
+  /// **'Failed, exit code {code}'**
+  String engineerBlockExitCode(int code);
+
+  /// Phone Engineer tab
+  ///
+  /// In en, this message translates to:
+  /// **'Output cut: too long to show in full.'**
+  String get engineerBlockCut;
+
+  /// Phone Engineer tab
+  ///
+  /// In en, this message translates to:
+  /// **'Tests passed'**
+  String get engineerBlockTestsPassed;
+
+  /// Phone Engineer tab
+  ///
+  /// In en, this message translates to:
+  /// **'Tests failed'**
+  String get engineerBlockTestsFailed;
+
+  /// Phone Engineer tab
+  ///
+  /// In en, this message translates to:
+  /// **'Reconnect'**
+  String get engineerRcReconnect;
+
+  /// Phone Engineer tab
+  ///
+  /// In en, this message translates to:
+  /// **'Projects'**
+  String get engineerProjectsTitle;
+
+  /// Phone Engineer tab
+  ///
+  /// In en, this message translates to:
+  /// **'No projects yet'**
+  String get engineerProjectsNone;
+
+  /// Phone Engineer tab
+  ///
+  /// In en, this message translates to:
+  /// **'Projects appear here once AURA AI IDE on a linked computer publishes them.'**
+  String get engineerProjectsNoneMessage;
+
+  /// Phone Engineer tab
+  ///
+  /// In en, this message translates to:
+  /// **'This server cannot list projects yet.'**
+  String get engineerProjectsOldServer;
+
+  /// Phone Engineer tab
+  ///
+  /// In en, this message translates to:
+  /// **'{count} files'**
+  String engineerProjectFiles(int count);
+
+  /// Phone Engineer tab
+  ///
+  /// In en, this message translates to:
+  /// **'{count} sessions'**
+  String engineerProjectSessions(int count);
+
+  /// Phone Engineer tab
+  ///
+  /// In en, this message translates to:
+  /// **'Computer offline'**
+  String get engineerProjectOffline;
+
+  /// Phone Engineer tab
+  ///
+  /// In en, this message translates to:
+  /// **'No sessions in this project'**
+  String get engineerProjectNoSessions;
+
+  /// Phone Engineer tab
+  ///
+  /// In en, this message translates to:
+  /// **'IDE session'**
+  String get engineerRemoteSession;
+
+  /// Phone Engineer tab
+  ///
+  /// In en, this message translates to:
+  /// **'Running'**
+  String get engineerRemoteStatusRunning;
+
+  /// Phone Engineer tab
+  ///
+  /// In en, this message translates to:
+  /// **'Waiting for approval'**
+  String get engineerRemoteStatusWaiting;
+
+  /// Phone Engineer tab
+  ///
+  /// In en, this message translates to:
+  /// **'Done'**
+  String get engineerRemoteStatusDone;
+
+  /// Phone Engineer tab
+  ///
+  /// In en, this message translates to:
+  /// **'Failed'**
+  String get engineerRemoteStatusFailed;
+
+  /// Phone Engineer tab
+  ///
+  /// In en, this message translates to:
+  /// **'Message this session…'**
+  String get engineerRemoteMessageHint;
+
+  /// Phone Engineer tab
+  ///
+  /// In en, this message translates to:
+  /// **'Stop'**
+  String get engineerRemoteStop;
+
+  /// Phone Engineer tab
+  ///
+  /// In en, this message translates to:
+  /// **'This computer was disconnected after inactivity. Reconnect, then send again.'**
+  String get engineerRemoteIdle;
+
+  /// Phone Engineer tab
+  ///
+  /// In en, this message translates to:
+  /// **'That computer is offline. Nothing was sent.'**
+  String get engineerRemoteOffline;
+
+  /// Phone Engineer tab
+  ///
+  /// In en, this message translates to:
+  /// **'This session is no longer available.'**
+  String get engineerRemoteGone;
+
+  /// Phone Engineer tab
+  ///
+  /// In en, this message translates to:
+  /// **'Lost the connection to this session.'**
+  String get engineerRemoteLost;
+
+  /// Phone Engineer tab
+  ///
+  /// In en, this message translates to:
+  /// **'Try again'**
+  String get engineerRemoteRetry;
+
+  /// Phone Engineer tab
+  ///
+  /// In en, this message translates to:
+  /// **'Nothing has happened in this session yet.'**
+  String get engineerRemoteNoEvents;
+
+  /// Phone Engineer tab
+  ///
+  /// In en, this message translates to:
+  /// **'Sent to the computer'**
+  String get engineerRemoteSent;
+
+  /// Phone Engineer tab
+  ///
+  /// In en, this message translates to:
+  /// **'The IDE did not report this file.'**
+  String get engineerRemoteDiffNone;
 }
 
 class _AppLocalizationsDelegate

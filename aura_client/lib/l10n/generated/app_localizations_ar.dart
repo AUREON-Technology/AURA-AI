@@ -7521,6 +7521,102 @@ class AppLocalizationsAr extends AppLocalizations {
   String get engineerPaneMessage => 'اختار جلسة من القايمة تقراها وترد.';
 
   @override
+  String get chatModelChipTooltip => 'اختر النموذج لهذه المحادثة';
+
+  @override
+  String get chatModelAutomatic => 'تلقائي';
+
+  @override
+  String get chatModelAutomaticDesc =>
+      'يختار AURA بناءً على تفضيلاتك المحفوظة.';
+
+  @override
+  String get chatModelSheetTitle => 'النموذج لهذه المحادثة';
+
+  @override
+  String get chatModelSheetIntro =>
+      'ينطبق على هذه المحادثة فقط. لا تتغير تفضيلاتك المحفوظة في الإعدادات.';
+
+  @override
+  String get chatModelSectionRouting => 'كيف يختار AURA';
+
+  @override
+  String get chatModelSectionModels => 'نموذج محدد';
+
+  @override
+  String get chatModelPinnedNote =>
+      'هذا النموذج وحده يجيب. إذا لم يكن متاحًا سيُطلب منك القرار؛ ولن يبدّل AURA النموذج نيابةً عنك.';
+
+  @override
+  String get chatModelLoadFailed =>
+      'تعذّر تحميل النماذج. الوضع التلقائي ما زال يعمل.';
+
+  @override
+  String chatModelNotListed(String model) {
+    return '$model (لم يعد متاحًا)';
+  }
+
+  @override
+  String get chatModelOverrideNeededNotice =>
+      'لم يُرسل: النموذج الذي اخترته يحتاج إلى تأكيدك لاستقبال محتوى هذه المحادثة.';
+
+  @override
+  String get chatModelUnavailableNotice =>
+      'لم تتم الإجابة: النموذج الذي اخترته لا يستطيع الإجابة الآن.';
+
+  @override
+  String chatModelOverrideTitle(String model) {
+    return 'إرسال هذه المحادثة إلى $model؟';
+  }
+
+  @override
+  String chatModelOverrideBody(
+    String classification,
+    String model,
+    String ceiling,
+  ) {
+    return 'تحتوي هذه المحادثة على محتوى مصنّف $classification. النموذج $model مهيأ لاستقبال محتوى حتى مستوى $ceiling فقط، وتشغّله جهة خارجية. إذا تابعت فسيُرسل محتوى هذه المحادثة إليه. لم يُرسل شيء بعد.';
+  }
+
+  @override
+  String get chatModelOverrideSend => 'أرسل على أي حال';
+
+  @override
+  String get chatModelOverrideRefusedTitle => 'لا يمكن استخدام هذا النموذج هنا';
+
+  @override
+  String chatModelOverrideRefusedBody(String model) {
+    return 'النموذج $model غير مسموح له باستقبال محتوى هذه المحادثة، وهذا الخادم لا يسمح لك بتجاوز ذلك. استخدم الوضع التلقائي أو اختر نموذجًا آخر.';
+  }
+
+  @override
+  String get chatModelUnavailableTitle => 'هذا النموذج لا يستطيع الإجابة الآن';
+
+  @override
+  String chatModelUnavailableBody(String model, String reason) {
+    return 'النموذج $model لم يُجب ($reason). لم يبدّل AURA إلى نموذج آخر.';
+  }
+
+  @override
+  String get chatModelRetry => 'إعادة المحاولة';
+
+  @override
+  String get chatModelUseAutomatic => 'استخدم الوضع التلقائي';
+
+  @override
+  String get chatModelDismiss => 'إغلاق';
+
+  @override
+  String get chatModelClassPublic => 'عام';
+
+  @override
+  String get chatModelClassInternal => 'داخلي';
+
+  @override
+  String get chatModelClassSensitive =>
+      'حساس (مستنداتك أو ذاكرتك أو نتائج الأدوات)';
+
+  @override
   String get ideRemotePairTile => 'إقران هاتف';
 
   @override
@@ -7711,4 +7807,141 @@ class AppLocalizationsAr extends AppLocalizations {
   String engineerChangeCountsUnknown(int added) {
     return 'أضاف $added';
   }
+
+  @override
+  String get ideRemoteIdle => 'خامل: بانتظار إعادة اتصال الهاتف';
+
+  @override
+  String get ideRemoteIdleNever => 'لا تقطع الاتصال أبدًا';
+
+  @override
+  String ideRemoteIdleMinutes(int minutes) {
+    return 'بعد $minutes دقيقة من الخمول';
+  }
+
+  @override
+  String get ideRemoteIdleNote =>
+      'الهاتف الذي يصمت بعد المهلة ينقطع هنا. يعيد الاتصال من الهاتف دون مفتاح جديد.';
+
+  @override
+  String get engineerRcPair => 'اربط كمبيوتر';
+
+  @override
+  String get engineerRcKeyHelp =>
+      'على الكمبيوتر افتح AURA AI IDE، وادخل على الإعدادات ثم التحكم عن بُعد، واكتب المفتاح ده.';
+
+  @override
+  String get engineerRcKeyExpires => 'بيشتغل مرة واحدة، لمدة ١٠ دقايق.';
+
+  @override
+  String engineerRcKeyLinked(String name) {
+    return '$name اتوصّل';
+  }
+
+  @override
+  String get engineerRcKeyExpired => 'المفتاح خلص. اعمل واحد جديد.';
+
+  @override
+  String get engineerRcKeyFailed => 'معرفناش نعمل مفتاح. جرّب تاني.';
+
+  @override
+  String get engineerRcKeyNew => 'مفتاح جديد';
+
+  @override
+  String get engineerRcIdle => 'اتفصل بسبب عدم النشاط';
+
+  @override
+  String get engineerBlockPassed => 'نجح';
+
+  @override
+  String engineerBlockExitCode(int code) {
+    return 'فشل، رمز الخروج $code';
+  }
+
+  @override
+  String get engineerBlockCut => 'المخرجات مقصوصة: طويلة أوي على العرض الكامل.';
+
+  @override
+  String get engineerBlockTestsPassed => 'الاختبارات نجحت';
+
+  @override
+  String get engineerBlockTestsFailed => 'الاختبارات فشلت';
+
+  @override
+  String get engineerRcReconnect => 'أعد الاتصال';
+
+  @override
+  String get engineerProjectsTitle => 'المشاريع';
+
+  @override
+  String get engineerProjectsNone => 'لسه مفيش مشاريع';
+
+  @override
+  String get engineerProjectsNoneMessage =>
+      'المشاريع بتظهر هنا لما AURA AI IDE على كمبيوتر مربوط ينشرها.';
+
+  @override
+  String get engineerProjectsOldServer => 'السيرفر ده لسه مبيعرضش المشاريع.';
+
+  @override
+  String engineerProjectFiles(int count) {
+    return '$count ملف';
+  }
+
+  @override
+  String engineerProjectSessions(int count) {
+    return '$count جلسة';
+  }
+
+  @override
+  String get engineerProjectOffline => 'الكمبيوتر مش متصل';
+
+  @override
+  String get engineerProjectNoSessions => 'مفيش جلسات في المشروع ده';
+
+  @override
+  String get engineerRemoteSession => 'جلسة من IDE';
+
+  @override
+  String get engineerRemoteStatusRunning => 'شغّالة';
+
+  @override
+  String get engineerRemoteStatusWaiting => 'مستنية موافقة';
+
+  @override
+  String get engineerRemoteStatusDone => 'خلصت';
+
+  @override
+  String get engineerRemoteStatusFailed => 'فشلت';
+
+  @override
+  String get engineerRemoteMessageHint => 'ابعت رسالة للجلسة…';
+
+  @override
+  String get engineerRemoteStop => 'إيقاف';
+
+  @override
+  String get engineerRemoteIdle =>
+      'الكمبيوتر ده اتفصل بسبب عدم النشاط. أعد الاتصال وبعدين ابعت تاني.';
+
+  @override
+  String get engineerRemoteOffline => 'الكمبيوتر ده مش متصل. مفيش حاجة اتبعتت.';
+
+  @override
+  String get engineerRemoteGone => 'الجلسة دي مبقتش متاحة.';
+
+  @override
+  String get engineerRemoteLost => 'فقدنا الاتصال بالجلسة دي.';
+
+  @override
+  String get engineerRemoteRetry => 'جرّب تاني';
+
+  @override
+  String get engineerRemoteNoEvents => 'لسه مفيش حاجة حصلت في الجلسة دي.';
+
+  @override
+  String get engineerRemoteSent => 'اتبعتت للكمبيوتر';
+
+  @override
+  String get engineerRemoteDiffNone => 'الـ IDE ما بلّغش عن الملف ده.';
 }

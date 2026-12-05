@@ -40,6 +40,8 @@ from ..domain.errors import (
     BudgetExceededError,
     ConfirmationInvalidError,
     ConsentRequiredError,
+    ModelOverrideRequiredError,
+    ModelUnavailableError,
     DependencyUnavailableError,
     OutputInvalidError,
     OverloadedError,
@@ -213,6 +215,12 @@ class TurnRequest:
     strategy: ReasoningStrategy | None = None
     routing_policy: RoutingPolicy | None = None
     require_local: bool = False
+    #: The catalog id of the model the person pinned for this chat (chat model picker). Applied to
+    #: the generation that writes the answer, never to planning, summarising or retrieval, which
+    #: keep routing as before. ``confirm_model_override`` is their confirmation to send content
+    #: above that model's data ceiling; the router honours it only when the operator allows it.
+    pinned_model: str | None = None
+    confirm_model_override: bool = False
     capabilities: tuple[str, ...] = ()
     #: Server-issued ids (``pending_tool_calls[].approval_id``) of the held calls the user
     #: approved. A request carrying them *resumes that pending turn*: its stored plan runs -- it
@@ -1307,6 +1315,8 @@ class AIKernel:
                     ),
                     policy=request.routing_policy,
                     require_local=request.require_local,
+                    pinned_provider=request.pinned_model,
+                    classification_override=request.confirm_model_override,
                     tools=(),
                     timeout_s=self._completion_timeout_s(),
                 )
@@ -3504,6 +3514,8 @@ class AIKernel:
             sampling=SamplingParams(temperature=0.0, max_output_tokens=request.max_output_tokens),
             policy=request.routing_policy,
             require_local=request.require_local,
+            pinned_provider=request.pinned_model,
+            classification_override=request.confirm_model_override,
             tools=(),
             timeout_s=self._completion_timeout_s(),
             response_schema=self._json_mode_hint(schema),
@@ -4015,7 +4027,9 @@ class AIKernel:
         # An image turn's answer rests on pixels the cache key never sees: the semantic tier
         # matches on the user's text alone, so "what is in this picture?" would be answered from
         # a different picture (ADR-031). Such turns neither read nor write the cache.
-        cache = None if request.images else deps.cache
+        # A turn pinned to a model also skips it: a stored answer was written by whichever model
+        # served that text before, and the person asked for this one.
+        cache = None if request.images or request.pinned_model else deps.cache
 
         assigned = await self._assigned_model(request)
         completion = CompletionRequest(
@@ -4027,6 +4041,8 @@ class AIKernel:
             ),
             policy=request.routing_policy,
             require_local=request.require_local,
+            pinned_provider=request.pinned_model,
+            classification_override=request.confirm_model_override,
             tools=(),
             timeout_s=self._completion_timeout_s(),
             response_schema=self._json_mode_hint(request.response_schema),
@@ -4045,7 +4061,8 @@ class AIKernel:
 
         # Multi-sample strategies vote over prose; a structured answer is one direct generation.
         result = None
-        if deps.reasoner is not None and request.response_schema is None:
+        # The reasoner samples through the router without the pin, so a pinned turn answers directly.
+        if deps.reasoner is not None and request.response_schema is None and not request.pinned_model:
             try:
                 with generation_purpose("reasoning"):
                     result = await deps.reasoner.reason(
@@ -4163,7 +4180,8 @@ class AIKernel:
             text="", telemetry=telemetry, retry_after_s=getattr(exc, "retry_after", None),
             error_details=(
                 dict(exc.details)
-                if isinstance(exc, (OutputInvalidError, ConsentRequiredError, UserQuotaExhaustedError))
+                if isinstance(exc, (OutputInvalidError, ConsentRequiredError, UserQuotaExhaustedError,
+                                    ModelUnavailableError, ModelOverrideRequiredError))
                 else None
             ),
         )

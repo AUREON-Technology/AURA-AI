@@ -226,6 +226,17 @@ void main() {
   });
 
   group('run', () {
+    test('the result carries a command block for the run (additive to stdout / exit_code)', () async {
+      final result = await handler.run({
+        'command': ['sh', '-c', 'pwd'],
+        'timeout_s': 5.0,
+      });
+      final blocks = (result['blocks'] as List).cast<Map<String, Object?>>();
+      expect(blocks.first['type'], 'command');
+      expect(blocks.first['exit_code'], result['exit_code']);
+      expect(result.containsKey('stdout') && result.containsKey('stderr'), isTrue);
+    }, testOn: '!windows');
+
     test('runs pwd (allowlisted) successfully in an untrusted workspace', () async {
       final result = await handler.run({
         'command': ['sh', '-c', 'pwd'],

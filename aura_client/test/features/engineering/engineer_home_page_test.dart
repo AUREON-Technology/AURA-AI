@@ -98,6 +98,7 @@ void main() {
           '/engineer-preferences',
           '/engineer-daemon',
           '/engineer-remote-control',
+          '/engineer-projects',
           '/engineer-notifications',
         ])
           GoRoute(
@@ -205,6 +206,7 @@ void main() {
   testWidgets('every menu entry opens its route, Remote Control and Notifications included', (tester) async {
     const routes = {
       'remote-control': '/engineer-remote-control',
+      'projects': '/engineer-projects',
       'new-build': '/engineer-tasks/new',
       'builds': '/engineer-tasks',
       'activity': '/engineer-activity',

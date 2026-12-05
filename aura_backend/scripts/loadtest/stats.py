@@ -54,6 +54,8 @@ ERROR_KIND_STATUS: Mapping[str, int] = {
     "provider_error": 502,
     "all_providers_failed": 503,
     "capability_unavailable": 503,
+    "model_unavailable": 503,
+    "model_override_required": 409,
     "overloaded": 503,
     "user_concurrency_limit": 429,
     "consent_required": 403,

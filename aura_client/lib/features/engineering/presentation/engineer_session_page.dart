@@ -29,6 +29,7 @@ import '../data/engineer_sessions.dart';
 import 'engineer_consent_sheet.dart';
 import 'engineer_session_status.dart';
 import 'git_init_prompt.dart';
+import 'package:aura_client/features/chat/presentation/widgets/chat_model_chip.dart';
 
 /// Where a send from this page would work. [known] is false while the person has to choose.
 typedef _Folder = ({bool known, String? path});
@@ -236,7 +237,7 @@ class _EngineerSessionPageState extends ConsumerState<EngineerSessionPage> {
     final team = ref.watch(activeWorkspaceProvider)?.isTeam ?? false;
 
     return EngineerConsentPromptListener(
-      child: Scaffold(
+      child: ChatModelPromptListener(child: Scaffold(
         backgroundColor: palette.background,
         appBar: AppBar(
           backgroundColor: palette.background,
@@ -296,7 +297,7 @@ class _EngineerSessionPageState extends ConsumerState<EngineerSessionPage> {
             ),
           ],
         ),
-      ),
+      )),
     );
   }
 

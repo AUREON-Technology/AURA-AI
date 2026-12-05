@@ -575,6 +575,16 @@ class CompletionRequest:
     policy: RoutingPolicy | None = None
     min_quality_tier: int = 1
     require_local: bool = False
+    #: A person's chosen provider for this turn's answer (the catalog ``id``). ``None`` is normal
+    #: routing. When set, no other provider is a candidate and there is no failover: a model the
+    #: user chose is never swapped for another (chat model picker plan, decision 5). Every other
+    #: exclusion still applies, and says why.
+    pinned_provider: str | None = None
+    #: The person confirmed sending this turn's content to ``pinned_provider`` although its data
+    #: ceiling is below the content's classification. Honoured only by a router built with
+    #: ``allow_classification_override`` (an operator switch, off by default), and never for a
+    #: provider that may train on prompts.
+    classification_override: bool = False
     #: Seconds the whole call may take. ``None`` means the router's configured request timeout
     #: (``AURA_LLM_TIMEOUT_S``, 180 s on the CPU stack). This used to default to a hard-coded
     #: 60 s, which every caller that did not set it silently got -- the reasoner, the session

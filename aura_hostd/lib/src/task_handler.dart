@@ -33,6 +33,7 @@
 /// outside every granted root is refused outright, matching ADR-011's "never merely confirmable."
 library;
 
+import 'output_blocks.dart';
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
@@ -1027,6 +1028,14 @@ class TaskHandler {
       'stdout': stdoutBuf.toString(),
       'stderr': nameMissingExecutable(stderrBuf.toString(), exitCode, commandArgv),
       'exit_code': exitCode,
+      // Additive: a card-ready summary of the run (contract `OutputBlock`). The three fields above
+      // are unchanged for every existing caller.
+      'blocks': outputBlocksFor(
+        command: redactForDisplay(commandForPolicy),
+        exitCode: exitCode,
+        stdout: stdoutBuf.toString(),
+        stderr: stderrBuf.toString(),
+      ),
     };
   }
 
