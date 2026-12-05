@@ -50,6 +50,7 @@ from pathlib import Path
 
 from ..domain.errors import ToolExecutionError, ValidationError
 from ..domain.output_schema import check_output_schema
+from ..domain.engineer_output import count_suffix, diff_counts
 from ..domain.delivery import build_workspace_zip
 from ..domain.repository_identity import RepositoryIdentity
 from ..domain.tools import NETWORK_TAG, ParameterSpec, ToolCategory, ToolSensitivity, ToolSpec
@@ -1051,13 +1052,21 @@ def build_sandbox_tools(
         _require_encodable(content, "content", "write_file")
         handle = await sessions.write_handle(context, tool_name="write_file")
         note = None
+        counts = ""
         async with _file_lock(handle, path):
             if read_ledger is not None:
                 note = await _stale_note_overwrite(handle, path, context)
+            try:
+                # What the file held, so the phone can show "+A -R". A read that fails (a new file,
+                # binary, unreadable) means the figures are unknown and the result carries none.
+                before = await sandbox_runner.read_file(handle, path)
+                counts = count_suffix(*diff_counts(before, content))
+            except Exception:  # noqa: BLE001
+                counts = ""
             await sandbox_runner.write_file(handle, path, content)
             if read_ledger is not None:
                 _ledger_wrote(path, content, context)
-        result = f"Wrote {len(content.encode('utf-8'))} bytes to {path}"
+        result = f"Wrote {len(content.encode('utf-8'))} bytes to {path}{counts}"
         return f"{result}\n{note}" if note else result
 
     async def _stale_note_overwrite(handle: Any, path: str, context: ToolContext) -> str | None:
@@ -1170,7 +1179,10 @@ def build_sandbox_tools(
             await sandbox_runner.write_file(handle, path, updated)
             if read_ledger is not None:
                 _ledger_wrote(path, updated, context)
-        result = f"Edited {path} (1 replacement)"
+        # The phone shows "+A -R" for the change; the span that was replaced has exactly the lines
+        # that changed, so counting it is the file's diff without reading the file again.
+        added, removed = diff_counts(needle, replacement)
+        result = f"Edited {path} (1 replacement){count_suffix(added, removed)}"
         return f"{result}\n{note}" if note else result
 
     _WRITE_FILES_MAX_OPS = 100

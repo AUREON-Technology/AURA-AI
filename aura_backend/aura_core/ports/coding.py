@@ -580,6 +580,10 @@ class EngineerRunStore(Protocol):
     ) -> Sequence[EngineerRun]:
         ...
 
+    async def get_for_user(self, user_id: UserId, run_id: str) -> EngineerRun | None:
+        """One of the caller's own runs; another person's id is simply not found."""
+        ...
+
 
 @runtime_checkable
 class AgentRunStore(EngineerRunStore, Protocol):

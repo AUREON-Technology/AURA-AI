@@ -15,6 +15,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from datetime import datetime
+from typing import Any, Mapping
 
 from .identifiers import EngineerRunId, UserId, WorkspaceId
 
@@ -59,6 +60,14 @@ class EngineerRun:
     branch: str | None = None
     commit_sha: str | None = None
     sandbox_transcript: str | None = None
+    #: Structured detail for the phone (``domain/engineer_output.py``): the file an edit tool changed,
+    #: its line counts, a diff, and command / test / diff output blocks. ``None`` / empty when the
+    #: tool has none; ``sandbox_transcript`` stays what it always was.
+    path: str | None = None
+    added: int | None = None
+    removed: int | None = None
+    diff: str | None = None
+    blocks: tuple[Mapping[str, Any], ...] = ()
 
 
 class WorkspaceStatus:
