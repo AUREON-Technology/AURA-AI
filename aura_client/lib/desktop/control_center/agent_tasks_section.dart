@@ -101,7 +101,7 @@ class _AgentTasksSectionState extends ConsumerState<AgentTasksSection> {
 
     // A Material rather than a coloured Container, so the ink of the buttons inside shows.
     return Material(
-      color: palette.surface,
+      color: palette.background,
       shape: Border(top: BorderSide(color: palette.border)),
       child: Column(
         mainAxisSize: MainAxisSize.min,

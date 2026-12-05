@@ -30,10 +30,29 @@ String ideWindowTitle({String? file, String? folder, required String product}) =
 const double _kNarrowTitleBar = 520;
 
 class IdeTitleBar extends ConsumerWidget {
-  const IdeTitleBar({super.key, this.menuController});
+  const IdeTitleBar({
+    super.key,
+    this.menuController,
+    this.agentPanelFloating = false,
+    this.sidebarFloating = false,
+  });
 
   /// Opens the first menu: what F10 does.
   final MenuController? menuController;
+
+  /// The AI panel, or the primary sidebar, is floating over the content area (narrow windows),
+  /// so the bottom panel is behind it.
+  final bool agentPanelFloating;
+  final bool sidebarFloating;
+
+  /// Hides the bottom panel when it is in view. Otherwise closes whatever floats over it, which
+  /// would leave it behind the scrim, and shows it.
+  void _togglePanel(LayoutNotifier layout, {required bool panelShown}) {
+    if (agentPanelFloating) layout.toggleSecondarySidebar();
+    if (sidebarFloating) layout.togglePrimarySidebar();
+    final covered = agentPanelFloating || sidebarFloating;
+    if (!covered || !panelShown) layout.toggleBottomPanel();
+  }
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -47,6 +66,8 @@ class IdeTitleBar extends ConsumerWidget {
     final layoutNotifier = ref.read(layoutNotifierProvider.notifier);
     final mod = modifierLabel(Theme.of(context).platform);
     final title = ideWindowTitle(file: file, folder: folder, product: l10n.appNameIde);
+    // Whether the bottom panel can be seen: open, with nothing floating over it.
+    final panelInView = layout.showBottomPanel && !agentPanelFloating && !sidebarFloating;
 
     return Material(
       color: palette.background,
@@ -80,9 +101,9 @@ class IdeTitleBar extends ConsumerWidget {
                   ),
                   _BarButton(
                     icon: Icons.horizontal_split_outlined,
-                    selected: layout.showBottomPanel,
-                    tooltip: layout.showBottomPanel ? l10n.ideCmdHidePanel : l10n.ideCmdShowPanel,
-                    onPressed: layoutNotifier.toggleBottomPanel,
+                    selected: panelInView,
+                    tooltip: panelInView ? l10n.ideCmdHidePanel : l10n.ideCmdShowPanel,
+                    onPressed: () => _togglePanel(layoutNotifier, panelShown: layout.showBottomPanel),
                   ),
                   _BarButton(
                     icon: Icons.chat_bubble_outline,

@@ -25,6 +25,7 @@ import 'package:aura_client/desktop/events/ide_event_bus.dart';
 import 'package:aura_client/desktop/shell/desktop_actions.dart';
 import 'package:aura_client/desktop/state/state_notifiers.dart';
 import 'package:aura_client/desktop/workspace/open_folder.dart';
+import 'package:aura_client/desktop/workspace/workspace_welcome_page.dart';
 import 'package:aura_client/l10n/l10n.dart';
 
 /// Platform-appropriate modifier name for the shortcut hints.
@@ -57,6 +58,7 @@ List<AuraCommandItem> buildDesktopCommands(
   final layout = ref.read(layoutNotifierProvider);
   final layoutNotifier = ref.read(layoutNotifierProvider.notifier);
   final workspace = ref.read(workspaceNotifierProvider).activeWorkspace;
+  final hasRecent = ref.read(workspaceNotifierProvider).workspaces.isNotEmpty;
   final editor = ref.read(editorNotifierProvider);
   final eventBus = ref.read(ideEventBusProvider);
   final hasWorkspace = workspace != null;
@@ -100,6 +102,14 @@ List<AuraCommandItem> buildDesktopCommands(
       icon: Icons.folder_open_outlined,
       disabledReason: context == null ? l10n.ideCmdNeedsWindow : null,
       onInvoke: context == null ? null : () => openFolderFlow(context, ref),
+    ),
+    AuraCommandItem(
+      id: 'file.openRecent',
+      group: groupFile,
+      title: l10n.ideMenuOpenRecent,
+      icon: Icons.history,
+      disabledReason: context == null ? l10n.ideCmdNeedsWindow : (hasRecent ? null : l10n.workspaceNoRecent),
+      onInvoke: context == null || !hasRecent ? null : () => showRecentFolders(context),
     ),
     AuraCommandItem(
       id: 'file.goToFile',

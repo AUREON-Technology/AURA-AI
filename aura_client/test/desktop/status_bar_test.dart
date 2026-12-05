@@ -52,6 +52,10 @@ class _Linter extends Fake implements HostdControlClient {
   Object? detectError;
   int detections = 0;
 
+  /// The shell asks for the agent tasks when a folder opens; there are none.
+  @override
+  Future<List<Map<String, dynamic>>> tasksList() async => const [];
+
   /// What a run of the linter in a folder answers.
   Future<Map<String, dynamic>> Function(String root) answer = (root) async => _ran(root);
 

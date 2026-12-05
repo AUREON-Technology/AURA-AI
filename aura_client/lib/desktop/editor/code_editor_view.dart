@@ -209,7 +209,7 @@ class _EditorContentState extends ConsumerState<_EditorContent> {
     }
 
     return LtrContent(child: Container(
-      color: AuraPalette.of(context).background,
+      color: AuraPalette.of(context).surface,
       child: Column(
         children: [
           if (_restoredNotice != null)

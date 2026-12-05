@@ -183,6 +183,8 @@ void main() {
         'view.commandPalette', 'view.explorer', 'view.sourceControl', 'view.controlCenter',
         'aura.toggleAgentPanel', 'view.problems', 'view.output', 'view.debugConsole',
         'view.focusTerminal', 'view.toggleSidebar', 'view.togglePanel', 'file.goToFile',
+        // Since the empty editor replaced the welcome page once a folder is open.
+        'file.openRecent',
       },
     );
     expect(menus.firstWhere((m) => m.title == 'Run').entries.whereType<MenuCommand>(), isEmpty);
@@ -312,6 +314,46 @@ void main() {
           expect(window.calls, ['closed']);
         },
       );
+    });
+
+    // The welcome page's recent list is gone from the editor area once a folder is open (the empty
+    // state is there), and Close Folder is not built: File > Open Recent is the way to it.
+    testWidgets('File > Open Recent switches folders and drops one from the list', (tester) async {
+      await harness.withApp(tester, TargetPlatform.windows, (router, container) async {
+        final workspaces = container.read(workspaceNotifierProvider.notifier);
+        for (final id in ['ws-1', 'ws-2', 'ws-3']) {
+          await workspaces.createWorkspace(id: id, rootPath: '/tmp/$id', displayName: 'folder $id');
+        }
+        await settle(tester);
+        Finder inDialog(Finder finder) => find.descendant(of: find.byType(AlertDialog), matching: finder);
+
+        await choose(tester, 'File', 'Open Recent');
+        await settle(tester);
+        await tester.tap(inDialog(find.byTooltip('Remove from recent')).first);
+        await settle(tester);
+        expect(container.read(workspaceNotifierProvider).workspaces, hasLength(2));
+
+        final other = container
+            .read(workspaceNotifierProvider)
+            .workspaces
+            .firstWhere((w) => w.id != 'ws-3');
+        await tester.tap(inDialog(find.text(other.displayName)));
+        await settle(tester);
+
+        expect(find.byType(AlertDialog), findsNothing);
+        expect(container.read(workspaceNotifierProvider).activeWorkspaceId, other.id);
+      });
+    });
+
+    testWidgets('File > Open Recent says why it cannot run with nothing recent', (tester) async {
+      await harness.withApp(tester, TargetPlatform.windows, (router, container) async {
+        await tester.tap(find.widgetWithText(SubmenuButton, 'File'));
+        await tester.pumpAndSettle();
+
+        final entry = tester.widget<MenuItemButton>(menuItem('Open Recent'));
+        expect(entry.onPressed, isNull);
+        expect(find.byTooltip('No recent workspaces'), findsOneWidget);
+      });
     });
 
     testWidgets('View > Output shows the panel on the Output tab', (tester) async {

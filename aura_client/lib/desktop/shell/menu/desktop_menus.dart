@@ -56,7 +56,7 @@ List<DesktopMenu> buildDesktopMenus(AppLocalizations l10n, {required String mod}
       sep,
       later(l10n.ideMenuOpenFile, '$mod+O'),
       MenuCommand('file.openFolder', label: l10n.ideMenuOpenFolder),
-      later(l10n.ideMenuOpenRecent),
+      MenuCommand('file.openRecent', label: l10n.ideMenuOpenRecent),
       sep,
       MenuCommand('file.save', label: l10n.ideMenuSave),
       later(l10n.ideMenuSaveAs, '$mod+Shift+S'),

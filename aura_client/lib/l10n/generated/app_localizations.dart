@@ -4484,47 +4484,11 @@ abstract class AppLocalizations {
   /// **'Explorer (Ctrl+B)'**
   String get ideActivityExplorerTooltip;
 
-  /// Desktop IDE activity bar: Quick Open item label
-  ///
-  /// In en, this message translates to:
-  /// **'Go to File'**
-  String get ideActivityGoToFile;
-
-  /// Desktop IDE activity bar: Quick Open item tooltip with its shortcut
-  ///
-  /// In en, this message translates to:
-  /// **'Go to File (Ctrl+P)'**
-  String get ideActivityGoToFileTooltip;
-
   /// Desktop IDE activity bar: Source Control (Git) item label and tooltip
   ///
   /// In en, this message translates to:
   /// **'Source Control'**
   String get ideActivitySourceControl;
-
-  /// Desktop IDE activity bar: AI agent panel item label
-  ///
-  /// In en, this message translates to:
-  /// **'AURA Agents'**
-  String get ideActivityAgents;
-
-  /// Desktop IDE activity bar: AI agent panel item tooltip with its shortcut
-  ///
-  /// In en, this message translates to:
-  /// **'AURA Agents (Ctrl+J)'**
-  String get ideActivityAgentsTooltip;
-
-  /// Desktop IDE activity bar: bottom panel toggle label
-  ///
-  /// In en, this message translates to:
-  /// **'Panel'**
-  String get ideActivityPanel;
-
-  /// Desktop IDE activity bar: bottom panel toggle tooltip with its shortcut
-  ///
-  /// In en, this message translates to:
-  /// **'Terminal, Output & Problems (Ctrl+Shift+J)'**
-  String get ideActivityPanelTooltip;
 
   /// Desktop IDE activity bar: opens the IDE's Settings view
   ///
@@ -4532,11 +4496,71 @@ abstract class AppLocalizations {
   /// **'Settings and sign out'**
   String get ideActivitySettings;
 
-  /// Desktop IDE activity bar: screen-reader label of the bottom panel toggle when it carries a problem-count badge
+  /// Desktop IDE activity bar: connectors (not available yet)
   ///
   /// In en, this message translates to:
-  /// **'Panel, {count, plural, =1{1 problem} other{{count} problems}}'**
-  String ideActivityPanelProblems(int count);
+  /// **'Connectors'**
+  String get ideActivityConnectors;
+
+  /// Desktop IDE activity bar: the testing view (not available yet)
+  ///
+  /// In en, this message translates to:
+  /// **'Test & Debug'**
+  String get ideActivityTestAndDebug;
+
+  /// Desktop IDE activity bar: search across files (not available yet)
+  ///
+  /// In en, this message translates to:
+  /// **'Search'**
+  String get ideActivitySearch;
+
+  /// Desktop IDE activity bar: remote explorer (not available yet)
+  ///
+  /// In en, this message translates to:
+  /// **'Remote Explorer'**
+  String get ideActivityRemoteExplorer;
+
+  /// Desktop IDE activity bar: extensions (not available yet)
+  ///
+  /// In en, this message translates to:
+  /// **'Extensions'**
+  String get ideActivityExtensions;
+
+  /// Desktop IDE activity bar: screen-reader label of Source Control when its badge counts changed files plus agent tasks
+  ///
+  /// In en, this message translates to:
+  /// **'Source Control, {count, plural, =1{1 pending item} other{{count} pending items}}'**
+  String ideActivitySourceControlBadge(int count);
+
+  /// Desktop IDE Explorer: header of the symbol outline section (not available yet)
+  ///
+  /// In en, this message translates to:
+  /// **'Outline'**
+  String get ideExplorerOutline;
+
+  /// Desktop IDE Explorer: header of the file history section (not available yet)
+  ///
+  /// In en, this message translates to:
+  /// **'Timeline'**
+  String get ideExplorerTimeline;
+
+  /// Desktop IDE bottom panel: forwarded ports tab (not available yet)
+  ///
+  /// In en, this message translates to:
+  /// **'Ports'**
+  String get ideBottomPorts;
+
+  /// Desktop IDE bottom panel: comments tab (not available yet)
+  ///
+  /// In en, this message translates to:
+  /// **'Comments'**
+  String get ideBottomComments;
+
+  /// Desktop IDE empty editor: beside the keyboard shortcut that opens the chat
+  ///
+  /// In en, this message translates to:
+  /// **'Code with Agent'**
+  String get ideEmptyCodeWithAgent;
 
   /// Desktop IDE bottom panel: Terminal tab
   ///

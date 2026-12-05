@@ -1,6 +1,7 @@
 /// Workspace welcome page for Desktop IDE.
 ///
-/// Shows recent workspaces and "Open Folder" button.
+/// Shows recent workspaces and "Open Folder" button. The recent list is also the content of
+/// File > Open Recent ([showRecentFolders]), which is how it is reached once a folder is open.
 library;
 
 import 'package:flutter/material.dart';
@@ -10,6 +11,41 @@ import 'package:aura_client/core/design_system/design_system.dart';
 import 'package:aura_client/desktop/state/state_notifiers.dart';
 import 'package:aura_client/desktop/workspace/open_folder.dart';
 import 'package:aura_client/l10n/l10n.dart';
+
+/// The recent folders in a dialog: choosing one opens it and closes the dialog; the others can be
+/// removed from the list there too.
+Future<void> showRecentFolders(BuildContext context) {
+  return showDialog<void>(
+    context: context,
+    builder: (dialogContext) => Consumer(
+      builder: (context, ref, _) {
+        final state = ref.watch(workspaceNotifierProvider);
+        final palette = AuraPalette.of(context);
+        final ideDensity = context.ideDensity;
+        return AlertDialog(
+          title: Text(context.l10n.workspaceRecentWorkspaces),
+          content: SizedBox(
+            width: 480,
+            child: SingleChildScrollView(
+              child: state.workspaces.isEmpty
+                  ? _EmptyRecent(palette: palette, ideDensity: ideDensity)
+                  : _RecentWorkspacesList(
+                      workspaces: state.workspaces,
+                      activeWorkspaceId: state.activeWorkspaceId,
+                      ideDensity: ideDensity,
+                      palette: palette,
+                      onOpened: () => Navigator.of(dialogContext).pop(),
+                    ),
+            ),
+          ),
+          actions: [
+            TextButton(onPressed: () => Navigator.of(dialogContext).pop(), child: Text(context.l10n.close)),
+          ],
+        );
+      },
+    ),
+  );
+}
 
 class WorkspaceWelcomePage extends ConsumerWidget {
   const WorkspaceWelcomePage({super.key});
@@ -21,6 +57,7 @@ class WorkspaceWelcomePage extends ConsumerWidget {
     final workspaceState = ref.watch(workspaceNotifierProvider);
 
     return Scaffold(
+      backgroundColor: palette.surface,
       // Scrolls rather than overflowing: with the terminal panel open the editor area can be
       // half the window, too short for the logo, the button and more than a couple of recents.
       body: Center(
@@ -138,7 +175,11 @@ class _RecentWorkspacesList extends ConsumerWidget {
     required this.activeWorkspaceId,
     required this.ideDensity,
     required this.palette,
+    this.onOpened,
   });
+
+  /// Called after a folder was chosen.
+  final VoidCallback? onOpened;
 
   final List<DesktopWorkspace> workspaces;
   final String? activeWorkspaceId;
@@ -157,9 +198,10 @@ class _RecentWorkspacesList extends ConsumerWidget {
           child: AuraCard(
             padding: EdgeInsets.all(ideDensity.spacingScale * AuraSpacing.md),
             child: InkWell(
-              onTap: () => ref
-                  .read(workspaceNotifierProvider.notifier)
-                  .setActiveWorkspace(ws.id),
+              onTap: () {
+                ref.read(workspaceNotifierProvider.notifier).setActiveWorkspace(ws.id);
+                onOpened?.call();
+              },
               borderRadius: BorderRadius.circular(AuraRadius.md),
               child: Row(
                 children: [

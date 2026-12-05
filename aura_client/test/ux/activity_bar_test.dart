@@ -1,51 +1,62 @@
-/// UX_BASELINE_AUDIT.md F-02: the desktop activity bar carried one control
-/// wired to an empty callback ("Search") and one labelled for something other
-/// than what it did (a gear labelled "Settings" that toggled the bottom
-/// panel). Both sat in the app's primary navigation.
+/// The IDE's rail (redesign phase 1, design: docs/design/aura-ide/main-window.jpg).
 ///
-/// These assert the fixed behaviour, plus the accessibility affordances an
-/// icon-only navigation bar needs: a tooltip per item, selection exposed to
-/// semantics rather than only as a tint, and a disabled item that renders and
-/// announces as disabled instead of silently swallowing the tap.
+/// Explorer and Source Control are live; Connectors, Test & Debug, Search, Remote Explorer and
+/// Extensions are drawn but unavailable; Settings is at the foot. Source Control carries the count
+/// of changed files plus agent tasks. Go to File and the bottom panel left the rail, so their
+/// commands are checked here: removing the item must not remove the way there.
+///
+/// UX_BASELINE_AUDIT.md F-02 is why each rule is pinned: the bar once carried a control wired to
+/// an empty callback. An icon-only bar also needs a tooltip per item and selection exposed to
+/// semantics, not only as a tint.
 library;
 
 import 'package:aura_client/core/database/database.dart';
-import 'package:aura_client/core/design_system/design_system.dart';
 import 'package:aura_client/core/database/database_provider.dart';
-import 'package:aura_client/core/security/encryption_service.dart';
+import 'package:aura_client/core/design_system/design_system.dart';
 import 'package:aura_client/core/hostd/hostd_control_client.dart';
-import 'package:aura_client/desktop/diagnostics/diagnostics_notifier.dart';
+import 'package:aura_client/core/hostd/hostd_providers.dart' show hostdControlClientProvider;
+import 'package:aura_client/core/security/encryption_service.dart';
+import 'package:aura_client/desktop/control_center/control_center_notifier.dart';
 import 'package:aura_client/desktop/events/ide_event.dart';
 import 'package:aura_client/desktop/events/ide_event_bus.dart';
 import 'package:aura_client/desktop/shell/activity_bar.dart';
+import 'package:aura_client/desktop/shell/desktop_commands.dart';
+import 'package:aura_client/desktop/shell/unavailable.dart';
+import 'package:aura_client/desktop/state/desktop_application_state.dart';
+import 'package:aura_client/desktop/state/git_notifier.dart';
 import 'package:aura_client/desktop/state/state_notifiers.dart';
+import 'package:aura_client/l10n/l10n.dart';
 import 'package:drift/native.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-const _goToFileTooltip = 'Go to File (Ctrl+P)';
-const _panelTooltip = 'Terminal, Output & Problems (Ctrl+Shift+J)';
+const _explorer = 'Explorer (Ctrl+B)';
+const _sourceControl = 'Source Control';
+const _settings = 'Settings and sign out';
+const _unavailable = ['Connectors', 'Test & Debug', 'Search', 'Remote Explorer', 'Extensions'];
 
-/// A DiagnosticsNotifier whose state is set directly, so the badge can be
-/// exercised without standing up a linter and a daemon to produce real
-/// findings. Subclassing is what gives access to the protected `state` setter.
-class _SeededDiagnostics extends DiagnosticsNotifier {
-  _SeededDiagnostics(IdeEventBus bus, int problemCount)
-      : super(bus, HostdControlClient()) {
-    state = DiagnosticsState(
-      detected: true,
-      tool: 'dart_analyze',
-      byFile: {
-        'lib/main.dart': List.generate(
-          problemCount,
-          (i) => Diagnostic(
-            range: const EditorRange(startLine: 1, startColumn: 1, endLine: 1, endColumn: 2),
-            severity: DiagnosticSeverity.error,
-            message: 'problem $i',
-          ),
-        ),
-      },
+/// A GitNotifier whose state is set directly: [changed] files in the folder [workspaceId].
+class _Git extends GitNotifier {
+  _Git(IdeEventBus bus, {required String workspaceId, required int changed}) : super(bus, HostdControlClient()) {
+    state = GitState(
+      workspaceId: workspaceId,
+      branch: 'main',
+      files: List.generate(
+        changed,
+        (i) => GitFileChange(path: 'lib/f$i.dart', indexStatus: ' ', worktreeStatus: 'M', staged: false),
+      ),
+    );
+  }
+}
+
+class _Tasks extends ControlCenterNotifier {
+  _Tasks(int count) : super(HostdControlClient()) {
+    state = ControlCenterState(
+      tasks: List.generate(
+        count,
+        (i) => ControlCenterTask(taskKey: 't$i', branch: 'aura/t$i', worktreePath: '/tmp/t$i', parentRoot: '/tmp/p'),
+      ),
     );
   }
 }
@@ -56,6 +67,7 @@ void main() {
   late AppDatabase db;
   late IdeEventBus bus;
   late List<IdeEvent> published;
+  late WidgetRef ref;
 
   setUp(() async {
     await EncryptionService.init();
@@ -70,168 +82,224 @@ void main() {
     await db.close();
   });
 
-  /// `workspaceNotifierProvider` is overridden rather than left to its own
-  /// factory because that factory also listens to `hostdStatusProvider`,
-  /// which polls a real daemon. Nothing here needs the daemon.
-  Future<void> pumpBar(WidgetTester tester, {int problemCount = 0}) async {
+  /// `workspaceNotifierProvider` is overridden rather than left to its own factory because that
+  /// factory also listens to `hostdStatusProvider`, which polls a real daemon.
+  Future<ProviderContainer> pumpBar(
+    WidgetTester tester, {
+    double height = 720,
+    int changed = 0,
+    int tasks = 0,
+    String gitWorkspace = 'ws-1',
+    bool openFolder = true,
+  }) async {
     await tester.pumpWidget(
       ProviderScope(
         overrides: [
           databaseProvider.overrideWithValue(db),
           ideEventBusProvider.overrideWithValue(bus),
+          hostdControlClientProvider.overrideWithValue(HostdControlClient() as dynamic),
           workspaceNotifierProvider.overrideWith((ref) => WorkspaceNotifier(db, bus)),
           layoutNotifierProvider.overrideWith((ref) => LayoutNotifier(db, bus)),
-          diagnosticsNotifierProvider.overrideWith((ref) => _SeededDiagnostics(bus, problemCount)),
+          gitNotifierProvider.overrideWith((ref) => _Git(bus, workspaceId: gitWorkspace, changed: changed)),
+          controlCenterNotifierProvider.overrideWith((ref) => _Tasks(tasks)),
         ],
         child: MaterialApp(
-          theme: AuraThemeV2.dark,
-          home: const Scaffold(
-            body: SizedBox(height: 720, child: ActivityBar()),
+          theme: AuraThemeV2.engineerDark,
+          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          supportedLocales: AppLocalizations.supportedLocales,
+          home: Scaffold(
+            body: Align(
+              alignment: AlignmentDirectional.topStart,
+              child: SizedBox(
+                height: height,
+                width: 48,
+                child: Consumer(
+                  builder: (context, widgetRef, _) {
+                    ref = widgetRef;
+                    return const ActivityBar();
+                  },
+                ),
+              ),
+            ),
           ),
         ),
       ),
     );
     await tester.pumpAndSettle();
-  }
-
-  Future<void> openWorkspace(WidgetTester tester, ProviderContainer container) async {
-    await container.read(workspaceNotifierProvider.notifier).createWorkspace(
-          id: 'ws-1',
-          rootPath: '/tmp/ws-1',
-          displayName: 'ws-1',
-        );
-    await tester.pumpAndSettle();
-  }
-
-  testWidgets('every item carries a tooltip — the bar is icon-only', (tester) async {
-    await pumpBar(tester);
-
-    for (final tooltip in const [
-      'Explorer (Ctrl+B)',
-      _goToFileTooltip,
-      'Source Control',
-      'AURA Agents (Ctrl+J)',
-      _panelTooltip,
-      'Settings and sign out',
-    ]) {
-      expect(find.byTooltip(tooltip), findsOneWidget, reason: 'missing tooltip: $tooltip');
+    final container = ProviderScope.containerOf(tester.element(find.byType(ActivityBar)), listen: false);
+    if (openFolder) {
+      await container
+          .read(workspaceNotifierProvider.notifier)
+          .createWorkspace(id: 'ws-1', rootPath: '/tmp/ws-1', displayName: 'ws-1');
+      await tester.pumpAndSettle();
     }
-    // The Control Center is a section of Source Control now, not a destination of its own.
-    expect(find.byTooltip('AURA Control Center'), findsNothing);
-  });
+    return container;
+  }
 
-  testWidgets('Go to File is disabled, not silently inert, with no workspace open',
-      (tester) async {
+  Finder unavailable(String label) =>
+      find.byWidgetPredicate((w) => w is AuraUnavailable && w.label == label, description: 'unavailable "$label"');
+
+  Semantics semanticsOf(WidgetTester tester, String tooltip) => tester.widget<Semantics>(
+        find.ancestor(of: find.byTooltip(tooltip), matching: find.byType(Semantics)).first,
+      );
+
+  testWidgets('the items, in order, with Settings at the foot', (tester) async {
     await pumpBar(tester);
 
-    final inkWell = tester.widget<InkWell>(
-      find.descendant(of: find.byTooltip(_goToFileTooltip), matching: find.byType(InkWell)),
-    );
-    expect(inkWell.onTap, isNull);
+    final tops = [
+      tester.getTopLeft(find.byTooltip(_explorer)).dy,
+      tester.getTopLeft(find.byTooltip(_sourceControl)).dy,
+      for (final label in _unavailable) tester.getTopLeft(unavailable(label)).dy,
+      tester.getTopLeft(find.byTooltip(_settings)).dy,
+    ];
+    expect(tops, [...tops]..sort(), reason: 'rail items out of order');
+    expect(tops.toSet(), hasLength(8));
+    // At the foot, not under the last item.
+    final foot = tester.getBottomLeft(find.byType(ActivityBar)).dy;
+    expect(tester.getBottomLeft(find.byTooltip(_settings)).dy, greaterThan(foot - 24));
+    expect(find.byType(AuraUnavailable), findsNWidgets(_unavailable.length));
 
-    await tester.tap(find.byTooltip(_goToFileTooltip), warnIfMissed: false);
-    await tester.pump();
-    expect(published.whereType<ShowQuickOpenRequested>(), isEmpty);
+    for (final gone in const [
+      'Go to File (Ctrl+P)',
+      'AURA Agents (Ctrl+J)',
+      'Terminal, Output & Problems (Ctrl+Shift+J)',
+      'AURA Control Center',
+    ]) {
+      expect(find.byTooltip(gone), findsNothing, reason: gone);
+    }
   });
 
-  testWidgets('Go to File opens Quick Open once a workspace is open', (tester) async {
-    await pumpBar(tester);
-    final container = ProviderScope.containerOf(
-      tester.element(find.byType(ActivityBar)),
-      listen: false,
-    );
-    await openWorkspace(tester, container);
+  testWidgets('an unavailable item says so, announces as disabled and does nothing', (tester) async {
+    final handle = tester.ensureSemantics();
+    final container = await pumpBar(tester);
+    final before = container.read(layoutNotifierProvider);
+    published.clear();
 
-    await tester.tap(find.byTooltip(_goToFileTooltip));
-    await tester.pump();
+    for (final label in _unavailable) {
+      expect(
+        find.descendant(of: unavailable(label), matching: find.byTooltip('Not available yet')),
+        findsOneWidget,
+        reason: label,
+      );
+      expect(
+        tester.getSemantics(unavailable(label)),
+        matchesSemantics(label: label, isButton: true, hasEnabledState: true, tooltip: 'Not available yet'),
+        reason: label,
+      );
+      await tester.tap(unavailable(label), warnIfMissed: false);
+      await tester.pumpAndSettle();
+    }
 
-    expect(published.whereType<ShowQuickOpenRequested>(), hasLength(1));
+    expect(container.read(layoutNotifierProvider), same(before));
+    expect(published, isEmpty);
+    handle.dispose();
   });
 
-  testWidgets('the bottom item is named for the panel it toggles, and tracks it',
-      (tester) async {
-    await pumpBar(tester);
-    final container = ProviderScope.containerOf(
-      tester.element(find.byType(ActivityBar)),
-      listen: false,
-    );
+  testWidgets('Explorer and Source Control drive the sidebar', (tester) async {
+    final container = await pumpBar(tester);
+    LayoutState layout() => container.read(layoutNotifierProvider);
 
-    // Not "Settings" — it has never opened settings.
-    expect(find.byTooltip(_panelTooltip), findsOneWidget);
-    expect(container.read(layoutNotifierProvider).showBottomPanel, isFalse);
-
-    await tester.tap(find.byTooltip(_panelTooltip));
+    await tester.tap(find.byTooltip(_sourceControl));
     await tester.pumpAndSettle();
+    expect(layout().primarySidebarPanel, PrimarySidebarPanel.sourceControl);
+    expect(layout().showPrimarySidebar, isTrue);
 
-    expect(container.read(layoutNotifierProvider).showBottomPanel, isTrue);
+    await tester.tap(find.byTooltip(_explorer));
+    await tester.pumpAndSettle();
+    expect(layout().primarySidebarPanel, PrimarySidebarPanel.explorer);
+
+    await tester.tap(find.byTooltip(_settings));
+    await tester.pumpAndSettle();
+    expect(published.whereType<ShowSettingsRequested>(), hasLength(1));
   });
 
   testWidgets('selection is exposed to semantics, not only as a colour', (tester) async {
     await pumpBar(tester);
 
-    // Explorer is the default primary sidebar panel and the sidebar starts
-    // visible, so it is the selected item on first render. Selection is
-    // otherwise carried by a brand tint and a 6px dot -- neither of which a
-    // screen reader can report.
-    final semantics = tester.widget<Semantics>(
-      find
-          .ancestor(of: find.byTooltip('Explorer (Ctrl+B)'), matching: find.byType(Semantics))
-          .first,
-    );
+    final semantics = semanticsOf(tester, _explorer);
     expect(semantics.properties.button, isTrue);
     expect(semantics.properties.selected, isTrue);
     expect(semantics.properties.enabled, isTrue);
     expect(semantics.properties.label, 'Explorer');
+    expect(semanticsOf(tester, _sourceControl).properties.selected, isFalse);
   });
 
-  testWidgets('a disabled item announces as disabled', (tester) async {
+  testWidgets('Source Control counts changed files plus agent tasks', (tester) async {
+    await pumpBar(tester, changed: 2, tasks: 1);
+
+    expect(find.descendant(of: find.byTooltip(_sourceControl), matching: find.text('3')), findsOneWidget);
+    // Not a bare number read aloud.
+    expect(semanticsOf(tester, _sourceControl).properties.label, 'Source Control, 3 pending items');
+  });
+
+  testWidgets('one pending item reads singular', (tester) async {
+    await pumpBar(tester, tasks: 1);
+    expect(semanticsOf(tester, _sourceControl).properties.label, 'Source Control, 1 pending item');
+  });
+
+  testWidgets('agent tasks count with no folder open', (tester) async {
+    await pumpBar(tester, tasks: 2, changed: 5, openFolder: false);
+    expect(find.descendant(of: find.byTooltip(_sourceControl), matching: find.text('2')), findsOneWidget);
+  });
+
+  testWidgets("another folder's changes are not counted", (tester) async {
+    await pumpBar(tester, changed: 4, gitWorkspace: 'ws-old');
+    expect(find.text('4'), findsNothing);
+    expect(semanticsOf(tester, _sourceControl).properties.label, 'Source Control');
+  });
+
+  testWidgets('with nothing pending there is no badge at all', (tester) async {
     await pumpBar(tester);
 
-    final semantics = tester.widget<Semantics>(
-      find.ancestor(of: find.byTooltip(_goToFileTooltip), matching: find.byType(Semantics)).first,
-    );
-    expect(semantics.properties.enabled, isFalse);
-  });
-
-  testWidgets('a problem count is badged where it is always visible', (tester) async {
-    // The bottom panel, which carries the Problems tab, is collapsed by
-    // default -- so without this the first error of a session is invisible.
-    await pumpBar(tester, problemCount: 3);
-
-    expect(find.text('3'), findsOneWidget);
-
-    final semantics = tester.widget<Semantics>(
-      find.ancestor(of: find.byTooltip(_panelTooltip), matching: find.byType(Semantics)).first,
-    );
-    // Not a bare number and not a coloured dot: both are useless read aloud.
-    expect(semantics.properties.label, 'Panel, 3 problems');
-  });
-
-  testWidgets('one problem reads singular', (tester) async {
-    await pumpBar(tester, problemCount: 1);
-    final semantics = tester.widget<Semantics>(
-      find.ancestor(of: find.byTooltip(_panelTooltip), matching: find.byType(Semantics)).first,
-    );
-    expect(semantics.properties.label, 'Panel, 1 problem');
-  });
-
-  testWidgets('a clean workspace is not badged at all', (tester) async {
-    await pumpBar(tester);
-    final semantics = tester.widget<Semantics>(
-      find.ancestor(of: find.byTooltip(_panelTooltip), matching: find.byType(Semantics)).first,
-    );
-    expect(semantics.properties.label, 'Panel');
-    // Zero is absent, not rendered as a "0" badge.
-    expect(find.text('0'), findsNothing);
+    expect(find.descendant(of: find.byTooltip(_sourceControl), matching: find.byType(Text)), findsNothing);
+    expect(semanticsOf(tester, _sourceControl).properties.label, 'Source Control');
   });
 
   testWidgets('a large count is capped rather than widening the bar', (tester) async {
-    await pumpBar(tester, problemCount: 150);
+    await pumpBar(tester, changed: 150);
+
     expect(find.text('99+'), findsOneWidget);
-    final semantics = tester.widget<Semantics>(
-      find.ancestor(of: find.byTooltip(_panelTooltip), matching: find.byType(Semantics)).first,
-    );
     // The exact count still reaches a screen reader; only the glyph is capped.
-    expect(semantics.properties.label, 'Panel, 150 problems');
+    expect(semanticsOf(tester, _sourceControl).properties.label, 'Source Control, 150 pending items');
+  });
+
+  testWidgets('a short window scrolls the items and keeps Settings on screen', (tester) async {
+    await pumpBar(tester, height: 260);
+
+    expect(tester.takeException(), isNull);
+    expect(find.byTooltip(_settings).hitTestable(), findsOneWidget);
+    await tester.ensureVisible(unavailable('Extensions'));
+    await tester.pumpAndSettle();
+    expect(tester.getBottomLeft(unavailable('Extensions')).dy, lessThanOrEqualTo(260));
+  });
+
+  AuraCommandItem command(String id) => buildDesktopCommands(ref, platform: TargetPlatform.windows)
+      .firstWhere((c) => c.id == id);
+
+  testWidgets('Go to File is still there as a command, and says why it cannot run', (tester) async {
+    await pumpBar(tester, openFolder: false);
+    expect(command('file.goToFile').isEnabled, isFalse);
+    expect(command('file.goToFile').disabledReason, isNotNull);
+
+    await ref
+        .read(workspaceNotifierProvider.notifier)
+        .createWorkspace(id: 'ws-1', rootPath: '/tmp/ws-1', displayName: 'ws-1');
+    await tester.pumpAndSettle();
+    command('file.goToFile').onInvoke!();
+    await tester.pump();
+    expect(published.whereType<ShowQuickOpenRequested>(), hasLength(1));
+  });
+
+  testWidgets('the bottom panel is still toggled by its command', (tester) async {
+    final container = await pumpBar(tester);
+    expect(container.read(layoutNotifierProvider).showBottomPanel, isFalse);
+
+    command('view.togglePanel').onInvoke!();
+    await tester.pumpAndSettle();
+    expect(container.read(layoutNotifierProvider).showBottomPanel, isTrue);
+
+    command('view.togglePanel').onInvoke!();
+    await tester.pumpAndSettle();
+    expect(container.read(layoutNotifierProvider).showBottomPanel, isFalse);
   });
 }

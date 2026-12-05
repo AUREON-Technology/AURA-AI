@@ -404,6 +404,8 @@ class _FlutterCodeEditorWidgetState extends State<FlutterCodeEditorWidget> {
       data: _createThemeData(),
       child: CodeField(
         controller: _codeController,
+        // Without it the field paints the package's own grey.
+        background: AuraPalette.of(context).surface,
         // Folding is off: a folded block is cut out of the text the field reports, so editing
         // with one folded and saving would write the file without it. Every save also reads
         // `fullText`, the whole document, rather than what the field shows, as a second guard.

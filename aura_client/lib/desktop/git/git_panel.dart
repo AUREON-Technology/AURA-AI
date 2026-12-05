@@ -193,7 +193,11 @@ class _GitPanelState extends ConsumerState<GitPanel> {
     final matchingRoot = hostdRoots.where((r) => r.path == workspace.rootPath).firstOrNull;
     if (matchingRoot == null) {
       // Not "grant" outright: with the daemon down there is nothing to grant to yet.
-      return HostAccessNotice(workspaceRoot: workspace.rootPath, grantMessage: context.l10n.gitGrantRequired);
+      return HostAccessNotice(
+        workspaceRoot: workspace.rootPath,
+        grantMessage: context.l10n.gitGrantRequired,
+        background: palette.background,
+      );
     }
 
     _maybeRefresh(workspace.id, workspace.rootPath);
@@ -222,7 +226,7 @@ class _GitPanelState extends ConsumerState<GitPanel> {
     // background and ink splashes on the nearest Material, which a ColoredBox would hide (and
     // Flutter asserts about, in debug builds).
     return Material(
-      color: palette.surface,
+      color: palette.background,
       child: LayoutBuilder(
         builder: (context, constraints) => SingleChildScrollView(
           child: SizedBox(
@@ -712,7 +716,7 @@ class _Centered extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Container(
-      color: palette.surface,
+      color: palette.background,
       child: Center(
         // Scrolls: below Agent tasks this can get half the panel, and a git error can be long.
         child: SingleChildScrollView(

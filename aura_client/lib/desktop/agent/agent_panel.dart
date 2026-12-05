@@ -164,7 +164,7 @@ class _AgentPanelState extends ConsumerState<AgentPanel> {
 
     return EngineerConsentPromptListener(
       child: Container(
-        color: palette.surface,
+        color: palette.panel,
         child: Column(
           children: [
             Container(

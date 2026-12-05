@@ -2492,44 +2492,55 @@ class AppLocalizationsAr extends AppLocalizations {
   String get ideActivityExplorerTooltip => 'المستكشف (Ctrl+B)';
 
   @override
-  String get ideActivityGoToFile => 'روح لملف';
-
-  @override
-  String get ideActivityGoToFileTooltip => 'روح لملف (Ctrl+P)';
-
-  @override
   String get ideActivitySourceControl => 'التحكم في الإصدارات';
-
-  @override
-  String get ideActivityAgents => 'وكلاء AURA';
-
-  @override
-  String get ideActivityAgentsTooltip => 'وكلاء AURA (Ctrl+J)';
-
-  @override
-  String get ideActivityPanel => 'اللوحة';
-
-  @override
-  String get ideActivityPanelTooltip =>
-      'التيرمينال والمخرجات والمشاكل (Ctrl+Shift+J)';
 
   @override
   String get ideActivitySettings => 'الإعدادات وتسجيل الخروج';
 
   @override
-  String ideActivityPanelProblems(int count) {
+  String get ideActivityConnectors => 'الموصّلات';
+
+  @override
+  String get ideActivityTestAndDebug => 'الاختبار والـ Debug';
+
+  @override
+  String get ideActivitySearch => 'البحث';
+
+  @override
+  String get ideActivityRemoteExplorer => 'المستكشف البعيد';
+
+  @override
+  String get ideActivityExtensions => 'الإضافات';
+
+  @override
+  String ideActivitySourceControlBadge(int count) {
     String _temp0 = intl.Intl.pluralLogic(
       count,
       locale: localeName,
-      other: '$count مشكلة',
-      many: '$count مشكلة',
-      few: '$count مشاكل',
-      two: 'مشكلتين',
-      one: 'مشكلة واحدة',
-      zero: 'مفيش مشاكل',
+      other: '$count حاجة مستنية',
+      many: '$count حاجة مستنية',
+      few: '$count حاجات مستنية',
+      two: 'حاجتين مستنيين',
+      one: 'حاجة واحدة مستنية',
+      zero: 'مفيش حاجة مستنية',
     );
-    return 'اللوحة، $_temp0';
+    return 'التحكم في الإصدارات، $_temp0';
   }
+
+  @override
+  String get ideExplorerOutline => 'المخطط';
+
+  @override
+  String get ideExplorerTimeline => 'الخط الزمني';
+
+  @override
+  String get ideBottomPorts => 'المنافذ';
+
+  @override
+  String get ideBottomComments => 'التعليقات';
+
+  @override
+  String get ideEmptyCodeWithAgent => 'اكتب الكود مع الوكيل';
 
   @override
   String get ideBottomTerminal => 'التيرمينال';

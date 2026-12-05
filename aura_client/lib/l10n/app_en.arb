@@ -3407,46 +3407,62 @@
   "@ideActivityExplorerTooltip": {
     "description": "Desktop IDE activity bar: Explorer item tooltip with its shortcut"
   },
-  "ideActivityGoToFile": "Go to File",
-  "@ideActivityGoToFile": {
-    "description": "Desktop IDE activity bar: Quick Open item label"
-  },
-  "ideActivityGoToFileTooltip": "Go to File (Ctrl+P)",
-  "@ideActivityGoToFileTooltip": {
-    "description": "Desktop IDE activity bar: Quick Open item tooltip with its shortcut"
-  },
   "ideActivitySourceControl": "Source Control",
   "@ideActivitySourceControl": {
     "description": "Desktop IDE activity bar: Source Control (Git) item label and tooltip"
-  },
-  "ideActivityAgents": "AURA Agents",
-  "@ideActivityAgents": {
-    "description": "Desktop IDE activity bar: AI agent panel item label"
-  },
-  "ideActivityAgentsTooltip": "AURA Agents (Ctrl+J)",
-  "@ideActivityAgentsTooltip": {
-    "description": "Desktop IDE activity bar: AI agent panel item tooltip with its shortcut"
-  },
-  "ideActivityPanel": "Panel",
-  "@ideActivityPanel": {
-    "description": "Desktop IDE activity bar: bottom panel toggle label"
-  },
-  "ideActivityPanelTooltip": "Terminal, Output & Problems (Ctrl+Shift+J)",
-  "@ideActivityPanelTooltip": {
-    "description": "Desktop IDE activity bar: bottom panel toggle tooltip with its shortcut"
   },
   "ideActivitySettings": "Settings and sign out",
   "@ideActivitySettings": {
     "description": "Desktop IDE activity bar: opens the IDE's Settings view"
   },
-  "ideActivityPanelProblems": "Panel, {count, plural, =1{1 problem} other{{count} problems}}",
-  "@ideActivityPanelProblems": {
-    "description": "Desktop IDE activity bar: screen-reader label of the bottom panel toggle when it carries a problem-count badge",
+  "ideActivityConnectors": "Connectors",
+  "@ideActivityConnectors": {
+    "description": "Desktop IDE activity bar: connectors (not available yet)"
+  },
+  "ideActivityTestAndDebug": "Test & Debug",
+  "@ideActivityTestAndDebug": {
+    "description": "Desktop IDE activity bar: the testing view (not available yet)"
+  },
+  "ideActivitySearch": "Search",
+  "@ideActivitySearch": {
+    "description": "Desktop IDE activity bar: search across files (not available yet)"
+  },
+  "ideActivityRemoteExplorer": "Remote Explorer",
+  "@ideActivityRemoteExplorer": {
+    "description": "Desktop IDE activity bar: remote explorer (not available yet)"
+  },
+  "ideActivityExtensions": "Extensions",
+  "@ideActivityExtensions": {
+    "description": "Desktop IDE activity bar: extensions (not available yet)"
+  },
+  "ideActivitySourceControlBadge": "Source Control, {count, plural, =1{1 pending item} other{{count} pending items}}",
+  "@ideActivitySourceControlBadge": {
+    "description": "Desktop IDE activity bar: screen-reader label of Source Control when its badge counts changed files plus agent tasks",
     "placeholders": {
       "count": {
         "type": "int"
       }
     }
+  },
+  "ideExplorerOutline": "Outline",
+  "@ideExplorerOutline": {
+    "description": "Desktop IDE Explorer: header of the symbol outline section (not available yet)"
+  },
+  "ideExplorerTimeline": "Timeline",
+  "@ideExplorerTimeline": {
+    "description": "Desktop IDE Explorer: header of the file history section (not available yet)"
+  },
+  "ideBottomPorts": "Ports",
+  "@ideBottomPorts": {
+    "description": "Desktop IDE bottom panel: forwarded ports tab (not available yet)"
+  },
+  "ideBottomComments": "Comments",
+  "@ideBottomComments": {
+    "description": "Desktop IDE bottom panel: comments tab (not available yet)"
+  },
+  "ideEmptyCodeWithAgent": "Code with Agent",
+  "@ideEmptyCodeWithAgent": {
+    "description": "Desktop IDE empty editor: beside the keyboard shortcut that opens the chat"
   },
   "ideBottomTerminal": "Terminal",
   "@ideBottomTerminal": {

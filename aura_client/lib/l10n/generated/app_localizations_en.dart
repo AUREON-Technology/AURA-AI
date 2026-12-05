@@ -2501,40 +2501,51 @@ class AppLocalizationsEn extends AppLocalizations {
   String get ideActivityExplorerTooltip => 'Explorer (Ctrl+B)';
 
   @override
-  String get ideActivityGoToFile => 'Go to File';
-
-  @override
-  String get ideActivityGoToFileTooltip => 'Go to File (Ctrl+P)';
-
-  @override
   String get ideActivitySourceControl => 'Source Control';
-
-  @override
-  String get ideActivityAgents => 'AURA Agents';
-
-  @override
-  String get ideActivityAgentsTooltip => 'AURA Agents (Ctrl+J)';
-
-  @override
-  String get ideActivityPanel => 'Panel';
-
-  @override
-  String get ideActivityPanelTooltip =>
-      'Terminal, Output & Problems (Ctrl+Shift+J)';
 
   @override
   String get ideActivitySettings => 'Settings and sign out';
 
   @override
-  String ideActivityPanelProblems(int count) {
+  String get ideActivityConnectors => 'Connectors';
+
+  @override
+  String get ideActivityTestAndDebug => 'Test & Debug';
+
+  @override
+  String get ideActivitySearch => 'Search';
+
+  @override
+  String get ideActivityRemoteExplorer => 'Remote Explorer';
+
+  @override
+  String get ideActivityExtensions => 'Extensions';
+
+  @override
+  String ideActivitySourceControlBadge(int count) {
     String _temp0 = intl.Intl.pluralLogic(
       count,
       locale: localeName,
-      other: '$count problems',
-      one: '1 problem',
+      other: '$count pending items',
+      one: '1 pending item',
     );
-    return 'Panel, $_temp0';
+    return 'Source Control, $_temp0';
   }
+
+  @override
+  String get ideExplorerOutline => 'Outline';
+
+  @override
+  String get ideExplorerTimeline => 'Timeline';
+
+  @override
+  String get ideBottomPorts => 'Ports';
+
+  @override
+  String get ideBottomComments => 'Comments';
+
+  @override
+  String get ideEmptyCodeWithAgent => 'Code with Agent';
 
   @override
   String get ideBottomTerminal => 'Terminal';
