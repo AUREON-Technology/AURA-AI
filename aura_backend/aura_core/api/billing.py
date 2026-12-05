@@ -246,6 +246,11 @@ def register_billing_ops(
         #: Where the receipt, and later notices, go. Optional: without it nothing is emailed.
         email: str | None = Field(default=None, max_length=320)
 
+    class VoidPaymentRequest(BaseModel):
+        model_config = ConfigDict(extra="forbid")
+        payment_id: str = Field(min_length=1, max_length=80)
+        reason: str = Field(min_length=1, max_length=500)
+
     async def require_step_up(request: Request, caller=Depends(principal)) -> None:
         """Recording money received is as weighty as a control-center change (ADR-037): it needs a
         fresh sign-in. Checked *before* the idempotency guard, so a refusal for a missing grant is
@@ -286,6 +291,13 @@ def register_billing_ops(
             amount_piastres=payload.amount_piastres, method=payload.method, reference=payload.reference,
             paid_on=payload.paid_on, note=payload.note, email=payload.email,
         ))
+
+    @router.post("/admin/customers/{workspace_id}/void-payment", dependencies=[Depends(require_step_up), *idempotent])
+    async def void_offline_payment(workspace_id: str, payload: VoidPaymentRequest, caller=Depends(principal)) -> JSONResponse:
+        """SaaS P1-G: undo an offline payment entered by mistake. Audited; the plan returns to Free."""
+        require_super_admin(caller)
+        return JSONResponse(content=await billing.void_offline_payment(
+            caller.email or str(caller.user_id), workspace_id, payload.payment_id, payload.reason))
 
     @router.post("/admin/billing/run-cycle", dependencies=idempotent)
     async def run_billing_cycle(caller=Depends(principal)) -> JSONResponse:
