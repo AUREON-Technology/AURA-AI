@@ -96,7 +96,7 @@ void main() {
     testWidgets('shows a project in progress, which opens its latest task', (tester) async {
       await tester.pumpWidget(_history(_tasks));
       await tester.pumpAndSettle();
-      expect(find.text('Projects in progress'), findsOneWidget);
+      expect(find.text('Builds in progress'), findsOneWidget);
       expect(find.text('Build a Todo API (a1)'), findsOneWidget);
       expect(find.text('Build a Todo API (o1)'), findsNothing, reason: 'finished: not in progress');
       await tester.tap(find.text('Build a Todo API (a1)'));

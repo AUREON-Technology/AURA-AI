@@ -9255,7 +9255,7 @@ abstract class AppLocalizations {
   /// Engineer history: app bar button to the agent tasks screen
   ///
   /// In en, this message translates to:
-  /// **'Projects and tasks'**
+  /// **'Builds'**
   String get engineeringTasksTooltip;
 
   /// Engineer history: app bar button to run search
@@ -9273,7 +9273,7 @@ abstract class AppLocalizations {
   /// Agent tasks screen title
   ///
   /// In en, this message translates to:
-  /// **'Projects and tasks'**
+  /// **'Builds'**
   String get agentTasksTitle;
 
   /// Agent tasks: goal field hint
@@ -9363,7 +9363,7 @@ abstract class AppLocalizations {
   /// Agent tasks: header of the list the server holds
   ///
   /// In en, this message translates to:
-  /// **'Recent projects and tasks'**
+  /// **'Recent builds'**
   String get agentTasksSentTitle;
 
   /// Agent tasks: empty state title
@@ -11235,7 +11235,7 @@ abstract class AppLocalizations {
   /// New project page title and entry-point label
   ///
   /// In en, this message translates to:
-  /// **'New project'**
+  /// **'New build'**
   String get newProjectTitle;
 
   /// New project: spec field label
@@ -11247,7 +11247,7 @@ abstract class AppLocalizations {
   /// New project: spec field hint
   ///
   /// In en, this message translates to:
-  /// **'Describe the project: what it does, who uses it, the features, any technology you want, and how you will know it is done.'**
+  /// **'Describe what to build: what it does, who uses it, the features, any technology you want, and how you will know it is done.'**
   String get newProjectSpecHint;
 
   /// New project: characters used of the limit
@@ -11343,7 +11343,7 @@ abstract class AppLocalizations {
   /// New project: no repository, cloud
   ///
   /// In en, this message translates to:
-  /// **'Without a repository, a cloud project is delivered as a ZIP you download.'**
+  /// **'Without a repository, a cloud build is delivered as a ZIP you download.'**
   String get newProjectNoRepoCloud;
 
   /// New project: no repository, desktop
@@ -11439,7 +11439,7 @@ abstract class AppLocalizations {
   /// Notification: an Engineer task ended successfully
   ///
   /// In en, this message translates to:
-  /// **'Project finished'**
+  /// **'Build finished'**
   String get notifTaskFinishedTitle;
 
   /// Notification body
@@ -11451,7 +11451,7 @@ abstract class AppLocalizations {
   /// Notification: an Engineer task failed or was cancelled
   ///
   /// In en, this message translates to:
-  /// **'Project stopped'**
+  /// **'Build stopped'**
   String get notifTaskStoppedTitle;
 
   /// Notification body
@@ -11487,7 +11487,7 @@ abstract class AppLocalizations {
   /// Task detail: progress note
   ///
   /// In en, this message translates to:
-  /// **'A project can take several minutes. You can leave this page; you will be notified when it needs you or is done.'**
+  /// **'A build can take several minutes. You can leave this page; you will be notified when it needs you or is done.'**
   String get agentTaskLongNote;
 
   /// Task detail: the step running now, from the task's progress
@@ -11505,7 +11505,7 @@ abstract class AppLocalizations {
   /// New project: why This computer is disabled
   ///
   /// In en, this message translates to:
-  /// **'No computer is connected. Open AURA Desktop and sign in to run the project there.'**
+  /// **'No computer is connected. Open AURA Desktop and sign in to run the build there.'**
   String get newProjectRunsDesktopOffline;
 
   /// Web, wide window: the task detail pane before a task is chosen
@@ -11541,13 +11541,13 @@ abstract class AppLocalizations {
   /// Engineer page: projects that are not finished
   ///
   /// In en, this message translates to:
-  /// **'Projects in progress'**
+  /// **'Builds in progress'**
   String get historyProjectsHeading;
 
   /// Engineer page: open the projects list
   ///
   /// In en, this message translates to:
-  /// **'See all projects'**
+  /// **'See all builds'**
   String get historySeeAllProjects;
 
   /// Task failed: no provider may receive sensitive content (capability_unavailable, data_classification sensitive)
@@ -11645,6 +11645,18 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Check now'**
   String get engineeringGithubCheckNow;
+
+  /// Engineer: the page listing what the Engineer did
+  ///
+  /// In en, this message translates to:
+  /// **'Activity'**
+  String get engineerActivityTitle;
+
+  /// Engineer: the page of the server-side workspaces
+  ///
+  /// In en, this message translates to:
+  /// **'Cloud workspaces'**
+  String get engineerCloudWorkspacesTitle;
 }
 
 class _AppLocalizationsDelegate

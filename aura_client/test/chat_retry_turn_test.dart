@@ -202,7 +202,7 @@ void main() {
     test('while a reply is streaming, Retry does nothing destructive', () async {
       final error = await seedFailedTurn('u1', 'first question', minutesAgo: 5);
       final c = session();
-      c.read(streamingMessageIdProvider.notifier).set('some-other-reply');
+      c.read(streamingMessagesProvider.notifier).start('conv-1', 'some-other-reply');
 
       final accepted = await c.read(chatRepositoryProvider)
           .retryLastFailedTurn(conversationId: 'conv-1', errorMessageId: error);
@@ -377,7 +377,7 @@ void main() {
       final reply = (await rows()).singleWhere((m) => m.role == 'assistant');
       expect(reply.content, 'Half an ans');
       expect(TurnMeta.decode(reply.turnMetaJson).interrupted, isTrue);
-      expect(c.read(streamingMessageIdProvider), isNull);
+      expect(c.read(streamingMessageIdProvider('conv-1')), isNull);
     });
 
     test('nothing then a clean end: a connection error with Retry, not an empty "success"', () async {

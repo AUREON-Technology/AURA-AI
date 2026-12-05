@@ -7383,7 +7383,7 @@
   "@chatToolChangesThings": {
     "description": "Confirmation card: caption on a pending tool call that has side effects"
   },
-  "engineeringTasksTooltip": "Projects and tasks",
+  "engineeringTasksTooltip": "Builds",
   "@engineeringTasksTooltip": {
     "description": "Engineer history: app bar button to the agent tasks screen"
   },
@@ -7395,7 +7395,7 @@
   "@engineeringUsageTooltip": {
     "description": "Engineer history: app bar button to the usage screen"
   },
-  "agentTasksTitle": "Projects and tasks",
+  "agentTasksTitle": "Builds",
   "@agentTasksTitle": {
     "description": "Agent tasks screen title"
   },
@@ -7460,7 +7460,7 @@
   "@agentTasksSendAgain": {
     "description": "Agent tasks: button on a refused submission"
   },
-  "agentTasksSentTitle": "Recent projects and tasks",
+  "agentTasksSentTitle": "Recent builds",
   "@agentTasksSentTitle": {
     "description": "Agent tasks: header of the list the server holds"
   },
@@ -8521,7 +8521,7 @@
       }
     }
   },
-  "newProjectTitle": "New project",
+  "newProjectTitle": "New build",
   "@newProjectTitle": {
     "description": "New project page title and entry-point label"
   },
@@ -8529,7 +8529,7 @@
   "@newProjectSpecLabel": {
     "description": "New project: spec field label"
   },
-  "newProjectSpecHint": "Describe the project: what it does, who uses it, the features, any technology you want, and how you will know it is done.",
+  "newProjectSpecHint": "Describe what to build: what it does, who uses it, the features, any technology you want, and how you will know it is done.",
   "@newProjectSpecHint": {
     "description": "New project: spec field hint"
   },
@@ -8606,7 +8606,7 @@
   "@newProjectUseRepoNote": {
     "description": "New project: what a repository means"
   },
-  "newProjectNoRepoCloud": "Without a repository, a cloud project is delivered as a ZIP you download.",
+  "newProjectNoRepoCloud": "Without a repository, a cloud build is delivered as a ZIP you download.",
   "@newProjectNoRepoCloud": {
     "description": "New project: no repository, cloud"
   },
@@ -8670,7 +8670,7 @@
   "@notifPlanReadyMessage": {
     "description": "Notification body"
   },
-  "notifTaskFinishedTitle": "Project finished",
+  "notifTaskFinishedTitle": "Build finished",
   "@notifTaskFinishedTitle": {
     "description": "Notification: an Engineer task ended successfully"
   },
@@ -8678,7 +8678,7 @@
   "@notifTaskFinishedMessage": {
     "description": "Notification body"
   },
-  "notifTaskStoppedTitle": "Project stopped",
+  "notifTaskStoppedTitle": "Build stopped",
   "@notifTaskStoppedTitle": {
     "description": "Notification: an Engineer task failed or was cancelled"
   },
@@ -8712,7 +8712,7 @@
       }
     }
   },
-  "agentTaskLongNote": "A project can take several minutes. You can leave this page; you will be notified when it needs you or is done.",
+  "agentTaskLongNote": "A build can take several minutes. You can leave this page; you will be notified when it needs you or is done.",
   "@agentTaskLongNote": {
     "description": "Task detail: progress note"
   },
@@ -8743,7 +8743,7 @@
       }
     }
   },
-  "newProjectRunsDesktopOffline": "No computer is connected. Open AURA Desktop and sign in to run the project there.",
+  "newProjectRunsDesktopOffline": "No computer is connected. Open AURA Desktop and sign in to run the build there.",
   "@newProjectRunsDesktopOffline": {
     "description": "New project: why This computer is disabled"
   },
@@ -8772,11 +8772,11 @@
   "@projectChainBuilt": {
     "description": "Projects list: a project whose plan was approved and built"
   },
-  "historyProjectsHeading": "Projects in progress",
+  "historyProjectsHeading": "Builds in progress",
   "@historyProjectsHeading": {
     "description": "Engineer page: projects that are not finished"
   },
-  "historySeeAllProjects": "See all projects",
+  "historySeeAllProjects": "See all builds",
   "@historySeeAllProjects": {
     "description": "Engineer page: open the projects list"
   },
@@ -8808,5 +8808,9 @@
   "usagePlanTokens": "Tokens: {used} of {allowed}",
   "@usagePlanTokens": {"placeholders": {"used": {"type": "String"}, "allowed": {"type": "String"}}},
   "engineeringGithubWaiting": "Finish connecting in your browser. This page updates when you come back.",
-  "engineeringGithubCheckNow": "Check now"
+  "engineeringGithubCheckNow": "Check now",
+  "engineerActivityTitle": "Activity",
+  "@engineerActivityTitle": {"description": "Engineer: the page listing what the Engineer did"},
+  "engineerCloudWorkspacesTitle": "Cloud workspaces",
+  "@engineerCloudWorkspacesTitle": {"description": "Engineer: the page of the server-side workspaces"}
 }

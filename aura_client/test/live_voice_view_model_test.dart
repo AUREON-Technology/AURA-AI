@@ -503,7 +503,8 @@ void main() {
     }));
     await _settle();
 
-    final actions = container.read(pendingActionsProvider);
+    final conversationId = container.read(liveVoiceViewModelProvider).sessionId!;
+    final actions = container.read(pendingActionsProvider(conversationId));
     expect(actions, hasLength(1));
     expect((actions.single as Map)['type'], 'add_task');
   });

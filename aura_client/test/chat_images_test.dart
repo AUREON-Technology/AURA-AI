@@ -40,7 +40,7 @@ Widget _wrap(Widget child, {required VisionCapabilities capabilities}) {
     child: MaterialApp(
       theme: AuraThemeV2.light,
       home: Scaffold(
-        body: Column(children: [child, const PendingImagesStrip(enabled: true)]),
+        body: Column(children: [child, const PendingImagesStrip(conversationId: 'c1', enabled: true)]),
       ),
     ),
   );
@@ -212,7 +212,7 @@ void main() {
       addTearDown(container.dispose);
       await tester.pumpWidget(UncontrolledProviderScope(
         container: container,
-        child: const MaterialApp(home: Scaffold(body: AttachImageButton(enabled: true))),
+        child: const MaterialApp(home: Scaffold(body: AttachImageButton(conversationId: 'c1', enabled: true))),
       ));
       await tester.pumpAndSettle();
 
@@ -230,23 +230,23 @@ void main() {
     test('refuse past the count and the size limit', () {
       final container = ProviderContainer();
       addTearDown(container.dispose);
-      final pending = container.read(pendingChatImagesProvider.notifier);
+      final pending = container.read(pendingChatImagesProvider('c1').notifier);
 
       expect(pending.add(_image('a.png'), _on), isNull);
       expect(pending.add(_image('b.png', Uint8List(2 * 1024 * 1024)), _on), AttachRejection.tooLarge);
       expect(pending.add(_image('c.png'), _on), isNull);
       expect(pending.add(_image('d.png'), _on), AttachRejection.tooMany);
-      expect(container.read(pendingChatImagesProvider).map((i) => i.name), ['a.png', 'c.png']);
+      expect(container.read(pendingChatImagesProvider('c1')).map((i) => i.name), ['a.png', 'c.png']);
 
       pending.removeAt(0);
-      expect(container.read(pendingChatImagesProvider).single.name, 'c.png');
+      expect(container.read(pendingChatImagesProvider('c1')).single.name, 'c.png');
     });
 
     test('an image alone is enough to send', () {
       const state = ChatUiState();
-      expect(state.canSend('  ', isStreaming: false), isFalse);
-      expect(state.canSend('  ', isStreaming: false, hasImages: true), isTrue);
-      expect(state.canSend('', isStreaming: true, hasImages: true), isFalse);
+      expect(state.canSend('  ', conversationId: 'a', isStreaming: false), isFalse);
+      expect(state.canSend('  ', conversationId: 'a', isStreaming: false, hasImages: true), isTrue);
+      expect(state.canSend('', conversationId: 'a', isStreaming: true, hasImages: true), isFalse);
     });
 
     test('the transcript note mirrors the server marker', () {
@@ -258,7 +258,7 @@ void main() {
   group('AttachImageButton', () {
     testWidgets('is not offered when the gateway cannot understand images', (tester) async {
       await tester.pumpWidget(_wrap(
-        const AttachImageButton(enabled: true),
+        const AttachImageButton(conversationId: 'c1', enabled: true),
         capabilities: VisionCapabilities.unavailable,
       ));
       await tester.pumpAndSettle();
@@ -269,6 +269,7 @@ void main() {
         (tester) async {
       await tester.pumpWidget(_wrap(
         AttachImageButton(
+          conversationId: 'c1',
           enabled: true,
           pickFiles: () async => [
             PlatformFile(name: 'receipt.png', size: _png.length, bytes: _png),
@@ -290,6 +291,7 @@ void main() {
     testWidgets('explains a refused attachment instead of dropping it silently', (tester) async {
       await tester.pumpWidget(_wrap(
         AttachImageButton(
+          conversationId: 'c1',
           enabled: true,
           pickFiles: () async => [
             for (final n in ['a.png', 'b.png', 'c.png'])
