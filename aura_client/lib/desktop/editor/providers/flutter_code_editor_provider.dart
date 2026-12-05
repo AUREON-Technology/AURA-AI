@@ -233,8 +233,8 @@ class _FlutterCodeEditorController implements EditorController {
       case RevealPositionCommand(line: final line, column: final column):
         _revealPosition(line, column);
         break;
-      case RequestInlineCompletionCommand():
-        await _requestInlineCompletion();
+      case RequestInlineCompletionCommand(stillWanted: final stillWanted):
+        await _requestInlineCompletion(stillWanted);
         break;
     }
   }
@@ -261,7 +261,7 @@ class _FlutterCodeEditorController implements EditorController {
   /// `flutter_code_editor`'s `CodeController` has no such rendering primitive, and building one
   /// is out of scope here): the user sees exactly what would be inserted, highlighted, and can
   /// either move on (implicit accept) or immediately overwrite it by typing (reject).
-  Future<void> _requestInlineCompletion() async {
+  Future<void> _requestInlineCompletion(bool Function()? stillWanted) async {
     final requester = requestInlineCompletion;
     if (requester == null) return;
 
@@ -286,6 +286,8 @@ class _FlutterCodeEditorController implements EditorController {
       return;
     }
     if (result == null || result.text.isEmpty) return;
+    // Inserting into a file the user cannot see would change it unnoticed.
+    if (stillWanted != null && !stillWanted()) return;
 
     // Stale-response guard: if the cursor moved or the document changed since the request was
     // sent, `cursorOffset` no longer names the place the user was looking at -- drop the
@@ -375,6 +377,7 @@ class _FlutterCodeEditorWidgetState extends State<FlutterCodeEditorWidget> {
 
   CodeThemeData _createThemeData() {
     final palette = AuraPalette.of(context);
+    final syntax = EditorSyntaxColors.of(Theme.of(context).brightness);
     return CodeThemeData(
       styles: {
         'root': TextStyle(
@@ -382,14 +385,14 @@ class _FlutterCodeEditorWidgetState extends State<FlutterCodeEditorWidget> {
           fontSize: 13,
           color: palette.textPrimary,
         ),
-        'keyword': const TextStyle(color: Color(0xFFC678DD), fontWeight: FontWeight.bold),
-        'string': const TextStyle(color: Color(0xFF98C379)),
-        'comment': const TextStyle(color: Color(0xFF5C6370), fontStyle: FontStyle.italic),
-        'number': const TextStyle(color: Color(0xFFD19A66)),
-        'function': const TextStyle(color: Color(0xFF61AFEF)),
-        'class': const TextStyle(color: Color(0xFFE5C07B), fontWeight: FontWeight.bold),
+        'keyword': TextStyle(color: syntax.keyword, fontWeight: FontWeight.bold),
+        'string': TextStyle(color: syntax.string),
+        'comment': TextStyle(color: syntax.comment, fontStyle: FontStyle.italic),
+        'number': TextStyle(color: syntax.number),
+        'function': TextStyle(color: syntax.functionName),
+        'class': TextStyle(color: syntax.className, fontWeight: FontWeight.bold),
         'punctuation': TextStyle(color: palette.textSecondary),
-        'operator': const TextStyle(color: Color(0xFFC678DD)),
+        'operator': TextStyle(color: syntax.operatorSign),
       },
     );
   }
@@ -402,6 +405,8 @@ class _FlutterCodeEditorWidgetState extends State<FlutterCodeEditorWidget> {
       data: _createThemeData(),
       child: CodeField(
         controller: _codeController,
+        // Without it the field paints the package's own grey.
+        background: AuraPalette.of(context).surface,
         // Folding is off: a folded block is cut out of the text the field reports, so editing
         // with one folded and saving would write the file without it. Every save also reads
         // `fullText`, the whole document, rather than what the field shows, as a second guard.
@@ -412,6 +417,65 @@ class _FlutterCodeEditorWidgetState extends State<FlutterCodeEditorWidget> {
       ),
     );
   }
+}
+
+/// The code editor's syntax colours, one set per brightness. The field behind them is the
+/// palette's `surface`: near-black in dark, white in light.
+@immutable
+class EditorSyntaxColors {
+  const EditorSyntaxColors({
+    required this.keyword,
+    required this.string,
+    required this.comment,
+    required this.number,
+    required this.functionName,
+    required this.className,
+    required this.operatorSign,
+  });
+
+  final Color keyword;
+  final Color string;
+  final Color comment;
+  final Color number;
+  final Color functionName;
+  final Color className;
+  final Color operatorSign;
+
+  /// One Dark's colours, as the editor has always used.
+  static const dark = EditorSyntaxColors(
+    keyword: Color(0xFFC678DD),
+    string: Color(0xFF98C379),
+    comment: Color(0xFF5C6370),
+    number: Color(0xFFD19A66),
+    functionName: Color(0xFF61AFEF),
+    className: Color(0xFFE5C07B),
+    operatorSign: Color(0xFFC678DD),
+  );
+
+  /// The same hues, dark enough for white: every one is at least 6:1 on #FFFFFF (One Dark's
+  /// coloured tokens are 1.7:1 to 2.9:1 there), and at least 4.5:1 on the light palette's greys.
+  static const light = EditorSyntaxColors(
+    keyword: Color(0xFFA626A4),
+    string: Color(0xFF116329),
+    comment: Color(0xFF57606A),
+    number: Color(0xFF9A4A08),
+    functionName: Color(0xFF0550AE),
+    className: Color(0xFF7D5800),
+    operatorSign: Color(0xFFA626A4),
+  );
+
+  static EditorSyntaxColors of(Brightness brightness) => brightness == Brightness.dark ? dark : light;
+
+  /// Every colour, by the highlight token it paints.
+  Map<String, Color> get byToken => {
+        'keyword': keyword,
+        'string': string,
+        'comment': comment,
+        'number': number,
+        'function': functionName,
+        'class': className,
+        'operator': operatorSign,
+      };
 }
 
 /// Riverpod provider for the editor provider.

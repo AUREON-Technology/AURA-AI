@@ -1,11 +1,11 @@
-/// Control Center state notifier for Desktop IDE's "Agent Review" panel (D9).
+/// State notifier for Desktop IDE's "Agent tasks" section (D9, once the Control Center).
 ///
 /// Lists every isolated per-task worktree `aura_hostd` currently knows about
 /// (`GET /tasks`, backed by `isolated_task_registry.dart`'s shared registry) and drives the
 /// human-only review/merge/discard actions on them (`control_server.dart`'s new D9 routes).
 /// Unlike [GitNotifier] this notifier is not scoped to the active workspace -- a task's worktree
 /// lives inside whichever project it was carved from, which may not be the workspace currently
-/// open in the editor, so the panel lists every task the daemon reports regardless.
+/// open in the editor, so the section lists every task the daemon reports regardless.
 library;
 
 import 'dart:async';
@@ -217,7 +217,7 @@ class ControlCenterNotifier extends StateNotifier<ControlCenterState> {
   }
 
   /// Tears down [taskKey]'s worktree and branch entirely. The client-side confirmation dialog is
-  /// the panel's responsibility (`control_center_panel.dart`) -- this method performs the
+  /// the section's responsibility (`agent_tasks_section.dart`) -- this method performs the
   /// destructive action unconditionally once called, exactly like every other write method in
   /// this codebase's notifiers.
   Future<void> discard(String taskKey) async {

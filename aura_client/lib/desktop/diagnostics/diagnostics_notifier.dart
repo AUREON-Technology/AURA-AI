@@ -19,12 +19,22 @@ import 'package:aura_client/l10n/l10n.dart';
 
 class DiagnosticsState {
   const DiagnosticsState({
+    this.rootPath,
+    this.scanned = false,
     this.tool,
     this.detected = false,
     this.scanning = false,
     this.byFile = const {},
     this.error,
   });
+
+  /// The folder this state describes, or `null` before any was opened. It can differ from the
+  /// active workspace's: only [DiagnosticsNotifier.open] moves it.
+  final String? rootPath;
+
+  /// The latest scan of [rootPath] ran and reported. Without it, an empty [byFile] means
+  /// nothing was checked, not that nothing is wrong.
+  final bool scanned;
 
   /// The detected linter, or `null` if none matched -- distinguish from [detected] being false
   /// (detection hasn't run yet) so the UI can show "no tool detected" only once detection has
@@ -36,8 +46,14 @@ class DiagnosticsState {
   final String? error;
 
   int get totalCount => byFile.values.fold(0, (sum, list) => sum + list.length);
+  int get errorCount => _countOf(DiagnosticSeverity.error);
+  int get warningCount => _countOf(DiagnosticSeverity.warning);
+
+  int _countOf(DiagnosticSeverity severity) =>
+      byFile.values.expand((list) => list).where((d) => d.severity == severity).length;
 
   DiagnosticsState copyWith({
+    bool? scanned,
     String? tool,
     bool? detected,
     bool? scanning,
@@ -46,6 +62,8 @@ class DiagnosticsState {
     bool clearError = false,
   }) {
     return DiagnosticsState(
+      rootPath: rootPath,
+      scanned: scanned ?? this.scanned,
       tool: tool ?? this.tool,
       detected: detected ?? this.detected,
       scanning: scanning ?? this.scanning,
@@ -80,7 +98,7 @@ class DiagnosticsNotifier extends StateNotifier<DiagnosticsState> {
     if (_workspaceId == workspaceId && _rootPath == rootPath) return;
     _workspaceId = workspaceId;
     _rootPath = rootPath;
-    state = const DiagnosticsState();
+    state = DiagnosticsState(rootPath: rootPath);
     await _detectAndScan();
   }
 
@@ -89,12 +107,16 @@ class DiagnosticsNotifier extends StateNotifier<DiagnosticsState> {
     if (root == null) return;
     try {
       final result = await _hostdClient.diagnosticsDetect(root: root);
+      // Another folder was opened meanwhile: this answer is not about it.
+      if (root != _rootPath) return;
       final tool = result['tool'] as String?;
       state = state.copyWith(tool: tool, detected: true, clearError: true);
       if (tool != null) await rescan();
     } on HostdControlError catch (error) {
+      if (root != _rootPath) return;
       state = state.copyWith(detected: true, error: error.message);
     } on HostdControlUnavailable catch (error) {
+      if (root != _rootPath) return;
       state = state.copyWith(detected: true, error: error.message);
     }
   }
@@ -111,17 +133,28 @@ class DiagnosticsNotifier extends StateNotifier<DiagnosticsState> {
     state = state.copyWith(scanning: true, clearError: true);
     try {
       final result = await _hostdClient.diagnosticsRun(root: root, tool: tool);
+      if (root != _rootPath) return;
       if (result['not_found'] == true) {
-        state = state.copyWith(scanning: false, error: currentL10n.diagnosticsToolNotFound(tool));
+        state = state.copyWith(
+          scanning: false,
+          scanned: false,
+          error: currentL10n.diagnosticsToolNotFound(tool),
+        );
         return;
       }
       final newByFile = parseDiagnostics(tool, result['stdout'] as String? ?? '', root);
       _publishDiffEvents(newByFile);
-      state = state.copyWith(scanning: false, byFile: newByFile, clearError: true);
+      // A linter exits non-zero when it finds something. Killed, or non-zero with nothing found
+      // (it crashed, or a shell could not start it), is a run that failed, not a clean one.
+      final reported = result['timed_out'] != true &&
+          (newByFile.isNotEmpty || (result['exit_code'] as int? ?? 0) == 0);
+      state = state.copyWith(scanning: false, scanned: reported, byFile: newByFile, clearError: true);
     } on HostdControlError catch (error) {
-      state = state.copyWith(scanning: false, error: error.message);
+      if (root != _rootPath) return;
+      state = state.copyWith(scanning: false, scanned: false, error: error.message);
     } on HostdControlUnavailable catch (error) {
-      state = state.copyWith(scanning: false, error: error.message);
+      if (root != _rootPath) return;
+      state = state.copyWith(scanning: false, scanned: false, error: error.message);
     }
   }
 

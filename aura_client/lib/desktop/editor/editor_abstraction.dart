@@ -167,7 +167,11 @@ class RevealPositionCommand extends EditorCommand {
 /// `docs/architecture/015-desktop-ide.md`'s D6 plan, Part D decision 3): this command fires once
 /// per keybinding press, never continuously as the user types.
 class RequestInlineCompletionCommand extends EditorCommand {
-  const RequestInlineCompletionCommand();
+  const RequestInlineCompletionCommand({this.stillWanted});
+
+  /// Asked when the completion arrives: `false` drops it, because the editor it was asked from is
+  /// no longer one the user can see. `null` means it is always wanted.
+  final bool Function()? stillWanted;
 }
 
 /// Language mode configuration.

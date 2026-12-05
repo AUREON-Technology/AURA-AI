@@ -1,6 +1,9 @@
+import 'dart:ui' show Brightness;
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:aura_client/core/design_system/aura_palette.dart';
 import 'package:aura_client/core/design_system/contrast.dart';
+import 'package:aura_client/desktop/editor/providers/flutter_code_editor_provider.dart';
 
 // Design-token contrast gate: fails CI if any text/surface color pair in
 // the V2 design system regresses below WCAG AA (4.5:1). Run as part of the
@@ -28,5 +31,34 @@ void main() {
         });
       }
     }
+  });
+
+  // The light IDE's editor field is the palette's white surface; its syntax colours must read on
+  // it, and on the light greys the editor sits beside. (Dark keeps One Dark, unchanged.)
+  group('Light editor syntax colours WCAG AA contrast', () {
+    const palette = AuraPalette.engineerLight;
+    final backgrounds = {
+      'surface': palette.surface,
+      'panel': palette.panel,
+      'background': palette.background,
+      'surfaceVariant': palette.surfaceVariant,
+    };
+    for (final token in EditorSyntaxColors.light.byToken.entries) {
+      for (final bg in backgrounds.entries) {
+        test('${token.key} on ${bg.key} meets 4.5:1', () {
+          final ratio = contrastRatio(token.value, bg.value);
+          expect(
+            ratio,
+            greaterThanOrEqualTo(4.5),
+            reason: '${token.key} is ${ratio.toStringAsFixed(2)}:1 on ${bg.key}, below WCAG AA (4.5:1)',
+          );
+        });
+      }
+    }
+
+    test('the editor picks the set by brightness', () {
+      expect(EditorSyntaxColors.of(Brightness.light), same(EditorSyntaxColors.light));
+      expect(EditorSyntaxColors.of(Brightness.dark), same(EditorSyntaxColors.dark));
+    });
   });
 }

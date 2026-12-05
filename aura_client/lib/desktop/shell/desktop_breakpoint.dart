@@ -39,7 +39,7 @@ enum DesktopBreakpoint {
     return DesktopBreakpoint.wide;
   }
 
-  /// The Explorer / Source Control / Control Center sidebar floats over the
+  /// The Explorer / Source Control sidebar floats over the
   /// editor instead of taking a column from it.
   bool get primarySidebarIsOverlay => this == DesktopBreakpoint.compact;
 
@@ -85,7 +85,7 @@ class ShellRegions {
     required this.secondaryFillsContentArea,
   });
 
-  /// Explorer / Source Control / Control Center takes its own column.
+  /// Explorer / Source Control takes its own column.
   final bool primaryDocked;
 
   /// ...or floats over the editor.

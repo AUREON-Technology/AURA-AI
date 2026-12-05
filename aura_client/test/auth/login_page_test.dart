@@ -134,6 +134,21 @@ Future<void> _press(WidgetTester tester, String label) async {
 }
 
 void main() {
+  testWidgets('the desktop IDE signs in under its own product name', (tester) async {
+    await _open(tester);
+
+    expect(find.text('AURA AI IDE'), findsOneWidget);
+    expect(find.text('AURA AI'), findsNothing);
+  }, variant: const TargetPlatformVariant({TargetPlatform.windows, TargetPlatform.linux}));
+
+  testWidgets('every other build signs in as AURA AI', (tester) async {
+    await _open(tester);
+
+    expect(find.text('AURA AI'), findsOneWidget);
+    expect(find.text('AURA AI IDE'), findsNothing);
+  }, variant: const TargetPlatformVariant(
+      {TargetPlatform.android, TargetPlatform.iOS, TargetPlatform.macOS}));
+
   group('appleSignInOffered', () {
     test('iOS, macOS and the web offer Apple', () {
       expect(appleSignInOffered(platform: TargetPlatform.iOS, isWeb: false), isTrue);

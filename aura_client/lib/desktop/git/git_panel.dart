@@ -1,4 +1,4 @@
-/// Source Control (Git) panel for Desktop IDE (D5).
+/// Source Control (Git) panel for Desktop IDE (D5), with the Engineer's "Agent tasks" at its foot.
 ///
 /// Sidebar panel shown in the primary sidebar when `ActivityBar`'s "Source Control" item is
 /// selected (`desktop_shell.dart`'s switch on `LayoutState.primarySidebarPanel`). Reads/writes
@@ -7,11 +7,14 @@
 /// D5's design decision 1 (a human's own click here is the consent).
 library;
 
+import 'dart:math' as math;
+
 import 'package:aura_client/desktop/host/host_access.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'package:aura_client/core/design_system/design_system.dart';
+import 'package:aura_client/desktop/control_center/agent_tasks_section.dart';
 import 'package:aura_client/desktop/git/git_diff_page.dart';
 import 'package:aura_client/desktop/state/desktop_application_state.dart';
 import 'package:aura_client/desktop/state/state_notifiers.dart';
@@ -152,8 +155,34 @@ class _GitPanelState extends ConsumerState<GitPanel> {
     );
   }
 
+  /// The height the git view's fixed rows and a little of the list under them (history and files)
+  /// need. Given less, the view scrolls as a whole instead of overflowing.
+  static const _minGitViewHeight = 440.0;
+  static const _conflictHeaderHeight = 56.0;
+  static const _conflictRowHeight = 44.0;
+
   @override
   Widget build(BuildContext context) {
+    // Built here rather than inside the LayoutBuilder: it watches providers.
+    final gitView = _buildGitView(context);
+    return LayoutBuilder(
+      builder: (context, constraints) => Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Expanded(child: gitView),
+          // Never more than half, so the git view above stays usable however many tasks there are.
+          ConstrainedBox(
+            constraints: BoxConstraints(maxHeight: constraints.maxHeight / 2),
+            child: const AgentTasksSection(),
+          ),
+        ],
+      ),
+    );
+  }
+
+  /// The git view, or the state that stands in for it. None of those states hides Agent tasks,
+  /// which do not depend on the open workspace.
+  Widget _buildGitView(BuildContext context) {
     final palette = AuraPalette.of(context);
     final workspace = ref.watch(workspaceNotifierProvider).activeWorkspace;
     final hostdRoots = ref.watch(workspaceNotifierProvider).hostdRoots;
@@ -164,7 +193,11 @@ class _GitPanelState extends ConsumerState<GitPanel> {
     final matchingRoot = hostdRoots.where((r) => r.path == workspace.rootPath).firstOrNull;
     if (matchingRoot == null) {
       // Not "grant" outright: with the daemon down there is nothing to grant to yet.
-      return HostAccessNotice(workspaceRoot: workspace.rootPath, grantMessage: context.l10n.gitGrantRequired);
+      return HostAccessNotice(
+        workspaceRoot: workspace.rootPath,
+        grantMessage: context.l10n.gitGrantRequired,
+        background: palette.background,
+      );
     }
 
     _maybeRefresh(workspace.id, workspace.rootPath);
@@ -184,202 +217,217 @@ class _GitPanelState extends ConsumerState<GitPanel> {
     final staged = git.files.where((f) => f.staged).toList();
     final unstaged = git.files.where((f) => !f.staged).toList();
 
+    final minHeight = _minGitViewHeight +
+        (git.conflictedFiles.isEmpty
+            ? 0
+            : _conflictHeaderHeight + _conflictRowHeight * git.conflictedFiles.length);
+
     // A Material rather than a coloured Container: the History ExpansionTile below paints its
     // background and ink splashes on the nearest Material, which a ColoredBox would hide (and
     // Flutter asserts about, in debug builds).
     return Material(
-      color: palette.surface,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Padding(
-            padding: const EdgeInsets.all(AuraSpacing.md),
-            child: Row(
+      color: palette.background,
+      child: LayoutBuilder(
+        builder: (context, constraints) => SingleChildScrollView(
+          child: SizedBox(
+            height: math.max(constraints.maxHeight, minHeight),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                Icon(Icons.source_outlined, size: 16, color: palette.textSecondary),
-                const SizedBox(width: AuraSpacing.xs),
-                Expanded(child: _BranchSelector(git: git, busy: git.busy, onSelect: _checkout)),
-                if (git.ahead > 0 || git.behind > 0)
-                  Text(
-                    '${git.ahead > 0 ? '↑${git.ahead} ' : ''}${git.behind > 0 ? '↓${git.behind}' : ''}',
-                    style: TextStyle(color: palette.textSecondary, fontSize: 12),
-                  ),
-                IconButton(
-                  icon: const Icon(Icons.refresh, size: 18),
-                  tooltip: context.l10n.commonRefresh,
-                  onPressed: () => ref.read(gitNotifierProvider.notifier).refresh(workspace.id, workspace.rootPath),
-                ),
-              ],
-            ),
-          ),
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: AuraSpacing.md),
-            child: Row(
-              children: [
-                _SyncButton(
-                  icon: Icons.cloud_download,
-                  tooltip: context.l10n.gitFetchTooltip,
-                  busy: git.busy,
-                  onPressed: () => ref.read(gitNotifierProvider.notifier).fetch(),
-                ),
-                _SyncButton(
-                  icon: Icons.arrow_downward,
-                  tooltip: context.l10n.gitPullTooltip,
-                  busy: git.busy,
-                  onPressed: () => ref.read(gitNotifierProvider.notifier).pull(),
-                ),
-                _SyncButton(
-                  icon: Icons.arrow_upward,
-                  tooltip: context.l10n.gitPushTooltip,
-                  busy: git.busy,
-                  onPressed: () => ref.read(gitNotifierProvider.notifier).push(),
-                ),
-                const Spacer(),
-                TextButton.icon(
-                  icon: const Icon(Icons.call_merge, size: 16),
-                  label: Text(context.l10n.gitMerge),
-                  onPressed: git.busy || git.branches.length < 2 ? null : _showMergeDialog,
-                ),
-                TextButton.icon(
-                  icon: const Icon(Icons.add, size: 16),
-                  label: Text(context.l10n.gitBranch),
-                  onPressed: git.busy ? null : _showCreateBranchDialog,
-                ),
-              ],
-            ),
-          ),
-          // A branch with no upstream (e.g. one just created here) cannot be pushed as it is; this
-          // is the way to give it one (decision D-01).
-          if (git.branch != null && git.upstream == null)
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: AuraSpacing.md),
-              child: Align(
-                alignment: AlignmentDirectional.centerStart,
-                child: Tooltip(
-                  message: context.l10n.gitPublishTooltip,
-                  child: TextButton.icon(
-                    icon: const Icon(Icons.cloud_upload_outlined, size: 16),
-                    label: Text(context.l10n.gitPublishBranch),
-                    onPressed: git.busy ? null : _publishBranch,
-                  ),
-                ),
-              ),
-            ),
-          if (git.conflictedFiles.isNotEmpty)
-            _ConflictBanner(
-              conflictedFiles: git.conflictedFiles,
-              busy: git.busy,
-              palette: palette,
-              onOpenFile: _openConflictedFile,
-              onMarkResolved: (path) => ref.read(gitNotifierProvider.notifier).stage([path]),
-              onAbort: () => ref.read(gitNotifierProvider.notifier).abortMerge(),
-            ),
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: AuraSpacing.md),
-            child: AuraTextField(
-              controller: _messageController,
-              hintText: context.l10n.gitCommitMessageHint,
-              maxLines: 2,
-            ),
-          ),
-          Padding(
-            padding: const EdgeInsets.all(AuraSpacing.md),
-            child: AuraButton(
-              label: git.busy ? context.l10n.gitWorking : context.l10n.gitCommit,
-              expand: true,
-              onPressed: staged.isEmpty || git.busy || _messageController.text.trim().isEmpty
-                  ? null
-                  : () async {
-                      final committed =
-                          await ref.read(gitNotifierProvider.notifier).commit(_messageController.text.trim());
-                      if (!committed || !mounted) return;
-                      _messageController.clear();
-                      if (_historyExpanded) {
-                        await ref.read(gitNotifierProvider.notifier).loadLog();
-                      }
-                    },
-            ),
-          ),
-          ExpansionTile(
-            title: Text(
-              context.l10n.gitHistory,
-              style: TextStyle(color: palette.textSecondary, fontSize: 11, fontWeight: FontWeight.w600),
-            ),
-            tilePadding: const EdgeInsets.symmetric(horizontal: AuraSpacing.md),
-            initiallyExpanded: _historyExpanded,
-            onExpansionChanged: (expanded) {
-              setState(() => _historyExpanded = expanded);
-              if (expanded && ref.read(gitNotifierProvider).commits.isEmpty) {
-                ref.read(gitNotifierProvider.notifier).loadLog();
-              }
-            },
-            children: [
-              if (git.commits.isEmpty)
                 Padding(
-                  padding: const EdgeInsets.fromLTRB(AuraSpacing.md, 0, AuraSpacing.md, AuraSpacing.sm),
-                  child: Align(
-                    alignment: AlignmentDirectional.centerStart,
-                    child: Text(context.l10n.gitNoCommits, style: TextStyle(color: palette.textDisabled, fontSize: 12)),
-                  ),
-                )
-              else
-                for (final commit in git.commits) _CommitRow(commit: commit, palette: palette),
-            ],
-          ),
-          Expanded(
-            child: ListView(
-              children: [
-                if (staged.isNotEmpty)
-                  _Section(
-                    title: context.l10n.gitStagedChanges,
-                    palette: palette,
-                    trailing: TextButton(
-                      onPressed: git.busy
-                          ? null
-                          : () => ref.read(gitNotifierProvider.notifier).unstage(staged.map((f) => f.path).toList()),
-                      child: Text(context.l10n.gitUnstageAll),
-                    ),
+                  padding: const EdgeInsets.all(AuraSpacing.md),
+                  child: Row(
                     children: [
-                      for (final file in staged)
-                        _FileRow(
-                          file: file,
-                          palette: palette,
-                          actionIcon: Icons.remove,
-                          actionTooltip: context.l10n.gitUnstage,
-                          onAction: git.busy ? null : () => ref.read(gitNotifierProvider.notifier).unstage([file.path]),
-                          onTap: () => _openDiff(context, file.path, GitDiffScope.staged),
+                      Icon(Icons.source_outlined, size: 16, color: palette.textSecondary),
+                      const SizedBox(width: AuraSpacing.xs),
+                      Expanded(child: _BranchSelector(git: git, busy: git.busy, onSelect: _checkout)),
+                      if (git.ahead > 0 || git.behind > 0)
+                        Text(
+                          '${git.ahead > 0 ? '↑${git.ahead} ' : ''}${git.behind > 0 ? '↓${git.behind}' : ''}',
+                          style: TextStyle(color: palette.textSecondary, fontSize: 12),
                         ),
+                      IconButton(
+                        icon: const Icon(Icons.refresh, size: 18),
+                        tooltip: context.l10n.commonRefresh,
+                        onPressed: () => ref.read(gitNotifierProvider.notifier).refresh(workspace.id, workspace.rootPath),
+                      ),
                     ],
                   ),
-                if (unstaged.isNotEmpty)
-                  _Section(
-                    title: context.l10n.gitChanges,
-                    palette: palette,
-                    trailing: TextButton(
-                      onPressed: git.busy ? null : () => ref.read(gitNotifierProvider.notifier).stageAll(),
-                      child: Text(context.l10n.gitStageAll),
-                    ),
+                ),
+                Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: AuraSpacing.md),
+                  child: Row(
                     children: [
-                      for (final file in unstaged)
-                        _FileRow(
-                          file: file,
-                          palette: palette,
-                          actionIcon: Icons.add,
-                          actionTooltip: context.l10n.gitStage,
-                          onAction: git.busy ? null : () => ref.read(gitNotifierProvider.notifier).stage([file.path]),
-                          onTap: () => _openDiff(context, file.path, GitDiffScope.workingTree),
-                        ),
+                      _SyncButton(
+                        icon: Icons.cloud_download,
+                        tooltip: context.l10n.gitFetchTooltip,
+                        busy: git.busy,
+                        onPressed: () => ref.read(gitNotifierProvider.notifier).fetch(),
+                      ),
+                      _SyncButton(
+                        icon: Icons.arrow_downward,
+                        tooltip: context.l10n.gitPullTooltip,
+                        busy: git.busy,
+                        onPressed: () => ref.read(gitNotifierProvider.notifier).pull(),
+                      ),
+                      _SyncButton(
+                        icon: Icons.arrow_upward,
+                        tooltip: context.l10n.gitPushTooltip,
+                        busy: git.busy,
+                        onPressed: () => ref.read(gitNotifierProvider.notifier).push(),
+                      ),
+                      const Spacer(),
+                      TextButton.icon(
+                        icon: const Icon(Icons.call_merge, size: 16),
+                        label: Text(context.l10n.gitMerge),
+                        onPressed: git.busy || git.branches.length < 2 ? null : _showMergeDialog,
+                      ),
+                      TextButton.icon(
+                        icon: const Icon(Icons.add, size: 16),
+                        label: Text(context.l10n.gitBranch),
+                        onPressed: git.busy ? null : _showCreateBranchDialog,
+                      ),
                     ],
                   ),
-                if (staged.isEmpty && unstaged.isEmpty)
+                ),
+                // A branch with no upstream (e.g. one just created here) cannot be pushed as it is; this
+                // is the way to give it one (decision D-01).
+                if (git.branch != null && git.upstream == null)
                   Padding(
-                    padding: const EdgeInsets.all(AuraSpacing.lg),
-                    child: Text(context.l10n.gitNoChanges, style: TextStyle(color: palette.textSecondary)),
+                    padding: const EdgeInsets.symmetric(horizontal: AuraSpacing.md),
+                    child: Align(
+                      alignment: AlignmentDirectional.centerStart,
+                      child: Tooltip(
+                        message: context.l10n.gitPublishTooltip,
+                        child: TextButton.icon(
+                          icon: const Icon(Icons.cloud_upload_outlined, size: 16),
+                          label: Text(context.l10n.gitPublishBranch),
+                          onPressed: git.busy ? null : _publishBranch,
+                        ),
+                      ),
+                    ),
                   ),
+                if (git.conflictedFiles.isNotEmpty)
+                  _ConflictBanner(
+                    conflictedFiles: git.conflictedFiles,
+                    busy: git.busy,
+                    palette: palette,
+                    onOpenFile: _openConflictedFile,
+                    onMarkResolved: (path) => ref.read(gitNotifierProvider.notifier).stage([path]),
+                    onAbort: () => ref.read(gitNotifierProvider.notifier).abortMerge(),
+                  ),
+                Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: AuraSpacing.md),
+                  child: AuraTextField(
+                    controller: _messageController,
+                    hintText: context.l10n.gitCommitMessageHint,
+                    maxLines: 2,
+                  ),
+                ),
+                Padding(
+                  padding: const EdgeInsets.all(AuraSpacing.md),
+                  child: AuraButton(
+                    label: git.busy ? context.l10n.gitWorking : context.l10n.gitCommit,
+                    expand: true,
+                    onPressed: staged.isEmpty || git.busy || _messageController.text.trim().isEmpty
+                        ? null
+                        : () async {
+                            final committed =
+                                await ref.read(gitNotifierProvider.notifier).commit(_messageController.text.trim());
+                            if (!committed || !mounted) return;
+                            _messageController.clear();
+                            if (_historyExpanded) {
+                              await ref.read(gitNotifierProvider.notifier).loadLog();
+                            }
+                          },
+                  ),
+                ),
+                Expanded(
+                  child: ListView(
+                    children: [
+                      if (staged.isNotEmpty)
+                        _Section(
+                          title: context.l10n.gitStagedChanges,
+                          palette: palette,
+                          trailing: TextButton(
+                            onPressed: git.busy
+                                ? null
+                                : () => ref.read(gitNotifierProvider.notifier).unstage(staged.map((f) => f.path).toList()),
+                            child: Text(context.l10n.gitUnstageAll),
+                          ),
+                          children: [
+                            for (final file in staged)
+                              _FileRow(
+                                file: file,
+                                palette: palette,
+                                actionIcon: Icons.remove,
+                                actionTooltip: context.l10n.gitUnstage,
+                                onAction: git.busy ? null : () => ref.read(gitNotifierProvider.notifier).unstage([file.path]),
+                                onTap: () => _openDiff(context, file.path, GitDiffScope.staged),
+                              ),
+                          ],
+                        ),
+                      if (unstaged.isNotEmpty)
+                        _Section(
+                          title: context.l10n.gitChanges,
+                          palette: palette,
+                          trailing: TextButton(
+                            onPressed: git.busy ? null : () => ref.read(gitNotifierProvider.notifier).stageAll(),
+                            child: Text(context.l10n.gitStageAll),
+                          ),
+                          children: [
+                            for (final file in unstaged)
+                              _FileRow(
+                                file: file,
+                                palette: palette,
+                                actionIcon: Icons.add,
+                                actionTooltip: context.l10n.gitStage,
+                                onAction: git.busy ? null : () => ref.read(gitNotifierProvider.notifier).stage([file.path]),
+                                onTap: () => _openDiff(context, file.path, GitDiffScope.workingTree),
+                              ),
+                          ],
+                        ),
+                      if (staged.isEmpty && unstaged.isEmpty)
+                        Padding(
+                          padding: const EdgeInsets.all(AuraSpacing.lg),
+                          child: Text(context.l10n.gitNoChanges, style: TextStyle(color: palette.textSecondary)),
+                        ),
+                      // History scrolls with the file list: it has no bound of its own, and
+                      // outside a scroll view a long log overflows the panel. It comes after the
+                      // files, so an open history never pushes Stage All out of view.
+                      ExpansionTile(
+                        title: Text(
+                          context.l10n.gitHistory,
+                          style: TextStyle(color: palette.textSecondary, fontSize: 11, fontWeight: FontWeight.w600),
+                        ),
+                        tilePadding: const EdgeInsets.symmetric(horizontal: AuraSpacing.md),
+                        initiallyExpanded: _historyExpanded,
+                        onExpansionChanged: (expanded) {
+                          setState(() => _historyExpanded = expanded);
+                          if (expanded && ref.read(gitNotifierProvider).commits.isEmpty) {
+                            ref.read(gitNotifierProvider.notifier).loadLog();
+                          }
+                        },
+                        children: [
+                          if (git.commits.isEmpty)
+                            Padding(
+                              padding: const EdgeInsets.fromLTRB(AuraSpacing.md, 0, AuraSpacing.md, AuraSpacing.sm),
+                              child: Align(
+                                alignment: AlignmentDirectional.centerStart,
+                                child: Text(context.l10n.gitNoCommits, style: TextStyle(color: palette.textDisabled, fontSize: 12)),
+                              ),
+                            )
+                          else
+                            for (final commit in git.commits) _CommitRow(commit: commit, palette: palette),
+                        ],
+                      ),
+                    ],
+                  ),
+                ),
               ],
             ),
           ),
-        ],
+        ),
       ),
     );
   }
@@ -440,7 +488,7 @@ class _BranchSelector extends StatelessWidget {
 
 /// Shown when [GitState.conflictedFiles] is non-empty -- the human checkout/pull/merge path's
 /// resolution UI the 2026-09-25 audit found missing entirely (it existed only for the separate
-/// agent-worktree merge flow in Control Center). Each file opens in the editor for the human to
+/// agent-worktree merge flow in Agent tasks). Each file opens in the editor for the human to
 /// resolve by hand; "Mark Resolved" just stages it (`git add`), same as the existing "Stage"
 /// action elsewhere in this panel -- git itself doesn't distinguish a conflict-resolving stage
 /// from any other. The merge finishes via this panel's existing Commit button once every
@@ -669,9 +717,10 @@ class _Centered extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Container(
-      color: palette.surface,
+      color: palette.background,
       child: Center(
-        child: Padding(
+        // Scrolls: below Agent tasks this can get half the panel, and a git error can be long.
+        child: SingleChildScrollView(
           padding: const EdgeInsets.all(AuraSpacing.lg),
           child: Column(
             mainAxisSize: MainAxisSize.min,

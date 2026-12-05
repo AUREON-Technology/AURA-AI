@@ -1107,14 +1107,18 @@ class LayoutNotifier extends StateNotifier<LayoutState> {
         showPrimarySidebar: visibility['showPrimarySidebar'] as bool? ?? defaults.showPrimarySidebar,
         showSecondarySidebar: visibility['showSecondarySidebar'] as bool? ?? defaults.showSecondarySidebar,
         showBottomPanel: visibility['showBottomPanel'] as bool? ?? defaults.showBottomPanel,
-        primarySidebarPanel: PrimarySidebarPanel.values
-                .firstWhereOrNull((p) => p.name == visibility['primarySidebarPanel']) ??
-            defaults.primarySidebarPanel,
+        primarySidebarPanel: _panelNamed(visibility['primarySidebarPanel']) ?? defaults.primarySidebarPanel,
       );
     } catch (_) {
       state = LayoutState(workspaceId: workspaceId);
     }
   }
+
+  /// The panel stored as [name]. Layouts saved before the Control Center moved into Source Control
+  /// as "Agent tasks" name it `controlCenter`.
+  static PrimarySidebarPanel? _panelNamed(Object? name) => name == 'controlCenter'
+      ? PrimarySidebarPanel.sourceControl
+      : PrimarySidebarPanel.values.firstWhereOrNull((p) => p.name == name);
 
   /// Persists the full current layout immediately -- used for toggles/panel
   /// switches, which are infrequent enough not to need debouncing.
@@ -1201,14 +1205,6 @@ class LayoutNotifier extends StateNotifier<LayoutState> {
     unawaited(_persist());
   }
 
-  /// Shows the "Agent Review" panel in the primary sidebar -- D9's activity-bar wiring, closing
-  /// the D6 stub on `ActivityBar`'s "AURA" item.
-  void showControlCenterPanel() {
-    state = state.copyWith(showPrimarySidebar: true, primarySidebarPanel: PrimarySidebarPanel.controlCenter);
-    _publishVisibility('primary', true);
-    unawaited(_persist());
-  }
-
   void toggleSecondarySidebar() {
     state = state.copyWith(showSecondarySidebar: !state.showSecondarySidebar);
     _publishVisibility('secondary', state.showSecondarySidebar);
@@ -1219,6 +1215,16 @@ class LayoutNotifier extends StateNotifier<LayoutState> {
     state = state.copyWith(showBottomPanel: !state.showBottomPanel);
     _publishVisibility('bottom', state.showBottomPanel);
     unawaited(_persist());
+  }
+
+  /// Draws Settings over the editor area, on [category]. Neither this nor [closeSettings] saves
+  /// anything: see [LayoutState.showSettings].
+  void openSettings([IdeSettingsCategory category = IdeSettingsCategory.commonlyUsed]) {
+    state = state.copyWith(showSettings: true, settingsCategory: category);
+  }
+
+  void closeSettings() {
+    if (state.showSettings) state = state.copyWith(showSettings: false);
   }
 
   /// No-ops silently when no workspace is open yet -- visibility toggles are reachable
@@ -1422,7 +1428,7 @@ final workspaceNotifierProvider = StateNotifierProvider<WorkspaceNotifier, Works
   // Keep hostdRoots in sync with the daemon's actual granted/trusted roots, the same way
   // hostNotifierProvider mirrors hostdStatusProvider into its own grantedRoots. Without this,
   // hostdRoots stayed at its default empty list until the user re-ran the "Open Folder" grant
-  // flow in *this* session (the only other writer, in workspace_welcome_page.dart /
+  // flow in *this* session (the only other writer, in open_folder.dart /
   // workspace_manager_page.dart) -- so reopening an already-granted workspace from Recent left
   // GitPanel/TerminalView showing "Grant this workspace..." for a root the daemon already trusts.
   ref.listen(hostdStatusProvider, (previous, next) {

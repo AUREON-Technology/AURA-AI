@@ -1,6 +1,6 @@
 /// Keyboard shortcuts for Desktop IDE.
 ///
-/// Handles Ctrl+S, Ctrl+W, Ctrl+P, Ctrl+`, Ctrl+B, etc.
+/// Handles Ctrl+S, Ctrl+W, Ctrl+P, Ctrl+`, Ctrl+B, Ctrl+, Ctrl+L, F10 etc.
 library;
 
 import 'package:flutter/material.dart';
@@ -13,7 +13,7 @@ import 'package:aura_client/desktop/events/ide_event.dart';
 
 /// Widget that wraps the desktop shell with keyboard shortcuts.
 class DesktopShortcuts extends ConsumerWidget {
-  const DesktopShortcuts({super.key, required this.child, this.onDismissOverlay});
+  const DesktopShortcuts({super.key, required this.child, this.onDismissOverlay, this.onOpenMenuBar});
 
   final Widget child;
 
@@ -27,6 +27,10 @@ class DesktopShortcuts extends ConsumerWidget {
   /// autofocuses the entire shell — a Shortcuts widget inside it would never
   /// be reached.
   final VoidCallback? onDismissOverlay;
+
+  /// Enters the menu bar (F10, as on Windows) by opening its first menu, from where the arrow
+  /// keys and Enter drive the menus. Bound only when there is a menu bar.
+  final VoidCallback? onOpenMenuBar;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -51,12 +55,18 @@ class DesktopShortcuts extends ConsumerWidget {
       // Focus terminal
       const SingleActivator(LogicalKeyboardKey.backquote, control: true): const _FocusTerminalIntent(),
       const SingleActivator(LogicalKeyboardKey.backquote, meta: true): const _FocusTerminalIntent(),
+      // Settings
+      const SingleActivator(LogicalKeyboardKey.comma, control: true): const _OpenSettingsIntent(),
+      const SingleActivator(LogicalKeyboardKey.comma, meta: true): const _OpenSettingsIntent(),
       // Toggle sidebar
       const SingleActivator(LogicalKeyboardKey.keyB, control: true): const _ToggleSidebarIntent(),
       const SingleActivator(LogicalKeyboardKey.keyB, meta: true): const _ToggleSidebarIntent(),
       // Toggle secondary sidebar
       const SingleActivator(LogicalKeyboardKey.keyJ, control: true): const _ToggleSecondarySidebarIntent(),
       const SingleActivator(LogicalKeyboardKey.keyJ, meta: true): const _ToggleSecondarySidebarIntent(),
+      // Open the chat ("Code with Agent Ctrl+L"). Opens only; Ctrl/Cmd+J above still toggles.
+      const SingleActivator(LogicalKeyboardKey.keyL, control: true): const _OpenChatIntent(),
+      const SingleActivator(LogicalKeyboardKey.keyL, meta: true): const _OpenChatIntent(),
       // Toggle bottom panel
       const SingleActivator(LogicalKeyboardKey.keyJ, control: true, shift: true): const _ToggleBottomPanelIntent(),
       const SingleActivator(LogicalKeyboardKey.keyJ, meta: true, shift: true): const _ToggleBottomPanelIntent(),
@@ -67,12 +77,16 @@ class DesktopShortcuts extends ConsumerWidget {
       const SingleActivator(LogicalKeyboardKey.space, meta: true): const _RequestInlineCompletionIntent(),
       if (onDismissOverlay != null)
         const SingleActivator(LogicalKeyboardKey.escape): const _DismissOverlayIntent(),
+      if (onOpenMenuBar != null) const SingleActivator(LogicalKeyboardKey.f10): const _OpenMenuBarIntent(),
     };
 
     return Actions(
       actions: {
         _SaveIntent: CallbackAction<_SaveIntent>(onInvoke: (_) => saveActiveFile(ref, context: context)),
-        _CloseTabIntent: CallbackAction<_CloseTabIntent>(onInvoke: (_) => _handleCloseTab(ref)),
+        _CloseTabIntent: CallbackAction<_CloseTabIntent>(onInvoke: (_) => closeActiveEditor(ref)),
+        _OpenSettingsIntent: CallbackAction<_OpenSettingsIntent>(
+          onInvoke: (_) => ref.read(ideEventBusProvider).publish(const ShowSettingsRequested()),
+        ),
         _QuickOpenIntent: CallbackAction<_QuickOpenIntent>(onInvoke: (_) => _handleQuickOpen(ref)),
         _CommandPaletteIntent: CallbackAction<_CommandPaletteIntent>(
           onInvoke: (_) =>
@@ -81,24 +95,18 @@ class DesktopShortcuts extends ConsumerWidget {
         _FocusTerminalIntent: CallbackAction<_FocusTerminalIntent>(onInvoke: (_) => _handleFocusTerminal(ref)),
         _ToggleSidebarIntent: CallbackAction<_ToggleSidebarIntent>(onInvoke: (_) => _handleToggleSidebar(ref)),
         _ToggleSecondarySidebarIntent: CallbackAction<_ToggleSecondarySidebarIntent>(onInvoke: (_) => _handleToggleSecondarySidebar(ref)),
+        _OpenChatIntent: CallbackAction<_OpenChatIntent>(onInvoke: (_) => openChat(ref)),
         _ToggleBottomPanelIntent: CallbackAction<_ToggleBottomPanelIntent>(onInvoke: (_) => _handleToggleBottomPanel(ref)),
         _RequestInlineCompletionIntent: CallbackAction<_RequestInlineCompletionIntent>(onInvoke: (_) => _handleRequestInlineCompletion(ref)),
         if (onDismissOverlay != null)
           _DismissOverlayIntent: CallbackAction<_DismissOverlayIntent>(
             onInvoke: (_) => onDismissOverlay!(),
           ),
+        if (onOpenMenuBar != null)
+          _OpenMenuBarIntent: CallbackAction<_OpenMenuBarIntent>(onInvoke: (_) => onOpenMenuBar!()),
       },
       child: Shortcuts(shortcuts: shortcuts, child: Focus(autofocus: true, child: child)),
     );
-  }
-
-  void _handleCloseTab(WidgetRef ref) {
-    final activeTab = ref.read(editorNotifierProvider).activeTab;
-    if (activeTab == null) return;
-    // Silently no-ops if the tab is dirty (closeTab's default, safe behavior) —
-    // the unsaved-changes prompt lives on the tab bar's close button
-    // (EditorTabBar), which has a BuildContext to show it from.
-    ref.read(editorNotifierProvider.notifier).closeTab(activeTab.id);
   }
 
   void _handleQuickOpen(WidgetRef ref) {
@@ -131,6 +139,7 @@ class DesktopShortcuts extends ConsumerWidget {
 class _SaveIntent extends Intent { const _SaveIntent(); }
 class _CloseTabIntent extends Intent { const _CloseTabIntent(); }
 class _QuickOpenIntent extends Intent { const _QuickOpenIntent(); }
+class _OpenSettingsIntent extends Intent { const _OpenSettingsIntent(); }
 class _CommandPaletteIntent extends Intent { const _CommandPaletteIntent(); }
 class _FocusTerminalIntent extends Intent { const _FocusTerminalIntent(); }
 class _ToggleSidebarIntent extends Intent { const _ToggleSidebarIntent(); }
@@ -138,3 +147,5 @@ class _ToggleSecondarySidebarIntent extends Intent { const _ToggleSecondarySideb
 class _ToggleBottomPanelIntent extends Intent { const _ToggleBottomPanelIntent(); }
 class _RequestInlineCompletionIntent extends Intent { const _RequestInlineCompletionIntent(); }
 class _DismissOverlayIntent extends Intent { const _DismissOverlayIntent(); }
+class _OpenChatIntent extends Intent { const _OpenChatIntent(); }
+class _OpenMenuBarIntent extends Intent { const _OpenMenuBarIntent(); }
