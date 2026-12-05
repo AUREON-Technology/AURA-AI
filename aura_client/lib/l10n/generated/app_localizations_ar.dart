@@ -7018,4 +7018,297 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String get ideCmdSettingsCoversFile => 'الإعدادات مغطية الملف';
+
+  @override
+  String get ideMenuFile => 'ملف';
+
+  @override
+  String get ideMenuEdit => 'تعديل';
+
+  @override
+  String get ideMenuSelection => 'تحديد';
+
+  @override
+  String get ideMenuView => 'عرض';
+
+  @override
+  String get ideMenuGo => 'انتقال';
+
+  @override
+  String get ideMenuRun => 'تشغيل';
+
+  @override
+  String get ideMenuTerminal => 'التيرمينال';
+
+  @override
+  String get ideMenuHelp => 'مساعدة';
+
+  @override
+  String get ideMenuApplication => 'قايمة التطبيق';
+
+  @override
+  String get ideMenuNewFile => 'ملف جديد';
+
+  @override
+  String get ideMenuNewWindow => 'شباك جديد';
+
+  @override
+  String get ideMenuOpenFile => 'فتح ملف...';
+
+  @override
+  String get ideMenuOpenFolder => 'فتح فولدر...';
+
+  @override
+  String get ideMenuOpenRecent => 'فتح الأخير';
+
+  @override
+  String get ideMenuSave => 'حفظ';
+
+  @override
+  String get ideMenuSaveAs => 'حفظ باسم...';
+
+  @override
+  String get ideMenuSaveAll => 'حفظ الكل';
+
+  @override
+  String get ideMenuAutoSave => 'حفظ تلقائي';
+
+  @override
+  String get ideMenuPreferences => 'التفضيلات';
+
+  @override
+  String get ideMenuCloseFolder => 'قفل الفولدر';
+
+  @override
+  String get ideMenuExit => 'خروج';
+
+  @override
+  String get ideMenuUndo => 'تراجع';
+
+  @override
+  String get ideMenuRedo => 'إعادة';
+
+  @override
+  String get ideMenuCut => 'قص';
+
+  @override
+  String get ideMenuCopy => 'نسخ';
+
+  @override
+  String get ideMenuPaste => 'لصق';
+
+  @override
+  String get ideMenuFind => 'بحث';
+
+  @override
+  String get ideMenuReplace => 'استبدال';
+
+  @override
+  String get ideMenuFindInFiles => 'بحث في الملفات';
+
+  @override
+  String get ideMenuToggleLineComment => 'تعليق السطر أو إلغاؤه';
+
+  @override
+  String get ideMenuToggleBlockComment => 'تعليق البلوك أو إلغاؤه';
+
+  @override
+  String get ideMenuSelectAll => 'تحديد الكل';
+
+  @override
+  String get ideMenuExpandSelection => 'توسيع التحديد';
+
+  @override
+  String get ideMenuShrinkSelection => 'تضييق التحديد';
+
+  @override
+  String get ideMenuCopyLineUp => 'نسخ السطر لفوق';
+
+  @override
+  String get ideMenuCopyLineDown => 'نسخ السطر لتحت';
+
+  @override
+  String get ideMenuMoveLineUp => 'نقل السطر لفوق';
+
+  @override
+  String get ideMenuMoveLineDown => 'نقل السطر لتحت';
+
+  @override
+  String get ideMenuAddCursorAbove => 'إضافة مؤشر فوق';
+
+  @override
+  String get ideMenuAddCursorBelow => 'إضافة مؤشر تحت';
+
+  @override
+  String get ideMenuCommandPalette => 'لوحة الأوامر...';
+
+  @override
+  String get ideMenuOpenView => 'فتح عرض...';
+
+  @override
+  String get ideMenuAppearance => 'المظهر';
+
+  @override
+  String get ideMenuEditorLayout => 'ترتيب المحرر';
+
+  @override
+  String get ideMenuExplorer => 'المستكشف';
+
+  @override
+  String get ideMenuSearch => 'البحث';
+
+  @override
+  String get ideMenuSourceControl => 'التحكم في الإصدارات';
+
+  @override
+  String get ideMenuAgentTasks => 'مهام الـ Agent';
+
+  @override
+  String get ideMenuChat => 'الشات';
+
+  @override
+  String get ideMenuExtensions => 'الإضافات';
+
+  @override
+  String get ideMenuBack => 'رجوع';
+
+  @override
+  String get ideMenuForward => 'قدام';
+
+  @override
+  String get ideMenuGoToSymbol => 'روح لرمز...';
+
+  @override
+  String get ideMenuGoToDefinition => 'روح للتعريف';
+
+  @override
+  String get ideMenuGoToLine => 'روح لسطر/عمود...';
+
+  @override
+  String get ideMenuNextProblem => 'المشكلة اللي بعدها';
+
+  @override
+  String get ideMenuPreviousProblem => 'المشكلة اللي قبلها';
+
+  @override
+  String get ideMenuStartDebugging => 'ابدأ الـ Debugging';
+
+  @override
+  String get ideMenuRunWithoutDebugging => 'شغّل من غير Debugging';
+
+  @override
+  String get ideMenuStopDebugging => 'وقّف الـ Debugging';
+
+  @override
+  String get ideMenuRestartDebugging => 'أعد تشغيل الـ Debugging';
+
+  @override
+  String get ideMenuOpenConfigurations => 'فتح إعدادات التشغيل';
+
+  @override
+  String get ideMenuAddConfiguration => 'إضافة إعداد...';
+
+  @override
+  String get ideMenuStepOver => 'تخطّي الخطوة';
+
+  @override
+  String get ideMenuStepInto => 'ادخل في الخطوة';
+
+  @override
+  String get ideMenuStepOut => 'اخرج من الخطوة';
+
+  @override
+  String get ideMenuToggleBreakpoint => 'تفعيل أو إلغاء Breakpoint';
+
+  @override
+  String get ideMenuNewTerminal => 'تيرمينال جديد';
+
+  @override
+  String get ideMenuSplitTerminal => 'تقسيم التيرمينال';
+
+  @override
+  String get ideMenuRunTask => 'تشغيل Task...';
+
+  @override
+  String get ideMenuRunBuildTask => 'تشغيل Build Task...';
+
+  @override
+  String get ideMenuRunActiveFile => 'تشغيل الملف المفتوح';
+
+  @override
+  String get ideMenuConfigureTasks => 'ضبط الـ Tasks...';
+
+  @override
+  String get ideMenuWelcome => 'الترحيب';
+
+  @override
+  String get ideMenuDocumentation => 'التوثيق';
+
+  @override
+  String get ideMenuShowAllCommands => 'إظهار كل الأوامر';
+
+  @override
+  String get ideMenuKeyboardShortcuts => 'اختصارات الكيبورد';
+
+  @override
+  String get ideMenuReportIssue => 'الإبلاغ عن مشكلة';
+
+  @override
+  String get ideMenuToggleDevTools => 'أدوات المطورين';
+
+  @override
+  String get ideMenuCheckForUpdates => 'دوّر على تحديثات...';
+
+  @override
+  String get ideMenuAbout => 'عن البرنامج';
+
+  @override
+  String get ideCmdGroupEdit => 'تعديل';
+
+  @override
+  String get ideCmdExit => 'اقفل AURA AI IDE';
+
+  @override
+  String get ideCmdShowProblems => 'إظهار المشاكل';
+
+  @override
+  String get ideCmdShowOutput => 'إظهار الـ Output';
+
+  @override
+  String get ideCmdShowDebugConsole => 'إظهار الـ Debug Console';
+
+  @override
+  String get ideCmdEditUseMenu => 'استخدم قايمة تعديل أو الكيبورد';
+
+  @override
+  String get ideCmdNoTextFocus => 'مفيش خانة كتابة كانت متحددة';
+
+  @override
+  String get ideCmdNothingSelected => 'مفيش حاجة متحددة';
+
+  @override
+  String get ideCmdReadOnlyText => 'النص ده مينفعش يتعدّل';
+
+  @override
+  String get ideCmdNeedsWindow => 'افتحه من شباك الـ IDE';
+
+  @override
+  String get ideTitleShowChat => 'إظهار الشات';
+
+  @override
+  String get ideTitleHideChat => 'إخفاء الشات';
+
+  @override
+  String get ideWindowMinimize => 'تصغير';
+
+  @override
+  String get ideWindowMaximize => 'تكبير';
+
+  @override
+  String get ideWindowClose => 'قفل';
+
+  @override
+  String ideTitleSearch(String shortcut) {
+    return 'دوّر في الأوامر ($shortcut)';
+  }
 }

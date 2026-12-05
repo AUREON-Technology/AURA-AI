@@ -17,9 +17,14 @@ import 'package:aura_client/desktop/output/output_panel.dart';
 import 'package:aura_client/desktop/terminal/terminal_view.dart';
 import 'package:aura_client/l10n/l10n.dart';
 
-/// Index of the Terminal tab in [_BottomPanelState._tabController] -- must match the order the
-/// tabs are declared in below.
-const _terminalTabIndex = 0;
+/// Where [tab] sits in the tab strip below -- must match the order the tabs are declared in. The
+/// enum's own order is not the strip's, so every value is mapped by name.
+int bottomTabIndex(BottomTab tab) => switch (tab) {
+      BottomTab.terminal => 0,
+      BottomTab.output => 1,
+      BottomTab.problems => 2,
+      BottomTab.debugConsole => 3,
+    };
 
 class BottomPanel extends ConsumerStatefulWidget {
   const BottomPanel({super.key});
@@ -40,7 +45,8 @@ class _BottomPanelState extends ConsumerState<BottomPanel> with SingleTickerProv
     // "Open in Terminal" from the Explorer's context menu) with nothing ever subscribed to it --
     // this is that missing subscriber.
     _eventSub = ref.read(ideEventBusProvider).stream.listen((event) {
-      if (event is FocusTerminalRequested) _tabController.animateTo(_terminalTabIndex);
+      if (event is FocusTerminalRequested) _tabController.animateTo(bottomTabIndex(BottomTab.terminal));
+      if (event is ShowBottomTabRequested) _tabController.animateTo(bottomTabIndex(event.tab));
     });
   }
 

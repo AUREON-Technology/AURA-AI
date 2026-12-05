@@ -86,21 +86,10 @@ class ActivityBar extends ConsumerWidget {
       color: palette.surface,
       child: Column(
         children: [
-          // App icon / logo
-          Padding(
-            padding: EdgeInsets.all(ideDensity.spacingScale * AuraSpacing.md),
-            child: ClipRRect(
-              borderRadius: BorderRadius.circular(AuraRadius.sm),
-              child: Image.asset(
-                'assets/app_icon.png',
-                width: 28,
-                height: 28,
-                fit: BoxFit.contain,
-              ),
-            ),
-          ),
-          // Activity items sit right under the logo, as in every IDE: they used to be centred
-          // between two Spacers, leaving a third of the bar empty above them.
+          // The logo is in the title bar now (title_bar.dart), as in the design; the items start
+          // at the top. They used to be centred between two Spacers, leaving a third of the bar
+          // empty above them.
+          SizedBox(height: ideDensity.spacingScale * AuraSpacing.md),
           _ActivityItem(
             icon: Icons.folder_outlined,
             selectedIcon: Icons.folder,

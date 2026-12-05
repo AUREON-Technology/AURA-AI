@@ -126,7 +126,25 @@ class _ManagedWindowChrome implements WindowChrome {
 
   @override
   Widget dragArea({required Widget child}) => isCustom ? DragToMoveArea(child: child) : child;
+
+  /// With the title bar hidden, the plugin's `WM_NCCALCSIZE` handling (windows/
+  /// window_manager_plugin.cpp) keeps an 8 px non-client border on the left, right and bottom,
+  /// where Windows still resizes the window, but starts the client area at the window's top edge
+  /// (Windows 11; 1 px on Windows 10), so the top edge and its corners no longer resize. A thin
+  /// strip there asks the window to resize from that edge.
+  @override
+  Widget resizeArea({required Widget child}) => isCustom
+      ? DragToResizeArea(
+          resizeEdgeSize: kTopResizeEdge,
+          enableResizeEdges: const [ResizeEdge.topLeft, ResizeEdge.top, ResizeEdge.topRight],
+          child: child,
+        )
+      : child;
 }
+
+/// How tall the top resize strip is: enough to find with the mouse, too little to cover a control.
+@visibleForTesting
+const double kTopResizeEdge = 4;
 
 /// Takes over closing the IDE window and, with [hideSystemTitleBar], hides the system title
 /// bar. [beforeClose] is what the system's close button runs before the window closes.

@@ -11753,6 +11753,588 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Settings is covering the file'**
   String get ideCmdSettingsCoversFile;
+
+  /// Desktop IDE menu bar: File menu
+  ///
+  /// In en, this message translates to:
+  /// **'File'**
+  String get ideMenuFile;
+
+  /// Desktop IDE menu bar: Edit menu
+  ///
+  /// In en, this message translates to:
+  /// **'Edit'**
+  String get ideMenuEdit;
+
+  /// Desktop IDE menu bar: Selection menu
+  ///
+  /// In en, this message translates to:
+  /// **'Selection'**
+  String get ideMenuSelection;
+
+  /// Desktop IDE menu bar: View menu
+  ///
+  /// In en, this message translates to:
+  /// **'View'**
+  String get ideMenuView;
+
+  /// Desktop IDE menu bar: Go menu
+  ///
+  /// In en, this message translates to:
+  /// **'Go'**
+  String get ideMenuGo;
+
+  /// Desktop IDE menu bar: Run menu, and the Run view in the View menu
+  ///
+  /// In en, this message translates to:
+  /// **'Run'**
+  String get ideMenuRun;
+
+  /// Desktop IDE menu bar: Terminal menu
+  ///
+  /// In en, this message translates to:
+  /// **'Terminal'**
+  String get ideMenuTerminal;
+
+  /// Desktop IDE menu bar: Help menu
+  ///
+  /// In en, this message translates to:
+  /// **'Help'**
+  String get ideMenuHelp;
+
+  /// Desktop IDE title bar: the one button that holds every menu on a narrow window
+  ///
+  /// In en, this message translates to:
+  /// **'Application menu'**
+  String get ideMenuApplication;
+
+  /// Desktop IDE File menu entry
+  ///
+  /// In en, this message translates to:
+  /// **'New File'**
+  String get ideMenuNewFile;
+
+  /// Desktop IDE File menu entry
+  ///
+  /// In en, this message translates to:
+  /// **'New Window'**
+  String get ideMenuNewWindow;
+
+  /// Desktop IDE File menu entry
+  ///
+  /// In en, this message translates to:
+  /// **'Open File...'**
+  String get ideMenuOpenFile;
+
+  /// Desktop IDE File menu entry, and its command in the palette
+  ///
+  /// In en, this message translates to:
+  /// **'Open Folder...'**
+  String get ideMenuOpenFolder;
+
+  /// Desktop IDE File menu entry
+  ///
+  /// In en, this message translates to:
+  /// **'Open Recent'**
+  String get ideMenuOpenRecent;
+
+  /// Desktop IDE File menu entry
+  ///
+  /// In en, this message translates to:
+  /// **'Save'**
+  String get ideMenuSave;
+
+  /// Desktop IDE File menu entry
+  ///
+  /// In en, this message translates to:
+  /// **'Save As...'**
+  String get ideMenuSaveAs;
+
+  /// Desktop IDE File menu entry
+  ///
+  /// In en, this message translates to:
+  /// **'Save All'**
+  String get ideMenuSaveAll;
+
+  /// Desktop IDE File menu entry
+  ///
+  /// In en, this message translates to:
+  /// **'Auto Save'**
+  String get ideMenuAutoSave;
+
+  /// Desktop IDE File menu entry: opens the IDE's Settings
+  ///
+  /// In en, this message translates to:
+  /// **'Preferences'**
+  String get ideMenuPreferences;
+
+  /// Desktop IDE File menu entry
+  ///
+  /// In en, this message translates to:
+  /// **'Close Folder'**
+  String get ideMenuCloseFolder;
+
+  /// Desktop IDE File menu entry: closes the app
+  ///
+  /// In en, this message translates to:
+  /// **'Exit'**
+  String get ideMenuExit;
+
+  /// Desktop IDE Edit menu entry, and its command
+  ///
+  /// In en, this message translates to:
+  /// **'Undo'**
+  String get ideMenuUndo;
+
+  /// Desktop IDE Edit menu entry, and its command
+  ///
+  /// In en, this message translates to:
+  /// **'Redo'**
+  String get ideMenuRedo;
+
+  /// Desktop IDE Edit menu entry, and its command
+  ///
+  /// In en, this message translates to:
+  /// **'Cut'**
+  String get ideMenuCut;
+
+  /// Desktop IDE Edit menu entry, and its command
+  ///
+  /// In en, this message translates to:
+  /// **'Copy'**
+  String get ideMenuCopy;
+
+  /// Desktop IDE Edit menu entry, and its command
+  ///
+  /// In en, this message translates to:
+  /// **'Paste'**
+  String get ideMenuPaste;
+
+  /// Desktop IDE Edit menu entry
+  ///
+  /// In en, this message translates to:
+  /// **'Find'**
+  String get ideMenuFind;
+
+  /// Desktop IDE Edit menu entry
+  ///
+  /// In en, this message translates to:
+  /// **'Replace'**
+  String get ideMenuReplace;
+
+  /// Desktop IDE Edit menu entry
+  ///
+  /// In en, this message translates to:
+  /// **'Find in Files'**
+  String get ideMenuFindInFiles;
+
+  /// Desktop IDE Edit menu entry
+  ///
+  /// In en, this message translates to:
+  /// **'Toggle Line Comment'**
+  String get ideMenuToggleLineComment;
+
+  /// Desktop IDE Edit menu entry
+  ///
+  /// In en, this message translates to:
+  /// **'Toggle Block Comment'**
+  String get ideMenuToggleBlockComment;
+
+  /// Desktop IDE Selection menu entry, and its command
+  ///
+  /// In en, this message translates to:
+  /// **'Select All'**
+  String get ideMenuSelectAll;
+
+  /// Desktop IDE Selection menu entry
+  ///
+  /// In en, this message translates to:
+  /// **'Expand Selection'**
+  String get ideMenuExpandSelection;
+
+  /// Desktop IDE Selection menu entry
+  ///
+  /// In en, this message translates to:
+  /// **'Shrink Selection'**
+  String get ideMenuShrinkSelection;
+
+  /// Desktop IDE Selection menu entry
+  ///
+  /// In en, this message translates to:
+  /// **'Copy Line Up'**
+  String get ideMenuCopyLineUp;
+
+  /// Desktop IDE Selection menu entry
+  ///
+  /// In en, this message translates to:
+  /// **'Copy Line Down'**
+  String get ideMenuCopyLineDown;
+
+  /// Desktop IDE Selection menu entry
+  ///
+  /// In en, this message translates to:
+  /// **'Move Line Up'**
+  String get ideMenuMoveLineUp;
+
+  /// Desktop IDE Selection menu entry
+  ///
+  /// In en, this message translates to:
+  /// **'Move Line Down'**
+  String get ideMenuMoveLineDown;
+
+  /// Desktop IDE Selection menu entry
+  ///
+  /// In en, this message translates to:
+  /// **'Add Cursor Above'**
+  String get ideMenuAddCursorAbove;
+
+  /// Desktop IDE Selection menu entry
+  ///
+  /// In en, this message translates to:
+  /// **'Add Cursor Below'**
+  String get ideMenuAddCursorBelow;
+
+  /// Desktop IDE View menu entry: opens the command palette
+  ///
+  /// In en, this message translates to:
+  /// **'Command Palette...'**
+  String get ideMenuCommandPalette;
+
+  /// Desktop IDE View menu entry
+  ///
+  /// In en, this message translates to:
+  /// **'Open View...'**
+  String get ideMenuOpenView;
+
+  /// Desktop IDE View menu entry
+  ///
+  /// In en, this message translates to:
+  /// **'Appearance'**
+  String get ideMenuAppearance;
+
+  /// Desktop IDE View menu entry
+  ///
+  /// In en, this message translates to:
+  /// **'Editor Layout'**
+  String get ideMenuEditorLayout;
+
+  /// Desktop IDE View menu entry
+  ///
+  /// In en, this message translates to:
+  /// **'Explorer'**
+  String get ideMenuExplorer;
+
+  /// Desktop IDE View menu entry: the Search view
+  ///
+  /// In en, this message translates to:
+  /// **'Search'**
+  String get ideMenuSearch;
+
+  /// Desktop IDE View menu entry
+  ///
+  /// In en, this message translates to:
+  /// **'Source Control'**
+  String get ideMenuSourceControl;
+
+  /// Desktop IDE View menu entry: opens Source Control, which holds the Agent tasks section
+  ///
+  /// In en, this message translates to:
+  /// **'Agent Tasks'**
+  String get ideMenuAgentTasks;
+
+  /// Desktop IDE View menu entry: shows or hides the chat panel
+  ///
+  /// In en, this message translates to:
+  /// **'Chat'**
+  String get ideMenuChat;
+
+  /// Desktop IDE View menu entry
+  ///
+  /// In en, this message translates to:
+  /// **'Extensions'**
+  String get ideMenuExtensions;
+
+  /// Desktop IDE Go menu entry
+  ///
+  /// In en, this message translates to:
+  /// **'Back'**
+  String get ideMenuBack;
+
+  /// Desktop IDE Go menu entry
+  ///
+  /// In en, this message translates to:
+  /// **'Forward'**
+  String get ideMenuForward;
+
+  /// Desktop IDE Go menu entry
+  ///
+  /// In en, this message translates to:
+  /// **'Go to Symbol...'**
+  String get ideMenuGoToSymbol;
+
+  /// Desktop IDE Go menu entry
+  ///
+  /// In en, this message translates to:
+  /// **'Go to Definition'**
+  String get ideMenuGoToDefinition;
+
+  /// Desktop IDE Go menu entry
+  ///
+  /// In en, this message translates to:
+  /// **'Go to Line/Column...'**
+  String get ideMenuGoToLine;
+
+  /// Desktop IDE Go menu entry
+  ///
+  /// In en, this message translates to:
+  /// **'Next Problem'**
+  String get ideMenuNextProblem;
+
+  /// Desktop IDE Go menu entry
+  ///
+  /// In en, this message translates to:
+  /// **'Previous Problem'**
+  String get ideMenuPreviousProblem;
+
+  /// Desktop IDE Run menu entry
+  ///
+  /// In en, this message translates to:
+  /// **'Start Debugging'**
+  String get ideMenuStartDebugging;
+
+  /// Desktop IDE Run menu entry
+  ///
+  /// In en, this message translates to:
+  /// **'Run Without Debugging'**
+  String get ideMenuRunWithoutDebugging;
+
+  /// Desktop IDE Run menu entry
+  ///
+  /// In en, this message translates to:
+  /// **'Stop Debugging'**
+  String get ideMenuStopDebugging;
+
+  /// Desktop IDE Run menu entry
+  ///
+  /// In en, this message translates to:
+  /// **'Restart Debugging'**
+  String get ideMenuRestartDebugging;
+
+  /// Desktop IDE Run menu entry
+  ///
+  /// In en, this message translates to:
+  /// **'Open Configurations'**
+  String get ideMenuOpenConfigurations;
+
+  /// Desktop IDE Run menu entry
+  ///
+  /// In en, this message translates to:
+  /// **'Add Configuration...'**
+  String get ideMenuAddConfiguration;
+
+  /// Desktop IDE Run menu entry
+  ///
+  /// In en, this message translates to:
+  /// **'Step Over'**
+  String get ideMenuStepOver;
+
+  /// Desktop IDE Run menu entry
+  ///
+  /// In en, this message translates to:
+  /// **'Step Into'**
+  String get ideMenuStepInto;
+
+  /// Desktop IDE Run menu entry
+  ///
+  /// In en, this message translates to:
+  /// **'Step Out'**
+  String get ideMenuStepOut;
+
+  /// Desktop IDE Run menu entry
+  ///
+  /// In en, this message translates to:
+  /// **'Toggle Breakpoint'**
+  String get ideMenuToggleBreakpoint;
+
+  /// Desktop IDE Terminal menu entry
+  ///
+  /// In en, this message translates to:
+  /// **'New Terminal'**
+  String get ideMenuNewTerminal;
+
+  /// Desktop IDE Terminal menu entry
+  ///
+  /// In en, this message translates to:
+  /// **'Split Terminal'**
+  String get ideMenuSplitTerminal;
+
+  /// Desktop IDE Terminal menu entry
+  ///
+  /// In en, this message translates to:
+  /// **'Run Task...'**
+  String get ideMenuRunTask;
+
+  /// Desktop IDE Terminal menu entry
+  ///
+  /// In en, this message translates to:
+  /// **'Run Build Task...'**
+  String get ideMenuRunBuildTask;
+
+  /// Desktop IDE Terminal menu entry
+  ///
+  /// In en, this message translates to:
+  /// **'Run Active File'**
+  String get ideMenuRunActiveFile;
+
+  /// Desktop IDE Terminal menu entry
+  ///
+  /// In en, this message translates to:
+  /// **'Configure Tasks...'**
+  String get ideMenuConfigureTasks;
+
+  /// Desktop IDE Help menu entry
+  ///
+  /// In en, this message translates to:
+  /// **'Welcome'**
+  String get ideMenuWelcome;
+
+  /// Desktop IDE Help menu entry
+  ///
+  /// In en, this message translates to:
+  /// **'Documentation'**
+  String get ideMenuDocumentation;
+
+  /// Desktop IDE Help menu entry, and the command palette's own command
+  ///
+  /// In en, this message translates to:
+  /// **'Show All Commands'**
+  String get ideMenuShowAllCommands;
+
+  /// Desktop IDE Help menu entry
+  ///
+  /// In en, this message translates to:
+  /// **'Keyboard Shortcuts'**
+  String get ideMenuKeyboardShortcuts;
+
+  /// Desktop IDE Help menu entry
+  ///
+  /// In en, this message translates to:
+  /// **'Report Issue'**
+  String get ideMenuReportIssue;
+
+  /// Desktop IDE Help menu entry
+  ///
+  /// In en, this message translates to:
+  /// **'Toggle Developer Tools'**
+  String get ideMenuToggleDevTools;
+
+  /// Desktop IDE Help menu entry
+  ///
+  /// In en, this message translates to:
+  /// **'Check for Updates...'**
+  String get ideMenuCheckForUpdates;
+
+  /// Desktop IDE Help menu entry
+  ///
+  /// In en, this message translates to:
+  /// **'About'**
+  String get ideMenuAbout;
+
+  /// Desktop IDE command palette: group heading for text editing commands
+  ///
+  /// In en, this message translates to:
+  /// **'Edit'**
+  String get ideCmdGroupEdit;
+
+  /// Desktop IDE command palette: closes the app, after backing up unsaved files
+  ///
+  /// In en, this message translates to:
+  /// **'Exit AURA AI IDE'**
+  String get ideCmdExit;
+
+  /// Desktop IDE command palette: shows the bottom panel on its Problems tab
+  ///
+  /// In en, this message translates to:
+  /// **'Show Problems'**
+  String get ideCmdShowProblems;
+
+  /// Desktop IDE command palette: shows the bottom panel on its Output tab
+  ///
+  /// In en, this message translates to:
+  /// **'Show Output'**
+  String get ideCmdShowOutput;
+
+  /// Desktop IDE command palette: shows the bottom panel on its Debug Console tab
+  ///
+  /// In en, this message translates to:
+  /// **'Show Debug Console'**
+  String get ideCmdShowDebugConsole;
+
+  /// Desktop IDE command palette: why a text-editing command is disabled there (the palette takes the focus it would act on)
+  ///
+  /// In en, this message translates to:
+  /// **'Use the Edit menu or the keyboard'**
+  String get ideCmdEditUseMenu;
+
+  /// Desktop IDE menu: why a text-editing command is disabled
+  ///
+  /// In en, this message translates to:
+  /// **'No text field had focus'**
+  String get ideCmdNoTextFocus;
+
+  /// Desktop IDE menu: why Cut or Copy is disabled
+  ///
+  /// In en, this message translates to:
+  /// **'Nothing is selected'**
+  String get ideCmdNothingSelected;
+
+  /// Desktop IDE menu: why Cut, Paste, Undo or Redo is disabled in read-only text
+  ///
+  /// In en, this message translates to:
+  /// **'This text can\'t be edited'**
+  String get ideCmdReadOnlyText;
+
+  /// Desktop IDE command palette: why Open Folder is disabled when nothing can show the folder picker
+  ///
+  /// In en, this message translates to:
+  /// **'Open it from the IDE window'**
+  String get ideCmdNeedsWindow;
+
+  /// Desktop IDE title bar: toggle that shows the chat panel
+  ///
+  /// In en, this message translates to:
+  /// **'Show Chat'**
+  String get ideTitleShowChat;
+
+  /// Desktop IDE title bar: toggle that hides the chat panel
+  ///
+  /// In en, this message translates to:
+  /// **'Hide Chat'**
+  String get ideTitleHideChat;
+
+  /// Desktop IDE title bar: window button
+  ///
+  /// In en, this message translates to:
+  /// **'Minimize'**
+  String get ideWindowMinimize;
+
+  /// Desktop IDE title bar: window button, maximises or restores the window
+  ///
+  /// In en, this message translates to:
+  /// **'Maximize'**
+  String get ideWindowMaximize;
+
+  /// Desktop IDE title bar: window button, closes the app after backing up unsaved files
+  ///
+  /// In en, this message translates to:
+  /// **'Close'**
+  String get ideWindowClose;
+
+  /// Desktop IDE title bar: tooltip of the button that opens the command palette
+  ///
+  /// In en, this message translates to:
+  /// **'Search commands ({shortcut})'**
+  String ideTitleSearch(String shortcut);
 }
 
 class _AppLocalizationsDelegate

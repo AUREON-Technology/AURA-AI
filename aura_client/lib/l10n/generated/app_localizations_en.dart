@@ -7010,4 +7010,297 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get ideCmdSettingsCoversFile => 'Settings is covering the file';
+
+  @override
+  String get ideMenuFile => 'File';
+
+  @override
+  String get ideMenuEdit => 'Edit';
+
+  @override
+  String get ideMenuSelection => 'Selection';
+
+  @override
+  String get ideMenuView => 'View';
+
+  @override
+  String get ideMenuGo => 'Go';
+
+  @override
+  String get ideMenuRun => 'Run';
+
+  @override
+  String get ideMenuTerminal => 'Terminal';
+
+  @override
+  String get ideMenuHelp => 'Help';
+
+  @override
+  String get ideMenuApplication => 'Application menu';
+
+  @override
+  String get ideMenuNewFile => 'New File';
+
+  @override
+  String get ideMenuNewWindow => 'New Window';
+
+  @override
+  String get ideMenuOpenFile => 'Open File...';
+
+  @override
+  String get ideMenuOpenFolder => 'Open Folder...';
+
+  @override
+  String get ideMenuOpenRecent => 'Open Recent';
+
+  @override
+  String get ideMenuSave => 'Save';
+
+  @override
+  String get ideMenuSaveAs => 'Save As...';
+
+  @override
+  String get ideMenuSaveAll => 'Save All';
+
+  @override
+  String get ideMenuAutoSave => 'Auto Save';
+
+  @override
+  String get ideMenuPreferences => 'Preferences';
+
+  @override
+  String get ideMenuCloseFolder => 'Close Folder';
+
+  @override
+  String get ideMenuExit => 'Exit';
+
+  @override
+  String get ideMenuUndo => 'Undo';
+
+  @override
+  String get ideMenuRedo => 'Redo';
+
+  @override
+  String get ideMenuCut => 'Cut';
+
+  @override
+  String get ideMenuCopy => 'Copy';
+
+  @override
+  String get ideMenuPaste => 'Paste';
+
+  @override
+  String get ideMenuFind => 'Find';
+
+  @override
+  String get ideMenuReplace => 'Replace';
+
+  @override
+  String get ideMenuFindInFiles => 'Find in Files';
+
+  @override
+  String get ideMenuToggleLineComment => 'Toggle Line Comment';
+
+  @override
+  String get ideMenuToggleBlockComment => 'Toggle Block Comment';
+
+  @override
+  String get ideMenuSelectAll => 'Select All';
+
+  @override
+  String get ideMenuExpandSelection => 'Expand Selection';
+
+  @override
+  String get ideMenuShrinkSelection => 'Shrink Selection';
+
+  @override
+  String get ideMenuCopyLineUp => 'Copy Line Up';
+
+  @override
+  String get ideMenuCopyLineDown => 'Copy Line Down';
+
+  @override
+  String get ideMenuMoveLineUp => 'Move Line Up';
+
+  @override
+  String get ideMenuMoveLineDown => 'Move Line Down';
+
+  @override
+  String get ideMenuAddCursorAbove => 'Add Cursor Above';
+
+  @override
+  String get ideMenuAddCursorBelow => 'Add Cursor Below';
+
+  @override
+  String get ideMenuCommandPalette => 'Command Palette...';
+
+  @override
+  String get ideMenuOpenView => 'Open View...';
+
+  @override
+  String get ideMenuAppearance => 'Appearance';
+
+  @override
+  String get ideMenuEditorLayout => 'Editor Layout';
+
+  @override
+  String get ideMenuExplorer => 'Explorer';
+
+  @override
+  String get ideMenuSearch => 'Search';
+
+  @override
+  String get ideMenuSourceControl => 'Source Control';
+
+  @override
+  String get ideMenuAgentTasks => 'Agent Tasks';
+
+  @override
+  String get ideMenuChat => 'Chat';
+
+  @override
+  String get ideMenuExtensions => 'Extensions';
+
+  @override
+  String get ideMenuBack => 'Back';
+
+  @override
+  String get ideMenuForward => 'Forward';
+
+  @override
+  String get ideMenuGoToSymbol => 'Go to Symbol...';
+
+  @override
+  String get ideMenuGoToDefinition => 'Go to Definition';
+
+  @override
+  String get ideMenuGoToLine => 'Go to Line/Column...';
+
+  @override
+  String get ideMenuNextProblem => 'Next Problem';
+
+  @override
+  String get ideMenuPreviousProblem => 'Previous Problem';
+
+  @override
+  String get ideMenuStartDebugging => 'Start Debugging';
+
+  @override
+  String get ideMenuRunWithoutDebugging => 'Run Without Debugging';
+
+  @override
+  String get ideMenuStopDebugging => 'Stop Debugging';
+
+  @override
+  String get ideMenuRestartDebugging => 'Restart Debugging';
+
+  @override
+  String get ideMenuOpenConfigurations => 'Open Configurations';
+
+  @override
+  String get ideMenuAddConfiguration => 'Add Configuration...';
+
+  @override
+  String get ideMenuStepOver => 'Step Over';
+
+  @override
+  String get ideMenuStepInto => 'Step Into';
+
+  @override
+  String get ideMenuStepOut => 'Step Out';
+
+  @override
+  String get ideMenuToggleBreakpoint => 'Toggle Breakpoint';
+
+  @override
+  String get ideMenuNewTerminal => 'New Terminal';
+
+  @override
+  String get ideMenuSplitTerminal => 'Split Terminal';
+
+  @override
+  String get ideMenuRunTask => 'Run Task...';
+
+  @override
+  String get ideMenuRunBuildTask => 'Run Build Task...';
+
+  @override
+  String get ideMenuRunActiveFile => 'Run Active File';
+
+  @override
+  String get ideMenuConfigureTasks => 'Configure Tasks...';
+
+  @override
+  String get ideMenuWelcome => 'Welcome';
+
+  @override
+  String get ideMenuDocumentation => 'Documentation';
+
+  @override
+  String get ideMenuShowAllCommands => 'Show All Commands';
+
+  @override
+  String get ideMenuKeyboardShortcuts => 'Keyboard Shortcuts';
+
+  @override
+  String get ideMenuReportIssue => 'Report Issue';
+
+  @override
+  String get ideMenuToggleDevTools => 'Toggle Developer Tools';
+
+  @override
+  String get ideMenuCheckForUpdates => 'Check for Updates...';
+
+  @override
+  String get ideMenuAbout => 'About';
+
+  @override
+  String get ideCmdGroupEdit => 'Edit';
+
+  @override
+  String get ideCmdExit => 'Exit AURA AI IDE';
+
+  @override
+  String get ideCmdShowProblems => 'Show Problems';
+
+  @override
+  String get ideCmdShowOutput => 'Show Output';
+
+  @override
+  String get ideCmdShowDebugConsole => 'Show Debug Console';
+
+  @override
+  String get ideCmdEditUseMenu => 'Use the Edit menu or the keyboard';
+
+  @override
+  String get ideCmdNoTextFocus => 'No text field had focus';
+
+  @override
+  String get ideCmdNothingSelected => 'Nothing is selected';
+
+  @override
+  String get ideCmdReadOnlyText => 'This text can\'t be edited';
+
+  @override
+  String get ideCmdNeedsWindow => 'Open it from the IDE window';
+
+  @override
+  String get ideTitleShowChat => 'Show Chat';
+
+  @override
+  String get ideTitleHideChat => 'Hide Chat';
+
+  @override
+  String get ideWindowMinimize => 'Minimize';
+
+  @override
+  String get ideWindowMaximize => 'Maximize';
+
+  @override
+  String get ideWindowClose => 'Close';
+
+  @override
+  String ideTitleSearch(String shortcut) {
+    return 'Search commands ($shortcut)';
+  }
 }

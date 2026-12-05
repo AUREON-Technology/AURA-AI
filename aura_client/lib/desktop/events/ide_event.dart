@@ -229,6 +229,17 @@ class FocusTerminalRequested extends IdeEvent {
   const FocusTerminalRequested();
 }
 
+/// The bottom panel's tabs, by what they are rather than where they are: the panel maps each to
+/// its position (`bottomTabIndex` in bottom_panel.dart), so reordering the tabs changes one place.
+enum BottomTab { terminal, problems, debugConsole, output }
+
+/// Bring [tab] to the front of the bottom panel. Consumed by BottomPanel, the same way it handles
+/// [FocusTerminalRequested]; the caller shows the panel first (see `showBottomTab`).
+class ShowBottomTabRequested extends IdeEvent {
+  const ShowBottomTabRequested(this.tab);
+  final BottomTab tab;
+}
+
 /// D6 Part D: the active editor should request one inline completion at the cursor.
 /// Carries no payload -- the listener (the currently-mounted editor content widget) reads its
 /// own controller's current cursor/text, since that's the only place with a live reference.

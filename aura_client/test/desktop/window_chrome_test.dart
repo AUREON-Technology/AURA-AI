@@ -19,7 +19,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:window_manager/window_manager.dart' show DragToMoveArea;
+import 'package:window_manager/window_manager.dart' show DragToMoveArea, DragToResizeArea, ResizeEdge;
 
 /// Records what the chrome asks of the window; any named call can be made to throw or hang.
 class FakeWindowPlugin implements WindowPlugin {
@@ -339,6 +339,23 @@ void main() {
       expect(custom.dragArea(child: child), isA<DragToMoveArea>());
       expect(system.dragArea(child: child), same(child));
       expect(const SystemWindowChrome().dragArea(child: child), same(child));
+    });
+
+    test('a hidden title bar gives back the top resize edge, and only that', () async {
+      const child = SizedBox();
+      final custom = await initWindowChrome(plugin: FakeWindowPlugin(), hideSystemTitleBar: true);
+      final system = await initWindowChrome(plugin: FakeWindowPlugin());
+
+      final area = custom.resizeArea(child: child);
+      expect(area, isA<DragToResizeArea>());
+      expect(
+        (area as DragToResizeArea).enableResizeEdges,
+        [ResizeEdge.topLeft, ResizeEdge.top, ResizeEdge.topRight],
+        reason: 'Windows still resizes from the left, right and bottom borders itself',
+      );
+      expect(area.resizeEdgeSize, kTopResizeEdge);
+      expect(system.resizeArea(child: child), same(child));
+      expect(const SystemWindowChrome().resizeArea(child: child), same(child));
     });
 
     test('the provider default is the system title bar', () {

@@ -21,6 +21,7 @@ import 'package:drift/native.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_riverpod/misc.dart' show Override;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 
@@ -82,6 +83,7 @@ class IdeAppHarness {
   /// [hostd] is what the daemon's status poll reports (not running, by default) and [control] the
   /// control client; the default one finds no daemon, whatever this machine's config holds.
   /// [completion] answers the editor's inline completion requests instead of the backend.
+  /// [overrides] are added after the harness's own, so they win.
   Future<void> withApp(
     WidgetTester tester,
     TargetPlatform platform,
@@ -91,6 +93,7 @@ class IdeAppHarness {
     HostdStatusSnapshot? hostd,
     Object? control,
     InlineCompletionRequester? completion,
+    List<Override> overrides = const [],
   }) async {
     tester.view.physicalSize = size;
     tester.view.devicePixelRatio = 1.0;
@@ -115,6 +118,7 @@ class IdeAppHarness {
           layoutNotifierProvider.overrideWith((ref) => LayoutNotifier(db, bus)),
           if (completion != null)
             editorProviderProvider.overrideWithValue(FlutterCodeEditorProvider(requestInlineCompletion: completion)),
+          ...overrides,
         ],
       );
       await container.read(authProvider.future);

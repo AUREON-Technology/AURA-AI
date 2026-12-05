@@ -102,6 +102,42 @@ void main() {
     expect(desktop.dark.extension<AuraPalette>(), same(AuraPalette.engineerDark));
   });
 
+  testWidgets('engineer menus and outlines take the palette greys; phone and web keep the seed',
+      (tester) async {
+    final dark = AuraThemeV2.engineerDark.colorScheme;
+    const d = AuraPalette.engineerDark;
+    // Menus and menu bars draw on surfaceContainer.
+    expect(dark.surfaceContainer, d.surface);
+    expect([dark.surfaceContainerLowest, dark.surfaceContainerLow, dark.surfaceContainerHigh, dark.surfaceContainerHighest],
+        [d.background, d.panel, d.surfaceVariant, d.surfaceVariant]);
+    expect([dark.outline, dark.outlineVariant], [d.textDisabled, d.border]);
+
+    final light = AuraThemeV2.engineerLight.colorScheme;
+    const l = AuraPalette.engineerLight;
+    expect([light.surfaceContainerLowest, light.surfaceContainerLow, light.surfaceContainer, light.surfaceContainerHigh],
+        [l.surface, l.panel, l.background, l.surfaceVariant]);
+    expect([light.outline, light.outlineVariant], [l.textDisabled, l.border]);
+
+    // Phone and web: what the seed gives, untouched.
+    for (final (theme, palette, brightness) in [
+      (AuraThemeV2.dark, AuraPalette.dark, Brightness.dark),
+      (AuraThemeV2.light, AuraPalette.light, Brightness.light),
+    ]) {
+      final seeded = ColorScheme.fromSeed(
+        seedColor: palette.brand,
+        brightness: brightness,
+        primary: palette.brand,
+        onPrimary: palette.onBrand,
+        surface: palette.surface,
+        onSurface: palette.textPrimary,
+        error: palette.danger,
+      );
+      expect(theme.colorScheme.surfaceContainer, seeded.surfaceContainer);
+      expect(theme.colorScheme.outline, seeded.outline);
+      expect(theme.colorScheme.outlineVariant, seeded.outlineVariant);
+    }
+  });
+
   testWidgets('engineer input hints take textDisabled; phone and web keep their faded hint',
       (tester) async {
     for (final theme in [AuraThemeV2.engineerLight, AuraThemeV2.engineerDark]) {

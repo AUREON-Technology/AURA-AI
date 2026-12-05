@@ -35,6 +35,9 @@ class SystemWindowChrome implements WindowChrome {
 
   @override
   Widget dragArea({required Widget child}) => child;
+
+  @override
+  Widget resizeArea({required Widget child}) => child;
 }
 
 /// Where there is no `dart:io` there is no window to manage.

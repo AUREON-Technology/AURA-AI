@@ -4,6 +4,7 @@ import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
 import 'package:firebase_core/firebase_core.dart';
+import 'package:go_router/go_router.dart';
 import 'core/auth/token_manager.dart';
 import 'core/config/backend_url_policy.dart';
 import 'core/config/config.dart';
@@ -15,6 +16,7 @@ import 'core/platform/document_language.dart';
 import 'core/theme/theme_mode_controller.dart';
 import 'core/routing/router.dart';
 import 'core/security/encryption_service.dart';
+import 'desktop/shell/title_bar.dart' show AppWindowFrame, isIdeLocation;
 import 'desktop/state/state_notifiers.dart' show editorNotifierProvider;
 import 'desktop/window/window_chrome.dart';
 import 'features/sync/signed_in_session.dart';
@@ -51,7 +53,7 @@ void main() async {
   late final ProviderContainer container;
   final windowChrome = await initWindowChrome(
     beforeClose: () => flushUnsavedBuffers(container),
-    hideSystemTitleBar: kDrawsOwnTitleBar,
+    hideSystemTitleBar: hidesSystemTitleBar(defaultTargetPlatform),
   );
   container = ProviderContainer(overrides: [windowChromeProvider.overrideWithValue(windowChrome)]);
   // From app start, so a store transaction left unfinished (the app was killed mid-purchase) is
@@ -107,6 +109,10 @@ void _warnIfAndroidDebugUsesLoopback() {
     ? (light: AuraThemeV2.engineerLight, dark: AuraThemeV2.engineerDark, title: 'AURA AI IDE')
     : (light: AuraThemeV2.light, dark: AuraThemeV2.dark, title: 'AURA AI');
 
+/// Whether the screen on top is the IDE shell.
+bool _ideOnScreen(GoRouter router) =>
+    isIdeLocation(router.routerDelegate.currentConfiguration.lastOrNull?.matchedLocation);
+
 class AuraApp extends ConsumerWidget {
   const AuraApp({super.key});
 
@@ -153,22 +159,31 @@ class AuraApp extends ConsumerWidget {
         setDocumentLanguage(languageCode);
         setCurrentL10n(AppLocalizations.of(context));
         final failure = ref.watch(authExchangeFailureProvider);
-        if (failure != AuthExchangeFailure.deviceAttestationRejected) return child;
-        return Column(
-          children: [
-            MaterialBanner(
-              content: Text(context.l10n.deviceUnverifiedBanner),
-              actions: [
-                TextButton(
-                  onPressed: () => ref
-                      .read(authExchangeFailureProvider.notifier)
-                      .set(AuthExchangeFailure.none),
-                  child: Text(context.l10n.commonDismiss),
-                ),
-              ],
-            ),
-            Expanded(child: child),
-          ],
+        final content = failure != AuthExchangeFailure.deviceAttestationRejected
+            ? child
+            : Column(
+                children: [
+                  MaterialBanner(
+                    content: Text(context.l10n.deviceUnverifiedBanner),
+                    actions: [
+                      TextButton(
+                        onPressed: () => ref
+                            .read(authExchangeFailureProvider.notifier)
+                            .set(AuthExchangeFailure.none),
+                        child: Text(context.l10n.commonDismiss),
+                      ),
+                    ],
+                  ),
+                  Expanded(child: child),
+                ],
+              );
+        if (!isDesktopIde) return content;
+        // Above the router, so a hidden system title bar never leaves a screen (sign-in included)
+        // without window buttons; the IDE's own title bar has them, so that screen gets no second
+        // bar.
+        return ListenableBuilder(
+          listenable: router.routerDelegate,
+          builder: (context, _) => AppWindowFrame(ideOnScreen: _ideOnScreen(router), child: content),
         );
       },
     );

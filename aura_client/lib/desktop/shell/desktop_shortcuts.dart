@@ -1,6 +1,6 @@
 /// Keyboard shortcuts for Desktop IDE.
 ///
-/// Handles Ctrl+S, Ctrl+W, Ctrl+P, Ctrl+`, Ctrl+B, Ctrl+, etc.
+/// Handles Ctrl+S, Ctrl+W, Ctrl+P, Ctrl+`, Ctrl+B, Ctrl+, Ctrl+L, F10 etc.
 library;
 
 import 'package:flutter/material.dart';
@@ -13,7 +13,7 @@ import 'package:aura_client/desktop/events/ide_event.dart';
 
 /// Widget that wraps the desktop shell with keyboard shortcuts.
 class DesktopShortcuts extends ConsumerWidget {
-  const DesktopShortcuts({super.key, required this.child, this.onDismissOverlay});
+  const DesktopShortcuts({super.key, required this.child, this.onDismissOverlay, this.onOpenMenuBar});
 
   final Widget child;
 
@@ -27,6 +27,10 @@ class DesktopShortcuts extends ConsumerWidget {
   /// autofocuses the entire shell — a Shortcuts widget inside it would never
   /// be reached.
   final VoidCallback? onDismissOverlay;
+
+  /// Enters the menu bar (F10, as on Windows) by opening its first menu, from where the arrow
+  /// keys and Enter drive the menus. Bound only when there is a menu bar.
+  final VoidCallback? onOpenMenuBar;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -60,6 +64,9 @@ class DesktopShortcuts extends ConsumerWidget {
       // Toggle secondary sidebar
       const SingleActivator(LogicalKeyboardKey.keyJ, control: true): const _ToggleSecondarySidebarIntent(),
       const SingleActivator(LogicalKeyboardKey.keyJ, meta: true): const _ToggleSecondarySidebarIntent(),
+      // Open the chat ("Code with Agent Ctrl+L"). Opens only; Ctrl/Cmd+J above still toggles.
+      const SingleActivator(LogicalKeyboardKey.keyL, control: true): const _OpenChatIntent(),
+      const SingleActivator(LogicalKeyboardKey.keyL, meta: true): const _OpenChatIntent(),
       // Toggle bottom panel
       const SingleActivator(LogicalKeyboardKey.keyJ, control: true, shift: true): const _ToggleBottomPanelIntent(),
       const SingleActivator(LogicalKeyboardKey.keyJ, meta: true, shift: true): const _ToggleBottomPanelIntent(),
@@ -70,6 +77,7 @@ class DesktopShortcuts extends ConsumerWidget {
       const SingleActivator(LogicalKeyboardKey.space, meta: true): const _RequestInlineCompletionIntent(),
       if (onDismissOverlay != null)
         const SingleActivator(LogicalKeyboardKey.escape): const _DismissOverlayIntent(),
+      if (onOpenMenuBar != null) const SingleActivator(LogicalKeyboardKey.f10): const _OpenMenuBarIntent(),
     };
 
     return Actions(
@@ -87,12 +95,15 @@ class DesktopShortcuts extends ConsumerWidget {
         _FocusTerminalIntent: CallbackAction<_FocusTerminalIntent>(onInvoke: (_) => _handleFocusTerminal(ref)),
         _ToggleSidebarIntent: CallbackAction<_ToggleSidebarIntent>(onInvoke: (_) => _handleToggleSidebar(ref)),
         _ToggleSecondarySidebarIntent: CallbackAction<_ToggleSecondarySidebarIntent>(onInvoke: (_) => _handleToggleSecondarySidebar(ref)),
+        _OpenChatIntent: CallbackAction<_OpenChatIntent>(onInvoke: (_) => openChat(ref)),
         _ToggleBottomPanelIntent: CallbackAction<_ToggleBottomPanelIntent>(onInvoke: (_) => _handleToggleBottomPanel(ref)),
         _RequestInlineCompletionIntent: CallbackAction<_RequestInlineCompletionIntent>(onInvoke: (_) => _handleRequestInlineCompletion(ref)),
         if (onDismissOverlay != null)
           _DismissOverlayIntent: CallbackAction<_DismissOverlayIntent>(
             onInvoke: (_) => onDismissOverlay!(),
           ),
+        if (onOpenMenuBar != null)
+          _OpenMenuBarIntent: CallbackAction<_OpenMenuBarIntent>(onInvoke: (_) => onOpenMenuBar!()),
       },
       child: Shortcuts(shortcuts: shortcuts, child: Focus(autofocus: true, child: child)),
     );
@@ -136,3 +147,5 @@ class _ToggleSecondarySidebarIntent extends Intent { const _ToggleSecondarySideb
 class _ToggleBottomPanelIntent extends Intent { const _ToggleBottomPanelIntent(); }
 class _RequestInlineCompletionIntent extends Intent { const _RequestInlineCompletionIntent(); }
 class _DismissOverlayIntent extends Intent { const _DismissOverlayIntent(); }
+class _OpenChatIntent extends Intent { const _OpenChatIntent(); }
+class _OpenMenuBarIntent extends Intent { const _OpenMenuBarIntent(); }

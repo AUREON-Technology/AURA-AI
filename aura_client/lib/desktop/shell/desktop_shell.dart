@@ -1,6 +1,7 @@
 /// Desktop IDE shell layout.
 ///
-/// Main layout for the Desktop IDE (Windows and Linux): ActivityBar | PrimarySidebar | MainWorkspace | SecondarySidebar
+/// Main layout for the Desktop IDE (Windows and Linux): the title bar over
+/// ActivityBar | PrimarySidebar | MainWorkspace | SecondarySidebar
 library;
 
 import 'dart:async';
@@ -15,6 +16,7 @@ import 'package:aura_client/desktop/shell/desktop_commands.dart';
 import 'package:aura_client/desktop/shell/status_bar.dart';
 import 'package:aura_client/desktop/shell/desktop_shortcuts.dart';
 import 'package:aura_client/desktop/shell/resize_handle.dart';
+import 'package:aura_client/desktop/shell/title_bar.dart';
 import 'package:aura_client/desktop/agent/agent_panel.dart';
 import 'package:aura_client/desktop/explorer/explorer_panel.dart';
 import 'package:aura_client/desktop/git/git_panel.dart';
@@ -45,6 +47,9 @@ class _DesktopShellState extends ConsumerState<DesktopShell> {
 
   /// The regions of the last build: which panels are floating over the editor area right now.
   ShellRegions? _regions;
+
+  /// The first menu of the title bar, which F10 opens.
+  final _firstMenu = MenuController();
 
   @override
   void initState() {
@@ -154,10 +159,18 @@ class _DesktopShellState extends ConsumerState<DesktopShell> {
           onDismissOverlay: regions.hasFloatingPanel
               ? () => _dismissTopPanel(ref, regions)
               : null,
+          onOpenMenuBar: () => _firstMenu.isOpen ? _firstMenu.close() : _firstMenu.open(),
           child: Theme(
             data: ideTheme,
             child: Scaffold(
-              body: _ShellBody(regions: regions, child: widget.child),
+              body: Column(
+                children: [
+                  // Above the panels, so a floating one never covers the menus or the window
+                  // buttons.
+                  IdeTitleBar(menuController: _firstMenu),
+                  Expanded(child: _ShellBody(regions: regions, child: widget.child)),
+                ],
+              ),
             ),
           ),
         );

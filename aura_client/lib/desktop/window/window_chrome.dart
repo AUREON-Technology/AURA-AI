@@ -13,10 +13,20 @@ import 'window_chrome_stub.dart' show SystemWindowChrome;
 // `initWindowChrome()` returns the platform's window. It never throws.
 export 'window_chrome_stub.dart' if (dart.library.io) 'window_chrome_io.dart' show initWindowChrome;
 
-/// Whether the app draws its own title bar, and so hides the system one. Off until the IDE has
-/// a title bar with window buttons and a drag area: hiding the system bar before that would
-/// leave no way to move or close the window with the mouse.
-const bool kDrawsOwnTitleBar = false;
+/// Whether the app draws its own title bar, and so hides the system one: `IdeTitleBar` on the IDE
+/// and `AppWindowFrame` on every other screen draw the window buttons and the drag area.
+const bool kDrawsOwnTitleBar = true;
+
+/// Whether the system title bar is hidden on [platform].
+///
+/// Windows only. With the bar hidden, `window_manager` 0.5.2 keeps the left, right and bottom
+/// resize borders on Windows but not the top one, which [WindowChrome.resizeArea] puts back. On
+/// Linux it hides a GTK header bar (GNOME, Wayland: the window keeps its resize borders) but,
+/// without one (X11 under any other window manager), it undecorates the window, which then has
+/// no resize borders at all; and none of it can be tried on a Linux desktop here. Linux keeps its
+/// system title bar, and the IDE draws its menus under it.
+bool hidesSystemTitleBar(TargetPlatform platform) =>
+    kDrawsOwnTitleBar && platform == TargetPlatform.windows;
 
 /// How long closing waits for [WindowChrome.close]'s `beforeClose` before closing anyway.
 const Duration kBeforeCloseLimit = Duration(seconds: 2);
@@ -38,6 +48,10 @@ abstract class WindowChrome {
   /// [child] as the part of a custom title bar that moves the window. Unchanged when the system
   /// title bar stays.
   Widget dragArea({required Widget child});
+
+  /// [child], the whole app, with the window edges the hidden system title bar took away made
+  /// draggable again. Unchanged when the system title bar stays.
+  Widget resizeArea({required Widget child});
 }
 
 /// Runs [beforeClose] so that nothing it does can keep the window open.
