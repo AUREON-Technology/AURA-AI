@@ -13025,6 +13025,54 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'+{added}'**
   String engineerChangeCountsUnknown(int added);
+
+  /// Phone Engineer tab
+  ///
+  /// In en, this message translates to:
+  /// **'Pair a desktop'**
+  String get engineerRcPair;
+
+  /// Phone Engineer tab
+  ///
+  /// In en, this message translates to:
+  /// **'At your computer, open AURA AI IDE, go to Settings, then Remote Control, and type this key.'**
+  String get engineerRcKeyHelp;
+
+  /// Phone Engineer tab
+  ///
+  /// In en, this message translates to:
+  /// **'Works once, for 10 minutes.'**
+  String get engineerRcKeyExpires;
+
+  /// Phone Engineer tab
+  ///
+  /// In en, this message translates to:
+  /// **'{name} is connected'**
+  String engineerRcKeyLinked(String name);
+
+  /// Phone Engineer tab
+  ///
+  /// In en, this message translates to:
+  /// **'The key expired. Make a new one.'**
+  String get engineerRcKeyExpired;
+
+  /// Phone Engineer tab
+  ///
+  /// In en, this message translates to:
+  /// **'Could not make a key. Try again.'**
+  String get engineerRcKeyFailed;
+
+  /// Phone Engineer tab
+  ///
+  /// In en, this message translates to:
+  /// **'New key'**
+  String get engineerRcKeyNew;
+
+  /// Phone Engineer tab
+  ///
+  /// In en, this message translates to:
+  /// **'Disconnected after inactivity'**
+  String get engineerRcIdle;
 }
 
 class _AppLocalizationsDelegate

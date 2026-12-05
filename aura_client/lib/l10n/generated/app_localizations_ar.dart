@@ -7711,4 +7711,31 @@ class AppLocalizationsAr extends AppLocalizations {
   String engineerChangeCountsUnknown(int added) {
     return 'أضاف $added';
   }
+
+  @override
+  String get engineerRcPair => 'اربط كمبيوتر';
+
+  @override
+  String get engineerRcKeyHelp =>
+      'على الكمبيوتر افتح AURA AI IDE، وادخل على الإعدادات ثم التحكم عن بُعد، واكتب المفتاح ده.';
+
+  @override
+  String get engineerRcKeyExpires => 'بيشتغل مرة واحدة، لمدة ١٠ دقايق.';
+
+  @override
+  String engineerRcKeyLinked(String name) {
+    return '$name اتوصّل';
+  }
+
+  @override
+  String get engineerRcKeyExpired => 'المفتاح خلص. اعمل واحد جديد.';
+
+  @override
+  String get engineerRcKeyFailed => 'معرفناش نعمل مفتاح. جرّب تاني.';
+
+  @override
+  String get engineerRcKeyNew => 'مفتاح جديد';
+
+  @override
+  String get engineerRcIdle => 'اتفصل بسبب عدم النشاط';
 }

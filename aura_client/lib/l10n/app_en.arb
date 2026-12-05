@@ -9307,5 +9307,21 @@
   "engineerChangeCounts": "+{added} −{removed}",
   "@engineerChangeCounts": {"description": "Phone Engineer tab", "placeholders": {"added": {"type": "int"}, "removed": {"type": "int"}}},
   "engineerChangeCountsUnknown": "+{added}",
-  "@engineerChangeCountsUnknown": {"description": "Phone Engineer tab", "placeholders": {"added": {"type": "int"}}}
+  "@engineerChangeCountsUnknown": {"description": "Phone Engineer tab", "placeholders": {"added": {"type": "int"}}},
+  "engineerRcPair": "Pair a desktop",
+  "@engineerRcPair": {"description": "Phone Engineer tab"},
+  "engineerRcKeyHelp": "At your computer, open AURA AI IDE, go to Settings, then Remote Control, and type this key.",
+  "@engineerRcKeyHelp": {"description": "Phone Engineer tab"},
+  "engineerRcKeyExpires": "Works once, for 10 minutes.",
+  "@engineerRcKeyExpires": {"description": "Phone Engineer tab"},
+  "engineerRcKeyLinked": "{name} is connected",
+  "@engineerRcKeyLinked": {"description": "Phone Engineer tab", "placeholders": {"name": {"type": "String"}}},
+  "engineerRcKeyExpired": "The key expired. Make a new one.",
+  "@engineerRcKeyExpired": {"description": "Phone Engineer tab"},
+  "engineerRcKeyFailed": "Could not make a key. Try again.",
+  "@engineerRcKeyFailed": {"description": "Phone Engineer tab"},
+  "engineerRcKeyNew": "New key",
+  "@engineerRcKeyNew": {"description": "Phone Engineer tab"},
+  "engineerRcIdle": "Disconnected after inactivity",
+  "@engineerRcIdle": {"description": "Phone Engineer tab"}
 }

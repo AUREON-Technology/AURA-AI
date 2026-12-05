@@ -7701,4 +7701,31 @@ class AppLocalizationsEn extends AppLocalizations {
   String engineerChangeCountsUnknown(int added) {
     return '+$added';
   }
+
+  @override
+  String get engineerRcPair => 'Pair a desktop';
+
+  @override
+  String get engineerRcKeyHelp =>
+      'At your computer, open AURA AI IDE, go to Settings, then Remote Control, and type this key.';
+
+  @override
+  String get engineerRcKeyExpires => 'Works once, for 10 minutes.';
+
+  @override
+  String engineerRcKeyLinked(String name) {
+    return '$name is connected';
+  }
+
+  @override
+  String get engineerRcKeyExpired => 'The key expired. Make a new one.';
+
+  @override
+  String get engineerRcKeyFailed => 'Could not make a key. Try again.';
+
+  @override
+  String get engineerRcKeyNew => 'New key';
+
+  @override
+  String get engineerRcIdle => 'Disconnected after inactivity';
 }

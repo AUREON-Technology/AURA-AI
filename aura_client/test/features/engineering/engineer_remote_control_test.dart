@@ -19,22 +19,37 @@ class _Repo implements HostDevicesRepository {
   @override
   Future<PairedComputers> list() async => result;
 
+  PairingState state = PairingState.pending;
+  bool failCreate = false;
+  int keysMade = 0;
+
   @override
-  Future<void> disconnect(String deviceId) async {
-    disconnected.add(deviceId);
+  Future<PairingKey> createKey() async {
+    if (failCreate) throw StateError('429');
+    keysMade++;
+    return PairingKey(pairingId: 'p$keysMade', key: 'A7K92X', expiresIn: const Duration(minutes: 10));
+  }
+
+  @override
+  Future<PairingProgress> pairingProgress(String pairingId) async =>
+      PairingProgress(state, desktopName: state == PairingState.linked ? 'ANAS-PC' : null);
+
+  @override
+  Future<void> disconnect(String linkId) async {
+    disconnected.add(linkId);
     result = PairedComputers(computers: [
       for (final c in result.computers)
-        if (c.deviceId != deviceId) c,
+        if (c.linkId != linkId) c,
     ]);
   }
 }
 
 void main() {
   test('rows without an id are dropped and names are trimmed', () {
-    expect(PairedComputer.tryParse({'name': 'x'}), isNull);
-    final c = PairedComputer.tryParse({'device_id': 'd', 'name': '  Desk ', 'online': true, 'remote_control': false})!;
+    expect(PairedComputer.tryParse({'device_name': 'x'}), isNull);
+    final c = PairedComputer.tryParse({'link_id': 'd', 'device_name': '  Desk ', 'online': true, 'remote_control': false})!;
     expect((c.name, c.online, c.remoteControl), ('Desk', true, false));
-    expect(PairedComputer.tryParse({'device_id': 'd', 'name': ' '})!.name, isNull);
+    expect(PairedComputer.tryParse({'link_id': 'd', 'device_name': ' '})!.name, isNull);
   });
 
   Future<_Repo> pump(WidgetTester tester, PairedComputers result) async {
@@ -44,7 +59,7 @@ void main() {
       child: const MaterialApp(
         localizationsDelegates: AppLocalizations.localizationsDelegates,
         supportedLocales: AppLocalizations.supportedLocales,
-        home: EngineerRemoteControlPage(),
+        home: EngineerRemoteControlPage(pairPollInterval: Duration(milliseconds: 50)),
       ),
     ));
     await tester.pumpAndSettle();
@@ -55,9 +70,9 @@ void main() {
     await pump(
       tester,
       PairedComputers(computers: [
-        const PairedComputer(deviceId: 'a', name: 'Work desktop', online: true, remoteControl: true),
-        PairedComputer(deviceId: 'b', name: 'Laptop', online: false, lastSeen: DateTime(2026, 12, 4, 9, 30)),
-        const PairedComputer(deviceId: 'c', name: null, online: false),
+        const PairedComputer(linkId: 'a', name: 'Work desktop', online: true, remoteControl: true),
+        PairedComputer(linkId: 'b', name: 'Laptop', online: false, lastSeen: DateTime(2026, 12, 4, 9, 30)),
+        const PairedComputer(linkId: 'c', name: null, online: false),
       ]),
     );
     expect(find.text('Work desktop'), findsOneWidget);
@@ -85,7 +100,7 @@ void main() {
   testWidgets('disconnect asks first, then unpairs and refreshes', (tester) async {
     final repo = await pump(
       tester,
-      const PairedComputers(computers: [PairedComputer(deviceId: 'a', name: 'Work desktop', online: true)]),
+      const PairedComputers(computers: [PairedComputer(linkId: 'a', name: 'Work desktop', online: true)]),
     );
     await tester.tap(find.byKey(const Key('disconnect-a')));
     await tester.pumpAndSettle();
@@ -103,5 +118,49 @@ void main() {
       find.descendant(of: find.byType(AuraUnavailable), matching: find.text(_en.engineerRcAutoApprove)),
       findsOneWidget,
     );
+  });
+
+  testWidgets('pairing shows the key, then says the desktop is connected', (tester) async {
+    final repo = await pump(tester, const PairedComputers(computers: []));
+    await tester.tap(find.byKey(const Key('pair-desktop')));
+    await tester.pump();
+    await tester.pump();
+    expect(tester.widget<SelectableText>(find.byKey(const Key('pair-key'))).data, 'A7K-92X');
+    expect(find.text(_en.engineerRcKeyHelp), findsOneWidget);
+    repo.state = PairingState.linked;
+    await tester.pump(const Duration(milliseconds: 60));
+    await tester.pump();
+    expect(find.text(_en.engineerRcKeyLinked('ANAS-PC')), findsOneWidget);
+  });
+
+  testWidgets('an expired key says so and offers a new one', (tester) async {
+    final repo = await pump(tester, const PairedComputers(computers: []));
+    await tester.tap(find.byKey(const Key('pair-desktop')));
+    await tester.pump();
+    await tester.pump();
+    repo.state = PairingState.expired;
+    await tester.pump(const Duration(milliseconds: 60));
+    await tester.pump();
+    expect(find.byKey(const Key('pair-expired')), findsOneWidget);
+    repo.state = PairingState.pending;
+    await tester.tap(find.byKey(const Key('pair-new-key')));
+    await tester.pump();
+    await tester.pump();
+    expect(repo.keysMade, 2);
+    expect(find.byKey(const Key('pair-key')), findsOneWidget);
+  });
+
+  testWidgets('a key that could not be made says so', (tester) async {
+    final repo = await pump(tester, const PairedComputers(computers: []));
+    repo.failCreate = true;
+    await tester.tap(find.byKey(const Key('pair-desktop')));
+    await tester.pump();
+    await tester.pump();
+    expect(find.byKey(const Key('pair-failed')), findsOneWidget);
+  });
+
+  testWidgets('an older server shows no Pair button', (tester) async {
+    await pump(tester, const PairedComputers(computers: [], supported: false));
+    expect(find.byKey(const Key('pair-desktop')), findsNothing);
   });
 }
