@@ -1,0 +1,321 @@
+/// Client side of cloud sessions (ADR-072, WP-09): the `execution` availability block of
+/// `GET /api/v3/agents`, the session record (`/api/v3/cloud/sessions`), the cloud consent notice
+/// (`/api/v3/engineering/cloud-consent`) and the server-run turn (`detach` on `/chat/stream`,
+/// `/chat/runs/{id}`, `/events`, `/stop`).
+///
+/// Every server feature behind this is OFF by default, so "the server says no" is a normal state
+/// here, never an error: an older server sends no `execution` block at all ([CloudExecution.unknown]).
+library;
+
+import 'dart:async';
+import 'dart:convert';
+
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:http/http.dart' as http;
+
+import 'package:aura_client/core/ai/online_agents/sse_agent_client.dart' show chatStreamBody;
+import 'package:aura_client/core/auth/token_manager.dart';
+import 'package:aura_client/core/config/backend_url_provider.dart';
+import 'package:aura_client/core/network/aura_api_client.dart';
+import 'package:aura_client/core/network/aura_api_error.dart';
+import 'package:aura_client/core/security/device_validation_service.dart';
+import 'package:aura_client/core/workspaces/active_workspace.dart';
+import 'package:aura_client/features/chat/data/agents_repository.dart';
+import 'cloud_execution.dart';
+
+/// The latest `execution` block; [CloudExecution.unknown] while loading, on an error and on an
+/// older server.
+final cloudExecutionProvider = Provider<CloudExecution>((ref) {
+  final agents = ref.watch(agentsProvider).value;
+  return agents is AgentList ? agents.execution : CloudExecution.unknown;
+});
+
+/// One cloud session as `/cloud/sessions` shows it. [text], [output] and [events] come only from
+/// the single-session read.
+class CloudSession {
+  const CloudSession({
+    required this.sessionId,
+    required this.repo,
+    required this.status,
+    this.title = '',
+    this.text = '',
+    this.output = '',
+    this.events = const [],
+    this.created = false,
+  });
+
+  factory CloudSession.fromJson(Map<String, dynamic> json) => CloudSession(
+        sessionId: json['session_id']?.toString() ?? '',
+        repo: json['repo']?.toString() ?? '',
+        status: json['status']?.toString() ?? 'running',
+        title: json['title']?.toString() ?? '',
+        text: json['text']?.toString() ?? '',
+        output: json['output']?.toString() ?? '',
+        events: [
+          for (final e in (json['events'] is List ? json['events'] as List : const []))
+            if (e is Map) e.map((k, v) => MapEntry(k.toString(), v)),
+        ],
+        created: json['created'] == true,
+      );
+
+  final String sessionId;
+  final String repo;
+
+  /// `running`, `waiting_approval`, `done`, `failed`, `stopped` or `expired`.
+  final String status;
+  final String title;
+  final String text;
+  final String output;
+  final List<Map<String, dynamic>> events;
+
+  /// On a create: false when the person already had an open session for the repository and that one
+  /// came back (200), not a new one.
+  final bool created;
+}
+
+/// `/api/v3/cloud/sessions`, through [AuraApiClient] (JWT, attestation, one retry on 401, a
+/// deadline, an idempotency key on writes).
+class CloudSessionsClient {
+  CloudSessionsClient(this._api);
+
+  final AuraApiClient _api;
+
+  static const base = '/api/v3/cloud/sessions';
+
+  Future<CloudSession> create(String repo, {String title = ''}) async => CloudSession.fromJson(
+      await _api.json(method: 'POST', path: base, body: {'repo': repo, 'title': title}));
+
+  Future<List<CloudSession>> list() async {
+    final decoded = await _api.json(method: 'GET', path: base);
+    final rows = decoded['sessions'];
+    return [
+      for (final r in rows is List ? rows : const [])
+        if (r is Map) CloudSession.fromJson(r.map((k, v) => MapEntry(k.toString(), v))),
+    ];
+  }
+
+  Future<CloudSession> get(String id) async =>
+      CloudSession.fromJson(await _api.json(method: 'GET', path: '$base/${Uri.encodeComponent(id)}'));
+
+  Future<CloudSession> archive(String id) async => CloudSession.fromJson(
+      await _api.json(method: 'POST', path: '$base/${Uri.encodeComponent(id)}/archive'));
+
+  Future<void> delete(String id) async {
+    await _api.json(method: 'DELETE', path: '$base/${Uri.encodeComponent(id)}');
+  }
+}
+
+final cloudSessionsClientProvider = Provider<CloudSessionsClient>(
+  (ref) => CloudSessionsClient(ref.read(auraApiClientProvider)),
+);
+
+/// What `GET|POST|DELETE /engineering/cloud-consent` answers.
+class CloudConsent {
+  const CloudConsent({
+    required this.accepted,
+    required this.currentVersion,
+    required this.noticeKey,
+    required this.noticeIsPlaceholder,
+  });
+
+  factory CloudConsent.fromJson(Map<String, dynamic> json) => CloudConsent(
+        accepted: json['accepted'] == true,
+        currentVersion: json['current_version']?.toString() ?? '',
+        noticeKey: json['notice_key']?.toString() ?? '',
+        // Missing means we cannot tell, which must read as "do not present it".
+        noticeIsPlaceholder: json['notice_is_placeholder'] != false,
+      );
+
+  final bool accepted;
+  final String currentVersion;
+  final String noticeKey;
+
+  /// The owner has not supplied the wording yet (ADR-072 "Owner steps"). The app then refuses to
+  /// record agreement to it.
+  final bool noticeIsPlaceholder;
+}
+
+/// Agreement to the cloud notice went to a server that requires a different version (409).
+class CloudConsentVersionMismatch implements Exception {
+  const CloudConsentVersionMismatch([this.currentVersion]);
+
+  final String? currentVersion;
+}
+
+class CloudConsentClient {
+  CloudConsentClient(this._api);
+
+  final AuraApiClient _api;
+
+  static const path = '/api/v3/engineering/cloud-consent';
+
+  Future<CloudConsent> fetch() async => CloudConsent.fromJson(await _api.json(method: 'GET', path: path));
+
+  /// Records agreement to [noticeVersion], which must be the version the person was shown.
+  Future<CloudConsent> accept(String noticeVersion) async {
+    try {
+      return CloudConsent.fromJson(
+          await _api.json(method: 'POST', path: path, body: {'notice_version': noticeVersion}));
+    } on AuraApiError catch (e) {
+      if (e.statusCode == 409 || e.error == 'consent_version_mismatch') {
+        final current = e.details['current_version'];
+        throw CloudConsentVersionMismatch(current is String ? current : null);
+      }
+      rethrow;
+    }
+  }
+
+  Future<CloudConsent> withdraw() async =>
+      CloudConsent.fromJson(await _api.json(method: 'DELETE', path: path));
+}
+
+final cloudConsentClientProvider = Provider<CloudConsentClient>(
+  (ref) => CloudConsentClient(ref.read(auraApiClientProvider)),
+);
+
+/// A started server-run turn.
+class CloudRun {
+  const CloudRun(this.runId);
+
+  final String runId;
+}
+
+/// One page of a run's frames after a sequence number (`GET /chat/runs/{id}/events`).
+class CloudRunPage {
+  const CloudRunPage({
+    required this.status,
+    required this.frames,
+    required this.lastSeq,
+    required this.gap,
+    required this.done,
+  });
+
+  factory CloudRunPage.fromJson(Map<String, dynamic> json) => CloudRunPage(
+        status: json['status']?.toString() ?? 'running',
+        frames: [
+          for (final f in (json['frames'] is List ? json['frames'] as List : const []))
+            if (f is Map) CloudRunFrame.fromJson(f.map((k, v) => MapEntry(k.toString(), v))),
+        ],
+        lastSeq: (json['last_seq'] as num?)?.toInt() ?? 0,
+        gap: json['gap'] == true,
+        done: json['done'] == true,
+      );
+
+  /// `running`, or an end state (`done`, `failed`, `stopped`, `waiting_approval`, `interrupted`, ...).
+  final String status;
+  final List<CloudRunFrame> frames;
+  final int lastSeq;
+
+  /// The requested sequence number is older than the retained window: earlier frames are gone.
+  final bool gap;
+
+  /// The run has ended and every frame has been read.
+  final bool done;
+}
+
+class CloudRunFrame {
+  const CloudRunFrame({required this.seq, required this.type, required this.data});
+
+  factory CloudRunFrame.fromJson(Map<String, dynamic> json) => CloudRunFrame(
+        seq: (json['seq'] as num?)?.toInt() ?? 0,
+        type: json['type']?.toString() ?? '',
+        data: json['data'] is Map ? (json['data'] as Map).map((k, v) => MapEntry(k.toString(), v)) : const {},
+      );
+
+  final int seq;
+  final String type;
+  final Map<String, dynamic> data;
+}
+
+/// Server-run turns of a cloud session (ADR-072 decision 1): the server holds the turn, this
+/// device only follows it by sequence number, and Stop is an explicit request.
+class CloudRunsClient {
+  CloudRunsClient(this._ref, {http.Client? httpClient, AuraApiClient? api})
+      : _http = httpClient,
+        _apiOverride = api;
+
+  final Ref _ref;
+  final http.Client? _http;
+  final AuraApiClient? _apiOverride;
+
+  AuraApiClient get _api => _apiOverride ?? _ref.read(auraApiClientProvider);
+
+  /// Longest one events request waits on the server for a new frame.
+  static const pollWait = Duration(seconds: 20);
+
+  /// Starts a turn on [sessionId] with `detach=true` and returns as soon as the server has created
+  /// the run (the response headers carry `X-Run-Id`); the follower connection is dropped, which by
+  /// design never stops the turn.
+  ///
+  /// Throws [AuraApiError]: 409 `turn_in_progress` (its `details`/body carry the running `run_id`),
+  /// 400 `server_run_disabled`, or one of [kCloudRefusalCodes].
+  Future<CloudRun> start({required String sessionId, required String message}) async {
+    final backend = _ref.read(backendUrlProvider);
+    final body = {
+      ...chatStreamBody(message: message, sessionId: sessionId, agentId: 'engineer'),
+      'detach': true,
+    };
+    final ownsClient = _http == null;
+    final client = _http ?? http.Client();
+    try {
+      Future<http.StreamedResponse> send() async {
+        final request = http.Request('POST', Uri.parse('$backend/api/v3/chat/stream'));
+        request.headers['Content-Type'] = 'application/json';
+        final token = await _ref.read(tokenManagerProvider).getValidAccessToken();
+        if (token != null) request.headers['Authorization'] = 'Bearer $token';
+        request.headers.addAll(await DeviceValidationService.getAttestationHeaders(backendUrl: backend));
+        request.headers.addAll(await workspaceHeaders(_ref));
+        request.body = jsonEncode(body);
+        return client.send(request).timeout(const Duration(seconds: 30));
+      }
+
+      var response = await send();
+      if (response.statusCode == 401) {
+        _ref.read(tokenManagerProvider).invalidateAccessToken();
+        await response.stream.drain<void>();
+        response = await send();
+      }
+      if (response.statusCode != 200) {
+        final text = await response.stream.bytesToString();
+        throw AuraApiError.fromResponse(
+          statusCode: response.statusCode,
+          body: text,
+          retryAfterHeader: response.headers['retry-after'],
+          correlationId: response.headers['x-correlation-id'],
+        );
+      }
+      final runId = response.headers['x-run-id'];
+      if (runId == null || runId.isEmpty) {
+        // A server that ignored `detach` would stream the turn attached to this connection and
+        // stop it when we leave: never present that as a server-run turn.
+        throw const AuraApiError(
+          error: 'server_run_disabled',
+          message: 'The server did not start a server-run turn.',
+          retryable: false,
+        );
+      }
+      unawaited(response.stream.listen((_) {}, onError: (_) {}).cancel());
+      return CloudRun(runId);
+    } finally {
+      if (ownsClient) client.close();
+    }
+  }
+
+  /// Frames after [after]; long-polls up to [wait] on the server.
+  Future<CloudRunPage> events(String runId, {int after = 0, Duration wait = pollWait}) async {
+    final decoded = await _api.json(
+      method: 'GET',
+      path: '/api/v3/chat/runs/${Uri.encodeComponent(runId)}/events?after=$after&wait_s=${wait.inSeconds}',
+      timeout: wait + const Duration(seconds: 15),
+    );
+    return CloudRunPage.fromJson(decoded);
+  }
+
+  /// Asks the run to stop; idempotent. Returns the run's status afterwards.
+  Future<String> stop(String runId) async {
+    final decoded = await _api.json(method: 'POST', path: '/api/v3/chat/runs/${Uri.encodeComponent(runId)}/stop');
+    return decoded['status']?.toString() ?? 'stopped';
+  }
+}
+
+final cloudRunsClientProvider = Provider<CloudRunsClient>((ref) => CloudRunsClient(ref));

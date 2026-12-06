@@ -552,6 +552,12 @@ async def _erase_core(
         # and a vendor refusal fails the step (so the account row stays and the call can be retried)
         # rather than leaving a person's code at a vendor with nothing that names it.
         await step("cloud_sandboxes", lambda: cloud_manager.erase_owner(owner_id))
+    cloud_retention = getattr(container, "cloud_retention", None)
+    if cloud_retention is not None:
+        # ADR-072 WP-07: every cloud session of the person (archived too), with its chat and turn
+        # logs. After the sandbox step above, which already removed their vendor objects; a session
+        # that cannot be removed fails the step so the account row stays and the call can be retried.
+        await step("cloud_sessions", lambda: cloud_retention.erase_owner(owner))
     cloud_consent = getattr(container, "cloud_consent", None)
     if cloud_consent is not None:
         await step("cloud_consent", lambda: cloud_consent.delete_for_owner(owner_id))

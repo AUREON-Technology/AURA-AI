@@ -6,10 +6,16 @@ The model is ``domain/cloud_sessions.py``. This module is only the owner-scoped 
     GET    /cloud/sessions                    list the caller's open sessions
     GET    /cloud/sessions/{session_id}       read one, with its text, output and events
     POST   /cloud/sessions/{session_id}/archive   free the repository slot, keep the record
-    DELETE /cloud/sessions/{session_id}       delete the record
+    DELETE /cloud/sessions/{session_id}       delete the record, with its chat and turn logs (WP-07)
+
+and, for the operator (Super Admin; ``register_cloud_retention_admin``):
+
+    GET    /admin/cloud-retention             when the 30-day purge last ran, and its mode
+    POST   /admin/cloud-retention/run         run one pass now (can only ever be *more* cautious than
+                                              the settings: ``dry_run`` defaults to true)
 
 **Not here:** sending a message, following events, stopping a turn, the eligibility gate (Engineer
-entitlement, consent, GitHub connected) and the retention purge. Those are separate work packages;
+entitlement, consent, GitHub connected). Those are separate work packages;
 nothing here runs anything.
 
 **Off by default.** While ``AURA_CLOUD_SESSIONS_ENABLED`` is false every route answers 404, the same
@@ -25,7 +31,7 @@ from typing import Any, Callable
 from ..domain.cloud_sessions import CloudSession, CloudSessionPayload, normalize_repo
 from ..domain.errors import NotFoundError
 
-__all__ = ["register_cloud_session_ops"]
+__all__ = ["register_cloud_session_ops", "register_cloud_retention_admin"]
 
 MAX_LIST = 100
 
@@ -112,9 +118,44 @@ def register_cloud_session_ops(
 
     @router.delete("/cloud/sessions/{session_id}")
     async def delete_cloud_session(request: Request, session_id: str, caller: Any = Depends(principal)) -> Any:
+        """Delete the session with its chat and turn logs. ``deleted`` is true only when the record is
+        gone; if the logs or chat could not be removed the record stays and the answer is 503, so
+        the person can retry (nothing is reported deleted that is not). ``workspace`` says what
+        became of the checkout: ``removed``, ``kept`` (another session of theirs still uses the
+        repository), ``none``, ``skipped`` or ``failed`` (the vendor refused; it is retried
+        automatically and the session is already gone)."""
         await enforce_rate_limit(request, caller, "read")
         owner = owner_of(caller)
-        if not await store().delete(owner, session_id):
+        store()  # off means absent
+        result = await container.cloud_retention.delete_session(owner, session_id)
+        if result is None:
             raise NotFoundError("cloud session not found", details={"session_id": session_id})
+        if not result["deleted"]:
+            return JSONResponse(status_code=503, content={
+                "deleted": False, "session_id": session_id, "error": result.get("error", "delete_incomplete")})
         observe("deleted", owner, session_id)
-        return JSONResponse(content={"deleted": True, "session_id": session_id})
+        return JSONResponse(content={"deleted": True, "session_id": session_id, "workspace": result["workspace"]})
+
+
+def register_cloud_retention_admin(
+    router: Any, container: Any, *, principal: Callable, require_super_admin: Callable, Depends: Any,
+    JSONResponse: Any,
+) -> None:
+    from pydantic import BaseModel, ConfigDict
+
+    class RunRequest(BaseModel):
+        model_config = ConfigDict(extra="forbid")
+
+        #: Only ``true`` is ever honoured as a *request*; ``false`` means "as the settings say".
+        dry_run: bool = True
+
+    @router.get("/admin/cloud-retention")
+    async def cloud_retention_status(caller: Any = Depends(principal)) -> Any:
+        require_super_admin(caller)
+        return JSONResponse(content=container.cloud_retention.status())
+
+    @router.post("/admin/cloud-retention/run")
+    async def cloud_retention_run(payload: RunRequest, caller: Any = Depends(principal)) -> Any:
+        require_super_admin(caller)
+        summary = await container.cloud_retention.run_once(force_dry_run=payload.dry_run)
+        return JSONResponse(content=summary)
