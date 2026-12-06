@@ -114,10 +114,11 @@ def consume_state(state: str) -> str | None:
     if client is not None:
         key = f"{_PREFIX}{state}"
         try:
-            raw = client.get(key)
+            # One atomic step. A separate GET then DELETE lets two simultaneous confirms both read
+            # the value before either deletes it, and both would then exchange a code and link.
+            raw = client.getdel(key)
             if raw is None:
                 return None
-            client.delete(key)
         except Exception as exc:  # noqa: BLE001
             _redis_failed(exc)
         else:

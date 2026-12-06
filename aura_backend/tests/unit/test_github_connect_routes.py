@@ -338,6 +338,9 @@ class _FlakyRedis:
     def delete(self, k):
         self._maybe(); self.data.pop(k, None)
 
+    def getdel(self, k):
+        self._maybe(); return self.data.pop(k, None)
+
 
 def test_state_round_trips_through_redis(monkeypatch) -> None:
     redis = _FlakyRedis(fail=False)
@@ -346,6 +349,33 @@ def test_state_round_trips_through_redis(monkeypatch) -> None:
     assert oauth_state.peek_state("a") == "sub-1"
     assert oauth_state.consume_state("a") == "sub-1"
     assert oauth_state.consume_state("a") is None
+
+
+class _RacyRedis(_FlakyRedis):
+    """A second confirm lands between a plain GET and the DELETE that follows it."""
+
+    def __init__(self) -> None:
+        super().__init__(fail=False)
+        self.competitor = None
+
+    def get(self, k):
+        value = self.data.get(k)
+        if self.competitor is not None:
+            competitor, self.competitor = self.competitor, None
+            competitor()
+        return value
+
+
+def test_two_simultaneous_confirms_cannot_both_spend_the_state(monkeypatch) -> None:
+    redis = _RacyRedis()
+    monkeypatch.setattr(oauth_state, "get_redis_client", lambda: redis)
+    oauth_state.store_state("a", "sub-1")
+    winners = []
+    redis.competitor = lambda: winners.append(oauth_state.consume_state("a"))
+
+    winners.append(oauth_state.consume_state("a"))
+
+    assert [w for w in winners if w is not None] == ["sub-1"], "a state is spent exactly once"
 
 
 def test_redis_errors_degrade_instead_of_raising(monkeypatch) -> None:
