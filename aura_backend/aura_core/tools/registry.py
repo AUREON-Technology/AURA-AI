@@ -554,6 +554,9 @@ class ToolRegistry:
             # failure and logged with a stack trace for the operator.
             duration = (time.perf_counter() - started) * 1000.0
             logger.exception("tool raised an unexpected exception", extra={"tool": name})
+            # It reported back, as a failure, so it is not still running: a later cancel must not list
+            # it as in flight. Whether it took effect stays unknown, which the audit row below says.
+            settle_side_effect(name)
             self._observe(name, outcome="error", duration_ms=duration)
             await self._audit_done(name, context, spec, "error", arguments_digest,
                                    "tool_execution_error", effect="unknown", target=target)

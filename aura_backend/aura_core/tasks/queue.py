@@ -87,6 +87,10 @@ class _Entry:
     gslot: int | None = None
     #: A cancel's request to stop at the next step, before any hard cancel (KAN-199).
     stop: StopToken = field(default_factory=StopToken)
+    #: The one grace-then-cancel in progress for this attempt, so every heartbeat and every cancel
+    #: request joins it instead of starting another (a second hard cancel landing while the first
+    #: is still unwinding would interrupt the task's own clean-up).
+    stop_task: "asyncio.Task[None] | None" = None
 
 
 def is_stale(task: AgentTask, *, now: datetime, stale_after_s: float) -> bool:
@@ -719,8 +723,7 @@ class AgentTaskQueue:
                     # Cancelled through another worker: honour it here, where the work is.
                     if running and entry.runner_task is not None and not entry.runner_task.done():
                         entry.cancel_reason = "cancelled"
-                        entry.stop.request()
-                        asyncio.get_running_loop().create_task(self._stop_running(entry))
+                        self._start_stop(entry)
                     elif not running:
                         self._pending.pop(entry.task_id, None)
                         await self._give_back(entry)
@@ -853,20 +856,36 @@ class AgentTaskQueue:
 
     # -- cancel ----------------------------------------------------------------------------
 
-    async def _stop_running(self, entry: _Entry) -> None:
-        """Stop a task running here: ask it to stop at the next step, give it ``cancel_grace_s`` to
-        do so, and only then cancel it hard (KAN-199). A hard cancel can land inside a tool, which
-        is what the outcome-unknown record is for; the grace period is what makes that the exception."""
+    def _start_stop(self, entry: _Entry) -> "asyncio.Task[None] | None":
+        """Begin stopping a task running here, or join the stop already under way. The request to stop
+        is made at once; the grace period and the hard cancel that may follow run as one background
+        task per attempt, which the entry keeps (an unreferenced task can be collected mid-run).
+        ``None`` when the task is not running here any more."""
         runner = entry.runner_task
         if runner is None or runner.done():
-            return
+            return None
         entry.stop.request()
+        if entry.stop_task is None or entry.stop_task.done():
+            entry.stop_task = asyncio.get_running_loop().create_task(
+                self._stop(entry, runner), name=f"stop-agent-task-{entry.task_id}")
+        return entry.stop_task
+
+    async def _stop(self, entry: _Entry, runner: "asyncio.Task[Any]") -> None:
         grace = self._s.cancel_grace_s
         if grace > 0:
             await asyncio.wait({runner}, timeout=grace)
         if not runner.done():
             runner.cancel()
             await asyncio.wait({runner}, timeout=5.0)
+
+    async def _stop_running(self, entry: _Entry) -> None:
+        """Stop a task running here: ask it to stop at the next step, give it ``cancel_grace_s`` to
+        do so, and only then cancel it hard (KAN-199). A hard cancel can land inside a tool, which
+        is what the outcome-unknown record is for; the grace period is what makes that the exception.
+        Returns once the task has stopped (or the hard cancel has had 5 s to unwind)."""
+        stopping = self._start_stop(entry)
+        if stopping is not None:
+            await asyncio.wait({stopping})
 
     async def cancel(self, task: AgentTask) -> AgentTask:
         """Cancel ``task`` (already authorised as the caller's). Returns its new state.

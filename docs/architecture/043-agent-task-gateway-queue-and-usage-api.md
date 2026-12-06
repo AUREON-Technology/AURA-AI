@@ -110,7 +110,7 @@ has it as `persona`, which is enough to run it as that agent.
   loop's gate reads before it admits each step (`domain/cooperative_stop.py`), so the step in
   flight finishes, nothing further starts, and the task ends `cancelled` with
   `result.stopped_at: "step_boundary"` and what it had done. Only if the task is still running
-  `AURA_AGENT_TASKS_CANCEL_GRACE_S` (default 8; 0 = cut off at once) later is it cancelled hard,
+  `AURA_AGENT_TASKS_CANCEL_GRACE_S` (default 3; 0 = cut off at once) later is it cancelled hard,
   and that is the case the `outcome_unknown` record above is for. A task that is in a model call
   or a tool longer than the grace period, or that runs no agent loop, is still cut off after it.
   A stop that arrives after the last step does not turn a completed task into a cancelled one.

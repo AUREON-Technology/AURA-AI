@@ -200,3 +200,23 @@ class TestTheRegistrySettlesOnlyAnAnsweredCall:
         except asyncio.CancelledError:
             pass
         assert log.in_flight == ["push"]
+
+    async def test_a_tool_that_raised_unexpectedly_is_settled_too(self) -> None:
+        """A tool that implements the ``Tool`` protocol itself (the MCP bridge, delegation) can raise
+        something other than ``ToolExecutionError``; ``FunctionTool`` never does. The registry reports
+        it back as a failure, so it is not still running: a later cancel must not list it as in flight.
+        The audit row keeps saying its effect is unknown."""
+        class RawTool:
+            spec = ToolSpec(name="push", description="d", side_effecting=True,
+                            sensitivity=ToolSensitivity.PERSONAL)
+
+            async def execute(self, arguments, context) -> str:
+                raise RuntimeError("a bug in the tool")
+
+        registry = ToolRegistry()
+        registry.register(RawTool())
+        log = SideEffectLog()
+        with side_effect_scope(log):
+            await registry.execute(self._call(), self._ctx())
+        assert log.tools == ["push"], "the task still counts as having let a side effect through"
+        assert log.in_flight == []

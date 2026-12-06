@@ -182,3 +182,72 @@ class TestCooperativeCancel:
         finally:
             await rig.queue.stop()
         assert done.result["outcome_unknown"] == ["git_push"] and steps.finished == []
+
+
+class _CountingTask(asyncio.Task):
+    """Counts the hard cancels delivered to a queue's runner task (the ``agent-task-*`` ones)."""
+
+    cancels = 0
+
+    def cancel(self, msg=None):  # type: ignore[override]
+        if (self.get_name() or "").startswith("agent-task-"):
+            _CountingTask.cancels += 1
+        return super().cancel(msg)
+
+
+class TestOneStopPerTask:
+    async def test_repeated_heartbeats_cut_a_task_off_once_not_once_per_beat(self) -> None:
+        """A cancel flagged through another worker is seen by every heartbeat until the task is done.
+        Each beat must not start another grace-then-cancel: a second hard cancel landing while the
+        first is still unwinding would interrupt the task's own clean-up (its record, its place)."""
+        started = asyncio.Event()
+
+        async def runner(task, spec) -> TaskOutcome:
+            started.set()
+            try:
+                await asyncio.sleep(30)
+            except asyncio.CancelledError:
+                await asyncio.sleep(0.6)  # clean-up that takes a while
+                raise
+            return TaskOutcome(status=TaskStatus.SUCCEEDED)
+
+        loop = asyncio.get_running_loop()
+        _CountingTask.cancels = 0
+        loop.set_task_factory(lambda lp, coro, **kw: _CountingTask(coro, loop=lp, **kw))
+        rig = Rig(runner, cancel_grace_s=0.3)
+        try:
+            await rig.queue.start()
+            try:
+                task = await rig.submit()
+                await asyncio.wait_for(started.wait(), 3)
+                await rig.store.save((await rig.get(task)).with_(cancel_requested=True))
+                for _ in range(14):  # about 1.4 s of heartbeats: across the grace period and the clean-up
+                    await rig.queue._beat()
+                    await asyncio.sleep(0.1)
+                await rig.until(task, TaskStatus.CANCELLED)
+                hard_cancels = _CountingTask.cancels  # before the queue's own shutdown cancels its loops
+            finally:
+                await rig.queue.stop()
+        finally:
+            loop.set_task_factory(None)
+        assert hard_cancels == 1
+
+    async def test_a_cancel_asked_while_one_is_already_stopping_waits_for_that_stop(self) -> None:
+        steps = Steps()
+        rig = Rig(steps.runner)
+        await rig.queue.start()
+        try:
+            task = await rig.submit()
+            await asyncio.wait_for(steps.first_running.wait(), 3)
+            await rig.store.save((await rig.get(task)).with_(cancel_requested=True))
+            await rig.queue._beat()  # another worker's flag starts the stop
+            cancelling = asyncio.ensure_future(rig.queue.cancel(await rig.get(task)))
+            await asyncio.sleep(0.2)
+            assert not cancelling.done(), "it joins the stop already under way instead of returning early"
+            steps.release.set()
+            await cancelling
+            done = await rig.until(task, TaskStatus.CANCELLED)
+        finally:
+            await rig.queue.stop()
+        assert done.result["stopped_at"] == "step_boundary" and steps.started == ["s1"]
+
