@@ -73,6 +73,10 @@ which the server holds wrapped by these same keys. The keys are therefore also t
 key-encryption key for every user's data key, and `scripts/reencrypt_fields.py` re-wraps those
 keys on rotation.
 
+**Not covered, and why that is a decision to make:** shared team conversations
+(`aura_shared_conversations`) and feedback text (`aura_feedback`) are stored in the clear today.
+ADR-073 (Proposed) weighs sealing them with this same cipher and recommends doing so.
+
 **Mechanism** (`aura_core/adapters/field_crypto.py`). Fernet (AES-128-CBC + HMAC-SHA256) from the
 already-required `cryptography` package, under its own key, separate from
 `AURA_SECRETS_ENCRYPTION_KEY` (third-party tokens) because the two have very different loss
