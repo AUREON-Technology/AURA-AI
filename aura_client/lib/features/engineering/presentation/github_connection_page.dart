@@ -61,12 +61,18 @@ class GithubConnectionPage extends ConsumerWidget {
   }
 }
 
+/// The `reason` values `GET /api/v3/integrations/github/status` sends with `usable: false`
+/// (`aura_backend/aura_core/domain/github_identity.py`, `token_usability`): `token_expired` (access
+/// token expired, no refresh token stored) and `refresh_expired` (both expired). The backend
+/// documents `refresh_failed` (GitHub rejected a refresh) but does not emit it yet; it is handled so
+/// the sentence is right the day it does.
+const _expiredReasons = {'token_expired', 'refresh_expired', 'refresh_failed'};
+
 /// What to tell the person when GitHub is linked but the Engineer cannot use it. [reason] is the
 /// server's own word for why; the ones it is known to use get their own sentence, anything else
 /// the general one (never the raw string).
 String githubReasonText(String? reason, AppLocalizations l10n) {
-  final r = (reason ?? '').toLowerCase();
-  if (r.contains('expire') || r.contains('revoke') || r.contains('invalid') || r.contains('unauthorized')) {
+  if (_expiredReasons.contains((reason ?? '').toLowerCase())) {
     return l10n.engineeringGithubReasonExpired;
   }
   return l10n.engineeringGithubReasonGeneric;
