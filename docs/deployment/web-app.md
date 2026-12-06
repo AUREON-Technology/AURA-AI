@@ -261,7 +261,11 @@ image built under `nginx -t`. No installer was published, so none was carried.
   and the two-workflow deploy have **never run** (billing block). The one publish was manual.
 - That the GitHub trigger stays off across merges (one merge observed, above).
 - The user import (customer-sign-in.md step 5), so existing accounts' continuity on a Firebase uid
-  is unobserved beyond the one account above.
+  is unobserved beyond the one account above. A returning customer whose Firebase uid is not their
+  stored subject, and whose uid already has a row, gets a second empty account with no warning
+  (rules in customer-sign-in.md, "Before inviting existing customers"). **Before inviting existing
+  customers** run `aura_backend/scripts/audit_user_continuity.py --firebase` and resolve every HIGH.
+  The script is built and unit-tested only; it has not been run against real data.
 - Safari, Firefox, screen readers, Arabic rendering per OS, real-network performance of the ~6 MB
   `main.dart.js` plus CanvasKit, and Fawry checkout.
 
