@@ -28,4 +28,4 @@ From the Railway plan (approved 2026-11-25, decisions 1-13): Railway Sandboxes v
 ## Deferred / owner
 
 * Consent notice wording (owner); GitHub App registration (owner); Railway Pro + sandbox project (owner); Engineer model slot on Railway (owner, COMP-001); production reaper/worker (owner); whether `AURA_SANDBOX_CUSTOMERS_ENABLED` is switched on after staff verification (owner, per plan step 6).
-* Where these decisions persist: amend the phone spec (P6, section 11.1) and add an ADR (next free number) covering server-run turns, session records, retention, the 24 h hold and the customer sandbox gate. Not written in this mode.
+* Where these decisions persist: amend the phone spec (P6, section 11.1) and add an ADR covering server-run turns, session records, retention, the 24 h hold and the customer sandbox gate. **Drafted 2026-12-06 (Proposed, not approved): `docs/architecture/072-cloud-sessions.md`; the spec amendment is in the phone spec (P6 superseded, P10-P12 added) and the IDE spec 4.6.**
