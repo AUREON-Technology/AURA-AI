@@ -35,7 +35,7 @@ from ..domain.errors import (
     ToolTimeoutError,
     ValidationError,
 )
-from ..domain.events import ToolInvoked
+from ..domain.events import ToolCallsRecorded, ToolInvoked
 from ..domain.llm import DataClassification
 from ..domain.messages import ToolCall, ToolResult
 from ..domain.output_schema import output_errors
@@ -45,6 +45,7 @@ from ..llm.sensitivity import escalate
 from ..observability.logging import get_logger
 from ..ports.coding import TOOL_CALL_CONFIRMED
 from ..ports.runtime import Tool, ToolContext
+from .journal import ToolCallJournal, audit_to_record
 from .policy import ToolPolicy
 from .schema import validate_arguments
 
@@ -185,6 +186,7 @@ class ToolRegistry:
         metrics: Any = None,
         event_bus: Any = None,
         audit: Any = None,
+        record_sink: Callable[[ToolCallsRecorded], Awaitable[None]] | None = None,
         host_routed: Callable[[ToolContext], Awaitable[bool]] | None = None,
         result_guard: Callable[[str, str, ToolContext], Awaitable[Any]] | None = None,
     ) -> None:
@@ -207,6 +209,11 @@ class ToolRegistry:
         self._metrics = metrics
         self._events = event_bus
         self._audit = audit
+        # Where per-call audit rows and ``ToolInvoked`` events go instead of straight to
+        # ``audit`` / ``event_bus``: a coroutine function taking one ``ToolCallsRecorded`` (the
+        # container passes the durable event bus's ``publish``, which writes it to the outbox).
+        # ``None`` keeps the direct, awaited writes.
+        self._record_sink = record_sink
         # Whether a call for this context runs on the user's paired desktop rather than in the
         # sandbox; None when no desktop routing exists. Only asked for workspace_local side
         # effects, the one place the answer changes the policy (ToolPolicy.evaluate) and the
@@ -770,18 +777,23 @@ class ToolRegistry:
     ) -> None:
         if self._events is None:
             return
+        event = ToolInvoked(
+            tool=name,
+            allowed=allowed,
+            ok=ok,
+            duration_ms=duration_ms,
+            error_kind=error_kind,
+            user_id=context.user_id,
+            tainted_context=context.tainted,
+        )
+        if self._record_sink is not None and context.journal is not None:
+            context.journal.add_invoked(event)  # written once, with the rest of the pass
+            return
         try:
-            await self._events.publish(
-                ToolInvoked(
-                    tool=name,
-                    allowed=allowed,
-                    ok=ok,
-                    duration_ms=duration_ms,
-                    error_kind=error_kind,
-                    user_id=context.user_id,
-                    tainted_context=context.tainted,
-                )
-            )
+            if self._record_sink is not None:
+                await self._record_sink(ToolCallsRecorded(invoked=(event.as_dict(),)))
+            else:
+                await self._events.publish(event)
         except Exception:  # pragma: no cover - defensive
             logger.debug("tool event publication failed", exc_info=True)
 
@@ -850,6 +862,13 @@ class ToolRegistry:
             correlation_id=context.correlation_id,
             detail=detail,
         )
+        if self._record_sink is not None and context.journal is not None and effect != "pending":
+            # Buffered on the agent pass's journal: the recorder writes it, with everything else,
+            # once (KAN-14 problem 7). A side-effecting call's "attempted" row (effect="pending")
+            # is the exception: it must be on disk *before* the tool runs (KAN-204), so it goes
+            # out now, below.
+            context.journal.add_audit(event)
+            return
         held = _AUDIT_BATCH.get() if batchable else None
         if held is not None:
             # Held for the end of the pass (KAN-51): one write for all of them. The time is fixed
@@ -861,16 +880,25 @@ class ToolRegistry:
         await self._write_audit([event])
 
     async def _write_audit(self, events: list[Any]) -> None:
-        """Write audit rows; a failure is logged and counted per row, never raised."""
+        """Write audit rows; a failure is logged and counted per row, never raised.
+
+        With a ``record_sink`` the rows go out as one ``ToolCallsRecorded`` outbox entry; without
+        one they are written straight to the audit sink (one ``record_many`` call when it has it).
+        """
         if not events or self._audit is None:
             return
         try:
-            many = getattr(self._audit, "record_many", None)
-            if many is not None and len(events) > 1:
-                await many(events)
+            if self._record_sink is not None:
+                await self._record_sink(
+                    ToolCallsRecorded(audit=tuple(audit_to_record(event) for event in events))
+                )
             else:
-                for event in events:
-                    await self._audit.record(event)
+                many = getattr(self._audit, "record_many", None)
+                if many is not None and len(events) > 1:
+                    await many(events)
+                else:
+                    for event in events:
+                        await self._audit.record(event)
         except Exception:
             logger.warning(
                 "tool audit write failed",
@@ -901,6 +929,13 @@ class ToolRegistry:
         finally:
             _AUDIT_BATCH.reset(token)
             await self._write_audit(held)
+
+    def open_journal(self) -> tuple[ToolCallJournal, Callable[[ToolCallsRecorded], Awaitable[None]]] | None:
+        """A fresh journal and the sink that writes what it buffers, or ``None`` when this
+        registry still writes each call's audit row and event directly (no ``record_sink``)."""
+        if self._record_sink is None:
+            return None
+        return ToolCallJournal(), self._record_sink
 
     def _count_audit_failure(self, name: str, outcome: str) -> None:
         counter = getattr(self._metrics, "tool_audit_failures_total", None)

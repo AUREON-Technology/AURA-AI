@@ -228,6 +228,11 @@ class ExecutionOutcome:
 
 
 class ExecutionEngine:
+    @property
+    def tools(self) -> Any:
+        """The registry this engine dispatches to (read by the agent loop to open its journal)."""
+        return self._tools
+
     def __init__(
         self,
         *,
