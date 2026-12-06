@@ -492,11 +492,12 @@ class ExecutionEngine:
                     if candidates:
                         admitted: list[PlanStep] = []
                         for step in candidates:
-                            reason = (
-                                gate.admit(step, self._tool_spec(step))
-                                if gate is not None and step.kind is StepKind.TOOL and step.tool
-                                else None
-                            )
+                            reason = None
+                            if gate is not None and step.kind is StepKind.TOOL and step.tool:
+                                reason = gate.admit(step, self._tool_spec(step))
+                            elif gate is not None and step.kind is StepKind.GENERATE:
+                                # Only the token budget applies to a generate step (KAN-194).
+                                reason = getattr(gate, "admit_generation", lambda _s: None)(step)
                             if reason is None:
                                 admitted.append(step)
                                 continue

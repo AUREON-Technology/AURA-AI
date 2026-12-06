@@ -879,7 +879,11 @@ class LLMSettings:
     #: a query expansion. 0 = no cap. AURA_LLM_MAX_ENGINE_GENERATIONS_PER_TURN.
     max_engine_generations_per_turn: int = 32
     #: USD ceiling on every generation in one turn (F30); 0 disables. Checked before each generation.
-    max_cost_per_turn_usd: float = 0.0
+    #: Non-zero by default (KAN-194): a background task on a paid provider had no ceiling at all.
+    max_cost_per_turn_usd: float = 5.0
+    #: Token ceiling (prompt plus completion) on every generation in one turn; 0 disables. The
+    #: fallback for a provider that reports no cost, which the dollar ceiling can never stop.
+    max_tokens_per_turn: int = 2_000_000
     #: Assembled prompt cap (prefill). Independent of the provider context window so a local
     #: 8k model does not ingest 1k+ token RAG prompts that CPU Ollama cannot evaluate in time.
     max_prompt_tokens: int = 400
@@ -968,7 +972,8 @@ class LLMSettings:
             max_engine_generations_per_turn=_int(
                 "LLM_MAX_ENGINE_GENERATIONS_PER_TURN", 32, minimum=0, maximum=512
             ),
-            max_cost_per_turn_usd=_float("LLM_MAX_COST_PER_TURN_USD", 0.0, minimum=0.0),
+            max_cost_per_turn_usd=_float("LLM_MAX_COST_PER_TURN_USD", 5.0, minimum=0.0),
+            max_tokens_per_turn=_int("LLM_MAX_TOKENS_PER_TURN", 2_000_000, minimum=0),
             max_prompt_tokens=_int(
                 "LLM_MAX_PROMPT_TOKENS", 400, minimum=64, maximum=_MAX_PROMPT_TOKENS_CEILING
             ),
@@ -1371,8 +1376,9 @@ class ReasoningSettings:
     #: replans (today: engineer). ``critic_llm_enabled`` adds an advisory model critic on top.
     critic_enabled: bool = True
     critic_llm_enabled: bool = False
-    #: Token budget for the engineer persona's run (planner generations plus held tool output;
-    #: ``0`` = unbounded). Generous: 9 passes of a 1,200-token plan use a small fraction of it.
+    #: Token budget for the engineer persona's run: every generation of the run (planning, file
+    #: authoring, the answer; prompt plus completion) plus held tool output (KAN-194; it used to
+    #: count planner generations only). ``0`` = unbounded.
     engineer_token_budget: int = 400_000
     #: Fraction of the token budget at which ``context_pressure`` is signalled and older tool
     #: output is compressed, once.

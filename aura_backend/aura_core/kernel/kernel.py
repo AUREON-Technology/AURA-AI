@@ -3557,7 +3557,7 @@ class AIKernel:
 
         Charged by every generation made inside the turn, not only the kernel's own: the router
         reads it ambiently. A sub-turn (delegation) also charges the turn it was started from.
-        ``max_cost_per_turn_usd`` of 0 (the default) leaves the cost ceiling off. Engine
+        ``max_cost_per_turn_usd`` / ``max_tokens_per_turn`` of 0 leave that ceiling off. Engine
         generations (planner, reasoning, summaries) have their own ceiling (KAN-107).
         """
         llm = getattr(self._deps.settings, "llm", None)
@@ -3571,6 +3571,7 @@ class AIKernel:
         return TurnBudget(
             max_generations=getattr(llm, "max_generations_per_turn", 8),
             max_cost_usd=float(getattr(llm, "max_cost_per_turn_usd", 0.0) or 0.0),
+            max_tokens=int(getattr(llm, "max_tokens_per_turn", 0) or 0),
             max_engine_generations=engine_cap,
             parent=current_turn_budget(),
         )

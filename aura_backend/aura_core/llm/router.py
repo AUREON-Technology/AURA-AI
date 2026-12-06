@@ -380,6 +380,10 @@ class TurnBudget:
     cost_used_usd: float = 0.0
     max_engine_generations: int = 0
     engine_generations_used: int = 0
+    #: Ceiling on the tokens (prompt plus completion) of every generation in the turn; 0 disables.
+    #: The cost ceiling cannot stand in for it: a provider that reports no price charges nothing
+    #: to it however much it generates (KAN-194).
+    max_tokens: int = 0
     #: Every generation charged to this turn (and to the turns it was started from), summed.
     usage: TurnUsage = field(default_factory=TurnUsage)
     #: Generations of this turn that a fallback provider served, because the one the router
@@ -438,9 +442,15 @@ class TurnBudget:
             budget.engine_generations_used += 1
 
     def check_cost(self) -> None:
-        """The cost ceiling alone, of this turn and of every turn it was started from (F30)."""
+        """The spend ceilings alone -- dollars, and tokens -- of this turn and of every turn it
+        was started from (F30, KAN-194)."""
         budget: TurnBudget | None = self
         while budget is not None:
+            if budget.max_tokens and budget.usage.total_tokens >= budget.max_tokens:
+                raise BudgetExceededError(
+                    "turn exceeded its token budget",
+                    details={"limit_tokens": budget.max_tokens, "used_tokens": budget.usage.total_tokens},
+                )
             if budget.max_cost_usd and budget.cost_used_usd >= budget.max_cost_usd:
                 raise BudgetExceededError(
                     "turn exceeded its cost budget",
