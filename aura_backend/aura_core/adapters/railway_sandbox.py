@@ -36,6 +36,7 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any, AsyncIterator, Coroutine, Sequence
 
+from ..domain.approval_holds import WorkspaceLostError as _WorkspaceLost
 from ..observability.logging import get_logger
 from ..ports.coding import (
     BranchExport,
@@ -48,7 +49,7 @@ from ..ports.coding import (
 from .docker_sandbox import SandboxError, decode_workspace_text
 from .sandbox_transfer import export_branch, workspace_relative
 
-__all__ = ["RailwaySandboxRunner", "SandboxOutcomeUnknown"]
+__all__ = ["RailwaySandboxRunner", "SandboxOutcomeUnknown", "WorkspaceLostError"]
 
 logger = get_logger("adapters.railway_sandbox")
 
@@ -132,6 +133,12 @@ mv -n -- "$source" "$found"
 
 class SandboxOutcomeUnknown(SandboxError):
     """A command may or may not have run. It was not, and must not be, sent again blindly."""
+
+
+class WorkspaceLostError(SandboxError, _WorkspaceLost):
+    """The workspace's saved copy is gone (or was never made), so it cannot be restored. Nothing was
+    started and nothing was created in its place: the caller says so and offers to begin again
+    (ADR-072 decision 3). Never retryable."""
 
 
 class _Refused(SandboxError):
@@ -372,7 +379,7 @@ class RailwaySandboxRunner:
                 if current is None or current.checkpoint_name != checkpoint:
                     outcome = "raced"
                     return  # saved again meanwhile: the caller looks and boots the newer one
-                raise SandboxError(
+                raise WorkspaceLostError(
                     "this workspace's saved copy no longer exists, so it cannot be restored. "
                     "Nothing was started; destroy the workspace to begin again."
                 ) from None
@@ -777,6 +784,47 @@ class RailwaySandboxRunner:
         """Save a checkpoint, then destroy the sandbox. Raises, leaving the sandbox running, when
         it cannot be saved or a command is running in it."""
         await asyncio.shield(self._spawn(self._save(handle.task_id)))
+
+    async def workspace_checkpoint(self, handle: SandboxHandle) -> str | None:
+        """The checkpoint name the last save left for this workspace, if any."""
+        record = await self._store.get(handle.task_id)
+        return record.checkpoint_name if record is not None else None
+
+    async def restore_workspace(
+        self, handle: SandboxHandle, *, require_saved: bool = False, boot: bool = True,
+    ) -> str:
+        """Bring a saved workspace back *now*, so that what an approved call needs is known to exist
+        before the call is released (ADR-072 decision 3). Returns ``"running"`` when a sandbox is
+        already attached (a save that failed leaves one) and ``"restored"`` after booting one from
+        the checkpoint; the sandbox then stays up until the turn ends and saves it again.
+
+        Raises :class:`WorkspaceLostError`, having started nothing, when there is no record, when
+        ``require_saved`` and there is no checkpoint, when the sandbox vanished before its last
+        changes were saved, or when the vendor no longer holds the checkpoint. Never falls back to
+        an empty workspace or to an older copy. With ``boot=False`` it only checks (and returns
+        ``"restorable"`` or ``"running"``), so the caller can admit the request -- hours, capacity --
+        before anything starts.
+        """
+        key = handle.task_id
+        record = await self._store.get(key)
+        if record is None:
+            raise WorkspaceLostError("this workspace no longer exists, so nothing was restored.")
+        if record.lost:
+            raise WorkspaceLostError(
+                "this workspace's sandbox vanished before its last changes were saved, so the "
+                "saved copy is older than the work you approved. Nothing was started.")
+        if record.sandbox_id is not None:
+            return "running"
+        if record.checkpoint_name is None:
+            if require_saved:
+                raise WorkspaceLostError(
+                    "this workspace was saved but its saved copy is gone. Nothing was started.")
+            return "running"  # never had a sandbox: there is nothing to restore
+        if not boot:
+            return "restorable"
+        async with self._sandbox(key):
+            pass
+        return "restored"
 
     async def _save(self, key: str) -> None:
         record = await self._store.get(key)

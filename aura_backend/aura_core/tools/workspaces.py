@@ -26,11 +26,13 @@ from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
 from typing import Any, Mapping, Sequence
 
+from ..domain.approval_holds import WorkspaceLostError
 from ..domain.cloud_sandbox import SandboxCapacityError
 from ..domain.engineering import AgentWorkspace, WorkspaceStatus
 from ..domain.errors import ToolExecutionError
 from ..domain.identifiers import UserId, WorkspaceId
 from ..observability.logging import get_logger
+from ..ports.coding import SandboxHandle
 
 __all__ = ["WorkspaceManager", "WorkspaceCapacityError", "OpenWorkspace", "available_memory_mb"]
 
@@ -350,6 +352,70 @@ class WorkspaceManager:
                 report["failed"].append(repo)
         await self._publish_gauges()
         return report
+
+    # -- approval hold and restore (ADR-072 decision 3, WP-06) ----------------------------------
+
+    def turn_workspaces(self, correlation_id: str) -> tuple[UserId, tuple[str, ...]] | None:
+        """Who a running turn is, and which workspaces it has used so far; ``None`` when it has
+        used none (or this is not a per-person cloud deployment)."""
+        entry = self._turns.get(correlation_id)
+        if entry is None or not self._per_person:
+            return None
+        return entry[0], tuple(sorted(entry[1]))
+
+    def forget_turn(self, correlation_id: str) -> None:
+        """Drop a turn's bookkeeping once its workspaces were dealt with another way."""
+        self._turns.pop(correlation_id, None)
+
+    @property
+    def saves_on_turn_end(self) -> bool:
+        return self._per_person
+
+    async def checkpoints_of(self, user_id: UserId, repos: Sequence[str]) -> dict[str, str | None]:
+        """For each repo, the checkpoint a save left (``None`` when it has none)."""
+        reader = getattr(self._runner, "workspace_checkpoint", None)
+        found: dict[str, str | None] = {}
+        for repo in repos:
+            record = await self._store.get(user_id, repo)
+            if record is None or reader is None:
+                found[repo] = None
+                continue
+            found[repo] = await reader(SandboxHandle(task_id=record.id.value))
+        return found
+
+    async def restore(
+        self, user_id: UserId, repo: str, *, require_saved: bool, correlation_id: str | None = None,
+    ) -> str:
+        """Bring a saved workspace back before an approved call is released.
+
+        Raises :class:`WorkspaceLostError` -- starting nothing, creating nothing -- when it cannot
+        be restored. Any other exception is a failure to *reach* the vendor, which a retry may
+        cure. On success the workspace is ``HOT`` again, so that the turn ending saves it again and
+        no sandbox is left running (and billed) after the approved call.
+        """
+        record = await self._store.get(user_id, repo)
+        if record is None:
+            raise WorkspaceLostError(f"the workspace for {repo} no longer exists. Nothing was started.")
+        restorer = getattr(self._runner, "restore_workspace", None)
+        if restorer is None:
+            return "running"
+        # Not ``open_workspace``: that would write a fresh, empty record over a deleted one.
+        handle = SandboxHandle(task_id=record.id.value)
+        # What cannot be restored is learned first, before hours or capacity can hide it.
+        await restorer(handle, require_saved=require_saved, boot=False)
+        if self._limits is not None:
+            await self._limits.admit(user_id)  # the same consent / hours / capacity as any open
+        async with self._lock_for(user_id):
+            now = self._now()
+            if record.status != WorkspaceStatus.HOT:
+                mine = list(await self._store.list_for_user(user_id))
+                await self._room_to_run_for(mine, keep=record.id, now=now)
+            outcome = await restorer(handle, require_saved=require_saved)
+            await self._store.touch(record.id, at=now, status=WorkspaceStatus.HOT)
+        if correlation_id:
+            self.note_turn(correlation_id, user_id, repo)
+        await self._publish_gauges()
+        return outcome
 
     def finish_turn_in_background(self, correlation_id: str) -> None:
         """Save without holding up the turn's own completion (a checkpoint can take a minute)."""
