@@ -187,14 +187,29 @@ async def test_set_role_and_remove(store) -> None:
     assert await store.remove_member(ws.id, "u2") is False
 
 
-async def test_delete_workspace_cascades(store) -> None:
+async def test_archiving_a_workspace_makes_it_unreachable_but_keeps_everything(store) -> None:
     ws = await _workspace(store, "u1")
     await store.add_member(Membership(ws.id, "u2", MEMBER, T0))
     invite = await _invite(store, ws)
-    await store.delete_workspace(ws.id)
+    assert await store.archive_workspace(ws.id, archive_id="a1", archived_by="u1", reason="closing", at=T0) is True
+    # Nothing can resolve it ...
     assert await store.get_workspace(ws.id) is None
+    assert await store.get_membership(ws.id, "u2") is None
     assert await store.memberships_of("u2") == []
-    assert await store.get_invite(invite.invite_id) is None
+    # ... but nothing was erased: the archive path still sees it, and so do its members and invites once restored.
+    assert (await store.get_workspace_including_archived(ws.id)).id == ws.id
+    assert await store.get_invite(invite.invite_id) is not None
+    assert await store.archive_workspace(ws.id, archive_id="a2", archived_by="u1", reason=None, at=T0) is False
+    assert await store.restore_workspace(ws.id, at=T0) is True
+    assert (await store.get_workspace(ws.id)).id == ws.id
+    assert (await store.get_membership(ws.id, "u2")).role == MEMBER
+    assert await store.restore_workspace(ws.id, at=T0) is False
+
+
+async def test_archiving_a_personal_workspace_hides_it(store) -> None:
+    ws = await _workspace(store, "u9", kind=WorkspaceKind.PERSONAL, name="Me")
+    assert await store.archive_workspace(ws.id, archive_id="a3", archived_by="u9", reason=None, at=T0)
+    assert await store.personal_workspace("u9") is None
 
 
 async def test_conditional_writes_refuse_a_changed_target(store) -> None:
@@ -219,24 +234,21 @@ async def test_people_without_a_users_row_can_join(store) -> None:
 
 
 @pytest.mark.load
-async def test_erasing_the_creator_keeps_a_transferred_team() -> None:
-    """Review #2: deleting the creator's ``users`` row must not cascade into a team they gave away."""
-    import asyncpg
-
+async def test_archiving_the_creators_account_keeps_a_transferred_team() -> None:
+    """Review #2, restated for archival: a deleted account archives its own personal workspace and must
+    not touch a team its creator gave away. (Deleting the ``users`` row itself is now refused while a
+    workspace references it: test_migration_data_guards_postgres.)"""
     async with _PostgresTenancyStore() as pg:
         ws = await _workspace(pg, "u1")
         personal = await _workspace(pg, "u1", kind=WorkspaceKind.PERSONAL, name="Personal")
         await pg.add_member(Membership(ws.id, "u2", MEMBER, T0))
         await pg.transfer_ownership(ws.id, "u1", "u2")
-        conn = await asyncpg.connect(_PG_DSN[0])
-        try:
-            await conn.execute("DELETE FROM users WHERE auth_subject = 'u1'")
-        finally:
-            await conn.close()
+        await pg.archive_workspace(personal.id, archive_id="acct1", archived_by="u1", reason="account deleted", at=T0)
         assert await pg.get_workspace(ws.id) is not None
-        assert {m.user_id: m.role for m in await pg.list_members(ws.id)} == {"u2": OWNER}
+        assert OWNER == (await pg.get_membership(ws.id, "u2")).role
         assert await pg.personal_workspace("u1") is None
         assert await pg.get_workspace(personal.id) is None
+        assert (await pg.get_workspace_including_archived(personal.id)).id == personal.id
 
 
 async def test_member_email_roundtrips(store) -> None:

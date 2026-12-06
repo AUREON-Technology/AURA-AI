@@ -73,6 +73,13 @@ class User(Base):
     # NULL means never reported and reads as English (services/user_language.py). Migration 0022.
     language: Mapped[str | None] = mapped_column(String(16), nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    # Migration 0046. ``status`` 'deleted' + ``archived_at`` mark an archived account: the row, and every
+    # record keyed by its ``auth_subject`` owner key, stays; nothing may resolve it again. ``idp_subject``
+    # is the identity provider's subject (equal to ``auth_subject`` until a fresh account is issued a new key).
+    status: Mapped[str] = mapped_column(String(16), default="active", server_default="active")
+    idp_subject: Mapped[str | None] = mapped_column(String(255), nullable=True)
+    archived_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    archive_id: Mapped[str | None] = mapped_column(String, nullable=True)
 
 
 class SyncableMixin:

@@ -135,7 +135,7 @@ UPGRADE_STATEMENTS = (
         archived_by     TEXT        NOT NULL CHECK (length(archived_by) > 0),
         archived_at     TIMESTAMPTZ NOT NULL DEFAULT now(),
         reason          TEXT,
-        state           TEXT        NOT NULL DEFAULT 'archived' CHECK (state IN ('archiving', 'archived', 'restoring', 'erased')),
+        state           TEXT        NOT NULL DEFAULT 'archived' CHECK (state IN ('archiving', 'archived', 'restoring', 'restored', 'erased')),
         s3_state        TEXT        NOT NULL DEFAULT 'pending' CHECK (s3_state IN ('pending', 'tagged', 'failed')),
         recover_until   TIMESTAMPTZ,
         delete_after    TIMESTAMPTZ,

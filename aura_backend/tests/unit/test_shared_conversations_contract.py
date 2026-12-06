@@ -82,13 +82,15 @@ async def test_resharing_the_same_source_replaces(env) -> None:
     assert other.id != first.id and len(await store.list(ws, 10)) == 2
 
 
-async def test_shares_go_with_the_workspace(env) -> None:
+async def test_shares_survive_archival_and_hide_with_their_workspace(env) -> None:
     store, backend = env
     if backend.tenancy is None:
-        pytest.skip("cascade is a database property")
+        pytest.skip("archival is a database property")
     stored = await store.put(_conv(backend.workspace))
-    await backend.tenancy.delete_workspace(backend.workspace)
-    assert await store.get(backend.workspace, stored.id) is None
+    await backend.tenancy.archive_workspace(backend.workspace, archive_id="a1", archived_by="u1", reason=None, at=T0)
+    assert await store.get(backend.workspace, stored.id) is not None  # kept, not erased
+    assert await store.revoke_in_workspace(backend.workspace, reason="workspace_archived", now=T0) == 1
+    assert await store.get(backend.workspace, stored.id, T0) is None   # and no longer readable
 
 
 # -- approved sharing rules: revocation, expiry, atomic capacity --------------------------------------------

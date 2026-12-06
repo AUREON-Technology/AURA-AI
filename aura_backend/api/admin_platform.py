@@ -467,6 +467,16 @@ NOT_ERASED = (
 )
 
 
+#: What an *archived* account still holds. Replaces NOT_ERASED on the archive path, where the answer is
+#: "everything, in an archive" rather than a short list of exceptions.
+ARCHIVED_RETAINED = (
+    "memories, knowledge documents, transcripts, synced records and audit events (archived under the "
+    "account's owner key; unreachable until an approved restore request)",
+    "billing history",
+    "permanent erasure is not enabled: it needs an approved retention policy (decision register, D-ARCH-3)",
+)
+
+
 async def _erase_core(
     container, owner: str, conversation_ids: set[str], *, aliases: set[str] | frozenset[str] = frozenset(),
 ) -> tuple[dict, list]:
@@ -656,6 +666,129 @@ async def erase_account(container, subject: str, *, unknown_user_ok: bool = Fals
     }
 
 
+async def archive_account(container, subject: str, *, actor: str, unknown_user_ok: bool = False) -> dict:
+    """Delete an account by archiving it (decision register: archive, never erase).
+
+    What changes: the ``users`` row becomes ``status='deleted'`` with ``archived_at``/``archive_id``;
+    an ``aura_archives`` manifest row (scope ``account``) records who was archived, by whom, and a snapshot
+    of their team memberships; their personal workspace is archived; the chats they shared into teams are
+    hidden (reason ``account_deleted``) and their quota freed; their team seats are released; refresh
+    tokens, devices and live access tokens are revoked. The account can never sign in again
+    (``get_or_create_user`` refuses it), and nothing resolves it: no request, sync, retrieval scope or cache.
+
+    What does **not** change: no memory, document, transcript, synced row or audit row is deleted. They
+    stay under the account's never-reused owner key and are reachable only through an approved restore
+    request. Permanent erasure is not enabled; :func:`erase_account` is the unwired permanent path.
+    ``not_erased`` says so on every result. Idempotent: a second call finds the row archived and reports it.
+    """
+    import json
+    import secrets
+
+    from sqlalchemy import text
+
+    from aura_core.domain.sharing import REVOKED_ACCOUNT_DELETED
+    from infrastructure.db.base import get_session_factory, is_configured
+
+    counts: dict = {"sessions": 0, "devices": 0, "user": 0, "shared_chats_hidden": 0, "seats_released": 0,
+                    "workspaces_archived": 0}
+    failed: list = []
+    now = datetime.now(timezone.utc)
+    archive_id = secrets.token_hex(12)
+    tenancy = getattr(container, "tenancy", None)
+
+    async def step(name, run):
+        try:
+            counts[name] = await run()
+        except Exception:
+            logger.exception("archive step failed", extra={"step": name})
+            failed.append(name)
+
+    async def archive_everything_but_the_row(owner: str) -> list:
+        snapshot: list = []
+        if tenancy is not None:
+            owned = await tenancy.sole_ownerships(owner)
+            if owned:
+                raise HTTPException(status_code=409, detail={
+                    "error": "owns_team_workspaces",
+                    "workspaces": [{"id": ws.id, "name": ws.name} for ws in owned],
+                })
+            for ws, member in await tenancy.store.memberships_of(owner):
+                snapshot.append({"workspace_id": ws.id, "kind": ws.kind.value, "role": member.role.value})
+
+            async def leave_and_archive() -> int:
+                n = 0
+                for item in snapshot:
+                    if item["kind"] == "personal":
+                        n += bool(await tenancy.store.archive_workspace(
+                            item["workspace_id"], archive_id=secrets.token_hex(12), archived_by=actor,
+                            reason="account deleted", at=now))
+                    else:
+                        await tenancy.store.remove_member(item["workspace_id"], owner)
+                return n
+
+            await step("workspaces_archived", leave_and_archive)
+            counts["seats_released"] = sum(1 for i in snapshot if i["kind"] != "personal")
+        sharing = getattr(container, "sharing", None)
+        if sharing is not None:
+            await step("shared_chats_hidden", lambda: sharing.store.revoke_by_sharer(
+                owner, reason=REVOKED_ACCOUNT_DELETED, now=now))
+        counts["sessions"] = revoke_all_for_uid(owner)
+        counts["devices"] = revoke_all_devices_for_uid(owner)
+        try:
+            mark_account_erased(owner)
+        except Exception:
+            logger.exception("archive step failed", extra={"step": "access_tokens"})
+            failed.append("access_tokens")
+        return snapshot
+
+    already = False
+    if is_configured():
+        from infrastructure.db.models import User
+
+        async with get_session_factory()() as db:
+            user = (await db.execute(
+                select(User).where((User.auth_subject == subject) | (User.email == subject))
+            )).scalar_one_or_none()
+            if user is None:
+                if not unknown_user_ok:
+                    raise HTTPException(status_code=404, detail="user not found")
+                await archive_everything_but_the_row(subject)
+            elif user.status == "deleted":
+                already = True
+            else:
+                current, _ = effective_role(user)
+                if current == "SuperAdmin":
+                    blocked = last_superadmin_block(
+                        target_role=current, remaining=await _superadmin_count(db), action="forget",
+                    )
+                    if blocked:
+                        raise _forbid(blocked)
+                snapshot = await archive_everything_but_the_row(user.auth_subject)
+                if not failed:
+                    await db.execute(text(
+                        "INSERT INTO aura_archives (id, scope_type, scope_id, attributed_type, attributed_id, "
+                        "archived_by, archived_at, reason, state, owner_snapshot) VALUES (:id, 'account', :sid, "
+                        "'account', :sid, :by, :at, 'account deleted', 'archived', CAST(:snap AS jsonb))"),
+                        {"id": archive_id, "sid": user.auth_subject, "by": actor, "at": now,
+                         "snap": json.dumps(snapshot)})
+                    await db.execute(text(
+                        "UPDATE users SET status = 'deleted', archived_at = :at, archive_id = :id WHERE id = :uid"),
+                        {"at": now, "id": archive_id, "uid": user.id})
+                    await db.commit()
+                    counts["user"] = 1
+    else:
+        await archive_everything_but_the_row(subject)
+    return {
+        "forgotten": not failed,   # kept for the app: the account is closed and signed out
+        "archived": not failed,
+        "already_archived": already,
+        "archive_id": archive_id if (not failed and not already) else None,
+        "counts": counts,
+        "failed": failed,
+        "not_erased": list(ARCHIVED_RETAINED),
+    }
+
+
 @router.post("/users/{subject}/forget")
 async def forget_user(
     subject: str, request: Request, user_info: dict = Depends(require_role("SuperAdmin")),
@@ -670,7 +803,8 @@ async def forget_user(
     Audited (INT-107) under the erased person's pseudonym, not their subject or email: the
     record that someone was erased must not keep who they were. Counts only, as returned.
     """
-    result = await erase_account(getattr(request.app.state, "aura", None), subject)
+    result = await archive_account(getattr(request.app.state, "aura", None), subject,
+                                   actor=str(user_info.get("uid") or user_info.get("email") or "operator"))
     await _audit(
         request, user_info, "admin.user.forget", f"user:{_erased_pseudonym(subject)}",
         "ok" if result["forgotten"] else "partial",
