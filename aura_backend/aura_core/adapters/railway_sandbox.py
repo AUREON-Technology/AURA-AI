@@ -72,6 +72,8 @@ _NOTHING_CHANGED = frozenset(
 )
 _ERROR_CODE = re.compile(r"[a-z_]{1,40}")
 _SANDBOX_ID = re.compile(r"[0-9A-Za-z-]{1,64}")
+#: The names this runner gives checkpoints (``_save``); anything else is not its to touch.
+_CHECKPOINT_NAME = re.compile(r"ws-[0-9a-f]{32}")
 
 #: ``$1`` is the destination folder; refused unless it is absent or an empty folder.
 _EMPTY_CHECK = """
@@ -172,6 +174,10 @@ def _pack(source: Path, archive: Path, max_bytes: int) -> None:
 class RailwaySandboxRunner:
     """``SandboxRunner``, ``StreamingSandboxRunner`` and ``RepositoryTransferRunner`` over the
     broker. Nothing touches the network or the store until the first call."""
+
+    #: ``open_workspace`` takes ``owner=``: whose a workspace is, for erasure and the per-person
+    #: running count (``WorkspaceManager`` probes this rather than guessing from the signature).
+    accepts_owner = True
 
     def __init__(
         self,
@@ -419,7 +425,9 @@ class RailwaySandboxRunner:
         # The routing arguments mean something to a paired desktop only (see `ports/coding.py`);
         # accepted and ignored here, as the other server-side runners do.
         key = f"task-{uuid.uuid4().hex}"
-        await self._store.ensure(key, "task", at=self._now())
+        owner = getattr(user_id, "value", user_id)
+        await self._store.ensure(
+            key, "task", at=self._now(), owner=owner if isinstance(owner, str) else None)
         return SandboxHandle(task_id=key)
 
     async def destroy(self, handle: SandboxHandle) -> None:
@@ -737,10 +745,10 @@ class RailwaySandboxRunner:
 
     # -- durable workspaces -----------------------------------------------------------------
 
-    async def open_workspace(self, key: str) -> SandboxHandle:
-        """Record the key. No sandbox starts until something needs one, so listing, pausing and
-        removing workspaces cost nothing."""
-        await self._store.ensure(key, "workspace", at=self._now())
+    async def open_workspace(self, key: str, *, owner: str | None = None) -> SandboxHandle:
+        """Record the key (and whose it is, when known). No sandbox starts until something needs
+        one, so listing, pausing and removing workspaces cost nothing."""
+        await self._store.ensure(key, "workspace", at=self._now(), owner=owner)
         return SandboxHandle(task_id=key)
 
     async def pause_workspace(self, handle: SandboxHandle) -> None:
@@ -847,6 +855,55 @@ class RailwaySandboxRunner:
 
     async def workspace_keys(self) -> Sequence[str]:
         return await self._store.list_keys(kind="workspace")
+
+    # -- inventory and erasure (the sweeper's and account erasure's view of the vendor) -----
+
+    @staticmethod
+    def _created(value: Any) -> datetime | None:
+        if not isinstance(value, str):
+            return None
+        try:
+            moment = datetime.fromisoformat(value.replace("Z", "+00:00"))
+        except ValueError:
+            return None
+        return moment if moment.tzinfo else moment.replace(tzinfo=timezone.utc)
+
+    async def vendor_inventory(
+        self,
+    ) -> tuple[list[tuple[str, datetime | None]], list[tuple[str, datetime | None]]]:
+        """What the sandbox project holds: ``(sandboxes, checkpoints)`` as ``(id or name, created)``.
+
+        Names that are not this runner's own shapes are left out, so the sweeper can never be
+        made to remove something it did not create.
+        """
+        sandboxes: list[tuple[str, datetime | None]] = []
+        for item in self._field(await self._request("GET", "/v1/sandboxes"), "sandboxes") or []:
+            ident = item.get("id") if isinstance(item, dict) else None
+            if isinstance(ident, str) and _SANDBOX_ID.fullmatch(ident):
+                sandboxes.append((ident, self._created(item.get("createdAt"))))
+        checkpoints: list[tuple[str, datetime | None]] = []
+        for item in self._field(await self._request("GET", "/v1/checkpoints"), "checkpoints") or []:
+            name = item.get("name") if isinstance(item, dict) else None
+            if isinstance(name, str) and _CHECKPOINT_NAME.fullmatch(name):
+                checkpoints.append((name, self._created(item.get("createdAt"))))
+        return sandboxes, checkpoints
+
+    async def destroy_vendor_sandbox(self, sandbox_id: str) -> None:
+        """Destroy one sandbox by id, with no record to consult (the orphan sweep)."""
+        await asyncio.shield(self._spawn(self._destroy(sandbox_id)))
+
+    async def delete_vendor_checkpoint(self, name: str) -> None:
+        await asyncio.shield(self._spawn(self._delete_checkpoint(name)))
+
+    async def erase_owner(self, owner: str) -> int:
+        """Destroy every sandbox and delete every checkpoint recorded for ``owner`` (account
+        erasure), then forget the records. Raises when the vendor refuses, leaving the record in
+        place so a retry still knows what to remove. Returns how many keys were removed."""
+        removed = 0
+        for row in await self._store.list_for_owner(owner):
+            await asyncio.shield(self._spawn(self._discard(row.key)))
+            removed += 1
+        return removed
 
     async def workspace_disk_usage_mb(self, handle: SandboxHandle) -> float:
         """Measured while a sandbox runs, else the last measurement. Never boots one."""

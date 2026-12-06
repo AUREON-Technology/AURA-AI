@@ -809,6 +809,9 @@ class _WorkspaceResolver:
             opened = await self._manager.open(context.user_id, target)
             self.bind(context.correlation_id, target)
             await self._manager.touch(opened.record.id)
+            note = getattr(self._manager, "note_turn", None)
+            if note is not None:  # cloud workspaces are saved when the turn ends
+                note(context.correlation_id, context.user_id, target)
             return opened
 
     async def _most_recent_repo(self, context: ToolContext) -> str | None:
