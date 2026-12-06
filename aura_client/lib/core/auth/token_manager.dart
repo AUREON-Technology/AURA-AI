@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:math';
 import 'package:flutter/foundation.dart';
@@ -5,6 +6,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:http/http.dart' as http;
 import '../config/backend_url_policy.dart';
 import '../config/backend_url_provider.dart';
+import '../platform/tab_coordinator.dart';
 import '../security/device_validation_service.dart';
 import '../../features/auth/presentation/auth_provider.dart';
 import 'platform_login_support.dart';
@@ -82,10 +84,24 @@ class TokenManager {
     RefreshTokenStore? store,
     TokenExchangeAttestation? attestationHeaders,
     bool? isWeb,
+    TabCoordinator? tabs,
   })  : _http = httpClient,
         _store = store ?? const SecureRefreshTokenStore(),
         _attestationHeaders = attestationHeaders ?? _freshAttestationHeaders,
-        _attested = platformHasDeviceAttestation(isWeb: isWeb ?? kIsWeb);
+        _attested = platformHasDeviceAttestation(isWeb: isWeb ?? kIsWeb),
+        _tabs = tabs ?? tabCoordinator {
+    _peerSubscription = _tabs.messages.listen(_onPeerMessage);
+  }
+
+  /// Cross-tab lock and broadcast (W-02, W-03). Only used when [_sharedAcrossTabs].
+  final TabCoordinator _tabs;
+  StreamSubscription<TabMessage>? _peerSubscription;
+
+  /// The lock every refresh of the shared refresh token, and every start or end of a session,
+  /// is serialised by across tabs.
+  static const refreshLockName = 'aura-refresh';
+
+  void dispose() => _peerSubscription?.cancel();
 
   /// Whether this device signs in at the attested `/token`. A browser has no device attestation,
   /// and neither has a macOS (or any other non-phone) build: the backend verifies Play Integrity
@@ -156,30 +172,153 @@ class TokenManager {
   /// opposed to a network failure, which says nothing about the session.
   bool _renewalRefused = false;
 
+  /// The account the tab shows (null while signing in, signed out, or off the web).
+  String? get _displayedUid {
+    if (!_sharedAcrossTabs) return null;
+    try {
+      return _ref.read(authProvider).value?.id;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  Future<String?> _storedOwner() async {
+    final Object store = _store;
+    if (store is! RefreshTokenOwnerStore) return null;
+    try {
+      return await store.readOwner();
+    } catch (_) {
+      return null;
+    }
+  }
+
+  Future<void> _writeOwner(String? uid) async {
+    final Object store = _store;
+    if (uid == null || uid.isEmpty || store is! RefreshTokenOwnerStore) return;
+    try {
+      await store.writeOwner(uid);
+    } catch (e) {
+      debugPrint("[TokenManager] could not persist the refresh token's owner: $e");
+    }
+  }
+
+  /// Set by [_loadCachedRefreshToken] when the stored refresh token belongs to another account
+  /// than the one this tab shows (W-03): it was not adopted.
+  bool _foreignStoredToken = false;
+
+  /// Set while a sign-in reads the previous session's token: that read must see it whoever owns it.
+  bool _foreignOwnerBypass = false;
+
+  /// The owner [_applyTokenResponse] stores with the token of the sign-in in progress.
+  String? _ownerForNextStore;
+
   Future<void> _loadCachedRefreshToken() async {
+    _foreignStoredToken = false;
     if (_sharedAcrossTabs) {
       // Audit C3 (2026-11-30): on the web every tab of the app shares this storage. When another
       // tab has rotated the refresh token, the copy in memory here is spent, and sending it is a
       // replay the server answers by revoking the whole session family -- every tab signed out
       // about every 15 minutes. Adopt what storage holds now instead.
       final stored = await _store.read();
-      if (stored != null && stored.isNotEmpty && stored != _refreshToken) {
-        _refreshToken = stored;
-        final pending = _unansweredRefresh;
-        if (pending != null && pending.token != stored) _unansweredRefresh = null;
+      if (stored != null && stored.isNotEmpty) {
+        // W-03: ...but only a token of the account this tab shows. Another tab that signed in as
+        // somebody else owns it now; this tab must end its session, not carry on as them.
+        final owner = await _storedOwner();
+        final shown = _displayedUid;
+        if (!_foreignOwnerBypass && owner != null && shown != null && owner != shown) {
+          _foreignStoredToken = true;
+          return;
+        }
+        if (stored != _refreshToken) {
+          _refreshToken = stored;
+          final pending = _unansweredRefresh;
+          if (pending != null && pending.token != stored) _unansweredRefresh = null;
+        }
+      } else if (_refreshToken != null) {
+        // Another tab signed out, or a refresh was refused there: the copy in memory here was
+        // revoked or spent. Sending it would be a replay; fall through to a fresh exchange.
+        _refreshToken = null;
+        _unansweredRefresh = null;
       }
     }
     _refreshToken ??= await _store.read();
-    if (_unansweredLoaded) return;
-    _unansweredLoaded = true;
     final Object store = _store; // Object: a RefreshRetryKeyStore is not a RefreshTokenStore subtype
-    if (_unansweredRefresh == null && store is RefreshRetryKeyStore) {
-      try {
-        _unansweredRefresh = await store.readUnanswered();
-      } catch (e) {
-        debugPrint("[TokenManager] could not read the pending refresh retry key: $e");
+    if (_unansweredLoaded && !_sharedAcrossTabs) return;
+    _unansweredLoaded = true;
+    if (store is RefreshRetryKeyStore) {
+      // Shared between tabs on every look (W-02): a sibling's refresh that got no answer left
+      // its retry key in storage, and the next refresh of that token, from whichever tab, has
+      // to send that same key to be seen as the retry it is and not as a replay.
+      if (_unansweredRefresh == null || _sharedAcrossTabs) {
+        try {
+          final stored = await store.readUnanswered();
+          if (stored != null && stored.token == _refreshToken) {
+            _unansweredRefresh = stored;
+          } else if (_unansweredRefresh != null && _unansweredRefresh!.token != _refreshToken) {
+            _unansweredRefresh = null;
+          }
+        } catch (e) {
+          debugPrint("[TokenManager] could not read the pending refresh retry key: $e");
+        }
       }
     }
+  }
+
+  /// Runs [action] under the cross-tab refresh lock on the web, directly everywhere else.
+  Future<T> _locked<T>(Future<T> Function() action) =>
+      _sharedAcrossTabs ? _tabs.withLock(refreshLockName, action) : action();
+
+  /// A sibling's tokens being checked against storage and adopted (see [_onPeerMessage]).
+  Future<void> _adoptingPeerTokens = Future<void>.value();
+
+  void _onPeerMessage(TabMessage message) {
+    if (!_sharedAcrossTabs || message.type != TabMessage.tokensIssued) return;
+    final generation = _generation;
+    _adoptingPeerTokens = _adoptingPeerTokens.then((_) async {
+      try {
+        final access = message.data['access'];
+        final refresh = message.data['refresh'];
+        final expiresAtMs = message.data['expires_at_ms'];
+        final owner = message.data['owner'];
+        if (access is! String || refresh is! String || expiresAtMs is! int) return;
+        final shown = _displayedUid;
+        if (owner is String && shown != null && owner != shown) return;
+        // Only what storage really holds: a message is a hint, storage is the truth.
+        if (await _store.read() != refresh) return;
+        if (generation != _generation) return;
+        _accessToken = access;
+        _accessTokenExpiry = DateTime.fromMillisecondsSinceEpoch(expiresAtMs);
+        _refreshToken = refresh;
+        if (_unansweredRefresh?.token != refresh) _unansweredRefresh = null;
+      } catch (e) {
+        debugPrint("[TokenManager] could not adopt a sibling tab's tokens: $e");
+      }
+    });
+  }
+
+  void _announceTokens(String? owner) {
+    if (!_sharedAcrossTabs || _accessToken == null || _refreshToken == null) return;
+    _tabs.broadcast(TabMessage(TabMessage.tokensIssued, {
+      'access': _accessToken,
+      'refresh': _refreshToken,
+      'expires_at_ms': _accessTokenExpiry?.millisecondsSinceEpoch,
+      'owner': owner,
+    }));
+  }
+
+  /// Ends this tab's session in memory only (W-03): another tab signed out or switched account.
+  /// Unlike [clear] it leaves the shared store alone -- whatever it holds now belongs to the
+  /// tab that wrote it, and may be a different account's fresh session -- and revokes nothing.
+  void endLocally() {
+    _generation++;
+    _inFlightAccessToken = null;
+    _unansweredRefresh = null;
+    _unansweredLoaded = false;
+    _refreshToken = null;
+    _accessToken = null;
+    _accessTokenExpiry = null;
+    _foreignStoredToken = false;
+    DeviceValidationService.clearCache();
   }
 
   Future<void> _rememberUnanswered(UnansweredRefresh pending) async {
@@ -280,10 +419,36 @@ class TokenManager {
     // A refresh that failed without being refused (network, 5xx) leaves the
     // session's fate unknown, whatever the exchange after it says.
     var refreshInconclusive = false;
-    await _loadCachedRefreshToken();
-    if (_refreshToken != null) {
-      final refreshed = await _tryRefresh(generation);
-      if (generation != _generation) return null; // signed out meanwhile (INT-027)
+    var refreshed = false;
+    var hadToken = false;
+    // Serialised across tabs (W-02): two tabs that read the same refresh token and both called
+    // `/refresh` would send different retry keys, and the second looks like a replay of a
+    // rotated token -- which the server answers by revoking the whole family. Inside the lock the
+    // storage is read again, so a tab that waited adopts what the one before it stored.
+    await _locked(() async {
+      await _adoptingPeerTokens;
+      if (_hasFreshAccessToken(margin)) {
+        // A sibling tab just refreshed and handed over its access token: nothing left to do.
+        refreshed = true;
+        hadToken = true;
+        return;
+      }
+      await _loadCachedRefreshToken();
+      if (_foreignStoredToken) return;
+      if (_refreshToken != null) {
+        hadToken = true;
+        refreshed = await _tryRefresh(generation);
+      }
+    });
+    if (generation != _generation) return null; // signed out meanwhile (INT-027)
+    if (_foreignStoredToken) {
+      // Another tab signed in as somebody else (W-03). Not this tab's session any more: end it
+      // here, and do not mint one for the other account from the shared identity.
+      _foreignStoredToken = false;
+      await _ref.read(authProvider.notifier).endSessionFromOtherTab();
+      return null;
+    }
+    if (hadToken) {
       if (refreshed) return _accessToken;
       if (_accountDeleted) return _endDeletedAccount();
       if (_planRequired) return _endForPlan();
@@ -384,6 +549,12 @@ class TokenManager {
         if (response.statusCode == 200) await _revokeIssued(response.body);
         return false;
       }
+      if (response.statusCode == 200 && _sharedAcrossTabs && await _store.read() != token) {
+        // The stored token changed while this was in flight: a tab signed in (or out) under the
+        // lock-free paths. Writing this answer would overwrite that tab's session (W-03).
+        await _revokeIssued(response.body);
+        return false;
+      }
       final answered = response.statusCode != 429 && response.statusCode < 500;
       if (answered) _unansweredRefresh = null;
 
@@ -407,7 +578,10 @@ class TokenManager {
         }
         return false;
       }
-      await _applyTokenResponse(jsonDecode(response.body) as Map<String, dynamic>);
+      await _applyTokenResponse(
+        jsonDecode(response.body) as Map<String, dynamic>,
+        owner: await _storedOwner() ?? _displayedUid,
+      );
       // Only once the successor is stored: forgotten first, a crash in between would leave the
       // spent token on disk with no key to retry it by.
       await _forgetUnanswered();
@@ -441,22 +615,50 @@ class TokenManager {
   /// this sign-in goes ahead, the old token is revoked (or, if the server cannot be reached,
   /// forgotten locally). On [SessionStart.refused] the sign-in is abandoned and the old
   /// session is left exactly as it was.
-  Future<SessionStart> startSession(String idToken) async {
+  ///
+  /// [ownerUid] is the account the sign-in is for. It is stored next to the refresh token, so a
+  /// sibling browser tab that still shows another account recognises the token as not its own
+  /// (W-03), and it is announced to those tabs once the session has started.
+  Future<SessionStart> startSession(String idToken, {String? ownerUid}) async {
     // A renewal of the previous session still in flight must not land on top of this one.
     final generation = ++_generation;
     _inFlightAccessToken = null;
     _unansweredRefresh = null;
     _unansweredLoaded = true;
-    await _loadCachedRefreshToken();
+    // Under the refresh lock: a sibling tab's refresh answered in the middle of a sign-in would
+    // otherwise write its (other account's) token over this one.
+    return _locked(() => _startSessionLocked(idToken, ownerUid, generation));
+  }
+
+  Future<SessionStart> _startSessionLocked(String idToken, String? ownerUid, int generation) async {
+    if (generation != _generation) return SessionStart.unreachable;
+    // What storage holds is the previous session, whoever it belongs to: reading it for the
+    // revoke below must not be refused as "another account's token".
+    final shown = _sharedAcrossTabs ? _displayedUid : null;
+    _foreignOwnerBypass = true;
+    try {
+      await _loadCachedRefreshToken();
+    } finally {
+      _foreignOwnerBypass = false;
+    }
     final cached = _refreshToken;
     final previous = (cached != null && cached.isNotEmpty) ? cached : null;
+    _ownerForNextStore = ownerUid ?? shown;
 
-    final token = await _tryExchange(idToken: idToken, interactive: true, generation: generation);
+    final String? token;
+    try {
+      token = await _tryExchange(idToken: idToken, interactive: true, generation: generation);
+    } finally {
+      _ownerForNextStore = null;
+    }
     // Signed out again before the answer came: report it as not reaching the server, and touch
     // nothing (INT-027).
     if (generation != _generation) return SessionStart.unreachable;
     if (token != null) {
       if (previous != null && previous != _refreshToken) await _revoke(previous);
+      if (_sharedAcrossTabs && (ownerUid ?? shown) != null) {
+        _tabs.broadcast(TabMessage(TabMessage.sessionStarted, {'uid': ownerUid ?? shown}));
+      }
       return SessionStart.started;
     }
 
@@ -525,7 +727,10 @@ class TokenManager {
         return null;
       }
 
-      await _applyTokenResponse(jsonDecode(response.body) as Map<String, dynamic>);
+      await _applyTokenResponse(
+        jsonDecode(response.body) as Map<String, dynamic>,
+        owner: _ownerForNextStore ?? await _storedOwner() ?? _displayedUid,
+      );
       _ref.read(authExchangeFailureProvider.notifier).set(AuthExchangeFailure.none);
       debugPrint("[TokenManager] token exchange succeeded");
       return _accessToken;
@@ -687,12 +892,14 @@ class TokenManager {
   static bool _isRefusal(int statusCode) =>
       statusCode == 400 || statusCode == 401 || statusCode == 403;
 
-  Future<void> _applyTokenResponse(Map<String, dynamic> body) async {
+  Future<void> _applyTokenResponse(Map<String, dynamic> body, {String? owner}) async {
     _accessToken = body['access_token'] as String;
     _refreshToken = body['refresh_token'] as String;
     final expiresIn = body['expires_in'] as int;
     _accessTokenExpiry = DateTime.now().add(Duration(seconds: expiresIn));
     await _store.write(_refreshToken!);
+    await _writeOwner(owner);
+    _announceTokens(owner);
   }
 
   Future<void> _clearRefreshToken() async {
@@ -700,6 +907,12 @@ class TokenManager {
     _unansweredRefresh = null;
     await _store.delete();
     await _forgetUnanswered();
+    final Object store = _store;
+    if (store is RefreshTokenOwnerStore) {
+      try {
+        await store.deleteOwner();
+      } catch (_) {}
+    }
   }
 
   /// Call from AuthNotifier.signOut() so a signed-out session's refresh
@@ -721,14 +934,24 @@ class TokenManager {
     _unansweredRefresh = null;
     _unansweredLoaded = true;
     DeviceValidationService.clearCache();
-    if (revoke) {
-      await _loadCachedRefreshToken();
-      final token = _refreshToken;
-      if (token != null && token.isNotEmpty) await _revoke(token);
-    }
     _accessToken = null;
     _accessTokenExpiry = null;
-    await _clearRefreshToken();
+    // Under the refresh lock, so a sibling tab's refresh cannot land between the revoke and the
+    // delete and leave a fresh token behind.
+    await _locked(() async {
+      if (revoke) {
+        _foreignOwnerBypass = true;
+        try {
+          await _loadCachedRefreshToken();
+        } finally {
+          _foreignOwnerBypass = false;
+        }
+        final token = _refreshToken;
+        if (token != null && token.isNotEmpty) await _revoke(token);
+      }
+      await _clearRefreshToken();
+    });
+    if (_sharedAcrossTabs) _tabs.broadcast(const TabMessage(TabMessage.signedOut));
   }
 
   /// Best effort: a failed or offline revoke never blocks the caller.
@@ -745,4 +968,8 @@ class TokenManager {
   }
 }
 
-final tokenManagerProvider = Provider<TokenManager>((ref) => TokenManager(ref));
+final tokenManagerProvider = Provider<TokenManager>((ref) {
+  final manager = TokenManager(ref, tabs: ref.read(tabCoordinatorProvider));
+  ref.onDispose(manager.dispose);
+  return manager;
+});

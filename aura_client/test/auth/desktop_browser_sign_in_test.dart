@@ -75,9 +75,12 @@ class _Backend extends BackendUrlNotifier {
 /// Records every call into one shared [log], so a test can check the order of sign-out and the
 /// return to the desktop app.
 class _FakeIdentity implements IdentityService {
-  _FakeIdentity(this.log, {this.error});
+  _FakeIdentity(this.log, {this.error, this.signOutFails = false});
 
   final List<String> log;
+
+  /// Signing out throws, as when the provider cannot reach its storage.
+  final bool signOutFails;
 
   /// An [IdentityError], or a [SecondFactorRequired] for an account with two-step on.
   final Object? error;
@@ -108,6 +111,7 @@ class _FakeIdentity implements IdentityService {
   @override
   Future<void> signOut() async {
     log.add('signOut');
+    if (signOutFails) throw Exception('sign-out failed');
     current = null;
   }
 
@@ -151,8 +155,9 @@ class _RecordingAuth extends AuthNotifier {
   Future<void> signInWithDesktopBrowser() async => calls.add('desktop-browser');
 }
 
-_FakeIdentity _identityFor(List<String> log, Object? error, void Function(_FakeIdentity)? onIdentity) {
-  final identity = _FakeIdentity(log, error: error);
+_FakeIdentity _identityFor(List<String> log, Object? error, void Function(_FakeIdentity)? onIdentity,
+    {bool signOutFails = false}) {
+  final identity = _FakeIdentity(log, error: error, signOutFails: signOutFails);
   onIdentity?.call(identity);
   return identity;
 }
@@ -168,6 +173,12 @@ Future<void> _openPage(
   bool isWeb = true,
   List<http.Request>? requests,
   void Function(_FakeIdentity identity)? onIdentity,
+  // The page asks where the sign-in is going before it signs anyone in (audit W-20); most tests
+  // are about what happens after the person agrees.
+  bool confirm = true,
+  bool appleOffered = true,
+  bool returnOpens = true,
+  bool signOutFails = false,
 }) async {
   final client = MockClient((request) async {
     requests?.add(request);
@@ -179,24 +190,30 @@ Future<void> _openPage(
     ProviderScope(
       overrides: [
         backendUrlProvider.overrideWith(() => _Backend('https://api.example.test')),
-        identityServiceProvider.overrideWithValue(_identityFor(log, signInError, onIdentity)),
+        identityServiceProvider.overrideWithValue(
+            _identityFor(log, signInError, onIdentity, signOutFails: signOutFails)),
         desktopHandoffClientProvider.overrideWith(
           (ref) => DesktopHandoffClient(ref, httpClient: client),
         ),
         desktopHandoffReturnProvider.overrideWithValue((uri) async {
           log.add('return $uri');
-          return true;
+          return returnOpens;
         }),
       ],
       child: MaterialApp(
         theme: AuraThemeV2.light,
         localizationsDelegates: AppLocalizations.localizationsDelegates,
         supportedLocales: AppLocalizations.supportedLocales,
-        home: DesktopSignInPage(query: query, isWeb: isWeb),
+        home: DesktopSignInPage(query: query, isWeb: isWeb, appleOffered: appleOffered),
       ),
     ),
   );
   await tester.pumpAndSettle();
+  final continueButton = find.byKey(const Key('desktop-sign-in-confirm'));
+  if (confirm && continueButton.evaluate().isNotEmpty) {
+    await tester.tap(continueButton);
+    await tester.pumpAndSettle();
+  }
 }
 
 Future<void> _tapAndPump(WidgetTester tester, Finder target) async {
@@ -239,6 +256,11 @@ void main() {
         'http://127.0.0.1/',
         'http://127.0.0.1:0/',
         'http://127.0.0.1:99999/',
+        // Privileged ports are never where the desktop app listens (audit W-20).
+        'http://127.0.0.1:1/',
+        'http://127.0.0.1:80/',
+        'http://127.0.0.1:1023/',
+        'http://127.0.0.1:53682/\n',
         'http://user@127.0.0.1:53682/',
         '',
       ]) {
@@ -248,6 +270,18 @@ void main() {
           reason: redirect,
         );
       }
+    });
+
+    test('accepts the lowest and highest unprivileged ports, and reports the port', () {
+      expect(
+        DesktopHandoffRequest.fromQuery({..._validQuery, 'redirect_uri': 'http://127.0.0.1:1024/'})?.port,
+        1024,
+      );
+      expect(
+        DesktopHandoffRequest.fromQuery({..._validQuery, 'redirect_uri': 'http://127.0.0.1:65535/'})?.port,
+        65535,
+      );
+      expect(DesktopHandoffRequest.fromQuery(_validQuery)!.port, 53682);
     });
 
     test('refuses a missing or malformed state or challenge', () {
@@ -376,6 +410,103 @@ void main() {
 
       expect(log.first, 'email:ann@example.com:correct horse');
       expect(log.last, 'return $_redirect?code=one-time-code&state=$_state');
+    });
+
+    testWidgets('asks where the sign-in is going before anything signs in (audit W-20)',
+        (tester) async {
+      final log = <String>[];
+      await _openPage(tester, log: log, confirm: false);
+
+      expect(find.byKey(const Key('desktop-sign-in-target')), findsOneWidget);
+      expect(find.text(en.desktopSignInConfirmTarget(53682)), findsOneWidget);
+      expect(find.textContaining('port 53682'), findsOneWidget);
+      // No way to sign in yet, and nothing has been called.
+      expect(find.widgetWithText(AuraButton, en.loginGoogle), findsNothing);
+      expect(find.widgetWithText(AuraButton, en.loginEmail), findsNothing);
+      expect(log, isEmpty);
+
+      await tester.tap(find.byKey(const Key('desktop-sign-in-confirm')));
+      await tester.pumpAndSettle();
+      expect(find.widgetWithText(AuraButton, en.loginGoogle), findsOneWidget);
+      expect(log, isEmpty, reason: 'agreeing signs nobody in by itself');
+    });
+
+    testWidgets('warns when this browser is already signed in to AURA', (tester) async {
+      final log = <String>[];
+      await _openPage(tester, log: log, confirm: false, onIdentity: (i) => i.current = _ann);
+      expect(find.byKey(const Key('desktop-sign-in-replaces')), findsOneWidget);
+    });
+
+    testWidgets('no warning when nobody is signed in', (tester) async {
+      await _openPage(tester, log: <String>[], confirm: false);
+      expect(find.byKey(const Key('desktop-sign-in-replaces')), findsNothing);
+    });
+
+    testWidgets('a privileged port is refused like any other bad link', (tester) async {
+      final log = <String>[];
+      await _openPage(
+        tester,
+        log: log,
+        confirm: false,
+        query: {..._validQuery, 'redirect_uri': 'http://127.0.0.1:80/'},
+      );
+      expect(find.byKey(const Key('desktop-sign-in-invalid')), findsOneWidget);
+      expect(find.byKey(const Key('desktop-sign-in-confirm')), findsNothing);
+      expect(log, isEmpty);
+    });
+
+    testWidgets('Apple is offered only when the build says it is configured (audit W-13)',
+        (tester) async {
+      await _openPage(tester, log: <String>[], appleOffered: false);
+      expect(find.widgetWithText(AuraButton, en.loginApple), findsNothing);
+      expect(find.widgetWithText(AuraButton, en.loginGoogle), findsOneWidget);
+    });
+
+    testWidgets('Apple shows when configured', (tester) async {
+      await _openPage(tester, log: <String>[], appleOffered: true);
+      expect(find.widgetWithText(AuraButton, en.loginApple), findsOneWidget);
+    });
+
+    testWidgets('if the desktop app cannot be opened the page stays, with the link as a button',
+        (tester) async {
+      final log = <String>[];
+      await _openPage(tester, log: log, returnOpens: false);
+
+      await _press(tester, en.loginGoogle);
+
+      // The tab was not navigated away and nothing was lost: the page says it is done and offers
+      // the button, which is a real click and so may open the tab.
+      expect(find.text(en.desktopSignInDone), findsOneWidget);
+      expect(find.byKey(const Key('desktop-sign-in-error')), findsNothing);
+      final open = find.byKey(const Key('desktop-sign-in-open-app'));
+      expect(open, findsOneWidget);
+
+      await tester.ensureVisible(open);
+      await tester.tap(open);
+      await tester.pumpAndSettle();
+      expect(
+        log.where((e) => e.startsWith('return ')).length,
+        2,
+        reason: 'the automatic attempt, then the click',
+      );
+      expect(find.byKey(const Key('desktop-sign-in-error')), findsOneWidget);
+      expect(find.text(en.desktopSignInReturnFailed), findsOneWidget);
+    });
+
+    testWidgets('a sign-out that fails is reported, not swallowed', (tester) async {
+      final log = <String>[];
+      await _openPage(tester, log: log, signOutFails: true);
+
+      await _press(tester, en.loginGoogle);
+
+      expect(find.byKey(const Key('desktop-sign-in-signout-failed')), findsOneWidget);
+      expect(log.where((e) => e == 'signOut').length, 2, reason: 'tried again before giving up');
+    });
+
+    testWidgets('a clean sign-out says nothing about it', (tester) async {
+      await _openPage(tester, log: <String>[]);
+      await _press(tester, en.loginGoogle);
+      expect(find.byKey(const Key('desktop-sign-in-signout-failed')), findsNothing);
     });
 
     testWidgets('refuses a link that would send the code anywhere but this computer',

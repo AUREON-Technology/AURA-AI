@@ -432,17 +432,3 @@ class TestTheIdentityIsActuallyInjected:
             args = build.get("args") or {}
             missing = [arg for arg in _BUILD_ARGS if arg not in args]
             assert not missing, f"{compose_path.name}:{name} does not pass {missing}"
-
-    def test_the_deploy_script_pins_the_commit_it_just_checked_out(self) -> None:
-        """Not `git rev-parse HEAD` read back later: origin/main can move mid-deploy, and the
-        identity has to name the source that produced the image, not the newest commit."""
-        script = (_REPO_ROOT / "deploy" / "scripts" / "vps-update.sh").read_text(encoding="utf-8")
-
-        assert 'export AURA_GIT_SHA="$AFTER"' in script
-
-    def test_the_deploy_script_fails_on_a_revision_mismatch(self) -> None:
-        """The check whose absence let a 2026-09-13 image serve for two weeks."""
-        script = (_REPO_ROOT / "deploy" / "scripts" / "vps-update.sh").read_text(encoding="utf-8")
-
-        assert "/health/version" in script
-        assert '"$LIVE_SHA" != "$AFTER"' in script

@@ -22,7 +22,9 @@ Future<({List<int> fetches, void Function() link})> _pump(WidgetTester tester, {
           fetches.add(fetches.length);
           return _status(connected: connected);
         }),
-        githubAuthorizeLauncherProvider.overrideWithValue(() async => opens),
+        githubAuthorizeLauncherProvider.overrideWithValue(
+          () async => (opened: opens, url: 'https://github.test/authorize'),
+        ),
       ],
       child: MaterialApp(
         theme: AuraThemeV2.dark,

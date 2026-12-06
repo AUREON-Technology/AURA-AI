@@ -11,6 +11,7 @@ import 'package:intl/intl.dart';
 import 'package:aura_client/core/ai/vision/chat_images.dart';
 import 'package:aura_client/core/database/database.dart';
 import 'package:aura_client/core/design_system/design_system.dart';
+import 'package:aura_client/core/markdown/gated_markdown_image.dart';
 
 import '../../data/agents_repository.dart';
 import '../../data/chat_connection_error.dart';
@@ -528,13 +529,13 @@ class _MarkdownWithLtrCode extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final matches = _fence.allMatches(data).toList();
-    if (matches.isEmpty) return MarkdownBody(data: data, styleSheet: styleSheet);
+    if (matches.isEmpty) return MarkdownBody(data: data, styleSheet: styleSheet, sizedImageBuilder: gatedMarkdownImage);
 
     final children = <Widget>[];
     var cursor = 0;
     void prose(String text) {
       if (text.trim().isEmpty) return;
-      children.add(MarkdownBody(data: text, styleSheet: styleSheet));
+      children.add(MarkdownBody(data: text, styleSheet: styleSheet, sizedImageBuilder: gatedMarkdownImage));
     }
 
     for (final match in matches) {

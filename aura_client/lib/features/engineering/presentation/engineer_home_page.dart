@@ -7,6 +7,7 @@ import 'package:go_router/go_router.dart';
 import 'package:intl/intl.dart' show DateFormat;
 
 import 'package:aura_client/core/ai/engineer/host_folders_client.dart';
+import 'package:aura_client/core/design_system/components/aura_refresh_action.dart';
 import 'package:aura_client/core/design_system/design_system.dart';
 import 'package:aura_client/core/network/aura_failure.dart';
 import 'package:aura_client/core/network/aura_failure_view.dart';
@@ -116,30 +117,37 @@ class _EngineerHomePageState extends ConsumerState<EngineerHomePage> {
     // With no way to reach the server, starting a session would only fail.
     final canStart = !(folders.hasError && !folders.isLoading);
 
-    return Scaffold(
-      backgroundColor: palette.background,
-      appBar: AppBar(
-        backgroundColor: palette.background,
-        title: Text(l10n.settingsEngineerTitle),
-        actions: [
-          _menu(l10n, palette),
-          IconButton(
-            key: const ValueKey('engineer-new-session'),
-            tooltip: l10n.engineerNewSession,
-            icon: const Icon(Icons.add),
-            onPressed: canStart ? _newSession : null,
-          ),
-        ],
-      ),
-      body: LayoutBuilder(
-        builder: (context, box) {
-          _split = masterDetailSplits(box.maxWidth, isWeb: widget.isWeb);
-          final list = _list(folders, canStart: canStart);
-          if (!_split) return list;
-          final selected = _selected;
-          return AuraMasterDetail(
+    // The bar with the title, the refresh button, the menu and "new". Beside the open session the
+    // list owns it (over its own column), so the session's bar sits level with it instead of a
+    // second one stacking under a full-width one.
+    PreferredSizeWidget bar() => AppBar(
+          backgroundColor: palette.background,
+          title: Text(l10n.settingsEngineerTitle),
+          actions: [
+            AuraRefreshAction(isWeb: widget.isWeb, onRefresh: _refresh),
+            _menu(l10n, palette),
+            IconButton(
+              key: const ValueKey('engineer-new-session'),
+              tooltip: l10n.engineerNewSession,
+              icon: const Icon(Icons.add),
+              onPressed: canStart ? _newSession : null,
+            ),
+          ],
+        );
+
+    return LayoutBuilder(
+      builder: (context, box) {
+        _split = masterDetailSplits(box.maxWidth, isWeb: widget.isWeb);
+        final list = _list(folders, canStart: canStart);
+        if (!_split) {
+          return Scaffold(backgroundColor: palette.background, appBar: bar(), body: list);
+        }
+        final selected = _selected;
+        return Scaffold(
+          backgroundColor: palette.background,
+          body: AuraMasterDetail(
             masterWidth: 400,
-            master: list,
+            master: Scaffold(backgroundColor: palette.background, appBar: bar(), body: list),
             detail: selected == null
                 ? AuraDetailPlaceholder(
                     icon: Icons.code_outlined,
@@ -151,12 +159,21 @@ class _EngineerHomePageState extends ConsumerState<EngineerHomePage> {
                     sessionId: selected,
                     initialMessage: _selectedStart?.message,
                     initialWorkspaceRoot: _selectedStart?.workspaceRoot,
-                    onClosed: () => setState(() => _selected = null),
+                    onClosed: () => setState(() {
+                      _selected = null;
+                      _selectedStart = null;
+                    }),
                   ),
-          );
-        },
-      ),
+          ),
+        );
+      },
     );
+  }
+
+  Future<void> _refresh() async {
+    ref.invalidate(agentTasksProvider);
+    ref.invalidate(hostFoldersProvider);
+    ref.invalidate(agentsProvider);
   }
 
   Widget _menu(AppLocalizations l10n, AuraPalette palette) {
@@ -221,11 +238,7 @@ class _EngineerHomePageState extends ConsumerState<EngineerHomePage> {
     final noMatch = !nothing && active.isEmpty && earlier.isEmpty && (!_showArchived || archived.isEmpty);
 
     return RefreshIndicator(
-      onRefresh: () async {
-        ref.invalidate(agentTasksProvider);
-        ref.invalidate(hostFoldersProvider);
-        ref.invalidate(agentsProvider);
-      },
+      onRefresh: _refresh,
       child: ListView(
         physics: const AlwaysScrollableScrollPhysics(),
         padding: const EdgeInsets.all(AuraSpacing.md),

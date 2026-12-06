@@ -475,6 +475,10 @@ class AppLocalizationsAr extends AppLocalizations {
       'اتسجّل خروجك: باقتك مبقتش فيها الـEngineer على الكمبيوتر بتاعك. رقّي لـPro أو Team، وبعدين سجّل دخول تاني — كل حاجة على الجهاز ده لسه موجودة.';
 
   @override
+  String get loginSignOutWipeFailed =>
+      'اتسجّل خروجك، بس الجهاز ده معرفش يمسح بياناته المحفوظة. هتتمسح أول ما تسجّل دخول تاني.';
+
+  @override
   String get loginGoogle => 'تسجيل الدخول بـ Google';
 
   @override
@@ -5589,7 +5593,7 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String get desktopSignInDoneHint =>
-      'لو محصلش حاجة، ارجع لتطبيق الكمبيوتر. تقدر تقفل التاب ده.';
+      'لو تطبيق الكمبيوتر ما خدش الكود، استخدم الزرار اللي فوق (بيشتغل مرة واحدة وبينتهي بعد دقيقة)، أو ابدأ من الأول من تطبيق الكمبيوتر. تقدر تقفل التاب ده بعدها.';
 
   @override
   String get desktopSignInInvalidLink =>
@@ -7944,4 +7948,61 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String get engineerRemoteDiffNone => 'الـ IDE ما بلّغش عن الملف ده.';
+
+  @override
+  String get identityPopupBlocked =>
+      'المتصفح قفل نافذة تسجيل الدخول. اسمح بالنوافذ المنبثقة للموقع ده وجرّب تاني.';
+
+  @override
+  String get identityNotConfigured =>
+      'طريقة الدخول دي لسه مش متظبطة في AURA. اختار طريقة تانية.';
+
+  @override
+  String get engineeringGithubLinkHint =>
+      'المتصفح ما فتحش GitHub. افتح اللينك ده عشان تكمّل، أو انسخه وحطّه في تاب جديد.';
+
+  @override
+  String get engineeringGithubOpenLink => 'افتح GitHub';
+
+  @override
+  String get engineeringGithubCopyLink => 'انسخ اللينك';
+
+  @override
+  String get engineeringGithubLinkCopied =>
+      'اللينك اتنسخ. حطّه في تاب في المتصفح عشان تكمّل.';
+
+  @override
+  String get twoStepEnterKeyWeb =>
+      'في تطبيق المصادقة، اختار إضافة حساب بمفتاح الإعداد، واكتب المفتاح ده، وبعدين اكتب الكود اللي من 6 أرقام اللي بيظهر.';
+
+  @override
+  String desktopSignInConfirmTarget(int port) {
+    return 'تسجيل دخول لتطبيق AURA على الكمبيوتر ده (المنفذ $port).';
+  }
+
+  @override
+  String get desktopSignInConfirmHint =>
+      'كمّل بس لو لسه بادئ ده من تطبيق AURA على الكمبيوتر. لو حد بعتلك اللينك ده، اقفل التاب.';
+
+  @override
+  String get desktopSignInContinue => 'كمّل';
+
+  @override
+  String get desktopSignInReplacesSession =>
+      'إنت مسجّل دخول في AURA في المتصفح ده أصلاً. لو كمّلت هيتغيّر تسجيل الدخول ده في تابات AURA التانية المفتوحة، والمتصفح ده هيتسجّل خروجه بعدها.';
+
+  @override
+  String get desktopSignInOpenApp => 'افتح تطبيق AURA على الكمبيوتر';
+
+  @override
+  String get desktopSignInSignOutFailed =>
+      'معرفناش نسجّل خروجك من المتصفح ده. افتح إعدادات AURA وسجّل خروج من هنا، خصوصاً لو الكمبيوتر مشترك.';
+
+  @override
+  String markdownImageTapToLoad(String host) {
+    return 'صورة من $host - المس للتحميل';
+  }
+
+  @override
+  String get markdownImageLoadFailed => 'تعذّر تحميل هذه الصورة';
 }

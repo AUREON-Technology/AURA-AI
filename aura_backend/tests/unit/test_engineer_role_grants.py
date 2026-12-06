@@ -52,20 +52,6 @@ def test_admin_rights_do_not_by_themselves_grant_the_engineer() -> None:
     assert ENGINEER_AGENT not in caps
 
 
-def test_vps_update_writes_all_three_roles_on_a_fresh_host() -> None:
-    script = (_DEPLOY / "scripts" / "vps-update.sh").read_text()
-    assert 'set_env_value AURA_ENGINEER_AGENT_ROLES "Developer,Admin,SuperAdmin"' in script
-    assert 'set_env_value AURA_ENGINEER_AGENT_ROLES "Admin,SuperAdmin"' not in script
-
-
-def test_vps_update_names_a_decided_role_an_existing_value_leaves_out() -> None:
-    script = (_DEPLOY / "scripts" / "vps-update.sh").read_text()
-    assert "for role in Developer Admin SuperAdmin; do" in script
-    assert "cannot use the Engineer" in script
-    # An existing value is somebody's choice: it is reported, never rewritten.
-    assert "(already configured, left alone)" in script
-
-
 def test_the_example_env_documents_the_decided_roles() -> None:
     example = (_DEPLOY / ".env.example").read_text()
     assert "AURA_ENGINEER_AGENT_ROLES=Developer,Admin,SuperAdmin" in example

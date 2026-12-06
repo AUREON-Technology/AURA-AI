@@ -69,12 +69,6 @@ def test_compose_and_nginx_serve_the_operator_console() -> None:
     assert "AURA_VOICE_LIVE_ENABLED:" in compose
 
 
-def test_vps_update_force_recreates_nginx_for_template_rerender() -> None:
-    text = (REPO / "deploy/scripts/vps-update.sh").read_text(encoding="utf-8")
-    assert "--force-recreate --no-deps nginx" in text
-    assert "api/v3/voice/live" in text
-
-
 def test_compose_sets_prometheus_multiproc_dir_on_gateway() -> None:
     text = (REPO / "deploy/docker-compose.prod.yml").read_text(encoding="utf-8")
     assert "PROMETHEUS_MULTIPROC_DIR:" in text

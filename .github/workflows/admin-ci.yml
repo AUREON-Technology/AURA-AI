@@ -5,7 +5,7 @@ name: Admin CI
 #
 # The suite needs no live stack: playwright.config.ts starts tests/e2e/mock-gateway.mjs and
 # `next dev` itself (its `webServer` block), so it runs against the mock gateway here exactly as
-# it does locally. This used to fire only after VPS Dev Ops brought up the dev stack and point
+# it does locally. This used to fire only after the (now removed) VPS Dev Ops workflow brought up the dev stack and point
 # PLAYWRIGHT_BASE_URL at https://dev.<domain> -- which never ran on a pull request, and
 # dev.aureon-ai.tech no longer resolves. A manual run can still target a live console with the
 # optional `base_url` input.

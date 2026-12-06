@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'package:flutter/foundation.dart';
 import 'package:encrypt/encrypt.dart' as encrypt;
 
+import '../platform/tab_coordinator.dart';
 import 'aura_secure_storage.dart';
 import 'encryption_key_policy.dart';
 import 'encryption_runtime.dart';
@@ -116,9 +117,9 @@ class EncryptionService {
       var keyB64 = storedKey ?? backupKey ?? legacyKey;
       if (keyB64 == null) {
         if (hasDataKey) return;
-        keyB64 = encrypt.Key.fromSecureRandom(32).base64;
-        _cryptKey = encrypt.Key.fromBase64(keyB64);
-        await _dualWriteKey(keyB64);
+        await _generateLegacyKey();
+        await deleteEncryptionLegacyKey();
+        return;
       } else if (storedKey == null) {
         debugPrint(
           backupKey != null
@@ -223,25 +224,62 @@ class EncryptionService {
     try {
       await auraSecureStorage.delete(key: dataKeysStorageName);
     } catch (_) {}
-    if (_cryptKey == null) {
-      final fresh = encrypt.Key.fromSecureRandom(32).base64;
-      _cryptKey = encrypt.Key.fromBase64(fresh);
-      await _dualWriteKey(fresh);
-    }
+    if (_cryptKey == null) await _generateLegacyKey();
+  }
+
+  /// The lock that orders first-key generation and legacy-key retirement across browser tabs.
+  static const keyLockName = 'aura-encryption-keys';
+
+  /// Makes this device's legacy key -- unless another tab made one first. Two tabs opened
+  /// together at a first sign-in both found no key, each generated a random one and stored it;
+  /// the last write won and the other tab sealed rows with a key that is no longer stored, which
+  /// the next database open reads as key loss and wipes (W-21). Under the lock the storage is
+  /// read again, so the second tab adopts the first one's key.
+  static Future<void> _generateLegacyKey() => tabCoordinator.withLock(keyLockName, () async {
+        final existing = EncryptionKeyPolicy.usableKey(await _readSecureKey()) ??
+            await readEncryptionBackupKey();
+        if (existing != null) {
+          _cryptKey = encrypt.Key.fromBase64(existing);
+          return;
+        }
+        final fresh = encrypt.Key.fromSecureRandom(32).base64;
+        _cryptKey = encrypt.Key.fromBase64(fresh);
+        await _dualWriteKey(fresh);
+      });
+
+  /// Drops every key from this tab's memory without touching storage (another tab ended the
+  /// session, W-03: what storage holds now belongs to whatever that tab does next). [init]
+  /// loads them again.
+  static void releaseKeysInMemory() {
+    _cryptKey = null;
+    _dataKeys.clear();
+    _primaryKid = null;
+    _keyBeforeBackupRestore = null;
+    sawUnknownDataKey = false;
   }
 
   /// Deletes the legacy device key everywhere it is kept. Only called by
-  /// `DataKeyMigration` once no local value is sealed with it any more.
-  static Future<void> retireLegacyKey() async {
-    if (!hasDataKey) return;
-    _cryptKey = null;
-    _keyBeforeBackupRestore = null;
-    try {
-      await auraSecureStorage.delete(key: _keyName);
-    } catch (_) {}
-    await deleteEncryptionBackupKey();
-    await deleteEncryptionLegacyKey();
-  }
+  /// `DataKeyMigration` once no local value is sealed with it any more. Returns whether it did.
+  ///
+  /// Not while another tab of the app is open (W-21): that tab may hold only the legacy key in
+  /// memory (its keys are read once, at start) and keep sealing new rows with it; once the key is
+  /// gone from storage the next database open cannot read them, takes it for key loss and wipes
+  /// the content tables. The migration runs again at the next start, when this is the only tab.
+  static Future<bool> retireLegacyKey() => tabCoordinator.withLock(keyLockName, () async {
+        if (!hasDataKey) return false;
+        if (await tabCoordinator.otherTabCount() > 0) {
+          debugPrint('EncryptionService: legacy key kept: another tab is open.');
+          return false;
+        }
+        _cryptKey = null;
+        _keyBeforeBackupRestore = null;
+        try {
+          await auraSecureStorage.delete(key: _keyName);
+        } catch (_) {}
+        await deleteEncryptionBackupKey();
+        await deleteEncryptionLegacyKey();
+        return true;
+      });
 
   /// Writes the canonical key to FlutterSecureStorage and the platform
   /// backup independently so one failure cannot skip the other — or fall

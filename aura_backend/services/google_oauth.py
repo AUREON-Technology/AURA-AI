@@ -35,7 +35,13 @@ GOOGLE_TOKEN_URL = "https://oauth2.googleapis.com/token"
 #: The only redirect URIs the desktop app can use: RFC 8252 section 7.3's loopback-IP form on the
 #: ephemeral port it bound. Anything else is refused before Google is called, so this route is
 #: not a general-purpose "exchange any code for anyone's client" relay.
-_LOOPBACK_REDIRECT = re.compile(r"^http://127\.0\.0\.1:(\d{1,5})/?$")
+#: The slash is required and the match ends at the end of the string (``\Z``, not ``$``, which
+#: also matches before a trailing newline): the desktop app always sends ``http://127.0.0.1:<port>/``.
+_LOOPBACK_REDIRECT = re.compile(r"^http://127\.0\.0\.1:(\d{1,5})/\Z")
+
+#: Lowest port the app may use. It binds an ephemeral one (the OS picks well above this), so a
+#: privileged port is never a legitimate target and is refused.
+_MIN_LOOPBACK_PORT = 1024
 
 _TIMEOUT_S = 20.0
 
@@ -55,7 +61,7 @@ class GoogleExchangeError(Exception):
 
 def is_loopback_redirect(redirect_uri: str) -> bool:
     match = _LOOPBACK_REDIRECT.match(redirect_uri)
-    return bool(match) and 0 < int(match.group(1)) <= 65535
+    return bool(match) and _MIN_LOOPBACK_PORT <= int(match.group(1)) <= 65535
 
 
 async def _post_form(data: Mapping[str, str]) -> tuple[int, Mapping[str, Any]]:
