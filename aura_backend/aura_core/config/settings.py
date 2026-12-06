@@ -2377,6 +2377,10 @@ class SandboxSettings:
     #: the private broker, ``aura_sandbox_broker/``).
     provider: str = "docker"
     broker_url: str = ""
+    #: ADR-072: whether a paying customer (Engineer by plan, not by role) may use the server-side
+    #: sandbox at all. Off until staff verification passes; only the owner turns it on. Staff are
+    #: never affected by it.
+    customers_enabled: bool = False
 
     @property
     def broker_token(self) -> str:
@@ -2436,6 +2440,7 @@ class SandboxSettings:
             proxy_url=_env("SANDBOX_PROXY_URL", "") or "",
             provider=(_env("SANDBOX_PROVIDER", "docker") or "docker").strip().lower(),
             broker_url=(_env("SANDBOX_BROKER_URL", "") or "").strip(),
+            customers_enabled=_bool("SANDBOX_CUSTOMERS_ENABLED", False),
         )
 
 
@@ -3178,9 +3183,13 @@ class AuraSettings:
         if self.security.engineer_for_customers:
             # SaaS P1-E: a customer's Engineer runs on their own computer only. Each of these
             # would hand customers something that belongs to the operator or is not built for them.
-            if self.sandbox.enabled:
-                problems.append("AURA_ENGINEER_FOR_CUSTOMERS needs AURA_SANDBOX_ENABLED=false: the server "
-                                "sandbox is not open to customers yet (phase 1b)")
+            # ADR-072 decision 2: the server sandbox is no longer refused here. Whether a given
+            # customer may use it is decided on every request (``tools/cloud_gate.py``): their
+            # plan, ``AURA_SANDBOX_CUSTOMERS_ENABLED`` (default off), their own GitHub, consent,
+            # allowance and capacity. Everything below stays a startup refusal.
+            if self.sandbox.enabled and self.sandbox.customers_enabled and not self.github.oauth_enabled:
+                problems.append("AURA_SANDBOX_CUSTOMERS_ENABLED needs AURA_GITHUB_OAUTH_ENABLED: a "
+                                "customer's cloud session uses their own GitHub, never a shared token")
             if self.github.enabled and not self.github.oauth_enabled:
                 problems.append("AURA_ENGINEER_FOR_CUSTOMERS needs AURA_GITHUB_OAUTH_ENABLED (or GitHub off): "
                                 "AURA_GITHUB_ENABLED alone shares the operator's token with every customer")

@@ -1,0 +1,198 @@
+"""ADR-072 decision 2: the per-request cloud eligibility rule, one test per refusal code, plus the
+fail-closed behaviour a customer boundary needs (an unwired or failing plug-in never grants)."""
+
+from __future__ import annotations
+
+import pytest
+
+from aura_core.adapters.cloud_gate_defaults import (
+    InMemoryCloudConsent,
+    InMemorySandboxAllowance,
+    InMemorySandboxCapacity,
+)
+from aura_core.domain import UserId
+from aura_core.domain.errors import CLOUD_REFUSAL_CODES, CloudRefusedError
+from aura_core.ports.cloud_gate import CloudSubject
+from aura_core.tools.cloud_gate import CloudGate
+
+ALICE = UserId("alice")
+BOB = UserId("bob")
+
+
+class _Github:
+    def __init__(self, *connected: UserId) -> None:
+        self.connected = {u.value for u in connected}
+
+    async def is_connected(self, user_id: UserId) -> bool:
+        return user_id.value in self.connected
+
+
+class _Boom:
+    async def is_connected(self, user_id):  # noqa: ANN001
+        raise RuntimeError("store down")
+
+    async def has_current_consent(self, user_id):  # noqa: ANN001
+        raise RuntimeError("store down")
+
+    async def hours_left(self, subject):  # noqa: ANN001
+        raise RuntimeError("store down")
+
+    async def has_capacity(self, subject):  # noqa: ANN001
+        raise RuntimeError("store down")
+
+
+def _gate(*, sandbox=True, customers=True, github=None, consent=None, allowance=None, capacity=None):
+    consent = consent if consent is not None else InMemoryCloudConsent()
+    allowance = allowance if allowance is not None else InMemorySandboxAllowance()
+    capacity = capacity if capacity is not None else InMemorySandboxCapacity()
+    return CloudGate(
+        sandbox_available=lambda: sandbox, customers_enabled=customers,
+        github=github if github is not None else _Github(ALICE, BOB),
+        consent=consent, allowance=allowance, capacity=capacity,
+    )
+
+
+def _ready_customer_gate():
+    consent, allowance = InMemoryCloudConsent(), InMemorySandboxAllowance()
+    consent.grant(ALICE)
+    allowance.set_hours(ALICE, 5.0)
+    return _gate(consent=consent, allowance=allowance)
+
+
+CUSTOMER = CloudSubject(ALICE, by_role=False, plan_engineer=True)
+STAFF = CloudSubject(ALICE, by_role=True)
+
+
+async def _code(gate, subject):
+    return (await gate.evaluate(subject)).code
+
+
+async def test_a_ready_customer_is_eligible_and_sees_the_facts() -> None:
+    decision = await _ready_customer_gate().evaluate(CUSTOMER)
+    assert decision.eligible and decision.code is None
+    assert (decision.github_connected, decision.consent_required, decision.hours_left) == (True, False, 5.0)
+
+
+@pytest.mark.parametrize("subject", [
+    CloudSubject(ALICE), CloudSubject(ALICE, by_role=False, plan_engineer=False),
+])
+async def test_no_role_and_no_plan_is_not_entitled(subject) -> None:
+    assert await _code(_ready_customer_gate(), subject) == "engineer_not_entitled"
+
+
+async def test_sandbox_off_is_unavailable_for_everyone() -> None:
+    gate = _gate(sandbox=False)
+    assert await _code(gate, CUSTOMER) == "cloud_unavailable"
+    assert await _code(gate, STAFF) == "cloud_unavailable"
+
+
+async def test_customers_flag_off_refuses_customers_only() -> None:
+    consent = InMemoryCloudConsent()
+    consent.grant(ALICE)
+    gate = _gate(customers=False, consent=consent)
+    decision = await gate.evaluate(CUSTOMER)
+    assert (decision.code, decision.reason) == ("cloud_unavailable", "customers_off")
+    assert await _code(gate, STAFF) is None  # staff are never governed by the customer flag
+
+
+async def test_github_not_connected() -> None:
+    gate = _gate(github=_Github())  # nobody connected
+    assert await _code(gate, CUSTOMER) == "github_not_connected"
+
+
+async def test_a_different_persons_github_connection_does_not_count() -> None:
+    gate = _gate(github=_Github(BOB))
+    assert await _code(gate, CUSTOMER) == "github_not_connected"
+
+
+async def test_consent_required() -> None:
+    allowance = InMemorySandboxAllowance()
+    allowance.set_hours(ALICE, 5.0)
+    gate = _gate(allowance=allowance)  # no consent on record
+    decision = await gate.evaluate(CUSTOMER)
+    assert (decision.code, decision.consent_required) == ("cloud_consent_required", True)
+
+
+async def test_revoked_consent_blocks_again() -> None:
+    consent, allowance = InMemoryCloudConsent(), InMemorySandboxAllowance()
+    consent.grant(ALICE)
+    allowance.set_hours(ALICE, 5.0)
+    gate = _gate(consent=consent, allowance=allowance)
+    assert await _code(gate, CUSTOMER) is None
+    consent.revoke(ALICE)
+    assert await _code(gate, CUSTOMER) == "cloud_consent_required"
+
+
+async def test_hours_exhausted() -> None:
+    consent, allowance = InMemoryCloudConsent(), InMemorySandboxAllowance()
+    consent.grant(ALICE)
+    allowance.set_hours(ALICE, 0.0)
+    assert await _code(_gate(consent=consent, allowance=allowance), CUSTOMER) == "sandbox_hours_exhausted"
+
+
+async def test_capacity() -> None:
+    consent, allowance = InMemoryCloudConsent(), InMemorySandboxAllowance()
+    consent.grant(ALICE)
+    allowance.set_hours(ALICE, 3.0)
+    gate = _gate(consent=consent, allowance=allowance, capacity=InMemorySandboxCapacity(room=False))
+    assert await _code(gate, CUSTOMER) == "sandbox_capacity"
+
+
+async def test_first_failing_check_wins_in_the_documented_order() -> None:
+    gate = _gate(sandbox=True, github=_Github(), capacity=InMemorySandboxCapacity(room=False))
+    assert await _code(gate, CUSTOMER) == "github_not_connected"  # before consent, hours, capacity
+
+
+async def test_staff_have_no_allowance_but_still_need_their_github() -> None:
+    gate = _gate(github=_Github(), consent=InMemoryCloudConsent())
+    assert await _code(gate, STAFF) == "github_not_connected"
+
+
+# -- fail closed ----------------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize("missing", ["github", "consent", "allowance", "capacity"])
+async def test_an_unwired_plugin_refuses_a_customer(missing) -> None:
+    consent, allowance = InMemoryCloudConsent(), InMemorySandboxAllowance()
+    consent.grant(ALICE)
+    allowance.set_hours(ALICE, 5.0)
+    parts = dict(github=_Github(ALICE), consent=consent, allowance=allowance, capacity=InMemorySandboxCapacity())
+    parts[missing] = None
+    gate = CloudGate(sandbox_available=lambda: True, customers_enabled=True, **parts)
+    decision = await gate.evaluate(CUSTOMER)
+    assert (decision.eligible, decision.code) == (False, "cloud_unavailable")
+
+
+@pytest.mark.parametrize("broken", ["github", "consent", "allowance", "capacity"])
+async def test_a_failing_plugin_refuses_a_customer_never_grants(broken) -> None:
+    consent, allowance = InMemoryCloudConsent(), InMemorySandboxAllowance()
+    consent.grant(ALICE)
+    allowance.set_hours(ALICE, 5.0)
+    parts = dict(github=_Github(ALICE), consent=consent, allowance=allowance, capacity=InMemorySandboxCapacity())
+    parts[broken] = _Boom()
+    gate = CloudGate(sandbox_available=lambda: True, customers_enabled=True, **parts)
+    decision = await gate.evaluate(CUSTOMER)
+    assert (decision.eligible, decision.code) == (False, "cloud_unavailable")
+
+
+async def test_require_raises_the_matching_error_kind_and_status() -> None:
+    gate = _gate(github=_Github())
+    with pytest.raises(CloudRefusedError) as exc:
+        await gate.require(CUSTOMER)
+    assert exc.value.kind == "github_not_connected" and exc.value.http_status == 403
+    assert exc.value.to_dict()["error"] == "github_not_connected"
+
+
+def test_every_code_has_a_status_and_only_capacity_is_retryable() -> None:
+    assert set(CLOUD_REFUSAL_CODES) == {
+        "engineer_not_entitled", "cloud_unavailable", "github_not_connected",
+        "cloud_consent_required", "sandbox_hours_exhausted", "sandbox_capacity",
+    }
+    assert [c for c in CLOUD_REFUSAL_CODES if CloudRefusedError(c, "x").retryable] == ["sandbox_capacity"]
+
+
+async def test_the_backstop_leaves_staff_alone_and_holds_a_customer() -> None:
+    gate = _gate(customers=False, github=_Github())
+    await gate.require_for_server_sandbox(STAFF)  # unchanged behaviour for staff
+    with pytest.raises(CloudRefusedError):
+        await gate.require_for_server_sandbox(CUSTOMER)

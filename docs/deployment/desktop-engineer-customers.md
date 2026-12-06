@@ -11,7 +11,7 @@ Startup refuses `AURA_ENGINEER_FOR_CUSTOMERS=true` together with any of these:
 
 | Setting | Must be | Why |
 |---|---|---|
-| `AURA_SANDBOX_ENABLED` | `false` | Server sandbox workspaces are not open to customers yet (phase 1b). |
+| `AURA_SANDBOX_CUSTOMERS_ENABLED` without `AURA_GITHUB_OAUTH_ENABLED` | not set | A customer's cloud session uses their own GitHub (ADR-072). `AURA_SANDBOX_ENABLED` itself is **no longer refused** here: whether a customer may use the server sandbox is decided on every request (below). |
 | `AURA_GITHUB_ENABLED` without `AURA_GITHUB_OAUTH_ENABLED` | not set | One shared operator token would be every customer's. With OAuth, each person connects their own GitHub. |
 | `AURA_MCP_ENABLED` | `false` | MCP servers are the operator's. |
 | `AURA_TOOLS_REQUIRE_CONFIRMATION` | `true` (default) | Per-call confirmation stays mandatory. |
@@ -72,4 +72,13 @@ address used with Apple or email/password signs in as a customer, or is refused 
 
 ## Not covered
 
-- Server-side Engineer workspaces for customers (phase 1b).
+- Server-side Engineer workspaces for customers are **built, off by default, not proven** (ADR-072,
+  WP-04). With `AURA_SANDBOX_ENABLED=true` they still stay closed to customers until
+  `AURA_SANDBOX_CUSTOMERS_ENABLED=true`, which is the owner's separate decision after staff
+  verification. Staff (Engineer by role) are never governed by that flag. Each request then needs:
+  the Engineer by plan, the flag, the person's **own** GitHub, cloud consent, hours left and
+  capacity, and each refusal has its own code (`engineer_not_entitled`, `cloud_unavailable`,
+  `github_not_connected`, `cloud_consent_required`, `sandbox_hours_exhausted`, `sandbox_capacity`).
+  Consent, hours and capacity come from the Railway limits package (WP-05); until it plugs in,
+  the gate answers `cloud_unavailable` to a customer rather than guess. `GET /agents` carries an
+  `execution` block so the app offers only what the server will accept.
