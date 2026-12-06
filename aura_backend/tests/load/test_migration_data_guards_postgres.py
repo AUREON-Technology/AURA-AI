@@ -105,6 +105,19 @@ async def test_0019_downgrade_runs_once_the_keys_are_gone(head_url) -> None:
         await conn.close()
 
 
+async def _permanently_erase(conn, subject: str) -> None:
+    """What a *permanent* erasure would do, in dependency order.
+
+    Deleting an account now archives it (revision 0046): ``DELETE FROM users`` is refused while the
+    person still owns a workspace, so content is never destroyed as a side effect. Permanent erasure
+    is not enabled (it needs an approved policy); these tests keep proving the property the 0030
+    migration is about: the payment ledger outlives the workspace that raised it.
+    """
+    await conn.execute("DELETE FROM aura_workspace_members WHERE user_id = $1", subject)
+    await conn.execute("DELETE FROM aura_workspaces WHERE personal_owner = $1", subject)
+    await conn.execute("DELETE FROM users WHERE auth_subject = $1", subject)
+
+
 # -- 0030: the payment ledger survives erasure -----------------------------------------------------
 
 
@@ -117,8 +130,8 @@ async def test_erasing_a_user_keeps_their_payments_without_the_reference(head_ur
         workspace_id = await _personal_workspace(conn, subject)
         payment_id = await _payment(conn, workspace_id)
 
-        # What `erase_account` does last: delete the users row and let the schema cascade.
-        await conn.execute("DELETE FROM users WHERE auth_subject = $1", subject)
+        # A permanent erasure (not enabled; see _permanently_erase). `erase_account` archives instead.
+        await _permanently_erase(conn, subject)
 
         assert await conn.fetchval("SELECT count(*) FROM aura_workspaces WHERE id = $1", workspace_id) == 0
         row = await conn.fetchrow("SELECT workspace_id, amount_piastres, status, provider_ref FROM aura_payments "
@@ -148,7 +161,7 @@ async def test_0030_downgrade_refuses_while_anonymised_payments_exist(head_url) 
     try:
         subject = await _user(conn)
         await _payment(conn, await _personal_workspace(conn, subject))
-        await conn.execute("DELETE FROM users WHERE auth_subject = $1", subject)
+        await _permanently_erase(conn, subject)
 
         result = alembic(head_url, "downgrade", "0029")
         assert result.returncode != 0
@@ -188,7 +201,7 @@ async def test_the_billing_cycle_queries_skip_payments_whose_workspace_was_erase
         for status in ("pending", "received"):
             ids[status] = await _payment(conn, workspace_id)
             await conn.execute("UPDATE aura_payments SET status = $2 WHERE id = $1", ids[status], status)
-        await conn.execute("DELETE FROM users WHERE auth_subject = $1", subject)
+        await _permanently_erase(conn, subject)
     finally:
         await conn.close()
 
@@ -228,3 +241,18 @@ async def test_the_flag_lets_a_downgrade_run_and_upgrades_never_need_it(head_url
     assert allowed.returncode == 0, allowed.stderr[-2000:]
     again = alembic(head_url, "upgrade", "head", allow_destructive=False)
     assert again.returncode == 0, again.stderr[-2000:]
+
+
+async def test_deleting_a_users_row_is_refused_while_their_workspace_exists(head_url) -> None:
+    """Revision 0046: no cascade can destroy a person's workspace by deleting the account row."""
+    import asyncpg
+
+    conn = await asyncpg.connect(head_url)
+    try:
+        subject = await _user(conn)
+        workspace_id = await _personal_workspace(conn, subject)
+        with pytest.raises(asyncpg.ForeignKeyViolationError):
+            await conn.execute("DELETE FROM users WHERE auth_subject = $1", subject)
+        assert await conn.fetchval("SELECT count(*) FROM aura_workspaces WHERE id = $1", workspace_id) == 1
+    finally:
+        await conn.close()
