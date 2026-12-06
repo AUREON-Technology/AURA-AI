@@ -60,7 +60,7 @@ def test_the_flag_defaults_off_and_every_route_is_404(monkeypatch) -> None:
 def asyncio_run(coro):
     import asyncio
 
-    return asyncio.new_event_loop().run_until_complete(coro)
+    return asyncio.run(coro)
 
 
 def test_unauthenticated_is_refused(on) -> None:
