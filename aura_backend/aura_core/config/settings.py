@@ -2176,6 +2176,29 @@ class CloudSessionSettings:
 
 
 @dataclass(frozen=True, slots=True)
+class CloudCloneSettings:
+    """Clone and push limits for cloud sessions (ADR-072 WP-10). They apply only to a turn bound to a
+    cloud session, so they change nothing while ``AURA_CLOUD_SESSIONS_ENABLED`` is off. Sizes in MiB."""
+
+    max_repo_mb: int = 500
+    max_files: int = 200_000
+    max_clone_s: float = 600.0
+    depth: int = 50
+    max_push_mb: int = 100
+
+    @classmethod
+    def from_env(cls) -> "CloudCloneSettings":
+        d = cls()
+        return cls(
+            max_repo_mb=_int("CLOUD_CLONE_MAX_REPO_MB", d.max_repo_mb, minimum=1),
+            max_files=_int("CLOUD_CLONE_MAX_FILES", d.max_files, minimum=1),
+            max_clone_s=float(_int("CLOUD_CLONE_MAX_SECONDS", int(d.max_clone_s), minimum=1)),
+            depth=_int("CLOUD_CLONE_DEPTH", d.depth, minimum=1),
+            max_push_mb=_int("CLOUD_CLONE_MAX_PUSH_MB", d.max_push_mb, minimum=1),
+        )
+
+
+@dataclass(frozen=True, slots=True)
 class OpsSettings:
     """What the operations tools (ADR-049) may reach. Everything is empty by default, and an empty
     setting means the tool that needs it is not registered.
@@ -3189,6 +3212,7 @@ class AuraSettings:
     advisories: AdvisorySettings = field(default_factory=AdvisorySettings)
     push: PushSettings = field(default_factory=PushSettings)
     cloud_sessions: CloudSessionSettings = field(default_factory=CloudSessionSettings)
+    cloud_clone: CloudCloneSettings = field(default_factory=CloudCloneSettings)
     ops: OpsSettings = field(default_factory=OpsSettings)
     adaptation: AdaptationSettings = field(default_factory=AdaptationSettings)
     github: GitHubSettings = field(default_factory=GitHubSettings)
@@ -3238,6 +3262,7 @@ class AuraSettings:
             advisories=AdvisorySettings.from_env(),
             push=PushSettings.from_env(),
             cloud_sessions=CloudSessionSettings.from_env(),
+            cloud_clone=CloudCloneSettings.from_env(),
             ops=OpsSettings.from_env(),
             adaptation=AdaptationSettings.from_env(),
             github=GitHubSettings.from_env(),

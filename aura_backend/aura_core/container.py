@@ -526,6 +526,7 @@ class Container:
         #: (github_user_id, access_token) each cached client was built from.
         self._github_client_fingerprints: dict[str, tuple[int, str]] = {}
         self.github_client_resolver = self._build_github_client_resolver()
+        self.cloud_clone = self._build_cloud_clone()
         self.mcp_client = self._build_mcp_client()
         # Filled by startup() once MCP tools are discovered; empty when MCP is off.
         self.mcp_tool_collisions: tuple[dict[str, str], ...] = ()
@@ -1625,6 +1626,42 @@ class Container:
 
         return InMemoryCustomAgentStore()
 
+    def _build_cloud_clone(self) -> Any:
+        """The async clone service for cloud sessions (ADR-072 WP-10). ``None`` unless cloud sessions are
+        on *and* this deployment has a workspace manager and host-side git (a clone needs both)."""
+        if not self.settings.cloud_sessions.enabled or self.workspace_manager is None or self.host_git is None:
+            return None
+        from .domain.cloud_clone import CloneLimits
+        from .tools.cloud_clone import CloneService
+        from .tools.coding import _transfer_runner
+
+        c = self.settings.cloud_clone
+
+        async def size_probe(user_id: Any, repo: str) -> int | None:
+            client = await self.github_client_resolver(user_id) if self.github_client_resolver else None
+            probe = getattr(client, "repo_size_bytes", None)
+            return await probe(repo) if probe is not None else None
+
+        return CloneService(
+            store=self.cloud_sessions, clock=self.clock, host_git=self.host_git, runner=self.sandbox_runner,
+            limits=CloneLimits(max_repo_bytes=c.max_repo_mb * 1024 * 1024, max_files=c.max_files,
+                               max_clone_s=c.max_clone_s, depth=c.depth, max_push_bytes=c.max_push_mb * 1024 * 1024),
+            open_workspace=self.workspace_manager.open, token_resolver=self._github_token_resolver,
+            size_probe=size_probe, transfer_for=_transfer_runner, audit=self.audit,
+        )
+
+    async def _audit_cloud_git(self, user_id: Any, action: str, outcome: str, resource: str, detail: dict) -> None:
+        """Audit a refused (or allowed) cloud-session push (ADR-072 WP-10). Never carries a token."""
+        from .ports.runtime import AuditEvent
+
+        try:
+            await self.audit.record(AuditEvent(
+                action=action, actor=str(getattr(user_id, "value", user_id)), outcome=outcome,
+                resource=resource, at=self.clock.now(), detail=detail,
+            ))
+        except Exception:  # auditing must not decide whether a push is refused
+            pass
+
     async def _github_token_resolver(self, user_id: Any) -> str | None:
         """The caller's forge token, for host-side git only.
 
@@ -2365,6 +2402,8 @@ class Container:
             github_token_resolver=self._github_token_resolver,
             host_agent_registry=self.host_agent_registry,
             server_sandbox_gate=self._gate_server_sandbox,
+            git_audit=self._audit_cloud_git,
+            git_push_limit_bytes=self.settings.cloud_clone.max_push_mb * 1024 * 1024,
             # Both default to empty (and weather_enabled to False), which registers nothing
             # (list_files/read_file/fetch_url/get_weather were implemented but could never be
             # switched on: audit T-06). An operator opts in with AURA_TOOLS_FILES_ROOT /

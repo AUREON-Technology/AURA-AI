@@ -3691,6 +3691,7 @@ def build_router(container: Any, *, authenticator: Any, rate_limiter: Any = None
     register_cloud_session_ops(
         router, container, principal=principal, idempotent=idempotent, Depends=Depends,
         JSONResponse=JSONResponse, enforce_rate_limit=enforce_rate_limit, Request=Request,
+        require_cloud=require_cloud,
     )
 
     from .usage import register_usage_ops

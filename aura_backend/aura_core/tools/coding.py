@@ -48,6 +48,7 @@ from typing import Any, Mapping, Sequence
 
 from pathlib import Path
 
+from ..domain.cloud_clone import DEFAULT_LIMITS, PushRefused, check_push_branch, human_bytes, scrub_secrets
 from ..domain.errors import ToolExecutionError, ValidationError
 from ..domain.output_schema import check_output_schema
 from ..domain.engineer_output import count_suffix, diff_counts
@@ -1007,6 +1008,8 @@ def build_sandbox_tools(
     task_artifacts: Any = None,
     package_limits: Mapping[str, int] | None = None,
     server_gate: Any = None,
+    git_audit: Any = None,
+    push_limit_bytes: int | None = None,
 ) -> list[Tool]:
     """Filesystem, command-execution, and git tools against one shared per-task sandbox.
 
@@ -2333,6 +2336,7 @@ def build_sandbox_tools(
     ) -> str:
         repo = _delivery_guard(context, tool="git_push", repo=repo, branch=branch) or repo
         if await sessions._desktop_active(context):
+            await _cloud_branch_gate(context, repo or "", branch, {"main", "master"})
             return await _desktop_git_push(branch, context, repo=repo, repo_path=repo_path)
         if host_git is None or not sessions.durable:
             raise ToolExecutionError(
@@ -2346,6 +2350,7 @@ def build_sandbox_tools(
                 "no repository is associated with this workspace; clone one first",
                 tool="git_push",
             )
+        await _cloud_branch_gate(context, slug, branch, {"main", "master"} | await _forge_default(context, slug))
         opened = await sessions.opened(context, slug)
         transfer = _transfer_runner(sandbox_runner, opened.handle)
         if transfer is not None:
@@ -2370,11 +2375,33 @@ def build_sandbox_tools(
         # refused. GitHub's own answer cannot be edited from there, so it is asked as well and
         # both names are refused.
         default_branch = await host_git.default_branch(checkout)
+        await _cloud_branch_gate(context, slug, branch, {default_branch})
         _refuse_default(branch, {default_branch} | await _forge_default(context, slug))
 
         token = await _push_token(context)
         await host_git.push(checkout, branch=branch, token=token, repo=slug)
         return f"Pushed {branch} to {slug}."
+
+    async def _cloud_branch_gate(
+        context: ToolContext, slug: str, branch: str, defaults: set[str], *, outcome_note: str = "",
+    ) -> None:
+        """Branch ownership for a turn bound to a cloud session (ADR-072 WP-10, SEC-007).
+
+        Only a branch in the session's own namespace may be pushed: never the default branch, never
+        someone else's, never forced. A turn with no ``cloud_session_id`` is not affected. A refusal is
+        audited with its reason code and raised with that code in the message."""
+        session_id = (context.metadata or {}).get("cloud_session_id")
+        if not session_id:
+            return
+        try:
+            check_push_branch(branch, session_id=str(session_id), default_branches=defaults)
+        except PushRefused as refusal:
+            if git_audit is not None:
+                await git_audit(
+                    context.user_id, "cloud.push", "refused", f"cloud_session:{session_id}",
+                    {"repo": slug, "branch": scrub_secrets(branch)[:200], "reason_code": refusal.code},
+                )
+            raise ToolExecutionError(str(refusal), tool="git_push") from refusal
 
     def _require_plain_branch(branch: str) -> None:
         if not _is_plain_branch_name(branch):
@@ -2450,9 +2477,23 @@ def build_sandbox_tools(
                 export = await transfer.export_branch(
                     handle, directory, branch, Path(staging) / "branch.bundle"
                 )
+                limit = push_limit_bytes or DEFAULT_LIMITS.max_push_bytes
+                if (context.metadata or {}).get("cloud_session_id") and export.bundle is not None:
+                    size = export.bundle.stat().st_size
+                    if size > limit:
+                        refusal = PushRefused("push_too_large", limit=human_bytes(limit), value=human_bytes(size))
+                        if git_audit is not None:
+                            await git_audit(
+                                context.user_id, "cloud.push", "refused",
+                                f"cloud_session:{context.metadata['cloud_session_id']}",
+                                {"repo": slug, "reason_code": refusal.code},
+                            )
+                        raise ToolExecutionError(str(refusal), tool="git_push") from refusal
                 bare = Path(staging) / "push.git"
                 await host_git.clone_for_push(slug, dest=bare, token=token)
-                _refuse_default(branch, {await host_git.default_branch_of(bare)})
+                fresh_default = await host_git.default_branch_of(bare)
+                await _cloud_branch_gate(context, slug, branch, {fresh_default})
+                _refuse_default(branch, {fresh_default})
                 if export.bundle is not None:
                     tip = await host_git.import_bundle(bare, export.bundle, branch=branch)
                 elif await host_git.has_commit(bare, export.tip):

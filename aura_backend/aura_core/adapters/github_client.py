@@ -241,6 +241,16 @@ class GitHubClient:
             raise GitHubApiError(f"GitHub did not report a default branch for {repo}")
         return branch
 
+    async def repo_size_bytes(self, repo: str) -> int | None:
+        """The repository's size as GitHub reports it (``size`` is KiB; ``None`` when it does not say).
+
+        Read before a cloud-session clone so a repository over the limit is refused without
+        transferring it (ADR-072 WP-10). An estimate: the on-disk size is checked again after."""
+        self._assert_repo_allowed(repo)
+        data = await self._request("GET", f"/repos/{repo}")
+        size = data.get("size") if isinstance(data, Mapping) else None
+        return size * 1024 if isinstance(size, int) and not isinstance(size, bool) and size >= 0 else None
+
     async def commit_files(
         self, repo: str, *, branch: str, message: str, files: Mapping[str, str]
     ) -> str:

@@ -5,6 +5,7 @@ The model is ``domain/cloud_sessions.py``. This module is only the owner-scoped 
     POST   /cloud/sessions                    create (201) -- or return the open one for that repo (200)
     GET    /cloud/sessions                    list the caller's open sessions
     GET    /cloud/sessions/{session_id}       read one, with its text, output and events
+    POST   /cloud/sessions/{session_id}/clone     start or retry the clone (202); GET the same path for its state
     POST   /cloud/sessions/{session_id}/archive   free the repository slot, keep the record
     DELETE /cloud/sessions/{session_id}       delete the record
 
@@ -40,6 +41,7 @@ def register_cloud_session_ops(
     JSONResponse: Any,
     enforce_rate_limit: Callable,
     Request: Any,
+    require_cloud: Callable | None = None,
 ) -> None:
     from pydantic import BaseModel, Field
 
@@ -91,6 +93,33 @@ def register_cloud_session_ops(
         await enforce_rate_limit(request, caller, "read")
         found = await session_or_404(owner_of(caller), session_id)
         return JSONResponse(content=found.as_dict(with_payload=True))
+
+    def clones() -> Any:
+        found = getattr(container, "cloud_clone", None)
+        if found is None:
+            raise NotFoundError("cloning is not available on this deployment")
+        return found
+
+    @router.post("/cloud/sessions/{session_id}/clone")
+    async def start_cloud_clone(request: Request, session_id: str, caller: Any = Depends(principal)) -> Any:
+        """Start (or retry) cloning the session's repository. Returns at once: 202 with the clone
+        state when a clone was started, 200 when one is already running or done. Poll
+        ``GET /cloud/sessions/{id}/clone`` (or the session itself) for progress."""
+        await enforce_rate_limit(request, caller, "read")
+        owner = owner_of(caller)
+        store()
+        if require_cloud is not None:  # opening a workspace is the server sandbox: the same per-request gate
+            await require_cloud(caller)
+        status, started = await clones().start(owner, session_id)
+        return JSONResponse(status_code=202 if started else 200, content={"session_id": session_id, "clone": status.as_dict()})
+
+    @router.get("/cloud/sessions/{session_id}/clone")
+    async def get_cloud_clone(request: Request, session_id: str, caller: Any = Depends(principal)) -> Any:
+        await enforce_rate_limit(request, caller, "read")
+        owner = owner_of(caller)
+        store()
+        status = await clones().status(owner, session_id)
+        return JSONResponse(content={"session_id": session_id, "clone": status.as_dict() if status else None})
 
     @router.post("/cloud/sessions/{session_id}/archive")
     async def archive_cloud_session(request: Request, session_id: str, caller: Any = Depends(principal)) -> Any:
