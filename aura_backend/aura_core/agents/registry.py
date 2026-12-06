@@ -77,6 +77,7 @@ CONDITIONAL_TOOLS: dict[str, str] = {
     "open_workspace": "persistent workspaces are on (AURA_SANDBOX_ENABLED, ADR-013)",
     "list_workspaces": "persistent workspaces are on (AURA_SANDBOX_ENABLED, ADR-013)",
     "destroy_workspace": "persistent workspaces are on (AURA_SANDBOX_ENABLED, ADR-013)",
+    "undo_file_change": "persistent workspaces are on (AURA_SANDBOX_ENABLED, ADR-013); ADR-072 WP-08",
     # Ops (ADR-049)
     "check_platform_health": "AURA_OPS_PLATFORM_ORIGINS is set",
     "query_telemetry": "an AURA_OPS_* telemetry URL (Loki, Prometheus or Tempo) is set",
