@@ -265,6 +265,12 @@ COVERED = {
         "TestCustomAgents::test_bob_cannot_delete_alices_agent",
     ("POST", "/api/v3/agents/{agent_id}/clone"):
         "TestCustomAgents::test_bob_cannot_clone_alices_agent",
+    ("GET", "/api/v3/cloud/sessions/{session_id}"):
+        "TestCloudSessions::test_bob_cannot_read_alices_cloud_session",
+    ("POST", "/api/v3/cloud/sessions/{session_id}/archive"):
+        "TestCloudSessions::test_bob_cannot_archive_or_delete_alices_cloud_session",
+    ("DELETE", "/api/v3/cloud/sessions/{session_id}"):
+        "TestCloudSessions::test_bob_cannot_archive_or_delete_alices_cloud_session",
     ("POST", "/api/v3/insights/{insight_id}/dismiss"):
         "Postgres-only route (api/v2/insights.py): `row.user_id != user.id` -> 404; exercised "
         "against a real database by test_insights_integration.py in the legacy suite",
@@ -1327,3 +1333,46 @@ class TestServerRunTurns:
             mine = client.get("/api/v3/chat/runs/run-a/events", headers=AUTH_A).json()
             assert [f["data"]["text"] for f in mine["frames"]] == ["PELICAN-7731"]
             assert mine["status"] == "running"
+
+
+class TestCloudSessions:
+    """ADR-072 cloud session records: another owner's id answers exactly as a missing one."""
+
+    @pytest.fixture
+    def client(self, monkeypatch):
+        from fastapi.testclient import TestClient
+
+        from aura_core.config.settings import load_settings
+        from aura_core.container import Container
+
+        monkeypatch.setenv("AURA_CLOUD_SESSIONS_ENABLED", "true")
+        with TestClient(_app(Container(load_settings(refresh=True, validate=False)))) as c:
+            yield c
+
+    @staticmethod
+    def _alice(client) -> str:
+        return client.post("/api/v3/cloud/sessions", headers=AUTH_A,
+                           json={"repo": "acme/secret-app", "title": "PELICAN-7731"}).json()["session_id"]
+
+    def test_bob_cannot_read_alices_cloud_session(self, client) -> None:
+        sid = self._alice(client)
+        mine = client.get(f"/api/v3/cloud/sessions/{sid}", headers=AUTH_B)
+        missing = client.get("/api/v3/cloud/sessions/does-not-exist", headers=AUTH_B)
+        assert mine.status_code == missing.status_code == 404
+        assert {k: v for k, v in mine.json().items() if k != "details"} == \
+            {k: v for k, v in missing.json().items() if k != "details"}
+        assert "PELICAN" not in mine.text and "secret-app" not in mine.text
+        listing = client.get("/api/v3/cloud/sessions", headers=AUTH_B)
+        assert listing.json()["sessions"] == [] and "PELICAN" not in listing.text
+
+    def test_bob_cannot_archive_or_delete_alices_cloud_session(self, client) -> None:
+        sid = self._alice(client)
+        assert client.post(f"/api/v3/cloud/sessions/{sid}/archive", headers=AUTH_B).status_code == 404
+        assert client.delete(f"/api/v3/cloud/sessions/{sid}", headers=AUTH_B).status_code == 404
+        still = client.get(f"/api/v3/cloud/sessions/{sid}", headers=AUTH_A).json()
+        assert still["archived_at"] is None and still["title"] == "PELICAN-7731"
+
+    def test_bobs_create_for_the_same_repo_is_his_own_not_alices(self, client) -> None:
+        sid = self._alice(client)
+        bob = client.post("/api/v3/cloud/sessions", headers=AUTH_B, json={"repo": "acme/secret-app"})
+        assert bob.status_code == 201 and bob.json()["session_id"] != sid and bob.json()["title"] == ""

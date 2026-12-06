@@ -2160,6 +2160,22 @@ class PushSettings:
 
 
 @dataclass(frozen=True, slots=True)
+class CloudSessionSettings:
+    """Cloud sessions (ADR-072): a server-side record bound to one GitHub repository. Off by default.
+
+    Off, every ``/api/v3/cloud/*`` route answers 404 as if it did not exist. Turning it on here only
+    exposes the record routes; who may use them (Engineer entitlement, consent, GitHub) is a separate
+    per-request gate that ships with the customer-access work package.
+    """
+
+    enabled: bool = False
+
+    @classmethod
+    def from_env(cls) -> "CloudSessionSettings":
+        return cls(enabled=_bool("CLOUD_SESSIONS_ENABLED", False))
+
+
+@dataclass(frozen=True, slots=True)
 class OpsSettings:
     """What the operations tools (ADR-049) may reach. Everything is empty by default, and an empty
     setting means the tool that needs it is not registered.
@@ -3172,6 +3188,7 @@ class AuraSettings:
     open_tools: OpenToolsSettings = field(default_factory=OpenToolsSettings)
     advisories: AdvisorySettings = field(default_factory=AdvisorySettings)
     push: PushSettings = field(default_factory=PushSettings)
+    cloud_sessions: CloudSessionSettings = field(default_factory=CloudSessionSettings)
     ops: OpsSettings = field(default_factory=OpsSettings)
     adaptation: AdaptationSettings = field(default_factory=AdaptationSettings)
     github: GitHubSettings = field(default_factory=GitHubSettings)
@@ -3220,6 +3237,7 @@ class AuraSettings:
             open_tools=OpenToolsSettings.from_env(),
             advisories=AdvisorySettings.from_env(),
             push=PushSettings.from_env(),
+            cloud_sessions=CloudSessionSettings.from_env(),
             ops=OpsSettings.from_env(),
             adaptation=AdaptationSettings.from_env(),
             github=GitHubSettings.from_env(),

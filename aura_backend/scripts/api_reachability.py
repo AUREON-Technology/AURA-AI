@@ -72,6 +72,7 @@ TRIAGE = (
     ("/api/v3/admin/blueprints", "to wire: Console blueprint review and deploy are Track AP phase AP9"),
     ("/api/v3/admin/", "to wire: admin console page missing for this route"),
     ("/api/v3/learning/", "to wire or remove: learning surface with no caller (GAP-013)"),
+    ("/api/v3/cloud/sessions", "to wire: ADR-072 cloud sessions. WP-03 is the record only (off by default, AURA_CLOUD_SESSIONS_ENABLED); the phone's new-session sheet and session list come with the client work package once server-run turns (WP-02) exist (api/cloud_sessions.py)"),
     ("/api/v3/remote/", "to wire: the phone Engineer tab's Connected desktops screen (phone track of the IDE work; docs/superpowers/specs/2026-12-05-ide-remote-shared-contract.md). The desktop IDE calls accept/phones; the phone calls keys/desktops"),
     ("/api/v3/engineering/runs/", "to wire: one run and its file/diff for the phone's file view (same contract, section 5); the phone Engineer tab is being built against it"),
     ("/api/v3/notifications", "to wire: the server inbox (approvals waiting, failed runs, billing, plan limits); the app's notification center is built locally from telemetry and keeps its read mark on the device (api/notifications.py)"),
