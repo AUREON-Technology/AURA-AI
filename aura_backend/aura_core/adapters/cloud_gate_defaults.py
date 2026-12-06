@@ -15,6 +15,7 @@ from ..domain.identifiers import UserId
 from ..ports.cloud_gate import CloudSubject
 
 __all__ = [
+    "CloudAllowanceLookups",
     "GithubIdentityConnection",
     "InMemoryCloudConsent",
     "InMemorySandboxAllowance",
@@ -43,6 +44,32 @@ class GithubIdentityConnection:
             now=self._clock.now(),
         )
         return bool(usable)
+
+
+class CloudAllowanceLookups:
+    """The gate's consent, hours and capacity ports, answered by WP-05's ``CloudAllowance``
+    (``tools/cloud_limits.py``), the same object the workspace manager asks when a sandbox starts,
+    so the gate and the manager cannot disagree."""
+
+    def __init__(self, allowance: Any) -> None:
+        self._allowance = allowance
+
+    def vouch(self, subject: CloudSubject) -> None:
+        """Tell the limits who is staff: the role is known here and nowhere below, and its
+        fail-closed default is "customer"."""
+        self._allowance.vouch(subject.user_id, staff=subject.by_role)
+
+    async def has_current_consent(self, user_id: UserId) -> bool:
+        return await self._allowance.consent_on_record(user_id)
+
+    async def hours_left(self, subject: CloudSubject) -> float | None:
+        status = await self._allowance.hours_left(subject.user_id, staff=subject.by_role)
+        if status.platform_left_hours <= 0:
+            return 0.0  # the platform's cap is spent: refused for staff and customers alike
+        return status.left_hours  # None for staff: no allowance of their own
+
+    async def has_capacity(self, subject: CloudSubject) -> bool:
+        return await self._allowance.capacity_available(subject.user_id)
 
 
 class InMemoryCloudConsent:

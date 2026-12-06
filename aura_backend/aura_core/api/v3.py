@@ -42,6 +42,11 @@ from ..domain.connectors import CONNECTOR_ID_PATTERN, Credential
 from ..domain.agent_runs import AgentRunStatus
 from ..domain.custom_agents import is_custom_agent_id
 from ..domain.identifiers import AgentRunId, CorrelationId, DocumentId, SessionId, TurnId, UserId
+from ..domain.cloud_sandbox import (
+    CLOUD_CONSENT_NOTICE_IS_PLACEHOLDER,
+    CLOUD_CONSENT_NOTICE_KEY,
+    CLOUD_CONSENT_NOTICE_VERSION,
+)
 from ..domain.engineering import ENGINEER_CONSENT_NOTICE_VERSION
 from ..domain.repository_identity import RepositoryIdentity
 from ..domain.llm import RoutingPolicy, WorkloadClass
@@ -2585,13 +2590,32 @@ def build_router(container: Any, *, authenticator: Any, rate_limiter: Any = None
             return JSONResponse(content={"workspaces": [], "enabled": False})
         ttl_hours = container.settings.sandbox.workspace_ttl_hours
         rows = await container.workspace_manager.list_for_user(caller.user_id)
-        return JSONResponse(
-            content={
-                "enabled": True,
-                "ttl_hours": ttl_hours,
-                "workspaces": [_workspace_body(w, ttl_hours) for w in rows],
-            }
-        )
+        body: dict[str, Any] = {
+            "enabled": True,
+            "ttl_hours": ttl_hours,
+            "workspaces": [_workspace_body(w, ttl_hours) for w in rows],
+        }
+        usage = await _cloud_usage_body(caller)
+        if usage is not None:
+            body["usage"] = usage
+        return JSONResponse(content=body)
+
+    async def _cloud_usage_body(caller: Principal) -> dict[str, Any] | None:
+        """Sandbox hours used and left this month, for a deployment running cloud sandboxes
+        (ADR-072 decision 6). ``None`` otherwise, so the Docker deployment's answer is unchanged."""
+        allowance = getattr(container, "cloud_allowance", None)
+        if allowance is None or getattr(container, "cloud_sandbox_runner", None) is None:
+            return None
+        try:
+            status = await allowance.hours_left(caller.user_id)
+        except Exception:
+            logger.warning("could not read sandbox hours", exc_info=True)
+            return None
+        return {
+            "period": status.period, "resets_at": status.resets_at.isoformat(),
+            "used_hours": status.used_hours, "allowed_hours": status.allowed_hours,
+            "left_hours": status.left_hours,
+        }
 
     class CreateWorkspaceRequest(BaseModel):
         repo: str = Field(
@@ -2733,6 +2757,73 @@ def build_router(container: Any, *, authenticator: Any, rate_limiter: Any = None
         store = _consent_store_or_refuse(caller)
         consent = await store.withdraw(caller.user_id, at=container.clock.now())
         return JSONResponse(content=_consent_body(consent))
+
+    # -- cloud consent (ADR-072 decision 6, WP-05) ---------------------------------------
+    #
+    # A separate notice from the Engineer's: it is about the *server* running and keeping a
+    # person's code. The wording is the owner's to supply; until then the notice key and version
+    # are marked as placeholders and `notice_is_placeholder` says so, so a client can refuse to
+    # present it. A turn in the cloud without a current record is refused `cloud_consent_required`.
+
+    class CloudConsentRequest(BaseModel):
+        notice_version: str = Field(min_length=1, max_length=64)
+
+    def _cloud_consent_body(consent: Any) -> dict[str, Any]:
+        current = consent is not None and consent.is_current(CLOUD_CONSENT_NOTICE_VERSION)
+        return {
+            "accepted": current,
+            "notice_version": consent.notice_version if current else None,
+            "current_version": CLOUD_CONSENT_NOTICE_VERSION,
+            "notice_key": CLOUD_CONSENT_NOTICE_KEY,
+            "notice_is_placeholder": CLOUD_CONSENT_NOTICE_IS_PLACEHOLDER,
+            "accepted_at": consent.accepted_at.isoformat() if current else None,
+        }
+
+    def _cloud_consent_store_or_refuse(caller: Principal) -> Any:
+        if caller.is_service:
+            raise HTTPException(
+                status_code=403,
+                detail=AuthorizationError("a service key cannot give consent").to_dict(),
+            )
+        store = getattr(container, "cloud_consent", None)
+        if store is None:
+            raise FeatureDisabledError(
+                "the cloud consent store is not configured on this install", feature="cloud_consent")
+        return store
+
+    @router.get("/engineering/cloud-consent")
+    async def get_cloud_consent(caller: Principal = Depends(principal)) -> JSONResponse:
+        store = _cloud_consent_store_or_refuse(caller)
+        return JSONResponse(content=_cloud_consent_body(await store.get(caller.user_id)))
+
+    @router.post("/engineering/cloud-consent")
+    async def accept_cloud_consent(
+        payload: CloudConsentRequest, caller: Principal = Depends(principal)
+    ) -> JSONResponse:
+        """Record agreement to the notice the client showed. Only the current version counts: an
+        out-of-date client must not record agreement to text the server no longer presents."""
+        store = _cloud_consent_store_or_refuse(caller)
+        if payload.notice_version != CLOUD_CONSENT_NOTICE_VERSION:
+            return JSONResponse(
+                status_code=409,
+                content={
+                    "error": "consent_version_mismatch",
+                    "message": "This app shows an older cloud notice; update the app.",
+                    "retryable": False,
+                    "details": {"current_version": CLOUD_CONSENT_NOTICE_VERSION},
+                },
+            )
+        consent = await store.accept(
+            caller.user_id, payload.notice_version, at=container.clock.now())
+        return JSONResponse(content=_cloud_consent_body(consent))
+
+    @router.delete("/engineering/cloud-consent")
+    async def withdraw_cloud_consent(caller: Principal = Depends(principal)) -> JSONResponse:
+        """Withdraw agreement. Idempotent; the next cloud turn is refused until agreed again.
+        Saved workspaces are not deleted by this (they expire on their own, or on erasure)."""
+        store = _cloud_consent_store_or_refuse(caller)
+        consent = await store.withdraw(caller.user_id, at=container.clock.now())
+        return JSONResponse(content=_cloud_consent_body(consent))
 
     # -- review profile (ADR-041) -------------------------------------------------------
 

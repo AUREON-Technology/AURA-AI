@@ -82,6 +82,7 @@ class CloudGate:
         consent: CloudConsentLookup | None = None,
         allowance: SandboxAllowanceLookup | None = None,
         capacity: SandboxCapacityLookup | None = None,
+        observe: Callable[[CloudSubject], None] | None = None,
     ) -> None:
         self._sandbox_available = sandbox_available
         self._customers_enabled = customers_enabled
@@ -89,9 +90,16 @@ class CloudGate:
         self._consent = consent
         self._allowance = allowance
         self._capacity = capacity
+        #: Called with every subject the gate evaluates: how the limits learn who is staff.
+        self._observe = observe
 
     async def evaluate(self, subject: CloudSubject) -> CloudDecision:
         customer = subject.customer
+        if self._observe is not None:
+            try:
+                self._observe(subject)
+            except Exception:  # never let bookkeeping decide an eligibility
+                logger.warning("cloud gate observer failed", exc_info=True)
         if not subject.entitled:
             return CloudDecision(False, "engineer_not_entitled", customer=customer)
         if not self._sandbox_available():

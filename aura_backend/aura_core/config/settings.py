@@ -2381,6 +2381,18 @@ class SandboxSettings:
     #: sandbox at all. Off until staff verification passes; only the owner turns it on. Staff are
     #: never affected by it.
     customers_enabled: bool = False
+    #: Cloud sandbox limits (ADR-072 decision 6; the Railway plan's adopted defaults). Settings,
+    #: not constants: changing any is a variable, not a release. They bind the ``railway``
+    #: provider only; the Docker runner keeps ``max_workspaces`` / ``max_running`` above.
+    #: Monthly sandbox hours per seat, boot to destroy; a Team pools its seats' hours.
+    monthly_hours_per_seat: float = 20.0
+    #: The platform's hours a month, all people together (staff count; they have no allowance).
+    platform_monthly_hours: float = 200.0
+    #: Sandboxes running at once, platform-wide.
+    platform_max_running: int = 20
+    #: Per person: workspaces kept (the oldest of *their own* is removed past it) and running.
+    max_workspaces_per_user: int = 2
+    max_running_per_user: int = 1
 
     @property
     def broker_token(self) -> str:
@@ -2414,6 +2426,12 @@ class SandboxSettings:
                 "AURA_SANDBOX_MAX_RUNNING must be <= AURA_SANDBOX_MAX_WORKSPACES",
                 details={"max_running": self.max_running, "max_workspaces": self.max_workspaces},
             )
+        if self.max_running_per_user > self.max_workspaces_per_user:
+            raise ConfigurationError(
+                "AURA_SANDBOX_MAX_RUNNING_PER_USER must be <= AURA_SANDBOX_MAX_WORKSPACES_PER_USER",
+                details={"max_running_per_user": self.max_running_per_user,
+                         "max_workspaces_per_user": self.max_workspaces_per_user},
+            )
 
     @classmethod
     def from_env(cls) -> "SandboxSettings":
@@ -2441,6 +2459,11 @@ class SandboxSettings:
             provider=(_env("SANDBOX_PROVIDER", "docker") or "docker").strip().lower(),
             broker_url=(_env("SANDBOX_BROKER_URL", "") or "").strip(),
             customers_enabled=_bool("SANDBOX_CUSTOMERS_ENABLED", False),
+            monthly_hours_per_seat=_float("SANDBOX_MONTHLY_HOURS_PER_SEAT", 20.0, minimum=0.0, maximum=744.0),
+            platform_monthly_hours=_float("SANDBOX_PLATFORM_MONTHLY_HOURS", 200.0, minimum=0.0, maximum=1_000_000.0),
+            platform_max_running=_int("SANDBOX_PLATFORM_MAX_RUNNING", 20, minimum=1, maximum=1000),
+            max_workspaces_per_user=_int("SANDBOX_MAX_WORKSPACES_PER_USER", 2, minimum=1, maximum=64),
+            max_running_per_user=_int("SANDBOX_MAX_RUNNING_PER_USER", 1, minimum=1, maximum=64),
         )
 
 
