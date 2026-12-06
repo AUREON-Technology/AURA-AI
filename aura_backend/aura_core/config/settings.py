@@ -3168,6 +3168,39 @@ class ServerRunTurnSettings:
 
 
 @dataclass(frozen=True, slots=True)
+class ApprovalHoldSettings:
+    """Approval hold and restore for Engineer sessions (ADR-072 decision 3, WP-06).
+
+    **Off by default.** With ``enabled=False`` a held call waits one hour (a background task's
+    day, as before) and a cloud workspace is saved by the plain turn-end save. With it on, an
+    Engineer turn that pauses for approval waits ``engineer_ttl_s`` (24 h), its cloud workspace is
+    saved and the sandbox released, and Approve restores it before the approved call runs.
+    Copilot (every other persona) is unchanged.
+    """
+
+    enabled: bool = False
+    #: How long an Engineer hold stays valid.
+    engineer_ttl_s: int = 86_400
+    #: Tries at saving and releasing the workspace when the turn that paused ends, and the pause
+    #: between them. A failed save never destroys anything: the sandbox is left running.
+    release_attempts: int = 3
+    release_retry_s: float = 5.0
+    #: How long a finished hold's record is kept after it expires, so Approve can say "expired"
+    #: and not "unknown".
+    grace_s: int = 7 * 86_400
+
+    @classmethod
+    def from_env(cls) -> "ApprovalHoldSettings":
+        return cls(
+            enabled=_bool("APPROVAL_HOLD_ENABLED", False),
+            engineer_ttl_s=_int("APPROVAL_HOLD_ENGINEER_TTL_S", 86_400, minimum=3600, maximum=7 * 86_400),
+            release_attempts=_int("APPROVAL_HOLD_RELEASE_ATTEMPTS", 3, minimum=1, maximum=10),
+            release_retry_s=float(_int("APPROVAL_HOLD_RELEASE_RETRY_S", 5, minimum=0, maximum=600)),
+            grace_s=_int("APPROVAL_HOLD_GRACE_S", 7 * 86_400, minimum=0, maximum=90 * 86_400),
+        )
+
+
+@dataclass(frozen=True, slots=True)
 class AuraSettings:
     environment: Environment = Environment.LOCAL
     debug: bool = False
@@ -3202,6 +3235,7 @@ class AuraSettings:
     control: ControlSettings = field(default_factory=ControlSettings)
     extraction: ExtractionSettings = field(default_factory=ExtractionSettings)
     server_run_turns: ServerRunTurnSettings = field(default_factory=ServerRunTurnSettings)
+    approval_hold: ApprovalHoldSettings = field(default_factory=ApprovalHoldSettings)
 
     @classmethod
     def from_env(cls) -> "AuraSettings":
@@ -3251,6 +3285,7 @@ class AuraSettings:
             control=ControlSettings.from_env(),
             extraction=ExtractionSettings.from_env(),
             server_run_turns=ServerRunTurnSettings.from_env(),
+            approval_hold=ApprovalHoldSettings.from_env(),
         )
 
     # -- validation --------------------------------------------------------------------
