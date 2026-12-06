@@ -279,6 +279,16 @@ Postgres and requires each one after `0016` to restore its parent's schema exact
 database now fails requests as well as `/health/ready`, so both deploy targets must keep running
 `alembic upgrade head` before the app starts (Railway's pre-deploy command, `vps-update.sh`).
 
+**Deleting a workspace or an account archives it; nothing is erased (revision 0050).** The `users` and
+`aura_workspaces` foreign keys that used to cascade are `RESTRICT`, so a `DELETE` of either row is refused while
+anything references it. `TenancyService.delete_team` and `api.admin_platform.archive_account` write an
+`aura_archives` manifest row and mark the row archived instead: an archived workspace no longer resolves
+(`get_workspace`, `get_membership`, `memberships_of`), and `get_or_create_user` refuses an archived subject (403
+`account_deleted`). `erase_account` is the unwired permanent-erasure path (not enabled; needs an approved retention
+policy). Sharing follows the same rule: an unshare revokes (`revoked_at`), a re-share reuses the row with a new 30-day
+expiry. The unified-schema documents (dictionary, ERDs, PDF mapping, decision register) live in
+`docs/architecture/unified-schema/` and are generated from the migrated catalog (`scripts/schema_docs.py`).
+
 **v3 is the only live HTTP surface.** `aura_service.py` is a v3-only gateway that never imports
 the legacy `main.py`-era app. `api/v2/{auth,sync,insights}` are a deliberate exception —
 permanent platform adapters mounted outside `aura_core` (ADR-002), not legacy code awaiting
