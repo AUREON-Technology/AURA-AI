@@ -260,6 +260,10 @@ class InMemoryAuditSink:
             event.at = self._clock.now()
         self._events.append(event)
 
+    async def record_many(self, events: Sequence[AuditEvent]) -> None:
+        for event in events:
+            await self.record(event)
+
     async def query(
         self,
         *,
