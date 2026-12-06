@@ -16,6 +16,13 @@ final _rawErrorPatterns = <String, RegExp>{
   "Text('\$e') / Text('\$err')": RegExp(r'''Text\(\s*['"]\$\{?(e|err|error)\}?['"]'''),
   'message: e.toString()': RegExp(r'''message:\s*(e|err|error)\.toString\(\)'''),
   "message: '\$e'": RegExp(r'''message:\s*['"]\$\{?(e|err|error)\}?['"]'''),
+  // WP-04 / UI-007: a view model that stores the exception's text (`error: e.message`,
+  // `error: e.toString()`) hands it to a screen that prints it -- Knowledge Center did exactly
+  // that, in a neutral empty state with no Retry. Keep the failure itself (an `AuraFailure` or
+  // the exception object) and render it through `AuraFailureView`.
+  'copyWith(error: e.message / e.toString())': RegExp(r'''copyWith\([^)]*\berror:\s*(e|err|error)\.(message|toString\(\))'''),
+  // ...and the screen side of it: a state's stored string passed straight in as the message.
+  'message: state.error': RegExp(r'''\bmessage:\s*(state|s|ui)\.error\b'''),
 };
 
 void main() {
@@ -53,6 +60,9 @@ void main() {
       "error: (e, _) => Text('\$e'),",
       'message: e.toString(),',
       "message: '\$err',",
+      'state = state.copyWith(loading: false, error: e.message);',
+      'state = state.copyWith(loading: false, error: e.toString());',
+      'message: state.error,',
     ];
     for (final sample in samples) {
       expect(

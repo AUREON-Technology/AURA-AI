@@ -9,7 +9,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter/semantics.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-import 'package:aura_client/core/design_system/contrast.dart';
 import 'package:aura_client/core/design_system/design_system.dart';
 
 Widget _app(ThemeData theme, Widget child) => MaterialApp(theme: theme, home: Scaffold(body: child));
