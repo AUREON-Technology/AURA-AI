@@ -86,7 +86,7 @@ void main() {
     testWidgets('a connection the tools cannot use offers Reconnect, not a plain "Connected"', (tester) async {
       final h = await _pump(
         tester,
-        () => _status({'connected': true, 'github_login': 'octo', 'usable': false, 'reason': 'token_revoked'}),
+        () => _status({'connected': true, 'github_login': 'octo', 'usable': false, 'reason': 'refresh_expired'}),
       );
       expect(find.byKey(const Key('github-reconnect')), findsOneWidget);
       expect(find.text(en.engineeringGithubNeedsReconnect), findsOneWidget);
@@ -99,6 +99,14 @@ void main() {
       expect(find.byKey(const Key('github-waiting')), findsOneWidget);
       await tester.pumpWidget(const SizedBox());
     });
+
+    for (final reason in ['token_expired', 'refresh_expired', 'refresh_failed']) {
+      testWidgets('the backend reason "$reason" gets the expired sentence', (tester) async {
+        await _pump(tester, () => _status({'connected': true, 'usable': false, 'reason': reason}));
+        expect(find.text(en.engineeringGithubReasonExpired), findsOneWidget);
+        await tester.pumpWidget(const SizedBox());
+      });
+    }
 
     testWidgets('an unknown reason gets the general sentence, never the raw string', (tester) async {
       await _pump(tester, () => _status({'connected': true, 'usable': false, 'reason': 'client_unusable_42'}));
