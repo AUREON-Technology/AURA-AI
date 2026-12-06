@@ -3,6 +3,7 @@ library;
 
 import 'package:flutter/material.dart';
 import 'package:aura_client/desktop/git/git_graph_layout.dart';
+import 'package:aura_client/l10n/l10n.dart';
 
 const double kGitGraphRowHeight = 44;
 const double _laneWidth = 14;
@@ -31,10 +32,20 @@ class GitGraphGutter extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return SizedBox(
-      width: gitGraphWidth(maxLanes),
-      height: kGitGraphRowHeight,
-      child: CustomPaint(painter: _GraphPainter(row, Theme.of(context).colorScheme.surface)),
+    final l10n = context.l10n;
+    // The lines and colours say which branch this commit is on; a screen reader hears the lane
+    // number instead, and whether the commit merges.
+    final label = row.isMerge
+        ? l10n.gitGraphLaneMerge(row.lane + 1, row.laneCount)
+        : l10n.gitGraphLane(row.lane + 1, row.laneCount);
+    return Semantics(
+      label: label,
+      image: true,
+      child: SizedBox(
+        width: gitGraphWidth(maxLanes),
+        height: kGitGraphRowHeight,
+        child: CustomPaint(painter: _GraphPainter(row, Theme.of(context).colorScheme.surface)),
+      ),
     );
   }
 }

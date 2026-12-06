@@ -41,6 +41,14 @@ class DesktopShortcuts extends ConsumerWidget {
       // Close tab
       const SingleActivator(LogicalKeyboardKey.keyW, control: true): const _CloseTabIntent(),
       const SingleActivator(LogicalKeyboardKey.keyW, meta: true): const _CloseTabIntent(),
+      // Next and previous editor tab (A11Y-005). Ctrl+Tab and Ctrl+PageDown/PageUp as in other
+      // editors; on macOS Cmd+Option+Arrow, since Ctrl+Tab is the system's.
+      const SingleActivator(LogicalKeyboardKey.tab, control: true): const _NextTabIntent(),
+      const SingleActivator(LogicalKeyboardKey.pageDown, control: true): const _NextTabIntent(),
+      const SingleActivator(LogicalKeyboardKey.arrowRight, meta: true, alt: true): const _NextTabIntent(),
+      const SingleActivator(LogicalKeyboardKey.tab, control: true, shift: true): const _PreviousTabIntent(),
+      const SingleActivator(LogicalKeyboardKey.pageUp, control: true): const _PreviousTabIntent(),
+      const SingleActivator(LogicalKeyboardKey.arrowLeft, meta: true, alt: true): const _PreviousTabIntent(),
       // Quick open
       const SingleActivator(LogicalKeyboardKey.keyP, control: true): const _QuickOpenIntent(),
       const SingleActivator(LogicalKeyboardKey.keyP, meta: true): const _QuickOpenIntent(),
@@ -84,6 +92,8 @@ class DesktopShortcuts extends ConsumerWidget {
       actions: {
         _SaveIntent: CallbackAction<_SaveIntent>(onInvoke: (_) => saveActiveFile(ref, context: context)),
         _CloseTabIntent: CallbackAction<_CloseTabIntent>(onInvoke: (_) => closeActiveEditor(ref)),
+        _NextTabIntent: CallbackAction<_NextTabIntent>(onInvoke: (_) => switchEditorTab(ref, 1)),
+        _PreviousTabIntent: CallbackAction<_PreviousTabIntent>(onInvoke: (_) => switchEditorTab(ref, -1)),
         _OpenSettingsIntent: CallbackAction<_OpenSettingsIntent>(
           onInvoke: (_) => ref.read(ideEventBusProvider).publish(const ShowSettingsRequested()),
         ),
@@ -138,6 +148,8 @@ class DesktopShortcuts extends ConsumerWidget {
 // Intent classes
 class _SaveIntent extends Intent { const _SaveIntent(); }
 class _CloseTabIntent extends Intent { const _CloseTabIntent(); }
+class _NextTabIntent extends Intent { const _NextTabIntent(); }
+class _PreviousTabIntent extends Intent { const _PreviousTabIntent(); }
 class _QuickOpenIntent extends Intent { const _QuickOpenIntent(); }
 class _OpenSettingsIntent extends Intent { const _OpenSettingsIntent(); }
 class _CommandPaletteIntent extends Intent { const _CommandPaletteIntent(); }

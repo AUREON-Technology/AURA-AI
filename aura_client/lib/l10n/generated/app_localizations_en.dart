@@ -8272,4 +8272,71 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get ideCmdDebugAlreadyRunning => 'A debug session is already running';
+
+  @override
+  String get tabMenuClose => 'Close';
+
+  @override
+  String get tabMenuCloseOthers => 'Close Others';
+
+  @override
+  String get tabMenuCloseRight => 'Close to the Right';
+
+  @override
+  String get tabMenuCloseSaved => 'Close Saved';
+
+  @override
+  String get tabMenuCloseAll => 'Close All';
+
+  @override
+  String get tabMenuPin => 'Pin';
+
+  @override
+  String get tabMenuUnpin => 'Unpin';
+
+  @override
+  String get tabMenuCopyPath => 'Copy Path';
+
+  @override
+  String get tabMenuCopyRelativePath => 'Copy Relative Path';
+
+  @override
+  String get tabMenuRevealInExplorer => 'Reveal in Explorer';
+
+  @override
+  String get tabMenuSplitRight => 'Split Right';
+
+  @override
+  String tabSemanticsUnsaved(String title) {
+    return '$title, unsaved changes';
+  }
+
+  @override
+  String tabSemanticsPinned(String title) {
+    return '$title, pinned';
+  }
+
+  @override
+  String tabCloseTooltip(String title) {
+    return 'Close $title';
+  }
+
+  @override
+  String get ideCmdNextTab => 'Next Tab';
+
+  @override
+  String get ideCmdPreviousTab => 'Previous Tab';
+
+  @override
+  String get panelResizeLabel => 'Resize panel';
+
+  @override
+  String gitGraphLane(int lane, int lanes) {
+    return 'Branch line $lane of $lanes';
+  }
+
+  @override
+  String gitGraphLaneMerge(int lane, int lanes) {
+    return 'Branch line $lane of $lanes, merge commit';
+  }
 }

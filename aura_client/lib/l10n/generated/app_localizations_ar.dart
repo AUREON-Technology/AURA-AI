@@ -8272,4 +8272,71 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String get ideCmdDebugAlreadyRunning => 'في جلسة تصحيح شغّالة بالفعل';
+
+  @override
+  String get tabMenuClose => 'أغلق';
+
+  @override
+  String get tabMenuCloseOthers => 'أغلق الباقي';
+
+  @override
+  String get tabMenuCloseRight => 'أغلق اللي على اليمين';
+
+  @override
+  String get tabMenuCloseSaved => 'أغلق المحفوظ';
+
+  @override
+  String get tabMenuCloseAll => 'أغلق الكل';
+
+  @override
+  String get tabMenuPin => 'ثبّت';
+
+  @override
+  String get tabMenuUnpin => 'شيل التثبيت';
+
+  @override
+  String get tabMenuCopyPath => 'انسخ المسار';
+
+  @override
+  String get tabMenuCopyRelativePath => 'انسخ المسار النسبي';
+
+  @override
+  String get tabMenuRevealInExplorer => 'اعرضه في المستكشف';
+
+  @override
+  String get tabMenuSplitRight => 'قسّم لليمين';
+
+  @override
+  String tabSemanticsUnsaved(String title) {
+    return '$title، فيه تغييرات متحفظتش';
+  }
+
+  @override
+  String tabSemanticsPinned(String title) {
+    return '$title، مثبّت';
+  }
+
+  @override
+  String tabCloseTooltip(String title) {
+    return 'أغلق $title';
+  }
+
+  @override
+  String get ideCmdNextTab => 'التبويب التالي';
+
+  @override
+  String get ideCmdPreviousTab => 'التبويب السابق';
+
+  @override
+  String get panelResizeLabel => 'غيّر حجم اللوحة';
+
+  @override
+  String gitGraphLane(int lane, int lanes) {
+    return 'خط الفرع $lane من $lanes';
+  }
+
+  @override
+  String gitGraphLaneMerge(int lane, int lanes) {
+    return 'خط الفرع $lane من $lanes، كوميت دمج';
+  }
 }

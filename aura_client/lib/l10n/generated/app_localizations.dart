@@ -14001,6 +14001,120 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'A debug session is already running'**
   String get ideCmdDebugAlreadyRunning;
+
+  /// Editor tab context menu
+  ///
+  /// In en, this message translates to:
+  /// **'Close'**
+  String get tabMenuClose;
+
+  /// Editor tab context menu
+  ///
+  /// In en, this message translates to:
+  /// **'Close Others'**
+  String get tabMenuCloseOthers;
+
+  /// Editor tab context menu
+  ///
+  /// In en, this message translates to:
+  /// **'Close to the Right'**
+  String get tabMenuCloseRight;
+
+  /// Editor tab context menu
+  ///
+  /// In en, this message translates to:
+  /// **'Close Saved'**
+  String get tabMenuCloseSaved;
+
+  /// Editor tab context menu
+  ///
+  /// In en, this message translates to:
+  /// **'Close All'**
+  String get tabMenuCloseAll;
+
+  /// Editor tab context menu
+  ///
+  /// In en, this message translates to:
+  /// **'Pin'**
+  String get tabMenuPin;
+
+  /// Editor tab context menu
+  ///
+  /// In en, this message translates to:
+  /// **'Unpin'**
+  String get tabMenuUnpin;
+
+  /// Editor tab context menu
+  ///
+  /// In en, this message translates to:
+  /// **'Copy Path'**
+  String get tabMenuCopyPath;
+
+  /// Editor tab context menu
+  ///
+  /// In en, this message translates to:
+  /// **'Copy Relative Path'**
+  String get tabMenuCopyRelativePath;
+
+  /// Editor tab context menu (not built yet)
+  ///
+  /// In en, this message translates to:
+  /// **'Reveal in Explorer'**
+  String get tabMenuRevealInExplorer;
+
+  /// Editor tab context menu (not built yet)
+  ///
+  /// In en, this message translates to:
+  /// **'Split Right'**
+  String get tabMenuSplitRight;
+
+  /// Screen reader label of an editor tab with unsaved changes
+  ///
+  /// In en, this message translates to:
+  /// **'{title}, unsaved changes'**
+  String tabSemanticsUnsaved(String title);
+
+  /// Screen reader label of a pinned editor tab
+  ///
+  /// In en, this message translates to:
+  /// **'{title}, pinned'**
+  String tabSemanticsPinned(String title);
+
+  /// Tooltip and label of an editor tab's close button
+  ///
+  /// In en, this message translates to:
+  /// **'Close {title}'**
+  String tabCloseTooltip(String title);
+
+  /// Desktop IDE command
+  ///
+  /// In en, this message translates to:
+  /// **'Next Tab'**
+  String get ideCmdNextTab;
+
+  /// Desktop IDE command
+  ///
+  /// In en, this message translates to:
+  /// **'Previous Tab'**
+  String get ideCmdPreviousTab;
+
+  /// Screen reader label of a panel divider; arrow keys resize it
+  ///
+  /// In en, this message translates to:
+  /// **'Resize panel'**
+  String get panelResizeLabel;
+
+  /// Screen reader label of a commit's node in the Git graph
+  ///
+  /// In en, this message translates to:
+  /// **'Branch line {lane} of {lanes}'**
+  String gitGraphLane(int lane, int lanes);
+
+  /// Screen reader label of a merge commit's node in the Git graph
+  ///
+  /// In en, this message translates to:
+  /// **'Branch line {lane} of {lanes}, merge commit'**
+  String gitGraphLaneMerge(int lane, int lanes);
 }
 
 class _AppLocalizationsDelegate
