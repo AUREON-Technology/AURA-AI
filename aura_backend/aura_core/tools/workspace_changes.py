@@ -31,6 +31,8 @@ component, and refuses ``.git``.
 
 from __future__ import annotations
 
+import base64
+import binascii
 import difflib
 from dataclasses import dataclass, field
 from typing import Any, Sequence
@@ -103,6 +105,9 @@ if g cat-file -e "$3:$f" 2>/dev/null; then o=old; else o=none; fi
 printf '%s %s' "$k" "$o"
 """
 
+#: Both file reads print base64 on ONE line: the Docker runner keeps only the last 5,000 *lines* of a
+#: command's output as well as the last 200,000 bytes, so a many-line file read as text would come back
+#: cut. One line of 4/3 the bytes is under both limits for ``MAX_CONTENT_BYTES``, and is binary-safe.
 #: The working-tree file's first ``$3`` bytes, refused when it is a link or its real path leaves the
 #: checkout (belt and braces: git never lists a path under a symlinked directory).
 _READ_NEW = r"""
@@ -113,12 +118,12 @@ f=$2
 top=$(realpath -- . 2>/dev/null) || exit 5
 real=$(realpath -- "$f" 2>/dev/null) || exit 5
 case "$real" in "$top"/*) ;; *) exit 3 ;; esac
-head -c "$3" -- "$f"
+head -c "$3" -- "$f" | base64 -w0
 """
 
 _READ_OLD = _G + r"""
 cd "$1" || exit 2
-g show "$3:$2" | head -c "$4"
+g show "$3:$2" | head -c "$4" | base64 -w0
 """
 
 
@@ -362,6 +367,14 @@ def _unified(path: str, old: str, new: str, status: str) -> tuple[str, bool]:
     return text, False
 
 
+def _decode(stdout: str) -> bytes | None:
+    """The bytes of a base64 read, or ``None`` when it is not valid base64 (a cut or garbled output)."""
+    try:
+        return base64.b64decode("".join(stdout.split()), validate=True)
+    except (binascii.Error, ValueError):
+        return None
+
+
 async def view_file(runner: Any, handle: Any, changes: ChangeSet, path: str) -> FileView:
     """One changed file's diff and content. ``NotFoundError`` unless git listed the file as changed;
     a secret file returns no body (the route turns that into 403 before it gets here)."""
@@ -376,28 +389,35 @@ async def view_file(runner: Any, handle: Any, changes: ChangeSet, path: str) -> 
         return FileView(clean, entry.status, entry.state, None, None, None, None, withheld="symlink")
     probe = await _sh(runner, handle, _KIND, changes.checkout, clean, changes.base)
     kind, _, old_state = probe.stdout.strip().partition(" ")
-    new_text = old_text = ""
+    new_bytes = old_bytes = b""
     new_cut = False
     if kind == "file":
         got = await _sh(runner, handle, _READ_NEW, changes.checkout, clean, str(MAX_CONTENT_BYTES + 1))
-        if got.exit_code != 0:
-            raise _fail(f"could not read {clean}", reason="unreadable")
-        new_cut = len(got.stdout.encode("utf-8", "replace")) > MAX_CONTENT_BYTES or _RUNNER_CUT in (got.stderr or "")
-        new_text = got.stdout
+        decoded = _decode(got.stdout) if got.exit_code == 0 else None
+        if decoded is None:
+            if _RUNNER_CUT in (got.stderr or ""):
+                new_cut = True
+            else:
+                raise _fail(f"could not read {clean}", reason="unreadable")
+        else:
+            new_bytes = decoded
+            new_cut = len(decoded) > MAX_CONTENT_BYTES or _RUNNER_CUT in (got.stderr or "")
     elif kind in ("symlink", "other"):
         return FileView(clean, entry.status, entry.state, None, None, None, None, withheld=kind)
     if old_state == "old":
         got = await _sh(runner, handle, _READ_OLD, changes.checkout, clean, changes.base, str(MAX_CONTENT_BYTES + 1))
-        old_text = got.stdout if got.exit_code == 0 else ""
-        if _RUNNER_CUT in (got.stderr or "") or len(old_text.encode("utf-8", "replace")) > MAX_CONTENT_BYTES:
+        decoded = _decode(got.stdout) if got.exit_code == 0 else None
+        if decoded is None or len(decoded) > MAX_CONTENT_BYTES or _RUNNER_CUT in (got.stderr or ""):
             return FileView(clean, entry.status, entry.state, entry.added, entry.removed, None, None,
                             withheld="too_large", truncated=True)
-    if looks_binary(new_text.encode("utf-8", "replace")) or looks_binary(old_text.encode("utf-8", "replace")):
+        old_bytes = decoded
+    if looks_binary(new_bytes) or looks_binary(old_bytes):
         return FileView(clean, entry.status, entry.state, None, None, None, None, withheld="binary")
     if new_cut:
         # Too big for a body; a diff of a cut file would lie about the tail.
         return FileView(clean, entry.status, entry.state, entry.added, entry.removed, None, None,
                         withheld="too_large", truncated=True)
+    new_text, old_text = new_bytes.decode("utf-8", "replace"), old_bytes.decode("utf-8", "replace")
     diff, diff_cut = _unified(clean, old_text, new_text, entry.status)
     added, removed = _count(old_text, new_text)
     return FileView(
