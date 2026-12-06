@@ -1,8 +1,7 @@
 name: Deploy Control Plane (Railway)
 
-# Deploys aura_backend/ to Railway after Backend CI succeeds on main. This is additive to the
-# existing "Deploy VPS" workflow (deploy-backend.yml) -- neither replaces the other. See
-# docs/deployment/architecture.md §5 for why both exist side by side until a deliberate cutover.
+# Deploys aura_backend/ to Railway after Backend CI succeeds on main. It is the only deploy path:
+# the VPS target and its "Deploy VPS" workflow were removed (see docs/deployment/architecture.md).
 #
 # Path-filtered against the Inference Plane's own workflow (inference-plane-deploy.yml): a
 # change under deploy/spaces/** alone never triggers this job, and a change under aura_backend/**
