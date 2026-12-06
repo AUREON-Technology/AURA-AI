@@ -32,7 +32,7 @@ class AuraButton extends StatelessWidget {
     final isDisabled = onPressed == null || loading;
 
     final (bg, fg, border) = switch (variant) {
-      AuraButtonVariant.primary => (palette.brand, palette.onBrand, null),
+      AuraButtonVariant.primary => (palette.brandFill, palette.onBrand, null),
       AuraButtonVariant.secondary => (
         palette.surfaceVariant,
         palette.textPrimary,
@@ -43,7 +43,7 @@ class AuraButton extends StatelessWidget {
         palette.brandOnSurfaceText,
         null,
       ),
-      AuraButtonVariant.destructive => (palette.danger, Colors.white, null),
+      AuraButtonVariant.destructive => (palette.danger, palette.onDanger, null),
     };
 
     final child = loading
@@ -110,7 +110,9 @@ class AuraButton extends StatelessWidget {
                     )
                   : null,
               alignment: Alignment.center,
-              child: child,
+              // The Semantics above already carries the label; without this the visible Text
+              // is merged in too and a screen reader says "Retry Retry".
+              child: ExcludeSemantics(child: child),
             ),
           ),
         ),
