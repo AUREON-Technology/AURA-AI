@@ -8197,4 +8197,34 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String get engineerCloudSessionNotFound => 'جلسة السحابة دي مبقتش موجودة.';
+
+  @override
+  String get chatPanelTitle => 'المحادثة';
+
+  @override
+  String get chatPanelNew => 'محادثة جديدة';
+
+  @override
+  String get chatPanelHistory => 'سجل المحادثات';
+
+  @override
+  String get chatHistorySearchHint => 'ابحث في المحادثات';
+
+  @override
+  String get chatHistoryToday => 'النهارده';
+
+  @override
+  String get chatHistoryYesterday => 'امبارح';
+
+  @override
+  String get chatHistoryEarlier => 'أقدم';
+
+  @override
+  String get chatHistoryEmpty => 'مفيش محادثات لسه';
+
+  @override
+  String get chatHistoryNoMatch => 'مفيش محادثة مطابقة للبحث';
+
+  @override
+  String get chatHistoryUntitled => 'محادثة بدون عنوان';
 }

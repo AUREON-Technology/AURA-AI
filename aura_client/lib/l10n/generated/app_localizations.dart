@@ -13851,6 +13851,66 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'This cloud session no longer exists.'**
   String get engineerCloudSessionNotFound;
+
+  /// IDE chat panel header (WP-05)
+  ///
+  /// In en, this message translates to:
+  /// **'Chat'**
+  String get chatPanelTitle;
+
+  /// IDE chat panel: start a new chat
+  ///
+  /// In en, this message translates to:
+  /// **'New chat'**
+  String get chatPanelNew;
+
+  /// IDE chat panel: open the history list
+  ///
+  /// In en, this message translates to:
+  /// **'Chat history'**
+  String get chatPanelHistory;
+
+  /// IDE chat history search field
+  ///
+  /// In en, this message translates to:
+  /// **'Search chats'**
+  String get chatHistorySearchHint;
+
+  /// IDE chat history group
+  ///
+  /// In en, this message translates to:
+  /// **'Today'**
+  String get chatHistoryToday;
+
+  /// IDE chat history group
+  ///
+  /// In en, this message translates to:
+  /// **'Yesterday'**
+  String get chatHistoryYesterday;
+
+  /// IDE chat history group
+  ///
+  /// In en, this message translates to:
+  /// **'Earlier'**
+  String get chatHistoryEarlier;
+
+  /// IDE chat history empty
+  ///
+  /// In en, this message translates to:
+  /// **'No chats yet'**
+  String get chatHistoryEmpty;
+
+  /// IDE chat history search with no hit
+  ///
+  /// In en, this message translates to:
+  /// **'No chat matches your search'**
+  String get chatHistoryNoMatch;
+
+  /// IDE chat history row without a title
+  ///
+  /// In en, this message translates to:
+  /// **'Untitled chat'**
+  String get chatHistoryUntitled;
 }
 
 class _AppLocalizationsDelegate

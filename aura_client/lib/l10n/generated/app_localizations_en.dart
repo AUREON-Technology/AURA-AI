@@ -8196,4 +8196,34 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get engineerCloudSessionNotFound =>
       'This cloud session no longer exists.';
+
+  @override
+  String get chatPanelTitle => 'Chat';
+
+  @override
+  String get chatPanelNew => 'New chat';
+
+  @override
+  String get chatPanelHistory => 'Chat history';
+
+  @override
+  String get chatHistorySearchHint => 'Search chats';
+
+  @override
+  String get chatHistoryToday => 'Today';
+
+  @override
+  String get chatHistoryYesterday => 'Yesterday';
+
+  @override
+  String get chatHistoryEarlier => 'Earlier';
+
+  @override
+  String get chatHistoryEmpty => 'No chats yet';
+
+  @override
+  String get chatHistoryNoMatch => 'No chat matches your search';
+
+  @override
+  String get chatHistoryUntitled => 'Untitled chat';
 }
