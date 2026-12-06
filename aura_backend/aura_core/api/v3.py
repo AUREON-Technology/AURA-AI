@@ -64,8 +64,10 @@ from ..domain.tenancy import WorkspaceContext, WorkspaceKind, workspace_scope
 from ..domain.tenancy import can as can_in_workspace
 from ..domain.untrusted import MAX_UNTRUSTED_CHARS
 from ..kernel.kernel import TurnRequest
+from ..tools.cloud_gate import ENGINEER_VIA_PLAN
 from ..tools.policy import AUTONOMY_PROFILES
 from ..observability.logging import get_logger
+from ..ports.cloud_gate import CloudSubject
 from ..ports.runtime import AuditEvent
 from ..prompts import PIN_SYNC_INTERVAL_S
 from ..tools.workspaces import WorkspaceCapacityError
@@ -328,6 +330,11 @@ def build_router(container: Any, *, authenticator: Any, rate_limiter: Any = None
         use_memory: bool = True
         use_tools: bool = True
         plan: bool | None = None
+        #: ADR-072 (WP-02): run this turn on the server, independent of this connection. The response
+        #: is a follower of the run (``X-Run-Id``; frames carry ``id: <seq>``); closing it does not
+        #: stop the turn. Only on ``/chat/stream``, only when ``AURA_SERVER_RUN_TURNS_ENABLED`` is on
+        #: (else 400 ``server_run_disabled``). Absent/false is today's behaviour exactly.
+        detach: bool = False
         #: ADR-040 (row 63): ``auto`` | ``plan`` | ``fast`` | ``review``. Wins over ``plan`` (kept:
         #: ``true`` means ``plan``, ``false`` means ``fast``). ``review`` plans and then returns the
         #: planned steps with ``approval_id``s instead of running them; send those ids back in
@@ -556,12 +563,16 @@ def build_router(container: Any, *, authenticator: Any, rate_limiter: Any = None
         if plan.engineer and container.settings.security.engineer_for_customers \
                 and "engineer_agent" not in turn.capabilities:
             # SaaS P1-E: a customer's Engineer comes from their workspace's plan, not a role.
-            turn = replace(turn, capabilities=(*turn.capabilities, "engineer_agent"))
+            # ADR-072: the marker is how the tool layer tells this customer from staff when it
+            # reaches for the server sandbox. Only this line ever adds it, and a role-holder never
+            # gets here (they already carry `engineer_agent`).
+            turn = replace(turn, capabilities=(*turn.capabilities, "engineer_agent", ENGINEER_VIA_PLAN))
         if not plan.engineer:
             if agent == "engineer":
                 await plans.require_engineer(workspace_id)
-            if "engineer_agent" in turn.capabilities:
-                turn = replace(turn, capabilities=tuple(c for c in turn.capabilities if c != "engineer_agent"))
+            if "engineer_agent" in turn.capabilities or ENGINEER_VIA_PLAN in turn.capabilities:
+                turn = replace(turn, capabilities=tuple(
+                    c for c in turn.capabilities if c not in ("engineer_agent", ENGINEER_VIA_PLAN)))
         try:
             # Tokens first: a person over their monthly tokens must not use up a message too.
             user = caller.user_id.value
@@ -600,6 +611,23 @@ def build_router(container: Any, *, authenticator: Any, rate_limiter: Any = None
                 ).to_dict(),
             ) from exc
         return bool(plan.engineer)
+
+    async def cloud_subject(caller: Principal) -> CloudSubject:
+        """Who is asking, for the cloud gate (ADR-072): Engineer by *role* (staff) or only by the
+        workspace's *plan* (a customer). Same two sources as ``engineer_granted``; a plan lookup
+        failure is 503 there too, never "not entitled"."""
+        if "engineer_agent" in granted(caller):
+            return CloudSubject(caller.user_id, by_role=True, plan_engineer=False)
+        return CloudSubject(caller.user_id, by_role=False, plan_engineer=await engineer_granted(caller))
+
+    async def require_cloud(caller: Principal) -> None:
+        """The per-request gate in front of every route that opens the server sandbox. Staff pass
+        exactly as before; a customer needs the whole rule. Raises ``CloudRefusedError`` (403/429/503
+        by code) -- it is not an HTTP-only check, so the same gate runs in the tool layer."""
+        gate = getattr(container, "cloud_gate", None)
+        if gate is None:  # a bare test container; the real one always has it
+            return
+        await gate.require_for_server_sandbox(await cloud_subject(caller))
 
     async def release_turn(reservation: Any) -> None:
         if reservation is not None:
@@ -1165,12 +1193,27 @@ def build_router(container: Any, *, authenticator: Any, rate_limiter: Any = None
         if payload.response_schema is not None:
             # A streamed answer reaches the client before it can be validated (AR-6).
             raise ValidationError("response_schema is supported on POST /api/v3/chat only, not on the stream")
+        if payload.detach:
+            from .turn_runs import detach_refusal
+
+            refused = detach_refusal(container, caller, JSONResponse)
+            if refused is not None:
+                return refused
         await enforce_rate_limit(request, caller, "chat")
         turn = await to_turn(payload, caller, request)
         reservation, turn = await admit_turn(caller, turn.agent, turn)
         if turn.confirm_model_override:
             # A stream has no single outcome to wait for; the confirmation is what is recorded.
             await audit_model_override(request, caller, turn.pinned_model or "", "started", "")
+        if payload.detach:
+            # ADR-072: the server holds the turn; this response only follows it.
+            from .turn_runs import start_detached_turn
+
+            return await start_detached_turn(
+                container, caller, turn, payload.session_id, reservation, release_turn=release_turn,
+                StreamingResponse=StreamingResponse, JSONResponse=JSONResponse,
+                correlation_id=(turn.correlation_id or CorrelationId.new()).value,
+            )
 
         async def events() -> AsyncIterator[bytes]:
             counted = False
@@ -2413,6 +2456,27 @@ def build_router(container: Any, *, authenticator: Any, rate_limiter: Any = None
             return []
         return [a.as_dict(include_instruction=False) for a in await agents_store.list_for_owner(caller.user_id)]
 
+    async def _execution_block(caller: Principal, *, by_role: bool, entitled: bool) -> dict[str, Any]:
+        """What the new-session sheet may offer (ADR-072 decision 7), from the same gate the cloud
+        routes enforce, so the client never offers a choice the server will refuse. Additive: an
+        older app ignores it. Fields that WP-05 supplies (consent, hours) are ``null`` until then;
+        ``reason`` is the refusal code the server would answer with, or ``null`` when cloud is
+        available."""
+        gate = getattr(container, "cloud_gate", None)
+        if gate is None:
+            return {"cloud_available": False, "reason": "cloud_unavailable", "customer": not by_role,
+                    "consent_required": None, "github_connected": None, "hours_left": None}
+        subject = CloudSubject(caller.user_id, by_role=by_role, plan_engineer=entitled and not by_role)
+        decision = await gate.evaluate(subject)
+        return {
+            "cloud_available": decision.eligible,
+            "reason": decision.code,
+            "customer": decision.customer,
+            "consent_required": decision.consent_required,
+            "github_connected": decision.github_connected,
+            "hours_left": decision.hours_left,
+        }
+
     @router.get("/agents")
     async def list_agents(caller: Principal = Depends(principal)) -> JSONResponse:
         caps = frozenset(granted(caller))
@@ -2469,6 +2533,8 @@ def build_router(container: Any, *, authenticator: Any, rate_limiter: Any = None
             return usable, unavailable
 
         agent_tools = {spec.id: _agent_tools(spec) for spec in container.agents}
+        execution = await _execution_block(caller, by_role="engineer_agent" in granted(caller),
+                                           entitled="engineer_agent" in caps)
         serves_sensitive = bool(getattr(container.router, "serves_sensitive", True))
         return JSONResponse(
             content={
@@ -2514,6 +2580,7 @@ def build_router(container: Any, *, authenticator: Any, rate_limiter: Any = None
                 ],
                 "engineer_workspaces": engineer_elsewhere,
                 "custom_agents": await _custom_agents_summary(caller),
+                "execution": execution,
             }
         )
 
@@ -2600,6 +2667,7 @@ def build_router(container: Any, *, authenticator: Any, rate_limiter: Any = None
         manager = container.workspace_manager
         if manager is None:
             raise HTTPException(status_code=404, detail="workspaces are not enabled")
+        await require_cloud(caller)  # ADR-072: a customer needs every cloud rule, per request
         identity = RepositoryIdentity.parse_or_none(payload.repo)
         if identity is None:
             raise ValidationError("repo must be 'owner/name' or a GitHub URL", details={"field": "repo"})
@@ -2648,6 +2716,7 @@ def build_router(container: Any, *, authenticator: Any, rate_limiter: Any = None
         idempotent=idempotent, Depends=Depends, HTTPException=HTTPException,
         JSONResponse=JSONResponse, Request=Request,
         engineer_granted=engineer_granted, AuthorizationError=AuthorizationError,
+        require_cloud=require_cloud,
     )
 
     class EngineerConsentRequest(BaseModel):
@@ -3584,6 +3653,10 @@ def build_router(container: Any, *, authenticator: Any, rate_limiter: Any = None
         router, container, principal=principal, idempotent=idempotent, Depends=Depends,
         JSONResponse=JSONResponse,
     )
+
+    from .turn_runs import register_turn_run_routes
+
+    register_turn_run_routes(router, container, principal=principal, Depends=Depends, JSONResponse=JSONResponse)
 
     from .agent_runs import register_run_ops
 
