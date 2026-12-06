@@ -11,6 +11,9 @@ import 'package:aura_client/core/ai/online_agents/sse_agent_client.dart';
 import 'package:aura_client/core/design_system/design_system.dart';
 import 'package:aura_client/features/chat/data/turn_meta.dart';
 import 'package:aura_client/features/chat/presentation/widgets/turn_status_row.dart';
+import 'package:aura_client/l10n/generated/app_localizations_en.dart';
+
+final _l10n = AppLocalizationsEn();
 
 Widget _wrap(Widget child) => MaterialApp(
       theme: AuraThemeV2.dark,
@@ -52,8 +55,8 @@ void main() {
         meta: TurnMeta(degraded: true, degradedReasons: ['unbacked_action_claim']),
         hasCitations: true,
       )));
-      expect(find.text(TurnStatusRow.noActionTakenCopy), findsOneWidget);
-      expect(find.text(TurnStatusRow.reducedModeCopy), findsNothing);
+      expect(find.text(_l10n.chatTurnNoActionTaken), findsOneWidget);
+      expect(find.text(_l10n.chatTurnReducedMode), findsNothing);
     });
 
     testWidgets('the most consequential reason wins', (tester) async {
@@ -64,8 +67,8 @@ void main() {
         ),
         hasCitations: true,
       )));
-      expect(find.text(TurnStatusRow.toolsUnavailableCopy), findsOneWidget);
-      expect(find.text(TurnStatusRow.toolFailedCopy), findsNothing);
+      expect(find.text(_l10n.chatTurnToolsUnavailable), findsOneWidget);
+      expect(find.text(_l10n.chatTurnToolFailed), findsNothing);
     });
 
     testWidgets('an empty reply and a trimmed tool result are named', (tester) async {
@@ -73,13 +76,13 @@ void main() {
         meta: TurnMeta(degraded: true, degradedReasons: ['empty_generation_fallback']),
         hasCitations: true,
       )));
-      expect(find.text(TurnStatusRow.emptyReplyCopy), findsOneWidget);
+      expect(find.text(_l10n.chatTurnEmptyReply), findsOneWidget);
 
       await tester.pumpWidget(_wrap(const TurnStatusRow(
         meta: TurnMeta(degraded: true, degradedReasons: ['tool_output_dropped']),
         hasCitations: true,
       )));
-      expect(find.text(TurnStatusRow.toolOutputTrimmedCopy), findsOneWidget);
+      expect(find.text(_l10n.chatTurnToolOutputTrimmed), findsOneWidget);
     });
 
     // Audit C1 (2026-11-30): a server that cannot send private content to its model skips it,
@@ -89,8 +92,8 @@ void main() {
         meta: TurnMeta(degraded: true, degradedReasons: ['private_context_skipped']),
         hasCitations: false,
       )));
-      expect(find.text(TurnStatusRow.privateContextSkippedCopy), findsOneWidget);
-      expect(find.text(TurnStatusRow.reducedModeCopy), findsNothing);
+      expect(find.text(_l10n.chatTurnPrivateContextSkipped), findsOneWidget);
+      expect(find.text(_l10n.chatTurnReducedMode), findsNothing);
     });
 
     testWidgets('a provider fallback keeps the generic reduced-mode note', (tester) async {
@@ -98,7 +101,7 @@ void main() {
         meta: TurnMeta(degraded: true, degradedReasons: ['provider_fallback']),
         hasCitations: true,
       )));
-      expect(find.text(TurnStatusRow.reducedModeCopy), findsOneWidget);
+      expect(find.text(_l10n.chatTurnReducedMode), findsOneWidget);
     });
 
     testWidgets('no reasons, no degradation: nothing new appears', (tester) async {
@@ -106,8 +109,8 @@ void main() {
         meta: TurnMeta(),
         hasCitations: true,
       )));
-      expect(find.text(TurnStatusRow.noActionTakenCopy), findsNothing);
-      expect(find.text(TurnStatusRow.reducedModeCopy), findsNothing);
+      expect(find.text(_l10n.chatTurnNoActionTaken), findsNothing);
+      expect(find.text(_l10n.chatTurnReducedMode), findsNothing);
     });
   });
 }
