@@ -92,8 +92,14 @@ has it as `persona`, which is enough to run it as that agent.
   the tool registry notes that (`domain/side_effects.py`) at the write-ahead audit point, the queue
   stores `side_effects` on the task as it happens (a crash cannot lose it) and records the failure
   non-retryable with `details.side_effects_ran` / `side_effect_tools`; `/retry` answers 409
-  (`reason: side_effects_ran`). Not built: automatic jittered retry for 429/503 -- every retry is
-  still a person's `POST /retry`.
+  (`reason: side_effects_ran`). **Automatic retry** is opt-in (`AURA_AGENT_TASKS_AUTO_RETRIES`,
+  default 0): after a *transient* failure (`rate_limited`, `overloaded`, `all_providers_failed`,
+  `server_shutdown`; never a timeout, a refusal or a budget stop) that changed nothing outside AURA
+  and is still under the attempt cap, the queue puts the task back as `queued` with a `run_at`
+  one jittered backoff away (base doubled each time, capped, never sooner than the provider's
+  `retry_after`), keeping its reserved message; it fires no finished notification until the last
+  run. A restart hands the task to the next process instead of waiting in this one. A person's
+  `POST /retry` is not counted against the automatic bound.
 - **Heartbeat**: the owning process refreshes `heartbeat_at` for tasks it holds. This is how a
   crash shows up, since a crash cannot mark anything.
 - **Cancel across workers**: a cancel that reaches a worker that is not running the task flags the

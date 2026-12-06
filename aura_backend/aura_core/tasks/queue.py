@@ -33,6 +33,7 @@ from __future__ import annotations
 
 import asyncio
 import itertools
+import random
 from collections import defaultdict
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta, timezone
@@ -42,7 +43,7 @@ from ..domain.errors import RateLimitedError
 from ..domain.side_effects import SideEffectLog, side_effect_scope
 from ..execution.progress import StepProgress, progress_scope
 from ..observability.logging import get_logger
-from .models import PRIORITIES, AgentTask, TaskOutcome, TaskStatus
+from .models import PRIORITIES, TRANSIENT_ERROR_KINDS, AgentTask, TaskOutcome, TaskStatus
 
 __all__ = ["AgentTaskQueue", "TaskQueueFullError", "is_stale"]
 
@@ -448,6 +449,60 @@ class AgentTaskQueue:
         error["details"] = details
         return error
 
+    def _backoff(self, auto_retries: int, retry_after: Any) -> float:
+        """Seconds before the next automatic run: doubling from ``auto_retry_base_s``, capped at
+        ``auto_retry_max_s``, jittered by up to 20% so a fleet of tasks that failed together does not
+        come back together, and never sooner than the provider asked (``retry_after``)."""
+        delay = min(self._s.auto_retry_max_s, self._s.auto_retry_base_s * (2 ** auto_retries))
+        delay *= random.uniform(0.8, 1.2)
+        try:
+            delay = max(delay, float(retry_after or 0))
+        except (TypeError, ValueError):
+            pass
+        return min(delay, self._s.auto_retry_max_s)
+
+    async def _auto_retry(
+        self, entry: _Entry, base: AgentTask, status: str, error: Mapping[str, Any] | None,
+        now: datetime,
+    ) -> AgentTask | None:
+        """Run a task that failed for a transient reason again, on its own (KAN-192, opt-in).
+
+        Only a failure that says nothing about the task (``TRANSIENT_ERROR_KINDS``), that is still
+        retryable after the side-effect and attempt checks, and within ``auto_retry_attempts``.
+        A restart (``server_shutdown``) hands the task back for the next process; anything else
+        waits out a backoff in this one. Returns the queued task, or ``None`` when the failure
+        stands."""
+        if (self._s.auto_retry_attempts <= 0 or status != TaskStatus.FAILED or not error
+                or not error.get("retryable") or error.get("kind") not in TRANSIENT_ERROR_KINDS
+                or base.auto_retries >= self._s.auto_retry_attempts or base.cancel_requested):
+            return None
+        shutdown = error.get("kind") == "server_shutdown"
+        if self._stopping and not shutdown:
+            return None
+        if await self._store.spec(entry.owner, entry.task_id) is None:
+            return None
+        if shutdown:
+            queued = base.with_(
+                status=TaskStatus.QUEUED, updated_at=now, finished_at=None, heartbeat_at=now,
+                attempts=base.attempts + 1, auto_retries=base.auto_retries + 1, result=None,
+                error=None, orphaned=True, side_effects=False,
+            )
+            await self._store.save(queued)  # its reservation stays on the record for the next process
+            return queued
+        delay = self._backoff(base.auto_retries, (error.get("details") or {}).get("retry_after"))
+        queued = base.with_(
+            status=TaskStatus.QUEUED, updated_at=now, finished_at=None, heartbeat_at=now,
+            run_at=now + timedelta(seconds=delay), attempts=base.attempts + 1,
+            auto_retries=base.auto_retries + 1, result=None, error=None, orphaned=False,
+            side_effects=False,
+        )
+        await self._store.save(queued)
+        # The reservation moves to the waiting entry; this one returns before it is given back.
+        again = self._enter(queued, entry.reservation, entry.release)
+        again.ready = True
+        self._wake.set()
+        return queued
+
     async def _finish(self, entry: _Entry, task: AgentTask | None, outcome: TaskOutcome) -> None:
         recorded: AgentTask | None = None
         try:
@@ -462,10 +517,15 @@ class AgentTaskQueue:
                         status = TaskStatus.CANCELLED  # a cancel that landed first stays a cancel
                     finished = None if status in (
                         TaskStatus.AWAITING_APPROVAL, TaskStatus.QUEUED) else now
+                    error = self._final_error(entry, base, outcome)
+                    again = await self._auto_retry(entry, base, status, error, now)
+                    if again is not None:
+                        # Not finished: the task is queued again, and keeps its reservation.
+                        return
                     final = base.with_(
                         status=status, updated_at=now, finished_at=finished, heartbeat_at=now,
                         result=outcome.result if outcome.result is not None else base.result,
-                        error=self._final_error(entry, base, outcome), run_id=outcome.run_id or base.run_id,
+                        error=error, run_id=outcome.run_id or base.run_id,
                         turn_id=outcome.turn_id or base.turn_id,
                         cancel_requested=base.cancel_requested and status != TaskStatus.CANCELLED,
                         progress=entry.progress.view() if entry.progress is not None else base.progress,

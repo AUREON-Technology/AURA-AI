@@ -15,7 +15,7 @@ from typing import Any, Mapping
 from ..domain.errors import ConflictError
 
 __all__ = [
-    "TaskStatus", "TaskPriority", "AgentTask", "TaskOutcome", "PRIORITIES",
+    "TaskStatus", "TaskPriority", "AgentTask", "TaskOutcome", "PRIORITIES", "TRANSIENT_ERROR_KINDS",
     "IdempotencyKeyReusedError", "IdempotencyInProgressError",
 ]
 
@@ -74,6 +74,10 @@ class TaskPriority:
 
 
 #: Lower runs first.
+#: Failures that say nothing about the task and may clear on their own (KAN-192): a saturated or
+#: down provider, a rate limit, a restart. Never a timeout, a refusal or a budget stop.
+TRANSIENT_ERROR_KINDS = frozenset({"rate_limited", "overloaded", "all_providers_failed", "server_shutdown"})
+
 PRIORITIES: Mapping[str, int] = {TaskPriority.HIGH: 0, TaskPriority.NORMAL: 1, TaskPriority.LOW: 2}
 
 
@@ -131,6 +135,9 @@ class AgentTask:
     #: How many times a restart put this waiting task back in a queue (bounded by
     #: ``AgentTaskSettings.max_recoveries``).
     recoveries: int = 0
+    #: How many times the queue itself ran this task again after a transient failure (KAN-192,
+    #: bounded by ``AgentTaskSettings.auto_retry_attempts``); a person's ``/retry`` is not counted.
+    auto_retries: int = 0
 
     @property
     def is_terminal(self) -> bool:
@@ -160,7 +167,7 @@ class AgentTask:
             "attachments": [dict(a) for a in self.attachments],
             "progress": dict(self.progress) if self.progress is not None else None,
             "orphaned": self.orphaned, "recoveries": self.recoveries,
-            "side_effects": self.side_effects,
+            "side_effects": self.side_effects, "auto_retries": self.auto_retries,
         }
 
     @classmethod
@@ -187,7 +194,7 @@ class AgentTask:
             attachments=tuple(a for a in (data.get("attachments") or ()) if isinstance(a, Mapping)),
             progress=data.get("progress") if isinstance(data.get("progress"), Mapping) else None,
             orphaned=bool(data.get("orphaned")), recoveries=int(data.get("recoveries") or 0),
-            side_effects=bool(data.get("side_effects")),
+            side_effects=bool(data.get("side_effects")), auto_retries=int(data.get("auto_retries") or 0),
         )
 
     def public(self) -> dict[str, Any]:
@@ -197,6 +204,7 @@ class AgentTask:
         # Bookkeeping of the queue's recovery, not part of the API's task.
         view.pop("orphaned", None)
         view.pop("side_effects", None)
+        view.pop("auto_retries", None)
         view.pop("recoveries", None)
         return view
 

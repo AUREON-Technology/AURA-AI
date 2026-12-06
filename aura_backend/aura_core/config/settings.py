@@ -2543,6 +2543,13 @@ class AgentTaskSettings:
     #: How many runs one task may have, the first included (KAN-192). Past it a failure is final
     #: (``dead_letter``) and ``/retry`` answers 409 ``task_not_retryable``. 0 turns the cap off.
     max_attempts: int = 5
+    #: Opt-in (KAN-192): how many times the queue itself runs a task again after a *transient*
+    #: failure (a saturated or down provider, a rate limit, a restart) with nothing changed
+    #: outside AURA, waiting ``auto_retry_base_s`` doubled each time, capped at
+    #: ``auto_retry_max_s``, with jitter. 0 (the default) leaves every retry to a person.
+    auto_retry_attempts: int = 0
+    auto_retry_base_s: float = 30.0
+    auto_retry_max_s: float = 600.0
 
     def __post_init__(self) -> None:
         if self.max_concurrent_per_user > self.max_concurrent:
@@ -2581,6 +2588,9 @@ class AgentTaskSettings:
             max_recoveries=_int("AGENT_TASKS_MAX_RECOVERIES", 3, minimum=0, maximum=20),
             recover_window=_int("AGENT_TASKS_RECOVER_WINDOW", 1000, minimum=10, maximum=10_000),
             max_attempts=_int("AGENT_TASKS_MAX_ATTEMPTS", 5, minimum=0, maximum=100),
+            auto_retry_attempts=_int("AGENT_TASKS_AUTO_RETRIES", 0, minimum=0, maximum=10),
+            auto_retry_base_s=_float("AGENT_TASKS_AUTO_RETRY_BASE_S", 30.0, minimum=1.0, maximum=3600.0),
+            auto_retry_max_s=_float("AGENT_TASKS_AUTO_RETRY_MAX_S", 600.0, minimum=1.0, maximum=86_400.0),
         )
 
 
