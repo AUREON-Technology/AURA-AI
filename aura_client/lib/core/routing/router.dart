@@ -118,6 +118,7 @@ class ShellLayout extends ConsumerWidget {
   /// Engineer's pages, which the Engineer tab opens.
   static bool isEngineerPath(String path) =>
       path.startsWith('/engineer-session') ||
+      path.startsWith('/engineer-cloud-session') ||
       path.startsWith('/engineer-history') ||
       path.startsWith('/engineer-activity') ||
       path.startsWith('/engineer-remote-control') ||
