@@ -13917,6 +13917,66 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'This computer was disconnected after inactivity. Reconnect to keep working with it.'**
   String get engineerNoticeRemoteEnded;
+
+  /// Phone Engineer tab (WP-06)
+  ///
+  /// In en, this message translates to:
+  /// **'Sessions'**
+  String get engineerTabSessions;
+
+  /// Phone Engineer tab (WP-06)
+  ///
+  /// In en, this message translates to:
+  /// **'Projects'**
+  String get engineerTabProjects;
+
+  /// Phone Engineer tab (WP-06)
+  ///
+  /// In en, this message translates to:
+  /// **'{name} online'**
+  String engineerComputerOnline(String name);
+
+  /// Phone Engineer tab (WP-06)
+  ///
+  /// In en, this message translates to:
+  /// **'{name} offline'**
+  String engineerComputerOffline(String name);
+
+  /// Phone Engineer tab (WP-06)
+  ///
+  /// In en, this message translates to:
+  /// **'{online} of {total} computers online'**
+  String engineerComputersOnline(int online, int total);
+
+  /// Phone Engineer tab (WP-06)
+  ///
+  /// In en, this message translates to:
+  /// **'Your computer'**
+  String get engineerComputerUnnamed;
+
+  /// Phone Engineer tab (WP-06)
+  ///
+  /// In en, this message translates to:
+  /// **'No computer paired'**
+  String get engineerComputerNonePaired;
+
+  /// Phone Engineer tab (WP-06)
+  ///
+  /// In en, this message translates to:
+  /// **'Pair a computer'**
+  String get engineerComputerPairOffer;
+
+  /// Phone Engineer tab (WP-06)
+  ///
+  /// In en, this message translates to:
+  /// **'Cloud'**
+  String get engineerBadgeCloud;
+
+  /// Phone Engineer tab (WP-06)
+  ///
+  /// In en, this message translates to:
+  /// **'IDE'**
+  String get engineerBadgeIde;
 }
 
 class _AppLocalizationsDelegate

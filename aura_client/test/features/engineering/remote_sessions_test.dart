@@ -59,6 +59,9 @@ class _FakeRepo implements RemoteSessionsRepository {
   Future<List<RemoteProject>?> projects() async => projectRows;
 
   @override
+  Future<List<RemoteSession>?> sessions() async => [sessionRow!];
+
+  @override
   Future<List<RemoteSession>> projectSessions(String linkId, String projectId) async => projectSessionRows;
 }
 

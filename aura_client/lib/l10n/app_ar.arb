@@ -2303,5 +2303,15 @@
   "engineerNoticeWaitingAtComputer": "مستنية موافقتك على الكمبيوتر. وافق عليها من هناك، الموبايل ده مش هيقدر يرد عليها.",
   "engineerNoticeApprovalExpired": "الموافقة دي انتهت ومفيش حاجة اتنفّذت. اطلب تاني علشان تاخد واحدة جديدة.",
   "engineerNoticeAskAgain": "اطلب تاني",
-  "engineerNoticeRemoteEnded": "الكمبيوتر ده اتفصل بعد فترة من عدم النشاط. أعد الاتصال علشان تكمّل معاه."
+  "engineerNoticeRemoteEnded": "الكمبيوتر ده اتفصل بعد فترة من عدم النشاط. أعد الاتصال علشان تكمّل معاه.",
+  "engineerTabSessions": "الجلسات",
+  "engineerTabProjects": "المشاريع",
+  "engineerComputerOnline": "{name} متصل",
+  "engineerComputerOffline": "{name} غير متصل",
+  "engineerComputersOnline": "{online} من {total} كمبيوتر متصل",
+  "engineerComputerUnnamed": "الكمبيوتر بتاعك",
+  "engineerComputerNonePaired": "مفيش كمبيوتر مقترن",
+  "engineerComputerPairOffer": "اقرن كمبيوتر",
+  "engineerBadgeCloud": "سحابة",
+  "engineerBadgeIde": "IDE"
 }

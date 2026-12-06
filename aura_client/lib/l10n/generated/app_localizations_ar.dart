@@ -8239,4 +8239,40 @@ class AppLocalizationsAr extends AppLocalizations {
   @override
   String get engineerNoticeRemoteEnded =>
       'الكمبيوتر ده اتفصل بعد فترة من عدم النشاط. أعد الاتصال علشان تكمّل معاه.';
+
+  @override
+  String get engineerTabSessions => 'الجلسات';
+
+  @override
+  String get engineerTabProjects => 'المشاريع';
+
+  @override
+  String engineerComputerOnline(String name) {
+    return '$name متصل';
+  }
+
+  @override
+  String engineerComputerOffline(String name) {
+    return '$name غير متصل';
+  }
+
+  @override
+  String engineerComputersOnline(int online, int total) {
+    return '$online من $total كمبيوتر متصل';
+  }
+
+  @override
+  String get engineerComputerUnnamed => 'الكمبيوتر بتاعك';
+
+  @override
+  String get engineerComputerNonePaired => 'مفيش كمبيوتر مقترن';
+
+  @override
+  String get engineerComputerPairOffer => 'اقرن كمبيوتر';
+
+  @override
+  String get engineerBadgeCloud => 'سحابة';
+
+  @override
+  String get engineerBadgeIde => 'IDE';
 }

@@ -8239,4 +8239,40 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get engineerNoticeRemoteEnded =>
       'This computer was disconnected after inactivity. Reconnect to keep working with it.';
+
+  @override
+  String get engineerTabSessions => 'Sessions';
+
+  @override
+  String get engineerTabProjects => 'Projects';
+
+  @override
+  String engineerComputerOnline(String name) {
+    return '$name online';
+  }
+
+  @override
+  String engineerComputerOffline(String name) {
+    return '$name offline';
+  }
+
+  @override
+  String engineerComputersOnline(int online, int total) {
+    return '$online of $total computers online';
+  }
+
+  @override
+  String get engineerComputerUnnamed => 'Your computer';
+
+  @override
+  String get engineerComputerNonePaired => 'No computer paired';
+
+  @override
+  String get engineerComputerPairOffer => 'Pair a computer';
+
+  @override
+  String get engineerBadgeCloud => 'Cloud';
+
+  @override
+  String get engineerBadgeIde => 'IDE';
 }

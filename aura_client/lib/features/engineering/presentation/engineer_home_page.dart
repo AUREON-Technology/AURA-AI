@@ -18,9 +18,11 @@ import 'package:aura_client/l10n/l10n.dart';
 import '../data/agent_task_repository.dart';
 import '../data/cloud_sessions_repository.dart';
 import '../data/engineer_sessions.dart';
+import '../data/host_devices_repository.dart';
 import 'agent_tasks_page.dart' show agentTaskStatusLabel;
 import 'cloud_refusal.dart';
 import 'cloud_session_page.dart' show CloudSessionStart;
+import 'engineer_projects_page.dart' show EngineerProjectsList;
 import 'engineer_session_page.dart';
 import 'engineer_session_status.dart';
 import 'new_session_sheet.dart';
@@ -38,8 +40,11 @@ class EngineerHomePage extends ConsumerStatefulWidget {
   ConsumerState<EngineerHomePage> createState() => _EngineerHomePageState();
 }
 
+enum _HomeTab { sessions, projects }
+
 class _EngineerHomePageState extends ConsumerState<EngineerHomePage> {
   final _search = TextEditingController();
+  _HomeTab _tab = _HomeTab.sessions;
   bool _showArchived = false;
   bool _sheetOpen = false;
 
@@ -52,6 +57,16 @@ class _EngineerHomePageState extends ConsumerState<EngineerHomePage> {
   void dispose() {
     _search.dispose();
     super.dispose();
+  }
+
+  /// A session of any kind. Only a chat this device holds opens beside the list on a wide window;
+  /// a cloud or IDE session has its own page.
+  void _openSession(EngineerSession session) {
+    if (session.origin == EngineerSessionOrigin.local) {
+      _open(session.id);
+    } else {
+      unawaited(context.push(session.path));
+    }
   }
 
   void _open(String id, {NewSessionRequest? start}) {
@@ -202,6 +217,7 @@ class _EngineerHomePageState extends ConsumerState<EngineerHomePage> {
     ref.invalidate(agentTasksProvider);
     ref.invalidate(hostFoldersProvider);
     ref.invalidate(agentsProvider);
+    refreshEngineerSessions(ref);
   }
 
   Widget _menu(AppLocalizations l10n, AuraPalette palette) {
@@ -234,7 +250,7 @@ class _EngineerHomePageState extends ConsumerState<EngineerHomePage> {
   Widget _list(AsyncValue<HostFolders> folders, {required bool canStart}) {
     final palette = AuraPalette.of(context);
     final l10n = context.l10n;
-    final sessionsAsync = ref.watch(engineerSessionsProvider);
+    final sessionsAsync = ref.watch(engineerHomeSessionsProvider);
     final builds = groupProjects(ref.watch(agentTasksProvider).asData?.value ?? const <AgentTask>[])
         .where((b) => b.inProgress)
         .toList();
@@ -273,6 +289,11 @@ class _EngineerHomePageState extends ConsumerState<EngineerHomePage> {
         children: [
           _computerLine(folders),
           const SizedBox(height: AuraSpacing.sm),
+          _tabs(),
+          const SizedBox(height: AuraSpacing.md),
+          if (_tab == _HomeTab.projects)
+            const EngineerProjectsList()
+          else ...[
           TextField(
             key: const ValueKey('engineer-search'),
             controller: _search,
@@ -285,7 +306,7 @@ class _EngineerHomePageState extends ConsumerState<EngineerHomePage> {
           ),
           const SizedBox(height: AuraSpacing.md),
           if (sessionsAsync.hasError)
-            AuraFailureView(failure: AuraFailure.from(sessionsAsync.error!))
+            AuraFailureView(failure: AuraFailure.from(sessionsAsync.error!), onRetry: () => unawaited(_refresh()))
           else if (sessionsAsync.isLoading && !sessionsAsync.hasValue)
             Padding(
               padding: const EdgeInsets.all(AuraSpacing.xl),
@@ -322,16 +343,31 @@ class _EngineerHomePageState extends ConsumerState<EngineerHomePage> {
             if (_showArchived)
               for (final s in archived) _sessionCard(s),
           ],
+          ],
         ],
       ),
     );
   }
 
-  /// What the person's computer allows right now, in words.
+  Widget _tabs() => SegmentedButton<_HomeTab>(
+        key: const ValueKey('engineer-home-tabs'),
+        showSelectedIcon: false,
+        segments: [
+          ButtonSegment(value: _HomeTab.sessions, label: Text(context.l10n.engineerTabSessions)),
+          ButtonSegment(value: _HomeTab.projects, label: Text(context.l10n.engineerTabProjects)),
+        ],
+        selected: {_tab},
+        onSelectionChanged: (picked) => setState(() => _tab = picked.first),
+      );
+
+  /// The computer line: its name and whether it is online, how many are when there are several,
+  /// an offer to pair when none is; tapping it opens Remote Control. What the computer allows
+  /// (control off, no folders, check failed) follows in words. A server without the paired-computers
+  /// route, or a list still loading, shows only the latter, as before.
   Widget _computerLine(AsyncValue<HostFolders> folders) {
     final palette = AuraPalette.of(context);
     final l10n = context.l10n;
-    final (String? words, Color color) = folders.hasError && !folders.isLoading
+    final (String? allows, Color allowsColor) = folders.hasError && !folders.isLoading
         ? (l10n.engineerDesktopCheckFailed, palette.danger)
         : switch (folders.value?.state) {
             HostFoldersState.available => (l10n.engineerComputerConnected, palette.success),
@@ -340,13 +376,64 @@ class _EngineerHomePageState extends ConsumerState<EngineerHomePage> {
             HostFoldersState.notConnected => (l10n.engineerDesktopNotConnected, palette.textSecondary),
             null => (null, palette.textSecondary),
           };
-    if (words == null) return const SizedBox.shrink();
-    return Row(
-      children: [
-        Icon(Icons.computer_outlined, size: 16, color: color),
-        const SizedBox(width: AuraSpacing.sm),
-        Expanded(child: Text(words, style: TextStyle(fontSize: 12, color: palette.textSecondary))),
-      ],
+    final paired = ref.watch(pairedComputersProvider).value;
+    final computers = paired != null && paired.supported ? paired.computers : null;
+    final connected = folders.value?.state != null && folders.value?.state != HostFoldersState.notConnected;
+
+    String? name;
+    Color nameColor = palette.textSecondary;
+    var offerPairing = false;
+    if (computers != null) {
+      final online = computers.where((c) => c.online).length;
+      if (computers.isEmpty) {
+        // A computer that is connected though none is paired (this very computer) is not "none".
+        offerPairing = !connected;
+        name = offerPairing ? l10n.engineerComputerNonePaired : null;
+      } else if (computers.length == 1) {
+        final one = computers.single;
+        final label = one.name ?? l10n.engineerComputerUnnamed;
+        name = one.online ? l10n.engineerComputerOnline(label) : l10n.engineerComputerOffline(label);
+        nameColor = one.online ? palette.success : palette.textSecondary;
+      } else {
+        name = l10n.engineerComputersOnline(online, computers.length);
+        nameColor = online > 0 ? palette.success : palette.textSecondary;
+      }
+    }
+    // The line that names the computer says "connected" already; only a problem is added to it.
+    final showAllows = allows != null && !(name != null && folders.value?.state == HostFoldersState.available);
+    if (name == null && !showAllows) return const SizedBox.shrink();
+    final text = Theme.of(context).textTheme;
+    return InkWell(
+      key: const ValueKey('engineer-computer-line'),
+      onTap: () => unawaited(context.push('/engineer-remote-control')),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(vertical: AuraSpacing.xs),
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Icon(Icons.computer_outlined, size: 16, color: name != null ? nameColor : allowsColor),
+            const SizedBox(width: AuraSpacing.sm),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  if (name != null)
+                    Text(name, key: const ValueKey('engineer-computer-name'), style: text.bodySmall?.copyWith(color: palette.textPrimary)),
+                  if (showAllows)
+                    Text(allows, style: TextStyle(fontSize: 12, color: palette.textSecondary)),
+                  if (offerPairing)
+                    Text(
+                      l10n.engineerComputerPairOffer,
+                      key: const ValueKey('engineer-computer-pair'),
+                      style: text.bodySmall?.copyWith(color: palette.brandOnSurfaceText, fontWeight: FontWeight.w600),
+                    ),
+                ],
+              ),
+            ),
+            Icon(Icons.chevron_right, size: 18, color: palette.textSecondary),
+          ],
+        ),
+      ),
     );
   }
 
@@ -361,7 +448,7 @@ class _EngineerHomePageState extends ConsumerState<EngineerHomePage> {
       child: Semantics(
         selected: _split && _selected == session.id,
         child: AuraCard(
-          onTap: () => _open(session.id),
+          onTap: () => _openSession(session),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
@@ -385,6 +472,23 @@ class _EngineerHomePageState extends ConsumerState<EngineerHomePage> {
                 overflow: TextOverflow.ellipsis,
                 style: text.bodyMedium?.copyWith(fontWeight: FontWeight.w600),
               ),
+              if (session.origin != EngineerSessionOrigin.local) ...[
+                Row(children: [
+                  _OriginBadge(session.origin),
+                  if ([session.project, session.branch, session.computerName].whereType<String>().isNotEmpty) ...[
+                    const SizedBox(width: AuraSpacing.sm),
+                    Expanded(
+                      child: Text(
+                        [session.project, session.branch, session.computerName].whereType<String>().join(' · '),
+                        key: ValueKey('engineer-session-meta-${session.id}'),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: text.bodySmall?.copyWith(color: palette.textSecondary),
+                      ),
+                    ),
+                  ],
+                ]),
+              ],
               if (folder != null)
                 Text(
                   l10n.engineerOnComputer(_folderName(folder)),
@@ -478,5 +582,35 @@ class _EngineerHomePageState extends ConsumerState<EngineerHomePage> {
   static String _folderName(String path) {
     final parts = path.split(RegExp(r'[\\/]+')).where((p) => p.isNotEmpty).toList();
     return parts.isEmpty ? path : parts.last;
+  }
+}
+
+/// "Cloud" or "IDE": where a session that is not a chat on this device runs. Words, not colour.
+class _OriginBadge extends StatelessWidget {
+  const _OriginBadge(this.origin);
+
+  final EngineerSessionOrigin origin;
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = AuraPalette.of(context);
+    final l10n = context.l10n;
+    final (icon, label) = switch (origin) {
+      EngineerSessionOrigin.cloud => (Icons.cloud_outlined, l10n.engineerBadgeCloud),
+      _ => (Icons.desktop_windows_outlined, l10n.engineerBadgeIde),
+    };
+    return Container(
+      key: ValueKey('engineer-badge-${origin.name}'),
+      padding: const EdgeInsets.symmetric(horizontal: AuraSpacing.sm, vertical: 2),
+      decoration: BoxDecoration(
+        border: Border.all(color: palette.border),
+        borderRadius: BorderRadius.circular(AuraRadius.sm),
+      ),
+      child: Row(mainAxisSize: MainAxisSize.min, children: [
+        Icon(icon, size: 12, color: palette.textSecondary),
+        const SizedBox(width: 4),
+        Text(label, style: Theme.of(context).textTheme.labelSmall?.copyWith(color: palette.textSecondary)),
+      ]),
+    );
   }
 }
