@@ -27,6 +27,7 @@ import '../../features/engineering/presentation/engineer_remote_control_page.dar
 import '../../features/engineering/presentation/engineer_remote_session_page.dart';
 import '../../features/engineering/presentation/engineer_home_page.dart';
 import '../../features/engineering/presentation/engineer_session_page.dart';
+import '../../features/engineering/presentation/cloud_session_page.dart';
 import '../../features/engineering/presentation/new_session_sheet.dart';
 import '../../features/engineering/presentation/engineer_workspaces_page.dart';
 import '../../features/engineering/presentation/engineer_preferences_page.dart';
@@ -965,6 +966,17 @@ final routerProvider = Provider<GoRouter>((ref) {
                 sessionId: state.pathParameters['id']!,
                 initialMessage: start?.message,
                 initialWorkspaceRoot: start?.workspaceRoot,
+              );
+            },
+          ),
+          EngineerRoute(
+            path: '/engineer-cloud-session/:id',
+            page: (context, state) {
+              final start = state.extra is CloudSessionStart ? state.extra! as CloudSessionStart : null;
+              return CloudSessionPage(
+                sessionId: state.pathParameters['id']!,
+                initialMessage: start?.message,
+                sendInitial: start?.send ?? false,
               );
             },
           ),

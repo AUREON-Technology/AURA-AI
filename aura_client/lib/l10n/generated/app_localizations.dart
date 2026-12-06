@@ -3419,7 +3419,7 @@ abstract class AppLocalizations {
   /// IDE Agent panel: explanation when Engineer is locked
   ///
   /// In en, this message translates to:
-  /// **'The Engineer isn\'t part of this workspace. It comes with the Pro and Team plans, or an operator can grant it to your role. Until then, messages from here would be answered by the general assistant instead.'**
+  /// **'The Engineer isn\'t part of this workspace. It comes with the Pro and Team plans. Until then, messages from here would be answered by the general assistant instead.'**
   String get agentLockedMessage;
 
   /// Desktop Engineer panel: Engineer is locked in the active workspace but included in another of the person's workspaces
@@ -3785,7 +3785,7 @@ abstract class AppLocalizations {
   /// GitHub connection page: explanation while not connected
   ///
   /// In en, this message translates to:
-  /// **'Connect your own GitHub account so the engineer agent (opening PRs, reading issues, committing files) acts on the repositories you choose, instead of relying on a shared token an operator configured.'**
+  /// **'Connect your own GitHub account so the engineer agent (opening PRs, reading issues, committing files) acts on the repositories you choose.'**
   String get engineeringGithubDisconnectedBody;
 
   /// GitHub connection page: button to disconnect
@@ -13605,6 +13605,252 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'We couldn\'t check GitHub just now. Check your connection, then check again.'**
   String get engineeringGithubChecksFailed;
+
+  /// Cloud sessions (ADR-072, WP-09)
+  ///
+  /// In en, this message translates to:
+  /// **'This server doesn\'t offer cloud sessions yet'**
+  String get engineerCloudNotOnServer;
+
+  /// Cloud sessions (ADR-072, WP-09)
+  ///
+  /// In en, this message translates to:
+  /// **'The Engineer isn\'t part of your plan — it comes with Pro and Team'**
+  String get engineerCloudReasonNotEntitled;
+
+  /// Cloud sessions (ADR-072, WP-09)
+  ///
+  /// In en, this message translates to:
+  /// **'Cloud sessions are switched off on this server right now'**
+  String get engineerCloudReasonUnavailable;
+
+  /// Cloud sessions (ADR-072, WP-09)
+  ///
+  /// In en, this message translates to:
+  /// **'Connect your GitHub account to use cloud sessions'**
+  String get engineerCloudReasonGithub;
+
+  /// Cloud sessions (ADR-072, WP-09)
+  ///
+  /// In en, this message translates to:
+  /// **'Read and accept the cloud notice to use cloud sessions'**
+  String get engineerCloudReasonConsent;
+
+  /// Cloud sessions (ADR-072, WP-09)
+  ///
+  /// In en, this message translates to:
+  /// **'This month\'s cloud sandbox hours are used up'**
+  String get engineerCloudReasonHours;
+
+  /// Cloud sessions (ADR-072, WP-09)
+  ///
+  /// In en, this message translates to:
+  /// **'Cloud sessions are at capacity — try again shortly'**
+  String get engineerCloudReasonCapacity;
+
+  /// Cloud sessions (ADR-072, WP-09)
+  ///
+  /// In en, this message translates to:
+  /// **'Cloud sessions aren\'t available right now'**
+  String get engineerCloudReasonOther;
+
+  /// Cloud sessions (ADR-072, WP-09)
+  ///
+  /// In en, this message translates to:
+  /// **'Connect GitHub'**
+  String get engineerCloudConnectGithub;
+
+  /// Cloud sessions (ADR-072, WP-09)
+  ///
+  /// In en, this message translates to:
+  /// **'Check again'**
+  String get engineerCloudCheckAgain;
+
+  /// Cloud sessions (ADR-072, WP-09)
+  ///
+  /// In en, this message translates to:
+  /// **'Repository'**
+  String get engineerCloudRepoLabel;
+
+  /// Cloud sessions (ADR-072, WP-09)
+  ///
+  /// In en, this message translates to:
+  /// **'GitHub isn\'t connected yet.'**
+  String get engineerCloudRepoNotConnected;
+
+  /// Cloud sessions (ADR-072, WP-09)
+  ///
+  /// In en, this message translates to:
+  /// **'No repositories to show. Install the GitHub App on your repositories, then check again.'**
+  String get engineerCloudRepoEmpty;
+
+  /// Cloud sessions (ADR-072, WP-09)
+  ///
+  /// In en, this message translates to:
+  /// **'Couldn\'t load your repositories'**
+  String get engineerCloudRepoLoadFailed;
+
+  /// Cloud sessions (ADR-072, WP-09)
+  ///
+  /// In en, this message translates to:
+  /// **'Couldn\'t start the cloud session'**
+  String get engineerCloudCreateFailed;
+
+  /// Cloud sessions (ADR-072, WP-09)
+  ///
+  /// In en, this message translates to:
+  /// **'You already have a cloud session for {repo}. Opened it — your message is in the box.'**
+  String engineerCloudExistingSession(String repo);
+
+  /// Cloud sessions (ADR-072, WP-09)
+  ///
+  /// In en, this message translates to:
+  /// **'Cloud sessions notice'**
+  String get engineerCloudConsentTitle;
+
+  /// Cloud sessions (ADR-072, WP-09)
+  ///
+  /// In en, this message translates to:
+  /// **'[Notice wording pending the owner\'s approval — this is a placeholder, not the notice.]'**
+  String get engineerCloudConsentBody;
+
+  /// Cloud sessions (ADR-072, WP-09)
+  ///
+  /// In en, this message translates to:
+  /// **'The wording of this notice hasn\'t been approved yet, so cloud sessions can\'t be turned on.'**
+  String get engineerCloudConsentPending;
+
+  /// Cloud sessions (ADR-072, WP-09)
+  ///
+  /// In en, this message translates to:
+  /// **'The server requires a newer notice than this app carries. Update the app to read it.'**
+  String get engineerCloudConsentUpdate;
+
+  /// Cloud sessions (ADR-072, WP-09)
+  ///
+  /// In en, this message translates to:
+  /// **'I agree'**
+  String get engineerCloudConsentAgree;
+
+  /// Cloud sessions (ADR-072, WP-09)
+  ///
+  /// In en, this message translates to:
+  /// **'Not now'**
+  String get engineerCloudConsentNotNow;
+
+  /// Cloud sessions (ADR-072, WP-09)
+  ///
+  /// In en, this message translates to:
+  /// **'Couldn\'t record your answer. Try again.'**
+  String get engineerCloudConsentFailed;
+
+  /// Cloud sessions (ADR-072, WP-09)
+  ///
+  /// In en, this message translates to:
+  /// **'Running'**
+  String get engineerCloudStatusRunning;
+
+  /// Cloud sessions (ADR-072, WP-09)
+  ///
+  /// In en, this message translates to:
+  /// **'Needs your approval'**
+  String get engineerCloudStatusWaitingApproval;
+
+  /// Cloud sessions (ADR-072, WP-09)
+  ///
+  /// In en, this message translates to:
+  /// **'Finished'**
+  String get engineerCloudStatusDone;
+
+  /// Cloud sessions (ADR-072, WP-09)
+  ///
+  /// In en, this message translates to:
+  /// **'Failed'**
+  String get engineerCloudStatusFailed;
+
+  /// Cloud sessions (ADR-072, WP-09)
+  ///
+  /// In en, this message translates to:
+  /// **'Stopped'**
+  String get engineerCloudStatusStopped;
+
+  /// Cloud sessions (ADR-072, WP-09)
+  ///
+  /// In en, this message translates to:
+  /// **'Expired'**
+  String get engineerCloudStatusExpired;
+
+  /// Cloud sessions (ADR-072, WP-09)
+  ///
+  /// In en, this message translates to:
+  /// **'This session is waiting for an approval. Approving from the cloud isn\'t available yet, so it can\'t continue.'**
+  String get engineerCloudApprovalNotYet;
+
+  /// Cloud sessions (ADR-072, WP-09)
+  ///
+  /// In en, this message translates to:
+  /// **'Changed files and undo aren\'t available for cloud sessions yet.'**
+  String get engineerCloudFilesNotYet;
+
+  /// Cloud sessions (ADR-072, WP-09)
+  ///
+  /// In en, this message translates to:
+  /// **'Message this session…'**
+  String get engineerCloudMessageHint;
+
+  /// Cloud sessions (ADR-072, WP-09)
+  ///
+  /// In en, this message translates to:
+  /// **'Send'**
+  String get engineerCloudSend;
+
+  /// Cloud sessions (ADR-072, WP-09)
+  ///
+  /// In en, this message translates to:
+  /// **'Stop'**
+  String get engineerCloudStop;
+
+  /// Cloud sessions (ADR-072, WP-09)
+  ///
+  /// In en, this message translates to:
+  /// **'A turn is already running. Your message is kept — send it when the turn ends.'**
+  String get engineerCloudBusy;
+
+  /// Cloud sessions (ADR-072, WP-09)
+  ///
+  /// In en, this message translates to:
+  /// **'This server can\'t run turns in the background yet, so this session can\'t take a message.'**
+  String get engineerCloudServerRunOff;
+
+  /// Cloud sessions (ADR-072, WP-09)
+  ///
+  /// In en, this message translates to:
+  /// **'Couldn\'t load this session'**
+  String get engineerCloudLoadFailed;
+
+  /// Cloud sessions (ADR-072, WP-09)
+  ///
+  /// In en, this message translates to:
+  /// **'Lost touch with the server. The turn keeps running there — check again.'**
+  String get engineerCloudFollowLost;
+
+  /// Cloud sessions (ADR-072, WP-09)
+  ///
+  /// In en, this message translates to:
+  /// **'Part of this turn\'s earlier output is no longer available.'**
+  String get engineerCloudGap;
+
+  /// Cloud sessions (ADR-072, WP-09)
+  ///
+  /// In en, this message translates to:
+  /// **'Archive session'**
+  String get engineerCloudArchive;
+
+  /// Cloud sessions (ADR-072, WP-09)
+  ///
+  /// In en, this message translates to:
+  /// **'This cloud session no longer exists.'**
+  String get engineerCloudSessionNotFound;
 }
 
 class _AppLocalizationsDelegate
