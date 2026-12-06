@@ -406,7 +406,7 @@ class TestThroughTheRealContainer:
         await asyncio.sleep(0.05)
         await container.shutdown()
         assert container.agent_tasks.running_here == 0
-        assert (await container.agent_tasks.get(ALICE.value, task_id)).status == "cancelled"
+        assert (await container.agent_tasks.get(ALICE.value, task_id)).status == "interrupted"
 
     async def test_the_default_container_has_no_task_machinery(self) -> None:
         container = Container(load_settings(refresh=True, validate=False))

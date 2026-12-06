@@ -52,10 +52,14 @@ as an asyncio task owned by `AgentTaskManager` (`agents/tasks.py`).
 * **State is shared, the task is not.** A task's record (status, result, error, timestamps, handoff
   id) lives in the cache port, so any worker answers `get_agent_task` / `list_agent_tasks`. The
   running task is an `asyncio` task in **the process that started it** and does not survive a restart.
-  A record still `running` well past its deadline and not live in the reading process is reported
-  `failed: lost` rather than left running forever.
-* **Bounds.** `AURA_REASONING_AGENT_TASKS_PER_USER` (default 3, counted from the shared records, so
-  it holds across workers up to a small race), `AURA_REASONING_AGENT_TASKS_GLOBAL` (default 16, per
+  A running task refreshes a heartbeat key every poll interval (30 s lease). An active record older
+  than one lease with no heartbeat, and not live in the reading process, reads `interrupted` (KAN-193),
+  and the record is finalised so it stays so. A record still `running` well past its deadline with a
+  heartbeat that somehow persists is still reported `failed: lost`.
+* **Bounds.** `AURA_REASONING_AGENT_TASKS_PER_USER` (default 3). Since KAN-193 it is enforced with
+  one atomic `incr` lease per place per owner in the cache, so it holds across workers with no race
+  (it fails open to the old record count when the cache raises, and a place frees itself 30 s after
+  its worker stops refreshing it), `AURA_REASONING_AGENT_TASKS_GLOBAL` (default 16, per
   process), `AURA_REASONING_AGENT_TASK_DEADLINE_S` (900), `AURA_REASONING_AGENT_TASK_TTL_S` (3600:
   how long a record stays readable; every write refreshes it).
 * **Owner-scoped.** Keys carry the owner's id; another user's task id is "not found" for get, cancel
@@ -63,7 +67,12 @@ as an asyncio task owned by `AgentTaskManager` (`agents/tasks.py`).
 * **Cancellation.** Local: `task.cancel()`. From another worker: a `cancel_requested` flag on the
   shared record, which the owning worker's watcher acts on within a poll interval. A late result never
   overwrites a cancel. `Container.shutdown()` cancels what the process runs and writes the final
-  records first.
+  records first, as `interrupted` (not `cancelled`: the restart ended it, the person did not).
+* **Charged to the user.** The child request carries the parent turn's plan-token counter, so a
+  background sub-turn's tokens count against the caller's plan (pinned in
+  `tests/unit/test_background_delegation_cluster.py`). Not done: a per-child message reservation like
+  `admit_turn`'s (it lives in the HTTP layer, not reachable from the tool layer), and routing through
+  `AgentTaskQueue`.
 * **The task runs in a fresh `contextvars.Context`.** The parent turn's generation deadline, turn
   budget and data-classification scope are per-turn state that must not leak into work that outlives
   that turn; `AIKernel.run` establishes its own.

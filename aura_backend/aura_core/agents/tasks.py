@@ -49,11 +49,14 @@ __all__ = ["AgentTask", "AgentTaskManager", "AgentTaskLimitError", "TaskResult"]
 logger = get_logger("agents.tasks")
 
 ACTIVE = ("queued", "running")
-FINAL = ("succeeded", "failed", "cancelled")
+FINAL = ("succeeded", "failed", "cancelled", "interrupted")
 MAX_RESULT_CHARS = 8_000
 MAX_SUBTASK_CHARS = 500
 #: A task is reported lost this long after its deadline passed without a final record.
 GRACE_S = 60.0
+#: How long a running task's place and heartbeat live without being refreshed (KAN-193). The owning
+#: worker refreshes both every ``poll_s``; a worker that died stops, and the place frees itself.
+LEASE_S = 30
 
 
 class AgentTaskLimitError(Exception):
@@ -123,6 +126,11 @@ class AgentTaskManager:
     _RECORD = "agent-task:v1:u{n}:{owner}:{id}"
     _INDEX = "agent-task-index:v1:u{n}:{owner}"
     _MAX_INDEX = 100
+    #: One key per running place of an owner (KAN-193): an atomic ``incr`` taking it, so two workers
+    #: can never both be given the last one.
+    _SLOT = "agent-task-slot:v1:u{n}:{owner}:{i}"
+    #: A running task's heartbeat. Absent for an active record means no worker is running it.
+    _ALIVE = "agent-task-alive:v1:u{n}:{owner}:{id}"
 
     def __init__(
         self,
@@ -147,6 +155,8 @@ class AgentTaskManager:
         self._meta: dict[str, AgentTask] = {}
         self._watchers: dict[str, asyncio.Task[None]] = {}
         self._lock = asyncio.Lock()  # the index's read-modify-write, within this process
+        self._slots: dict[str, int] = {}  # task id -> the owner place it holds (this process)
+        self._closing = False  # set by shutdown(): what is cut off now is "interrupted", not "cancelled"
 
     # -- keys and records -----------------------------------------------------------------
 
@@ -194,6 +204,66 @@ class AgentTaskManager:
             return []
         return [i for i in data if isinstance(i, str)] if isinstance(data, list) else []
 
+    def _slot_key(self, owner: str, index: int) -> str:
+        return self._SLOT.format(n=len(owner), owner=owner, i=index)
+
+    def _alive_key(self, owner: str, task_id: str) -> str:
+        return self._ALIVE.format(n=len(owner), owner=owner, id=task_id)
+
+    async def _claim_slot(self, owner: str) -> int | None:
+        """Take one of the owner's ``per_user`` places, across every worker. Fails open (returns -1,
+        no place held) when the cache raises: a cache outage must not turn background delegation off
+        for everyone, and the record-based count below still applies."""
+        try:
+            for index in range(self._per_user):
+                if int(await self._cache.incr(self._slot_key(owner, index), ttl_s=LEASE_S)) == 1:
+                    return index
+        except Exception:
+            logger.warning("could not claim a background task place; falling back to the record count",
+                           exc_info=True)
+            return -1
+        return None
+
+    async def _release_slot(self, owner: str, task_id: str) -> None:
+        index = self._slots.pop(task_id, None)
+        if index is None or index < 0:
+            return
+        try:
+            await self._cache.delete(self._slot_key(owner, index))
+        except Exception:  # pragma: no cover - the lease expires on its own
+            logger.debug("could not release a background task place", exc_info=True)
+
+    async def _beat(self, task: AgentTask) -> None:
+        """Say this task is alive: its heartbeat and the owner place it holds both get a fresh lease."""
+        await self._cache.set(self._alive_key(task.owner_id, task.id), b"1", ttl_s=LEASE_S)
+        index = self._slots.get(task.id)
+        if index is not None and index >= 0:
+            await self._cache.set(self._slot_key(task.owner_id, index), b"1", ttl_s=LEASE_S)
+
+    async def _interrupted(self, task: AgentTask) -> AgentTask:
+        """An active record that no live worker is running reads ``interrupted`` (KAN-193), not
+        ``running`` until its deadline and grace pass. Judged by the heartbeat: absent while the task
+        is older than one lease means its worker stopped. The record is finalised so it stays so."""
+        if (
+            not task.active or task.id in self._live
+            or self._clock() < task.created_at + LEASE_S
+        ):
+            return task
+        try:
+            if await self._cache.get(self._alive_key(task.owner_id, task.id)) is not None:
+                return task
+        except Exception:
+            return task
+        final = replace(task, status="interrupted", cancel_requested=False,
+                        error="interrupted: the worker running this task stopped", finished_at=self._clock())
+        try:
+            current = await self._load(task.owner_id, task.id)
+            if current is not None and current.active:
+                await self._store(final)
+        except Exception:  # pragma: no cover
+            logger.debug("could not record an interrupted task", exc_info=True)
+        return final
+
     def _reconcile(self, task: AgentTask) -> AgentTask:
         """A task nobody is running any more is not "running": a record still active well past its
         deadline, and not live in this process, belongs to a worker that died."""
@@ -226,8 +296,17 @@ class AgentTaskManager:
                 f"this server is already running {self._global_cap} background agent tasks; try again shortly",
                 scope="global",
             )
+        slot = await self._claim_slot(owner_id)
+        if slot is None:
+            raise AgentTaskLimitError(
+                f"you already have {self._per_user} background agent tasks running (limit {self._per_user}); "
+                "wait for one to finish or cancel one",
+                scope="user",
+            )
         active = [t for t in await self.list(owner_id, limit=self._MAX_INDEX) if t.active]
         if len(active) >= self._per_user:
+            if slot >= 0:
+                await self._cache.delete(self._slot_key(owner_id, slot))
             raise AgentTaskLimitError(
                 f"you already have {len(active)} background agent tasks running (limit {self._per_user}); "
                 "wait for one to finish or cancel one",
@@ -240,8 +319,14 @@ class AgentTaskManager:
             created_at=now, started_at=now, deadline_at=now + self._deadline_s,
             handoff_id=handoff_id, worker=self._worker,
         )
-        await self._store(task)
-        await self._index_add(owner_id, task.id)
+        self._slots[task.id] = slot
+        try:
+            await self._store(task)
+            await self._index_add(owner_id, task.id)
+            await self._beat(task)
+        except BaseException:
+            await self._release_slot(owner_id, task.id)
+            raise
         # A fresh, empty context: the parent turn's per-turn state (its generation deadline, its
         # token budget, its data-classification scope) must not be inherited by work that outlives
         # that turn. ``AIKernel.run`` establishes its own.
@@ -262,7 +347,9 @@ class AgentTaskManager:
 
     async def get(self, owner_id: str, task_id: str) -> AgentTask | None:
         task = await self._load(owner_id, task_id)
-        return self._reconcile(task) if task is not None else None
+        if task is None:
+            return None
+        return self._reconcile(await self._interrupted(task))
 
     async def list(self, owner_id: str, *, limit: int = 20) -> list[AgentTask]:
         """The owner's tasks, newest first. Prunes index entries whose record has expired."""
@@ -273,7 +360,7 @@ class AgentTaskManager:
             if task is None:
                 continue
             live_ids.append(task_id)
-            tasks.append(self._reconcile(task))
+            tasks.append(self._reconcile(await self._interrupted(task)))
         if len(live_ids) != len(await self._index_read(owner_id)):
             async with self._lock:
                 await self._cache.set(
@@ -313,6 +400,7 @@ class AgentTaskManager:
 
     async def shutdown(self) -> None:
         """Cancel every task this process runs and wait for their final records. Never raises."""
+        self._closing = True
         meta = dict(self._meta)
         for task in list(self._live.values()):
             task.cancel()
@@ -328,6 +416,10 @@ class AgentTaskManager:
         """Wait for every task this process runs to finish (tests)."""
         while self._live:
             await asyncio.gather(*list(self._live.values()), return_exceptions=True)
+            # A finished task leaves ``_live`` in its done-callback, which runs on the next loop
+            # turn. Awaiting only already-finished tasks never yields, so without this the loop
+            # spins on them for ever.
+            await asyncio.sleep(0)
 
     # -- the task itself ------------------------------------------------------------------
 
@@ -340,7 +432,7 @@ class AgentTaskManager:
             else:
                 final = replace(task, status="failed", error=(result.error or "the sub-turn failed")[:1000])
         except asyncio.CancelledError:
-            final = replace(task, status="cancelled", error="cancelled")
+            final = self._cut_off(task)
             await self._finish(final)
             raise
         except asyncio.TimeoutError:
@@ -357,10 +449,23 @@ class AgentTaskManager:
     async def _settle_cancelled(self, task: AgentTask) -> None:
         """A task cancelled before its first step never ran ``_run``'s handler, so nothing wrote
         its final record; write it here (a no-op when one already exists)."""
-        await self._finish(replace(task, status="cancelled", error="cancelled"))
+        await self._finish(self._cut_off(task))
+
+    def _cut_off(self, task: AgentTask) -> AgentTask:
+        """The record for a task stopped before it finished. A person's cancel is ``cancelled``; a
+        server shutting down is ``interrupted`` (KAN-193), which says the work was cut off by the
+        restart and may be asked for again -- the person did not abandon it."""
+        if self._closing:
+            return replace(task, status="interrupted", error="interrupted: the server restarted")
+        return replace(task, status="cancelled", error="cancelled")
 
     async def _finish(self, final: AgentTask) -> None:
         """Write the final record unless one was already written (a cancel that raced a result)."""
+        await self._release_slot(final.owner_id, final.id)
+        try:
+            await self._cache.delete(self._alive_key(final.owner_id, final.id))
+        except Exception:  # pragma: no cover - the lease expires on its own
+            pass
         try:
             current = await self._load(final.owner_id, final.id)
             if current is not None and not current.active:
@@ -374,6 +479,10 @@ class AgentTaskManager:
         try:
             while not runner_task.done():
                 await asyncio.sleep(self._poll_s)
+                try:
+                    await self._beat(task)
+                except Exception:  # pragma: no cover - the next beat retries
+                    logger.debug("agent task heartbeat failed", exc_info=True)
                 current = await self._load(task.owner_id, task.id)
                 if current is not None and current.active and current.cancel_requested:
                     runner_task.cancel()
