@@ -14,36 +14,6 @@ class TurnStatusRow extends StatelessWidget {
     required this.hasCitations,
   });
 
-  // The English copies below are what tests look up; the row itself renders the
-  // localized strings (chatTurn* keys), whose English text is identical.
-  static const libraryEmptyCopy =
-      'Searched your library — nothing relevant was found.';
-
-  /// ADR-006: retrieved knowledge and tool output travel on the DATA trust
-  /// channel, and a turn whose context was quarantined cannot run a
-  /// `side_effecting` tool without explicit confirmation. That is the
-  /// mechanism that stops a poisoned document from silently triggering a
-  /// write — and until now the user was never told it had engaged.
-  ///
-  /// Worded as a protection rather than an accusation: the content being
-  /// untrusted is the normal state for anything retrieved, and the thing
-  /// worth knowing is that nothing can act on it unasked.
-  static const quarantinedContextCopy =
-      'AURA treated the content it read as untrusted, so nothing with side '
-      'effects can run without your confirmation.';
-  static const reducedModeCopy = 'AURA ran this turn in a reduced mode.';
-  static const noActionTakenCopy =
-      'No action was taken — nothing was created, changed or sent.';
-  static const toolsUnavailableCopy =
-      "AURA couldn't use its tools for this turn, so nothing was done.";
-  static const toolFailedCopy = 'A tool AURA used failed during this turn.';
-  static const emptyReplyCopy = 'The model returned no reply for this turn.';
-  static const toolOutputTrimmedCopy =
-      "A tool's result was too long to use in full.";
-  static const privateContextSkippedCopy =
-      "This answer didn't use your documents or memories: this server can't send them to its "
-      'model yet.';
-
   /// The one note a degraded turn's reasons call for (audit C3), most consequential first:
   /// an answer that claimed an action, then tools that could not run, then a failed tool.
   /// `null` leaves the generic notes below in charge (fallback, taint, empty library).
@@ -57,8 +27,6 @@ class TurnStatusRow extends StatelessWidget {
     if (reasons.contains('knowledge_unavailable')) return l10n.chatTurnKnowledgeUnavailable;
     return null;
   }
-  static const ungroundedCopy = 'Ungrounded — no sources attached.';
-  static const interruptedCopy = 'Interrupted — this answer is incomplete.';
 
   @override
   Widget build(BuildContext context) {
