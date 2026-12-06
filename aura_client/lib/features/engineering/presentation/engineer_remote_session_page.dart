@@ -10,11 +10,15 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'package:aura_client/core/design_system/design_system.dart';
 import 'package:aura_client/core/network/aura_failure.dart';
+import 'package:aura_client/features/chat/data/server_approvals.dart';
 import 'package:aura_client/features/chat/presentation/widgets/sandbox_diff_view.dart';
 import 'package:aura_client/features/chat/presentation/widgets/server_approvals_banner.dart';
 import 'package:aura_client/features/engineering/data/host_devices_repository.dart';
 import 'package:aura_client/features/engineering/data/remote_sessions_repository.dart';
+import 'package:aura_client/features/engineering/data/engineer_session_notice.dart';
+import 'package:aura_client/features/engineering/presentation/engineer_session_notice_bar.dart';
 import 'package:aura_client/features/engineering/presentation/output_blocks_view.dart';
+import 'package:go_router/go_router.dart';
 import 'package:aura_client/l10n/l10n.dart';
 
 class EngineerRemoteSessionPage extends ConsumerStatefulWidget {
@@ -183,6 +187,7 @@ class _EngineerRemoteSessionPageState extends ConsumerState<EngineerRemoteSessio
     if (link == null) return;
     try {
       await ref.read(hostDevicesRepositoryProvider).reconnect(link);
+      ref.invalidate(pairedComputersProvider);
       if (mounted) setState(() => _refusal = null);
     } catch (e) {
       if (mounted) AuraSnackbar.show(context, message: AuraFailure.from(e).message, kind: AuraSnackbarKind.error);
@@ -227,6 +232,19 @@ class _EngineerRemoteSessionPageState extends ConsumerState<EngineerRemoteSessio
     final l10n = context.l10n;
     final palette = AuraPalette.of(context);
     final session = _session;
+    // This session's computer among the paired ones, and what that says (phone spec 6.3).
+    final paired = ref.watch(pairedComputersProvider).value;
+    final mine = paired?.computers.where((c) => c.linkId == session?.linkId).firstOrNull;
+    final held = ref.watch(serverPendingApprovalsProvider(widget.sessionId)).value;
+    final notice = engineerSessionNoticeFrom(
+      onComputer: true,
+      hasPairedComputer: session == null || paired == null || !paired.supported ? null : mine != null,
+      computerOnline: mine?.online,
+      linkIdle: mine?.idle ?? false,
+      // The yes can only come at the computer when the server lists nothing this phone could answer.
+      waitingAtComputer: session?.status == RemoteSessionStatus.waitingApproval && held != null && held.isEmpty,
+    );
+    final readOnly = notice == EngineerSessionNotice.notPaired;
     return Scaffold(
       backgroundColor: palette.background,
       appBar: AppBar(
@@ -271,8 +289,20 @@ class _EngineerRemoteSessionPageState extends ConsumerState<EngineerRemoteSessio
                           itemBuilder: (context, i) => _eventTile(_events[i], palette),
                         ),
                 ),
+                if (notice != null)
+                  EngineerSessionNoticeBar(
+                    notice: notice,
+                    onAction: () {
+                      if (notice == EngineerSessionNotice.notPaired) {
+                        unawaited(context.push('/engineer-remote-control'));
+                      } else if (notice == EngineerSessionNotice.remoteEnded) {
+                        _linkIdleLink = session?.linkId;
+                        unawaited(_reconnect());
+                      }
+                    },
+                  ),
                 if (_refusal != null) _refusalBar(l10n, palette),
-                _composer(l10n),
+                _composer(l10n, readOnly: readOnly),
               ],
             ),
     );
@@ -294,13 +324,14 @@ class _EngineerRemoteSessionPageState extends ConsumerState<EngineerRemoteSessio
     );
   }
 
-  Widget _composer(AppLocalizations l10n) => SafeArea(
+  Widget _composer(AppLocalizations l10n, {bool readOnly = false}) => SafeArea(
         child: Padding(
           padding: const EdgeInsets.all(AuraSpacing.sm),
           child: Row(children: [
             Expanded(
               child: TextField(
                 key: const Key('remote-input'),
+                enabled: !readOnly,
                 controller: _controller,
                 minLines: 1,
                 maxLines: 4,
@@ -312,7 +343,7 @@ class _EngineerRemoteSessionPageState extends ConsumerState<EngineerRemoteSessio
             IconButton(
               key: const Key('remote-send'),
               tooltip: l10n.chatSend,
-              onPressed: _sending ? null : _send,
+              onPressed: _sending || readOnly ? null : _send,
               icon: const Icon(Icons.arrow_upward),
             ),
           ]),

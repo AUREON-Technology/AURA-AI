@@ -13,7 +13,9 @@ import 'package:aura_client/core/network/aura_failure.dart';
 import 'package:aura_client/core/network/aura_failure_view.dart';
 import 'package:aura_client/core/workspaces/active_workspace.dart';
 import 'package:aura_client/features/chat/data/agents_repository.dart' show AgentInfo, agentsProvider;
+import 'package:aura_client/features/chat/data/approval_gate.dart';
 import 'package:aura_client/features/chat/data/chat_repository.dart';
+import 'package:aura_client/features/chat/data/server_approvals.dart';
 import 'package:aura_client/features/chat/data/turn_meta.dart';
 import 'package:aura_client/features/chat/presentation/chat_scroll.dart';
 import 'package:aura_client/features/chat/presentation/chat_view_model.dart';
@@ -25,9 +27,12 @@ import 'package:aura_client/features/chat/presentation/widgets/server_approvals_
 import 'package:aura_client/features/workspaces/presentation/share_with_team_button.dart';
 import 'package:aura_client/l10n/l10n.dart';
 
+import '../data/engineer_session_notice.dart';
 import '../data/engineer_sessions.dart';
+import '../data/host_devices_repository.dart';
 import 'engineer_consent_sheet.dart';
 import 'engineer_drafts.dart';
+import 'engineer_session_notice_bar.dart';
 import 'engineer_session_status.dart';
 import 'git_init_prompt.dart';
 import 'package:aura_client/features/chat/presentation/widgets/chat_model_chip.dart';
@@ -183,6 +188,56 @@ class _EngineerSessionPageState extends ConsumerState<EngineerSessionPage> {
     await repo.renameConversation(_id, name);
   }
 
+  /// The state this session shows in words, if any (phone spec 6.3). See [engineerSessionNoticeFrom].
+  EngineerSessionNotice? _notice(List<Message> messages, {required String? path, required HostFoldersState? computer}) {
+    final onComputer = path != null;
+    final paired = onComputer ? ref.watch(pairedComputersProvider).value : null;
+    final expiries = ref.watch(serverApprovalExpiriesProvider).value;
+    final reply = messages.where((m) => m.role == 'assistant').lastOrNull;
+    var expired = false;
+    if (reply != null && reply.turnMetaJson != null && ref.watch(streamingMessageIdProvider(_id)) == null) {
+      final meta = TurnMeta.decode(reply.turnMetaJson);
+      if (meta.pendingToolCalls.isNotEmpty && !meta.confirmationResolved) {
+        final id = meta.pendingToolCalls.map((c) => c.approvalId).whereType<String>().firstOrNull;
+        final by = approvalExpiry(serverExpiresAt: id == null ? null : expiries?[id], raisedAt: reply.createdAt);
+        expired = by != null && !by.isAfter(DateTime.now());
+      }
+    }
+    return engineerSessionNoticeFrom(
+      onComputer: onComputer,
+      hasPairedComputer: paired == null || !paired.supported ? null : paired.computers.isNotEmpty,
+      computerOnline: computer == null ? null : computer != HostFoldersState.notConnected,
+      linkIdle: paired?.computers.any((c) => c.idle) ?? false,
+      approvalExpired: expired,
+    );
+  }
+
+  Future<void> _noticeAction(EngineerSessionNotice notice, List<Message> messages) async {
+    switch (notice) {
+      case EngineerSessionNotice.notPaired:
+        unawaited(context.push('/engineer-remote-control'));
+      case EngineerSessionNotice.remoteEnded:
+        final idle = ref.read(pairedComputersProvider).value?.computers.where((c) => c.idle).firstOrNull;
+        if (idle == null) return;
+        try {
+          await ref.read(hostDevicesRepositoryProvider).reconnect(idle.linkId);
+        } catch (e) {
+          if (mounted) AuraSnackbar.show(context, message: AuraFailure.from(e).message, kind: AuraSnackbarKind.error);
+        }
+        ref.invalidate(pairedComputersProvider);
+        ref.invalidate(hostFoldersProvider);
+      case EngineerSessionNotice.approvalExpired:
+        // The same message again, as a new turn with a new approval: through the ordinary send, so
+        // the consent and the folder rules still apply.
+        final last = messages.where((m) => m.role == 'user').lastOrNull;
+        if (last == null) return;
+        _controller.text = last.content;
+        await _send();
+      case EngineerSessionNotice.waitingAtComputer:
+        break;
+    }
+  }
+
   Future<void> _archive() async {
     await ref.read(chatRepositoryProvider).setConversationArchived(_id, true);
     if (!mounted) return;
@@ -252,6 +307,7 @@ class _EngineerSessionPageState extends ConsumerState<EngineerSessionPage> {
     final computer = path != null || folder?.known == false || _choosing ? ref.watch(hostFoldersProvider) : null;
     final problem = path != null && computer != null ? _computerProblem(computer, path) : null;
     final team = ref.watch(activeWorkspaceProvider)?.isTeam ?? false;
+    final notice = messages == null ? null : _notice(messages, path: path, computer: computer?.value?.state);
 
     return EngineerConsentPromptListener(
       child: ChatModelPromptListener(child: Scaffold(
@@ -311,6 +367,13 @@ class _EngineerSessionPageState extends ConsumerState<EngineerSessionPage> {
             ),
             PendingActionsCard(conversationId: _id),
             AuraReadableWidth(child: ServerApprovalsBanner(conversationId: _id, agentId: kEngineerAgentId)),
+            if (notice != null)
+              AuraReadableWidth(
+                child: EngineerSessionNoticeBar(
+                  notice: notice,
+                  onAction: () => unawaited(_noticeAction(notice, messages!)),
+                ),
+              ),
             if (folder != null)
               AuraReadableWidth(child: _folderBar(folder, computer: computer, problem: problem)),
             AuraReadableWidth(
@@ -320,7 +383,8 @@ class _EngineerSessionPageState extends ConsumerState<EngineerSessionPage> {
                 onSend: () => unawaited(_send()),
                 conversationId: _id,
                 agentId: kEngineerAgentId,
-                enabled: problem == null,
+                // Read-only where this phone is not paired with the computer.
+                enabled: problem == null && notice != EngineerSessionNotice.notPaired,
               ),
             ),
           ],

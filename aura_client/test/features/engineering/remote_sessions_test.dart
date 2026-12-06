@@ -92,7 +92,12 @@ void main() {
   });
 
   group('joined session page', () {
-    Future<_FakeRepo> pump(WidgetTester t, {_FakeRepo? repo, List<ServerApproval> approvals = const []}) async {
+    Future<_FakeRepo> pump(
+      WidgetTester t, {
+      _FakeRepo? repo,
+      List<ServerApproval> approvals = const [],
+      PairedComputers? paired,
+    }) async {
       final fake = repo ?? _FakeRepo();
       await t.pumpWidget(ProviderScope(
         retry: (_, _) => null,
@@ -100,6 +105,7 @@ void main() {
           remoteSessionsRepositoryProvider.overrideWithValue(fake),
           hostDevicesRepositoryProvider.overrideWithValue(_Hosts()),
           serverPendingApprovalsProvider('s1').overrideWith((ref) async => approvals),
+          if (paired != null) pairedComputersProvider.overrideWith((ref) async => paired),
         ],
         child: const MaterialApp(
           localizationsDelegates: AppLocalizations.localizationsDelegates,
@@ -179,6 +185,31 @@ void main() {
       await t.pump();
       expect(find.text(_en.engineerRemoteOffline), findsOneWidget);
       expect(find.byKey(const Key('remote-reconnect')), findsNothing);
+    });
+
+    // Phone spec 6.3 (WP-06): the states an IDE session shows in words.
+    testWidgets("a computer this phone isn't paired with: read-only and \"Pair to control\"", (t) async {
+      await pump(t, paired: const PairedComputers(computers: [PairedComputer(linkId: 'OTHER', name: 'x', online: true)]));
+      expect(find.byKey(const ValueKey('engineer-notice-notPaired')), findsOneWidget);
+      expect(find.text(_en.engineerNoticePair), findsOneWidget);
+      expect(t.widget<TextField>(find.byKey(const Key('remote-input'))).enabled, isFalse);
+      expect(t.widget<IconButton>(find.byKey(const Key('remote-send'))).onPressed, isNull);
+    });
+
+    testWidgets('a link left idle says the computer disconnected, and Reconnect reopens it', (t) async {
+      await pump(t, paired: const PairedComputers(computers: [PairedComputer(linkId: 'L1', name: 'x', online: false, idle: true)]));
+      expect(find.byKey(const ValueKey('engineer-notice-remoteEnded')), findsOneWidget);
+      await t.tap(find.byKey(const ValueKey('engineer-notice-action')));
+      await t.pump();
+    });
+
+    testWidgets('waiting for approval that this phone cannot answer says it needs a yes at the computer', (t) async {
+      final repo = _FakeRepo()
+        ..sessionRow = const RemoteSession(
+            sessionId: 's1', linkId: 'L1', projectId: 'p1', title: 'Add pagination', status: RemoteSessionStatus.waitingApproval);
+      await pump(t, repo: repo, paired: const PairedComputers(computers: [PairedComputer(linkId: 'L1', name: 'x', online: true)]));
+      expect(find.byKey(const ValueKey('engineer-notice-waitingAtComputer')), findsOneWidget);
+      expect(find.text(_en.engineerNoticeWaitingAtComputer), findsOneWidget);
     });
 
     testWidgets('a session that is gone says so', (t) async {

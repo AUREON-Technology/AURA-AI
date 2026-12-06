@@ -13851,6 +13851,72 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'This cloud session no longer exists.'**
   String get engineerCloudSessionNotFound;
+
+  /// Phone Engineer tab (WP-06)
+  ///
+  /// In en, this message translates to:
+  /// **'Expires {when}'**
+  String engineerApprovalExpires(String when);
+
+  /// Phone Engineer tab (WP-06)
+  ///
+  /// In en, this message translates to:
+  /// **'This approval has expired. Nothing was run.'**
+  String get engineerApprovalExpired;
+
+  /// Phone Engineer tab (WP-06)
+  ///
+  /// In en, this message translates to:
+  /// **'Can\'t approve now: your computer isn\'t connected. Approving would use up this approval before it could run.'**
+  String get engineerApproveBlockedOffline;
+
+  /// Phone Engineer tab (WP-06)
+  ///
+  /// In en, this message translates to:
+  /// **'Can\'t approve now: control from the phone is off on your computer. Turn it on in AURA on the computer first.'**
+  String get engineerApproveBlockedRemoteOff;
+
+  /// Phone Engineer tab (WP-06)
+  ///
+  /// In en, this message translates to:
+  /// **'This command can\'t be approved from the phone: your computer takes no terminal commands from it. Turn on control from the phone in AURA on the computer, then ask again.'**
+  String get engineerApproveBlockedTerminal;
+
+  /// Phone Engineer tab (WP-06)
+  ///
+  /// In en, this message translates to:
+  /// **'This session is on a computer this phone isn\'t paired with. You can read it here, but not control it.'**
+  String get engineerNoticeNotPaired;
+
+  /// Phone Engineer tab (WP-06)
+  ///
+  /// In en, this message translates to:
+  /// **'Pair to control'**
+  String get engineerNoticePair;
+
+  /// Phone Engineer tab (WP-06)
+  ///
+  /// In en, this message translates to:
+  /// **'Waiting for a yes at your computer. Approve it there; this phone can\'t answer it.'**
+  String get engineerNoticeWaitingAtComputer;
+
+  /// Phone Engineer tab (WP-06)
+  ///
+  /// In en, this message translates to:
+  /// **'This approval expired and nothing ran. Ask again to get a new one.'**
+  String get engineerNoticeApprovalExpired;
+
+  /// Phone Engineer tab (WP-06)
+  ///
+  /// In en, this message translates to:
+  /// **'Ask again'**
+  String get engineerNoticeAskAgain;
+
+  /// Phone Engineer tab (WP-06)
+  ///
+  /// In en, this message translates to:
+  /// **'This computer was disconnected after inactivity. Reconnect to keep working with it.'**
+  String get engineerNoticeRemoteEnded;
 }
 
 class _AppLocalizationsDelegate

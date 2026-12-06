@@ -8197,4 +8197,46 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String get engineerCloudSessionNotFound => 'جلسة السحابة دي مبقتش موجودة.';
+
+  @override
+  String engineerApprovalExpires(String when) {
+    return 'بتنتهي $when';
+  }
+
+  @override
+  String get engineerApprovalExpired => 'الموافقة دي انتهت. مفيش حاجة اتنفّذت.';
+
+  @override
+  String get engineerApproveBlockedOffline =>
+      'مينفعش توافق دلوقتي: الكمبيوتر بتاعك مش متصل. لو وافقت هتضيع الموافقة دي قبل ما تتنفّذ.';
+
+  @override
+  String get engineerApproveBlockedRemoteOff =>
+      'مينفعش توافق دلوقتي: التحكم من الموبايل مقفول على الكمبيوتر بتاعك. شغّله من AURA على الكمبيوتر الأول.';
+
+  @override
+  String get engineerApproveBlockedTerminal =>
+      'الأمر ده مينفعش يتوافق عليه من الموبايل: الكمبيوتر بتاعك مش بيقبل أوامر تيرمينال منه. شغّل التحكم من الموبايل في AURA على الكمبيوتر، وبعدين اطلب تاني.';
+
+  @override
+  String get engineerNoticeNotPaired =>
+      'الجلسة دي على كمبيوتر الموبايل ده مش مقترن بيه. تقدر تقراها هنا بس مش تتحكم فيها.';
+
+  @override
+  String get engineerNoticePair => 'اقترن علشان تتحكم';
+
+  @override
+  String get engineerNoticeWaitingAtComputer =>
+      'مستنية موافقتك على الكمبيوتر. وافق عليها من هناك، الموبايل ده مش هيقدر يرد عليها.';
+
+  @override
+  String get engineerNoticeApprovalExpired =>
+      'الموافقة دي انتهت ومفيش حاجة اتنفّذت. اطلب تاني علشان تاخد واحدة جديدة.';
+
+  @override
+  String get engineerNoticeAskAgain => 'اطلب تاني';
+
+  @override
+  String get engineerNoticeRemoteEnded =>
+      'الكمبيوتر ده اتفصل بعد فترة من عدم النشاط. أعد الاتصال علشان تكمّل معاه.';
 }

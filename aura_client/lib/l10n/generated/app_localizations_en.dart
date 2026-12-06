@@ -8196,4 +8196,47 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get engineerCloudSessionNotFound =>
       'This cloud session no longer exists.';
+
+  @override
+  String engineerApprovalExpires(String when) {
+    return 'Expires $when';
+  }
+
+  @override
+  String get engineerApprovalExpired =>
+      'This approval has expired. Nothing was run.';
+
+  @override
+  String get engineerApproveBlockedOffline =>
+      'Can\'t approve now: your computer isn\'t connected. Approving would use up this approval before it could run.';
+
+  @override
+  String get engineerApproveBlockedRemoteOff =>
+      'Can\'t approve now: control from the phone is off on your computer. Turn it on in AURA on the computer first.';
+
+  @override
+  String get engineerApproveBlockedTerminal =>
+      'This command can\'t be approved from the phone: your computer takes no terminal commands from it. Turn on control from the phone in AURA on the computer, then ask again.';
+
+  @override
+  String get engineerNoticeNotPaired =>
+      'This session is on a computer this phone isn\'t paired with. You can read it here, but not control it.';
+
+  @override
+  String get engineerNoticePair => 'Pair to control';
+
+  @override
+  String get engineerNoticeWaitingAtComputer =>
+      'Waiting for a yes at your computer. Approve it there; this phone can\'t answer it.';
+
+  @override
+  String get engineerNoticeApprovalExpired =>
+      'This approval expired and nothing ran. Ask again to get a new one.';
+
+  @override
+  String get engineerNoticeAskAgain => 'Ask again';
+
+  @override
+  String get engineerNoticeRemoteEnded =>
+      'This computer was disconnected after inactivity. Reconnect to keep working with it.';
 }

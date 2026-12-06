@@ -2292,5 +2292,16 @@
   "engineerCloudFollowLost": "فقدنا الاتصال بالسيرفر. الدور لسه شغّال هناك — اتأكد تاني.",
   "engineerCloudGap": "جزء من ناتج الدور ده القديم مبقاش متاح.",
   "engineerCloudArchive": "أرشِف الجلسة",
-  "engineerCloudSessionNotFound": "جلسة السحابة دي مبقتش موجودة."
+  "engineerCloudSessionNotFound": "جلسة السحابة دي مبقتش موجودة.",
+  "engineerApprovalExpires": "بتنتهي {when}",
+  "engineerApprovalExpired": "الموافقة دي انتهت. مفيش حاجة اتنفّذت.",
+  "engineerApproveBlockedOffline": "مينفعش توافق دلوقتي: الكمبيوتر بتاعك مش متصل. لو وافقت هتضيع الموافقة دي قبل ما تتنفّذ.",
+  "engineerApproveBlockedRemoteOff": "مينفعش توافق دلوقتي: التحكم من الموبايل مقفول على الكمبيوتر بتاعك. شغّله من AURA على الكمبيوتر الأول.",
+  "engineerApproveBlockedTerminal": "الأمر ده مينفعش يتوافق عليه من الموبايل: الكمبيوتر بتاعك مش بيقبل أوامر تيرمينال منه. شغّل التحكم من الموبايل في AURA على الكمبيوتر، وبعدين اطلب تاني.",
+  "engineerNoticeNotPaired": "الجلسة دي على كمبيوتر الموبايل ده مش مقترن بيه. تقدر تقراها هنا بس مش تتحكم فيها.",
+  "engineerNoticePair": "اقترن علشان تتحكم",
+  "engineerNoticeWaitingAtComputer": "مستنية موافقتك على الكمبيوتر. وافق عليها من هناك، الموبايل ده مش هيقدر يرد عليها.",
+  "engineerNoticeApprovalExpired": "الموافقة دي انتهت ومفيش حاجة اتنفّذت. اطلب تاني علشان تاخد واحدة جديدة.",
+  "engineerNoticeAskAgain": "اطلب تاني",
+  "engineerNoticeRemoteEnded": "الكمبيوتر ده اتفصل بعد فترة من عدم النشاط. أعد الاتصال علشان تكمّل معاه."
 }

@@ -13,7 +13,10 @@ import 'package:aura_client/core/database/database.dart';
 import 'package:aura_client/core/design_system/design_system.dart';
 import 'package:aura_client/core/markdown/gated_markdown_image.dart';
 
+import 'package:aura_client/core/ai/engineer/host_folders_client.dart';
 import '../../data/agents_repository.dart';
+import '../../data/approval_gate.dart';
+import '../../data/server_approvals.dart';
 import '../../data/chat_connection_error.dart';
 import '../../data/chat_repository.dart';
 import '../../data/turn_meta.dart';
@@ -101,6 +104,42 @@ class MessageBubble extends ConsumerWidget {
             conversationId: message.conversationId,
             errorMessageId: message.id,
           ),
+    );
+  }
+
+  /// The approval card for this reply. In the Engineer tab it also says when the call expires and
+  /// withholds Approve while the computer that must run it cannot take it (see [approveBlockFor]).
+  Widget _engineerApprovalCard(BuildContext context, WidgetRef ref, TurnMeta turnMeta) {
+    final turnId = turnMeta.turnId ?? message.id;
+    if (!engineerApproval) {
+      return EngineerConfirmationCard(turnId: turnId, conversationId: message.conversationId);
+    }
+    final held = [
+      for (final call in ref.watch(pendingConfirmationProvider))
+        if (call.turnId == turnId) call,
+    ];
+    // Nothing is asked of the server or the computer for a reply with nothing held.
+    if (held.isEmpty) {
+      return EngineerConfirmationCard(
+          turnId: turnId, conversationId: message.conversationId, approveDeny: true);
+    }
+    final serverExpiry = ref.watch(serverApprovalExpiriesProvider).value;
+    final folders = ref.watch(hostFoldersProvider);
+    final id = held.map((c) => c.approvalId).whereType<String>().firstOrNull;
+    return EngineerConfirmationCard(
+      turnId: turnId,
+      conversationId: message.conversationId,
+      approveDeny: true,
+      expiresAt: approvalExpiry(
+        serverExpiresAt: id == null ? null : serverExpiry?[id],
+        raisedAt: message.createdAt,
+      ),
+      approveBlock: approveBlockFor(
+        // A turn this phone ran on a computer carries its folder; a cloud or no-code turn does not.
+        onComputer: turnMeta.workspaceRoot != null,
+        computer: folders.hasError ? null : folders.value?.state,
+        calls: held,
+      ),
     );
   }
 
@@ -362,11 +401,7 @@ class MessageBubble extends ConsumerWidget {
                       IncompletePlanNotice(plan: turnMeta.plan),
                     if (!isStreaming) ...[
                       const SizedBox(height: AuraSpacing.sm),
-                      EngineerConfirmationCard(
-                        turnId: turnMeta.turnId ?? message.id,
-                        conversationId: message.conversationId,
-                        approveDeny: engineerApproval,
-                      ),
+                      _engineerApprovalCard(context, ref, turnMeta),
                     ],
                     if (citations.isNotEmpty) ...[
                       const SizedBox(height: AuraSpacing.sm),
