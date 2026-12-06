@@ -130,7 +130,8 @@ class TaskHandler {
         _git = gitService ?? GitService(),
         _refreshRoots = null,
         _remoteControlEnabled = _remoteControlOff,
-        _remoteTerminalEnabled = _remoteControlOff;
+        _remoteTerminalEnabled = _remoteControlOff,
+        _remoteLocalApproval = _remoteControlOff;
 
   /// The daemon's own wiring (`backend_connection.dart`): resolves every RPC against
   /// [WorkspaceStore.live] -- the same instance the control server's grant/revoke/trust/untrust
@@ -147,6 +148,7 @@ class TaskHandler {
     IsolatedTaskRegistry? isolatedTasks,
     bool Function()? remoteControlEnabled,
     bool Function()? remoteTerminalEnabled,
+    bool Function()? remoteLocalApprovalRequired,
     GitService? gitService,
   })  : _roots = store.live,
         _approvals = approvalQueue ?? ApprovalQueue(),
@@ -154,7 +156,8 @@ class TaskHandler {
         _git = gitService ?? GitService(),
         _refreshRoots = store.refreshLive,
         _remoteControlEnabled = remoteControlEnabled ?? _remoteControlOff,
-        _remoteTerminalEnabled = remoteTerminalEnabled ?? _remoteControlOff;
+        _remoteTerminalEnabled = remoteTerminalEnabled ?? _remoteControlOff,
+        _remoteLocalApproval = remoteLocalApprovalRequired ?? _remoteControlOff;
 
   /// WP4: `list_roots`' `is_git` probe and the `init_git` RPC -- the one way the agent-facing side
   /// reaches git outside [IsolatedTaskRegistry], see `git_service.dart`'s doc comment.
@@ -168,6 +171,10 @@ class TaskHandler {
   /// Whether this computer lets a remote task run terminal commands (`remote_terminal`, off by
   /// default), read live on every `run`. Separate from [_remoteControlEnabled].
   final bool Function() _remoteTerminalEnabled;
+
+  /// Whether a remote action must also be approved on this computer (`remote_local_approval`, D3).
+  /// Read live on every action; off by default. Adds to, never replaces, `confirmed: true`.
+  final bool Function() _remoteLocalApproval;
 
   /// Task ids created with `origin: "remote"`. Never reaped, like [_activeTaskIds].
   final Set<String> _remoteTasks = {};
@@ -449,6 +456,14 @@ class TaskHandler {
     // refused (WP8). A desktop task ignores `confirmed`.
     if (remote) {
       _requireRemoteConfirmation(params, 'write_file');
+      if (_remoteLocalApproval()) {
+        await _awaitWriteApproval(
+          [WriteOp(path: path, finalContent: content)],
+          cwd: root.canonicalPath,
+          root: root,
+          callId: callId,
+        );
+      }
     } else if (evaluateWrite(workspaceTrusted: root.trusted).decision ==
         CommandDecision.needsApproval) {
       await _awaitWriteApproval(
@@ -541,6 +556,9 @@ class TaskHandler {
     final root = sharedRoot!;
     if (remote) {
       _requireRemoteConfirmation(params, 'write_files');
+      if (_remoteLocalApproval()) {
+        await _awaitWriteApproval(resolved, cwd: root.canonicalPath, root: root, callId: callId);
+      }
     } else if (evaluateWrite(workspaceTrusted: root.trusted).decision ==
         CommandDecision.needsApproval) {
       await _awaitWriteApproval(resolved, cwd: root.canonicalPath, root: root, callId: callId);
@@ -644,6 +662,16 @@ class TaskHandler {
 
     if (remote) {
       _requireRemoteConfirmation(params, 'delete_file');
+      if (_remoteLocalApproval()) {
+        await _awaitEntryApproval(
+          path: path,
+          preview: 'delete $path',
+          root: root,
+          verb: 'delete',
+          callId: callId,
+          entries: [entry],
+        );
+      }
     } else if (evaluateWrite(workspaceTrusted: root.trusted).decision ==
         CommandDecision.needsApproval) {
       var preview = 'delete symbolic link $path';
@@ -712,6 +740,16 @@ class TaskHandler {
 
     if (remote) {
       _requireRemoteConfirmation(params, 'rename_file');
+      if (_remoteLocalApproval()) {
+        await _awaitEntryApproval(
+          path: '$path -> $newPath',
+          preview: 'rename $path -> $newPath',
+          root: root,
+          verb: 'rename',
+          callId: callId,
+          entries: [source, destination],
+        );
+      }
     } else if (evaluateWrite(workspaceTrusted: root.trusted).decision ==
         CommandDecision.needsApproval) {
       await _awaitEntryApproval(
@@ -905,6 +943,15 @@ class TaskHandler {
         throw RpcError(remoteTerminalDisabledMessage, code: HostdErrorCode.remoteTerminalDisabled);
       }
       _requireRemoteConfirmation(params, 'run');
+      if (_remoteLocalApproval()) {
+        // D3: also ask on this computer. A "no" or a timeout is a refusal the phone sees.
+        final waited = await _awaitApproval(
+          commandForPolicy, cwd: cwd, root: root, callId: callId,
+          reason: 'this computer requires approval for each action from the phone',
+        );
+        approvalNote = '[aura_hostd] this command was also approved on the computer after '
+            '${waited.inSeconds}s';
+      }
     } else if (verdict.decision == CommandDecision.needsApproval) {
       final waited = await _awaitApproval(
         commandForPolicy, cwd: cwd, root: root, callId: callId, reason: verdict.reason,

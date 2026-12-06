@@ -459,6 +459,27 @@ void main() {
       expect(ConfigStore.forConfigDir(configDir).load().remoteTerminal, isFalse);
     });
 
+    test('POST /remote_local_approval turns "Require approval for each action" on and off, persisted, '
+        'and /status shows it', () async {
+      configStore.save(DaemonConfig(backendUrl: 'https://a.example', authToken: 'tok', remoteControl: true));
+      final (_, before) = await client.request('GET', '/status');
+      expect(before['remote_local_approval'], isFalse, reason: 'off by default');
+      final (on, onBody) = await client.request('POST', '/remote_local_approval', body: {'enabled': true});
+      expect(on, 200);
+      expect(onBody, {'remote_local_approval': true});
+      final saved = ConfigStore.forConfigDir(configDir).load();
+      expect(saved.remoteLocalApproval, isTrue);
+      expect(saved.remoteControl, isTrue);
+      final (_, after) = await client.request('GET', '/status');
+      expect(after['remote_local_approval'], isTrue);
+      final (bad, _) = await client.request('POST', '/remote_local_approval', body: {'enabled': 'yes'});
+      expect(bad, 400);
+      final (noToken, _) =
+          await client.request('POST', '/remote_local_approval', body: {'enabled': false}, withToken: false);
+      expect(noToken, 401);
+      expect(ConfigStore.forConfigDir(configDir).load().remoteLocalApproval, isTrue);
+    });
+
     test('POST /remote_terminal rejects a missing or non-bool enabled with 400 and changes nothing',
         () async {
       for (final body in <Map<String, Object?>>[<String, Object?>{}, {'enabled': 'yes'}, {'enabled': 1}]) {

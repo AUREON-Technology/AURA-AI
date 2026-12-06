@@ -23,6 +23,7 @@ class DaemonConfig {
     required this.authToken,
     this.remoteControl = false,
     this.remoteTerminal = false,
+    this.remoteLocalApproval = false,
   });
 
   final String backendUrl;
@@ -38,12 +39,18 @@ class DaemonConfig {
   /// opt-in: a phone that may edit files may still not run commands.
   final bool remoteTerminal;
 
-  DaemonConfig copyWith({String? backendUrl, String? authToken, bool? remoteControl, bool? remoteTerminal}) =>
+  /// "Require approval for each action" (`remote_local_approval`, decision D3): when on, every
+  /// command or write from a paired phone is also held for the person's approval on this
+  /// computer, on top of the phone's own approval (which is never skipped). Off by default.
+  final bool remoteLocalApproval;
+
+  DaemonConfig copyWith({String? backendUrl, String? authToken, bool? remoteControl, bool? remoteTerminal, bool? remoteLocalApproval}) =>
       DaemonConfig(
         backendUrl: backendUrl ?? this.backendUrl,
         authToken: authToken ?? this.authToken,
         remoteControl: remoteControl ?? this.remoteControl,
         remoteTerminal: remoteTerminal ?? this.remoteTerminal,
+        remoteLocalApproval: remoteLocalApproval ?? this.remoteLocalApproval,
       );
 
   /// The `wss://.../api/v3/host/agent` URL derived from [backendUrl], which is stored as the
@@ -62,6 +69,7 @@ class DaemonConfig {
         'auth_token': authToken,
         'remote_control': remoteControl,
         'remote_terminal': remoteTerminal,
+        'remote_local_approval': remoteLocalApproval,
       };
 
   static DaemonConfig fromJson(Map<String, dynamic> json) => DaemonConfig(
@@ -71,6 +79,7 @@ class DaemonConfig {
         // leaves this computer refusing remote turns.
         remoteControl: json['remote_control'] == true,
         remoteTerminal: json['remote_terminal'] == true,
+        remoteLocalApproval: json['remote_local_approval'] == true,
       );
 }
 
@@ -155,6 +164,7 @@ class ConfigStore {
       authToken: authToken,
       remoteControl: current.remoteControl,
       remoteTerminal: current.remoteTerminal,
+      remoteLocalApproval: current.remoteLocalApproval,
     ));
   }
 
@@ -167,6 +177,16 @@ class ConfigStore {
       return load().remoteControl;
     } on Object {
       return false;
+    }
+  }
+
+  /// Whether remote actions also need approval on this computer (D3), read from disk now.
+  /// Unreadable counts as ON: a config this daemon cannot read must not loosen a control.
+  bool remoteLocalApprovalRequired() {
+    try {
+      return load().remoteLocalApproval;
+    } on Object {
+      return true;
     }
   }
 

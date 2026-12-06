@@ -1,8 +1,8 @@
 # ADR-073 — Remote Control pairing: the 12-character key, who redeems it, and what a paired phone may do
 
-**Status:** Proposed 2026-12-06. **Not Accepted: the owner accepts.** · **Reads with:** ADR-006 (trust channels), ADR-011 (desktop Engineer agent), ADR-072 (cloud sessions) · **Specs:** `docs/superpowers/specs/2026-12-04-aura-desktop-ide-redesign-design.md` (O4, O5, O7, O8, 4.2–4.5, 8), `2026-12-05-ide-remote-shared-contract.md` (A5), `2026-12-05-aura-ide-desktop-design.md` (A6) · **Decision record:** `docs/module-readiness/client-ui/all-clients/2026-12-06/02-business-interview-and-decisions.md` (D2, OD1) · **Requirements:** SEC-001..006 in `03-requirements-and-acceptance-criteria.md`.
+**Status:** Proposed 2026-12-06 (OD1 decided as D3 the same day; still Proposed until the owner accepts). **Not Accepted: the owner accepts.** · **Reads with:** ADR-006 (trust channels), ADR-011 (desktop Engineer agent), ADR-072 (cloud sessions) · **Specs:** `docs/superpowers/specs/2026-12-04-aura-desktop-ide-redesign-design.md` (O4, O5, O7, O8, 4.2–4.5, 8), `2026-12-05-ide-remote-shared-contract.md` (A5), `2026-12-05-aura-ide-desktop-design.md` (A6) · **Decision record:** `docs/module-readiness/client-ui/all-clients/2026-12-06/02-business-interview-and-decisions.md` (D2, OD1) · **Requirements:** SEC-001..006 in `03-requirements-and-acceptance-criteria.md`.
 
-Spec 12-04 s.8 requires an ADR before the IDE's Remote Control (phase 4) is called built. This is it. It records what is built on branch `claude/wp02-remote-control-pairing` and what is still undecided.
+Spec 12-04 s.8 requires an ADR before the IDE's Remote Control (phase 4) is called built. This is it. It records what is built on branch `claude/wp02-remote-control-pairing` and the one thing still undecided (SEC-002).
 
 ## Context
 
@@ -18,7 +18,7 @@ Before this ADR the key was six characters (`A7K-92X`), the IDE app redeemed it 
    * **Migration 0049** widens `aura_remote_keys.key` from `CHECK (length = 6)` to `IN (6, 12)` so a key still pending at deploy time does not block the upgrade (it cannot be redeemed after it and expires in 10 minutes). Downgrade deletes the 12-character rows and restores the 0044 check exactly.
 2. **No auto-approve (supersedes O5 and O6).** The daemon keeps `_requireRemoteConfirmation`: every remote `run`, `write_file` and `write_files` needs the phone's confirmation of that exact call. The phone's "Auto-approve" row stays greyed. Nothing in this change adds a path that skips the confirmation.
 3. **"Allow terminal commands from phone" is a daemon-side switch, off by default** (O8, built). It is `remote_terminal` in the daemon's `config.json`, so it is per computer and survives re-pairing. It changes only through the daemon's loopback, token-guarded `POST /remote_terminal`, which the IDE's Settings > Remote Control calls (turning it on asks first). Nothing the backend sends can change it. The daemon refuses a remote task's `run` with `remote_terminal_disabled` *before* it looks at the phone's confirmation, so an approved command is still refused while the switch is off. It does not affect file edits, and never applies to a task started on the computer itself. An unreadable config counts as off.
-4. **"Require approval for each action" (O8) is not built.** With auto-approve gone it has nothing to override. **OD1 is open**: the recommendation is "also ask on the computer, in the IDE, before each remote action runs", off by default, with the phone's approval kept either way. Until the owner decides, the IDE shows the row greyed with the reason, and there is no behaviour behind it.
+4. **"Require approval for each action" (O8) is decided and built (OD1 became D3, 2026-12-06).** Off by default. When on, the daemon also holds every remote command, write, delete and rename for the person's approval on the computer (the existing approval queue the IDE already shows), **on top of** the phone's own approval, which is never skipped; the phone's `confirmed: true` is still checked first. A denial or timeout on the computer is a refusal the phone sees. It is `remote_local_approval` in `config.json`, changed only by the loopback `POST /remote_local_approval`. An unreadable config counts as **on**, so a broken file cannot loosen it. It is a floor that only adds a question, never a way around one.
 5. **Wording:** the feature is "Remote Control" on both sides (O4); "Pair mobile" is removed from the strings, and a test reads both arb files for it.
 6. **Where the link lives.** `PostgresRemoteControlStore` (migration 0044) whenever the backend runs on Postgres, so links and pending keys survive a restart and are shared by workers. Only the in-memory adapter, used by the default test suite and local runs, drops them. The 2026-12-05 desktop spec s.5.5 was written before that and says otherwise; it is annotated.
 
@@ -39,7 +39,7 @@ Recommendation: (a). Until decided, the IDE keeps redeeming over HTTP and the di
 ## Consequences
 
 * A key is harder to type (12 characters) in exchange for a wider margin against guessing.
-* A phone that is paired can still do nothing without the computer's Remote Control switch, the terminal switch for commands, and the phone's per-call confirmation. Each is a separate floor.
+* A phone that is paired can still do nothing without the computer's Remote Control switch, the terminal switch for commands, and the phone's per-call confirmation; with D3 on, also the person's approval on the computer. Each is a separate floor.
 * The backend's `api/remote_control.py` docstring ("a link grants no power over the computer") stays true.
 
 ## Not proven

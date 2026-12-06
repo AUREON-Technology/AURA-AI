@@ -7651,8 +7651,8 @@ class AppLocalizationsAr extends AppLocalizations {
   String get ideRemoteApprovalEachTitle => 'اطلب موافقة على كل إجراء';
 
   @override
-  String get ideRemoteApprovalEachUnavailable =>
-      'مش متاحة لسه. الموبايل بقى مش بيوافق تلقائيًا، فلسه محتاجين نحدد إيه اللي هتضيفه.';
+  String get ideRemoteApprovalEachExplanation =>
+      'مقفولة تلقائيًا. لما تفتحها، كل أمر أو تغيير ملف جاي من موبايل مربوط هيستنى موافقتك هنا كمان، فوق الموافقة على الموبايل. لو رفضت، الموبايل بيستلم رفض.';
 
   @override
   String get ideRemoteKeyLabel => 'مفتاح الإقران';

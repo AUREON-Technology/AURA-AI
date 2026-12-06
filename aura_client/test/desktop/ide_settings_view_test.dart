@@ -33,6 +33,13 @@ import 'ide_app_harness.dart';
 class _Control extends Fake implements HostdControlClient {
   final calls = <bool>[];
   final terminalCalls = <bool>[];
+  final approvalCalls = <bool>[];
+
+  @override
+  Future<bool> setRemoteLocalApproval(bool enabled) async {
+    approvalCalls.add(enabled);
+    return enabled;
+  }
 
   @override
   Future<bool> setRemoteTerminal(bool enabled) async {
@@ -281,7 +288,7 @@ void main() {
     );
   });
 
-  testWidgets('"Require approval for each action" is greyed with its reason, and there is no auto-approve',
+  testWidgets('"Require approval for each action" is a switch, off by default, and there is no auto-approve',
       (tester) async {
     final control = _Control();
     await app.withApp(
@@ -293,11 +300,19 @@ void main() {
         await openSettings(tester);
         await tapAndSettle(tester, category(IdeSettingsCategory.remoteControl));
 
-        expect(inSettings(find.text(l10n.ideRemoteApprovalEachTitle)), findsOneWidget);
-        expect(inSettings(find.text(l10n.ideRemoteApprovalEachUnavailable)), findsOneWidget);
         final row = inSettings(find.byKey(const Key('remote-approval-each-switch')));
-        expect(tester.widget<Switch>(row).onChanged, isNull, reason: 'unavailable until OD1 is decided');
+        expect(inSettings(find.text(l10n.ideRemoteApprovalEachTitle)), findsOneWidget);
+        expect(tester.widget<Switch>(row).value, isFalse, reason: 'off by default');
         expect(inSettings(find.textContaining(RegExp('auto-?approve', caseSensitive: false))), findsNothing);
+
+        await tapAndSettle(tester, row);
+        expect(control.approvalCalls, [true]);
+        expect(control.calls, isEmpty);
+        expect(control.terminalCalls, isEmpty);
+        expect(tester.widget<Switch>(row).value, isTrue);
+
+        await tapAndSettle(tester, row);
+        expect(control.approvalCalls, [true, false]);
       },
     );
   });

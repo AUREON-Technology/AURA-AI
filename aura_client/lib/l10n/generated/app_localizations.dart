@@ -12892,17 +12892,17 @@ abstract class AppLocalizations {
   /// **'Could not change the terminal setting: {error}'**
   String ideRemoteTerminalFailed(String error);
 
-  /// Settings > Remote Control: shown greyed, not available yet
+  /// Settings > Remote Control: switch, off by default
   ///
   /// In en, this message translates to:
   /// **'Require approval for each action'**
   String get ideRemoteApprovalEachTitle;
 
-  /// Why the approval row is greyed
+  /// Settings > Remote Control: what the approval switch does
   ///
   /// In en, this message translates to:
-  /// **'Not available yet. The phone no longer approves automatically, so what this adds is still to be decided.'**
-  String get ideRemoteApprovalEachUnavailable;
+  /// **'Off by default. When on, every command or file change from a paired phone also waits for your approval here, on top of the approval on the phone. Denying it sends the phone a refusal.'**
+  String get ideRemoteApprovalEachExplanation;
 
   /// Remote Control dialog: key field label
   ///

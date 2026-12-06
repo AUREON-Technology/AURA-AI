@@ -92,6 +92,8 @@ class BackendConnection {
       remoteControlEnabled: configStore.remoteControlEnabled,
       // Decision D2: "Allow terminal commands from phone", off by default, read on every `run`.
       remoteTerminalEnabled: configStore.remoteTerminalEnabled,
+      // Decision D3: "Require approval for each action", off by default, read on every action.
+      remoteLocalApprovalRequired: configStore.remoteLocalApprovalRequired,
     );
     final client = _clientFactory(
       wsUrl: wsUrl,

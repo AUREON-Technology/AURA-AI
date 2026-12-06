@@ -321,8 +321,11 @@ class _RemoteControlSettings extends ConsumerWidget {
             child: HostdRemoteTerminalToggle(enabled: status.remoteTerminal),
           ),
           const SizedBox(height: AuraSpacing.md),
-          // OD1 is open: shown greyed with its reason, no behaviour. There is no auto-approve.
-          const Padding(padding: _textInset, child: RemoteApprovalEachRow()),
+          // D3: also ask here before each remote action. There is no auto-approve.
+          Padding(
+            padding: _textInset,
+            child: RemoteApprovalEachRow(enabled: status.remoteLocalApproval),
+          ),
         ],
         const SizedBox(height: AuraSpacing.md),
         // Pair a phone: it shows a key, this takes it (docs/superpowers/specs/2026-12-05-ide-remote-shared-contract.md).

@@ -3,9 +3,8 @@
 ///
 /// The terminal switch talks to the local daemon's control server, never to the backend, so a
 /// phone cannot turn it on; the daemon enforces it on every command from a paired phone. It is
-/// off by default and turning it on asks first. "Require approval for each action" is shown
-/// unavailable with its reason: what it adds, now that the phone no longer auto-approves, is the
-/// owner's open decision OD1. There is no auto-approve anywhere here.
+/// off by default and turning it on asks first. "Require approval for each action" (D3) is the
+/// second switch here. There is no auto-approve anywhere.
 library;
 
 import 'package:flutter/material.dart';
@@ -104,42 +103,76 @@ class _State extends ConsumerState<HostdRemoteTerminalToggle> {
   }
 }
 
-/// "Require approval for each action": present so the contract is visible, but unavailable until
-/// the owner decides what it does (OD1). A greyed row with its reason, never an inert live switch.
-class RemoteApprovalEachRow extends StatelessWidget {
-  const RemoteApprovalEachRow({super.key});
+/// "Require approval for each action" (decision D3), off by default. When on, the daemon also
+/// holds every command or write from a paired phone for approval here, in the IDE, on top of the
+/// phone's own approval, which is never skipped. There is no auto-approve anywhere.
+class RemoteApprovalEachRow extends ConsumerStatefulWidget {
+  const RemoteApprovalEachRow({super.key, required this.enabled});
+
+  final bool enabled;
+
+  @override
+  ConsumerState<RemoteApprovalEachRow> createState() => _ApprovalEachState();
+}
+
+class _ApprovalEachState extends ConsumerState<RemoteApprovalEachRow> {
+  bool _busy = false;
+  bool? _answered;
+
+  @override
+  void didUpdateWidget(RemoteApprovalEachRow oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.enabled != widget.enabled) _answered = null;
+  }
+
+  Future<void> _set(bool enabled) async {
+    setState(() => _busy = true);
+    try {
+      final now = await ref.read(hostdControlClientProvider).setRemoteLocalApproval(enabled);
+      if (!mounted) return;
+      setState(() => _answered = now);
+      ref.invalidate(hostdStatusProvider);
+    } catch (error) {
+      if (mounted) {
+        AuraSnackbar.show(
+          context,
+          message: context.l10n.ideRemoteTerminalFailed(describeHostdError(error)),
+          kind: AuraSnackbarKind.error,
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
     final palette = AuraPalette.of(context);
     final l10n = context.l10n;
-    return Opacity(
-      opacity: 0.6,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Row(
-            children: [
-              Expanded(
-                child: Text(
-                  l10n.ideRemoteApprovalEachTitle,
-                  style: Theme.of(context).textTheme.titleSmall,
-                ),
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Row(
+          children: [
+            Expanded(
+              child: Text(
+                l10n.ideRemoteApprovalEachTitle,
+                style: Theme.of(context).textTheme.titleSmall,
               ),
-              const Switch(
-                key: Key('remote-approval-each-switch'),
-                value: false,
-                onChanged: null,
-              ),
-            ],
-          ),
-          Text(
-            l10n.ideRemoteApprovalEachUnavailable,
-            style: TextStyle(fontSize: 12, color: palette.textSecondary),
-          ),
-        ],
-      ),
+            ),
+            Switch(
+              key: const Key('remote-approval-each-switch'),
+              value: _answered ?? widget.enabled,
+              onChanged: _busy ? null : _set,
+            ),
+          ],
+        ),
+        Text(
+          l10n.ideRemoteApprovalEachExplanation,
+          style: TextStyle(fontSize: 12, color: palette.textSecondary),
+        ),
+      ],
     );
   }
 }

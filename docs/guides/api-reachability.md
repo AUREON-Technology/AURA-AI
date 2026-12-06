@@ -243,7 +243,7 @@ Every route the production gateway (`aura_service.app`) mounts, and where the Fl
 | POST | `/api/v3/engineering/workspaces/{workspace_id}/stop` | — | — | — | none | to wire: workspace start/stop/restart and stats (ADR-043, roadmap row 89); no client view yet |
 | GET | `/api/v3/feedback` | — | — | — | none | to wire: the app only posts a rating; listing one's own ratings has no screen (GET /feedback) |
 | POST | `/api/v3/feedback` | `aura_client/lib/features/chat/data/feedback_repository.dart:33` | — | — | called |  |
-| WS | `/api/v3/host/agent` | — | — | `aura_hostd/lib/src/config.dart:49`, `aura_hostd/lib/src/config.dart:56` (+1) | called |  |
+| WS | `/api/v3/host/agent` | — | — | `aura_hostd/lib/src/config.dart:56`, `aura_hostd/lib/src/config.dart:63` (+1) | called |  |
 | GET | `/api/v3/host/folders` | `aura_client/lib/core/ai/engineer/host_folders_client.dart:36`, `aura_client/lib/core/ai/engineer/host_folders_client.dart:80` (+2) | — | — | called |  |
 | POST | `/api/v3/host/folders/git-init` | `aura_client/lib/core/ai/engineer/host_folders_client.dart:111` | — | — | called |  |
 | GET | `/api/v3/host/status` | — | — | — | none | to wire: paired-desktop status (ADR-043, roadmap row 89); read-only, no client view yet |
