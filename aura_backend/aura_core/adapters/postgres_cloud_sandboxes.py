@@ -60,21 +60,26 @@ class PostgresCloudSandboxStore:
             in_use_until=_utc(row["in_use_until"]),
             used_bytes=row["used_bytes"],
             lost=row["lost"],
+            owner_id=row["owner_id"],
         )
 
-    async def ensure(self, key: str, kind: str, *, at: datetime) -> CloudSandbox:
+    async def ensure(
+        self, key: str, kind: str, *, at: datetime, owner: str | None = None
+    ) -> CloudSandbox:
         await self._query(
             "execute",
             """
-            INSERT INTO aura_cloud_sandboxes (key, kind, created_at, updated_at)
-            VALUES ($1, $2, $3, $3)
-            ON CONFLICT (key) DO NOTHING
+            INSERT INTO aura_cloud_sandboxes (key, kind, owner_id, created_at, updated_at)
+            VALUES ($1, $2, $4, $3, $3)
+            ON CONFLICT (key) DO UPDATE
+                SET owner_id = COALESCE(aura_cloud_sandboxes.owner_id, EXCLUDED.owner_id)
+                WHERE aura_cloud_sandboxes.owner_id IS NULL AND EXCLUDED.owner_id IS NOT NULL
             """,
-            key, kind, at,
+            key, kind, at, owner,
         )
         row = await self.get(key)
         if row is None:  # deleted between the two statements
-            return await self.ensure(key, kind, at=at)
+            return await self.ensure(key, kind, at=at, owner=owner)
         return row
 
     async def get(self, key: str) -> CloudSandbox | None:
@@ -88,6 +93,16 @@ class PostgresCloudSandboxStore:
             "fetch", "SELECT key FROM aura_cloud_sandboxes WHERE kind = $1 ORDER BY key", kind
         )
         return [row["key"] for row in rows]
+
+    async def list_rows(self) -> list[CloudSandbox]:
+        rows = await self._query("fetch", "SELECT * FROM aura_cloud_sandboxes ORDER BY key")
+        return [self._row(row) for row in rows]
+
+    async def list_for_owner(self, owner: str) -> list[CloudSandbox]:
+        rows = await self._query(
+            "fetch", "SELECT * FROM aura_cloud_sandboxes WHERE owner_id = $1 ORDER BY key", owner
+        )
+        return [self._row(row) for row in rows]
 
     async def attach(
         self, key: str, sandbox_id: str, *, expected_checkpoint: str | None, at: datetime

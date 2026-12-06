@@ -211,6 +211,9 @@ Every route the production gateway (`aura_service.app`) mounts, and where the Fl
 | POST | `/api/v3/chats/{chat_id}/unarchive` | — | — | — | none | to wire: the app lists, pins, archives and renames chats locally (Drift) today; no screen calls the server list or the pin/archive/title routes yet (api/chats.py) |
 | POST | `/api/v3/chats/{chat_id}/unpin` | — | — | — | none | to wire: the app lists, pins, archives and renames chats locally (Drift) today; no screen calls the server list or the pin/archive/title routes yet (api/chats.py) |
 | POST | `/api/v3/complete` | `aura_client/lib/core/ai/inline_completion_client.dart:9`, `aura_client/lib/core/ai/inline_completion_client.dart:25` | — | — | called |  |
+| DELETE | `/api/v3/engineering/cloud-consent` | — | — | — | none | to wire: cloud consent (ADR-072 WP-05) is backend-only; the client's consent sheet is a later package, and the notice wording is the owner's |
+| GET | `/api/v3/engineering/cloud-consent` | — | — | — | none | to wire: cloud consent (ADR-072 WP-05) is backend-only; the client's consent sheet is a later package, and the notice wording is the owner's |
+| POST | `/api/v3/engineering/cloud-consent` | — | — | — | none | to wire: cloud consent (ADR-072 WP-05) is backend-only; the client's consent sheet is a later package, and the notice wording is the owner's |
 | DELETE | `/api/v3/engineering/consent` | `aura_client/lib/core/ai/engineer/engineer_consent_repository.dart:17`, `aura_client/lib/core/ai/engineer/engineer_consent_repository.dart:66` (+1) | — | — | called |  |
 | GET | `/api/v3/engineering/consent` | `aura_client/lib/core/ai/engineer/engineer_consent_repository.dart:17`, `aura_client/lib/core/ai/engineer/engineer_consent_repository.dart:66` (+2) | — | — | called |  |
 | POST | `/api/v3/engineering/consent` | `aura_client/lib/core/ai/engineer/engineer_consent_repository.dart:17`, `aura_client/lib/core/ai/engineer/engineer_consent_repository.dart:66` (+1) | — | — | called |  |

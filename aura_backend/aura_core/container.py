@@ -505,10 +505,18 @@ class Container:
         from .adapters.host_agent import HostAgentRegistry
 
         self.host_agent_registry = HostAgentRegistry(relay=self._build_host_agent_relay())
+        # ADR-072 WP-05: cloud consent, the sandbox-hours records and the allowance that reads
+        # them. Built whatever the provider, because the customer gate asks them before a runner
+        # exists; they cost nothing until asked.
+        self.cloud_consent = self._build_cloud_consent_store()
+        self.sandbox_usage = self._build_sandbox_usage_store()
+        self.cloud_allowance = self._build_cloud_allowance()
         self.sandbox_runner = self._build_sandbox_runner()
         # After the runner, never before: the manager needs it, and a None runner is the signal
         # that this deployment has no workspaces at all.
         self.workspace_manager = self._build_workspace_manager()
+        self.cloud_janitor = self._build_cloud_janitor()
+        self._save_cloud_workspaces_when_turns_end()
         self.host_git = self._build_host_git()
         self.github_client = self._build_github_client()
         self._github_clients_by_user: dict[str, Any] = {}
@@ -1666,6 +1674,9 @@ class Container:
             clock=self.clock,
             metrics=self.metrics,
             provider="railway" if cloud else "docker",
+            limits=self.cloud_allowance if cloud else None,
+            max_workspaces_per_user=sandbox.max_workspaces_per_user,
+            max_running_per_user=sandbox.max_running_per_user,
         )
 
     def _build_workspace_store(self) -> Any:
@@ -2511,14 +2522,109 @@ class Container:
                 extra={"problems": sandbox.broker_problems()},
             )
             return None
+        from .adapters.metered_cloud_sandboxes import MeteredCloudSandboxStore
         from .adapters.railway_sandbox import RailwaySandboxRunner
 
+        # Hours are counted boot to destroy by wrapping the records, so every worker and both
+        # stores meter the same way.
+        self.cloud_sandbox_records = MeteredCloudSandboxStore(
+            self._build_cloud_sandbox_store(), self.sandbox_usage, clock=self.clock,
+            scope_of=self._sandbox_scope_id,
+        )
         return RailwaySandboxRunner(
             broker_url=sandbox.broker_url,
             token=sandbox.broker_token,
-            store=self._build_cloud_sandbox_store(),
+            store=self.cloud_sandbox_records,
             clock=self.clock,
         )
+
+    def _build_cloud_consent_store(self) -> Any:
+        """Agreement to the cloud notice. Postgres with the other per-user stores."""
+        if self.settings.infrastructure.memory_backend == "postgres":
+            from .adapters.postgres_cloud_limits import PostgresCloudConsentStore
+
+            return PostgresCloudConsentStore(
+                self.settings.infrastructure.database_url, pool=self._postgres_pool())
+        from .adapters.memory_cloud_limits import InMemoryCloudConsentStore
+
+        return InMemoryCloudConsentStore()
+
+    def _build_sandbox_usage_store(self) -> Any:
+        """Sandbox lifetimes, boot to destroy. A deployment that kept sandboxes in Postgres and
+        their hours in memory would forget them at the next restart, so the backends match."""
+        if self.settings.infrastructure.memory_backend == "postgres":
+            from .adapters.postgres_cloud_limits import PostgresSandboxUsageStore
+
+            return PostgresSandboxUsageStore(
+                self.settings.infrastructure.database_url, pool=self._postgres_pool())
+        from .adapters.memory_cloud_limits import InMemorySandboxUsageStore
+
+        return InMemorySandboxUsageStore()
+
+    async def _sandbox_scope(self, user_id: str) -> Any:
+        """Whose allowance ``user_id``'s sandbox time counts against: the first workspace of
+        theirs whose plan includes the Engineer, with its seats; ``None`` when there is none. With
+        no plans service every person is their own scope of one seat."""
+        from .ports.cloud_limits import SandboxScope
+
+        plans = getattr(self, "plans", None)
+        if plans is None:
+            return SandboxScope(scope_id=f"user:{user_id}", seats=1, engineer=True)
+        for workspace, _membership in await plans.engineer_workspaces(user_id):
+            _plan, seats = await plans.entitlement(workspace.id)
+            return SandboxScope(scope_id=workspace.id, seats=max(int(seats or 1), 1), engineer=True)
+        return None
+
+    async def _sandbox_scope_id(self, owner: str) -> str | None:
+        scope = await self._sandbox_scope(owner)
+        return scope.scope_id if scope is not None else None
+
+    def _build_cloud_allowance(self) -> Any:
+        """The one object the customer gate and the workspace manager ask: consent on record,
+        hours left, capacity available."""
+        from .tools.cloud_limits import CloudAllowance, CloudLimits
+
+        sandbox = self.settings.sandbox
+        return CloudAllowance(
+            consent=self.cloud_consent, usage=self.sandbox_usage, clock=self.clock,
+            scope_resolver=self._sandbox_scope,
+            limits=CloudLimits(
+                hours_per_seat=sandbox.monthly_hours_per_seat,
+                platform_hours=sandbox.platform_monthly_hours,
+                platform_max_running=sandbox.platform_max_running,
+                max_running_per_user=sandbox.max_running_per_user,
+            ),
+        )
+
+    def _build_cloud_janitor(self) -> Any:
+        """`None` unless the cloud runner exists. Scheduled by the owner, not by this process:
+        ``scripts/cloud_sandbox_janitor.py`` (production has no Celery worker or beat)."""
+        runner = getattr(self, "cloud_sandbox_runner", None)
+        if runner is None or self.workspace_manager is None:
+            return None
+        from .tools.cloud_janitor import CloudSandboxJanitor
+
+        return CloudSandboxJanitor(
+            manager=self.workspace_manager, runner=runner, store=self.cloud_sandbox_records,
+            clock=self.clock,
+        )
+
+    def _save_cloud_workspaces_when_turns_end(self) -> None:
+        """A cloud workspace is checkpointed when the turn that used it ends (ADR-072 decision 3
+        and the Railway plan's decision 3). The turn's own completion is not held up: the save
+        runs in the background, and a failed one leaves the sandbox running for the janitor."""
+        manager = self.workspace_manager
+        if manager is None or getattr(self, "cloud_sandbox_runner", None) is None:
+            return
+        from .domain.events import TurnCompleted, TurnFailed
+
+        async def on_turn_end(event: Any) -> None:
+            correlation = getattr(event, "correlation_id", None)
+            if correlation is not None:
+                manager.finish_turn_in_background(correlation.value)
+
+        self.events.subscribe(TurnCompleted, on_turn_end)
+        self.events.subscribe(TurnFailed, on_turn_end)
 
     def _build_cloud_sandbox_store(self) -> Any:
         """The same backend switch as the workspace store: a deployment that kept workspaces in

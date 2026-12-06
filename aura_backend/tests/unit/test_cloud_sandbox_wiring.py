@@ -48,6 +48,16 @@ def _cloud(configure, **extra):
     return configure(**values)
 
 
+async def _consent(container, user) -> None:
+    """Agreement to the cloud notice (ADR-072 WP-05): a cloud workspace opens only after it."""
+    from aura_core.domain.cloud_sandbox import CLOUD_CONSENT_NOTICE_VERSION
+
+    await container.cloud_consent.accept(
+        user, CLOUD_CONSENT_NOTICE_VERSION, at=container.clock.now())
+    # These people hold no plan; they stand for staff, who the gate vouches for.
+    container.cloud_allowance.vouch(user, staff=True)
+
+
 def _problems(settings) -> str:
     try:
         settings.validate()
@@ -159,6 +169,7 @@ class TestContainer:
         monkeypatch.setattr(
             "aura_core.tools.workspaces.available_memory_mb", lambda *a, **k: 100.0)
         container = Container(_cloud(configure))
+        await _consent(container, UserId("alice"))  # a cloud workspace needs the cloud consent
 
         opened = await container.workspace_manager.open(UserId("alice"), "acme/widgets")
         stats = await container.workspace_manager.stats(opened.record)
@@ -169,6 +180,7 @@ class TestContainer:
 
     async def test_cloud_workspaces_are_recorded_as_such(self, configure) -> None:
         container = Container(_cloud(configure))
+        await _consent(container, UserId("alice"))
 
         opened = await container.workspace_manager.open(UserId("alice"), "acme/widgets")
 
