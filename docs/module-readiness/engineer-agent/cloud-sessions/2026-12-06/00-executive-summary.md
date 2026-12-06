@@ -14,6 +14,7 @@
 | D2 | Cloud sessions are open to **Pro/Team customers as well as staff**. This **supersedes spec P6** (operator-only); the spec must be amended. It agrees with the earlier approved Railway plan, decision 1. |
 | D3 | While an approval waits (up to 24 h), the workspace is **checkpointed and the sandbox released**; on Approve it is restored and the exact approved call runs. |
 | D4 | Session records are **encrypted at rest, kept 30 days after last activity**, deleted with the chat and on account erasure. |
+| D5, D6 | ADR-072's recommendations approved and its remaining open items decided on the author's recommendation; **ADR-072 Accepted**. The verdict below is unchanged: the design is settled, nothing is built. |
 
 ## Result
 

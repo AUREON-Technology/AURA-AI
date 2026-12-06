@@ -241,7 +241,7 @@ belongs in the phase 4 ADR.
 **Cloud sessions** ~~are for operator accounts only for now; customers see them greyed~~ are, from
 2026-12-06 (owner; phone spec P6 superseded), open to staff and to paying customers (Pro, Team),
 checked per request on the server. Their turns are server-run like any other here; the approval wait,
-record retention and the customer sandbox gate are in **ADR-072** (Proposed).
+record retention and the customer sandbox gate are in **ADR-072** (Accepted 2026-12-06).
 
 ### 4.7 Projects (P2, O9)
 

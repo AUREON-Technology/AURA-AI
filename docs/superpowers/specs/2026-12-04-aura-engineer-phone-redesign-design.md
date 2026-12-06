@@ -11,8 +11,8 @@ Facts about today's code come from reading it on 2026-12-04 at `0ee1f077`. **Not
 > 2026-12-06 change this spec: **P6 is superseded** (cloud sessions are open to Pro and Team
 > customers, not operator accounts only), and P10 to P12 are added (scope, approval wait,
 > retention). Sections 3, 4, 6.2, 8, 9 and 11 are marked where they change. The reasoning,
-> alternatives and open items are in **ADR-072** (`docs/architecture/072-cloud-sessions.md`,
-> Proposed); the evidence is `docs/module-readiness/engineer-agent/cloud-sessions/2026-12-06/`.
+> alternatives and closed decisions are in **ADR-072** (`docs/architecture/072-cloud-sessions.md`,
+> Accepted 2026-12-06); the evidence is `docs/module-readiness/engineer-agent/cloud-sessions/2026-12-06/`.
 > Nothing in this amendment is built. Phases 1 to 4 and 6 are unchanged.
 
 **Shared contract.** Section 4 of `2026-12-04-aura-desktop-ide-redesign-design.md` (the "IDE
@@ -396,8 +396,8 @@ and how projects relate to builds (P9, its 4.7). Still open:
 
 1. **Session records:** **decided 2026-12-06 (P12):** encrypted at rest, deleted with the chat and the
    account, and 30 days after the last activity; also deleted when the person deletes the session.
-   The ADR (ADR-072, Proposed) carries the detail: not end-to-end, a purge job and an orphan sweeper,
-   and the key store still to be chosen. Owner approval of the ADR is still needed.
+   The ADR (ADR-072, Accepted 2026-12-06) carries the detail: not end-to-end, a purge job and an orphan sweeper,
+   and the key store still to be chosen by the builder.
 
 ## 12. This spec's own calls (please check)
 

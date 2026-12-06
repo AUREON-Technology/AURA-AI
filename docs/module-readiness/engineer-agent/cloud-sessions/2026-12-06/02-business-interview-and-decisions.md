@@ -9,6 +9,7 @@ Four material questions were asked (D5 was a later approval of ADR-072's recomme
 | D3 | What happens to the sandbox while an approval waits? | (a) checkpoint, release, restore on approve (recommended); (b) keep running, shorten hold; (c) keep running 24 h | **(a)** | USER | Approval path, hours metering, resume tests |
 | D4 | Retention and protection of session records | (a) encrypted, 30 days after last activity (recommended); (b) 90 days; (c) until user deletes | **(a)** | USER | Purge job, erasure, ADR, consent wording |
 | D5 | Approve the three open recommendations in ADR-072 (decisions 1, 4, 5) | approve / change | **Approved** (2026-12-06, "approve the recommendations in ADR-072") | USER | Separate cloud-session table; application-level encryption with an external key; HTTP read of changed files and Undo as a server-side tool call (ADR-006/011 exception). Does **not** approve the ADR as a whole |
+| D6 | Use the author's recommendations for the remaining open items and accept ADR-072 | accept / change | **Accepted** (2026-12-06, "use your recommendations for the open items and mark ADR-072 Accepted") | USER | Undo allowed in a quarantined context (user-initiated, session's own changed files, not past a push); cloud/desktop fixed at creation (plan decision 8 superseded for Engineer-tab sessions); the plan's hours/caps/pooling/downgrade defaults adopted as settings; ADR-072 Accepted. Owner steps (consent wording, Railway, GitHub App, model slot, reaper location, customers flag) remain actions, not decisions |
 
 ## Inherited decisions (do not re-ask)
 
@@ -22,8 +23,8 @@ From the Railway plan (approved 2026-11-25, decisions 1-13): Railway Sandboxes v
 
 ## Assumptions (not approved)
 
-* A1 above.
-* A2: per-seat hours (20), platform cap (200 h/month, 20 running), Team pooling and downgrade rules are the Railway plan's "defaults chosen without asking", not decisions.
+* ~~A1 above.~~ **A1 closed by D6** (the sheet chooses at creation; fixed).
+* ~~A2: per-seat hours (20), platform cap (200 h/month, 20 running), Team pooling and downgrade rules are the Railway plan's "defaults chosen without asking", not decisions.~~ **A2 closed by D6** (adopted as settings).
 * A3: the "session finished/failed/needs approval" alerts built in phase 6 apply unchanged to cloud sessions (spec: cloud sessions alert all of the person's phones).
 
 ## Deferred / owner

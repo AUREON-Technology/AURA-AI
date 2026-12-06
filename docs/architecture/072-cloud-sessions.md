@@ -1,8 +1,8 @@
 # ADR-072 — Cloud sessions: server-run turns, session records, and customer access to the cloud sandbox
 
-**Status:** Proposed (draft 2026-12-06; **nothing is built**) · **Amends:** ADR-013 (workspaces are now reachable from a bound session), ADR-014 (unchanged rule, new caller), the `AURA_ENGINEER_FOR_CUSTOMERS` startup rule (`config/settings.py`, "phase 1b") · **Reads with:** ADR-006, ADR-011, ADR-013, ADR-014, ADR-029, ADR-060, the Railway sandbox plan (`docs/plans/railway-sandboxes-plan.md`) · **Specs:** `docs/superpowers/specs/2026-12-04-aura-engineer-phone-redesign-design.md` (phase 5) and `2026-12-04-aura-desktop-ide-redesign-design.md` (4.6) · **Readiness:** `docs/module-readiness/engineer-agent/cloud-sessions/2026-12-06/`.
+**Status:** Accepted 2026-12-06 by the owner (**nothing is built**; acceptance is of the design, not of any code) · **Amends:** ADR-013 (workspaces are now reachable from a bound session), ADR-014 (unchanged rule, new caller), the `AURA_ENGINEER_FOR_CUSTOMERS` startup rule (`config/settings.py`, "phase 1b") · **Reads with:** ADR-006, ADR-011, ADR-013, ADR-014, ADR-029, ADR-060, the Railway sandbox plan (`docs/plans/railway-sandboxes-plan.md`) · **Specs:** `docs/superpowers/specs/2026-12-04-aura-engineer-phone-redesign-design.md` (phase 5) and `2026-12-04-aura-desktop-ide-redesign-design.md` (4.6) · **Readiness:** `docs/module-readiness/engineer-agent/cloud-sessions/2026-12-06/`.
 
-**Provenance.** Decisions 1, 3, 4 and 5 below are the owner's answers of 2026-12-06 (D1-D4 in the readiness report) or earlier approved specs. The three items marked **Recommendation** (decisions 1, 4 and 5) were **approved by the owner on 2026-12-06** (D5). The remaining open decisions below are not approved, and this ADR does not become Accepted until the owner says so; no work package may rely on an open decision before then.
+**Provenance.** Decisions 1, 3, 4 and 5 are the owner's answers of 2026-12-06 (D1-D4 in the readiness report) or earlier approved specs. The three Recommendations in decisions 1, 4 and 5 were approved by the owner (D5), and the owner then accepted the author's recommendations for the remaining open items and accepted the ADR (D6), so the items marked **Decided, D6** below are the owner's decisions, taken on the author's recommendation. What stays outside the ADR is listed under "Owner steps"; none of it is a design question.
 
 ## Problem
 
@@ -66,7 +66,7 @@ Events, text, command output, diffs and file contents of a cloud session are **e
 **Approved, D5:** an HTTP read of a cloud session's **changed files** is an exception to "no route reads a user's files" (ADR-006/011, BACKEND_STATUS 2026-11-23). The reasons for that rule were about a user's own computer, reachable only through the daemon; a server workspace is the platform's own sandbox holding a checkout the person put there.
 
 * Reads are owner-scoped, list only files the session changed, refuse secret paths (as `/engineering/runs/{id}/file` does), and cap size.
-* **Undo** restores a file's prior content. Approved: it executes as a server-side tool call under the session's rules, is recorded in run history, and is **not** a free-form file-write route. Whether Undo may run while the session's context is quarantined is open (below).
+* **Undo** restores a file's prior content. Approved: it executes as a server-side tool call under the session's rules, is recorded in run history, and is **not** a free-form file-write route. It is allowed in a quarantined context under the conditions in the closed decisions below (D6).
 * Nothing proxies commands or arbitrary reads to a user's machine; that stays forbidden.
 
 ### 6. Allowance, capacity and consent (from the Railway plan, now required for customers)
@@ -95,13 +95,19 @@ Monthly sandbox hours per plan (setting, starting at 20 per seat, Team pooled) p
 * Everything ships **off by default** and the rollback is `AURA_SANDBOX_ENABLED=false` (the desktop Engineer keeps working).
 * Sandbox cost is real money; the hours caps are not optional.
 
-## Open decisions (owner)
+## Decisions closed at acceptance (D5, D6)
 
-1. ~~Approve Recommendations in decisions 1, 4 and 5~~ **Approved 2026-12-06 (D5):** separate table; application-level encryption with a key held outside the database (the exact key store is still the builder's call, recorded in the implementation PR); the file-read exception and Undo as a tool call.
-2. Whether Undo may run when the session's context is quarantined (ADR-006 taint).
-3. Plan decision 8 (a desktop/cloud switch per conversation) versus the spec's choice at session creation: this ADR assumes the **sheet chooses at creation and the kind is fixed**.
-4. Per-seat hours, platform cap, Team pooling and downgrade handling (plan defaults).
-5. Cloud consent wording; GitHub App registration; Engineer model slot on Railway; where the reaper and purge run in production.
+1. **Approved, D5:** separate table; application-level encryption with a key held outside the database (the exact key store is the builder's call, recorded in the implementation PR); the file-read exception and Undo as a tool call.
+2. **Decided, D6: Undo in a quarantined context is allowed.** Undo is a user-initiated tap, restores a file the session itself changed, and is confined to that session's workspace, so ADR-014's `workspace_local` rule applies (no confirmation for work inside the box). It must not touch a file the session did not change, must not undo anything already pushed (the push is the boundary, ADR-014), and is recorded in run history with who asked. A model-chosen Undo is the same tool under the same policy as any other write.
+3. **Decided, D6: the sheet chooses cloud or desktop at creation and the choice is fixed for the session.** A person who wants the other starts a new session; nothing moves silently (BR-005). This replaces the Railway plan's per-conversation desktop/cloud switch (decision 8) for Engineer-tab sessions. The plan's `execution_target` field on `/chat` is not built by this ADR.
+4. **Decided, D6: the Railway plan's defaults are adopted as settings**, changeable without a code change: 20 sandbox-hours per seat per month; Team pooled across the team with workspaces per person; platform cap 200 hours a month and 20 running at once; staff have no per-person allowance but count towards the platform cap; an allowance that runs out mid-command lets that command finish and refuses the next; a downgrade stops access at once and saved workspaces expire at 72 hours; the Docker runner stays the VPS default and `AURA_SANDBOX_PROVIDER=docker` is unchanged.
+
+## Owner steps (prerequisites to enabling; not design questions)
+
+* **Consent notice wording** must be written and approved by the owner before any customer is enabled. It is a legal and privacy text, so this ADR does not supply it; it must state that the server can read a session's code and output and keeps it 30 days.
+* Railway Pro, the sandbox project and token, and the private broker deployment; GitHub App registration and `AURA_GITHUB_OAUTH_*`; an Engineer-capable model slot on Railway (COMP-001).
+* **Where the purge, orphan sweeper and reaper run in production** (production has no Celery worker or beat today). The builder proposes a place in the implementation PR; the requirement is that they run unattended, are idempotent, and are alerted on when they stop.
+* `AURA_SANDBOX_CUSTOMERS_ENABLED` stays off until staff verification passes (plan step 6); switching it on is the owner's separate decision.
 
 ## Evidence required before "proven"
 
