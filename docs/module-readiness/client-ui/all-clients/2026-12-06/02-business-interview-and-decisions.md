@@ -10,6 +10,7 @@ Date 2026-12-06.
 | D2 | Which spec governs the IDE's Remote Control (key, switches, auto-approve)? | **Split.** Keep no auto-approve (the daemon confirms every remote command or write; 12-05 A1), so **O5 is superseded**. Restore the `XXXX-XXXX-XXXX` key (**O7 stands**) and the two switches (**O8 stands**). | USER, this conversation (recommendation accepted) | UI-001, REQ SEC-001..004; spec 12-04 and 12-05 both need amending |
 
 D2 consequence to carry out: spec `2026-12-04-aura-desktop-ide-redesign-design.md` must mark O5 superseded; `2026-12-05-ide-remote-shared-contract.md` A5 and `2026-12-05-aura-ide-desktop-design.md` A6 (6-character key) must be reversed or re-approved; an ADR is still required before IDE phase 4.
+| D3 | With phone auto-approve dropped, what does the IDE switch "Require approval for each action" do (was OD1)? | Off by default. When on, the IDE asks the user on the computer, in the IDE, before each remote command or write from a paired phone runs, **in addition to** the phone's own approval. The phone approval is never skipped. | USER, this conversation (recommendation accepted) | SEC-003; WP-02 |
 
 ## Prior decisions that already answer questions (not re-asked)
 
@@ -41,9 +42,7 @@ D2 consequence to carry out: spec `2026-12-04-aura-desktop-ide-redesign-design.m
 
 ## Open decisions
 
-| ID | Question | Why it matters | Recommendation |
-|---|---|---|---|
-| OD1 | With phone auto-approve dropped (D2), what does the IDE switch "Require approval for each action" do? O8 defined it as overriding auto-approve, which no longer exists. | Decides SEC-003's behaviour and its test. | Make it mean "also ask on the computer, in the IDE, before each remote action runs", off by default; keep the phone approval either way. Not yet decided by the user. |
+None material. OD1 was decided as D3.
 
 ## Deferred
 

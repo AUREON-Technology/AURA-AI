@@ -25,6 +25,7 @@
 |---|---|
 | D1 | Scope is **all client UI**. |
 | D2 | Remote Control: **split.** Keep "no auto-approve" (the daemon confirms every remote command or write; 12-05 A1), so owner decision O5 is recorded as superseded. Restore the `XXXX-XXXX-XXXX` key (O7) and the two IDE switches (O8). The 6-character key and missing switches are therefore **gaps**, not accepted design. |
+| D3 | "Require approval for each action" (IDE switch) asks on the computer, in the IDE, before each remote action runs, in addition to the phone's approval; off by default. |
 
 ## Result
 
