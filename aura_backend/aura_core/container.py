@@ -512,6 +512,7 @@ class Container:
         self.sandbox_usage = self._build_sandbox_usage_store()
         self.cloud_allowance = self._build_cloud_allowance()
         self.sandbox_runner = self._build_sandbox_runner()
+        self.cloud_gate = self._build_cloud_gate()
         # After the runner, never before: the manager needs it, and a None runner is the signal
         # that this deployment has no workspaces at all.
         self.workspace_manager = self._build_workspace_manager()
@@ -2345,6 +2346,7 @@ class Container:
             host_git=self.host_git,
             github_token_resolver=self._github_token_resolver,
             host_agent_registry=self.host_agent_registry,
+            server_sandbox_gate=self._gate_server_sandbox,
             # Both default to empty (and weather_enabled to False), which registers nothing
             # (list_files/read_file/fetch_url/get_weather were implemented but could never be
             # switched on: audit T-06). An operator opts in with AURA_TOOLS_FILES_ROOT /
@@ -2495,6 +2497,46 @@ class Container:
         return CompositeSandboxRunner(
             host_runner=HostAgentSandboxRunner(self.host_agent_registry),
             fallback=self.server_sandbox_runner,
+        )
+
+    async def _gate_server_sandbox(self, context: Any) -> None:
+        """ADR-072 backstop for the engineer tools' server-side path: a turn whose Engineer comes
+        from the plan (``admit_turn`` stamps ``ENGINEER_VIA_PLAN``) needs the whole cloud rule;
+        staff (no marker) pass exactly as before. Raises ``CloudRefusedError``."""
+        from .ports.cloud_gate import CloudSubject
+        from .tools.cloud_gate import ENGINEER_VIA_PLAN
+
+        if ENGINEER_VIA_PLAN not in context.capabilities:
+            if "engineer_agent" in context.capabilities:
+                # Engineer by role (staff): tell the limits, which otherwise treat them as a
+                # customer with no plan (WP-05 fails closed on an unknown role).
+                self.cloud_allowance.vouch(context.user_id, staff=True)
+            return
+        await self.cloud_gate.require_for_server_sandbox(
+            CloudSubject(context.user_id, by_role=False, plan_engineer=True)
+        )
+
+    def _build_cloud_gate(self) -> Any:
+        """The per-request eligibility rule for the server-side sandbox (ADR-072, WP-04).
+
+        Consent, hours and capacity come from WP-05's ``CloudAllowance``, the object the workspace
+        manager asks too. The GitHub check reads the person's *own* OAuth identity and exists only when
+        per-person OAuth is on, so a shared token can never make a customer "connected".
+        """
+        from .adapters.cloud_gate_defaults import CloudAllowanceLookups, GithubIdentityConnection
+        from .tools.cloud_gate import CloudGate
+
+        limits = CloudAllowanceLookups(self.cloud_allowance)
+
+        github = None
+        if self.settings.github.oauth_enabled:
+            github = GithubIdentityConnection(self.github_identities, self.clock)
+        return CloudGate(
+            sandbox_available=lambda: self.server_sandbox_runner is not None,
+            customers_enabled=self.settings.sandbox.customers_enabled,
+            github=github,
+            consent=limits, allowance=limits, capacity=limits,
+            observe=limits.vouch,
         )
 
     @property
