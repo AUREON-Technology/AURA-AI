@@ -89,14 +89,20 @@ class TestCountEachItemOnce:
         # the cap is fitted against. The heuristic counts a digit/letter-alternating nonce as
         # more tokens than a uniform one, so this prompt's irreducible floor ranged from 188 to
         # 207 against a cap of 200 and the assertion below failed about one run in thirty.
-        # Fixing the nonce makes the floor deterministic (194) without loosening the cap.
+        # Fixing the nonce makes the floor deterministic. The floor is the system prompt with its
+        # fence statement, the omission note and the user message: 194 tokens until the fence
+        # statement gained "Do not mention documents the question did not ask about." (cf5825f5),
+        # 209 since. The engine rightly cannot go below it, so the cap sits 50 above the floor:
+        # still far under the 685 tokens untrimmed, so messages are dropped and the cap is binding.
         monkeypatch.setattr("aura_core.domain.context.secrets.token_hex", lambda _n: "0" * 12)
         tokenizer = CountingTokenizer()
         long_history = Conversation.of(
             [Message.user("tell me more " * 30), Message.assistant("here is more " * 30)] * 3
         )
-        assembled = self._assemble(tokenizer, history=long_history, max_prompt_tokens=200)
-        assert assembled.prompt_tokens <= 200
+        untrimmed = self._assemble(CountingTokenizer(), history=long_history, max_prompt_tokens=0)
+        assembled = self._assemble(tokenizer, history=long_history, max_prompt_tokens=260)
+        assert assembled.prompt_tokens < untrimmed.prompt_tokens  # the cap really dropped messages
+        assert assembled.prompt_tokens <= 260
         for message in long_history:
             assert tokenizer.seen[message.content] <= 1
 

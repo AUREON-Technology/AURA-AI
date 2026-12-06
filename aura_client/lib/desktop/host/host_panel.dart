@@ -347,12 +347,18 @@ class _SmallAuraButton extends StatelessWidget {
           Icon(icon, size: 14, color: fg),
           const SizedBox(width: 6),
         ],
-        Text(
-          label,
-          style: TextStyle(
-            color: fg,
-            fontWeight: FontWeight.w600,
-            fontSize: 12,
+        // Flexible: in the narrowest window at a large text size the card is barely wider than
+        // the icon, and a label that cannot shrink overflows it (NFR-001 text-scale test).
+        Flexible(
+          child: Text(
+            label,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: TextStyle(
+              color: fg,
+              fontWeight: FontWeight.w600,
+              fontSize: 12,
+            ),
           ),
         ),
       ],

@@ -1,0 +1,411 @@
+"""Async, bounded clone for a cloud session (ADR-072 WP-10, G-14): real ``git`` against a local
+repository standing in for GitHub, the real in-memory session store, no mocks of the engine."""
+
+from __future__ import annotations
+
+import asyncio
+import logging
+import os
+from datetime import datetime, timezone
+from pathlib import Path
+from types import SimpleNamespace
+
+import pytest
+
+from aura_core.adapters.cloud_sessions import InMemoryCloudSessionStore
+from aura_core.adapters.host_git import GitAborted, GitCommandError, GitTimeout, HostGitService
+from aura_core.adapters.runtime import FrozenClock
+from aura_core.domain.cloud_clone import CloneLimits, CloneStatus
+from aura_core.domain.cloud_sessions import CloudSession, CloudSessionPayload
+from aura_core.domain.errors import NotFoundError
+from aura_core.tools.cloud_clone import CloneService
+
+from .test_cloud_git_transfer import _LocalRemoteGit
+
+T0 = datetime(2026, 12, 6, 12, 0, tzinfo=timezone.utc)
+REPO = "acme/widgets"
+TOKEN = "ghp_not-a-token-used-only-by-this-test"
+
+
+class _Runner:
+    """Just enough runner for a host-path workspace: where its files are, and a record of commands."""
+
+    def __init__(self, root: Path) -> None:
+        self.root, self.ran = root, []
+
+    async def workspace_path(self, handle) -> str:
+        return str(self.root)
+
+    async def run(self, handle, argv, *, timeout_s=None):
+        self.ran.append(argv)
+        return SimpleNamespace(exit_code=0, stdout="", stderr="")
+
+
+class _Audit:
+    def __init__(self) -> None:
+        self.events = []
+
+    async def record(self, event) -> None:
+        self.events.append(event)
+
+
+async def _session(store: InMemoryCloudSessionStore, owner: str = "alice", sid: str = "a" * 32) -> str:
+    row = CloudSession(session_id=sid, owner_id=owner, repo=REPO, status="running", created_at=T0, updated_at=T0,
+                       last_activity_at=T0, payload=CloudSessionPayload())
+    await store.create_or_get(row)
+    return sid
+
+
+@pytest.fixture
+def rig(tmp_path):
+    git = _LocalRemoteGit(tmp_path / "remotes", timeout_s=60.0)
+    remote = git.make_remote(REPO, {"README.md": "# Widgets\n", "src/app.py": "print('v1')\n"})
+    store, audit = InMemoryCloudSessionStore(), _Audit()
+    root = tmp_path / "ws"
+    root.mkdir()
+    runner = _Runner(root)
+    states: list[dict] = []
+    real_update = store.update
+
+    async def spy(owner, sid, **kw):
+        if kw.get("payload") is not None and kw["payload"].clone:
+            states.append(dict(kw["payload"].clone))
+        return await real_update(owner, sid, **kw)
+
+    store.update = spy  # type: ignore[method-assign]
+
+    async def open_workspace(user, repo):
+        return SimpleNamespace(handle="h", evicted=())
+
+    def build(limits=None, *, git_impl=None, size_probe=None, transfer_for=None):
+        return CloneService(
+            store=store, clock=FrozenClock(T0), limits=limits or CloneLimits(), host_git=git_impl or git, runner=runner,
+            open_workspace=open_workspace, token_resolver=_token, size_probe=size_probe, transfer_for=transfer_for,
+            audit=audit, watch_interval_s=0.02,
+        )
+
+    async def _token(_user):
+        return TOKEN
+
+    return SimpleNamespace(git=git, remote=remote, store=store, audit=audit, root=root, runner=runner,
+                           states=states, build=build, tmp=tmp_path)
+
+
+async def _run(service, sid, owner="alice") -> CloneStatus:
+    await service.start(owner, sid)
+    await service.wait(owner, sid)
+    return await service.status(owner, sid)
+
+
+def _leftovers(root: Path) -> list[str]:
+    return sorted(p.name for p in root.iterdir())
+
+
+class TestProgressStates:
+    async def test_a_clone_goes_queued_cloning_ready_and_places_a_whole_checkout(self, rig) -> None:
+        sid = await _session(rig.store)
+        service = rig.build()
+
+        first, started = await service.start("alice", sid)
+        assert started and first.state == "queued"
+        await service.wait("alice", sid)
+        done = await service.status("alice", sid)
+
+        assert done.state == "ready" and done.percent == 100 and done.path == "widgets" and done.reason_code is None
+        assert (rig.root / "widgets" / "src" / "app.py").read_text() == "print('v1')\n"
+        assert _leftovers(rig.root) == ["widgets"]  # no staging folder left behind
+        seen = [s["state"] for s in rig.states]
+        assert seen[0] == "queued" and "cloning" in seen and seen[-1] == "ready"
+        assert [e.outcome for e in rig.audit.events] == ["ok"]
+
+    async def test_the_session_record_exposes_the_state(self, rig) -> None:
+        sid = await _session(rig.store)
+        await _run(rig.build(), sid)
+        row = await rig.store.get("alice", sid)
+        assert row.as_dict()["clone"]["state"] == "ready" and row.as_dict(with_payload=True)["clone"]["path"] == "widgets"
+
+    async def test_a_session_with_no_clone_reports_none(self, rig) -> None:
+        sid = await _session(rig.store)
+        assert await rig.build().status("alice", sid) is None
+        assert (await rig.store.get("alice", sid)).as_dict()["clone"] is None
+
+    async def test_starting_twice_returns_the_same_job(self, rig) -> None:
+        sid = await _session(rig.store)
+        service = rig.build()
+        a, first = await service.start("alice", sid)
+        b, second = await service.start("alice", sid)
+        assert first and not second and b.state in ("queued", "cloning")
+        await service.wait("alice", sid)
+        c, third = await service.start("alice", sid)
+        assert not third and c.state == "ready"  # finished: not cloned again
+
+    async def test_progress_is_parsed_from_git_while_it_runs(self, rig) -> None:
+        sid = await _session(rig.store)
+        seen: list[tuple[str, int | None]] = []
+
+        class Spy(_LocalRemoteGit):
+            async def clone(self, repo, **kw):
+                inner = kw["on_progress"]
+
+                def tap(line):
+                    inner(line)
+                    seen.append((line, None))
+
+                kw["on_progress"] = tap
+                return await super().clone(repo, **kw)
+
+        spy = Spy(rig.tmp / "remotes", timeout_s=60.0)
+        await _run(rig.build(git_impl=spy), sid)
+        assert seen, "git reported no progress lines"
+
+
+class TestLimits:
+    async def test_over_the_size_limit_fails_with_a_code_and_leaves_nothing(self, rig) -> None:
+        sid = await _session(rig.store)
+        service = rig.build(CloneLimits(max_repo_bytes=1))
+        status = await _run(service, sid)
+
+        assert status.state == "failed" and status.reason_code == "clone_repo_too_large" and status.path is None
+        assert "limit" in status.message
+        assert _leftovers(rig.root) == []  # no checkout, no staging
+        assert [e.detail["reason_code"] for e in rig.audit.events] == ["clone_repo_too_large"]
+
+    async def test_the_size_estimate_refuses_before_anything_is_transferred(self, rig) -> None:
+        sid = await _session(rig.store)
+        calls: list[str] = []
+
+        class Counting(_LocalRemoteGit):
+            async def clone(self, repo, **kw):
+                calls.append(repo)
+                return await super().clone(repo, **kw)
+
+        async def probe(_user, _repo):
+            return 900 * 1024 * 1024
+
+        service = rig.build(git_impl=Counting(rig.tmp / "remotes"), size_probe=probe)
+        status = await _run(service, sid)
+        assert status.reason_code == "clone_repo_too_large" and calls == []
+
+    async def test_an_estimate_under_the_limit_does_not_block(self, rig) -> None:
+        sid = await _session(rig.store)
+
+        async def probe(_u, _r):
+            return 1024
+
+        assert (await _run(rig.build(size_probe=probe), sid)).state == "ready"
+
+    async def test_an_unreachable_estimate_does_not_block_the_clone(self, rig) -> None:
+        sid = await _session(rig.store)
+
+        async def probe(_u, _r):
+            raise RuntimeError("github down")
+
+        assert (await _run(rig.build(size_probe=probe), sid)).state == "ready"
+
+    async def test_too_many_files_fails_and_cleans_up(self, rig) -> None:
+        sid = await _session(rig.store)
+        status = await _run(rig.build(CloneLimits(max_files=1)), sid)  # the repo has 2 files
+        assert status.reason_code == "clone_too_many_files" and _leftovers(rig.root) == []
+
+    async def test_files_at_exactly_the_limit_pass(self, rig) -> None:
+        sid = await _session(rig.store)
+        assert (await _run(rig.build(CloneLimits(max_files=2)), sid)).state == "ready"
+
+    async def test_size_at_the_boundary(self, rig) -> None:
+        from aura_core.tools.cloud_clone import tree_stats
+
+        sid = await _session(rig.store)
+        probe_dir = rig.tmp / "probe"
+        await rig.git.clone(REPO, dest=probe_dir, depth=50)
+        size, files = tree_stats(probe_dir)
+        assert files == 2
+        assert (await _run(rig.build(CloneLimits(max_repo_bytes=size)), sid)).state == "ready"
+        await rig.store.delete("alice", sid)
+        import shutil
+
+        shutil.rmtree(rig.root / "widgets")
+        sid = await _session(rig.store)
+        assert (await _run(rig.build(CloneLimits(max_repo_bytes=size - 1)), sid)).reason_code == "clone_repo_too_large"
+
+    async def test_a_timeout_fails_with_its_code_and_cleans_up(self, rig) -> None:
+        sid = await _session(rig.store)
+
+        class Slow(_LocalRemoteGit):
+            async def clone(self, repo, *, dest, **kw):
+                dest.mkdir(parents=True)
+                (dest / "partial").write_text("half")
+                raise GitTimeout("git clone timed out after 1s")
+
+        status = await _run(rig.build(git_impl=Slow(rig.tmp / "remotes")), sid)
+        assert status.reason_code == "clone_timeout" and _leftovers(rig.root) == []
+
+    async def test_host_git_really_kills_a_clone_past_its_deadline(self, rig) -> None:
+        dest = rig.tmp / "slow"
+        with pytest.raises(GitTimeout):
+            await rig.git.clone(REPO, dest=dest, timeout_s=0.0001, on_progress=lambda _l: None)
+        assert not dest.exists()
+
+    async def test_host_git_really_stops_a_clone_when_the_watcher_says_so(self, rig) -> None:
+        dest = rig.tmp / "watched"
+
+        async def watch():
+            return "clone_repo_too_large"
+
+        with pytest.raises(GitAborted) as caught:
+            await rig.git.clone(REPO, dest=dest, watch=watch, watch_interval_s=0.0)
+        assert caught.value.reason == "clone_repo_too_large" and not dest.exists()
+
+    async def test_depth_is_applied(self, rig) -> None:
+        sid = await _session(rig.store)
+        seed = rig.remote.parent / f"{REPO.replace('/', '__')}.seed"
+        for n in range(3):
+            (seed / f"f{n}.txt").write_text(str(n))
+            from .test_cloud_git_transfer import _setup_git
+
+            _setup_git(seed, "add", "-A")
+            _setup_git(seed, "commit", "-q", "-m", f"c{n}")
+            _setup_git(seed, "push", "-q", rig.remote.as_uri(), "main")
+        await _run(rig.build(CloneLimits(depth=2)), sid)
+        log = await rig.git.log(rig.root / "widgets", limit=50)
+        assert len(log.splitlines()) == 2
+
+
+class TestFailureAndRetry:
+    async def test_a_failed_clone_leaves_no_half_checkout_that_looks_ready(self, rig) -> None:
+        sid = await _session(rig.store)
+
+        class Broken(_LocalRemoteGit):
+            async def clone(self, repo, *, dest, **kw):
+                dest.mkdir(parents=True)
+                (dest / ".git").mkdir()
+                raise GitCommandError("fatal: could not read from remote repository")
+
+        service = rig.build(git_impl=Broken(rig.tmp / "remotes"))
+        status = await _run(service, sid)
+        assert status.state == "failed" and status.reason_code == "clone_failed"
+        assert _leftovers(rig.root) == []
+        assert not await rig.git.is_repository(rig.root / "widgets")
+
+    async def test_retry_after_failure_is_a_fresh_attempt_that_can_succeed(self, rig) -> None:
+        sid = await _session(rig.store)
+        flaky = {"fail": True}
+
+        class Flaky(_LocalRemoteGit):
+            async def clone(self, repo, **kw):
+                if flaky["fail"]:
+                    raise GitCommandError("fatal: network unreachable")
+                return await super().clone(repo, **kw)
+
+        service = rig.build(git_impl=Flaky(rig.tmp / "remotes", timeout_s=60.0))
+        first = await _run(service, sid)
+        assert first.state == "failed" and first.attempts == 1
+
+        flaky["fail"] = False
+        again, started = await service.start("alice", sid)
+        assert started and again.attempts == 2 and again.reason_code is None
+        await service.wait("alice", sid)
+        final = await service.status("alice", sid)
+        assert final.state == "ready" and final.attempts == 2
+        assert (rig.root / "widgets" / "README.md").exists()
+
+    async def test_a_clone_left_running_by_a_restart_reads_as_interrupted_and_can_be_retried(self, rig) -> None:
+        sid = await _session(rig.store)
+        stale = CloneStatus(state="cloning", phase="receiving", percent=40, started_at=T0, updated_at=T0)
+        row = await rig.store.get("alice", sid)
+        await rig.store.update("alice", sid, at=T0, payload=CloudSessionPayload(clone=stale.as_dict()))
+        service = rig.build()  # a new process: no live task
+
+        got = await service.status("alice", sid)
+        assert got.state == "failed" and got.reason_code == "clone_interrupted"
+        assert (await _run(service, sid)).state == "ready"
+
+    async def test_a_cancelled_clone_ends_failed_not_stuck_running(self, rig) -> None:
+        sid = await _session(rig.store)
+        gate = asyncio.Event()
+
+        class Hang(_LocalRemoteGit):
+            async def clone(self, repo, *, dest, **kw):
+                dest.mkdir(parents=True)
+                gate.set()
+                await asyncio.sleep(30)
+
+        service = rig.build(git_impl=Hang(rig.tmp / "remotes"))
+        await service.start("alice", sid)
+        await gate.wait()
+        await service.shutdown()
+        status = await service.status("alice", sid)
+        assert status.state == "failed" and status.reason_code == "clone_interrupted" and _leftovers(rig.root) == []
+
+    async def test_an_existing_checkout_is_reused_not_recloned(self, rig) -> None:
+        sid = await _session(rig.store)
+        await rig.git.clone(REPO, dest=rig.root / "widgets")
+        status = await _run(rig.build(), sid)
+        assert status.state == "ready" and _leftovers(rig.root) == ["widgets"]
+
+    async def test_a_transfer_failure_is_cleaned_up_in_the_sandbox(self, rig) -> None:
+        sid = await _session(rig.store)
+
+        class Transfer:
+            async def import_repository(self, handle, source, destination):
+                raise RuntimeError("upload broke")
+
+        service = rig.build(transfer_for=lambda runner, handle: Transfer())
+        status = await _run(service, sid)
+        assert status.state == "failed" and ["rm", "-rf", "--", "widgets"] in rig.runner.ran
+
+
+class TestIsolation:
+    async def test_another_person_cannot_start_or_read_a_clone(self, rig) -> None:
+        sid = await _session(rig.store, owner="alice")
+        service = rig.build()
+        with pytest.raises(NotFoundError):
+            await service.start("bob", sid)
+        with pytest.raises(NotFoundError):
+            await service.status("bob", sid)
+        assert await service.status("alice", sid) is None and _leftovers(rig.root) == []
+
+    async def test_two_people_clone_the_same_repository_independently(self, rig) -> None:
+        a, b = await _session(rig.store, "alice", "a" * 32), await _session(rig.store, "bob", "b" * 32)
+
+        def per_user(user_dir: str) -> CloneService:
+            root = rig.tmp / user_dir
+            root.mkdir()
+
+            async def open_ws(user, repo):
+                return SimpleNamespace(handle=user_dir, evicted=())
+
+            return CloneService(store=rig.store, clock=FrozenClock(T0), limits=CloneLimits(), host_git=rig.git,
+                                runner=_Runner(root), open_workspace=open_ws, watch_interval_s=0.02)
+
+        alice, bob = per_user("w_alice"), per_user("w_bob")
+        await asyncio.gather(alice.start("alice", a), bob.start("bob", b))
+        await asyncio.gather(alice.wait("alice", a), bob.wait("bob", b))
+        assert (await alice.status("alice", a)).state == "ready" and (await bob.status("bob", b)).state == "ready"
+        assert (rig.tmp / "w_alice" / "widgets" / "README.md").exists() and (rig.tmp / "w_bob" / "widgets").exists()
+
+
+class TestTokenStaysOnTheHost:
+    async def test_no_status_log_audit_or_checkout_holds_the_token(self, rig, caplog) -> None:
+        sid = await _session(rig.store)
+
+        class Leaky(_LocalRemoteGit):
+            async def clone(self, repo, **kw):
+                raise GitCommandError(f"fatal: unable to access 'https://x-access-token:{TOKEN}@github.com/{repo}.git/'")
+
+        with caplog.at_level(logging.DEBUG):
+            status = await _run(rig.build(git_impl=Leaky(rig.tmp / "remotes")), sid)
+
+        assert status.state == "failed"
+        blob = " ".join([
+            str(status.as_dict()), str((await rig.store.get("alice", sid)).as_dict(with_payload=True)),
+            " ".join(r.getMessage() + str(r.__dict__) for r in caplog.records),
+            " ".join(str(e.detail) + e.action + e.resource for e in rig.audit.events),
+        ])
+        assert TOKEN not in blob and "x-access-token" not in blob
+
+    async def test_a_successful_clone_leaves_the_token_out_of_the_checkout(self, rig) -> None:
+        sid = await _session(rig.store)
+        await _run(rig.build(), sid)
+        needle = TOKEN.encode()
+        files = [p for p in (rig.root / "widgets").rglob("*") if p.is_file()]
+        assert files and not [p for p in files if needle in p.read_bytes()]

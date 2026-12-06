@@ -1,7 +1,11 @@
+import 'dart:async';
+
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 import 'package:intl/intl.dart';
 
 import 'package:aura_client/core/design_system/components/aura_refresh_action.dart';
@@ -12,6 +16,7 @@ import 'package:aura_client/features/chat/presentation/widgets/sandbox_diff_view
 import 'package:aura_client/features/chat/presentation/widgets/sandbox_terminal_view.dart';
 import 'package:aura_client/l10n/l10n.dart';
 
+import '../data/engineer_file_repository.dart' show EngineerFileTarget;
 import '../data/engineer_run_repository.dart';
 import 'engineer_changes_view.dart';
 import 'output_blocks_view.dart';
@@ -462,6 +467,18 @@ class _EngineerRunDetailBody extends StatelessWidget {
           Text(run.path!, style: AuraTypography.code(palette, color: palette.textPrimary)),
           const SizedBox(height: AuraSpacing.xs),
           EngineerChangesView(run: run),
+          Align(
+            alignment: AlignmentDirectional.centerStart,
+            child: TextButton.icon(
+              key: const ValueKey('engineer-open-file'),
+              icon: const Icon(Icons.open_in_new, size: 16),
+              label: Text(context.l10n.engineerFileOpen),
+              onPressed: () => unawaited(context.push(
+                '/engineer-file',
+                extra: EngineerFileTarget.run(run.id, path: run.path!, added: run.linesAdded, removed: run.linesRemoved),
+              )),
+            ),
+          ),
         ] else if (run.sandboxTranscript != null &&
             run.sandboxTranscript!.trim().isNotEmpty) ...[
           const SizedBox(height: AuraSpacing.md),

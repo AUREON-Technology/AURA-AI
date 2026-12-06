@@ -230,7 +230,7 @@ def register_remote_ops(
 
     @router.post("/remote/pair/keys", status_code=201)
     async def create_key(request: Request, payload: CreateKeyRequest | None = None, caller: Any = Depends(principal)) -> Any:
-        """Make a pairing key: six characters shown ``A7K-92X``, ten minutes, single use. Cancels the
+        """Make a pairing key: twelve characters shown ``XXXX-XXXX-XXXX``, ten minutes, single use. Cancels the
         account's older pending key. Ten a hour."""
         await enforce_rate_limit(request, caller, "read")
         owner = owner_of(caller)

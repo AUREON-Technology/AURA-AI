@@ -339,7 +339,7 @@ def critique_answer(
             "unsupported_reference", "info",
             "the answer mentions "
             + ", ".join(f"`{m}`" for m in missing)
-            + ", which no tool result or request in this task mentions",
+            + ", which no tool result, attachment or request in this task mentions",
         ))
     return findings
 

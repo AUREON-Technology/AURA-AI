@@ -15,9 +15,16 @@ import 'package:aura_client/features/chat/data/chat_connection_error.dart';
 import 'package:aura_client/features/chat/data/chat_repository.dart';
 import 'package:aura_client/features/chat/data/server_approvals.dart';
 import 'package:aura_client/features/chat/data/turn_meta.dart';
+import 'package:aura_client/features/engineering/data/cloud_sessions_repository.dart';
+import 'package:aura_client/features/engineering/data/host_devices_repository.dart';
+import 'package:aura_client/features/engineering/data/remote_sessions_repository.dart';
 
 /// How a session stands, most urgent first.
 enum EngineerSessionStatus { needsApproval, running, done, failed, stopped }
+
+/// Where a session runs: a chat this device holds (on the person's computer or with no code), a
+/// server-run cloud session, or a session the IDE publishes from a linked computer.
+enum EngineerSessionOrigin { local, cloud, ide }
 
 class EngineerSession {
   const EngineerSession({
@@ -29,7 +36,30 @@ class EngineerSession {
     this.workspaceRoot,
     this.archived = false,
     this.heldUntil,
+    this.origin = EngineerSessionOrigin.local,
+    this.project,
+    this.branch,
+    this.computerName,
   });
+
+  final EngineerSessionOrigin origin;
+
+  /// The project the session belongs to, where the server says: an IDE session's project name, a
+  /// cloud session's repository. Null when nothing says.
+  final String? project;
+
+  /// The project's branch, where the IDE reports one. Never guessed.
+  final String? branch;
+
+  /// The linked computer an IDE session runs on, when known.
+  final String? computerName;
+
+  /// The route that opens this session.
+  String get path => switch (origin) {
+        EngineerSessionOrigin.local => '/engineer-session/${Uri.encodeComponent(id)}',
+        EngineerSessionOrigin.cloud => '/engineer-cloud-session/${Uri.encodeComponent(id)}',
+        EngineerSessionOrigin.ide => '/engineer-remote-session/${Uri.encodeComponent(id)}',
+      };
 
   /// The conversation id.
   final String id;
@@ -190,3 +220,92 @@ final engineerSessionsProvider = Provider.autoDispose<AsyncValue<List<EngineerSe
   }
   return AsyncData(sessions);
 });
+
+EngineerSessionStatus _cloudStatus(String status) => switch (status) {
+      'waiting_approval' => EngineerSessionStatus.needsApproval,
+      'running' => EngineerSessionStatus.running,
+      'failed' => EngineerSessionStatus.failed,
+      'stopped' || 'expired' => EngineerSessionStatus.stopped,
+      _ => EngineerSessionStatus.done,
+    };
+
+EngineerSessionStatus _ideStatus(RemoteSessionStatus status) => switch (status) {
+      RemoteSessionStatus.running => EngineerSessionStatus.running,
+      RemoteSessionStatus.waitingApproval => EngineerSessionStatus.needsApproval,
+      RemoteSessionStatus.done => EngineerSessionStatus.done,
+      RemoteSessionStatus.failed => EngineerSessionStatus.failed,
+    };
+
+/// Cloud and IDE sessions as list entries. A session this device already holds as a chat is not
+/// listed twice. Pure: the lists come in, the merged list goes out, sorted by the existing rule
+/// (needs approval, then running, then newest).
+List<EngineerSession> mergeEngineerSessions({
+  required List<EngineerSession> local,
+  List<CloudSession> cloud = const [],
+  List<RemoteSession> ide = const [],
+  List<RemoteProject> projects = const [],
+  List<PairedComputer> computers = const [],
+}) {
+  final known = {for (final s in local) s.id};
+  final epoch = DateTime.fromMillisecondsSinceEpoch(0);
+  final merged = <EngineerSession>[
+    ...local,
+    for (final c in cloud)
+      if (c.sessionId.isNotEmpty && known.add(c.sessionId))
+        EngineerSession(
+          id: c.sessionId,
+          origin: EngineerSessionOrigin.cloud,
+          title: c.title.isNotEmpty ? c.title : null,
+          status: _cloudStatus(c.status),
+          updatedAt: c.updatedAt ?? epoch,
+          project: c.repo.isNotEmpty ? c.repo : null,
+          archived: c.archived,
+        ),
+    for (final r in ide)
+      if (known.add(r.sessionId))
+        () {
+          final project = projects.where((p) => p.projectId == r.projectId && p.linkId == r.linkId).firstOrNull;
+          final computer = computers.where((c) => c.linkId == r.linkId).firstOrNull;
+          return EngineerSession(
+            id: r.sessionId,
+            origin: EngineerSessionOrigin.ide,
+            title: r.title.isNotEmpty ? r.title : null,
+            status: _ideStatus(r.status),
+            updatedAt: r.updatedAt ?? epoch,
+            project: project?.name,
+            branch: project?.branch,
+            computerName: project?.desktopName ?? computer?.name,
+          );
+        }(),
+  ]..sort(_byUrgencyThenNewest);
+  return merged;
+}
+
+/// What the Engineer home lists: this device's sessions, plus the cloud sessions and the IDE
+/// sessions the server knows. The local list shows at once; the other two join when they arrive,
+/// and a server without them (cloud off, no IDE routes, an error) adds nothing rather than failing
+/// the page: the local list is what the person is waiting for.
+final engineerHomeSessionsProvider = Provider.autoDispose<AsyncValue<List<EngineerSession>>>((ref) {
+  final local = ref.watch(engineerSessionsProvider);
+  if (!local.hasValue) return local;
+  return AsyncData(mergeEngineerSessions(
+    local: local.requireValue,
+    cloud: ref.watch(cloudSessionsListProvider).value ?? const [],
+    ide: ref.watch(remoteSessionsProvider).value ?? const [],
+    projects: ref.watch(remoteProjectsProvider).value ?? const [],
+    computers: ref.watch(pairedComputersProvider).value?.computers ?? const [],
+  ));
+});
+
+/// Asks for every list the Engineer home shows again: the held approvals, this device's sessions,
+/// the cloud and IDE sessions, the projects and the paired computers.
+void refreshEngineerSessions(WidgetRef ref) {
+  ref
+    ..invalidate(_serverHeldProvider)
+    ..invalidate(_latestRepliesProvider)
+    ..invalidate(engineerSessionsProvider)
+    ..invalidate(cloudSessionsListProvider)
+    ..invalidate(remoteSessionsProvider)
+    ..invalidate(remoteProjectsProvider)
+    ..invalidate(pairedComputersProvider);
+}

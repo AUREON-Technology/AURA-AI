@@ -81,13 +81,27 @@ final pushRegistrarProvider = Provider<PushRegistrar>(
 );
 
 /// Where a tap on an alert goes, or null for one this app has no screen for.
+///
+/// A session id means different things by family: a phone-linked IDE session's id belongs to the
+/// joined session page, a cloud session's to its own page, a local chat's to the chat. An unknown
+/// family is treated as a local chat (the only one a bare id has ever meant); no id opens Engineer
+/// home.
 String? routeForPush(PushOpen open) => switch (open.type) {
-      'session_finished' || 'session_failed' || 'chat_reply' || 'approval_needed' =>
-        open.sessionId.isEmpty ? '/engineer-history' : '/engineer-session/${Uri.encodeComponent(open.sessionId)}',
+      'session_finished' || 'session_failed' || 'chat_reply' || 'approval_needed' => _sessionRoute(open),
       'plan_ready' || 'task_finished' =>
         open.taskId.isEmpty ? '/engineer-tasks' : '/engineer-tasks/${Uri.encodeComponent(open.taskId)}',
       _ => null,
     };
+
+String _sessionRoute(PushOpen open) {
+  if (open.sessionId.isEmpty) return '/engineer-history';
+  final id = Uri.encodeComponent(open.sessionId);
+  if (open.sessionKind == 'ide' || (open.sessionKind.isEmpty && open.linkId.isNotEmpty)) {
+    return '/engineer-remote-session/$id';
+  }
+  if (open.sessionKind == 'cloud') return '/engineer-cloud-session/$id';
+  return '/engineer-session/$id';
+}
 
 /// Listened to for the life of the signed-in app (from `signedInSessionProvider`): keeps the
 /// registration fresh and opens screens from taps.

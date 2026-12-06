@@ -96,6 +96,40 @@ With no build in `aura_web/app-build/`, `/app/` answers a plain "not built yet" 
     got **no** new deployment and still served the published build at 16:49:26 UTC. One observation
     after one merge, not a standing guarantee; check Railway's deployment list after the next merge.
     To restore the old behaviour, reconnect a GitHub trigger on `main` in the dashboard.
+  - **It came back, and the site was clobbered (2026-12-06).** Read through Railway's API
+    (read-only), `AURA-Web` again had a GitHub trigger on `AUREON-Technology/AURA-AI` `main`
+    (the repository is now under that organization). Why it reappeared is not established; nothing
+    in the repository re-adds it. Railway deployed every merge from git: `01b8b73` (a backend-only merge) went
+    `SUCCESS` at 09:50 UTC and was the live deployment, so `/app/` answered the "not built yet"
+    page, `/app/app-version.json` and `/desktop-ide/download/latest.json` answered 404. Other
+    merges were `SKIPPED` ("CI check suite failed"), `FAILED` or stuck `WAITING` on CI.
+  - **Why nothing republished the app:** the web workflow's own gate had been red on `main` since
+    `16547f9e`. `aura_client/test/data_key_crypto_test.dart` ("signing out forgets the account key
+    but keeps a key to write with") failed because `readEncryptionBackupKey()` in
+    `encryption_runtime_io.dart` let a `path_provider` failure escape, and sign-out now calls it
+    through `forgetDataKeys`. The `build` job failed at `flutter test`, `deploy-web` was skipped,
+    and 6 of the last 7 completed runs failed. Fixed by making that read answer "no key" on
+    failure, as the web version already did (PR #410, the same change). Reproduced locally
+    before the fix (1 failed, 15 passed in that file) and fixed after (16 passed); `flutter
+    analyze` clean.
+  - **Done 2026-12-06:** the trigger was deleted again through the API
+    (`deploymentTriggerDelete`, trigger `a085765b-bc05-4e07-871a-11e83cd4ff7e`); read back,
+    `AURA-Web` has no deployment triggers and keeps root directory `/` and the repository as its
+    source, and `AURA-AI` (the backend) kept its own. **Observed after (2026-12-06, #424
+    merged at 10:40 UTC):** the merge `3563df0` made no new git deployment on `AURA-Web`; the
+    deployment queued by the old trigger (`587f43a`, `WAITING`) ended `REMOVED`, superseded by
+    the workflows' CLI uploads (10:52 and 10:53 UTC). `Web App Main Channel` and `Desktop Main
+    Channel` both passed (the web gate green for the first time that day, `deploy-web` included, with
+    its own live check), and the live site then served `/app/app-version.json` at `3563df0`,
+    `/desktop-ide/download/latest.json` (200) and `/app/` (200). A manual run of `Web Service Guard`
+    passed. One merge, one observation: not a standing guarantee.
+  - **Keep the trigger off.** Deleting it does not stop someone reconnecting it, so
+    `.github/workflows/web-service-guard.yml` runs every six hours (and on demand) and fails when
+    `/app/app-version.json` is not served. A red run means the trigger is back or the
+    publishing workflows have not succeeded since the last clobber. To check by hand: Railway
+    dashboard, `AURA-Web`, Settings, Source (no connected repository trigger), or
+    `deploymentTriggers(projectId, environmentId, serviceId)` in the GraphQL API returning no
+    edges.
 
 ## Owner setup (nothing here can be done from the repository)
 
@@ -263,7 +297,9 @@ image built under `nginx -t`. No installer was published, so none was carried.
   page behind sign-in, has not been observed or checked by any sweep.
 - The workflow path: `web-app-main-channel.yml`, `RAILWAY_WEB_TOKEN`, the live-installer handover
   and the two-workflow deploy have **never run** (billing block). The one publish was manual.
-- That the GitHub trigger stays off across merges (one merge observed, above).
+- That the GitHub trigger stays off across merges. It did not once (2026-12-06, above); after the
+  second deletion one merge (#424) has been observed to leave it off. The guard has run once, by
+  hand, not yet on its six-hourly schedule.
 - The user import (customer-sign-in.md step 5), so existing accounts' continuity on a Firebase uid
   is unobserved beyond the one account above. A returning customer whose Firebase uid is not their
   stored subject, and whose uid already has a row, gets a second empty account with no warning

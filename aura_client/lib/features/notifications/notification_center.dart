@@ -6,6 +6,8 @@ import '../../core/database/database.dart';
 import '../../core/database/database_provider.dart';
 import '../../core/design_system/design_system.dart';
 import '../../core/network/aura_api_error.dart';
+import '../../core/network/aura_failure.dart';
+import '../../core/network/aura_failure_view.dart';
 import '../../core/platform/aura_platform.dart';
 import '../../l10n/l10n.dart';
 import '../chat/data/chat_repository.dart';
@@ -303,11 +305,15 @@ class _NotificationSheet extends ConsumerWidget {
                         padding: EdgeInsets.all(AuraSpacing.xl),
                         child: Center(child: CircularProgressIndicator()),
                       ),
-                      error: (_, _) => Padding(
+                      error: (error, _) => Padding(
                         padding: const EdgeInsets.all(AuraSpacing.xl),
-                        child: AuraEmptyState(
-                          icon: Icons.error_outline,
-                          title: context.l10n.notificationsLoadFailed,
+                        child: AuraFailureView(
+                          failure: AuraFailure.from(error),
+                          showDetail: false,
+                          onRetry: () {
+                            ref.invalidate(notificationsProvider);
+                            ref.invalidate(serverInboxProvider);
+                          },
                         ),
                       ),
                     ),

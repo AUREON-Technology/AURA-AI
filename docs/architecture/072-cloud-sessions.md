@@ -102,6 +102,8 @@ Monthly sandbox hours per plan (setting, starting at 20 per seat, Team pooled) p
 3. **Decided, D6: the sheet chooses cloud or desktop at creation and the choice is fixed for the session.** A person who wants the other starts a new session; nothing moves silently (BR-005). This replaces the Railway plan's per-conversation desktop/cloud switch (decision 8) for Engineer-tab sessions. The plan's `execution_target` field on `/chat` is not built by this ADR.
 4. **Decided, D6: the Railway plan's defaults are adopted as settings**, changeable without a code change: 20 sandbox-hours per seat per month; Team pooled across the team with workspaces per person; platform cap 200 hours a month and 20 running at once; staff have no per-person allowance but count towards the platform cap; an allowance that runs out mid-command lets that command finish and refuses the next; a downgrade stops access at once and saved workspaces expire at 72 hours; the Docker runner stays the VPS default and `AURA_SANDBOX_PROVIDER=docker` is unchanged.
 
+**Implementation note (WP-06, built, not proven).** Decision 3 is implemented behind `AURA_APPROVAL_HOLD_ENABLED` (default off) by `tools/approval_holds.py`: the hold window is applied by the resolved persona (Engineer only), the save-and-release happens when the turn ends, Approve restores *before* the confirmation is claimed, and the call-digest binding of ADR-006 is untouched. A missing checkpoint refuses with `workspace_lost` and creates nothing; a failed save leaves the sandbox running. The hold record lives in the `Cache` port (no migration), so restoring from another worker needs the shared cache. No live broker run has happened.
+
 ## Owner steps (prerequisites to enabling; not design questions)
 
 * **Consent notice wording** must be written and approved by the owner before any customer is enabled. It is a legal and privacy text, so this ADR does not supply it; it must state that the server can read a session's code and output and keeps it 30 days.
@@ -112,3 +114,12 @@ Monthly sandbox hours per plan (setting, starting at 20 per seat, Team pooled) p
 ## Evidence required before "proven"
 
 Per CLAUDE.md, built is not proven. This ADR is satisfied only by: the committed live report of a real broker run (the plan's `verify-railway-sandboxes`, still to be written); a written live check with a real phone (start in cloud, lock the phone mid-turn, receive each alert, approve after a wait, undo, stop); `pytest` and the legacy `unittest` suite; the migration round trip on a real Postgres; the cross-tenant tests above; `flutter analyze` and `flutter test` counts quoted.
+
+## As built: file view and Undo (WP-08)
+
+`api/cloud_session_files.py`, `tools/workspace_changes.py`, `domain/workspace_changes.py`, and the tool `undo_file_change` in `tools/coding.py`. The exception in decision 5 is honoured as worded: owner-scoped, changed files only, secret paths refused, size-capped, no proxy to a user's machine; Undo is a server-side tool call under the session's rules, recorded in run history with who asked, not a free-form write route. Choices the ADR left to the builder:
+
+* **"Changed by the session"** is whatever differs from the branch's merge base with the repository's default branch (working tree, index, commits) plus untracked files. **The boundary Undo restores to is the branch's upstream**, which `git_push` already records in the workspace; with no push it is the merge base (or `HEAD` when there is no remote). So the push is the boundary: a pushed change is shown as `pushed` and refused (`already_pushed`), and an edit made after a push goes back to what was pushed.
+* **Reads never start a workspace** (`workspace.state` is `ready`, `asleep` or `no_workspace`); only Undo may wake one, through the same admission a turn uses.
+* **Quarantine:** the tool is `workspace_local`, which is what makes Undo work in a quarantined context; its limits (own changed files, never past a push, no secret files) are enforced in the tool itself, so a model-chosen call has the same limits.
+

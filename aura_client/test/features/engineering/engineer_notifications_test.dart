@@ -230,5 +230,36 @@ void main() {
       expect(routeForPush(const PushOpen(type: 'session_finished')), '/engineer-history');
       expect(routeForPush(const PushOpen(type: 'something_new')), isNull);
     });
+
+    // FR-004 / UI-003: every session alert type x every session family.
+    group('routeForPush by session family', () {
+      const sessionTypes = ['session_finished', 'session_failed', 'chat_reply', 'approval_needed'];
+      for (final type in sessionTypes) {
+        test('$type: an IDE session opens the joined session page', () {
+          expect(routeForPush(PushOpen(type: type, sessionId: 'r 1', linkId: 'l1', sessionKind: 'ide')),
+              '/engineer-remote-session/r%201');
+        });
+        test('$type: a link id alone (older server) still means an IDE session', () {
+          expect(routeForPush(PushOpen(type: type, sessionId: 'r1', linkId: 'l1')), '/engineer-remote-session/r1');
+        });
+        test('$type: a cloud session opens its own page', () {
+          expect(routeForPush(PushOpen(type: type, sessionId: 'c 1', sessionKind: 'cloud')),
+              '/engineer-cloud-session/c%201');
+        });
+        test('$type: a local chat opens its own page', () {
+          expect(routeForPush(PushOpen(type: type, sessionId: 's1')), '/engineer-session/s1');
+          expect(routeForPush(PushOpen(type: type, sessionId: 's1', sessionKind: 'local')), '/engineer-session/s1');
+        });
+        test('$type: an empty id opens Engineer home, whatever the family', () {
+          for (final kind in ['', 'ide', 'cloud', 'local']) {
+            expect(routeForPush(PushOpen(type: type, sessionKind: kind, linkId: kind == 'ide' ? 'l1' : '')),
+                '/engineer-history');
+          }
+        });
+        test('$type: an unknown family falls back to a local chat, not a crash', () {
+          expect(routeForPush(PushOpen(type: type, sessionId: 's1', sessionKind: 'future')), '/engineer-session/s1');
+        });
+      }
+    });
   });
 }

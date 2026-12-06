@@ -3,9 +3,12 @@
 Stdlib only (ADR-001). Four things live here:
 
 * **Pairing keys** -- the phone makes a short key, the desktop redeems it (the opposite direction
-  from ``/auth/desktop/pair``, which pairs a *daemon* to an account and is untouched). A key is six
-  characters from an alphabet without look-alikes, shown ``A7K-92X``, valid ten minutes, single use,
-  and only ever redeemable by the account that made it.
+  from ``/auth/desktop/pair``, which pairs a *daemon* to an account and is untouched). A key is twelve
+  characters from an alphabet without look-alikes, shown ``XXXX-XXXX-XXXX`` (decision D2,
+  2026-12-06; the earlier six-character ``A7K-92X`` is superseded), valid ten minutes, single use,
+  and only ever redeemable by the account that made it. 31 symbols ** 12 is about 7.9e17 keys
+  (~59.5 bits); with five wrong tries per account per ten minutes (``api/remote_control.py``) the
+  chance of hitting a live key is about 6e-18 per key, against ~6e-9 for six characters.
 * **Device links** -- one phone <-> one desktop, with when each side was last seen and how long the
   phone may stay silent before the link goes idle.
 * **Projects and sessions** -- what the IDE reports (it alone can see its own disk): a project's name
@@ -37,7 +40,9 @@ __all__ = [
 
 #: No 0/O, 1/I/L: read off a phone screen and typed into a computer.
 KEY_ALPHABET = "ABCDEFGHJKMNPQRSTUVWXYZ23456789"
-KEY_LENGTH = 6
+KEY_LENGTH = 12
+#: Displayed in groups of this many characters, joined by hyphens.
+KEY_GROUP = 4
 KEY_TTL_S = 600
 #: A desktop that heartbeated this recently counts as online (the IDE sends one every 30 s).
 HEARTBEAT_ONLINE_S = 90
@@ -61,8 +66,8 @@ def generate_key() -> str:
 
 
 def normalize_key(raw: str) -> str | None:
-    """The six characters, upper-cased, from any spelling (``a7k-92x``, ``A7K 92X``); ``None`` when
-    it cannot be a key."""
+    """The twelve characters, upper-cased, from any case or hyphen/space placement
+    (``abcd-efgh-jkmn``, ``ABCD EFGH JKMN``, ``abcdefghjkmn``); ``None`` when it cannot be a key."""
     key = re.sub(r"[\s-]", "", str(raw or "")).upper()
     if len(key) != KEY_LENGTH or any(ch not in KEY_ALPHABET for ch in key):
         return None
@@ -70,7 +75,7 @@ def normalize_key(raw: str) -> str | None:
 
 
 def format_key(key: str) -> str:
-    return f"{key[:3]}-{key[3:]}"
+    return "-".join(key[i:i + KEY_GROUP] for i in range(0, len(key), KEY_GROUP))
 
 
 def valid_client_id(value: str, field_name: str) -> str:
@@ -91,7 +96,7 @@ def clip(text: Any, limit: int) -> tuple[str, bool]:
 class PairingKey:
     pairing_id: str
     owner_id: str
-    key: str  # normalised, six characters
+    key: str  # normalised, twelve characters
     created_at: datetime
     expires_at: datetime
     phone_name: str | None = None

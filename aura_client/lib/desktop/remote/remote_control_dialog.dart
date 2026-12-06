@@ -257,7 +257,7 @@ class _RemoteControlDialogState extends ConsumerState<RemoteControlDialog> {
   }
 }
 
-/// Shows `A7K-92X` as the person types: upper-case, key alphabet only, hyphen after three.
+/// Shows `XXXX-XXXX-XXXX` as the person types: upper-case, key alphabet only, hyphen every four.
 class _PairingKeyFormatter extends TextInputFormatter {
   @override
   TextEditingValue formatEditUpdate(

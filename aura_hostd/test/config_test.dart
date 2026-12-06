@@ -20,6 +20,32 @@ void main() {
 
   tearDown(() => configDir.deleteSync(recursive: true));
 
+  group('remote_terminal (decision D2, spec 12-04 O8)', () {
+    test('is off by default and when the key is absent or not a JSON true', () {
+      expect(store.load().remoteTerminal, isFalse);
+      file.writeAsStringSync(jsonEncode({'backend_url': 'https://a.example'}));
+      expect(store.remoteTerminalEnabled(), isFalse);
+      for (final value in <Object?>['true', 1, 'yes', null]) {
+        file.writeAsStringSync(jsonEncode({'backend_url': 'https://a.example', 'remote_terminal': value}));
+        expect(store.remoteTerminalEnabled(), isFalse, reason: '$value');
+      }
+    });
+
+    test('persists per computer, independent of remote_control, and survives re-pairing', () {
+      store.save(DaemonConfig(backendUrl: 'https://a.example', authToken: 't', remoteTerminal: true));
+      expect(store.remoteTerminalEnabled(), isTrue);
+      expect(store.remoteControlEnabled(), isFalse);
+      store.saveCredentials(backendUrl: 'https://b.example', authToken: 'new');
+      expect(store.remoteTerminalEnabled(), isTrue);
+    });
+
+    test('an unreadable file counts as off', () {
+      store.save(DaemonConfig(backendUrl: 'https://a.example', authToken: 't', remoteTerminal: true));
+      file.writeAsStringSync('{"remote_terminal": tru');
+      expect(store.remoteTerminalEnabled(), isFalse);
+    });
+  });
+
   group('remote_control (WP8, D-10b)', () {
     test('is off when there is no config file at all', () {
       expect(store.load().remoteControl, isFalse);

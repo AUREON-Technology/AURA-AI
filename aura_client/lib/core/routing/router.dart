@@ -26,7 +26,10 @@ import '../../features/engineering/presentation/engineer_projects_page.dart';
 import '../../features/engineering/presentation/engineer_remote_control_page.dart';
 import '../../features/engineering/presentation/engineer_remote_session_page.dart';
 import '../../features/engineering/presentation/engineer_home_page.dart';
+import '../../features/engineering/data/engineer_file_repository.dart' show EngineerFileTarget;
+import '../../features/engineering/presentation/engineer_file_page.dart';
 import '../../features/engineering/presentation/engineer_session_page.dart';
+import '../../features/engineering/presentation/cloud_session_page.dart';
 import '../../features/engineering/presentation/new_session_sheet.dart';
 import '../../features/engineering/presentation/engineer_workspaces_page.dart';
 import '../../features/engineering/presentation/engineer_preferences_page.dart';
@@ -117,6 +120,9 @@ class ShellLayout extends ConsumerWidget {
   /// Engineer's pages, which the Engineer tab opens.
   static bool isEngineerPath(String path) =>
       path.startsWith('/engineer-session') ||
+      path.startsWith('/engineer-cloud-session') ||
+      path.startsWith('/engineer-cloud-files') ||
+      path.startsWith('/engineer-file') ||
       path.startsWith('/engineer-history') ||
       path.startsWith('/engineer-activity') ||
       path.startsWith('/engineer-remote-control') ||
@@ -969,6 +975,27 @@ final routerProvider = Provider<GoRouter>((ref) {
             },
           ),
           EngineerRoute(
+            path: '/engineer-cloud-session/:id',
+            page: (context, state) {
+              final start = state.extra is CloudSessionStart ? state.extra! as CloudSessionStart : null;
+              return CloudSessionPage(
+                sessionId: state.pathParameters['id']!,
+                initialMessage: start?.message,
+                sendInitial: start?.send ?? false,
+              );
+            },
+          ),
+          EngineerRoute(
+            path: '/engineer-cloud-files/:id',
+            page: (context, state) => EngineerChangedFilesPage(sessionId: state.pathParameters['id']!),
+          ),
+          EngineerRoute(
+            path: '/engineer-file',
+            page: (context, state) => state.extra is EngineerFileTarget
+                ? EngineerFilePage(target: state.extra! as EngineerFileTarget)
+                : const EngineerHomePage(),
+          ),
+          EngineerRoute(
             path: '/engineer-remote-control',
             page: (context, state) => const EngineerRemoteControlPage(),
           ),
@@ -986,7 +1013,10 @@ final routerProvider = Provider<GoRouter>((ref) {
           ),
           EngineerRoute(
             path: '/engineer-remote-session/:id',
-            page: (context, state) => EngineerRemoteSessionPage(sessionId: state.pathParameters['id']!),
+            page: (context, state) => EngineerRemoteSessionPage(
+              sessionId: state.pathParameters['id']!,
+              initialMessage: state.extra is String ? state.extra! as String : null,
+            ),
           ),
           EngineerRoute(
             path: '/engineer-notifications',

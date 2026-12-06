@@ -1,0 +1,33 @@
+import { expect, test } from "@playwright/test";
+
+// UI-021: the console had no light-theme and no phone-width test. Light follows the browser's
+// prefers-color-scheme; a pill's text colour there is the AA-safe `--*-text` token (UI-010), not
+// the status colour (see tests/unit/pill-contrast.spec.ts for the ratios).
+
+test.use({ colorScheme: "light", viewport: { width: 390, height: 844 } });
+
+test("light theme at 390 px: pills use the AA text tokens and nothing scrolls sideways", async ({ page }) => {
+  await page.goto("/login");
+  await page.getByRole("button", { name: "SuperAdmin mock login" }).click();
+  await expect(page.getByText("SuperAdmin").first()).toBeVisible();
+
+  expect(await page.evaluate(() => getComputedStyle(document.documentElement).colorScheme)).toBe("light");
+
+  // Sign-in lands on Overview by a client-side redirect; navigating before it finishes aborts it.
+  await expect(page).not.toHaveURL(/\/login/);
+  for (const path of ["/", "/audit", "/learning"]) {
+    if (new URL(page.url()).pathname !== path) await page.goto(path);
+    await expect(page.getByRole("heading", { level: 1 }).first()).toBeVisible();
+    const overflow = await page.evaluate(() => ({
+      scroll: document.documentElement.scrollWidth,
+      client: document.documentElement.clientWidth,
+    }));
+    expect(overflow.scroll, `${path} scrolls sideways at 390 px`).toBeLessThanOrEqual(overflow.client);
+  }
+
+  // Learning's "recommended" badge is the ok tone: emerald-800 in light, not #047857.
+  await page.goto("/learning");
+  const badge = page.getByText("recommended", { exact: true });
+  await expect(badge).toBeVisible();
+  expect(await badge.evaluate((el) => getComputedStyle(el).color)).toBe("rgb(6, 95, 70)");
+});

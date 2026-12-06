@@ -546,6 +546,24 @@ async def _erase_core(
     if consent_store is not None:
         # D-03: the record of agreeing to send code to Anthropic is personal data too.
         await step("engineer_consent", lambda: consent_store.delete_for_owner(owner_id))
+    cloud_manager = getattr(container, "workspace_manager", None)
+    if cloud_manager is not None and getattr(container, "cloud_sandbox_runner", None) is not None:
+        # ADR-072 WP-05: the person's cloud sandboxes and saved checkpoints, at the vendor. First,
+        # and a vendor refusal fails the step (so the account row stays and the call can be retried)
+        # rather than leaving a person's code at a vendor with nothing that names it.
+        await step("cloud_sandboxes", lambda: cloud_manager.erase_owner(owner_id))
+    cloud_retention = getattr(container, "cloud_retention", None)
+    if cloud_retention is not None:
+        # ADR-072 WP-07: every cloud session of the person (archived too), with its chat and turn
+        # logs. After the sandbox step above, which already removed their vendor objects; a session
+        # that cannot be removed fails the step so the account row stays and the call can be retried.
+        await step("cloud_sessions", lambda: cloud_retention.erase_owner(owner))
+    cloud_consent = getattr(container, "cloud_consent", None)
+    if cloud_consent is not None:
+        await step("cloud_consent", lambda: cloud_consent.delete_for_owner(owner_id))
+    sandbox_usage = getattr(container, "sandbox_usage", None)
+    if sandbox_usage is not None:
+        await step("sandbox_usage", lambda: sandbox_usage.delete_for_owner(owner))
     custom_agents = getattr(container, "custom_agents", None)
     if custom_agents is not None:
         # The instructions a person wrote into their own agents are theirs (migration 0036).

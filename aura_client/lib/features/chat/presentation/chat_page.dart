@@ -257,7 +257,12 @@ class _ChatPageState extends ConsumerState<ChatPage> {
                         },
                         loading: () => Center(child: CircularProgressIndicator(color: palette.brand)),
                         error: (err, _) => Center(
-                          child: AuraFailureView(failure: AuraFailure.from(err)),
+                          child: AuraFailureView(
+                            failure: AuraFailure.from(err),
+                            // A local database error has no wording a user should see.
+                            showDetail: false,
+                            onRetry: () => ref.invalidate(chatMessagesStreamProvider(activeSessionId)),
+                          ),
                         ),
                       )),
                     ),

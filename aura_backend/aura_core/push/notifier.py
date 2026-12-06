@@ -134,7 +134,7 @@ class PushNotifier:
                     self._last_reply.pop(old, None)
             message = PushMessage(
                 title="AURA", body="You have a new reply.", collapse_key=f"reply-{session_id}",
-                data={"type": "chat_reply", "session_id": session_id, "link_id": link_id},
+                data={"type": "chat_reply", "session_id": session_id, "link_id": link_id, "session_kind": "ide"},
             )
             return await self._deliver(user_id, message)
         except Exception:  # noqa: BLE001
@@ -152,7 +152,7 @@ class PushNotifier:
             body = "A code session has finished." if kind == NotificationKind.SESSION_FINISHED else "A code session has failed."
             message = PushMessage(
                 title="AURA", body=body, collapse_key=f"session-{session_id}",
-                data={"type": kind, "session_id": session_id, "link_id": link_id},
+                data={"type": kind, "session_id": session_id, "link_id": link_id, "session_kind": "ide"},
             )
             return await self._deliver(user_id, message)
         except Exception:  # noqa: BLE001

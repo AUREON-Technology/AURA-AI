@@ -251,10 +251,12 @@ class _PairKeyDialogState extends ConsumerState<_PairKeyDialog> {
     }
   }
 
-  /// `A7K-92X`: the six characters with a hyphen in the middle, easier to read aloud and type.
+  /// `XXXX-XXXX-XXXX`: the twelve characters in groups of four, easier to read aloud and type.
   static String _shown(String key) {
     final plain = key.replaceAll('-', '');
-    return plain.length == 6 ? '${plain.substring(0, 3)}-${plain.substring(3)}' : key;
+    return plain.length == 12
+        ? '${plain.substring(0, 4)}-${plain.substring(4, 8)}-${plain.substring(8)}'
+        : key;
   }
 
   @override
