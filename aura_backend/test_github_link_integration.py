@@ -97,7 +97,6 @@ class TestGitHubLinkIntegration(unittest.TestCase):
         jwt_auth.get_redis_client = lambda: None
         oauth_state.get_redis_client = lambda: None
         self.github_user = {"id": 4242, "login": "victim-gh"}
-
         self.exchanges = 0
 
         async def exchange_code(**_):
@@ -197,12 +196,21 @@ class TestGitHubLinkIntegration(unittest.TestCase):
 
             self.assertEqual(done.status_code, 200, done.text)
             self.assertEqual(self._linked_to(client, subject), 4242)
-            # G-07 (#409): a double submit gets a friendly page, but the state is still spent once:
-            # the second POST exchanges no code and links nothing more.
+            # Audit G-07: a double-submitted form is answered kindly ("already submitted") for two
+            # minutes, but the state is still single-use -- the code is exchanged exactly once.
             self.assertEqual(again.status_code, 200, again.text)
-            self.assertIn("already submitted", again.text)
-            self.assertEqual(self.exchanges, 1, "the state is single-use: one code exchange")
+            self.assertIn("already submitted", again.text.lower())
+            self.assertEqual(self.exchanges, 1, "a replay must never exchange the code again")
             self.assertEqual(self._linked_to(client, subject), 4242)
+
+    def test_an_unknown_state_is_refused(self):
+        """A state nobody handed out (or one long expired) is an error, not a friendly page."""
+        with self._client() as client:
+            response = client.post(
+                "/api/v3/integrations/github/callback/confirm", data={"state": "never-issued", "code": "c"}
+            )
+            self.assertEqual(response.status_code, 400)
+            self.assertEqual(self.exchanges, 0)
 
     def test_a_github_account_linked_elsewhere_is_refused(self):
         self.github_user = {"id": 777, "login": "taken"}

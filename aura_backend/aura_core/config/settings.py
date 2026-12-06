@@ -66,6 +66,7 @@ __all__ = [
     "McpSettings",
     "OpenToolsSettings",
     "ExtractionSettings",
+    "ServerRunTurnSettings",
     "AdvisorySettings",
     "OpsSettings",
     "GitHubSettings",
@@ -2377,6 +2378,10 @@ class SandboxSettings:
     #: the private broker, ``aura_sandbox_broker/``).
     provider: str = "docker"
     broker_url: str = ""
+    #: ADR-072: whether a paying customer (Engineer by plan, not by role) may use the server-side
+    #: sandbox at all. Off until staff verification passes; only the owner turns it on. Staff are
+    #: never affected by it.
+    customers_enabled: bool = False
     #: Cloud sandbox limits (ADR-072 decision 6; the Railway plan's adopted defaults). Settings,
     #: not constants: changing any is a variable, not a release. They bind the ``railway``
     #: provider only; the Docker runner keeps ``max_workspaces`` / ``max_running`` above.
@@ -2454,6 +2459,7 @@ class SandboxSettings:
             proxy_url=_env("SANDBOX_PROXY_URL", "") or "",
             provider=(_env("SANDBOX_PROVIDER", "docker") or "docker").strip().lower(),
             broker_url=(_env("SANDBOX_BROKER_URL", "") or "").strip(),
+            customers_enabled=_bool("SANDBOX_CUSTOMERS_ENABLED", False),
             monthly_hours_per_seat=_float("SANDBOX_MONTHLY_HOURS_PER_SEAT", 20.0, minimum=0.0, maximum=744.0),
             platform_monthly_hours=_float("SANDBOX_PLATFORM_MONTHLY_HOURS", 200.0, minimum=0.0, maximum=1_000_000.0),
             platform_max_running=_int("SANDBOX_PLATFORM_MAX_RUNNING", 20, minimum=1, maximum=1000),
@@ -3103,6 +3109,49 @@ class ReleaseSettings:
 
 
 @dataclass(frozen=True, slots=True)
+class ServerRunTurnSettings:
+    """Server-run turns (ADR-072 decision 1): ``POST /chat/stream`` with ``detach=true`` hands the turn
+    to a runner that survives the sender's disconnect; a device follows it by sequence number.
+
+    **Off by default.** With ``enabled=False`` the stream behaves exactly as before and a request
+    with ``detach=true`` is refused (400 ``server_run_disabled``).
+    """
+
+    enabled: bool = False
+    #: How long a run's frames and record stay readable after its last activity.
+    log_ttl_s: int = 172_800
+    #: Frames kept per run; older ones are dropped and a follower is told (``gap``).
+    max_frames: int = 5000
+    #: Hard ceiling on one run; it then fails with ``run_timeout``.
+    max_run_s: int = 1800
+    #: How often the running process refreshes the run's heartbeat, and how long a silent run is
+    #: believed. A ``running`` run whose heartbeat is older reads as ``interrupted`` (its worker died).
+    heartbeat_s: int = 10
+    stale_after_s: int = 60
+    #: Longest a ``/chat/runs/{id}/events`` long-poll waits for a new frame.
+    follow_max_wait_s: int = 25
+
+    def __post_init__(self) -> None:
+        if self.stale_after_s < 3 * self.heartbeat_s:
+            raise ConfigurationError(
+                "AURA_SERVER_RUN_TURNS_STALE_AFTER_S must be at least 3 x AURA_SERVER_RUN_TURNS_HEARTBEAT_S",
+                details={"stale_after_s": self.stale_after_s, "heartbeat_s": self.heartbeat_s},
+            )
+
+    @classmethod
+    def from_env(cls) -> "ServerRunTurnSettings":
+        return cls(
+            enabled=_bool("SERVER_RUN_TURNS_ENABLED", False),
+            log_ttl_s=_int("SERVER_RUN_TURNS_LOG_TTL_S", 172_800, minimum=60, maximum=30 * 86_400),
+            max_frames=_int("SERVER_RUN_TURNS_MAX_FRAMES", 5000, minimum=10, maximum=100_000),
+            max_run_s=_int("SERVER_RUN_TURNS_MAX_RUN_S", 1800, minimum=10, maximum=86_400),
+            heartbeat_s=_int("SERVER_RUN_TURNS_HEARTBEAT_S", 10, minimum=1, maximum=300),
+            stale_after_s=_int("SERVER_RUN_TURNS_STALE_AFTER_S", 60, minimum=3, maximum=3600),
+            follow_max_wait_s=_int("SERVER_RUN_TURNS_FOLLOW_MAX_WAIT_S", 25, minimum=1, maximum=60),
+        )
+
+
+@dataclass(frozen=True, slots=True)
 class AuraSettings:
     environment: Environment = Environment.LOCAL
     debug: bool = False
@@ -3135,6 +3184,7 @@ class AuraSettings:
     email: EmailSettings = field(default_factory=EmailSettings)
     control: ControlSettings = field(default_factory=ControlSettings)
     extraction: ExtractionSettings = field(default_factory=ExtractionSettings)
+    server_run_turns: ServerRunTurnSettings = field(default_factory=ServerRunTurnSettings)
 
     @classmethod
     def from_env(cls) -> "AuraSettings":
@@ -3182,6 +3232,7 @@ class AuraSettings:
             email=EmailSettings.from_env(),
             control=ControlSettings.from_env(),
             extraction=ExtractionSettings.from_env(),
+            server_run_turns=ServerRunTurnSettings.from_env(),
         )
 
     # -- validation --------------------------------------------------------------------
@@ -3201,9 +3252,13 @@ class AuraSettings:
         if self.security.engineer_for_customers:
             # SaaS P1-E: a customer's Engineer runs on their own computer only. Each of these
             # would hand customers something that belongs to the operator or is not built for them.
-            if self.sandbox.enabled:
-                problems.append("AURA_ENGINEER_FOR_CUSTOMERS needs AURA_SANDBOX_ENABLED=false: the server "
-                                "sandbox is not open to customers yet (phase 1b)")
+            # ADR-072 decision 2: the server sandbox is no longer refused here. Whether a given
+            # customer may use it is decided on every request (``tools/cloud_gate.py``): their
+            # plan, ``AURA_SANDBOX_CUSTOMERS_ENABLED`` (default off), their own GitHub, consent,
+            # allowance and capacity. Everything below stays a startup refusal.
+            if self.sandbox.enabled and self.sandbox.customers_enabled and not self.github.oauth_enabled:
+                problems.append("AURA_SANDBOX_CUSTOMERS_ENABLED needs AURA_GITHUB_OAUTH_ENABLED: a "
+                                "customer's cloud session uses their own GitHub, never a shared token")
             if self.github.enabled and not self.github.oauth_enabled:
                 problems.append("AURA_ENGINEER_FOR_CUSTOMERS needs AURA_GITHUB_OAUTH_ENABLED (or GitHub off): "
                                 "AURA_GITHUB_ENABLED alone shares the operator's token with every customer")

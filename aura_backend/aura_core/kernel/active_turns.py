@@ -24,6 +24,7 @@ import asyncio
 import json
 import time
 import uuid
+import weakref
 from contextlib import contextmanager
 from dataclasses import dataclass, field
 from typing import Any, Iterator
@@ -80,6 +81,10 @@ class ActiveTurns:
         self._by_user: dict[str, list[TrackedTurn]] = {}
         #: A ``Cache`` (``ports/storage.py``) shared by every gateway worker, or ``None`` (one process).
         self.shared = shared
+        #: Tasks a stop was asked of (``stop_user`` / ``stop_task`` / a cross-worker stop). A server-run
+        #: turn's runner asks :meth:`consume_stop` when it is cancelled, to tell "the kill switch"
+        #: from "the process is shutting down" even when the cancel landed outside the kernel.
+        self._stopped_tasks: "weakref.WeakSet[asyncio.Task]" = weakref.WeakSet()
 
     # -- cross-worker events (only with ``shared``) --------------------------------------------
 
@@ -135,6 +140,7 @@ class ActiveTurns:
             return
         if op == "stop":
             entry.stopped = True
+            self._stopped_tasks.add(entry.task)
             entry.task.cancel()
         elif op == "pause" and not entry.paused:
             entry.paused, entry.paused_at = True, time.monotonic()
@@ -205,9 +211,37 @@ class ActiveTurns:
             if entry.stopped or entry.task is None or entry.task.done():
                 continue
             entry.stopped = True
+            self._stopped_tasks.add(entry.task)
             entry.task.cancel()
             stopped.append(StoppedTurn(entry.turn_id, entry.kind, round(now - entry.started_at, 3)))
         return stopped
+
+    def stop_task(self, user_id: str, task: "asyncio.Task") -> bool:
+        """Cancel the turn tracked on exactly ``task`` (a server-run turn's runner task); whether one was.
+
+        Idempotent, as :meth:`stop_user`: a turn already marked stopped, or finished, is not touched
+        again. Another user's turn is never matched."""
+        for entry in list(self._by_user.get(user_id, ())):
+            if entry.task is not task or entry.stopped or task.done():
+                continue
+            entry.stopped = True
+            self._stopped_tasks.add(task)
+            task.cancel()
+            return True
+        return False
+
+    def is_tracked(self, user_id: str, task: "asyncio.Task") -> bool:
+        return any(e.task is task for e in self._by_user.get(user_id, ()))
+
+    def mark_stopped(self, task: "asyncio.Task") -> None:
+        self._stopped_tasks.add(task)
+
+    def consume_stop(self, task: "asyncio.Task") -> bool:
+        """Whether a stop was asked of ``task``; forgets it, so the answer is given once."""
+        if task in self._stopped_tasks:
+            self._stopped_tasks.discard(task)
+            return True
+        return False
 
     # -- pause / resume / redirect (ADR-059) ------------------------------------------------
 

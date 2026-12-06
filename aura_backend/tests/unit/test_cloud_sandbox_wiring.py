@@ -111,10 +111,14 @@ class TestSettings:
 
         assert "SANDBOX" not in _problems(settings)
 
-    def test_customers_are_still_refused_a_server_sandbox(self, configure) -> None:
+    def test_the_server_sandbox_is_no_longer_a_startup_refusal_for_customers(self, configure) -> None:
+        """ADR-072 decision 2 replaced this clause with the per-request gate
+        (``tests/unit/test_cloud_gate.py``). The customer flag stays off by default, so the
+        sandbox is still closed to customers until the owner opens it."""
         settings = _cloud(configure, ENGINEER_FOR_CUSTOMERS="true")
 
-        assert "AURA_ENGINEER_FOR_CUSTOMERS needs AURA_SANDBOX_ENABLED=false" in _problems(settings)
+        assert not any("SANDBOX_ENABLED=false" in p for p in _problems(settings))
+        assert settings.sandbox.customers_enabled is False
 
     def test_the_token_is_not_part_of_the_settings_object(self, configure) -> None:
         assert _TOKEN not in repr(_cloud(configure).sandbox)
