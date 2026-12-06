@@ -292,17 +292,21 @@ class TestLifecycle:
         await h.settle()
         assert await h.status(task) == TaskStatus.CANCELLED
 
-    async def test_shutdown_cancels_running_work_and_marks_every_task(self) -> None:
+    async def test_shutdown_cancels_running_work_and_hands_waiting_tasks_back(self) -> None:
         h = Harness()
         running = await h.submit("running")
         waiting = await h.submit("waiting")
         await h.settle()
         await h.queue.stop()
         assert h.cancelled == ["running"]
-        for task in (running, waiting):
-            final = await h.store.get("u", task.id)
-            assert final.status == TaskStatus.FAILED
-            assert final.error["kind"] == "server_shutdown" and final.error["retryable"] is True
+        # A task that was running cannot be resumed, so it is failed for good ...
+        final = await h.store.get("u", running.id)
+        assert final.status == TaskStatus.FAILED
+        assert final.error["kind"] == "server_shutdown" and final.error["retryable"] is True
+        # ... but one that never started is not lost with the process (KAN-191): it stays queued,
+        # held by nobody, for the next start to pick up.
+        kept = await h.store.get("u", waiting.id)
+        assert kept.status == TaskStatus.QUEUED and kept.orphaned is True
         assert h.queue.stats() == {"running": 0, "queued": 0, "max_concurrent": 1, "max_queued": 50}
 
     async def test_a_crashing_runner_fails_the_task_and_not_the_queue(self) -> None:

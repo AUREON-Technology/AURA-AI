@@ -29,6 +29,17 @@ class TestPostgresAuditSink:
         assert params[4] == "tool.execute"
         assert params[6] == "allow"
 
+    async def test_record_many_is_one_batched_statement(self) -> None:
+        conn = _FakePgConn()
+        sink = _sink(conn)
+        await sink.record_many([
+            AuditEvent(action="tool.a", actor="alice", outcome="success", resource="a"),
+            AuditEvent(action="tool.b", actor="alice", outcome="error", resource="b"),
+        ])
+        batches = [c for c in conn.calls if c[0] == "executemany"]
+        assert len(batches) == 1 and not [c for c in conn.calls if c[0] == "execute"]
+        assert [row[4] for row in batches[0][2]] == ["tool.a", "tool.b"]
+
     async def test_query_filters_actor_and_action_prefix(self) -> None:
         conn = _FakePgConn()
         sink = _sink(conn)
@@ -83,6 +94,9 @@ class _FakePgConn:
     async def execute(self, sql, *params):
         self.calls.append(("execute", " ".join(sql.split()), params))
         return "INSERT 0 1"
+
+    async def executemany(self, sql, args):
+        self.calls.append(("executemany", " ".join(sql.split()), list(args)))
 
     async def fetch(self, sql, *params):
         self.calls.append(("fetch", " ".join(sql.split()), params))

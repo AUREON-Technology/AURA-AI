@@ -33,15 +33,17 @@ from __future__ import annotations
 
 import asyncio
 import itertools
+import random
 from collections import defaultdict
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta, timezone
 from typing import Any, Awaitable, Callable, Mapping
 
 from ..domain.errors import RateLimitedError
+from ..domain.side_effects import SideEffectLog, side_effect_scope
 from ..execution.progress import StepProgress, progress_scope
 from ..observability.logging import get_logger
-from .models import PRIORITIES, AgentTask, TaskOutcome, TaskStatus
+from .models import PRIORITIES, TRANSIENT_ERROR_KINDS, AgentTask, TaskOutcome, TaskStatus
 
 __all__ = ["AgentTaskQueue", "TaskQueueFullError", "is_stale"]
 
@@ -75,6 +77,8 @@ class _Entry:
     finished: bool = False
     #: The running task's step progress (ADR-066), saved with the heartbeat and at the end.
     progress: StepProgress | None = None
+    #: Side-effecting tools this attempt let through (KAN-192).
+    effects: SideEffectLog | None = None
 
 
 def is_stale(task: AgentTask, *, now: datetime, stale_after_s: float) -> bool:
@@ -88,12 +92,16 @@ def is_stale(task: AgentTask, *, now: datetime, stale_after_s: float) -> bool:
 class AgentTaskQueue:
     def __init__(
         self, *, store: Any, runner: Runner, settings: Any, clock: Any = None,
-        on_finished: Any = None,
+        on_finished: Any = None, reservations: Any = None,
     ) -> None:
         self._store = store
         #: Called with the task as recorded once a run ends (ADR-065: plan-ready and finished
         #: notifications). A failure in it is logged and never reaches the task.
         self._on_finished = on_finished
+        #: How a reservation survives its process (KAN-191): an object with ``dump(reservation)``
+        #: -> a JSON-safe dict (or ``None``), ``load(dict)`` -> the reservation, and an async
+        #: ``release(reservation)``. ``None``: tasks carry no reservation to give back.
+        self._reservations = reservations
         self._runner = runner
         self._s = settings
         self._clock = clock
@@ -105,6 +113,7 @@ class AgentTaskQueue:
         self._loop_task: "asyncio.Task[None] | None" = None
         self._beat_task: "asyncio.Task[None] | None" = None
         self._stopping = False
+        self._last_recovery = 0.0
 
     # -- time ------------------------------------------------------------------------------
 
@@ -132,6 +141,7 @@ class AgentTaskQueue:
         logger.info("agent task queue started", extra={
             "max_concurrent": self._s.max_concurrent, "max_queued": self._s.max_queued,
         })
+        await self.recover()
 
     async def stop(self) -> None:
         """Cancel running work, mark every task still held, and stop the loops. Never raises."""
@@ -161,9 +171,28 @@ class AgentTaskQueue:
 
         for entry in list(self._pending.values()):
             self._pending.pop(entry.task_id, None)
-            await self._mark_unfinished(entry, "server_shutdown",
-                                        "the server shut down before this task started")
+            await self._hand_back(entry)
         logger.info("agent task queue stopped")
+
+    async def _hand_back(self, entry: _Entry) -> None:
+        """A task this process never got to is not lost with it (KAN-191): it stays ``queued``,
+        marked as held by nobody, with its reservation kept on the record, and the next process to
+        start takes it up (:meth:`recover`). One that was never fully stored is just dropped."""
+        if not entry.ready:
+            await self._give_back(entry)
+            return
+        try:
+            task = await self._store.get(entry.owner, entry.task_id)
+            if task is None or task.is_terminal:
+                await self._give_back(entry)
+                return
+            if task.status == TaskStatus.QUEUED:
+                await self._store.save(task.with_(orphaned=True, updated_at=self._now()))
+                return
+        except Exception:
+            logger.warning("could not hand a waiting task back on shutdown", exc_info=True)
+        await self._mark_unfinished(entry, "server_shutdown",
+                                    "the server shut down before this task started")
 
     async def _mark_unfinished(self, entry: _Entry, kind: str, message: str) -> None:
         try:
@@ -194,6 +223,7 @@ class AgentTaskQueue:
         entry = self._enter(task, reservation, release)
         try:
             await self._store.create(task, spec)
+            await self._keep_reservation(task, reservation)
         except BaseException:
             self._pending.pop(task.id, None)
             raise
@@ -211,7 +241,8 @@ class AgentTaskQueue:
         entry = self._enter(task, reservation, release)
         try:
             await self._store.set_spec(task.owner, task.id, spec)
-            await self._store.save(task)
+            await self._store.save(task.with_(orphaned=False))
+            await self._keep_reservation(task, reservation)
         except BaseException:
             self._pending.pop(task.id, None)
             raise
@@ -353,7 +384,8 @@ class AgentTaskQueue:
                                   heartbeat_at=now)
                 await self._store.save(task)
                 entry.progress = StepProgress()
-                with progress_scope(entry.progress.note):
+                entry.effects = SideEffectLog(on_first=lambda e=entry: self._persist_side_effects(e))
+                with progress_scope(entry.progress.note), side_effect_scope(entry.effects):
                     outcome = await asyncio.wait_for(
                         self._runner(task, spec), timeout=self._s.task_timeout_s
                     )
@@ -388,6 +420,89 @@ class AgentTaskQueue:
             if outcome is not None:
                 await self._finish(entry, task, outcome)
 
+    async def _persist_side_effects(self, entry: _Entry) -> None:
+        """Write down, as soon as it happens, that this attempt let a side-effecting tool through, so
+        a crash that loses this process still leaves the fact on the record (KAN-192)."""
+        async with entry.lock:
+            latest = await self._store.get(entry.owner, entry.task_id)
+            if latest is not None and not latest.side_effects and latest.status == TaskStatus.RUNNING:
+                await self._store.save(latest.with_(side_effects=True))
+
+    def _final_error(self, entry: _Entry, base: AgentTask, outcome: TaskOutcome) -> dict[str, Any] | None:
+        """The failure as recorded. A task whose attempt changed the world is not offered for a
+        re-run, and one that has used its attempts is ``dead_letter`` (KAN-192)."""
+        error = outcome.error
+        if outcome.status != TaskStatus.FAILED or not error:
+            return error
+        error = dict(error)
+        details = dict(error.get("details") or {})
+        effects = entry.effects
+        if effects is not None and effects.ran:
+            error["retryable"] = False
+            details["side_effects_ran"] = True
+            details["side_effect_tools"] = list(effects.tools)
+        cap = self._s.max_attempts
+        if cap and error.get("retryable") and base.attempts >= cap:
+            error["retryable"] = False
+            details["dead_letter"] = True
+            details["max_attempts"] = cap
+        error["details"] = details
+        return error
+
+    def _backoff(self, auto_retries: int, retry_after: Any) -> float:
+        """Seconds before the next automatic run: doubling from ``auto_retry_base_s``, capped at
+        ``auto_retry_max_s``, jittered by up to 20% so a fleet of tasks that failed together does not
+        come back together, and never sooner than the provider asked (``retry_after``)."""
+        delay = min(self._s.auto_retry_max_s, self._s.auto_retry_base_s * (2 ** auto_retries))
+        delay *= random.uniform(0.8, 1.2)
+        try:
+            delay = max(delay, float(retry_after or 0))
+        except (TypeError, ValueError):
+            pass
+        return min(delay, self._s.auto_retry_max_s)
+
+    async def _auto_retry(
+        self, entry: _Entry, base: AgentTask, status: str, error: Mapping[str, Any] | None,
+        now: datetime,
+    ) -> AgentTask | None:
+        """Run a task that failed for a transient reason again, on its own (KAN-192, opt-in).
+
+        Only a failure that says nothing about the task (``TRANSIENT_ERROR_KINDS``), that is still
+        retryable after the side-effect and attempt checks, and within ``auto_retry_attempts``.
+        A restart (``server_shutdown``) hands the task back for the next process; anything else
+        waits out a backoff in this one. Returns the queued task, or ``None`` when the failure
+        stands."""
+        if (self._s.auto_retry_attempts <= 0 or status != TaskStatus.FAILED or not error
+                or not error.get("retryable") or error.get("kind") not in TRANSIENT_ERROR_KINDS
+                or base.auto_retries >= self._s.auto_retry_attempts or base.cancel_requested):
+            return None
+        shutdown = error.get("kind") == "server_shutdown"
+        if self._stopping and not shutdown:
+            return None
+        if await self._store.spec(entry.owner, entry.task_id) is None:
+            return None
+        if shutdown:
+            queued = base.with_(
+                status=TaskStatus.QUEUED, updated_at=now, finished_at=None, heartbeat_at=now,
+                attempts=base.attempts + 1, auto_retries=base.auto_retries + 1, result=None,
+                error=None, orphaned=True, side_effects=False,
+            )
+            await self._store.save(queued)  # its reservation stays on the record for the next process
+            return queued
+        delay = self._backoff(base.auto_retries, (error.get("details") or {}).get("retry_after"))
+        queued = base.with_(
+            status=TaskStatus.QUEUED, updated_at=now, finished_at=None, heartbeat_at=now,
+            run_at=now + timedelta(seconds=delay), attempts=base.attempts + 1,
+            auto_retries=base.auto_retries + 1, result=None, error=None, orphaned=False,
+            side_effects=False,
+        )
+        await self._store.save(queued)
+        # The reservation moves to the waiting entry; this one returns before it is given back.
+        again = self._enter(queued, entry.reservation, entry.release)
+        again.ready = True
+        self._wake.set()
+        return queued
+
     async def _finish(self, entry: _Entry, task: AgentTask | None, outcome: TaskOutcome) -> None:
         recorded: AgentTask | None = None
         try:
@@ -402,10 +517,15 @@ class AgentTaskQueue:
                         status = TaskStatus.CANCELLED  # a cancel that landed first stays a cancel
                     finished = None if status in (
                         TaskStatus.AWAITING_APPROVAL, TaskStatus.QUEUED) else now
+                    error = self._final_error(entry, base, outcome)
+                    again = await self._auto_retry(entry, base, status, error, now)
+                    if again is not None:
+                        # Not finished: the task is queued again, and keeps its reservation.
+                        return
                     final = base.with_(
                         status=status, updated_at=now, finished_at=finished, heartbeat_at=now,
                         result=outcome.result if outcome.result is not None else base.result,
-                        error=outcome.error, run_id=outcome.run_id or base.run_id,
+                        error=error, run_id=outcome.run_id or base.run_id,
                         turn_id=outcome.turn_id or base.turn_id,
                         cancel_requested=base.cancel_requested and status != TaskStatus.CANCELLED,
                         progress=entry.progress.view() if entry.progress is not None else base.progress,
@@ -444,6 +564,8 @@ class AgentTaskQueue:
 
     async def _beat(self) -> None:
         now = self._now()
+        if now.timestamp() - self._last_recovery >= self._s.stale_after_s / 2:
+            await self.recover()
         for entry in [*self._pending.values(), *self._running.values()]:
             async with entry.lock:
                 if entry.finished:
@@ -464,6 +586,123 @@ class AgentTaskQueue:
                 if task.status in TaskStatus.LIVE:
                     progress = entry.progress.view() if entry.progress is not None else task.progress
                     await self._store.save(task.with_(heartbeat_at=now, progress=progress))
+
+    # -- recovery (KAN-191) ----------------------------------------------------------------
+
+    async def _keep_reservation(self, task: AgentTask, reservation: Any) -> None:
+        """Write down what was reserved, so a process that did not take it can give it back."""
+        if self._reservations is None or reservation is None:
+            return
+        try:
+            dumped = self._reservations.dump(reservation)
+            if dumped is not None:
+                await self._store.set_reservation(task.owner, task.id, dumped)
+        except Exception:
+            logger.warning("could not record a task's reservation", exc_info=True)
+
+    async def _release_recorded(self, task: AgentTask) -> None:
+        """Give back the reservation written down for ``task``, at most once across all workers."""
+        if self._reservations is None:
+            return
+        try:
+            if not await self._store.claim_once(task.owner, "release", task.id):
+                return
+            recorded = await self._store.reservation(task.owner, task.id)
+            if recorded is None:
+                return
+            await self._reservations.release(self._reservations.load(recorded))
+        except Exception:
+            logger.warning("could not give back an interrupted task's reservation", exc_info=True)
+
+    def _orphan(self, task: AgentTask, now: datetime) -> bool:
+        """Whether nobody vouches for ``task``: a clean shutdown handed it back, or its process
+        went silent past the stale threshold."""
+        return task.orphaned or is_stale(task, now=now, stale_after_s=self._s.stale_after_s)
+
+    async def recover(self) -> int:
+        """Take up the tasks no process holds (called at start and then from the heartbeat).
+
+        A waiting task whose process stopped cleanly, or went silent, is put back in this queue
+        (bounded by ``max_recoveries``; its ``run_at`` still applies). A *running* one cannot be
+        re-run -- it may have already acted -- so it is reported ``failed`` / ``interrupted`` with
+        its reservation given back and the finished notification sent. One worker wins each
+        claim; the rest skip it. Never raises. Returns how many tasks it dealt with.
+        """
+        self._last_recovery = self._now().timestamp()
+        handled = 0
+        try:
+            tasks = await self._store.live_tasks(limit=self._s.recover_window)
+        except Exception:
+            logger.warning("task recovery could not list live tasks", exc_info=True)
+            return 0
+        now = self._now()
+        for task in tasks:
+            if self.owns(task.id) or not self._orphan(task, now):
+                continue
+            try:
+                if await self._recover_one(task, requeue=True) is not None:
+                    handled += 1
+            except Exception:
+                logger.warning("could not recover a task", exc_info=True,
+                               extra={"task": task.id})
+        if handled:
+            logger.info("recovered agent tasks", extra={"count": handled})
+            self._wake.set()
+        return handled
+
+    async def _recover_one(self, task: AgentTask, *, requeue: bool) -> AgentTask | None:
+        """Handle one task nobody holds. ``None`` when another worker already claimed it."""
+        marker = f"{task.id}:{task.updated_at.isoformat()}:{task.attempts}:{task.recoveries}"
+        if not await self._store.claim_once(task.owner, "recover", marker):
+            return None
+        now = self._now()
+        spec = await self._store.spec(task.owner, task.id) if task.status == TaskStatus.QUEUED else None
+        if (requeue and task.status == TaskStatus.QUEUED and spec is not None
+                and task.recoveries < self._s.max_recoveries):
+            revived = task.with_(orphaned=False, recoveries=task.recoveries + 1,
+                                 heartbeat_at=now, updated_at=now)
+            await self._store.save(revived)
+            entry = self._enter(revived, None, None)
+            if self._reservations is not None:
+                # The reservation stays on the record; this process only knows how to read it.
+                recorded = await self._store.reservation(task.owner, task.id)
+                if recorded is not None:
+                    entry.reservation = self._reservations.load(recorded)
+                    entry.release = self._reservations.release
+            entry.ready = True
+            return revived
+        message = ("the server that was running this task stopped; submit it again"
+                   if task.status == TaskStatus.RUNNING else
+                   "the server stopped before this task started and it could not be restarted; "
+                   "submit it again")
+        failed = task.with_(
+            status=TaskStatus.FAILED, finished_at=now, updated_at=now, orphaned=False,
+            error={"kind": "interrupted", "retryable": True, "details": {}, "message": message},
+        )
+        await self._store.save(failed)
+        await self._release_recorded(failed)
+        if self._on_finished is not None:
+            try:
+                await self._on_finished(failed)
+            except Exception:
+                logger.warning("a task's finished hook failed", exc_info=True)
+        return failed
+
+    async def settle_stale(self, task: AgentTask) -> AgentTask:
+        """What a read of ``task`` should see: if its process went silent, the task is dealt with
+        now (as :meth:`recover` would) rather than only reported -- the reservation is given back
+        and the notification sent, once, whichever worker or poll gets there first."""
+        if self.owns(task.id) or not self._orphan(task, self._now()):
+            return task
+        try:
+            settled = await self._recover_one(task, requeue=True)
+        except Exception:
+            logger.warning("could not settle a stale task", exc_info=True)
+            return task
+        if settled is not None:
+            self._wake.set()
+            return settled
+        return await self._store.get(task.owner, task.id) or task  # another worker got there first
 
     # -- cancel ----------------------------------------------------------------------------
 

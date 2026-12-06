@@ -149,6 +149,10 @@ class AgentSpec:
     #: rendered prompt as a delimited, lower-priority block, never in place of it. Empty for every
     #: built-in; only a custom agent's resolved spec carries one.
     extra_instruction: str = ""
+    #: The built-in persona a custom agent was built on, as it actually resolved for this turn
+    #: (``None`` for a built-in persona). Persona-specific behaviour keys on this, not on ``id``,
+    #: which for a custom agent is ``custom:<id>`` and so never equals a built-in id (KAN-196).
+    base_id: str | None = None
 
     def __post_init__(self) -> None:
         # An empty prefix matches every name: "everything" spelled so that it reads like a

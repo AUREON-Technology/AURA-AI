@@ -20,11 +20,14 @@ policy stopped it" is exactly the event a reviewer needs to see.
 from __future__ import annotations
 
 import asyncio
+import contextlib
+import contextvars
 import hashlib
 import json
 import re
 import time
-from typing import Any, Awaitable, Callable, Iterable, Mapping, Sequence
+from datetime import datetime, timezone
+from typing import Any, AsyncIterator, Awaitable, Callable, Iterable, Mapping, Sequence
 
 from ..domain.errors import (
     ToolExecutionError,
@@ -36,6 +39,7 @@ from ..domain.events import ToolInvoked
 from ..domain.llm import DataClassification
 from ..domain.messages import ToolCall, ToolResult
 from ..domain.output_schema import output_errors
+from ..domain.side_effects import mark_side_effect
 from ..domain.tools import NESTED_DISPATCH_TAG, ToolPolicyDecision, ToolSensitivity, ToolSpec
 from ..llm.sensitivity import escalate
 from ..observability.logging import get_logger
@@ -58,6 +62,15 @@ PREVIEW_TIMEOUT_S = 15.0
 __all__ = ["ToolRegistry", "ToolExecutionReport"]
 
 logger = get_logger("tools")
+
+
+#: Completion audit rows of the pass now running (KAN-51), or ``None`` outside one. Only the row
+#: that says how an *allowed* call ended is held here; every row written before or instead of
+#: execution (denied, needs_confirmation, and the side-effecting "attempted" row of KAN-204) is
+#: still written at once.
+_AUDIT_BATCH: contextvars.ContextVar[list[Any] | None] = contextvars.ContextVar(
+    "aura_tool_audit_batch", default=None
+)
 
 
 class ToolExecutionReport:
@@ -476,6 +489,7 @@ class ToolRegistry:
         timeout = self.call_timeout(spec, context, host_routed=on_desktop)
         target = audit_target_of(spec, arguments) if spec.side_effecting else None
         if spec.side_effecting:
+            await mark_side_effect(name)  # a task that fails now must not be replayed (KAN-192)
             # Written *before* the tool runs (KAN-204): whatever happens next -- a crash, a
             # timeout, a withheld result -- the log already says a call to change the world was
             # let through, on what, and under which decision. Audit trouble is made visible
@@ -787,17 +801,19 @@ class ToolRegistry:
         rows are unchanged.
         """
         if not spec.side_effecting:
-            await self._audit_call(name, context, outcome, digest, reason, decision=decision)
+            await self._audit_call(name, context, outcome, digest, reason, decision=decision,
+                                   batchable=True)
             return
         if outcome == "error" and effect == "executed":
             outcome = "executed_withheld"
         await self._audit_call(name, context, outcome, digest, reason, decision=decision,
-                               target=target, effect=effect)
+                               target=target, effect=effect, batchable=True)
 
     async def _audit_call(
         self, name: str, context: ToolContext, outcome: str, digest: str, reason: str,
         decision: ToolPolicyDecision | None = None, *,
         target: Mapping[str, str] | None = None, effect: str | None = None,
+        batchable: bool = False,
     ) -> None:
         """Audit every attempt.
 
@@ -826,24 +842,65 @@ class ToolRegistry:
             for key in ("rule", "autonomy"):
                 if key in decision.audit_fields:
                     detail[key] = decision.audit_fields[key]
+        event = AuditEvent(
+            action=f"tool.{name}",
+            actor=context.user_id.value,
+            resource=name,
+            outcome=outcome,
+            correlation_id=context.correlation_id,
+            detail=detail,
+        )
+        held = _AUDIT_BATCH.get() if batchable else None
+        if held is not None:
+            # Held for the end of the pass (KAN-51): one write for all of them. The time is fixed
+            # now, so batching does not move the row.
+            if event.at is None:
+                event.at = datetime.now(timezone.utc)
+            held.append(event)
+            return
+        await self._write_audit([event])
+
+    async def _write_audit(self, events: list[Any]) -> None:
+        """Write audit rows; a failure is logged and counted per row, never raised."""
+        if not events or self._audit is None:
+            return
         try:
-            await self._audit.record(
-                AuditEvent(
-                    action=f"tool.{name}",
-                    actor=context.user_id.value,
-                    resource=name,
-                    outcome=outcome,
-                    correlation_id=context.correlation_id,
-                    detail=detail,
-                )
-            )
+            many = getattr(self._audit, "record_many", None)
+            if many is not None and len(events) > 1:
+                await many(events)
+            else:
+                for event in events:
+                    await self._audit.record(event)
         except Exception:
             logger.warning(
                 "tool audit write failed",
-                extra={"tool": name, "outcome": outcome, "correlation_id": context.correlation_id},
+                extra={"rows": len(events), "tool": events[0].resource,
+                       "outcome": events[0].outcome,
+                       "correlation_id": events[0].correlation_id},
                 exc_info=True,
             )
-            self._count_audit_failure(name, outcome)
+            for event in events:
+                self._count_audit_failure(event.resource, event.outcome)
+
+    @contextlib.asynccontextmanager
+    async def audit_batch(self) -> AsyncIterator[None]:
+        """Hold the completion audit rows of one execution pass and write them together (KAN-51).
+
+        Safety: nothing that must survive a crash is held. The row written *before* a
+        side-effecting tool runs (KAN-204) and the denied / needs-confirmation rows are still
+        written at once; only "how it ended" is deferred, and it is flushed in ``finally`` so an
+        exception or cancellation in the pass still writes it. Nested use joins the outer pass.
+        """
+        if _AUDIT_BATCH.get() is not None or self._audit is None:
+            yield
+            return
+        held: list[Any] = []
+        token = _AUDIT_BATCH.set(held)
+        try:
+            yield
+        finally:
+            _AUDIT_BATCH.reset(token)
+            await self._write_audit(held)
 
     def _count_audit_failure(self, name: str, outcome: str) -> None:
         counter = getattr(self._metrics, "tool_audit_failures_total", None)

@@ -355,6 +355,10 @@ class TurnResult:
     #: registry silently fell back to `orchestrator` (see `AgentRegistry.resolve()`'s docstring).
     #: Lets a caller detect that fallback instead of it being invisible.
     resolved_agent: str | None = None
+    #: The built-in persona ``resolved_agent`` stands on: the same id for a built-in persona, and the
+    #: persona a custom agent was built on for ``custom:<id>`` (KAN-196). Behaviour that belongs to
+    #: a persona -- the analyst's plan the person approves -- keys on this one.
+    resolved_base_agent: str | None = None
     #: Set when the turn was refused for lack of generation capacity (``OverloadedError``), so
     #: the HTTP layer can send ``Retry-After`` instead of leaving the client to guess.
     retry_after_s: int | None = None
@@ -1045,6 +1049,9 @@ class AIKernel:
             plan_summary=tuple(plan_summary),
             actions=tuple(actions_from_tool_results(tool_results)),
             resolved_agent=resolved_agent,
+            resolved_base_agent=(
+                (resolved_spec.base_id or resolved_spec.id) if resolved_spec is not None else request.agent
+            ),
             agent_run_id=agent_run_id,
             data=data,
             vision=perception.as_dict() if perception is not None else None,
@@ -3617,7 +3624,7 @@ class AIKernel:
 
         Charged by every generation made inside the turn, not only the kernel's own: the router
         reads it ambiently. A sub-turn (delegation) also charges the turn it was started from.
-        ``max_cost_per_turn_usd`` of 0 (the default) leaves the cost ceiling off. Engine
+        ``max_cost_per_turn_usd`` / ``max_tokens_per_turn`` of 0 leave that ceiling off. Engine
         generations (planner, reasoning, summaries) have their own ceiling (KAN-107).
         """
         llm = getattr(self._deps.settings, "llm", None)
@@ -3631,6 +3638,7 @@ class AIKernel:
         return TurnBudget(
             max_generations=getattr(llm, "max_generations_per_turn", 8),
             max_cost_usd=float(getattr(llm, "max_cost_per_turn_usd", 0.0) or 0.0),
+            max_tokens=int(getattr(llm, "max_tokens_per_turn", 0) or 0),
             max_engine_generations=engine_cap,
             parent=current_turn_budget(),
         )
