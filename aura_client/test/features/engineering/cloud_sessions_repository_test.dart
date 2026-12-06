@@ -1,6 +1,5 @@
 // WP-09: the client halves of /cloud/sessions, the cloud consent notice and the server-run turn,
 // against a mock http client (no network).
-import 'dart:async';
 import 'dart:convert';
 
 import 'package:aura_client/core/auth/token_manager.dart';
