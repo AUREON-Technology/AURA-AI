@@ -53,6 +53,12 @@ def register_cloud_session_ops(
             raise NotFoundError("not found")  # off means absent, not forbidden
         return found
 
+    def observe(event: str, owner: str, session_id: str) -> None:
+        """Log + count the record event (WP-11). Never raises; ids only, no repository or title."""
+        telemetry = getattr(container, "cloud_telemetry", None)
+        if telemetry is not None:
+            telemetry.session_event(event, session_id=session_id, owner_id=owner)
+
     def owner_of(caller: Any) -> str:
         if caller.is_service:
             raise NotFoundError("a service key has no cloud sessions")
@@ -78,6 +84,7 @@ def register_cloud_session_ops(
             updated_at=at, last_activity_at=at, payload=CloudSessionPayload(title=payload.title.strip()).validated(),
         )
         stored, created = await found.create_or_get(fresh)
+        observe("created" if created else "reused", owner, stored.session_id)
         return JSONResponse(status_code=201 if created else 200, content={**stored.as_dict(), "created": created})
 
     @router.get("/cloud/sessions")
@@ -100,6 +107,7 @@ def register_cloud_session_ops(
         archived = await found.archive(owner, session_id, container.clock.now())
         if archived is None:
             raise NotFoundError("cloud session not found", details={"session_id": session_id})
+        observe("archived", owner, session_id)
         return JSONResponse(content=archived.as_dict())
 
     @router.delete("/cloud/sessions/{session_id}")
@@ -108,4 +116,5 @@ def register_cloud_session_ops(
         owner = owner_of(caller)
         if not await store().delete(owner, session_id):
             raise NotFoundError("cloud session not found", details={"session_id": session_id})
+        observe("deleted", owner, session_id)
         return JSONResponse(content={"deleted": True, "session_id": session_id})

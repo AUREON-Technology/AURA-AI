@@ -83,6 +83,7 @@ class CloudGate:
         allowance: SandboxAllowanceLookup | None = None,
         capacity: SandboxCapacityLookup | None = None,
         observe: Callable[[CloudSubject], None] | None = None,
+        on_refusal: Callable[[CloudDecision, CloudSubject], None] | None = None,
     ) -> None:
         self._sandbox_available = sandbox_available
         self._customers_enabled = customers_enabled
@@ -92,6 +93,9 @@ class CloudGate:
         self._capacity = capacity
         #: Called with every subject the gate evaluates: how the limits learn who is staff.
         self._observe = observe
+        #: Called when :meth:`require` refuses (an action was blocked), not for every ``evaluate``
+        #: (a capability probe such as ``GET /agents`` is not a refusal). Telemetry only (WP-11).
+        self._on_refusal = on_refusal
 
     async def evaluate(self, subject: CloudSubject) -> CloudDecision:
         customer = subject.customer
@@ -142,6 +146,11 @@ class CloudGate:
 
     async def require(self, subject: CloudSubject) -> CloudDecision:
         decision = await self.evaluate(subject)
+        if not decision.eligible and self._on_refusal is not None:
+            try:
+                self._on_refusal(decision, subject)
+            except Exception:  # observation never changes an eligibility decision
+                logger.warning("cloud gate refusal hook failed", exc_info=True)
         decision.raise_if_refused()
         return decision
 

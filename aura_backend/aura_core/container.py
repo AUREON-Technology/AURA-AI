@@ -130,6 +130,11 @@ class Container:
 
         configure_logging(level=obs.log_level, fmt=obs.log_format, service=obs.service_name)
         self.metrics = get_metrics(enabled=obs.metrics_enabled)
+        # ADR-072 WP-11: stable log events and bounded metrics for cloud sessions. Inert until a
+        # cloud code path calls it, so it changes nothing while the cloud flags are off.
+        from .observability.cloud import CloudTelemetry
+
+        self.cloud_telemetry = CloudTelemetry(self.metrics)
         # Installed, not fetched: get_tracer() keeps whichever tracer was created first, so a
         # module that touched it before this point would leave tracing off whatever the setting.
         self.tracer = Tracer(service_name=obs.service_name, enabled=obs.tracing_enabled)
@@ -519,6 +524,7 @@ class Container:
         # that this deployment has no workspaces at all.
         self.workspace_manager = self._build_workspace_manager()
         self.cloud_janitor = self._build_cloud_janitor()
+        self.cloud_orphans = self._build_cloud_orphan_monitor()
         self._save_cloud_workspaces_when_turns_end()
         self.host_git = self._build_host_git()
         self.github_client = self._build_github_client()
@@ -827,7 +833,7 @@ class Container:
             )
             self.turn_runner = TurnRunner(
                 lambda turn: self.kernel.stream(turn), self.turn_run_log, self.kernel.active_turns, self.run_cancellation, srt,
-                clock=self.clock.now,
+                clock=self.clock.now, telemetry=self.cloud_telemetry,
             )
         # ADR-043: user agent tasks. The queue runs each task through `self.kernel` -- the same
         # path as /chat -- so it can only exist once the kernel does. `None` is the kill switch
@@ -2555,6 +2561,8 @@ class Container:
             github=github,
             consent=limits, allowance=limits, capacity=limits,
             observe=limits.vouch,
+            on_refusal=lambda decision, subject: self.cloud_telemetry.refusal(
+                decision.code or "", source="gate", owner_id=subject.user_id.value),
         )
 
     @property
@@ -2596,6 +2604,7 @@ class Container:
             token=sandbox.broker_token,
             store=self.cloud_sandbox_records,
             clock=self.clock,
+            telemetry=self.cloud_telemetry,
         )
 
     def _build_cloud_consent_store(self) -> Any:
@@ -2647,7 +2656,7 @@ class Container:
         sandbox = self.settings.sandbox
         return CloudAllowance(
             consent=self.cloud_consent, usage=self.sandbox_usage, clock=self.clock,
-            scope_resolver=self._sandbox_scope,
+            scope_resolver=self._sandbox_scope, telemetry=self.cloud_telemetry,
             limits=CloudLimits(
                 hours_per_seat=sandbox.monthly_hours_per_seat,
                 platform_hours=sandbox.platform_monthly_hours,
@@ -2667,6 +2676,19 @@ class Container:
         return CloudSandboxJanitor(
             manager=self.workspace_manager, runner=runner, store=self.cloud_sandbox_records,
             clock=self.clock,
+        )
+
+    def _build_cloud_orphan_monitor(self) -> Any:
+        """Read-only orphan count (WP-11). ``None`` unless the cloud runner exists, so with the
+        flags off there is nothing to scan, nothing in the metrics and nothing in readiness."""
+        runner = getattr(self, "cloud_sandbox_runner", None)
+        if runner is None:
+            return None
+        from .tools.cloud_orphans import CloudOrphanMonitor
+
+        return CloudOrphanMonitor(
+            runner=runner, store=self.cloud_sandbox_records, clock=self.clock,
+            telemetry=self.cloud_telemetry,
         )
 
     def _save_cloud_workspaces_when_turns_end(self) -> None:
@@ -3283,6 +3305,14 @@ class Container:
         }
         if checks:
             payload["checks"] = checks
+        # ADR-072 WP-11. Informational, never gates readiness (a sandbox leak costs money, it
+        # does not make the gateway unable to serve), and absent entirely while the cloud
+        # sandbox is off, so the payload is unchanged for every deployment that has not opted in.
+        # Reads the last scan only: readiness must not wait on the sandbox vendor.
+        orphans = getattr(self, "cloud_orphans", None)
+        if orphans is not None:
+            scan = orphans.snapshot()
+            payload["cloud_sandbox"] = {"orphans": None if scan is None else scan.as_dict()}
         return payload
 
 
