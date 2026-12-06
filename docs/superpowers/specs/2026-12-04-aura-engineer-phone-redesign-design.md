@@ -7,6 +7,14 @@ Copilot, You, the web console.
 
 Facts about today's code come from reading it on 2026-12-04 at `0ee1f077`. **Nothing was run.**
 
+> **Amendment 2026-12-06 (cloud sessions, phase 5).** Four decisions the owner gave on
+> 2026-12-06 change this spec: **P6 is superseded** (cloud sessions are open to Pro and Team
+> customers, not operator accounts only), and P10 to P12 are added (scope, approval wait,
+> retention). Sections 3, 4, 6.2, 8, 9 and 11 are marked where they change. The reasoning,
+> alternatives and closed decisions are in **ADR-072** (`docs/architecture/072-cloud-sessions.md`,
+> Accepted 2026-12-06); the evidence is `docs/module-readiness/engineer-agent/cloud-sessions/2026-12-06/`.
+> Nothing in this amendment is built. Phases 1 to 4 and 6 are unchanged.
+
 **Shared contract.** Section 4 of `2026-12-04-aura-desktop-ide-redesign-design.md` (the "IDE
 spec", approved by the owner, owned by that work) is binding for colours, names, pairing, approvals, joining
 sessions, projects and the data the phone gets. This document does not restate it. Where the two
@@ -72,7 +80,8 @@ session did not change.
   inbox either); there are no quiet hours.
 - A cloud workspace is one per person and repository, deleted after about three idle days
   (`domain/engineering.py`, `AgentWorkspace`). Startup refuses the sandbox together with the
-  Engineer for customers (`config/settings.py`, about line 3174).
+  Engineer for customers (`config/settings.py`, about line 3174). *(2026-12-06: that refusal's
+  sandbox clause is to be replaced by per-request checks, ADR-072 decision 2; its other clauses stay.)*
 - The tab's list (`/api/v3/engineering/runs`: PR links, branch, commit, diffs, output) is a
   different thing from "Run history" (`/api/v3/agents/runs`).
 
@@ -87,10 +96,13 @@ By the owner, in this spec's session (2026-12-04):
 | P3 | A project is a folder of chats and files, optionally linked to code: a folder on a computer, or a GitHub repository for cloud. |
 | P4 | Real alerts when the phone is locked. |
 | P5 | The server runs each session, so work continues when the phone locks or the IDE closes. |
-| P6 | Cloud sessions are for operator accounts only for now. Customers see the choice greyed. |
+| P6 | ~~Cloud sessions are for operator accounts only for now. Customers see the choice greyed.~~ **Superseded 2026-12-06 by the owner:** cloud sessions are open to staff **and** paying customers (plans with `engineer`: Pro, Team), checked per request on the server (ADR-072 decision 2). Customers see the choice greyed only for a stated reason: no `engineer` plan, cloud off, GitHub not connected, consent needed, hours used up, or no capacity. |
 | P7 | A held approval in an Engineer session stays valid for 24 hours (one hour today). |
 | P8 | Remote Control opens from the Engineer tab and also from one row under You > Settings. |
 | P9 | "Project" means the new folder. Today's Engineer Projects are renamed **Builds**, and a build can belong to a project, using its code link and files. A build without a project still works. |
+| P10 | **(2026-12-06)** Cloud sessions are specified with their prerequisites in one body of work: server-run turns (phase 4) and the cloud session record come first, and phase 5 is not shippable without them. |
+| P11 | **(2026-12-06)** While an approval waits (up to 24 hours, P7), a cloud session's workspace is saved and its sandbox released; on Approve the sandbox is restored and exactly the approved call runs. If the saved workspace is gone, nothing runs and the session says so. |
+| P12 | **(2026-12-06)** Cloud session records are encrypted at rest and kept 30 days after last activity. They are deleted with the chat, when the person deletes the session, and on account erasure, together with the workspace, its checkpoints and any sandbox. Not end-to-end: the server reads them to run the session. |
 
 By the owner, in the IDE spec's session: grey and `#3170DC` with light and dark (4.1); "Remote
 Control" and "Connected desktops" (4.2); pairing with a key shown on the phone and typed into the
@@ -161,9 +173,14 @@ A sheet: project (optional) → where → first message.
 
 - **Computer:** choose which paired computer, then a shared folder. Keeps today's "Initialize git
   here" for a folder that is not a repository.
-- **Cloud:** choose a GitHub repository. For operator accounts only (P6). The choice is greyed,
-  with the reason, for customer accounts, when the server has cloud workspaces switched off, until
-  cloud sessions are built (section 9), and when GitHub is not connected (with a Connect button).
+- **Cloud:** choose a GitHub repository. Open to staff and to Pro and Team customers (P6 as
+  superseded 2026-12-06). The choice is greyed, **with the reason in words**, when: the account has no
+  `engineer` plan or role; the server has cloud workspaces switched off; cloud sessions are not built yet
+  (section 9); GitHub is not connected (with a Connect button); the cloud consent is not on record (the
+  sheet opens it); the monthly sandbox hours are used up; or there is no capacity. The server's
+  `GET /agents` `execution` block is the one source for all of these (ADR-072 decision 7), so the sheet
+  never offers a choice the server will refuse. The choice is made here at creation and fixed for the
+  session.
 - One open cloud session per repository: a workspace is shared by repository, so a second would mix
   its changes with the first. The sheet offers to open the existing one.
 - **No code:** just ask the Engineer, as is possible today without a computer or a workspace.
@@ -307,7 +324,12 @@ projects, counts, output and computer files and diffs. In addition:
 - **Cloud sessions:** a session record bound to a repository, so the turn opens that workspace;
   the repository cloned into it; changed files, diffs, content and undo read from the cloud
   workspace. Today creating a workspace does not clone into it. Whether cloud workspaces are
-  switched on for the live server was **not checked**.
+  switched on for the live server was **not checked**. *(Amended 2026-12-06, per ADR-072: the turns
+  are server-run and survive the device; one open session per owner and repository is a database
+  constraint; the per-request eligibility checks, consent, hours allowance, per-person capacity and
+  the `GET /agents` `execution` block are part of this work; a save on turn end and a production
+  reaper are required; an HTTP read of a session's changed files, approved 2026-12-06 (ADR-072 D5), is an
+  exception to ADR-006/011.)*
 - **Project files:** attach, list and remove documents on a project, and make them available to its
   sessions.
 - **Builds in projects (P9):** a build records an optional project and receives its files; a build
@@ -315,6 +337,8 @@ projects, counts, output and computer files and diffs. In addition:
   "computer" or "cloud"). Alembic migration with a working downgrade.
 - **Approval lifetime:** Engineer session holds last 24 hours (P7), as build holds already do;
   Copilot's holds stay at one hour. What is approved is still bound to the exact call shown (ADR-006).
+  The window is set by the session's kind, not by `task_id` (today only background tasks get it).
+  For a cloud session the wait is spent saved and released, not running (P11).
 - **Push:** change the existing held-turn push to follow this page's settings, quiet hours and
   wording; add finished and failed turns; a new "session finished" kind; quiet hours and time zone
   stored with notification settings. Alembic migrations with working downgrades.
@@ -370,9 +394,10 @@ today's "most recently connected computer" default.
 Already written into it: the 24-hour wait (P7, its 4.6), where Remote Control sits (P8, its 4.3)
 and how projects relate to builds (P9, its 4.7). Still open:
 
-1. **Session records:** how long they are kept and how they are protected is set by the ADR its
-   section 7 requires. This spec proposes encrypted at rest, deleted with the chat and the account,
-   and 30 days after the last activity.
+1. **Session records:** **decided 2026-12-06 (P12):** encrypted at rest, deleted with the chat and the
+   account, and 30 days after the last activity; also deleted when the person deletes the session.
+   The ADR (ADR-072, Accepted 2026-12-06) carries the detail: not end-to-end, a purge job and an orphan sweeper,
+   and the key store still to be chosen by the builder.
 
 ## 12. This spec's own calls (please check)
 
