@@ -328,6 +328,19 @@ class HostdControlClient {
     return result['remote_control'] == true;
   }
 
+  /// "Allow terminal commands from phone" (decision D2): a second, narrower switch, off by
+  /// default, enforced by the daemon on this computer. Returns the daemon's own answer.
+  Future<bool> setRemoteTerminal(bool enabled) async {
+    final result = await _request('POST', '/remote_terminal', body: {'enabled': enabled});
+    return result['remote_terminal'] == true;
+  }
+
+  /// "Require approval for each action" (decision D3), enforced by the daemon.
+  Future<bool> setRemoteLocalApproval(bool enabled) async {
+    final result = await _request('POST', '/remote_local_approval', body: {'enabled': enabled});
+    return result['remote_local_approval'] == true;
+  }
+
   Future<Map<String, dynamic>> startPairing({String? backendUrl}) =>
       _request('POST', '/pair/start', body: {'backend_url': ?backendUrl});
 

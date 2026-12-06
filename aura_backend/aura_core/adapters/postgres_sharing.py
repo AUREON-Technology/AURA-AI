@@ -1,6 +1,6 @@
 """Postgres :class:`~aura_core.ports.sharing.SharedConversationStore` (SaaS P1-F1).
 
-Table owned by Alembic revisions 0028 and 0046 (expiry and revocation); no DDL here.
+Table owned by Alembic revisions 0028 and 0050 (expiry and revocation); no DDL here.
 """
 
 from __future__ import annotations

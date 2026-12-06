@@ -9,7 +9,15 @@ library;
 
 import 'dart:math' as math;
 
+import 'dart:ui' show Size;
+
 import 'package:flutter/foundation.dart';
+
+/// The smallest window the shell is laid out for (NFR-001). The Windows and Linux runners
+/// enforce it (`windows/runner/flutter_window.cpp`, `linux/runner/my_application.cc`); a test
+/// reads both files and fails when they disagree with this, and the shell smoke test runs every
+/// destination at exactly this size. Logical pixels.
+const Size kMinDesktopWindowSize = Size(640, 480);
 
 /// How much room the shell has, in the only terms the layout cares about.
 ///

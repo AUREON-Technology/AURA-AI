@@ -1857,7 +1857,7 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String get agentLockedMessage =>
-      'الـEngineer مش جزء من مساحة العمل دي. بييجي مع باقتي Pro وTeam، أو مشغّل السيرفر يقدر يدّيه لدورك. لحد كده، الرسايل من هنا هيرد عليها المساعد العام بدل منه.';
+      'الـEngineer مش جزء من مساحة العمل دي. بييجي مع باقتي Pro وTeam. لحد كده، الرسايل من هنا هيرد عليها المساعد العام بدل منه.';
 
   @override
   String get agentLockedElsewhereTitle =>
@@ -2090,7 +2090,7 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String get engineeringGithubDisconnectedBody =>
-      'اربط حساب GitHub بتاعك عشان المهندس (يفتح PRs، يقرا الـ issues، يعمل Commit للملفات) يشتغل على الريبوهات اللي انت تختارها، بدل ما يعتمد على token مشترك حد من الإدارة ظبطه.';
+      'اربط حساب GitHub بتاعك عشان المهندس (يفتح PRs، يقرا الـ issues، يعمل Commit للملفات) يشتغل على الريبوهات اللي انت تختارها.';
 
   @override
   String get engineeringGithubDisconnect => 'افصل GitHub';
@@ -7625,13 +7625,40 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String get ideRemoteIntro =>
-      'تحكّم في هذا الكمبيوتر من هاتفك. افتح Engineer على الهاتف ثم الأجهزة المتصلة ثم إقران جوال. سيعرض مفتاحًا، أدخله هنا خلال 10 دقائق.';
+      'تحكّم في هذا الكمبيوتر من هاتفك. افتح Engineer على الهاتف ثم التحكم عن بُعد ثم اربط كمبيوتر. سيعرض مفتاحًا مثل XXXX-XXXX-XXXX، اكتبه هنا خلال 10 دقائق.';
+
+  @override
+  String get ideRemoteTerminalTitle => 'اسمح بأوامر الترمنال من الموبايل';
+
+  @override
+  String get ideRemoteTerminalExplanation =>
+      'مقفولة تلقائيًا. لما تفتحها، أمر وافقت عليه من موبايل مربوط ممكن يشتغل في الترمنال على الكمبيوتر ده. تعديل الملفات حاجة منفصلة، وكل أمر لسه لازم توافق عليه من الموبايل الأول.';
+
+  @override
+  String get ideRemoteTerminalConfirmTitle =>
+      'تسمح بأوامر الترمنال من موبايلك؟';
+
+  @override
+  String get ideRemoteTerminalConfirmBody =>
+      'الموبايل المربوط هيقدر يطلب من المهندس يشغّل أوامر في الفولدرات المسموح بيها على الكمبيوتر ده. كل أمر لسه هيستنى موافقتك على الموبايل. تقدر تقفلها من هنا في أي وقت.';
+
+  @override
+  String ideRemoteTerminalFailed(String error) {
+    return 'مقدرناش نغيّر إعداد الترمنال: $error';
+  }
+
+  @override
+  String get ideRemoteApprovalEachTitle => 'اطلب موافقة على كل إجراء';
+
+  @override
+  String get ideRemoteApprovalEachExplanation =>
+      'مقفولة تلقائيًا. لما تفتحها، كل أمر أو تغيير ملف جاي من موبايل مربوط هيستنى موافقتك هنا كمان، فوق الموافقة على الموبايل. لو رفضت، الموبايل بيستلم رفض.';
 
   @override
   String get ideRemoteKeyLabel => 'مفتاح الإقران';
 
   @override
-  String get ideRemoteKeyHint => 'مثال: A7K-92X';
+  String get ideRemoteKeyHint => 'مثال: XXXX-XXXX-XXXX';
 
   @override
   String get ideRemotePair => 'إقران الهاتف';
@@ -8058,4 +8085,464 @@ class AppLocalizationsAr extends AppLocalizations {
   @override
   String get engineeringGithubChecksFailed =>
       'معرفناش نتأكد من GitHub دلوقتي. اتأكد من النت وبعدين اتأكد تاني.';
+
+  @override
+  String get engineerCloudNotOnServer => 'السيرفر ده لسه مبيدعمش جلسات السحابة';
+
+  @override
+  String get engineerCloudReasonNotEntitled =>
+      'الـEngineer مش في باقتك — بييجي مع Pro وTeam';
+
+  @override
+  String get engineerCloudReasonUnavailable =>
+      'جلسات السحابة مقفولة على السيرفر دلوقتي';
+
+  @override
+  String get engineerCloudReasonGithub =>
+      'اربط حساب GitHub بتاعك عشان تستخدم جلسات السحابة';
+
+  @override
+  String get engineerCloudReasonConsent =>
+      'اقرا إشعار السحابة ووافق عليه عشان تستخدم جلسات السحابة';
+
+  @override
+  String get engineerCloudReasonHours => 'ساعات السحابة بتاعة الشهر ده خلصت';
+
+  @override
+  String get engineerCloudReasonCapacity =>
+      'جلسات السحابة مزدحمة دلوقتي — جرّب كمان شوية';
+
+  @override
+  String get engineerCloudReasonOther => 'جلسات السحابة مش متاحة دلوقتي';
+
+  @override
+  String get engineerCloudConnectGithub => 'اربط GitHub';
+
+  @override
+  String get engineerCloudCheckAgain => 'اتأكد تاني';
+
+  @override
+  String get engineerCloudRepoLabel => 'الريبو';
+
+  @override
+  String get engineerCloudRepoNotConnected => 'GitHub لسه مش مربوط.';
+
+  @override
+  String get engineerCloudRepoEmpty =>
+      'مفيش ريبوهات تتعرض. ثبّت GitHub App على الريبوهات بتاعتك وبعدين اتأكد تاني.';
+
+  @override
+  String get engineerCloudRepoLoadFailed => 'معرفناش نحمّل الريبوهات بتاعتك';
+
+  @override
+  String get engineerCloudCreateFailed => 'معرفناش نبدأ جلسة السحابة';
+
+  @override
+  String engineerCloudExistingSession(String repo) {
+    return 'عندك جلسة سحابة مفتوحة للريبو $repo أصلًا. فتحناها — رسالتك في الخانة.';
+  }
+
+  @override
+  String get engineerCloudConsentTitle => 'إشعار جلسات السحابة';
+
+  @override
+  String get engineerCloudConsentBody =>
+      '[نص الإشعار في انتظار موافقة المالك — ده نص مؤقت، مش الإشعار.]';
+
+  @override
+  String get engineerCloudConsentPending =>
+      'نص الإشعار ده لسه ما اتوافقش عليه، فمش هينفع نفعّل جلسات السحابة.';
+
+  @override
+  String get engineerCloudConsentUpdate =>
+      'السيرفر عايز إشعار أحدث من اللي في التطبيق ده. حدّث التطبيق عشان تقراه.';
+
+  @override
+  String get engineerCloudConsentAgree => 'موافق';
+
+  @override
+  String get engineerCloudConsentNotNow => 'مش دلوقتي';
+
+  @override
+  String get engineerCloudConsentFailed => 'معرفناش نسجّل ردك. جرّب تاني.';
+
+  @override
+  String get engineerCloudStatusRunning => 'شغّالة';
+
+  @override
+  String get engineerCloudStatusWaitingApproval => 'محتاجة موافقتك';
+
+  @override
+  String get engineerCloudStatusDone => 'خلصت';
+
+  @override
+  String get engineerCloudStatusFailed => 'فشلت';
+
+  @override
+  String get engineerCloudStatusStopped => 'اتوقفت';
+
+  @override
+  String get engineerCloudStatusExpired => 'انتهت';
+
+  @override
+  String get engineerCloudApprovalNotYet =>
+      'الجلسة دي مستنية موافقة. الموافقة من السحابة لسه مش متاحة، فمش هتكمل.';
+
+  @override
+  String get engineerCloudFilesNotYet =>
+      'الملفات المتغيرة والتراجع لسه مش متاحين لجلسات السحابة.';
+
+  @override
+  String get engineerCloudMessageHint => 'ابعت رسالة للجلسة دي…';
+
+  @override
+  String get engineerCloudSend => 'ابعت';
+
+  @override
+  String get engineerCloudStop => 'وقّف';
+
+  @override
+  String get engineerCloudBusy =>
+      'في دور شغّال دلوقتي. رسالتك محفوظة — ابعتها لما الدور يخلص.';
+
+  @override
+  String get engineerCloudServerRunOff =>
+      'السيرفر ده لسه مبيشغّلش الأدوار في الخلفية، فالجلسة دي مش هتقبل رسايل.';
+
+  @override
+  String get engineerCloudLoadFailed => 'معرفناش نحمّل الجلسة دي';
+
+  @override
+  String get engineerCloudFollowLost =>
+      'فقدنا الاتصال بالسيرفر. الدور لسه شغّال هناك — اتأكد تاني.';
+
+  @override
+  String get engineerCloudGap => 'جزء من ناتج الدور ده القديم مبقاش متاح.';
+
+  @override
+  String get engineerCloudArchive => 'أرشِف الجلسة';
+
+  @override
+  String get engineerCloudSessionNotFound => 'جلسة السحابة دي مبقتش موجودة.';
+
+  @override
+  String engineerApprovalExpires(String when) {
+    return 'بتنتهي $when';
+  }
+
+  @override
+  String get engineerApprovalExpired => 'الموافقة دي انتهت. مفيش حاجة اتنفّذت.';
+
+  @override
+  String get engineerApproveBlockedOffline =>
+      'مينفعش توافق دلوقتي: الكمبيوتر بتاعك مش متصل. لو وافقت هتضيع الموافقة دي قبل ما تتنفّذ.';
+
+  @override
+  String get engineerApproveBlockedRemoteOff =>
+      'مينفعش توافق دلوقتي: التحكم من الموبايل مقفول على الكمبيوتر بتاعك. شغّله من AURA على الكمبيوتر الأول.';
+
+  @override
+  String get engineerApproveBlockedTerminal =>
+      'الأمر ده مينفعش يتوافق عليه من الموبايل: الكمبيوتر بتاعك مش بيقبل أوامر تيرمينال منه. شغّل التحكم من الموبايل في AURA على الكمبيوتر، وبعدين اطلب تاني.';
+
+  @override
+  String get engineerNoticeNotPaired =>
+      'الجلسة دي على كمبيوتر الموبايل ده مش مقترن بيه. تقدر تقراها هنا بس مش تتحكم فيها.';
+
+  @override
+  String get engineerNoticePair => 'اقترن علشان تتحكم';
+
+  @override
+  String get engineerNoticeWaitingAtComputer =>
+      'مستنية موافقتك على الكمبيوتر. وافق عليها من هناك، الموبايل ده مش هيقدر يرد عليها.';
+
+  @override
+  String get engineerNoticeApprovalExpired =>
+      'الموافقة دي انتهت ومفيش حاجة اتنفّذت. اطلب تاني علشان تاخد واحدة جديدة.';
+
+  @override
+  String get engineerNoticeAskAgain => 'اطلب تاني';
+
+  @override
+  String get engineerNoticeRemoteEnded =>
+      'الكمبيوتر ده اتفصل بعد فترة من عدم النشاط. أعد الاتصال علشان تكمّل معاه.';
+
+  @override
+  String get engineerTabSessions => 'الجلسات';
+
+  @override
+  String get engineerTabProjects => 'المشاريع';
+
+  @override
+  String engineerComputerOnline(String name) {
+    return '$name متصل';
+  }
+
+  @override
+  String engineerComputerOffline(String name) {
+    return '$name غير متصل';
+  }
+
+  @override
+  String engineerComputersOnline(int online, int total) {
+    return '$online من $total كمبيوتر متصل';
+  }
+
+  @override
+  String get engineerComputerUnnamed => 'الكمبيوتر بتاعك';
+
+  @override
+  String get engineerComputerNonePaired => 'مفيش كمبيوتر مقترن';
+
+  @override
+  String get engineerComputerPairOffer => 'اقرن كمبيوتر';
+
+  @override
+  String get engineerBadgeCloud => 'سحابة';
+
+  @override
+  String get engineerBadgeIde => 'بيئة التطوير';
+
+  @override
+  String get engineerFileTabChanges => 'التغييرات';
+
+  @override
+  String get engineerFileTabFull => 'الملف كامل';
+
+  @override
+  String get engineerFileFullLocal =>
+      'الملف كامل مش بيتحفظ للشغل اللي اتنفّذ على الكمبيوتر بتاعك. افتحه هناك علشان تشوفه كله.';
+
+  @override
+  String get engineerFileFullAsleep =>
+      'مساحة عمل الجلسة دي نايمة، فمش هينفع نقرا الملف دلوقتي. هتصحى في المرة الجاية اللي الجلسة بتشتغل فيها.';
+
+  @override
+  String get engineerFileFullNone => 'الملف كامل ما اتبعتش مع التغيير ده.';
+
+  @override
+  String get engineerFileWithheldBinary =>
+      'الملف ده ثنائي (binary) فمحتواه مش بيظهر.';
+
+  @override
+  String get engineerFileWithheldSymlink =>
+      'ده رابط رمزي (symlink) فمحتواه مش بيظهر.';
+
+  @override
+  String get engineerFileWithheldTooLarge =>
+      'الملف ده كبير أوي ومينفعش يتعرض هنا.';
+
+  @override
+  String get engineerFileWithheldDeleted => 'الجلسة مسحت الملف ده.';
+
+  @override
+  String get engineerFileFullCut => 'بيظهر بداية الملف بس.';
+
+  @override
+  String get engineerFileAsk => 'اسأل Aura عن التغيير ده…';
+
+  @override
+  String engineerFileAskMessage(String path) {
+    return 'بخصوص التغيير في $path: ';
+  }
+
+  @override
+  String get engineerFileUndoAction => 'تراجع عن التغيير ده';
+
+  @override
+  String get engineerFileUndoConfirmTitle => 'تتراجع عن التغيير ده؟';
+
+  @override
+  String engineerFileUndoConfirmBody(String path) {
+    return '$path هيرجع زي ما كان قبل ما الجلسة دي تغيّره.';
+  }
+
+  @override
+  String get engineerFileUndoConfirm => 'تراجع';
+
+  @override
+  String get engineerFileUndone => 'اتراجع عن التغيير.';
+
+  @override
+  String get engineerFileUndoPushed =>
+      'التغيير ده اتعمله push بالفعل، فمينفعش يتراجع عنه من هنا.';
+
+  @override
+  String get engineerFileUndoNotChanged =>
+      'الملف ده مبقاش متغيّر، فمفيش حاجة تتراجع عنها.';
+
+  @override
+  String get engineerFileUndoNoWorkspace =>
+      'الجلسة دي مالهاش مساحة عمل علشان نتراجع فيها.';
+
+  @override
+  String get engineerFileUndoNeedsConfirmation =>
+      'حسب إعدادات المراجعة بتاعتك، التراجع محتاج تأكيد مينفعش يتدّي من هنا.';
+
+  @override
+  String get engineerFileUndoFailed => 'مقدرناش نتراجع. مفيش حاجة اتغيّرت.';
+
+  @override
+  String get engineerChangedFilesTitle => 'الملفات المتغيّرة';
+
+  @override
+  String get engineerChangedFilesNone => 'الجلسة دي لسه ما غيّرتش أي ملفات.';
+
+  @override
+  String get engineerChangedFilesAsleep =>
+      'مساحة العمل نايمة، فمش هينفع نعرض ملفاتها دلوقتي.';
+
+  @override
+  String get engineerFileStateUncommitted => 'لسه ما اتعملهاش commit';
+
+  @override
+  String get engineerFileStateCommitted => 'اتعملها commit';
+
+  @override
+  String get engineerFileStatePushed => 'اتعملها push';
+
+  @override
+  String get engineerFileOpen => 'افتح الملف';
+
+  @override
+  String get chatPanelTitle => 'المحادثة';
+
+  @override
+  String get chatPanelNew => 'محادثة جديدة';
+
+  @override
+  String get chatPanelHistory => 'سجل المحادثات';
+
+  @override
+  String get chatHistorySearchHint => 'ابحث في المحادثات';
+
+  @override
+  String get chatHistoryToday => 'النهارده';
+
+  @override
+  String get chatHistoryYesterday => 'امبارح';
+
+  @override
+  String get chatHistoryEarlier => 'أقدم';
+
+  @override
+  String get chatHistoryEmpty => 'مفيش محادثات لسه';
+
+  @override
+  String get chatHistoryNoMatch => 'مفيش محادثة مطابقة للبحث';
+
+  @override
+  String get chatHistoryUntitled => 'محادثة بدون عنوان';
+
+  @override
+  String get chatActionExplain => 'اشرح';
+
+  @override
+  String get chatActionFix => 'صلّح';
+
+  @override
+  String get chatActionTests => 'اكتب اختبارات';
+
+  @override
+  String get chatActionDocs => 'اكتب توثيق';
+
+  @override
+  String get chatActionNew => 'محادثة جديدة';
+
+  @override
+  String get chatActionClear => 'امسح الرسالة';
+
+  @override
+  String get chatMentionFile => 'ملف';
+
+  @override
+  String get chatMentionFolder => 'مجلد';
+
+  @override
+  String get chatMentionTerminal => 'ناتج التيرمينال';
+
+  @override
+  String get chatMentionChanges => 'تغييرات git';
+
+  @override
+  String get chatMentionProblems => 'المشاكل';
+
+  @override
+  String get chatSuggestionsLabel => 'اقتراحات';
+
+  @override
+  String get ideCmdDebugNoSession => 'مفيش جلسة تصحيح شغّالة';
+
+  @override
+  String get ideCmdDebugNotPaused => 'البرنامج مش واقف عند نقطة توقف';
+
+  @override
+  String get ideCmdDebugAlreadyRunning => 'في جلسة تصحيح شغّالة بالفعل';
+
+  @override
+  String get tabMenuClose => 'أغلق';
+
+  @override
+  String get tabMenuCloseOthers => 'أغلق الباقي';
+
+  @override
+  String get tabMenuCloseRight => 'أغلق اللي على اليمين';
+
+  @override
+  String get tabMenuCloseSaved => 'أغلق المحفوظ';
+
+  @override
+  String get tabMenuCloseAll => 'أغلق الكل';
+
+  @override
+  String get tabMenuPin => 'ثبّت';
+
+  @override
+  String get tabMenuUnpin => 'شيل التثبيت';
+
+  @override
+  String get tabMenuCopyPath => 'انسخ المسار';
+
+  @override
+  String get tabMenuCopyRelativePath => 'انسخ المسار النسبي';
+
+  @override
+  String get tabMenuRevealInExplorer => 'اعرضه في المستكشف';
+
+  @override
+  String get tabMenuSplitRight => 'قسّم لليمين';
+
+  @override
+  String tabSemanticsUnsaved(String title) {
+    return '$title، فيه تغييرات متحفظتش';
+  }
+
+  @override
+  String tabSemanticsPinned(String title) {
+    return '$title، مثبّت';
+  }
+
+  @override
+  String tabCloseTooltip(String title) {
+    return 'أغلق $title';
+  }
+
+  @override
+  String get ideCmdNextTab => 'التبويب التالي';
+
+  @override
+  String get ideCmdPreviousTab => 'التبويب السابق';
+
+  @override
+  String get panelResizeLabel => 'غيّر حجم اللوحة';
+
+  @override
+  String gitGraphLane(int lane, int lanes) {
+    return 'خط الفرع $lane من $lanes';
+  }
+
+  @override
+  String gitGraphLaneMerge(int lane, int lanes) {
+    return 'خط الفرع $lane من $lanes، كوميت دمج';
+  }
 }

@@ -1,7 +1,7 @@
 """devices, code projects, cloud files and versions, uploads, attachments, sync floors
 
-Revision ID: 0048
-Revises: 0047
+Revision ID: 0052
+Revises: 0051
 Create Date: 2026-12-07
 
 What this adds (unified-schema decision register):
@@ -28,7 +28,7 @@ What this adds (unified-schema decision register):
   gains project, approval, expected hash, state and expiry (existing commands are state ``legacy``);
   ``aura_agent_runs`` and ``aura_engineer_runs`` may name a code project.
 
-Existing rows stay valid; backfills are idempotent. Downgrade restores 0047's schema exactly and is refused
+Existing rows stay valid; backfills are idempotent. Downgrade restores 0051's schema exactly and is refused
 by the global downgrade guard (KAN-80) unless allowed.
 
 Deploy order: this revision first, then the gateway. A gateway older than this revision pushes a message
@@ -38,8 +38,8 @@ from typing import Sequence, Union
 
 from alembic import op
 
-revision: str = "0048"
-down_revision: Union[str, None] = "0047"
+revision: str = "0052"
+down_revision: Union[str, None] = "0051"
 branch_labels: Union[str, Sequence[str], None] = None
 depends_on: Union[str, Sequence[str], None] = None
 

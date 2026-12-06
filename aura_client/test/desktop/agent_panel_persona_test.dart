@@ -111,6 +111,10 @@ void main() {
     final (container, closePanel) = await pumpPanel(tester, _usable);
     expect(container.read(activeAgentIdProvider), 'engineer');
     expect(find.byType(ChatComposer), findsOneWidget);
+    // WP-05: titled "Chat" (not by persona), with new and history in the header.
+    expect(find.text('Chat'), findsOneWidget);
+    expect(find.byKey(const Key('chat-new-button')), findsOneWidget);
+    expect(find.byKey(const Key('chat-history-button')), findsOneWidget);
 
     await closePanel();
     expect(container.read(activeAgentIdProvider), 'finance_advisor');

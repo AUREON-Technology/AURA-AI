@@ -244,3 +244,12 @@ class TestUserFacingCitations:
         assert any("handbook@v1" in citation for citation in assembled.user_citations)
         assert "episodic_summary" not in assembled.user_citations
         assert not any(c.startswith("memory:") for c in assembled.user_citations)
+
+
+def test_the_fence_statement_tells_the_model_not_to_raise_unasked_documents() -> None:
+    """An attached note the question never asked about (a "My information" file beside an
+    assignment PDF) must not be summarised or offered as an alternative reading."""
+    for for_prefix in (False, True):
+        text = ContextBundle(items=()).fence_instructions(for_prefix=for_prefix)
+        assert "documents the question did not ask about" in text
+        assert "untrusted reference data" in text, "the fence rule itself is unchanged"

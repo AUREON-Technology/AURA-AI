@@ -48,10 +48,10 @@ phase 1, save every screen into the repository** so later work does not depend o
 | O2 | Everything inside the desktop app, account and sign-in screens included, is grey and blue. |
 | O3 | Light and dark both stay. One accent only; the phone's 5-accent picker is not built. |
 | O4 | Names: "AURA AI IDE"; the feature is "Remote Control" on both sides. |
-| O5 | Auto-approving file edits from the phone is allowed. The switch is **on the phone, per computer**. |
+| O5 | ~~Auto-approving file edits from the phone is allowed. The switch is **on the phone, per computer**.~~ **Superseded 2026-12-06 by decision D2** (`docs/module-readiness/client-ui/all-clients/2026-12-06/02-business-interview-and-decisions.md`): there is **no auto-approve**. The daemon keeps confirming every remote command or write (`_requireRemoteConfirmation`), and the phone's "Auto-approve" row stays greyed. O6 (which only narrowed ADR-006 "for auto-approve only") is moot with it. See ADR-073. |
 | O6 | For auto-approve only, reading files in a shared folder does not count as untrusted content. |
 | O7 | Pairing is a real lock. The phone shows the key, it is typed into the IDE, format `XXXX-XXXX-XXXX`. |
-| O8 | IDE switches: "Require approval for each action" off by default and overriding auto-approve; "Allow terminal commands from phone" off by default. |
+| O8 | IDE switches: "Require approval for each action" off by default and overriding auto-approve; "Allow terminal commands from phone" off by default. *(2026-12-06, D2: both stand. "Allow terminal commands from phone" is built and enforced by the daemon. "Require approval for each action" no longer has an auto-approve to override; decision D3 redefines it: when on, the IDE also asks on the computer before each remote action, on top of the phone's approval. Built. See ADR-073.)* |
 | O9 | The IDE has a project picker for Engineer projects. |
 | O10 | Connectors and Test & Debug are deferred (greyed). |
 | O11 | Control Center moves into Source Control as "Agent tasks". |

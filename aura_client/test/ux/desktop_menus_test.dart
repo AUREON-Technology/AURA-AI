@@ -174,7 +174,8 @@ void main() {
     for (final id in used) {
       expect(ids, contains(id), reason: '$id is in a menu but not a command');
     }
-    // The brief's live entries, and only those: Run stays greyed.
+    // The live entries, and only those. Run's debugging entries drive the Debug Console's
+    // notifier since WP-05; Find, Toggle Line Comment and Save All since the same.
     expect(
       used.toSet(),
       {
@@ -185,9 +186,16 @@ void main() {
         'view.focusTerminal', 'view.toggleSidebar', 'view.togglePanel', 'file.goToFile',
         // Since the empty editor replaced the welcome page once a folder is open.
         'file.openRecent',
+        'edit.find', 'edit.toggleLineComment', 'file.saveAll',
+        'run.start', 'run.stop', 'run.restart', 'run.stepOver', 'run.stepInto', 'run.stepOut',
+        'run.toggleBreakpoint',
       },
     );
-    expect(menus.firstWhere((m) => m.title == 'Run').entries.whereType<MenuCommand>(), isEmpty);
+    // What the Run menu still draws but cannot do: no run-without-debugging, no launch files.
+    final runUnavailable = menus.firstWhere((m) => m.title == 'Run').entries.whereType<MenuUnavailable>();
+    expect(runUnavailable.map((e) => e.label), [
+      'Run Without Debugging', 'Open Configurations', 'Add Configuration...',
+    ]);
   });
 
   testWidgets('Edit > Select All then Copy act on the focused field', (tester) async {
@@ -216,8 +224,10 @@ void main() {
       find.ancestor(of: menuItem('Copy'), matching: find.byType(Tooltip)),
       findsWidgets,
     );
-    // Find is drawn but not built: greyed, and says so.
-    expect(find.ancestor(of: find.text('Find'), matching: find.byType(AuraUnavailable)), findsOneWidget);
+    // Find now acts on the focused editor like the others (so it is disabled here, with a reason);
+    // Replace is drawn but not built: greyed, and says so.
+    expect(tester.widget<MenuItemButton>(menuItem('Find')).onPressed, isNull);
+    expect(find.ancestor(of: find.text('Replace'), matching: find.byType(AuraUnavailable)), findsOneWidget);
   });
 
   testWidgets('Exit backs up an unsaved edit before the window closes', (tester) async {

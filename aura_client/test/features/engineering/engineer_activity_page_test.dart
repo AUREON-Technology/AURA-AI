@@ -155,6 +155,8 @@ void main() {
     final sheet = find.byType(BottomSheet);
     expect(find.descendant(of: sheet, matching: find.textContaining('+new')), findsOneWidget);
     expect(find.descendant(of: sheet, matching: find.byKey(const Key('change-counts'))), findsOneWidget);
+    // The file view (phone spec 6.4) opens from the run's file.
+    expect(find.descendant(of: sheet, matching: find.byKey(const ValueKey('engineer-open-file'))), findsOneWidget);
   });
 
   testWidgets('a wide web window keeps the list beside the open run', (tester) async {

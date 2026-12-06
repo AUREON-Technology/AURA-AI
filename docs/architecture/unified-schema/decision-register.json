@@ -6,7 +6,7 @@
       "status": "approved",
       "title": "One PostgreSQL database",
       "text": "All private and shared-knowledge tables live in one database. A dedicated knowledge-write role (aura_knowledge_writer) and its own connection pool are used for shared-knowledge writes; row-level security with a restrictive role policy keeps it from writing private rows.",
-      "evidence": "0049 + tests/load/test_unified_schema_postgres.py (role cannot write private tables). The pool configuration (KNOWLEDGE_WRITER_DATABASE_URL) is not wired in the application yet."
+      "evidence": "0053 + tests/load/test_unified_schema_postgres.py (role cannot write private tables). The pool configuration (KNOWLEDGE_WRITER_DATABASE_URL) is not wired in the application yet."
     },
     {
       "id": "D-OBJ-1",
@@ -20,27 +20,27 @@
       "status": "approved",
       "title": "Application-enforced ownership plus ordinary foreign keys",
       "text": "Ownership is checked in the application; relations use plain foreign keys, no row-level security for private tables.",
-      "evidence": "0046-0050."
+      "evidence": "0050-0054."
     },
     {
       "id": "D-ARCH-1",
       "status": "approved",
       "title": "Archive, never erase, deleted accounts and workspaces; withdrawn memories",
       "text": "Deleting a workspace or account archives it. Archived records are excluded from normal reads, sync, AI retrieval and caches. 22 cascading foreign keys became RESTRICT so no delete can erase content as a side effect.",
-      "evidence": "0046; TenancyService.delete_team and archive_account; tests/load/test_account_archive_postgres.py; tests/unit/test_tenancy_store_contract.py."
+      "evidence": "0050; TenancyService.delete_team and archive_account; tests/load/test_account_archive_postgres.py; tests/unit/test_tenancy_store_contract.py."
     },
     {
       "id": "D-ARCH-2",
       "status": "approved",
       "title": "Archived memory exclusion",
       "text": "A withdrawn memory is excluded item-wide (all revisions) from retrieval and caches.",
-      "evidence": "Schema constraint aura_memories_withdrawn_archived (0046). Retrieval and cache exclusion in the memory engine are NOT implemented in this change."
+      "evidence": "Schema constraint aura_memories_withdrawn_archived (0050). Retrieval and cache exclusion in the memory engine are NOT implemented in this change."
     },
     {
       "id": "D-SHARE-1",
       "status": "approved",
       "title": "Sharing rules",
-      "text": "Explicit unshare sets revoked_at, hides at once and frees quota. Explicit re-share reuses the same row after an atomic capacity check and starts a new 30-day expiry. The expiry is prospective: shares made before 0046 never expire.",
+      "text": "Explicit unshare sets revoked_at, hides at once and frees quota. Explicit re-share reuses the same row after an atomic capacity check and starts a new 30-day expiry. The expiry is prospective: shares made before 0050 never expire.",
       "evidence": "domain/sharing.py, adapters, SharingService; contract tests run on memory and PostgreSQL, including 8 concurrent shares against a cap of 3."
     },
     {
@@ -48,21 +48,21 @@
       "status": "approved",
       "title": "Billing history preserved; currency and invoices",
       "text": "Existing payments are kept. Every new payment has a currency and an invoice created atomically and retry-safe. Only a Super Admin may attest or correct a historical currency, with evidence and an audit record.",
-      "evidence": "Schema and attestation table (0047) with a trigger protecting history. The atomic payment+invoice code path and the Super Admin attestation route are NOT implemented in this change."
+      "evidence": "Schema and attestation table (0051) with a trigger protecting history. The atomic payment+invoice code path and the Super Admin attestation route are NOT implemented in this change."
     },
     {
       "id": "D-DEF-1",
       "status": "approved",
       "title": "Default windows",
       "text": "15-minute grants, 24-hour upload sessions, file versions kept 30 days then newest 20, 90-day deletion markers (current version and unsent edits preserved on resync), dynamic knowledge review within 30 days and validity within 90 days with immediate retrieval exclusion on expiry.",
-      "evidence": "Columns and constraints in 0048/0049; the prune jobs and constants are NOT implemented in this change."
+      "evidence": "Columns and constraints in 0052/0053; the prune jobs and constants are NOT implemented in this change."
     },
     {
       "id": "D-RET-1",
       "status": "approved",
       "title": "Retention",
       "text": "Audit 365 days, telemetry 90 days, completed agent runs 180 days. Retrieval order is private, then shared knowledge, then web.",
-      "evidence": "0050 (audit archive_id exempts archive-tied events). Purge jobs and retrieval-order tests are NOT implemented in this change."
+      "evidence": "0054 (audit archive_id exempts archive-tied events). Purge jobs and retrieval-order tests are NOT implemented in this change."
     },
     {
       "id": "D-DR-1",
@@ -116,7 +116,7 @@
       "status": "proposed",
       "title": "Organizations",
       "text": "aura_organizations and aura_organization_members exist; a workspace is independent or belongs to one organization.",
-      "evidence": "0046; no application service uses them yet."
+      "evidence": "0050; no application service uses them yet."
     },
     {
       "id": "D-X24-1",

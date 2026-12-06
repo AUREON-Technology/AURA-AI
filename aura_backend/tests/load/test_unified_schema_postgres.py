@@ -1,8 +1,9 @@
-"""The unified schema (revisions 0046-0050) on a real PostgreSQL.
+"""The unified schema (revisions 0050-0054) on a real PostgreSQL.
 
 Two ways to reach it are tested, because production takes the second: a **clean build** (``alembic upgrade
-head`` on an empty database) and an **upgrade from the recorded baseline** (revision 0045, the head of
-``fares`` at 84ce058d) with representative existing rows. Then every constraint, trigger and role rule the
+head`` on an empty database) and an **upgrade from the integrated base** (revision 0049, the head of
+``fares`` at 4b2ae4ea; the recorded baseline 84ce058d was 0045 and fares added the cloud-session
+revisions 0047-0049 since) with representative existing rows. Then every constraint, trigger and role rule the
 migrations promise is exercised against the real database.
 
 Opt-in (``-m load``); skips unless ``AURA_TEST_DATABASE_URL`` names a server where the role may create
@@ -23,23 +24,23 @@ pytestmark = pytest.mark.load
 
 _URL = os.environ.get("AURA_TEST_DATABASE_URL", "")
 
-#: The 34 tables revisions 0046-0050 create (the unified-schema register: 82 -> 116).
+#: The 34 tables revisions 0050-0054 create (the unified-schema register: 82 -> 116).
 NEW_TABLES = frozenset({
-    # 0046
+    # 0050
     "aura_organizations", "aura_organization_members", "aura_archives", "aura_archive_objects",
     "aura_archive_requests", "aura_archive_holds",
-    # 0047
+    # 0051
     "aura_billing_accounts", "aura_plans", "aura_payment_methods", "aura_subscription_periods",
     "aura_invoices", "aura_payment_currency_attestations",
-    # 0048
+    # 0052
     "aura_devices", "aura_code_projects", "aura_files", "aura_file_versions", "aura_sync_operations",
     "aura_assets", "aura_message_assets", "aura_upload_sessions", "aura_repository_installations",
     "aura_sync_watermarks",
-    # 0049
+    # 0053
     "aura_source_snapshots", "aura_claims", "aura_knowledge_versions", "aura_claim_evidence",
     "aura_knowledge_analyses", "aura_review_events", "aura_ingestion_jobs", "aura_refresh_jobs",
     "aura_analysis_runs", "aura_change_events",
-    # 0050
+    # 0054
     "aura_training_datasets", "aura_learning_events",
 })
 BASELINE_TABLE_COUNT = 82
@@ -57,7 +58,7 @@ async def head_url():
 async def baseline_url():
     if not _URL:
         pytest.skip("AURA_TEST_DATABASE_URL is not set")
-    async with migrated_database(_URL, "baseline", revision="0045") as url:
+    async with migrated_database(_URL, "baseline", revision="0049") as url:
         yield url
 
 
@@ -109,7 +110,7 @@ async def test_clean_build_has_exactly_the_unified_tables(head_url) -> None:
         tables = await _tables(conn)
         assert NEW_TABLES <= tables
         assert len(tables) == BASELINE_TABLE_COUNT + len(NEW_TABLES) == 116
-        assert await conn.fetchval("SELECT version_num FROM alembic_version") == "0050"
+        assert await conn.fetchval("SELECT version_num FROM alembic_version") == "0054"
     finally:
         await conn.close()
 
@@ -179,7 +180,7 @@ async def test_upgrade_from_the_baseline_keeps_and_backfills_existing_data(basel
 
     conn = await _connect(baseline_url)
     try:
-        assert await conn.fetchval("SELECT version_num FROM alembic_version") == "0050"
+        assert await conn.fetchval("SELECT version_num FROM alembic_version") == "0054"
         # identity: the owner key is unchanged and the provider subject is backfilled equal to it
         assert await conn.fetchval("SELECT idp_subject FROM users WHERE auth_subject=$1", subject) == subject
         assert await conn.fetchval("SELECT status FROM users WHERE auth_subject=$1", subject) == "active"
@@ -216,7 +217,7 @@ async def test_upgrade_from_the_baseline_keeps_and_backfills_existing_data(basel
 
 
 async def test_an_old_gateway_can_still_insert_a_user_after_the_upgrade(head_url) -> None:
-    """A gateway older than 0046 inserts users without idp_subject/status: a trigger and defaults keep it valid."""
+    """A gateway older than 0050 inserts users without idp_subject/status: a trigger and defaults keep it valid."""
     conn = await _connect(head_url)
     try:
         await conn.execute("INSERT INTO users (id, auth_subject, email) VALUES ($1,'u_old','old@x.test')", uuid.uuid4())

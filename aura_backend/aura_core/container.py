@@ -130,6 +130,11 @@ class Container:
 
         configure_logging(level=obs.log_level, fmt=obs.log_format, service=obs.service_name)
         self.metrics = get_metrics(enabled=obs.metrics_enabled)
+        # ADR-072 WP-11: stable log events and bounded metrics for cloud sessions. Inert until a
+        # cloud code path calls it, so it changes nothing while the cloud flags are off.
+        from .observability.cloud import CloudTelemetry
+
+        self.cloud_telemetry = CloudTelemetry(self.metrics)
         # Installed, not fetched: get_tracer() keeps whichever tracer was created first, so a
         # module that touched it before this point would leave tracing off whatever the setting.
         self.tracer = Tracer(service_name=obs.service_name, enabled=obs.tracing_enabled)
@@ -206,6 +211,8 @@ class Container:
 
         self.inbox = Inbox(self.notification_store, self.notification_settings, self.clock)
         self.remote_control = self._build_remote_control_store()
+        # ADR-072 cloud session records; the routes answer 404 while ``settings.cloud_sessions.enabled`` is off.
+        self.cloud_sessions = self._build_cloud_session_store()
         # One store for the kernel (holds and approvals) and the approvals routes (rejection), both
         # over the shared cache, so any worker can act on a hold another worker made.
         self.tool_confirmations = PendingConfirmationStore(
@@ -506,16 +513,28 @@ class Container:
         from .adapters.host_agent import HostAgentRegistry
 
         self.host_agent_registry = HostAgentRegistry(relay=self._build_host_agent_relay())
+        # ADR-072 WP-05: cloud consent, the sandbox-hours records and the allowance that reads
+        # them. Built whatever the provider, because the customer gate asks them before a runner
+        # exists; they cost nothing until asked.
+        self.cloud_consent = self._build_cloud_consent_store()
+        self.sandbox_usage = self._build_sandbox_usage_store()
+        self.cloud_allowance = self._build_cloud_allowance()
         self.sandbox_runner = self._build_sandbox_runner()
+        self.cloud_gate = self._build_cloud_gate()
         # After the runner, never before: the manager needs it, and a None runner is the signal
         # that this deployment has no workspaces at all.
         self.workspace_manager = self._build_workspace_manager()
+        self.cloud_janitor = self._build_cloud_janitor()
+        self.cloud_orphans = self._build_cloud_orphan_monitor()
+        self.approval_holds = self._build_approval_holds()
+        self._save_cloud_workspaces_when_turns_end()
         self.host_git = self._build_host_git()
         self.github_client = self._build_github_client()
         self._github_clients_by_user: dict[str, Any] = {}
         #: (github_user_id, access_token) each cached client was built from.
         self._github_client_fingerprints: dict[str, tuple[int, str]] = {}
         self.github_client_resolver = self._build_github_client_resolver()
+        self.cloud_clone = self._build_cloud_clone()
         self.mcp_client = self._build_mcp_client()
         # Filled by startup() once MCP tools are discovered; empty when MCP is off.
         self.mcp_tool_collisions: tuple[dict[str, str], ...] = ()
@@ -789,6 +808,7 @@ class Container:
                 # F-04: pending tool confirmations live in the shared cache (Redis in
                 # production), so any replica can resume the exact turn the user approved.
                 tool_confirmations=self.tool_confirmations,
+                approval_holds=self.approval_holds,
                 vision=self.vision,
                 lesson_sink=self.lesson_sink,
                 autonomy=self.autonomy,
@@ -801,6 +821,26 @@ class Container:
         # worker runs. An in-memory cache is one process's, so it is left unwired and the routes say so.
         if getattr(self.cache_backend, "shared_across_processes", False):
             self.kernel.active_turns.shared = self.cache_backend
+        # ADR-072 WP-02: server-run turns. Built only when enabled; ``None`` is the off state, and the
+        # chat stream then never consults it. Same ActiveTurns / cache as everything above, so
+        # stop-all and cross-worker stop apply to a detached turn exactly as to an attached one.
+        self.turn_run_log = None
+        self.turn_runner = None
+        if self.settings.server_run_turns.enabled:
+            from .adapters.cache_turn_run_log import CacheTurnRunLog
+            from .kernel.turn_runner import TurnRunner
+
+            srt = self.settings.server_run_turns
+            self.turn_run_log = CacheTurnRunLog(
+                self.cache_backend, clock=self.clock.now, cipher=self._field_cipher(),
+                max_frames=srt.max_frames, log_ttl_s=srt.log_ttl_s,
+            )
+            self.turn_runner = TurnRunner(
+                lambda turn: self.kernel.stream(turn), self.turn_run_log, self.kernel.active_turns, self.run_cancellation, srt,
+                clock=self.clock.now, telemetry=self.cloud_telemetry,
+            )
+        # ADR-072 WP-07: retention, deletion-with-records and erasure of cloud sessions.
+        self.cloud_retention = self._build_cloud_retention()
         # ADR-043: user agent tasks. The queue runs each task through `self.kernel` -- the same
         # path as /chat -- so it can only exist once the kernel does. `None` is the kill switch
         # (AURA_AGENT_TASKS_ENABLED=false): the routes then answer 503.
@@ -1533,6 +1573,22 @@ class Container:
 
         return InMemoryRemoteControlStore()
 
+    def _build_cloud_session_store(self) -> Any:
+        """Cloud session records (ADR-072). Postgres with the other per-user stores; the payload is
+        sealed with the shared field cipher (``AURA_DATA_ENCRYPTION_KEYS``, required in production)."""
+        backend = self.settings.infrastructure.memory_backend
+        if backend == "postgres":
+            from .adapters.postgres_cloud_sessions import PostgresCloudSessionStore
+
+            return PostgresCloudSessionStore(
+                self.settings.infrastructure.database_url, pool=self._postgres_pool(), cipher=self._field_cipher()
+            )
+        if backend != "memory":
+            raise ConfigurationError(f"unknown memory backend {backend!r}")
+        from .adapters.cloud_sessions import InMemoryCloudSessionStore
+
+        return InMemoryCloudSessionStore()
+
     def _build_model_settings_store(self) -> Any:
         """A person's standing model preferences. Postgres with the other per-user stores, so a
         preference set on one gateway worker applies to the next chat on any other."""
@@ -1580,6 +1636,42 @@ class Container:
         from .adapters.custom_agents import InMemoryCustomAgentStore
 
         return InMemoryCustomAgentStore()
+
+    def _build_cloud_clone(self) -> Any:
+        """The async clone service for cloud sessions (ADR-072 WP-10). ``None`` unless cloud sessions are
+        on *and* this deployment has a workspace manager and host-side git (a clone needs both)."""
+        if not self.settings.cloud_sessions.enabled or self.workspace_manager is None or self.host_git is None:
+            return None
+        from .domain.cloud_clone import CloneLimits
+        from .tools.cloud_clone import CloneService
+        from .tools.coding import _transfer_runner
+
+        c = self.settings.cloud_clone
+
+        async def size_probe(user_id: Any, repo: str) -> int | None:
+            client = await self.github_client_resolver(user_id) if self.github_client_resolver else None
+            probe = getattr(client, "repo_size_bytes", None)
+            return await probe(repo) if probe is not None else None
+
+        return CloneService(
+            store=self.cloud_sessions, clock=self.clock, host_git=self.host_git, runner=self.sandbox_runner,
+            limits=CloneLimits(max_repo_bytes=c.max_repo_mb * 1024 * 1024, max_files=c.max_files,
+                               max_clone_s=c.max_clone_s, depth=c.depth, max_push_bytes=c.max_push_mb * 1024 * 1024),
+            open_workspace=self.workspace_manager.open, token_resolver=self._github_token_resolver,
+            size_probe=size_probe, transfer_for=_transfer_runner, audit=self.audit,
+        )
+
+    async def _audit_cloud_git(self, user_id: Any, action: str, outcome: str, resource: str, detail: dict) -> None:
+        """Audit a refused (or allowed) cloud-session push (ADR-072 WP-10). Never carries a token."""
+        from .ports.runtime import AuditEvent
+
+        try:
+            await self.audit.record(AuditEvent(
+                action=action, actor=str(getattr(user_id, "value", user_id)), outcome=outcome,
+                resource=resource, at=self.clock.now(), detail=detail,
+            ))
+        except Exception:  # auditing must not decide whether a push is refused
+            pass
 
     async def _github_token_resolver(self, user_id: Any) -> str | None:
         """The caller's forge token, for host-side git only.
@@ -1649,6 +1741,9 @@ class Container:
             clock=self.clock,
             metrics=self.metrics,
             provider="railway" if cloud else "docker",
+            limits=self.cloud_allowance if cloud else None,
+            max_workspaces_per_user=sandbox.max_workspaces_per_user,
+            max_running_per_user=sandbox.max_running_per_user,
         )
 
     def _build_workspace_store(self) -> Any:
@@ -2325,6 +2420,9 @@ class Container:
             host_git=self.host_git,
             github_token_resolver=self._github_token_resolver,
             host_agent_registry=self.host_agent_registry,
+            server_sandbox_gate=self._gate_server_sandbox,
+            git_audit=self._audit_cloud_git,
+            git_push_limit_bytes=self.settings.cloud_clone.max_push_mb * 1024 * 1024,
             # Both default to empty (and weather_enabled to False), which registers nothing
             # (list_files/read_file/fetch_url/get_weather were implemented but could never be
             # switched on: audit T-06). An operator opts in with AURA_TOOLS_FILES_ROOT /
@@ -2477,6 +2575,48 @@ class Container:
             fallback=self.server_sandbox_runner,
         )
 
+    async def _gate_server_sandbox(self, context: Any) -> None:
+        """ADR-072 backstop for the engineer tools' server-side path: a turn whose Engineer comes
+        from the plan (``admit_turn`` stamps ``ENGINEER_VIA_PLAN``) needs the whole cloud rule;
+        staff (no marker) pass exactly as before. Raises ``CloudRefusedError``."""
+        from .ports.cloud_gate import CloudSubject
+        from .tools.cloud_gate import ENGINEER_VIA_PLAN
+
+        if ENGINEER_VIA_PLAN not in context.capabilities:
+            if "engineer_agent" in context.capabilities:
+                # Engineer by role (staff): tell the limits, which otherwise treat them as a
+                # customer with no plan (WP-05 fails closed on an unknown role).
+                self.cloud_allowance.vouch(context.user_id, staff=True)
+            return
+        await self.cloud_gate.require_for_server_sandbox(
+            CloudSubject(context.user_id, by_role=False, plan_engineer=True)
+        )
+
+    def _build_cloud_gate(self) -> Any:
+        """The per-request eligibility rule for the server-side sandbox (ADR-072, WP-04).
+
+        Consent, hours and capacity come from WP-05's ``CloudAllowance``, the object the workspace
+        manager asks too. The GitHub check reads the person's *own* OAuth identity and exists only when
+        per-person OAuth is on, so a shared token can never make a customer "connected".
+        """
+        from .adapters.cloud_gate_defaults import CloudAllowanceLookups, GithubIdentityConnection
+        from .tools.cloud_gate import CloudGate
+
+        limits = CloudAllowanceLookups(self.cloud_allowance)
+
+        github = None
+        if self.settings.github.oauth_enabled:
+            github = GithubIdentityConnection(self.github_identities, self.clock)
+        return CloudGate(
+            sandbox_available=lambda: self.server_sandbox_runner is not None,
+            customers_enabled=self.settings.sandbox.customers_enabled,
+            github=github,
+            consent=limits, allowance=limits, capacity=limits,
+            observe=limits.vouch,
+            on_refusal=lambda decision, subject: self.cloud_telemetry.refusal(
+                decision.code or "", source="gate", owner_id=subject.user_id.value),
+        )
+
     @property
     def server_sandbox_runner(self) -> Any:
         """The sandbox this deployment runs for users without a desktop: Docker, the cloud, or
@@ -2502,14 +2642,163 @@ class Container:
                 extra={"problems": sandbox.broker_problems()},
             )
             return None
+        from .adapters.metered_cloud_sandboxes import MeteredCloudSandboxStore
         from .adapters.railway_sandbox import RailwaySandboxRunner
 
+        # Hours are counted boot to destroy by wrapping the records, so every worker and both
+        # stores meter the same way.
+        self.cloud_sandbox_records = MeteredCloudSandboxStore(
+            self._build_cloud_sandbox_store(), self.sandbox_usage, clock=self.clock,
+            scope_of=self._sandbox_scope_id,
+        )
         return RailwaySandboxRunner(
             broker_url=sandbox.broker_url,
             token=sandbox.broker_token,
-            store=self._build_cloud_sandbox_store(),
+            store=self.cloud_sandbox_records,
+            clock=self.clock,
+            telemetry=self.cloud_telemetry,
+        )
+
+    def _build_cloud_consent_store(self) -> Any:
+        """Agreement to the cloud notice. Postgres with the other per-user stores."""
+        if self.settings.infrastructure.memory_backend == "postgres":
+            from .adapters.postgres_cloud_limits import PostgresCloudConsentStore
+
+            return PostgresCloudConsentStore(
+                self.settings.infrastructure.database_url, pool=self._postgres_pool())
+        from .adapters.memory_cloud_limits import InMemoryCloudConsentStore
+
+        return InMemoryCloudConsentStore()
+
+    def _build_sandbox_usage_store(self) -> Any:
+        """Sandbox lifetimes, boot to destroy. A deployment that kept sandboxes in Postgres and
+        their hours in memory would forget them at the next restart, so the backends match."""
+        if self.settings.infrastructure.memory_backend == "postgres":
+            from .adapters.postgres_cloud_limits import PostgresSandboxUsageStore
+
+            return PostgresSandboxUsageStore(
+                self.settings.infrastructure.database_url, pool=self._postgres_pool())
+        from .adapters.memory_cloud_limits import InMemorySandboxUsageStore
+
+        return InMemorySandboxUsageStore()
+
+    async def _sandbox_scope(self, user_id: str) -> Any:
+        """Whose allowance ``user_id``'s sandbox time counts against: the first workspace of
+        theirs whose plan includes the Engineer, with its seats; ``None`` when there is none. With
+        no plans service every person is their own scope of one seat."""
+        from .ports.cloud_limits import SandboxScope
+
+        plans = getattr(self, "plans", None)
+        if plans is None:
+            return SandboxScope(scope_id=f"user:{user_id}", seats=1, engineer=True)
+        for workspace, _membership in await plans.engineer_workspaces(user_id):
+            _plan, seats = await plans.entitlement(workspace.id)
+            return SandboxScope(scope_id=workspace.id, seats=max(int(seats or 1), 1), engineer=True)
+        return None
+
+    async def _sandbox_scope_id(self, owner: str) -> str | None:
+        scope = await self._sandbox_scope(owner)
+        return scope.scope_id if scope is not None else None
+
+    def _build_cloud_allowance(self) -> Any:
+        """The one object the customer gate and the workspace manager ask: consent on record,
+        hours left, capacity available."""
+        from .tools.cloud_limits import CloudAllowance, CloudLimits
+
+        sandbox = self.settings.sandbox
+        return CloudAllowance(
+            consent=self.cloud_consent, usage=self.sandbox_usage, clock=self.clock,
+            scope_resolver=self._sandbox_scope, telemetry=self.cloud_telemetry,
+            limits=CloudLimits(
+                hours_per_seat=sandbox.monthly_hours_per_seat,
+                platform_hours=sandbox.platform_monthly_hours,
+                platform_max_running=sandbox.platform_max_running,
+                max_running_per_user=sandbox.max_running_per_user,
+            ),
+        )
+
+    def _build_cloud_retention(self) -> Any:
+        """Always built (a dry run and the user's own delete need it); the scheduled job deletes only
+        when ``settings.cloud_retention`` says so. Collaborators are looked up at call time, so a
+        deployment without a workspace manager or turn log simply has nothing of that kind to remove."""
+        from .domain.identifiers import SessionId, UserId
+        from .tools.cloud_retention import CloudSessionRetention
+
+        async def clear_chat(owner: str, session_id: str) -> None:
+            await self.episodic.clear(SessionId(session_id), UserId(owner))
+            sink = getattr(self, "telemetry_sink", None)
+            if sink is not None:
+                await sink.purge_sessions({session_id})
+
+        return CloudSessionRetention(
+            store=self.cloud_sessions, clock=self.clock, settings=self.settings.cloud_retention,
+            turn_logs=lambda: getattr(self, "turn_run_log", None), clear_chat=clear_chat,
+            workspaces=lambda: getattr(self, "workspace_manager", None),
+        )
+
+    def _build_cloud_janitor(self) -> Any:
+        """`None` unless the cloud runner exists. Scheduled by the owner, not by this process:
+        ``scripts/cloud_sandbox_janitor.py`` (production has no Celery worker or beat)."""
+        runner = getattr(self, "cloud_sandbox_runner", None)
+        if runner is None or self.workspace_manager is None:
+            return None
+        from .tools.cloud_janitor import CloudSandboxJanitor
+
+        return CloudSandboxJanitor(
+            manager=self.workspace_manager, runner=runner, store=self.cloud_sandbox_records,
             clock=self.clock,
         )
+
+    def _build_cloud_orphan_monitor(self) -> Any:
+        """Read-only orphan count (WP-11). ``None`` unless the cloud runner exists, so with the
+        flags off there is nothing to scan, nothing in the metrics and nothing in readiness."""
+        runner = getattr(self, "cloud_sandbox_runner", None)
+        if runner is None:
+            return None
+        from .tools.cloud_orphans import CloudOrphanMonitor
+
+        return CloudOrphanMonitor(
+            runner=runner, store=self.cloud_sandbox_records, clock=self.clock,
+            telemetry=self.cloud_telemetry,
+        )
+
+    def _build_approval_holds(self) -> Any:
+        """`None` -- the off state -- unless ``AURA_APPROVAL_HOLD_ENABLED`` and a cloud workspace
+        manager exist (ADR-072 WP-06). The kernel then holds for an hour as before."""
+        settings = self.settings.approval_hold
+        manager = self.workspace_manager
+        if not settings.enabled or manager is None or not getattr(manager, "saves_on_turn_end", False):
+            return None
+        from .execution.approval_holds import ApprovalHoldRegistry
+        from .tools.approval_holds import ApprovalHoldCoordinator
+
+        registry = ApprovalHoldRegistry(
+            self.cache_backend, clock=self.clock.now, grace_s=settings.grace_s)
+        return ApprovalHoldCoordinator(
+            registry, manager, settings=settings, clock=self.clock.now,
+            confirmations=self.tool_confirmations, sessions=self.cloud_sessions)
+
+    def _save_cloud_workspaces_when_turns_end(self) -> None:
+        """A cloud workspace is checkpointed when the turn that used it ends (ADR-072 decision 3
+        and the Railway plan's decision 3). The turn's own completion is not held up: the save
+        runs in the background, and a failed one leaves the sandbox running for the janitor."""
+        manager = self.workspace_manager
+        if manager is None or getattr(self, "cloud_sandbox_runner", None) is None:
+            return
+        from .domain.events import TurnCompleted, TurnFailed
+
+        async def on_turn_end(event: Any) -> None:
+            correlation = getattr(event, "correlation_id", None)
+            if correlation is not None:
+                holds = getattr(self, "approval_holds", None)
+                # A turn that paused for approval is saved and released by the hold coordinator
+                # (ADR-072 WP-06), which retries and records the outcome; any other turn as before.
+                if holds is not None and holds.release_in_background(correlation.value):
+                    return
+                manager.finish_turn_in_background(correlation.value)
+
+        self.events.subscribe(TurnCompleted, on_turn_end)
+        self.events.subscribe(TurnFailed, on_turn_end)
 
     def _build_cloud_sandbox_store(self) -> Any:
         """The same backend switch as the workspace store: a deployment that kept workspaces in
@@ -3108,6 +3397,14 @@ class Container:
         }
         if checks:
             payload["checks"] = checks
+        # ADR-072 WP-11. Informational, never gates readiness (a sandbox leak costs money, it
+        # does not make the gateway unable to serve), and absent entirely while the cloud
+        # sandbox is off, so the payload is unchanged for every deployment that has not opted in.
+        # Reads the last scan only: readiness must not wait on the sandbox vendor.
+        orphans = getattr(self, "cloud_orphans", None)
+        if orphans is not None:
+            scan = orphans.snapshot()
+            payload["cloud_sandbox"] = {"orphans": None if scan is None else scan.as_dict()}
         return payload
 
 

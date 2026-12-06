@@ -58,18 +58,28 @@ void main() {
   group('pairing key helpers', () {
     test('format as the person types', () {
       expect(formatPairingKey('a7'), 'A7');
-      expect(formatPairingKey('a7k9'), 'A7K-9');
-      expect(formatPairingKey('a7k-92x'), 'A7K-92X');
-      expect(formatPairingKey('a7k92x999'), 'A7K-92X'); // capped at six
+      expect(formatPairingKey('a7k9'), 'A7K9');
+      expect(formatPairingKey('a7k92'), 'A7K9-2');
+      expect(formatPairingKey('a7k9-2xmn-pq'), 'A7K9-2XMN-PQ');
+      expect(formatPairingKey('a7k92xmnpqr3'), 'A7K9-2XMN-PQR3');
+      expect(formatPairingKey('a7k92xmnpqr3999'), 'A7K9-2XMN-PQR3'); // capped at twelve
+    });
+
+    test('any case and any hyphen or space placement gives the same key', () {
+      for (final raw in ['A7K9-2XMN-PQR3', 'a7k92xmnpqr3', ' a7k9 2xmn pqr3 ', 'a-7-k-9-2-x-m-n-p-q-r-3']) {
+        expect(normalizePairingKey(raw), 'A7K92XMNPQR3', reason: raw);
+      }
     });
 
     test('characters outside the alphabet are dropped', () {
       expect(normalizePairingKey('a7k 0o1il 92x'), 'A7K92X'); // 0 O 1 I L are never in a key
     });
 
-    test('complete means exactly six', () {
-      expect(isCompletePairingKey('A7K-92'), isFalse);
-      expect(isCompletePairingKey('a7k-92x'), isTrue);
+    test('complete means exactly twelve; the retired six-character form is not enough', () {
+      expect(isCompletePairingKey('A7K9-2XMN-PQR'), isFalse);
+      expect(isCompletePairingKey('a7k-92x'), isFalse);
+      expect(isCompletePairingKey('a7k9-2xmn-pqr3'), isTrue);
+      expect(isCompletePairingKey('A7K92XMNPQR3'), isTrue);
     });
 
     test('a phone parses from the server shape', () {
@@ -87,17 +97,21 @@ void main() {
       FilledButton pair() => tester.widget<FilledButton>(find.widgetWithText(FilledButton, 'Pair phone'));
       expect(pair().onPressed, isNull);
 
-      await tester.enterText(find.byType(TextField), 'a7k92');
+      await tester.enterText(find.byType(TextField), 'a7k92x');
+      await tester.pump();
+      expect(pair().onPressed, isNull, reason: 'six characters, the retired form, is not a key');
+
+      await tester.enterText(find.byType(TextField), 'a7k92xmnpqr');
       await tester.pump();
       expect(pair().onPressed, isNull);
 
-      await tester.enterText(find.byType(TextField), 'a7k92x');
+      await tester.enterText(find.byType(TextField), 'a7k92xmnpqr3');
       await tester.pump();
-      expect(tester.widget<TextField>(find.byType(TextField)).controller!.text, 'A7K-92X');
+      expect(tester.widget<TextField>(find.byType(TextField)).controller!.text, 'A7K9-2XMN-PQR3');
       await tester.tap(find.widgetWithText(FilledButton, 'Pair phone'));
       await tester.pumpAndSettle();
 
-      expect(client.accepted, ['A7K-92X']);
+      expect(client.accepted, ['A7K9-2XMN-PQR3']);
       expect(find.text('Phone paired.'), findsOneWidget);
       expect(find.text('Pixel'), findsOneWidget);
     });
@@ -107,7 +121,7 @@ void main() {
         failWith: const AuraApiError(error: 'bad', message: 'x', retryable: false, statusCode: 400),
       );
       await _open(tester, client);
-      await tester.enterText(find.byType(TextField), 'ZZZ999');
+      await tester.enterText(find.byType(TextField), 'ZZZ9-99ZZ-Z999');
       await tester.pump();
       await tester.tap(find.widgetWithText(FilledButton, 'Pair phone'));
       await tester.pumpAndSettle();

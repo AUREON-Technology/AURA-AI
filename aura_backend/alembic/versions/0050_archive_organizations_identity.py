@@ -1,7 +1,7 @@
 """archive model, organizations, and the identity changes that make deleting an account recoverable
 
-Revision ID: 0046
-Revises: 0045
+Revision ID: 0050
+Revises: 0049
 Create Date: 2026-12-07
 
 Decisions this implements (the unified-schema decision register, docs/architecture/unified-schema/):
@@ -31,15 +31,15 @@ Existing rows: every column added is nullable or defaulted, so existing rows sta
 gateway worker keeps working during a rolling deploy (a trigger fills ``users.idp_subject`` for
 inserts that do not know it). Backfills are idempotent and safe to retry.
 
-Downgrade restores 0045's schema exactly. It drops tables and columns, so the global downgrade guard
+Downgrade restores 0049's schema exactly. It drops tables and columns, so the global downgrade guard
 (KAN-80, ``infrastructure/db/downgrade_guard.py``) refuses it unless explicitly allowed.
 """
 from typing import Sequence, Union
 
 from alembic import op
 
-revision: str = "0046"
-down_revision: Union[str, None] = "0045"
+revision: str = "0050"
+down_revision: Union[str, None] = "0049"
 branch_labels: Union[str, Sequence[str], None] = None
 depends_on: Union[str, Sequence[str], None] = None
 

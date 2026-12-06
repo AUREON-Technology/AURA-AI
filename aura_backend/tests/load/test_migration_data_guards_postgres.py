@@ -108,7 +108,7 @@ async def test_0019_downgrade_runs_once_the_keys_are_gone(head_url) -> None:
 async def _permanently_erase(conn, subject: str) -> None:
     """What a *permanent* erasure would do, in dependency order.
 
-    Deleting an account now archives it (revision 0046): ``DELETE FROM users`` is refused while the
+    Deleting an account now archives it (revision 0050): ``DELETE FROM users`` is refused while the
     person still owns a workspace, so content is never destroyed as a side effect. Permanent erasure
     is not enabled (it needs an approved policy); these tests keep proving the property the 0030
     migration is about: the payment ledger outlives the workspace that raised it.
@@ -244,7 +244,7 @@ async def test_the_flag_lets_a_downgrade_run_and_upgrades_never_need_it(head_url
 
 
 async def test_deleting_a_users_row_is_refused_while_their_workspace_exists(head_url) -> None:
-    """Revision 0046: no cascade can destroy a person's workspace by deleting the account row."""
+    """Revision 0050: no cascade can destroy a person's workspace by deleting the account row."""
     import asyncpg
 
     conn = await asyncpg.connect(head_url)

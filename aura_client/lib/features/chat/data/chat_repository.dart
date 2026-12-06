@@ -236,6 +236,10 @@ class ChatRepository {
   // measurable jank (most visible in debug builds, where the pure-Dart cipher isn't JIT-warmed).
   // Ordering by `createdAt DESC` to take the most recent `limit` rows, then reversing back to
   // ascending order for display, keeps this a single indexed query rather than a full scan.
+  //
+  // `createdAt` is stored in whole seconds, so a prompt and its reply (saved milliseconds apart)
+  // usually tie. `rowId` -- insertion order -- breaks the tie, in the same direction, so the
+  // prompt is always shown before its reply.
   Stream<List<Message>> watchMessages(String conversationId, {int? limit}) {
     if (_recoveredConversations.add(conversationId)) {
       unawaited(recoverInterruptedTurns(conversationId: conversationId).catchError((_) => 0));
@@ -243,11 +247,17 @@ class ChatRepository {
     final query = _db.select(_db.messages)
       ..where((m) => m.conversationId.equals(conversationId));
     if (limit == null) {
-      query.orderBy([(m) => OrderingTerm(expression: m.createdAt, mode: OrderingMode.asc)]);
+      query.orderBy([
+        (m) => OrderingTerm(expression: m.createdAt, mode: OrderingMode.asc),
+        (m) => OrderingTerm(expression: m.rowId, mode: OrderingMode.asc),
+      ]);
       return query.watch();
     }
     query
-      ..orderBy([(m) => OrderingTerm(expression: m.createdAt, mode: OrderingMode.desc)])
+      ..orderBy([
+        (m) => OrderingTerm(expression: m.createdAt, mode: OrderingMode.desc),
+        (m) => OrderingTerm(expression: m.rowId, mode: OrderingMode.desc),
+      ])
       ..limit(limit);
     return query.watch().map((rows) => rows.reversed.toList());
   }
@@ -823,7 +833,10 @@ class ChatRepository {
     final cutoff = (now ?? DateTime.now()).subtract(kHeldTurnTtl);
     final rows = await (_db.select(_db.messages)
           ..where((m) => m.conversationId.equals(conversationId) & m.role.equals('assistant'))
-          ..orderBy([(m) => OrderingTerm(expression: m.createdAt, mode: OrderingMode.asc)]))
+          ..orderBy([
+            (m) => OrderingTerm(expression: m.createdAt, mode: OrderingMode.asc),
+            (m) => OrderingTerm(expression: m.rowId, mode: OrderingMode.asc),
+          ]))
         .get();
     final notifier = _ref.read(pendingConfirmationProvider.notifier);
     final known = _ref.read(pendingConfirmationProvider).map((c) => c.approvalId).toSet();
@@ -874,7 +887,10 @@ class ChatRepository {
   ) async {
     final messages = await (_db.select(_db.messages)
           ..where((m) => m.conversationId.equals(conversationId))
-          ..orderBy([(m) => OrderingTerm(expression: m.createdAt, mode: OrderingMode.asc)]))
+          ..orderBy([
+            (m) => OrderingTerm(expression: m.createdAt, mode: OrderingMode.asc),
+            (m) => OrderingTerm(expression: m.rowId, mode: OrderingMode.asc),
+          ]))
         .get();
     final index = messages.indexWhere((m) => m.role == 'assistant' && matches(m));
     if (index < 0) return null;
@@ -1386,7 +1402,10 @@ class ChatRepository {
           m.role.equals('assistant') &
           m.createdAt.isBiggerThanValue(since) &
           (conversationId == null ? const Constant(true) : m.conversationId.equals(conversationId)))
-      ..orderBy([(m) => OrderingTerm(expression: m.createdAt, mode: OrderingMode.desc)])
+      ..orderBy([
+        (m) => OrderingTerm(expression: m.createdAt, mode: OrderingMode.desc),
+        (m) => OrderingTerm(expression: m.rowId, mode: OrderingMode.desc),
+      ])
       ..limit(50);
     var recovered = 0;
     for (final row in await query.get()) {

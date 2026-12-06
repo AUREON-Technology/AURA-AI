@@ -229,7 +229,7 @@ def build(a) -> None:
               P("One population, counted once: application tables in schema <b>public</b> of the migrated database, excluding "
                 "<font face='Courier'>alembic_version</font>. The earlier planning figures (82, 110, 113, 115) were intermediate "
                 "design counts that included proposed tables; the migrated database is the authority.", BODY)]
-    rows = [["Measure", "Baseline 0045", "This change 0050", "Change"]]
+    rows = [["Measure", "Baseline 0045", "This change 0054", "Change"]]
     for label, key in [("Tables", "tables"), ("Columns", "columns"), ("Primary keys", "primary_keys"), ("Foreign keys", "foreign_keys"),
                        ("Unique constraints", "unique_constraints"), ("Check constraints", "check_constraints"), ("Indexes", "indexes"), ("Triggers", "triggers")]:
         rows.append([label, nb[key], n[key], f"{n[key] - nb[key]:+d}"])
