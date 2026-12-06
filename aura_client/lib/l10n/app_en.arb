@@ -9613,5 +9613,11 @@
   "chatMentionProblems": "Problems",
   "@chatMentionProblems": {"description": "IDE chat @ mention"},
   "chatSuggestionsLabel": "Suggestions",
-  "@chatSuggestionsLabel": {"description": "IDE chat suggestions list label"}
+  "@chatSuggestionsLabel": {"description": "IDE chat suggestions list label"},
+  "ideCmdDebugNoSession": "No debug session is running",
+  "@ideCmdDebugNoSession": {"description": "Desktop IDE: why a Run menu entry is unavailable"},
+  "ideCmdDebugNotPaused": "The program is not paused at a breakpoint",
+  "@ideCmdDebugNotPaused": {"description": "Desktop IDE: why a Run menu step entry is unavailable"},
+  "ideCmdDebugAlreadyRunning": "A debug session is already running",
+  "@ideCmdDebugAlreadyRunning": {"description": "Desktop IDE: why Start Debugging is unavailable"}
 }

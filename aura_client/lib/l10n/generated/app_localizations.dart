@@ -13983,6 +13983,24 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Suggestions'**
   String get chatSuggestionsLabel;
+
+  /// Desktop IDE: why a Run menu entry is unavailable
+  ///
+  /// In en, this message translates to:
+  /// **'No debug session is running'**
+  String get ideCmdDebugNoSession;
+
+  /// Desktop IDE: why a Run menu step entry is unavailable
+  ///
+  /// In en, this message translates to:
+  /// **'The program is not paused at a breakpoint'**
+  String get ideCmdDebugNotPaused;
+
+  /// Desktop IDE: why Start Debugging is unavailable
+  ///
+  /// In en, this message translates to:
+  /// **'A debug session is already running'**
+  String get ideCmdDebugAlreadyRunning;
 }
 
 class _AppLocalizationsDelegate

@@ -2314,5 +2314,8 @@
   "chatMentionTerminal": "ناتج التيرمينال",
   "chatMentionChanges": "تغييرات git",
   "chatMentionProblems": "المشاكل",
-  "chatSuggestionsLabel": "اقتراحات"
+  "chatSuggestionsLabel": "اقتراحات",
+  "ideCmdDebugNoSession": "مفيش جلسة تصحيح شغّالة",
+  "ideCmdDebugNotPaused": "البرنامج مش واقف عند نقطة توقف",
+  "ideCmdDebugAlreadyRunning": "في جلسة تصحيح شغّالة بالفعل"
 }

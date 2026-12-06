@@ -8262,4 +8262,14 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get chatSuggestionsLabel => 'Suggestions';
+
+  @override
+  String get ideCmdDebugNoSession => 'No debug session is running';
+
+  @override
+  String get ideCmdDebugNotPaused =>
+      'The program is not paused at a breakpoint';
+
+  @override
+  String get ideCmdDebugAlreadyRunning => 'A debug session is already running';
 }

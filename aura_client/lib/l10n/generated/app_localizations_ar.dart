@@ -8263,4 +8263,13 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String get chatSuggestionsLabel => 'اقتراحات';
+
+  @override
+  String get ideCmdDebugNoSession => 'مفيش جلسة تصحيح شغّالة';
+
+  @override
+  String get ideCmdDebugNotPaused => 'البرنامج مش واقف عند نقطة توقف';
+
+  @override
+  String get ideCmdDebugAlreadyRunning => 'في جلسة تصحيح شغّالة بالفعل';
 }
