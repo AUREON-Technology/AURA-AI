@@ -173,6 +173,10 @@ class RailwaySandboxRunner:
     """``SandboxRunner``, ``StreamingSandboxRunner`` and ``RepositoryTransferRunner`` over the
     broker. Nothing touches the network or the store until the first call."""
 
+    #: ``open_workspace`` takes ``owner=``: whose a workspace is, for erasure and the per-person
+    #: running count (``WorkspaceManager`` probes this rather than guessing from the signature).
+    accepts_owner = True
+
     def __init__(
         self,
         *,
@@ -419,7 +423,9 @@ class RailwaySandboxRunner:
         # The routing arguments mean something to a paired desktop only (see `ports/coding.py`);
         # accepted and ignored here, as the other server-side runners do.
         key = f"task-{uuid.uuid4().hex}"
-        await self._store.ensure(key, "task", at=self._now())
+        owner = getattr(user_id, "value", user_id)
+        await self._store.ensure(
+            key, "task", at=self._now(), owner=owner if isinstance(owner, str) else None)
         return SandboxHandle(task_id=key)
 
     async def destroy(self, handle: SandboxHandle) -> None:
@@ -737,10 +743,10 @@ class RailwaySandboxRunner:
 
     # -- durable workspaces -----------------------------------------------------------------
 
-    async def open_workspace(self, key: str) -> SandboxHandle:
-        """Record the key. No sandbox starts until something needs one, so listing, pausing and
-        removing workspaces cost nothing."""
-        await self._store.ensure(key, "workspace", at=self._now())
+    async def open_workspace(self, key: str, *, owner: str | None = None) -> SandboxHandle:
+        """Record the key (and whose it is, when known). No sandbox starts until something needs
+        one, so listing, pausing and removing workspaces cost nothing."""
+        await self._store.ensure(key, "workspace", at=self._now(), owner=owner)
         return SandboxHandle(task_id=key)
 
     async def pause_workspace(self, handle: SandboxHandle) -> None:

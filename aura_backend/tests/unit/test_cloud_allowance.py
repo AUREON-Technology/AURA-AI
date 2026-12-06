@@ -155,14 +155,14 @@ class TestStaffAndPlatform:
         await _agree(consent, STAFF)
         await _span(usage, "s", "staff", None, 150)
 
-        await allowance.admit(STAFF)  # no per-person allowance, however much they used
-        status = await allowance.hours_left(STAFF)
+        await allowance.admit(STAFF, staff=True)  # no allowance of their own, however much used
+        status = await allowance.hours_left(STAFF, staff=True)
         assert (status.allowed_hours, status.left_hours) == (None, None)
         assert (status.used_hours, status.platform_used_hours) == (150.0, 150.0)
 
         await _span(usage, "s2", "staff", None, 50)
         with pytest.raises(SandboxHoursExhaustedError) as refused:
-            await allowance.admit(STAFF)
+            await allowance.admit(STAFF, staff=True)
         assert refused.value.details["scope"] == "platform"
 
     async def test_customer_hours_count_towards_the_platform_cap_too(self) -> None:
@@ -203,3 +203,40 @@ class TestCapacity:
         assert not await allowance.capacity_available(ANA)
         await usage.end("a", None, at=clock.now())
         assert await allowance.capacity_available(ANA)
+
+
+class TestWhoIsStaff:
+    async def test_it_fails_closed_a_person_nobody_vouched_for_is_a_customer(self) -> None:
+        allowance, consent, _u, _c = _build(scopes={})  # no workspace of theirs has the Engineer
+        await _agree(consent, STAFF)
+        with pytest.raises(SandboxHoursExhaustedError):
+            await allowance.admit(STAFF)
+
+    async def test_a_downgraded_customer_loses_access_at_once(self) -> None:
+        table = {"ana": SandboxScope("ws-ana", 1, True)}
+        allowance, consent, _u, _c = _build(scopes=table)
+        await _agree(consent, ANA)
+        await allowance.admit(ANA)
+
+        table["ana"] = SandboxScope("ws-ana", 1, False)  # the plan no longer includes the Engineer
+
+        with pytest.raises(SandboxHoursExhaustedError):
+            await allowance.admit(ANA)
+
+    async def test_the_gate_vouching_for_staff_covers_the_turns_tool_calls_for_a_while(self) -> None:
+        allowance, consent, _u, clock = _build(scopes={})
+        await _agree(consent, STAFF)
+        allowance.vouch(STAFF, staff=True)
+        await allowance.admit(STAFF)
+
+        clock.advance(3600)  # a vouch is not a standing exemption
+
+        with pytest.raises(SandboxHoursExhaustedError):
+            await allowance.admit(STAFF)
+
+    async def test_vouching_that_someone_is_not_staff_changes_nothing(self) -> None:
+        allowance, consent, _u, _c = _build(scopes={})
+        await _agree(consent, STAFF)
+        allowance.vouch(STAFF, staff=False)
+        with pytest.raises(SandboxHoursExhaustedError):
+            await allowance.admit(STAFF)

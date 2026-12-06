@@ -20,16 +20,17 @@ sandbox, so a cap can be overshot by the number of opens racing inside one windo
 running limit bounds that, and the cost of the overshoot is a few sandbox-minutes.
 
 **Who counts as staff.** Staff have no per-person allowance but count towards the platform caps.
-A caller that knows (WP-04's gate reads the role) passes ``staff=``. When it does not, a person
-whose workspaces include none with the Engineer is taken to be staff: the gate has already
-refused anyone who is neither staff nor entitled, so the only way to reach a tool call without an
-entitled workspace is the role. A person with an entitled workspace is never taken for staff.
+The tool layer does not know a caller's role, so the check **fails closed**: a person is a customer
+unless something that does know has said otherwise. A caller that knows (WP-04's gate reads the
+role) either passes ``staff=`` to :meth:`admit` or, for the tool calls that follow in the same
+turn, calls :meth:`vouch` once. A downgraded customer therefore loses access at once: their
+workspace no longer includes the Engineer, and nothing vouches for them.
 """
 
 from __future__ import annotations
 
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import datetime, timedelta
 from typing import Any
 
 from ..domain.cloud_sandbox import (
@@ -75,6 +76,7 @@ class CloudAllowance:
         self._clock = clock
         self._resolve = scope_resolver
         self._notice_version = notice_version
+        self._vouched: dict[str, tuple[bool, datetime]] = {}
 
     def _now(self) -> datetime:
         return self._clock.now()
@@ -82,6 +84,26 @@ class CloudAllowance:
     @property
     def limits(self) -> CloudLimits:
         return self._limits
+
+    #: How long a vouch stands: a turn's tool calls, not a standing exemption.
+    _VOUCH_TTL_S = 1800.0
+
+    def vouch(self, user_id: UserId, *, staff: bool) -> None:
+        """Record, for this process and for a while, whether the gate found ``user_id`` to be
+        staff. The role is known where the request is authenticated and nowhere below it."""
+        now = self._now()
+        self._vouched[user_id.value] = (staff, now + timedelta(seconds=self._VOUCH_TTL_S))
+        if len(self._vouched) > 1024:
+            for key in [k for k, (_s, until) in self._vouched.items() if until <= now]:
+                del self._vouched[key]
+            while len(self._vouched) > 1024:
+                self._vouched.pop(next(iter(self._vouched)))
+
+    def _is_staff(self, user_id: UserId, staff: bool | None) -> bool:
+        if staff is not None:
+            return staff
+        vouched = self._vouched.get(user_id.value)
+        return vouched is not None and vouched[1] > self._now() and vouched[0]
 
     # -- the three questions -----------------------------------------------------------------
 
@@ -98,7 +120,7 @@ class CloudAllowance:
     async def hours_left(self, user_id: UserId, *, staff: bool | None = None) -> HoursStatus:
         now = self._now()
         start, end, period = month_bounds(now)
-        scope = None if staff is True else await self.scope_for(user_id)
+        scope = None if self._is_staff(user_id, staff) else await self.scope_for(user_id)
         platform_used = await self._usage.seconds_used(start=start, end=end, now=now) / _HOUR
         used = allowed = left = None
         if scope is not None:
@@ -129,13 +151,14 @@ class CloudAllowance:
         """Raise the first refusal that applies: consent, then hours, then capacity."""
         if not await self.consent_on_record(user_id):
             raise CloudConsentRequiredError()
-        scope = None if staff is True else await self.scope_for(user_id)
-        if staff is False and scope is None:
-            # Said to be a customer, but no workspace of theirs includes the Engineer: no hours.
+        is_staff = self._is_staff(user_id, staff)
+        scope = None if is_staff else await self.scope_for(user_id)
+        if not is_staff and scope is None:
+            # A customer none of whose workspaces include the Engineer (a downgrade): no hours.
             raise SandboxHoursExhaustedError(
                 "this plan has no cloud sandbox hours", scope="plan", details={"allowed_hours": 0}
             )
-        status = await self.hours_left(user_id, staff=scope is None)
+        status = await self.hours_left(user_id, staff=is_staff)
         if status.platform_left_hours <= 0:
             raise SandboxHoursExhaustedError(
                 "the platform's cloud sandbox hours for this month are used up; "
