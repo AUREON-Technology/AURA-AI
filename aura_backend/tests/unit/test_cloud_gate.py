@@ -196,3 +196,48 @@ async def test_the_backstop_leaves_staff_alone_and_holds_a_customer() -> None:
     await gate.require_for_server_sandbox(STAFF)  # unchanged behaviour for staff
     with pytest.raises(CloudRefusedError):
         await gate.require_for_server_sandbox(CUSTOMER)
+
+
+# -- over WP-05's real limits (consent store, usage store, CloudAllowance) -----------------------
+
+
+def _real_limits(*, platform_hours: float = 200.0):
+    from aura_core.adapters.cloud_gate_defaults import CloudAllowanceLookups
+    from aura_core.adapters.memory_cloud_limits import InMemoryCloudConsentStore, InMemorySandboxUsageStore
+    from aura_core.tools.cloud_limits import CloudAllowance, CloudLimits
+    from aura_core.adapters.runtime import SystemClock
+
+    consent, usage = InMemoryCloudConsentStore(), InMemorySandboxUsageStore()
+    allowance = CloudAllowance(consent=consent, usage=usage, clock=SystemClock(), limits=CloudLimits(platform_hours=platform_hours))
+    return allowance, CloudAllowanceLookups(allowance), consent
+
+
+async def test_the_gate_reads_wp05s_real_consent_and_hours_and_vouches_staff() -> None:
+    from datetime import datetime, timezone
+
+    from aura_core.domain.cloud_sandbox import CLOUD_CONSENT_NOTICE_VERSION
+
+    allowance, lookups, consent = _real_limits()
+    gate = CloudGate(sandbox_available=lambda: True, customers_enabled=True, github=_Github(ALICE),
+                     consent=lookups, allowance=lookups, capacity=lookups, observe=lookups.vouch)
+    assert await _code(gate, CUSTOMER) == "cloud_consent_required"  # nothing on record
+    await consent.accept(ALICE, CLOUD_CONSENT_NOTICE_VERSION, at=datetime.now(timezone.utc))
+    assert await _code(gate, CUSTOMER) is None
+    # Staff: no allowance of their own, and the gate told the limits so (their role is known here).
+    assert await _code(gate, STAFF) is None
+    assert allowance._is_staff(ALICE, None) is True
+    await consent.withdraw(ALICE, at=datetime.now(timezone.utc))
+    assert await _code(gate, CUSTOMER) == "cloud_consent_required"  # revoking blocks new turns
+
+
+async def test_the_platform_cap_refuses_staff_and_customers_alike() -> None:
+    from datetime import datetime, timezone
+
+    from aura_core.domain.cloud_sandbox import CLOUD_CONSENT_NOTICE_VERSION
+
+    _allowance, lookups, consent = _real_limits(platform_hours=0.0)
+    await consent.accept(ALICE, CLOUD_CONSENT_NOTICE_VERSION, at=datetime.now(timezone.utc))
+    gate = CloudGate(sandbox_available=lambda: True, customers_enabled=True, github=_Github(ALICE),
+                     consent=lookups, allowance=lookups, capacity=lookups, observe=lookups.vouch)
+    assert await _code(gate, CUSTOMER) == "sandbox_hours_exhausted"
+    assert await _code(gate, STAFF) == "sandbox_hours_exhausted"
