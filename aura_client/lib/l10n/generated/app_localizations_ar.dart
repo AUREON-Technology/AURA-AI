@@ -7965,6 +7965,11 @@ class AppLocalizationsAr extends AppLocalizations {
   String get webStorageBannerDismiss => 'إخفاء';
 
   @override
+  String chatImageTotalTooLarge(String name, String mb) {
+    return '$name ما اتضافتش: الرسالة الواحدة تشيل $mb MB صور بالكتير.';
+  }
+
+  @override
   String get identityPopupBlocked =>
       'المتصفح قفل نافذة تسجيل الدخول. اسمح بالنوافذ المنبثقة للموقع ده وجرّب تاني.';
 

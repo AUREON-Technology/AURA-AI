@@ -7958,6 +7958,11 @@ class AppLocalizationsEn extends AppLocalizations {
   String get webStorageBannerDismiss => 'Dismiss';
 
   @override
+  String chatImageTotalTooLarge(String name, String mb) {
+    return '$name was not added: one message can carry at most $mb MB of images.';
+  }
+
+  @override
   String get identityPopupBlocked =>
       'Your browser blocked the sign-in window. Allow pop-ups for this site, then try again.';
 

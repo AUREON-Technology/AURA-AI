@@ -131,12 +131,23 @@ class ShellLayout extends ConsumerWidget {
       path.startsWith('/github-connect') ||
       path.startsWith('/engineer-daemon');
 
+  /// The query flag the You menu adds when it opens one of Engineer's pages (remote control,
+  /// GitHub, preferences) in its own detail pane. It keeps the menu on screen and the rail on You
+  /// for that page, where the same page reached from the Engineer menu is an Engineer one.
+  static const fromYouParam = 'from';
+  static const fromYouValue = 'you';
+
+  /// Whether [uri] is an Engineer page opened from the You menu.
+  static bool isOpenedFromYou(Uri uri) =>
+      isEngineerPath(uri.path) && uri.queryParameters[fromYouParam] == fromYouValue;
+
   int _calculateSelectedIndex(BuildContext context) {
-    final path = GoRouterState.of(context).uri.path;
+    final uri = GoRouterState.of(context).uri;
+    final path = uri.path;
     // The desktop shell only ever shows the IDE and You; You is index 1 there.
     if (isDesktopIde) return 1;
     if (path.startsWith('/chat')) return 0;
-    if (isEngineerPath(path)) return 1;
+    if (isEngineerPath(path) && !isOpenedFromYou(uri)) return 1;
     return 2;
   }
 
@@ -264,7 +275,7 @@ class ShellLayout extends ConsumerWidget {
                     Expanded(
                       child: _WebContentFrame(
                         isWeb: isWeb,
-                        path: GoRouterState.of(context).uri.path,
+                        uri: GoRouterState.of(context).uri,
                         child: child,
                       ),
                     ),
@@ -284,34 +295,60 @@ class ShellLayout extends ConsumerWidget {
 /// - Copilot (`/chat`) and the Engineer run list lay themselves out (list and detail panes).
 /// - Every other screen is, to the navigation, part of **You** (`_calculateSelectedIndex`): with
 ///   room for two panes it opens beside the You menu, and the menu stays put while the page
-///   changes. `/you` itself shows a prompt in the detail pane.
+///   changes. `/you` itself shows a prompt in the detail pane. An Engineer page the You menu opened
+///   (`?from=you`) is one of these too.
 /// - Engineer's other pages, and any screen too narrow to split, stay one column, centered at a
-///   readable width.
+///   readable width. The gutters beside an Engineer page are painted in the Engineer background
+///   (the theme only wraps the page itself, so the shell's colour would otherwise show as bands).
+///
+/// The routed page is kept under one [GlobalKey], so crossing the split width (a resize, a zoom)
+/// moves it between layouts instead of rebuilding it: a form half filled in stays filled in.
 ///
 /// Off the web, and on a narrow window, it returns [child] as it was, so the mobile app is
 /// unchanged.
-class _WebContentFrame extends StatelessWidget {
-  const _WebContentFrame({required this.isWeb, required this.path, required this.child});
+class _WebContentFrame extends StatefulWidget {
+  const _WebContentFrame({required this.isWeb, required this.uri, required this.child});
 
   final bool isWeb;
-  final String path;
+  final Uri uri;
   final Widget child;
 
   @override
+  State<_WebContentFrame> createState() => _WebContentFrameState();
+}
+
+class _WebContentFrameState extends State<_WebContentFrame> {
+  final _pageKey = GlobalKey(debugLabel: 'web-content-page');
+
+  /// Whether the open page was reached from the You menu itself (the location just left `/you`).
+  /// Only then can a stack under it be nothing but the menu.
+  bool _leftYou = false;
+
+  @override
+  void didUpdateWidget(_WebContentFrame old) {
+    super.didUpdateWidget(old);
+    // Rebuilds for a resize carry the same location and must not forget where the page came from.
+    if (old.uri.path != widget.uri.path) _leftYou = old.uri.path == '/you';
+  }
+
+  @override
   Widget build(BuildContext context) {
+    final path = widget.uri.path;
     // History, Activity and the tasks list split into list and detail themselves (UX-10), so
     // they get the whole width rather than a reading column.
-    if (!isWeb ||
+    if (!widget.isWeb ||
         path.startsWith('/chat') ||
         path.startsWith('/engineer-history') ||
         path == '/engineer-activity' ||
         path == '/engineer-tasks') {
-      return child;
+      return widget.child;
     }
+    final page = KeyedSubtree(key: _pageKey, child: widget.child);
     return LayoutBuilder(
       builder: (context, box) {
-        final youPage = !ShellLayout.isEngineerPath(path);
-        if (youPage && masterDetailSplits(box.maxWidth, isWeb: isWeb)) {
+        final engineerPage = ShellLayout.isEngineerPath(path) && !ShellLayout.isOpenedFromYou(widget.uri);
+        final youPage = !engineerPage;
+        if (youPage && masterDetailSplits(box.maxWidth, isWeb: widget.isWeb)) {
           final l10n = context.l10n;
           return AuraMasterDetail(
             master: AuraPaneScope(selectedPath: path, child: const SettingsPage()),
@@ -321,13 +358,120 @@ class _WebContentFrame extends StatelessWidget {
                     title: l10n.webYouPaneTitle,
                     message: l10n.webYouPaneMessage,
                   )
-                : child,
+                : _SplitStackReset(
+                    uri: widget.uri,
+                    overYou: _leftYou,
+                    onFlattened: () => _leftYou = false,
+                    child: page,
+                  ),
           );
         }
-        return AuraReadableWidth(enabled: true, child: child);
+        final column = AuraReadableWidth(enabled: true, child: page);
+        if (engineerPage) {
+          final dark = Theme.of(context).brightness == Brightness.dark;
+          return ColoredBox(
+            color: (dark ? AuraPalette.engineerDark : AuraPalette.engineerLight).background,
+            child: column,
+          );
+        }
+        // A page the wide layout opened with `go` has nothing under it once the window narrows,
+        // so it would have no way back to the menu.
+        return _NarrowYouPage(uri: widget.uri, child: column);
       },
     );
   }
+}
+
+/// A You page opened with `go` while the window was wide has a stack of one. Narrowed, it would
+/// show no back arrow, so this adds a slim bar that leads back to the You menu. A page that was
+/// stacked on top (`push`) already has its own arrow and gets nothing extra.
+///
+/// Whether something is stacked is only known once the navigator below has been updated, which is
+/// after this widget builds, so it is read after the frame.
+class _NarrowYouPage extends StatefulWidget {
+  const _NarrowYouPage({required this.uri, required this.child});
+
+  final Uri uri;
+  final Widget child;
+
+  @override
+  State<_NarrowYouPage> createState() => _NarrowYouPageState();
+}
+
+class _NarrowYouPageState extends State<_NarrowYouPage> {
+  bool _stacked = false;
+
+  void _readStack() {
+    if (!mounted) return;
+    final stacked = GoRouter.of(context).canPop();
+    if (stacked != _stacked) setState(() => _stacked = stacked);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    WidgetsBinding.instance.addPostFrameCallback((_) => _readStack());
+    if (widget.uri.path == '/you' || _stacked) return widget.child;
+    final l10n = context.l10n;
+    final palette = AuraPalette.of(context);
+    return Column(
+      children: [
+        Material(
+          color: palette.background,
+          child: Align(
+            alignment: AlignmentDirectional.centerStart,
+            child: TextButton.icon(
+              key: const ValueKey('web-back-to-you'),
+              onPressed: () => context.go('/you'),
+              icon: const BackButtonIcon(),
+              label: Text(l10n.navYou),
+            ),
+          ),
+        ),
+        Expanded(child: widget.child),
+      ],
+    );
+  }
+}
+
+/// A page stacked over `/you` (`push`) shows a back arrow that, in the wide layout, only lands on
+/// the placeholder beside the menu. With the menu already on screen the stack is replaced by the
+/// page itself, so the arrow is not drawn. Only a page reached straight from the menu is
+/// flattened ([overYou]); a sub-page of the open page keeps the arrow that leads back to it.
+class _SplitStackReset extends StatefulWidget {
+  const _SplitStackReset({required this.uri, required this.overYou, required this.onFlattened, required this.child});
+
+  final Uri uri;
+  final bool overYou;
+  final VoidCallback onFlattened;
+  final Widget child;
+
+  @override
+  State<_SplitStackReset> createState() => _SplitStackResetState();
+}
+
+class _SplitStackResetState extends State<_SplitStackReset> {
+  @override
+  void initState() {
+    super.initState();
+    _checkAfterFrame();
+  }
+
+  @override
+  void didUpdateWidget(_SplitStackReset old) {
+    super.didUpdateWidget(old);
+    if (old.uri != widget.uri || old.overYou != widget.overYou) _checkAfterFrame();
+  }
+
+  void _checkAfterFrame() => WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted || !widget.overYou) return;
+        final router = GoRouter.of(context);
+        if (!router.canPop()) return;
+        widget.onFlattened();
+        router.go(widget.uri.toString());
+      });
+
+  @override
+  Widget build(BuildContext context) => widget.child;
 }
 
 /// The brand mark at the top of the wide-layout rail: the app icon on a
@@ -667,9 +811,13 @@ String? _webInitialLocation() {
 /// A page of the Engineer tab: shown in the Engineer theme, with the shell outside it. Every
 /// route [ShellLayout.isEngineerPath] matches is one of these.
 class EngineerRoute extends GoRoute {
-  EngineerRoute({required super.path, required Widget Function(BuildContext, GoRouterState) page})
+  EngineerRoute({required super.path, super.redirect, required Widget Function(BuildContext, GoRouterState) page})
       : super(builder: (context, state) => EngineerTheme(child: page(context, state)));
 }
+
+/// Where `/engineer-daemon/browse` goes when it was opened without the folder it browses
+/// (typed URL, refresh): back to the daemon page, instead of a cast error. Null means proceed.
+String? engineerDaemonBrowseRedirect(Object? extra) => extra is String ? null : '/engineer-daemon';
 
 final routerProvider = Provider<GoRouter>((ref) {
   final notifier = RouterTransitionNotifier(ref);
@@ -883,8 +1031,9 @@ final routerProvider = Provider<GoRouter>((ref) {
           ),
           EngineerRoute(
             path: '/engineer-daemon/browse',
-            page: (context, state) =>
-                HostFileBrowserPage(root: state.extra as String),
+            // The root travels in `extra`, which a typed URL or a refresh does not have.
+            redirect: (context, state) => engineerDaemonBrowseRedirect(state.extra),
+            page: (context, state) => HostFileBrowserPage(root: state.extra as String),
           ),
           GoRoute(
             path: '/projects',

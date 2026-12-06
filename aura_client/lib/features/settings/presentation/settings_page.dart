@@ -1,11 +1,10 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:go_router/go_router.dart';
 
 import 'package:aura_client/core/config/backend_url_settings.dart';
 import 'package:aura_client/core/design_system/design_system.dart';
 import 'package:aura_client/core/platform/aura_platform.dart';
-import 'package:aura_client/core/routing/router.dart' show isReachableRoute;
+import 'package:aura_client/core/routing/router.dart' show ShellLayout, isReachableRoute;
 import 'package:aura_client/features/auth/presentation/delete_account_confirmation.dart';
 import 'package:aura_client/features/engineering/presentation/engineer_consent_tile.dart';
 import 'package:aura_client/features/workspaces/presentation/workspace_tile.dart';
@@ -13,13 +12,15 @@ import 'package:aura_client/l10n/l10n.dart';
 
 /// Opens one of You's pages. Beside a detail pane (the web layout) it replaces what the pane
 /// shows; everywhere else it stacks the page on top, as the mobile app always did.
-void _open(BuildContext context, String path) {
-  if (AuraPaneScope.maybeOf(context) != null) {
-    context.go(path);
-  } else {
-    context.push(path);
-  }
-}
+///
+/// [inPane] marks an Engineer page (remote control, GitHub, preferences): it opens in the pane
+/// with the menu still on screen. Without the flag the shell would treat it as an Engineer page
+/// and switch tabs, which is what the Engineer row itself is meant to do.
+void _open(BuildContext context, String path, {bool inPane = false}) => openFromList(
+      context,
+      path,
+      paneQuery: inPane ? const {ShellLayout.fromYouParam: ShellLayout.fromYouValue} : null,
+    );
 
 bool _isOpen(BuildContext context, String path) =>
     AuraPaneScope.maybeOf(context)?.isSelected(path) ?? false;
@@ -216,7 +217,7 @@ class SettingsPage extends ConsumerWidget {
                       title: l10n.engineerPrefsTitle,
                       subtitle: l10n.settingsEngineerPrefsSubtitle,
                       selected: _isOpen(context, '/engineer-preferences'),
-                      onTap: () => _open(context, '/engineer-preferences'),
+                      onTap: () => _open(context, '/engineer-preferences', inPane: true),
                     ),
                   // Phone and web only (phone spec P8): the same page as the Engineer menu's.
                   if (!isDesktopIde && _routed('/engineer-remote-control'))
@@ -226,7 +227,7 @@ class SettingsPage extends ConsumerWidget {
                       title: l10n.engineerRcTitle,
                       subtitle: l10n.engineerRcDesktops,
                       selected: _isOpen(context, '/engineer-remote-control'),
-                      onTap: () => _open(context, '/engineer-remote-control'),
+                      onTap: () => _open(context, '/engineer-remote-control', inPane: true),
                     ),
                   if (_routed('/github-connect'))
                     AuraListTile(
@@ -234,7 +235,7 @@ class SettingsPage extends ConsumerWidget {
                       title: l10n.settingsGithubTitle,
                       subtitle: l10n.settingsGithubSubtitle,
                       selected: _isOpen(context, '/github-connect'),
-                      onTap: () => _open(context, '/github-connect'),
+                      onTap: () => _open(context, '/github-connect', inPane: true),
                     ),
                   const EngineerConsentTile(),
                 ]),

@@ -187,6 +187,10 @@ allowance names what needs it; the file is the reference. Two decisions worth kn
 When a change needs a new host, widen the file deliberately and run the smoke test: it fails on any
 CSP violation.
 
+Where web sign-in secrets are stored, what the wildcard hosts allow, and what could be narrowed are
+recorded in [`web-app-security-notes.md`](web-app-security-notes.md) (a decision for the owner, not
+proven).
+
 ## Smoke test
 
 ```bash
