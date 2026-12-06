@@ -22,6 +22,15 @@ x-app-env: &app-env
   AURA_RATE_LIMIT_USER_PER_MIN: "120"
   AURA_RATE_LIMIT_IP_PER_MIN: "1000000"   # every test client shares one container IP
   HF_HUB_OFFLINE: "1"
+  # The built-in echo model, declared by hand so it can be marked local. It runs in the gateway
+  # process, and without the flag every `require_local` chat answers 503. The other values keep it
+  # identical to the built-in default (tests/unit/test_qa_stack_provider.py).
+  AURA_LLM_PROVIDERS: echo
+  AURA_PROVIDER_ECHO_KIND: echo
+  AURA_PROVIDER_ECHO_MODEL: echo-1
+  AURA_PROVIDER_ECHO_IS_LOCAL: "true"
+  AURA_PROVIDER_ECHO_CONTEXT_WINDOW: "32768"
+  AURA_PROVIDER_ECHO_MODALITIES: text,image
 
 x-app: &app
   image: ${AURA_QA_BACKEND_IMAGE:-aura-qa-gateway:local}
