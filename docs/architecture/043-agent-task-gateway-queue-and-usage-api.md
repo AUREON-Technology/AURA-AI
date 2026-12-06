@@ -72,12 +72,21 @@ has it as `persona`, which is enough to run it as that agent.
   `Retry-After` and creates nothing (its idempotency key is released).
 - **`run_at`**: invisible to the picker until its time; a past time means now.
 - **Lifecycle**: started in `Container.startup()`, stopped first in `Container.shutdown()`. `stop`
-  cancels running work and marks every task it holds `failed` / `server_shutdown`
-  (`retryable: true`), so none is left reading `running` for a process that is gone.
-- **Heartbeat**: the owning process refreshes `heartbeat_at` for tasks it holds. A queued or
-  running task whose heartbeat is older than `AURA_AGENT_TASKS_STALE_AFTER_S` is *reported* as
-  `failed` / `interrupted` (`retryable: true`) by any worker that reads it. This is how a crash
-  shows up, since a crash cannot mark anything.
+  cancels running work and marks it `failed` / `server_shutdown` (`retryable: true`), so none is
+  left reading `running` for a process that is gone. A task it had **not started** (including a
+  scheduled one with a future `run_at`) is not failed: it stays `queued`, marked held by nobody
+  (`orphaned`), with its reservation kept on the side (KAN-191).
+- **Recovery** (KAN-191): `start()`, and then the heartbeat loop every `stale_after_s / 2`, scans an
+  all-owners index of the newest `AURA_AGENT_TASKS_RECOVER_WINDOW` tasks for queued or running ones
+  that no process vouches for (handed back by a clean stop, or heartbeat older than
+  `AURA_AGENT_TASKS_STALE_AFTER_S`). One worker wins each claim (an atomic `incr`). A **waiting**
+  one is put back in that worker's queue (its `run_at` still applies; at most
+  `AURA_AGENT_TASKS_MAX_RECOVERIES` times, then it is failed). A **running** one is never re-run --
+  it may already have acted -- it becomes `failed` / `interrupted` (`retryable: true`), its
+  reserved message is given back once, and the finished notification is sent, with no one having
+  to poll it. A read of a stale task (`GET`) does the same through the same code.
+- **Heartbeat**: the owning process refreshes `heartbeat_at` for tasks it holds. This is how a
+  crash shows up, since a crash cannot mark anything.
 - **Cancel across workers**: a cancel that reaches a worker that is not running the task flags the
   shared record; the owner's heartbeat loop stops the work within `heartbeat_s`.
 
@@ -89,9 +98,11 @@ the newest 200 tasks per user.
 
 **What a dropped connection does not lose, and what a restart does.** The task runs inside the
 gateway process; the connection that submitted it is not involved, and the record is shared, so any
-worker can answer a poll. A **server restart or crash does** lose queued and running tasks: they
-read `failed` / `interrupted` and the client resubmits. Surviving a restart needs a durable job
-table, which is a migration this change was told not to make (see "Not yet proven").
+worker can answer a poll. A **server restart** keeps queued and scheduled tasks (see Recovery above);
+a **crash or restart** while a task is *running* fails it `interrupted` and the client resubmits. The
+cache is Redis in production; with the in-memory cache nothing outlives the process. The recovery scan
+reads an index of the newest tasks, not every key, so a task older than that window is not recovered
+(it still reads `failed` / `interrupted` when polled).
 
 ### 2. Idempotent replay (row 91)
 
@@ -278,7 +289,8 @@ offer a retry under a **new** key (the old key returns the failed task). On `429
 
 ## Consequences
 
-- Tasks do not survive a server restart (they fail as `interrupted`/`server_shutdown`, retryably).
+- A task that was *running* does not survive a restart (it fails as `interrupted`/`server_shutdown`,
+  retryably); a queued or scheduled one does (KAN-191).
 - Queue and concurrency limits are **per gateway process**; with N workers the effective ceilings are
   N times the setting. The shared record is what lets any worker answer a poll.
 - Task records, usage records, idempotency claims and previews share the cache with the LLM cache. On

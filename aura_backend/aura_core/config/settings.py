@@ -2528,6 +2528,12 @@ class AgentTaskSettings:
     aging_s: float = 120.0
     #: How long a ``client_request_id`` / ``Idempotency-Key`` is remembered (ADR-043).
     idempotency_ttl_s: int = 86_400
+    #: How many times a restart may put one waiting task back in a queue before it is reported
+    #: ``failed`` instead (KAN-191): a task that keeps being lost should not loop for ever.
+    max_recoveries: int = 3
+    #: How many of the newest tasks the recovery scan looks at (the cache has no scan, so it reads
+    #: an index of the most recently created ones).
+    recover_window: int = 1000
 
     def __post_init__(self) -> None:
         if self.max_concurrent_per_user > self.max_concurrent:
@@ -2563,6 +2569,8 @@ class AgentTaskSettings:
             idempotency_ttl_s=_int(
                 "AGENT_TASKS_IDEMPOTENCY_TTL_S", 86_400, minimum=60, maximum=30 * 86_400
             ),
+            max_recoveries=_int("AGENT_TASKS_MAX_RECOVERIES", 3, minimum=0, maximum=20),
+            recover_window=_int("AGENT_TASKS_RECOVER_WINDOW", 1000, minimum=10, maximum=10_000),
         )
 
 
