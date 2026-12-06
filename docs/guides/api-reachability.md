@@ -151,40 +151,40 @@ Every route the production gateway (`aura_service.app`) mounts, and where the Fl
 | GET | `/api/v3/agents/runs/{run_id}/logs` | — | — | — | none | to wire: agent-run history (wave 2) has no client or admin view yet; search and timeline (ADR-043) are backend-only so far |
 | GET | `/api/v3/agents/runs/{run_id}/status` | — | — | — | none | to wire: agent-run history (wave 2) has no client or admin view yet; search and timeline (ADR-043) are backend-only so far |
 | POST | `/api/v3/agents/stop-all` | `aura_client/lib/features/engineering/data/run_history_repository.dart:144`, `aura_client/lib/features/engineering/data/run_history_repository.dart:191` | — | — | called |  |
-| GET | `/api/v3/agents/tasks` | `aura_client/lib/features/engineering/data/agent_task_repository.dart:53`, `aura_client/lib/features/engineering/data/agent_task_repository.dart:305` (+1) | — | — | called |  |
-| POST | `/api/v3/agents/tasks` | `aura_client/lib/features/engineering/data/agent_task_repository.dart:53`, `aura_client/lib/features/engineering/data/agent_task_repository.dart:305` (+1) | — | — | called |  |
+| GET | `/api/v3/agents/tasks` | `aura_client/lib/features/engineering/data/agent_task_repository.dart:53`, `aura_client/lib/features/engineering/data/agent_task_repository.dart:308` (+1) | — | — | called |  |
+| POST | `/api/v3/agents/tasks` | `aura_client/lib/features/engineering/data/agent_task_repository.dart:53`, `aura_client/lib/features/engineering/data/agent_task_repository.dart:308` (+1) | — | — | called |  |
 | POST | `/api/v3/agents/tasks/attachments` | `aura_client/lib/features/engineering/data/agent_task_repository.dart:258` | — | — | called |  |
-| GET | `/api/v3/agents/tasks/{task_id}` | `aura_client/lib/features/engineering/data/agent_task_repository.dart:361` | — | — | called |  |
-| POST | `/api/v3/agents/tasks/{task_id}/approve` | `aura_client/lib/features/engineering/data/agent_task_repository.dart:417` | — | — | called |  |
-| GET | `/api/v3/agents/tasks/{task_id}/artifact` | `aura_client/lib/features/engineering/data/agent_task_repository.dart:449` | — | — | called |  |
-| POST | `/api/v3/agents/tasks/{task_id}/cancel` | `aura_client/lib/features/engineering/data/agent_task_repository.dart:438` | — | — | called |  |
-| POST | `/api/v3/agents/tasks/{task_id}/plan/approve` | `aura_client/lib/features/engineering/data/agent_task_repository.dart:369` | — | — | called |  |
-| POST | `/api/v3/agents/tasks/{task_id}/plan/feedback` | `aura_client/lib/features/engineering/data/agent_task_repository.dart:377` | — | — | called |  |
-| POST | `/api/v3/agents/tasks/{task_id}/plan/reject` | `aura_client/lib/features/engineering/data/agent_task_repository.dart:386` | — | — | called |  |
-| POST | `/api/v3/agents/tasks/{task_id}/retry` | `aura_client/lib/features/engineering/data/agent_task_repository.dart:428` | — | — | called |  |
+| GET | `/api/v3/agents/tasks/{task_id}` | `aura_client/lib/features/engineering/data/agent_task_repository.dart:364` | — | — | called |  |
+| POST | `/api/v3/agents/tasks/{task_id}/approve` | `aura_client/lib/features/engineering/data/agent_task_repository.dart:420` | — | — | called |  |
+| GET | `/api/v3/agents/tasks/{task_id}/artifact` | `aura_client/lib/features/engineering/data/agent_task_repository.dart:452` | — | — | called |  |
+| POST | `/api/v3/agents/tasks/{task_id}/cancel` | `aura_client/lib/features/engineering/data/agent_task_repository.dart:441` | — | — | called |  |
+| POST | `/api/v3/agents/tasks/{task_id}/plan/approve` | `aura_client/lib/features/engineering/data/agent_task_repository.dart:372` | — | — | called |  |
+| POST | `/api/v3/agents/tasks/{task_id}/plan/feedback` | `aura_client/lib/features/engineering/data/agent_task_repository.dart:380` | — | — | called |  |
+| POST | `/api/v3/agents/tasks/{task_id}/plan/reject` | `aura_client/lib/features/engineering/data/agent_task_repository.dart:389` | — | — | called |  |
+| POST | `/api/v3/agents/tasks/{task_id}/retry` | `aura_client/lib/features/engineering/data/agent_task_repository.dart:431` | — | — | called |  |
 | DELETE | `/api/v3/agents/{agent_id}` | `aura_client/lib/features/agents/data/custom_agents_repository.dart:123`, `aura_client/lib/features/engineering/data/agent_task_repository.dart:53` (+4) | — | — | called |  |
 | GET | `/api/v3/agents/{agent_id}` | `aura_client/lib/features/agents/data/custom_agents_repository.dart:85`, `aura_client/lib/features/engineering/data/agent_task_repository.dart:53` (+5) | — | — | called |  |
 | PATCH | `/api/v3/agents/{agent_id}` | `aura_client/lib/features/agents/data/custom_agents_repository.dart:113`, `aura_client/lib/features/engineering/data/agent_task_repository.dart:53` (+4) | — | — | called |  |
 | POST | `/api/v3/agents/{agent_id}/clone` | `aura_client/lib/features/agents/data/custom_agents_repository.dart:120` | — | — | called |  |
 | PUT | `/api/v3/agents/{agent_id}/config` | — | — | — | none | not needed by the app: it edits a custom agent through PATCH /agents/{id}; PUT /config replaces the instruction, tools and risk ceiling in one call, for API users (api/agents.py) |
 | GET | `/api/v3/approvals` | `aura_client/lib/features/approvals/data/approvals_history.dart:1`, `aura_client/lib/features/approvals/data/approvals_history.dart:79` (+2) | — | — | called |  |
-| GET | `/api/v3/approvals/{approval_id}` | `aura_client/lib/features/chat/data/chat_repository.dart:798` | — | — | called |  |
-| POST | `/api/v3/approvals/{approval_id}/reject` | `aura_client/lib/features/chat/data/chat_repository.dart:781`, `aura_client/lib/features/chat/data/chat_repository.dart:973` | — | — | called |  |
-| POST | `/api/v3/auth/consumer/token` | `aura_client/lib/core/auth/token_manager.dart:98`, `aura_client/lib/core/auth/token_manager.dart:495` | — | — | called |  |
+| GET | `/api/v3/approvals/{approval_id}` | `aura_client/lib/features/chat/data/chat_repository.dart:810` | — | — | called |  |
+| POST | `/api/v3/approvals/{approval_id}/reject` | `aura_client/lib/features/chat/data/chat_repository.dart:793`, `aura_client/lib/features/chat/data/chat_repository.dart:985` | — | — | called |  |
+| POST | `/api/v3/auth/consumer/token` | `aura_client/lib/core/auth/token_manager.dart:114`, `aura_client/lib/core/auth/token_manager.dart:697` | — | — | called |  |
 | GET | `/api/v3/auth/desktop/devices` | `aura_client/lib/core/auth/desktop_devices_client.dart:41` | — | — | called |  |
 | POST | `/api/v3/auth/desktop/devices/revoke` | `aura_client/lib/core/auth/desktop_devices_client.dart:41` | — | — | called |  |
 | POST | `/api/v3/auth/desktop/exchange` | `aura_client/lib/core/auth/desktop_oauth_client_io.dart:17`, `aura_client/lib/core/auth/desktop_oauth_client_io.dart:97` (+1) | — | — | called |  |
 | POST | `/api/v3/auth/desktop/firebase-exchange` | `aura_client/lib/core/auth/desktop_oauth_client_io.dart:79`, `aura_client/lib/core/auth/desktop_oauth_client_io.dart:188` (+3) | — | — | called |  |
-| POST | `/api/v3/auth/desktop/handoff` | `aura_client/lib/core/auth/desktop_handoff_client.dart:76`, `aura_client/lib/core/auth/desktop_handoff_client.dart:89` (+2) | — | — | called |  |
-| POST | `/api/v3/auth/desktop/login` | `aura_client/lib/core/auth/desktop_oauth_client_io.dart:73`, `aura_client/lib/core/auth/token_manager.dart:49` (+2) | — | — | called |  |
+| POST | `/api/v3/auth/desktop/handoff` | `aura_client/lib/core/auth/desktop_handoff_client.dart:83`, `aura_client/lib/core/auth/desktop_handoff_client.dart:96` (+2) | — | — | called |  |
+| POST | `/api/v3/auth/desktop/login` | `aura_client/lib/core/auth/desktop_oauth_client_io.dart:73`, `aura_client/lib/core/auth/token_manager.dart:51` (+2) | — | — | called |  |
 | POST | `/api/v3/auth/desktop/pair/approve` | `aura_client/lib/features/engineering/presentation/hostd_pairing_flow.dart:78` | — | — | called |  |
 | POST | `/api/v3/auth/desktop/pair/poll` | — | — | `aura_hostd/lib/src/pairing_client.dart:131` | called |  |
 | POST | `/api/v3/auth/desktop/pair/start` | — | — | `aura_hostd/lib/src/pairing_client.dart:100` | called |  |
 | POST | `/api/v3/auth/nonce` | `aura_client/lib/core/security/device_validation_service.dart:167` | — | — | called |  |
-| POST | `/api/v3/auth/refresh` | `aura_client/lib/core/auth/token_manager.dart:111`, `aura_client/lib/core/auth/token_manager.dart:127` (+4) | `aura_admin/src/lib/refresh.ts:107` | — | called |  |
+| POST | `/api/v3/auth/refresh` | `aura_client/lib/core/auth/token_manager.dart:127`, `aura_client/lib/core/auth/token_manager.dart:143` (+5) | `aura_admin/src/lib/refresh.ts:107` | — | called |  |
 | POST | `/api/v3/auth/revoke` | `aura_client/lib/core/auth/desktop_devices_client.dart:41`, `aura_client/lib/core/auth/desktop_devices_client.dart:82` (+1) | `aura_admin/app/api/auth/login/route.ts:10`, `aura_admin/app/api/auth/logout/route.ts:25` | — | called |  |
 | POST | `/api/v3/auth/token` | `aura_client/lib/core/auth/desktop_oauth_client_io.dart:91`, `aura_client/lib/core/auth/platform_login_support.dart:19` (+12) | — | — | called |  |
-| POST | `/api/v3/auth/web/token` | `aura_client/lib/core/auth/token_manager.dart:542`, `aura_client/lib/core/auth/token_manager.dart:548` | `aura_admin/app/api/auth/login/route.ts:38` | — | called |  |
+| POST | `/api/v3/auth/web/token` | `aura_client/lib/core/auth/token_manager.dart:747`, `aura_client/lib/core/auth/token_manager.dart:753` | `aura_admin/app/api/auth/login/route.ts:38` | — | called |  |
 | POST | `/api/v3/automation/analyze-email` | `aura_client/lib/features/automations/data/automation_repository.dart:278` | — | — | called |  |
 | POST | `/api/v3/automation/analyze-issue` | `aura_client/lib/features/automations/data/automation_repository.dart:317` | — | — | called |  |
 | POST | `/api/v3/billing/apple/notify` | — | — | — | none | server-only: App Store Server Notifications V2 (SaaS P1-D2) |
@@ -192,7 +192,7 @@ Every route the production gateway (`aura_service.app`) mounts, and where the Fl
 | POST | `/api/v3/billing/google/notify` | — | — | — | none | server-only: Play RTDN via Pub/Sub push (SaaS P1-D2) |
 | GET | `/api/v3/capabilities` | `aura_client/lib/core/ai/knowledge/knowledge_center.dart:46`, `aura_client/lib/core/ai/knowledge/knowledge_center.dart:78` (+4) | — | — | called |  |
 | POST | `/api/v3/chat` | — | — | — | none | server-to-server: the non-streaming turn is for integrating systems (ADR-029 service keys, AR-6 structured output); the app streams via /chat/stream |
-| POST | `/api/v3/chat/plan-feedback` | `aura_client/lib/features/chat/data/chat_repository.dart:72`, `aura_client/lib/features/chat/data/chat_repository.dart:883` (+1) | — | — | called |  |
+| POST | `/api/v3/chat/plan-feedback` | `aura_client/lib/features/chat/data/chat_repository.dart:73`, `aura_client/lib/features/chat/data/chat_repository.dart:895` (+1) | — | — | called |  |
 | POST | `/api/v3/chat/stream` | `aura_client/lib/core/ai/online_agents/llm_timeouts.dart:10`, `aura_client/lib/core/ai/online_agents/sse_agent_client.dart:33` (+4) | — | — | called |  |
 | GET | `/api/v3/chats` | — | — | — | none | to wire: the app lists, pins, archives and renames chats locally (Drift) today; no screen calls the server list or the pin/archive/title routes yet (api/chats.py) |
 | POST | `/api/v3/chats` | — | — | — | none | to wire: the app lists, pins, archives and renames chats locally (Drift) today; no screen calls the server list or the pin/archive/title routes yet (api/chats.py) |
@@ -234,10 +234,10 @@ Every route the production gateway (`aura_service.app`) mounts, and where the Fl
 | POST | `/api/v3/insights/{insight_id}/dismiss` | `aura_client/lib/core/insights/insights_client.dart:119` | — | — | called |  |
 | GET | `/api/v3/integrations/github/callback` | — | — | — | none | server-only: OAuth redirect target, reached by the browser |
 | POST | `/api/v3/integrations/github/callback/confirm` | — | — | — | none | server-only: OAuth redirect target, reached by the browser |
-| GET | `/api/v3/integrations/github/connect` | `aura_client/lib/features/engineering/data/github_integration_repository.dart:48`, `aura_client/lib/features/engineering/data/github_integration_repository.dart:59` | — | — | called |  |
-| POST | `/api/v3/integrations/github/disconnect` | `aura_client/lib/features/engineering/data/github_integration_repository.dart:68`, `aura_client/lib/features/engineering/data/github_integration_repository.dart:74` | — | — | called |  |
-| GET | `/api/v3/integrations/github/repos` | `aura_client/lib/features/engineering/data/github_integration_repository.dart:87`, `aura_client/lib/features/engineering/data/github_integration_repository.dart:93` | — | — | called |  |
-| GET | `/api/v3/integrations/github/status` | `aura_client/lib/features/engineering/data/github_integration_repository.dart:5`, `aura_client/lib/features/engineering/data/github_integration_repository.dart:43` | — | — | called |  |
+| GET | `/api/v3/integrations/github/connect` | `aura_client/lib/features/engineering/data/github_integration_repository.dart:68`, `aura_client/lib/features/engineering/data/github_integration_repository.dart:79` | — | — | called |  |
+| POST | `/api/v3/integrations/github/disconnect` | `aura_client/lib/features/engineering/data/github_integration_repository.dart:97`, `aura_client/lib/features/engineering/data/github_integration_repository.dart:103` | — | — | called |  |
+| GET | `/api/v3/integrations/github/repos` | `aura_client/lib/features/engineering/data/github_integration_repository.dart:116`, `aura_client/lib/features/engineering/data/github_integration_repository.dart:122` | — | — | called |  |
+| GET | `/api/v3/integrations/github/status` | `aura_client/lib/features/engineering/data/github_integration_repository.dart:5`, `aura_client/lib/features/engineering/data/github_integration_repository.dart:63` | — | — | called |  |
 | GET | `/api/v3/keys/data` | `aura_client/lib/core/security/data_key_client.dart:12`, `aura_client/lib/core/security/data_key_client.dart:44` (+2) | — | — | called |  |
 | GET | `/api/v3/knowledge` | `aura_client/lib/core/ai/knowledge/knowledge_center.dart:63`, `aura_client/lib/features/knowledge/presentation/knowledge_center_page.dart:13` | — | — | called |  |
 | GET | `/api/v3/knowledge/cag` | `aura_client/lib/core/ai/knowledge/knowledge_center.dart:486` | — | — | called |  |
@@ -267,8 +267,8 @@ Every route the production gateway (`aura_service.app`) mounts, and where the Fl
 | POST | `/api/v3/me/password` | `aura_client/lib/core/account/account_client.dart:252`, `aura_client/lib/core/account/password_reauth.dart:1` | — | — | called |  |
 | GET | `/api/v3/me/usage` | `aura_client/lib/core/account/account_client.dart:3`, `aura_client/lib/core/account/account_client.dart:309` | — | — | called |  |
 | GET | `/api/v3/me/usage/history` | `aura_client/lib/core/account/account_client.dart:3`, `aura_client/lib/core/account/account_client.dart:310` | — | — | called |  |
-| GET | `/api/v3/memory` | `aura_client/lib/core/sync/sync_client.dart:29`, `aura_client/lib/features/chat/data/memory_repository.dart:81` | — | — | called |  |
-| POST | `/api/v3/memory` | `aura_client/lib/core/sync/sync_client.dart:29`, `aura_client/lib/features/chat/data/memory_repository.dart:81` | — | — | called |  |
+| GET | `/api/v3/memory` | `aura_client/lib/core/sync/sync_client.dart:30`, `aura_client/lib/features/chat/data/memory_repository.dart:81` | — | — | called |  |
+| POST | `/api/v3/memory` | `aura_client/lib/core/sync/sync_client.dart:30`, `aura_client/lib/features/chat/data/memory_repository.dart:81` | — | — | called |  |
 | GET | `/api/v3/memory/lessons` | `aura_client/lib/features/engineering/data/engineer_preferences_repository.dart:3`, `aura_client/lib/features/engineering/data/engineer_preferences_repository.dart:73` | — | — | called |  |
 | POST | `/api/v3/memory/lessons/{memory_id}/approve` | `aura_client/lib/features/engineering/data/engineer_preferences_repository.dart:82` | — | — | called |  |
 | POST | `/api/v3/memory/lessons/{memory_id}/reject` | `aura_client/lib/features/engineering/data/engineer_preferences_repository.dart:85` | — | — | called |  |
@@ -286,17 +286,17 @@ Every route the production gateway (`aura_service.app`) mounts, and where the Fl
 | GET | `/api/v3/remote/desktops` | `aura_client/lib/features/engineering/data/host_devices_repository.dart:1`, `aura_client/lib/features/engineering/data/host_devices_repository.dart:91` | — | — | called |  |
 | DELETE | `/api/v3/remote/desktops/{link_id}` | `aura_client/lib/features/engineering/data/host_devices_repository.dart:106` | — | — | called |  |
 | POST | `/api/v3/remote/desktops/{link_id}/reconnect` | `aura_client/lib/features/engineering/data/host_devices_repository.dart:110`, `aura_client/lib/features/engineering/data/remote_sessions_repository.dart:240` | — | — | called |  |
-| PATCH | `/api/v3/remote/links/{link_id}` | `aura_client/lib/desktop/remote/remote_control_client.dart:115` | — | — | called |  |
-| POST | `/api/v3/remote/links/{link_id}/heartbeat` | `aura_client/lib/desktop/remote/remote_control_client.dart:105` | — | — | called |  |
-| PUT | `/api/v3/remote/links/{link_id}/projects/{project_id}` | `aura_client/lib/desktop/remote/remote_control_client.dart:129` | — | — | called |  |
-| PUT | `/api/v3/remote/links/{link_id}/sessions/{session_id}` | `aura_client/lib/desktop/remote/remote_control_client.dart:143` | — | — | called |  |
+| PATCH | `/api/v3/remote/links/{link_id}` | `aura_client/lib/desktop/remote/remote_control_client.dart:135` | — | — | called |  |
+| POST | `/api/v3/remote/links/{link_id}/heartbeat` | `aura_client/lib/desktop/remote/remote_control_client.dart:125` | — | — | called |  |
+| PUT | `/api/v3/remote/links/{link_id}/projects/{project_id}` | `aura_client/lib/desktop/remote/remote_control_client.dart:150` | — | — | called |  |
+| PUT | `/api/v3/remote/links/{link_id}/sessions/{session_id}` | `aura_client/lib/desktop/remote/remote_control_client.dart:165` | — | — | called |  |
 | GET | `/api/v3/remote/links/{link_id}/sessions/{session_id}/commands` | — | — | — | none | to wire: the phone Engineer tab's Connected desktops screen (phone track of the IDE work; docs/superpowers/specs/2026-12-05-ide-remote-shared-contract.md). The desktop IDE calls accept/phones; the phone calls keys/desktops |
-| POST | `/api/v3/remote/links/{link_id}/sessions/{session_id}/events` | `aura_client/lib/desktop/remote/remote_control_client.dart:152` | — | — | called |  |
-| POST | `/api/v3/remote/pair/accept` | `aura_client/lib/desktop/remote/remote_control_client.dart:4`, `aura_client/lib/desktop/remote/remote_control_client.dart:87` | — | — | called |  |
+| POST | `/api/v3/remote/links/{link_id}/sessions/{session_id}/events` | `aura_client/lib/desktop/remote/remote_control_client.dart:179` | — | — | called |  |
+| POST | `/api/v3/remote/pair/accept` | `aura_client/lib/desktop/remote/remote_control_client.dart:4`, `aura_client/lib/desktop/remote/remote_control_client.dart:97` | — | — | called |  |
 | POST | `/api/v3/remote/pair/keys` | `aura_client/lib/features/engineering/data/host_devices_repository.dart:113` | — | — | called |  |
 | GET | `/api/v3/remote/pair/keys/{pairing_id}` | `aura_client/lib/features/engineering/data/host_devices_repository.dart:123` | — | — | called |  |
-| GET | `/api/v3/remote/phones` | `aura_client/lib/desktop/remote/remote_control_client.dart:94` | — | — | called |  |
-| DELETE | `/api/v3/remote/phones/{link_id}` | `aura_client/lib/desktop/remote/remote_control_client.dart:175` | — | — | called |  |
+| GET | `/api/v3/remote/phones` | `aura_client/lib/desktop/remote/remote_control_client.dart:111` | — | — | called |  |
+| DELETE | `/api/v3/remote/phones/{link_id}` | `aura_client/lib/desktop/remote/remote_control_client.dart:213` | — | — | called |  |
 | GET | `/api/v3/remote/projects` | `aura_client/lib/features/engineering/data/remote_sessions_repository.dart:186` | — | — | called |  |
 | GET | `/api/v3/remote/projects/{link_id}/{project_id}/sessions` | `aura_client/lib/features/engineering/data/remote_sessions_repository.dart:196` | — | — | called |  |
 | GET | `/api/v3/remote/sessions` | — | — | — | none | to wire: the phone Engineer tab's Connected desktops screen (phone track of the IDE work; docs/superpowers/specs/2026-12-05-ide-remote-shared-contract.md). The desktop IDE calls accept/phones; the phone calls keys/desktops |
@@ -320,8 +320,8 @@ Every route the production gateway (`aura_service.app`) mounts, and where the Fl
 | POST | `/api/v3/voice/speak` | `aura_client/lib/core/ai/voice/speech_text.dart:1`, `aura_client/lib/core/ai/voice/voice_client.dart:15` (+1) | — | — | called |  |
 | POST | `/api/v3/voice/task` | — | — | — | none | to wire: voice-to-task extraction (ADR-043, roadmap row 88); the client confirms the structured task, then POSTs /agents/tasks |
 | POST | `/api/v3/voice/transcribe` | `aura_client/lib/core/ai/voice/voice_client.dart:78`, `aura_client/lib/features/chat/presentation/widgets/voice_recorder_button.dart:18` | — | — | called |  |
-| GET | `/api/v3/workspaces` | `aura_client/lib/core/network/aura_api_client.dart:93`, `aura_client/lib/core/network/aura_api_client.dart:133` (+2) | — | — | called |  |
-| POST | `/api/v3/workspaces` | `aura_client/lib/core/network/aura_api_client.dart:93`, `aura_client/lib/core/network/aura_api_client.dart:133` (+2) | — | — | called |  |
+| GET | `/api/v3/workspaces` | `aura_client/lib/core/network/aura_api_client.dart:102`, `aura_client/lib/core/network/aura_api_client.dart:147` (+2) | — | — | called |  |
+| POST | `/api/v3/workspaces` | `aura_client/lib/core/network/aura_api_client.dart:102`, `aura_client/lib/core/network/aura_api_client.dart:147` (+2) | — | — | called |  |
 | POST | `/api/v3/workspaces/invites/accept` | `aura_client/lib/features/workspaces/data/workspaces_client.dart:70` | — | — | called |  |
 | DELETE | `/api/v3/workspaces/{workspace_id}` | `aura_client/lib/core/ai/engineer/engineer_workspaces.dart:214`, `aura_client/lib/features/workspaces/data/workspaces_client.dart:18` | — | — | called |  |
 | GET | `/api/v3/workspaces/{workspace_id}/billing` | `aura_client/lib/features/workspaces/data/workspaces_client.dart:79` | — | — | called |  |
@@ -343,7 +343,7 @@ Every route the production gateway (`aura_service.app`) mounts, and where the Fl
 | GET | `/docs` | — | — | — | infra |  |
 | GET | `/docs/oauth2-redirect` | — | — | — | infra |  |
 | GET | `/health/live` | — | — | — | infra |  |
-| GET | `/health/ready` | `aura_client/lib/core/network/aura_api_client.dart:183` | — | — | infra |  |
+| GET | `/health/ready` | `aura_client/lib/core/network/aura_api_client.dart:206` | — | — | infra |  |
 | GET | `/health/version` | — | — | — | infra |  |
 | GET | `/metrics` | — | — | — | infra |  |
 | GET | `/openapi.json` | — | — | — | infra |  |
