@@ -115,8 +115,14 @@ With no build in `aura_web/app-build/`, `/app/` answers a plain "not built yet" 
   - **Done 2026-12-06:** the trigger was deleted again through the API
     (`deploymentTriggerDelete`, trigger `a085765b-bc05-4e07-871a-11e83cd4ff7e`); read back,
     `AURA-Web` has no deployment triggers and keeps root directory `/` and the repository as its
-    source, and `AURA-AI` (the backend) kept its own. **Not yet observed:** a merge after the
-    deletion, and the app being republished. Check both (below).
+    source, and `AURA-AI` (the backend) kept its own. **Observed after (2026-12-06, #424
+    merged at 10:40 UTC):** the merge `3563df0` made no new git deployment on `AURA-Web`; the
+    deployment queued by the old trigger (`587f43a`, `WAITING`) ended `REMOVED`, superseded by
+    the workflows' CLI uploads (10:52 and 10:53 UTC). `Web App Main Channel` and `Desktop Main
+    Channel` both passed (the web gate green for the first time that day, `deploy-web` included, with
+    its own live check), and the live site then served `/app/app-version.json` at `3563df0`,
+    `/desktop-ide/download/latest.json` (200) and `/app/` (200). A manual run of `Web Service Guard`
+    passed. One merge, one observation: not a standing guarantee.
   - **Keep the trigger off.** Deleting it does not stop someone reconnecting it, so
     `.github/workflows/web-service-guard.yml` runs every six hours (and on demand) and fails when
     `/app/app-version.json` is not served. A red run means the trigger is back or the
@@ -292,7 +298,8 @@ image built under `nginx -t`. No installer was published, so none was carried.
 - The workflow path: `web-app-main-channel.yml`, `RAILWAY_WEB_TOKEN`, the live-installer handover
   and the two-workflow deploy have **never run** (billing block). The one publish was manual.
 - That the GitHub trigger stays off across merges. It did not once (2026-12-06, above); after the
-  second deletion no merge has been observed yet, and the guard workflow has not run.
+  second deletion one merge (#424) has been observed to leave it off. The guard has run once, by
+  hand, not yet on its six-hourly schedule.
 - The user import (customer-sign-in.md step 5), so existing accounts' continuity on a Firebase uid
   is unobserved beyond the one account above. A returning customer whose Firebase uid is not their
   stored subject, and whose uid already has a row, gets a second empty account with no warning
