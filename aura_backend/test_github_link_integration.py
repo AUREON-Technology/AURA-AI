@@ -194,7 +194,19 @@ class TestGitHubLinkIntegration(unittest.TestCase):
 
             self.assertEqual(done.status_code, 200, done.text)
             self.assertEqual(self._linked_to(client, subject), 4242)
-            self.assertEqual(again.status_code, 400, "the state is single-use")
+            # Audit G-07: a double submit (double click, browser retry) inside two minutes gets
+            # a friendly "already submitted" page, not an error -- and never a second exchange or
+            # link (tests/unit/test_github_connect_routes.py pins the exchange count).
+            self.assertEqual(again.status_code, 200, again.text)
+            self.assertIn("already submitted", again.text)
+            self.assertEqual(self._linked_to(client, subject), 4242)
+
+            # A state that was never spent is still refused outright.
+            unknown = client.post(
+                "/api/v3/integrations/github/callback/confirm",
+                data={"state": "never-issued", "code": "c"},
+            )
+            self.assertEqual(unknown.status_code, 400, "an unknown state is refused")
 
     def test_a_github_account_linked_elsewhere_is_refused(self):
         self.github_user = {"id": 777, "login": "taken"}
