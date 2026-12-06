@@ -1,0 +1,49 @@
+erDiagram
+  aura_agent_runs {
+    text id PK
+    text project_id FK
+  }
+  aura_agent_steps {
+    text id PK
+    text run_id FK
+  }
+  aura_agent_workspaces {
+    text id PK
+  }
+  aura_approvals {
+    text id PK
+    text request_event_id FK
+    text decision_event_id FK
+  }
+  aura_audit_events {
+    text id PK
+  }
+  aura_cloud_sandboxes {
+    text key PK
+  }
+  aura_custom_agents {
+    uuid id PK
+  }
+  aura_engineer_consents {
+    text user_id PK
+  }
+  aura_engineer_runs {
+    text id PK
+    text project_id FK
+  }
+  aura_prompt_pins {
+    text template_id PK
+  }
+  aura_tool_approvals {
+    text id PK
+    text request_event_id FK
+    text decision_event_id FK
+  }
+  aura_user_model_settings {
+    text owner_id PK
+  }
+  aura_agent_runs ||--o{ aura_agent_steps : "aura_agent_steps_run_id_fkey"
+  aura_audit_events ||--o{ aura_approvals : "aura_approvals_decision_event_fkey"
+  aura_audit_events ||--o{ aura_approvals : "aura_approvals_request_event_fkey"
+  aura_audit_events ||--o{ aura_tool_approvals : "aura_tool_approvals_decision_event_fkey"
+  aura_audit_events ||--o{ aura_tool_approvals : "aura_tool_approvals_request_event_fkey"

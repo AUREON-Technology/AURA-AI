@@ -1,0 +1,578 @@
+erDiagram
+  aura_adaptation_blueprint_active {
+    text project_id PK
+    integer version FK
+  }
+  aura_adaptation_blueprints {
+    text project_id PK
+    integer version PK
+  }
+  aura_adaptation_twin_elements {
+    text project_id PK
+    integer version PK
+    text element_id PK
+  }
+  aura_adaptation_twin_versions {
+    text project_id PK
+    integer version PK
+  }
+  aura_agent_runs {
+    text id PK
+    text project_id FK
+  }
+  aura_agent_steps {
+    text id PK
+    text run_id FK
+  }
+  aura_agent_workspaces {
+    text id PK
+  }
+  aura_analysis_runs {
+    text id PK
+    text start_event_id FK
+    text finish_event_id FK
+  }
+  aura_approvals {
+    text id PK
+    text request_event_id FK
+    text decision_event_id FK
+  }
+  aura_archive_holds {
+    text id PK
+    text archive_id FK
+  }
+  aura_archive_objects {
+    text id PK
+    text archive_id FK
+  }
+  aura_archive_requests {
+    text id PK
+    text archive_id FK
+  }
+  aura_archives {
+    text id PK
+    text organization_id FK
+  }
+  aura_assets {
+    text id PK
+    text workspace_id FK
+  }
+  aura_audit_events {
+    text id PK
+  }
+  aura_billing_accounts {
+    text id PK
+    text organization_id FK
+  }
+  aura_billing_contacts {
+    text workspace_id PK
+  }
+  aura_change_events {
+    text id PK
+    text claim_id FK
+    text version_id FK
+    text review_id FK
+    text analysis_id FK
+  }
+  aura_chunks {
+    text id PK
+  }
+  aura_claim_evidence {
+    text claim_id PK
+    text document_id PK
+    integer document_version PK
+    text excerpt_ref PK
+  }
+  aura_claims {
+    text id PK
+  }
+  aura_cloud_sandboxes {
+    text key PK
+  }
+  aura_code_projects {
+    text id PK
+    text workspace_id FK
+  }
+  aura_connector_credentials {
+    text secret_ref PK
+  }
+  aura_connectors {
+    text id PK
+  }
+  aura_control_changes {
+    text change_id PK
+  }
+  aura_control_leases {
+    text name PK
+  }
+  aura_control_platforms {
+    text platform PK
+  }
+  aura_control_step_up {
+    text digest PK
+  }
+  aura_corpus_revisions {
+    text owner_key PK
+  }
+  aura_custom_agents {
+    uuid id PK
+  }
+  aura_devices {
+    text id PK
+  }
+  aura_documents {
+    text id PK
+    integer version PK
+    text snapshot_id FK
+  }
+  aura_engineer_consents {
+    text user_id PK
+  }
+  aura_engineer_runs {
+    text id PK
+    text project_id FK
+  }
+  aura_event_outbox {
+    text id PK
+  }
+  aura_experiment_runs {
+    text id PK
+    text experiment_id FK
+  }
+  aura_experiments {
+    text id PK
+  }
+  aura_feedback {
+    text id PK
+  }
+  aura_file_versions {
+    text id PK
+    text file_id FK
+  }
+  aura_files {
+    text id PK
+    text project_id FK
+    text current_version_id FK
+  }
+  aura_finetune_jobs {
+    text id PK
+  }
+  aura_graph_entities {
+    text owner_id PK
+    text key PK
+  }
+  aura_graph_entity_aliases {
+    text owner_id PK
+    text entity_key PK
+    text alias_norm PK
+  }
+  aura_graph_entity_provenance {
+    text owner_id PK
+    text entity_key PK
+    text source_id PK
+  }
+  aura_graph_entity_types {
+    text name PK
+  }
+  aura_graph_relation_provenance {
+    text owner_id PK
+    text subject_key PK
+    text predicate PK
+    text object_key PK
+    text source_id PK
+  }
+  aura_graph_relation_types {
+    text predicate PK
+  }
+  aura_graph_relations {
+    text owner_id PK
+    text subject_key PK
+    text predicate PK
+    text object_key PK
+  }
+  aura_idempotency_keys {
+    text user_id PK
+    text operation PK
+    text idem_key PK
+  }
+  aura_ingestion_jobs {
+    text id PK
+  }
+  aura_invoices {
+    text id PK
+    text period_id FK
+  }
+  aura_knowledge_analyses {
+    text id PK
+    text claim_id FK
+    text version_id FK
+  }
+  aura_knowledge_sources {
+    text id PK
+  }
+  aura_knowledge_versions {
+    text id PK
+    text claim_id FK
+    text previous_version_id FK
+  }
+  aura_learning_events {
+    text id PK
+    text dataset_id FK
+  }
+  aura_memories {
+    text id PK
+    text archive_id FK
+  }
+  aura_message_assets {
+    uuid message_id PK
+    text asset_id PK
+  }
+  aura_model_versions {
+    text model_id PK
+    text version PK
+  }
+  aura_notification_settings {
+    text owner_id PK
+  }
+  aura_notifications {
+    text id PK
+  }
+  aura_organization_members {
+    text organization_id PK
+    text user_id PK
+  }
+  aura_organizations {
+    text id PK
+  }
+  aura_osv_advisories {
+    text ecosystem PK
+    text package PK
+    text advisory_id PK
+  }
+  aura_osv_sync {
+    text ecosystem PK
+  }
+  aura_payment_currency_attestations {
+    text id PK
+    text payment_id FK
+    text supersedes_id FK
+  }
+  aura_payment_methods {
+    text id PK
+    text account_id FK
+  }
+  aura_payments {
+    text id PK
+    text workspace_id FK
+    text parent_id FK
+    text invoice_id FK
+    text method_id FK
+  }
+  aura_personal_os_records {
+    text id PK
+  }
+  aura_plans {
+    text id PK
+  }
+  aura_prompt_pins {
+    text template_id PK
+  }
+  aura_push_devices {
+    text user_id PK
+    text device_id PK
+  }
+  aura_refresh_jobs {
+    text id PK
+    text claim_id FK
+  }
+  aura_remote_attempts {
+  }
+  aura_remote_commands {
+    text owner_id PK
+    text session_id PK
+    integer seq PK
+    text project_id FK
+    text approval_id FK
+  }
+  aura_remote_events {
+    text owner_id PK
+    text session_id PK
+    integer seq PK
+  }
+  aura_remote_files {
+    text owner_id PK
+    text session_id PK
+    text path PK
+  }
+  aura_remote_keys {
+    text pairing_id PK
+  }
+  aura_remote_links {
+    text link_id PK
+    text phone_device_id FK
+    text desktop_device_id FK
+  }
+  aura_remote_projects {
+    text owner_id PK
+    text link_id PK
+    text project_id PK
+  }
+  aura_remote_sessions {
+    text owner_id PK
+    text session_id PK
+    text link_id FK
+  }
+  aura_repository_installations {
+    text id PK
+    text project_id FK
+  }
+  aura_review_events {
+    text id PK
+    text claim_id FK
+    text version_id FK
+    text analysis_id FK
+  }
+  aura_service_keys {
+    text key_id PK
+  }
+  aura_shared_conversations {
+    text id PK
+    text workspace_id FK
+  }
+  aura_source_snapshots {
+    text id PK
+    text source_id FK
+  }
+  aura_store_bindings {
+    text token PK
+    text workspace_id FK
+  }
+  aura_store_events {
+    text provider PK
+    text event_id PK
+  }
+  aura_subscription_periods {
+    text id PK
+    text workspace_id FK
+    text account_id FK
+    text plan_ref FK
+  }
+  aura_subscriptions {
+    text workspace_id PK
+    text period_id FK
+  }
+  aura_sync_operations {
+    text id PK
+    text device_id FK
+    text file_id FK
+    text result_version_id FK
+  }
+  aura_sync_watermarks {
+    text id PK
+    text workspace_id FK
+  }
+  aura_tool_approvals {
+    text id PK
+    text request_event_id FK
+    text decision_event_id FK
+  }
+  aura_training_datasets {
+    text id PK
+    text workspace_id FK
+  }
+  aura_turn_telemetry {
+    text turn_id PK
+  }
+  aura_upload_sessions {
+    text id PK
+    text workspace_id FK
+  }
+  aura_usage_counters {
+    text workspace_id PK
+    text metric PK
+    text period PK
+  }
+  aura_user_data_keys {
+    text owner_id PK
+    text kid PK
+  }
+  aura_user_model_settings {
+    text owner_id PK
+  }
+  aura_user_token_limits {
+    text user_id PK
+  }
+  aura_workspace_entitlements {
+    text workspace_id PK
+  }
+  aura_workspace_invites {
+    text invite_id PK
+    text workspace_id FK
+  }
+  aura_workspace_members {
+    text workspace_id PK
+    text user_id PK
+  }
+  aura_workspaces {
+    text id PK
+    text personal_owner FK
+    text organization_id FK
+    text archive_id FK
+  }
+  calendar_events {
+    uuid id PK
+    uuid user_id FK
+  }
+  conversations {
+    uuid id PK
+    uuid user_id FK
+    text workspace_id FK
+  }
+  finance_records {
+    uuid id PK
+    uuid user_id FK
+  }
+  github_identities {
+    uuid id PK
+    uuid user_id FK
+  }
+  goals {
+    uuid id PK
+    uuid project_id FK
+    uuid user_id FK
+  }
+  health_records {
+    uuid id PK
+    uuid user_id FK
+  }
+  insights {
+    uuid id PK
+    uuid user_id FK
+    text workspace_id FK
+  }
+  memories {
+    uuid id PK
+    uuid user_id FK
+  }
+  messages {
+    uuid id PK
+    character_varying conversation_id FK
+    uuid user_id FK
+  }
+  projects {
+    uuid id PK
+    uuid user_id FK
+  }
+  tasks {
+    uuid id PK
+    uuid user_id FK
+    text workspace_id FK
+  }
+  users {
+    uuid id PK
+    text archive_id FK
+  }
+  aura_adaptation_blueprints ||--o{ aura_adaptation_blueprint_active : "aura_adaptation_blueprint_active_project_id_version_fkey"
+  aura_adaptation_twin_versions ||--o{ aura_adaptation_twin_elements : "aura_adaptation_twin_elements_project_id_version_fkey"
+  aura_code_projects ||--o{ aura_agent_runs : "aura_agent_runs_project_fkey"
+  aura_agent_runs ||--o{ aura_agent_steps : "aura_agent_steps_run_id_fkey"
+  aura_audit_events ||--o{ aura_analysis_runs : "aura_analysis_runs_finish_event_id_fkey"
+  aura_audit_events ||--o{ aura_analysis_runs : "aura_analysis_runs_start_event_id_fkey"
+  aura_audit_events ||--o{ aura_approvals : "aura_approvals_decision_event_fkey"
+  aura_audit_events ||--o{ aura_approvals : "aura_approvals_request_event_fkey"
+  aura_archives ||--o{ aura_archive_holds : "aura_archive_holds_archive_id_fkey"
+  aura_archives ||--o{ aura_archive_objects : "aura_archive_objects_archive_id_fkey"
+  aura_archives ||--o{ aura_archive_requests : "aura_archive_requests_archive_id_fkey"
+  aura_organizations ||--o{ aura_archives : "aura_archives_organization_id_fkey"
+  aura_workspaces ||--o{ aura_assets : "aura_assets_workspace_id_fkey"
+  aura_organizations ||--o{ aura_billing_accounts : "aura_billing_accounts_organization_id_fkey"
+  aura_workspaces ||--o{ aura_billing_contacts : "aura_billing_contacts_workspace_id_fkey"
+  aura_knowledge_analyses ||--o{ aura_change_events : "aura_change_events_analysis_id_fkey"
+  aura_claims ||--o{ aura_change_events : "aura_change_events_claim_id_fkey"
+  aura_review_events ||--o{ aura_change_events : "aura_change_events_review_id_fkey"
+  aura_knowledge_versions ||--o{ aura_change_events : "aura_change_events_version_id_fkey"
+  aura_claims ||--o{ aura_claim_evidence : "aura_claim_evidence_claim_id_fkey"
+  aura_documents ||--o{ aura_claim_evidence : "aura_claim_evidence_document_id_document_version_fkey"
+  aura_workspaces ||--o{ aura_code_projects : "aura_code_projects_workspace_id_fkey"
+  aura_source_snapshots ||--o{ aura_documents : "aura_documents_snapshot_fkey"
+  aura_code_projects ||--o{ aura_engineer_runs : "aura_engineer_runs_project_fkey"
+  aura_experiments ||--o{ aura_experiment_runs : "aura_experiment_runs_experiment_id_fkey"
+  aura_files ||--o{ aura_file_versions : "aura_file_versions_file_id_fkey"
+  aura_file_versions ||--o{ aura_files : "aura_files_current_version_fkey"
+  aura_code_projects ||--o{ aura_files : "aura_files_project_id_fkey"
+  aura_graph_entities ||--o{ aura_graph_entity_aliases : "aura_graph_entity_aliases_owner_id_entity_key_fkey"
+  aura_graph_entities ||--o{ aura_graph_entity_provenance : "aura_graph_entity_provenance_owner_id_entity_key_fkey"
+  aura_graph_relations ||--o{ aura_graph_relation_provenance : "aura_graph_relation_provenanc_owner_id_subject_key_predica_fkey"
+  aura_subscription_periods ||--o{ aura_invoices : "aura_invoices_period_id_fkey"
+  aura_claims ||--o{ aura_knowledge_analyses : "aura_knowledge_analyses_claim_id_fkey"
+  aura_knowledge_versions ||--o{ aura_knowledge_analyses : "aura_knowledge_analyses_claim_id_version_id_fkey"
+  aura_claims ||--o{ aura_knowledge_versions : "aura_knowledge_versions_claim_id_fkey"
+  aura_knowledge_versions ||--o{ aura_knowledge_versions : "aura_knowledge_versions_claim_id_previous_version_id_fkey"
+  aura_training_datasets ||--o{ aura_learning_events : "aura_learning_events_dataset_id_fkey"
+  aura_archives ||--o{ aura_memories : "aura_memories_archive_id_fkey"
+  aura_assets ||--o{ aura_message_assets : "aura_message_assets_asset_id_fkey"
+  messages ||--o{ aura_message_assets : "aura_message_assets_message_id_fkey"
+  aura_organizations ||--o{ aura_organization_members : "aura_organization_members_organization_id_fkey"
+  aura_payments ||--o{ aura_payment_currency_attestations : "aura_payment_currency_attestations_payment_id_fkey"
+  aura_payment_currency_attestations ||--o{ aura_payment_currency_attestations : "aura_payment_currency_attestations_supersedes_id_fkey"
+  aura_billing_accounts ||--o{ aura_payment_methods : "aura_payment_methods_account_id_fkey"
+  aura_invoices ||--o{ aura_payments : "aura_payments_invoice_id_fkey"
+  aura_payment_methods ||--o{ aura_payments : "aura_payments_method_id_fkey"
+  aura_payments ||--o{ aura_payments : "aura_payments_parent_id_fkey"
+  aura_workspaces ||--o{ aura_payments : "aura_payments_workspace_id_fkey"
+  aura_claims ||--o{ aura_refresh_jobs : "aura_refresh_jobs_claim_id_fkey"
+  aura_tool_approvals ||--o{ aura_remote_commands : "aura_remote_commands_approval_fkey"
+  aura_remote_sessions ||--o{ aura_remote_commands : "aura_remote_commands_owner_id_session_id_fkey"
+  aura_code_projects ||--o{ aura_remote_commands : "aura_remote_commands_project_fkey"
+  aura_remote_sessions ||--o{ aura_remote_events : "aura_remote_events_owner_id_session_id_fkey"
+  aura_remote_sessions ||--o{ aura_remote_files : "aura_remote_files_owner_id_session_id_fkey"
+  aura_devices ||--o{ aura_remote_links : "aura_remote_links_desktop_device_fkey"
+  aura_devices ||--o{ aura_remote_links : "aura_remote_links_phone_device_fkey"
+  aura_remote_links ||--o{ aura_remote_projects : "aura_remote_projects_link_id_fkey"
+  aura_remote_links ||--o{ aura_remote_sessions : "aura_remote_sessions_link_id_fkey"
+  aura_code_projects ||--o{ aura_repository_installations : "aura_repository_installations_project_id_fkey"
+  aura_knowledge_analyses ||--o{ aura_review_events : "aura_review_events_analysis_id_fkey"
+  aura_claims ||--o{ aura_review_events : "aura_review_events_claim_id_fkey"
+  aura_knowledge_versions ||--o{ aura_review_events : "aura_review_events_claim_id_version_id_fkey"
+  aura_workspaces ||--o{ aura_shared_conversations : "aura_shared_conversations_workspace_id_fkey"
+  aura_knowledge_sources ||--o{ aura_source_snapshots : "aura_source_snapshots_source_id_fkey"
+  aura_workspaces ||--o{ aura_store_bindings : "aura_store_bindings_workspace_id_fkey"
+  aura_billing_accounts ||--o{ aura_subscription_periods : "aura_subscription_periods_account_id_fkey"
+  aura_plans ||--o{ aura_subscription_periods : "aura_subscription_periods_plan_ref_fkey"
+  aura_workspaces ||--o{ aura_subscription_periods : "aura_subscription_periods_workspace_id_fkey"
+  aura_subscription_periods ||--o{ aura_subscriptions : "aura_subscriptions_period_id_fkey"
+  aura_workspaces ||--o{ aura_subscriptions : "aura_subscriptions_workspace_id_fkey"
+  aura_devices ||--o{ aura_sync_operations : "aura_sync_operations_device_id_fkey"
+  aura_files ||--o{ aura_sync_operations : "aura_sync_operations_file_id_fkey"
+  aura_file_versions ||--o{ aura_sync_operations : "aura_sync_operations_result_version_id_fkey"
+  aura_workspaces ||--o{ aura_sync_watermarks : "aura_sync_watermarks_workspace_id_fkey"
+  aura_audit_events ||--o{ aura_tool_approvals : "aura_tool_approvals_decision_event_fkey"
+  aura_audit_events ||--o{ aura_tool_approvals : "aura_tool_approvals_request_event_fkey"
+  aura_workspaces ||--o{ aura_training_datasets : "aura_training_datasets_workspace_id_fkey"
+  aura_workspaces ||--o{ aura_upload_sessions : "aura_upload_sessions_workspace_id_fkey"
+  aura_workspaces ||--o{ aura_usage_counters : "aura_usage_counters_workspace_id_fkey"
+  users ||--o{ aura_user_data_keys : "aura_user_data_keys_owner_id_fkey"
+  aura_workspaces ||--o{ aura_workspace_entitlements : "aura_workspace_entitlements_workspace_id_fkey"
+  aura_workspaces ||--o{ aura_workspace_invites : "aura_workspace_invites_workspace_id_fkey"
+  users ||--o{ aura_workspace_members : "aura_workspace_members_user_id_fkey"
+  aura_workspaces ||--o{ aura_workspace_members : "aura_workspace_members_workspace_id_fkey"
+  aura_archives ||--o{ aura_workspaces : "aura_workspaces_archive_id_fkey"
+  aura_organizations ||--o{ aura_workspaces : "aura_workspaces_organization_fkey"
+  users ||--o{ aura_workspaces : "aura_workspaces_personal_owner_fkey"
+  users ||--o{ calendar_events : "calendar_events_user_id_fkey"
+  users ||--o{ conversations : "conversations_user_id_fkey"
+  aura_workspaces ||--o{ conversations : "conversations_workspace_id_fkey"
+  users ||--o{ finance_records : "finance_records_user_id_fkey"
+  users ||--o{ github_identities : "github_identities_user_id_fkey"
+  projects ||--o{ goals : "goals_project_id_fkey"
+  users ||--o{ goals : "goals_user_id_fkey"
+  users ||--o{ health_records : "health_records_user_id_fkey"
+  users ||--o{ insights : "insights_user_id_fkey"
+  aura_workspaces ||--o{ insights : "insights_workspace_id_fkey"
+  users ||--o{ memories : "memories_user_id_fkey"
+  conversations ||--o{ messages : "messages_conversation_fkey"
+  users ||--o{ messages : "messages_user_id_fkey"
+  users ||--o{ projects : "projects_user_id_fkey"
+  users ||--o{ tasks : "tasks_user_id_fkey"
+  aura_workspaces ||--o{ tasks : "tasks_workspace_id_fkey"
+  aura_archives ||--o{ users : "users_archive_id_fkey"
