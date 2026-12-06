@@ -7944,4 +7944,12 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String get engineerRemoteDiffNone => 'الـ IDE ما بلّغش عن الملف ده.';
+
+  @override
+  String markdownImageTapToLoad(String host) {
+    return 'صورة من $host - المس للتحميل';
+  }
+
+  @override
+  String get markdownImageLoadFailed => 'تعذّر تحميل هذه الصورة';
 }

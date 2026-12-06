@@ -2219,5 +2219,9 @@
   "engineerRemoteRetry": "جرّب تاني",
   "engineerRemoteNoEvents": "لسه مفيش حاجة حصلت في الجلسة دي.",
   "engineerRemoteSent": "اتبعتت للكمبيوتر",
-  "engineerRemoteDiffNone": "الـ IDE ما بلّغش عن الملف ده."
+  "engineerRemoteDiffNone": "الـ IDE ما بلّغش عن الملف ده.",
+  "markdownImageTapToLoad": "صورة من {host} - المس للتحميل",
+  "@markdownImageTapToLoad": {"description": "Chat markdown: placeholder for a remote image that is only fetched after a tap", "placeholders": {"host": {"type": "String"}}},
+  "markdownImageLoadFailed": "تعذّر تحميل هذه الصورة",
+  "@markdownImageLoadFailed": {"description": "Chat markdown: remote image failed to load"}
 }
