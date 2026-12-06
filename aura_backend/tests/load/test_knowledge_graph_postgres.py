@@ -337,7 +337,7 @@ class TestLegacyRows:
 
 
 def _alembic(database_url: str, *args: str) -> subprocess.CompletedProcess:
-    env = {**os.environ, "DATABASE_URL": database_url, "AURA_DATABASE_URL": database_url}
+    env = {**os.environ, "AURA_ALLOW_DESTRUCTIVE_DOWNGRADE": "true", "DATABASE_URL": database_url, "AURA_DATABASE_URL": database_url}
     return subprocess.run(
         [sys.executable, "-m", "alembic", *args], cwd=_BACKEND, env=env,
         capture_output=True, text=True, timeout=300,

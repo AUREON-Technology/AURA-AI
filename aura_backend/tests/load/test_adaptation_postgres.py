@@ -63,7 +63,7 @@ def _without_userinfo(url: str) -> str:
 
 def _alembic(database_url: str, *args: str) -> subprocess.CompletedProcess:
     sqlalchemy_url = database_url.replace("postgresql://", "postgresql+asyncpg://", 1)
-    env = {**os.environ, "DATABASE_URL": sqlalchemy_url, "AURA_DATABASE_URL": sqlalchemy_url}
+    env = {**os.environ, "AURA_ALLOW_DESTRUCTIVE_DOWNGRADE": "true", "DATABASE_URL": sqlalchemy_url, "AURA_DATABASE_URL": sqlalchemy_url}
     return subprocess.run([sys.executable, "-m", "alembic", *args], cwd=_BACKEND, env=env,
                           capture_output=True, text=True, timeout=300)
 

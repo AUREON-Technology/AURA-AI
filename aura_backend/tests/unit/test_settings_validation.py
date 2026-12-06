@@ -241,6 +241,26 @@ class TestProductionGate:
         problems = _problems(self._production(env, **{variable: "memory"}))
         assert any("data would be lost on every restart" in p for p in problems)
 
+    def test_in_memory_cache_is_refused_in_production(self, env) -> None:
+        """KAN-77: the cache port holds idempotency, cancellation and rate-limit state."""
+        problems = _problems(self._production(env, AURA_CACHE_BACKEND="memory"))
+        assert any("cache_backend must not be 'memory'" in p for p in problems)
+
+    def test_the_default_cache_backend_is_refused_in_production(self, env) -> None:
+        """Unset means 'memory': a deployment that forgot the variable must not boot."""
+        problems = _problems(self._production(env))
+        assert any("cache_backend must not be 'memory'" in p for p in problems)
+
+    def test_redis_cache_is_accepted_in_production(self, env) -> None:
+        problems = _problems(self._production(
+            env, AURA_CACHE_BACKEND="redis", AURA_REDIS_URL="redis://redis:6379/0"))
+        assert not any("cache_backend" in p for p in problems)
+
+    def test_in_memory_cache_is_still_fine_for_local_development(self, env) -> None:
+        settings = AuraSettings.from_env()
+        assert settings.infrastructure.cache_backend == "memory"
+        settings.validate()
+
     def test_the_echo_provider_is_refused(self, env) -> None:
         """It answers with the user's own message; in production that is not a fallback."""
         env.setenv("AURA_LLM_PROVIDERS", "test")
