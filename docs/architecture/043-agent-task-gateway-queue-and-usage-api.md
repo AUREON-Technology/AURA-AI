@@ -100,6 +100,38 @@ has it as `persona`, which is enough to run it as that agent.
   `retry_after`), keeping its reserved message; it fires no finished notification until the last
   run. A restart hands the task to the next process instead of waiting in this one. A person's
   `POST /retry` is not counted against the automatic bound.
+- **Stopped mid-tool (KAN-199)**: cancel and the task timeout are hard stops. The tool registry
+  notes a side-effecting call when it starts and clears it when the call answers (it returns, or
+  fails cleanly). A call a cancel or timeout interrupts stays *in flight*, so the record says what
+  it cannot know: a cancelled task's `result.outcome_unknown` lists those tools, a timeout or
+  shutdown failure carries `error.details.outcome_unknown` and `in_flight_tools`, and a task whose
+  process died after a side effect reads `interrupted` with `outcome_unknown`, not retryable. The
+  `/retry` refusal repeats the list. A **cancel asks first**: the queue sets a stop token the agent
+  loop's gate reads before it admits each step (`domain/cooperative_stop.py`), so the step in
+  flight finishes, nothing further starts, and the task ends `cancelled` with
+  `result.stopped_at: "step_boundary"` and what it had done. Only if the task is still running
+  `AURA_AGENT_TASKS_CANCEL_GRACE_S` (default 3; 0 = cut off at once) later is it cancelled hard,
+  and that is the case the `outcome_unknown` record above is for. A task that is in a model call
+  or a tool longer than the grace period, or that runs no agent loop, is still cut off after it.
+  A stop that arrives after the last step does not turn a completed task into a cancelled one.
+- **Per-user cap across workers (KAN-195)**: `AURA_AGENT_TASKS_MAX_CONCURRENT_PER_USER` is held in
+  the shared cache, not per process. Each of a user's running places is a lease on its own key
+  (an atomic `incr`; `1` means the caller took it), refreshed by the owner's heartbeat and expiring
+  `stale_after_s` after the last refresh, so a worker that died does not hold one for ever. A
+  worker that picks a task whose owner's places are all held puts it back for about a second
+  instead of running it. If the cache cannot be reached the task runs under that process's own cap
+  (a cache outage should not stop every task). `AURA_AGENT_TASKS_MAX_QUEUED_PER_USER` is counted
+  across workers too: a submit reads the owner's waiting tasks from the shared store (a task whose
+  worker went silent does not count) and is refused `429 task_queue_full` (`scope: user`) at the
+  limit. It is a read before a write, so workers admitting at the same instant can overshoot by up
+  to the number of workers; it does not drift. **`MAX_CONCURRENT` and `MAX_QUEUED` are one worker's
+  capacity by default** (its CPU, its memory, the entries it holds), so with N workers the fleet's
+  totals are N times those values. `AURA_AGENT_TASKS_SHARED_LIMITS=true` makes them the fleet's:
+  running places are leases in the shared cache (as the per-user ones are) and a submit counts every
+  owner's waiting tasks among the newest 1000 created. It is opt-in because it changes capacity:
+  4 workers at the default `MAX_CONCURRENT=2` run up to 8 tasks today and would run 2, so raise
+  the values when turning it on. A submit then reads up to 1000 records, so it costs more than
+  the per-user count.
 - **Heartbeat**: the owning process refreshes `heartbeat_at` for tasks it holds. This is how a
   crash shows up, since a crash cannot mark anything.
 - **Cancel across workers**: a cancel that reaches a worker that is not running the task flags the

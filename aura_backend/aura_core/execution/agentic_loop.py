@@ -57,6 +57,7 @@ from dataclasses import dataclass
 from typing import Any, AsyncIterator, Callable, Mapping, Sequence
 
 from ..domain.agent_runs import AgentBudget, BudgetKind, risk_cost
+from ..domain.cooperative_stop import current_stop
 from ..domain.planning import Plan, PlanStep, StepKind, StepStatus
 from ..observability.logging import get_logger
 from ..llm.router import current_turn_budget
@@ -164,6 +165,9 @@ class RunBudgetGate:
         #: Set by the loop to the run's cancel watch. Consulted before every dispatch: once the
         #: owner has asked the run to stop, no further tool call is admitted.
         self.cancelled: Callable[[], bool] | None = None
+        #: Called when a dispatch or generate step is refused because the run was asked to stop, so
+        #: a cooperative stop of a background task knows it was honoured (KAN-199).
+        self.honor_stop: Callable[[], None] | None = None
         #: Set by the loop to what the run has spent so far in tokens. Consulted before every
         #: dispatch and every generate step: once it is at or over ``token_budget``, nothing
         #: further is admitted (KAN-194).
@@ -182,6 +186,8 @@ class RunBudgetGate:
         """Admission for a generate step (the Engineer writing a file): only the token budget
         applies to it, since it dispatches no tool and so spends neither tool nor risk budget."""
         if self.cancelled is not None and self.cancelled():
+            if self.honor_stop is not None:
+                self.honor_stop()
             return "run_cancelled"
         return "token_budget_exhausted" if self._tokens_exhausted() else None
 
@@ -203,6 +209,8 @@ class RunBudgetGate:
         chain = self._chain()
         if self.cancelled is not None and self.cancelled():
             reason = "run_cancelled"
+            if self.honor_stop is not None:
+                self.honor_stop()
         elif self._tokens_exhausted():
             reason = "token_budget_exhausted"
         else:
@@ -591,8 +599,18 @@ class AgenticExecutor:
             self._cancellation.watch(run_context.user_id.value, recorder.run.id.value)
             if recorder is not None and self._cancellation is not None else None
         )
-        if watch is not None:
-            gate.cancelled = lambda: watch.cancelled
+        # Two ways to be asked to stop: by run id (the watch), and, for a background task, by the
+        # queue's cooperative stop token (KAN-199). Either takes effect at the next step boundary.
+        stop_token = current_stop()
+
+        def stop_asked() -> bool:
+            return (watch is not None and watch.cancelled) or (
+                stop_token is not None and stop_token.requested)
+
+        if watch is not None or stop_token is not None:
+            gate.cancelled = stop_asked
+            if stop_token is not None:
+                gate.honor_stop = stop_token.honor
         planner_tokens = int(plan.generation_tokens)
 
         def spent() -> int:
@@ -627,7 +645,7 @@ class AgenticExecutor:
                     blocking and plan_revisions < critic.max_plan_revisions
                     and self._planner.can_replan(current, limit=max_iterations)
                     and not (budget.token_budget is not None and spent() >= budget.token_budget)
-                    and not (watch is not None and watch.cancelled)
+                    and not stop_asked()
                 ):
                     replan_started = time.perf_counter()
                     revised = await self._replan(
@@ -721,8 +739,10 @@ class AgenticExecutor:
                 )
                 # The owner asked the run to stop. Once a pass has not succeeded, nothing more is
                 # planned or dispatched: the gate has already refused the rest of this pass.
-                cancelled = watch is not None and watch.cancelled
+                cancelled = stop_asked()
                 if cancelled and not outcome.succeeded:
+                    if stop_token is not None:
+                        stop_token.honor()
                     go("escalate")
                     stop_reason, exhausted = "run_cancelled", None
                     if recorder is not None:

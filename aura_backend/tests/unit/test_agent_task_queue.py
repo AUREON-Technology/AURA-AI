@@ -37,7 +37,8 @@ class Harness:
 
     def __init__(self, *, clock: FrozenClock | None = None, **settings) -> None:
         defaults = dict(max_concurrent=1, max_concurrent_per_user=1, max_queued=50,
-                        max_queued_per_user=50, aging_s=60.0, heartbeat_s=0.2, stale_after_s=5.0)
+                        max_queued_per_user=50, aging_s=60.0, heartbeat_s=0.2, stale_after_s=5.0,
+                        cancel_grace_s=0.05)  # this runner parks on a gate and never stops by itself
         defaults.update(settings)
         self.settings = AgentTaskSettings(**defaults)
         self.clock = clock or FrozenClock(T0)
