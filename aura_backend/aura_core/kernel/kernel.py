@@ -918,7 +918,8 @@ class AIKernel:
             None if held is not None and held.held else self._acceptance(request, exec_outcome)
         )
         caveat, _caveat_findings = self._answer_caveat(
-            exec_outcome, answer, request.message, acceptance
+            exec_outcome, answer, request.message, acceptance,
+            evidence=self._context_evidence(caller_context),
         )
         if caveat:
             answer = f"{answer}\n\n{caveat}"
@@ -1374,7 +1375,10 @@ class AIKernel:
                 acceptance = (
                     None if held is not None and held.held else self._acceptance(request, outcome)
                 )
-                caveat, caveat_findings = self._answer_caveat(outcome, answer, message, acceptance)
+                caveat, caveat_findings = self._answer_caveat(
+                    outcome, answer, message, acceptance,
+                    evidence=self._context_evidence(caller_context),
+                )
                 if caveat:
                     if caveat_findings:
                         yield {"type": "critic", "stage": "answer",
@@ -2311,8 +2315,15 @@ class AIKernel:
         return notes
 
     @staticmethod
+    def _context_evidence(caller_context: Sequence[CallerContext]) -> list[str]:
+        """Attached-document text the answer may legitimately cite. Without it the critic flags
+        a file or test named only in an attachment as "no tool result mentions" it."""
+        return [text for c in caller_context if (text := c.content())]
+
+    @staticmethod
     def _answer_caveat(
         outcome: Any, answer: str, message: str, acceptance: AcceptanceReport | None = None,
+        *, evidence: Sequence[str] = (),
     ) -> tuple[str, list[Any]]:
         """Caveat text to append to the answer, and the critic findings behind it (ADR-039).
 
@@ -2335,7 +2346,7 @@ class AIKernel:
                 findings = [
                     f for f in critique_answer(
                         answer, outcome.plan, user_message=message,
-                        observations=observe_plan(outcome.plan),
+                        observations=observe_plan(outcome.plan), extra_evidence=evidence,
                     )
                 ]
             except Exception:  # pragma: no cover - a critic bug must not fail the turn
@@ -2972,6 +2983,11 @@ class AIKernel:
         )
 
         async def generate(step: Any) -> str:
+            if not step.arguments.get("path") and not step.arguments.get("instructions"):
+                # Not a file step: a planner (or `_parse_steps`'s unknown-kind fallback) used
+                # ``generate`` for "write a summary / the answer". Failing it would loop the
+                # replan into the same step and strand the turn; the reply composes the answer.
+                return "No file was named for this step, so nothing was written; the reply covers it."
             return await author.author(step, goal=message, planned_paths=planned, context=context)
 
         return {StepKind.GENERATE: generate}

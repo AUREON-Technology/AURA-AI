@@ -496,3 +496,13 @@ class TestEndToEnd:
         codes_seen = {f["code"] for fr in frames_of(frames, "critic") for f in fr["findings"]}
         assert "no_rollback" in codes_seen
         assert len(script.critic_prompts) >= 2, "once for the plan, once for the outcome"
+
+
+def test_a_file_named_only_in_an_attachment_is_not_flagged_unverified() -> None:
+    """The answer cited `app/config.py` from an attached assignment PDF, not from a tool result;
+    that is grounded, so the critic must not append "Unverified ... no tool result mentions"."""
+    plan = Plan(id=PlanId.new(), goal=Goal(description="summarise the attached file"), steps=())
+    answer = "Page 3 says app/config.py must hold your settings."
+    assert any(f.code == "unsupported_reference" for f in critique_answer(answer, plan))
+    attached = ["Page 3: app/config.py must contain the required settings."]
+    assert not critique_answer(answer, plan, extra_evidence=attached)
