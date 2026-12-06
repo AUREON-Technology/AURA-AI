@@ -14,6 +14,7 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 
 import 'package:aura_client/core/design_system/design_system.dart';
 import 'package:aura_client/core/locale/text_direction.dart';
@@ -240,7 +241,13 @@ class _CloudSessionPageState extends ConsumerState<CloudSessionPage> {
           if (record != null)
             PopupMenuButton<String>(
               key: const ValueKey('cloud-session-menu'),
-              onSelected: (_) async {
+              onSelected: (value) async {
+                // The file view is reached from here (phone spec 6.4); the page itself is the
+                // cloud-sessions plan's.
+                if (value == 'files') {
+                  unawaited(context.push('/engineer-cloud-files/${Uri.encodeComponent(widget.sessionId)}'));
+                  return;
+                }
                 final nav = Navigator.of(context);
                 try {
                   await ref.read(cloudSessionsClientProvider).archive(widget.sessionId);
@@ -249,7 +256,10 @@ class _CloudSessionPageState extends ConsumerState<CloudSessionPage> {
                   if (mounted) setState(() => _notice = l10n.engineerCloudSessionNotFound);
                 }
               },
-              itemBuilder: (_) => [PopupMenuItem(value: 'archive', child: Text(l10n.engineerCloudArchive))],
+              itemBuilder: (_) => [
+                PopupMenuItem(value: 'files', child: Text(l10n.engineerChangedFilesTitle)),
+                PopupMenuItem(value: 'archive', child: Text(l10n.engineerCloudArchive)),
+              ],
             ),
         ],
       ),

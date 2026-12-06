@@ -8197,4 +8197,183 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String get engineerCloudSessionNotFound => 'جلسة السحابة دي مبقتش موجودة.';
+
+  @override
+  String engineerApprovalExpires(String when) {
+    return 'بتنتهي $when';
+  }
+
+  @override
+  String get engineerApprovalExpired => 'الموافقة دي انتهت. مفيش حاجة اتنفّذت.';
+
+  @override
+  String get engineerApproveBlockedOffline =>
+      'مينفعش توافق دلوقتي: الكمبيوتر بتاعك مش متصل. لو وافقت هتضيع الموافقة دي قبل ما تتنفّذ.';
+
+  @override
+  String get engineerApproveBlockedRemoteOff =>
+      'مينفعش توافق دلوقتي: التحكم من الموبايل مقفول على الكمبيوتر بتاعك. شغّله من AURA على الكمبيوتر الأول.';
+
+  @override
+  String get engineerApproveBlockedTerminal =>
+      'الأمر ده مينفعش يتوافق عليه من الموبايل: الكمبيوتر بتاعك مش بيقبل أوامر تيرمينال منه. شغّل التحكم من الموبايل في AURA على الكمبيوتر، وبعدين اطلب تاني.';
+
+  @override
+  String get engineerNoticeNotPaired =>
+      'الجلسة دي على كمبيوتر الموبايل ده مش مقترن بيه. تقدر تقراها هنا بس مش تتحكم فيها.';
+
+  @override
+  String get engineerNoticePair => 'اقترن علشان تتحكم';
+
+  @override
+  String get engineerNoticeWaitingAtComputer =>
+      'مستنية موافقتك على الكمبيوتر. وافق عليها من هناك، الموبايل ده مش هيقدر يرد عليها.';
+
+  @override
+  String get engineerNoticeApprovalExpired =>
+      'الموافقة دي انتهت ومفيش حاجة اتنفّذت. اطلب تاني علشان تاخد واحدة جديدة.';
+
+  @override
+  String get engineerNoticeAskAgain => 'اطلب تاني';
+
+  @override
+  String get engineerNoticeRemoteEnded =>
+      'الكمبيوتر ده اتفصل بعد فترة من عدم النشاط. أعد الاتصال علشان تكمّل معاه.';
+
+  @override
+  String get engineerTabSessions => 'الجلسات';
+
+  @override
+  String get engineerTabProjects => 'المشاريع';
+
+  @override
+  String engineerComputerOnline(String name) {
+    return '$name متصل';
+  }
+
+  @override
+  String engineerComputerOffline(String name) {
+    return '$name غير متصل';
+  }
+
+  @override
+  String engineerComputersOnline(int online, int total) {
+    return '$online من $total كمبيوتر متصل';
+  }
+
+  @override
+  String get engineerComputerUnnamed => 'الكمبيوتر بتاعك';
+
+  @override
+  String get engineerComputerNonePaired => 'مفيش كمبيوتر مقترن';
+
+  @override
+  String get engineerComputerPairOffer => 'اقرن كمبيوتر';
+
+  @override
+  String get engineerBadgeCloud => 'سحابة';
+
+  @override
+  String get engineerBadgeIde => 'بيئة التطوير';
+
+  @override
+  String get engineerFileTabChanges => 'التغييرات';
+
+  @override
+  String get engineerFileTabFull => 'الملف كامل';
+
+  @override
+  String get engineerFileFullLocal =>
+      'الملف كامل مش بيتحفظ للشغل اللي اتنفّذ على الكمبيوتر بتاعك. افتحه هناك علشان تشوفه كله.';
+
+  @override
+  String get engineerFileFullAsleep =>
+      'مساحة عمل الجلسة دي نايمة، فمش هينفع نقرا الملف دلوقتي. هتصحى في المرة الجاية اللي الجلسة بتشتغل فيها.';
+
+  @override
+  String get engineerFileFullNone => 'الملف كامل ما اتبعتش مع التغيير ده.';
+
+  @override
+  String get engineerFileWithheldBinary =>
+      'الملف ده ثنائي (binary) فمحتواه مش بيظهر.';
+
+  @override
+  String get engineerFileWithheldSymlink =>
+      'ده رابط رمزي (symlink) فمحتواه مش بيظهر.';
+
+  @override
+  String get engineerFileWithheldTooLarge =>
+      'الملف ده كبير أوي ومينفعش يتعرض هنا.';
+
+  @override
+  String get engineerFileWithheldDeleted => 'الجلسة مسحت الملف ده.';
+
+  @override
+  String get engineerFileFullCut => 'بيظهر بداية الملف بس.';
+
+  @override
+  String get engineerFileAsk => 'اسأل Aura عن التغيير ده…';
+
+  @override
+  String engineerFileAskMessage(String path) {
+    return 'بخصوص التغيير في $path: ';
+  }
+
+  @override
+  String get engineerFileUndoAction => 'تراجع عن التغيير ده';
+
+  @override
+  String get engineerFileUndoConfirmTitle => 'تتراجع عن التغيير ده؟';
+
+  @override
+  String engineerFileUndoConfirmBody(String path) {
+    return '$path هيرجع زي ما كان قبل ما الجلسة دي تغيّره.';
+  }
+
+  @override
+  String get engineerFileUndoConfirm => 'تراجع';
+
+  @override
+  String get engineerFileUndone => 'اتراجع عن التغيير.';
+
+  @override
+  String get engineerFileUndoPushed =>
+      'التغيير ده اتعمله push بالفعل، فمينفعش يتراجع عنه من هنا.';
+
+  @override
+  String get engineerFileUndoNotChanged =>
+      'الملف ده مبقاش متغيّر، فمفيش حاجة تتراجع عنها.';
+
+  @override
+  String get engineerFileUndoNoWorkspace =>
+      'الجلسة دي مالهاش مساحة عمل علشان نتراجع فيها.';
+
+  @override
+  String get engineerFileUndoNeedsConfirmation =>
+      'حسب إعدادات المراجعة بتاعتك، التراجع محتاج تأكيد مينفعش يتدّي من هنا.';
+
+  @override
+  String get engineerFileUndoFailed => 'مقدرناش نتراجع. مفيش حاجة اتغيّرت.';
+
+  @override
+  String get engineerChangedFilesTitle => 'الملفات المتغيّرة';
+
+  @override
+  String get engineerChangedFilesNone => 'الجلسة دي لسه ما غيّرتش أي ملفات.';
+
+  @override
+  String get engineerChangedFilesAsleep =>
+      'مساحة العمل نايمة، فمش هينفع نعرض ملفاتها دلوقتي.';
+
+  @override
+  String get engineerFileStateUncommitted => 'لسه ما اتعملهاش commit';
+
+  @override
+  String get engineerFileStateCommitted => 'اتعملها commit';
+
+  @override
+  String get engineerFileStatePushed => 'اتعملها push';
+
+  @override
+  String get engineerFileOpen => 'افتح الملف';
 }

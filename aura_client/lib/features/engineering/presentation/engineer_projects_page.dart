@@ -76,6 +76,70 @@ class _EngineerProjectsPageState extends ConsumerState<EngineerProjectsPage> {
   }
 }
 
+/// The IDE's projects as a column of cards with a search box, for a page that scrolls them with
+/// something else (the Engineer home's Projects tab). Says in words when there are none, and when the
+/// server has no such routes.
+class EngineerProjectsList extends ConsumerStatefulWidget {
+  const EngineerProjectsList({super.key});
+
+  @override
+  ConsumerState<EngineerProjectsList> createState() => _EngineerProjectsListState();
+}
+
+class _EngineerProjectsListState extends ConsumerState<EngineerProjectsList> {
+  final _search = TextEditingController();
+
+  @override
+  void dispose() {
+    _search.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = context.l10n;
+    final palette = AuraPalette.of(context);
+    final async = ref.watch(remoteProjectsProvider);
+    return async.when(
+      loading: () => const Padding(padding: EdgeInsets.all(AuraSpacing.xl), child: Center(child: CircularProgressIndicator())),
+      error: (e, _) => AuraFailureView(
+        failure: AuraFailure.from(e),
+        onRetry: () => ref.invalidate(remoteProjectsProvider),
+      ),
+      data: (projects) {
+        if (projects == null) {
+          return Padding(
+            padding: const EdgeInsets.all(AuraSpacing.xl),
+            child: Center(child: Text(l10n.engineerProjectsOldServer, key: const Key('projects-old-server'))),
+          );
+        }
+        final query = _search.text.trim().toLowerCase();
+        final shown = projects.where((p) => query.isEmpty || p.name.toLowerCase().contains(query)).toList();
+        return Column(
+          key: const Key('engineer-projects-list'),
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            TextField(
+              key: const Key('projects-search'),
+              controller: _search,
+              onChanged: (_) => setState(() {}),
+              decoration: const InputDecoration(prefixIcon: Icon(Icons.search), isDense: true),
+            ),
+            const SizedBox(height: AuraSpacing.md),
+            if (projects.isEmpty) ...[
+              Text(l10n.engineerProjectsNone, key: const Key('projects-none'), style: Theme.of(context).textTheme.titleSmall),
+              Text(l10n.engineerProjectsNoneMessage, style: TextStyle(color: palette.textSecondary)),
+            ] else if (shown.isEmpty)
+              Text(l10n.engineerNoSessionsMatch)
+            else
+              for (final p in shown) ...[_ProjectCard(project: p), const SizedBox(height: AuraSpacing.sm)],
+          ],
+        );
+      },
+    );
+  }
+}
+
 class _ProjectCard extends StatelessWidget {
   const _ProjectCard({required this.project});
 

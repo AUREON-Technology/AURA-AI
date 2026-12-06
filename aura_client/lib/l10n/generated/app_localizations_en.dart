@@ -8196,4 +8196,186 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get engineerCloudSessionNotFound =>
       'This cloud session no longer exists.';
+
+  @override
+  String engineerApprovalExpires(String when) {
+    return 'Expires $when';
+  }
+
+  @override
+  String get engineerApprovalExpired =>
+      'This approval has expired. Nothing was run.';
+
+  @override
+  String get engineerApproveBlockedOffline =>
+      'Can\'t approve now: your computer isn\'t connected. Approving would use up this approval before it could run.';
+
+  @override
+  String get engineerApproveBlockedRemoteOff =>
+      'Can\'t approve now: control from the phone is off on your computer. Turn it on in AURA on the computer first.';
+
+  @override
+  String get engineerApproveBlockedTerminal =>
+      'This command can\'t be approved from the phone: your computer takes no terminal commands from it. Turn on control from the phone in AURA on the computer, then ask again.';
+
+  @override
+  String get engineerNoticeNotPaired =>
+      'This session is on a computer this phone isn\'t paired with. You can read it here, but not control it.';
+
+  @override
+  String get engineerNoticePair => 'Pair to control';
+
+  @override
+  String get engineerNoticeWaitingAtComputer =>
+      'Waiting for a yes at your computer. Approve it there; this phone can\'t answer it.';
+
+  @override
+  String get engineerNoticeApprovalExpired =>
+      'This approval expired and nothing ran. Ask again to get a new one.';
+
+  @override
+  String get engineerNoticeAskAgain => 'Ask again';
+
+  @override
+  String get engineerNoticeRemoteEnded =>
+      'This computer was disconnected after inactivity. Reconnect to keep working with it.';
+
+  @override
+  String get engineerTabSessions => 'Sessions';
+
+  @override
+  String get engineerTabProjects => 'Projects';
+
+  @override
+  String engineerComputerOnline(String name) {
+    return '$name online';
+  }
+
+  @override
+  String engineerComputerOffline(String name) {
+    return '$name offline';
+  }
+
+  @override
+  String engineerComputersOnline(int online, int total) {
+    return '$online of $total computers online';
+  }
+
+  @override
+  String get engineerComputerUnnamed => 'Your computer';
+
+  @override
+  String get engineerComputerNonePaired => 'No computer paired';
+
+  @override
+  String get engineerComputerPairOffer => 'Pair a computer';
+
+  @override
+  String get engineerBadgeCloud => 'Cloud';
+
+  @override
+  String get engineerBadgeIde => 'IDE';
+
+  @override
+  String get engineerFileTabChanges => 'Changes';
+
+  @override
+  String get engineerFileTabFull => 'Full file';
+
+  @override
+  String get engineerFileFullLocal =>
+      'The full file isn\'t kept for work that ran on your computer. Open it there to see all of it.';
+
+  @override
+  String get engineerFileFullAsleep =>
+      'This session\'s workspace is asleep, so the file can\'t be read now. It wakes the next time the session runs.';
+
+  @override
+  String get engineerFileFullNone =>
+      'The full file wasn\'t reported for this change.';
+
+  @override
+  String get engineerFileWithheldBinary =>
+      'This file is binary, so its contents aren\'t shown.';
+
+  @override
+  String get engineerFileWithheldSymlink =>
+      'This is a symbolic link, so its contents aren\'t shown.';
+
+  @override
+  String get engineerFileWithheldTooLarge =>
+      'This file is too large to show here.';
+
+  @override
+  String get engineerFileWithheldDeleted => 'The session deleted this file.';
+
+  @override
+  String get engineerFileFullCut => 'Only the start of the file is shown.';
+
+  @override
+  String get engineerFileAsk => 'Ask Aura about this change…';
+
+  @override
+  String engineerFileAskMessage(String path) {
+    return 'About the change to $path: ';
+  }
+
+  @override
+  String get engineerFileUndoAction => 'Undo this change';
+
+  @override
+  String get engineerFileUndoConfirmTitle => 'Undo this change?';
+
+  @override
+  String engineerFileUndoConfirmBody(String path) {
+    return '$path goes back to how it was before this session changed it.';
+  }
+
+  @override
+  String get engineerFileUndoConfirm => 'Undo';
+
+  @override
+  String get engineerFileUndone => 'Change undone.';
+
+  @override
+  String get engineerFileUndoPushed =>
+      'This change was already pushed, so it can\'t be undone here.';
+
+  @override
+  String get engineerFileUndoNotChanged =>
+      'This file isn\'t changed any more, so there is nothing to undo.';
+
+  @override
+  String get engineerFileUndoNoWorkspace =>
+      'This session has no workspace to undo in.';
+
+  @override
+  String get engineerFileUndoNeedsConfirmation =>
+      'Under your review settings, undoing needs a confirmation that can\'t be given here.';
+
+  @override
+  String get engineerFileUndoFailed => 'Couldn\'t undo. Nothing was changed.';
+
+  @override
+  String get engineerChangedFilesTitle => 'Changed files';
+
+  @override
+  String get engineerChangedFilesNone =>
+      'This session hasn\'t changed any files.';
+
+  @override
+  String get engineerChangedFilesAsleep =>
+      'The workspace is asleep, so its files can\'t be listed now.';
+
+  @override
+  String get engineerFileStateUncommitted => 'Not committed';
+
+  @override
+  String get engineerFileStateCommitted => 'Committed';
+
+  @override
+  String get engineerFileStatePushed => 'Pushed';
+
+  @override
+  String get engineerFileOpen => 'Open file';
 }

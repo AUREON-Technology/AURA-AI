@@ -13851,6 +13851,306 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'This cloud session no longer exists.'**
   String get engineerCloudSessionNotFound;
+
+  /// Phone Engineer tab (WP-06)
+  ///
+  /// In en, this message translates to:
+  /// **'Expires {when}'**
+  String engineerApprovalExpires(String when);
+
+  /// Phone Engineer tab (WP-06)
+  ///
+  /// In en, this message translates to:
+  /// **'This approval has expired. Nothing was run.'**
+  String get engineerApprovalExpired;
+
+  /// Phone Engineer tab (WP-06)
+  ///
+  /// In en, this message translates to:
+  /// **'Can\'t approve now: your computer isn\'t connected. Approving would use up this approval before it could run.'**
+  String get engineerApproveBlockedOffline;
+
+  /// Phone Engineer tab (WP-06)
+  ///
+  /// In en, this message translates to:
+  /// **'Can\'t approve now: control from the phone is off on your computer. Turn it on in AURA on the computer first.'**
+  String get engineerApproveBlockedRemoteOff;
+
+  /// Phone Engineer tab (WP-06)
+  ///
+  /// In en, this message translates to:
+  /// **'This command can\'t be approved from the phone: your computer takes no terminal commands from it. Turn on control from the phone in AURA on the computer, then ask again.'**
+  String get engineerApproveBlockedTerminal;
+
+  /// Phone Engineer tab (WP-06)
+  ///
+  /// In en, this message translates to:
+  /// **'This session is on a computer this phone isn\'t paired with. You can read it here, but not control it.'**
+  String get engineerNoticeNotPaired;
+
+  /// Phone Engineer tab (WP-06)
+  ///
+  /// In en, this message translates to:
+  /// **'Pair to control'**
+  String get engineerNoticePair;
+
+  /// Phone Engineer tab (WP-06)
+  ///
+  /// In en, this message translates to:
+  /// **'Waiting for a yes at your computer. Approve it there; this phone can\'t answer it.'**
+  String get engineerNoticeWaitingAtComputer;
+
+  /// Phone Engineer tab (WP-06)
+  ///
+  /// In en, this message translates to:
+  /// **'This approval expired and nothing ran. Ask again to get a new one.'**
+  String get engineerNoticeApprovalExpired;
+
+  /// Phone Engineer tab (WP-06)
+  ///
+  /// In en, this message translates to:
+  /// **'Ask again'**
+  String get engineerNoticeAskAgain;
+
+  /// Phone Engineer tab (WP-06)
+  ///
+  /// In en, this message translates to:
+  /// **'This computer was disconnected after inactivity. Reconnect to keep working with it.'**
+  String get engineerNoticeRemoteEnded;
+
+  /// Phone Engineer tab (WP-06)
+  ///
+  /// In en, this message translates to:
+  /// **'Sessions'**
+  String get engineerTabSessions;
+
+  /// Phone Engineer tab (WP-06)
+  ///
+  /// In en, this message translates to:
+  /// **'Projects'**
+  String get engineerTabProjects;
+
+  /// Phone Engineer tab (WP-06)
+  ///
+  /// In en, this message translates to:
+  /// **'{name} online'**
+  String engineerComputerOnline(String name);
+
+  /// Phone Engineer tab (WP-06)
+  ///
+  /// In en, this message translates to:
+  /// **'{name} offline'**
+  String engineerComputerOffline(String name);
+
+  /// Phone Engineer tab (WP-06)
+  ///
+  /// In en, this message translates to:
+  /// **'{online} of {total} computers online'**
+  String engineerComputersOnline(int online, int total);
+
+  /// Phone Engineer tab (WP-06)
+  ///
+  /// In en, this message translates to:
+  /// **'Your computer'**
+  String get engineerComputerUnnamed;
+
+  /// Phone Engineer tab (WP-06)
+  ///
+  /// In en, this message translates to:
+  /// **'No computer paired'**
+  String get engineerComputerNonePaired;
+
+  /// Phone Engineer tab (WP-06)
+  ///
+  /// In en, this message translates to:
+  /// **'Pair a computer'**
+  String get engineerComputerPairOffer;
+
+  /// Phone Engineer tab (WP-06)
+  ///
+  /// In en, this message translates to:
+  /// **'Cloud'**
+  String get engineerBadgeCloud;
+
+  /// Phone Engineer tab (WP-06)
+  ///
+  /// In en, this message translates to:
+  /// **'IDE'**
+  String get engineerBadgeIde;
+
+  /// Phone Engineer tab (WP-06)
+  ///
+  /// In en, this message translates to:
+  /// **'Changes'**
+  String get engineerFileTabChanges;
+
+  /// Phone Engineer tab (WP-06)
+  ///
+  /// In en, this message translates to:
+  /// **'Full file'**
+  String get engineerFileTabFull;
+
+  /// Phone Engineer tab (WP-06)
+  ///
+  /// In en, this message translates to:
+  /// **'The full file isn\'t kept for work that ran on your computer. Open it there to see all of it.'**
+  String get engineerFileFullLocal;
+
+  /// Phone Engineer tab (WP-06)
+  ///
+  /// In en, this message translates to:
+  /// **'This session\'s workspace is asleep, so the file can\'t be read now. It wakes the next time the session runs.'**
+  String get engineerFileFullAsleep;
+
+  /// Phone Engineer tab (WP-06)
+  ///
+  /// In en, this message translates to:
+  /// **'The full file wasn\'t reported for this change.'**
+  String get engineerFileFullNone;
+
+  /// Phone Engineer tab (WP-06)
+  ///
+  /// In en, this message translates to:
+  /// **'This file is binary, so its contents aren\'t shown.'**
+  String get engineerFileWithheldBinary;
+
+  /// Phone Engineer tab (WP-06)
+  ///
+  /// In en, this message translates to:
+  /// **'This is a symbolic link, so its contents aren\'t shown.'**
+  String get engineerFileWithheldSymlink;
+
+  /// Phone Engineer tab (WP-06)
+  ///
+  /// In en, this message translates to:
+  /// **'This file is too large to show here.'**
+  String get engineerFileWithheldTooLarge;
+
+  /// Phone Engineer tab (WP-06)
+  ///
+  /// In en, this message translates to:
+  /// **'The session deleted this file.'**
+  String get engineerFileWithheldDeleted;
+
+  /// Phone Engineer tab (WP-06)
+  ///
+  /// In en, this message translates to:
+  /// **'Only the start of the file is shown.'**
+  String get engineerFileFullCut;
+
+  /// Phone Engineer tab (WP-06)
+  ///
+  /// In en, this message translates to:
+  /// **'Ask Aura about this change…'**
+  String get engineerFileAsk;
+
+  /// Phone Engineer tab (WP-06)
+  ///
+  /// In en, this message translates to:
+  /// **'About the change to {path}: '**
+  String engineerFileAskMessage(String path);
+
+  /// Phone Engineer tab (WP-06)
+  ///
+  /// In en, this message translates to:
+  /// **'Undo this change'**
+  String get engineerFileUndoAction;
+
+  /// Phone Engineer tab (WP-06)
+  ///
+  /// In en, this message translates to:
+  /// **'Undo this change?'**
+  String get engineerFileUndoConfirmTitle;
+
+  /// Phone Engineer tab (WP-06)
+  ///
+  /// In en, this message translates to:
+  /// **'{path} goes back to how it was before this session changed it.'**
+  String engineerFileUndoConfirmBody(String path);
+
+  /// Phone Engineer tab (WP-06)
+  ///
+  /// In en, this message translates to:
+  /// **'Undo'**
+  String get engineerFileUndoConfirm;
+
+  /// Phone Engineer tab (WP-06)
+  ///
+  /// In en, this message translates to:
+  /// **'Change undone.'**
+  String get engineerFileUndone;
+
+  /// Phone Engineer tab (WP-06)
+  ///
+  /// In en, this message translates to:
+  /// **'This change was already pushed, so it can\'t be undone here.'**
+  String get engineerFileUndoPushed;
+
+  /// Phone Engineer tab (WP-06)
+  ///
+  /// In en, this message translates to:
+  /// **'This file isn\'t changed any more, so there is nothing to undo.'**
+  String get engineerFileUndoNotChanged;
+
+  /// Phone Engineer tab (WP-06)
+  ///
+  /// In en, this message translates to:
+  /// **'This session has no workspace to undo in.'**
+  String get engineerFileUndoNoWorkspace;
+
+  /// Phone Engineer tab (WP-06)
+  ///
+  /// In en, this message translates to:
+  /// **'Under your review settings, undoing needs a confirmation that can\'t be given here.'**
+  String get engineerFileUndoNeedsConfirmation;
+
+  /// Phone Engineer tab (WP-06)
+  ///
+  /// In en, this message translates to:
+  /// **'Couldn\'t undo. Nothing was changed.'**
+  String get engineerFileUndoFailed;
+
+  /// Phone Engineer tab (WP-06)
+  ///
+  /// In en, this message translates to:
+  /// **'Changed files'**
+  String get engineerChangedFilesTitle;
+
+  /// Phone Engineer tab (WP-06)
+  ///
+  /// In en, this message translates to:
+  /// **'This session hasn\'t changed any files.'**
+  String get engineerChangedFilesNone;
+
+  /// Phone Engineer tab (WP-06)
+  ///
+  /// In en, this message translates to:
+  /// **'The workspace is asleep, so its files can\'t be listed now.'**
+  String get engineerChangedFilesAsleep;
+
+  /// Phone Engineer tab (WP-06)
+  ///
+  /// In en, this message translates to:
+  /// **'Not committed'**
+  String get engineerFileStateUncommitted;
+
+  /// Phone Engineer tab (WP-06)
+  ///
+  /// In en, this message translates to:
+  /// **'Committed'**
+  String get engineerFileStateCommitted;
+
+  /// Phone Engineer tab (WP-06)
+  ///
+  /// In en, this message translates to:
+  /// **'Pushed'**
+  String get engineerFileStatePushed;
+
+  /// Phone Engineer tab (WP-06)
+  ///
+  /// In en, this message translates to:
+  /// **'Open file'**
+  String get engineerFileOpen;
 }
 
 class _AppLocalizationsDelegate
