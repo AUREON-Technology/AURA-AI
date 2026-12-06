@@ -3129,7 +3129,9 @@ def build_github_tools(client_resolver: Any, *, default_repo: str = "") -> list[
         "List all GitHub repositories accessible to the connected GitHub account (personal, "
         "collaborator, and organization repositories). Use this when the user asks what "
         "repositories exist in their linked GitHub account or wants to find a repository slug "
-        "before inspecting or cloning it.",
+        "before inspecting or cloning it. Returns one line per repository with its visibility, "
+        "default branch and description. Not for listing branches (use github_list_branches) or "
+        "files (use github_list_repository_files).",
         param(
             "visibility",
             "string",

@@ -3,9 +3,7 @@ from __future__ import annotations
 import difflib
 import json
 import re
-import urllib.error
 import urllib.parse
-import urllib.request
 from typing import Any, Dict, List, Mapping, Optional, Sequence
 
 _REPO_SLUG_RE = re.compile(r"^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$")
@@ -16,31 +14,8 @@ _GITHUB_URL_RE = re.compile(
 _MAX_BRANCHES_LIMIT = 500
 
 
-def _validate_base_url(api_base_url: str) -> str:
-    """Restrict GitHub API base URL to HTTPS api.github.com (or *.ghe.com / loopback for tests)."""
-    parsed = urllib.parse.urlparse(api_base_url.strip().rstrip("/"))
-    host = (parsed.hostname or "").lower()
-    if parsed.scheme == "https" and host:
-        if host == "api.github.com" or host.endswith(".ghe.com"):
-            return api_base_url.strip().rstrip("/")
-    if parsed.scheme in {"http", "https"} and host in {"localhost", "127.0.0.1"}:
-        return api_base_url.strip().rstrip("/")
-    raise ValueError(
-        f"Disallowed GitHub API base URL {api_base_url!r}; only https://api.github.com "
-        "(or *.ghe.com / loopback for tests) is permitted."
-    )
 
 
-def _headers(access_token: str) -> Dict[str, str]:
-    token = (access_token or "").strip()
-    if not token or any(ch.isspace() for ch in token):
-        raise ValueError("A valid non-empty GitHub access token is required.")
-    return {
-        "Authorization": f"Bearer {token}",
-        "Accept": "application/vnd.github+json",
-        "X-GitHub-Api-Version": "2022-11-28",
-        "User-Agent": "AURA-github-branches-viewer",
-    }
 
 
 class GitHubRepositoryBranchesViewer:
@@ -84,199 +59,7 @@ class GitHubRepositoryBranchesViewer:
             "is_default": bool(default_branch and name == default_branch),
         }
 
-    @classmethod
-    async def fetch_repository_branches_async(
-        cls,
-        access_token: str,
-        repo: str,
-        *,
-        protected_only: Optional[bool] = None,
-        max_branches: int = 100,
-        api_base_url: str = "https://api.github.com",
-        timeout_seconds: float = 20.0,
-        client: Any = None,
-    ) -> Dict[str, Any]:
-        """Fetch all branches for ``repo`` asynchronously, identifying its default branch."""
-        try:
-            base = _validate_base_url(api_base_url)
-            hdrs = _headers(access_token)
-            safe_slug = cls.normalize_repo_slug(repo)
-            capped = max(1, min(int(max_branches), _MAX_BRANCHES_LIMIT))
-            per_page = min(100, capped)
-        except ValueError as exc:
-            return {
-                "success": False,
-                "error": str(exc),
-                "repository": repo,
-                "default_branch": None,
-                "total_count": 0,
-                "branches": [],
-            }
 
-        import httpx
-
-        owns_client = client is None
-        http_client = client or httpx.AsyncClient(timeout=timeout_seconds)
-        branches: List[Dict[str, Any]] = []
-        default_branch = ""
-        page = 1
-
-        try:
-            repo_resp = await http_client.get(f"{base}/repos/{safe_slug}", headers=hdrs)
-            if repo_resp.status_code < 400:
-                repo_json = repo_resp.json()
-                if isinstance(repo_json, Mapping):
-                    default_branch = str(repo_json.get("default_branch") or "")
-
-            while len(branches) < capped:
-                params: Dict[str, Any] = {"per_page": per_page, "page": page}
-                if protected_only is not None:
-                    params["protected"] = "true" if protected_only else "false"
-                qs = urllib.parse.urlencode(params)
-                resp = await http_client.get(
-                    f"{base}/repos/{safe_slug}/branches?{qs}", headers=hdrs
-                )
-                if resp.status_code >= 400:
-                    return {
-                        "success": False,
-                        "status_code": resp.status_code,
-                        "error": f"GitHub API /repos/{safe_slug}/branches returned HTTP {resp.status_code}",
-                        "repository": safe_slug,
-                        "default_branch": default_branch or None,
-                        "total_count": len(branches),
-                        "branches": branches,
-                    }
-                batch = resp.json()
-                if not isinstance(batch, list) or not batch:
-                    break
-
-                for item in batch:
-                    if isinstance(item, Mapping) and item.get("name"):
-                        branches.append(
-                            cls.normalize_branch_entry(item, default_branch=default_branch)
-                        )
-                        if len(branches) >= capped:
-                            break
-
-                if len(batch) < per_page:
-                    break
-                page += 1
-
-            branches.sort(key=lambda b: (not b["is_default"], b["name"].lower()))
-            return {
-                "success": True,
-                "repository": safe_slug,
-                "default_branch": default_branch or None,
-                "total_count": len(branches),
-                "branches": branches,
-            }
-        except Exception as exc:
-            return {
-                "success": False,
-                "error": f"{type(exc).__name__}: failed to fetch repository branches",
-                "repository": safe_slug,
-                "default_branch": default_branch or None,
-                "total_count": len(branches),
-                "branches": branches,
-            }
-        finally:
-            if owns_client:
-                await http_client.aclose()
-
-    @classmethod
-    def fetch_repository_branches(
-        cls,
-        access_token: str,
-        repo: str,
-        *,
-        protected_only: Optional[bool] = None,
-        max_branches: int = 100,
-        api_base_url: str = "https://api.github.com",
-        timeout_seconds: float = 20.0,
-    ) -> Dict[str, Any]:
-        """Synchronous counterpart of :meth:`fetch_repository_branches_async` using stdlib urllib."""
-        try:
-            base = _validate_base_url(api_base_url)
-            hdrs = _headers(access_token)
-            safe_slug = cls.normalize_repo_slug(repo)
-            capped = max(1, min(int(max_branches), _MAX_BRANCHES_LIMIT))
-            per_page = min(100, capped)
-        except ValueError as exc:
-            return {
-                "success": False,
-                "error": str(exc),
-                "repository": repo,
-                "default_branch": None,
-                "total_count": 0,
-                "branches": [],
-            }
-
-        branches: List[Dict[str, Any]] = []
-        default_branch = ""
-        page = 1
-
-        try:
-            repo_req = urllib.request.Request(
-                f"{base}/repos/{safe_slug}", headers=hdrs, method="GET"
-            )
-            try:
-                with urllib.request.urlopen(repo_req, timeout=timeout_seconds) as repo_resp:
-                    repo_json = json.loads(repo_resp.read().decode("utf-8"))
-                    if isinstance(repo_json, Mapping):
-                        default_branch = str(repo_json.get("default_branch") or "")
-            except urllib.error.HTTPError:
-                pass
-
-            while len(branches) < capped:
-                params: Dict[str, Any] = {"per_page": per_page, "page": page}
-                if protected_only is not None:
-                    params["protected"] = "true" if protected_only else "false"
-                qs = urllib.parse.urlencode(params)
-                req = urllib.request.Request(
-                    f"{base}/repos/{safe_slug}/branches?{qs}", headers=hdrs, method="GET"
-                )
-                with urllib.request.urlopen(req, timeout=timeout_seconds) as resp:
-                    batch = json.loads(resp.read().decode("utf-8"))
-                if not isinstance(batch, list) or not batch:
-                    break
-                for item in batch:
-                    if isinstance(item, Mapping) and item.get("name"):
-                        branches.append(
-                            cls.normalize_branch_entry(item, default_branch=default_branch)
-                        )
-                        if len(branches) >= capped:
-                            break
-                if len(batch) < per_page:
-                    break
-                page += 1
-
-            branches.sort(key=lambda b: (not b["is_default"], b["name"].lower()))
-            return {
-                "success": True,
-                "repository": safe_slug,
-                "default_branch": default_branch or None,
-                "total_count": len(branches),
-                "branches": branches,
-            }
-        except urllib.error.HTTPError as exc:
-            return {
-                "success": False,
-                "status_code": exc.code,
-                "error": f"GitHub API /repos/{safe_slug}/branches returned HTTP {exc.code}",
-                "repository": safe_slug,
-                "default_branch": default_branch or None,
-                "total_count": len(branches),
-                "branches": branches,
-            }
-        except Exception as exc:
-            return {
-                "success": False,
-                "error": f"{type(exc).__name__}: failed to fetch repository branches",
-                "repository": safe_slug,
-                "default_branch": default_branch or None,
-                "total_count": len(branches),
-                "branches": branches,
-            }
 
     @staticmethod
     def filter_branches(

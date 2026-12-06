@@ -373,6 +373,7 @@ class TestKernelWiring:
             # Persistent workspaces (ADR-013) additionally need a workspace manager, which this
             # default container has no sandbox runner to build one from.
             "open_workspace", "list_workspaces", "destroy_workspace", "undo_file_change",
+            "github_list_repositories", "github_list_branches",
             "github_list_repository_files", "github_get_file_contents", "github_get_issue",
             "github_get_pull_request", "github_create_branch", "github_commit_files",
             "github_create_draft_pull_request",
