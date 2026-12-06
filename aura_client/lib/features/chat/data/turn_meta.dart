@@ -35,6 +35,10 @@ class TurnMeta {
   // Client-side only: the stream ended before `done` -- the user pressed Stop, the connection
   // dropped, or it went idle -- and [Message.content] holds only the partial answer (F-31).
   final bool interrupted;
+  // Client-side only (W-10): set from the moment the placeholder reply is saved until the turn
+  // settles in this session. A row still carrying it after a restart was cut off by a reload or
+  // a closed tab, and startup recovery marks it [interrupted].
+  final bool inProgress;
   // Client-side only (G-14a): the user answered this turn's held calls (approved or declined),
   // so they are not offered again after a restart and the bubble no longer asks to confirm.
   final bool confirmationResolved;
@@ -63,6 +67,7 @@ class TurnMeta {
     this.loopStopReason,
     this.loopNotes = const [],
     this.interrupted = false,
+    this.inProgress = false,
     this.confirmationResolved = false,
     this.workspaceRoot,
     this.desktopTaskIsolation = false,
@@ -90,6 +95,7 @@ class TurnMeta {
     String? loopStopReason,
     List<String>? loopNotes,
     bool? interrupted,
+    bool? inProgress,
     bool? confirmationResolved,
     String? workspaceRoot,
     bool? desktopTaskIsolation,
@@ -114,6 +120,7 @@ class TurnMeta {
       loopStopReason: loopStopReason ?? this.loopStopReason,
       loopNotes: loopNotes ?? this.loopNotes,
       interrupted: interrupted ?? this.interrupted,
+      inProgress: inProgress ?? this.inProgress,
       confirmationResolved: confirmationResolved ?? this.confirmationResolved,
       workspaceRoot: workspaceRoot ?? this.workspaceRoot,
       desktopTaskIsolation: desktopTaskIsolation ?? this.desktopTaskIsolation,
@@ -140,6 +147,7 @@ class TurnMeta {
         'loop_stop_reason': ?loopStopReason,
         if (loopNotes.isNotEmpty) 'loop_notes': loopNotes,
         'interrupted': interrupted,
+        if (inProgress) 'in_progress': true,
         if (confirmationResolved) 'confirmation_resolved': true,
         'workspace_root': ?workspaceRoot,
         if (desktopTaskIsolation) 'desktop_task_isolation': true,
@@ -198,6 +206,7 @@ class TurnMeta {
           ? (json['loop_notes'] as List).whereType<String>().toList()
           : const [],
       interrupted: json['interrupted'] == true,
+      inProgress: json['in_progress'] == true,
       confirmationResolved: json['confirmation_resolved'] == true,
       workspaceRoot: json['workspace_root']?.toString(),
       desktopTaskIsolation: json['desktop_task_isolation'] == true,

@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
 
+import 'package:aura_client/core/design_system/components/aura_refresh_action.dart';
 import 'package:aura_client/core/design_system/design_system.dart';
 import 'package:aura_client/core/network/aura_failure.dart';
 import 'package:aura_client/core/network/aura_failure_view.dart';
@@ -45,16 +46,21 @@ class _UsagePageState extends ConsumerState<UsagePage> {
     final query = (period: _period, groupBy: _groupBy);
     final summary = ref.watch(usageSummaryProvider(query));
     final turns = ref.watch(usageTurnsProvider);
+    Future<void> refresh() async {
+      ref.invalidate(usageTurnsProvider);
+      ref.invalidate(usageSummaryProvider(query));
+      await ref.read(usageSummaryProvider(query).future);
+    }
 
     return Scaffold(
       backgroundColor: palette.background,
-      appBar: AppBar(backgroundColor: palette.background, title: Text(l10n.usageTitle)),
+      appBar: AppBar(
+        backgroundColor: palette.background,
+        title: Text(l10n.usageTitle),
+        actions: [AuraRefreshAction(onRefresh: refresh)],
+      ),
       body: RefreshIndicator(
-        onRefresh: () async {
-          ref.invalidate(usageTurnsProvider);
-          ref.invalidate(usageSummaryProvider(query));
-          await ref.read(usageSummaryProvider(query).future);
-        },
+        onRefresh: refresh,
         child: ListView(
           physics: const AlwaysScrollableScrollPhysics(),
           padding: const EdgeInsets.all(AuraSpacing.md),

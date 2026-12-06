@@ -48,6 +48,16 @@ def _cloud(configure, **extra):
     return configure(**values)
 
 
+async def _consent(container, user) -> None:
+    """Agreement to the cloud notice (ADR-072 WP-05): a cloud workspace opens only after it."""
+    from aura_core.domain.cloud_sandbox import CLOUD_CONSENT_NOTICE_VERSION
+
+    await container.cloud_consent.accept(
+        user, CLOUD_CONSENT_NOTICE_VERSION, at=container.clock.now())
+    # These people hold no plan; they stand for staff, who the gate vouches for.
+    container.cloud_allowance.vouch(user, staff=True)
+
+
 def _problems(settings) -> str:
     try:
         settings.validate()
@@ -101,10 +111,14 @@ class TestSettings:
 
         assert "SANDBOX" not in _problems(settings)
 
-    def test_customers_are_still_refused_a_server_sandbox(self, configure) -> None:
+    def test_the_server_sandbox_is_no_longer_a_startup_refusal_for_customers(self, configure) -> None:
+        """ADR-072 decision 2 replaced this clause with the per-request gate
+        (``tests/unit/test_cloud_gate.py``). The customer flag stays off by default, so the
+        sandbox is still closed to customers until the owner opens it."""
         settings = _cloud(configure, ENGINEER_FOR_CUSTOMERS="true")
 
-        assert "AURA_ENGINEER_FOR_CUSTOMERS needs AURA_SANDBOX_ENABLED=false" in _problems(settings)
+        assert not any("SANDBOX_ENABLED=false" in p for p in _problems(settings))
+        assert settings.sandbox.customers_enabled is False
 
     def test_the_token_is_not_part_of_the_settings_object(self, configure) -> None:
         assert _TOKEN not in repr(_cloud(configure).sandbox)
@@ -159,6 +173,7 @@ class TestContainer:
         monkeypatch.setattr(
             "aura_core.tools.workspaces.available_memory_mb", lambda *a, **k: 100.0)
         container = Container(_cloud(configure))
+        await _consent(container, UserId("alice"))  # a cloud workspace needs the cloud consent
 
         opened = await container.workspace_manager.open(UserId("alice"), "acme/widgets")
         stats = await container.workspace_manager.stats(opened.record)
@@ -169,6 +184,7 @@ class TestContainer:
 
     async def test_cloud_workspaces_are_recorded_as_such(self, configure) -> None:
         container = Container(_cloud(configure))
+        await _consent(container, UserId("alice"))
 
         opened = await container.workspace_manager.open(UserId("alice"), "acme/widgets")
 

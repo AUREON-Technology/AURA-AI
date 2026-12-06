@@ -156,7 +156,7 @@ One complete turn.
 | `plan` | bool | auto | Forces planning on or off. The default answer is *no*: decomposing a simple question wastes a generation. |
 | `strategy` | string | auto | `direct`, `chain_of_thought`, `self_consistency`, `tree_of_thoughts` |
 | `routing_policy` | string | deployment default | `local_first`, `cheapest`, `fastest`, `quality_first`, `balanced` |
-| `require_local` | bool | `false` | Forces on-premise inference regardless of policy |
+| `require_local` | bool | `false` | Forces on-premise inference regardless of policy. On a deployment with no local provider the turn is refused — see *When no provider may answer* |
 | `approval_ids` | string[] | `[]` | The `approval_id`s, from one turn's `pending_tool_calls`, of the calls the user approved — see `needs_confirmation`. (`confirmed_tools`/`confirmed_call_ids` are no longer read.) |
 | `max_output_tokens` | int | 1024 | 16–8192 |
 | `temperature` | float | 0.3 | 0.0–2.0. Only `0.0` is cacheable. |
@@ -201,6 +201,29 @@ The answer is still usable; the list says what it was produced without.
 **`confidence`** — calibrated from observable signals (groundedness, verification, retrieval
 strength, self-consistency), not by asking the model how sure it is. Below ~0.45 is worth
 surfacing to the user.
+
+#### When no provider may answer
+
+`503 capability_unavailable` with `"retryable": false` means resending the same request will not
+help. It covers two cases:
+
+- No provider allowed to receive the turn's content answered (its data classification, or an image
+  a third party may not see).
+- The turn set `require_local: true` and no local provider is configured. `details.reason` is
+  `no_local_provider`. Check `local_healthy` on `GET /health/ready`, or the `local` field on
+  `GET /api/v3/models`, before sending it.
+
+```json
+{ "error": "capability_unavailable", "message": "The turn did not complete.",
+  "retryable": false, "details": { "reason": "no_local_provider" }, "correlation_id": "c-7f3a…" }
+```
+
+A local provider that is configured but down is a different answer: `503 all_providers_failed` with
+`"retryable": true`.
+
+`POST /chat/stream` has already answered `200` by then, so the same `error`, `retryable` and
+`details.reason` arrive in its terminal `error` frame. Its `details` also lists the providers it
+excluded.
 
 #### Caller context (`context`)
 
@@ -324,6 +347,33 @@ from `aura_core/execution/agentic_loop.py` and `token_monitor.py`.
 > should use `POST /chat` instead.
 
 ---
+
+### Server-run turns: `detach`, follow, status, stop (ADR-072, off by default)
+
+With `AURA_SERVER_RUN_TURNS_ENABLED=true`, `POST /chat/stream` accepts `"detach": true`. The server then runs
+the turn in its own task and your response is only a **follower** of it: closing the connection (a locked
+phone) does not stop the turn. With the flag off, `detach: true` is a `400 server_run_disabled` (never run
+attached behind your back), and a request without `detach` behaves exactly as before.
+
+* The response carries `X-Run-Id`, and every SSE message an `id: <seq>` line (1, 2, 3, ...). Frame types and
+  `data` are the ones above. A `: keepalive` comment is sent every 15 s.
+* A second detached send for the same `session_id` while its run is going is `409`
+  `{"error":"turn_in_progress","run_id":...}`; the first run is untouched. Sessions are per person.
+* A turn that ends holding calls for approval ends the *run* as `waiting_approval`; approve with a new request
+  carrying `approval_ids`, as today.
+
+| Route | Returns |
+| --- | --- |
+| `GET /chat/runs/{run_id}` | `{run_id, status, last_seq, first_seq, created_at, updated_at}` |
+| `GET /chat/runs/{run_id}/events?after=<seq>&limit=<n>&wait_s=<s>` | `{status, frames:[{seq, at, type, data}], last_seq, gap, done}`. Long-polls up to `min(wait_s, 25)` s when nothing newer exists. `last_seq` is the cursor to send as the next `after`. `gap` is true when frames between `after` and the oldest kept one were dropped by the cap (the SSE follower sends one `event: gap`). `done` is true when the run has ended and nothing is left after `last_seq` |
+| `POST /chat/runs/{run_id}/stop` | `{stopped, status}`. Idempotent: `stopped` is false when the run was not running. `POST /agents/stop-all` also ends server-run turns |
+
+`status` is one of `running`, `waiting_approval`, `done`, `failed`, `stopped`, `interrupted`. `interrupted` means
+the worker running the turn went away (a deploy, a crash): the run ends with a `run_interrupted` error frame
+instead of hanging. Another person's run id answers `404 run_not_found`, exactly as a missing one. Frames (which
+can contain code and command output) are encrypted in the cache when `AURA_DATA_ENCRYPTION_KEYS` is set and
+expire `AURA_SERVER_RUN_TURNS_LOG_TTL_S` (48 h) after the last activity. A shared cache (Redis) is needed for a
+run to be followed from another worker; with the in-memory cache one process serves it.
 
 ## Knowledge
 

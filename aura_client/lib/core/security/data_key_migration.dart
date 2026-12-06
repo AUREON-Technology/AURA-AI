@@ -105,8 +105,7 @@ class DataKeyMigration {
     await _migrateOutbox(report);
     report.remaining = await remainingLegacyValues();
     if (report.remaining == 0) {
-      await EncryptionService.retireLegacyKey();
-      report.legacyRetired = true;
+      report.legacyRetired = await EncryptionService.retireLegacyKey();
     }
     debugPrint('[DataKeyMigration] $report');
     return report;

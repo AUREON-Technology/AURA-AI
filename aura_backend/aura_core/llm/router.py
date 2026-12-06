@@ -184,15 +184,23 @@ def _exhausted(
     attempts: Sequence[Mapping[str, Any]],
     quota: QuotaTracker | None = None,
     pinned: tuple[str, str, bool] | None = None,
+    no_local_provider: bool = False,
 ) -> AuraError:
     """The error for a request no provider answered, naming content refusals when there were any.
 
     A provider excluded for content would have been tried had the turn not contained what it
     does, so "the model is not answering, retry" is the wrong thing to tell the user: retrying
-    sends the same content to the same refusal.
+    sends the same content to the same refusal. The same holds for ``no_local_provider``: the
+    request required a local model and none is configured, whatever its health.
     """
     if pinned is not None:
         return _pinned_failure(pinned[0], decision, attempts, ceiling=pinned[1], override_allowed=pinned[2])
+    if no_local_provider:
+        return CapabilityUnavailableError(
+            f"{message}; require_local was set and no local provider is configured",
+            attempts=list(attempts),
+            details={"reason": "no_local_provider"},
+        )
     over_allowance = sorted(
         {n for n, r in decision.excluded.items() if r == "user_quota_tpd"}
         | {str(a.get("provider")) for a in attempts if a.get("error") == "user_quota_tpd"}
@@ -761,6 +769,10 @@ class ProviderRouter:
         # (DEFAULT_WORKLOAD), so a provider fenced to the Engineer never receives it (WP6a).
         if not caps.serves_workload(hint.workload):
             return "workload_not_allowed"
+        # Before the content rules below: a provider ``require_local`` already ruled out must not
+        # be reported as a content refusal, which would make a down local model look permanent.
+        if request.require_local and not caps.is_local:
+            return "not_local"
         if hint.modalities and not set(hint.modalities) <= caps.effective_modalities:
             return "modality_unsupported"
         if request.images:
@@ -777,8 +789,6 @@ class ProviderRouter:
             return "language_unsupported"
         if hint.min_context and caps.context_window < hint.min_context:
             return "context_window_too_small"
-        if request.require_local and not caps.is_local:
-            return "not_local"
         classification = classification or effective_classification(request)
         if not caps.max_data_classification.permits(classification):
             # The one place a ceiling can be passed: this exact provider, named by the person,
@@ -1217,6 +1227,7 @@ class ProviderRouter:
                 [{"provider": n, "reason": r} for n, r in decision.excluded.items()],
                 quota=self._quota,
                 pinned=self._pinned_args(request),
+                no_local_provider=self._lacks_local_provider(request),
             )
 
         attempts: list[dict[str, Any]] = []
@@ -1358,6 +1369,14 @@ class ProviderRouter:
             pinned=self._pinned_args(request),
         )
 
+    def _lacks_local_provider(self, request: CompletionRequest) -> bool:
+        """Whether ``require_local`` can never be met here. Configuration, not health: a local
+        provider that is down still counts, so that turn stays retryable."""
+        return request.require_local and not any(
+            p.capabilities.is_local and p.capabilities.is_generative
+            for p in self._providers.values()
+        )
+
     def _pinned_args(self, request: CompletionRequest) -> tuple[str, str, bool] | None:
         """What `_exhausted` needs to explain a pinned turn: the id, its ceiling, and whether this
         deployment lets a person confirm past it. ``None`` for a turn that pinned nothing."""
@@ -1411,6 +1430,7 @@ class ProviderRouter:
                 [{"provider": n, "reason": r} for n, r in decision.excluded.items()],
                 quota=self._quota,
                 pinned=self._pinned_args(request),
+                no_local_provider=self._lacks_local_provider(request),
             )
 
         attempts: list[dict[str, Any]] = []

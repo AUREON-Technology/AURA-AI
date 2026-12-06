@@ -48,6 +48,13 @@ Supporting directories: `deploy/` (production stack), `docs/` (architecture, gui
 earlier version of this file named a Terraform tree that does not exist). Historical docs live
 under `docs/archive/`.
 
+**VPS deploy path removed (2026-12-05).** The `Deploy VPS` and `VPS Dev Ops` workflows, `deploy/known_hosts`,
+`vps-update.sh`, `ci-deploy.sh`, `vps-dev-bring-up.sh` and `verify-hosted-inference.yml` (which logged into the VPS) are gone;
+Railway (`control-plane-deploy.yml`) is the only deploy path, with "Wait for CI" on. `deploy/docker-compose.*.yml` stay because
+the QA stack and many tests build disposable stacks from them. Text below that describes the VPS as a live target is history.
+Hosted-inference proof (GAP-064) now needs a run of `deploy/scripts/verify-hosted-inference.sh` from any machine that can start
+the compose stack; there is no workflow for it any more.
+
 The production stack above (Contabo VPS, `docker-compose.prod.yml`, `deploy-backend.yml`) is
 one of two supported deploy targets. `docs/deployment/` documents the other: a Railway Control
 Plane (`aura_backend/`) talking to a Hugging Face GPU Space Inference Plane
@@ -320,7 +327,10 @@ retrieval, memory, routing, safety, indexing, desktop hostd (011), engineer work
 - **The web app and the desktop installer share one Railway service, `AURA-Web`, and `railway up`
   replaces the whole image.** So `web-app-main-channel.yml` carries the live installer forward
   (checked against its `latest.json` SHA-256) and `desktop-main-channel.yml` builds the web app too,
-  with one concurrency group, `web-service-deploy`. Change one deploy and check the other. Never put
+  with one concurrency group, `web-service-deploy`. Change one deploy and check the other. **`AURA-Web` must have no Railway GitHub deployment
+  trigger**: a build from git has no app and no installer, so a trigger replaces both with "not built
+  yet" pages on every merge (it came back and did on 2026-12-06; `web-service-guard.yml` now fails when
+  the live site stops serving a build; `docs/deployment/web-app.md`). Never put
   the Flutter output in `aura_web/build-assets/`: the Dockerfile copies that whole directory into
   the download folder (the app lives in `aura_web/app-build/`).
 - **`/app/` has its own CSP (`aura_web/nginx/security-headers-app.conf`) with no inline script.**

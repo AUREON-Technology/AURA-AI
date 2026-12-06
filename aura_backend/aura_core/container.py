@@ -206,6 +206,8 @@ class Container:
 
         self.inbox = Inbox(self.notification_store, self.notification_settings, self.clock)
         self.remote_control = self._build_remote_control_store()
+        # ADR-072 cloud session records; the routes answer 404 while ``settings.cloud_sessions.enabled`` is off.
+        self.cloud_sessions = self._build_cloud_session_store()
         # One store for the kernel (holds and approvals) and the approvals routes (rejection), both
         # over the shared cache, so any worker can act on a hold another worker made.
         self.tool_confirmations = PendingConfirmationStore(
@@ -505,13 +507,24 @@ class Container:
         from .adapters.host_agent import HostAgentRegistry
 
         self.host_agent_registry = HostAgentRegistry(relay=self._build_host_agent_relay())
+        # ADR-072 WP-05: cloud consent, the sandbox-hours records and the allowance that reads
+        # them. Built whatever the provider, because the customer gate asks them before a runner
+        # exists; they cost nothing until asked.
+        self.cloud_consent = self._build_cloud_consent_store()
+        self.sandbox_usage = self._build_sandbox_usage_store()
+        self.cloud_allowance = self._build_cloud_allowance()
         self.sandbox_runner = self._build_sandbox_runner()
+        self.cloud_gate = self._build_cloud_gate()
         # After the runner, never before: the manager needs it, and a None runner is the signal
         # that this deployment has no workspaces at all.
         self.workspace_manager = self._build_workspace_manager()
+        self.cloud_janitor = self._build_cloud_janitor()
+        self._save_cloud_workspaces_when_turns_end()
         self.host_git = self._build_host_git()
         self.github_client = self._build_github_client()
         self._github_clients_by_user: dict[str, Any] = {}
+        #: (github_user_id, access_token) each cached client was built from.
+        self._github_client_fingerprints: dict[str, tuple[int, str]] = {}
         self.github_client_resolver = self._build_github_client_resolver()
         self.mcp_client = self._build_mcp_client()
         # Filled by startup() once MCP tools are discovered; empty when MCP is off.
@@ -798,6 +811,24 @@ class Container:
         # worker runs. An in-memory cache is one process's, so it is left unwired and the routes say so.
         if getattr(self.cache_backend, "shared_across_processes", False):
             self.kernel.active_turns.shared = self.cache_backend
+        # ADR-072 WP-02: server-run turns. Built only when enabled; ``None`` is the off state, and the
+        # chat stream then never consults it. Same ActiveTurns / cache as everything above, so
+        # stop-all and cross-worker stop apply to a detached turn exactly as to an attached one.
+        self.turn_run_log = None
+        self.turn_runner = None
+        if self.settings.server_run_turns.enabled:
+            from .adapters.cache_turn_run_log import CacheTurnRunLog
+            from .kernel.turn_runner import TurnRunner
+
+            srt = self.settings.server_run_turns
+            self.turn_run_log = CacheTurnRunLog(
+                self.cache_backend, clock=self.clock.now, cipher=self._field_cipher(),
+                max_frames=srt.max_frames, log_ttl_s=srt.log_ttl_s,
+            )
+            self.turn_runner = TurnRunner(
+                lambda turn: self.kernel.stream(turn), self.turn_run_log, self.kernel.active_turns, self.run_cancellation, srt,
+                clock=self.clock.now,
+            )
         # ADR-043: user agent tasks. The queue runs each task through `self.kernel` -- the same
         # path as /chat -- so it can only exist once the kernel does. `None` is the kill switch
         # (AURA_AGENT_TASKS_ENABLED=false): the routes then answer 503.
@@ -1530,6 +1561,22 @@ class Container:
 
         return InMemoryRemoteControlStore()
 
+    def _build_cloud_session_store(self) -> Any:
+        """Cloud session records (ADR-072). Postgres with the other per-user stores; the payload is
+        sealed with the shared field cipher (``AURA_DATA_ENCRYPTION_KEYS``, required in production)."""
+        backend = self.settings.infrastructure.memory_backend
+        if backend == "postgres":
+            from .adapters.postgres_cloud_sessions import PostgresCloudSessionStore
+
+            return PostgresCloudSessionStore(
+                self.settings.infrastructure.database_url, pool=self._postgres_pool(), cipher=self._field_cipher()
+            )
+        if backend != "memory":
+            raise ConfigurationError(f"unknown memory backend {backend!r}")
+        from .adapters.cloud_sessions import InMemoryCloudSessionStore
+
+        return InMemoryCloudSessionStore()
+
     def _build_model_settings_store(self) -> Any:
         """A person's standing model preferences. Postgres with the other per-user stores, so a
         preference set on one gateway worker applies to the next chat on any other."""
@@ -1646,6 +1693,9 @@ class Container:
             clock=self.clock,
             metrics=self.metrics,
             provider="railway" if cloud else "docker",
+            limits=self.cloud_allowance if cloud else None,
+            max_workspaces_per_user=sandbox.max_workspaces_per_user,
+            max_running_per_user=sandbox.max_running_per_user,
         )
 
     def _build_workspace_store(self) -> Any:
@@ -2314,6 +2364,7 @@ class Container:
             host_git=self.host_git,
             github_token_resolver=self._github_token_resolver,
             host_agent_registry=self.host_agent_registry,
+            server_sandbox_gate=self._gate_server_sandbox,
             # Both default to empty (and weather_enabled to False), which registers nothing
             # (list_files/read_file/fetch_url/get_weather were implemented but could never be
             # switched on: audit T-06). An operator opts in with AURA_TOOLS_FILES_ROOT /
@@ -2466,6 +2517,46 @@ class Container:
             fallback=self.server_sandbox_runner,
         )
 
+    async def _gate_server_sandbox(self, context: Any) -> None:
+        """ADR-072 backstop for the engineer tools' server-side path: a turn whose Engineer comes
+        from the plan (``admit_turn`` stamps ``ENGINEER_VIA_PLAN``) needs the whole cloud rule;
+        staff (no marker) pass exactly as before. Raises ``CloudRefusedError``."""
+        from .ports.cloud_gate import CloudSubject
+        from .tools.cloud_gate import ENGINEER_VIA_PLAN
+
+        if ENGINEER_VIA_PLAN not in context.capabilities:
+            if "engineer_agent" in context.capabilities:
+                # Engineer by role (staff): tell the limits, which otherwise treat them as a
+                # customer with no plan (WP-05 fails closed on an unknown role).
+                self.cloud_allowance.vouch(context.user_id, staff=True)
+            return
+        await self.cloud_gate.require_for_server_sandbox(
+            CloudSubject(context.user_id, by_role=False, plan_engineer=True)
+        )
+
+    def _build_cloud_gate(self) -> Any:
+        """The per-request eligibility rule for the server-side sandbox (ADR-072, WP-04).
+
+        Consent, hours and capacity come from WP-05's ``CloudAllowance``, the object the workspace
+        manager asks too. The GitHub check reads the person's *own* OAuth identity and exists only when
+        per-person OAuth is on, so a shared token can never make a customer "connected".
+        """
+        from .adapters.cloud_gate_defaults import CloudAllowanceLookups, GithubIdentityConnection
+        from .tools.cloud_gate import CloudGate
+
+        limits = CloudAllowanceLookups(self.cloud_allowance)
+
+        github = None
+        if self.settings.github.oauth_enabled:
+            github = GithubIdentityConnection(self.github_identities, self.clock)
+        return CloudGate(
+            sandbox_available=lambda: self.server_sandbox_runner is not None,
+            customers_enabled=self.settings.sandbox.customers_enabled,
+            github=github,
+            consent=limits, allowance=limits, capacity=limits,
+            observe=limits.vouch,
+        )
+
     @property
     def server_sandbox_runner(self) -> Any:
         """The sandbox this deployment runs for users without a desktop: Docker, the cloud, or
@@ -2491,14 +2582,109 @@ class Container:
                 extra={"problems": sandbox.broker_problems()},
             )
             return None
+        from .adapters.metered_cloud_sandboxes import MeteredCloudSandboxStore
         from .adapters.railway_sandbox import RailwaySandboxRunner
 
+        # Hours are counted boot to destroy by wrapping the records, so every worker and both
+        # stores meter the same way.
+        self.cloud_sandbox_records = MeteredCloudSandboxStore(
+            self._build_cloud_sandbox_store(), self.sandbox_usage, clock=self.clock,
+            scope_of=self._sandbox_scope_id,
+        )
         return RailwaySandboxRunner(
             broker_url=sandbox.broker_url,
             token=sandbox.broker_token,
-            store=self._build_cloud_sandbox_store(),
+            store=self.cloud_sandbox_records,
             clock=self.clock,
         )
+
+    def _build_cloud_consent_store(self) -> Any:
+        """Agreement to the cloud notice. Postgres with the other per-user stores."""
+        if self.settings.infrastructure.memory_backend == "postgres":
+            from .adapters.postgres_cloud_limits import PostgresCloudConsentStore
+
+            return PostgresCloudConsentStore(
+                self.settings.infrastructure.database_url, pool=self._postgres_pool())
+        from .adapters.memory_cloud_limits import InMemoryCloudConsentStore
+
+        return InMemoryCloudConsentStore()
+
+    def _build_sandbox_usage_store(self) -> Any:
+        """Sandbox lifetimes, boot to destroy. A deployment that kept sandboxes in Postgres and
+        their hours in memory would forget them at the next restart, so the backends match."""
+        if self.settings.infrastructure.memory_backend == "postgres":
+            from .adapters.postgres_cloud_limits import PostgresSandboxUsageStore
+
+            return PostgresSandboxUsageStore(
+                self.settings.infrastructure.database_url, pool=self._postgres_pool())
+        from .adapters.memory_cloud_limits import InMemorySandboxUsageStore
+
+        return InMemorySandboxUsageStore()
+
+    async def _sandbox_scope(self, user_id: str) -> Any:
+        """Whose allowance ``user_id``'s sandbox time counts against: the first workspace of
+        theirs whose plan includes the Engineer, with its seats; ``None`` when there is none. With
+        no plans service every person is their own scope of one seat."""
+        from .ports.cloud_limits import SandboxScope
+
+        plans = getattr(self, "plans", None)
+        if plans is None:
+            return SandboxScope(scope_id=f"user:{user_id}", seats=1, engineer=True)
+        for workspace, _membership in await plans.engineer_workspaces(user_id):
+            _plan, seats = await plans.entitlement(workspace.id)
+            return SandboxScope(scope_id=workspace.id, seats=max(int(seats or 1), 1), engineer=True)
+        return None
+
+    async def _sandbox_scope_id(self, owner: str) -> str | None:
+        scope = await self._sandbox_scope(owner)
+        return scope.scope_id if scope is not None else None
+
+    def _build_cloud_allowance(self) -> Any:
+        """The one object the customer gate and the workspace manager ask: consent on record,
+        hours left, capacity available."""
+        from .tools.cloud_limits import CloudAllowance, CloudLimits
+
+        sandbox = self.settings.sandbox
+        return CloudAllowance(
+            consent=self.cloud_consent, usage=self.sandbox_usage, clock=self.clock,
+            scope_resolver=self._sandbox_scope,
+            limits=CloudLimits(
+                hours_per_seat=sandbox.monthly_hours_per_seat,
+                platform_hours=sandbox.platform_monthly_hours,
+                platform_max_running=sandbox.platform_max_running,
+                max_running_per_user=sandbox.max_running_per_user,
+            ),
+        )
+
+    def _build_cloud_janitor(self) -> Any:
+        """`None` unless the cloud runner exists. Scheduled by the owner, not by this process:
+        ``scripts/cloud_sandbox_janitor.py`` (production has no Celery worker or beat)."""
+        runner = getattr(self, "cloud_sandbox_runner", None)
+        if runner is None or self.workspace_manager is None:
+            return None
+        from .tools.cloud_janitor import CloudSandboxJanitor
+
+        return CloudSandboxJanitor(
+            manager=self.workspace_manager, runner=runner, store=self.cloud_sandbox_records,
+            clock=self.clock,
+        )
+
+    def _save_cloud_workspaces_when_turns_end(self) -> None:
+        """A cloud workspace is checkpointed when the turn that used it ends (ADR-072 decision 3
+        and the Railway plan's decision 3). The turn's own completion is not held up: the save
+        runs in the background, and a failed one leaves the sandbox running for the janitor."""
+        manager = self.workspace_manager
+        if manager is None or getattr(self, "cloud_sandbox_runner", None) is None:
+            return
+        from .domain.events import TurnCompleted, TurnFailed
+
+        async def on_turn_end(event: Any) -> None:
+            correlation = getattr(event, "correlation_id", None)
+            if correlation is not None:
+                manager.finish_turn_in_background(correlation.value)
+
+        self.events.subscribe(TurnCompleted, on_turn_end)
+        self.events.subscribe(TurnFailed, on_turn_end)
 
     def _build_cloud_sandbox_store(self) -> Any:
         """The same backend switch as the workspace store: a deployment that kept workspaces in
@@ -2596,14 +2782,14 @@ class Container:
           `self.github_client` already is -- the pre-OAuth behaviour, unchanged, wrapped in the
           same resolver shape so `build_github_tools` never has to know which path is active.
 
-        Constructed `GitHubClient`s are cached per user id (invalidated on refresh) rather than
+        Constructed `GitHubClient`s are cached per user id (rebuilt whenever the stored credential differs from the one they were built from) rather than
         rebuilt every call, and closed in `shutdown()` alongside `self.github_client`.
         """
         if self.settings.github.oauth_enabled:
             from .adapters.github_client import GitHubClient
             from .adapters.github_oauth import GitHubOAuthError
             from .adapters.github_oauth import refresh_access_token as oauth_refresh
-            from .domain.github_identity import GitHubIdentity
+            from .domain.github_identity import GitHubIdentity, token_usability
 
             identities = self.github_identities
             allowed_repos = self.settings.github.allowed_repos
@@ -2611,55 +2797,92 @@ class Container:
             client_secret = self.settings.github.oauth_client_secret
             clock = self.clock
 
+            locks: dict[str, asyncio.Lock] = {}
+            fingerprints = self._github_client_fingerprints
+
+            def _drop(key: str) -> Any:
+                fingerprints.pop(key, None)
+                return self._github_clients_by_user.pop(key, None)
+
             async def resolve(user_id: Any) -> Any:
-                identity = await identities.get(user_id)
-                if identity is None:
-                    return None
+                key = user_id.value
+                # One resolve per user at a time in this process: GitHub refresh tokens are
+                # single-use, so two concurrent refreshes would have one fail and report "not
+                # connected". The identity is re-read inside the lock, so the loser adopts the
+                # winner's stored result instead of refreshing again.
+                lock = locks.setdefault(key, asyncio.Lock())
+                async with lock:
+                    identity = await identities.get(user_id)
+                    if identity is None:
+                        stale = _drop(key)  # disconnected (here or on another worker)
+                        if stale is not None:
+                            await stale.close()
+                        return None
 
-                now = clock.now()
-                refreshed = False
-                if identity.token_expires_at is not None and identity.token_expires_at <= now:
-                    if not identity.refresh_token:
-                        logger.info("a user's GitHub access token expired with no refresh token")
-                        return None
-                    try:
-                        token = await oauth_refresh(
-                            client_id=client_id, client_secret=client_secret,
-                            refresh_token=identity.refresh_token,
-                        )
-                    except GitHubOAuthError as exc:
-                        logger.warning("GitHub token refresh failed: %s", exc)
-                        return None
-                    identity = GitHubIdentity(
-                        github_user_id=identity.github_user_id,
-                        github_login=identity.github_login,
-                        access_token=token.access_token,
-                        refresh_token=token.refresh_token or identity.refresh_token,
-                        token_expires_at=(
-                            now + timedelta(seconds=token.expires_in)
-                            if token.expires_in else None
-                        ),
-                        refresh_token_expires_at=(
-                            now + timedelta(seconds=token.refresh_token_expires_in)
-                            if token.refresh_token_expires_in
-                            else identity.refresh_token_expires_at
-                        ),
-                        installation_id=identity.installation_id,
-                        scopes=token.scope or identity.scopes,
-                        connected_at=identity.connected_at,
-                        updated_at=now,
+                    now = clock.now()
+                    usable, _reason = token_usability(
+                        token_expires_at=identity.token_expires_at,
+                        has_refresh_token=bool(identity.refresh_token),
+                        refresh_token_expires_at=identity.refresh_token_expires_at,
+                        now=now,
                     )
-                    await identities.upsert(user_id, identity)
-                    refreshed = True
+                    if not usable:
+                        logger.info("a user's GitHub connection is not usable: %s", _reason)
+                        return None
 
-                cached = self._github_clients_by_user.get(user_id.value)
-                if cached is not None and not refreshed:
-                    return cached
-                if cached is not None:
-                    await cached.close()
-                client = GitHubClient(token=identity.access_token, allowed_repos=allowed_repos)
-                self._github_clients_by_user[user_id.value] = client
-                return client
+                    if identity.token_expires_at is not None and identity.token_expires_at <= now:
+                        try:
+                            token = await oauth_refresh(
+                                client_id=client_id, client_secret=client_secret,
+                                refresh_token=identity.refresh_token,
+                            )
+                        except GitHubOAuthError as exc:
+                            # Another worker may have spent the same single-use refresh token
+                            # and stored the result: look once more before giving up.
+                            latest = await identities.get(user_id)
+                            if (
+                                latest is None
+                                or latest.access_token == identity.access_token
+                                or (latest.token_expires_at is not None and latest.token_expires_at <= now)
+                            ):
+                                logger.warning("GitHub token refresh failed: %s", exc)
+                                return None
+                            identity = latest
+                        else:
+                            identity = GitHubIdentity(
+                                github_user_id=identity.github_user_id,
+                                github_login=identity.github_login,
+                                access_token=token.access_token,
+                                refresh_token=token.refresh_token or identity.refresh_token,
+                                token_expires_at=(
+                                    now + timedelta(seconds=token.expires_in)
+                                    if token.expires_in else None
+                                ),
+                                refresh_token_expires_at=(
+                                    now + timedelta(seconds=token.refresh_token_expires_in)
+                                    if token.refresh_token_expires_in
+                                    else identity.refresh_token_expires_at
+                                ),
+                                installation_id=identity.installation_id,
+                                scopes=token.scope or identity.scopes,
+                                connected_at=identity.connected_at,
+                                updated_at=now,
+                            )
+                            await identities.upsert(user_id, identity)
+
+                    # The cached client is only reusable for the exact credential the store holds
+                    # *now*: a reconnect as another GitHub account, or a refresh done by another
+                    # worker, changes it, and a client built on the old token must not be served.
+                    fingerprint = (identity.github_user_id, identity.access_token)
+                    cached = self._github_clients_by_user.get(key)
+                    if cached is not None and fingerprints.get(key) == fingerprint:
+                        return cached
+                    if cached is not None:
+                        await cached.close()
+                    client = GitHubClient(token=identity.access_token, allowed_repos=allowed_repos)
+                    self._github_clients_by_user[key] = client
+                    fingerprints[key] = fingerprint
+                    return client
 
             return resolve
 
@@ -2915,6 +3138,7 @@ class Container:
 
         user_clients = list(self._github_clients_by_user.values())
         self._github_clients_by_user.clear()
+        self._github_client_fingerprints.clear()
         for client in user_clients:
             closers.append(("github client (user)", client.close))
 

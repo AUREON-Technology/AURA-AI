@@ -77,7 +77,7 @@ class SharedChatView extends ConsumerWidget {
                 try {
                   await ref.read(workspacesClientProvider).unshare(active.id, sharedId);
                   ref.invalidate(sharedChatsProvider(active.id));
-                  if (context.mounted) context.pop();
+                  if (context.mounted) context.canPop() ? context.pop() : context.go('/team-chats');
                 } catch (error) {
                   if (context.mounted) showFailure(context, error);
                 }

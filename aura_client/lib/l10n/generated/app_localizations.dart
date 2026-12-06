@@ -962,6 +962,12 @@ abstract class AppLocalizations {
   /// **'You\'ve been signed out: your plan no longer includes the Engineer on your computer. Upgrade to Pro or Team, then sign in again — everything on this device is still here.'**
   String get loginSessionEndedPlanRequired;
 
+  /// Banner on the login page after a sign-out whose local data wipe failed
+  ///
+  /// In en, this message translates to:
+  /// **'You\'re signed out, but this device could not erase its saved data. It will be removed the next time you sign in.'**
+  String get loginSignOutWipeFailed;
+
   /// Native Google sign-in button
   ///
   /// In en, this message translates to:
@@ -1124,7 +1130,7 @@ abstract class AppLocalizations {
   /// **'Ask {persona} anything...'**
   String chatComposerHint(String persona);
 
-  /// Composer Stop button tooltip/label (mirrors kStopGeneratingLabel)
+  /// Composer Stop button tooltip/label
   ///
   /// In en, this message translates to:
   /// **'Stop generating'**
@@ -9273,7 +9279,7 @@ abstract class AppLocalizations {
   /// Web desktop sign-in page: shown under the success message
   ///
   /// In en, this message translates to:
-  /// **'If nothing happens, switch back to the desktop app. You can close this tab.'**
+  /// **'If the desktop app did not pick it up, use the button above (it works once and expires in a minute), or start again from the desktop app. You can close this tab afterwards.'**
   String get desktopSignInDoneHint;
 
   /// Web desktop sign-in page: the link is missing its parameters or points somewhere other than this computer's desktop app
@@ -13425,6 +13431,180 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'The IDE did not report this file.'**
   String get engineerRemoteDiffNone;
+
+  /// Request error when the failure happened on this device, not the network (token, encoding)
+  ///
+  /// In en, this message translates to:
+  /// **'Something went wrong on this device. Try again.'**
+  String get coreApiErrorClientFailure;
+
+  /// Web banner when local storage is in-memory or unsafe across tabs
+  ///
+  /// In en, this message translates to:
+  /// **'Your browser is not saving data on this device; changes sync only while this tab stays open.'**
+  String get webStorageNotDurableBanner;
+
+  /// Web banner when opening the local database failed
+  ///
+  /// In en, this message translates to:
+  /// **'This browser could not open local storage, so nothing is saved on this device. Changes sync only while this tab stays open.'**
+  String get webStorageOpenFailedBanner;
+
+  /// Dismiss button on the web storage banner
+  ///
+  /// In en, this message translates to:
+  /// **'Dismiss'**
+  String get webStorageBannerDismiss;
+
+  /// Chat: error when the images on one message together exceed the request limit; mb is a number
+  ///
+  /// In en, this message translates to:
+  /// **'{name} was not added: one message can carry at most {mb} MB of images.'**
+  String chatImageTotalTooLarge(String name, String mb);
+
+  /// Sign-in failure on the web: the browser blocked the provider's pop-up window
+  ///
+  /// In en, this message translates to:
+  /// **'Your browser blocked the sign-in window. Allow pop-ups for this site, then try again.'**
+  String get identityPopupBlocked;
+
+  /// Sign-in failure: the provider is not configured for this app or this site's domain
+  ///
+  /// In en, this message translates to:
+  /// **'This sign-in method isn\'t set up for AURA yet. Choose another way to sign in.'**
+  String get identityNotConfigured;
+
+  /// GitHub connect: shown with the authorization link when the browser would not open it
+  ///
+  /// In en, this message translates to:
+  /// **'Your browser didn\'t open GitHub. Open this link to continue, or copy it into a new tab.'**
+  String get engineeringGithubLinkHint;
+
+  /// GitHub connect: button that opens the authorization link
+  ///
+  /// In en, this message translates to:
+  /// **'Open GitHub'**
+  String get engineeringGithubOpenLink;
+
+  /// GitHub connect: button that copies the authorization link
+  ///
+  /// In en, this message translates to:
+  /// **'Copy link'**
+  String get engineeringGithubCopyLink;
+
+  /// GitHub connect: snackbar after copying the authorization link
+  ///
+  /// In en, this message translates to:
+  /// **'Link copied. Paste it into a browser tab to continue.'**
+  String get engineeringGithubLinkCopied;
+
+  /// Two-step setup on the web: there is no button that opens an authenticator app
+  ///
+  /// In en, this message translates to:
+  /// **'In your authenticator app, choose to add an account with a setup key, enter this key, then type the 6-digit code it shows.'**
+  String get twoStepEnterKeyWeb;
+
+  /// Desktop sign-in confirmation: where the sign-in will be sent
+  ///
+  /// In en, this message translates to:
+  /// **'Sign in to the AURA desktop app on this computer (port {port}).'**
+  String desktopSignInConfirmTarget(int port);
+
+  /// Desktop sign-in confirmation: warning
+  ///
+  /// In en, this message translates to:
+  /// **'Continue only if you just started this from the AURA desktop app. If someone sent you this link, close this tab.'**
+  String get desktopSignInConfirmHint;
+
+  /// Desktop sign-in confirmation: button
+  ///
+  /// In en, this message translates to:
+  /// **'Continue'**
+  String get desktopSignInContinue;
+
+  /// Desktop sign-in confirmation: warning when the browser already holds a session
+  ///
+  /// In en, this message translates to:
+  /// **'You\'re already signed in to AURA in this browser. Continuing replaces that sign-in in your other open AURA tabs, and this browser is signed out afterwards.'**
+  String get desktopSignInReplacesSession;
+
+  /// Desktop sign-in: button that hands the one-time code to the desktop app again
+  ///
+  /// In en, this message translates to:
+  /// **'Open the AURA desktop app'**
+  String get desktopSignInOpenApp;
+
+  /// Desktop sign-in: sign-out failed after the hand-off
+  ///
+  /// In en, this message translates to:
+  /// **'This browser could not be signed out. Open AURA\'s Settings and sign out here, especially on a shared computer.'**
+  String get desktopSignInSignOutFailed;
+
+  /// Chat markdown: placeholder for a remote image that is only fetched after a tap
+  ///
+  /// In en, this message translates to:
+  /// **'Image from {host} - tap to load'**
+  String markdownImageTapToLoad(String host);
+
+  /// Chat markdown: remote image failed to load
+  ///
+  /// In en, this message translates to:
+  /// **'Couldn\'t load this image'**
+  String get markdownImageLoadFailed;
+
+  /// GitHub connect: status when the stored connection no longer works
+  ///
+  /// In en, this message translates to:
+  /// **'GitHub is linked, but AURA can\'t use it'**
+  String get engineeringGithubNeedsReconnect;
+
+  /// GitHub connect: button that connects again when the stored connection no longer works
+  ///
+  /// In en, this message translates to:
+  /// **'Reconnect GitHub'**
+  String get engineeringGithubReconnect;
+
+  /// GitHub connect: why the connection is unusable - token expired or revoked
+  ///
+  /// In en, this message translates to:
+  /// **'GitHub no longer accepts the saved sign-in (it expired or was revoked). Reconnect to give the Engineer its GitHub tools back.'**
+  String get engineeringGithubReasonExpired;
+
+  /// GitHub connect: why the connection is unusable - any other reason
+  ///
+  /// In en, this message translates to:
+  /// **'The Engineer can\'t use this GitHub connection right now. Reconnecting usually fixes it.'**
+  String get engineeringGithubReasonGeneric;
+
+  /// GitHub connect: disconnect confirmation title
+  ///
+  /// In en, this message translates to:
+  /// **'Disconnect GitHub?'**
+  String get engineeringGithubDisconnectTitle;
+
+  /// GitHub connect: disconnect confirmation text
+  ///
+  /// In en, this message translates to:
+  /// **'The Engineer\'s GitHub tools (repositories, branches, pull requests) stop working until you connect again.'**
+  String get engineeringGithubDisconnectBody;
+
+  /// GitHub connect: shown after the five-minute wait ran out
+  ///
+  /// In en, this message translates to:
+  /// **'This didn\'t finish. If you approved AURA on GitHub, check again; otherwise try again.'**
+  String get engineeringGithubTimedOut;
+
+  /// GitHub connect: start the connection again after the wait ran out
+  ///
+  /// In en, this message translates to:
+  /// **'Try again'**
+  String get engineeringGithubTryAgain;
+
+  /// GitHub connect: shown after several failed status checks in a row
+  ///
+  /// In en, this message translates to:
+  /// **'We couldn\'t check GitHub just now. Check your connection, then check again.'**
+  String get engineeringGithubChecksFailed;
 }
 
 class _AppLocalizationsDelegate

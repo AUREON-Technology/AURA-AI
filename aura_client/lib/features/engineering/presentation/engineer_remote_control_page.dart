@@ -8,6 +8,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
 
+import 'package:aura_client/core/design_system/components/aura_refresh_action.dart';
 import 'package:aura_client/core/design_system/design_system.dart';
 import 'package:aura_client/core/network/aura_failure.dart';
 import 'package:aura_client/core/network/aura_failure_view.dart';
@@ -78,7 +79,11 @@ class _EngineerRemoteControlPageState extends ConsumerState<EngineerRemoteContro
     final async = ref.watch(pairedComputersProvider);
     return Scaffold(
       backgroundColor: palette.background,
-      appBar: AppBar(backgroundColor: palette.background, title: Text(l10n.engineerRcTitle)),
+      appBar: AppBar(
+        backgroundColor: palette.background,
+        title: Text(l10n.engineerRcTitle),
+        actions: [AuraRefreshAction(onRefresh: () => ref.refresh(pairedComputersProvider.future))],
+      ),
       body: RefreshIndicator(
         onRefresh: () async => ref.refresh(pairedComputersProvider.future),
         child: async.when(

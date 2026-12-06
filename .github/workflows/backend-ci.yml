@@ -145,9 +145,10 @@ jobs:
           path: aura_backend
       - name: Merge and apply the floor
         run: |
-          ls -a .coverage.shard*
-          [ "$(ls .coverage.shard* | wc -l)" -eq 3 ] || { echo "::error::expected 3 shard files"; exit 1; }
-          python -m coverage combine .coverage.shard*
+          shards=(.coverage.shard*)
+          printf '%s\n' "${shards[@]}"
+          [ "${#shards[@]}" -eq 3 ] || { echo "::error::expected 3 shard files"; exit 1; }
+          python -m coverage combine "${shards[@]}"
           python -m coverage report --include='aura_core/*' --fail-under=82
 
   legacy:

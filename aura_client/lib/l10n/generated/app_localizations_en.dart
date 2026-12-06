@@ -476,6 +476,10 @@ class AppLocalizationsEn extends AppLocalizations {
       'You\'ve been signed out: your plan no longer includes the Engineer on your computer. Upgrade to Pro or Team, then sign in again — everything on this device is still here.';
 
   @override
+  String get loginSignOutWipeFailed =>
+      'You\'re signed out, but this device could not erase its saved data. It will be removed the next time you sign in.';
+
+  @override
   String get loginGoogle => 'Sign in with Google';
 
   @override
@@ -5556,7 +5560,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get desktopSignInDoneHint =>
-      'If nothing happens, switch back to the desktop app. You can close this tab.';
+      'If the desktop app did not pick it up, use the button above (it works once and expires in a minute), or start again from the desktop app. You can close this tab afterwards.';
 
   @override
   String get desktopSignInInvalidLink =>
@@ -7937,4 +7941,114 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get engineerRemoteDiffNone => 'The IDE did not report this file.';
+
+  @override
+  String get coreApiErrorClientFailure =>
+      'Something went wrong on this device. Try again.';
+
+  @override
+  String get webStorageNotDurableBanner =>
+      'Your browser is not saving data on this device; changes sync only while this tab stays open.';
+
+  @override
+  String get webStorageOpenFailedBanner =>
+      'This browser could not open local storage, so nothing is saved on this device. Changes sync only while this tab stays open.';
+
+  @override
+  String get webStorageBannerDismiss => 'Dismiss';
+
+  @override
+  String chatImageTotalTooLarge(String name, String mb) {
+    return '$name was not added: one message can carry at most $mb MB of images.';
+  }
+
+  @override
+  String get identityPopupBlocked =>
+      'Your browser blocked the sign-in window. Allow pop-ups for this site, then try again.';
+
+  @override
+  String get identityNotConfigured =>
+      'This sign-in method isn\'t set up for AURA yet. Choose another way to sign in.';
+
+  @override
+  String get engineeringGithubLinkHint =>
+      'Your browser didn\'t open GitHub. Open this link to continue, or copy it into a new tab.';
+
+  @override
+  String get engineeringGithubOpenLink => 'Open GitHub';
+
+  @override
+  String get engineeringGithubCopyLink => 'Copy link';
+
+  @override
+  String get engineeringGithubLinkCopied =>
+      'Link copied. Paste it into a browser tab to continue.';
+
+  @override
+  String get twoStepEnterKeyWeb =>
+      'In your authenticator app, choose to add an account with a setup key, enter this key, then type the 6-digit code it shows.';
+
+  @override
+  String desktopSignInConfirmTarget(int port) {
+    return 'Sign in to the AURA desktop app on this computer (port $port).';
+  }
+
+  @override
+  String get desktopSignInConfirmHint =>
+      'Continue only if you just started this from the AURA desktop app. If someone sent you this link, close this tab.';
+
+  @override
+  String get desktopSignInContinue => 'Continue';
+
+  @override
+  String get desktopSignInReplacesSession =>
+      'You\'re already signed in to AURA in this browser. Continuing replaces that sign-in in your other open AURA tabs, and this browser is signed out afterwards.';
+
+  @override
+  String get desktopSignInOpenApp => 'Open the AURA desktop app';
+
+  @override
+  String get desktopSignInSignOutFailed =>
+      'This browser could not be signed out. Open AURA\'s Settings and sign out here, especially on a shared computer.';
+
+  @override
+  String markdownImageTapToLoad(String host) {
+    return 'Image from $host - tap to load';
+  }
+
+  @override
+  String get markdownImageLoadFailed => 'Couldn\'t load this image';
+
+  @override
+  String get engineeringGithubNeedsReconnect =>
+      'GitHub is linked, but AURA can\'t use it';
+
+  @override
+  String get engineeringGithubReconnect => 'Reconnect GitHub';
+
+  @override
+  String get engineeringGithubReasonExpired =>
+      'GitHub no longer accepts the saved sign-in (it expired or was revoked). Reconnect to give the Engineer its GitHub tools back.';
+
+  @override
+  String get engineeringGithubReasonGeneric =>
+      'The Engineer can\'t use this GitHub connection right now. Reconnecting usually fixes it.';
+
+  @override
+  String get engineeringGithubDisconnectTitle => 'Disconnect GitHub?';
+
+  @override
+  String get engineeringGithubDisconnectBody =>
+      'The Engineer\'s GitHub tools (repositories, branches, pull requests) stop working until you connect again.';
+
+  @override
+  String get engineeringGithubTimedOut =>
+      'This didn\'t finish. If you approved AURA on GitHub, check again; otherwise try again.';
+
+  @override
+  String get engineeringGithubTryAgain => 'Try again';
+
+  @override
+  String get engineeringGithubChecksFailed =>
+      'We couldn\'t check GitHub just now. Check your connection, then check again.';
 }

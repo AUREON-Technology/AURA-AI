@@ -1,4 +1,5 @@
 import 'package:aura_client/core/locale/text_direction.dart';
+import 'package:flutter/foundation.dart' show kIsWeb, visibleForTesting;
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -15,12 +16,6 @@ import 'chat_image_attachments.dart';
 import 'chat_model_chip.dart';
 import 'voice_recorder_button.dart';
 import 'package:aura_client/l10n/l10n.dart';
-
-/// English tooltip and screen-reader label of the composer's Stop button.
-///
-/// The widget reads `chatStopGenerating` from `app_en.arb`; this constant mirrors that
-/// value so tests can find the button by tooltip.
-const kStopGeneratingLabel = 'Stop generating';
 
 class ChatComposer extends ConsumerWidget {
   final TextEditingController controller;
@@ -40,20 +35,42 @@ class ChatComposer extends ConsumerWidget {
     required this.conversationId,
     required this.agentId,
     this.enabled = true,
+    @visibleForTesting this.isWeb = kIsWeb,
   });
+
+  /// Whether this is the browser build, where Enter's meaning follows the input mode.
+  final bool isWeb;
 
   /// False while the screen says sending cannot work right now (its computer is offline).
   final bool enabled;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final palette = AuraPalette.of(context);
     final chat = ref.watch(chatViewModelProvider);
     final isStreaming = ref.watch(streamingMessageIdProvider(conversationId)) != null;
     final locked = !enabled || chat.composerLocked(conversationId, isStreaming: isStreaming);
     final (personaLabel, _) = personaDisplay(agentId);
+    if (kIsWeb) InputModeTracker.instance.ensureStarted();
+
+    // Rebuilds when the input mode flips (a finger after a mouse, or a physical key seen), since
+    // Enter's meaning, the hint under it and the keyboard's action key all follow it.
+    return ListenableBuilder(
+      listenable: InputModeTracker.instance,
+      builder: (context, _) =>
+          _buildComposer(context, ref, locked: locked, isStreaming: isStreaming, personaLabel: personaLabel),
+    );
+  }
+
+  Widget _buildComposer(
+    BuildContext context,
+    WidgetRef ref, {
+    required bool locked,
+    required bool isStreaming,
+    required String personaLabel,
+  }) {
+    final palette = AuraPalette.of(context);
     final l10n = context.l10n;
-    final enterSends = enterSendsMessage(width: MediaQuery.of(context).size.width);
+    final enterSends = enterSendsMessage(width: MediaQuery.of(context).size.width, isWeb: isWeb);
 
     return Container(
       // Phones give the conversation the room.

@@ -1,0 +1,40 @@
+"""Port for cloud session records (``domain/cloud_sessions.py``, ADR-072).
+
+Every method takes the owner's id and filters on it: another person's session is simply not found.
+"""
+
+from __future__ import annotations
+
+from datetime import datetime
+from typing import Protocol, Sequence, runtime_checkable
+
+from ..domain.cloud_sessions import CloudSession, CloudSessionPayload
+
+__all__ = ["CloudSessionStore"]
+
+
+@runtime_checkable
+class CloudSessionStore(Protocol):
+    async def create_or_get(self, session: CloudSession) -> tuple[CloudSession, bool]:
+        """Store ``session`` unless the owner already has an open one for the same repository.
+
+        Returns ``(stored, created)``: the winner and whether it is ``session``. Atomic -- two
+        concurrent creates for one (owner, repository) yield one row, and both callers get it."""
+
+    async def get(self, owner_id: str, session_id: str) -> CloudSession | None: ...
+
+    async def list(self, owner_id: str, *, include_archived: bool = False, limit: int = 100) -> Sequence[CloudSession]:
+        """Most recently active first."""
+
+    async def update(
+        self, owner_id: str, session_id: str, *, at: datetime, status: str | None = None,
+        payload: CloudSessionPayload | None = None,
+    ) -> CloudSession | None:
+        """Change status and/or replace the payload, and move ``last_activity_at`` to ``at``;
+        ``None`` when the session is not the owner's."""
+
+    async def archive(self, owner_id: str, session_id: str, at: datetime) -> CloudSession | None:
+        """Free the repository slot; the record stays. Idempotent."""
+
+    async def delete(self, owner_id: str, session_id: str) -> bool:
+        """Remove the record. ``False`` when it was not the owner's."""

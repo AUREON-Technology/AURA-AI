@@ -809,6 +809,9 @@ class _WorkspaceResolver:
             opened = await self._manager.open(context.user_id, target)
             self.bind(context.correlation_id, target)
             await self._manager.touch(opened.record.id)
+            note = getattr(self._manager, "note_turn", None)
+            if note is not None:  # cloud workspaces are saved when the turn ends
+                note(context.correlation_id, context.user_id, target)
             return opened
 
     async def _most_recent_repo(self, context: ToolContext) -> str | None:
@@ -830,11 +833,20 @@ class _SessionAdapter:
     """
 
     def __init__(
-        self, *, cache: Any = None, resolver: Any = None, host_agent_registry: Any = None
+        self, *, cache: Any = None, resolver: Any = None, host_agent_registry: Any = None,
+        server_gate: Any = None,
     ) -> None:
         self._cache = cache
         self._resolver = resolver
         self._host_agent_registry = host_agent_registry
+        #: ADR-072 backstop: ``async (ToolContext) -> None`` that raises when this caller may not
+        #: reach the *server-side* sandbox (a customer). Called on every path that does; the
+        #: caller's own paired desktop is their own machine and is never gated.
+        self._server_gate = server_gate
+
+    async def _guard_server(self, context: ToolContext) -> None:
+        if self._server_gate is not None:
+            await self._server_gate(context)
 
     @property
     def durable(self) -> bool:
@@ -856,6 +868,7 @@ class _SessionAdapter:
     async def handle(self, context: ToolContext, repo: str | None = None) -> Any:
         if self._resolver is not None and self._cache is not None and await self._desktop_active(context):
             return await self._cache.get(context)
+        await self._guard_server(context)
         if self._resolver is not None:
             return await self._resolver.handle(context, repo)
         return await self._cache.get(context)
@@ -863,6 +876,7 @@ class _SessionAdapter:
     async def opened(self, context: ToolContext, repo: str | None = None) -> Any:
         if self._resolver is None:
             return None
+        await self._guard_server(context)
         return await self._resolver.open(context, repo)
 
     async def write_handle(self, context: ToolContext, *, tool_name: str) -> Any:
@@ -874,6 +888,7 @@ class _SessionAdapter:
         run ``rm -rf node_modules`` to get back under it).
         """
         if self._resolver is not None and not await self._desktop_active(context):
+            await self._guard_server(context)
             opened = await self._resolver.open(context)
             await self._resolver.enforce_quota(opened, tool_name=tool_name)
             return opened.handle
@@ -991,8 +1006,13 @@ def build_sandbox_tools(
     read_ledger: Any = None,
     task_artifacts: Any = None,
     package_limits: Mapping[str, int] | None = None,
+    server_gate: Any = None,
 ) -> list[Tool]:
     """Filesystem, command-execution, and git tools against one shared per-task sandbox.
+
+    ``server_gate`` (ADR-072) is called with the ``ToolContext`` before any path that reaches the
+    server-side sandbox and raises to refuse it; ``None`` (a test, a deployment without the gate)
+    changes nothing.
 
     ``read_ledger`` (ADR-045, ``tools/open_workspace.py::FileReadLedger``) makes ``write_file`` and
     ``edit_file`` *warn* -- never block -- when a file changed since the agent last read or wrote it.
@@ -1018,6 +1038,7 @@ def build_sandbox_tools(
             cache=_SandboxSessionCache(sandbox_runner),
             resolver=_WorkspaceResolver(workspace_manager, sandbox_runner),
             host_agent_registry=host_agent_registry,
+            server_gate=server_gate,
         )
     else:
         # No manager: per-turn sandboxes, exactly as before. This is the local/dev shape and the
@@ -1025,6 +1046,7 @@ def build_sandbox_tools(
         sessions = _SessionAdapter(
             cache=_SandboxSessionCache(sandbox_runner),
             host_agent_registry=host_agent_registry,
+            server_gate=server_gate,
         )
 
     @tool(

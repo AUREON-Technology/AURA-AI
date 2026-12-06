@@ -76,7 +76,7 @@ class AttachImageButton extends ConsumerWidget {
       }
       if (rejection == AttachRejection.totalTooLarge) {
         final mb = (limits.maxRequestImageBytes / (1024 * 1024)).toStringAsFixed(0);
-        problem = '${file.name} was not added: one message can carry at most $mb MB of images.';
+        problem = context.l10n.chatImageTotalTooLarge(file.name, mb);
       }
     }
     if (problem != null && context.mounted) {

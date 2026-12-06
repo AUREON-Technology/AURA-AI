@@ -24,6 +24,7 @@ import 'package:aura_client/l10n/l10n.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../database/connection/local_storage_status.dart';
 import '../design_system/components/aura_banner.dart';
 import '../design_system/components/aura_empty_state.dart' show AuraStateTone;
 import 'sync_client.dart';
@@ -41,15 +42,35 @@ class SyncAlertBanner extends ConsumerWidget {
     // A failed read means we do not know, which is not the same as zero, but
     // it is not grounds for alarming the user either.
     final parked = ref.watch(parkedOutboxCountProvider).value ?? 0;
-    if (parked == 0) return const SizedBox.shrink();
+    final storage = ref.watch(localStorageStatusProvider);
+    final storageDismissed = ref.watch(storageBannerDismissedProvider);
+    final showStorage = storage.warrantsWarning && !storageDismissed;
+    if (parked == 0 && !showStorage) return const SizedBox.shrink();
 
-    return AuraBanner(
-      icon: Icons.cloud_upload_outlined,
-      tone: AuraStateTone.warning,
-      message: context.l10n.coreSyncParkedBanner(parked),
-      semanticLabel: context.l10n.coreSyncParkedBannerSemantic(parked),
-      actionLabel: onReview == null ? null : context.l10n.coreSyncReview,
-      onAction: onReview,
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        // Dismissible and non-blocking (W-09): the user may carry on, and it returns next visit.
+        if (showStorage)
+          AuraBanner(
+            icon: Icons.sd_storage_outlined,
+            tone: AuraStateTone.warning,
+            message: storage == LocalStorageStatus.openFailed
+                ? context.l10n.webStorageOpenFailedBanner
+                : context.l10n.webStorageNotDurableBanner,
+            actionLabel: context.l10n.webStorageBannerDismiss,
+            onAction: () => ref.read(storageBannerDismissedProvider.notifier).dismiss(),
+          ),
+        if (parked > 0)
+          AuraBanner(
+            icon: Icons.cloud_upload_outlined,
+            tone: AuraStateTone.warning,
+            message: context.l10n.coreSyncParkedBanner(parked),
+            semanticLabel: context.l10n.coreSyncParkedBannerSemantic(parked),
+            actionLabel: onReview == null ? null : context.l10n.coreSyncReview,
+            onAction: onReview,
+          ),
+      ],
     );
   }
 }
