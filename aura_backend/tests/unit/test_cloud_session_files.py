@@ -68,10 +68,26 @@ class World:
         container.settings = replace(
             container.settings, cloud_sessions=CloudSessionSettings(enabled=True),
             security=replace(container.settings.security, engineer_for_customers=True))
-        self.runner = InMemorySandboxRunner()
-        self.manager = WorkspaceManager(
-            runner=self.runner, store=container.workspaces, min_free_memory_mb=0, max_running=8,
-            max_workspaces=16, disk_quota_mb=64)
+        # AURA_FILEVIEW_DOCKER_IMAGE=<image with git> runs this whole file against the real
+        # DockerSandboxRunner (real containers, bind-mounted checkouts) instead of the in-memory
+        # one: the live check for WP-08 (see docs/reports/). Unset, nothing changes.
+        image = os.environ.get("AURA_FILEVIEW_DOCKER_IMAGE")
+        if image:
+            import tempfile
+
+            from aura_core.adapters.docker_sandbox import DockerSandboxRunner
+
+            root = tempfile.mkdtemp(prefix="aura-fileview-")
+            os.chmod(root, 0o777)  # the sandbox user (uid 10001) must be able to write checkouts
+            self.runner = DockerSandboxRunner(image=image, network="", memory_limit="512m", host_root=root)
+            self.manager = WorkspaceManager(
+                runner=self.runner, store=container.workspaces, host_root=root, min_free_memory_mb=0,
+                max_running=8, max_workspaces=16, disk_quota_mb=64)
+        else:
+            self.runner = InMemorySandboxRunner()
+            self.manager = WorkspaceManager(
+                runner=self.runner, store=container.workspaces, min_free_memory_mb=0, max_running=8,
+                max_workspaces=16, disk_quota_mb=64)
         container.workspace_manager = self.manager
         consent, allowance, capacity = InMemoryCloudConsent(), InMemorySandboxAllowance(), InMemorySandboxCapacity()
         for user in USERS:
