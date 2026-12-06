@@ -582,6 +582,20 @@ class WorkspaceManager:
     async def get(self, user_id: UserId, repo: str) -> AgentWorkspace | None:
         return await self._store.get(user_id, repo)
 
+    async def erase_owner(self, user_id: UserId) -> int:
+        """Account erasure: remove every workspace this person has, its sandbox and its saved
+        checkpoint at the vendor included, then anything else the runner recorded as theirs
+        (single-task sandboxes). Raises on the first thing that cannot be removed, so the caller
+        keeps the account and the same call can be retried. Returns how many were removed."""
+        removed = 0
+        for workspace in list(await self._store.list_for_user(user_id)):
+            await self.destroy(workspace)
+            removed += 1
+        erase = getattr(self._runner, "erase_owner", None)
+        if erase is not None:
+            removed += await erase(user_id.value)
+        return removed
+
     async def touch(self, workspace_id: WorkspaceId) -> None:
         """Record activity. Every tool call does this; it is what the TTL measures."""
         await self._store.touch(workspace_id, at=self._now())
