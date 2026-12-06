@@ -129,6 +129,8 @@ class AgentTaskManager:
     #: One key per running place of an owner (KAN-193): an atomic ``incr`` taking it, so two workers
     #: can never both be given the last one.
     _SLOT = "agent-task-slot:v1:u{n}:{owner}:{i}"
+    #: One key per running place of the whole fleet (KAN-193), same scheme as ``_SLOT``.
+    _GSLOT = "agent-task-gslot:v1:{i}"
     #: A running task's heartbeat. Absent for an active record means no worker is running it.
     _ALIVE = "agent-task-alive:v1:u{n}:{owner}:{id}"
 
@@ -138,6 +140,7 @@ class AgentTaskManager:
         *,
         per_user: int = 3,
         global_cap: int = 16,
+        global_shared: bool = True,
         ttl_s: int = 3600,
         deadline_s: float = 900.0,
         poll_s: float = 2.0,
@@ -146,6 +149,7 @@ class AgentTaskManager:
         self._cache = cache
         self._per_user = max(1, per_user)
         self._global_cap = max(1, global_cap)
+        self._global_shared = bool(global_shared)
         self._ttl = max(60, int(ttl_s))
         self._deadline_s = max(1.0, float(deadline_s))
         self._poll_s = max(0.01, float(poll_s))
@@ -155,6 +159,7 @@ class AgentTaskManager:
         self._meta: dict[str, AgentTask] = {}
         self._watchers: dict[str, asyncio.Task[None]] = {}
         self._lock = asyncio.Lock()  # the index's read-modify-write, within this process
+        self._gslots: dict[str, int] = {}  # task id -> the fleet-wide place it holds (this process)
         self._slots: dict[str, int] = {}  # task id -> the owner place it holds (this process)
         self._closing = False  # set by shutdown(): what is cut off now is "interrupted", not "cancelled"
 
@@ -207,6 +212,31 @@ class AgentTaskManager:
     def _slot_key(self, owner: str, index: int) -> str:
         return self._SLOT.format(n=len(owner), owner=owner, i=index)
 
+    def _gslot_key(self, index: int) -> str:
+        return self._GSLOT.format(i=index)
+
+    async def _claim_global(self) -> int | None:
+        """One of the fleet's ``global_cap`` places, or ``None`` when all are held. ``-1`` means no
+        place is held and the process's own count is the bound (shared cap off, or the cache raised:
+        an outage must not switch background delegation off)."""
+        if not self._global_shared:
+            return -1
+        try:
+            for index in range(self._global_cap):
+                if int(await self._cache.incr(self._gslot_key(index), ttl_s=LEASE_S)) == 1:
+                    return index
+        except Exception:
+            logger.warning("could not claim a fleet-wide task place; using this process's cap", exc_info=True)
+            return -1
+        return None
+
+    async def _drop_global(self, index: int) -> None:
+        if index >= 0:
+            try:
+                await self._cache.delete(self._gslot_key(index))
+            except Exception:  # pragma: no cover - the lease expires on its own
+                pass
+
     def _alive_key(self, owner: str, task_id: str) -> str:
         return self._ALIVE.format(n=len(owner), owner=owner, id=task_id)
 
@@ -226,10 +256,12 @@ class AgentTaskManager:
 
     async def _release_slot(self, owner: str, task_id: str) -> None:
         index = self._slots.pop(task_id, None)
-        if index is None or index < 0:
-            return
+        gindex = self._gslots.pop(task_id, None)
         try:
-            await self._cache.delete(self._slot_key(owner, index))
+            if index is not None and index >= 0:
+                await self._cache.delete(self._slot_key(owner, index))
+            if gindex is not None and gindex >= 0:
+                await self._cache.delete(self._gslot_key(gindex))
         except Exception:  # pragma: no cover - the lease expires on its own
             logger.debug("could not release a background task place", exc_info=True)
 
@@ -239,6 +271,9 @@ class AgentTaskManager:
         index = self._slots.get(task.id)
         if index is not None and index >= 0:
             await self._cache.set(self._slot_key(task.owner_id, index), b"1", ttl_s=LEASE_S)
+        gindex = self._gslots.get(task.id)
+        if gindex is not None and gindex >= 0:
+            await self._cache.set(self._gslot_key(gindex), b"1", ttl_s=LEASE_S)
 
     async def _interrupted(self, task: AgentTask) -> AgentTask:
         """An active record that no live worker is running reads ``interrupted`` (KAN-193), not
@@ -296,8 +331,15 @@ class AgentTaskManager:
                 f"this server is already running {self._global_cap} background agent tasks; try again shortly",
                 scope="global",
             )
+        gslot = await self._claim_global()
+        if gslot is None:
+            raise AgentTaskLimitError(
+                f"this server is already running {self._global_cap} background agent tasks; try again shortly",
+                scope="global",
+            )
         slot = await self._claim_slot(owner_id)
         if slot is None:
+            await self._drop_global(gslot)
             raise AgentTaskLimitError(
                 f"you already have {self._per_user} background agent tasks running (limit {self._per_user}); "
                 "wait for one to finish or cancel one",
@@ -307,6 +349,7 @@ class AgentTaskManager:
         if len(active) >= self._per_user:
             if slot >= 0:
                 await self._cache.delete(self._slot_key(owner_id, slot))
+            await self._drop_global(gslot)
             raise AgentTaskLimitError(
                 f"you already have {len(active)} background agent tasks running (limit {self._per_user}); "
                 "wait for one to finish or cancel one",
@@ -320,6 +363,7 @@ class AgentTaskManager:
             handoff_id=handoff_id, worker=self._worker,
         )
         self._slots[task.id] = slot
+        self._gslots[task.id] = gslot
         try:
             await self._store(task)
             await self._index_add(owner_id, task.id)

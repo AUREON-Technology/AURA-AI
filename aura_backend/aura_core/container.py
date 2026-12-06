@@ -878,6 +878,7 @@ class Container:
                 self.cache_backend,
                 per_user=reasoning.agent_tasks_per_user,
                 global_cap=reasoning.agent_tasks_global,
+                global_shared=reasoning.agent_tasks_global_shared,
                 ttl_s=reasoning.agent_task_ttl_s,
                 deadline_s=reasoning.agent_task_deadline_s,
             )

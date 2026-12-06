@@ -376,6 +376,17 @@ class AgentTaskQueue:
         it was last queued (a re-run), else when it was created."""
         return task.run_at or (task.updated_at if task.attempts > 0 else task.created_at)
 
+    def _sync_gauges(self) -> None:
+        """This process's own running and waiting counts, refreshed on every turn of the run loop
+        (at most a second apart)."""
+        if self._metrics is None:
+            return
+        try:
+            self._metrics.agent_tasks_running_here.set(len(self._running))
+            self._metrics.agent_tasks_queued_here.set(len(self._pending))
+        except Exception:  # pragma: no cover
+            logger.debug("task metrics unavailable", exc_info=True)
+
     def _observe_wait(self, task: AgentTask, started: datetime) -> None:
         if self._metrics is None:
             return
@@ -474,6 +485,7 @@ class AgentTaskQueue:
                 self._dispatch()
             except Exception:  # pragma: no cover - the loop must outlive one bad entry
                 logger.exception("agent task dispatch failed")
+            self._sync_gauges()
             try:
                 await asyncio.wait_for(self._wake.wait(), timeout=self._sleep_for())
             except asyncio.TimeoutError:

@@ -749,6 +749,12 @@ class Metrics:
             "agent_tasks_queued", "Agent tasks waiting, fleet-wide.", multiprocess_mode="livemax")
         self.agent_tasks_running = self._gauge(
             "agent_tasks_running", "Agent tasks running, fleet-wide.", multiprocess_mode="livemax")
+        # What this worker process itself holds (summed over the live processes of one instance, so
+        # compare per ``instance``). The fleet gauges above cannot say *which* worker is stuck.
+        self.agent_tasks_running_here = self._gauge(
+            "agent_tasks_running_here", "Agent tasks running in this worker process.")
+        self.agent_tasks_queued_here = self._gauge(
+            "agent_tasks_queued_here", "Agent tasks waiting in this worker process.")
         self.agent_tasks_stale = self._gauge(
             "agent_tasks_stale",
             "Running agent tasks whose worker has gone quiet and that recovery has not yet settled.",

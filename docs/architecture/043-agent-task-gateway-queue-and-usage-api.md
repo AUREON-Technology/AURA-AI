@@ -129,7 +129,11 @@ has it as `persona`, which is enough to run it as that agent.
   `/health/ready` carries the same numbers as `task_queue` (with this process's `running`/`queued`),
   informational only: a backlog never takes a healthy gateway out of rotation. The fleet view is
   bounded by `AURA_AGENT_TASKS_RECOVER_WINDOW` newest tasks, so a very deep backlog reads as a floor.
-  No alert rule ships with this; the series are what one would be written on.
+  This process's own counts are `aura_agent_tasks_running_here` / `_queued_here`, refreshed each turn
+  of the run loop, for telling which worker is stuck. Alert rules (`deploy/monitoring/alerts/aura.yml`,
+  copied to `control/assets/aura-alerts.yml`): `AuraTaskQueueBacklog` (oldest wait over 10 min),
+  `AuraTaskRunnerSilent`, `AuraTasksInterrupted`, `AuraTasksDeadLettered`, `AuraTasksTimingOut`.
+  Their thresholds are first guesses, unproven against real traffic.
 - **Per-user cap across workers (KAN-195)**: `AURA_AGENT_TASKS_MAX_CONCURRENT_PER_USER` is held in
   the shared cache, not per process. Each of a user's running places is a lease on its own key
   (an atomic `incr`; `1` means the caller took it), refreshed by the owner's heartbeat and expiring

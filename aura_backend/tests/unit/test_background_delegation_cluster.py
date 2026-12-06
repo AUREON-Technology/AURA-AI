@@ -176,3 +176,150 @@ class TestChargedToTheUser:
         assert kernel.requests[0].on_tokens is counter
         kernel.release.set()
         await manager.drain()
+
+
+class TestFleetWideCap:
+    async def test_the_global_cap_is_the_whole_fleets_not_each_workers(self, cache) -> None:
+        workers = [AgentTaskManager(cache, per_user=3, global_cap=2), AgentTaskManager(cache, per_user=3, global_cap=2)]
+        gate = Gate()
+
+        async def attempt(i: int):
+            try:
+                return await _start(workers[i % 2], gate, owner=f"user{i}")
+            except AgentTaskLimitError as exc:
+                return exc
+
+        results = await asyncio.gather(*(attempt(i) for i in range(8)))
+        refused = [r for r in results if isinstance(r, AgentTaskLimitError)]
+        assert len(results) - len(refused) == 2, "two for the whole fleet, not two per worker"
+        assert all(r.scope == "global" for r in refused)
+        gate.release.set()
+        await asyncio.gather(*(w.drain() for w in workers))
+
+    async def test_a_refusal_for_the_users_own_cap_does_not_keep_a_fleet_place(self, cache) -> None:
+        a, b = AgentTaskManager(cache, per_user=1, global_cap=2), AgentTaskManager(cache, per_user=1, global_cap=2)
+        gate = Gate()
+        await _start(a, gate, "alice")
+        with pytest.raises(AgentTaskLimitError) as refused:
+            await _start(b, Gate(), "alice")
+        assert refused.value.scope == "user"
+        other = Gate()
+        await _start(b, other, "bob")  # the second fleet place was never taken by the refused call
+        gate.release.set(), other.release.set()
+        await asyncio.gather(a.drain(), b.drain())
+
+    async def test_a_finished_task_gives_its_fleet_place_back(self, cache) -> None:
+        a, b = AgentTaskManager(cache, global_cap=1), AgentTaskManager(cache, global_cap=1)
+        gate = Gate()
+        await _start(a, gate, "alice")
+        with pytest.raises(AgentTaskLimitError):
+            await _start(b, Gate(), "bob")
+        gate.release.set()
+        await a.drain()
+        second = Gate()
+        await _start(b, second, "bob")
+        second.release.set()
+        await b.drain()
+
+    async def test_the_old_per_process_cap_is_still_available(self, cache) -> None:
+        workers = [AgentTaskManager(cache, per_user=9, global_cap=1, global_shared=False) for _ in range(2)]
+        gate = Gate()
+        await _start(workers[0], gate, "alice")
+        await _start(workers[1], gate, "bob")  # each worker has its own single place
+        with pytest.raises(AgentTaskLimitError):
+            await _start(workers[0], Gate(), "carol")
+        gate.release.set()
+        await asyncio.gather(*(w.drain() for w in workers))
+
+
+class TestAMessageForEachBackgroundChild:
+    """KAN-193: a child that outlives the turn is one more message of the caller's plan."""
+
+    @staticmethod
+    def _admit(calls: list[str], *, refuse: bool = False):
+        async def admit_child():
+            if refuse:
+                raise RuntimeError("this workspace has used its messages for the month")
+            calls.append("reserved")
+
+            async def give_back() -> None:
+                calls.append("given back")
+
+            return give_back
+
+        return admit_child
+
+    async def _delegate(self, cache, kernel, admit):
+        from tests.unit.test_background_delegation import _build, _context
+
+        tools, manager, _ = _build(kernel, cache)
+        out = await tools["delegate_to_agent"].execute(
+            {"target_agent_id": "finance_advisor", "subtask": "x", "background": True},
+            _context(metadata={"admit_child": admit}),
+        )
+        return out, manager
+
+    async def test_a_child_reserves_a_message_and_a_success_keeps_it(self, cache) -> None:
+        from tests.unit.test_background_delegation import _HeldKernel
+
+        calls: list[str] = []
+        kernel = _HeldKernel()
+        _out, manager = await self._delegate(cache, kernel, self._admit(calls))
+        assert calls == ["reserved"]
+        await kernel.started.wait()
+        assert kernel.requests[0].admit_child is not None, "a grandchild is charged too"
+        kernel.release.set()
+        await manager.drain()
+        assert calls == ["reserved"], "an answer was produced, so the message stays used"
+
+    async def test_a_plan_with_no_messages_left_refuses_the_child_and_starts_nothing(self, cache) -> None:
+        from aura_core.domain.errors import ToolExecutionError
+        from tests.unit.test_background_delegation import _HeldKernel
+
+        kernel = _HeldKernel()
+        with pytest.raises(ToolExecutionError, match="used its messages"):
+            await self._delegate(cache, kernel, self._admit([], refuse=True))
+        assert kernel.requests == []
+
+    async def test_a_child_that_failed_gives_its_message_back(self, cache) -> None:
+        from types import SimpleNamespace
+
+        from tests.unit.test_background_delegation import _HeldKernel
+
+        calls: list[str] = []
+        failed = SimpleNamespace(text="", needs_confirmation=("push",), pending_tool_calls=(),
+                                 tool_calls=(), plan_summary=())
+        kernel = _HeldKernel(failed)
+        _out, manager = await self._delegate(cache, kernel, self._admit(calls))
+        await kernel.started.wait()
+        kernel.release.set()
+        await manager.drain()
+        assert calls == ["reserved", "given back"]
+
+    async def test_a_cancelled_child_gives_its_message_back(self, cache) -> None:
+        import json
+
+        from tests.unit.test_background_delegation import _HeldKernel
+
+        calls: list[str] = []
+        kernel = _HeldKernel()
+        out, manager = await self._delegate(cache, kernel, self._admit(calls))
+        await kernel.started.wait()
+        await manager.cancel("alice-bg", json.loads(out)["agent_task_id"])
+        assert calls == ["reserved", "given back"]
+
+    async def test_a_child_refused_for_a_cap_gives_its_message_back(self, cache) -> None:
+        from aura_core.domain.errors import ToolExecutionError
+        from tests.unit.test_background_delegation import _HeldKernel, _build, _context
+
+        calls: list[str] = []
+        kernel = _HeldKernel()
+        tools, manager, _ = _build(kernel, cache, per_user=1)
+        args = {"target_agent_id": "finance_advisor", "subtask": "x", "background": True}
+        ctx = _context(metadata={"admit_child": self._admit(calls)})
+        await tools["delegate_to_agent"].execute(args, ctx)
+        with pytest.raises(ToolExecutionError):
+            await tools["delegate_to_agent"].execute(args, ctx)
+        assert calls == ["reserved", "reserved", "given back"]
+        kernel.release.set()
+        await manager.drain()

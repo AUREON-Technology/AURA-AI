@@ -325,6 +325,11 @@ class TurnRequest:
     #: (tools/delegation.py), since its tokens are the same person's. Its failure never fails the
     #: turn. Never persisted.
     on_tokens: Callable[[int], Awaitable[None]] | None = None
+    #: Called by ``delegate_to_agent(background=true)`` before it starts a child that will outlive
+    #: this turn (KAN-193): reserves one message against the same plan, as the turn itself did, and
+    #: returns an async callable that gives it back. Raises when the plan has none left. A child
+    #: inherits it, so a grandchild is charged too. Never persisted.
+    admit_child: Callable[[], Awaitable[Callable[[], Awaitable[None]]]] | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -2898,6 +2903,8 @@ class AIKernel:
                 "delivery": dict(request.delivery) if request.delivery else None,
                 # Counts a delegated sub-turn's tokens against the same person's plan allowance.
                 "on_tokens": request.on_tokens,
+                # KAN-193: how a background child is charged a message of the caller's plan.
+                "admit_child": request.admit_child,
                 # The user's own words for this turn, for `remember_fact` to check a fact against
                 # (tools/fact_grounding.py). A delegated turn's message is another agent's task
                 # text, not something the user said, so it carries none.

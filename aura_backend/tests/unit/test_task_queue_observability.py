@@ -244,3 +244,47 @@ class TestThroughTheContainer:
         from aura_core.observability.metrics import reset_metrics
 
         reset_metrics()  # do not leave an enabled singleton for the next test
+
+
+class TestPerWorkerAndExpiry:
+    async def test_this_workers_own_counts_are_reported(self) -> None:
+        gate = asyncio.Event()
+
+        async def hold(task, spec):
+            await gate.wait()
+            return await _ok(task, spec)
+
+        h = Harness(hold, max_concurrent=1, max_concurrent_per_user=1)
+        await h.queue.start()
+        try:
+            await h.submit()
+            await h.submit()
+            await h.settle()
+            assert sample(h.metrics, "agent_tasks_running_here") == 1
+            assert sample(h.metrics, "agent_tasks_queued_here") == 1
+        finally:
+            gate.set()
+            await h.queue.stop()
+
+    async def test_a_task_whose_request_expired_is_counted_as_task_expired(self) -> None:
+        gate = asyncio.Event()
+
+        async def hold(task, spec):
+            await gate.wait()
+            return await _ok(task, spec)
+
+        h = Harness(hold, max_concurrent=1, max_concurrent_per_user=1)
+        await h.queue.start()
+        try:
+            await h.submit()  # holds the only place, so the next one waits
+            waiting = await h.submit()
+            await h.settle()
+            # The waiting task's stored request outlives only its TTL: here it simply expires.
+            await h.store._cache.delete(h.store._spec_key(waiting.owner, waiting.id))
+            gate.set()
+            await h.settle(rounds=30)
+            seen = sample(h.metrics, "agent_tasks_total", status="failed", error_kind="task_expired")
+            assert seen == 1, "the spec's TTL passing is a failure an operator must be able to see"
+        finally:
+            gate.set()
+            await h.queue.stop()

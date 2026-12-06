@@ -59,8 +59,9 @@ as an asyncio task owned by `AgentTaskManager` (`agents/tasks.py`).
 * **Bounds.** `AURA_REASONING_AGENT_TASKS_PER_USER` (default 3). Since KAN-193 it is enforced with
   one atomic `incr` lease per place per owner in the cache, so it holds across workers with no race
   (it fails open to the old record count when the cache raises, and a place frees itself 30 s after
-  its worker stops refreshing it), `AURA_REASONING_AGENT_TASKS_GLOBAL` (default 16, per
-  process), `AURA_REASONING_AGENT_TASK_DEADLINE_S` (900), `AURA_REASONING_AGENT_TASK_TTL_S` (3600:
+  its worker stops refreshing it), `AURA_REASONING_AGENT_TASKS_GLOBAL` (default 16, **the whole
+  fleet's** cap since KAN-193: the same atomic lease per place, so four workers no longer run 64;
+  `AURA_REASONING_AGENT_TASKS_GLOBAL_SHARED=false` restores the per-process reading), `AURA_REASONING_AGENT_TASK_DEADLINE_S` (900), `AURA_REASONING_AGENT_TASK_TTL_S` (3600:
   how long a record stays readable; every write refreshes it).
 * **Owner-scoped.** Keys carry the owner's id; another user's task id is "not found" for get, cancel
   and list alike.
@@ -68,11 +69,17 @@ as an asyncio task owned by `AgentTaskManager` (`agents/tasks.py`).
   shared record, which the owning worker's watcher acts on within a poll interval. A late result never
   overwrites a cancel. `Container.shutdown()` cancels what the process runs and writes the final
   records first, as `interrupted` (not `cancelled`: the restart ended it, the person did not).
-* **Charged to the user.** The child request carries the parent turn's plan-token counter, so a
-  background sub-turn's tokens count against the caller's plan (pinned in
-  `tests/unit/test_background_delegation_cluster.py`). Not done: a per-child message reservation like
-  `admit_turn`'s (it lives in the HTTP layer, not reachable from the tool layer), and routing through
-  `AgentTaskQueue`.
+* **Charged to the user (KAN-193).** Tokens: the child request carries the parent turn's plan-token
+  counter, so a background sub-turn's tokens count against the caller's plan. Messages: the turn also
+  carries `TurnRequest.admit_child` (set by the API layer's `admit_turn`), which
+  `delegate_to_agent(background=true)` calls before it starts the child. It reserves one more message
+  of the caller's plan (and refuses a person already over their monthly tokens), raising the plan's
+  own refusal as the tool's error with nothing started; the message is given back if the child
+  produces no answer (failed, needs confirmation, cancelled, interrupted) or the submit is refused for
+  a cap. A grandchild inherits the hook. Cost: the child runs `kernel.run` in a fresh context, which
+  builds its own `TurnBudget` (per-turn cost, token and generation ceilings), pinned by a test.
+  Not done: routing through `AgentTaskQueue`; background delegation stays its own manager, bounded by
+  the leases above rather than the queue's priority and `max_concurrent`.
 * **The task runs in a fresh `contextvars.Context`.** The parent turn's generation deadline, turn
   budget and data-classification scope are per-turn state that must not leak into work that outlives
   that turn; `AIKernel.run` establishes its own.
