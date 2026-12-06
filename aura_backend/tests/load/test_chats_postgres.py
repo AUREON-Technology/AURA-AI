@@ -97,6 +97,10 @@ async def test_existing_chats_are_listed_from_their_messages_with_no_backfill(en
     client, sessions = env
     await _seed(sessions, "alice", "chat-a", count=3, start=NOW)
     await _seed(sessions, "alice", "chat-b", count=1, start=NOW + timedelta(hours=1))
+    # Revision 0055 makes the parent row at message-write time, so the chats exist as rows already; what this test
+    # pins is that *listing* never writes one (the list is derived from the messages, with no backfill pass).
+    async with sessions() as db:
+        rows_before = (await db.execute(text("SELECT count(*) FROM conversations"))).scalar_one()
 
     response = await client.get("/api/v3/chats", headers=ALICE)
 
@@ -108,7 +112,7 @@ async def test_existing_chats_are_listed_from_their_messages_with_no_backfill(en
     assert chats_["chat-a"]["last_activity_at"] == (NOW + timedelta(minutes=2)).isoformat()
     assert chats_["chat-a"]["title_enc"] is None and chats_["chat-a"]["pinned"] is False
     async with sessions() as db:
-        assert (await db.execute(text("SELECT count(*) FROM conversations"))).scalar_one() == 0, "listing wrote rows"
+        assert (await db.execute(text("SELECT count(*) FROM conversations"))).scalar_one() == rows_before, "listing wrote rows"
 
 
 async def test_title_pin_and_archive_are_set_returned_and_filtered(env) -> None:

@@ -1,4 +1,4 @@
-"""The unified schema (revisions 0050-0054) on a real PostgreSQL.
+"""The unified schema (revisions 0050-0055) on a real PostgreSQL.
 
 Two ways to reach it are tested, because production takes the second: a **clean build** (``alembic upgrade
 head`` on an empty database) and an **upgrade from the integrated base** (revision 0049, the head of
@@ -111,7 +111,7 @@ async def test_clean_build_has_exactly_the_unified_tables(head_url) -> None:
         tables = await _tables(conn)
         assert NEW_TABLES <= tables
         assert len(tables) == BASELINE_TABLE_COUNT + len(NEW_TABLES) == 119
-        assert await conn.fetchval("SELECT version_num FROM alembic_version") == "0054"
+        assert await conn.fetchval("SELECT version_num FROM alembic_version") == "0055"
     finally:
         await conn.close()
 
@@ -181,7 +181,7 @@ async def test_upgrade_from_the_baseline_keeps_and_backfills_existing_data(basel
 
     conn = await _connect(baseline_url)
     try:
-        assert await conn.fetchval("SELECT version_num FROM alembic_version") == "0054"
+        assert await conn.fetchval("SELECT version_num FROM alembic_version") == "0055"
         # identity: the owner key is unchanged and the provider subject is backfilled equal to it
         assert await conn.fetchval("SELECT idp_subject FROM users WHERE auth_subject=$1", subject) == subject
         assert await conn.fetchval("SELECT status FROM users WHERE auth_subject=$1", subject) == "active"
