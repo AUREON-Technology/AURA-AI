@@ -7937,4 +7937,19 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get engineerRemoteDiffNone => 'The IDE did not report this file.';
+
+  @override
+  String get coreApiErrorClientFailure =>
+      'Something went wrong on this device. Try again.';
+
+  @override
+  String get webStorageNotDurableBanner =>
+      'Your browser is not saving data on this device; changes sync only while this tab stays open.';
+
+  @override
+  String get webStorageOpenFailedBanner =>
+      'This browser could not open local storage, so nothing is saved on this device. Changes sync only while this tab stays open.';
+
+  @override
+  String get webStorageBannerDismiss => 'Dismiss';
 }

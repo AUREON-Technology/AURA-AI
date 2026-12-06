@@ -13425,6 +13425,30 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'The IDE did not report this file.'**
   String get engineerRemoteDiffNone;
+
+  /// Request error when the failure happened on this device, not the network (token, encoding)
+  ///
+  /// In en, this message translates to:
+  /// **'Something went wrong on this device. Try again.'**
+  String get coreApiErrorClientFailure;
+
+  /// Web banner when local storage is in-memory or unsafe across tabs
+  ///
+  /// In en, this message translates to:
+  /// **'Your browser is not saving data on this device; changes sync only while this tab stays open.'**
+  String get webStorageNotDurableBanner;
+
+  /// Web banner when opening the local database failed
+  ///
+  /// In en, this message translates to:
+  /// **'This browser could not open local storage, so nothing is saved on this device. Changes sync only while this tab stays open.'**
+  String get webStorageOpenFailedBanner;
+
+  /// Dismiss button on the web storage banner
+  ///
+  /// In en, this message translates to:
+  /// **'Dismiss'**
+  String get webStorageBannerDismiss;
 }
 
 class _AppLocalizationsDelegate

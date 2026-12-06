@@ -9419,5 +9419,13 @@
   "engineerRemoteSent": "Sent to the computer",
   "@engineerRemoteSent": {"description": "Phone Engineer tab"},
   "engineerRemoteDiffNone": "The IDE did not report this file.",
-  "@engineerRemoteDiffNone": {"description": "Phone Engineer tab"}
+  "@engineerRemoteDiffNone": {"description": "Phone Engineer tab"},
+  "coreApiErrorClientFailure": "Something went wrong on this device. Try again.",
+  "@coreApiErrorClientFailure": {"description": "Request error when the failure happened on this device, not the network (token, encoding)"},
+  "webStorageNotDurableBanner": "Your browser is not saving data on this device; changes sync only while this tab stays open.",
+  "@webStorageNotDurableBanner": {"description": "Web banner when local storage is in-memory or unsafe across tabs"},
+  "webStorageOpenFailedBanner": "This browser could not open local storage, so nothing is saved on this device. Changes sync only while this tab stays open.",
+  "@webStorageOpenFailedBanner": {"description": "Web banner when opening the local database failed"},
+  "webStorageBannerDismiss": "Dismiss",
+  "@webStorageBannerDismiss": {"description": "Dismiss button on the web storage banner"}
 }

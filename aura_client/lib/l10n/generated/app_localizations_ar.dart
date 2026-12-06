@@ -7944,4 +7944,19 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String get engineerRemoteDiffNone => 'الـ IDE ما بلّغش عن الملف ده.';
+
+  @override
+  String get coreApiErrorClientFailure =>
+      'حصلت مشكلة على الجهاز ده. جرّب تاني.';
+
+  @override
+  String get webStorageNotDurableBanner =>
+      'المتصفح مش بيحفظ البيانات على الجهاز ده؛ التغييرات بتتزامن بس طول ما التاب ده مفتوح.';
+
+  @override
+  String get webStorageOpenFailedBanner =>
+      'المتصفح ما قدرش يفتح التخزين المحلي، فمفيش حاجة بتتحفظ على الجهاز ده. التغييرات بتتزامن بس طول ما التاب ده مفتوح.';
+
+  @override
+  String get webStorageBannerDismiss => 'إخفاء';
 }
