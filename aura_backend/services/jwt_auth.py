@@ -98,6 +98,27 @@ def _environment() -> str:
     return raw.strip().lower() or "local"
 
 
+def _shared_store_required() -> bool:
+    """True in staging/production, where an in-process auth store is not an acceptable fallback.
+
+    Refresh tokens, their families and revocations held in one worker's memory are invisible to
+    the other workers and vanish on restart: a revoked token would still be honoured elsewhere,
+    and every session would be lost on deploy. Development and tests keep the fallback.
+    """
+    return _environment() in ("staging", "production", "prod")
+
+
+def _refuse_without_redis(operation: str) -> None:
+    """Raise ``AuthStateUnavailable`` (a retryable 503) instead of serving from process memory.
+
+    Call only on the branch where ``get_redis_client()`` returned None."""
+    if _shared_store_required():
+        logger.error(
+            "Redis unavailable: refusing %s rather than using the in-process store", operation
+        )
+        raise AuthStateUnavailable(f"{operation} unavailable (shared session store is down)")
+
+
 def _issuer() -> str:
     # Call time, like _secret(): Settings() is constructed at import, before tests or secret
     # hydration may have set the environment.
@@ -289,6 +310,7 @@ def _refresh_store_set(token: str, user_info: dict, ttl: timedelta) -> None:
             # token key itself is gone), an unbounded set is not.
             redis_client.expire(key, ttl_s)
         return
+    _refuse_without_redis("refresh token issue")
     if not _warned_no_redis:
         logger.warning("Redis unavailable: refresh tokens are stored in-process only (lost on restart, not shared across workers).")
         _warned_no_redis = True
@@ -389,6 +411,7 @@ def _refresh_store_take(
         user_info, family = _parse_refresh_entry(raw)
         _unindex(redis_client, token, user_info, family)
     else:
+        _refuse_without_redis("refresh token rotation")
         with _local_refresh_lock:
             entry = _local_refresh_store.pop(token, None)
         if entry is None or entry["expires_at"] < datetime.now(timezone.utc):
@@ -437,6 +460,7 @@ def _refresh_store_delete(token: str, *, tombstone: bool = False) -> bool:
                 str(user_info["uid"]),
             )
         return True
+    _refuse_without_redis("refresh token revocation")
     entry = _local_refresh_store.pop(token, None)
     if entry is None:
         return False

@@ -3329,6 +3329,15 @@ class AuraSettings:
                         f"infrastructure.{label} must not be 'memory' in staging/production "
                         "(data would be lost on every restart)"
                     )
+            # KAN-77: the cache port carries run cancellation, idempotency keys, approval
+            # state, rate-limit counters and sandbox/agent-task records. In memory it is private
+            # to one process, so with several workers (or a restart) those silently diverge.
+            if self.infrastructure.cache_backend == "memory":
+                problems.append(
+                    "infrastructure.cache_backend must not be 'memory' in staging/production "
+                    "(rate limits, idempotency and cancellation state would be per-process "
+                    "and lost on every restart): set AURA_CACHE_BACKEND=redis and AURA_REDIS_URL"
+                )
             # P1.2/P5.1: server-side encryption at rest is fail-closed here. Without a key the
             # stores would silently write memories and personal-OS records in plaintext -- the
             # exact state this control exists to prevent -- so a missing key refuses to start
