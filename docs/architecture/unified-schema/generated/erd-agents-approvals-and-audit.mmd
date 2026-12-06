@@ -18,8 +18,15 @@ erDiagram
   aura_audit_events {
     text id PK
   }
+  aura_cloud_consents {
+    text user_id PK
+  }
   aura_cloud_sandboxes {
     text key PK
+  }
+  aura_cloud_sessions {
+    text owner_id PK
+    text session_id PK
   }
   aura_custom_agents {
     uuid id PK
@@ -33,6 +40,10 @@ erDiagram
   }
   aura_prompt_pins {
     text template_id PK
+  }
+  aura_sandbox_usage {
+    text key PK
+    text sandbox_id PK
   }
   aura_tool_approvals {
     text id PK

@@ -1,11 +1,11 @@
 {
  "alembic": {
-  "revision": "0050",
+  "revision": "0054",
   "table": true
  },
- "column_count": 1108,
+ "column_count": 1128,
  "server_version": "16.15",
- "table_count": 116,
+ "table_count": 119,
  "tables": {
   "aura_adaptation_blueprint_active": {
    "columns": [
@@ -2688,6 +2688,61 @@
    ],
    "triggers": []
   },
+  "aura_cloud_consents": {
+   "columns": [
+    {
+     "default": "",
+     "generated": false,
+     "name": "user_id",
+     "not_null": true,
+     "type": "text"
+    },
+    {
+     "default": "",
+     "generated": false,
+     "name": "notice_version",
+     "not_null": true,
+     "type": "text"
+    },
+    {
+     "default": "",
+     "generated": false,
+     "name": "accepted_at",
+     "not_null": true,
+     "type": "timestamp with time zone"
+    },
+    {
+     "default": "",
+     "generated": false,
+     "name": "withdrawn_at",
+     "not_null": false,
+     "type": "timestamp with time zone"
+    }
+   ],
+   "constraints": [
+    {
+     "definition": "CHECK ((length(user_id) > 0))",
+     "kind": "CHECK",
+     "name": "aura_cloud_consents_user_id_check",
+     "on_delete": "",
+     "references": ""
+    },
+    {
+     "definition": "PRIMARY KEY (user_id)",
+     "kind": "PRIMARY KEY",
+     "name": "aura_cloud_consents_pkey",
+     "on_delete": "",
+     "references": ""
+    }
+   ],
+   "indexes": [
+    {
+     "definition": "CREATE UNIQUE INDEX aura_cloud_consents_pkey ON public.aura_cloud_consents USING btree (user_id)",
+     "name": "aura_cloud_consents_pkey"
+    }
+   ],
+   "triggers": []
+  },
   "aura_cloud_sandboxes": {
    "columns": [
     {
@@ -2780,6 +2835,13 @@
      "name": "updated_at",
      "not_null": true,
      "type": "timestamp with time zone"
+    },
+    {
+     "default": "",
+     "generated": false,
+     "name": "owner_id",
+     "not_null": false,
+     "type": "text"
     }
    ],
    "constraints": [
@@ -2821,8 +2883,135 @@
    ],
    "indexes": [
     {
+     "definition": "CREATE INDEX aura_cloud_sandboxes_owner ON public.aura_cloud_sandboxes USING btree (owner_id)",
+     "name": "aura_cloud_sandboxes_owner"
+    },
+    {
      "definition": "CREATE UNIQUE INDEX aura_cloud_sandboxes_pkey ON public.aura_cloud_sandboxes USING btree (key)",
      "name": "aura_cloud_sandboxes_pkey"
+    }
+   ],
+   "triggers": []
+  },
+  "aura_cloud_sessions": {
+   "columns": [
+    {
+     "default": "",
+     "generated": false,
+     "name": "owner_id",
+     "not_null": true,
+     "type": "text"
+    },
+    {
+     "default": "",
+     "generated": false,
+     "name": "session_id",
+     "not_null": true,
+     "type": "text"
+    },
+    {
+     "default": "",
+     "generated": false,
+     "name": "repo",
+     "not_null": true,
+     "type": "text"
+    },
+    {
+     "default": "",
+     "generated": false,
+     "name": "status",
+     "not_null": true,
+     "type": "text"
+    },
+    {
+     "default": "'{}'::jsonb",
+     "generated": false,
+     "name": "payload",
+     "not_null": true,
+     "type": "jsonb"
+    },
+    {
+     "default": "",
+     "generated": false,
+     "name": "created_at",
+     "not_null": true,
+     "type": "timestamp with time zone"
+    },
+    {
+     "default": "",
+     "generated": false,
+     "name": "updated_at",
+     "not_null": true,
+     "type": "timestamp with time zone"
+    },
+    {
+     "default": "",
+     "generated": false,
+     "name": "last_activity_at",
+     "not_null": true,
+     "type": "timestamp with time zone"
+    },
+    {
+     "default": "",
+     "generated": false,
+     "name": "archived_at",
+     "not_null": false,
+     "type": "timestamp with time zone"
+    }
+   ],
+   "constraints": [
+    {
+     "definition": "CHECK ((length(owner_id) > 0))",
+     "kind": "CHECK",
+     "name": "aura_cloud_sessions_owner_id_check",
+     "on_delete": "",
+     "references": ""
+    },
+    {
+     "definition": "CHECK ((length(repo) > 0))",
+     "kind": "CHECK",
+     "name": "aura_cloud_sessions_repo_check",
+     "on_delete": "",
+     "references": ""
+    },
+    {
+     "definition": "CHECK ((length(session_id) > 0))",
+     "kind": "CHECK",
+     "name": "aura_cloud_sessions_session_id_check",
+     "on_delete": "",
+     "references": ""
+    },
+    {
+     "definition": "CHECK ((status = ANY (ARRAY['running'::text, 'waiting_approval'::text, 'done'::text, 'failed'::text, 'stopped'::text, 'expired'::text])))",
+     "kind": "CHECK",
+     "name": "aura_cloud_sessions_status_check",
+     "on_delete": "",
+     "references": ""
+    },
+    {
+     "definition": "PRIMARY KEY (owner_id, session_id)",
+     "kind": "PRIMARY KEY",
+     "name": "aura_cloud_sessions_pkey",
+     "on_delete": "",
+     "references": ""
+    }
+   ],
+   "indexes": [
+    {
+     "definition": "CREATE UNIQUE INDEX aura_cloud_sessions_pkey ON public.aura_cloud_sessions USING btree (owner_id, session_id)",
+     "name": "aura_cloud_sessions_pkey"
+    },
+    {
+     "definition": "CREATE INDEX ix_aura_cloud_sessions_activity ON public.aura_cloud_sessions USING btree (last_activity_at)",
+     "name": "ix_aura_cloud_sessions_activity"
+    },
+    {
+     "definition": "CREATE INDEX ix_aura_cloud_sessions_owner_activity ON public.aura_cloud_sessions USING btree (owner_id, last_activity_at DESC)",
+     "name": "ix_aura_cloud_sessions_owner_activity"
+    },
+    {
+     "definition": "CREATE UNIQUE INDEX ux_aura_cloud_sessions_open_repo ON public.aura_cloud_sessions USING btree (owner_id, lower(repo)) WHERE (archived_at IS NULL)",
+     "name": "ux_aura_cloud_sessions_open_repo"
     }
    ],
    "triggers": []
@@ -8845,7 +9034,7 @@
    ],
    "constraints": [
     {
-     "definition": "CHECK ((length(key) = 6))",
+     "definition": "CHECK ((length(key) = ANY (ARRAY[6, 12])))",
      "kind": "CHECK",
      "name": "aura_remote_keys_key_check",
      "on_delete": "",
@@ -9519,6 +9708,101 @@
     {
      "definition": "CREATE INDEX ix_aura_review_events_version ON public.aura_review_events USING btree (version_id, reviewed_at)",
      "name": "ix_aura_review_events_version"
+    }
+   ],
+   "triggers": []
+  },
+  "aura_sandbox_usage": {
+   "columns": [
+    {
+     "default": "",
+     "generated": false,
+     "name": "key",
+     "not_null": true,
+     "type": "text"
+    },
+    {
+     "default": "",
+     "generated": false,
+     "name": "sandbox_id",
+     "not_null": true,
+     "type": "text"
+    },
+    {
+     "default": "",
+     "generated": false,
+     "name": "owner_id",
+     "not_null": false,
+     "type": "text"
+    },
+    {
+     "default": "",
+     "generated": false,
+     "name": "scope_id",
+     "not_null": false,
+     "type": "text"
+    },
+    {
+     "default": "",
+     "generated": false,
+     "name": "started_at",
+     "not_null": true,
+     "type": "timestamp with time zone"
+    },
+    {
+     "default": "",
+     "generated": false,
+     "name": "ended_at",
+     "not_null": false,
+     "type": "timestamp with time zone"
+    }
+   ],
+   "constraints": [
+    {
+     "definition": "CHECK (((ended_at IS NULL) OR (ended_at >= started_at)))",
+     "kind": "CHECK",
+     "name": "aura_sandbox_usage_check",
+     "on_delete": "",
+     "references": ""
+    },
+    {
+     "definition": "CHECK ((length(key) > 0))",
+     "kind": "CHECK",
+     "name": "aura_sandbox_usage_key_check",
+     "on_delete": "",
+     "references": ""
+    },
+    {
+     "definition": "CHECK ((length(sandbox_id) > 0))",
+     "kind": "CHECK",
+     "name": "aura_sandbox_usage_sandbox_id_check",
+     "on_delete": "",
+     "references": ""
+    },
+    {
+     "definition": "PRIMARY KEY (key, sandbox_id)",
+     "kind": "PRIMARY KEY",
+     "name": "aura_sandbox_usage_pkey",
+     "on_delete": "",
+     "references": ""
+    }
+   ],
+   "indexes": [
+    {
+     "definition": "CREATE INDEX aura_sandbox_usage_open ON public.aura_sandbox_usage USING btree (key) WHERE (ended_at IS NULL)",
+     "name": "aura_sandbox_usage_open"
+    },
+    {
+     "definition": "CREATE INDEX aura_sandbox_usage_owner ON public.aura_sandbox_usage USING btree (owner_id)",
+     "name": "aura_sandbox_usage_owner"
+    },
+    {
+     "definition": "CREATE UNIQUE INDEX aura_sandbox_usage_pkey ON public.aura_sandbox_usage USING btree (key, sandbox_id)",
+     "name": "aura_sandbox_usage_pkey"
+    },
+    {
+     "definition": "CREATE INDEX aura_sandbox_usage_scope ON public.aura_sandbox_usage USING btree (scope_id, started_at)",
+     "name": "aura_sandbox_usage_scope"
     }
    ],
    "triggers": []

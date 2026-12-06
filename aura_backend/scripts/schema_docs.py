@@ -33,7 +33,7 @@ GROUPS: list[tuple[str, str]] = [
     ("Files, projects and sync", r"^(projects|tasks|goals|insights|calendar_events|finance_records|health_records|github_identities|aura_files|aura_file_versions|aura_code_projects|aura_upload_sessions|aura_sync_operations|aura_sync_watermarks|aura_personal_os_records|aura_idempotency_keys|aura_event_outbox|aura_repository_installations)$"),
     ("Devices and remote control", r"^(aura_devices|aura_push_devices|aura_remote_|aura_notification|aura_notifications$|aura_control_)"),
     ("Shared knowledge", r"^(aura_documents|aura_chunks|aura_knowledge_|aura_source_snapshots|aura_claims|aura_claim_evidence|aura_review_events|aura_ingestion_jobs|aura_refresh_jobs|aura_change_events|aura_analysis_runs|aura_corpus_revisions|aura_graph_)"),
-    ("Agents, approvals and audit", r"^(aura_agent_|aura_engineer_|aura_custom_agents|aura_cloud_sandboxes|aura_approvals|aura_tool_approvals|aura_audit_events|aura_prompt_pins|aura_user_model_settings)"),
+    ("Agents, approvals and audit", r"^(aura_agent_|aura_engineer_|aura_custom_agents|aura_cloud_|aura_sandbox_usage|aura_approvals|aura_tool_approvals|aura_audit_events|aura_prompt_pins|aura_user_model_settings)"),
     ("Learning and model operations", r"^(aura_training_datasets|aura_learning_events|aura_experiment|aura_finetune_jobs|aura_model_versions|aura_osv_)"),
     ("Adaptation (Track AP)", r"^(aura_adaptation_|aura_connector)"),
 ]

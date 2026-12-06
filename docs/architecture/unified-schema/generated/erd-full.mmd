@@ -86,8 +86,15 @@ erDiagram
   aura_claims {
     text id PK
   }
+  aura_cloud_consents {
+    text user_id PK
+  }
   aura_cloud_sandboxes {
     text key PK
+  }
+  aura_cloud_sessions {
+    text owner_id PK
+    text session_id PK
   }
   aura_code_projects {
     text id PK
@@ -331,6 +338,10 @@ erDiagram
     text claim_id FK
     text version_id FK
     text analysis_id FK
+  }
+  aura_sandbox_usage {
+    text key PK
+    text sandbox_id PK
   }
   aura_service_keys {
     text key_id PK

@@ -24,7 +24,7 @@ pytestmark = pytest.mark.load
 
 _URL = os.environ.get("AURA_TEST_DATABASE_URL", "")
 
-#: The 34 tables revisions 0050-0054 create (the unified-schema register: 82 -> 116).
+#: The 34 tables revisions 0050-0054 create (the unified-schema register: 85 at the integrated base 0049 -> 119).
 NEW_TABLES = frozenset({
     # 0050
     "aura_organizations", "aura_organization_members", "aura_archives", "aura_archive_objects",
@@ -43,7 +43,8 @@ NEW_TABLES = frozenset({
     # 0054
     "aura_training_datasets", "aura_learning_events",
 })
-BASELINE_TABLE_COUNT = 82
+#: Tables at the integrated base: the 82 recorded at 84ce058d plus the 3 cloud-session tables fares added (0047, 0048).
+BASELINE_TABLE_COUNT = 85
 
 
 @pytest.fixture
@@ -109,7 +110,7 @@ async def test_clean_build_has_exactly_the_unified_tables(head_url) -> None:
     try:
         tables = await _tables(conn)
         assert NEW_TABLES <= tables
-        assert len(tables) == BASELINE_TABLE_COUNT + len(NEW_TABLES) == 116
+        assert len(tables) == BASELINE_TABLE_COUNT + len(NEW_TABLES) == 119
         assert await conn.fetchval("SELECT version_num FROM alembic_version") == "0054"
     finally:
         await conn.close()
@@ -211,7 +212,7 @@ async def test_upgrade_from_the_baseline_keeps_and_backfills_existing_data(basel
         assert await conn.fetchval("SELECT convalidated FROM pg_constraint WHERE conname='messages_conversation_fkey'") is True
         # nothing was lost
         assert await conn.fetchval("SELECT count(*) FROM tasks") == 1
-        assert len(await _tables(conn)) == 116
+        assert len(await _tables(conn)) == 119
     finally:
         await conn.close()
 

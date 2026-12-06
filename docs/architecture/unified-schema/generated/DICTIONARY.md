@@ -1,6 +1,6 @@
 # JERA unified schema: data dictionary (generated)
 
-Generated from the migrated PostgreSQL 16.15 catalog at Alembic revision `0050`: **116 tables, 1108 columns, 115 primary keys, 104 foreign keys, 22 unique constraints, 272 check constraints, 286 indexes, 8 triggers.** Do not edit by hand: run `python scripts/schema_docs.py` (see the README beside this file).
+Generated from the migrated PostgreSQL 16.15 catalog at Alembic revision `0054`: **119 tables, 1128 columns, 118 primary keys, 104 foreign keys, 22 unique constraints, 280 check constraints, 296 indexes, 8 triggers.** Do not edit by hand: run `python scripts/schema_docs.py` (see the README beside this file).
 
 ## Identity and tenancy (10 tables)
 
@@ -294,7 +294,7 @@ Triggers:
 
 ### `aura_archive_holds`
 
-PDF definition: none: Holds blocking deletion (0046).
+PDF definition: none: Holds blocking deletion (0050).
 
 | Column | Type | Null | Default |
 |---|---|---|---|
@@ -324,7 +324,7 @@ Indexes:
 
 ### `aura_archive_objects`
 
-PDF definition: none: S3 objects covered by an archive (0046).
+PDF definition: none: S3 objects covered by an archive (0050).
 
 | Column | Type | Null | Default |
 |---|---|---|---|
@@ -356,7 +356,7 @@ Indexes:
 
 ### `aura_archive_requests`
 
-PDF definition: none: Restore requests (0046); permanent erasure is not enabled.
+PDF definition: none: Restore requests (0050); permanent erasure is not enabled.
 
 | Column | Type | Null | Default |
 |---|---|---|---|
@@ -394,7 +394,7 @@ Indexes:
 
 ### `aura_archives`
 
-PDF definition: none: Archive manifest (0046); no PDF definition yet: to be added to the PDF.
+PDF definition: none: Archive manifest (0050); no PDF definition yet: to be added to the PDF.
 
 | Column | Type | Null | Default |
 |---|---|---|---|
@@ -2003,7 +2003,7 @@ PDF definition: T-055 `device_pairings`
 
 Constraints:
 
-- `aura_remote_keys_key_check` (CHECK): `CHECK ((length(key) = 6))`
+- `aura_remote_keys_key_check` (CHECK): `CHECK ((length(key) = ANY (ARRAY[6, 12])))`
 - `aura_remote_keys_owner_id_check` (CHECK): `CHECK ((length(owner_id) > 0))`
 - `aura_remote_keys_pairing_id_check` (CHECK): `CHECK (((length(pairing_id) >= 1) AND (length(pairing_id) <= 100)))`
 - `aura_remote_keys_phone_name_check` (CHECK): `CHECK (((phone_name IS NULL) OR (length(phone_name) <= 100)))`
@@ -2718,7 +2718,7 @@ Indexes:
 - `ix_aura_source_snapshots_hash`: `CREATE INDEX ix_aura_source_snapshots_hash ON public.aura_source_snapshots USING btree (content_hash)`
 - `ix_aura_source_snapshots_source`: `CREATE INDEX ix_aura_source_snapshots_source ON public.aura_source_snapshots USING btree (source_id, fetched_at DESC)`
 
-## Agents, approvals and audit (12 tables)
+## Agents, approvals and audit (15 tables)
 
 ### `aura_agent_runs`
 
@@ -2888,6 +2888,26 @@ Indexes:
 - `ix_aura_audit_events_at`: `CREATE INDEX ix_aura_audit_events_at ON public.aura_audit_events USING btree (at)`
 - `ix_aura_audit_events_workspace`: `CREATE INDEX ix_aura_audit_events_workspace ON public.aura_audit_events USING btree (workspace_id, at DESC) WHERE (workspace_id IS NOT NULL)`
 
+### `aura_cloud_consents`
+
+PDF definition: none: Consent to run an Engineer session in the cloud (fares revision 0048, not part of this change); to be added to the PDF.
+
+| Column | Type | Null | Default |
+|---|---|---|---|
+| `user_id` | `text` | NOT NULL |  |
+| `notice_version` | `text` | NOT NULL |  |
+| `accepted_at` | `timestamp with time zone` | NOT NULL |  |
+| `withdrawn_at` | `timestamp with time zone` | null |  |
+
+Constraints:
+
+- `aura_cloud_consents_user_id_check` (CHECK): `CHECK ((length(user_id) > 0))`
+- `aura_cloud_consents_pkey` (PRIMARY KEY): `PRIMARY KEY (user_id)`
+
+Indexes:
+
+- `aura_cloud_consents_pkey`: `CREATE UNIQUE INDEX aura_cloud_consents_pkey ON public.aura_cloud_consents USING btree (user_id)`
+
 ### `aura_cloud_sandboxes`
 
 PDF definition: none: repository-originated; to be added to the PDF
@@ -2907,6 +2927,7 @@ PDF definition: none: repository-originated; to be added to the PDF
 | `lost` | `boolean` | NOT NULL | `false` |
 | `created_at` | `timestamp with time zone` | NOT NULL |  |
 | `updated_at` | `timestamp with time zone` | NOT NULL |  |
+| `owner_id` | `text` | null |  |
 
 Constraints:
 
@@ -2918,7 +2939,39 @@ Constraints:
 
 Indexes:
 
+- `aura_cloud_sandboxes_owner`: `CREATE INDEX aura_cloud_sandboxes_owner ON public.aura_cloud_sandboxes USING btree (owner_id)`
 - `aura_cloud_sandboxes_pkey`: `CREATE UNIQUE INDEX aura_cloud_sandboxes_pkey ON public.aura_cloud_sandboxes USING btree (key)`
+
+### `aura_cloud_sessions`
+
+PDF definition: none: A cloud Engineer session record (fares revision 0048, not part of this change); to be added to the PDF.
+
+| Column | Type | Null | Default |
+|---|---|---|---|
+| `owner_id` | `text` | NOT NULL |  |
+| `session_id` | `text` | NOT NULL |  |
+| `repo` | `text` | NOT NULL |  |
+| `status` | `text` | NOT NULL |  |
+| `payload` | `jsonb` | NOT NULL | `'{}'::jsonb` |
+| `created_at` | `timestamp with time zone` | NOT NULL |  |
+| `updated_at` | `timestamp with time zone` | NOT NULL |  |
+| `last_activity_at` | `timestamp with time zone` | NOT NULL |  |
+| `archived_at` | `timestamp with time zone` | null |  |
+
+Constraints:
+
+- `aura_cloud_sessions_owner_id_check` (CHECK): `CHECK ((length(owner_id) > 0))`
+- `aura_cloud_sessions_repo_check` (CHECK): `CHECK ((length(repo) > 0))`
+- `aura_cloud_sessions_session_id_check` (CHECK): `CHECK ((length(session_id) > 0))`
+- `aura_cloud_sessions_status_check` (CHECK): `CHECK ((status = ANY (ARRAY['running'::text, 'waiting_approval'::text, 'done'::text, 'failed'::text, 'stopped'::text, 'expired'::text])))`
+- `aura_cloud_sessions_pkey` (PRIMARY KEY): `PRIMARY KEY (owner_id, session_id)`
+
+Indexes:
+
+- `aura_cloud_sessions_pkey`: `CREATE UNIQUE INDEX aura_cloud_sessions_pkey ON public.aura_cloud_sessions USING btree (owner_id, session_id)`
+- `ix_aura_cloud_sessions_activity`: `CREATE INDEX ix_aura_cloud_sessions_activity ON public.aura_cloud_sessions USING btree (last_activity_at)`
+- `ix_aura_cloud_sessions_owner_activity`: `CREATE INDEX ix_aura_cloud_sessions_owner_activity ON public.aura_cloud_sessions USING btree (owner_id, last_activity_at DESC)`
+- `ux_aura_cloud_sessions_open_repo`: `CREATE UNIQUE INDEX ux_aura_cloud_sessions_open_repo ON public.aura_cloud_sessions USING btree (owner_id, lower(repo)) WHERE (archived_at IS NULL)`
 
 ### `aura_custom_agents`
 
@@ -3031,6 +3084,33 @@ Constraints:
 Indexes:
 
 - `aura_prompt_pins_pkey`: `CREATE UNIQUE INDEX aura_prompt_pins_pkey ON public.aura_prompt_pins USING btree (template_id)`
+
+### `aura_sandbox_usage`
+
+PDF definition: none: Metered sandbox usage (fares revision 0047, not part of this change); to be added to the PDF.
+
+| Column | Type | Null | Default |
+|---|---|---|---|
+| `key` | `text` | NOT NULL |  |
+| `sandbox_id` | `text` | NOT NULL |  |
+| `owner_id` | `text` | null |  |
+| `scope_id` | `text` | null |  |
+| `started_at` | `timestamp with time zone` | NOT NULL |  |
+| `ended_at` | `timestamp with time zone` | null |  |
+
+Constraints:
+
+- `aura_sandbox_usage_check` (CHECK): `CHECK (((ended_at IS NULL) OR (ended_at >= started_at)))`
+- `aura_sandbox_usage_key_check` (CHECK): `CHECK ((length(key) > 0))`
+- `aura_sandbox_usage_sandbox_id_check` (CHECK): `CHECK ((length(sandbox_id) > 0))`
+- `aura_sandbox_usage_pkey` (PRIMARY KEY): `PRIMARY KEY (key, sandbox_id)`
+
+Indexes:
+
+- `aura_sandbox_usage_open`: `CREATE INDEX aura_sandbox_usage_open ON public.aura_sandbox_usage USING btree (key) WHERE (ended_at IS NULL)`
+- `aura_sandbox_usage_owner`: `CREATE INDEX aura_sandbox_usage_owner ON public.aura_sandbox_usage USING btree (owner_id)`
+- `aura_sandbox_usage_pkey`: `CREATE UNIQUE INDEX aura_sandbox_usage_pkey ON public.aura_sandbox_usage USING btree (key, sandbox_id)`
+- `aura_sandbox_usage_scope`: `CREATE INDEX aura_sandbox_usage_scope ON public.aura_sandbox_usage USING btree (scope_id, started_at)`
 
 ### `aura_tool_approvals`
 
