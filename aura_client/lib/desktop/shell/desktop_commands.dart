@@ -17,12 +17,21 @@
 library;
 
 import 'package:flutter/material.dart';
+// The package's own Find and comment actions are what its Ctrl+F and Ctrl+/ shortcuts invoke; the
+// menu sends the same intents through the same actions, so there is one code path per command.
+// ignore: implementation_imports
+import 'package:flutter_code_editor/src/code_field/actions/comment_uncomment.dart';
+// ignore: implementation_imports
+import 'package:flutter_code_editor/src/code_field/actions/search.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'package:aura_client/core/design_system/components/aura_command_palette.dart';
+import 'package:aura_client/desktop/debug/debug_notifier.dart';
+import 'package:aura_client/desktop/editor/editor_tab.dart';
 import 'package:aura_client/desktop/events/ide_event.dart';
 import 'package:aura_client/desktop/events/ide_event_bus.dart';
 import 'package:aura_client/desktop/shell/desktop_actions.dart';
+import 'package:aura_client/desktop/shell/editor_position.dart';
 import 'package:aura_client/desktop/state/state_notifiers.dart';
 import 'package:aura_client/desktop/workspace/open_folder.dart';
 import 'package:aura_client/desktop/workspace/workspace_welcome_page.dart';
@@ -160,6 +169,43 @@ List<AuraCommandItem> buildDesktopCommands(
     edit('edit.copy', l10n.ideMenuCopy, Icons.content_copy, '$mod+C', CopySelectionTextIntent.copy),
     edit('edit.paste', l10n.ideMenuPaste, Icons.content_paste, '$mod+V', const PasteTextIntent(SelectionChangedCause.keyboard)),
     edit('edit.selectAll', l10n.ideMenuSelectAll, Icons.select_all, '$mod+A', const SelectAllTextIntent(SelectionChangedCause.keyboard)),
+    edit('edit.find', l10n.ideMenuFind, Icons.search, '$mod+F', const SearchIntent()),
+    edit('edit.toggleLineComment', l10n.ideMenuToggleLineComment, Icons.comment_outlined, '$mod+/',
+        const CommentUncommentIntent()),
+    AuraCommandItem(
+      id: 'editor.nextTab',
+      group: groupFile,
+      title: l10n.ideCmdNextTab,
+      icon: Icons.arrow_forward,
+      trailing: 'Ctrl+Tab',
+      disabledReason: editor.tabs.length > 1 ? null : noFileOpen,
+      onInvoke: editor.tabs.length > 1 ? () => switchEditorTab(ref, 1) : null,
+    ),
+    AuraCommandItem(
+      id: 'editor.previousTab',
+      group: groupFile,
+      title: l10n.ideCmdPreviousTab,
+      icon: Icons.arrow_back,
+      trailing: 'Ctrl+Shift+Tab',
+      disabledReason: editor.tabs.length > 1 ? null : noFileOpen,
+      onInvoke: editor.tabs.length > 1 ? () => switchEditorTab(ref, -1) : null,
+    ),
+    AuraCommandItem(
+      id: 'file.saveAll',
+      group: groupFile,
+      title: l10n.ideMenuSaveAll,
+      icon: Icons.save_alt_outlined,
+      disabledReason: editor.tabs.any((t) => t.isDirty) ? null : l10n.ideCmdNoUnsavedChanges,
+      onInvoke: editor.tabs.any((t) => t.isDirty)
+          ? () async {
+              // Each through the same save as Ctrl/Cmd+S, so a changed-on-disk file still asks.
+              for (final tab in editor.tabs.where((t) => t.isDirty)) {
+                await saveEditorTab(ref, tab, context: context);
+              }
+            }
+          : null,
+    ),
+    ..._runCommands(ref, l10n: l10n, hasWorkspace: hasWorkspace, activeTab: activeTab),
     AuraCommandItem(
       id: 'view.commandPalette',
       group: groupView,
@@ -319,4 +365,66 @@ class _TextTarget {
       _ => readOnly ? l10n.ideCmdReadOnlyText : null,
     };
   }
+}
+
+
+/// The Run menu's debugging commands. They drive the same [DebugNotifier] as the Debug Console's
+/// own start and step buttons, and show that console when they start something, so what they do
+/// is visible. Shortcuts are not shown: none is bound yet, and a hint for a key that does nothing
+/// would be wrong.
+List<AuraCommandItem> _runCommands(
+  WidgetRef ref, {
+  required AppLocalizations l10n,
+  required bool hasWorkspace,
+  required EditorTab? activeTab,
+}) {
+  final debug = ref.read(debugNotifierProvider);
+  final notifier = ref.read(debugNotifierProvider.notifier);
+  final rootPath = ref.read(workspaceNotifierProvider).activeWorkspace?.rootPath;
+  final script = debug.scriptPath ?? activeTab?.path;
+  final group = l10n.ideMenuRun;
+  final paused = debug.status == DebugStatus.paused;
+
+  Future<void> startOn(String root, String path) async {
+    showBottomTab(ref, BottomTab.debugConsole);
+    await notifier.start(rootPath: root, scriptPath: path);
+  }
+
+  AuraCommandItem item(String id, String title, IconData icon, String? why, VoidCallback? run) =>
+      AuraCommandItem(id: id, group: group, title: title, icon: icon, disabledReason: why, onInvoke: why == null ? run : null);
+
+  final startWhy = !hasWorkspace
+      ? l10n.ideCmdNoWorkspace
+      : debug.isActive
+          ? l10n.ideCmdDebugAlreadyRunning
+          : script == null
+              ? l10n.ideCmdNoFileOpen
+              : null;
+  final restartWhy = !hasWorkspace ? l10n.ideCmdNoWorkspace : (script == null ? l10n.ideCmdNoFileOpen : null);
+  final stopWhy = debug.isActive ? null : l10n.ideCmdDebugNoSession;
+  final stepWhy = paused ? null : l10n.ideCmdDebugNotPaused;
+
+  String? breakpointWhy() {
+    if (activeTab == null) return l10n.ideCmdNoFileOpen;
+    final text = ref.read(editorNotifierProvider.notifier).contentFor(activeTab.id);
+    return text == null || activeTab.cursorPosition == null ? l10n.ideCmdNoFileOpen : null;
+  }
+
+  return [
+    item('run.start', l10n.ideMenuStartDebugging, Icons.play_arrow, startWhy, () => startOn(rootPath!, script!)),
+    item('run.stop', l10n.ideMenuStopDebugging, Icons.stop, stopWhy, notifier.stop),
+    item('run.restart', l10n.ideMenuRestartDebugging, Icons.restart_alt, restartWhy, () async {
+      await notifier.stop();
+      await startOn(rootPath!, script!);
+    }),
+    item('run.stepOver', l10n.ideMenuStepOver, Icons.redo, stepWhy, notifier.stepOver),
+    item('run.stepInto', l10n.ideMenuStepInto, Icons.subdirectory_arrow_right, stepWhy, notifier.stepIn),
+    item('run.stepOut', l10n.ideMenuStepOut, Icons.subdirectory_arrow_left, stepWhy, notifier.stepOut),
+    item('run.toggleBreakpoint', l10n.ideMenuToggleBreakpoint, Icons.circle_outlined, breakpointWhy(), () {
+      final tab = activeTab!;
+      final text = ref.read(editorNotifierProvider.notifier).contentFor(tab.id)!;
+      final line = lineColumnFor(text, tab.cursorPosition!.offset).line;
+      notifier.toggleBreakpoint(tab.path, line);
+    }),
+  ];
 }

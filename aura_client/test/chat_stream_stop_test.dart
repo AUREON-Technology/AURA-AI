@@ -11,12 +11,15 @@ import 'package:aura_client/features/chat/data/chat_connection_error.dart';
 import 'package:aura_client/features/chat/data/chat_repository.dart';
 import 'package:aura_client/features/chat/data/turn_meta.dart';
 import 'package:aura_client/features/chat/presentation/widgets/chat_composer.dart';
+import 'package:aura_client/l10n/generated/app_localizations_en.dart';
 import 'package:drift/native.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
+
+final _stopLabel = AppLocalizationsEn().chatStopGenerating;
 
 // F-31 / R4.1: a stalled chat stream must not lock the chat, and Stop must unlock it at once,
 // keeping the partial answer in both cases.
@@ -175,18 +178,18 @@ void main() {
       ),
     );
 
-    final stop = find.byTooltip(kStopGeneratingLabel);
+    final stop = find.byTooltip(_stopLabel);
     expect(stop, findsOneWidget);
     // What a screen reader announces for the button.
     final node = tester.getSemantics(stop).getSemanticsData();
-    expect(node.tooltip, kStopGeneratingLabel);
+    expect(node.tooltip, _stopLabel);
     expect(node.flagsCollection.isButton, isTrue);
 
     await tester.tap(stop);
     await tester.pump();
 
     expect(container.read(streamingMessageIdProvider('default_session')), isNull);
-    expect(find.byTooltip(kStopGeneratingLabel), findsNothing);
+    expect(find.byTooltip(_stopLabel), findsNothing);
     expect(find.byIcon(Icons.send), findsOneWidget);
     semantics.dispose();
   });

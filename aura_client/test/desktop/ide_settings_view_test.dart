@@ -32,6 +32,20 @@ import 'ide_app_harness.dart';
 
 class _Control extends Fake implements HostdControlClient {
   final calls = <bool>[];
+  final terminalCalls = <bool>[];
+  final approvalCalls = <bool>[];
+
+  @override
+  Future<bool> setRemoteLocalApproval(bool enabled) async {
+    approvalCalls.add(enabled);
+    return enabled;
+  }
+
+  @override
+  Future<bool> setRemoteTerminal(bool enabled) async {
+    terminalCalls.add(enabled);
+    return enabled;
+  }
 
   @override
   Future<bool> setRemoteControl(bool enabled) async {
@@ -226,7 +240,7 @@ void main() {
         await openSettings(tester);
         await tapAndSettle(tester, category(IdeSettingsCategory.remoteControl));
 
-        await tapAndSettle(tester, inSettings(find.byType(Switch)));
+        await tapAndSettle(tester, inSettings(find.byType(Switch)).first);
         // Turning it on asks first; the answer must close the question, not a page under it.
         await tapAndSettle(tester, find.text(l10n.hostdRemoteControlConfirmAllow));
 
@@ -234,7 +248,71 @@ void main() {
         expect(find.text(l10n.hostdRemoteControlConfirmTitle), findsNothing);
         expect(location(router), '/ide');
         expect(tester.state(find.byType(DesktopShell)), same(shell));
-        expect(tester.widget<Switch>(inSettings(find.byType(Switch))).value, isTrue);
+        expect(tester.widget<Switch>(inSettings(find.byType(Switch)).first).value, isTrue);
+      },
+    );
+  });
+
+  testWidgets('Remote Control offers "Allow terminal commands from phone", off, asking before it turns on',
+      (tester) async {
+    final control = _Control();
+    await app.withApp(
+      tester,
+      TargetPlatform.windows,
+      hostd: HostdStatusSnapshot(reachable: true),
+      control: control,
+      (router, container) async {
+        await openSettings(tester);
+        await tapAndSettle(tester, category(IdeSettingsCategory.remoteControl));
+
+        final terminal = inSettings(find.byKey(const Key('remote-terminal-switch')));
+        expect(inSettings(find.text(l10n.ideRemoteTerminalTitle)), findsOneWidget);
+        expect(tester.widget<Switch>(terminal).value, isFalse, reason: 'off by default');
+
+        // Declining the question changes nothing.
+        await tapAndSettle(tester, terminal);
+        await tapAndSettle(tester, find.text(l10n.cancel));
+        expect(control.terminalCalls, isEmpty);
+        expect(tester.widget<Switch>(terminal).value, isFalse);
+
+        await tapAndSettle(tester, terminal);
+        await tapAndSettle(tester, find.text(l10n.hostdRemoteControlConfirmAllow));
+        expect(control.terminalCalls, [true]);
+        expect(control.calls, isEmpty, reason: 'a separate switch from remote control');
+        expect(tester.widget<Switch>(terminal).value, isTrue);
+
+        // Turning it off needs no question.
+        await tapAndSettle(tester, terminal);
+        expect(control.terminalCalls, [true, false]);
+      },
+    );
+  });
+
+  testWidgets('"Require approval for each action" is a switch, off by default, and there is no auto-approve',
+      (tester) async {
+    final control = _Control();
+    await app.withApp(
+      tester,
+      TargetPlatform.windows,
+      hostd: HostdStatusSnapshot(reachable: true),
+      control: control,
+      (router, container) async {
+        await openSettings(tester);
+        await tapAndSettle(tester, category(IdeSettingsCategory.remoteControl));
+
+        final row = inSettings(find.byKey(const Key('remote-approval-each-switch')));
+        expect(inSettings(find.text(l10n.ideRemoteApprovalEachTitle)), findsOneWidget);
+        expect(tester.widget<Switch>(row).value, isFalse, reason: 'off by default');
+        expect(inSettings(find.textContaining(RegExp('auto-?approve', caseSensitive: false))), findsNothing);
+
+        await tapAndSettle(tester, row);
+        expect(control.approvalCalls, [true]);
+        expect(control.calls, isEmpty);
+        expect(control.terminalCalls, isEmpty);
+        expect(tester.widget<Switch>(row).value, isTrue);
+
+        await tapAndSettle(tester, row);
+        expect(control.approvalCalls, [true, false]);
       },
     );
   });

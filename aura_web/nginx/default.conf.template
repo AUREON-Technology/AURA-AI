@@ -11,6 +11,19 @@
 # substitutes only variables that exist in the environment: ${PORT} comes from Railway; nginx's
 # own $uri etc. are left alone. Locally: `docker run -e PORT=8080 -p 8080:8080 <image>`.
 
+# What the access log records (audit W-19). The default `main` format writes `$request`, which
+# carries the query string, so `GET /app/invite?token=...` put a single-use invite token into the
+# container's stdout (Railway's logs); and it writes `$http_referer`, which for every asset the
+# page then loads is that same URL. This format logs the path (`$uri`) and the referrer's path
+# only. It is server-wide on purpose: the referrer leaks through any asset request, not just the
+# two pages below. The file is the one the base image already points at stdout.
+map $http_referer $aura_referer_path {
+    default "";
+    "~^([^?#]*)" $1;
+}
+log_format aura_noquery '$remote_addr - [$time_local] "$request_method $uri $server_protocol" '
+                        '$status $body_bytes_sent "$aura_referer_path" "$http_user_agent"';
+
 server {
     listen ${PORT};
     listen [::]:${PORT};
@@ -19,6 +32,7 @@ server {
     root /usr/share/nginx/html;
     charset utf-8;
     server_tokens off;
+    access_log /var/log/nginx/access.log aura_noquery;
     # Railway's edge terminates TLS and proxies to the container: a redirect must not carry the
     # container's internal port or scheme.
     absolute_redirect off;

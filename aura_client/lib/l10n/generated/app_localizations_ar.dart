@@ -475,6 +475,10 @@ class AppLocalizationsAr extends AppLocalizations {
       'اتسجّل خروجك: باقتك مبقتش فيها الـEngineer على الكمبيوتر بتاعك. رقّي لـPro أو Team، وبعدين سجّل دخول تاني — كل حاجة على الجهاز ده لسه موجودة.';
 
   @override
+  String get loginSignOutWipeFailed =>
+      'اتسجّل خروجك، بس الجهاز ده معرفش يمسح بياناته المحفوظة. هتتمسح أول ما تسجّل دخول تاني.';
+
+  @override
   String get loginGoogle => 'تسجيل الدخول بـ Google';
 
   @override
@@ -1853,7 +1857,7 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String get agentLockedMessage =>
-      'الـEngineer مش جزء من مساحة العمل دي. بييجي مع باقتي Pro وTeam، أو مشغّل السيرفر يقدر يدّيه لدورك. لحد كده، الرسايل من هنا هيرد عليها المساعد العام بدل منه.';
+      'الـEngineer مش جزء من مساحة العمل دي. بييجي مع باقتي Pro وTeam. لحد كده، الرسايل من هنا هيرد عليها المساعد العام بدل منه.';
 
   @override
   String get agentLockedElsewhereTitle =>
@@ -2086,7 +2090,7 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String get engineeringGithubDisconnectedBody =>
-      'اربط حساب GitHub بتاعك عشان المهندس (يفتح PRs، يقرا الـ issues، يعمل Commit للملفات) يشتغل على الريبوهات اللي انت تختارها، بدل ما يعتمد على token مشترك حد من الإدارة ظبطه.';
+      'اربط حساب GitHub بتاعك عشان المهندس (يفتح PRs، يقرا الـ issues، يعمل Commit للملفات) يشتغل على الريبوهات اللي انت تختارها.';
 
   @override
   String get engineeringGithubDisconnect => 'افصل GitHub';
@@ -5589,7 +5593,7 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String get desktopSignInDoneHint =>
-      'لو محصلش حاجة، ارجع لتطبيق الكمبيوتر. تقدر تقفل التاب ده.';
+      'لو تطبيق الكمبيوتر ما خدش الكود، استخدم الزرار اللي فوق (بيشتغل مرة واحدة وبينتهي بعد دقيقة)، أو ابدأ من الأول من تطبيق الكمبيوتر. تقدر تقفل التاب ده بعدها.';
 
   @override
   String get desktopSignInInvalidLink =>
@@ -7521,17 +7525,140 @@ class AppLocalizationsAr extends AppLocalizations {
   String get engineerPaneMessage => 'اختار جلسة من القايمة تقراها وترد.';
 
   @override
+  String get chatModelChipTooltip => 'اختر النموذج لهذه المحادثة';
+
+  @override
+  String get chatModelAutomatic => 'تلقائي';
+
+  @override
+  String get chatModelAutomaticDesc =>
+      'يختار AURA بناءً على تفضيلاتك المحفوظة.';
+
+  @override
+  String get chatModelSheetTitle => 'النموذج لهذه المحادثة';
+
+  @override
+  String get chatModelSheetIntro =>
+      'ينطبق على هذه المحادثة فقط. لا تتغير تفضيلاتك المحفوظة في الإعدادات.';
+
+  @override
+  String get chatModelSectionRouting => 'كيف يختار AURA';
+
+  @override
+  String get chatModelSectionModels => 'نموذج محدد';
+
+  @override
+  String get chatModelPinnedNote =>
+      'هذا النموذج وحده يجيب. إذا لم يكن متاحًا سيُطلب منك القرار؛ ولن يبدّل AURA النموذج نيابةً عنك.';
+
+  @override
+  String get chatModelLoadFailed =>
+      'تعذّر تحميل النماذج. الوضع التلقائي ما زال يعمل.';
+
+  @override
+  String chatModelNotListed(String model) {
+    return '$model (لم يعد متاحًا)';
+  }
+
+  @override
+  String get chatModelOverrideNeededNotice =>
+      'لم يُرسل: النموذج الذي اخترته يحتاج إلى تأكيدك لاستقبال محتوى هذه المحادثة.';
+
+  @override
+  String get chatModelUnavailableNotice =>
+      'لم تتم الإجابة: النموذج الذي اخترته لا يستطيع الإجابة الآن.';
+
+  @override
+  String chatModelOverrideTitle(String model) {
+    return 'إرسال هذه المحادثة إلى $model؟';
+  }
+
+  @override
+  String chatModelOverrideBody(
+    String classification,
+    String model,
+    String ceiling,
+  ) {
+    return 'تحتوي هذه المحادثة على محتوى مصنّف $classification. النموذج $model مهيأ لاستقبال محتوى حتى مستوى $ceiling فقط، وتشغّله جهة خارجية. إذا تابعت فسيُرسل محتوى هذه المحادثة إليه. لم يُرسل شيء بعد.';
+  }
+
+  @override
+  String get chatModelOverrideSend => 'أرسل على أي حال';
+
+  @override
+  String get chatModelOverrideRefusedTitle => 'لا يمكن استخدام هذا النموذج هنا';
+
+  @override
+  String chatModelOverrideRefusedBody(String model) {
+    return 'النموذج $model غير مسموح له باستقبال محتوى هذه المحادثة، وهذا الخادم لا يسمح لك بتجاوز ذلك. استخدم الوضع التلقائي أو اختر نموذجًا آخر.';
+  }
+
+  @override
+  String get chatModelUnavailableTitle => 'هذا النموذج لا يستطيع الإجابة الآن';
+
+  @override
+  String chatModelUnavailableBody(String model, String reason) {
+    return 'النموذج $model لم يُجب ($reason). لم يبدّل AURA إلى نموذج آخر.';
+  }
+
+  @override
+  String get chatModelRetry => 'إعادة المحاولة';
+
+  @override
+  String get chatModelUseAutomatic => 'استخدم الوضع التلقائي';
+
+  @override
+  String get chatModelDismiss => 'إغلاق';
+
+  @override
+  String get chatModelClassPublic => 'عام';
+
+  @override
+  String get chatModelClassInternal => 'داخلي';
+
+  @override
+  String get chatModelClassSensitive =>
+      'حساس (مستنداتك أو ذاكرتك أو نتائج الأدوات)';
+
+  @override
   String get ideRemotePairTile => 'إقران هاتف';
 
   @override
   String get ideRemoteIntro =>
-      'تحكّم في هذا الكمبيوتر من هاتفك. افتح Engineer على الهاتف ثم الأجهزة المتصلة ثم إقران جوال. سيعرض مفتاحًا، أدخله هنا خلال 10 دقائق.';
+      'تحكّم في هذا الكمبيوتر من هاتفك. افتح Engineer على الهاتف ثم التحكم عن بُعد ثم اربط كمبيوتر. سيعرض مفتاحًا مثل XXXX-XXXX-XXXX، اكتبه هنا خلال 10 دقائق.';
+
+  @override
+  String get ideRemoteTerminalTitle => 'اسمح بأوامر الترمنال من الموبايل';
+
+  @override
+  String get ideRemoteTerminalExplanation =>
+      'مقفولة تلقائيًا. لما تفتحها، أمر وافقت عليه من موبايل مربوط ممكن يشتغل في الترمنال على الكمبيوتر ده. تعديل الملفات حاجة منفصلة، وكل أمر لسه لازم توافق عليه من الموبايل الأول.';
+
+  @override
+  String get ideRemoteTerminalConfirmTitle =>
+      'تسمح بأوامر الترمنال من موبايلك؟';
+
+  @override
+  String get ideRemoteTerminalConfirmBody =>
+      'الموبايل المربوط هيقدر يطلب من المهندس يشغّل أوامر في الفولدرات المسموح بيها على الكمبيوتر ده. كل أمر لسه هيستنى موافقتك على الموبايل. تقدر تقفلها من هنا في أي وقت.';
+
+  @override
+  String ideRemoteTerminalFailed(String error) {
+    return 'مقدرناش نغيّر إعداد الترمنال: $error';
+  }
+
+  @override
+  String get ideRemoteApprovalEachTitle => 'اطلب موافقة على كل إجراء';
+
+  @override
+  String get ideRemoteApprovalEachExplanation =>
+      'مقفولة تلقائيًا. لما تفتحها، كل أمر أو تغيير ملف جاي من موبايل مربوط هيستنى موافقتك هنا كمان، فوق الموافقة على الموبايل. لو رفضت، الموبايل بيستلم رفض.';
 
   @override
   String get ideRemoteKeyLabel => 'مفتاح الإقران';
 
   @override
-  String get ideRemoteKeyHint => 'مثال: A7K-92X';
+  String get ideRemoteKeyHint => 'مثال: XXXX-XXXX-XXXX';
 
   @override
   String get ideRemotePair => 'إقران الهاتف';
@@ -7710,5 +7837,712 @@ class AppLocalizationsAr extends AppLocalizations {
   @override
   String engineerChangeCountsUnknown(int added) {
     return 'أضاف $added';
+  }
+
+  @override
+  String get ideRemoteIdle => 'خامل: بانتظار إعادة اتصال الهاتف';
+
+  @override
+  String get ideRemoteIdleNever => 'لا تقطع الاتصال أبدًا';
+
+  @override
+  String ideRemoteIdleMinutes(int minutes) {
+    return 'بعد $minutes دقيقة من الخمول';
+  }
+
+  @override
+  String get ideRemoteIdleNote =>
+      'الهاتف الذي يصمت بعد المهلة ينقطع هنا. يعيد الاتصال من الهاتف دون مفتاح جديد.';
+
+  @override
+  String get engineerRcPair => 'اربط كمبيوتر';
+
+  @override
+  String get engineerRcKeyHelp =>
+      'على الكمبيوتر افتح AURA AI IDE، وادخل على الإعدادات ثم التحكم عن بُعد، واكتب المفتاح ده.';
+
+  @override
+  String get engineerRcKeyExpires => 'بيشتغل مرة واحدة، لمدة ١٠ دقايق.';
+
+  @override
+  String engineerRcKeyLinked(String name) {
+    return '$name اتوصّل';
+  }
+
+  @override
+  String get engineerRcKeyExpired => 'المفتاح خلص. اعمل واحد جديد.';
+
+  @override
+  String get engineerRcKeyFailed => 'معرفناش نعمل مفتاح. جرّب تاني.';
+
+  @override
+  String get engineerRcKeyNew => 'مفتاح جديد';
+
+  @override
+  String get engineerRcIdle => 'اتفصل بسبب عدم النشاط';
+
+  @override
+  String get engineerBlockPassed => 'نجح';
+
+  @override
+  String engineerBlockExitCode(int code) {
+    return 'فشل، رمز الخروج $code';
+  }
+
+  @override
+  String get engineerBlockCut => 'المخرجات مقصوصة: طويلة أوي على العرض الكامل.';
+
+  @override
+  String get engineerBlockTestsPassed => 'الاختبارات نجحت';
+
+  @override
+  String get engineerBlockTestsFailed => 'الاختبارات فشلت';
+
+  @override
+  String get engineerRcReconnect => 'أعد الاتصال';
+
+  @override
+  String get engineerProjectsTitle => 'المشاريع';
+
+  @override
+  String get engineerProjectsNone => 'لسه مفيش مشاريع';
+
+  @override
+  String get engineerProjectsNoneMessage =>
+      'المشاريع بتظهر هنا لما AURA AI IDE على كمبيوتر مربوط ينشرها.';
+
+  @override
+  String get engineerProjectsOldServer => 'السيرفر ده لسه مبيعرضش المشاريع.';
+
+  @override
+  String engineerProjectFiles(int count) {
+    return '$count ملف';
+  }
+
+  @override
+  String engineerProjectSessions(int count) {
+    return '$count جلسة';
+  }
+
+  @override
+  String get engineerProjectOffline => 'الكمبيوتر مش متصل';
+
+  @override
+  String get engineerProjectNoSessions => 'مفيش جلسات في المشروع ده';
+
+  @override
+  String get engineerRemoteSession => 'جلسة من IDE';
+
+  @override
+  String get engineerRemoteStatusRunning => 'شغّالة';
+
+  @override
+  String get engineerRemoteStatusWaiting => 'مستنية موافقة';
+
+  @override
+  String get engineerRemoteStatusDone => 'خلصت';
+
+  @override
+  String get engineerRemoteStatusFailed => 'فشلت';
+
+  @override
+  String get engineerRemoteMessageHint => 'ابعت رسالة للجلسة…';
+
+  @override
+  String get engineerRemoteStop => 'إيقاف';
+
+  @override
+  String get engineerRemoteIdle =>
+      'الكمبيوتر ده اتفصل بسبب عدم النشاط. أعد الاتصال وبعدين ابعت تاني.';
+
+  @override
+  String get engineerRemoteOffline => 'الكمبيوتر ده مش متصل. مفيش حاجة اتبعتت.';
+
+  @override
+  String get engineerRemoteGone => 'الجلسة دي مبقتش متاحة.';
+
+  @override
+  String get engineerRemoteLost => 'فقدنا الاتصال بالجلسة دي.';
+
+  @override
+  String get engineerRemoteRetry => 'جرّب تاني';
+
+  @override
+  String get engineerRemoteNoEvents => 'لسه مفيش حاجة حصلت في الجلسة دي.';
+
+  @override
+  String get engineerRemoteSent => 'اتبعتت للكمبيوتر';
+
+  @override
+  String get engineerRemoteDiffNone => 'الـ IDE ما بلّغش عن الملف ده.';
+
+  @override
+  String get coreApiErrorClientFailure =>
+      'حصلت مشكلة على الجهاز ده. جرّب تاني.';
+
+  @override
+  String get webStorageNotDurableBanner =>
+      'المتصفح مش بيحفظ البيانات على الجهاز ده؛ التغييرات بتتزامن بس طول ما التاب ده مفتوح.';
+
+  @override
+  String get webStorageOpenFailedBanner =>
+      'المتصفح ما قدرش يفتح التخزين المحلي، فمفيش حاجة بتتحفظ على الجهاز ده. التغييرات بتتزامن بس طول ما التاب ده مفتوح.';
+
+  @override
+  String get webStorageBannerDismiss => 'إخفاء';
+
+  @override
+  String chatImageTotalTooLarge(String name, String mb) {
+    return '$name ما اتضافتش: الرسالة الواحدة تشيل $mb MB صور بالكتير.';
+  }
+
+  @override
+  String get identityPopupBlocked =>
+      'المتصفح قفل نافذة تسجيل الدخول. اسمح بالنوافذ المنبثقة للموقع ده وجرّب تاني.';
+
+  @override
+  String get identityNotConfigured =>
+      'طريقة الدخول دي لسه مش متظبطة في AURA. اختار طريقة تانية.';
+
+  @override
+  String get engineeringGithubLinkHint =>
+      'المتصفح ما فتحش GitHub. افتح اللينك ده عشان تكمّل، أو انسخه وحطّه في تاب جديد.';
+
+  @override
+  String get engineeringGithubOpenLink => 'افتح GitHub';
+
+  @override
+  String get engineeringGithubCopyLink => 'انسخ اللينك';
+
+  @override
+  String get engineeringGithubLinkCopied =>
+      'اللينك اتنسخ. حطّه في تاب في المتصفح عشان تكمّل.';
+
+  @override
+  String get twoStepEnterKeyWeb =>
+      'في تطبيق المصادقة، اختار إضافة حساب بمفتاح الإعداد، واكتب المفتاح ده، وبعدين اكتب الكود اللي من 6 أرقام اللي بيظهر.';
+
+  @override
+  String desktopSignInConfirmTarget(int port) {
+    return 'تسجيل دخول لتطبيق AURA على الكمبيوتر ده (المنفذ $port).';
+  }
+
+  @override
+  String get desktopSignInConfirmHint =>
+      'كمّل بس لو لسه بادئ ده من تطبيق AURA على الكمبيوتر. لو حد بعتلك اللينك ده، اقفل التاب.';
+
+  @override
+  String get desktopSignInContinue => 'كمّل';
+
+  @override
+  String get desktopSignInReplacesSession =>
+      'إنت مسجّل دخول في AURA في المتصفح ده أصلاً. لو كمّلت هيتغيّر تسجيل الدخول ده في تابات AURA التانية المفتوحة، والمتصفح ده هيتسجّل خروجه بعدها.';
+
+  @override
+  String get desktopSignInOpenApp => 'افتح تطبيق AURA على الكمبيوتر';
+
+  @override
+  String get desktopSignInSignOutFailed =>
+      'معرفناش نسجّل خروجك من المتصفح ده. افتح إعدادات AURA وسجّل خروج من هنا، خصوصاً لو الكمبيوتر مشترك.';
+
+  @override
+  String markdownImageTapToLoad(String host) {
+    return 'صورة من $host - المس للتحميل';
+  }
+
+  @override
+  String get markdownImageLoadFailed => 'تعذّر تحميل هذه الصورة';
+
+  @override
+  String get engineeringGithubNeedsReconnect =>
+      'GitHub مربوط، بس AURA مش قادر يستخدمه';
+
+  @override
+  String get engineeringGithubReconnect => 'اربط GitHub تاني';
+
+  @override
+  String get engineeringGithubReasonExpired =>
+      'GitHub مبقاش بيقبل تسجيل الدخول المحفوظ (انتهى أو اتلغى). اربط تاني عشان الـ Engineer يرجعله أدوات GitHub.';
+
+  @override
+  String get engineeringGithubReasonGeneric =>
+      'الـ Engineer مش قادر يستخدم ربط GitHub ده دلوقتي. إعادة الربط بتحلها غالباً.';
+
+  @override
+  String get engineeringGithubDisconnectTitle => 'تفصل GitHub؟';
+
+  @override
+  String get engineeringGithubDisconnectBody =>
+      'أدوات GitHub بتاعة الـ Engineer (المستودعات والفروع وطلبات الدمج) هتوقف لحد ما تربط تاني.';
+
+  @override
+  String get engineeringGithubTimedOut =>
+      'العملية ما خلصتش. لو وافقت لـ AURA على GitHub، اتأكد تاني؛ غير كده جرّب تاني.';
+
+  @override
+  String get engineeringGithubTryAgain => 'جرّب تاني';
+
+  @override
+  String get engineeringGithubChecksFailed =>
+      'معرفناش نتأكد من GitHub دلوقتي. اتأكد من النت وبعدين اتأكد تاني.';
+
+  @override
+  String get engineerCloudNotOnServer => 'السيرفر ده لسه مبيدعمش جلسات السحابة';
+
+  @override
+  String get engineerCloudReasonNotEntitled =>
+      'الـEngineer مش في باقتك — بييجي مع Pro وTeam';
+
+  @override
+  String get engineerCloudReasonUnavailable =>
+      'جلسات السحابة مقفولة على السيرفر دلوقتي';
+
+  @override
+  String get engineerCloudReasonGithub =>
+      'اربط حساب GitHub بتاعك عشان تستخدم جلسات السحابة';
+
+  @override
+  String get engineerCloudReasonConsent =>
+      'اقرا إشعار السحابة ووافق عليه عشان تستخدم جلسات السحابة';
+
+  @override
+  String get engineerCloudReasonHours => 'ساعات السحابة بتاعة الشهر ده خلصت';
+
+  @override
+  String get engineerCloudReasonCapacity =>
+      'جلسات السحابة مزدحمة دلوقتي — جرّب كمان شوية';
+
+  @override
+  String get engineerCloudReasonOther => 'جلسات السحابة مش متاحة دلوقتي';
+
+  @override
+  String get engineerCloudConnectGithub => 'اربط GitHub';
+
+  @override
+  String get engineerCloudCheckAgain => 'اتأكد تاني';
+
+  @override
+  String get engineerCloudRepoLabel => 'الريبو';
+
+  @override
+  String get engineerCloudRepoNotConnected => 'GitHub لسه مش مربوط.';
+
+  @override
+  String get engineerCloudRepoEmpty =>
+      'مفيش ريبوهات تتعرض. ثبّت GitHub App على الريبوهات بتاعتك وبعدين اتأكد تاني.';
+
+  @override
+  String get engineerCloudRepoLoadFailed => 'معرفناش نحمّل الريبوهات بتاعتك';
+
+  @override
+  String get engineerCloudCreateFailed => 'معرفناش نبدأ جلسة السحابة';
+
+  @override
+  String engineerCloudExistingSession(String repo) {
+    return 'عندك جلسة سحابة مفتوحة للريبو $repo أصلًا. فتحناها — رسالتك في الخانة.';
+  }
+
+  @override
+  String get engineerCloudConsentTitle => 'إشعار جلسات السحابة';
+
+  @override
+  String get engineerCloudConsentBody =>
+      '[نص الإشعار في انتظار موافقة المالك — ده نص مؤقت، مش الإشعار.]';
+
+  @override
+  String get engineerCloudConsentPending =>
+      'نص الإشعار ده لسه ما اتوافقش عليه، فمش هينفع نفعّل جلسات السحابة.';
+
+  @override
+  String get engineerCloudConsentUpdate =>
+      'السيرفر عايز إشعار أحدث من اللي في التطبيق ده. حدّث التطبيق عشان تقراه.';
+
+  @override
+  String get engineerCloudConsentAgree => 'موافق';
+
+  @override
+  String get engineerCloudConsentNotNow => 'مش دلوقتي';
+
+  @override
+  String get engineerCloudConsentFailed => 'معرفناش نسجّل ردك. جرّب تاني.';
+
+  @override
+  String get engineerCloudStatusRunning => 'شغّالة';
+
+  @override
+  String get engineerCloudStatusWaitingApproval => 'محتاجة موافقتك';
+
+  @override
+  String get engineerCloudStatusDone => 'خلصت';
+
+  @override
+  String get engineerCloudStatusFailed => 'فشلت';
+
+  @override
+  String get engineerCloudStatusStopped => 'اتوقفت';
+
+  @override
+  String get engineerCloudStatusExpired => 'انتهت';
+
+  @override
+  String get engineerCloudApprovalNotYet =>
+      'الجلسة دي مستنية موافقة. الموافقة من السحابة لسه مش متاحة، فمش هتكمل.';
+
+  @override
+  String get engineerCloudFilesNotYet =>
+      'الملفات المتغيرة والتراجع لسه مش متاحين لجلسات السحابة.';
+
+  @override
+  String get engineerCloudMessageHint => 'ابعت رسالة للجلسة دي…';
+
+  @override
+  String get engineerCloudSend => 'ابعت';
+
+  @override
+  String get engineerCloudStop => 'وقّف';
+
+  @override
+  String get engineerCloudBusy =>
+      'في دور شغّال دلوقتي. رسالتك محفوظة — ابعتها لما الدور يخلص.';
+
+  @override
+  String get engineerCloudServerRunOff =>
+      'السيرفر ده لسه مبيشغّلش الأدوار في الخلفية، فالجلسة دي مش هتقبل رسايل.';
+
+  @override
+  String get engineerCloudLoadFailed => 'معرفناش نحمّل الجلسة دي';
+
+  @override
+  String get engineerCloudFollowLost =>
+      'فقدنا الاتصال بالسيرفر. الدور لسه شغّال هناك — اتأكد تاني.';
+
+  @override
+  String get engineerCloudGap => 'جزء من ناتج الدور ده القديم مبقاش متاح.';
+
+  @override
+  String get engineerCloudArchive => 'أرشِف الجلسة';
+
+  @override
+  String get engineerCloudSessionNotFound => 'جلسة السحابة دي مبقتش موجودة.';
+
+  @override
+  String engineerApprovalExpires(String when) {
+    return 'بتنتهي $when';
+  }
+
+  @override
+  String get engineerApprovalExpired => 'الموافقة دي انتهت. مفيش حاجة اتنفّذت.';
+
+  @override
+  String get engineerApproveBlockedOffline =>
+      'مينفعش توافق دلوقتي: الكمبيوتر بتاعك مش متصل. لو وافقت هتضيع الموافقة دي قبل ما تتنفّذ.';
+
+  @override
+  String get engineerApproveBlockedRemoteOff =>
+      'مينفعش توافق دلوقتي: التحكم من الموبايل مقفول على الكمبيوتر بتاعك. شغّله من AURA على الكمبيوتر الأول.';
+
+  @override
+  String get engineerApproveBlockedTerminal =>
+      'الأمر ده مينفعش يتوافق عليه من الموبايل: الكمبيوتر بتاعك مش بيقبل أوامر تيرمينال منه. شغّل التحكم من الموبايل في AURA على الكمبيوتر، وبعدين اطلب تاني.';
+
+  @override
+  String get engineerNoticeNotPaired =>
+      'الجلسة دي على كمبيوتر الموبايل ده مش مقترن بيه. تقدر تقراها هنا بس مش تتحكم فيها.';
+
+  @override
+  String get engineerNoticePair => 'اقترن علشان تتحكم';
+
+  @override
+  String get engineerNoticeWaitingAtComputer =>
+      'مستنية موافقتك على الكمبيوتر. وافق عليها من هناك، الموبايل ده مش هيقدر يرد عليها.';
+
+  @override
+  String get engineerNoticeApprovalExpired =>
+      'الموافقة دي انتهت ومفيش حاجة اتنفّذت. اطلب تاني علشان تاخد واحدة جديدة.';
+
+  @override
+  String get engineerNoticeAskAgain => 'اطلب تاني';
+
+  @override
+  String get engineerNoticeRemoteEnded =>
+      'الكمبيوتر ده اتفصل بعد فترة من عدم النشاط. أعد الاتصال علشان تكمّل معاه.';
+
+  @override
+  String get engineerTabSessions => 'الجلسات';
+
+  @override
+  String get engineerTabProjects => 'المشاريع';
+
+  @override
+  String engineerComputerOnline(String name) {
+    return '$name متصل';
+  }
+
+  @override
+  String engineerComputerOffline(String name) {
+    return '$name غير متصل';
+  }
+
+  @override
+  String engineerComputersOnline(int online, int total) {
+    return '$online من $total كمبيوتر متصل';
+  }
+
+  @override
+  String get engineerComputerUnnamed => 'الكمبيوتر بتاعك';
+
+  @override
+  String get engineerComputerNonePaired => 'مفيش كمبيوتر مقترن';
+
+  @override
+  String get engineerComputerPairOffer => 'اقرن كمبيوتر';
+
+  @override
+  String get engineerBadgeCloud => 'سحابة';
+
+  @override
+  String get engineerBadgeIde => 'بيئة التطوير';
+
+  @override
+  String get engineerFileTabChanges => 'التغييرات';
+
+  @override
+  String get engineerFileTabFull => 'الملف كامل';
+
+  @override
+  String get engineerFileFullLocal =>
+      'الملف كامل مش بيتحفظ للشغل اللي اتنفّذ على الكمبيوتر بتاعك. افتحه هناك علشان تشوفه كله.';
+
+  @override
+  String get engineerFileFullAsleep =>
+      'مساحة عمل الجلسة دي نايمة، فمش هينفع نقرا الملف دلوقتي. هتصحى في المرة الجاية اللي الجلسة بتشتغل فيها.';
+
+  @override
+  String get engineerFileFullNone => 'الملف كامل ما اتبعتش مع التغيير ده.';
+
+  @override
+  String get engineerFileWithheldBinary =>
+      'الملف ده ثنائي (binary) فمحتواه مش بيظهر.';
+
+  @override
+  String get engineerFileWithheldSymlink =>
+      'ده رابط رمزي (symlink) فمحتواه مش بيظهر.';
+
+  @override
+  String get engineerFileWithheldTooLarge =>
+      'الملف ده كبير أوي ومينفعش يتعرض هنا.';
+
+  @override
+  String get engineerFileWithheldDeleted => 'الجلسة مسحت الملف ده.';
+
+  @override
+  String get engineerFileFullCut => 'بيظهر بداية الملف بس.';
+
+  @override
+  String get engineerFileAsk => 'اسأل Aura عن التغيير ده…';
+
+  @override
+  String engineerFileAskMessage(String path) {
+    return 'بخصوص التغيير في $path: ';
+  }
+
+  @override
+  String get engineerFileUndoAction => 'تراجع عن التغيير ده';
+
+  @override
+  String get engineerFileUndoConfirmTitle => 'تتراجع عن التغيير ده؟';
+
+  @override
+  String engineerFileUndoConfirmBody(String path) {
+    return '$path هيرجع زي ما كان قبل ما الجلسة دي تغيّره.';
+  }
+
+  @override
+  String get engineerFileUndoConfirm => 'تراجع';
+
+  @override
+  String get engineerFileUndone => 'اتراجع عن التغيير.';
+
+  @override
+  String get engineerFileUndoPushed =>
+      'التغيير ده اتعمله push بالفعل، فمينفعش يتراجع عنه من هنا.';
+
+  @override
+  String get engineerFileUndoNotChanged =>
+      'الملف ده مبقاش متغيّر، فمفيش حاجة تتراجع عنها.';
+
+  @override
+  String get engineerFileUndoNoWorkspace =>
+      'الجلسة دي مالهاش مساحة عمل علشان نتراجع فيها.';
+
+  @override
+  String get engineerFileUndoNeedsConfirmation =>
+      'حسب إعدادات المراجعة بتاعتك، التراجع محتاج تأكيد مينفعش يتدّي من هنا.';
+
+  @override
+  String get engineerFileUndoFailed => 'مقدرناش نتراجع. مفيش حاجة اتغيّرت.';
+
+  @override
+  String get engineerChangedFilesTitle => 'الملفات المتغيّرة';
+
+  @override
+  String get engineerChangedFilesNone => 'الجلسة دي لسه ما غيّرتش أي ملفات.';
+
+  @override
+  String get engineerChangedFilesAsleep =>
+      'مساحة العمل نايمة، فمش هينفع نعرض ملفاتها دلوقتي.';
+
+  @override
+  String get engineerFileStateUncommitted => 'لسه ما اتعملهاش commit';
+
+  @override
+  String get engineerFileStateCommitted => 'اتعملها commit';
+
+  @override
+  String get engineerFileStatePushed => 'اتعملها push';
+
+  @override
+  String get engineerFileOpen => 'افتح الملف';
+
+  @override
+  String get chatPanelTitle => 'المحادثة';
+
+  @override
+  String get chatPanelNew => 'محادثة جديدة';
+
+  @override
+  String get chatPanelHistory => 'سجل المحادثات';
+
+  @override
+  String get chatHistorySearchHint => 'ابحث في المحادثات';
+
+  @override
+  String get chatHistoryToday => 'النهارده';
+
+  @override
+  String get chatHistoryYesterday => 'امبارح';
+
+  @override
+  String get chatHistoryEarlier => 'أقدم';
+
+  @override
+  String get chatHistoryEmpty => 'مفيش محادثات لسه';
+
+  @override
+  String get chatHistoryNoMatch => 'مفيش محادثة مطابقة للبحث';
+
+  @override
+  String get chatHistoryUntitled => 'محادثة بدون عنوان';
+
+  @override
+  String get chatActionExplain => 'اشرح';
+
+  @override
+  String get chatActionFix => 'صلّح';
+
+  @override
+  String get chatActionTests => 'اكتب اختبارات';
+
+  @override
+  String get chatActionDocs => 'اكتب توثيق';
+
+  @override
+  String get chatActionNew => 'محادثة جديدة';
+
+  @override
+  String get chatActionClear => 'امسح الرسالة';
+
+  @override
+  String get chatMentionFile => 'ملف';
+
+  @override
+  String get chatMentionFolder => 'مجلد';
+
+  @override
+  String get chatMentionTerminal => 'ناتج التيرمينال';
+
+  @override
+  String get chatMentionChanges => 'تغييرات git';
+
+  @override
+  String get chatMentionProblems => 'المشاكل';
+
+  @override
+  String get chatSuggestionsLabel => 'اقتراحات';
+
+  @override
+  String get ideCmdDebugNoSession => 'مفيش جلسة تصحيح شغّالة';
+
+  @override
+  String get ideCmdDebugNotPaused => 'البرنامج مش واقف عند نقطة توقف';
+
+  @override
+  String get ideCmdDebugAlreadyRunning => 'في جلسة تصحيح شغّالة بالفعل';
+
+  @override
+  String get tabMenuClose => 'أغلق';
+
+  @override
+  String get tabMenuCloseOthers => 'أغلق الباقي';
+
+  @override
+  String get tabMenuCloseRight => 'أغلق اللي على اليمين';
+
+  @override
+  String get tabMenuCloseSaved => 'أغلق المحفوظ';
+
+  @override
+  String get tabMenuCloseAll => 'أغلق الكل';
+
+  @override
+  String get tabMenuPin => 'ثبّت';
+
+  @override
+  String get tabMenuUnpin => 'شيل التثبيت';
+
+  @override
+  String get tabMenuCopyPath => 'انسخ المسار';
+
+  @override
+  String get tabMenuCopyRelativePath => 'انسخ المسار النسبي';
+
+  @override
+  String get tabMenuRevealInExplorer => 'اعرضه في المستكشف';
+
+  @override
+  String get tabMenuSplitRight => 'قسّم لليمين';
+
+  @override
+  String tabSemanticsUnsaved(String title) {
+    return '$title، فيه تغييرات متحفظتش';
+  }
+
+  @override
+  String tabSemanticsPinned(String title) {
+    return '$title، مثبّت';
+  }
+
+  @override
+  String tabCloseTooltip(String title) {
+    return 'أغلق $title';
+  }
+
+  @override
+  String get ideCmdNextTab => 'التبويب التالي';
+
+  @override
+  String get ideCmdPreviousTab => 'التبويب السابق';
+
+  @override
+  String get panelResizeLabel => 'غيّر حجم اللوحة';
+
+  @override
+  String gitGraphLane(int lane, int lanes) {
+    return 'خط الفرع $lane من $lanes';
+  }
+
+  @override
+  String gitGraphLaneMerge(int lane, int lanes) {
+    return 'خط الفرع $lane من $lanes، كوميت دمج';
   }
 }

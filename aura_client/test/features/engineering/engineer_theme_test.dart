@@ -96,7 +96,8 @@ void main() {
     final themed = {for (final r in routes) if (r is EngineerRoute) r.path};
     final shouldBe = {
       for (final r in routes)
-        if (r.redirect == null && ShellLayout.isEngineerPath(r.path)) r.path,
+        // A page that only guards its own entry (a redirect plus a builder) is still a page.
+        if ((r.redirect == null || r is EngineerRoute) && ShellLayout.isEngineerPath(r.path)) r.path,
     };
     expect(themed, shouldBe);
     expect(

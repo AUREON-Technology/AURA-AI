@@ -8,6 +8,9 @@ library;
 
 import 'package:aura_client/features/engineering/presentation/hostd_pairing_flow.dart';
 import 'package:aura_client/core/hostd/hostd_providers.dart';
+import 'package:aura_client/desktop/agent/chat_history.dart';
+import 'package:aura_client/desktop/agent/composer_suggestions.dart';
+import 'package:aura_client/desktop/diagnostics/diagnostics_notifier.dart';
 import 'package:aura_client/desktop/host/host_access.dart';
 import 'package:collection/collection.dart';
 import 'package:flutter/material.dart';
@@ -31,6 +34,7 @@ import 'package:aura_client/features/engineering/presentation/engineer_consent_s
 import 'package:aura_client/features/engineering/presentation/git_init_prompt.dart';
 import 'package:aura_client/desktop/state/state_notifiers.dart';
 import 'package:aura_client/l10n/l10n.dart';
+import 'package:aura_client/features/chat/presentation/widgets/chat_model_chip.dart';
 
 const _engineerAgentId = kEngineerAgentId;
 
@@ -130,7 +134,12 @@ class _AgentPanelState extends ConsumerState<AgentPanel> {
         // WP4 (D-09): each Engineer chat works in its own git worktree (branch `aura/task-…`),
         // reviewed and merged from Agent tasks in Source Control.
         .sendMessage(
-          text,
+          // `@problems` and `@changes` become the real lists before the model sees them.
+          expandMentions(
+            text,
+            problems: ref.read(diagnosticsNotifierProvider).byFile,
+            changes: ref.read(gitNotifierProvider).files,
+          ),
           conversationId: conversationId,
           agentId: ref.read(activeAgentIdProvider),
           workspaceRoot: workspaceRoot,
@@ -150,7 +159,7 @@ class _AgentPanelState extends ConsumerState<AgentPanel> {
     // G-14a: a confirmation still waiting from before a restart comes back with its card.
     ref.watch(pendingConfirmationRehydrationProvider(conversationId));
     final workspaceRoot = ref.watch(workspaceNotifierProvider).activeWorkspace?.rootPath;
-    final (personaLabel, personaIcon) = personaDisplay(_engineerAgentId);
+    final (_, personaIcon) = personaDisplay(_engineerAgentId);
     final locked = switch (ref.watch(agentsProvider)) {
       AsyncData(:final value) => !engineerUsable(value),
       _ => false,
@@ -170,7 +179,7 @@ class _AgentPanelState extends ConsumerState<AgentPanel> {
     );
 
     return EngineerConsentPromptListener(
-      child: Container(
+      child: ChatModelPromptListener(child: Container(
         color: palette.panel,
         child: Column(
           children: [
@@ -182,12 +191,22 @@ class _AgentPanelState extends ConsumerState<AgentPanel> {
                   Icon(personaIcon, size: 16, color: palette.brandOnSurfaceText),
                   const SizedBox(width: AuraSpacing.xs),
                   Expanded(
-                    child: Text(
-                      personaLabel,
-                      style: TextStyle(fontWeight: FontWeight.w600, color: palette.textPrimary, fontSize: 13),
+                    child: Semantics(
+                      header: true,
+                      child: Text(
+                        context.l10n.chatPanelTitle,
+                        style: TextStyle(fontWeight: FontWeight.w600, color: palette.textPrimary, fontSize: 13),
+                      ),
                     ),
                   ),
-                  _TaskSwitcher(activeSessionId: conversationId),
+                  IconButton(
+                    key: const Key('chat-new-button'),
+                    tooltip: context.l10n.chatPanelNew,
+                    icon: Icon(Icons.add, size: 18, color: palette.textSecondary),
+                    visualDensity: VisualDensity.compact,
+                    onPressed: () => ref.read(chatViewModelProvider.notifier).startNewSession(),
+                  ),
+                  const ChatHistoryButton(),
                 ],
               ),
             ),
@@ -264,6 +283,16 @@ class _AgentPanelState extends ConsumerState<AgentPanel> {
             ),
             PendingActionsCard(conversationId: conversationId),
             const _HostRequiredBanner(),
+            ComposerSuggestions(
+              controller: _controller,
+              onAction: (action) {
+                if (action == ChatAction.newChat) {
+                  ref.read(chatViewModelProvider.notifier).startNewSession();
+                } else if (action == ChatAction.clear) {
+                  _controller.clear();
+                }
+              },
+            ),
             ChatComposer(
               controller: _controller,
               isMobile: true,
@@ -274,74 +303,10 @@ class _AgentPanelState extends ConsumerState<AgentPanel> {
             ],
           ],
         ),
-      ),
+      )),
     );
   }
 }
-
-/// D7 Part B prerequisite: lets a task = a chat session, the way Part B's per-task isolated git
-/// worktrees need. Scoped to Engineer-persona sessions only (`agentConversationsStreamProvider`),
-/// so this never shows a mobile Copilot session for a different persona.
-class _TaskSwitcher extends ConsumerWidget {
-  const _TaskSwitcher({required this.activeSessionId});
-
-  final String activeSessionId;
-
-  String _labelFor(BuildContext context, String sessionId) {
-    if (sessionId == 'default_session') return context.l10n.agentTaskDefault;
-    final suffix = sessionId.split('_').last;
-    return context.l10n.agentTaskLabel(suffix.length >= 5 ? suffix.substring(suffix.length - 5) : suffix);
-  }
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final palette = AuraPalette.of(context);
-    final sessionsAsync = ref.watch(agentConversationsStreamProvider(_engineerAgentId));
-    final sessions = sessionsAsync.asData?.value ?? const <String>[];
-    final allSessions = sessions.contains(activeSessionId) ? sessions : [activeSessionId, ...sessions];
-
-    return PopupMenuButton<String>(
-      tooltip: context.l10n.agentSwitchTask,
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Icon(Icons.expand_more, size: 16, color: palette.textSecondary),
-          const SizedBox(width: 2),
-          ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 90),
-            child: Text(
-              _labelFor(context, activeSessionId),
-              overflow: TextOverflow.ellipsis,
-              style: TextStyle(fontSize: 11, color: palette.textSecondary),
-            ),
-          ),
-        ],
-      ),
-      itemBuilder: (context) => [
-        PopupMenuItem(value: '__new__', child: Text(context.l10n.agentNewTask)),
-        const PopupMenuDivider(),
-        ...allSessions.map((session) => PopupMenuItem(
-              value: session,
-              child: Row(
-                children: [
-                  SizedBox(width: 14, child: session == activeSessionId ? const Icon(Icons.check, size: 14) : null),
-                  const SizedBox(width: 6),
-                  Expanded(child: Text(_labelFor(context, session), overflow: TextOverflow.ellipsis)),
-                ],
-              ),
-            )),
-      ],
-      onSelected: (value) {
-        if (value == '__new__') {
-          ref.read(chatViewModelProvider.notifier).startNewSession();
-        } else {
-          ref.read(chatViewModelProvider.notifier).selectSession(value);
-        }
-      },
-    );
-  }
-}
-
 
 /// The Engineer is not usable in the active workspace. When another of the person's workspaces
 /// includes it (a team member whose own workspace is on Free), say which and offer to switch:

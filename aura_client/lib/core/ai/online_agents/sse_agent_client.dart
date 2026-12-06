@@ -10,6 +10,7 @@ import '../../hostd/hostd_providers.dart';
 import '../../platform/aura_platform.dart';
 import '../../network/aura_api_error.dart';
 import '../../security/device_validation_service.dart';
+import '../chat_model_choice.dart';
 import '../vision/chat_images.dart';
 import '../../../features/chat/data/turn_meta.dart';
 import 'llm_timeouts.dart';
@@ -190,8 +191,16 @@ Map<String, dynamic> chatStreamBody({
   String? workspaceRoot,
   bool desktopTaskIsolation = false,
   String? hostDeviceId,
+  Map<String, dynamic> modelFields = const {},
+  bool confirmModelOverride = false,
 }) {
   return {
+    // The chat's own model choice (`model`, or `routing_policy` / `require_local`); empty for
+    // Automatic, so such a turn is exactly the body it was before the picker existed.
+    ...modelFields,
+    // The person confirmed sending this chat's content to the model they named, past its data
+    // ceiling. Only meaningful with `model`; the server ignores it otherwise.
+    if (confirmModelOverride && modelFields.containsKey('model')) "confirm_model_override": true,
     "message": message,
     "session_id": sessionId,
     "agent": agentId,
@@ -315,6 +324,12 @@ class SseAgentClient {
   }) async* {
     final cid = correlationId ?? _uuid.v4();
     try {
+      // The model this conversation was told to use, from this device's store (a conversation is
+      // its session id). Read here rather than passed in, so the method keeps the signature every
+      // caller and test double has. A one-shot confirmation (answer to `model_override_required`)
+      // is consumed by exactly this send.
+      final choice = await _ref.read(chatModelChoiceStoreProvider).load(sessionId);
+      final confirmModelOverride = _ref.read(chatModelConfirmationsProvider.notifier).consume(sessionId);
       final request = http.Request('POST', Uri.parse(_url));
       Future<void> applyAuth(http.Request req) async {
         req.headers['Content-Type'] = 'application/json';
@@ -343,6 +358,8 @@ class SseAgentClient {
         workspaceRoot: workspaceRoot,
         desktopTaskIsolation: desktopTaskIsolation,
         hostDeviceId: isDesktopApp ? localHostDeviceId(_ref, appBackendUrl: _backendUrl) : null,
+        modelFields: choice.toRequestFields(),
+        confirmModelOverride: confirmModelOverride,
       ));
 
       var response = await client.send(request).timeout(kLlmConnectTimeout);

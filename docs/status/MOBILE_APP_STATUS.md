@@ -10,6 +10,27 @@ iOS:
 
 Evidence scale and refresh steps: [README.md](README.md).
 
+## Update 2026-12-05 (phone Engineer tab, later phases: blocks, reconnect, joined IDE sessions, projects; branch `anas/aura-ide-phone`)
+
+**BUILT and TESTED locally, client only, not CI-run, not live, not run against a real gateway or IDE.**
+Spec `docs/superpowers/specs/2026-12-05-aura-ide-phone-later-phases-design.md`. Coded against the
+IDE backend contract (`anas/aura-ide-backend`, sections 2 to 5), which is **not on `main`**: on a
+gateway without `/remote/*` each page says so in words and offers nothing it cannot do.
+
+- **Connected desktops and pairing:** `GET /remote/desktops`, a key shown on the phone
+  (`POST /remote/pair/keys`, polled), Disconnect, and **Reconnect** for a link left idle.
+- **Activity** shows command, test and diff blocks (`blocks` on run rows); an unknown block type is
+  skipped. Blocks do not yet show live inside the phone's own Engineer chat.
+- **Joined IDE session** (`/engineer-remote-session/:id`): follows the session by long-poll, shows
+  messages, steps, output and changed files (tap for the IDE-reported diff), Send and Stop as
+  commands, and approvals through the existing approvals banner (`/approvals` + `POST /chat`), never
+  as a command. A 409 `link_idle` offers Reconnect; `desktop_offline` says nothing was sent.
+- **Projects** (Engineer menu): the IDE's projects with computer, branch, file and session counts, and
+  each project's sessions. Read only.
+
+Evidence: see the latest `flutter analyze` / `flutter test` counts in the PR. **Not shown:** following
+a live session, an approval round trip, an idle disconnect on a real clock.
+
 ## Update 2026-12-05 (phone Engineer tab: alerts, quiet hours, Remote Control status, changes; branch `anas/aura-ide-phone`)
 
 **BUILT and TESTED locally, not CI-run, not live, not run on a device. Client only: the server routes it reads (quiet hours, run diffs, `/host/devices`, session alerts) are the backend session's and are not on `main`.** Spec

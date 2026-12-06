@@ -32,12 +32,21 @@ from aura_core.adapters.github_oauth import (
     GitHubOAuthError,
     exchange_code,
     fetch_authenticated_user,
+    revoke_token,
 )
 from aura_core.config.settings import GitHubSettings
 from infrastructure.db import github_identity_repo
 from infrastructure.db.base import get_db
 from infrastructure.db.models import User
-from services.github_oauth_state import consume_state, peek_state, store_state
+from services.github_oauth_state import (
+    clear_spent,
+    consume_state,
+    is_spent,
+    mark_spent,
+    peek_state,
+    shared_store_available,
+    store_state,
+)
 from services.jwt_auth import verify_access_token
 
 logger = logging.getLogger("aura.github_integration")
@@ -88,6 +97,17 @@ async def connect(request: Request, user_info: dict = Depends(verify_access_toke
 
     await require_engineer(request, user_info)
 
+    if not shared_store_available():
+        # More than one gateway worker and no Redis: /callback would usually land on a worker
+        # that never saw this state and fail with "expired". Refuse now, with the reason.
+        raise HTTPException(
+            status_code=503,
+            detail=(
+                "GitHub connect needs the shared state store; Redis is not available "
+                "(set AURA_REDIS_URL, or run a single worker)."
+            ),
+        )
+
     state = secrets.token_urlsafe(32)
     store_state(state, user_info["uid"])
 
@@ -112,13 +132,42 @@ def _page(title: str, body: str, *, status_code: int = 200) -> HTMLResponse:
     )
 
 
+_CLOSE = "<p>You can close this window and return to AURA.</p>"
+_RESTART = "<p>Close this window, return to AURA and start the connection again.</p>"
+
+
+def _failure(title: str, reason: str, status_code: int, *, restart: bool = True) -> HTMLResponse:
+    """A browser-facing failure: HTML, never the JSON ``{"detail": ...}`` an API client gets.
+    ``reason`` is fixed text written here; nothing from the request or from GitHub is echoed."""
+    return _page(
+        title, f"<p>{html.escape(reason)}</p>{_RESTART if restart else _CLOSE}", status_code=status_code
+    )
+
+
+def _not_configured_page() -> HTMLResponse:
+    return _failure(
+        "GitHub connect is not available",
+        "GitHub connection is not set up on this AURA deployment.",
+        503, restart=False,
+    )
+
+
+def _is_configured(settings: GitHubSettings) -> bool:
+    return bool(settings.oauth_enabled and settings.oauth_client_id and settings.oauth_callback_url)
+
+
+_EXPIRED = ("This link expired", "This connection link has expired or was already used.")
+
+
 @router.get("/callback", response_class=HTMLResponse)
 async def callback(
-    code: str = Query(...),
-    state: str = Query(...),
+    code: str | None = Query(None),
+    state: str | None = Query(None),
+    error: str | None = Query(None),
+    error_description: str | None = Query(None),  # accepted, deliberately never echoed
     db: AsyncSession = Depends(get_db),
 ):
-    """GitHub redirects here after the user approves the authorization request.
+    """GitHub redirects here after the user approves -- or cancels -- the authorization request.
 
     It does not link anything (F-08). The flow is started by whoever holds a JWT, but finished by
     whichever browser opens GitHub's redirect, and those need not be the same person: anyone
@@ -128,14 +177,36 @@ async def callback(
     attacker's engineer agent then acting on the victim's repositories. So the callback shows
     which AURA account the GitHub account would be connected to, and only an explicit
     confirmation from this browser (``/callback/confirm``) spends the ``state`` and the code.
+
+    Every outcome is an HTML page, because a person's browser is looking at it: a cancel on
+    GitHub's page (``?error=access_denied&state=...``, no ``code`` -- assumed from GitHub's
+    behaviour, the public docs do not spell out the web-flow parameters), a missing parameter, an
+    expired state, an unknown user and an unconfigured deployment each get a short explanation
+    and the right status code. A denial also spends the pending ``state`` so it cannot be
+    replayed.
     """
     settings = _settings()
-    _require_configured(settings)
+    if not _is_configured(settings):
+        return _not_configured_page()
+
+    if error:
+        if state:
+            consume_state(state)
+        logger.info("GitHub authorization was not completed: %s", error[:40])
+        if error == "access_denied":
+            return _failure("Connection cancelled", "You cancelled the connection, so nothing was connected.", 400)
+        return _failure("GitHub did not complete the connection", "GitHub did not authorize the connection.", 400)
+
+    if not code or not state:
+        return _failure("This link is incomplete", "The connection link is missing information.", 400)
 
     auth_subject = peek_state(state)
     if auth_subject is None:
-        raise HTTPException(status_code=400, detail="This connection link has expired or was already used.")
-    user = await _get_user(db, auth_subject)
+        return _failure(*_EXPIRED, 400)
+    try:
+        user = await _get_user(db, auth_subject)
+    except HTTPException:
+        return _failure("Sign in again", "AURA could not find your account. Sign in to the app and try again.", 404)
 
     return _page(
         "Connect GitHub to AURA?",
@@ -153,18 +224,37 @@ async def callback(
 
 @router.post("/callback/confirm", response_class=HTMLResponse)
 async def confirm_callback(
-    code: str = Form(...),
-    state: str = Form(...),
+    code: str | None = Form(None),
+    state: str | None = Form(None),
     db: AsyncSession = Depends(get_db),
 ):
-    """The confirmation the callback page posts. Spends the single-use ``state`` and the code."""
+    """The confirmation the callback page posts. Spends the single-use ``state`` and the code.
+
+    A second POST of the same form (double click, browser retry) finds the state already spent;
+    if that state was spent in the last two minutes it gets a friendly "already submitted" page
+    instead of an error. That marker never allows a second exchange or a second link: the
+    exchange still requires ``consume_state`` to succeed.
+    """
     settings = _settings()
-    _require_configured(settings)
+    if not _is_configured(settings):
+        return _not_configured_page()
+    if not code or not state:
+        return _failure("This link is incomplete", "The connection request is missing information.", 400)
 
     auth_subject = consume_state(state)
     if auth_subject is None:
-        raise HTTPException(status_code=400, detail="This connection link has expired or was already used.")
+        if is_spent(state):
+            return _page("Already submitted", "<p>This connection was already submitted.</p>" + _CLOSE)
+        return _failure(*_EXPIRED, 400)
+    mark_spent(state)
 
+    try:
+        user = await _get_user(db, auth_subject)
+    except HTTPException:
+        clear_spent(state)
+        return _failure("Sign in again", "AURA could not find your account. Sign in to the app and try again.", 404)
+
+    token = None
     try:
         token = await exchange_code(
             client_id=settings.oauth_client_id,
@@ -175,13 +265,18 @@ async def confirm_callback(
         github_user = await fetch_authenticated_user(token.access_token)
     except GitHubOAuthError as exc:
         logger.warning("GitHub OAuth exchange failed: %s", exc)
-        raise HTTPException(status_code=502, detail="GitHub did not accept the connection request.")
+        clear_spent(state)
+        if token is not None:
+            await _revoke(settings, token.access_token)
+        return _failure("GitHub did not accept the request", "GitHub did not accept the connection request.", 502)
 
-    user = await _get_user(db, auth_subject)
     existing = await github_identity_repo.get_by_github_user_id(db, github_user["id"])
     if existing is not None and existing.user_id != user.id:
         # One GitHub account belongs to one AURA account. Without this, the page above is the
         # only thing standing between an attacker's link and a victim who clicks through it.
+        # The token just obtained is not stored anywhere, so end it at GitHub too.
+        clear_spent(state)
+        await _revoke(settings, token.access_token)
         return _page(
             "This GitHub account is already connected",
             "<p>It is connected to a different AURA account. Disconnect it there first.</p>",
@@ -213,11 +308,31 @@ async def confirm_callback(
     )
 
 
+async def _revoke(settings: GitHubSettings, access_token: str) -> bool:
+    return await revoke_token(
+        client_id=settings.oauth_client_id,
+        client_secret=settings.oauth_client_secret,
+        access_token=access_token,
+    )
+
+
 @router.get("/status")
 async def status(
     user_info: dict = Depends(verify_access_token),
     db: AsyncSession = Depends(get_db),
 ):
+    """The caller's connection. Existing keys are unchanged; additive since the 2026-12 audit:
+
+    * ``usable`` (bool) -- whether the engineer's GitHub tools can act on the connection right
+      now. ``connected`` only says a row exists.
+    * ``reason`` (str) -- ``"ok"``; ``"token_expired"`` (access token expired, no refresh token
+      stored); ``"refresh_expired"`` (both expired). An expired access token with a live refresh
+      token is ``usable`` (refreshed on next use). A refresh GitHub rejects is not detectable
+      from stored data, so ``"refresh_failed"`` is never emitted here.
+    * ``refresh_token_expires_at`` (ISO 8601 | null).
+
+    Not connected: ``{"connected": false}`` as before.
+    """
     user = await _get_user(db, user_info["uid"])
     identity = await github_identity_repo.get_by_user(db, user)
     if identity is None:
@@ -230,7 +345,19 @@ async def disconnect(
     user_info: dict = Depends(verify_access_token),
     db: AsyncSession = Depends(get_db),
 ):
+    """Deletes the stored connection, after a best-effort revoke of the access token at GitHub.
+
+    ``revoked`` is additive and says whether GitHub confirmed the revoke; a failed or skipped
+    revoke never blocks the local delete. Note GitHub's endpoint ends that access token only --
+    the user's authorization of the App itself stays until they remove it in GitHub settings.
+    """
     user = await _get_user(db, user_info["uid"])
+    revoked = False
+    identity = await github_identity_repo.get_by_user(db, user)
+    if identity is not None:
+        token = github_identity_repo.access_token_of(identity)
+        if token:
+            revoked = await _revoke(_settings(), token)
     removed = await github_identity_repo.delete(db, user)
     await db.commit()
-    return {"disconnected": removed}
+    return {"disconnected": removed, "revoked": revoked}

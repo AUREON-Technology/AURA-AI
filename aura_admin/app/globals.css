@@ -32,6 +32,12 @@
   --bad: #f87171;
   --info: #38bdf8;
   --super: #c4b5fd;
+  /* Text on a status pill (12 px, so 4.5:1 on the soft tint over every surface, tests/unit/
+     pill-contrast.spec.ts). Dark: ok and warn are the status colours themselves; bad is one step
+     lighter because #f87171 was 4.17:1 on a hovered row. */
+  --ok-text: #10b981;
+  --warn-text: #f59e0b;
+  --bad-text: #fca5a5;
   --ok-soft: rgba(16, 185, 129, 0.14);
   --warn-soft: rgba(245, 158, 11, 0.14);
   --bad-soft: rgba(248, 113, 113, 0.14);
@@ -61,6 +67,12 @@
     --bad: #dc2626;
     --info: #0369a1;
     --super: #6d28d9;
+    /* Light: the status colours are for icons and large marks; on a tinted 12 px pill they were
+       4.76 / 4.38 / 4.27:1 on a card and 4.09 / 3.76 / 3.65 on a hovered row. One step darker
+       (emerald-800, amber-800, red-700) clears 4.5:1 on card, hover, surface-variant and page. */
+    --ok-text: #065f46;
+    --warn-text: #92400e;
+    --bad-text: #b91c1c;
     --ok-soft: rgba(4, 120, 87, 0.1);
     --warn-soft: rgba(180, 83, 9, 0.1);
     --bad-soft: rgba(220, 38, 38, 0.08);
@@ -91,6 +103,9 @@
   --color-bad: var(--bad);
   --color-info: var(--info);
   --color-super: var(--super);
+  --color-ok-text: var(--ok-text);
+  --color-warn-text: var(--warn-text);
+  --color-bad-text: var(--bad-text);
   --color-ok-soft: var(--ok-soft);
   --color-warn-soft: var(--warn-soft);
   --color-bad-soft: var(--bad-soft);

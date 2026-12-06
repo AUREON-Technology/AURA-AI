@@ -13,7 +13,9 @@ import 'package:aura_client/core/network/aura_failure.dart';
 import 'package:aura_client/core/network/aura_failure_view.dart';
 import 'package:aura_client/core/workspaces/active_workspace.dart';
 import 'package:aura_client/features/chat/data/agents_repository.dart' show AgentInfo, agentsProvider;
+import 'package:aura_client/features/chat/data/approval_gate.dart';
 import 'package:aura_client/features/chat/data/chat_repository.dart';
+import 'package:aura_client/features/chat/data/server_approvals.dart';
 import 'package:aura_client/features/chat/data/turn_meta.dart';
 import 'package:aura_client/features/chat/presentation/chat_scroll.dart';
 import 'package:aura_client/features/chat/presentation/chat_view_model.dart';
@@ -25,10 +27,15 @@ import 'package:aura_client/features/chat/presentation/widgets/server_approvals_
 import 'package:aura_client/features/workspaces/presentation/share_with_team_button.dart';
 import 'package:aura_client/l10n/l10n.dart';
 
+import '../data/engineer_session_notice.dart';
 import '../data/engineer_sessions.dart';
+import '../data/host_devices_repository.dart';
 import 'engineer_consent_sheet.dart';
+import 'engineer_drafts.dart';
+import 'engineer_session_notice_bar.dart';
 import 'engineer_session_status.dart';
 import 'git_init_prompt.dart';
+import 'package:aura_client/features/chat/presentation/widgets/chat_model_chip.dart';
 
 /// Where a send from this page would work. [known] is false while the person has to choose.
 typedef _Folder = ({bool known, String? path});
@@ -63,16 +70,32 @@ class _EngineerSessionPageState extends ConsumerState<EngineerSessionPage> {
   final _controller = TextEditingController();
   final _scroll = StickyBottomController();
 
-  /// Set once the person picks a folder, or "none", on this page.
-  bool _picked = false;
-  String? _pickedPath;
   bool _choosing = false;
   bool _openedSent = false;
 
   String get _id => widget.sessionId;
 
+  /// What was typed and chosen here before this page was last disposed (a resize across the
+  /// split width moves the page between layouts), and where it is saved from now on.
+  late final ProviderContainer _container = ProviderScope.containerOf(context, listen: false);
+
+  @override
+  void initState() {
+    super.initState();
+    _controller.text = _container.read(engineerSessionDraftProvider(_id)).text;
+    _controller.addListener(_saveDraft);
+  }
+
+  /// Saved after the frame: the opening message is set while the page builds, and a provider
+  /// must not change during a build.
+  void _saveDraft() {
+    final text = _controller.text;
+    Future.microtask(() => _container.read(engineerSessionDraftProvider(_id).notifier).setText(text));
+  }
+
   @override
   void dispose() {
+    _controller.removeListener(_saveDraft);
     _controller.dispose();
     _scroll.dispose();
     super.dispose();
@@ -82,7 +105,8 @@ class _EngineerSessionPageState extends ConsumerState<EngineerSessionPage> {
   /// was started with; none. A session with history that this device never ran has to ask, so the
   /// folder remembered for another chat is never used silently.
   _Folder _folderFor(List<Message> messages) {
-    if (_picked) return (known: true, path: _pickedPath);
+    final draft = ref.read(engineerSessionDraftProvider(_id));
+    if (draft.picked) return (known: true, path: draft.pickedPath);
     for (final message in messages.reversed) {
       if (message.role == 'assistant' && message.turnMetaJson != null) {
         return (known: true, path: TurnMeta.decode(message.turnMetaJson).workspaceRoot);
@@ -93,8 +117,7 @@ class _EngineerSessionPageState extends ConsumerState<EngineerSessionPage> {
   }
 
   void _pick(String? path) => setState(() {
-        _picked = true;
-        _pickedPath = path;
+        ref.read(engineerSessionDraftProvider(_id).notifier).setFolder(path);
         _choosing = false;
       });
 
@@ -163,6 +186,56 @@ class _EngineerSessionPageState extends ConsumerState<EngineerSessionPage> {
     // Saving the automatic name unchanged would freeze it; only a real change is a title.
     if (!custom && name.trim() == current) return;
     await repo.renameConversation(_id, name);
+  }
+
+  /// The state this session shows in words, if any (phone spec 6.3). See [engineerSessionNoticeFrom].
+  EngineerSessionNotice? _notice(List<Message> messages, {required String? path, required HostFoldersState? computer}) {
+    final onComputer = path != null;
+    final paired = onComputer ? ref.watch(pairedComputersProvider).value : null;
+    final expiries = ref.watch(serverApprovalExpiriesProvider).value;
+    final reply = messages.where((m) => m.role == 'assistant').lastOrNull;
+    var expired = false;
+    if (reply != null && reply.turnMetaJson != null && ref.watch(streamingMessageIdProvider(_id)) == null) {
+      final meta = TurnMeta.decode(reply.turnMetaJson);
+      if (meta.pendingToolCalls.isNotEmpty && !meta.confirmationResolved) {
+        final id = meta.pendingToolCalls.map((c) => c.approvalId).whereType<String>().firstOrNull;
+        final by = approvalExpiry(serverExpiresAt: id == null ? null : expiries?[id], raisedAt: reply.createdAt);
+        expired = by != null && !by.isAfter(DateTime.now());
+      }
+    }
+    return engineerSessionNoticeFrom(
+      onComputer: onComputer,
+      hasPairedComputer: paired == null || !paired.supported ? null : paired.computers.isNotEmpty,
+      computerOnline: computer == null ? null : computer != HostFoldersState.notConnected,
+      linkIdle: paired?.computers.any((c) => c.idle) ?? false,
+      approvalExpired: expired,
+    );
+  }
+
+  Future<void> _noticeAction(EngineerSessionNotice notice, List<Message> messages) async {
+    switch (notice) {
+      case EngineerSessionNotice.notPaired:
+        unawaited(context.push('/engineer-remote-control'));
+      case EngineerSessionNotice.remoteEnded:
+        final idle = ref.read(pairedComputersProvider).value?.computers.where((c) => c.idle).firstOrNull;
+        if (idle == null) return;
+        try {
+          await ref.read(hostDevicesRepositoryProvider).reconnect(idle.linkId);
+        } catch (e) {
+          if (mounted) AuraSnackbar.show(context, message: AuraFailure.from(e).message, kind: AuraSnackbarKind.error);
+        }
+        ref.invalidate(pairedComputersProvider);
+        ref.invalidate(hostFoldersProvider);
+      case EngineerSessionNotice.approvalExpired:
+        // The same message again, as a new turn with a new approval: through the ordinary send, so
+        // the consent and the folder rules still apply.
+        final last = messages.where((m) => m.role == 'user').lastOrNull;
+        if (last == null) return;
+        _controller.text = last.content;
+        await _send();
+      case EngineerSessionNotice.waitingAtComputer:
+        break;
+    }
   }
 
   Future<void> _archive() async {
@@ -234,12 +307,24 @@ class _EngineerSessionPageState extends ConsumerState<EngineerSessionPage> {
     final computer = path != null || folder?.known == false || _choosing ? ref.watch(hostFoldersProvider) : null;
     final problem = path != null && computer != null ? _computerProblem(computer, path) : null;
     final team = ref.watch(activeWorkspaceProvider)?.isTeam ?? false;
+    final notice = messages == null ? null : _notice(messages, path: path, computer: computer?.value?.state);
 
     return EngineerConsentPromptListener(
-      child: Scaffold(
+      child: ChatModelPromptListener(child: Scaffold(
         backgroundColor: palette.background,
         appBar: AppBar(
           backgroundColor: palette.background,
+          // Beside the list the page has no route to leave: a close control puts the pane back to
+          // its prompt, and the list keeps its place.
+          automaticallyImplyLeading: widget.onClosed == null,
+          leading: widget.onClosed == null
+              ? null
+              : IconButton(
+                  key: const ValueKey('engineer-pane-close'),
+                  tooltip: l10n.close,
+                  icon: const Icon(Icons.close),
+                  onPressed: widget.onClosed,
+                ),
           title: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             mainAxisSize: MainAxisSize.min,
@@ -282,6 +367,13 @@ class _EngineerSessionPageState extends ConsumerState<EngineerSessionPage> {
             ),
             PendingActionsCard(conversationId: _id),
             AuraReadableWidth(child: ServerApprovalsBanner(conversationId: _id, agentId: kEngineerAgentId)),
+            if (notice != null)
+              AuraReadableWidth(
+                child: EngineerSessionNoticeBar(
+                  notice: notice,
+                  onAction: () => unawaited(_noticeAction(notice, messages!)),
+                ),
+              ),
             if (folder != null)
               AuraReadableWidth(child: _folderBar(folder, computer: computer, problem: problem)),
             AuraReadableWidth(
@@ -291,12 +383,13 @@ class _EngineerSessionPageState extends ConsumerState<EngineerSessionPage> {
                 onSend: () => unawaited(_send()),
                 conversationId: _id,
                 agentId: kEngineerAgentId,
-                enabled: problem == null,
+                // Read-only where this phone is not paired with the computer.
+                enabled: problem == null && notice != EngineerSessionNotice.notPaired,
               ),
             ),
           ],
         ),
-      ),
+      )),
     );
   }
 

@@ -428,7 +428,8 @@ Rules:
 {{#authoring}}- To create or replace a file, add a generate step with arguments {"path": "<file>",
   "instructions": "<what the file must contain>"}, then a write_file tool step with
   {"path": "<same file>", "content": "${sN.output}"} that depends on it. One file per generate step.
-  Never put file contents in a plan.
+  Never put file contents in a plan. A generate step is only for files: to summarise, explain or
+  answer in text, use a respond step (or just answer), never a generate step with no path.
 {{/authoring}}
 Respond with JSON only. This example shows the shape for one tool step -- substitute your own
 id/kind/description/tool/arguments/depends_on for each step in your actual plan, do not copy

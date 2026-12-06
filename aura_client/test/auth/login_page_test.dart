@@ -5,6 +5,7 @@ library;
 import 'dart:async';
 
 import 'package:aura_client/core/auth/identity_service.dart';
+import 'package:aura_client/core/config/config.dart';
 import 'package:aura_client/core/design_system/design_system.dart';
 import 'package:aura_client/features/auth/presentation/auth_provider.dart';
 import 'package:aura_client/features/auth/presentation/login_page.dart';
@@ -150,10 +151,27 @@ void main() {
       {TargetPlatform.android, TargetPlatform.iOS, TargetPlatform.macOS}));
 
   group('appleSignInOffered', () {
-    test('iOS, macOS and the web offer Apple', () {
+    test('iOS and macOS offer Apple, whatever the web flag says', () {
       expect(appleSignInOffered(platform: TargetPlatform.iOS, isWeb: false), isTrue);
       expect(appleSignInOffered(platform: TargetPlatform.macOS, isWeb: false), isTrue);
-      expect(appleSignInOffered(platform: TargetPlatform.android, isWeb: true), isTrue);
+      expect(
+          appleSignInOffered(platform: TargetPlatform.iOS, isWeb: false, webConfigured: false),
+          isTrue);
+    });
+    test('the web offers Apple only when the build says Apple is configured (audit W-13)', () {
+      expect(appleSignInOffered(platform: TargetPlatform.android, isWeb: true, webConfigured: true),
+          isTrue);
+      expect(appleSignInOffered(platform: TargetPlatform.android, isWeb: true, webConfigured: false),
+          isFalse);
+      // A browser reports its host OS: Safari on a Mac must not bring Apple back.
+      expect(appleSignInOffered(platform: TargetPlatform.macOS, isWeb: true, webConfigured: false),
+          isFalse);
+      expect(appleSignInOffered(platform: TargetPlatform.iOS, isWeb: true, webConfigured: true),
+          isTrue);
+    });
+    test('a build with no APPLE_SIGN_IN_WEB define leaves it off', () {
+      expect(AppConfig.appleSignInOnWeb, isFalse);
+      expect(appleSignInOffered(platform: TargetPlatform.android, isWeb: true), isFalse);
     });
     test('Android, Linux and Windows apps do not', () {
       expect(appleSignInOffered(platform: TargetPlatform.android, isWeb: false), isFalse);

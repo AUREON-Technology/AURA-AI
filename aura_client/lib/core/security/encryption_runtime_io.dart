@@ -12,9 +12,16 @@ import 'package:uuid/uuid.dart';
 
 import 'encryption_key_backup.dart';
 
+/// A missing backup and an unreadable one are the same answer for every caller: no key.
+/// (The web version does the same.) It matters on sign-out, which looks for an existing key
+/// before generating one and must not fail because the support directory is unavailable.
 Future<String?> readEncryptionBackupKey() async {
-  final dir = await EncryptionKeyBackup.supportDirectory();
-  return EncryptionKeyBackup.readFrom(dir);
+  try {
+    final dir = await EncryptionKeyBackup.supportDirectory();
+    return EncryptionKeyBackup.readFrom(dir);
+  } catch (_) {
+    return null;
+  }
 }
 
 Future<void> writeEncryptionBackupKey(String keyB64) async {

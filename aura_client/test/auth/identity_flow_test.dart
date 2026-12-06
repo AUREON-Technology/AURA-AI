@@ -334,7 +334,11 @@ void main() {
       'cancelled-popup-request': IdentityErrorKind.cancelled,
       'web-context-canceled': IdentityErrorKind.cancelled,
       'canceled': IdentityErrorKind.cancelled,
-      'operation-not-allowed': IdentityErrorKind.unavailable,
+      // A provider or domain the Firebase project is not set up for is told apart (audit W-13).
+      'operation-not-allowed': IdentityErrorKind.notConfigured,
+      'unauthorized-domain': IdentityErrorKind.notConfigured,
+      'configuration-not-found': IdentityErrorKind.notConfigured,
+      'popup-blocked': IdentityErrorKind.popupBlocked,
       'something-new': IdentityErrorKind.unavailable,
     };
     for (final entry in table.entries) {

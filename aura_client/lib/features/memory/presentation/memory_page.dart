@@ -82,6 +82,7 @@ class MemoryPage extends ConsumerWidget {
               padding: const EdgeInsets.symmetric(horizontal: AuraSpacing.lg),
               child: AuraFailureView(
                 failure: AuraFailure.from(state.error),
+                showDetail: false,
                 compact: true,
                 onRetry: () => ref.read(memoryViewModelProvider.notifier).refresh(),
               ),
@@ -92,6 +93,7 @@ class MemoryPage extends ConsumerWidget {
                 : state.error != null && state.visible.isEmpty
                     ? AuraFailureView(
                         failure: AuraFailure.from(state.error),
+                        showDetail: false,
                         onRetry: () => ref.read(memoryViewModelProvider.notifier).refresh(),
                       )
                     : state.visible.isEmpty

@@ -88,6 +88,10 @@ x-hosted-providers: &hosted_providers
   # MAX_DATA_CLASSIFICATION=sensitive, WORKLOADS=engineer (the fence: without it a sensitive slot
   # receives every unhinted generation) and USER_TPD (per-person daily cap, shared through Redis).
   AURA_ALLOW_CLAUDE_INFERENCE: ${AURA_ALLOW_CLAUDE_INFERENCE:-false}
+  # Chat model picker: lets a person who pinned a model for a chat confirm sending content above
+  # that model's data ceiling. Off, the ceiling is absolute. Never covers a provider that may train
+  # on prompts. Defaults to "false", not empty, for the same reason as the flags above.
+  AURA_ALLOW_USER_MODEL_OVERRIDE: ${AURA_ALLOW_USER_MODEL_OVERRIDE:-false}
   AURA_LLM_COMPLEXITY_ROUTING: ${AURA_LLM_COMPLEXITY_ROUTING:-false}
   AURA_LLM_COMPLEXITY_THRESHOLD: ${AURA_LLM_COMPLEXITY_THRESHOLD:-0.5}
   AURA_PROVIDER_HOSTED1_KIND: ${AURA_PROVIDER_HOSTED1_KIND:-openai_compatible}

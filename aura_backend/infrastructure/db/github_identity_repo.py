@@ -3,12 +3,13 @@
 write boundary, using the same key ``aura_core``'s Postgres port decrypts with -- both read and
 write the same row, so both must agree on how it is encrypted.
 """
-from datetime import datetime
+from datetime import datetime, timezone
 
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from aura_core.adapters.secrets_crypto import encrypt_secret
+from aura_core.adapters.secrets_crypto import decrypt_secret, encrypt_secret
+from aura_core.domain.github_identity import token_usability
 
 from .models import GitHubIdentity, User
 
@@ -65,8 +66,28 @@ async def delete(db: AsyncSession, user: User) -> bool:
     return True
 
 
-def to_status_dict(identity: GitHubIdentity) -> dict:
-    """Public shape for ``GET /status`` -- never the tokens themselves."""
+def access_token_of(identity: GitHubIdentity) -> str | None:
+    """The plaintext access token, for the one caller that must hand it back to GitHub
+    (revocation on disconnect). ``None`` if it cannot be decrypted -- never raises."""
+    try:
+        return decrypt_secret(identity.access_token_enc)
+    except Exception:  # noqa: BLE001 -- a key change must not block a disconnect
+        return None
+
+
+def to_status_dict(identity: GitHubIdentity, *, now: datetime | None = None) -> dict:
+    """Public shape for ``GET /status`` -- never the tokens themselves.
+
+    ``usable``/``reason`` say whether the tools can act on the connection right now
+    (:func:`aura_core.domain.github_identity.token_usability`); ``connected`` only says a row
+    exists.
+    """
+    usable, reason = token_usability(
+        token_expires_at=identity.token_expires_at,
+        has_refresh_token=bool(identity.refresh_token_enc),
+        refresh_token_expires_at=identity.refresh_token_expires_at,
+        now=now or datetime.now(timezone.utc),
+    )
     return {
         "connected": True,
         "github_login": identity.github_login,
@@ -76,7 +97,13 @@ def to_status_dict(identity: GitHubIdentity) -> dict:
         "token_expires_at": (
             identity.token_expires_at.isoformat() if identity.token_expires_at else None
         ),
+        "refresh_token_expires_at": (
+            identity.refresh_token_expires_at.isoformat()
+            if identity.refresh_token_expires_at else None
+        ),
+        "usable": usable,
+        "reason": reason,
     }
 
 
-__all__ = ["get_by_user", "upsert", "delete", "to_status_dict"]
+__all__ = ["get_by_user", "upsert", "delete", "to_status_dict", "access_token_of"]

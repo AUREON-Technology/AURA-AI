@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:aura_client/core/network/aura_api_client.dart';
 import 'package:aura_client/core/workspaces/active_workspace.dart';
+import 'package:aura_client/features/engineering/data/cloud_execution.dart';
 import 'package:aura_client/l10n/l10n.dart';
 
 /// One persona from `GET /api/v3/agents` (`aura_core/agents/registry.py`'s
@@ -179,6 +180,7 @@ final agentsProvider = FutureProvider<List<AgentInfo>>((ref) async {
         .map((w) => WorkspaceSummary.fromJson(w.map((k, v) => MapEntry(k.toString(), v))))
         .where((w) => w.id.isNotEmpty)
         .toList(),
+    execution: CloudExecution.fromJson(decoded['execution']),
   );
 });
 
@@ -187,9 +189,13 @@ final agentsProvider = FutureProvider<List<AgentInfo>>((ref) async {
 /// turn uses the active workspace, so a team member whose own workspace has no Engineer is told
 /// where it is and offered a switch instead of a dead end.
 class AgentList extends UnmodifiableListView<AgentInfo> {
-  AgentList(super.source, {this.engineerWorkspaces = const []});
+  AgentList(super.source, {this.engineerWorkspaces = const [], this.execution = CloudExecution.unknown});
 
   final List<WorkspaceSummary> engineerWorkspaces;
+
+  /// What the server says cloud sessions can do for this caller (ADR-072); [CloudExecution.unknown]
+  /// from a server that sends no `execution` block.
+  final CloudExecution execution;
 }
 
 /// [AgentList.engineerWorkspaces] of the current list; empty while it loads, on an error, on an

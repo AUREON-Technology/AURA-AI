@@ -24,6 +24,10 @@ class AuraApiError implements Exception {
     this.details = const {},
   });
 
+  /// The `Idempotency-Key` of the write that failed without an answer (W-26); pass it to the
+  /// retry of the same logical write so a request that did land is not repeated.
+  String? get idempotencyKey => details['idempotency_key'] as String?;
+
   bool get isRetryable =>
       retryable ||
       statusCode == null ||
@@ -102,13 +106,34 @@ class AuraApiError implements Exception {
     );
   }
 
-  factory AuraApiError.unreachable([Object? cause]) {
+  /// Nothing answered (offline, DNS, CORS, a CSP block, an edge 502, a timeout).
+  ///
+  /// The message is a short localized sentence with no exception text or URL in it (W-12): a
+  /// browser's `ClientException: Failed to fetch, uri=...` told the user nothing and leaked the
+  /// host. The technical [cause] is kept in [details] (`cause`), for a "details" view and logs
+  /// only, never for display as the message.
+  factory AuraApiError.unreachable([Object? cause, String? correlationId, String? idempotencyKey]) {
     return AuraApiError(
       error: 'unreachable',
-      message: cause == null
-          ? currentL10n.coreApiErrorUnreachable
-          : currentL10n.coreApiErrorUnreachableCause('$cause'),
+      message: currentL10n.coreApiErrorUnreachable,
       retryable: true,
+      correlationId: correlationId,
+      details: {
+        if (cause != null) 'cause': '$cause',
+        'idempotency_key': ?idempotencyKey,
+      },
+    );
+  }
+
+  /// A failure on this device before or after the request (a token, encoding or attestation
+  /// error), which is not the network and is not helped by "retry later" (W-12).
+  factory AuraApiError.client(Object cause, [String? correlationId]) {
+    return AuraApiError(
+      error: 'client_error',
+      message: currentL10n.coreApiErrorClientFailure,
+      retryable: false,
+      correlationId: correlationId,
+      details: {'cause': '$cause'},
     );
   }
 

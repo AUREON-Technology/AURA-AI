@@ -1,9 +1,14 @@
+import 'dart:async';
+
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 import 'package:intl/intl.dart';
 
+import 'package:aura_client/core/design_system/components/aura_refresh_action.dart';
 import 'package:aura_client/core/design_system/design_system.dart';
 import 'package:aura_client/core/network/aura_failure.dart';
 import 'package:aura_client/core/network/aura_failure_view.dart';
@@ -11,8 +16,10 @@ import 'package:aura_client/features/chat/presentation/widgets/sandbox_diff_view
 import 'package:aura_client/features/chat/presentation/widgets/sandbox_terminal_view.dart';
 import 'package:aura_client/l10n/l10n.dart';
 
+import '../data/engineer_file_repository.dart' show EngineerFileTarget;
 import '../data/engineer_run_repository.dart';
 import 'engineer_changes_view.dart';
+import 'output_blocks_view.dart';
 
 /// "Activity": everything the Engineer agent has done -- PRs opened, branches created, commits
 /// made, sandbox commands run -- across every conversation, not scoped to one chat. Unlike the
@@ -30,7 +37,18 @@ class EngineerActivityPage extends StatelessWidget {
     final palette = AuraPalette.of(context);
     return Scaffold(
       backgroundColor: palette.background,
-      appBar: AppBar(backgroundColor: palette.background, title: Text(context.l10n.engineerActivityTitle)),
+      appBar: AppBar(
+        backgroundColor: palette.background,
+        title: Text(context.l10n.engineerActivityTitle),
+        actions: [
+          Consumer(
+            builder: (context, ref, _) => AuraRefreshAction(
+              isWeb: isWeb,
+              onRefresh: () => ref.refresh(engineerRunsProvider.future),
+            ),
+          ),
+        ],
+      ),
       body: EngineerRunsView(isWeb: isWeb),
     );
   }
@@ -441,11 +459,26 @@ class _EngineerRunDetailBody extends StatelessWidget {
             ],
           ),
         ],
-        if (run.path != null) ...[
+        if (run.blocks.isNotEmpty) ...[
+          const SizedBox(height: AuraSpacing.md),
+          OutputBlocksView(blocks: run.blocks),
+        ] else if (run.path != null) ...[
           const SizedBox(height: AuraSpacing.md),
           Text(run.path!, style: AuraTypography.code(palette, color: palette.textPrimary)),
           const SizedBox(height: AuraSpacing.xs),
           EngineerChangesView(run: run),
+          Align(
+            alignment: AlignmentDirectional.centerStart,
+            child: TextButton.icon(
+              key: const ValueKey('engineer-open-file'),
+              icon: const Icon(Icons.open_in_new, size: 16),
+              label: Text(context.l10n.engineerFileOpen),
+              onPressed: () => unawaited(context.push(
+                '/engineer-file',
+                extra: EngineerFileTarget.run(run.id, path: run.path!, added: run.linesAdded, removed: run.linesRemoved),
+              )),
+            ),
+          ),
         ] else if (run.sandboxTranscript != null &&
             run.sandboxTranscript!.trim().isNotEmpty) ...[
           const SizedBox(height: AuraSpacing.md),

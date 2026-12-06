@@ -38,8 +38,11 @@ from ..domain.errors import (
     AllProvidersFailedError,
     AuraError,
     BudgetExceededError,
+    CapabilityUnavailableError,
     ConfirmationInvalidError,
     ConsentRequiredError,
+    ModelOverrideRequiredError,
+    ModelUnavailableError,
     DependencyUnavailableError,
     OutputInvalidError,
     OverloadedError,
@@ -97,6 +100,9 @@ from ..domain.telemetry import (
 from ..domain.agent_runs import AgentBudget
 from ..execution.acceptance import AcceptanceReport, check_acceptance
 from ..execution.agentic_loop import AgentRunContext, RunBudgetGate, _accepts
+from ..domain.approval_holds import (
+    REASON_CANCELLED, REASON_EXPIRED, REASON_LOST, REASON_RESTORE_FAILED,
+)
 from ..execution.confirmations import PendingCall, PendingConfirmationStore, ResumedTurn
 from ..execution.critic import critique_answer
 from ..execution.engine import ExecutionOutcome, StepEvent
@@ -133,6 +139,8 @@ from .claims import claims_completed_action, unbacked_action_note
 from .turn_scope import current_turn_lookups, turn_lookup_scope
 
 __all__ = ["AIKernel", "TurnRequest", "TurnResult", "KernelDependencies"]
+
+_HOLD_REASONS = frozenset({REASON_EXPIRED, REASON_LOST, REASON_CANCELLED, REASON_RESTORE_FAILED})
 
 logger = get_logger("kernel")
 
@@ -213,6 +221,12 @@ class TurnRequest:
     strategy: ReasoningStrategy | None = None
     routing_policy: RoutingPolicy | None = None
     require_local: bool = False
+    #: The catalog id of the model the person pinned for this chat (chat model picker). Applied to
+    #: the generation that writes the answer, never to planning, summarising or retrieval, which
+    #: keep routing as before. ``confirm_model_override`` is their confirmation to send content
+    #: above that model's data ceiling; the router honours it only when the operator allows it.
+    pinned_model: str | None = None
+    confirm_model_override: bool = False
     capabilities: tuple[str, ...] = ()
     #: Server-issued ids (``pending_tool_calls[].approval_id``) of the held calls the user
     #: approved. A request carrying them *resumes that pending turn*: its stored plan runs -- it
@@ -441,6 +455,10 @@ class KernelDependencies:
     #: until the user approves them. `None` falls back to a process-local store, which is
     #: correct for one process; the container wires one over the shared cache (Redis).
     tool_confirmations: Any = None
+    #: `ApprovalHoldCoordinator` (`tools/approval_holds.py`, ADR-072 WP-06): the 24 h Engineer hold
+    #: window, and saving / restoring the cloud workspace around a held call. `None` -- the default,
+    #: and what the container wires unless `AURA_APPROVAL_HOLD_ENABLED` -- changes nothing.
+    approval_holds: Any = None
     #: `VisionEngine` (`vision/engine.py`, ADR-031). `None` means image turns fail with
     #: `dependency_unavailable`; text turns are unaffected.
     vision: Any = None
@@ -703,7 +721,7 @@ class AIKernel:
         budget: TurnBudget,
     ) -> TurnResult:
         deps = self._deps
-        resume = await self._claim_confirmation(request)
+        resume = await self._claim_confirmation(request, correlation)
         if resume is not None:
             request = self._resumed_request(request, resume)
         resolved_spec = self._resolve_agent(request)
@@ -791,7 +809,7 @@ class AIKernel:
             try:
                 if plan_decision.review and resume is None:
                     held = await self._hold_plan_for_review(
-                        request, planner_message, tool_declarations, tainted, turn_id
+                        request, planner_message, tool_declarations, tainted, turn_id, correlation
                     )
                 if held is not None and (held.held or held.plan is None):
                     outcome = None  # stopped at the gate, or nothing needed planning
@@ -839,7 +857,7 @@ class AIKernel:
                     if report.needs_confirmation:
                         needs_confirmation.append(report.tool)
                 pending_tool_calls = await self._hold_for_confirmation(
-                    request, turn_id, outcome
+                    request, turn_id, outcome, correlation
                 )
                 await self._record_engineer_runs(
                     request, turn_id, correlation, resolved_agent, outcome
@@ -909,7 +927,8 @@ class AIKernel:
             None if held is not None and held.held else self._acceptance(request, exec_outcome)
         )
         caveat, _caveat_findings = self._answer_caveat(
-            exec_outcome, answer, request.message, acceptance
+            exec_outcome, answer, request.message, acceptance,
+            evidence=self._context_evidence(caller_context),
         )
         if caveat:
             answer = f"{answer}\n\n{caveat}"
@@ -1111,7 +1130,7 @@ class AIKernel:
                 deps = self._deps
                 timings: dict[str, float] = {}
                 guard_records: list[Mapping[str, Any]] = []
-                resume = await self._claim_confirmation(request)
+                resume = await self._claim_confirmation(request, correlation)
                 if resume is not None:
                     request = self._resumed_request(request, resume)
                 resolved_spec = self._resolve_agent(request)
@@ -1199,7 +1218,7 @@ class AIKernel:
                     try:
                         if plan_decision.review and resume is None:
                             held = await self._hold_plan_for_review(
-                                request, planner_message, tool_declarations, tainted, turn_id
+                                request, planner_message, tool_declarations, tainted, turn_id, correlation
                             )
                         if held is None or not (held.held or held.plan is None):
                             with generation_purpose("planner"):
@@ -1249,7 +1268,7 @@ class AIKernel:
                         if report.needs_confirmation:
                             needs_confirmation.append(report.tool)
                     pending_tool_calls = await self._hold_for_confirmation(
-                        request, turn_id, outcome
+                        request, turn_id, outcome, correlation
                     )
                     await self._record_engineer_runs(
                         request, turn_id, correlation, resolved_agent, outcome
@@ -1307,6 +1326,8 @@ class AIKernel:
                     ),
                     policy=request.routing_policy,
                     require_local=request.require_local,
+                    pinned_provider=request.pinned_model,
+                    classification_override=request.confirm_model_override,
                     tools=(),
                     timeout_s=self._completion_timeout_s(),
                 )
@@ -1363,7 +1384,10 @@ class AIKernel:
                 acceptance = (
                     None if held is not None and held.held else self._acceptance(request, outcome)
                 )
-                caveat, caveat_findings = self._answer_caveat(outcome, answer, message, acceptance)
+                caveat, caveat_findings = self._answer_caveat(
+                    outcome, answer, message, acceptance,
+                    evidence=self._context_evidence(caller_context),
+                )
                 if caveat:
                     if caveat_findings:
                         yield {"type": "critic", "stage": "answer",
@@ -2300,8 +2324,15 @@ class AIKernel:
         return notes
 
     @staticmethod
+    def _context_evidence(caller_context: Sequence[CallerContext]) -> list[str]:
+        """Attached-document text the answer may legitimately cite. Without it the critic flags
+        a file or test named only in an attachment as "no tool result mentions" it."""
+        return [text for c in caller_context if (text := c.content())]
+
+    @staticmethod
     def _answer_caveat(
         outcome: Any, answer: str, message: str, acceptance: AcceptanceReport | None = None,
+        *, evidence: Sequence[str] = (),
     ) -> tuple[str, list[Any]]:
         """Caveat text to append to the answer, and the critic findings behind it (ADR-039).
 
@@ -2324,7 +2355,7 @@ class AIKernel:
                 findings = [
                     f for f in critique_answer(
                         answer, outcome.plan, user_message=message,
-                        observations=observe_plan(outcome.plan),
+                        observations=observe_plan(outcome.plan), extra_evidence=evidence,
                     )
                 ]
             except Exception:  # pragma: no cover - a critic bug must not fail the turn
@@ -2928,11 +2959,40 @@ class AIKernel:
         """A background task's holds wait ``AGENT_TASKS_APPROVAL_TTL_S`` (ADR-065): the person
         approves when they next look, not within the hour a chat turn allows. A store without
         the argument (an older double) is called as before."""
-        if not request.task_id or not _accepts(self._confirmations.issue, "ttl_s"):
+        if not request.task_id:
+            ttl = self._engineer_hold_ttl(request)
+            return {"ttl_s": ttl} if ttl and _accepts(self._confirmations.issue, "ttl_s") else {}
+        if not _accepts(self._confirmations.issue, "ttl_s"):
             return {}
         tasks = getattr(self._deps.settings, "agent_tasks", None)
         ttl = int(getattr(tasks, "approval_ttl_s", 0) or 0)
         return {"ttl_s": ttl} if ttl > 0 else {}
+
+    def _engineer_hold_ttl(self, request: TurnRequest) -> int | None:
+        """An Engineer session's hold waits 24 h (ADR-072 decision 3); Copilot's stays an hour, and a
+        background task keeps its own window. ``None`` unless the hold coordinator is on."""
+        holds = self._deps.approval_holds
+        ttl = holds.ttl_for_engineer() if holds is not None else None
+        if ttl and not request.task_id and getattr(self._resolve_agent(request), "id", None) == "engineer":
+            return ttl
+        return None
+
+    async def _note_hold(
+        self, request: TurnRequest, approval_ids: Mapping[str, str], correlation: CorrelationId | None,
+    ) -> None:
+        """Tell the hold coordinator a turn paused (ADR-072 WP-06): it records the wait and, when
+        the turn ends, saves the workspace and releases the sandbox. Engineer holds only; never
+        raises, and a coordinator that is off does nothing."""
+        holds = self._deps.approval_holds
+        ttl = self._engineer_hold_ttl(request)
+        if holds is None or not ttl or not approval_ids:
+            return
+        found = correlation or request.correlation_id
+        await holds.note_hold(
+            approval_ids=list(approval_ids.values()), user_id=request.user_id.value,
+            session_id=request.session_id.value if request.session_id else None,
+            correlation_id=found.value if found else None, ttl_s=ttl,
+        )
 
     def _authors_files(self, agent: Any) -> bool:
         """An Engineer turn with a file author wired writes files through ``generate`` steps
@@ -2961,6 +3021,11 @@ class AIKernel:
         )
 
         async def generate(step: Any) -> str:
+            if not step.arguments.get("path") and not step.arguments.get("instructions"):
+                # Not a file step: a planner (or `_parse_steps`'s unknown-kind fallback) used
+                # ``generate`` for "write a summary / the answer". Failing it would loop the
+                # replan into the same step and strand the turn; the reply composes the answer.
+                return "No file was named for this step, so nothing was written; the reply covers it."
             return await author.author(step, goal=message, planned_paths=planned, context=context)
 
         return {StepKind.GENERATE: generate}
@@ -3252,6 +3317,7 @@ class AIKernel:
         tools: Sequence[Mapping[str, Any]],
         tainted: bool,
         turn_id: TurnId,
+        correlation: CorrelationId | None = None,
     ) -> _ReviewHold:
         """``review`` mode: compose the plan, store it, and return it for the user to approve.
 
@@ -3292,6 +3358,7 @@ class AIKernel:
             workspace_root=request.workspace_root,
             host_device_id=request.host_device_id,
         )
+        await self._note_hold(request, approval_ids, correlation)
         summary = tuple(
             {
                 "id": step.id.value, "kind": str(step.kind), "status": str(step.status),
@@ -3335,7 +3402,9 @@ class AIKernel:
 
     # -- confirmations (ADR-006, F-04) --------------------------------------------------
 
-    async def _claim_confirmation(self, request: TurnRequest) -> ResumedTurn | None:
+    async def _claim_confirmation(
+        self, request: TurnRequest, correlation: CorrelationId | None = None,
+    ) -> ResumedTurn | None:
         """Consume the pending turn ``request.approval_ids`` approve; ``None`` without ids.
 
         Raises :class:`~aura_core.domain.errors.ConfirmationInvalidError` when the ids do not
@@ -3345,11 +3414,23 @@ class AIKernel:
             return None
         if self._deps.tools is None:
             raise ConfirmationInvalidError("tools are disabled on this server")
+        session_id = request.session_id.value if request.session_id else None
+        holds = self._deps.approval_holds
+        if holds is not None:
+            # ADR-072 WP-06: restore the saved workspace (or refuse: expired, lost) *before* the
+            # confirmation is consumed, so a refusal leaves nothing spent and nothing run.
+            correlation_id = (correlation or request.correlation_id)
+            await holds.before_resume(
+                request.approval_ids, user_id=request.user_id.value, session_id=session_id,
+                correlation_id=correlation_id.value if correlation_id else None,
+            )
         resume = await self._confirmations.claim(
             request.approval_ids,
             user_id=request.user_id.value,
-            session_id=request.session_id.value if request.session_id else None,
+            session_id=session_id,
         )
+        if holds is not None:
+            await holds.resumed(request.approval_ids, user_id=request.user_id.value, session_id=session_id)
         logger.info(
             "resuming a confirmed turn",
             extra={"origin_turn_id": resume.origin_turn_id,
@@ -3372,7 +3453,8 @@ class AIKernel:
         )
 
     async def _hold_for_confirmation(
-        self, request: TurnRequest, turn_id: TurnId, outcome: Any
+        self, request: TurnRequest, turn_id: TurnId, outcome: Any,
+        correlation: CorrelationId | None = None,
     ) -> list[Mapping[str, Any]]:
         """Store this turn's confirm-gated calls; describe each, with its approval id."""
         reports = [r for r in outcome.tool_reports if r.needs_confirmation]
@@ -3395,6 +3477,7 @@ class AIKernel:
                     **self._hold_window(request),
                     host_device_id=request.host_device_id,
                 )
+                await self._note_hold(request, approval_ids, correlation)
             except Exception:
                 # Fails closed: with no stored pending turn there is nothing to approve, so the
                 # held calls stay held rather than becoming confirmable some looser way.
@@ -3504,6 +3587,8 @@ class AIKernel:
             sampling=SamplingParams(temperature=0.0, max_output_tokens=request.max_output_tokens),
             policy=request.routing_policy,
             require_local=request.require_local,
+            pinned_provider=request.pinned_model,
+            classification_override=request.confirm_model_override,
             tools=(),
             timeout_s=self._completion_timeout_s(),
             response_schema=self._json_mode_hint(schema),
@@ -4015,7 +4100,9 @@ class AIKernel:
         # An image turn's answer rests on pixels the cache key never sees: the semantic tier
         # matches on the user's text alone, so "what is in this picture?" would be answered from
         # a different picture (ADR-031). Such turns neither read nor write the cache.
-        cache = None if request.images else deps.cache
+        # A turn pinned to a model also skips it: a stored answer was written by whichever model
+        # served that text before, and the person asked for this one.
+        cache = None if request.images or request.pinned_model else deps.cache
 
         assigned = await self._assigned_model(request)
         completion = CompletionRequest(
@@ -4027,6 +4114,8 @@ class AIKernel:
             ),
             policy=request.routing_policy,
             require_local=request.require_local,
+            pinned_provider=request.pinned_model,
+            classification_override=request.confirm_model_override,
             tools=(),
             timeout_s=self._completion_timeout_s(),
             response_schema=self._json_mode_hint(request.response_schema),
@@ -4045,7 +4134,8 @@ class AIKernel:
 
         # Multi-sample strategies vote over prose; a structured answer is one direct generation.
         result = None
-        if deps.reasoner is not None and request.response_schema is None:
+        # The reasoner samples through the router without the pin, so a pinned turn answers directly.
+        if deps.reasoner is not None and request.response_schema is None and not request.pinned_model:
             try:
                 with generation_purpose("reasoning"):
                     result = await deps.reasoner.reason(
@@ -4159,13 +4249,20 @@ class AIKernel:
                 )
             )
         )
+        error_details = None
+        if isinstance(exc, (OutputInvalidError, ConsentRequiredError, UserQuotaExhaustedError,
+                            ModelUnavailableError, ModelOverrideRequiredError)):
+            error_details = dict(exc.details)
+        elif isinstance(exc, CapabilityUnavailableError) and "reason" in exc.details:
+            # The reason only: which providers refused stays out of the non-stream body.
+            error_details = {"reason": exc.details["reason"]}
+        elif exc.details.get("reason") in _HOLD_REASONS:
+            # ADR-072 WP-06: an approval refused as expired, lost or cancelled (or a restore that
+            # could not reach the vendor) says which, so the client can say it in words.
+            error_details = {k: v for k, v in exc.details.items() if k in ("reason", "expired_at", "workspace")}
         return TurnResult(
             text="", telemetry=telemetry, retry_after_s=getattr(exc, "retry_after", None),
-            error_details=(
-                dict(exc.details)
-                if isinstance(exc, (OutputInvalidError, ConsentRequiredError, UserQuotaExhaustedError))
-                else None
-            ),
+            error_details=error_details,
         )
 
     async def _record(self, telemetry: TurnTelemetry, request: TurnRequest | None = None) -> None:

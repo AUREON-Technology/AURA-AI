@@ -168,7 +168,8 @@ void main() {
     final rows = await rowsOf('b');
     expect(rows.first.content, 'run the tests');
     expect(isChatConnectionErrorText(rows.last.content), isTrue);
-    expect(rows.last.content, contains('too many concurrent generations'));
+    expect(rows.last.content, 'Connection Error: user_concurrency_limit',
+        reason: 'the stored row carries the error code, not the server\'s prose (W-12)');
     expect(streamingIn('a'), isNotNull);
 
     sse.reply('a').token('still here');

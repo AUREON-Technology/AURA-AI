@@ -4,6 +4,7 @@
 /// ActivityBar | PrimarySidebar | MainWorkspace | SecondarySidebar
 library;
 
+import 'package:aura_client/desktop/remote/remote_session_bridge.dart';
 import 'dart:async';
 
 import 'package:flutter/material.dart';
@@ -211,7 +212,8 @@ class _DesktopShellState extends ConsumerState<DesktopShell> {
           onOpenMenuBar: () => _firstMenu.isOpen ? _firstMenu.close() : _firstMenu.open(),
           child: Theme(
             data: ideTheme,
-            child: Scaffold(
+            child: RemoteSessionBridge(
+              child: Scaffold(
               body: Column(
                 children: [
                   // Above the panels, so a floating one never covers the menus or the window
@@ -224,6 +226,7 @@ class _DesktopShellState extends ConsumerState<DesktopShell> {
                   Expanded(child: _ShellBody(regions: regions, child: widget.child)),
                 ],
               ),
+            ),
             ),
           ),
         );

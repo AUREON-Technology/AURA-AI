@@ -37,7 +37,7 @@ format/definition/references/rename (still `UnimplementedError`), the phone Engi
 | A3 | Named "Remote Control" on desktop, "Connected desktops" on phone. |
 | A4 | The IDE look (`#181818`/`#1E1E1E`, blue `#3170DC`) applies to the desktop IDE only, via a theme extension. The 2026-11-17 app-wide brand is unchanged. |
 | A5 | Greyed-out features are visible but disabled, with a tooltip that says "Coming soon". |
-| A6 | Key format is the phone design's `A7K-92X` (6 characters), not the desktop mock's `XXXX-XXXX-XXXX`, which is read as a placeholder. 10 minutes, single use. |
+| A6 | ~~Key format is the phone design's `A7K-92X` (6 characters), not the desktop mock's `XXXX-XXXX-XXXX`, which is read as a placeholder.~~ **Reversed 2026-12-06 by decision D2:** the key is `XXXX-XXXX-XXXX` (12 characters). 10 minutes, single use. See ADR-073. |
 | A7 | Both ends must be signed in to the same account. |
 
 ## 3. Look (`desktop/shell/aura_ide_theme.dart`)
@@ -85,7 +85,7 @@ already used" (the server does not say which), 429 = too many wrong keys. The di
 pairing does *not* grant (A1, and the daemon's own remote-control switch).
 
 ### 5.5 Backend (`aura_backend/aura_core/api/remote_control.py`)
-Routes in the contract. In-process store with an injectable clock; a restart drops pending keys
+Routes in the contract. *(2026-12-06: out of date. The store is `PostgresRemoteControlStore` (migration 0044) whenever the backend runs on Postgres, so links survive a restart and are shared by workers; only the in-memory adapter, used by the default test suite and local runs, drops them.)* Original text: in-process store with an injectable clock; a restart drops pending keys
 (the person asks for a new one) and links, and several workers would need a shared store (stated in
 the module). Wrong keys: 5 per 10 minutes per user. Keys: 10 per hour per user. A new key cancels
 the older pending one. Another account's key answers like an unknown one. The phone-facing routes

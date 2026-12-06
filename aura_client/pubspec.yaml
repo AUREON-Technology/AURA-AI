@@ -53,6 +53,7 @@ dependencies:
   fl_chart: ^1.2.0
   path_provider: ^2.1.5
   drift: ^2.33.0
+  sqlite3: ^3.3.2
   sqlite3_flutter_libs: ^0.6.0+eol
   uuid: ^4.5.3
   intl: ^0.20.2
@@ -210,5 +211,5 @@ flutter_launcher_icons:
   web:
     generate: true
     image_path: "assets/app_icon.png"
-    background_color: "#0a0f1f"
-    theme_color: "#0a0f1f"
+    background_color: "#0f0c1b"
+    theme_color: "#0f0c1b"
