@@ -2753,7 +2753,10 @@ class Container:
         from .domain.notifications import NotificationKind
         from .tasks import TaskStatus
 
-        if task.persona == "analyst" and task.status == TaskStatus.PLAN_READY:
+        # A custom agent's task names `custom:<id>`; the base persona it ran on is what decides
+        # whether it is a plan to review (KAN-196).
+        persona = (task.result or {}).get("resolved_base_agent") or task.persona
+        if persona == "analyst" and task.status == TaskStatus.PLAN_READY:
             kind, params = NotificationKind.PLAN_READY, {"task_id": task.id}
         elif task.persona == "engineer" and task.status in (
             TaskStatus.SUCCEEDED, TaskStatus.FAILED, TaskStatus.CANCELLED,

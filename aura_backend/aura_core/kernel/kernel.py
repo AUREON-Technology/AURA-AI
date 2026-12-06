@@ -350,6 +350,10 @@ class TurnResult:
     #: registry silently fell back to `orchestrator` (see `AgentRegistry.resolve()`'s docstring).
     #: Lets a caller detect that fallback instead of it being invisible.
     resolved_agent: str | None = None
+    #: The built-in persona ``resolved_agent`` stands on: the same id for a built-in persona, and the
+    #: persona a custom agent was built on for ``custom:<id>`` (KAN-196). Behaviour that belongs to
+    #: a persona -- the analyst's plan the person approves -- keys on this one.
+    resolved_base_agent: str | None = None
     #: Set when the turn was refused for lack of generation capacity (``OverloadedError``), so
     #: the HTTP layer can send ``Retry-After`` instead of leaving the client to guess.
     retry_after_s: int | None = None
@@ -1036,6 +1040,9 @@ class AIKernel:
             plan_summary=tuple(plan_summary),
             actions=tuple(actions_from_tool_results(tool_results)),
             resolved_agent=resolved_agent,
+            resolved_base_agent=(
+                (resolved_spec.base_id or resolved_spec.id) if resolved_spec is not None else request.agent
+            ),
             agent_run_id=agent_run_id,
             data=data,
             vision=perception.as_dict() if perception is not None else None,
