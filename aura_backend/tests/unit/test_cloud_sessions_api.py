@@ -107,7 +107,8 @@ def test_archive_frees_the_repo_and_delete_removes(on) -> None:
     second = client.post("/api/v3/cloud/sessions", headers=A, json={"repo": "acme/app"})
     assert second.status_code == 201 and second.json()["session_id"] != first
     assert [s["session_id"] for s in client.get("/api/v3/cloud/sessions", headers=A).json()["sessions"]] == [second.json()["session_id"]]
-    assert client.delete(f"/api/v3/cloud/sessions/{first}", headers=A).json() == {"deleted": True, "session_id": first}
+    deleted = client.delete(f"/api/v3/cloud/sessions/{first}", headers=A).json()
+    assert deleted["deleted"] is True and deleted["session_id"] == first and deleted["workspace"] == "skipped"
     assert client.get(f"/api/v3/cloud/sessions/{first}", headers=A).status_code == 404
     assert client.delete(f"/api/v3/cloud/sessions/{first}", headers=A).status_code == 404
 

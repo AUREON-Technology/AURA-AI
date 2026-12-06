@@ -831,6 +831,8 @@ class Container:
                 lambda turn: self.kernel.stream(turn), self.turn_run_log, self.kernel.active_turns, self.run_cancellation, srt,
                 clock=self.clock.now,
             )
+        # ADR-072 WP-07: retention, deletion-with-records and erasure of cloud sessions.
+        self.cloud_retention = self._build_cloud_retention()
         # ADR-043: user agent tasks. The queue runs each task through `self.kernel` -- the same
         # path as /chat -- so it can only exist once the kernel does. `None` is the kill switch
         # (AURA_AGENT_TASKS_ENABLED=false): the routes then answer 503.
@@ -2656,6 +2658,25 @@ class Container:
                 platform_max_running=sandbox.platform_max_running,
                 max_running_per_user=sandbox.max_running_per_user,
             ),
+        )
+
+    def _build_cloud_retention(self) -> Any:
+        """Always built (a dry run and the user's own delete need it); the scheduled job deletes only
+        when ``settings.cloud_retention`` says so. Collaborators are looked up at call time, so a
+        deployment without a workspace manager or turn log simply has nothing of that kind to remove."""
+        from .domain.identifiers import SessionId, UserId
+        from .tools.cloud_retention import CloudSessionRetention
+
+        async def clear_chat(owner: str, session_id: str) -> None:
+            await self.episodic.clear(SessionId(session_id), UserId(owner))
+            sink = getattr(self, "telemetry_sink", None)
+            if sink is not None:
+                await sink.purge_sessions({session_id})
+
+        return CloudSessionRetention(
+            store=self.cloud_sessions, clock=self.clock, settings=self.settings.cloud_retention,
+            turn_logs=lambda: getattr(self, "turn_run_log", None), clear_chat=clear_chat,
+            workspaces=lambda: getattr(self, "workspace_manager", None),
         )
 
     def _build_cloud_janitor(self) -> Any:
