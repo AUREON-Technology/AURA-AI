@@ -26,7 +26,7 @@ erasure (WP-05, migration 0047).
 
 1. `domain/cloud_sessions.py` + `ports/cloud_sessions.py` + `adapters/cloud_sessions.py` (in-memory) — tests
    in `tests/unit/test_cloud_sessions.py`.
-2. Migration `0046_cloud_sessions.py` (check head is `0045`), `adapters/postgres_cloud_sessions.py`,
+2. Migration `0048_cloud_sessions.py` (renumbered from 0046 to 0048 after WP-05's `0047` landed on `main` with parent `0045`; parent is now `0047`), `adapters/postgres_cloud_sessions.py`,
    `tests/load/test_cloud_sessions_postgres.py` (constraint under concurrency, ciphertext at rest,
    context binding); the round-trip test picks the migration up by itself.
 3. Settings + container wiring + `api/cloud_sessions.py` routes (`/api/v3/cloud/sessions`), IDOR tests and

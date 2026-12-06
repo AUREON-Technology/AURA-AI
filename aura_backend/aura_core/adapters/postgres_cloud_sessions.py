@@ -1,4 +1,4 @@
-"""Postgres ``CloudSessionStore`` (``aura_cloud_sessions``, migration 0046). Issues no DDL (CB-20).
+"""Postgres ``CloudSessionStore`` (``aura_cloud_sessions``, migration 0048). Issues no DDL (CB-20).
 
 Every statement filters on ``owner_id``. The one-open-session-per-repository rule is the table's
 partial unique index: ``create_or_get`` inserts with ``ON CONFLICT DO NOTHING`` and reads the winner,

@@ -1,7 +1,7 @@
 """cloud sessions: a server-side record bound to one GitHub repository (ADR-072, WP-03)
 
-Revision ID: 0046
-Revises: 0045
+Revision ID: 0048
+Revises: 0047
 Create Date: 2026-12-06
 
 One new table, ``aura_cloud_sessions`` (a separate table on purpose, ADR-072 decision 1: the
@@ -16,14 +16,14 @@ One new table, ``aura_cloud_sessions`` (a separate table on purpose, ADR-072 dec
 * ``last_activity_at`` is the retention clock (30 days, ADR-072 decision 4); the purge job is a
   later work package, the index is here so it does not scan.
 
-Downgrade drops the table, restoring 0045's schema exactly.
+Downgrade drops the table, restoring 0047's schema exactly.
 """
 from typing import Sequence, Union
 
 from alembic import op
 
-revision: str = "0046"
-down_revision: Union[str, None] = "0045"
+revision: str = "0048"
+down_revision: Union[str, None] = "0047"
 branch_labels: Union[str, Sequence[str], None] = None
 depends_on: Union[str, Sequence[str], None] = None
 

@@ -1,4 +1,4 @@
-"""Cloud sessions (migration 0046) against a real Postgres.
+"""Cloud sessions (migration 0048) against a real Postgres.
 
 Opt-in (``-m load``); skips unless ``AURA_TEST_DATABASE_URL`` names a superuser DSN. The database is
 built by ``alembic upgrade head``. What the in-memory store cannot show: the one-open-session rule is
@@ -127,10 +127,10 @@ async def test_downgrade_removes_the_table_and_upgrade_restores_it() -> None:
     async with migrated_database(_URL, "cloud_sessions_rt") as url:
         import asyncpg
 
-        assert (r := alembic(url, "downgrade", "0045")).returncode == 0, r.stderr[-1500:]
+        assert (r := alembic(url, "downgrade", "0047")).returncode == 0, r.stderr[-1500:]
         conn = await asyncpg.connect(url)
         try:
             assert await conn.fetchval("SELECT to_regclass('aura_cloud_sessions')") is None
         finally:
             await conn.close()
-        assert (r := alembic(url, "upgrade", "0046")).returncode == 0, r.stderr[-1500:]
+        assert (r := alembic(url, "upgrade", "0048")).returncode == 0, r.stderr[-1500:]
