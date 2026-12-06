@@ -32,7 +32,9 @@ MAX_FILES = 200
 #: One file's unified diff, in characters.
 MAX_DIFF_CHARS = 64 * 1024
 #: One file's full content, in bytes. Larger files are refused for content (the diff is still capped).
-MAX_CONTENT_BYTES = 256 * 1024
+#: Kept well under the Docker runner's 200,000-byte cap on a command's stdout (which keeps the *end* of
+#: a longer output, so a read that hit it would be cut at the wrong end without a word).
+MAX_CONTENT_BYTES = 128 * 1024
 MAX_PATH_CHARS = 1024
 
 #: ``ChangedFile.state`` value of a change the remote already has: shown, never undone.
