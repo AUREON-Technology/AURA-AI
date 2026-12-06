@@ -8274,7 +8274,7 @@ class AppLocalizationsAr extends AppLocalizations {
   String get engineerBadgeCloud => 'سحابة';
 
   @override
-  String get engineerBadgeIde => 'IDE';
+  String get engineerBadgeIde => 'بيئة التطوير';
 
   @override
   String get engineerFileTabChanges => 'التغييرات';
