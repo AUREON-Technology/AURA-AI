@@ -170,7 +170,7 @@ class CacheTurnRunLog:
         await self._cache.delete(owner_key)
         await self._cache.delete(self._sk(session_key, "claim"))
 
-    async def holder(self, session_key: str) -> str | None:
+    async def session_holder(self, session_key: str) -> str | None:
         """The run id currently holding the session, if any (for the 409 body)."""
         raw = await self._cache.get(self._sk(session_key, "owner"))
         return None if raw is None else raw.decode()

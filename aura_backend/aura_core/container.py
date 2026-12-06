@@ -800,6 +800,24 @@ class Container:
         # worker runs. An in-memory cache is one process's, so it is left unwired and the routes say so.
         if getattr(self.cache_backend, "shared_across_processes", False):
             self.kernel.active_turns.shared = self.cache_backend
+        # ADR-072 WP-02: server-run turns. Built only when enabled; ``None`` is the off state, and the
+        # chat stream then never consults it. Same ActiveTurns / cache as everything above, so
+        # stop-all and cross-worker stop apply to a detached turn exactly as to an attached one.
+        self.turn_run_log = None
+        self.turn_runner = None
+        if self.settings.server_run_turns.enabled:
+            from .adapters.cache_turn_run_log import CacheTurnRunLog
+            from .kernel.turn_runner import TurnRunner
+
+            srt = self.settings.server_run_turns
+            self.turn_run_log = CacheTurnRunLog(
+                self.cache_backend, clock=self.clock.now, cipher=self._field_cipher(),
+                max_frames=srt.max_frames, log_ttl_s=srt.log_ttl_s,
+            )
+            self.turn_runner = TurnRunner(
+                self.kernel.stream, self.turn_run_log, self.kernel.active_turns, self.run_cancellation, srt,
+                clock=self.clock.now,
+            )
         # ADR-043: user agent tasks. The queue runs each task through `self.kernel` -- the same
         # path as /chat -- so it can only exist once the kernel does. `None` is the kill switch
         # (AURA_AGENT_TASKS_ENABLED=false): the routes then answer 503.
