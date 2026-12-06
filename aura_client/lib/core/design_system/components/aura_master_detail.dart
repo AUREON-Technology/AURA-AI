@@ -1,5 +1,6 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:go_router/go_router.dart';
 
 import '../aura_palette.dart';
 import 'aura_empty_state.dart';
@@ -35,6 +36,18 @@ class AuraPaneScope extends InheritedWidget {
 
   @override
   bool updateShouldNotify(AuraPaneScope oldWidget) => selectedPath != oldWidget.selectedPath;
+}
+
+/// Opens [path] from a row of a list that may sit in a master pane. Beside a detail pane it
+/// replaces what the pane shows (`go`), so the list stays; everywhere else it stacks the page on
+/// top (`push`), as the mobile app always did. [query] is added to the location only in the
+/// pane case.
+void openFromList(BuildContext context, String path, {Map<String, String>? paneQuery}) {
+  if (AuraPaneScope.maybeOf(context) != null) {
+    context.go(paneQuery == null ? path : Uri(path: path, queryParameters: paneQuery).toString());
+  } else {
+    context.push(path);
+  }
 }
 
 /// A list on one side and the open item on the other. The master keeps a fixed width; the detail

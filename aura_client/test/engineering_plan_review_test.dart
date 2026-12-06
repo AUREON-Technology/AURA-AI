@@ -144,11 +144,12 @@ class _Gateway {
       requests.where((r) => r.method == 'POST' && r.url.path.endsWith(suffix));
 }
 
-Widget _app(http.Client client, {String initial = '/engineer-tasks/p1', Locale locale = const Locale('en')}) {
+Widget _app(http.Client client,
+    {String initial = '/engineer-tasks/p1', Locale locale = const Locale('en'), bool webTasks = false}) {
   final router = GoRouter(
     initialLocation: initial,
     routes: [
-      GoRoute(path: '/engineer-tasks', builder: (_, _) => const AgentTasksPage()),
+      GoRoute(path: '/engineer-tasks', builder: (_, _) => AgentTasksPage(isWeb: webTasks)),
       GoRoute(
         path: '/engineer-tasks/:id',
         builder: (_, state) => AgentTaskDetailPage(taskId: state.pathParameters['id']!),
@@ -342,6 +343,65 @@ void main() {
       await tester.pumpAndSettle();
       expect(jsonDecode(gateway.posts('/plan/feedback').single.body), {'feedback': 'Add authentication'});
       expect(find.text('Asked for a revised plan.'), findsOneWidget);
+    });
+
+    testWidgets('beside the list, approving opens the Engineer task in the pane and stays in the split',
+        (tester) async {
+      tester.view.physicalSize = const Size(1280, 900);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      final gateway = _Gateway();
+      await tester.pumpWidget(_app(gateway.client(), initial: '/engineer-tasks', webTasks: true));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Build a Todo API'));
+      await tester.pumpAndSettle();
+      expect(find.byType(AgentTaskDetailPage), findsOneWidget);
+
+      await _tapKey(tester, 'agent-task-approve-plan');
+      // The approved plan's Engineer task (e1) is now the open one, in the same pane: the list is
+      // still beside it and nothing was stacked on top.
+      expect(gateway.posts('/plan/approve'), hasLength(1));
+      expect(find.byType(AgentTasksPage), findsOneWidget);
+      expect(find.byType(AgentTaskDetailPage), findsOneWidget);
+      expect(tester.widget<AgentTaskDetailPage>(find.byType(AgentTaskDetailPage)).taskId, 'e1');
+      expect(GoRouter.of(tester.element(find.byType(AgentTasksPage))).canPop(), isFalse);
+      // Exactly one bar over each column, level with each other.
+      final bars = find.byType(AppBar);
+      expect(bars, findsNWidgets(2));
+      expect(tester.getTopLeft(bars.at(0)).dy, tester.getTopLeft(bars.at(1)).dy);
+
+      // The close control puts the pane back to its prompt.
+      await tester.tap(find.byKey(const ValueKey('agent-task-pane-close')));
+      await tester.pumpAndSettle();
+      expect(find.byType(AgentTaskDetailPage), findsNothing);
+      expect(find.text('Choose a task'), findsOneWidget);
+    });
+
+    testWidgets('an unsent revision request survives a resize across the split width', (tester) async {
+      tester.view.physicalSize = const Size(1280, 900);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      await tester.pumpWidget(_app(_Gateway().client(), initial: '/engineer-tasks', webTasks: true));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Build a Todo API'));
+      await tester.pumpAndSettle();
+      await _tapKey(tester, 'agent-task-request-changes');
+      await tester.enterText(find.byKey(const ValueKey('agent-task-feedback-field')), 'Add authentication');
+      await tester.pumpAndSettle();
+
+      // Narrowed: the pane is gone (the list alone). Widened again: the page is back as it was.
+      tester.view.physicalSize = const Size(700, 900);
+      await tester.pumpAndSettle();
+      expect(find.byType(AgentTaskDetailPage), findsNothing);
+      tester.view.physicalSize = const Size(1280, 900);
+      await tester.pumpAndSettle();
+      expect(find.byType(AgentTaskDetailPage), findsOneWidget);
+      final field = find.byKey(const ValueKey('agent-task-feedback-field'));
+      await tester.scrollUntilVisible(field, 200, scrollable: find.byType(Scrollable).last);
+      expect(tester.widget<EditableText>(find.descendant(of: field, matching: find.byType(EditableText))).controller.text,
+          'Add authentication');
     });
 
     testWidgets('reject asks to confirm, and cancelling the dialog sends nothing', (tester) async {

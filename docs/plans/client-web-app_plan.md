@@ -253,3 +253,36 @@ Found while building and testing; each is a decision, not drift.
   app cannot be re-fetched from a live site (no file list), so the desktop deploy builds it.
 - Added: `scripts/build-web-app.sh` (one build for CI, the web workflow and the desktop deploy),
   `scripts/web-app-smoke.js` (headless-browser check), `docs/deployment/web-app.md`.
+
+### Panes audit follow-up (W-15 .. W-18, 2026-12)
+
+- **One bar row beside a list.** With a session or task open in the pane, the list owns its own
+  app bar (title, refresh, menu, new) over its column and the open page keeps its bar over the
+  detail column, level with it, instead of a full-width bar with a second one stacked under it.
+  The open page gets a close control (`engineer-pane-close`, `agent-task-pane-close`) that puts the
+  pane back to its prompt; the list keeps its place. Approving a plan or sending feedback opens the
+  next task in the same pane (`AgentTaskDetailPage.onOpenTask`) instead of pushing a route.
+- **Engineer gutters.** `EngineerTheme` only wraps the page, so beside the 840 px reading column
+  the shell's colour showed. `_WebContentFrame` now paints the Engineer background across the
+  content area for Engineer paths.
+- **You rows that open Engineer pages.** Preferences, Remote control and GitHub open in the You
+  pane with `?from=you` (`ShellLayout.isOpenedFromYou`): the menu stays, the rail stays on You. The
+  Engineer row itself is the tab and still leaves You on purpose. Team chats uses the same
+  pane-aware open (`openFromList`). The workspace switcher and delete-account rows are modal
+  dialogs, not pages, and stay as they were.
+- **A resize across 840 px keeps state.** The routed page is held under one `GlobalKey` (moves
+  between layouts, is not rebuilt); the Engineer session's unsent message and folder choice, and a
+  plan's feedback text, live in providers (`engineer_drafts.dart`) because those pages are removed
+  (not moved) when the window narrows. A page opened with `go` has no stack once narrowed, so a
+  slim "You" bar leads back; a page stacked over `/you` with `push` and then widened is replaced by
+  itself so its arrow does not land on the placeholder.
+- **Refresh without a finger.** `AuraRefreshAction` (browser and desktop platforms only) is an app-bar
+  button next to the existing pull-to-refresh on the Engineer lists. Mouse drag scrolling was not
+  enabled: it conflicts with selecting text. The GitHub page (owned by another change) has no
+  button yet.
+- **Enter follows the input device.** On the web Enter sends only at >= 768 px and not on a
+  touch-only device: `InputModeTracker` watches the last pointer kind and physical-only keys
+  (modifiers, Tab, Esc, arrows, F-keys). An iPad with a keyboard starts as touch-only until one of
+  those keys is pressed. A lone line break landing in a just-cleared composer after a send is
+  emptied again (`EnterToSend.guardStrayNewline`); whether browsers actually insert it is
+  **unverified** (needs a signed-in session in a real browser).
