@@ -1,0 +1,26 @@
+erDiagram
+  aura_adaptation_blueprint_active {
+    text project_id PK
+    integer version FK
+  }
+  aura_adaptation_blueprints {
+    text project_id PK
+    integer version PK
+  }
+  aura_adaptation_twin_elements {
+    text project_id PK
+    integer version PK
+    text element_id PK
+  }
+  aura_adaptation_twin_versions {
+    text project_id PK
+    integer version PK
+  }
+  aura_connector_credentials {
+    text secret_ref PK
+  }
+  aura_connectors {
+    text id PK
+  }
+  aura_adaptation_blueprints ||--o{ aura_adaptation_blueprint_active : "aura_adaptation_blueprint_active_project_id_version_fkey"
+  aura_adaptation_twin_versions ||--o{ aura_adaptation_twin_elements : "aura_adaptation_twin_elements_project_id_version_fkey"

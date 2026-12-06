@@ -61,10 +61,10 @@ async def test_contact_roundtrip_and_replace(env) -> None:
     assert await contacts.get(backend.workspace) == ("new@example.com", "u2")
 
 
-async def test_contact_goes_with_the_workspace(env) -> None:
+async def test_contact_is_kept_when_the_workspace_is_archived(env) -> None:
     contacts, backend = env
     if backend.tenancy is None:
-        pytest.skip("cascade is a database property")
+        pytest.skip("archival is a database property")
     await contacts.put(backend.workspace, "own@example.com", T0)
-    await backend.tenancy.delete_workspace(backend.workspace)
-    assert await contacts.get(backend.workspace) is None
+    await backend.tenancy.archive_workspace(backend.workspace, archive_id="a1", archived_by="u1", reason=None, at=T0)
+    assert (await contacts.get(backend.workspace))[0] == "own@example.com"  # billing history is preserved

@@ -2,14 +2,22 @@
 
 Team chats are private by default; sharing puts a *copy* of the member's own chat into the team
 workspace, readable by every member. The copy comes from the member's app: the server's episodic
-transcript is a short rolling window, not the conversation. Unsharing deletes the copy. The
-member's own chat rows never become team-readable.
+transcript is a short rolling window, not the conversation. The member's own chat rows never become
+team-readable.
+
+**A share is active** while it is not revoked and has not expired. Unsharing *revokes* it
+(``revoked_at``, reason ``unshared``): it is hidden at once and its quota slot is free. Sharing the same
+chat again reuses the same row if the member has capacity, clears the revocation and starts a new
+:data:`SHARE_TTL`. Only active shares count toward :data:`MAX_SHARES_PER_MEMBER`. The expiry applies from
+the moment a chat is (re)shared; a share made before it existed has no expiry. A share hidden because its
+sharer's account was deleted or its workspace archived carries that reason, so a restoration brings back
+exactly those and never a chat someone unshared on purpose.
 """
 
 from __future__ import annotations
 
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import datetime, timedelta
 from typing import Any
 
 from .errors import ValidationError
@@ -19,6 +27,10 @@ __all__ = [
     "MAX_SHARED_MESSAGES",
     "MAX_SHARES_PER_MEMBER",
     "MAX_TITLE_CHARS",
+    "REVOKED_ACCOUNT_DELETED",
+    "REVOKED_UNSHARED",
+    "REVOKED_WORKSPACE_ARCHIVED",
+    "SHARE_TTL",
     "SharedConversation",
     "SharedMessage",
     "parse_shared_messages",
@@ -29,6 +41,11 @@ MAX_SHARED_CHARS = 200_000
 MAX_TITLE_CHARS = 120
 #: Distinct chats one member may have shared into one team at a time (review F1#5).
 MAX_SHARES_PER_MEMBER = 50
+#: How long a newly shared (or explicitly re-shared) chat stays readable. Approved default.
+SHARE_TTL = timedelta(days=30)
+REVOKED_UNSHARED = "unshared"
+REVOKED_ACCOUNT_DELETED = "account_deleted"
+REVOKED_WORKSPACE_ARCHIVED = "workspace_archived"
 _ROLES = ("user", "assistant")
 
 
@@ -48,6 +65,14 @@ class SharedConversation:
     title: str
     messages: tuple[SharedMessage, ...]
     created_at: datetime
+    #: None = never expires (every share made before expiry existed).
+    expires_at: datetime | None = None
+    revoked_at: datetime | None = None
+    #: Why it is hidden: unshared, account_deleted or workspace_archived. Set exactly when revoked_at is.
+    revoked_reason: str | None = None
+
+    def is_active(self, now: datetime) -> bool:
+        return self.revoked_at is None and (self.expires_at is None or self.expires_at > now)
 
 
 def parse_shared_messages(raw: Any) -> tuple[SharedMessage, ...]:

@@ -1,0 +1,115 @@
+erDiagram
+  aura_analysis_runs {
+    text id PK
+    text start_event_id FK
+    text finish_event_id FK
+  }
+  aura_change_events {
+    text id PK
+    text claim_id FK
+    text version_id FK
+    text review_id FK
+    text analysis_id FK
+  }
+  aura_chunks {
+    text id PK
+  }
+  aura_claim_evidence {
+    text claim_id PK
+    text document_id PK
+    integer document_version PK
+    text excerpt_ref PK
+  }
+  aura_claims {
+    text id PK
+  }
+  aura_corpus_revisions {
+    text owner_key PK
+  }
+  aura_documents {
+    text id PK
+    integer version PK
+    text snapshot_id FK
+  }
+  aura_graph_entities {
+    text owner_id PK
+    text key PK
+  }
+  aura_graph_entity_aliases {
+    text owner_id PK
+    text entity_key PK
+    text alias_norm PK
+  }
+  aura_graph_entity_provenance {
+    text owner_id PK
+    text entity_key PK
+    text source_id PK
+  }
+  aura_graph_entity_types {
+    text name PK
+  }
+  aura_graph_relation_provenance {
+    text owner_id PK
+    text subject_key PK
+    text predicate PK
+    text object_key PK
+    text source_id PK
+  }
+  aura_graph_relation_types {
+    text predicate PK
+  }
+  aura_graph_relations {
+    text owner_id PK
+    text subject_key PK
+    text predicate PK
+    text object_key PK
+  }
+  aura_ingestion_jobs {
+    text id PK
+  }
+  aura_knowledge_analyses {
+    text id PK
+    text claim_id FK
+    text version_id FK
+  }
+  aura_knowledge_sources {
+    text id PK
+  }
+  aura_knowledge_versions {
+    text id PK
+    text claim_id FK
+    text previous_version_id FK
+  }
+  aura_refresh_jobs {
+    text id PK
+    text claim_id FK
+  }
+  aura_review_events {
+    text id PK
+    text claim_id FK
+    text version_id FK
+    text analysis_id FK
+  }
+  aura_source_snapshots {
+    text id PK
+    text source_id FK
+  }
+  aura_knowledge_analyses ||--o{ aura_change_events : "aura_change_events_analysis_id_fkey"
+  aura_claims ||--o{ aura_change_events : "aura_change_events_claim_id_fkey"
+  aura_review_events ||--o{ aura_change_events : "aura_change_events_review_id_fkey"
+  aura_knowledge_versions ||--o{ aura_change_events : "aura_change_events_version_id_fkey"
+  aura_claims ||--o{ aura_claim_evidence : "aura_claim_evidence_claim_id_fkey"
+  aura_documents ||--o{ aura_claim_evidence : "aura_claim_evidence_document_id_document_version_fkey"
+  aura_source_snapshots ||--o{ aura_documents : "aura_documents_snapshot_fkey"
+  aura_graph_entities ||--o{ aura_graph_entity_aliases : "aura_graph_entity_aliases_owner_id_entity_key_fkey"
+  aura_graph_entities ||--o{ aura_graph_entity_provenance : "aura_graph_entity_provenance_owner_id_entity_key_fkey"
+  aura_graph_relations ||--o{ aura_graph_relation_provenance : "aura_graph_relation_provenanc_owner_id_subject_key_predica_fkey"
+  aura_claims ||--o{ aura_knowledge_analyses : "aura_knowledge_analyses_claim_id_fkey"
+  aura_knowledge_versions ||--o{ aura_knowledge_analyses : "aura_knowledge_analyses_claim_id_version_id_fkey"
+  aura_claims ||--o{ aura_knowledge_versions : "aura_knowledge_versions_claim_id_fkey"
+  aura_knowledge_versions ||--o{ aura_knowledge_versions : "aura_knowledge_versions_claim_id_previous_version_id_fkey"
+  aura_claims ||--o{ aura_refresh_jobs : "aura_refresh_jobs_claim_id_fkey"
+  aura_knowledge_analyses ||--o{ aura_review_events : "aura_review_events_analysis_id_fkey"
+  aura_claims ||--o{ aura_review_events : "aura_review_events_claim_id_fkey"
+  aura_knowledge_versions ||--o{ aura_review_events : "aura_review_events_claim_id_version_id_fkey"
+  aura_knowledge_sources ||--o{ aura_source_snapshots : "aura_source_snapshots_source_id_fkey"

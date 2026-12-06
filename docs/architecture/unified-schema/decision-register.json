@@ -1,0 +1,129 @@
+{
+  "_note": "Source of the decision register in the PDF and in DECISIONS.md. status is approved (settled by the project manager), proposed (implemented as a default, awaiting confirmation) or unresolved (blocks only the named part).",
+  "items": [
+    {
+      "id": "D-DB-1",
+      "status": "approved",
+      "title": "One PostgreSQL database",
+      "text": "All private and shared-knowledge tables live in one database. A dedicated knowledge-write role (aura_knowledge_writer) and its own connection pool are used for shared-knowledge writes; row-level security with a restrictive role policy keeps it from writing private rows.",
+      "evidence": "0053 + tests/load/test_unified_schema_postgres.py (role cannot write private tables). The pool configuration (KNOWLEDGE_WRITER_DATABASE_URL) is not wired in the application yet."
+    },
+    {
+      "id": "D-OBJ-1",
+      "status": "approved",
+      "title": "AWS S3 for object storage",
+      "text": "Files, assets, uploads, datasets and archives keep bytes in S3; PostgreSQL stores keys, hashes and sizes (aura_archive_objects, aura_assets, aura_file_versions).",
+      "evidence": "Schema only. The S3 adapter, bucket tagging and deny policy are not built; no live AWS call was made."
+    },
+    {
+      "id": "D-OWN-1",
+      "status": "approved",
+      "title": "Application-enforced ownership plus ordinary foreign keys",
+      "text": "Ownership is checked in the application; relations use plain foreign keys, no row-level security for private tables.",
+      "evidence": "0050-0054."
+    },
+    {
+      "id": "D-ARCH-1",
+      "status": "approved",
+      "title": "Archive, never erase, deleted accounts and workspaces; withdrawn memories",
+      "text": "Deleting a workspace or account archives it. Archived records are excluded from normal reads, sync, AI retrieval and caches. 22 cascading foreign keys became RESTRICT so no delete can erase content as a side effect.",
+      "evidence": "0050; TenancyService.delete_team and archive_account; tests/load/test_account_archive_postgres.py; tests/unit/test_tenancy_store_contract.py."
+    },
+    {
+      "id": "D-ARCH-2",
+      "status": "approved",
+      "title": "Archived memory exclusion",
+      "text": "A withdrawn memory is excluded item-wide (all revisions) from retrieval and caches.",
+      "evidence": "Schema constraint aura_memories_withdrawn_archived (0050). Retrieval and cache exclusion in the memory engine are NOT implemented in this change."
+    },
+    {
+      "id": "D-SHARE-1",
+      "status": "approved",
+      "title": "Sharing rules",
+      "text": "Explicit unshare sets revoked_at, hides at once and frees quota. Explicit re-share reuses the same row after an atomic capacity check and starts a new 30-day expiry. The expiry is prospective: shares made before 0050 never expire.",
+      "evidence": "domain/sharing.py, adapters, SharingService; contract tests run on memory and PostgreSQL, including 8 concurrent shares against a cap of 3."
+    },
+    {
+      "id": "D-BILL-1",
+      "status": "approved",
+      "title": "Billing history preserved; currency and invoices",
+      "text": "Existing payments are kept. Every new payment has a currency and an invoice created atomically and retry-safe. Only a Super Admin may attest or correct a historical currency, with evidence and an audit record.",
+      "evidence": "Schema and attestation table (0051) with a trigger protecting history. The atomic payment+invoice code path and the Super Admin attestation route are NOT implemented in this change."
+    },
+    {
+      "id": "D-DEF-1",
+      "status": "approved",
+      "title": "Default windows",
+      "text": "15-minute grants, 24-hour upload sessions, file versions kept 30 days then newest 20, 90-day deletion markers (current version and unsent edits preserved on resync), dynamic knowledge review within 30 days and validity within 90 days with immediate retrieval exclusion on expiry.",
+      "evidence": "Columns and constraints in 0052/0053; the prune jobs and constants are NOT implemented in this change."
+    },
+    {
+      "id": "D-RET-1",
+      "status": "approved",
+      "title": "Retention",
+      "text": "Audit 365 days, telemetry 90 days, completed agent runs 180 days. Retrieval order is private, then shared knowledge, then web.",
+      "evidence": "0054 (audit archive_id exempts archive-tied events). Purge jobs and retrieval-order tests are NOT implemented in this change."
+    },
+    {
+      "id": "D-DR-1",
+      "status": "approved",
+      "title": "Recovery targets",
+      "text": "RPO 24 hours, RTO 4 hours. Not verified until a restore drill is run and a report committed.",
+      "evidence": "None. No drill was run."
+    },
+    {
+      "id": "D-ID-1",
+      "status": "unresolved",
+      "title": "Fresh account for the same login after deletion",
+      "text": "The schema separates users.auth_subject (internal owner key, never reused) from users.idp_subject (provider subject). The token's uid claim is today the provider subject and is used as the owner key everywhere. Issuing a new owner key at re-registration means changing what the token carries. Until decided, an archived subject is refused with 403 account_deleted instead of re-registered.",
+      "question": "May the sign-in exchange map a returning provider subject to a new owner key (token uid = new key)? Impact: re-registration after deletion; every auth path reads uid.",
+      "impact": "Blocks re-registration only. Deletion, archive and refusal are implemented."
+    },
+    {
+      "id": "D-ARCH-3",
+      "status": "unresolved",
+      "title": "Archive durations, restore permissions, holds, permanent erasure",
+      "text": "aura_archives.recover_until and delete_after are NULL: no archive ever expires or is purged. The CHECK on aura_archive_requests.kind allows only restore. Who may approve a restore, how long archives are kept, and whether permanent erasure (for example on a data-subject request) is ever enabled need an approved policy.",
+      "question": "Retention period, approver role for restores, hold authority, and whether a permanent-erasure path is allowed.",
+      "impact": "Until answered, deleted accounts' data is retained indefinitely and is unreachable. This may conflict with erasure obligations: legal review needed before launch."
+    },
+    {
+      "id": "D-ENG-1",
+      "status": "unresolved",
+      "title": "Engineer-run retention",
+      "text": "Engineer runs hold plaintext by design (X-27). The 180-day completed-run rule is applied to agent runs only.",
+      "question": "Whether Engineer runs follow the 180-day rule or an archive exception.",
+      "impact": "aura_engineer_runs has no purge."
+    },
+    {
+      "id": "D-FIN-1",
+      "status": "unresolved",
+      "title": "Invoice numbering and tax fields",
+      "text": "aura_invoices has a unique number per billing account but no gapless sequence or tax breakdown, because finance has not confirmed them.",
+      "question": "Numbering scheme, tax fields, legal entity.",
+      "impact": "Invoices can be issued, but the numbering rule may need a later migration."
+    },
+    {
+      "id": "D-ENC-1",
+      "status": "proposed",
+      "title": "Encryption inventory and gcm3",
+      "text": "New sensitive columns use the existing sealed text envelopes (_enc and blind-index _bidx). ADR-073 sealing of shared conversations and feedback is not applied in this change.",
+      "question": "Confirm sealing scope for shared_conversations.messages and feedback.",
+      "impact": "Those two columns stay plaintext until KAN-84 lands."
+    },
+    {
+      "id": "D-ORG-1",
+      "status": "proposed",
+      "title": "Organizations",
+      "text": "aura_organizations and aura_organization_members exist; a workspace is independent or belongs to one organization.",
+      "evidence": "0050; no application service uses them yet."
+    },
+    {
+      "id": "D-X24-1",
+      "status": "approved",
+      "title": "Service principal in idempotency keys",
+      "text": "The idempotency actor for a service key is service:<key name>, a namespace a person's subject can never take.",
+      "evidence": "No schema change was needed: the behavior already existed. tests/load/test_idempotency_service_principal_postgres.py reads the persisted aura_idempotency_keys row back; X-24 is closed by that test."
+    }
+  ]
+}

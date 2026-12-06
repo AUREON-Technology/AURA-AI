@@ -1,0 +1,24 @@
+{
+  "alembic_revision": "0054",
+  "check_constraints": 280,
+  "columns": 1128,
+  "foreign_keys": 104,
+  "indexes": 296,
+  "postgres_version": "16.15",
+  "primary_keys": 118,
+  "tables": 119,
+  "tables_per_group": {
+    "Adaptation (Track AP)": 6,
+    "Agents, approvals and audit": 15,
+    "Archive": 4,
+    "Billing": 12,
+    "Conversations and memory": 9,
+    "Devices and remote control": 16,
+    "Files, projects and sync": 18,
+    "Identity and tenancy": 10,
+    "Learning and model operations": 8,
+    "Shared knowledge": 21
+  },
+  "triggers": 8,
+  "unique_constraints": 22
+}

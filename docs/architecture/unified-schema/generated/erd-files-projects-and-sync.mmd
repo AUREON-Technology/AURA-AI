@@ -1,0 +1,85 @@
+erDiagram
+  aura_code_projects {
+    text id PK
+    text workspace_id FK
+  }
+  aura_event_outbox {
+    text id PK
+  }
+  aura_file_versions {
+    text id PK
+    text file_id FK
+  }
+  aura_files {
+    text id PK
+    text project_id FK
+    text current_version_id FK
+  }
+  aura_idempotency_keys {
+    text user_id PK
+    text operation PK
+    text idem_key PK
+  }
+  aura_personal_os_records {
+    text id PK
+  }
+  aura_repository_installations {
+    text id PK
+    text project_id FK
+  }
+  aura_sync_operations {
+    text id PK
+    text device_id FK
+    text file_id FK
+    text result_version_id FK
+  }
+  aura_sync_watermarks {
+    text id PK
+    text workspace_id FK
+  }
+  aura_upload_sessions {
+    text id PK
+    text workspace_id FK
+  }
+  calendar_events {
+    uuid id PK
+    uuid user_id FK
+  }
+  finance_records {
+    uuid id PK
+    uuid user_id FK
+  }
+  github_identities {
+    uuid id PK
+    uuid user_id FK
+  }
+  goals {
+    uuid id PK
+    uuid project_id FK
+    uuid user_id FK
+  }
+  health_records {
+    uuid id PK
+    uuid user_id FK
+  }
+  insights {
+    uuid id PK
+    uuid user_id FK
+    text workspace_id FK
+  }
+  projects {
+    uuid id PK
+    uuid user_id FK
+  }
+  tasks {
+    uuid id PK
+    uuid user_id FK
+    text workspace_id FK
+  }
+  aura_files ||--o{ aura_file_versions : "aura_file_versions_file_id_fkey"
+  aura_file_versions ||--o{ aura_files : "aura_files_current_version_fkey"
+  aura_code_projects ||--o{ aura_files : "aura_files_project_id_fkey"
+  aura_code_projects ||--o{ aura_repository_installations : "aura_repository_installations_project_id_fkey"
+  aura_files ||--o{ aura_sync_operations : "aura_sync_operations_file_id_fkey"
+  aura_file_versions ||--o{ aura_sync_operations : "aura_sync_operations_result_version_id_fkey"
+  projects ||--o{ goals : "goals_project_id_fkey"

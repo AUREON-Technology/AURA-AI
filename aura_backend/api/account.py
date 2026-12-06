@@ -23,7 +23,7 @@ from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel
 
-from api.admin_platform import erase_account
+from api.admin_platform import archive_account
 from services.jwt_auth import verify_access_token
 
 logger = logging.getLogger("aura.account")
@@ -41,7 +41,7 @@ async def delete_my_account(
     request: Request,
     user_info: dict = Depends(verify_access_token),
 ):
-    """Erase the caller's account and everything it owns. Returns counts only, never content.
+    """Delete (archive) the caller's account. Returns counts only, never content.
 
     ``forgotten: false`` with ``failed`` naming stores means the ``users`` row was kept and the
     same call can be retried; the response is 200 either way, so the client reads the flag. The
@@ -63,7 +63,7 @@ async def delete_my_account(
                 "detail": "Transfer or delete these team workspaces before deleting your account.",
                 "workspaces": [{"id": ws.id, "name": ws.name} for ws in owned],
             })
-    result = await erase_account(container, str(subject), unknown_user_ok=True)
+    result = await archive_account(container, str(subject), actor=str(subject), unknown_user_ok=True)
     # No subject or email in the log line: the account is being erased, and the audit log
     # pseudonymises it for the same reason (FSA-016).
     logger.info(

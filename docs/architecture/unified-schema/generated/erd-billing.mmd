@@ -1,0 +1,64 @@
+erDiagram
+  aura_billing_accounts {
+    text id PK
+    text organization_id FK
+  }
+  aura_billing_contacts {
+    text workspace_id PK
+  }
+  aura_invoices {
+    text id PK
+    text period_id FK
+  }
+  aura_payment_currency_attestations {
+    text id PK
+    text payment_id FK
+    text supersedes_id FK
+  }
+  aura_payment_methods {
+    text id PK
+    text account_id FK
+  }
+  aura_payments {
+    text id PK
+    text workspace_id FK
+    text parent_id FK
+    text invoice_id FK
+    text method_id FK
+  }
+  aura_plans {
+    text id PK
+  }
+  aura_store_bindings {
+    text token PK
+    text workspace_id FK
+  }
+  aura_store_events {
+    text provider PK
+    text event_id PK
+  }
+  aura_subscription_periods {
+    text id PK
+    text workspace_id FK
+    text account_id FK
+    text plan_ref FK
+  }
+  aura_subscriptions {
+    text workspace_id PK
+    text period_id FK
+  }
+  aura_usage_counters {
+    text workspace_id PK
+    text metric PK
+    text period PK
+  }
+  aura_subscription_periods ||--o{ aura_invoices : "aura_invoices_period_id_fkey"
+  aura_payments ||--o{ aura_payment_currency_attestations : "aura_payment_currency_attestations_payment_id_fkey"
+  aura_payment_currency_attestations ||--o{ aura_payment_currency_attestations : "aura_payment_currency_attestations_supersedes_id_fkey"
+  aura_billing_accounts ||--o{ aura_payment_methods : "aura_payment_methods_account_id_fkey"
+  aura_invoices ||--o{ aura_payments : "aura_payments_invoice_id_fkey"
+  aura_payment_methods ||--o{ aura_payments : "aura_payments_method_id_fkey"
+  aura_payments ||--o{ aura_payments : "aura_payments_parent_id_fkey"
+  aura_billing_accounts ||--o{ aura_subscription_periods : "aura_subscription_periods_account_id_fkey"
+  aura_plans ||--o{ aura_subscription_periods : "aura_subscription_periods_plan_ref_fkey"
+  aura_subscription_periods ||--o{ aura_subscriptions : "aura_subscriptions_period_id_fkey"

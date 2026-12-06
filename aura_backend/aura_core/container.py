@@ -379,7 +379,8 @@ class Container:
             metrics=self.metrics,
             event_bus=self.events,
         )
-        # F10: deleting a team erases its ``workspace:<id>`` corpus before the row goes.
+        # Deleting a team archives it (its ``workspace:<id>`` corpus is kept, unreachable). The erase hook
+        # stays wired for a permanent erasure, which is not enabled (decision register).
         self.tenancy.erase_knowledge = self.knowledge.erase_owner
         cag_settings = settings.cag
         self.cag = (
@@ -2108,7 +2109,15 @@ class Container:
             from .adapters.sharing import InMemorySharedConversationStore
 
             store = InMemorySharedConversationStore()
-        return SharingService(store=store, tenancy=self.tenancy, clock=self.clock, audit=self.audit)
+        service = SharingService(store=store, tenancy=self.tenancy, clock=self.clock, audit=self.audit)
+
+        async def hide_shares(workspace_id: str, now: Any) -> None:
+            from .domain.sharing import REVOKED_WORKSPACE_ARCHIVED
+
+            await store.revoke_in_workspace(workspace_id, reason=REVOKED_WORKSPACE_ARCHIVED, now=now)
+
+        self.tenancy.workspace_archived = hide_shares
+        return service
 
     def _build_email(self) -> tuple[Any, Any]:
         """Customer email (SaaS P1-F1). With email off, a sender that only logs, and no

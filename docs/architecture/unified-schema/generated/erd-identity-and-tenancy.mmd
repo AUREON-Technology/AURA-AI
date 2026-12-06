@@ -1,0 +1,47 @@
+erDiagram
+  aura_organization_members {
+    text organization_id PK
+    text user_id PK
+  }
+  aura_organizations {
+    text id PK
+  }
+  aura_service_keys {
+    text key_id PK
+  }
+  aura_user_data_keys {
+    text owner_id PK
+    text kid PK
+  }
+  aura_user_token_limits {
+    text user_id PK
+  }
+  aura_workspace_entitlements {
+    text workspace_id PK
+  }
+  aura_workspace_invites {
+    text invite_id PK
+    text workspace_id FK
+  }
+  aura_workspace_members {
+    text workspace_id PK
+    text user_id PK
+  }
+  aura_workspaces {
+    text id PK
+    text personal_owner FK
+    text organization_id FK
+    text archive_id FK
+  }
+  users {
+    uuid id PK
+    text archive_id FK
+  }
+  aura_organizations ||--o{ aura_organization_members : "aura_organization_members_organization_id_fkey"
+  users ||--o{ aura_user_data_keys : "aura_user_data_keys_owner_id_fkey"
+  aura_workspaces ||--o{ aura_workspace_entitlements : "aura_workspace_entitlements_workspace_id_fkey"
+  aura_workspaces ||--o{ aura_workspace_invites : "aura_workspace_invites_workspace_id_fkey"
+  users ||--o{ aura_workspace_members : "aura_workspace_members_user_id_fkey"
+  aura_workspaces ||--o{ aura_workspace_members : "aura_workspace_members_workspace_id_fkey"
+  aura_organizations ||--o{ aura_workspaces : "aura_workspaces_organization_fkey"
+  users ||--o{ aura_workspaces : "aura_workspaces_personal_owner_fkey"

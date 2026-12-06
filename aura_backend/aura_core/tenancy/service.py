@@ -19,10 +19,11 @@ port; the HTTP routes only translate. Invariants this module keeps:
 from __future__ import annotations
 
 import hmac
+import secrets
 from dataclasses import dataclass
 from typing import Any
 
-from ..domain.errors import AuthorizationError, ConflictError, ValidationError
+from ..domain.errors import AuthorizationError, ConflictError, NotFoundError, ValidationError
 from ..domain.identifiers import UserId
 from ..domain.tenancy import (
     INVITE_TTL,
@@ -69,6 +70,8 @@ class TenancyService:
     #: Called with the team's ``workspace:<id>`` scope before the team is deleted (F10). Unset
     #: (tests without knowledge): nothing to erase.
     erase_knowledge: Any = None
+    #: ``async (workspace_id, now) -> None``: run after a workspace is archived (hide its shares, drop caches).
+    workspace_archived: Any = None
     #: ``async (workspace_id) -> None``: told before an Owner transfer, so billing stops charging
     #: the outgoing Owner's saved card (``BillingService.forget_card``, F41). Unset: no billing.
     owner_changing: Any = None
@@ -260,15 +263,23 @@ class TenancyService:
         await self.store.transfer_ownership(workspace_id, actor, to_user)
         await self._audit("transfer", actor, mine.role, workspace_id, {"to": to_user})
 
-    async def delete_team(self, actor: str, workspace_id: str) -> None:
+    async def delete_team(self, actor: str, workspace_id: str, reason: str | None = None) -> str:
+        """Delete a team = archive it. Nothing is erased: members, invites, knowledge and shares stay
+        in place but nobody can resolve the workspace, so no request, retrieval scope or cache can reach
+        them. Returns the archive id. Restoring is a separate, approved request."""
         _ws, mine = await self._team(actor, workspace_id)
         self._require(mine.role, "delete")
-        if self.erase_knowledge is not None:
-            # Before the row goes: once the team is gone nobody can reach -- or delete -- what was
-            # shared under its scope. A failure stops the delete, so a retry can finish (F10).
-            await self.erase_knowledge(UserId(workspace_scope(workspace_id)))
-        await self.store.delete_workspace(workspace_id)
-        await self._audit("delete", actor, mine.role, workspace_id)
+        archive_id = secrets.token_hex(12)
+        now = self.clock.now()
+        if not await self.store.archive_workspace(workspace_id, archive_id=archive_id, archived_by=actor,
+                                                  reason=reason, at=now):
+            raise NotFoundError("no such workspace")
+        if self.workspace_archived is not None:
+            # After the archive: the workspace is already unreachable, so a failure here (hiding its
+            # shares, dropping caches) is repaired by a retry and never exposes anything.
+            await self.workspace_archived(workspace_id, now)
+        await self._audit("delete", actor, mine.role, workspace_id, {"archive_id": archive_id})
+        return archive_id
 
     # -- helpers --------------------------------------------------------------------------
 

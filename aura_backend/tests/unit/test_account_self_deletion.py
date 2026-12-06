@@ -50,7 +50,7 @@ async def _memories(container, uid: str) -> int:
     return len(await container.memory._store.list_for_owner(UserId(uid), include_superseded=True))
 
 
-def test_deletes_the_caller_s_data_and_sessions_and_nobody_else_s(app, container, local_sessions) -> None:
+def test_archives_the_caller_and_revokes_sessions_and_nobody_elses(app, container, local_sessions) -> None:
     alice, bob = _pair("alice-sub"), _pair("bob-sub")
     with TestClient(app) as client:
         client.portal.call(lambda: container.memory.remember(
@@ -65,10 +65,10 @@ def test_deletes_the_caller_s_data_and_sessions_and_nobody_else_s(app, container
         assert response.status_code == 200, response.text
         body = response.json()
         assert body["forgotten"] is True and body["failed"] == []
-        assert body["counts"]["memories"] == 1
+        assert body["archived"] is True and "memories" not in body["counts"]   # archived, not erased
         assert body["counts"]["sessions"] == 1
         assert "alice" not in response.text, "the response carries counts, never content or identity"
-        assert client.portal.call(lambda: _memories(container, "alice-sub")) == 0
+        assert client.portal.call(lambda: _memories(container, "alice-sub")) == 1   # kept under the archived owner key
         assert client.portal.call(lambda: _memories(container, "bob-sub")) == 1
 
     assert jwt_auth.consume_refresh_token(alice["refresh_token"]) is None, "the session must be revoked"

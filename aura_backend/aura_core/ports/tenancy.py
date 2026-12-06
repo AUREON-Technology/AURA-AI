@@ -19,12 +19,28 @@ class TenancyStore(Protocol):
         """Create ``ws`` with ``owner`` as its only member. ``ConflictError`` if ``ws`` is
         personal and its creator already has a personal workspace."""
 
-    async def get_workspace(self, workspace_id: str) -> Workspace | None: ...
+    async def get_workspace(self, workspace_id: str) -> Workspace | None:
+        """None for an archived workspace."""
 
     async def personal_workspace(self, user_id: str) -> Workspace | None: ...
 
-    async def delete_workspace(self, workspace_id: str) -> None:
-        """Remove the workspace, its memberships and its invites."""
+    async def archive_workspace(
+        self, workspace_id: str, *, archive_id: str, archived_by: str, reason: str | None, at: datetime
+    ) -> bool:
+        """Archive the workspace instead of deleting it (decision register: archive, never erase).
+
+        One atomic step: write the ``aura_archives`` manifest row (with a snapshot of who the members were),
+        mark the workspace archived. Its members, invites, content and shares stay in place but become
+        unreachable: :meth:`get_workspace`, :meth:`personal_workspace`, :meth:`memberships_of` and
+        :meth:`get_membership` no longer return an archived workspace, so no request can resolve it and no
+        retrieval scope can be built for it. False if it does not exist or is already archived.
+        """
+
+    async def get_workspace_including_archived(self, workspace_id: str) -> Workspace | None:
+        """For the archive and restore paths only: never use this to authorise a request."""
+
+    async def restore_workspace(self, workspace_id: str, *, at: datetime) -> bool:
+        """Undo :meth:`archive_workspace` (an approved restore request). False if it is not archived."""
 
     async def memberships_of(self, user_id: str) -> list[tuple[Workspace, Membership]]: ...
 
