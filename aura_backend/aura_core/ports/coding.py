@@ -458,6 +458,9 @@ class CloudSandbox:
     used_bytes: int | None = None
     #: A sandbox vanished with unsaved changes and nobody using the key has been told yet.
     lost: bool = False
+    #: Whose it is (a ``UserId`` string), so erasure and the per-person running count find it.
+    #: ``None`` for rows from before ownership was recorded.
+    owner_id: str | None = None
 
 
 @runtime_checkable
@@ -469,14 +472,24 @@ class CloudSandboxStore(Protocol):
     runs a command in it.
     """
 
-    async def ensure(self, key: str, kind: str, *, at: datetime) -> CloudSandbox:
-        """The row for ``key``, created empty if there was none."""
+    async def ensure(
+        self, key: str, kind: str, *, at: datetime, owner: str | None = None
+    ) -> CloudSandbox:
+        """The row for ``key``, created empty if there was none. ``owner`` is recorded when the
+        row has none yet; a recorded owner is never changed."""
         ...
 
     async def get(self, key: str) -> CloudSandbox | None:
         ...
 
     async def list_keys(self, *, kind: str) -> Sequence[str]:
+        ...
+
+    async def list_rows(self) -> Sequence[CloudSandbox]:
+        """Every row: what the platform believes exists at the vendor (the orphan sweep)."""
+        ...
+
+    async def list_for_owner(self, owner: str) -> Sequence[CloudSandbox]:
         ...
 
     async def attach(

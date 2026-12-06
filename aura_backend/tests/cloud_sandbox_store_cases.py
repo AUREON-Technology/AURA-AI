@@ -211,3 +211,24 @@ class CloudSandboxStoreCases:
         assert await store.get(key) is not None
         assert await store.delete(key, sandbox_id="box-1", checkpoint_name=None)
         assert await store.get(key) is None
+
+    # -- owners (WP-05) -----------------------------------------------------------------------
+
+    async def test_the_owner_is_recorded_once_and_never_changed(self, store) -> None:
+        key = _key()
+        first = await store.ensure(key, "workspace", at=NOW)
+        assert first.owner_id is None
+
+        owned = await store.ensure(key, "workspace", at=NOW, owner="ana")
+        taken = await store.ensure(key, "workspace", at=LATER, owner="ben")
+
+        assert owned.owner_id == "ana" and taken.owner_id == "ana"
+
+    async def test_rows_are_listed_by_owner_and_all_together(self, store) -> None:
+        mine, theirs, nobody = _key(), _key(), _key()
+        await store.ensure(mine, "workspace", at=NOW, owner="ana")
+        await store.ensure(theirs, "task", at=NOW, owner="ben")
+        await store.ensure(nobody, "workspace", at=NOW)
+
+        assert [r.key for r in await store.list_for_owner("ana")] == [mine]
+        assert {mine, theirs, nobody} <= {r.key for r in await store.list_rows()}
