@@ -206,6 +206,8 @@ class Container:
 
         self.inbox = Inbox(self.notification_store, self.notification_settings, self.clock)
         self.remote_control = self._build_remote_control_store()
+        # ADR-072 cloud session records; the routes answer 404 while ``settings.cloud_sessions.enabled`` is off.
+        self.cloud_sessions = self._build_cloud_session_store()
         # One store for the kernel (holds and approvals) and the approvals routes (rejection), both
         # over the shared cache, so any worker can act on a hold another worker made.
         self.tool_confirmations = PendingConfirmationStore(
@@ -1531,6 +1533,22 @@ class Container:
         from .adapters.remote_control import InMemoryRemoteControlStore
 
         return InMemoryRemoteControlStore()
+
+    def _build_cloud_session_store(self) -> Any:
+        """Cloud session records (ADR-072). Postgres with the other per-user stores; the payload is
+        sealed with the shared field cipher (``AURA_DATA_ENCRYPTION_KEYS``, required in production)."""
+        backend = self.settings.infrastructure.memory_backend
+        if backend == "postgres":
+            from .adapters.postgres_cloud_sessions import PostgresCloudSessionStore
+
+            return PostgresCloudSessionStore(
+                self.settings.infrastructure.database_url, pool=self._postgres_pool(), cipher=self._field_cipher()
+            )
+        if backend != "memory":
+            raise ConfigurationError(f"unknown memory backend {backend!r}")
+        from .adapters.cloud_sessions import InMemoryCloudSessionStore
+
+        return InMemoryCloudSessionStore()
 
     def _build_model_settings_store(self) -> Any:
         """A person's standing model preferences. Postgres with the other per-user stores, so a
