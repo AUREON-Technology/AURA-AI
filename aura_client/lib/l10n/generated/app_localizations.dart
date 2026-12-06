@@ -14193,6 +14193,270 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Open file'**
   String get engineerFileOpen;
+
+  /// IDE chat panel header (WP-05)
+  ///
+  /// In en, this message translates to:
+  /// **'Chat'**
+  String get chatPanelTitle;
+
+  /// IDE chat panel: start a new chat
+  ///
+  /// In en, this message translates to:
+  /// **'New chat'**
+  String get chatPanelNew;
+
+  /// IDE chat panel: open the history list
+  ///
+  /// In en, this message translates to:
+  /// **'Chat history'**
+  String get chatPanelHistory;
+
+  /// IDE chat history search field
+  ///
+  /// In en, this message translates to:
+  /// **'Search chats'**
+  String get chatHistorySearchHint;
+
+  /// IDE chat history group
+  ///
+  /// In en, this message translates to:
+  /// **'Today'**
+  String get chatHistoryToday;
+
+  /// IDE chat history group
+  ///
+  /// In en, this message translates to:
+  /// **'Yesterday'**
+  String get chatHistoryYesterday;
+
+  /// IDE chat history group
+  ///
+  /// In en, this message translates to:
+  /// **'Earlier'**
+  String get chatHistoryEarlier;
+
+  /// IDE chat history empty
+  ///
+  /// In en, this message translates to:
+  /// **'No chats yet'**
+  String get chatHistoryEmpty;
+
+  /// IDE chat history search with no hit
+  ///
+  /// In en, this message translates to:
+  /// **'No chat matches your search'**
+  String get chatHistoryNoMatch;
+
+  /// IDE chat history row without a title
+  ///
+  /// In en, this message translates to:
+  /// **'Untitled chat'**
+  String get chatHistoryUntitled;
+
+  /// IDE chat / action
+  ///
+  /// In en, this message translates to:
+  /// **'Explain'**
+  String get chatActionExplain;
+
+  /// IDE chat / action
+  ///
+  /// In en, this message translates to:
+  /// **'Fix'**
+  String get chatActionFix;
+
+  /// IDE chat / action
+  ///
+  /// In en, this message translates to:
+  /// **'Write tests'**
+  String get chatActionTests;
+
+  /// IDE chat / action
+  ///
+  /// In en, this message translates to:
+  /// **'Write docs'**
+  String get chatActionDocs;
+
+  /// IDE chat / action
+  ///
+  /// In en, this message translates to:
+  /// **'New chat'**
+  String get chatActionNew;
+
+  /// IDE chat / action
+  ///
+  /// In en, this message translates to:
+  /// **'Clear the message'**
+  String get chatActionClear;
+
+  /// IDE chat @ mention (not built yet)
+  ///
+  /// In en, this message translates to:
+  /// **'File'**
+  String get chatMentionFile;
+
+  /// IDE chat @ mention (not built yet)
+  ///
+  /// In en, this message translates to:
+  /// **'Folder'**
+  String get chatMentionFolder;
+
+  /// IDE chat @ mention (not built yet)
+  ///
+  /// In en, this message translates to:
+  /// **'Terminal output'**
+  String get chatMentionTerminal;
+
+  /// IDE chat @ mention
+  ///
+  /// In en, this message translates to:
+  /// **'Git changes'**
+  String get chatMentionChanges;
+
+  /// IDE chat @ mention
+  ///
+  /// In en, this message translates to:
+  /// **'Problems'**
+  String get chatMentionProblems;
+
+  /// IDE chat suggestions list label
+  ///
+  /// In en, this message translates to:
+  /// **'Suggestions'**
+  String get chatSuggestionsLabel;
+
+  /// Desktop IDE: why a Run menu entry is unavailable
+  ///
+  /// In en, this message translates to:
+  /// **'No debug session is running'**
+  String get ideCmdDebugNoSession;
+
+  /// Desktop IDE: why a Run menu step entry is unavailable
+  ///
+  /// In en, this message translates to:
+  /// **'The program is not paused at a breakpoint'**
+  String get ideCmdDebugNotPaused;
+
+  /// Desktop IDE: why Start Debugging is unavailable
+  ///
+  /// In en, this message translates to:
+  /// **'A debug session is already running'**
+  String get ideCmdDebugAlreadyRunning;
+
+  /// Editor tab context menu
+  ///
+  /// In en, this message translates to:
+  /// **'Close'**
+  String get tabMenuClose;
+
+  /// Editor tab context menu
+  ///
+  /// In en, this message translates to:
+  /// **'Close Others'**
+  String get tabMenuCloseOthers;
+
+  /// Editor tab context menu
+  ///
+  /// In en, this message translates to:
+  /// **'Close to the Right'**
+  String get tabMenuCloseRight;
+
+  /// Editor tab context menu
+  ///
+  /// In en, this message translates to:
+  /// **'Close Saved'**
+  String get tabMenuCloseSaved;
+
+  /// Editor tab context menu
+  ///
+  /// In en, this message translates to:
+  /// **'Close All'**
+  String get tabMenuCloseAll;
+
+  /// Editor tab context menu
+  ///
+  /// In en, this message translates to:
+  /// **'Pin'**
+  String get tabMenuPin;
+
+  /// Editor tab context menu
+  ///
+  /// In en, this message translates to:
+  /// **'Unpin'**
+  String get tabMenuUnpin;
+
+  /// Editor tab context menu
+  ///
+  /// In en, this message translates to:
+  /// **'Copy Path'**
+  String get tabMenuCopyPath;
+
+  /// Editor tab context menu
+  ///
+  /// In en, this message translates to:
+  /// **'Copy Relative Path'**
+  String get tabMenuCopyRelativePath;
+
+  /// Editor tab context menu (not built yet)
+  ///
+  /// In en, this message translates to:
+  /// **'Reveal in Explorer'**
+  String get tabMenuRevealInExplorer;
+
+  /// Editor tab context menu (not built yet)
+  ///
+  /// In en, this message translates to:
+  /// **'Split Right'**
+  String get tabMenuSplitRight;
+
+  /// Screen reader label of an editor tab with unsaved changes
+  ///
+  /// In en, this message translates to:
+  /// **'{title}, unsaved changes'**
+  String tabSemanticsUnsaved(String title);
+
+  /// Screen reader label of a pinned editor tab
+  ///
+  /// In en, this message translates to:
+  /// **'{title}, pinned'**
+  String tabSemanticsPinned(String title);
+
+  /// Tooltip and label of an editor tab's close button
+  ///
+  /// In en, this message translates to:
+  /// **'Close {title}'**
+  String tabCloseTooltip(String title);
+
+  /// Desktop IDE command
+  ///
+  /// In en, this message translates to:
+  /// **'Next Tab'**
+  String get ideCmdNextTab;
+
+  /// Desktop IDE command
+  ///
+  /// In en, this message translates to:
+  /// **'Previous Tab'**
+  String get ideCmdPreviousTab;
+
+  /// Screen reader label of a panel divider; arrow keys resize it
+  ///
+  /// In en, this message translates to:
+  /// **'Resize panel'**
+  String get panelResizeLabel;
+
+  /// Screen reader label of a commit's node in the Git graph
+  ///
+  /// In en, this message translates to:
+  /// **'Branch line {lane} of {lanes}'**
+  String gitGraphLane(int lane, int lanes);
+
+  /// Screen reader label of a merge commit's node in the Git graph
+  ///
+  /// In en, this message translates to:
+  /// **'Branch line {lane} of {lanes}, merge commit'**
+  String gitGraphLaneMerge(int lane, int lanes);
 }
 
 class _AppLocalizationsDelegate

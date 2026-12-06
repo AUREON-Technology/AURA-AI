@@ -8403,4 +8403,146 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String get engineerFileOpen => 'افتح الملف';
+
+  @override
+  String get chatPanelTitle => 'المحادثة';
+
+  @override
+  String get chatPanelNew => 'محادثة جديدة';
+
+  @override
+  String get chatPanelHistory => 'سجل المحادثات';
+
+  @override
+  String get chatHistorySearchHint => 'ابحث في المحادثات';
+
+  @override
+  String get chatHistoryToday => 'النهارده';
+
+  @override
+  String get chatHistoryYesterday => 'امبارح';
+
+  @override
+  String get chatHistoryEarlier => 'أقدم';
+
+  @override
+  String get chatHistoryEmpty => 'مفيش محادثات لسه';
+
+  @override
+  String get chatHistoryNoMatch => 'مفيش محادثة مطابقة للبحث';
+
+  @override
+  String get chatHistoryUntitled => 'محادثة بدون عنوان';
+
+  @override
+  String get chatActionExplain => 'اشرح';
+
+  @override
+  String get chatActionFix => 'صلّح';
+
+  @override
+  String get chatActionTests => 'اكتب اختبارات';
+
+  @override
+  String get chatActionDocs => 'اكتب توثيق';
+
+  @override
+  String get chatActionNew => 'محادثة جديدة';
+
+  @override
+  String get chatActionClear => 'امسح الرسالة';
+
+  @override
+  String get chatMentionFile => 'ملف';
+
+  @override
+  String get chatMentionFolder => 'مجلد';
+
+  @override
+  String get chatMentionTerminal => 'ناتج التيرمينال';
+
+  @override
+  String get chatMentionChanges => 'تغييرات git';
+
+  @override
+  String get chatMentionProblems => 'المشاكل';
+
+  @override
+  String get chatSuggestionsLabel => 'اقتراحات';
+
+  @override
+  String get ideCmdDebugNoSession => 'مفيش جلسة تصحيح شغّالة';
+
+  @override
+  String get ideCmdDebugNotPaused => 'البرنامج مش واقف عند نقطة توقف';
+
+  @override
+  String get ideCmdDebugAlreadyRunning => 'في جلسة تصحيح شغّالة بالفعل';
+
+  @override
+  String get tabMenuClose => 'أغلق';
+
+  @override
+  String get tabMenuCloseOthers => 'أغلق الباقي';
+
+  @override
+  String get tabMenuCloseRight => 'أغلق اللي على اليمين';
+
+  @override
+  String get tabMenuCloseSaved => 'أغلق المحفوظ';
+
+  @override
+  String get tabMenuCloseAll => 'أغلق الكل';
+
+  @override
+  String get tabMenuPin => 'ثبّت';
+
+  @override
+  String get tabMenuUnpin => 'شيل التثبيت';
+
+  @override
+  String get tabMenuCopyPath => 'انسخ المسار';
+
+  @override
+  String get tabMenuCopyRelativePath => 'انسخ المسار النسبي';
+
+  @override
+  String get tabMenuRevealInExplorer => 'اعرضه في المستكشف';
+
+  @override
+  String get tabMenuSplitRight => 'قسّم لليمين';
+
+  @override
+  String tabSemanticsUnsaved(String title) {
+    return '$title، فيه تغييرات متحفظتش';
+  }
+
+  @override
+  String tabSemanticsPinned(String title) {
+    return '$title، مثبّت';
+  }
+
+  @override
+  String tabCloseTooltip(String title) {
+    return 'أغلق $title';
+  }
+
+  @override
+  String get ideCmdNextTab => 'التبويب التالي';
+
+  @override
+  String get ideCmdPreviousTab => 'التبويب السابق';
+
+  @override
+  String get panelResizeLabel => 'غيّر حجم اللوحة';
+
+  @override
+  String gitGraphLane(int lane, int lanes) {
+    return 'خط الفرع $lane من $lanes';
+  }
+
+  @override
+  String gitGraphLaneMerge(int lane, int lanes) {
+    return 'خط الفرع $lane من $lanes، كوميت دمج';
+  }
 }

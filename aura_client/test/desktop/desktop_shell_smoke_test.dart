@@ -32,6 +32,8 @@
 /// developer's Windows machine; reproduced on Linux by planting the file).
 library;
 
+import 'dart:io';
+
 import 'package:aura_client/core/database/database.dart';
 import 'package:aura_client/core/database/database_provider.dart';
 import 'package:aura_client/core/design_system/design_system.dart';
@@ -48,6 +50,7 @@ import 'package:aura_client/desktop/git/git_panel.dart';
 import 'package:aura_client/desktop/host/host_panel.dart';
 import 'package:aura_client/desktop/shell/activity_bar.dart';
 import 'package:aura_client/desktop/shell/bottom_panel.dart';
+import 'package:aura_client/desktop/shell/desktop_breakpoint.dart';
 import 'package:aura_client/desktop/shell/desktop_shell.dart';
 import 'package:aura_client/desktop/shell/unavailable.dart';
 import 'package:aura_client/desktop/state/desktop_application_state.dart';
@@ -235,6 +238,8 @@ void main() {
     'wide edge': Size(1280, 800),
     'standard': Size(1024, 700),
     'compact': Size(800, 600),
+    // The runners' minimum window (NFR-001): everything must still open and fit.
+    'minimum': kMinDesktopWindowSize,
   };
 
   // D-08b: the same checks on Linux, where the IDE now runs too.
@@ -440,6 +445,35 @@ void main() {
       });
     });
   }
+
+  // A person who has raised the system text size must still reach every destination in the
+  // smallest window.
+  for (final direction in TextDirection.values) {
+    testWidgets('minimum window at 1.5x text scale: every destination opens — ${direction.name}',
+        (tester) async {
+      tester.platformDispatcher.textScaleFactorTestValue = 1.5;
+      addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+      await withShell(tester, TargetPlatform.windows, kMinDesktopWindowSize, direction, () async {
+        for (final tooltip in _destinations) {
+          await click(tester, tooltip);
+        }
+        expect(tester.takeException(), isNull);
+      });
+    });
+  }
+
+  test('the Windows and Linux runners enforce the same minimum size as the shell', () {
+    final w = kMinDesktopWindowSize.width.toInt();
+    final h = kMinDesktopWindowSize.height.toInt();
+    final windows = File('windows/runner/flutter_window.cpp').readAsStringSync();
+    final linux = File('linux/runner/my_application.cc').readAsStringSync();
+    expect(windows, contains('kMinWidth = $w;'));
+    expect(windows, contains('kMinHeight = $h;'));
+    expect(windows, contains('WM_GETMINMAXINFO'));
+    expect(linux, contains('min_geometry.min_width = $w;'));
+    expect(linux, contains('min_geometry.min_height = $h;'));
+    expect(linux, contains('GDK_HINT_MIN_SIZE'));
+  });
 
   testWidgets('Outline and Timeline are drawn in the Explorer, unavailable', (tester) async {
     await withShell(tester, TargetPlatform.windows, sizes['wide']!, TextDirection.ltr, () async {

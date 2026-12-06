@@ -8405,4 +8405,147 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get engineerFileOpen => 'Open file';
+
+  @override
+  String get chatPanelTitle => 'Chat';
+
+  @override
+  String get chatPanelNew => 'New chat';
+
+  @override
+  String get chatPanelHistory => 'Chat history';
+
+  @override
+  String get chatHistorySearchHint => 'Search chats';
+
+  @override
+  String get chatHistoryToday => 'Today';
+
+  @override
+  String get chatHistoryYesterday => 'Yesterday';
+
+  @override
+  String get chatHistoryEarlier => 'Earlier';
+
+  @override
+  String get chatHistoryEmpty => 'No chats yet';
+
+  @override
+  String get chatHistoryNoMatch => 'No chat matches your search';
+
+  @override
+  String get chatHistoryUntitled => 'Untitled chat';
+
+  @override
+  String get chatActionExplain => 'Explain';
+
+  @override
+  String get chatActionFix => 'Fix';
+
+  @override
+  String get chatActionTests => 'Write tests';
+
+  @override
+  String get chatActionDocs => 'Write docs';
+
+  @override
+  String get chatActionNew => 'New chat';
+
+  @override
+  String get chatActionClear => 'Clear the message';
+
+  @override
+  String get chatMentionFile => 'File';
+
+  @override
+  String get chatMentionFolder => 'Folder';
+
+  @override
+  String get chatMentionTerminal => 'Terminal output';
+
+  @override
+  String get chatMentionChanges => 'Git changes';
+
+  @override
+  String get chatMentionProblems => 'Problems';
+
+  @override
+  String get chatSuggestionsLabel => 'Suggestions';
+
+  @override
+  String get ideCmdDebugNoSession => 'No debug session is running';
+
+  @override
+  String get ideCmdDebugNotPaused =>
+      'The program is not paused at a breakpoint';
+
+  @override
+  String get ideCmdDebugAlreadyRunning => 'A debug session is already running';
+
+  @override
+  String get tabMenuClose => 'Close';
+
+  @override
+  String get tabMenuCloseOthers => 'Close Others';
+
+  @override
+  String get tabMenuCloseRight => 'Close to the Right';
+
+  @override
+  String get tabMenuCloseSaved => 'Close Saved';
+
+  @override
+  String get tabMenuCloseAll => 'Close All';
+
+  @override
+  String get tabMenuPin => 'Pin';
+
+  @override
+  String get tabMenuUnpin => 'Unpin';
+
+  @override
+  String get tabMenuCopyPath => 'Copy Path';
+
+  @override
+  String get tabMenuCopyRelativePath => 'Copy Relative Path';
+
+  @override
+  String get tabMenuRevealInExplorer => 'Reveal in Explorer';
+
+  @override
+  String get tabMenuSplitRight => 'Split Right';
+
+  @override
+  String tabSemanticsUnsaved(String title) {
+    return '$title, unsaved changes';
+  }
+
+  @override
+  String tabSemanticsPinned(String title) {
+    return '$title, pinned';
+  }
+
+  @override
+  String tabCloseTooltip(String title) {
+    return 'Close $title';
+  }
+
+  @override
+  String get ideCmdNextTab => 'Next Tab';
+
+  @override
+  String get ideCmdPreviousTab => 'Previous Tab';
+
+  @override
+  String get panelResizeLabel => 'Resize panel';
+
+  @override
+  String gitGraphLane(int lane, int lanes) {
+    return 'Branch line $lane of $lanes';
+  }
+
+  @override
+  String gitGraphLaneMerge(int lane, int lanes) {
+    return 'Branch line $lane of $lanes, merge commit';
+  }
 }
