@@ -962,6 +962,12 @@ abstract class AppLocalizations {
   /// **'You\'ve been signed out: your plan no longer includes the Engineer on your computer. Upgrade to Pro or Team, then sign in again — everything on this device is still here.'**
   String get loginSessionEndedPlanRequired;
 
+  /// Banner on the login page after a sign-out whose local data wipe failed
+  ///
+  /// In en, this message translates to:
+  /// **'You\'re signed out, but this device could not erase its saved data. It will be removed the next time you sign in.'**
+  String get loginSignOutWipeFailed;
+
   /// Native Google sign-in button
   ///
   /// In en, this message translates to:

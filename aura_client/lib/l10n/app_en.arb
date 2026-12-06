@@ -609,6 +609,10 @@
   "@loginSessionEndedPlanRequired": {
     "description": "Banner shown after the desktop session ended because the plan no longer includes the desktop Engineer (WP11)"
   },
+  "loginSignOutWipeFailed": "You're signed out, but this device could not erase its saved data. It will be removed the next time you sign in.",
+  "@loginSignOutWipeFailed": {
+    "description": "Banner on the login page after a sign-out whose local data wipe failed"
+  },
   "loginGoogle": "Sign in with Google",
   "@loginGoogle": {
     "description": "Native Google sign-in button"

@@ -475,6 +475,10 @@ class AppLocalizationsAr extends AppLocalizations {
       'اتسجّل خروجك: باقتك مبقتش فيها الـEngineer على الكمبيوتر بتاعك. رقّي لـPro أو Team، وبعدين سجّل دخول تاني — كل حاجة على الجهاز ده لسه موجودة.';
 
   @override
+  String get loginSignOutWipeFailed =>
+      'اتسجّل خروجك، بس الجهاز ده معرفش يمسح بياناته المحفوظة. هتتمسح أول ما تسجّل دخول تاني.';
+
+  @override
   String get loginGoogle => 'تسجيل الدخول بـ Google';
 
   @override
