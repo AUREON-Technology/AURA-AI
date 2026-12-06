@@ -3691,6 +3691,7 @@ def build_router(container: Any, *, authenticator: Any, rate_limiter: Any = None
     register_cloud_session_ops(
         router, container, principal=principal, idempotent=idempotent, Depends=Depends,
         JSONResponse=JSONResponse, enforce_rate_limit=enforce_rate_limit, Request=Request,
+        require_cloud=require_cloud,
     )
     register_cloud_retention_admin(
         router, container, principal=principal, require_super_admin=require_super_admin, Depends=Depends,
@@ -3929,6 +3930,7 @@ async def refresh_scrape_gauges(container: Any) -> None:
     has to answer when things are down, so its worst case is the slowest read, not their sum.
     """
     from .scrape_health import refresh_datastore_gauges, refresh_provider_gauges
+    from .cloud_scrape import refresh_cloud_gauges
 
     async def guarded(what: str, read: Any) -> None:
         try:
@@ -3944,6 +3946,7 @@ async def refresh_scrape_gauges(container: Any) -> None:
         guarded("datastore", refresh_datastore_gauges),
         guarded("provider", refresh_provider_gauges),
         guarded("outbox", _refresh_outbox_gauges),
+        guarded("cloud sandbox", refresh_cloud_gauges),
     )
 
 

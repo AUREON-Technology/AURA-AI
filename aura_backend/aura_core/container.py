@@ -130,6 +130,11 @@ class Container:
 
         configure_logging(level=obs.log_level, fmt=obs.log_format, service=obs.service_name)
         self.metrics = get_metrics(enabled=obs.metrics_enabled)
+        # ADR-072 WP-11: stable log events and bounded metrics for cloud sessions. Inert until a
+        # cloud code path calls it, so it changes nothing while the cloud flags are off.
+        from .observability.cloud import CloudTelemetry
+
+        self.cloud_telemetry = CloudTelemetry(self.metrics)
         # Installed, not fetched: get_tracer() keeps whichever tracer was created first, so a
         # module that touched it before this point would leave tracing off whatever the setting.
         self.tracer = Tracer(service_name=obs.service_name, enabled=obs.tracing_enabled)
@@ -519,6 +524,7 @@ class Container:
         # that this deployment has no workspaces at all.
         self.workspace_manager = self._build_workspace_manager()
         self.cloud_janitor = self._build_cloud_janitor()
+        self.cloud_orphans = self._build_cloud_orphan_monitor()
         self.approval_holds = self._build_approval_holds()
         self._save_cloud_workspaces_when_turns_end()
         self.host_git = self._build_host_git()
@@ -527,6 +533,7 @@ class Container:
         #: (github_user_id, access_token) each cached client was built from.
         self._github_client_fingerprints: dict[str, tuple[int, str]] = {}
         self.github_client_resolver = self._build_github_client_resolver()
+        self.cloud_clone = self._build_cloud_clone()
         self.mcp_client = self._build_mcp_client()
         # Filled by startup() once MCP tools are discovered; empty when MCP is off.
         self.mcp_tool_collisions: tuple[dict[str, str], ...] = ()
@@ -829,7 +836,7 @@ class Container:
             )
             self.turn_runner = TurnRunner(
                 lambda turn: self.kernel.stream(turn), self.turn_run_log, self.kernel.active_turns, self.run_cancellation, srt,
-                clock=self.clock.now,
+                clock=self.clock.now, telemetry=self.cloud_telemetry,
             )
         # ADR-072 WP-07: retention, deletion-with-records and erasure of cloud sessions.
         self.cloud_retention = self._build_cloud_retention()
@@ -1629,6 +1636,42 @@ class Container:
 
         return InMemoryCustomAgentStore()
 
+    def _build_cloud_clone(self) -> Any:
+        """The async clone service for cloud sessions (ADR-072 WP-10). ``None`` unless cloud sessions are
+        on *and* this deployment has a workspace manager and host-side git (a clone needs both)."""
+        if not self.settings.cloud_sessions.enabled or self.workspace_manager is None or self.host_git is None:
+            return None
+        from .domain.cloud_clone import CloneLimits
+        from .tools.cloud_clone import CloneService
+        from .tools.coding import _transfer_runner
+
+        c = self.settings.cloud_clone
+
+        async def size_probe(user_id: Any, repo: str) -> int | None:
+            client = await self.github_client_resolver(user_id) if self.github_client_resolver else None
+            probe = getattr(client, "repo_size_bytes", None)
+            return await probe(repo) if probe is not None else None
+
+        return CloneService(
+            store=self.cloud_sessions, clock=self.clock, host_git=self.host_git, runner=self.sandbox_runner,
+            limits=CloneLimits(max_repo_bytes=c.max_repo_mb * 1024 * 1024, max_files=c.max_files,
+                               max_clone_s=c.max_clone_s, depth=c.depth, max_push_bytes=c.max_push_mb * 1024 * 1024),
+            open_workspace=self.workspace_manager.open, token_resolver=self._github_token_resolver,
+            size_probe=size_probe, transfer_for=_transfer_runner, audit=self.audit,
+        )
+
+    async def _audit_cloud_git(self, user_id: Any, action: str, outcome: str, resource: str, detail: dict) -> None:
+        """Audit a refused (or allowed) cloud-session push (ADR-072 WP-10). Never carries a token."""
+        from .ports.runtime import AuditEvent
+
+        try:
+            await self.audit.record(AuditEvent(
+                action=action, actor=str(getattr(user_id, "value", user_id)), outcome=outcome,
+                resource=resource, at=self.clock.now(), detail=detail,
+            ))
+        except Exception:  # auditing must not decide whether a push is refused
+            pass
+
     async def _github_token_resolver(self, user_id: Any) -> str | None:
         """The caller's forge token, for host-side git only.
 
@@ -2369,6 +2412,8 @@ class Container:
             github_token_resolver=self._github_token_resolver,
             host_agent_registry=self.host_agent_registry,
             server_sandbox_gate=self._gate_server_sandbox,
+            git_audit=self._audit_cloud_git,
+            git_push_limit_bytes=self.settings.cloud_clone.max_push_mb * 1024 * 1024,
             # Both default to empty (and weather_enabled to False), which registers nothing
             # (list_files/read_file/fetch_url/get_weather were implemented but could never be
             # switched on: audit T-06). An operator opts in with AURA_TOOLS_FILES_ROOT /
@@ -2559,6 +2604,8 @@ class Container:
             github=github,
             consent=limits, allowance=limits, capacity=limits,
             observe=limits.vouch,
+            on_refusal=lambda decision, subject: self.cloud_telemetry.refusal(
+                decision.code or "", source="gate", owner_id=subject.user_id.value),
         )
 
     @property
@@ -2600,6 +2647,7 @@ class Container:
             token=sandbox.broker_token,
             store=self.cloud_sandbox_records,
             clock=self.clock,
+            telemetry=self.cloud_telemetry,
         )
 
     def _build_cloud_consent_store(self) -> Any:
@@ -2651,7 +2699,7 @@ class Container:
         sandbox = self.settings.sandbox
         return CloudAllowance(
             consent=self.cloud_consent, usage=self.sandbox_usage, clock=self.clock,
-            scope_resolver=self._sandbox_scope,
+            scope_resolver=self._sandbox_scope, telemetry=self.cloud_telemetry,
             limits=CloudLimits(
                 hours_per_seat=sandbox.monthly_hours_per_seat,
                 platform_hours=sandbox.platform_monthly_hours,
@@ -2690,6 +2738,19 @@ class Container:
         return CloudSandboxJanitor(
             manager=self.workspace_manager, runner=runner, store=self.cloud_sandbox_records,
             clock=self.clock,
+        )
+
+    def _build_cloud_orphan_monitor(self) -> Any:
+        """Read-only orphan count (WP-11). ``None`` unless the cloud runner exists, so with the
+        flags off there is nothing to scan, nothing in the metrics and nothing in readiness."""
+        runner = getattr(self, "cloud_sandbox_runner", None)
+        if runner is None:
+            return None
+        from .tools.cloud_orphans import CloudOrphanMonitor
+
+        return CloudOrphanMonitor(
+            runner=runner, store=self.cloud_sandbox_records, clock=self.clock,
+            telemetry=self.cloud_telemetry,
         )
 
     def _build_approval_holds(self) -> Any:
@@ -3327,6 +3388,14 @@ class Container:
         }
         if checks:
             payload["checks"] = checks
+        # ADR-072 WP-11. Informational, never gates readiness (a sandbox leak costs money, it
+        # does not make the gateway unable to serve), and absent entirely while the cloud
+        # sandbox is off, so the payload is unchanged for every deployment that has not opted in.
+        # Reads the last scan only: readiness must not wait on the sandbox vendor.
+        orphans = getattr(self, "cloud_orphans", None)
+        if orphans is not None:
+            scan = orphans.snapshot()
+            payload["cloud_sandbox"] = {"orphans": None if scan is None else scan.as_dict()}
         return payload
 
 

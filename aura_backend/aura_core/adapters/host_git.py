@@ -120,6 +120,62 @@ class GitCommandError(RuntimeError):
     """A git invocation failed. Carries stderr, with the token scrubbed if it ever appeared."""
 
 
+class GitTimeout(GitCommandError):
+    """A git invocation ran past its deadline and was killed."""
+
+
+class GitAborted(GitCommandError):
+    """A watcher stopped a git invocation (``reason`` is its code, e.g. ``clone_repo_too_large``)."""
+
+    def __init__(self, reason: str, message: str = "") -> None:
+        super().__init__(message or f"git stopped: {reason}")
+        self.reason = reason
+
+
+async def _communicate_streaming(
+    process: Any, timeout_s: float, on_stderr: Any, watch: Any, interval_s: float
+) -> tuple[bytes, bytes]:
+    """``process.communicate()`` that also hands stderr lines to ``on_stderr`` as they arrive (git
+    redraws a progress line with ``\\r``) and polls ``watch`` until the process ends."""
+    err: list[bytes] = []
+
+    async def read_stderr() -> None:
+        pending = b""
+        while chunk := await process.stderr.read(4096):
+            err.append(chunk)
+            *lines, pending = re.split(rb"[\r\n]", pending + chunk)
+            for line in lines:
+                if line and on_stderr is not None:
+                    on_stderr(line.decode("utf-8", errors="replace"))
+        if pending and on_stderr is not None:
+            on_stderr(pending.decode("utf-8", errors="replace"))
+
+    async def poll() -> None:
+        while True:
+            await asyncio.sleep(interval_s)
+            reason = await watch()
+            if reason:
+                raise GitAborted(reason)
+
+    reading = asyncio.gather(process.stdout.read(), read_stderr(), process.wait())
+    watcher = asyncio.ensure_future(poll()) if watch is not None else None
+    try:
+        waiting = [reading] + ([watcher] if watcher else [])
+        done, _ = await asyncio.wait(waiting, timeout=timeout_s, return_when=asyncio.FIRST_COMPLETED)
+        if watcher in done:
+            watcher.result()  # raises GitAborted
+        if reading not in done:
+            raise asyncio.TimeoutError
+        out, _, _ = reading.result()
+        return out, b"".join(err)
+    finally:
+        for task in (reading, watcher):
+            if task is not None and not task.done():
+                task.cancel()
+                with contextlib.suppress(BaseException):
+                    await task
+
+
 def _bundle_header(path: Path) -> tuple[list[str], list[tuple[str, str]], int]:
     """``(prerequisite commits, (ref, commit) pairs, offset of the pack)`` of a git bundle.
 
@@ -198,7 +254,12 @@ class HostGitService:
         token: str | None = None,
         timeout_s: float | None = None,
         stdin: Any = None,
+        on_stderr: Any = None,
+        watch: Any = None,
+        watch_interval_s: float = 1.0,
     ) -> GitResult:
+        """``on_stderr(line)`` sees git's progress lines as they arrive; ``watch()`` is polled every
+        ``watch_interval_s`` and, returning a reason code, kills git and raises :class:`GitAborted`."""
         if token:
             await self._assert_safe_config_for_credential(cwd, fetches=bool(args) and args[0] in ("fetch", "pull"))
         askpass_dir: str | None = None
@@ -233,15 +294,26 @@ class HostGitService:
                 stderr=asyncio.subprocess.PIPE,
             )
             try:
-                stdout, stderr = await asyncio.wait_for(
-                    process.communicate(), timeout=timeout_s or self._timeout_s
-                )
+                if on_stderr is not None or watch is not None:
+                    stdout, stderr = await _communicate_streaming(
+                        process, timeout_s or self._timeout_s, on_stderr, watch, watch_interval_s
+                    )
+                else:
+                    stdout, stderr = await asyncio.wait_for(
+                        process.communicate(), timeout=timeout_s or self._timeout_s
+                    )
             except asyncio.TimeoutError:
                 process.kill()
                 await process.wait()
-                raise GitCommandError(
+                raise GitTimeout(
                     f"git {args[0]} timed out after {timeout_s or self._timeout_s:.0f}s"
                 ) from None
+            except GitAborted:
+                if process.returncode is None:
+                    process.kill()
+                    with contextlib.suppress(asyncio.TimeoutError):
+                        await asyncio.wait_for(process.wait(), timeout=5.0)
+                raise
             except BaseException:
                 # The caller gave up (a tool's own deadline). Left running, git would go on
                 # writing to a folder about to be removed, or finish a push reported as failed.
@@ -327,16 +399,27 @@ class HostGitService:
         token: str | None = None,
         ref: str | None = None,
         depth: int | None = _DEFAULT_DEPTH,
+        timeout_s: float | None = None,
+        on_progress: Any = None,
+        watch: Any = None,
+        watch_interval_s: float = 1.0,
+        remote: str | None = None,
     ) -> GitResult:
         """Clone ``repo`` into ``dest``, leaving no credential behind.
+
+        ``on_progress(line)`` receives git's progress lines (cloud sessions parse them into a
+        percentage); ``watch()`` may return a reason code to stop the clone (a size limit);
+        ``timeout_s`` overrides the default deadline. ``remote`` replaces the GitHub URL (tests only).
 
         The remote is the credential-free URL from the start, so ``.git/config`` never holds a
         token even transiently -- rewriting it afterwards would leave a window in which a command
         running in the container could read it, and this directory is bind-mounted there.
         """
+        if remote and token:
+            raise GitCommandError("refusing to send a credential to a custom remote")
         existed = dest.exists()
         dest.mkdir(parents=True, exist_ok=True)
-        args = ["clone"]
+        args = ["clone"] + (["--progress"] if on_progress is not None else [])
         if depth:
             # Shallow, but not single-branch: an agent asked to compare against main needs the
             # other branch to exist.
@@ -344,10 +427,18 @@ class HostGitService:
         if ref:
             args += ["--branch", ref]
         # `--` so neither the URL nor the destination can ever be read as an option.
-        args += ["--", self.remote_url(repo), str(dest)]
+        args += ["--", remote or self.remote_url(repo), str(dest)]
 
         try:
-            result = await self._checked(args, cwd=dest.parent, token=token)
+            result = await self._run(
+                args, cwd=dest.parent, token=token, timeout_s=timeout_s, on_stderr=on_progress,
+                watch=watch, watch_interval_s=watch_interval_s,
+            )
+            if not result.ok:
+                raise GitCommandError(
+                    f"git {' '.join(args[:2])} failed ({result.exit_code}): "
+                    f"{result.stderr.strip() or result.stdout.strip()}"
+                )
             await self._assert_no_credential_in_config(dest)
         except BaseException:
             # A failed clone (bad ref, no access, timeout) leaves a partial `.git` behind, and the
