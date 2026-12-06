@@ -74,6 +74,8 @@ CONDITIONAL_TOOLS: dict[str, str] = {
     "github_get_issue": "a code host is configured (AURA_GITHUB_ENABLED)",
     "github_get_pull_request": "a code host is configured (AURA_GITHUB_ENABLED)",
     "github_list_repository_files": "a code host is configured (AURA_GITHUB_ENABLED)",
+    "github_list_repositories": "a code host is configured (AURA_GITHUB_ENABLED)",
+    "github_list_branches": "a code host is configured (AURA_GITHUB_ENABLED)",
     "open_workspace": "persistent workspaces are on (AURA_SANDBOX_ENABLED, ADR-013)",
     "list_workspaces": "persistent workspaces are on (AURA_SANDBOX_ENABLED, ADR-013)",
     "destroy_workspace": "persistent workspaces are on (AURA_SANDBOX_ENABLED, ADR-013)",
