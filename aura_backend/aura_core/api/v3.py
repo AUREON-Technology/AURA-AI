@@ -3947,6 +3947,7 @@ async def refresh_scrape_gauges(container: Any) -> None:
         guarded("provider", refresh_provider_gauges),
         guarded("outbox", _refresh_outbox_gauges),
         guarded("cloud sandbox", refresh_cloud_gauges),
+        guarded("task queue", _refresh_task_queue_gauges),
     )
 
 
@@ -3991,6 +3992,23 @@ async def _refresh_knowledge_gauges(container: Any) -> None:
             )
     except Exception:
         logger.debug("knowledge refresh gauge refresh failed", exc_info=True)
+
+
+async def _refresh_task_queue_gauges(container: Any) -> None:
+    """KAN-198: the fleet's queue depth, running count, silent runners and oldest wait, read from the
+    shared task store so every worker's scrape reports the same fleet, not its own slice."""
+    queue = getattr(container, "task_queue", None)
+    if queue is None:
+        return
+    try:
+        health = await asyncio.wait_for(queue.fleet_health(), timeout=SCRAPE_REFRESH_TIMEOUT_S)
+        metrics = container.metrics
+        metrics.agent_tasks_queued.set(health["queued"])
+        metrics.agent_tasks_running.set(health["running"])
+        metrics.agent_tasks_stale.set(health["stale"])
+        metrics.agent_task_oldest_queued_age_seconds.set(health["oldest_queued_age_s"])
+    except Exception:
+        logger.debug("task queue gauge refresh failed", exc_info=True)
 
 
 async def _refresh_outbox_gauges(container: Any) -> None:

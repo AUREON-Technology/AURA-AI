@@ -114,6 +114,22 @@ has it as `persona`, which is enough to run it as that agent.
   and that is the case the `outcome_unknown` record above is for. A task that is in a model call
   or a tool longer than the grace period, or that runs no agent loop, is still cut off after it.
   A stop that arrives after the last step does not turn a completed task into a cancelled one.
+- **Queue health is visible (KAN-198)**: every final state of a task is counted once, where its
+  record is written -- `aura_agent_tasks_total{status,error_kind}` (a timeout, an `interrupted`
+  restart, a cancel, a dead letter, a failure each have their own series; `error_kind` is the
+  recorded `error.kind`, and anything outside `[a-z][a-z0-9_]*` is `other`, so a label can never
+  carry free text). An attempt that is retried automatically is not a failed task: it counts in
+  `aura_agent_task_retries_total{error_kind}` and the task counts again only when it finishes.
+  `aura_agent_task_queue_wait_seconds` is the wait before a run starts (from creation, or from the
+  retry's `run_at`), `aura_agent_tasks_dead_lettered_total` the tasks that used their attempts.
+  The fleet's picture is read from the shared store at scrape time (`refresh_scrape_gauges`), so every
+  worker reports the same fleet: `aura_agent_tasks_queued`, `aura_agent_tasks_running`,
+  `aura_agent_tasks_stale` (running, heartbeat silent, not yet settled by recovery) and
+  `aura_agent_task_oldest_queued_age_seconds` (a task waiting out a retry backoff is not counted).
+  `/health/ready` carries the same numbers as `task_queue` (with this process's `running`/`queued`),
+  informational only: a backlog never takes a healthy gateway out of rotation. The fleet view is
+  bounded by `AURA_AGENT_TASKS_RECOVER_WINDOW` newest tasks, so a very deep backlog reads as a floor.
+  No alert rule ships with this; the series are what one would be written on.
 - **Per-user cap across workers (KAN-195)**: `AURA_AGENT_TASKS_MAX_CONCURRENT_PER_USER` is held in
   the shared cache, not per process. Each of a user's running places is a lease on its own key
   (an atomic `incr`; `1` means the caller took it), refreshed by the owner's heartbeat and expiring

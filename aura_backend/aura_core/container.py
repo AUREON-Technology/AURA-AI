@@ -854,7 +854,7 @@ class Container:
             AgentTaskQueue(
                 store=self.agent_task_store,
                 runner=KernelTaskRunner(self.kernel, custom_agents=self.custom_agents),
-                settings=settings.agent_tasks, clock=self.clock,
+                settings=settings.agent_tasks, clock=self.clock, metrics=self.metrics,
                 on_finished=self._notify_task_update,
                 reservations=_TaskReservations(self),
             )
@@ -3396,6 +3396,15 @@ class Container:
         }
         if checks:
             payload["checks"] = checks
+        # KAN-198. Informational, never gates readiness: a backlog is something to alert on, not a
+        # reason to evict a healthy gateway. Fleet-wide, from the shared store; absent while the
+        # queue is off, and "unknown" (not an error) when the store cannot be read.
+        queue = getattr(self, "task_queue", None)
+        if queue is not None:
+            try:
+                payload["task_queue"] = {**queue.stats(), **await queue.fleet_health()}
+            except Exception:
+                payload["task_queue"] = {**queue.stats(), "fleet": "unknown"}
         # ADR-072 WP-11. Informational, never gates readiness (a sandbox leak costs money, it
         # does not make the gateway unable to serve), and absent entirely while the cloud
         # sandbox is off, so the payload is unchanged for every deployment that has not opted in.

@@ -32,6 +32,7 @@ running task whose heartbeat has gone silent is reported ``failed`` (``interrupt
 from __future__ import annotations
 
 import asyncio
+import re
 import itertools
 import math
 import random
@@ -104,9 +105,12 @@ def is_stale(task: AgentTask, *, now: datetime, stale_after_s: float) -> bool:
 class AgentTaskQueue:
     def __init__(
         self, *, store: Any, runner: Runner, settings: Any, clock: Any = None,
-        on_finished: Any = None, reservations: Any = None,
+        on_finished: Any = None, reservations: Any = None, metrics: Any = None,
     ) -> None:
         self._store = store
+        #: The ``Metrics`` object (KAN-198), or ``None``. Duck-typed: this layer does not import the
+        #: observability package, and a series that is missing is skipped, never raised.
+        self._metrics = metrics
         #: Called with the task as recorded once a run ends (ADR-065: plan-ready and finished
         #: notifications). A failure in it is logged and never reaches the task.
         self._on_finished = on_finished
@@ -211,10 +215,12 @@ class AgentTaskQueue:
             task = await self._store.get(entry.owner, entry.task_id)
             if task is not None and not task.is_terminal:
                 now = self._now()
-                await self._store.save(task.with_(
+                failed = task.with_(
                     status=TaskStatus.FAILED, finished_at=now, updated_at=now,
                     error={"kind": kind, "message": message, "retryable": True, "details": {}},
-                ))
+                )
+                await self._store.save(failed)
+                self._observe_final(failed)
         except Exception:
             logger.warning("could not mark a task on shutdown", exc_info=True)
         await self._give_back(entry)
@@ -340,6 +346,70 @@ class AgentTaskQueue:
     def owns(self, task_id: str) -> bool:
         return task_id in self._pending or task_id in self._running
 
+    # -- observability (KAN-198) -----------------------------------------------------------
+
+    @staticmethod
+    def _kind_label(error: Mapping[str, Any] | None) -> str:
+        """``error.kind`` as a metric label: the recorded kinds are a fixed vocabulary, and anything
+        else (a custom or malformed value) is "other" rather than a new series."""
+        kind = (error or {}).get("kind") if isinstance(error, Mapping) else None
+        if not kind:
+            return ""
+        text = str(kind)
+        return text if re.fullmatch(r"[a-z][a-z0-9_]{0,39}", text) else "other"
+
+    def _observe_final(self, task: AgentTask) -> None:
+        """Count a task that has reached a final state, once, where its record is written."""
+        if self._metrics is None:
+            return
+        try:
+            self._metrics.agent_tasks_total.labels(
+                status=str(task.status), error_kind=self._kind_label(task.error)).inc()
+            if (task.error or {}).get("details", {}).get("dead_letter"):
+                self._metrics.agent_tasks_dead_lettered_total.inc()
+        except Exception:  # pragma: no cover - never lets a metric touch a task
+            logger.debug("task metrics unavailable", exc_info=True)
+
+    @staticmethod
+    def _waiting_since(task: AgentTask) -> datetime:
+        """When a queued task became eligible to run: its ``run_at`` (a retry's backoff), else when
+        it was last queued (a re-run), else when it was created."""
+        return task.run_at or (task.updated_at if task.attempts > 0 else task.created_at)
+
+    def _observe_wait(self, task: AgentTask, started: datetime) -> None:
+        if self._metrics is None:
+            return
+        try:
+            self._metrics.agent_task_queue_wait_seconds.observe(
+                max(0.0, (started - self._waiting_since(task)).total_seconds()))
+        except Exception:  # pragma: no cover
+            logger.debug("task metrics unavailable", exc_info=True)
+
+    def _observe_retry(self, error: Mapping[str, Any] | None) -> None:
+        if self._metrics is None:
+            return
+        try:
+            self._metrics.agent_task_retries_total.labels(error_kind=self._kind_label(error)).inc()
+        except Exception:  # pragma: no cover
+            logger.debug("task metrics unavailable", exc_info=True)
+
+    async def fleet_health(self) -> dict[str, Any]:
+        """What the whole fleet is doing, read from the shared store (not this process's view):
+        waiting, running, running-but-silent, and the age of the oldest waiting task. Raises when the
+        store does; the callers (readiness, the scrape) treat that as "unknown"."""
+        now = self._now()
+        tasks = await self._store.live_tasks(limit=self._s.recover_window)
+        queued = [t for t in tasks if t.status == TaskStatus.QUEUED]
+        running = [t for t in tasks if t.status == TaskStatus.RUNNING]
+        ages = [(now - self._waiting_since(t)).total_seconds()
+                for t in queued if (t.run_at is None or t.run_at <= now)]
+        return {
+            "queued": len(queued), "running": len(running),
+            "stale": sum(1 for t in running if is_stale(t, now=now, stale_after_s=self._s.stale_after_s)),
+            "oldest_queued_age_s": round(max(ages), 1) if ages else 0.0,
+            "window": self._s.recover_window,
+        }
+
     def stats(self) -> dict[str, Any]:
         return {
             "running": len(self._running), "queued": len(self._pending),
@@ -422,9 +492,11 @@ class AgentTaskQueue:
             if task.status != TaskStatus.QUEUED or task.cancel_requested:
                 # Cancelled (or otherwise settled) through another worker while it waited.
                 if not task.is_terminal:
-                    await self._store.save(task.with_(
+                    settled = task.with_(
                         status=TaskStatus.CANCELLED, finished_at=self._now(), updated_at=self._now(),
-                    ))
+                    )
+                    await self._store.save(settled)
+                    self._observe_final(settled)
                 outcome = TaskOutcome(status=TaskStatus.CANCELLED, release_reservation=True)
                 task = None
                 return
@@ -443,6 +515,7 @@ class AgentTaskQueue:
                 return
             else:
                 now = self._now()
+                self._observe_wait(task, now)
                 task = task.with_(status=TaskStatus.RUNNING, started_at=now, updated_at=now,
                                   heartbeat_at=now)
                 await self._store.save(task)
@@ -616,6 +689,7 @@ class AgentTaskQueue:
                 error=None, orphaned=True, side_effects=False,
             )
             await self._store.save(queued)  # its reservation stays on the record for the next process
+            self._observe_retry(error)
             return queued
         delay = self._backoff(base.auto_retries, (error.get("details") or {}).get("retry_after"))
         queued = base.with_(
@@ -625,6 +699,7 @@ class AgentTaskQueue:
             side_effects=False,
         )
         await self._store.save(queued)
+        self._observe_retry(error)
         # The reservation moves to the waiting entry; this one returns before it is given back.
         again = self._enter(queued, entry.reservation, entry.release)
         again.ready = True
@@ -666,6 +741,7 @@ class AgentTaskQueue:
                     )
                     await self._store.save(final)
                     recorded = final
+                    self._observe_final(final)
         except Exception:
             logger.warning("could not record a task's outcome", exc_info=True)
         if self._on_finished is not None and recorded is not None:
@@ -830,6 +906,7 @@ class AgentTaskQueue:
                    "message": message},
         )
         await self._store.save(failed)
+        self._observe_final(failed)
         await self._release_recorded(failed)
         if self._on_finished is not None:
             try:
@@ -908,6 +985,7 @@ class AgentTaskQueue:
             cancelled = task.with_(status=TaskStatus.CANCELLED, finished_at=now, updated_at=now,
                                    cancel_requested=True)
             await self._store.save(cancelled)
+            self._observe_final(cancelled)
             if pending is not None:
                 await self._give_back(pending)
             return cancelled
