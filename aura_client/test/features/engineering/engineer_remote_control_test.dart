@@ -32,7 +32,7 @@ class _Repo implements HostDevicesRepository {
   Future<PairingKey> createKey() async {
     if (failCreate) throw StateError('429');
     keysMade++;
-    return PairingKey(pairingId: 'p$keysMade', key: 'A7K92X', expiresIn: const Duration(minutes: 10));
+    return PairingKey(pairingId: 'p$keysMade', key: 'A7K92XMNPQR3', expiresIn: const Duration(minutes: 10));
   }
 
   @override
@@ -130,7 +130,7 @@ void main() {
     await tester.tap(find.byKey(const Key('pair-desktop')));
     await tester.pump();
     await tester.pump();
-    expect(tester.widget<SelectableText>(find.byKey(const Key('pair-key'))).data, 'A7K-92X');
+    expect(tester.widget<SelectableText>(find.byKey(const Key('pair-key'))).data, 'A7K9-2XMN-PQR3');
     expect(find.text(_en.engineerRcKeyHelp), findsOneWidget);
     repo.state = PairingState.linked;
     await tester.pump(const Duration(milliseconds: 60));

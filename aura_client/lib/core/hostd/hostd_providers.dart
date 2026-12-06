@@ -46,6 +46,8 @@ class HostdStatusSnapshot {
     this.credentialsRejected = false,
     this.lastCloseCode,
     this.remoteControl = false,
+    this.remoteTerminal = false,
+    this.remoteLocalApproval = false,
     this.deviceId,
     this.orphanedCommands = const [],
   });
@@ -96,6 +98,14 @@ class HostdStatusSnapshot {
   /// person turns it on here; an `aura_hostd` too old to report the field has no remote control
   /// at all, so it reads as off.
   final bool remoteControl;
+
+  /// Whether a paired phone may also run terminal commands here ("Allow terminal commands from
+  /// phone", decision D2). Off unless the daemon says `true`; an older daemon reads as off.
+  final bool remoteTerminal;
+
+  /// "Require approval for each action" (decision D3): every remote command or write is also
+  /// approved on this computer. Off unless the daemon says `true`.
+  final bool remoteLocalApproval;
 
   /// Running and holding a token the backend will no longer accept: only pairing again helps.
   bool get needsRepair => reachable && credentialsRejected;
@@ -188,6 +198,8 @@ HostdStatusSnapshot parseHostdStatusBody(Map<String, dynamic> body) {
     credentialsRejected: body['credentials_rejected'] as bool? ?? false,
     lastCloseCode: (body['last_close_code'] as num?)?.toInt(),
     remoteControl: body['remote_control'] == true,
+    remoteTerminal: body['remote_terminal'] == true,
+    remoteLocalApproval: body['remote_local_approval'] == true,
     orphanedCommands: [
       for (final entry in body['orphaned_commands'] as List? ?? const [])
         if (entry is Map && entry['command'] is String)

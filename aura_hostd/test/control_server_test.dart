@@ -435,6 +435,67 @@ void main() {
       expect(ConfigStore.forConfigDir(configDir).load().remoteControl, isFalse);
     });
 
+    test('POST /remote_terminal turns the terminal switch on and off without touching remote_control, '
+        'and /status shows it only to a caller holding the token', () async {
+      configStore.save(DaemonConfig(backendUrl: 'https://a.example', authToken: 'tok', remoteControl: true));
+      final (_, anonymous) = await client.request('GET', '/status', withToken: false);
+      expect(anonymous.containsKey('remote_terminal'), isFalse);
+      final (_, before) = await client.request('GET', '/status');
+      expect(before['remote_terminal'], isFalse, reason: 'off by default');
+
+      final (on, onBody) = await client.request('POST', '/remote_terminal', body: {'enabled': true});
+      expect(on, 200);
+      expect(onBody, {'remote_terminal': true});
+      final saved = ConfigStore.forConfigDir(configDir).load();
+      expect(saved.remoteTerminal, isTrue);
+      expect(saved.remoteControl, isTrue, reason: 'a separate switch');
+      expect(saved.authToken, 'tok');
+      final (_, after) = await client.request('GET', '/status');
+      expect(after['remote_terminal'], isTrue);
+
+      final (off, offBody) = await client.request('POST', '/remote_terminal', body: {'enabled': false});
+      expect(off, 200);
+      expect(offBody, {'remote_terminal': false});
+      expect(ConfigStore.forConfigDir(configDir).load().remoteTerminal, isFalse);
+    });
+
+    test('POST /remote_local_approval turns "Require approval for each action" on and off, persisted, '
+        'and /status shows it', () async {
+      configStore.save(DaemonConfig(backendUrl: 'https://a.example', authToken: 'tok', remoteControl: true));
+      final (_, before) = await client.request('GET', '/status');
+      expect(before['remote_local_approval'], isFalse, reason: 'off by default');
+      final (on, onBody) = await client.request('POST', '/remote_local_approval', body: {'enabled': true});
+      expect(on, 200);
+      expect(onBody, {'remote_local_approval': true});
+      final saved = ConfigStore.forConfigDir(configDir).load();
+      expect(saved.remoteLocalApproval, isTrue);
+      expect(saved.remoteControl, isTrue);
+      final (_, after) = await client.request('GET', '/status');
+      expect(after['remote_local_approval'], isTrue);
+      final (bad, _) = await client.request('POST', '/remote_local_approval', body: {'enabled': 'yes'});
+      expect(bad, 400);
+      final (noToken, _) =
+          await client.request('POST', '/remote_local_approval', body: {'enabled': false}, withToken: false);
+      expect(noToken, 401);
+      expect(ConfigStore.forConfigDir(configDir).load().remoteLocalApproval, isTrue);
+    });
+
+    test('POST /remote_terminal rejects a missing or non-bool enabled with 400 and changes nothing',
+        () async {
+      for (final body in <Map<String, Object?>>[<String, Object?>{}, {'enabled': 'yes'}, {'enabled': 1}]) {
+        final (status, _) = await client.request('POST', '/remote_terminal', body: body);
+        expect(status, 400, reason: '$body');
+      }
+      expect(ConfigStore.forConfigDir(configDir).load().remoteTerminal, isFalse);
+    });
+
+    test('POST /remote_terminal needs the control token like every mutating route', () async {
+      final (status, _) =
+          await client.request('POST', '/remote_terminal', body: {'enabled': true}, withToken: false);
+      expect(status, 401);
+      expect(ConfigStore.forConfigDir(configDir).load().remoteTerminal, isFalse);
+    });
+
     test('POST /remote_control keeps config.json readable by the owner only', () async {
       await client.request('POST', '/remote_control', body: {'enabled': true});
       final mode = File('${configDir.path}/config.json').statSync().mode & 0x1FF;

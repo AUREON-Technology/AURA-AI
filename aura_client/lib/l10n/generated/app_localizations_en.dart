@@ -7612,13 +7612,40 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get ideRemoteIntro =>
-      'Control this computer from your phone. On the phone open Engineer, then Connected desktops, then Pair mobile. It shows a key; enter it here within 10 minutes.';
+      'Control this computer from your phone. On the phone open Engineer, then Remote Control, then Pair a desktop. It shows a key like XXXX-XXXX-XXXX; type it here within 10 minutes.';
+
+  @override
+  String get ideRemoteTerminalTitle => 'Allow terminal commands from phone';
+
+  @override
+  String get ideRemoteTerminalExplanation =>
+      'Off by default. When on, a command you approve on a paired phone can run in this computer\'s terminal. File edits are separate, and every command is still approved on the phone first.';
+
+  @override
+  String get ideRemoteTerminalConfirmTitle =>
+      'Allow terminal commands from your phone?';
+
+  @override
+  String get ideRemoteTerminalConfirmBody =>
+      'A paired phone will be able to ask the Engineer to run commands in this computer\'s granted folders. Each command is still approved on the phone first. You can turn this off here at any time.';
+
+  @override
+  String ideRemoteTerminalFailed(String error) {
+    return 'Could not change the terminal setting: $error';
+  }
+
+  @override
+  String get ideRemoteApprovalEachTitle => 'Require approval for each action';
+
+  @override
+  String get ideRemoteApprovalEachExplanation =>
+      'Off by default. When on, every command or file change from a paired phone also waits for your approval here, on top of the approval on the phone. Denying it sends the phone a refusal.';
 
   @override
   String get ideRemoteKeyLabel => 'Pairing key';
 
   @override
-  String get ideRemoteKeyHint => 'A7K-92X';
+  String get ideRemoteKeyHint => 'XXXX-XXXX-XXXX';
 
   @override
   String get ideRemotePair => 'Pair phone';

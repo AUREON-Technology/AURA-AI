@@ -329,10 +329,36 @@ void main() {
       expect(created['type'], 'result');
     });
 
+    test('with remote control on but the terminal switch off, the real socket refuses an approved '
+        'command and the IDE route turns it on', () async {
+      final conn = await connect();
+      await control.request('POST', '/remote_control', body: {'enabled': true});
+      final created = await conn.call('create_task', {'origin': 'remote', 'cwd': rootA});
+      final taskId = (created['result'] as Map)['task_id'];
+      Future<Map<String, dynamic>> approvedRun(String dir) => conn.call('run', {
+            'command': ['sh', '-c', 'mkdir $dir'],
+            'task_id': taskId,
+            'timeout_s': 5,
+            'confirmed': true,
+          });
+
+      final refused = await approvedRun('refused');
+      expect(refused['type'], 'error');
+      expect(refused['code'], HostdErrorCode.remoteTerminalDisabled);
+      expect(Directory(p.join(rootA, 'refused')).existsSync(), isFalse);
+
+      final (status, body) = await control.request('POST', '/remote_terminal', body: {'enabled': true});
+      expect(status, 200);
+      expect(body, {'remote_terminal': true});
+      expect((await approvedRun('allowed'))['type'], 'result');
+      expect(Directory(p.join(rootA, 'allowed')).existsSync(), isTrue);
+    });
+
     test('a remote task in a trusted folder needs confirmation, never the desktop queue, and '
         'stops at the next call once remote control is turned off', () async {
       final conn = await connect();
       await control.request('POST', '/remote_control', body: {'enabled': true});
+      await control.request('POST', '/remote_terminal', body: {'enabled': true});
       final created = await conn.call('create_task', {'origin': 'remote', 'cwd': rootA});
       final taskId = (created['result'] as Map)['task_id'];
 

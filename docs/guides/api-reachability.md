@@ -243,7 +243,7 @@ Every route the production gateway (`aura_service.app`) mounts, and where the Fl
 | POST | `/api/v3/engineering/workspaces/{workspace_id}/stop` | — | — | — | none | to wire: workspace start/stop/restart and stats (ADR-043, roadmap row 89); no client view yet |
 | GET | `/api/v3/feedback` | — | — | — | none | to wire: the app only posts a rating; listing one's own ratings has no screen (GET /feedback) |
 | POST | `/api/v3/feedback` | `aura_client/lib/features/chat/data/feedback_repository.dart:33` | — | — | called |  |
-| WS | `/api/v3/host/agent` | — | — | `aura_hostd/lib/src/config.dart:36`, `aura_hostd/lib/src/config.dart:43` (+1) | called |  |
+| WS | `/api/v3/host/agent` | — | — | `aura_hostd/lib/src/config.dart:56`, `aura_hostd/lib/src/config.dart:63` (+1) | called |  |
 | GET | `/api/v3/host/folders` | `aura_client/lib/core/ai/engineer/host_folders_client.dart:36`, `aura_client/lib/core/ai/engineer/host_folders_client.dart:80` (+2) | — | — | called |  |
 | POST | `/api/v3/host/folders/git-init` | `aura_client/lib/core/ai/engineer/host_folders_client.dart:111` | — | — | called |  |
 | GET | `/api/v3/host/status` | — | — | — | none | to wire: paired-desktop status (ADR-043, roadmap row 89); read-only, no client view yet |
@@ -304,17 +304,17 @@ Every route the production gateway (`aura_service.app`) mounts, and where the Fl
 | GET | `/api/v3/remote/desktops` | `aura_client/lib/features/engineering/data/host_devices_repository.dart:1`, `aura_client/lib/features/engineering/data/host_devices_repository.dart:91` | — | — | called |  |
 | DELETE | `/api/v3/remote/desktops/{link_id}` | `aura_client/lib/features/engineering/data/host_devices_repository.dart:106` | — | — | called |  |
 | POST | `/api/v3/remote/desktops/{link_id}/reconnect` | `aura_client/lib/features/engineering/data/host_devices_repository.dart:110`, `aura_client/lib/features/engineering/data/remote_sessions_repository.dart:240` | — | — | called |  |
-| PATCH | `/api/v3/remote/links/{link_id}` | `aura_client/lib/desktop/remote/remote_control_client.dart:135` | — | — | called |  |
-| POST | `/api/v3/remote/links/{link_id}/heartbeat` | `aura_client/lib/desktop/remote/remote_control_client.dart:125` | — | — | called |  |
-| PUT | `/api/v3/remote/links/{link_id}/projects/{project_id}` | `aura_client/lib/desktop/remote/remote_control_client.dart:150` | — | — | called |  |
-| PUT | `/api/v3/remote/links/{link_id}/sessions/{session_id}` | `aura_client/lib/desktop/remote/remote_control_client.dart:165` | — | — | called |  |
+| PATCH | `/api/v3/remote/links/{link_id}` | `aura_client/lib/desktop/remote/remote_control_client.dart:145` | — | — | called |  |
+| POST | `/api/v3/remote/links/{link_id}/heartbeat` | `aura_client/lib/desktop/remote/remote_control_client.dart:135` | — | — | called |  |
+| PUT | `/api/v3/remote/links/{link_id}/projects/{project_id}` | `aura_client/lib/desktop/remote/remote_control_client.dart:160` | — | — | called |  |
+| PUT | `/api/v3/remote/links/{link_id}/sessions/{session_id}` | `aura_client/lib/desktop/remote/remote_control_client.dart:175` | — | — | called |  |
 | GET | `/api/v3/remote/links/{link_id}/sessions/{session_id}/commands` | — | — | — | none | to wire: the phone Engineer tab's Connected desktops screen (phone track of the IDE work; docs/superpowers/specs/2026-12-05-ide-remote-shared-contract.md). The desktop IDE calls accept/phones; the phone calls keys/desktops |
-| POST | `/api/v3/remote/links/{link_id}/sessions/{session_id}/events` | `aura_client/lib/desktop/remote/remote_control_client.dart:179` | — | — | called |  |
-| POST | `/api/v3/remote/pair/accept` | `aura_client/lib/desktop/remote/remote_control_client.dart:4`, `aura_client/lib/desktop/remote/remote_control_client.dart:97` | — | — | called |  |
+| POST | `/api/v3/remote/links/{link_id}/sessions/{session_id}/events` | `aura_client/lib/desktop/remote/remote_control_client.dart:189` | — | — | called |  |
+| POST | `/api/v3/remote/pair/accept` | `aura_client/lib/desktop/remote/remote_control_client.dart:4`, `aura_client/lib/desktop/remote/remote_control_client.dart:107` | — | — | called |  |
 | POST | `/api/v3/remote/pair/keys` | `aura_client/lib/features/engineering/data/host_devices_repository.dart:113` | — | — | called |  |
 | GET | `/api/v3/remote/pair/keys/{pairing_id}` | `aura_client/lib/features/engineering/data/host_devices_repository.dart:123` | — | — | called |  |
-| GET | `/api/v3/remote/phones` | `aura_client/lib/desktop/remote/remote_control_client.dart:111` | — | — | called |  |
-| DELETE | `/api/v3/remote/phones/{link_id}` | `aura_client/lib/desktop/remote/remote_control_client.dart:213` | — | — | called |  |
+| GET | `/api/v3/remote/phones` | `aura_client/lib/desktop/remote/remote_control_client.dart:121` | — | — | called |  |
+| DELETE | `/api/v3/remote/phones/{link_id}` | `aura_client/lib/desktop/remote/remote_control_client.dart:223` | — | — | called |  |
 | GET | `/api/v3/remote/projects` | `aura_client/lib/features/engineering/data/remote_sessions_repository.dart:186` | — | — | called |  |
 | GET | `/api/v3/remote/projects/{link_id}/{project_id}/sessions` | `aura_client/lib/features/engineering/data/remote_sessions_repository.dart:196` | — | — | called |  |
 | GET | `/api/v3/remote/sessions` | — | — | — | none | to wire: the phone Engineer tab's Connected desktops screen (phone track of the IDE work; docs/superpowers/specs/2026-12-05-ide-remote-shared-contract.md). The desktop IDE calls accept/phones; the phone calls keys/desktops |

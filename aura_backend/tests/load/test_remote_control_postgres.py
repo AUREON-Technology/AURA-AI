@@ -50,21 +50,21 @@ def _link(link_id: str = "l1", owner: str = "alice") -> DeviceLink:
 
 async def test_a_key_is_spent_once_across_workers(stores) -> None:
     _, a, b, _ = stores
-    await a.create_key(PairingKey("p1", "alice", "A7K92X", T0, T0 + timedelta(minutes=10), phone_name="Pixel"))
+    await a.create_key(PairingKey("p1", "alice", "A7K92XMNPQR3", T0, T0 + timedelta(minutes=10), phone_name="Pixel"))
     results = await asyncio.gather(
-        a.link_with_key("alice", "A7K92X", _link("l1"), T0), b.link_with_key("alice", "A7K92X", _link("l2"), T0))
+        a.link_with_key("alice", "A7K92XMNPQR3", _link("l1"), T0), b.link_with_key("alice", "A7K92XMNPQR3", _link("l2"), T0))
     assert sorted(r is None for r in results) == [False, True]
     won = next(r for r in results if r is not None)
     assert won.phone_name == "Pixel" and (await a.get_key("alice", "p1")).status == "linked"
-    assert await b.link_with_key("bob", "A7K92X", _link("l3", "bob"), T0) is None
+    assert await b.link_with_key("bob", "A7K92XMNPQR3", _link("l3", "bob"), T0) is None
 
 
 async def test_expiry_cancellation_and_counts(stores) -> None:
     _, a, _, _ = stores
-    await a.create_key(PairingKey("p1", "alice", "AAAAAA", T0, T0 + timedelta(minutes=10)))
-    await a.create_key(PairingKey("p2", "alice", "BBBBBB", T0, T0 + timedelta(minutes=10)))
+    await a.create_key(PairingKey("p1", "alice", "AAAAAAAAAAAA", T0, T0 + timedelta(minutes=10)))
+    await a.create_key(PairingKey("p2", "alice", "BBBBBBBBBBBB", T0, T0 + timedelta(minutes=10)))
     assert (await a.get_key("alice", "p1")).status == "cancelled"
-    assert await a.link_with_key("alice", "BBBBBB", _link(), T0 + timedelta(minutes=11)) is None
+    assert await a.link_with_key("alice", "BBBBBBBBBBBB", _link(), T0 + timedelta(minutes=11)) is None
     assert await a.keys_created_since("alice", T0 - timedelta(seconds=1)) == 2
     await a.note_failed_accept("alice", T0)
     assert await a.failed_accepts_since("alice", T0 - timedelta(minutes=10)) == 1
@@ -73,8 +73,8 @@ async def test_expiry_cancellation_and_counts(stores) -> None:
 
 async def test_revoking_a_link_cascades_and_other_owners_see_nothing(stores) -> None:
     _, a, b, _ = stores
-    await a.create_key(PairingKey("p1", "alice", "AAAAAA", T0, T0 + timedelta(minutes=10)))
-    link = await a.link_with_key("alice", "AAAAAA", _link(), T0)
+    await a.create_key(PairingKey("p1", "alice", "AAAAAAAAAAAA", T0, T0 + timedelta(minutes=10)))
+    link = await a.link_with_key("alice", "AAAAAAAAAAAA", _link(), T0)
     await a.upsert_project(RemoteProject("alice", link.link_id, "p", "aura", T0, file_count=12, branch="main"))
     s = await a.upsert_session(RemoteSession("alice", link.link_id, "s1", "p", "t", "running", T0, T0))
     await a.append_events("alice", "s1", [{"kind": "message", "role": "user", "text": "hi", "blocks": [{"type": "x", "n": 1}]}], T0)
@@ -91,8 +91,8 @@ async def test_revoking_a_link_cascades_and_other_owners_see_nothing(stores) -> 
 
 async def test_events_are_gapless_under_concurrent_appends_and_round_trip(stores) -> None:
     _, a, b, _ = stores
-    await a.create_key(PairingKey("p1", "alice", "AAAAAA", T0, T0 + timedelta(minutes=10)))
-    link = await a.link_with_key("alice", "AAAAAA", _link(), T0)
+    await a.create_key(PairingKey("p1", "alice", "AAAAAAAAAAAA", T0, T0 + timedelta(minutes=10)))
+    link = await a.link_with_key("alice", "AAAAAAAAAAAA", _link(), T0)
     await a.upsert_session(RemoteSession("alice", link.link_id, "s1", "p", "t", "running", T0, T0))
     await asyncio.gather(*(
         (a if i % 2 else b).append_events("alice", "s1", [{"kind": "step", "text": f"e{i}"}, {"kind": "step", "text": f"f{i}"}], T0)
@@ -111,8 +111,8 @@ async def test_events_are_gapless_under_concurrent_appends_and_round_trip(stores
 
 async def test_link_updates_and_file_upsert(stores) -> None:
     _, a, _, _ = stores
-    await a.create_key(PairingKey("p1", "alice", "AAAAAA", T0, T0 + timedelta(minutes=10)))
-    link = await a.link_with_key("alice", "AAAAAA", _link(), T0)
+    await a.create_key(PairingKey("p1", "alice", "AAAAAAAAAAAA", T0, T0 + timedelta(minutes=10)))
+    link = await a.link_with_key("alice", "AAAAAAAAAAAA", _link(), T0)
     from dataclasses import replace
     await a.save_link(replace(link, idle_timeout_minutes=None, phone_seen_at=T0 + timedelta(minutes=1)))
     got = await a.get_link("alice", link.link_id)

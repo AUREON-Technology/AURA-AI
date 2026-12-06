@@ -1,7 +1,7 @@
 /// Remote Control: which phones are linked to this IDE, and linking a new one.
 ///
 /// Contract: `docs/superpowers/specs/2026-12-05-ide-remote-shared-contract.md`. The phone shows a
-/// key (`A7K-92X`, 10 minutes); this side spends it with `POST /api/v3/remote/pair/accept`. A link
+/// key (`XXXX-XXXX-XXXX`, 12 characters, 10 minutes); this side spends it with `POST /api/v3/remote/pair/accept`. A link
 /// grants nothing alone -- the phone still needs the daemon's remote-control switch and approves
 /// each command itself.
 library;
@@ -62,22 +62,32 @@ class RemoteCommand {
   final String? text;
 }
 
-/// What a typed key is worth before it is sent: six characters from the key alphabet.
-/// Accepts any case and any separator, like the server (`normalize_key`).
+/// What a typed key is worth before it is sent: twelve characters from the key alphabet, shown
+/// `XXXX-XXXX-XXXX` (decision D2, 2026-12-06). Accepts any case and any separator, like the
+/// server (`normalize_key`).
+const int pairingKeyLength = 12;
+const int _pairingKeyGroup = 4;
 const String _alphabet = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
 
 String normalizePairingKey(String raw) =>
     raw.toUpperCase().split('').where(_alphabet.contains).join();
 
-bool isCompletePairingKey(String raw) => normalizePairingKey(raw).length == 6;
+bool isCompletePairingKey(String raw) =>
+    normalizePairingKey(raw).length == pairingKeyLength;
 
-/// `a7k92x` -> `A7K-92X`, for the field as the person types.
+/// `a7k92xmnpqr3` -> `A7K9-2XMN-PQR3`, for the field as the person types.
 String formatPairingKey(String raw) {
   final key = normalizePairingKey(raw);
-  final capped = key.length > 6 ? key.substring(0, 6) : key;
-  return capped.length <= 3
-      ? capped
-      : '${capped.substring(0, 3)}-${capped.substring(3)}';
+  final capped = key.length > pairingKeyLength
+      ? key.substring(0, pairingKeyLength)
+      : key;
+  return [
+    for (var i = 0; i < capped.length; i += _pairingKeyGroup)
+      capped.substring(
+        i,
+        i + _pairingKeyGroup > capped.length ? capped.length : i + _pairingKeyGroup,
+      ),
+  ].join('-');
 }
 
 class RemoteControlClient {
