@@ -74,6 +74,8 @@ CONDITIONAL_TOOLS: dict[str, str] = {
     "github_get_issue": "a code host is configured (AURA_GITHUB_ENABLED)",
     "github_get_pull_request": "a code host is configured (AURA_GITHUB_ENABLED)",
     "github_list_repository_files": "a code host is configured (AURA_GITHUB_ENABLED)",
+    "github_list_repositories": "a code host is configured (AURA_GITHUB_ENABLED)",
+    "github_list_branches": "a code host is configured (AURA_GITHUB_ENABLED)",
     "open_workspace": "persistent workspaces are on (AURA_SANDBOX_ENABLED, ADR-013)",
     "list_workspaces": "persistent workspaces are on (AURA_SANDBOX_ENABLED, ADR-013)",
     "destroy_workspace": "persistent workspaces are on (AURA_SANDBOX_ENABLED, ADR-013)",
@@ -455,6 +457,7 @@ def build_default_agent_registry(
                     # workspace manager, so naming them here is a grant, not a guarantee they
                     # exist -- the same rule _READ_TOOLS' own comment states.
                     "open_workspace", "list_workspaces", "destroy_workspace",
+                    "github_list_repositories", "github_list_branches",
                     "github_list_repository_files", "github_get_file_contents",
                     "github_get_issue", "github_get_pull_request",
                     "github_create_branch", "github_commit_files",

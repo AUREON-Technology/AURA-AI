@@ -80,12 +80,42 @@ def _alice_can_still_find_her_document(client) -> bool:
     return any("PELICAN-7731" in hit["content"] for hit in hits)
 
 
+class TestGitHubBranches:
+    """The repo and branch names are a path parameter, but the object is the caller's own linked
+    GitHub account: the client is resolved from the caller's identity, never from the request."""
+
+    def test_bob_without_a_linked_account_cannot_list_alices_repository_branches(self, client, container):
+        from aura_core.adapters.coding_fakes import InMemoryGitHubClient
+
+        alice_client = InMemoryGitHubClient()
+        alice_client.seed_repository("alice-private/vault", default_branch="main", private=True)
+        alice_client.seed_branch("alice-private/vault", "main")
+        alice_client.seed_branch("alice-private/vault", "secret-release")
+
+        async def resolve(user_id):
+            return alice_client if user_id.value == ALICE else None
+
+        container.github_client_resolver = resolve
+        url = "/api/v3/integrations/github/repos/alice-private/vault/branches"
+
+        own = client.get(url, headers=AUTH_A)
+        assert own.status_code == 200, own.text
+        assert own.json()["default_branch"] == "main"
+
+        refused = client.get(url, headers=AUTH_B)
+        assert refused.status_code == 409, refused.text
+        assert refused.json()["error"] == "github_not_connected"
+        assert "branches" not in refused.json() and "secret-release" not in refused.text
+
+
 # --------------------------------------------------------------------------------------
 # Route enumeration
 # --------------------------------------------------------------------------------------
 
 #: (method, path) -> the test(s) in this file that prove the IDOR property for it.
 COVERED = {
+    ("GET", "/api/v3/integrations/github/repos/{owner}/{repo}/branches"):
+        "TestGitHubBranches::test_bob_without_a_linked_account_cannot_list_alices_repository_branches",
     ("GET", "/api/v3/chat/runs/{run_id}"):
         "TestServerRunTurns::test_bob_cannot_read_follow_or_stop_alices_run",
     ("GET", "/api/v3/chat/runs/{run_id}/events"):

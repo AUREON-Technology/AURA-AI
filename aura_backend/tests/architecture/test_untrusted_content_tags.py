@@ -27,6 +27,8 @@ _EXPECTED_UNTRUSTED_CONTENT_TOOLS = {
     "run_command",
     # These read attacker-influenceable GitHub content (issue/PR bodies, file contents) exactly
     # like fetch_url reads attacker-influenceable page content.
+    "github_list_repositories",
+    "github_list_branches",
     "github_get_file_contents",
     "github_get_issue",
     "github_get_pull_request",
