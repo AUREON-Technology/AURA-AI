@@ -156,7 +156,7 @@ One complete turn.
 | `plan` | bool | auto | Forces planning on or off. The default answer is *no*: decomposing a simple question wastes a generation. |
 | `strategy` | string | auto | `direct`, `chain_of_thought`, `self_consistency`, `tree_of_thoughts` |
 | `routing_policy` | string | deployment default | `local_first`, `cheapest`, `fastest`, `quality_first`, `balanced` |
-| `require_local` | bool | `false` | Forces on-premise inference regardless of policy |
+| `require_local` | bool | `false` | Forces on-premise inference regardless of policy. On a deployment with no local provider the turn is refused — see *When no provider may answer* |
 | `approval_ids` | string[] | `[]` | The `approval_id`s, from one turn's `pending_tool_calls`, of the calls the user approved — see `needs_confirmation`. (`confirmed_tools`/`confirmed_call_ids` are no longer read.) |
 | `max_output_tokens` | int | 1024 | 16–8192 |
 | `temperature` | float | 0.3 | 0.0–2.0. Only `0.0` is cacheable. |
@@ -201,6 +201,29 @@ The answer is still usable; the list says what it was produced without.
 **`confidence`** — calibrated from observable signals (groundedness, verification, retrieval
 strength, self-consistency), not by asking the model how sure it is. Below ~0.45 is worth
 surfacing to the user.
+
+#### When no provider may answer
+
+`503 capability_unavailable` with `"retryable": false` means resending the same request will not
+help. It covers two cases:
+
+- No provider allowed to receive the turn's content answered (its data classification, or an image
+  a third party may not see).
+- The turn set `require_local: true` and no local provider is configured. `details.reason` is
+  `no_local_provider`. Check `local_healthy` on `GET /health/ready`, or the `local` field on
+  `GET /api/v3/models`, before sending it.
+
+```json
+{ "error": "capability_unavailable", "message": "The turn did not complete.",
+  "retryable": false, "details": { "reason": "no_local_provider" }, "correlation_id": "c-7f3a…" }
+```
+
+A local provider that is configured but down is a different answer: `503 all_providers_failed` with
+`"retryable": true`.
+
+`POST /chat/stream` has already answered `200` by then, so the same `error`, `retryable` and
+`details.reason` arrive in its terminal `error` frame. Its `details` also lists the providers it
+excluded.
 
 #### Caller context (`context`)
 

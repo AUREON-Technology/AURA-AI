@@ -38,6 +38,7 @@ from ..domain.errors import (
     AllProvidersFailedError,
     AuraError,
     BudgetExceededError,
+    CapabilityUnavailableError,
     ConfirmationInvalidError,
     ConsentRequiredError,
     ModelOverrideRequiredError,
@@ -4176,14 +4177,16 @@ class AIKernel:
                 )
             )
         )
+        error_details = None
+        if isinstance(exc, (OutputInvalidError, ConsentRequiredError, UserQuotaExhaustedError,
+                            ModelUnavailableError, ModelOverrideRequiredError)):
+            error_details = dict(exc.details)
+        elif isinstance(exc, CapabilityUnavailableError) and "reason" in exc.details:
+            # The reason only: which providers refused stays out of the non-stream body.
+            error_details = {"reason": exc.details["reason"]}
         return TurnResult(
             text="", telemetry=telemetry, retry_after_s=getattr(exc, "retry_after", None),
-            error_details=(
-                dict(exc.details)
-                if isinstance(exc, (OutputInvalidError, ConsentRequiredError, UserQuotaExhaustedError,
-                                    ModelUnavailableError, ModelOverrideRequiredError))
-                else None
-            ),
+            error_details=error_details,
         )
 
     async def _record(self, telemetry: TurnTelemetry, request: TurnRequest | None = None) -> None:
