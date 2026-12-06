@@ -7944,4 +7944,9 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String get engineerRemoteDiffNone => 'الـ IDE ما بلّغش عن الملف ده.';
+
+  @override
+  String chatImageTotalTooLarge(String name, String mb) {
+    return '$name ما اتضافتش: الرسالة الواحدة تشيل $mb MB صور بالكتير.';
+  }
 }

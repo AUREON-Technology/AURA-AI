@@ -667,9 +667,13 @@ String? _webInitialLocation() {
 /// A page of the Engineer tab: shown in the Engineer theme, with the shell outside it. Every
 /// route [ShellLayout.isEngineerPath] matches is one of these.
 class EngineerRoute extends GoRoute {
-  EngineerRoute({required super.path, required Widget Function(BuildContext, GoRouterState) page})
+  EngineerRoute({required super.path, super.redirect, required Widget Function(BuildContext, GoRouterState) page})
       : super(builder: (context, state) => EngineerTheme(child: page(context, state)));
 }
+
+/// Where `/engineer-daemon/browse` goes when it was opened without the folder it browses
+/// (typed URL, refresh): back to the daemon page, instead of a cast error. Null means proceed.
+String? engineerDaemonBrowseRedirect(Object? extra) => extra is String ? null : '/engineer-daemon';
 
 final routerProvider = Provider<GoRouter>((ref) {
   final notifier = RouterTransitionNotifier(ref);
@@ -883,8 +887,9 @@ final routerProvider = Provider<GoRouter>((ref) {
           ),
           EngineerRoute(
             path: '/engineer-daemon/browse',
-            page: (context, state) =>
-                HostFileBrowserPage(root: state.extra as String),
+            // The root travels in `extra`, which a typed URL or a refresh does not have.
+            redirect: (context, state) => engineerDaemonBrowseRedirect(state.extra),
+            page: (context, state) => HostFileBrowserPage(root: state.extra as String),
           ),
           GoRoute(
             path: '/projects',

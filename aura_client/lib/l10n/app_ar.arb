@@ -2219,5 +2219,6 @@
   "engineerRemoteRetry": "جرّب تاني",
   "engineerRemoteNoEvents": "لسه مفيش حاجة حصلت في الجلسة دي.",
   "engineerRemoteSent": "اتبعتت للكمبيوتر",
-  "engineerRemoteDiffNone": "الـ IDE ما بلّغش عن الملف ده."
+  "engineerRemoteDiffNone": "الـ IDE ما بلّغش عن الملف ده.",
+  "chatImageTotalTooLarge": "{name} ما اتضافتش: الرسالة الواحدة تشيل {mb} MB صور بالكتير."
 }
