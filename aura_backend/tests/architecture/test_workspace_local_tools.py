@@ -54,6 +54,12 @@ _EXPECTED_WORKSPACE_LOCAL = {
     # ADR-041: writes objects and one ref inside the workspace's own .git; touches no file, the
     # index, HEAD or a branch. Same confinement git_commit has.
     "workspace_snapshot",
+    # ADR-072 (D6, WP-08): Undo of one file the session changed, in the session's own workspace. It
+    # only restores a file to the last pushed (or branch-point) state or removes one the session
+    # added, refuses secret files, files the session did not change and anything already pushed
+    # (the push is the boundary, ADR-014), so it is no wider than git_commit above. That is also what
+    # lets a person's tap on Undo work while a turn's context is quarantined.
+    "undo_file_change",
 }
 
 #: Tools that leave the workspace. Each one reaches something that outlives the task -- a

@@ -77,6 +77,7 @@ CONDITIONAL_TOOLS: dict[str, str] = {
     "open_workspace": "persistent workspaces are on (AURA_SANDBOX_ENABLED, ADR-013)",
     "list_workspaces": "persistent workspaces are on (AURA_SANDBOX_ENABLED, ADR-013)",
     "destroy_workspace": "persistent workspaces are on (AURA_SANDBOX_ENABLED, ADR-013)",
+    "undo_file_change": "persistent workspaces are on (AURA_SANDBOX_ENABLED, ADR-013); ADR-072 WP-08",
     # Ops (ADR-049)
     "check_platform_health": "AURA_OPS_PLATFORM_ORIGINS is set",
     "query_telemetry": "an AURA_OPS_* telemetry URL (Loki, Prometheus or Tempo) is set",
@@ -442,6 +443,8 @@ def build_default_agent_registry(
                     "git_diff", "git_commit", "git_checkout_branch", "git_status", "git_push",
                     # Snapshot and roll back the workspace (ADR-041); restore always confirms.
                     "workspace_snapshot", "list_workspace_snapshots", "workspace_restore",
+                    # ADR-072 (WP-08): put one session-changed file back; never past a push, same tool a person taps.
+                    "undo_file_change",
                     # A no-repository cloud project's download (ADR-063, decision D-4).
                     "package_workspace",
                     # Persistent workspaces (ADR-013). Only registered when a deployment wires a

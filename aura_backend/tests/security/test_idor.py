@@ -271,6 +271,12 @@ COVERED = {
         "TestCloudSessions::test_bob_cannot_archive_or_delete_alices_cloud_session",
     ("DELETE", "/api/v3/cloud/sessions/{session_id}"):
         "TestCloudSessions::test_bob_cannot_archive_or_delete_alices_cloud_session",
+    ("GET", "/api/v3/cloud/sessions/{session_id}/files"):
+        "TestCloudSessions::test_bob_cannot_read_or_undo_alices_workspace_files",
+    ("GET", "/api/v3/cloud/sessions/{session_id}/files/content"):
+        "TestCloudSessions::test_bob_cannot_read_or_undo_alices_workspace_files",
+    ("POST", "/api/v3/cloud/sessions/{session_id}/files/undo"):
+        "TestCloudSessions::test_bob_cannot_read_or_undo_alices_workspace_files",
     ("POST", "/api/v3/cloud/sessions/{session_id}/clone"):
         "TestCloudSessions::test_bob_cannot_start_or_read_alices_clone",
     ("GET", "/api/v3/cloud/sessions/{session_id}/clone"):
@@ -1375,6 +1381,18 @@ class TestCloudSessions:
         assert client.delete(f"/api/v3/cloud/sessions/{sid}", headers=AUTH_B).status_code == 404
         still = client.get(f"/api/v3/cloud/sessions/{sid}", headers=AUTH_A).json()
         assert still["archived_at"] is None and still["title"] == "PELICAN-7731"
+
+    def test_bob_cannot_read_or_undo_alices_workspace_files(self, client) -> None:
+        # The deep tests (real git, real tool registry) are tests/unit/test_cloud_session_files.py.
+        sid = self._alice(client)
+        missing = client.get("/api/v3/cloud/sessions/does-not-exist/files", headers=AUTH_B)
+        for response in (
+            client.get(f"/api/v3/cloud/sessions/{sid}/files", headers=AUTH_B),
+            client.get(f"/api/v3/cloud/sessions/{sid}/files/content?path=app.py", headers=AUTH_B),
+            client.post(f"/api/v3/cloud/sessions/{sid}/files/undo", headers=AUTH_B, json={"path": "app.py"}),
+        ):
+            assert response.status_code == missing.status_code == 404
+            assert "PELICAN" not in response.text and "secret-app" not in response.text
 
     def test_bob_cannot_start_or_read_alices_clone(self, monkeypatch) -> None:
         from types import SimpleNamespace

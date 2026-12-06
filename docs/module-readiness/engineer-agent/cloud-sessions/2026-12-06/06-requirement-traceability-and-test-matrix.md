@@ -15,7 +15,7 @@ Status key: PASS / GAP / PARTIAL / UNVERIFIABLE / NOT APPLICABLE. **No requireme
 | FR-003 | Save on turn end, release | runner can pause/save; nothing calls it at turn end | PARTIAL | G-10 | `test_railway_sandbox`, `test_cloud_sandbox_store` (stand-in broker) |
 | FR-004 | 24 h hold for Engineer sessions | 1 h for chat, 24 h for tasks only | GAP | G-06 | confirmations tests (unread) |
 | FR-005 | Restore on approve, exact call | none | GAP | G-06 | none |
-| FR-006 | Files/diff/undo from workspace | none | GAP | G-07 | `test_engineer_runs` (stored diffs only) |
+| FR-006 | Files/diff/undo from workspace | `api/cloud_session_files.py`, `undo_file_change` | BUILT (WP-08), not proven | G-07 | `tests/unit/test_cloud_session_files.py` (client: WP-09) |
 | FR-007 | Repo picker + states in sheet | picker exists elsewhere; sheet greyed | GAP | G-09 | `new_session_sheet_test` (pins "not available") |
 | FR-008 | Availability signal | none | GAP | G-09 | none |
 | FR-009 | Cloud consent | none | GAP | G-11 | none |
@@ -30,7 +30,7 @@ Status key: PASS / GAP / PARTIAL / UNVERIFIABLE / NOT APPLICABLE. **No requireme
 | SEC-003 | Token never in sandbox | ADR-013 design; tests exist | PARTIAL (design + local tests) | not shown live | `test_host_git`, `test_cloud_git_transfer` |
 | SEC-004 | Egress allowlist in sandbox | spike 87/87 per plan; SDK unproven | UNVERIFIABLE | G-04 | `test_sandbox_broker_policy` |
 | SEC-005 | Confirmation gates unchanged | ADR-006/014 in place | PARTIAL | must be re-run after kernel changes | architecture suite |
-| SEC-006 | ADR for file route | none | GAP | G-07 | none |
+| SEC-006 | ADR for file route | ADR-072 decision 5 + "As built" | BUILT (WP-08), not proven | G-07 | `tests/unit/test_cloud_session_files.py`, `tests/architecture/test_workspace_local_tools.py` |
 | SEC-007 | Push repo check | weak per plan | GAP | G-15 | none |
 | NFR-001 | Reaper in production | none on Railway | GAP | G-10 | none |
 | NFR-002 | Per-person capacity | global policy | GAP | G-10 | none |
