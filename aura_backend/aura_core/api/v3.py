@@ -3913,6 +3913,7 @@ async def refresh_scrape_gauges(container: Any) -> None:
     has to answer when things are down, so its worst case is the slowest read, not their sum.
     """
     from .scrape_health import refresh_datastore_gauges, refresh_provider_gauges
+    from .cloud_scrape import refresh_cloud_gauges
 
     async def guarded(what: str, read: Any) -> None:
         try:
@@ -3928,6 +3929,7 @@ async def refresh_scrape_gauges(container: Any) -> None:
         guarded("datastore", refresh_datastore_gauges),
         guarded("provider", refresh_provider_gauges),
         guarded("outbox", _refresh_outbox_gauges),
+        guarded("cloud sandbox", refresh_cloud_gauges),
     )
 
 
