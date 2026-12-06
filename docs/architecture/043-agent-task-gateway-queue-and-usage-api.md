@@ -113,9 +113,13 @@ has it as `persona`, which is enough to run it as that agent.
   `stale_after_s` after the last refresh, so a worker that died does not hold one for ever. A
   worker that picks a task whose owner's places are all held puts it back for about a second
   instead of running it. If the cache cannot be reached the task runs under that process's own cap
-  (a cache outage should not stop every task). **Still per process:** the global
-  `MAX_CONCURRENT` and the queued-task limits (`MAX_QUEUED`, `MAX_QUEUED_PER_USER`), so with N
-  workers those are N times the configured value.
+  (a cache outage should not stop every task). `AURA_AGENT_TASKS_MAX_QUEUED_PER_USER` is counted
+  across workers too: a submit reads the owner's waiting tasks from the shared store (a task whose
+  worker went silent does not count) and is refused `429 task_queue_full` (`scope: user`) at the
+  limit. It is a read before a write, so workers admitting at the same instant can overshoot by up
+  to the number of workers; it does not drift. **Per process on purpose:** `MAX_CONCURRENT` and
+  `MAX_QUEUED` are the capacity of one worker (its CPU, its memory, the entries it holds), so with
+  N workers the fleet's totals are N times those values.
 - **Heartbeat**: the owning process refreshes `heartbeat_at` for tasks it holds. This is how a
   crash shows up, since a crash cannot mark anything.
 - **Cancel across workers**: a cancel that reaches a worker that is not running the task flags the

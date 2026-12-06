@@ -190,3 +190,83 @@ class TestAnUnreachableStoreDoesNotStopTasks:
             assert fleet.live["u"] == 1
         finally:
             await fleet.stop()
+
+
+class TestTheQueuedLimitAcrossWorkers:
+    """``MAX_QUEUED_PER_USER`` counts a user's waiting tasks wherever they are held."""
+
+    @staticmethod
+    def _fleet(per_user_queued: int = 2) -> Fleet:
+        fleet = Fleet(per_user=1)
+        fleet.settings = AgentTaskSettings(
+            max_concurrent=4, max_concurrent_per_user=1, max_queued_per_user=per_user_queued,
+            heartbeat_s=30.0, stale_after_s=60.0)  # no beat inside a test: ages are the clock's
+        return fleet
+
+    @staticmethod
+    async def _later(fleet: Fleet, q: AgentTaskQueue, goal: str, owner: str = "u") -> AgentTask:
+        """A task scheduled for tomorrow: it stays ``queued``."""
+        from datetime import timedelta
+        task = AgentTask(
+            id=str(uuid.uuid4()), owner=owner, goal=goal, persona="orchestrator",
+            status=TaskStatus.QUEUED, priority="normal", created_at=T0, updated_at=T0,
+            run_at=T0 + timedelta(days=1), heartbeat_at=T0, attempts=1)
+        return await q.submit(task, {"message": goal})
+
+    async def test_a_second_worker_sees_the_first_worker_s_waiting_tasks(self) -> None:
+        import pytest
+        from aura_core.tasks.queue import TaskQueueFullError
+        fleet = self._fleet(2)
+        a, b = await fleet.worker(), await fleet.worker()
+        try:
+            await self._later(fleet, a, "1")
+            await self._later(fleet, a, "2")
+            with pytest.raises(TaskQueueFullError) as refused:
+                await self._later(fleet, b, "3")  # b holds none of its own
+            assert refused.value.details["scope"] == "user"
+            assert refused.value.details["queued"] == 2 and refused.value.details["limit"] == 2
+        finally:
+            await fleet.stop()
+
+    async def test_another_user_is_not_counted(self) -> None:
+        fleet = self._fleet(2)
+        a, b = await fleet.worker(), await fleet.worker()
+        try:
+            await self._later(fleet, a, "1")
+            await self._later(fleet, a, "2")
+            await self._later(fleet, b, "other", owner="bob")  # no error
+        finally:
+            await fleet.stop()
+
+    async def test_a_task_that_left_the_queue_stops_counting(self) -> None:
+        fleet = self._fleet(1)
+        a, b = await fleet.worker(), await fleet.worker()
+        try:
+            first = await self._later(fleet, a, "1")
+            await a.cancel(first)
+            await self._later(fleet, b, "2")  # room again
+        finally:
+            await fleet.stop()
+
+    async def test_a_silent_workers_stale_task_does_not_hold_the_limit(self) -> None:
+        fleet = self._fleet(1)
+        a, b = await fleet.worker(), await fleet.worker()
+        try:
+            await self._later(fleet, a, "1")
+            fleet.clock.advance(600)  # nobody has refreshed it: its worker is gone
+            await self._later(fleet, b, "2")
+        finally:
+            await fleet.stop()
+
+    async def test_an_unreadable_store_leaves_the_local_limit_in_force(self) -> None:
+        fleet = self._fleet(2)
+
+        async def broken(*args, **kwargs):
+            raise ConnectionError("redis is down")
+
+        a = await fleet.worker()
+        fleet.store.list_tasks = broken  # type: ignore[method-assign]
+        try:
+            await self._later(fleet, a, "still accepted")
+        finally:
+            await fleet.stop()

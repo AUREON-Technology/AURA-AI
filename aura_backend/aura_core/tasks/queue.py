@@ -223,6 +223,7 @@ class AgentTaskQueue:
         """Accept ``task`` (status ``queued``) or refuse it. Creates its record and spec."""
         await self.start()
         self._admit(task.owner)
+        await self._admit_shared(task)
         entry = self._enter(task, reservation, release)
         try:
             await self._store.create(task, spec)
@@ -241,6 +242,7 @@ class AgentTaskQueue:
         """Queue an existing task again (an approval resumes it). Same bounds as :meth:`submit`."""
         await self.start()
         self._admit(task.owner)
+        await self._admit_shared(task)
         entry = self._enter(task, reservation, release)
         try:
             await self._store.set_spec(task.owner, task.id, spec)
@@ -266,6 +268,29 @@ class AgentTaskQueue:
                 "you have too many tasks waiting; wait for some to start or cancel some",
                 retry_after=self._retry_after(),
                 details={"scope": "user", "queued": mine, "limit": self._s.max_queued_per_user},
+            )
+
+    async def _admit_shared(self, task: AgentTask) -> None:
+        """The per-user queue limit across every worker (KAN-195): the owner's tasks that are
+        waiting, wherever they are held. The local count in :meth:`_admit` only sees this process.
+        It is a read before a write, so two workers admitting at the same instant can overshoot
+        the limit by up to the number of workers; it does not drift. If the store cannot be
+        read the local limit stands alone."""
+        limit = self._s.max_queued_per_user
+        try:
+            waiting = await self._store.list_tasks(
+                task.owner, status=TaskStatus.QUEUED, limit=limit + 1)
+        except Exception:
+            logger.warning("could not count a user's waiting tasks across workers", exc_info=True)
+            return
+        now = self._now()
+        count = sum(1 for t in waiting if t.id != task.id
+                    and not is_stale(t, now=now, stale_after_s=self._s.stale_after_s))
+        if count >= limit:
+            raise TaskQueueFullError(
+                "you have too many tasks waiting; wait for some to start or cancel some",
+                retry_after=self._retry_after(),
+                details={"scope": "user", "queued": count, "limit": limit},
             )
 
     def _enter(self, task: AgentTask, reservation: Any, release: Any) -> _Entry:
