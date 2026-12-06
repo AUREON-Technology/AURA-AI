@@ -24,6 +24,7 @@ __all__ = [
     "McpToolDescriptor",
     "McpClient",
     "RepoSummary",
+    "RepoBranch",
     "RepoFile",
     "RepoTree",
     "CodeHostClient",
@@ -86,6 +87,16 @@ class RepoSummary:
 
 
 @dataclass(frozen=True, slots=True)
+class RepoBranch:
+    """One branch of a repository."""
+
+    name: str
+    commit_sha: str = ""
+    protected: bool = False
+    is_default: bool = False
+
+
+@dataclass(frozen=True, slots=True)
 class RepoFile:
     """One file (blob) in a repository at a given ref. ``size`` is in bytes, 0 if unreported."""
 
@@ -145,6 +156,12 @@ class CodeHostClient(Protocol):
     async def list_repositories(self, *, limit: int = 100) -> list[dict[str, Any]]:
         """Repositories the linked account can push to, newest push first (ADR-064):
         ``{full_name, default_branch, private}``."""
+        ...
+
+    async def list_branches(
+        self, repo: str, *, protected_only: bool | None = None, limit: int = 100,
+    ) -> Sequence[RepoBranch]:
+        """Branches of ``repo``, the default branch first."""
         ...
 
     async def list_account_repositories(

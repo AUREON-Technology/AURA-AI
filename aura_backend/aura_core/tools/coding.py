@@ -3115,6 +3115,49 @@ def build_github_tools(client_resolver: Any, *, default_repo: str = "") -> list[
         return GitHubAccountRepositoriesViewer.format_agent_listing(filtered, query=query)
 
     @tool(
+        "github_list_branches",
+        "List the branches of a GitHub repository without a workspace. Takes optional `query` "
+        "(name filter), `protected_only` and `limit`. Returns one line per branch, the default "
+        "branch first, marked [default]/[protected] with its head commit. Use it to confirm the "
+        "exact branch to work on, then pass it as `ref` to clone_repository, "
+        "github_list_repository_files or github_get_file_contents, or as `from_ref` to "
+        "github_create_branch. Not for reading files (use github_get_file_contents).",
+        _repo_param,
+        param("query", "string", "Case-insensitive substring of the branch name.",
+              required=False, max_length=200),
+        param("protected_only", "boolean", "True: only protected branches; false: only unprotected.",
+              required=False),
+        param("limit", "integer", "Maximum branches to return (1-200).", required=False,
+              minimum=1, maximum=200, default=100),
+        category=ToolCategory.DEVELOPMENT,
+        sensitivity=ToolSensitivity.CONFIDENTIAL,
+        required_capability=_ENGINEER_CAPABILITY,
+        timeout_s=25.0,
+        max_result_chars=30_000,
+        # Branch names in collaborator or public repositories are repository-controlled text.
+        tags=("untrusted_content", NETWORK_TAG),
+    )
+    async def github_list_branches(
+        context: ToolContext, repo: str | None = None, query: str | None = None,
+        protected_only: bool | None = None, limit: int = 100,
+    ) -> str:
+        from .open.github_repository_branches_viewer import GitHubRepositoryBranchesViewer
+
+        client = await _client(context)
+        slug = _repo(repo)
+        branches = await client.list_branches(
+            slug, protected_only=protected_only,
+            limit=min(max(int(limit), 100) if query else int(limit), 200),
+        )
+        records = [
+            {"name": b.name, "commit_sha": b.commit_sha, "protected": b.protected,
+             "is_default": b.is_default}
+            for b in branches
+        ]
+        shown = GitHubRepositoryBranchesViewer.filter_branches(records, query=query)[: int(limit)]
+        return GitHubRepositoryBranchesViewer.format_agent_listing(slug, shown, query=query)
+
+    @tool(
         "github_list_repository_files",
         "List the file paths in a GitHub repository without a workspace. Takes optional `ref` and "
         "`path_prefix`. Returns one 'path (N bytes)' line per file, noting when the list is cut "
@@ -3466,7 +3509,8 @@ def build_github_tools(client_resolver: Any, *, default_repo: str = "") -> list[
         )
 
     return [
-        github_list_repositories, github_list_repository_files, github_get_file_contents,
+        github_list_repositories, github_list_branches, github_list_repository_files,
+        github_get_file_contents,
         github_get_issue, github_get_pull_request, github_create_branch, github_commit_files,
         github_create_draft_pull_request,
     ]

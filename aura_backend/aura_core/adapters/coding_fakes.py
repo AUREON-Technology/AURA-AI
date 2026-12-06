@@ -26,6 +26,7 @@ from ..ports.coding import (
     BranchExport,
     FileWriteOp,
     McpToolDescriptor,
+    RepoBranch,
     RepoFile,
     RepoSummary,
     RepoTree,
@@ -286,6 +287,7 @@ class InMemoryGitHubClient:
         self._next_pr_number = 1
         self._default_branches: dict[str, str] = {}
         self._repositories: list[dict[str, Any]] = []
+        self._branch_meta: dict[tuple[str, str], tuple[str, bool]] = {}
 
     def seed_repository(
         self,
@@ -372,6 +374,27 @@ class InMemoryGitHubClient:
 
     def set_default_branch(self, repo: str, branch: str) -> None:
         self._default_branches[repo] = branch
+        self._branches.setdefault(repo, set()).add(branch)
+
+    def seed_branch(
+        self, repo: str, branch: str, *, commit_sha: str = "", protected: bool = False,
+    ) -> None:
+        self._branches.setdefault(repo, set()).add(branch)
+        self._branch_meta[(repo, branch)] = (commit_sha, protected)
+
+    async def list_branches(
+        self, repo: str, *, protected_only: bool | None = None, limit: int = 100,
+    ) -> Sequence[RepoBranch]:
+        default_name = self._default_branches.get(repo, "main")
+        names = set(self._branches.get(repo, set())) or {default_name}
+        items = []
+        for name in names:
+            sha, prot = self._branch_meta.get((repo, name), ("", False))
+            if protected_only is not None and prot != protected_only:
+                continue
+            items.append(RepoBranch(name, sha, prot, name == default_name))
+        items.sort(key=lambda b: (not b.is_default, b.name.lower()))
+        return tuple(items[: max(1, int(limit))])
 
     def seed_file(self, repo: str, branch: str, path: str, content: str) -> None:
         self._files[(repo, branch, path)] = content

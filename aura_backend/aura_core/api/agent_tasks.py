@@ -508,6 +508,37 @@ def register_agent_task_ops(
         repos = await client.list_repositories(limit=100)
         return JSONResponse(content={"repositories": list(repos)})
 
+    @router.get("/integrations/github/repos/{owner}/{repo}/branches")
+    async def list_github_repository_branches(
+        owner: str, repo: str, request: Request, caller: Any = Depends(principal),
+    ) -> JSONResponse:
+        """The branches of one repository of the person's linked GitHub account, default first --
+        what the app offers so the person picks the branch the Engineer works on. ``409
+        github_not_connected`` when no account is linked."""
+        await enforce_rate_limit(request, caller, "read")
+        resolver = getattr(container, "github_client_resolver", None)
+        client = await resolver(caller.user_id) if resolver is not None else None
+        if client is None or not hasattr(client, "list_branches"):
+            raise GitHubNotConnectedError("connect a GitHub account to choose a branch")
+        slug = f"{owner}/{repo}"
+        if not re.fullmatch(REPO_PATTERN, slug):
+            raise ValidationError("repository must be an owner/name slug")
+        try:
+            branches = await client.list_branches(slug, limit=200)
+        except DependencyUnavailableError:
+            raise
+        except Exception as exc:  # an allowlist refusal or an API error: the person's request is what failed
+            raise ValidationError(f"could not list branches of {slug}: {str(exc)[:200]}") from exc
+        return JSONResponse(content={
+            "repository": slug,
+            "default_branch": next((b.name for b in branches if b.is_default), None),
+            "branches": [
+                {"name": b.name, "commit_sha": b.commit_sha, "protected": b.protected,
+                 "is_default": b.is_default}
+                for b in branches
+            ],
+        })
+
     # -- submit --------------------------------------------------------------------------
 
     @router.post("/agents/tasks")

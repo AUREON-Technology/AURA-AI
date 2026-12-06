@@ -19,7 +19,7 @@ import re
 from typing import Any, Mapping, Sequence
 from urllib.parse import quote, urlencode
 
-from ..ports.coding import RepoFile, RepoSummary, RepoTree
+from ..ports.coding import RepoBranch, RepoFile, RepoSummary, RepoTree
 
 __all__ = ["GitHubClient", "GitHubApiError"]
 
@@ -322,6 +322,45 @@ class GitHubClient:
             json={"ref": f"refs/heads/{branch}", "sha": sha},
         )
         return f"Created branch {branch!r} on {repo} from {from_ref!r} ({sha[:7]})"
+
+    async def list_branches(
+        self, repo: str, *, protected_only: bool | None = None, limit: int = 100,
+    ) -> Sequence[RepoBranch]:
+        """Branches via ``GET /repos/{repo}/branches``, the default branch first."""
+        self._assert_repo_allowed(repo)
+        try:
+            default_name = await self.default_branch(repo)
+        except GitHubApiError:
+            default_name = ""
+        capped = max(1, min(int(limit), _MAX_REPOS_LIMIT))
+        per_page = min(100, capped)
+        collected: list[RepoBranch] = []
+        page = 1
+        while len(collected) < capped:
+            params: dict[str, Any] = {"per_page": per_page, "page": page}
+            if protected_only is not None:
+                params["protected"] = "true" if protected_only else "false"
+            data = await self._request("GET", f"/repos/{repo}/branches?{urlencode(params)}")
+            if not isinstance(data, list) or not data:
+                break
+            for entry in data:
+                if not isinstance(entry, Mapping) or not entry.get("name"):
+                    continue
+                commit = entry.get("commit")
+                name = str(entry["name"])
+                collected.append(RepoBranch(
+                    name=name,
+                    commit_sha=str(commit.get("sha") or "") if isinstance(commit, Mapping) else "",
+                    protected=bool(entry.get("protected")),
+                    is_default=bool(default_name) and name == default_name,
+                ))
+                if len(collected) >= capped:
+                    break
+            if len(data) < per_page:
+                break
+            page += 1
+        collected.sort(key=lambda b: (not b.is_default, b.name.lower()))
+        return tuple(collected)
 
     async def default_branch(self, repo: str) -> str:
         """The repository's own default branch, as GitHub reports it (WP5, D-07)."""
