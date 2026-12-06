@@ -107,7 +107,11 @@ void main() {
   });
 
   test('saveMemory queues a sync row the server can accept: a UUID id and fact_enc (F-13)', () async {
-    final httpClient = MockClient((request) async => http.Response('offline', 503));
+    // The sync copy is queued under the id the server holds the memory by (KAN-82), so the server
+    // answers the save here; an offline save queues it later (test/memory_single_path_test.dart).
+    final serverId = const Uuid().v4();
+    final httpClient =
+        MockClient((request) async => http.Response('{"id":"$serverId"}', 200));
     final container = ProviderContainer(
       overrides: [
         databaseProvider.overrideWith((ref) {
@@ -126,6 +130,7 @@ void main() {
 
     final queued = await db.select(db.outboxEntries).getSingle();
     expect(queued.targetTable, 'memories');
+    expect(queued.recordId, serverId);
     expect(Uuid.isValidUUID(fromString: queued.recordId), isTrue, reason: queued.recordId);
     final payload = jsonDecode(queued.payloadJson!) as Map<String, dynamic>;
     expect(payload.keys, ['fact_enc']);
