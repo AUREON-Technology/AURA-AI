@@ -117,6 +117,27 @@ class TestStrategySelection:
             _request("Compare the two policies and tell me which is better")
         ) is ReasoningStrategy.CHAIN_OF_THOUGHT
 
+    def test_a_long_run_of_digits_is_classified_in_linear_time(self) -> None:
+        """``/chat`` accepts 32,000 characters, and a fuzzer sends them as ``"0" * 32000``.
+
+        The arithmetic pattern used to restart from every digit of the run, so that took ~2.7 s per
+        call (three calls per turn) and CI's contract suite saw the connection drop. It is a
+        ceiling, not a benchmark: linear time is milliseconds, quadratic is seconds.
+        """
+        import time
+
+        engine = _engine()
+        started = time.perf_counter()
+        for digits in ("0" * 32_000, "7" * 32_000, ("1" * 3_000 + " ") * 10):
+            engine.select_strategy(_request(digits))
+        assert time.perf_counter() - started < 1.0
+
+    def test_digits_around_an_operator_are_still_arithmetic(self) -> None:
+        engine = _engine()
+        for question in ("12+3", "what is 100 / 4", "7 % 2", "2^10", "x" * 50 + "0" * 5000 + "-1"):
+            assert engine.select_strategy(_request(question)) is ReasoningStrategy.SELF_CONSISTENCY, question
+        assert engine.select_strategy(_request("0" * 5000)) is not ReasoningStrategy.SELF_CONSISTENCY
+
     def test_a_well_grounded_short_factual_question_stays_direct(self) -> None:
         """The work was done by retrieval; deliberating adds cost without accuracy."""
         assert _engine().select_strategy(
