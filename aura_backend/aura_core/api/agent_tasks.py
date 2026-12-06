@@ -811,8 +811,11 @@ def register_agent_task_ops(
                     f"the task is {task.status}; only a failure worth retrying can be retried",
                     details={"status": task.status, "error": (task.error or {}).get("kind"),
                              **{k: error_details[k] for k in ("dead_letter", "max_attempts",
-                                                              "side_effects_ran", "side_effect_tools")
-                                if k in error_details}},
+                                                              "side_effects_ran", "side_effect_tools",
+                                                              "outcome_unknown", "in_flight_tools")
+                                if k in error_details},
+                             **({"outcome_unknown": (task.result or {})["outcome_unknown"]}
+                                if (task.result or {}).get("outcome_unknown") else {})},
                 )
             cap = settings.max_attempts
             if cap and task.attempts >= cap:

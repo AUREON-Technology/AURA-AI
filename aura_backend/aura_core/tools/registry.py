@@ -39,7 +39,7 @@ from ..domain.events import ToolCallsRecorded, ToolInvoked
 from ..domain.llm import DataClassification
 from ..domain.messages import ToolCall, ToolResult
 from ..domain.output_schema import output_errors
-from ..domain.side_effects import mark_side_effect
+from ..domain.side_effects import mark_side_effect, settle_side_effect
 from ..domain.tools import NESTED_DISPATCH_TAG, ToolPolicyDecision, ToolSensitivity, ToolSpec
 from ..llm.sensitivity import escalate
 from ..observability.logging import get_logger
@@ -534,6 +534,7 @@ class ToolRegistry:
                 policy_reason=decision.reason,
             )
         except ToolExecutionError as exc:
+            settle_side_effect(name)  # a clean failure: it is known not to have taken effect
             duration = (time.perf_counter() - started) * 1000.0
             self._observe(name, outcome="error", duration_ms=duration)
             await self._audit_done(name, context, spec, "error", arguments_digest, exc.kind,
@@ -567,6 +568,7 @@ class ToolRegistry:
         finally:
             TOOL_CALL_CONFIRMED.reset(confirmed_token)
 
+        settle_side_effect(name)  # it answered; a cancel after this point loses nothing
         content = str(raw)
         # ADR-030 Phase 4: tool output is whatever the tool reached -- a calendar, a file, a
         # connected system -- so from here on this turn's generations are SENSITIVE and stay

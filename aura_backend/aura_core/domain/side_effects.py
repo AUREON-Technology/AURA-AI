@@ -16,7 +16,7 @@ import contextlib
 from contextvars import ContextVar
 from typing import Awaitable, Callable, Iterator
 
-__all__ = ["SideEffectLog", "mark_side_effect", "side_effect_scope"]
+__all__ = ["SideEffectLog", "mark_side_effect", "settle_side_effect", "side_effect_scope"]
 
 
 class SideEffectLog:
@@ -24,6 +24,9 @@ class SideEffectLog:
 
     def __init__(self, on_first: Callable[[], Awaitable[None]] | None = None) -> None:
         self.tools: list[str] = []
+        #: Side-effecting calls that started and have not reported back. If the run is cancelled or
+        #: times out while one is here, whether it took effect is unknown (KAN-199).
+        self.in_flight: list[str] = []
         self._on_first = on_first
 
     @property
@@ -49,6 +52,7 @@ async def mark_side_effect(tool: str) -> None:
     if log is None:
         return
     first = not log.tools
+    log.in_flight.append(tool)
     if tool not in log.tools:
         log.tools.append(tool)
     if first and log._on_first is not None:
@@ -56,3 +60,11 @@ async def mark_side_effect(tool: str) -> None:
             await log._on_first()
         except Exception:  # pragma: no cover - the in-memory record still stands
             pass
+
+
+def settle_side_effect(tool: str) -> None:
+    """``tool`` came back with a definite answer (it finished, or it failed cleanly). A call that is
+    cancelled or timed out never gets here, which is what leaves it in ``in_flight``."""
+    log = _LOG.get()
+    if log is not None and tool in log.in_flight:
+        log.in_flight.remove(tool)

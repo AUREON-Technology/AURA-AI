@@ -100,6 +100,13 @@ has it as `persona`, which is enough to run it as that agent.
   `retry_after`), keeping its reserved message; it fires no finished notification until the last
   run. A restart hands the task to the next process instead of waiting in this one. A person's
   `POST /retry` is not counted against the automatic bound.
+- **Stopped mid-tool (KAN-199)**: cancel and the task timeout are hard stops. The tool registry
+  notes a side-effecting call when it starts and clears it when the call answers (it returns, or
+  fails cleanly). A call a cancel or timeout interrupts stays *in flight*, so the record says what
+  it cannot know: a cancelled task's `result.outcome_unknown` lists those tools, a timeout or
+  shutdown failure carries `error.details.outcome_unknown` and `in_flight_tools`, and a task whose
+  process died after a side effect reads `interrupted` with `outcome_unknown`, not retryable. The
+  `/retry` refusal repeats the list. Not built: cooperative cancel at step boundaries.
 - **Heartbeat**: the owning process refreshes `heartbeat_at` for tasks it holds. This is how a
   crash shows up, since a crash cannot mark anything.
 - **Cancel across workers**: a cancel that reaches a worker that is not running the task flags the

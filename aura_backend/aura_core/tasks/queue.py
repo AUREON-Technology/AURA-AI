@@ -441,6 +441,11 @@ class AgentTaskQueue:
             error["retryable"] = False
             details["side_effects_ran"] = True
             details["side_effect_tools"] = list(effects.tools)
+            if effects.in_flight:
+                # Stopped while one of them was still running: whether it took effect is unknown
+                # (KAN-199), which is different from "it ran and finished".
+                details["outcome_unknown"] = True
+                details["in_flight_tools"] = list(effects.in_flight)
         cap = self._s.max_attempts
         if cap and error.get("retryable") and base.attempts >= cap:
             error["retryable"] = False
@@ -518,13 +523,19 @@ class AgentTaskQueue:
                     finished = None if status in (
                         TaskStatus.AWAITING_APPROVAL, TaskStatus.QUEUED) else now
                     error = self._final_error(entry, base, outcome)
+                    result = outcome.result if outcome.result is not None else base.result
+                    if (status == TaskStatus.CANCELLED and entry.effects is not None
+                            and entry.effects.in_flight):
+                        # A cancel is a hard stop: a side-effecting call it interrupted may or may
+                        # not have taken effect. Say so on the record instead of a bare "cancelled".
+                        result = {**(result or {}), "outcome_unknown": list(entry.effects.in_flight)}
                     again = await self._auto_retry(entry, base, status, error, now)
                     if again is not None:
                         # Not finished: the task is queued again, and keeps its reservation.
                         return
                     final = base.with_(
                         status=status, updated_at=now, finished_at=finished, heartbeat_at=now,
-                        result=outcome.result if outcome.result is not None else base.result,
+                        result=result,
                         error=error, run_id=outcome.run_id or base.run_id,
                         turn_id=outcome.turn_id or base.turn_id,
                         cancel_requested=base.cancel_requested and status != TaskStatus.CANCELLED,
@@ -675,9 +686,14 @@ class AgentTaskQueue:
                    if task.status == TaskStatus.RUNNING else
                    "the server stopped before this task started and it could not be restarted; "
                    "submit it again")
+        details: dict[str, Any] = {}
+        if task.status == TaskStatus.RUNNING and task.side_effects:
+            # The process died after letting a side-effecting tool through; nobody saw it finish.
+            details = {"side_effects_ran": True, "outcome_unknown": True}
         failed = task.with_(
             status=TaskStatus.FAILED, finished_at=now, updated_at=now, orphaned=False,
-            error={"kind": "interrupted", "retryable": True, "details": {}, "message": message},
+            error={"kind": "interrupted", "retryable": not details, "details": details,
+                   "message": message},
         )
         await self._store.save(failed)
         await self._release_recorded(failed)
