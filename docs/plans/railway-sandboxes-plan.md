@@ -137,11 +137,13 @@ Differences from the tables above:
 - A workspace boots on its first command or file call, not when it is opened.
 - Each save gets a new checkpoint name; the previous one is deleted after the new one is recorded.
 
-Still missing before it can be switched on, all outside PR 2:
+**PR 3 (ADR-072 WP-05, 2026-12-06) builds the items below marked ✔** (TESTED locally against a stand-in
+broker; not CI-run, not deployed; see [railway-sandboxes.md](../deployment/railway-sandboxes.md)). Still
+missing before it can be switched on, all outside PR 2:
 
-- Nothing saves a workspace when a turn ends, and production runs no reaper. Railway destroys an
+- ✔ Nothing saves a workspace when a turn ends, and production runs no reaper. Railway destroys an
   idle sandbox after 120 minutes, and unsaved changes go with it.
-- Capacity is still the Docker policy: the running and workspace limits are global, so one
+- ✔ Capacity is still the Docker policy: the running and workspace limits are global, so one
   person's request can save or delete another's workspace. At the running limit, an open fails if
   the workspace picked to stop has a command running. A save can also outlast the tool call that
   asked for it, while the process's admission lock is held.
@@ -150,11 +152,25 @@ Still missing before it can be switched on, all outside PR 2:
 - A push does not check that the pushed branch belongs to the named repository beyond requiring
   its history to be one the repository has; a folder made with `git init` has no such history to
   check (the Docker path pushes whatever checkout it finds too).
-- Account erasure does not yet remove sandboxes or checkpoints.
-- Nothing removes sandboxes or checkpoints that lost their record (a crash between a vendor call
+- ✔ Account erasure does not yet remove sandboxes or checkpoints.
+- ✔ Nothing removes sandboxes or checkpoints that lost their record (a crash between a vendor call
   and the write that records it).
 - A push moves at most 100 MiB of new commits, and clones the whole repository on the gateway
   within `AURA_SANDBOX_TIMEOUT_S`.
+
+### As built: PR 3 (ADR-072 WP-05)
+
+Built: cloud consent routes and store; hours metering (boot to destroy) with the per-seat allowance, a
+Team pooled, the platform hours and running caps, all settings; per-person capacity (one person's request
+never saves or deletes another's workspace; a per-person lock, so one person's slow save holds nobody
+else up); save on turn end (a failed save never destroys); `CloudSandboxJanitor` (stale saves, 72 h expiry,
+meter reconcile, stale tasks, orphan sweep); erasure of sandboxes, checkpoints, consent and hours; migration
+`0047`. **Not built or changed here:** the consent wording (the owner's), the customer gate on routes and
+the `/agents` `execution` block (WP-04, which calls `CloudAllowance`), `execution_target` on `/chat` (ADR-072
+closes it as not built), the scheduler for the janitor (owner), and any live proof. Deviations from this
+plan: the allowance is a setting rather than a plan-catalogue column; the janitor is a plain callable plus a
+cron script rather than a gateway periodic task with a Postgres lease (idempotent, so overlap is safe, but
+nothing alerts on its own).
 
 ## Client (`aura_client/`)
 
