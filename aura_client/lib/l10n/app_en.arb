@@ -9419,5 +9419,9 @@
   "engineerRemoteSent": "Sent to the computer",
   "@engineerRemoteSent": {"description": "Phone Engineer tab"},
   "engineerRemoteDiffNone": "The IDE did not report this file.",
-  "@engineerRemoteDiffNone": {"description": "Phone Engineer tab"}
+  "@engineerRemoteDiffNone": {"description": "Phone Engineer tab"},
+  "markdownImageTapToLoad": "Image from {host} - tap to load",
+  "@markdownImageTapToLoad": {"description": "Chat markdown: placeholder for a remote image that is only fetched after a tap", "placeholders": {"host": {"type": "String"}}},
+  "markdownImageLoadFailed": "Couldn't load this image",
+  "@markdownImageLoadFailed": {"description": "Chat markdown: remote image failed to load"}
 }

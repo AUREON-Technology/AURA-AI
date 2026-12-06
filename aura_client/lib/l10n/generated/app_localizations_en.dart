@@ -7937,4 +7937,12 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get engineerRemoteDiffNone => 'The IDE did not report this file.';
+
+  @override
+  String markdownImageTapToLoad(String host) {
+    return 'Image from $host - tap to load';
+  }
+
+  @override
+  String get markdownImageLoadFailed => 'Couldn\'t load this image';
 }
