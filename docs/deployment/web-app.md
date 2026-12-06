@@ -104,7 +104,7 @@ With no build in `aura_web/app-build/`, `/app/` answers a plain "not built yet" 
 | Step | State |
 |---|---|
 | 1. CORS | **Done.** Gateway `ALLOWED_ORIGINS` is now `https://aureon-ai.tech,https://web.aureon-ai.tech` (appended; the old entry kept). Preflight from the web origin answered 400 before and 200 with `access-control-allow-origin: https://web.aureon-ai.tech` after. The API is served at `api.aureon-ai.tech`; the apex `aureon-ai.tech` answers 404 "Application not found". |
-| 2. Firebase | **Mostly done.** A Web app ("AURA AI Web Client") already existed in project `aura-ai-anas-gnedy`, so none was registered. `web.aureon-ai.tech` added to authorized domains; Email/Password enabled (email link and anonymous off); Google was already enabled; the five `FIREBASE_WEB_*` repository variables set. The gateway had **no** `FIREBASE_CREDENTIALS_JSON`, so it refused every Firebase sign-in (log: "Firebase Auth verification is disabled"; `POST /api/v3/auth/consumer/token` answered 401); a key for the project's Firebase Admin service account was created and set (customer-sign-in.md step 1) and the log now reads "Firebase Admin SDK successfully initialized". **Apple is not configured** (the provider answers `CONFIGURATION_NOT_FOUND`; needs a Services ID, Team ID, Key ID and key). The user import (customer-sign-in.md step 5) was **not run**. |
+| 2. Firebase | **Mostly done.** A Web app ("AURA AI Web Client") already existed in project `aura-ai-anas-gnedy`, so none was registered. `web.aureon-ai.tech` added to authorized domains; Email/Password enabled (email link and anonymous off); Google was already enabled; the five `FIREBASE_WEB_*` repository variables set. The gateway had **no** `FIREBASE_CREDENTIALS_JSON`, so it refused every Firebase sign-in (log: "Firebase Auth verification is disabled"; `POST /api/v3/auth/consumer/token` answered 401); a key for the project's Firebase Admin service account was created and set (customer-sign-in.md step 1) and the log now reads "Firebase Admin SDK successfully initialized". **Apple is not configured** (the provider answers `CONFIGURATION_NOT_FOUND`; needs a Services ID, Team ID, Key ID and key). Until it is, the web login does not offer "Continue with Apple": the button appears only in a build made with the repository variable `APPLE_SIGN_IN_WEB=true` (`--dart-define=APPLE_SIGN_IN_WEB`, plumbed through `scripts/build-web-app.sh` and both workflows). Set that variable once the provider works, then redeploy. The user import (customer-sign-in.md step 5) was **not run**. |
 | 3. Deploy token | **Not done.** The repository has no secrets, `RAILWAY_WEB_TOKEN` included. The first publish was made by hand (below). |
 | 4. `AURA_APP_BASE_URL` | **Done.** `https://web.aureon-ai.tech/app`. |
 | 5. `AURA-Web` settings | **Root directory `/` and `aura_web/Dockerfile`: done. GitHub trigger: deleted** (see "How it is published"). The builder still reads Railpack; the Dockerfile is used through `RAILWAY_DOCKERFILE_PATH`. |
@@ -292,3 +292,12 @@ Google/Apple/email sign-in (needs the owner's Firebase project); the Railway dep
 workflow (`railway up`) and the two-workflow handover; Fawry checkout; Arabic rendering on each OS;
 screen readers; behaviour on Safari and Firefox (Chromium only); real-network performance of the
 ~6 MB `main.dart.js` plus CanvasKit.
+
+## Access log and the invite token (audit W-19)
+
+`/app/invite?token=...` carries a single-use invite token. The service's access log
+(`log_format aura_noquery` in `aura_web/nginx/default.conf.template`) writes the request path and
+the referrer's path, never a query string, so neither the page request nor the asset requests that
+carry it as their referrer put it in Railway's logs. `tests/unit/test_web_nginx_access_log.py`
+pins the format. Not changed: a reload of the login page before signing in still loses a pending
+invite token, because the client keeps it in memory only.

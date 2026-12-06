@@ -15,6 +15,8 @@
 #   FIREBASE_WEB_AUTH_DOMAIN, FIREBASE_WEB_MESSAGING_SENDER_ID
 #                      the Firebase web app (public identifiers). Without the first three the
 #                      build still succeeds and web sign-in reports it is unavailable.
+#   APPLE_SIGN_IN_WEB  "true" once Apple is configured in the Firebase project; only then does the
+#                      web login offer "Continue with Apple". default: off.
 #   SKIP_PUB_GET=1     the caller already ran `flutter pub get` and build_runner.
 #   BUILD_COMMIT       commit stamped into app-version.json. default: GITHUB_SHA or git HEAD.
 #
@@ -42,7 +44,7 @@ esac
 
 defines=("--dart-define=BACKEND_URL=${BACKEND_URL}" "--dart-define=APP_BASE_URL=${APP_BASE_URL}")
 for key in FIREBASE_WEB_API_KEY FIREBASE_WEB_APP_ID FIREBASE_WEB_PROJECT_ID \
-           FIREBASE_WEB_AUTH_DOMAIN FIREBASE_WEB_MESSAGING_SENDER_ID; do
+           FIREBASE_WEB_AUTH_DOMAIN FIREBASE_WEB_MESSAGING_SENDER_ID APPLE_SIGN_IN_WEB; do
   value="${!key:-}"
   if [[ -n "${value}" ]]; then
     defines+=("--dart-define=${key}=${value}")

@@ -21,6 +21,10 @@ import '../config/backend_url_provider.dart';
 /// else, whatever the link says. The server applies the same rule (`is_loopback_redirect`).
 final _loopbackRedirect = RegExp(r'^http://127\.0\.0\.1:(\d{1,5})/$');
 
+/// The desktop app binds an ephemeral port (the OS picks one far above this), so a privileged port
+/// is never where it is listening. The server refuses them too (`google_oauth.is_loopback_redirect`).
+const int minHandoffPort = 1024;
+
 /// RFC 7636 S256: base64url SHA-256, unpadded -- the only form the server accepts.
 final _pkceChallenge = RegExp(r'^[A-Za-z0-9_-]{43}$');
 
@@ -40,6 +44,9 @@ class DesktopHandoffRequest {
   final String state;
   final String codeChallenge;
 
+  /// The loopback port the code will be sent to; shown to the person before they sign in.
+  int get port => Uri.parse(redirectUri).port;
+
   /// The request in [query], or null when any part of it is missing or malformed -- above all a
   /// `redirect_uri` that is not `http://127.0.0.1:<port>/`. The page refuses a null request
   /// before anyone signs in.
@@ -50,7 +57,7 @@ class DesktopHandoffRequest {
     final match = _loopbackRedirect.firstMatch(redirectUri);
     if (match == null) return null;
     final port = int.parse(match.group(1)!);
-    if (port < 1 || port > 65535) return null;
+    if (port < minHandoffPort || port > 65535) return null;
     if (!_state.hasMatch(state) || !_pkceChallenge.hasMatch(challenge)) return null;
     return DesktopHandoffRequest._(redirectUri: redirectUri, state: state, codeChallenge: challenge);
   }
@@ -133,8 +140,18 @@ class DesktopHandoffClient {
 final desktopHandoffClientProvider =
     Provider<DesktopHandoffClient>((ref) => DesktopHandoffClient(ref));
 
-/// Sends this browser tab to the desktop app's listener. The same tab, not a new one: the page has
-/// nothing left to do, and a popup blocker would stop a new window opened after an `await`.
+/// Opens the desktop app's listener in a new tab, never in this one (audit W-20). Navigating this
+/// tab to `http://127.0.0.1:<port>/` threw away the page (and its retry state) and, when the
+/// listener was gone, left a connection-refused page with the code in its address for up to a
+/// minute. A new tab that fails costs nothing: this page stays, says what to do, and offers the
+/// same link again. False when the browser refused to open it (a pop-up blocker does that to a tab
+/// opened outside a click), which the page treats as "use the button", not as a failure.
 final desktopHandoffReturnProvider = Provider<Future<bool> Function(Uri uri)>(
-  (ref) => (uri) => launchUrl(uri, webOnlyWindowName: '_self'),
+  (ref) => (uri) async {
+    try {
+      return await launchUrl(uri, webOnlyWindowName: '_blank');
+    } catch (_) {
+      return false;
+    }
+  },
 );

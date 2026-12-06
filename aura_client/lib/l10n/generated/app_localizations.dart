@@ -9273,7 +9273,7 @@ abstract class AppLocalizations {
   /// Web desktop sign-in page: shown under the success message
   ///
   /// In en, this message translates to:
-  /// **'If nothing happens, switch back to the desktop app. You can close this tab.'**
+  /// **'If the desktop app did not pick it up, use the button above (it works once and expires in a minute), or start again from the desktop app. You can close this tab afterwards.'**
   String get desktopSignInDoneHint;
 
   /// Web desktop sign-in page: the link is missing its parameters or points somewhere other than this computer's desktop app
@@ -13425,6 +13425,84 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'The IDE did not report this file.'**
   String get engineerRemoteDiffNone;
+
+  /// Sign-in failure on the web: the browser blocked the provider's pop-up window
+  ///
+  /// In en, this message translates to:
+  /// **'Your browser blocked the sign-in window. Allow pop-ups for this site, then try again.'**
+  String get identityPopupBlocked;
+
+  /// Sign-in failure: the provider is not configured for this app or this site's domain
+  ///
+  /// In en, this message translates to:
+  /// **'This sign-in method isn\'t set up for AURA yet. Choose another way to sign in.'**
+  String get identityNotConfigured;
+
+  /// GitHub connect: shown with the authorization link when the browser would not open it
+  ///
+  /// In en, this message translates to:
+  /// **'Your browser didn\'t open GitHub. Open this link to continue, or copy it into a new tab.'**
+  String get engineeringGithubLinkHint;
+
+  /// GitHub connect: button that opens the authorization link
+  ///
+  /// In en, this message translates to:
+  /// **'Open GitHub'**
+  String get engineeringGithubOpenLink;
+
+  /// GitHub connect: button that copies the authorization link
+  ///
+  /// In en, this message translates to:
+  /// **'Copy link'**
+  String get engineeringGithubCopyLink;
+
+  /// GitHub connect: snackbar after copying the authorization link
+  ///
+  /// In en, this message translates to:
+  /// **'Link copied. Paste it into a browser tab to continue.'**
+  String get engineeringGithubLinkCopied;
+
+  /// Two-step setup on the web: there is no button that opens an authenticator app
+  ///
+  /// In en, this message translates to:
+  /// **'In your authenticator app, choose to add an account with a setup key, enter this key, then type the 6-digit code it shows.'**
+  String get twoStepEnterKeyWeb;
+
+  /// Desktop sign-in confirmation: where the sign-in will be sent
+  ///
+  /// In en, this message translates to:
+  /// **'Sign in to the AURA desktop app on this computer (port {port}).'**
+  String desktopSignInConfirmTarget(int port);
+
+  /// Desktop sign-in confirmation: warning
+  ///
+  /// In en, this message translates to:
+  /// **'Continue only if you just started this from the AURA desktop app. If someone sent you this link, close this tab.'**
+  String get desktopSignInConfirmHint;
+
+  /// Desktop sign-in confirmation: button
+  ///
+  /// In en, this message translates to:
+  /// **'Continue'**
+  String get desktopSignInContinue;
+
+  /// Desktop sign-in confirmation: warning when the browser already holds a session
+  ///
+  /// In en, this message translates to:
+  /// **'You\'re already signed in to AURA in this browser. Continuing replaces that sign-in in your other open AURA tabs, and this browser is signed out afterwards.'**
+  String get desktopSignInReplacesSession;
+
+  /// Desktop sign-in: button that hands the one-time code to the desktop app again
+  ///
+  /// In en, this message translates to:
+  /// **'Open the AURA desktop app'**
+  String get desktopSignInOpenApp;
+
+  /// Desktop sign-in: sign-out failed after the hand-off
+  ///
+  /// In en, this message translates to:
+  /// **'This browser could not be signed out. Open AURA\'s Settings and sign out here, especially on a shared computer.'**
+  String get desktopSignInSignOutFailed;
 
   /// Chat markdown: placeholder for a remote image that is only fetched after a tap
   ///
