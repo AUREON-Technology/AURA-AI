@@ -9424,6 +9424,14 @@
   "@engineerRemoteSent": {"description": "Phone Engineer tab"},
   "engineerRemoteDiffNone": "The IDE did not report this file.",
   "@engineerRemoteDiffNone": {"description": "Phone Engineer tab"},
+  "chatImageTotalTooLarge": "{name} was not added: one message can carry at most {mb} MB of images.",
+  "@chatImageTotalTooLarge": {
+    "description": "Chat: error when the images on one message together exceed the request limit; mb is a number",
+    "placeholders": {
+      "name": {"type": "String"},
+      "mb": {"type": "String"}
+    }
+  },
   "identityPopupBlocked": "Your browser blocked the sign-in window. Allow pop-ups for this site, then try again.",
   "@identityPopupBlocked": {"description": "Sign-in failure on the web: the browser blocked the provider's pop-up window"},
   "identityNotConfigured": "This sign-in method isn't set up for AURA yet. Choose another way to sign in.",

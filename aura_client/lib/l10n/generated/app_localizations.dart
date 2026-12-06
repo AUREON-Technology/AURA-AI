@@ -13432,6 +13432,12 @@ abstract class AppLocalizations {
   /// **'The IDE did not report this file.'**
   String get engineerRemoteDiffNone;
 
+  /// Chat: error when the images on one message together exceed the request limit; mb is a number
+  ///
+  /// In en, this message translates to:
+  /// **'{name} was not added: one message can carry at most {mb} MB of images.'**
+  String chatImageTotalTooLarge(String name, String mb);
+
   /// Sign-in failure on the web: the browser blocked the provider's pop-up window
   ///
   /// In en, this message translates to:

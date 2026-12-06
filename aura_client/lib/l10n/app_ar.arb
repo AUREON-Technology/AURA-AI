@@ -2221,6 +2221,7 @@
   "engineerRemoteNoEvents": "لسه مفيش حاجة حصلت في الجلسة دي.",
   "engineerRemoteSent": "اتبعتت للكمبيوتر",
   "engineerRemoteDiffNone": "الـ IDE ما بلّغش عن الملف ده.",
+  "chatImageTotalTooLarge": "{name} ما اتضافتش: الرسالة الواحدة تشيل {mb} MB صور بالكتير.",
   "identityPopupBlocked": "المتصفح قفل نافذة تسجيل الدخول. اسمح بالنوافذ المنبثقة للموقع ده وجرّب تاني.",
   "identityNotConfigured": "طريقة الدخول دي لسه مش متظبطة في AURA. اختار طريقة تانية.",
   "engineeringGithubLinkHint": "المتصفح ما فتحش GitHub. افتح اللينك ده عشان تكمّل، أو انسخه وحطّه في تاب جديد.",
