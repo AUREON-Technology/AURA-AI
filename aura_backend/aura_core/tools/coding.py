@@ -48,7 +48,7 @@ from typing import Any, Mapping, Sequence
 
 from pathlib import Path
 
-from ..domain.errors import ToolExecutionError, ValidationError
+from ..domain.errors import NotFoundError, ToolExecutionError, ValidationError
 from ..domain.output_schema import check_output_schema
 from ..domain.engineer_output import count_suffix, diff_counts
 from ..domain.delivery import build_workspace_zip
@@ -1445,6 +1445,58 @@ def build_sandbox_tools(
         return f"Renamed {path} to {new_path}"
 
     @tool(
+        "undo_file_change",
+        "Put one file the session changed back to how it was before: its content from the last "
+        "pushed or branch-point state, or removed when the session added it. Takes `path` (relative "
+        "to the repository) and an optional `repo` ('owner/name'; default: the workspace's "
+        "repository). Returns JSON with the path and what was done. Refuses a file the session did "
+        "not change, a change that was already pushed (the push is the boundary), and secret files. "
+        "Works in the server-side workspace only. Not for discarding everything (use "
+        "workspace_restore) or for a change on the user's own computer.",
+        param("path", "string", "Path relative to the repository.", max_length=300),
+        param("repo", "string", "Repository as 'owner/name'. Defaults to the workspace's repository.",
+              required=False, max_length=400, format="github_repo"),
+        category=ToolCategory.DEVELOPMENT,
+        sensitivity=ToolSensitivity.PERSONAL,
+        side_effecting=True,
+        audit_target=("path", "repo"),
+        required_capability=_ENGINEER_CAPABILITY,
+        timeout_s=120.0,
+        # ADR-072 (D6): confined to the session's own workspace and to files the session changed,
+        # never past a push, so ADR-014's workspace_local rule applies -- which is also why a
+        # person's tap on Undo works while the turn's context is quarantined. A model-chosen call is
+        # this same tool under this same policy; the route adds nothing and skips nothing.
+        workspace_local=True,
+    )
+    async def undo_file_change(path: str, context: ToolContext, repo: str | None = None) -> str:
+        import json
+
+        from .workspace_changes import UndoRefused, locate_checkout, undo_file
+
+        if await sessions._desktop_active(context):
+            raise ToolExecutionError(
+                "undo_file_change works on a cloud session's workspace, not on a paired computer",
+                tool="undo_file_change",
+            )
+        opened = await sessions.opened(context, repo)
+        if opened is None:
+            raise ToolExecutionError("there is no server-side workspace here", tool="undo_file_change")
+        target = repo or opened.record.repo
+        if target == "(scratch)":
+            raise ToolExecutionError("the scratch workspace has no repository to undo in", tool="undo_file_change")
+        try:
+            checkout = await locate_checkout(sandbox_runner, opened.handle, target)
+            result = await undo_file(sandbox_runner, opened.handle, checkout, path)
+        except UndoRefused as exc:
+            # The code travels in the message because the registry keeps text, not details.
+            raise ToolExecutionError(f"undo_refused:{exc.code}: {exc.message}", tool="undo_file_change") from exc
+        except ValidationError as exc:
+            raise ToolExecutionError(f"undo_refused:invalid_path: {exc.message}", tool="undo_file_change") from exc
+        except NotFoundError as exc:
+            raise ToolExecutionError(f"undo_refused:no_checkout: {exc.message}", tool="undo_file_change") from exc
+        return json.dumps(result)
+
+    @tool(
         "run_command",
         "Run one shell command in the workspace: tests, builds, linters, and reading or searching "
         "files. Takes `command` and an optional `timeout_s`. Returns `exit_code=`, then stdout and "
@@ -2751,7 +2803,7 @@ def build_sandbox_tools(
     if host_git is not None or host_agent_registry is not None:
         tools.append(git_push)
     if workspace_manager is not None:
-        tools += [open_workspace, list_workspaces, destroy_workspace]
+        tools += [open_workspace, list_workspaces, destroy_workspace, undo_file_change]
     # ADR-042: structured lint / format checks, in the same workspace run_command uses.
     tools += build_devtools(sandbox_runner, sessions)
     if desktop_ops and host_agent_registry is not None:

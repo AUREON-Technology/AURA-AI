@@ -3693,6 +3693,23 @@ def build_router(container: Any, *, authenticator: Any, rate_limiter: Any = None
         JSONResponse=JSONResponse, enforce_rate_limit=enforce_rate_limit, Request=Request,
     )
 
+    from .cloud_session_files import register_cloud_session_file_ops
+
+    async def cloud_capabilities(caller: Principal) -> tuple[str, ...]:
+        """What a cloud request's tool call runs with: the caller's grants, and for a customer the
+        Engineer their plan gives (plus the marker ``admit_turn`` stamps), so the tool layer applies
+        the same rules to an Undo tap as to a turn (ADR-072 WP-08)."""
+        caps = tuple(granted(caller))
+        if "engineer_agent" not in caps and await engineer_granted(caller):
+            caps = (*caps, "engineer_agent", ENGINEER_VIA_PLAN)
+        return caps
+
+    register_cloud_session_file_ops(
+        router, container, principal=principal, idempotent=idempotent, Depends=Depends,
+        JSONResponse=JSONResponse, enforce_rate_limit=enforce_rate_limit, Request=Request, Query=Query,
+        engineer_granted=engineer_granted, require_cloud=require_cloud, capabilities_for=cloud_capabilities,
+    )
+
     from .usage import register_usage_ops
 
     register_usage_ops(

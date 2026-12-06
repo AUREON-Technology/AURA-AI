@@ -112,3 +112,12 @@ Monthly sandbox hours per plan (setting, starting at 20 per seat, Team pooled) p
 ## Evidence required before "proven"
 
 Per CLAUDE.md, built is not proven. This ADR is satisfied only by: the committed live report of a real broker run (the plan's `verify-railway-sandboxes`, still to be written); a written live check with a real phone (start in cloud, lock the phone mid-turn, receive each alert, approve after a wait, undo, stop); `pytest` and the legacy `unittest` suite; the migration round trip on a real Postgres; the cross-tenant tests above; `flutter analyze` and `flutter test` counts quoted.
+
+## As built: file view and Undo (WP-08)
+
+`api/cloud_session_files.py`, `tools/workspace_changes.py`, `domain/workspace_changes.py`, and the tool `undo_file_change` in `tools/coding.py`. The exception in decision 5 is honoured as worded: owner-scoped, changed files only, secret paths refused, size-capped, no proxy to a user's machine; Undo is a server-side tool call under the session's rules, recorded in run history with who asked, not a free-form write route. Choices the ADR left to the builder:
+
+* **"Changed by the session"** is whatever differs from the branch's merge base with the repository's default branch (working tree, index, commits) plus untracked files. **The boundary Undo restores to is the branch's upstream**, which `git_push` already records in the workspace; with no push it is the merge base (or `HEAD` when there is no remote). So the push is the boundary: a pushed change is shown as `pushed` and refused (`already_pushed`), and an edit made after a push goes back to what was pushed.
+* **Reads never start a workspace** (`workspace.state` is `ready`, `asleep` or `no_workspace`); only Undo may wake one, through the same admission a turn uses.
+* **Quarantine:** the tool is `workspace_local`, which is what makes Undo work in a quarantined context; its limits (own changed files, never past a push, no secret files) are enforced in the tool itself, so a model-chosen call has the same limits.
+
