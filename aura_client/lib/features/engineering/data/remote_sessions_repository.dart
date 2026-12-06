@@ -251,21 +251,6 @@ class RemoteSessionsRepository {
 
   Future<void> reconnect(String linkId) =>
       _api.json(method: 'POST', path: '/api/v3/remote/desktops/${_e(linkId)}/reconnect', body: const {});
-
-  /// A reported file's diff (`GET /remote/sessions/{id}/files/content`), or null when the IDE never
-  /// reported it.
-  Future<String?> fileDiff(String sessionId, String path) async {
-    try {
-      final json = await _api.json(
-        method: 'GET',
-        path: '/api/v3/remote/sessions/${_e(sessionId)}/files/content?path=${_e(path)}',
-      );
-      return json['diff']?.toString();
-    } on AuraApiError catch (e) {
-      if (e.statusCode == 404) return null;
-      rethrow;
-    }
-  }
 }
 
 final remoteSessionsRepositoryProvider =

@@ -1,14 +1,17 @@
 // Phone Engineer tab: joining an IDE session, and the IDE's projects.
 
 import 'package:aura_client/features/chat/data/server_approvals.dart';
+import 'package:aura_client/features/engineering/data/engineer_file_repository.dart';
 import 'package:aura_client/features/engineering/data/host_devices_repository.dart';
 import 'package:aura_client/features/engineering/data/remote_sessions_repository.dart';
+import 'package:aura_client/features/engineering/presentation/engineer_file_page.dart';
 import 'package:aura_client/features/engineering/presentation/engineer_projects_page.dart';
 import 'package:aura_client/features/engineering/presentation/engineer_remote_session_page.dart';
 import 'package:aura_client/l10n/generated/app_localizations.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:go_router/go_router.dart';
 
 final AppLocalizations _en = lookupAppLocalizations(const Locale('en'));
 
@@ -24,7 +27,6 @@ class _FakeRepo implements RemoteSessionsRepository {
   final sent = <String>[];
   int stops = 0;
   Object? commandError;
-  String? diff = '-old\n+new\n';
 
   @override
   Future<RemoteSession?> session(String id) async => sessionRow;
@@ -53,9 +55,6 @@ class _FakeRepo implements RemoteSessionsRepository {
   Future<void> reconnect(String linkId) async {}
 
   @override
-  Future<String?> fileDiff(String sessionId, String path) async => diff;
-
-  @override
   Future<List<RemoteProject>?> projects() async => projectRows;
 
   @override
@@ -63,6 +62,16 @@ class _FakeRepo implements RemoteSessionsRepository {
 
   @override
   Future<List<RemoteSession>> projectSessions(String linkId, String projectId) async => projectSessionRows;
+}
+
+class _Files implements EngineerFileRepository {
+  EngineerFile? file = const EngineerFile(path: 'a.py', diff: '-old\n+new\n', added: 1, removed: 1);
+
+  @override
+  Future<EngineerFile> load(EngineerFileTarget target) async => file!;
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }
 
 class _Hosts implements HostDevicesRepository {
@@ -100,20 +109,33 @@ void main() {
       _FakeRepo? repo,
       List<ServerApproval> approvals = const [],
       PairedComputers? paired,
+      _Files? files,
     }) async {
       final fake = repo ?? _FakeRepo();
+      final router = GoRouter(routes: [
+        GoRoute(
+          path: '/',
+          builder: (_, _) => const EngineerRemoteSessionPage(
+              sessionId: 's1', waitSeconds: 0, retryDelay: Duration(milliseconds: 20)),
+        ),
+        GoRoute(
+          path: '/engineer-file',
+          builder: (_, state) => EngineerFilePage(target: state.extra! as EngineerFileTarget),
+        ),
+      ]);
       await t.pumpWidget(ProviderScope(
         retry: (_, _) => null,
         overrides: [
+          engineerFileRepositoryProvider.overrideWithValue(files ?? _Files()),
           remoteSessionsRepositoryProvider.overrideWithValue(fake),
           hostDevicesRepositoryProvider.overrideWithValue(_Hosts()),
           serverPendingApprovalsProvider('s1').overrideWith((ref) async => approvals),
           if (paired != null) pairedComputersProvider.overrideWith((ref) async => paired),
         ],
-        child: const MaterialApp(
+        child: MaterialApp.router(
           localizationsDelegates: AppLocalizations.localizationsDelegates,
           supportedLocales: AppLocalizations.supportedLocales,
-          home: EngineerRemoteSessionPage(sessionId: 's1', waitSeconds: 0, retryDelay: Duration(milliseconds: 20)),
+          routerConfig: router,
         ),
       ));
       await t.pump();
@@ -136,7 +158,25 @@ void main() {
       expect(find.textContaining('+9 −2'), findsOneWidget);
     });
 
-    testWidgets('opening a changed file shows the IDE-reported diff, or says it was not reported', (t) async {
+    testWidgets('a changed file opens the file view: its diff, then the full file where the IDE sent it', (t) async {
+      final repo = _FakeRepo()
+        ..batches.add(const RemoteEvents(events: [
+          RemoteEvent(seq: 1, kind: RemoteEventKind.fileChange, filePath: 'a.py', added: 1, removed: 0),
+        ], lastSeq: 1));
+      final files = _Files()..file = const EngineerFile(path: 'a.py', diff: '-old\n+new\n', content: 'print(1)\n');
+      await pump(t, repo: repo, files: files);
+      await t.pump(const Duration(milliseconds: 30));
+      await t.tap(find.byKey(const Key('file-1')));
+      await t.pumpAndSettle();
+      expect(find.byKey(const Key('engineer-file-name')), findsOneWidget);
+      expect(find.textContaining('+new'), findsOneWidget);
+
+      await t.tap(find.text(_en.engineerFileTabFull));
+      await t.pumpAndSettle();
+      expect(find.textContaining('print(1)'), findsOneWidget);
+    });
+
+    testWidgets('a file the IDE sent no content for says so in the Full file tab', (t) async {
       final repo = _FakeRepo()
         ..batches.add(const RemoteEvents(events: [
           RemoteEvent(seq: 1, kind: RemoteEventKind.fileChange, filePath: 'a.py', added: 1, removed: 0),
@@ -145,13 +185,9 @@ void main() {
       await t.pump(const Duration(milliseconds: 30));
       await t.tap(find.byKey(const Key('file-1')));
       await t.pumpAndSettle();
-      expect(find.textContaining('+new'), findsOneWidget);
-      Navigator.of(t.element(find.byType(EngineerRemoteSessionPage))).pop();
+      await t.tap(find.text(_en.engineerFileTabFull));
       await t.pumpAndSettle();
-      repo.diff = null;
-      await t.tap(find.byKey(const Key('file-1')));
-      await t.pumpAndSettle();
-      expect(find.byKey(const Key('remote-diff-none')), findsOneWidget);
+      expect(find.byKey(const Key('full-none')), findsOneWidget);
     });
 
     testWidgets('sending posts a message command and clears the box; Stop posts a stop', (t) async {

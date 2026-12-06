@@ -8275,4 +8275,107 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get engineerBadgeIde => 'IDE';
+
+  @override
+  String get engineerFileTabChanges => 'Changes';
+
+  @override
+  String get engineerFileTabFull => 'Full file';
+
+  @override
+  String get engineerFileFullLocal =>
+      'The full file isn\'t kept for work that ran on your computer. Open it there to see all of it.';
+
+  @override
+  String get engineerFileFullAsleep =>
+      'This session\'s workspace is asleep, so the file can\'t be read now. It wakes the next time the session runs.';
+
+  @override
+  String get engineerFileFullNone =>
+      'The full file wasn\'t reported for this change.';
+
+  @override
+  String get engineerFileWithheldBinary =>
+      'This file is binary, so its contents aren\'t shown.';
+
+  @override
+  String get engineerFileWithheldSymlink =>
+      'This is a symbolic link, so its contents aren\'t shown.';
+
+  @override
+  String get engineerFileWithheldTooLarge =>
+      'This file is too large to show here.';
+
+  @override
+  String get engineerFileWithheldDeleted => 'The session deleted this file.';
+
+  @override
+  String get engineerFileFullCut => 'Only the start of the file is shown.';
+
+  @override
+  String get engineerFileAsk => 'Ask Aura about this change…';
+
+  @override
+  String engineerFileAskMessage(String path) {
+    return 'About the change to $path: ';
+  }
+
+  @override
+  String get engineerFileUndoAction => 'Undo this change';
+
+  @override
+  String get engineerFileUndoConfirmTitle => 'Undo this change?';
+
+  @override
+  String engineerFileUndoConfirmBody(String path) {
+    return '$path goes back to how it was before this session changed it.';
+  }
+
+  @override
+  String get engineerFileUndoConfirm => 'Undo';
+
+  @override
+  String get engineerFileUndone => 'Change undone.';
+
+  @override
+  String get engineerFileUndoPushed =>
+      'This change was already pushed, so it can\'t be undone here.';
+
+  @override
+  String get engineerFileUndoNotChanged =>
+      'This file isn\'t changed any more, so there is nothing to undo.';
+
+  @override
+  String get engineerFileUndoNoWorkspace =>
+      'This session has no workspace to undo in.';
+
+  @override
+  String get engineerFileUndoNeedsConfirmation =>
+      'Under your review settings, undoing needs a confirmation that can\'t be given here.';
+
+  @override
+  String get engineerFileUndoFailed => 'Couldn\'t undo. Nothing was changed.';
+
+  @override
+  String get engineerChangedFilesTitle => 'Changed files';
+
+  @override
+  String get engineerChangedFilesNone =>
+      'This session hasn\'t changed any files.';
+
+  @override
+  String get engineerChangedFilesAsleep =>
+      'The workspace is asleep, so its files can\'t be listed now.';
+
+  @override
+  String get engineerFileStateUncommitted => 'Not committed';
+
+  @override
+  String get engineerFileStateCommitted => 'Committed';
+
+  @override
+  String get engineerFileStatePushed => 'Pushed';
+
+  @override
+  String get engineerFileOpen => 'Open file';
 }

@@ -8275,4 +8275,105 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String get engineerBadgeIde => 'IDE';
+
+  @override
+  String get engineerFileTabChanges => 'التغييرات';
+
+  @override
+  String get engineerFileTabFull => 'الملف كامل';
+
+  @override
+  String get engineerFileFullLocal =>
+      'الملف كامل مش بيتحفظ للشغل اللي اتنفّذ على الكمبيوتر بتاعك. افتحه هناك علشان تشوفه كله.';
+
+  @override
+  String get engineerFileFullAsleep =>
+      'مساحة عمل الجلسة دي نايمة، فمش هينفع نقرا الملف دلوقتي. هتصحى في المرة الجاية اللي الجلسة بتشتغل فيها.';
+
+  @override
+  String get engineerFileFullNone => 'الملف كامل ما اتبعتش مع التغيير ده.';
+
+  @override
+  String get engineerFileWithheldBinary =>
+      'الملف ده ثنائي (binary) فمحتواه مش بيظهر.';
+
+  @override
+  String get engineerFileWithheldSymlink =>
+      'ده رابط رمزي (symlink) فمحتواه مش بيظهر.';
+
+  @override
+  String get engineerFileWithheldTooLarge =>
+      'الملف ده كبير أوي ومينفعش يتعرض هنا.';
+
+  @override
+  String get engineerFileWithheldDeleted => 'الجلسة مسحت الملف ده.';
+
+  @override
+  String get engineerFileFullCut => 'بيظهر بداية الملف بس.';
+
+  @override
+  String get engineerFileAsk => 'اسأل Aura عن التغيير ده…';
+
+  @override
+  String engineerFileAskMessage(String path) {
+    return 'بخصوص التغيير في $path: ';
+  }
+
+  @override
+  String get engineerFileUndoAction => 'تراجع عن التغيير ده';
+
+  @override
+  String get engineerFileUndoConfirmTitle => 'تتراجع عن التغيير ده؟';
+
+  @override
+  String engineerFileUndoConfirmBody(String path) {
+    return '$path هيرجع زي ما كان قبل ما الجلسة دي تغيّره.';
+  }
+
+  @override
+  String get engineerFileUndoConfirm => 'تراجع';
+
+  @override
+  String get engineerFileUndone => 'اتراجع عن التغيير.';
+
+  @override
+  String get engineerFileUndoPushed =>
+      'التغيير ده اتعمله push بالفعل، فمينفعش يتراجع عنه من هنا.';
+
+  @override
+  String get engineerFileUndoNotChanged =>
+      'الملف ده مبقاش متغيّر، فمفيش حاجة تتراجع عنها.';
+
+  @override
+  String get engineerFileUndoNoWorkspace =>
+      'الجلسة دي مالهاش مساحة عمل علشان نتراجع فيها.';
+
+  @override
+  String get engineerFileUndoNeedsConfirmation =>
+      'حسب إعدادات المراجعة بتاعتك، التراجع محتاج تأكيد مينفعش يتدّي من هنا.';
+
+  @override
+  String get engineerFileUndoFailed => 'مقدرناش نتراجع. مفيش حاجة اتغيّرت.';
+
+  @override
+  String get engineerChangedFilesTitle => 'الملفات المتغيّرة';
+
+  @override
+  String get engineerChangedFilesNone => 'الجلسة دي لسه ما غيّرتش أي ملفات.';
+
+  @override
+  String get engineerChangedFilesAsleep =>
+      'مساحة العمل نايمة، فمش هينفع نعرض ملفاتها دلوقتي.';
+
+  @override
+  String get engineerFileStateUncommitted => 'لسه ما اتعملهاش commit';
+
+  @override
+  String get engineerFileStateCommitted => 'اتعملها commit';
+
+  @override
+  String get engineerFileStatePushed => 'اتعملها push';
+
+  @override
+  String get engineerFileOpen => 'افتح الملف';
 }

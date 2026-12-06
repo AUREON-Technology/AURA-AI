@@ -11,8 +11,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:aura_client/core/design_system/design_system.dart';
 import 'package:aura_client/core/network/aura_failure.dart';
 import 'package:aura_client/features/chat/data/server_approvals.dart';
-import 'package:aura_client/features/chat/presentation/widgets/sandbox_diff_view.dart';
 import 'package:aura_client/features/chat/presentation/widgets/server_approvals_banner.dart';
+import 'package:aura_client/features/engineering/data/engineer_file_repository.dart' show EngineerFileTarget;
 import 'package:aura_client/features/engineering/data/host_devices_repository.dart';
 import 'package:aura_client/features/engineering/data/remote_sessions_repository.dart';
 import 'package:aura_client/features/engineering/data/engineer_session_notice.dart';
@@ -27,9 +27,13 @@ class EngineerRemoteSessionPage extends ConsumerStatefulWidget {
     required this.sessionId,
     this.waitSeconds = 20,
     this.retryDelay = const Duration(seconds: 2),
+    this.initialMessage,
   });
 
   final String sessionId;
+
+  /// Put in the message box on opening (not sent): "Ask Aura about this change" from the file view.
+  final String? initialMessage;
 
   /// How long the server may hold a request open waiting for news (0 to 25).
   final int waitSeconds;
@@ -61,6 +65,7 @@ class _EngineerRemoteSessionPageState extends ConsumerState<EngineerRemoteSessio
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
+    _controller.text = widget.initialMessage ?? '';
     unawaited(_load());
   }
 
@@ -194,27 +199,14 @@ class _EngineerRemoteSessionPageState extends ConsumerState<EngineerRemoteSessio
     }
   }
 
-  Future<void> _openFile(RemoteEvent e) async {
+  /// The file view (phone spec 6.4): Changes and Full file, from what the IDE reported.
+  void _openFile(RemoteEvent e) {
     final path = e.filePath;
     if (path == null) return;
-    final l10n = context.l10n;
-    String? diff;
-    try {
-      diff = await _repo.fileDiff(widget.sessionId, path);
-    } catch (_) {}
-    if (!mounted) return;
-    await showModalBottomSheet<void>(
-      context: context,
-      isScrollControlled: true,
-      builder: (_) => SafeArea(
-        child: Padding(
-          padding: const EdgeInsets.all(AuraSpacing.lg),
-          child: diff == null || diff.trim().isEmpty
-              ? Text(l10n.engineerRemoteDiffNone, key: const Key('remote-diff-none'))
-              : SingleChildScrollView(child: SandboxDiffView(diffText: diff)),
-        ),
-      ),
-    );
+    unawaited(context.push(
+      '/engineer-file',
+      extra: EngineerFileTarget.ide(widget.sessionId, path: path, added: e.added, removed: e.removed),
+    ));
   }
 
   String _statusWord(RemoteSessionStatus s) {
