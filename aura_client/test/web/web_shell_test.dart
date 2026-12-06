@@ -99,4 +99,43 @@ void main() {
     expect(manifest, isNot(contains('A new Flutter project')));
     expect(manifest, isNot(contains('aura_client')));
   });
+
+  test('a visitor without JavaScript sees the message, not an endless splash', () {
+    final html = File('${web.path}/index.html').readAsStringSync();
+    // The splash is opaque and fixed over the page; only a <noscript><style> can hide it without script.
+    expect(
+      RegExp(r'<noscript>\s*<style>[^<]*#aura-splash[^<]*display:\s*none', multiLine: true).hasMatch(html),
+      isTrue,
+      reason: 'index.html must hide #aura-splash inside a <noscript><style> so the no-JS message shows',
+    );
+    expect(html, contains('AURA AI needs JavaScript to run.'));
+    // The CSP keeps style-src 'unsafe-inline', which that rule needs; no inline script either way.
+    final csp = File('../aura_web/nginx/security-headers-app.conf').readAsStringSync();
+    expect(RegExp(r"style-src[^;]*'unsafe-inline'").hasMatch(csp), isTrue);
+  });
+
+  test('the shell colours match the painted dark/light backgrounds (no flash, matching browser chrome)', () {
+    final palette = File('lib/core/design_system/aura_palette.dart').readAsStringSync();
+    final dark = RegExp(r'static const AuraPalette dark = AuraPalette\(\s*background: Color\(0xFF([0-9A-Fa-f]{6})\)')
+        .firstMatch(palette)!
+        .group(1)!
+        .toLowerCase();
+    final shell = {
+      'index.html': File('${web.path}/index.html').readAsStringSync(),
+      'manifest.json': File('${web.path}/manifest.json').readAsStringSync(),
+      'splash.css': File('${web.path}/splash.css').readAsStringSync(),
+      'pubspec.yaml': File('pubspec.yaml').readAsStringSync(),
+    };
+    shell.forEach((name, text) {
+      final lower = text.toLowerCase();
+      expect(lower, contains('#$dark'), reason: '$name must use the dark background #$dark');
+      expect(lower, isNot(contains('#0a0f1f')), reason: '$name still has the old dark colour');
+    });
+  });
+
+  test('the manifest has a language and a stable id', () {
+    final manifest = jsonDecode(File('${web.path}/manifest.json').readAsStringSync()) as Map<String, dynamic>;
+    expect(manifest['lang'], 'en');
+    expect(manifest['id'], '/app/');
+  });
 }
