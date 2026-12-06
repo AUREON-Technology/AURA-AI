@@ -309,6 +309,12 @@ class MemoryStore(Protocol):
     async def count(self, owner_id: UserId, *, kind: MemoryKind | None = None) -> int:
         ...
 
+    async def owner_ids(self) -> Sequence[UserId]:
+        """Every owner that has at least one memory row (KAN-87). The background consolidation
+        job walks these; it used to read ``aura_memories`` itself, a second access path to a
+        table this port owns."""
+        ...
+
 
 @runtime_checkable
 class PersonalOsStore(Protocol):

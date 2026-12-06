@@ -173,10 +173,13 @@ class Container:
         # exist before `self.events` does, since the durable bus wraps the same inner bus the
         # trigger engine subscribes to.
         self.event_outbox = self._build_event_outbox()
+        self.audit = self._build_audit_sink()  # before the trigger context: a drain replays into it
         self.insight_sink = self._build_insight_sink()
         self.triggers = TriggerEngine(DEFAULT_TRIGGER_SPECS)
-        self.trigger_context = TriggerContext(insight_sink=self.insight_sink)
         events_inner = InMemoryEventBus(metrics=self.metrics)
+        self.trigger_context = TriggerContext(
+            insight_sink=self.insight_sink, audit=self.audit, live_events=events_inner,
+        )
         events_inner.subscribe_all(
             lambda event: self.triggers.handle(event, context=self.trigger_context)
         )
@@ -231,7 +234,6 @@ class Container:
         self.github_identities = self._build_github_identity_port()
         self.graph = self._build_graph_store()
         self.feedback = self._build_feedback_store()
-        self.audit = self._build_audit_sink()
         self.telemetry_sink = self._build_telemetry_sink()
         # Keyed one-way owner reference for per-turn telemetry (usage reads, erasure). The key
         # derives from the JWT secret read at call time; none means turns stay unowned.
@@ -846,6 +848,7 @@ class Container:
         self.agent_task_store = AgentTaskStore(
             self.cache_backend, record_ttl_s=settings.agent_tasks.record_ttl_s,
             idempotency_ttl_s=settings.agent_tasks.idempotency_ttl_s,
+            live_window=settings.agent_tasks.recover_window,
         )
         self.task_queue = (
             AgentTaskQueue(
@@ -853,6 +856,7 @@ class Container:
                 runner=KernelTaskRunner(self.kernel, custom_agents=self.custom_agents),
                 settings=settings.agent_tasks, clock=self.clock,
                 on_finished=self._notify_task_update,
+                reservations=_TaskReservations(self),
             )
             if settings.agent_tasks.enabled else None
         )
@@ -2387,6 +2391,7 @@ class Container:
             metrics=self.metrics,
             event_bus=self.events,
             audit=self.audit,
+            record_sink=self.events.publish,
             host_routed=self._host_routed,
             result_guard=self._guard_tool_result,
         )
@@ -2856,7 +2861,10 @@ class Container:
         from .domain.notifications import NotificationKind
         from .tasks import TaskStatus
 
-        if task.persona == "analyst" and task.status == TaskStatus.PLAN_READY:
+        # A custom agent's task names `custom:<id>`; the base persona it ran on is what decides
+        # whether it is a plan to review (KAN-196).
+        persona = (task.result or {}).get("resolved_base_agent") or task.persona
+        if persona == "analyst" and task.status == TaskStatus.PLAN_READY:
             kind, params = NotificationKind.PLAN_READY, {"task_id": task.id}
         elif task.persona == "engineer" and task.status in (
             TaskStatus.SUCCEEDED, TaskStatus.FAILED, TaskStatus.CANCELLED,
@@ -3397,6 +3405,38 @@ class Container:
             scan = orphans.snapshot()
             payload["cloud_sandbox"] = {"orphans": None if scan is None else scan.as_dict()}
         return payload
+
+
+class _TaskReservations:
+    """How a task's reserved plan message outlives its process (KAN-191).
+
+    The queue writes ``dump(reservation)`` beside the task's record and, when a process that did
+    not take the reservation has to give it back (a crash, a restart), reads it with ``load`` and
+    returns it through ``release``. Resolved at call time: ``plans`` is built before the queue.
+    """
+
+    def __init__(self, container: Any) -> None:
+        self._container = container
+
+    @staticmethod
+    def dump(reservation: Any) -> dict[str, Any] | None:
+        try:
+            return {"workspace_id": reservation.workspace_id, "metric": reservation.metric,
+                    "period": reservation.period, "amount": int(reservation.amount)}
+        except AttributeError:
+            return None
+
+    @staticmethod
+    def load(record: Any) -> Any:
+        from .plans.service import Reservation
+
+        return Reservation(str(record["workspace_id"]), str(record["metric"]),
+                           str(record["period"]), int(record["amount"]))
+
+    async def release(self, reservation: Any) -> None:
+        plans = getattr(self._container, "plans", None)
+        if plans is not None and reservation is not None:
+            await plans.release(reservation)
 
 
 def build_field_cipher(settings: AuraSettings, *, metrics: Any = None) -> Any:

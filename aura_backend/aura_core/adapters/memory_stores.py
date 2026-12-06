@@ -517,6 +517,9 @@ class InMemoryMemoryStore:
             if r.owner_id == owner_id and (kind is None or r.kind == kind)
         )
 
+    async def owner_ids(self) -> list[UserId]:
+        return list({r.owner_id for r in self._records.values() if r.owner_id and r.owner_id.value})
+
 
 def _health_day(record: PersonalOsRecord) -> str:
     """The calendar date a health record is for, as ``YYYY-MM-DD``: its ``record_date``, or the

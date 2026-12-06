@@ -879,7 +879,11 @@ class LLMSettings:
     #: a query expansion. 0 = no cap. AURA_LLM_MAX_ENGINE_GENERATIONS_PER_TURN.
     max_engine_generations_per_turn: int = 32
     #: USD ceiling on every generation in one turn (F30); 0 disables. Checked before each generation.
-    max_cost_per_turn_usd: float = 0.0
+    #: Non-zero by default (KAN-194): a background task on a paid provider had no ceiling at all.
+    max_cost_per_turn_usd: float = 5.0
+    #: Token ceiling (prompt plus completion) on every generation in one turn; 0 disables. The
+    #: fallback for a provider that reports no cost, which the dollar ceiling can never stop.
+    max_tokens_per_turn: int = 2_000_000
     #: Assembled prompt cap (prefill). Independent of the provider context window so a local
     #: 8k model does not ingest 1k+ token RAG prompts that CPU Ollama cannot evaluate in time.
     max_prompt_tokens: int = 400
@@ -968,7 +972,8 @@ class LLMSettings:
             max_engine_generations_per_turn=_int(
                 "LLM_MAX_ENGINE_GENERATIONS_PER_TURN", 32, minimum=0, maximum=512
             ),
-            max_cost_per_turn_usd=_float("LLM_MAX_COST_PER_TURN_USD", 0.0, minimum=0.0),
+            max_cost_per_turn_usd=_float("LLM_MAX_COST_PER_TURN_USD", 5.0, minimum=0.0),
+            max_tokens_per_turn=_int("LLM_MAX_TOKENS_PER_TURN", 2_000_000, minimum=0),
             max_prompt_tokens=_int(
                 "LLM_MAX_PROMPT_TOKENS", 400, minimum=64, maximum=_MAX_PROMPT_TOKENS_CEILING
             ),
@@ -1371,8 +1376,9 @@ class ReasoningSettings:
     #: replans (today: engineer). ``critic_llm_enabled`` adds an advisory model critic on top.
     critic_enabled: bool = True
     critic_llm_enabled: bool = False
-    #: Token budget for the engineer persona's run (planner generations plus held tool output;
-    #: ``0`` = unbounded). Generous: 9 passes of a 1,200-token plan use a small fraction of it.
+    #: Token budget for the engineer persona's run: every generation of the run (planning, file
+    #: authoring, the answer; prompt plus completion) plus held tool output (KAN-194; it used to
+    #: count planner generations only). ``0`` = unbounded.
     engineer_token_budget: int = 400_000
     #: Fraction of the token budget at which ``context_pressure`` is signalled and older tool
     #: output is compressed, once.
@@ -2582,6 +2588,22 @@ class AgentTaskSettings:
     aging_s: float = 120.0
     #: How long a ``client_request_id`` / ``Idempotency-Key`` is remembered (ADR-043).
     idempotency_ttl_s: int = 86_400
+    #: How many times a restart may put one waiting task back in a queue before it is reported
+    #: ``failed`` instead (KAN-191): a task that keeps being lost should not loop for ever.
+    max_recoveries: int = 3
+    #: How many of the newest tasks the recovery scan looks at (the cache has no scan, so it reads
+    #: an index of the most recently created ones).
+    recover_window: int = 1000
+    #: How many runs one task may have, the first included (KAN-192). Past it a failure is final
+    #: (``dead_letter``) and ``/retry`` answers 409 ``task_not_retryable``. 0 turns the cap off.
+    max_attempts: int = 5
+    #: Opt-in (KAN-192): how many times the queue itself runs a task again after a *transient*
+    #: failure (a saturated or down provider, a rate limit, a restart) with nothing changed
+    #: outside AURA, waiting ``auto_retry_base_s`` doubled each time, capped at
+    #: ``auto_retry_max_s``, with jitter. 0 (the default) leaves every retry to a person.
+    auto_retry_attempts: int = 0
+    auto_retry_base_s: float = 30.0
+    auto_retry_max_s: float = 600.0
 
     def __post_init__(self) -> None:
         if self.max_concurrent_per_user > self.max_concurrent:
@@ -2617,6 +2639,12 @@ class AgentTaskSettings:
             idempotency_ttl_s=_int(
                 "AGENT_TASKS_IDEMPOTENCY_TTL_S", 86_400, minimum=60, maximum=30 * 86_400
             ),
+            max_recoveries=_int("AGENT_TASKS_MAX_RECOVERIES", 3, minimum=0, maximum=20),
+            recover_window=_int("AGENT_TASKS_RECOVER_WINDOW", 1000, minimum=10, maximum=10_000),
+            max_attempts=_int("AGENT_TASKS_MAX_ATTEMPTS", 5, minimum=0, maximum=100),
+            auto_retry_attempts=_int("AGENT_TASKS_AUTO_RETRIES", 0, minimum=0, maximum=10),
+            auto_retry_base_s=_float("AGENT_TASKS_AUTO_RETRY_BASE_S", 30.0, minimum=1.0, maximum=3600.0),
+            auto_retry_max_s=_float("AGENT_TASKS_AUTO_RETRY_MAX_S", 600.0, minimum=1.0, maximum=86_400.0),
         )
 
 
@@ -3518,6 +3546,15 @@ class AuraSettings:
                         f"infrastructure.{label} must not be 'memory' in staging/production "
                         "(data would be lost on every restart)"
                     )
+            # KAN-77: the cache port carries run cancellation, idempotency keys, approval
+            # state, rate-limit counters and sandbox/agent-task records. In memory it is private
+            # to one process, so with several workers (or a restart) those silently diverge.
+            if self.infrastructure.cache_backend == "memory":
+                problems.append(
+                    "infrastructure.cache_backend must not be 'memory' in staging/production "
+                    "(rate limits, idempotency and cancellation state would be per-process "
+                    "and lost on every restart): set AURA_CACHE_BACKEND=redis and AURA_REDIS_URL"
+                )
             # P1.2/P5.1: server-side encryption at rest is fail-closed here. Without a key the
             # stores would silently write memories and personal-OS records in plaintext -- the
             # exact state this control exists to prevent -- so a missing key refuses to start

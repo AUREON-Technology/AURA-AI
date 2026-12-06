@@ -228,6 +228,11 @@ class ExecutionOutcome:
 
 
 class ExecutionEngine:
+    @property
+    def tools(self) -> Any:
+        """The registry this engine dispatches to (read by the agent loop to open its journal)."""
+        return self._tools
+
     def __init__(
         self,
         *,
@@ -255,7 +260,16 @@ class ExecutionEngine:
         self._recovery = recovery
         self._sleep = sleeper or asyncio.sleep
 
-    async def execute(
+    async def execute(self, plan: Plan, **kwargs: Any) -> ExecutionOutcome:
+        """Run one pass (see ``_execute_pass``); its tool-completion audit rows are written
+        together when it ends (KAN-51) instead of one awaited write per tool call."""
+        batch = getattr(self._tools, "audit_batch", None)
+        if batch is None:
+            return await self._execute_pass(plan, **kwargs)
+        async with batch():
+            return await self._execute_pass(plan, **kwargs)
+
+    async def _execute_pass(
         self,
         plan: Plan,
         *,
@@ -483,11 +497,12 @@ class ExecutionEngine:
                     if candidates:
                         admitted: list[PlanStep] = []
                         for step in candidates:
-                            reason = (
-                                gate.admit(step, self._tool_spec(step))
-                                if gate is not None and step.kind is StepKind.TOOL and step.tool
-                                else None
-                            )
+                            reason = None
+                            if gate is not None and step.kind is StepKind.TOOL and step.tool:
+                                reason = gate.admit(step, self._tool_spec(step))
+                            elif gate is not None and step.kind is StepKind.GENERATE:
+                                # Only the token budget applies to a generate step (KAN-194).
+                                reason = getattr(gate, "admit_generation", lambda _s: None)(step)
                             if reason is None:
                                 admitted.append(step)
                                 continue

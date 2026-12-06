@@ -35,6 +35,9 @@ def _isolated(monkeypatch):
     for var in ("AURA_JWT_ISSUER", "AURA_JWT_AUDIENCE", "AURA_JWT_LEGACY_TOKENS_UNTIL", "ENVIRONMENT"):
         monkeypatch.delenv(var, raising=False)
     monkeypatch.setenv("AURA_ENVIRONMENT", "production")
+    # These tests are about token claims, not storage: let the refresh store use process memory
+    # (production refuses it, KAN-78 -- tests/unit/test_auth_state_requires_redis.py).
+    monkeypatch.setattr(jwt_auth, "_shared_store_required", lambda: False)
 
 
 def _verify(token: str) -> dict:

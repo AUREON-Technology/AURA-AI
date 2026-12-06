@@ -414,6 +414,14 @@ class TestMemoryStore:
         found = await store.get_many([MemoryId("m1"), MemoryId("absent")])
         assert [r.id.value for r in found] == ["m1"]
 
+    async def test_owner_ids_lists_each_owner_once(self) -> None:
+        store = InMemoryMemoryStore()
+        assert await store.owner_ids() == []
+        await store.put(self._record("a", owner="alice"))
+        await store.put(self._record("b", owner="alice"))
+        await store.put(self._record("c", owner="bob"))
+        assert sorted(o.value for o in await store.owner_ids()) == ["alice", "bob"]
+
     async def test_listing_is_owner_scoped(self) -> None:
         store = InMemoryMemoryStore()
         await store.put(self._record("a", owner="alice"))

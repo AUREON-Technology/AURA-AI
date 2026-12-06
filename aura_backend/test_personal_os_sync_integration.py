@@ -33,7 +33,7 @@ HERE = Path(__file__).resolve().parent
 
 
 def _alembic(url: str, *args: str) -> str:
-    env = {**os.environ, "DATABASE_URL": url}
+    env = {**os.environ, "AURA_ALLOW_DESTRUCTIVE_DOWNGRADE": "true", "DATABASE_URL": url}
     done = subprocess.run(
         [sys.executable, "-m", "alembic", *args], cwd=HERE, env=env,
         capture_output=True, text=True, timeout=180,

@@ -27,10 +27,19 @@ def with_database(url: str, name: str) -> str:
     return urlunsplit(urlsplit(url)._replace(path=f"/{name}"))
 
 
-def alembic(database_url: str, *args: str) -> subprocess.CompletedProcess:
-    """Run Alembic against ``database_url`` (a plain ``postgresql://`` DSN) from the backend root."""
+def alembic(
+    database_url: str, *args: str, allow_destructive: bool = True
+) -> subprocess.CompletedProcess:
+    """Run Alembic against ``database_url`` (a plain ``postgresql://`` DSN) from the backend root.
+
+    Tests that downgrade on purpose opt in to data-deleting downgrades (KAN-80); pass
+    ``allow_destructive=False`` to see the global guard refuse.
+    """
     sqlalchemy_url = database_url.replace("postgresql://", "postgresql+asyncpg://", 1)
     env = {**os.environ, "DATABASE_URL": sqlalchemy_url, "AURA_DATABASE_URL": sqlalchemy_url}
+    env.pop("AURA_ALLOW_DESTRUCTIVE_DOWNGRADE", None)
+    if allow_destructive:
+        env["AURA_ALLOW_DESTRUCTIVE_DOWNGRADE"] = "true"
     return subprocess.run(
         [sys.executable, "-m", "alembic", *args], cwd=BACKEND, env=env,
         capture_output=True, text=True, timeout=300,

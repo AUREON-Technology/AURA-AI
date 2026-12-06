@@ -110,7 +110,7 @@ from ..execution.loop_events import LoopEvent
 from ..execution.runner_output import observe_plan
 from ..llm.cache import InMemoryCache
 from ..llm.complexity import assess_complexity
-from ..llm.deadline import generation_budget, no_generation_budget
+from ..llm.deadline import generation_budget, no_generation_budget, paused_generation_budget
 from ..llm.router import (
     TurnBudget,
     current_turn_budget,
@@ -355,6 +355,10 @@ class TurnResult:
     #: registry silently fell back to `orchestrator` (see `AgentRegistry.resolve()`'s docstring).
     #: Lets a caller detect that fallback instead of it being invisible.
     resolved_agent: str | None = None
+    #: The built-in persona ``resolved_agent`` stands on: the same id for a built-in persona, and the
+    #: persona a custom agent was built on for ``custom:<id>`` (KAN-196). Behaviour that belongs to
+    #: a persona -- the analyst's plan the person approves -- keys on this one.
+    resolved_base_agent: str | None = None
     #: Set when the turn was refused for lack of generation capacity (``OverloadedError``), so
     #: the HTTP layer can send ``Retry-After`` instead of leaving the client to guess.
     retry_after_s: int | None = None
@@ -1045,6 +1049,9 @@ class AIKernel:
             plan_summary=tuple(plan_summary),
             actions=tuple(actions_from_tool_results(tool_results)),
             resolved_agent=resolved_agent,
+            resolved_base_agent=(
+                (resolved_spec.base_id or resolved_spec.id) if resolved_spec is not None else request.agent
+            ),
             agent_run_id=agent_run_id,
             data=data,
             vision=perception.as_dict() if perception is not None else None,
@@ -2938,7 +2945,11 @@ class AIKernel:
             extra["total_steps"] = total
         if self._authors_files(agent) and _accepts(deps.planner.plan, "authoring"):
             extra["authoring"] = True
-        plan = await deps.planner.plan(goal, available_tools=tools, **extra)
+        # Planning time is not the answer's time (KAN-14, problem 3): the turn's generation
+        # budget bounds the answer, so the planner call runs with it paused. The planner is still
+        # bounded by its own per-attempt deadline (`CompletionRequest.timeout_s`) and token cap.
+        with paused_generation_budget(time.monotonic):
+            plan = await deps.planner.plan(goal, available_tools=tools, **extra)
         if plan.fallback_reason:
             # The planner already answered "respond directly" for us, but only because its own
             # generation failed (a timeout, on the CPU host). That is a degraded turn, not a
@@ -3613,7 +3624,7 @@ class AIKernel:
 
         Charged by every generation made inside the turn, not only the kernel's own: the router
         reads it ambiently. A sub-turn (delegation) also charges the turn it was started from.
-        ``max_cost_per_turn_usd`` of 0 (the default) leaves the cost ceiling off. Engine
+        ``max_cost_per_turn_usd`` / ``max_tokens_per_turn`` of 0 leave that ceiling off. Engine
         generations (planner, reasoning, summaries) have their own ceiling (KAN-107).
         """
         llm = getattr(self._deps.settings, "llm", None)
@@ -3627,6 +3638,7 @@ class AIKernel:
         return TurnBudget(
             max_generations=getattr(llm, "max_generations_per_turn", 8),
             max_cost_usd=float(getattr(llm, "max_cost_per_turn_usd", 0.0) or 0.0),
+            max_tokens=int(getattr(llm, "max_tokens_per_turn", 0) or 0),
             max_engine_generations=engine_cap,
             parent=current_turn_budget(),
         )

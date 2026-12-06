@@ -123,6 +123,8 @@ class TestMemoryStore:
             by_kind = await store.list_for_owner(UserId("alice"), kinds=[MemoryKind.ENTITY])
             assert [r.content for r in by_kind] == ["Alice's badge number is 4471"]
             assert await store.count(UserId("alice")) == 4
+            # KAN-87: the consolidation job's owner walk goes through the store, not raw SQL.
+            assert sorted(o.value for o in await store.owner_ids()) == ["alice", "bob"]
 
             touched = got.touched()
             await store.update(touched)

@@ -227,6 +227,10 @@ class KernelTaskRunner:
             "model": telemetry.model,
             "degraded": result.degraded,
             "resolved_agent": result.resolved_agent,
+            # Only a custom agent has a base persona different from what it resolved to.
+            **({"resolved_base_agent": result.resolved_base_agent}
+               if result.resolved_base_agent and result.resolved_base_agent != result.resolved_agent
+               else {}),
             "agent_run_id": result.agent_run_id,
             # ADR-047: only for a task submitted with success_criteria.
             # (the stop reason and the acceptance verdict only: the full loop report is bulky)
@@ -236,10 +240,12 @@ class KernelTaskRunner:
         }
         if pending:
             status = TaskStatus.AWAITING_APPROVAL
-        elif result.resolved_agent == "analyst":
+        elif (result.resolved_base_agent or result.resolved_agent) == "analyst":
             # The analyst's answer is a project plan the person must approve before any Engineer
             # work starts (D-6). Keyed on the persona that actually ran, not the one requested:
-            # a turn that fell back to another persona produced no plan to approve.
+            # a turn that fell back to another persona produced no plan to approve. A custom
+            # agent built on the analyst resolves to ``custom:<id>``, so it is the *base* persona
+            # that is asked, or it would skip the approval (KAN-196).
             status = TaskStatus.PLAN_READY
         else:
             status = TaskStatus.SUCCEEDED

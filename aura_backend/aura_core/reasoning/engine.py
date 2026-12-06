@@ -46,7 +46,11 @@ __all__ = ["ReasoningEngine", "ReasoningRequest", "ReasoningResult"]
 
 logger = get_logger("reasoning")
 
-_ARITHMETIC = re.compile(r"\d+\s*[-+*/%^]\s*\d+|\bhow (?:much|many)\b|\bcalculate\b|\btotal\b", re.I)
+# ``(?<!\d)`` starts the digit run only at its first digit. Without it, a 32,000-character run of
+# digits (the largest message ``/chat`` accepts) is rescanned from every position, which is quadratic
+# and took ~2.7 s a call. The set of questions that match is unchanged: a match that begins inside a
+# run also begins at the run's first digit. The trailing ``\d`` is enough to confirm an operand.
+_ARITHMETIC = re.compile(r"(?<!\d)\d+\s*[-+*/%^]\s*\d|\bhow (?:much|many)\b|\bcalculate\b|\btotal\b", re.I)
 _COMPARATIVE = re.compile(r"\b(?:compare|versus|vs\.?|better|best|worse|trade-?off|pros and cons)\b", re.I)
 _OPEN_ENDED = re.compile(r"\b(?:design|strategy|plan for|approach to|how (?:should|could|would) (?:we|i))\b", re.I)
 _FACTUAL = re.compile(r"^(?:what|who|when|where|which)\b.{0,80}\?$", re.I | re.S)

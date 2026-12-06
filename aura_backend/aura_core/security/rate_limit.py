@@ -17,6 +17,7 @@ double the effective rate.
 
 from __future__ import annotations
 
+import os
 import time
 from dataclasses import dataclass
 from typing import Any, Mapping, Sequence
@@ -57,6 +58,16 @@ class RateLimitPolicy:
             raise ValueError("rate limit and window must be positive")
 
 
+def _default_fail_open() -> bool:
+    override = (os.environ.get("AURA_RATE_LIMIT_FAIL_OPEN") or "").strip().lower()
+    if override in ("1", "true", "yes", "on"):
+        return True
+    if override in ("0", "false", "no", "off"):
+        return False
+    env = (os.environ.get("AURA_ENVIRONMENT") or os.environ.get("ENVIRONMENT") or "local").strip().lower()
+    return env not in ("staging", "production", "prod")
+
+
 class SlidingWindowRateLimiter:
     """Sliding-window counter over the :class:`Cache` port.
 
@@ -81,14 +92,16 @@ class SlidingWindowRateLimiter:
         *,
         policies: Sequence[RateLimitPolicy],
         metrics: Any = None,
-        fail_open: bool = True,
+        fail_open: bool | None = None,
     ) -> None:
         self._cache = cache
         self._policies = {p.scope: p for p in policies}
         self._metrics = metrics
-        # Fail open by default: a Redis outage should degrade rate limiting, not availability.
-        # Deployments that would rather shed load than risk an unmetered burst set this False.
-        self._fail_open = fail_open
+        # None resolves by environment (KAN-78): development and tests fail open, so a Redis
+        # outage degrades rate limiting rather than availability; staging/production fail
+        # closed, so an outage cannot be used to run unmetered. AURA_RATE_LIMIT_FAIL_OPEN=true
+        # lets an operator choose availability over metering explicitly.
+        self._fail_open = _default_fail_open() if fail_open is None else fail_open
 
     def policy(self, scope: str) -> RateLimitPolicy | None:
         return self._policies.get(scope)
