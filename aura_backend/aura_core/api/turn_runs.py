@@ -187,4 +187,15 @@ def register_turn_run_routes(
                 break
             await asyncio.sleep(0.05)
         meta = await container.turn_run_log.meta(run_id) or meta
-        return JSONResponse(content={"stopped": stopped, "status": meta.status})
+        hold_cancelled = False
+        holds = getattr(container, "approval_holds", None)
+        if not stopped and holds is not None and meta.status == "waiting_approval" and meta.session_key:
+            # Stop during an approval wait (ADR-072 WP-06): nothing is running to cancel, so the
+            # stop ends the hold -- the held call can no longer be approved -- and leaves the saved
+            # workspace alone.
+            session_id = meta.session_key.removeprefix(f"{caller.user_id.value}:")
+            hold_cancelled = await holds.cancel(caller.user_id.value, session_id)
+        return JSONResponse(content={
+            "stopped": stopped or hold_cancelled, "status": meta.status,
+            **({"hold_cancelled": True} if hold_cancelled else {}),
+        })
