@@ -20,7 +20,7 @@ from __future__ import annotations
 
 import re
 from dataclasses import dataclass, field
-from datetime import datetime
+from datetime import datetime, timedelta
 from typing import Any, Mapping
 
 from .errors import ValidationError
@@ -28,11 +28,12 @@ from .errors import ValidationError
 __all__ = [
     "CLOUD_SESSION_STATUSES", "RETENTION_DAYS", "MAX_TITLE_CHARS", "MAX_EVENTS", "MAX_TEXT_CHARS",
     "MAX_OUTPUT_CHARS", "require_status", "normalize_repo", "repo_key", "CloudSession", "CloudSessionPayload",
+    "CloudSessionRef", "retention_cutoff", "turn_log_session_key",
 ]
 
 CLOUD_SESSION_STATUSES = ("running", "waiting_approval", "done", "failed", "stopped", "expired")
-#: ADR-072 §4: a record is deleted this many days after last activity. The purge job is WP-07; the
-#: number lives here so both read one value.
+#: ADR-072 §4: a record is deleted this many days after last activity (``tools/cloud_retention.py``,
+#: WP-07); the number lives here so both read one value.
 RETENTION_DAYS = 30
 MAX_TITLE_CHARS = 300
 MAX_EVENTS = 2000
@@ -132,3 +133,28 @@ class CloudSession:
             out.update({"text": self.payload.text, "output": self.payload.output,
                         "events": [dict(e) for e in self.payload.events]})
         return out
+
+
+def retention_cutoff(now: datetime, days: int = RETENTION_DAYS) -> datetime:
+    """A session whose last activity is at or before this moment is due for deletion: "30 days after
+    last activity" means it goes at the 30-day mark, not a moment after it."""
+    return now - timedelta(days=days)
+
+
+def turn_log_session_key(owner_id: str, session_id: str) -> str:
+    """The key a server-run turn's log is filed under for a session (``api/turn_runs.py`` builds the
+    same string): scoped by owner, so one person's id never reaches another's runs."""
+    return f"{owner_id}:{session_id}"
+
+
+@dataclass(frozen=True, slots=True)
+class CloudSessionRef:
+    """A session's metadata with no payload: what retention and erasure need to find and delete a
+    row. Reading it never decrypts, so a row whose ciphertext can no longer be opened (a lost key)
+    can still be deleted."""
+
+    session_id: str
+    owner_id: str
+    repo: str
+    last_activity_at: datetime
+    archived_at: datetime | None = None

@@ -519,6 +519,7 @@ class Container:
         # that this deployment has no workspaces at all.
         self.workspace_manager = self._build_workspace_manager()
         self.cloud_janitor = self._build_cloud_janitor()
+        self.approval_holds = self._build_approval_holds()
         self._save_cloud_workspaces_when_turns_end()
         self.host_git = self._build_host_git()
         self.github_client = self._build_github_client()
@@ -799,6 +800,7 @@ class Container:
                 # F-04: pending tool confirmations live in the shared cache (Redis in
                 # production), so any replica can resume the exact turn the user approved.
                 tool_confirmations=self.tool_confirmations,
+                approval_holds=self.approval_holds,
                 vision=self.vision,
                 lesson_sink=self.lesson_sink,
                 autonomy=self.autonomy,
@@ -829,6 +831,8 @@ class Container:
                 lambda turn: self.kernel.stream(turn), self.turn_run_log, self.kernel.active_turns, self.run_cancellation, srt,
                 clock=self.clock.now,
             )
+        # ADR-072 WP-07: retention, deletion-with-records and erasure of cloud sessions.
+        self.cloud_retention = self._build_cloud_retention()
         # ADR-043: user agent tasks. The queue runs each task through `self.kernel` -- the same
         # path as /chat -- so it can only exist once the kernel does. `None` is the kill switch
         # (AURA_AGENT_TASKS_ENABLED=false): the routes then answer 503.
@@ -2656,6 +2660,25 @@ class Container:
             ),
         )
 
+    def _build_cloud_retention(self) -> Any:
+        """Always built (a dry run and the user's own delete need it); the scheduled job deletes only
+        when ``settings.cloud_retention`` says so. Collaborators are looked up at call time, so a
+        deployment without a workspace manager or turn log simply has nothing of that kind to remove."""
+        from .domain.identifiers import SessionId, UserId
+        from .tools.cloud_retention import CloudSessionRetention
+
+        async def clear_chat(owner: str, session_id: str) -> None:
+            await self.episodic.clear(SessionId(session_id), UserId(owner))
+            sink = getattr(self, "telemetry_sink", None)
+            if sink is not None:
+                await sink.purge_sessions({session_id})
+
+        return CloudSessionRetention(
+            store=self.cloud_sessions, clock=self.clock, settings=self.settings.cloud_retention,
+            turn_logs=lambda: getattr(self, "turn_run_log", None), clear_chat=clear_chat,
+            workspaces=lambda: getattr(self, "workspace_manager", None),
+        )
+
     def _build_cloud_janitor(self) -> Any:
         """`None` unless the cloud runner exists. Scheduled by the owner, not by this process:
         ``scripts/cloud_sandbox_janitor.py`` (production has no Celery worker or beat)."""
@@ -2669,6 +2692,22 @@ class Container:
             clock=self.clock,
         )
 
+    def _build_approval_holds(self) -> Any:
+        """`None` -- the off state -- unless ``AURA_APPROVAL_HOLD_ENABLED`` and a cloud workspace
+        manager exist (ADR-072 WP-06). The kernel then holds for an hour as before."""
+        settings = self.settings.approval_hold
+        manager = self.workspace_manager
+        if not settings.enabled or manager is None or not getattr(manager, "saves_on_turn_end", False):
+            return None
+        from .execution.approval_holds import ApprovalHoldRegistry
+        from .tools.approval_holds import ApprovalHoldCoordinator
+
+        registry = ApprovalHoldRegistry(
+            self.cache_backend, clock=self.clock.now, grace_s=settings.grace_s)
+        return ApprovalHoldCoordinator(
+            registry, manager, settings=settings, clock=self.clock.now,
+            confirmations=self.tool_confirmations, sessions=self.cloud_sessions)
+
     def _save_cloud_workspaces_when_turns_end(self) -> None:
         """A cloud workspace is checkpointed when the turn that used it ends (ADR-072 decision 3
         and the Railway plan's decision 3). The turn's own completion is not held up: the save
@@ -2681,6 +2720,11 @@ class Container:
         async def on_turn_end(event: Any) -> None:
             correlation = getattr(event, "correlation_id", None)
             if correlation is not None:
+                holds = getattr(self, "approval_holds", None)
+                # A turn that paused for approval is saved and released by the hold coordinator
+                # (ADR-072 WP-06), which retries and records the outcome; any other turn as before.
+                if holds is not None and holds.release_in_background(correlation.value):
+                    return
                 manager.finish_turn_in_background(correlation.value)
 
         self.events.subscribe(TurnCompleted, on_turn_end)

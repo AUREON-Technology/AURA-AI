@@ -1863,7 +1863,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get agentLockedMessage =>
-      'The Engineer isn\'t part of this workspace. It comes with the Pro and Team plans, or an operator can grant it to your role. Until then, messages from here would be answered by the general assistant instead.';
+      'The Engineer isn\'t part of this workspace. It comes with the Pro and Team plans. Until then, messages from here would be answered by the general assistant instead.';
 
   @override
   String get agentLockedElsewhereTitle =>
@@ -2097,7 +2097,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get engineeringGithubDisconnectedBody =>
-      'Connect your own GitHub account so the engineer agent (opening PRs, reading issues, committing files) acts on the repositories you choose, instead of relying on a shared token an operator configured.';
+      'Connect your own GitHub account so the engineer agent (opening PRs, reading issues, committing files) acts on the repositories you choose.';
 
   @override
   String get engineeringGithubDisconnect => 'Disconnect GitHub';
@@ -8051,4 +8051,149 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get engineeringGithubChecksFailed =>
       'We couldn\'t check GitHub just now. Check your connection, then check again.';
+
+  @override
+  String get engineerCloudNotOnServer =>
+      'This server doesn\'t offer cloud sessions yet';
+
+  @override
+  String get engineerCloudReasonNotEntitled =>
+      'The Engineer isn\'t part of your plan — it comes with Pro and Team';
+
+  @override
+  String get engineerCloudReasonUnavailable =>
+      'Cloud sessions are switched off on this server right now';
+
+  @override
+  String get engineerCloudReasonGithub =>
+      'Connect your GitHub account to use cloud sessions';
+
+  @override
+  String get engineerCloudReasonConsent =>
+      'Read and accept the cloud notice to use cloud sessions';
+
+  @override
+  String get engineerCloudReasonHours =>
+      'This month\'s cloud sandbox hours are used up';
+
+  @override
+  String get engineerCloudReasonCapacity =>
+      'Cloud sessions are at capacity — try again shortly';
+
+  @override
+  String get engineerCloudReasonOther =>
+      'Cloud sessions aren\'t available right now';
+
+  @override
+  String get engineerCloudConnectGithub => 'Connect GitHub';
+
+  @override
+  String get engineerCloudCheckAgain => 'Check again';
+
+  @override
+  String get engineerCloudRepoLabel => 'Repository';
+
+  @override
+  String get engineerCloudRepoNotConnected => 'GitHub isn\'t connected yet.';
+
+  @override
+  String get engineerCloudRepoEmpty =>
+      'No repositories to show. Install the GitHub App on your repositories, then check again.';
+
+  @override
+  String get engineerCloudRepoLoadFailed => 'Couldn\'t load your repositories';
+
+  @override
+  String get engineerCloudCreateFailed => 'Couldn\'t start the cloud session';
+
+  @override
+  String engineerCloudExistingSession(String repo) {
+    return 'You already have a cloud session for $repo. Opened it — your message is in the box.';
+  }
+
+  @override
+  String get engineerCloudConsentTitle => 'Cloud sessions notice';
+
+  @override
+  String get engineerCloudConsentBody =>
+      '[Notice wording pending the owner\'s approval — this is a placeholder, not the notice.]';
+
+  @override
+  String get engineerCloudConsentPending =>
+      'The wording of this notice hasn\'t been approved yet, so cloud sessions can\'t be turned on.';
+
+  @override
+  String get engineerCloudConsentUpdate =>
+      'The server requires a newer notice than this app carries. Update the app to read it.';
+
+  @override
+  String get engineerCloudConsentAgree => 'I agree';
+
+  @override
+  String get engineerCloudConsentNotNow => 'Not now';
+
+  @override
+  String get engineerCloudConsentFailed =>
+      'Couldn\'t record your answer. Try again.';
+
+  @override
+  String get engineerCloudStatusRunning => 'Running';
+
+  @override
+  String get engineerCloudStatusWaitingApproval => 'Needs your approval';
+
+  @override
+  String get engineerCloudStatusDone => 'Finished';
+
+  @override
+  String get engineerCloudStatusFailed => 'Failed';
+
+  @override
+  String get engineerCloudStatusStopped => 'Stopped';
+
+  @override
+  String get engineerCloudStatusExpired => 'Expired';
+
+  @override
+  String get engineerCloudApprovalNotYet =>
+      'This session is waiting for an approval. Approving from the cloud isn\'t available yet, so it can\'t continue.';
+
+  @override
+  String get engineerCloudFilesNotYet =>
+      'Changed files and undo aren\'t available for cloud sessions yet.';
+
+  @override
+  String get engineerCloudMessageHint => 'Message this session…';
+
+  @override
+  String get engineerCloudSend => 'Send';
+
+  @override
+  String get engineerCloudStop => 'Stop';
+
+  @override
+  String get engineerCloudBusy =>
+      'A turn is already running. Your message is kept — send it when the turn ends.';
+
+  @override
+  String get engineerCloudServerRunOff =>
+      'This server can\'t run turns in the background yet, so this session can\'t take a message.';
+
+  @override
+  String get engineerCloudLoadFailed => 'Couldn\'t load this session';
+
+  @override
+  String get engineerCloudFollowLost =>
+      'Lost touch with the server. The turn keeps running there — check again.';
+
+  @override
+  String get engineerCloudGap =>
+      'Part of this turn\'s earlier output is no longer available.';
+
+  @override
+  String get engineerCloudArchive => 'Archive session';
+
+  @override
+  String get engineerCloudSessionNotFound =>
+      'This cloud session no longer exists.';
 }

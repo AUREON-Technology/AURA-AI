@@ -40,3 +40,8 @@ class TurnRunLog(Protocol):
     async def session_holder(self, session_key: str) -> str | None:
         """The run id holding the session's claim, if any."""
         ...
+
+    async def purge_session(self, owner_id: str, session_id: str) -> int:
+        """Delete every run logged for the owner's session (retention, deletion, erasure). Returns
+        the number removed; raises when one could not be."""
+        ...

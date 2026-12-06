@@ -8,7 +8,7 @@ from __future__ import annotations
 from datetime import datetime
 from typing import Protocol, Sequence, runtime_checkable
 
-from ..domain.cloud_sessions import CloudSession, CloudSessionPayload
+from ..domain.cloud_sessions import CloudSession, CloudSessionPayload, CloudSessionRef
 
 __all__ = ["CloudSessionStore"]
 
@@ -38,3 +38,14 @@ class CloudSessionStore(Protocol):
 
     async def delete(self, owner_id: str, session_id: str) -> bool:
         """Remove the record. ``False`` when it was not the owner's."""
+
+    async def list_refs(
+        self, *, owner_id: str | None = None, session_id: str | None = None,
+        inactive_before: datetime | None = None, limit: int = 100,
+    ) -> Sequence[CloudSessionRef]:
+        """Metadata only (no payload, no decryption), archived rows included, oldest activity first.
+
+        **Not for routes.** This is the one method that is not owner-scoped by construction: with
+        ``owner_id`` unset it spans owners, for retention and erasure only. ``inactive_before``
+        keeps rows whose ``last_activity_at`` is at or before it. Routes use the owner-scoped
+        methods above."""

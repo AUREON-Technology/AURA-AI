@@ -27,6 +27,7 @@ import '../../features/engineering/presentation/engineer_remote_control_page.dar
 import '../../features/engineering/presentation/engineer_remote_session_page.dart';
 import '../../features/engineering/presentation/engineer_home_page.dart';
 import '../../features/engineering/presentation/engineer_session_page.dart';
+import '../../features/engineering/presentation/cloud_session_page.dart';
 import '../../features/engineering/presentation/new_session_sheet.dart';
 import '../../features/engineering/presentation/engineer_workspaces_page.dart';
 import '../../features/engineering/presentation/engineer_preferences_page.dart';
@@ -117,6 +118,7 @@ class ShellLayout extends ConsumerWidget {
   /// Engineer's pages, which the Engineer tab opens.
   static bool isEngineerPath(String path) =>
       path.startsWith('/engineer-session') ||
+      path.startsWith('/engineer-cloud-session') ||
       path.startsWith('/engineer-history') ||
       path.startsWith('/engineer-activity') ||
       path.startsWith('/engineer-remote-control') ||
@@ -965,6 +967,17 @@ final routerProvider = Provider<GoRouter>((ref) {
                 sessionId: state.pathParameters['id']!,
                 initialMessage: start?.message,
                 initialWorkspaceRoot: start?.workspaceRoot,
+              );
+            },
+          ),
+          EngineerRoute(
+            path: '/engineer-cloud-session/:id',
+            page: (context, state) {
+              final start = state.extra is CloudSessionStart ? state.extra! as CloudSessionStart : null;
+              return CloudSessionPage(
+                sessionId: state.pathParameters['id']!,
+                initialMessage: start?.message,
+                sendInitial: start?.send ?? false,
               );
             },
           ),

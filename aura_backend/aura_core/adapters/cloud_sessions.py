@@ -7,7 +7,7 @@ from dataclasses import replace
 from datetime import datetime
 from typing import Sequence
 
-from ..domain.cloud_sessions import CloudSession, CloudSessionPayload, repo_key, require_status
+from ..domain.cloud_sessions import CloudSession, CloudSessionPayload, CloudSessionRef, repo_key, require_status
 
 __all__ = ["InMemoryCloudSessionStore"]
 
@@ -69,3 +69,16 @@ class InMemoryCloudSessionStore:
     async def delete(self, owner_id: str, session_id: str) -> bool:
         async with self._lock:
             return self._rows.pop((owner_id, session_id), None) is not None
+
+    async def list_refs(
+        self, *, owner_id: str | None = None, session_id: str | None = None,
+        inactive_before: datetime | None = None, limit: int = 100,
+    ) -> Sequence[CloudSessionRef]:
+        rows = [
+            r for r in list(self._rows.values())
+            if (owner_id is None or r.owner_id == owner_id) and (session_id is None or r.session_id == session_id)
+            and (inactive_before is None or r.last_activity_at <= inactive_before)
+        ]
+        rows.sort(key=lambda r: (r.last_activity_at, r.session_id))
+        return [CloudSessionRef(r.session_id, r.owner_id, r.repo, r.last_activity_at, r.archived_at)
+                for r in rows[:limit]]

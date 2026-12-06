@@ -3686,11 +3686,15 @@ def build_router(container: Any, *, authenticator: Any, rate_limiter: Any = None
         JSONResponse=JSONResponse, enforce_rate_limit=enforce_rate_limit, Request=Request,
     )
 
-    from .cloud_sessions import register_cloud_session_ops
+    from .cloud_sessions import register_cloud_retention_admin, register_cloud_session_ops
 
     register_cloud_session_ops(
         router, container, principal=principal, idempotent=idempotent, Depends=Depends,
         JSONResponse=JSONResponse, enforce_rate_limit=enforce_rate_limit, Request=Request,
+    )
+    register_cloud_retention_admin(
+        router, container, principal=principal, require_super_admin=require_super_admin, Depends=Depends,
+        JSONResponse=JSONResponse,
     )
 
     from .cloud_session_files import register_cloud_session_file_ops
