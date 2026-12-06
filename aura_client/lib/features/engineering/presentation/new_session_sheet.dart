@@ -5,18 +5,27 @@ import 'package:aura_client/core/ai/engineer/host_folders_client.dart';
 import 'package:aura_client/core/design_system/design_system.dart';
 import 'package:aura_client/core/locale/text_direction.dart';
 import 'package:aura_client/desktop/shell/unavailable.dart';
+import 'package:aura_client/features/chat/data/agents_repository.dart' show agentsProvider;
 import 'package:aura_client/features/chat/data/engineer_remote_folder.dart';
+import 'package:aura_client/features/engineering/data/cloud_execution.dart';
+import 'package:aura_client/features/engineering/data/cloud_sessions_repository.dart';
 import 'package:aura_client/l10n/l10n.dart';
 
+import 'cloud_consent_sheet.dart';
+import 'cloud_refusal.dart';
+import 'cloud_repo_picker.dart';
 import 'git_init_prompt.dart';
+import 'github_connection_page.dart' show githubAuthorizeLauncherProvider;
 
 /// What the new-session sheet hands back: the first message and the folder on the person's
-/// computer it works in, or null for no code.
+/// computer it works in, or null for no code, or [cloudRepo] (`owner/name`) for a cloud session,
+/// which is fixed at creation (ADR-072): then [workspaceRoot] is always null.
 class NewSessionRequest {
-  const NewSessionRequest({required this.message, this.workspaceRoot});
+  const NewSessionRequest({required this.message, this.workspaceRoot, this.cloudRepo});
 
   final String message;
   final String? workspaceRoot;
+  final String? cloudRepo;
 }
 
 /// Asks where a new code session works and what it should do first. Null when closed.
@@ -28,7 +37,7 @@ Future<NewSessionRequest?> showNewSessionSheet(BuildContext context) => showModa
       builder: (_) => const _NewSessionSheet(),
     );
 
-enum _Where { computer, noCode }
+enum _Where { computer, cloud, noCode }
 
 class _NewSessionSheet extends ConsumerStatefulWidget {
   const _NewSessionSheet();
@@ -43,6 +52,7 @@ class _NewSessionSheetState extends ConsumerState<_NewSessionSheet> {
   /// Null until the person chooses: then the computer when it can be used, else no code.
   _Where? _where;
   String? _folder;
+  String? _repo;
 
   @override
   void dispose() {
@@ -68,7 +78,13 @@ class _NewSessionSheetState extends ConsumerState<_NewSessionSheet> {
             HostFoldersState.noFolders => l10n.engineerDesktopNoFolders,
             HostFoldersState.available || null => null,
           };
-    final where = usable != null ? (_where ?? _Where.computer) : _Where.noCode;
+    final cloud = ref.watch(cloudExecutionProvider);
+    final cloudOn = _where == _Where.cloud && cloud.cloudAvailable;
+    final where = cloudOn
+        ? _Where.cloud
+        : usable != null
+            ? (_where == _Where.cloud ? _Where.computer : (_where ?? _Where.computer))
+            : _Where.noCode;
     // The folder remembered from before is preselected; choosing here does not change it.
     final String? path = usable == null || where != _Where.computer
         ? null
@@ -77,7 +93,8 @@ class _NewSessionSheetState extends ConsumerState<_NewSessionSheet> {
             : effectiveRemoteFolder(usable, remembered);
     final notGit = usable?.roots.where((r) => r.path == path && r.isGit == false).firstOrNull;
     // Until the computer has answered, where the session would work is not known.
-    final ready = _message.text.trim().isNotEmpty && (!checking || _where == _Where.noCode);
+    final ready = _message.text.trim().isNotEmpty &&
+        (where == _Where.cloud ? _repo != null : (!checking || _where == _Where.noCode));
 
     return Padding(
       padding: EdgeInsets.only(bottom: MediaQuery.viewInsetsOf(context).bottom),
@@ -121,11 +138,7 @@ class _NewSessionSheetState extends ConsumerState<_NewSessionSheet> {
                   ref.invalidate(hostFoldersProvider);
                 },
               ),
-            // Cloud sessions are not built yet.
-            AuraUnavailable(
-              label: l10n.engineerWhereCloud,
-              child: _choice(label: l10n.engineerWhereCloud, selected: false, onTap: () {}),
-            ),
+            ..._cloudRows(cloud, where == _Where.cloud),
             _choice(
               label: l10n.engineerWhereNoCode,
               selected: where == _Where.noCode,
@@ -146,14 +159,80 @@ class _NewSessionSheetState extends ConsumerState<_NewSessionSheet> {
               key: const ValueKey('new-session-start'),
               label: l10n.engineerStartSession,
               onPressed: ready
-                  ? () => Navigator.of(context)
-                      .pop(NewSessionRequest(message: _message.text.trim(), workspaceRoot: path))
+                  ? () => Navigator.of(context).pop(NewSessionRequest(
+                        message: _message.text.trim(),
+                        workspaceRoot: path,
+                        cloudRepo: where == _Where.cloud ? _repo : null,
+                      ))
                   : null,
             ),
           ],
         ),
       ),
     );
+  }
+
+  /// The Cloud choice, driven by what the server says it will accept (`GET /agents` `execution`,
+  /// ADR-072 decision 7). Greyed *with the reason in words* whenever the server would refuse; an
+  /// older server that sends no block keeps today's greyed row.
+  List<Widget> _cloudRows(CloudExecution cloud, bool selected) {
+    final l10n = context.l10n;
+    final label = l10n.engineerWhereCloud;
+    if (!cloud.known) {
+      return [
+        AuraUnavailable(
+          label: label,
+          child: _choice(label: label, note: l10n.engineerCloudNotOnServer, selected: false, onTap: () {}),
+        ),
+      ];
+    }
+    if (cloud.cloudAvailable) {
+      return [
+        _choice(label: label, selected: selected, onTap: () => setState(() => _where = _Where.cloud)),
+        if (selected)
+          Padding(
+            padding: const EdgeInsetsDirectional.only(start: AuraSpacing.xl),
+            child: CloudRepoPicker(selected: _repo, onSelected: (r) => setState(() => _repo = r)),
+          ),
+      ];
+    }
+    final reason = cloudRefusalText(l10n, cloud.reason);
+    return switch (cloud.reason) {
+      // The person can act on these: Connect GitHub, or read and accept the notice.
+      'github_not_connected' => [
+          _choice(label: label, note: reason, selected: false, onTap: null),
+          Padding(
+            padding: const EdgeInsetsDirectional.only(start: AuraSpacing.xl),
+            child: Wrap(spacing: AuraSpacing.sm, children: [
+              TextButton(
+                key: const ValueKey('cloud-connect-github'),
+                onPressed: () => ref.read(githubAuthorizeLauncherProvider)(),
+                child: Text(l10n.engineerCloudConnectGithub),
+              ),
+              TextButton(
+                key: const ValueKey('cloud-recheck'),
+                onPressed: () => ref.invalidate(agentsProvider),
+                child: Text(l10n.engineerCloudCheckAgain),
+              ),
+            ]),
+          ),
+        ],
+      'cloud_consent_required' => [
+          _choice(
+            label: label,
+            note: reason,
+            selected: false,
+            onTap: () async {
+              final agreed = await showCloudConsentSheet(context);
+              if (!agreed || !mounted) return;
+              // The server decides again whether cloud is open now.
+              ref.invalidate(agentsProvider);
+              setState(() => _where = _Where.cloud);
+            },
+          ),
+        ],
+      _ => [_choice(label: label, note: reason, selected: false, onTap: null)],
+    };
   }
 
   Widget _choice({

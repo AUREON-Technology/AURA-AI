@@ -16,8 +16,11 @@ import 'package:aura_client/features/chat/data/agents_repository.dart' show Agen
 import 'package:aura_client/l10n/l10n.dart';
 
 import '../data/agent_task_repository.dart';
+import '../data/cloud_sessions_repository.dart';
 import '../data/engineer_sessions.dart';
 import 'agent_tasks_page.dart' show agentTaskStatusLabel;
+import 'cloud_refusal.dart';
+import 'cloud_session_page.dart' show CloudSessionStart;
 import 'engineer_session_page.dart';
 import 'engineer_session_status.dart';
 import 'new_session_sheet.dart';
@@ -62,6 +65,26 @@ class _EngineerHomePageState extends ConsumerState<EngineerHomePage> {
     }
   }
 
+  /// Opens (creating it if need be) the cloud session bound to [repo]. A repository has at most one
+  /// open session: when it already had one, that one opens with the new message in its box rather
+  /// than sent, and the person is told.
+  Future<void> _openCloud(String repo, String message) async {
+    final l10n = context.l10n;
+    final CloudSession session;
+    try {
+      session = await ref.read(cloudSessionsClientProvider).create(repo);
+    } catch (e) {
+      if (!mounted) return;
+      AuraSnackbar.show(context,
+          message: cloudRefusalTextFor(l10n, e) ?? l10n.engineerCloudCreateFailed, kind: AuraSnackbarKind.error);
+      return;
+    }
+    if (!mounted) return;
+    if (!session.created) AuraSnackbar.show(context, message: l10n.engineerCloudExistingSession(session.repo));
+    unawaited(context.push('/engineer-cloud-session/${session.sessionId}',
+        extra: CloudSessionStart(message: message, send: session.created)));
+  }
+
   Future<void> _newSession() async {
     // A second tap while the sheet is opening must not stack another.
     if (_sheetOpen) return;
@@ -71,6 +94,11 @@ class _EngineerHomePageState extends ConsumerState<EngineerHomePage> {
       if (start == null || !mounted) return;
       // The alerts prompt is asked here, when a first session is started, never at launch.
       unawaited(ref.read(pushRegistrarProvider).enable());
+      final repo = start.cloudRepo;
+      if (repo != null) {
+        await _openCloud(repo, start.message);
+        return;
+      }
       _open('session_${DateTime.now().millisecondsSinceEpoch}', start: start);
     } finally {
       _sheetOpen = false;

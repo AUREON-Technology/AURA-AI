@@ -1857,7 +1857,7 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String get agentLockedMessage =>
-      'الـEngineer مش جزء من مساحة العمل دي. بييجي مع باقتي Pro وTeam، أو مشغّل السيرفر يقدر يدّيه لدورك. لحد كده، الرسايل من هنا هيرد عليها المساعد العام بدل منه.';
+      'الـEngineer مش جزء من مساحة العمل دي. بييجي مع باقتي Pro وTeam. لحد كده، الرسايل من هنا هيرد عليها المساعد العام بدل منه.';
 
   @override
   String get agentLockedElsewhereTitle =>
@@ -2090,7 +2090,7 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String get engineeringGithubDisconnectedBody =>
-      'اربط حساب GitHub بتاعك عشان المهندس (يفتح PRs، يقرا الـ issues، يعمل Commit للملفات) يشتغل على الريبوهات اللي انت تختارها، بدل ما يعتمد على token مشترك حد من الإدارة ظبطه.';
+      'اربط حساب GitHub بتاعك عشان المهندس (يفتح PRs، يقرا الـ issues، يعمل Commit للملفات) يشتغل على الريبوهات اللي انت تختارها.';
 
   @override
   String get engineeringGithubDisconnect => 'افصل GitHub';
@@ -8058,4 +8058,143 @@ class AppLocalizationsAr extends AppLocalizations {
   @override
   String get engineeringGithubChecksFailed =>
       'معرفناش نتأكد من GitHub دلوقتي. اتأكد من النت وبعدين اتأكد تاني.';
+
+  @override
+  String get engineerCloudNotOnServer => 'السيرفر ده لسه مبيدعمش جلسات السحابة';
+
+  @override
+  String get engineerCloudReasonNotEntitled =>
+      'الـEngineer مش في باقتك — بييجي مع Pro وTeam';
+
+  @override
+  String get engineerCloudReasonUnavailable =>
+      'جلسات السحابة مقفولة على السيرفر دلوقتي';
+
+  @override
+  String get engineerCloudReasonGithub =>
+      'اربط حساب GitHub بتاعك عشان تستخدم جلسات السحابة';
+
+  @override
+  String get engineerCloudReasonConsent =>
+      'اقرا إشعار السحابة ووافق عليه عشان تستخدم جلسات السحابة';
+
+  @override
+  String get engineerCloudReasonHours => 'ساعات السحابة بتاعة الشهر ده خلصت';
+
+  @override
+  String get engineerCloudReasonCapacity =>
+      'جلسات السحابة مزدحمة دلوقتي — جرّب كمان شوية';
+
+  @override
+  String get engineerCloudReasonOther => 'جلسات السحابة مش متاحة دلوقتي';
+
+  @override
+  String get engineerCloudConnectGithub => 'اربط GitHub';
+
+  @override
+  String get engineerCloudCheckAgain => 'اتأكد تاني';
+
+  @override
+  String get engineerCloudRepoLabel => 'الريبو';
+
+  @override
+  String get engineerCloudRepoNotConnected => 'GitHub لسه مش مربوط.';
+
+  @override
+  String get engineerCloudRepoEmpty =>
+      'مفيش ريبوهات تتعرض. ثبّت GitHub App على الريبوهات بتاعتك وبعدين اتأكد تاني.';
+
+  @override
+  String get engineerCloudRepoLoadFailed => 'معرفناش نحمّل الريبوهات بتاعتك';
+
+  @override
+  String get engineerCloudCreateFailed => 'معرفناش نبدأ جلسة السحابة';
+
+  @override
+  String engineerCloudExistingSession(String repo) {
+    return 'عندك جلسة سحابة مفتوحة للريبو $repo أصلًا. فتحناها — رسالتك في الخانة.';
+  }
+
+  @override
+  String get engineerCloudConsentTitle => 'إشعار جلسات السحابة';
+
+  @override
+  String get engineerCloudConsentBody =>
+      '[نص الإشعار في انتظار موافقة المالك — ده نص مؤقت، مش الإشعار.]';
+
+  @override
+  String get engineerCloudConsentPending =>
+      'نص الإشعار ده لسه ما اتوافقش عليه، فمش هينفع نفعّل جلسات السحابة.';
+
+  @override
+  String get engineerCloudConsentUpdate =>
+      'السيرفر عايز إشعار أحدث من اللي في التطبيق ده. حدّث التطبيق عشان تقراه.';
+
+  @override
+  String get engineerCloudConsentAgree => 'موافق';
+
+  @override
+  String get engineerCloudConsentNotNow => 'مش دلوقتي';
+
+  @override
+  String get engineerCloudConsentFailed => 'معرفناش نسجّل ردك. جرّب تاني.';
+
+  @override
+  String get engineerCloudStatusRunning => 'شغّالة';
+
+  @override
+  String get engineerCloudStatusWaitingApproval => 'محتاجة موافقتك';
+
+  @override
+  String get engineerCloudStatusDone => 'خلصت';
+
+  @override
+  String get engineerCloudStatusFailed => 'فشلت';
+
+  @override
+  String get engineerCloudStatusStopped => 'اتوقفت';
+
+  @override
+  String get engineerCloudStatusExpired => 'انتهت';
+
+  @override
+  String get engineerCloudApprovalNotYet =>
+      'الجلسة دي مستنية موافقة. الموافقة من السحابة لسه مش متاحة، فمش هتكمل.';
+
+  @override
+  String get engineerCloudFilesNotYet =>
+      'الملفات المتغيرة والتراجع لسه مش متاحين لجلسات السحابة.';
+
+  @override
+  String get engineerCloudMessageHint => 'ابعت رسالة للجلسة دي…';
+
+  @override
+  String get engineerCloudSend => 'ابعت';
+
+  @override
+  String get engineerCloudStop => 'وقّف';
+
+  @override
+  String get engineerCloudBusy =>
+      'في دور شغّال دلوقتي. رسالتك محفوظة — ابعتها لما الدور يخلص.';
+
+  @override
+  String get engineerCloudServerRunOff =>
+      'السيرفر ده لسه مبيشغّلش الأدوار في الخلفية، فالجلسة دي مش هتقبل رسايل.';
+
+  @override
+  String get engineerCloudLoadFailed => 'معرفناش نحمّل الجلسة دي';
+
+  @override
+  String get engineerCloudFollowLost =>
+      'فقدنا الاتصال بالسيرفر. الدور لسه شغّال هناك — اتأكد تاني.';
+
+  @override
+  String get engineerCloudGap => 'جزء من ناتج الدور ده القديم مبقاش متاح.';
+
+  @override
+  String get engineerCloudArchive => 'أرشِف الجلسة';
+
+  @override
+  String get engineerCloudSessionNotFound => 'جلسة السحابة دي مبقتش موجودة.';
 }
