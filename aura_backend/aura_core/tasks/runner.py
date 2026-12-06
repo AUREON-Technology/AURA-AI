@@ -20,11 +20,13 @@ error kinds, the same retryability).
 
 from __future__ import annotations
 
+import dataclasses
 from dataclasses import replace
 from typing import Any, Mapping
 
 from ..domain.caller_context import CallerContext
 from ..domain.custom_agents import is_custom_agent_id
+from ..domain.errors import ValidationError
 from ..domain.identifiers import CorrelationId, SessionId, UserId
 from ..domain.llm import RoutingPolicy
 from ..domain.reasoning import ReasoningStrategy
@@ -33,6 +35,8 @@ from ..observability.logging import get_logger
 from .models import AgentTask, TaskOutcome, TaskStatus
 
 __all__ = [
+    "NOT_CARRIED_FIELDS", "PERSISTED_FIELDS", "REBUILT_FIELDS", "REFUSED_IF_SET_FIELDS",
+    "TurnNotQueueableError", "refused_fields",
     "CustomAgentGone", "KernelTaskRunner", "SPEC_VERSION", "custom_agent_id_of", "spec_to_turn",
     "turn_to_spec", "with_custom_agent",
 ]
@@ -45,7 +49,97 @@ MAX_RESULT_CHARS = 16_000
 SUMMARY_CHARS = 280
 
 
+# -- what crosses the wait between acceptance and execution (KAN-197) --------------------------
+#
+# Approve, retry and a queued run all rebuild the turn from the stored spec, so a ``TurnRequest``
+# field that ``turn_to_spec`` does not write is silently *reset to its default* when the task runs.
+# For a trust or grant field that is a widening: a tainted turn resumes clean, a narrowed delegation
+# resumes with its full tool set. So every ``TurnRequest`` field is in exactly one of these four
+# sets, and ``tests/unit/test_task_spec_roundtrip.py`` fails when a new field is in none (or in two):
+# a field added to ``TurnRequest`` forces a decision here.
+
+#: Written by :func:`turn_to_spec` and read back by :func:`spec_to_turn`.
+PERSISTED_FIELDS: frozenset[str] = frozenset({
+    "message", "user_id", "session_id", "knowledge_owner", "agent", "custom_agent", "use_knowledge",
+    "use_memory", "use_tools", "plan", "plan_mode", "complexity", "delivery", "workspace_files",
+    "success_criteria", "strategy", "routing_policy", "require_local", "capabilities", "approval_ids",
+    "max_output_tokens", "temperature", "delegated_tool_grant", "desktop_task_isolation",
+    "workspace_root", "origin", "caller_context", "preferred_language", "timezone",
+})
+
+#: Not stored because the run sets them from the task's own record.
+REBUILT_FIELDS: dict[str, str] = {
+    "correlation_id": "taken from the task record (task.correlation_id)",
+    "task_id": "the task's own id, set by spec_to_turn",
+}
+
+#: Dropped on purpose, whatever their value: per-request objects that must not be stored.
+NOT_CARRIED_FIELDS: dict[str, str] = {
+    "connector_tokens": "a person's delegated connector sign-ins are never stored; a background "
+                        "task has no live caller to hold them (build_task_turn clears them)",
+    "on_tokens": "a callable bound to the submitting request. KNOWN GAP: a queued task's tokens are "
+                 "therefore not counted against the plan's monthly token allowance (only checked at "
+                 "submission); reported on KAN-197, not fixed by it",
+    "admit_child": "a callable bound to the submitting request. KNOWN GAP, same as on_tokens: a "
+                   "background child started by a queued task is not charged a message",
+}
+
+#: What the task route cannot carry. Writing such a turn into a spec would let it resume *without*
+#: the field, so :func:`turn_to_spec` refuses it (fail closed) instead. Each is also unreachable from
+#: the task route today (``TaskCreateRequest`` forbids unknown fields, ``build_task_turn`` clears the
+#: connector sign-ins), so the refusal is a guard for the next producer of a queued turn, not a
+#: change for the current ones.
+REFUSED_IF_SET_FIELDS: dict[str, str] = {
+    "inherited_taint": "a tainted turn would resume clean, with side-effecting tools unconfirmed (ADR-006)",
+    "handoff_context": "a delegated child's handoff would be lost, and with it its fenced DATA context",
+    "delegated_tool_prefixes": "a delegated child's tool-prefix narrowing would be lost",
+    "delegated_risk_ceiling": "a delegated child's risk ceiling would be lost",
+    "delegation_depth": "a delegated child would resume at depth 0 and could delegate again",
+    "host_device_id": "the turn would resume without its desktop device and run somewhere else",
+    "images": "images are not accepted on the task route; they would be dropped",
+    "response_schema": "a structured-output request is not accepted on the task route",
+    "pinned_model": "the person's pinned model would be dropped and another one would answer",
+    "confirm_model_override": "the person's confirmation to send content above a model's ceiling "
+                              "would be dropped",
+    "retry_of": "a chat retry link is not a task link",
+    "route": "the task route always runs as 'chat'",
+    "workload": "the admission class would be reset to the derived one",
+}
+
+
+class TurnNotQueueableError(ValidationError):
+    """The turn carries a field a stored task cannot keep; refusing is safer than dropping it (422)."""
+
+    def __init__(self, fields: list[str]) -> None:
+        self.fields = fields
+        super().__init__(
+            "this request cannot run as a background task: it carries "
+            + ", ".join(f"{name} ({REFUSED_IF_SET_FIELDS[name]})" for name in fields),
+            details={"fields": fields},
+        )
+
+
+def _is_default(turn: TurnRequest, field: "dataclasses.Field[Any]") -> bool:
+    value = getattr(turn, field.name)
+    if field.default is not dataclasses.MISSING:
+        return value == field.default
+    if field.default_factory is not dataclasses.MISSING:
+        return value == field.default_factory()
+    return False
+
+
+def refused_fields(turn: TurnRequest) -> list[str]:
+    """The fields of ``turn`` a stored task could not keep, in declaration order."""
+    return [f.name for f in dataclasses.fields(TurnRequest)
+            if f.name in REFUSED_IF_SET_FIELDS and not _is_default(turn, f)]
+
+
 def turn_to_spec(turn: TurnRequest) -> dict[str, Any]:
+    """The stored form of ``turn``. Raises :class:`TurnNotQueueableError` when it carries a trust,
+    delegation or routing field a task could not keep (KAN-197)."""
+    refused = refused_fields(turn)
+    if refused:
+        raise TurnNotQueueableError(refused)
     return {
         "v": SPEC_VERSION,
         "message": turn.message,

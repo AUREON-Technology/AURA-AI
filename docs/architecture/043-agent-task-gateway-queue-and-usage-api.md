@@ -53,6 +53,23 @@ are per-request: connector sign-ins (`X-Aura-Connector-Token`) and images/`respo
 (refused by the route with a 422). `run_at` may be at most `AURA_AGENT_TASKS_MAX_SCHEDULE_AHEAD_S`
 away (24 h), which also bounds how stale the stored grant can get.
 
+**What the spec carries is a decision per field (KAN-197).** Approve, retry and a queued run rebuild
+the turn from the spec, so a `TurnRequest` field the spec does not write resets to its default when
+the task runs -- for a trust or grant field, a widening (a tainted turn resumes clean). In
+`tasks/runner.py` every `TurnRequest` field is in exactly one of `PERSISTED_FIELDS`, `REBUILT_FIELDS`
+(from the task record), `NOT_CARRIED_FIELDS` (per-request objects, dropped on purpose, each with its
+reason) or `REFUSED_IF_SET_FIELDS`. `turn_to_spec` **refuses to enqueue** (422, `TurnNotQueueableError`,
+the reserved message given back) a turn whose refused field is not at its default: `inherited_taint`,
+`handoff_context`, `delegated_tool_prefixes`, `delegated_risk_ceiling`, `delegation_depth`,
+`host_device_id`, `images`, `response_schema`, `pinned_model`, `confirm_model_override`, `retry_of`,
+`route`, `workload`. No current producer sets them (the task route forbids unknown fields and
+`build_task_turn` clears connector sign-ins), so today this guards the next producer.
+`tests/unit/test_task_spec_roundtrip.py` is a reflection test over `dataclasses.fields(TurnRequest)`:
+a new field fails it until someone classifies it, and every persisted field is round-tripped with a
+non-default value. **Known gap it surfaced, not fixed by KAN-197:** `on_tokens` (and `admit_child`) are
+callables bound to the submitting request, so they are dropped, and a queued task's tokens are
+therefore *not* counted against the plan's monthly token allowance (it is only checked at submission).
+
 A task submitted as a **custom agent** keeps it. The spec stores the agent's *id* (not the agent),
 and `KernelTaskRunner` looks it up again, under the task's owner, when the task runs, so an edit made
 after submission applies and the agent only ever narrows its base persona. If the agent no longer
