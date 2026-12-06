@@ -65,6 +65,8 @@ class TestNotify:
         _, message = sender.sent[0]
         assert "rm -rf" not in message.body and "secrets" not in message.body
         assert message.data == {"type": "approval_needed", "turn_id": "t1", "session_id": "s1"}
+        # An approval is raised by a turn in this app's own chat, so it names no other session family.
+        assert "session_kind" not in message.data
 
     async def test_the_headline_is_added_only_when_the_operator_opted_in(self) -> None:
         sender = RecordingPushSender()
