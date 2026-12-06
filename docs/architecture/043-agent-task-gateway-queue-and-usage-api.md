@@ -107,6 +107,15 @@ has it as `persona`, which is enough to run it as that agent.
   shutdown failure carries `error.details.outcome_unknown` and `in_flight_tools`, and a task whose
   process died after a side effect reads `interrupted` with `outcome_unknown`, not retryable. The
   `/retry` refusal repeats the list. Not built: cooperative cancel at step boundaries.
+- **Per-user cap across workers (KAN-195)**: `AURA_AGENT_TASKS_MAX_CONCURRENT_PER_USER` is held in
+  the shared cache, not per process. Each of a user's running places is a lease on its own key
+  (an atomic `incr`; `1` means the caller took it), refreshed by the owner's heartbeat and expiring
+  `stale_after_s` after the last refresh, so a worker that died does not hold one for ever. A
+  worker that picks a task whose owner's places are all held puts it back for about a second
+  instead of running it. If the cache cannot be reached the task runs under that process's own cap
+  (a cache outage should not stop every task). **Still per process:** the global
+  `MAX_CONCURRENT` and the queued-task limits (`MAX_QUEUED`, `MAX_QUEUED_PER_USER`), so with N
+  workers those are N times the configured value.
 - **Heartbeat**: the owning process refreshes `heartbeat_at` for tasks it holds. This is how a
   crash shows up, since a crash cannot mark anything.
 - **Cancel across workers**: a cancel that reaches a worker that is not running the task flags the

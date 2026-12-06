@@ -180,6 +180,31 @@ class AgentTaskStore:
         process recovers a task and one gives its reservation back."""
         return await self.claim_idempotency(owner, scope, key)
 
+    # -- per-user running slots, across workers (KAN-195) ---------------------------------
+
+    @staticmethod
+    def _slot_key(owner: str, index: int) -> str:
+        return f"aura:task:slot:v1:{owner_digest(owner)}:{index}"
+
+    async def claim_user_slot(self, owner: str, slots: int, lease_s: int) -> int | None:
+        """Take one of ``slots`` running places for ``owner``, across every worker: the index taken,
+        or ``None`` when all are held. Each place is an atomic ``incr`` on its own key (``1`` means
+        this caller made it), so two workers never both get the same one. A place is a *lease*: it
+        expires ``lease_s`` after it was taken unless its holder refreshes it, so a worker that
+        died does not hold a place for ever. Raises when the cache does."""
+        for index in range(max(1, int(slots))):
+            if int(await self._cache.incr(self._slot_key(owner, index), ttl_s=int(lease_s))) == 1:
+                return index
+        return None
+
+    async def refresh_user_slot(self, owner: str, index: int, lease_s: int) -> None:
+        """Hold a place longer. Writing ``1`` keeps the key a counter, so a contender's ``incr``
+        still reads ``2`` (refused) rather than failing."""
+        await self._cache.set(self._slot_key(owner, index), b"1", ttl_s=int(lease_s))
+
+    async def release_user_slot(self, owner: str, index: int) -> None:
+        await self._cache.delete(self._slot_key(owner, index))
+
     @staticmethod
     def _reservation_key(owner: str, task_id: str) -> str:
         return f"aura:task:resv:v1:{owner_digest(owner)}:{task_id}"

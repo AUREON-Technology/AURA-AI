@@ -33,6 +33,7 @@ from __future__ import annotations
 
 import asyncio
 import itertools
+import math
 import random
 from collections import defaultdict
 from dataclasses import dataclass, field
@@ -79,6 +80,8 @@ class _Entry:
     progress: StepProgress | None = None
     #: Side-effecting tools this attempt let through (KAN-192).
     effects: SideEffectLog | None = None
+    #: The cross-worker running place this attempt holds for its owner (KAN-195), if any.
+    slot: int | None = None
 
 
 def is_stale(task: AgentTask, *, now: datetime, stale_after_s: float) -> bool:
@@ -378,6 +381,12 @@ class AgentTaskQueue:
                     error={"kind": "task_expired", "retryable": True, "details": {},
                            "message": "the task's request is no longer stored; submit it again"},
                 )
+            elif not await self._take_slot(entry):
+                # Another worker is already running this owner's share: wait, do not run.
+                entry.eligible_at = self._now() + timedelta(seconds=self._defer_s())
+                self._pending[entry.task_id] = entry
+                task = None
+                return
             else:
                 now = self._now()
                 task = task.with_(status=TaskStatus.RUNNING, started_at=now, updated_at=now,
@@ -412,6 +421,7 @@ class AgentTaskQueue:
                        "message": f"the task failed unexpectedly ({type(exc).__name__})"},
             )
         finally:
+            await self._free_slot(entry)
             self._running.pop(entry.task_id, None)
             self._running_by_user[entry.owner] -= 1
             if self._running_by_user[entry.owner] <= 0:
@@ -419,6 +429,39 @@ class AgentTaskQueue:
             self._wake.set()
             if outcome is not None:
                 await self._finish(entry, task, outcome)
+
+    # -- per-user cap across workers (KAN-195) ----------------------------------------------
+
+    def _lease_s(self) -> int:
+        return max(1, math.ceil(self._s.stale_after_s))
+
+    def _defer_s(self) -> float:
+        return max(1.0, self._s.heartbeat_s / 2)
+
+    async def _take_slot(self, entry: _Entry) -> bool:
+        """Claim one of the owner's running places in the shared store. ``False`` only when every
+        place is held (by this or another worker). If the store cannot be reached the task runs
+        under this process's own cap alone: a cache outage should not stop every task."""
+        try:
+            index = await self._store.claim_user_slot(
+                entry.owner, self._s.max_concurrent_per_user, self._lease_s())
+        except Exception:
+            logger.warning("could not claim a per-user running place; using this process's cap",
+                           exc_info=True)
+            return True
+        if index is None:
+            return False
+        entry.slot = index
+        return True
+
+    async def _free_slot(self, entry: _Entry) -> None:
+        index, entry.slot = entry.slot, None
+        if index is None:
+            return
+        try:
+            await self._store.release_user_slot(entry.owner, index)
+        except Exception:
+            logger.warning("could not release a per-user running place", exc_info=True)
 
     async def _persist_side_effects(self, entry: _Entry) -> None:
         """Write down, as soon as it happens, that this attempt let a side-effecting tool through, so
@@ -577,6 +620,12 @@ class AgentTaskQueue:
         now = self._now()
         if now.timestamp() - self._last_recovery >= self._s.stale_after_s / 2:
             await self.recover()
+        for entry in self._running.values():
+            if entry.slot is not None:
+                try:
+                    await self._store.refresh_user_slot(entry.owner, entry.slot, self._lease_s())
+                except Exception:
+                    logger.warning("could not refresh a per-user running place", exc_info=True)
         for entry in [*self._pending.values(), *self._running.values()]:
             async with entry.lock:
                 if entry.finished:
