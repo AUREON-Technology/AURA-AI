@@ -86,6 +86,12 @@ def _alice_can_still_find_her_document(client) -> bool:
 
 #: (method, path) -> the test(s) in this file that prove the IDOR property for it.
 COVERED = {
+    ("GET", "/api/v3/chat/runs/{run_id}"):
+        "TestServerRunTurns::test_bob_cannot_read_follow_or_stop_alices_run",
+    ("GET", "/api/v3/chat/runs/{run_id}/events"):
+        "TestServerRunTurns::test_bob_cannot_read_follow_or_stop_alices_run",
+    ("POST", "/api/v3/chat/runs/{run_id}/stop"):
+        "TestServerRunTurns::test_bob_cannot_read_follow_or_stop_alices_run",
     ("GET", "/api/v3/engineering/runs/{run_id}"):
         "TestRemoteControl::test_bob_cannot_read_alices_engineer_run_or_its_file",
     ("GET", "/api/v3/engineering/runs/{run_id}/file"):
@@ -1287,3 +1293,37 @@ class TestRemoteControl:
             r = client.get(url, headers=AUTH_B)
             assert r.status_code == 404 and "PELICAN" not in r.text
             assert client.get(url, headers=AUTH_A).status_code == 200
+
+
+# --------------------------------------------------------------------------------------
+# Server-run turns (ADR-072 WP-02)
+# --------------------------------------------------------------------------------------
+
+
+class TestServerRunTurns:
+    def test_bob_cannot_read_follow_or_stop_alices_run(self, monkeypatch) -> None:
+        from fastapi.testclient import TestClient
+
+        from aura_core.config.settings import load_settings
+        from aura_core.container import Container
+
+        monkeypatch.setenv("AURA_SERVER_RUN_TURNS_ENABLED", "true")
+        container = Container(load_settings(refresh=True, validate=False))
+
+        async def seed() -> None:
+            await container.turn_run_log.open("run-a", ALICE, None)
+            await container.turn_run_log.append("run-a", "token", {"text": "PELICAN-7731"})
+
+        asyncio.run(seed())
+        with TestClient(_app(container)) as client:
+            for res in (
+                client.get("/api/v3/chat/runs/run-a", headers=AUTH_B),
+                client.get("/api/v3/chat/runs/run-a/events", headers=AUTH_B),
+                client.post("/api/v3/chat/runs/run-a/stop", headers=AUTH_B),
+                client.get("/api/v3/chat/runs/missing", headers=AUTH_B),
+            ):
+                assert res.status_code == 404 and "PELICAN" not in res.text
+            # Bob's attempts changed nothing, and Alice still reads her own run.
+            mine = client.get("/api/v3/chat/runs/run-a/events", headers=AUTH_A).json()
+            assert [f["data"]["text"] for f in mine["frames"]] == ["PELICAN-7731"]
+            assert mine["status"] == "running"

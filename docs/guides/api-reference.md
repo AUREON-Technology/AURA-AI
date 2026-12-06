@@ -348,6 +348,33 @@ from `aura_core/execution/agentic_loop.py` and `token_monitor.py`.
 
 ---
 
+### Server-run turns: `detach`, follow, status, stop (ADR-072, off by default)
+
+With `AURA_SERVER_RUN_TURNS_ENABLED=true`, `POST /chat/stream` accepts `"detach": true`. The server then runs
+the turn in its own task and your response is only a **follower** of it: closing the connection (a locked
+phone) does not stop the turn. With the flag off, `detach: true` is a `400 server_run_disabled` (never run
+attached behind your back), and a request without `detach` behaves exactly as before.
+
+* The response carries `X-Run-Id`, and every SSE message an `id: <seq>` line (1, 2, 3, ...). Frame types and
+  `data` are the ones above. A `: keepalive` comment is sent every 15 s.
+* A second detached send for the same `session_id` while its run is going is `409`
+  `{"error":"turn_in_progress","run_id":...}`; the first run is untouched. Sessions are per person.
+* A turn that ends holding calls for approval ends the *run* as `waiting_approval`; approve with a new request
+  carrying `approval_ids`, as today.
+
+| Route | Returns |
+| --- | --- |
+| `GET /chat/runs/{run_id}` | `{run_id, status, last_seq, first_seq, created_at, updated_at}` |
+| `GET /chat/runs/{run_id}/events?after=<seq>&limit=<n>&wait_s=<s>` | `{status, frames:[{seq, at, type, data}], last_seq, gap, done}`. Long-polls up to `min(wait_s, 25)` s when nothing newer exists. `last_seq` is the cursor to send as the next `after`. `gap` is true when frames between `after` and the oldest kept one were dropped by the cap (the SSE follower sends one `event: gap`). `done` is true when the run has ended and nothing is left after `last_seq` |
+| `POST /chat/runs/{run_id}/stop` | `{stopped, status}`. Idempotent: `stopped` is false when the run was not running. `POST /agents/stop-all` also ends server-run turns |
+
+`status` is one of `running`, `waiting_approval`, `done`, `failed`, `stopped`, `interrupted`. `interrupted` means
+the worker running the turn went away (a deploy, a crash): the run ends with a `run_interrupted` error frame
+instead of hanging. Another person's run id answers `404 run_not_found`, exactly as a missing one. Frames (which
+can contain code and command output) are encrypted in the cache when `AURA_DATA_ENCRYPTION_KEYS` is set and
+expire `AURA_SERVER_RUN_TURNS_LOG_TTL_S` (48 h) after the last activity. A shared cache (Redis) is needed for a
+run to be followed from another worker; with the in-memory cache one process serves it.
+
 ## Knowledge
 
 ### `POST /api/v3/knowledge/documents`

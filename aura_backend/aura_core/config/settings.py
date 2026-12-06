@@ -66,6 +66,7 @@ __all__ = [
     "McpSettings",
     "OpenToolsSettings",
     "ExtractionSettings",
+    "ServerRunTurnSettings",
     "AdvisorySettings",
     "OpsSettings",
     "GitHubSettings",
@@ -3103,6 +3104,49 @@ class ReleaseSettings:
 
 
 @dataclass(frozen=True, slots=True)
+class ServerRunTurnSettings:
+    """Server-run turns (ADR-072 decision 1): ``POST /chat/stream`` with ``detach=true`` hands the turn
+    to a runner that survives the sender's disconnect; a device follows it by sequence number.
+
+    **Off by default.** With ``enabled=False`` the stream behaves exactly as before and a request
+    with ``detach=true`` is refused (400 ``server_run_disabled``).
+    """
+
+    enabled: bool = False
+    #: How long a run's frames and record stay readable after its last activity.
+    log_ttl_s: int = 172_800
+    #: Frames kept per run; older ones are dropped and a follower is told (``gap``).
+    max_frames: int = 5000
+    #: Hard ceiling on one run; it then fails with ``run_timeout``.
+    max_run_s: int = 1800
+    #: How often the running process refreshes the run's heartbeat, and how long a silent run is
+    #: believed. A ``running`` run whose heartbeat is older reads as ``interrupted`` (its worker died).
+    heartbeat_s: int = 10
+    stale_after_s: int = 60
+    #: Longest a ``/chat/runs/{id}/events`` long-poll waits for a new frame.
+    follow_max_wait_s: int = 25
+
+    def __post_init__(self) -> None:
+        if self.stale_after_s < 3 * self.heartbeat_s:
+            raise ConfigurationError(
+                "AURA_SERVER_RUN_TURNS_STALE_AFTER_S must be at least 3 x AURA_SERVER_RUN_TURNS_HEARTBEAT_S",
+                details={"stale_after_s": self.stale_after_s, "heartbeat_s": self.heartbeat_s},
+            )
+
+    @classmethod
+    def from_env(cls) -> "ServerRunTurnSettings":
+        return cls(
+            enabled=_bool("SERVER_RUN_TURNS_ENABLED", False),
+            log_ttl_s=_int("SERVER_RUN_TURNS_LOG_TTL_S", 172_800, minimum=60, maximum=30 * 86_400),
+            max_frames=_int("SERVER_RUN_TURNS_MAX_FRAMES", 5000, minimum=10, maximum=100_000),
+            max_run_s=_int("SERVER_RUN_TURNS_MAX_RUN_S", 1800, minimum=10, maximum=86_400),
+            heartbeat_s=_int("SERVER_RUN_TURNS_HEARTBEAT_S", 10, minimum=1, maximum=300),
+            stale_after_s=_int("SERVER_RUN_TURNS_STALE_AFTER_S", 60, minimum=3, maximum=3600),
+            follow_max_wait_s=_int("SERVER_RUN_TURNS_FOLLOW_MAX_WAIT_S", 25, minimum=1, maximum=60),
+        )
+
+
+@dataclass(frozen=True, slots=True)
 class AuraSettings:
     environment: Environment = Environment.LOCAL
     debug: bool = False
@@ -3135,6 +3179,7 @@ class AuraSettings:
     email: EmailSettings = field(default_factory=EmailSettings)
     control: ControlSettings = field(default_factory=ControlSettings)
     extraction: ExtractionSettings = field(default_factory=ExtractionSettings)
+    server_run_turns: ServerRunTurnSettings = field(default_factory=ServerRunTurnSettings)
 
     @classmethod
     def from_env(cls) -> "AuraSettings":
@@ -3182,6 +3227,7 @@ class AuraSettings:
             email=EmailSettings.from_env(),
             control=ControlSettings.from_env(),
             extraction=ExtractionSettings.from_env(),
+            server_run_turns=ServerRunTurnSettings.from_env(),
         )
 
     # -- validation --------------------------------------------------------------------

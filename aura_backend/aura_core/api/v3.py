@@ -328,6 +328,11 @@ def build_router(container: Any, *, authenticator: Any, rate_limiter: Any = None
         use_memory: bool = True
         use_tools: bool = True
         plan: bool | None = None
+        #: ADR-072 (WP-02): run this turn on the server, independent of this connection. The response
+        #: is a follower of the run (``X-Run-Id``; frames carry ``id: <seq>``); closing it does not
+        #: stop the turn. Only on ``/chat/stream``, only when ``AURA_SERVER_RUN_TURNS_ENABLED`` is on
+        #: (else 400 ``server_run_disabled``). Absent/false is today's behaviour exactly.
+        detach: bool = False
         #: ADR-040 (row 63): ``auto`` | ``plan`` | ``fast`` | ``review``. Wins over ``plan`` (kept:
         #: ``true`` means ``plan``, ``false`` means ``fast``). ``review`` plans and then returns the
         #: planned steps with ``approval_id``s instead of running them; send those ids back in
@@ -1165,12 +1170,27 @@ def build_router(container: Any, *, authenticator: Any, rate_limiter: Any = None
         if payload.response_schema is not None:
             # A streamed answer reaches the client before it can be validated (AR-6).
             raise ValidationError("response_schema is supported on POST /api/v3/chat only, not on the stream")
+        if payload.detach:
+            from .turn_runs import detach_refusal
+
+            refused = detach_refusal(container, caller, JSONResponse)
+            if refused is not None:
+                return refused
         await enforce_rate_limit(request, caller, "chat")
         turn = await to_turn(payload, caller, request)
         reservation, turn = await admit_turn(caller, turn.agent, turn)
         if turn.confirm_model_override:
             # A stream has no single outcome to wait for; the confirmation is what is recorded.
             await audit_model_override(request, caller, turn.pinned_model or "", "started", "")
+        if payload.detach:
+            # ADR-072: the server holds the turn; this response only follows it.
+            from .turn_runs import start_detached_turn
+
+            return await start_detached_turn(
+                container, caller, turn, payload.session_id, reservation, release_turn=release_turn,
+                StreamingResponse=StreamingResponse, JSONResponse=JSONResponse,
+                correlation_id=(turn.correlation_id or CorrelationId.new()).value,
+            )
 
         async def events() -> AsyncIterator[bytes]:
             counted = False
@@ -3584,6 +3604,10 @@ def build_router(container: Any, *, authenticator: Any, rate_limiter: Any = None
         router, container, principal=principal, idempotent=idempotent, Depends=Depends,
         JSONResponse=JSONResponse,
     )
+
+    from .turn_runs import register_turn_run_routes
+
+    register_turn_run_routes(router, container, principal=principal, Depends=Depends, JSONResponse=JSONResponse)
 
     from .agent_runs import register_run_ops
 
