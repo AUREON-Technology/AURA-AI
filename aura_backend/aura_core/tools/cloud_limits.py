@@ -69,7 +69,9 @@ class CloudAllowance:
         self, *, consent: CloudConsentStore, usage: SandboxUsageStore, limits: CloudLimits,
         clock: Any, scope_resolver: SandboxScopeResolver | None = None,
         notice_version: str = CLOUD_CONSENT_NOTICE_VERSION,
+        telemetry: Any = None,
     ) -> None:
+        self._telemetry = telemetry  # CloudTelemetry (WP-11) or None; observation only
         self._consent = consent
         self._usage = usage
         self._limits = limits
@@ -149,6 +151,14 @@ class CloudAllowance:
 
     async def admit(self, user_id: UserId, *, staff: bool | None = None) -> None:
         """Raise the first refusal that applies: consent, then hours, then capacity."""
+        try:
+            await self._admit(user_id, staff=staff)
+        except (CloudConsentRequiredError, SandboxHoursExhaustedError, SandboxCapacityError) as refusal:
+            if self._telemetry is not None:
+                self._telemetry.refusal(refusal.kind, source="allowance", owner_id=user_id.value)
+            raise
+
+    async def _admit(self, user_id: UserId, *, staff: bool | None = None) -> None:
         if not await self.consent_on_record(user_id):
             raise CloudConsentRequiredError()
         is_staff = self._is_staff(user_id, staff)

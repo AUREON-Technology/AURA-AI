@@ -271,6 +271,16 @@ COVERED = {
         "TestCloudSessions::test_bob_cannot_archive_or_delete_alices_cloud_session",
     ("DELETE", "/api/v3/cloud/sessions/{session_id}"):
         "TestCloudSessions::test_bob_cannot_archive_or_delete_alices_cloud_session",
+    ("GET", "/api/v3/cloud/sessions/{session_id}/files"):
+        "TestCloudSessions::test_bob_cannot_read_or_undo_alices_workspace_files",
+    ("GET", "/api/v3/cloud/sessions/{session_id}/files/content"):
+        "TestCloudSessions::test_bob_cannot_read_or_undo_alices_workspace_files",
+    ("POST", "/api/v3/cloud/sessions/{session_id}/files/undo"):
+        "TestCloudSessions::test_bob_cannot_read_or_undo_alices_workspace_files",
+    ("POST", "/api/v3/cloud/sessions/{session_id}/clone"):
+        "TestCloudSessions::test_bob_cannot_start_or_read_alices_clone",
+    ("GET", "/api/v3/cloud/sessions/{session_id}/clone"):
+        "TestCloudSessions::test_bob_cannot_start_or_read_alices_clone",
     ("POST", "/api/v3/insights/{insight_id}/dismiss"):
         "Postgres-only route (api/v2/insights.py): `row.user_id != user.id` -> 404; exercised "
         "against a real database by test_insights_integration.py in the legacy suite",
@@ -1371,6 +1381,57 @@ class TestCloudSessions:
         assert client.delete(f"/api/v3/cloud/sessions/{sid}", headers=AUTH_B).status_code == 404
         still = client.get(f"/api/v3/cloud/sessions/{sid}", headers=AUTH_A).json()
         assert still["archived_at"] is None and still["title"] == "PELICAN-7731"
+
+    def test_bob_cannot_read_or_undo_alices_workspace_files(self, client) -> None:
+        # The deep tests (real git, real tool registry) are tests/unit/test_cloud_session_files.py.
+        sid = self._alice(client)
+        missing = client.get("/api/v3/cloud/sessions/does-not-exist/files", headers=AUTH_B)
+        for response in (
+            client.get(f"/api/v3/cloud/sessions/{sid}/files", headers=AUTH_B),
+            client.get(f"/api/v3/cloud/sessions/{sid}/files/content?path=app.py", headers=AUTH_B),
+            client.post(f"/api/v3/cloud/sessions/{sid}/files/undo", headers=AUTH_B, json={"path": "app.py"}),
+        ):
+            assert response.status_code == missing.status_code == 404
+            assert "PELICAN" not in response.text and "secret-app" not in response.text
+
+    def test_bob_cannot_start_or_read_alices_clone(self, monkeypatch) -> None:
+        from types import SimpleNamespace
+
+        from fastapi.testclient import TestClient
+
+        from aura_core.config.settings import load_settings
+        from aura_core.container import Container
+        from aura_core.domain.cloud_clone import CloneLimits
+        from aura_core.tools.cloud_clone import CloneService
+
+        monkeypatch.setenv("AURA_CLOUD_SESSIONS_ENABLED", "true")
+        container = Container(load_settings(refresh=True, validate=False))
+        started: list[str] = []
+
+        class Git:
+            async def is_repository(self, path):
+                started.append("touched")
+                return False
+
+        async def open_ws(user, repo):
+            started.append("opened")
+            return SimpleNamespace(handle="h", evicted=())
+
+        async def allow(_subject):
+            return None
+
+        container.cloud_gate = SimpleNamespace(require_for_server_sandbox=allow)
+        container.cloud_clone = CloneService(
+            store=container.cloud_sessions, clock=container.clock, limits=CloneLimits(), host_git=Git(),
+            runner=SimpleNamespace(), open_workspace=open_ws,
+        )
+        with TestClient(_app(container)) as client:
+            sid = self._alice(client)
+            mine = client.post(f"/api/v3/cloud/sessions/{sid}/clone", headers=AUTH_B)
+            missing = client.post("/api/v3/cloud/sessions/does-not-exist/clone", headers=AUTH_B)
+            assert mine.status_code == missing.status_code == 404 and started == []
+            assert client.get(f"/api/v3/cloud/sessions/{sid}/clone", headers=AUTH_B).status_code == 404
+            assert "PELICAN" not in mine.text and "secret-app" not in mine.text
 
     def test_bobs_create_for_the_same_repo_is_his_own_not_alices(self, client) -> None:
         sid = self._alice(client)

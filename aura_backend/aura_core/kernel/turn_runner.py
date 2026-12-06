@@ -20,6 +20,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import time
 import uuid
 from collections.abc import AsyncIterator, Awaitable, Callable, Mapping
 from datetime import datetime, timezone
@@ -60,6 +61,7 @@ class TurnRunner:
         settings: Any,
         *,
         clock: Callable[[], datetime] = _utcnow,
+        telemetry: Any = None,
     ) -> None:
         self._stream = kernel_stream
         self._log = log
@@ -67,6 +69,8 @@ class TurnRunner:
         self._cancellation = cancellation
         self._settings = settings
         self._clock = clock
+        #: ``CloudTelemetry`` (WP-11) or ``None``. Observation only: it never decides anything.
+        self._telemetry = telemetry
         self._tasks: set[asyncio.Task] = set()
 
     # -- starting ------------------------------------------------------------------------------
@@ -97,6 +101,7 @@ class TurnRunner:
             if session_key is not None:
                 await self._log.release_session(session_key, run_id)
             raise
+        self._observe("turn_started", run_id=run_id, owner_id=owner_id, session_key=session_key)
         task = asyncio.get_running_loop().create_task(
             self._run(turn, run_id, owner_id, session_key, on_counted, on_failed_uncounted),
             name=f"turn-run-{run_id}",
@@ -120,6 +125,7 @@ class TurnRunner:
         saw_error = False
         counted = False
         stream = None
+        began = time.monotonic()
         try:
             async with asyncio.timeout(self._settings.max_run_s):
                 stream = self._stream(turn)
@@ -169,12 +175,18 @@ class TurnRunner:
             await self._safe(watch.close)
             if stream is not None and hasattr(stream, "aclose"):
                 await self._safe(stream.aclose)
+            final = status or "interrupted"
+            recorded = final  # what the log says; differs when reconcile() ended the run first
             try:
-                await self._log.finish(run_id, status or "interrupted")
+                recorded = (await self._log.finish(run_id, final)).status
             except Exception:
                 logger.exception("could not record the end of run %s", run_id)
             if session_key is not None:
                 await self._safe(lambda: self._log.release_session(session_key, run_id))
+            if recorded == final:  # else reconcile() already reported this run as interrupted
+                self._observe(
+                    "turn_finished", run_id=run_id, owner_id=owner_id, session_key=session_key,
+                    outcome=final, seconds=time.monotonic() - began)
             if not counted:
                 await self._safe(on_failed_uncounted)
 
@@ -193,6 +205,14 @@ class TurnRunner:
             # The kernel has not registered the turn yet (a stop that landed before the first frame).
             self._active.mark_stopped(task)
             task.cancel()
+
+    def _observe(self, method: str, **fields: Any) -> None:
+        if self._telemetry is None:
+            return
+        try:
+            getattr(self._telemetry, method)(**fields)
+        except Exception:  # pragma: no cover - observation never fails a run
+            logger.debug("turn telemetry failed", exc_info=True)
 
     @staticmethod
     async def _safe(fn: Callable[[], Awaitable[Any]]) -> None:
@@ -218,6 +238,7 @@ class TurnRunner:
         if meta is None or meta.status != "running":
             return False
         await self._cancellation.request(owner_id, run_id)
+        self._observe("turn_stop_requested", run_id=run_id, owner_id=owner_id)
         return True
 
     async def reconcile(self, owner_id: str, run_id: str) -> RunMeta | None:
@@ -244,4 +265,7 @@ class TurnRunner:
         ended = await self._log.finish(meta.run_id, "interrupted")
         if meta.session_key is not None:
             await self._log.release_session(meta.session_key, meta.run_id)
+        self._observe(
+            "turn_finished", run_id=meta.run_id, owner_id=meta.owner_id, session_key=meta.session_key,
+            outcome="interrupted", seconds=(self._clock() - meta.created_at).total_seconds(), reconciled=True)
         return ended

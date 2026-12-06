@@ -48,7 +48,8 @@ from typing import Any, Mapping, Sequence
 
 from pathlib import Path
 
-from ..domain.errors import ToolExecutionError, ValidationError
+from ..domain.cloud_clone import DEFAULT_LIMITS, PushRefused, check_push_branch, human_bytes, scrub_secrets
+from ..domain.errors import NotFoundError, ToolExecutionError, ValidationError
 from ..domain.output_schema import check_output_schema
 from ..domain.engineer_output import count_suffix, diff_counts
 from ..domain.delivery import build_workspace_zip
@@ -1007,6 +1008,8 @@ def build_sandbox_tools(
     task_artifacts: Any = None,
     package_limits: Mapping[str, int] | None = None,
     server_gate: Any = None,
+    git_audit: Any = None,
+    push_limit_bytes: int | None = None,
 ) -> list[Tool]:
     """Filesystem, command-execution, and git tools against one shared per-task sandbox.
 
@@ -1443,6 +1446,58 @@ def build_sandbox_tools(
         handle = await sessions.handle(context)
         await sandbox_runner.rename_file(handle, path, new_path)
         return f"Renamed {path} to {new_path}"
+
+    @tool(
+        "undo_file_change",
+        "Put one file the session changed back to how it was before: its content from the last "
+        "pushed or branch-point state, or removed when the session added it. Takes `path` (relative "
+        "to the repository) and an optional `repo` ('owner/name'; default: the workspace's "
+        "repository). Returns JSON with the path and what was done. Refuses a file the session did "
+        "not change, a change that was already pushed (the push is the boundary), and secret files. "
+        "Works in the server-side workspace only. Not for discarding everything (use "
+        "workspace_restore) or for a change on the user's own computer.",
+        param("path", "string", "Path relative to the repository.", max_length=300),
+        param("repo", "string", "Repository as 'owner/name'. Defaults to the workspace's repository.",
+              required=False, max_length=400, format="github_repo"),
+        category=ToolCategory.DEVELOPMENT,
+        sensitivity=ToolSensitivity.PERSONAL,
+        side_effecting=True,
+        audit_target=("path", "repo"),
+        required_capability=_ENGINEER_CAPABILITY,
+        timeout_s=120.0,
+        # ADR-072 (D6): confined to the session's own workspace and to files the session changed,
+        # never past a push, so ADR-014's workspace_local rule applies -- which is also why a
+        # person's tap on Undo works while the turn's context is quarantined. A model-chosen call is
+        # this same tool under this same policy; the route adds nothing and skips nothing.
+        workspace_local=True,
+    )
+    async def undo_file_change(path: str, context: ToolContext, repo: str | None = None) -> str:
+        import json
+
+        from .workspace_changes import UndoRefused, locate_checkout, undo_file
+
+        if await sessions._desktop_active(context):
+            raise ToolExecutionError(
+                "undo_file_change works on a cloud session's workspace, not on a paired computer",
+                tool="undo_file_change",
+            )
+        opened = await sessions.opened(context, repo)
+        if opened is None:
+            raise ToolExecutionError("there is no server-side workspace here", tool="undo_file_change")
+        target = repo or opened.record.repo
+        if target == "(scratch)":
+            raise ToolExecutionError("the scratch workspace has no repository to undo in", tool="undo_file_change")
+        try:
+            checkout = await locate_checkout(sandbox_runner, opened.handle, target)
+            result = await undo_file(sandbox_runner, opened.handle, checkout, path)
+        except UndoRefused as exc:
+            # The code travels in the message because the registry keeps text, not details.
+            raise ToolExecutionError(f"undo_refused:{exc.code}: {exc.message}", tool="undo_file_change") from exc
+        except ValidationError as exc:
+            raise ToolExecutionError(f"undo_refused:invalid_path: {exc.message}", tool="undo_file_change") from exc
+        except NotFoundError as exc:
+            raise ToolExecutionError(f"undo_refused:no_checkout: {exc.message}", tool="undo_file_change") from exc
+        return json.dumps(result)
 
     @tool(
         "run_command",
@@ -2333,6 +2388,7 @@ def build_sandbox_tools(
     ) -> str:
         repo = _delivery_guard(context, tool="git_push", repo=repo, branch=branch) or repo
         if await sessions._desktop_active(context):
+            await _cloud_branch_gate(context, repo or "", branch, {"main", "master"})
             return await _desktop_git_push(branch, context, repo=repo, repo_path=repo_path)
         if host_git is None or not sessions.durable:
             raise ToolExecutionError(
@@ -2346,6 +2402,7 @@ def build_sandbox_tools(
                 "no repository is associated with this workspace; clone one first",
                 tool="git_push",
             )
+        await _cloud_branch_gate(context, slug, branch, {"main", "master"} | await _forge_default(context, slug))
         opened = await sessions.opened(context, slug)
         transfer = _transfer_runner(sandbox_runner, opened.handle)
         if transfer is not None:
@@ -2370,11 +2427,33 @@ def build_sandbox_tools(
         # refused. GitHub's own answer cannot be edited from there, so it is asked as well and
         # both names are refused.
         default_branch = await host_git.default_branch(checkout)
+        await _cloud_branch_gate(context, slug, branch, {default_branch})
         _refuse_default(branch, {default_branch} | await _forge_default(context, slug))
 
         token = await _push_token(context)
         await host_git.push(checkout, branch=branch, token=token, repo=slug)
         return f"Pushed {branch} to {slug}."
+
+    async def _cloud_branch_gate(
+        context: ToolContext, slug: str, branch: str, defaults: set[str], *, outcome_note: str = "",
+    ) -> None:
+        """Branch ownership for a turn bound to a cloud session (ADR-072 WP-10, SEC-007).
+
+        Only a branch in the session's own namespace may be pushed: never the default branch, never
+        someone else's, never forced. A turn with no ``cloud_session_id`` is not affected. A refusal is
+        audited with its reason code and raised with that code in the message."""
+        session_id = (context.metadata or {}).get("cloud_session_id")
+        if not session_id:
+            return
+        try:
+            check_push_branch(branch, session_id=str(session_id), default_branches=defaults)
+        except PushRefused as refusal:
+            if git_audit is not None:
+                await git_audit(
+                    context.user_id, "cloud.push", "refused", f"cloud_session:{session_id}",
+                    {"repo": slug, "branch": scrub_secrets(branch)[:200], "reason_code": refusal.code},
+                )
+            raise ToolExecutionError(str(refusal), tool="git_push") from refusal
 
     def _require_plain_branch(branch: str) -> None:
         if not _is_plain_branch_name(branch):
@@ -2450,9 +2529,23 @@ def build_sandbox_tools(
                 export = await transfer.export_branch(
                     handle, directory, branch, Path(staging) / "branch.bundle"
                 )
+                limit = push_limit_bytes or DEFAULT_LIMITS.max_push_bytes
+                if (context.metadata or {}).get("cloud_session_id") and export.bundle is not None:
+                    size = export.bundle.stat().st_size
+                    if size > limit:
+                        refusal = PushRefused("push_too_large", limit=human_bytes(limit), value=human_bytes(size))
+                        if git_audit is not None:
+                            await git_audit(
+                                context.user_id, "cloud.push", "refused",
+                                f"cloud_session:{context.metadata['cloud_session_id']}",
+                                {"repo": slug, "reason_code": refusal.code},
+                            )
+                        raise ToolExecutionError(str(refusal), tool="git_push") from refusal
                 bare = Path(staging) / "push.git"
                 await host_git.clone_for_push(slug, dest=bare, token=token)
-                _refuse_default(branch, {await host_git.default_branch_of(bare)})
+                fresh_default = await host_git.default_branch_of(bare)
+                await _cloud_branch_gate(context, slug, branch, {fresh_default})
+                _refuse_default(branch, {fresh_default})
                 if export.bundle is not None:
                     tip = await host_git.import_bundle(bare, export.bundle, branch=branch)
                 elif await host_git.has_commit(bare, export.tip):
@@ -2751,7 +2844,7 @@ def build_sandbox_tools(
     if host_git is not None or host_agent_registry is not None:
         tools.append(git_push)
     if workspace_manager is not None:
-        tools += [open_workspace, list_workspaces, destroy_workspace]
+        tools += [open_workspace, list_workspaces, destroy_workspace, undo_file_change]
     # ADR-042: structured lint / format checks, in the same workspace run_command uses.
     tools += build_devtools(sandbox_runner, sessions)
     if desktop_ops and host_agent_registry is not None:

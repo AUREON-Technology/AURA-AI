@@ -160,6 +160,12 @@ class WorkspaceManager:
         # for one more and both take it, which is how a capacity ceiling stops being one.
         self._lock = asyncio.Lock()
 
+    @property
+    def runner(self) -> Any:
+        """The sandbox runner this manager serves (read-only; the cloud file view needs the one
+        that holds the workspace, not a second one)."""
+        return self._runner
+
     def _now(self) -> datetime:
         if self._clock is not None and hasattr(self._clock, "now"):
             return self._clock.now()

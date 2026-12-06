@@ -77,10 +77,16 @@ class CloudSessionPayload:
     text: str = ""
     output: str = ""
     events: tuple[Mapping[str, Any], ...] = ()
+    #: Clone state (WP-10, ``domain/cloud_clone.py::CloneStatus.as_dict``); empty until a clone starts.
+    #: Lives in the sealed payload, so no migration is needed and older rows read as "no clone yet".
+    clone: Mapping[str, Any] = field(default_factory=dict)
 
     def as_mapping(self) -> dict[str, Any]:
-        return {"title": self.title, "text": self.text, "output": self.output,
-                "events": [dict(e) for e in self.events]}
+        out: dict[str, Any] = {"title": self.title, "text": self.text, "output": self.output,
+                               "events": [dict(e) for e in self.events]}
+        if self.clone:
+            out["clone"] = dict(self.clone)
+        return out
 
     @classmethod
     def from_mapping(cls, value: Mapping[str, Any] | None) -> "CloudSessionPayload":
@@ -89,6 +95,7 @@ class CloudSessionPayload:
             title=str(value.get("title") or ""), text=str(value.get("text") or ""),
             output=str(value.get("output") or ""),
             events=tuple(dict(e) for e in (value.get("events") or ()) if isinstance(e, Mapping)),
+            clone=dict(value["clone"]) if isinstance(value.get("clone"), Mapping) else {},
         )
 
     def validated(self) -> "CloudSessionPayload":
@@ -128,6 +135,8 @@ class CloudSession:
             "updated_at": self.updated_at.isoformat(),
             "last_activity_at": self.last_activity_at.isoformat(),
             "archived_at": self.archived_at.isoformat() if self.archived_at else None,
+            # None until a clone has been started; shape is CloneStatus.as_dict().
+            "clone": dict(self.payload.clone) if self.payload.clone else None,
         }
         if with_payload:
             out.update({"text": self.payload.text, "output": self.payload.output,

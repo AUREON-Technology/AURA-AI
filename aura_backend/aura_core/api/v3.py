@@ -3691,10 +3691,28 @@ def build_router(container: Any, *, authenticator: Any, rate_limiter: Any = None
     register_cloud_session_ops(
         router, container, principal=principal, idempotent=idempotent, Depends=Depends,
         JSONResponse=JSONResponse, enforce_rate_limit=enforce_rate_limit, Request=Request,
+        require_cloud=require_cloud,
     )
     register_cloud_retention_admin(
         router, container, principal=principal, require_super_admin=require_super_admin, Depends=Depends,
         JSONResponse=JSONResponse,
+    )
+
+    from .cloud_session_files import register_cloud_session_file_ops
+
+    async def cloud_capabilities(caller: Principal) -> tuple[str, ...]:
+        """What a cloud request's tool call runs with: the caller's grants, and for a customer the
+        Engineer their plan gives (plus the marker ``admit_turn`` stamps), so the tool layer applies
+        the same rules to an Undo tap as to a turn (ADR-072 WP-08)."""
+        caps = tuple(granted(caller))
+        if "engineer_agent" not in caps and await engineer_granted(caller):
+            caps = (*caps, "engineer_agent", ENGINEER_VIA_PLAN)
+        return caps
+
+    register_cloud_session_file_ops(
+        router, container, principal=principal, idempotent=idempotent, Depends=Depends,
+        JSONResponse=JSONResponse, enforce_rate_limit=enforce_rate_limit, Request=Request, Query=Query,
+        engineer_granted=engineer_granted, require_cloud=require_cloud, capabilities_for=cloud_capabilities,
     )
 
     from .usage import register_usage_ops
@@ -3912,6 +3930,7 @@ async def refresh_scrape_gauges(container: Any) -> None:
     has to answer when things are down, so its worst case is the slowest read, not their sum.
     """
     from .scrape_health import refresh_datastore_gauges, refresh_provider_gauges
+    from .cloud_scrape import refresh_cloud_gauges
 
     async def guarded(what: str, read: Any) -> None:
         try:
@@ -3927,6 +3946,7 @@ async def refresh_scrape_gauges(container: Any) -> None:
         guarded("datastore", refresh_datastore_gauges),
         guarded("provider", refresh_provider_gauges),
         guarded("outbox", _refresh_outbox_gauges),
+        guarded("cloud sandbox", refresh_cloud_gauges),
     )
 
 
