@@ -8025,4 +8025,37 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String get markdownImageLoadFailed => 'تعذّر تحميل هذه الصورة';
+
+  @override
+  String get engineeringGithubNeedsReconnect =>
+      'GitHub مربوط، بس AURA مش قادر يستخدمه';
+
+  @override
+  String get engineeringGithubReconnect => 'اربط GitHub تاني';
+
+  @override
+  String get engineeringGithubReasonExpired =>
+      'GitHub مبقاش بيقبل تسجيل الدخول المحفوظ (انتهى أو اتلغى). اربط تاني عشان الـ Engineer يرجعله أدوات GitHub.';
+
+  @override
+  String get engineeringGithubReasonGeneric =>
+      'الـ Engineer مش قادر يستخدم ربط GitHub ده دلوقتي. إعادة الربط بتحلها غالباً.';
+
+  @override
+  String get engineeringGithubDisconnectTitle => 'تفصل GitHub؟';
+
+  @override
+  String get engineeringGithubDisconnectBody =>
+      'أدوات GitHub بتاعة الـ Engineer (المستودعات والفروع وطلبات الدمج) هتوقف لحد ما تربط تاني.';
+
+  @override
+  String get engineeringGithubTimedOut =>
+      'العملية ما خلصتش. لو وافقت لـ AURA على GitHub، اتأكد تاني؛ غير كده جرّب تاني.';
+
+  @override
+  String get engineeringGithubTryAgain => 'جرّب تاني';
+
+  @override
+  String get engineeringGithubChecksFailed =>
+      'معرفناش نتأكد من GitHub دلوقتي. اتأكد من النت وبعدين اتأكد تاني.';
 }

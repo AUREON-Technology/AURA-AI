@@ -738,7 +738,7 @@
   },
   "chatStopGenerating": "Stop generating",
   "@chatStopGenerating": {
-    "description": "Composer Stop button tooltip/label (mirrors kStopGeneratingLabel)"
+    "description": "Composer Stop button tooltip/label"
   },
   "chatSend": "Send",
   "@chatSend": {
@@ -9469,5 +9469,23 @@
   "markdownImageTapToLoad": "Image from {host} - tap to load",
   "@markdownImageTapToLoad": {"description": "Chat markdown: placeholder for a remote image that is only fetched after a tap", "placeholders": {"host": {"type": "String"}}},
   "markdownImageLoadFailed": "Couldn't load this image",
-  "@markdownImageLoadFailed": {"description": "Chat markdown: remote image failed to load"}
+  "@markdownImageLoadFailed": {"description": "Chat markdown: remote image failed to load"},
+  "engineeringGithubNeedsReconnect": "GitHub is linked, but AURA can't use it",
+  "@engineeringGithubNeedsReconnect": {"description": "GitHub connect: status when the stored connection no longer works"},
+  "engineeringGithubReconnect": "Reconnect GitHub",
+  "@engineeringGithubReconnect": {"description": "GitHub connect: button that connects again when the stored connection no longer works"},
+  "engineeringGithubReasonExpired": "GitHub no longer accepts the saved sign-in (it expired or was revoked). Reconnect to give the Engineer its GitHub tools back.",
+  "@engineeringGithubReasonExpired": {"description": "GitHub connect: why the connection is unusable - token expired or revoked"},
+  "engineeringGithubReasonGeneric": "The Engineer can't use this GitHub connection right now. Reconnecting usually fixes it.",
+  "@engineeringGithubReasonGeneric": {"description": "GitHub connect: why the connection is unusable - any other reason"},
+  "engineeringGithubDisconnectTitle": "Disconnect GitHub?",
+  "@engineeringGithubDisconnectTitle": {"description": "GitHub connect: disconnect confirmation title"},
+  "engineeringGithubDisconnectBody": "The Engineer's GitHub tools (repositories, branches, pull requests) stop working until you connect again.",
+  "@engineeringGithubDisconnectBody": {"description": "GitHub connect: disconnect confirmation text"},
+  "engineeringGithubTimedOut": "This didn't finish. If you approved AURA on GitHub, check again; otherwise try again.",
+  "@engineeringGithubTimedOut": {"description": "GitHub connect: shown after the five-minute wait ran out"},
+  "engineeringGithubTryAgain": "Try again",
+  "@engineeringGithubTryAgain": {"description": "GitHub connect: start the connection again after the wait ran out"},
+  "engineeringGithubChecksFailed": "We couldn't check GitHub just now. Check your connection, then check again.",
+  "@engineeringGithubChecksFailed": {"description": "GitHub connect: shown after several failed status checks in a row"}
 }

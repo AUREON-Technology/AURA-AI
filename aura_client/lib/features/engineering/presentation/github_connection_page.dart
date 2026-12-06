@@ -12,6 +12,7 @@ import 'package:aura_client/core/network/aura_failure.dart';
 import 'package:aura_client/core/network/aura_failure_view.dart';
 import 'package:aura_client/core/platform/pending_window.dart';
 import 'package:aura_client/l10n/l10n.dart';
+import '../../workspaces/presentation/workspace_providers.dart' show confirm;
 
 import '../data/github_integration_repository.dart';
 
@@ -40,6 +41,10 @@ class GithubConnectionPage extends ConsumerWidget {
       body: RefreshIndicator(
         onRefresh: () => ref.refresh(githubConnectionStatusProvider.future),
         child: statusAsync.when(
+          // A re-check (the poll after Connect) must not replace the page: while there is a
+          // status to show, a reload or one failed check keeps showing it.
+          skipLoadingOnReload: true,
+          skipError: true,
           data: (status) => _StatusView(status: status),
           loading: () => const Center(child: CircularProgressIndicator()),
           error: (err, _) => ListView(
@@ -54,6 +59,17 @@ class GithubConnectionPage extends ConsumerWidget {
       ),
     );
   }
+}
+
+/// What to tell the person when GitHub is linked but the Engineer cannot use it. [reason] is the
+/// server's own word for why; the ones it is known to use get their own sentence, anything else
+/// the general one (never the raw string).
+String githubReasonText(String? reason, AppLocalizations l10n) {
+  final r = (reason ?? '').toLowerCase();
+  if (r.contains('expire') || r.contains('revoke') || r.contains('invalid') || r.contains('unauthorized')) {
+    return l10n.engineeringGithubReasonExpired;
+  }
+  return l10n.engineeringGithubReasonGeneric;
 }
 
 /// What Connect managed: [opened] says a browser window now shows GitHub; [url] is the address
@@ -94,6 +110,9 @@ final githubAuthorizeLauncherProvider = Provider<Future<GithubLaunch> Function()
 const githubConnectWaitFor = Duration(minutes: 5);
 const githubConnectPollEvery = Duration(seconds: 3);
 
+/// Failed checks in a row after which the wait is given up (one blip must not end it).
+const githubConnectMaxPollErrors = 3;
+
 class _StatusView extends ConsumerStatefulWidget {
   const _StatusView({required this.status});
 
@@ -109,6 +128,14 @@ class _StatusViewState extends ConsumerState<_StatusView> {
   /// Connect opened GitHub and the account is not linked yet.
   bool _waiting = false;
 
+  /// The wait ran out without the account being linked (audit G-03 follow-up): not a spinner any
+  /// more, a "didn't finish" state with a way to try again.
+  bool _timedOut = false;
+
+  /// Several checks in a row failed, so the wait was given up.
+  bool _checksFailed = false;
+  int _consecutiveErrors = 0;
+
   /// GitHub's address when the browser would not open it: shown as a link to open or copy.
   String? _manualUrl;
   Timer? _poll;
@@ -116,22 +143,46 @@ class _StatusViewState extends ConsumerState<_StatusView> {
 
   void _check() => ref.invalidate(githubConnectionStatusProvider);
 
+  @override
+  void initState() {
+    super.initState();
+    // Counts failed checks while waiting. A page-level error never reaches here (the page keeps
+    // the last status), so this is the only place a failed poll is noticed.
+    ref.listenManual(githubConnectionStatusProvider, (previous, next) {
+      if (next.hasError && !next.isLoading) {
+        _consecutiveErrors++;
+        if (_waiting && _consecutiveErrors >= githubConnectMaxPollErrors) {
+          _stopWaiting();
+          setState(() => _checksFailed = true);
+        }
+      } else if (next.hasValue && !next.isLoading && !next.hasError) {
+        _consecutiveErrors = 0;
+      }
+    });
+  }
+
   void _startWaiting() {
     _stopWaiting();
     // Counted in ticks, not wall-clock time, so it is the same under a test's fake clock.
     final ticks = githubConnectWaitFor.inMilliseconds ~/ githubConnectPollEvery.inMilliseconds;
     _poll = Timer.periodic(githubConnectPollEvery, (timer) {
       if (timer.tick > ticks) {
-        // Still offered by "Check now" and pull to refresh; no need to poll for ever.
-        _poll?.cancel();
-        _poll = null;
+        // Still offered by "Check now" and pull to refresh; no need to poll for ever. The spinner
+        // goes with it: it must not promise progress nobody is making.
+        _stopWaiting();
+        setState(() => _timedOut = true);
         return;
       }
       _check();
     });
     // Back from the browser: the most likely moment the account was just linked.
     _lifecycle = AppLifecycleListener(onResume: _check);
-    setState(() => _waiting = true);
+    setState(() {
+      _waiting = true;
+      _timedOut = false;
+      _checksFailed = false;
+      _consecutiveErrors = 0;
+    });
   }
 
   void _stopWaiting() {
@@ -145,8 +196,12 @@ class _StatusViewState extends ConsumerState<_StatusView> {
   @override
   void didUpdateWidget(covariant _StatusView oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (_waiting && widget.status.connected && !oldWidget.status.connected) {
+    final wasWorking = oldWidget.status.connected && oldWidget.status.usable;
+    final isWorking = widget.status.connected && widget.status.usable;
+    if ((_waiting || _timedOut) && isWorking && !wasWorking) {
       _stopWaiting();
+      _timedOut = false;
+      _checksFailed = false;
       final login = widget.status.githubLogin;
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (!mounted) return;
@@ -200,6 +255,17 @@ class _StatusViewState extends ConsumerState<_StatusView> {
   }
 
   Future<void> _disconnect() async {
+    final l10n = context.l10n;
+    // Disconnecting is one tap away from "Connected", and it switches the Engineer's GitHub tools
+    // off, so it asks first (audit G-06).
+    final sure = await confirm(
+      context,
+      title: l10n.engineeringGithubDisconnectTitle,
+      body: l10n.engineeringGithubDisconnectBody,
+      action: l10n.engineeringGithubDisconnect,
+      destructive: true,
+    );
+    if (!sure || !mounted) return;
     setState(() => _busy = true);
     try {
       await disconnectGithub(ref.read(auraApiClientProvider));
@@ -220,6 +286,9 @@ class _StatusViewState extends ConsumerState<_StatusView> {
   Widget build(BuildContext context) {
     final palette = AuraPalette.of(context);
     final status = widget.status;
+    // Linked and usable by the Engineer; a stored-but-dead token is neither "connected" nor
+    // "not connected" (audit G-03).
+    final working = status.connected && status.usable;
 
     return ListView(
       padding: const EdgeInsets.all(AuraSpacing.md),
@@ -231,13 +300,19 @@ class _StatusViewState extends ConsumerState<_StatusView> {
               Row(
                 children: [
                   Icon(
-                    status.connected ? Icons.check_circle : Icons.link_off,
-                    color: status.connected ? palette.success : palette.textSecondary,
+                    status.needsReconnect
+                        ? Icons.warning_amber_rounded
+                        : (status.connected ? Icons.check_circle : Icons.link_off),
+                    color: status.needsReconnect
+                        ? palette.warning
+                        : (status.connected ? palette.success : palette.textSecondary),
                   ),
                   const SizedBox(width: AuraSpacing.sm),
                   Expanded(
                     child: Text(
-                      status.connected
+                      status.needsReconnect
+                          ? context.l10n.engineeringGithubNeedsReconnect
+                          : status.connected
                           ? (status.githubLogin == null
                               ? context.l10n.engineeringGithubConnectedUnknown
                               : context.l10n.engineeringGithubConnectedAs(status.githubLogin!))
@@ -256,12 +331,14 @@ class _StatusViewState extends ConsumerState<_StatusView> {
               ],
               const SizedBox(height: AuraSpacing.md),
               Text(
-                status.connected
-                    ? context.l10n.engineeringGithubConnectedBody
-                    : context.l10n.engineeringGithubDisconnectedBody,
+                status.needsReconnect
+                    ? githubReasonText(status.reason, context.l10n)
+                    : status.connected
+                        ? context.l10n.engineeringGithubConnectedBody
+                        : context.l10n.engineeringGithubDisconnectedBody,
                 style: TextStyle(color: palette.textSecondary),
               ),
-              if (_waiting && !status.connected) ...[
+              if (_waiting && !working) ...[
                 const SizedBox(height: AuraSpacing.md),
                 Row(
                   key: const Key('github-waiting'),
@@ -282,7 +359,53 @@ class _StatusViewState extends ConsumerState<_StatusView> {
                   ],
                 ),
               ],
-              if (_manualUrl case final url? when !status.connected) ...[
+              if (_timedOut && !working) ...[
+                const SizedBox(height: AuraSpacing.md),
+                Column(
+                  key: const Key('github-timed-out'),
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      context.l10n.engineeringGithubTimedOut,
+                      style: TextStyle(fontSize: 13, color: palette.textSecondary),
+                    ),
+                    Row(children: [
+                      TextButton(
+                        key: const Key('github-check-now'),
+                        onPressed: _check,
+                        child: Text(context.l10n.engineeringGithubCheckNow),
+                      ),
+                      TextButton(
+                        key: const Key('github-try-again'),
+                        onPressed: _busy ? null : _connect,
+                        child: Text(context.l10n.engineeringGithubTryAgain),
+                      ),
+                    ]),
+                  ],
+                ),
+              ],
+              if (_checksFailed && !working) ...[
+                const SizedBox(height: AuraSpacing.md),
+                Column(
+                  key: const Key('github-checks-failed'),
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      context.l10n.engineeringGithubChecksFailed,
+                      style: TextStyle(fontSize: 13, color: palette.textSecondary),
+                    ),
+                    TextButton(
+                      key: const Key('github-check-now'),
+                      onPressed: () {
+                        setState(() => _checksFailed = false);
+                        _check();
+                      },
+                      child: Text(context.l10n.engineeringGithubCheckNow),
+                    ),
+                  ],
+                ),
+              ],
+              if (_manualUrl case final url? when !working) ...[
                 const SizedBox(height: AuraSpacing.md),
                 Text(
                   context.l10n.engineeringGithubLinkHint,
@@ -321,16 +444,38 @@ class _StatusViewState extends ConsumerState<_StatusView> {
                 ]),
               ],
               const SizedBox(height: AuraSpacing.lg),
-              AuraButton(
-                label: status.connected ? context.l10n.engineeringGithubDisconnect : context.l10n.engineeringGithubConnect,
-                variant: status.connected
-                    ? AuraButtonVariant.destructive
-                    : AuraButtonVariant.primary,
-                icon: status.connected ? Icons.link_off : Icons.link,
-                loading: _busy,
-                expand: true,
-                onPressed: _busy ? null : (status.connected ? _disconnect : _connect),
-              ),
+              if (status.needsReconnect) ...[
+                // Goes through the ordinary connect flow; the stored token is replaced when GitHub
+                // sends the person back.
+                AuraButton(
+                  key: const Key('github-reconnect'),
+                  label: context.l10n.engineeringGithubReconnect,
+                  icon: Icons.refresh,
+                  loading: _busy,
+                  expand: true,
+                  onPressed: _busy ? null : _connect,
+                ),
+                const SizedBox(height: AuraSpacing.sm),
+                AuraButton(
+                  key: const Key('github-disconnect'),
+                  label: context.l10n.engineeringGithubDisconnect,
+                  icon: Icons.link_off,
+                  variant: AuraButtonVariant.ghost,
+                  expand: true,
+                  onPressed: _busy ? null : _disconnect,
+                ),
+              ] else
+                AuraButton(
+                  key: const Key('github-disconnect'),
+                  label: status.connected ? context.l10n.engineeringGithubDisconnect : context.l10n.engineeringGithubConnect,
+                  variant: status.connected
+                      ? AuraButtonVariant.destructive
+                      : AuraButtonVariant.primary,
+                  icon: status.connected ? Icons.link_off : Icons.link,
+                  loading: _busy,
+                  expand: true,
+                  onPressed: _busy ? null : (status.connected ? _disconnect : _connect),
+                ),
             ],
           ),
         ),

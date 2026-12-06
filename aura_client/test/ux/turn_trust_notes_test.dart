@@ -14,6 +14,9 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:aura_client/core/design_system/design_system.dart';
 import 'package:aura_client/features/chat/data/turn_meta.dart';
 import 'package:aura_client/features/chat/presentation/widgets/turn_status_row.dart';
+import 'package:aura_client/l10n/generated/app_localizations_en.dart';
+
+final _l10n = AppLocalizationsEn();
 
 Widget _wrap(Widget child) => MaterialApp(
       theme: AuraThemeV2.dark,
@@ -28,7 +31,7 @@ void main() {
         meta: TurnMeta(tainted: true),
         hasCitations: true,
       )));
-      expect(find.text(TurnStatusRow.quarantinedContextCopy), findsOneWidget);
+      expect(find.text(_l10n.chatTurnQuarantined), findsOneWidget);
     });
 
     testWidgets('is silent on an ordinary turn', (tester) async {
@@ -36,7 +39,7 @@ void main() {
         meta: TurnMeta(),
         hasCitations: true,
       )));
-      expect(find.text(TurnStatusRow.quarantinedContextCopy), findsNothing);
+      expect(find.text(_l10n.chatTurnQuarantined), findsNothing);
     });
 
     testWidgets('says what is prevented, not just that something is off',
@@ -60,7 +63,7 @@ void main() {
       )));
 
       final quarantine = tester.getTopLeft(
-        find.text(TurnStatusRow.quarantinedContextCopy),
+        find.text(_l10n.chatTurnQuarantined),
       );
       final redacted = tester.getTopLeft(
         find.text('This answer was redacted by a safety check.'),

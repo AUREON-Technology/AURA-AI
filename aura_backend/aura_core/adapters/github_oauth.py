@@ -19,10 +19,12 @@ __all__ = [
     "exchange_code",
     "refresh_access_token",
     "fetch_authenticated_user",
+    "revoke_token",
 ]
 
 _TOKEN_URL = "https://github.com/login/oauth/access_token"
 _USER_URL = "https://api.github.com/user"
+_APP_TOKEN_URL = "https://api.github.com/applications/{client_id}/token"
 
 
 class GitHubOAuthError(RuntimeError):
@@ -122,3 +124,40 @@ async def fetch_authenticated_user(access_token: str) -> Mapping[str, Any]:
             f"could not fetch the authenticated GitHub user: HTTP {response.status_code}"
         )
     return response.json()
+
+
+async def revoke_token(
+    *, client_id: str, client_secret: str, access_token: str,
+    transport: Any = None, timeout_s: float = 10.0,
+) -> bool:
+    """Best-effort "Delete an app token" (``DELETE /applications/{client_id}/token``).
+
+    Basic auth with the App's own ``client_id:client_secret`` and the token in the JSON body
+    (GitHub docs, REST > Apps > OAuth applications; 204 on success; covers ``ghu_`` tokens of
+    GitHub Apps). Never raises and never logs the token: the caller deletes the local row either
+    way, so a failure here must not block that. Returns whether GitHub answered 204.
+    ``transport`` is an ``httpx`` transport for tests.
+    """
+    import logging
+
+    log = logging.getLogger("aura.github_oauth")
+    if not (client_id and client_secret and access_token):
+        return False
+    try:
+        import httpx
+
+        async with httpx.AsyncClient(timeout=timeout_s, transport=transport) as client:
+            response = await client.request(
+                "DELETE",
+                _APP_TOKEN_URL.format(client_id=client_id),
+                auth=(client_id, client_secret),
+                json={"access_token": access_token},
+                headers={"Accept": "application/vnd.github+json"},
+            )
+    except Exception as exc:  # noqa: BLE001 -- best effort by contract
+        log.warning("GitHub token revoke failed: %s", type(exc).__name__)
+        return False
+    if response.status_code != 204:
+        log.warning("GitHub token revoke refused: HTTP %s", response.status_code)
+        return False
+    return True

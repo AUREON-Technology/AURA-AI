@@ -17,12 +17,6 @@ import 'chat_model_chip.dart';
 import 'voice_recorder_button.dart';
 import 'package:aura_client/l10n/l10n.dart';
 
-/// English tooltip and screen-reader label of the composer's Stop button.
-///
-/// The widget reads `chatStopGenerating` from `app_en.arb`; this constant mirrors that
-/// value so tests can find the button by tooltip.
-const kStopGeneratingLabel = 'Stop generating';
-
 class ChatComposer extends ConsumerWidget {
   final TextEditingController controller;
   final bool isMobile;
