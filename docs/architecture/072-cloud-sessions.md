@@ -2,7 +2,7 @@
 
 **Status:** Proposed (draft 2026-12-06; **nothing is built**) · **Amends:** ADR-013 (workspaces are now reachable from a bound session), ADR-014 (unchanged rule, new caller), the `AURA_ENGINEER_FOR_CUSTOMERS` startup rule (`config/settings.py`, "phase 1b") · **Reads with:** ADR-006, ADR-011, ADR-013, ADR-014, ADR-029, ADR-060, the Railway sandbox plan (`docs/plans/railway-sandboxes-plan.md`) · **Specs:** `docs/superpowers/specs/2026-12-04-aura-engineer-phone-redesign-design.md` (phase 5) and `2026-12-04-aura-desktop-ide-redesign-design.md` (4.6) · **Readiness:** `docs/module-readiness/engineer-agent/cloud-sessions/2026-12-06/`.
 
-**Provenance.** Decisions 1, 3, 4 and 5 below are the owner's answers of 2026-12-06 (D1-D4 in the readiness report) or earlier approved specs. Items marked **Recommendation** are proposals the owner has **not** approved. This ADR does not become Accepted until the owner says so; no work package may rely on a Recommendation before then.
+**Provenance.** Decisions 1, 3, 4 and 5 below are the owner's answers of 2026-12-06 (D1-D4 in the readiness report) or earlier approved specs. The three items marked **Recommendation** (decisions 1, 4 and 5) were **approved by the owner on 2026-12-06** (D5). The remaining open decisions below are not approved, and this ADR does not become Accepted until the owner says so; no work package may rely on an open decision before then.
 
 ## Problem
 
@@ -24,7 +24,7 @@ A **cloud session** is one server-side record bound for life to one GitHub repos
 * "Stop all" must still reach every running turn, including server-run ones.
 * The kernel stays the only execution path (CLAUDE.md, ADR-006). Server-run changes **who holds the stream**, not what may execute.
 * **At most one open session per (owner, repository)**, enforced by a database constraint, not by a check (spec call 13). A second create returns the existing one.
-* The record is its own table (**Recommendation:** not a reuse of `aura_remote_sessions`, whose rows hang off a desktop device link and are cascade-deleted with it). Alembic migration with a working `downgrade()`, covered by `tests/load/test_migration_roundtrip_postgres.py`.
+* The record is its own table (**Approved, D5:** not a reuse of `aura_remote_sessions`, whose rows hang off a desktop device link and are cascade-deleted with it). Alembic migration with a working `downgrade()`, covered by `tests/load/test_migration_roundtrip_postgres.py`.
 * Status vocabulary extends the IDE's: `running`, `waiting_approval`, `done`, `failed`, `stopped`, `expired`. "Waiting at the computer" does not exist for cloud sessions.
 * A cloud session never reaches a paired computer, and desktop work never moves to the cloud silently (IS 4.6, plan decision 8). The cloud/no-code pairing exception in the phone spec section 11 stands: any signed-in device of the owner may follow and approve, under today's confirmation rules; auto-approve does not apply.
 
@@ -58,15 +58,15 @@ Isolation is the point of this ADR's highest-risk change: one customer's reposit
 Events, text, command output, diffs and file contents of a cloud session are **encrypted at rest** and **deleted 30 days after last activity**, with the chat, when the person deletes the session, and on **account erasure**, which also deletes the workspace, its checkpoints and any sandbox at the vendor. The workspace's own 72-hour unused expiry (plan decision 9) stays and is shorter than the record's.
 
 * **This is not end-to-end encryption.** The server must read a session to run it, unlike synced chats whose ciphertext it cannot open (ADR-032). The consent notice must say so.
-* **Recommendation:** application-level encryption of the payload columns with a key held outside the database (a deployment secret) and a documented rotation path; the exact key store is the builder's call, recorded in the implementation PR.
+* **Approved, D5:** application-level encryption of the payload columns with a key held outside the database (a deployment secret) and a documented rotation path; the exact key store is the builder's call, recorded in the implementation PR.
 * A purge job and an orphan sweeper (a vendor call that succeeded before its record was written) are required; production has no Celery worker or beat today, so the plan must name where they run.
 
 ### 5. Changed files, diffs, content and Undo from the cloud workspace (spec 6.4)
 
-**Recommendation (not approved):** an HTTP read of a cloud session's **changed files** is an exception to "no route reads a user's files" (ADR-006/011, BACKEND_STATUS 2026-11-23). The reasons for that rule were about a user's own computer, reachable only through the daemon; a server workspace is the platform's own sandbox holding a checkout the person put there.
+**Approved, D5:** an HTTP read of a cloud session's **changed files** is an exception to "no route reads a user's files" (ADR-006/011, BACKEND_STATUS 2026-11-23). The reasons for that rule were about a user's own computer, reachable only through the daemon; a server workspace is the platform's own sandbox holding a checkout the person put there.
 
 * Reads are owner-scoped, list only files the session changed, refuse secret paths (as `/engineering/runs/{id}/file` does), and cap size.
-* **Undo** restores a file's prior content. Recommended: it executes as a server-side tool call under the session's rules, is recorded in run history, and is **not** a free-form file-write route. Whether Undo may run while the session's context is quarantined is open (below).
+* **Undo** restores a file's prior content. Approved: it executes as a server-side tool call under the session's rules, is recorded in run history, and is **not** a free-form file-write route. Whether Undo may run while the session's context is quarantined is open (below).
 * Nothing proxies commands or arbitrary reads to a user's machine; that stays forbidden.
 
 ### 6. Allowance, capacity and consent (from the Railway plan, now required for customers)
@@ -97,7 +97,7 @@ Monthly sandbox hours per plan (setting, starting at 20 per seat, Team pooled) p
 
 ## Open decisions (owner)
 
-1. Approve Recommendations in decisions 1 (separate table), 4 (key store) and 5 (the file-read exception and Undo as a tool call).
+1. ~~Approve Recommendations in decisions 1, 4 and 5~~ **Approved 2026-12-06 (D5):** separate table; application-level encryption with a key held outside the database (the exact key store is still the builder's call, recorded in the implementation PR); the file-read exception and Undo as a tool call.
 2. Whether Undo may run when the session's context is quarantined (ADR-006 taint).
 3. Plan decision 8 (a desktop/cloud switch per conversation) versus the spec's choice at session creation: this ADR assumes the **sheet chooses at creation and the kind is fixed**.
 4. Per-seat hours, platform cap, Team pooling and downgrade handling (plan defaults).

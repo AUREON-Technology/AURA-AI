@@ -1,6 +1,6 @@
 # 02 Business interview and decisions
 
-Four material questions were asked, one at a time, 2026-12-06. Answers are the user's.
+Four material questions were asked (D5 was a later approval of ADR-072's recommendations), one at a time, 2026-12-06. Answers are the user's.
 
 | ID | Question | Options offered | Answer | Source | Affects |
 |---|---|---|---|---|---|
@@ -8,6 +8,7 @@ Four material questions were asked, one at a time, 2026-12-06. Answers are the u
 | D2 | How do cloud sessions coexist with customer Engineer? | (a) per-caller gate, relax startup refusal (recommended); (b) keep refusal; (c) open to customers (Pro/Team) | **(c)** | USER | **Supersedes spec P6.** Needs per-caller gate, metering, consent, erasure, customer isolation, entitlement checks |
 | D3 | What happens to the sandbox while an approval waits? | (a) checkpoint, release, restore on approve (recommended); (b) keep running, shorten hold; (c) keep running 24 h | **(a)** | USER | Approval path, hours metering, resume tests |
 | D4 | Retention and protection of session records | (a) encrypted, 30 days after last activity (recommended); (b) 90 days; (c) until user deletes | **(a)** | USER | Purge job, erasure, ADR, consent wording |
+| D5 | Approve the three open recommendations in ADR-072 (decisions 1, 4, 5) | approve / change | **Approved** (2026-12-06, "approve the recommendations in ADR-072") | USER | Separate cloud-session table; application-level encryption with an external key; HTTP read of changed files and Undo as a server-side tool call (ADR-006/011 exception). Does **not** approve the ADR as a whole |
 
 ## Inherited decisions (do not re-ask)
 

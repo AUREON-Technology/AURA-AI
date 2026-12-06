@@ -328,7 +328,7 @@ projects, counts, output and computer files and diffs. In addition:
   are server-run and survive the device; one open session per owner and repository is a database
   constraint; the per-request eligibility checks, consent, hours allowance, per-person capacity and
   the `GET /agents` `execution` block are part of this work; a save on turn end and a production
-  reaper are required; an HTTP read of a session's changed files is a proposed, not yet approved,
+  reaper are required; an HTTP read of a session's changed files, approved 2026-12-06 (ADR-072 D5), is an
   exception to ADR-006/011.)*
 - **Project files:** attach, list and remove documents on a project, and make them available to its
   sessions.
