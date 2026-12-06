@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import 'package:aura_client/core/design_system/design_system.dart';
+import 'package:aura_client/core/network/aura_failure.dart';
 import 'package:aura_client/core/platform/aura_platform.dart';
 import 'package:aura_client/l10n/l10n.dart';
 
@@ -49,7 +50,23 @@ class _OnboardingPageState extends ConsumerState<OnboardingPage> {
   }
 
   Future<void> _finish() async {
-    await ref.read(onboardingGateProvider.notifier).complete();
+    try {
+      await ref.read(onboardingGateProvider.notifier).complete();
+    } catch (e) {
+      // Saving the "seen" flag can fail (secure storage unavailable). Stay on the page, say so
+      // without the exception's text, and let the user try again rather than silently doing
+      // nothing (UI-026).
+      if (!mounted) return;
+      final failure = AuraFailure.from(e);
+      AuraSnackbar.show(
+        context,
+        message: failure.title,
+        kind: AuraSnackbarKind.error,
+        actionLabel: context.l10n.retry,
+        onAction: _finish,
+      );
+      return;
+    }
     if (mounted) context.go(appLandingRoute);
   }
 

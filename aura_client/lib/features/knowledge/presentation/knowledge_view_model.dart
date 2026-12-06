@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/ai/knowledge/knowledge_center.dart';
 import '../../../core/network/aura_api_error.dart';
+import '../../../core/network/aura_failure.dart';
 import '../../../core/network/idempotency.dart';
 import '../../../core/workspaces/active_workspace.dart';
 import '../domain/knowledge_document.dart';
@@ -12,7 +13,9 @@ import 'package:aura_client/l10n/l10n.dart';
 
 class KnowledgeUiState {
   final bool loading;
-  final String? error;
+  /// The failure itself, not its text, so the page renders it through `AuraFailureView` with a
+  /// Retry and the gateway's own wording never reaches the screen (UI-007).
+  final AuraFailure? error;
   final List<KnowledgeDocument> documents;
   final KnowledgeSearchResult? search;
   final String? ingestMessage;
@@ -31,7 +34,7 @@ class KnowledgeUiState {
 
   KnowledgeUiState copyWith({
     bool? loading,
-    String? error,
+    AuraFailure? error,
     bool clearError = false,
     List<KnowledgeDocument>? documents,
     KnowledgeSearchResult? search,
@@ -174,12 +177,9 @@ class KnowledgeViewModel extends Notifier<KnowledgeUiState> {
       }
       if (!_current(generation)) return;
       state = state.copyWith(loading: false, documents: docs, cag: cag);
-    } on AuraApiError catch (e) {
-      if (!_current(generation)) return;
-      state = state.copyWith(loading: false, error: e.message);
     } catch (e) {
       if (!_current(generation)) return;
-      state = state.copyWith(loading: false, error: e.toString());
+      state = state.copyWith(loading: false, error: AuraFailure.from(e));
     }
   }
 
@@ -281,7 +281,7 @@ class KnowledgeViewModel extends Notifier<KnowledgeUiState> {
           );
       await refresh();
     } on AuraApiError catch (e) {
-      state = state.copyWith(error: e.message);
+      state = state.copyWith(error: AuraFailure.from(e));
     }
   }
 }
