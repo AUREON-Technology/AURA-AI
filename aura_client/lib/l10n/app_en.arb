@@ -609,6 +609,10 @@
   "@loginSessionEndedPlanRequired": {
     "description": "Banner shown after the desktop session ended because the plan no longer includes the desktop Engineer (WP11)"
   },
+  "loginSignOutWipeFailed": "You're signed out, but this device could not erase its saved data. It will be removed the next time you sign in.",
+  "@loginSignOutWipeFailed": {
+    "description": "Banner on the login page after a sign-out whose local data wipe failed"
+  },
   "loginGoogle": "Sign in with Google",
   "@loginGoogle": {
     "description": "Native Google sign-in button"
@@ -7403,7 +7407,7 @@
   "@desktopSignInDone": {
     "description": "Web desktop sign-in page: success, the browser is going back to the desktop app"
   },
-  "desktopSignInDoneHint": "If nothing happens, switch back to the desktop app. You can close this tab.",
+  "desktopSignInDoneHint": "If the desktop app did not pick it up, use the button above (it works once and expires in a minute), or start again from the desktop app. You can close this tab afterwards.",
   "@desktopSignInDoneHint": {
     "description": "Web desktop sign-in page: shown under the success message"
   },
@@ -9427,5 +9431,35 @@
       "name": {"type": "String"},
       "mb": {"type": "String"}
     }
-  }
+  },
+  "identityPopupBlocked": "Your browser blocked the sign-in window. Allow pop-ups for this site, then try again.",
+  "@identityPopupBlocked": {"description": "Sign-in failure on the web: the browser blocked the provider's pop-up window"},
+  "identityNotConfigured": "This sign-in method isn't set up for AURA yet. Choose another way to sign in.",
+  "@identityNotConfigured": {"description": "Sign-in failure: the provider is not configured for this app or this site's domain"},
+  "engineeringGithubLinkHint": "Your browser didn't open GitHub. Open this link to continue, or copy it into a new tab.",
+  "@engineeringGithubLinkHint": {"description": "GitHub connect: shown with the authorization link when the browser would not open it"},
+  "engineeringGithubOpenLink": "Open GitHub",
+  "@engineeringGithubOpenLink": {"description": "GitHub connect: button that opens the authorization link"},
+  "engineeringGithubCopyLink": "Copy link",
+  "@engineeringGithubCopyLink": {"description": "GitHub connect: button that copies the authorization link"},
+  "engineeringGithubLinkCopied": "Link copied. Paste it into a browser tab to continue.",
+  "@engineeringGithubLinkCopied": {"description": "GitHub connect: snackbar after copying the authorization link"},
+  "twoStepEnterKeyWeb": "In your authenticator app, choose to add an account with a setup key, enter this key, then type the 6-digit code it shows.",
+  "@twoStepEnterKeyWeb": {"description": "Two-step setup on the web: there is no button that opens an authenticator app"},
+  "desktopSignInConfirmTarget": "Sign in to the AURA desktop app on this computer (port {port}).",
+  "@desktopSignInConfirmTarget": {"description": "Desktop sign-in confirmation: where the sign-in will be sent", "placeholders": {"port": {"type": "int"}}},
+  "desktopSignInConfirmHint": "Continue only if you just started this from the AURA desktop app. If someone sent you this link, close this tab.",
+  "@desktopSignInConfirmHint": {"description": "Desktop sign-in confirmation: warning"},
+  "desktopSignInContinue": "Continue",
+  "@desktopSignInContinue": {"description": "Desktop sign-in confirmation: button"},
+  "desktopSignInReplacesSession": "You're already signed in to AURA in this browser. Continuing replaces that sign-in in your other open AURA tabs, and this browser is signed out afterwards.",
+  "@desktopSignInReplacesSession": {"description": "Desktop sign-in confirmation: warning when the browser already holds a session"},
+  "desktopSignInOpenApp": "Open the AURA desktop app",
+  "@desktopSignInOpenApp": {"description": "Desktop sign-in: button that hands the one-time code to the desktop app again"},
+  "desktopSignInSignOutFailed": "This browser could not be signed out. Open AURA's Settings and sign out here, especially on a shared computer.",
+  "@desktopSignInSignOutFailed": {"description": "Desktop sign-in: sign-out failed after the hand-off"},
+  "markdownImageTapToLoad": "Image from {host} - tap to load",
+  "@markdownImageTapToLoad": {"description": "Chat markdown: placeholder for a remote image that is only fetched after a tap", "placeholders": {"host": {"type": "String"}}},
+  "markdownImageLoadFailed": "Couldn't load this image",
+  "@markdownImageLoadFailed": {"description": "Chat markdown: remote image failed to load"}
 }

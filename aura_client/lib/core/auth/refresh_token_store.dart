@@ -30,11 +30,23 @@ abstract class RefreshRetryKeyStore {
   Future<void> deleteUnanswered();
 }
 
-class SecureRefreshTokenStore implements RefreshTokenStore, RefreshRetryKeyStore {
+/// Which account a stored refresh token belongs to (W-03). Browser tabs share one store; a tab
+/// that shows account X must not adopt a token a sibling tab stored for account Y. A store that
+/// also implements this keeps the owner's uid next to the token; one that does not (test
+/// doubles) leaves tokens unowned, which are adopted as before.
+abstract class RefreshTokenOwnerStore {
+  Future<String?> readOwner();
+  Future<void> writeOwner(String uid);
+  Future<void> deleteOwner();
+}
+
+class SecureRefreshTokenStore
+    implements RefreshTokenStore, RefreshRetryKeyStore, RefreshTokenOwnerStore {
   const SecureRefreshTokenStore([this._storage = auraSecureStorage]);
 
   static const _key = 'v2_refresh_token';
   static const _unansweredKey = 'v2_refresh_unanswered';
+  static const _ownerKey = 'v2_refresh_owner';
   final FlutterSecureStorage _storage;
 
   @override
@@ -69,4 +81,13 @@ class SecureRefreshTokenStore implements RefreshTokenStore, RefreshRetryKeyStore
 
   @override
   Future<void> deleteUnanswered() => _storage.delete(key: _unansweredKey);
+
+  @override
+  Future<String?> readOwner() => _storage.read(key: _ownerKey);
+
+  @override
+  Future<void> writeOwner(String uid) => _storage.write(key: _ownerKey, value: uid);
+
+  @override
+  Future<void> deleteOwner() => _storage.delete(key: _ownerKey);
 }

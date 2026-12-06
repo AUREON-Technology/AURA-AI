@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart' show Clipboard, ClipboardData;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
 import 'package:url_launcher/url_launcher.dart';
@@ -9,6 +10,7 @@ import 'package:aura_client/core/design_system/design_system.dart';
 import 'package:aura_client/core/network/aura_api_client.dart';
 import 'package:aura_client/core/network/aura_failure.dart';
 import 'package:aura_client/core/network/aura_failure_view.dart';
+import 'package:aura_client/core/platform/pending_window.dart';
 import 'package:aura_client/l10n/l10n.dart';
 
 import '../data/github_integration_repository.dart';
@@ -54,11 +56,38 @@ class GithubConnectionPage extends ConsumerWidget {
   }
 }
 
-/// Fetches GitHub's authorization URL and opens it in the system browser (a new tab on the web).
-/// False when no browser could be opened. A seam: a widget test cannot open a browser.
-final githubAuthorizeLauncherProvider = Provider<Future<bool> Function()>((ref) => () async {
-      final authorizeUrl = await fetchGithubAuthorizeUrl(ref.read(auraApiClientProvider));
-      return launchUrl(Uri.parse(authorizeUrl), mode: LaunchMode.externalApplication);
+/// What Connect managed: [opened] says a browser window now shows GitHub; [url] is the address
+/// that was fetched, kept so the page can offer it as a link when [opened] is false.
+typedef GithubLaunch = ({bool opened, String? url});
+
+/// Fetches GitHub's authorization URL and opens it in the system browser (a new tab on the web). A
+/// seam: a widget test cannot open a browser.
+///
+/// Call it synchronously from the click handler. On the web the window is opened first, blank, and
+/// pointed at GitHub once the URL arrives: `window.open` after an `await` is outside the click's
+/// permission (Safari blocks it; a slow network outlasts Chrome's few seconds), so opening after
+/// the fetch is what made Connect do nothing (audit W-14). When even that is refused the URL is
+/// still returned so the page can show it.
+final githubAuthorizeLauncherProvider = Provider<Future<GithubLaunch> Function()>((ref) => () async {
+      final pending = openPendingWindow();
+      final String authorizeUrl;
+      try {
+        authorizeUrl = await fetchGithubAuthorizeUrl(ref.read(auraApiClientProvider));
+      } catch (_) {
+        pending?.close();
+        rethrow;
+      }
+      if (pending != null && pending.navigate(authorizeUrl)) {
+        return (opened: true, url: authorizeUrl);
+      }
+      pending?.close();
+      bool opened;
+      try {
+        opened = await launchUrl(Uri.parse(authorizeUrl), mode: LaunchMode.externalApplication);
+      } catch (_) {
+        opened = false;
+      }
+      return (opened: opened, url: authorizeUrl);
     });
 
 /// How long the page keeps checking on its own after Connect, and how often.
@@ -79,6 +108,9 @@ class _StatusViewState extends ConsumerState<_StatusView> {
 
   /// Connect opened GitHub and the account is not linked yet.
   bool _waiting = false;
+
+  /// GitHub's address when the browser would not open it: shown as a link to open or copy.
+  String? _manualUrl;
   Timer? _poll;
   AppLifecycleListener? _lifecycle;
 
@@ -136,17 +168,27 @@ class _StatusViewState extends ConsumerState<_StatusView> {
   }
 
   Future<void> _connect() async {
-    setState(() => _busy = true);
+    // The launcher runs synchronously up to its first await, which is where the browser window is
+    // opened: nothing may come before this call (not even `await`).
+    final launch = ref.read(githubAuthorizeLauncherProvider)();
+    setState(() {
+      _busy = true;
+      _manualUrl = null;
+    });
     try {
-      final opened = await ref.read(githubAuthorizeLauncherProvider)();
-      if (!opened && mounted) {
+      final (:opened, :url) = await launch;
+      if (!mounted) return;
+      if (opened) {
+        _startWaiting();
+      } else {
+        // No window could be opened, but the address is known: say so and show it, rather than a
+        // dead end.
+        setState(() => _manualUrl = url);
         AuraSnackbar.show(
           context,
           message: context.l10n.engineeringGithubBrowserFailed,
           kind: AuraSnackbarKind.error,
         );
-      } else if (opened && mounted) {
-        _startWaiting();
       }
     } catch (e) {
       if (mounted) {
@@ -239,6 +281,44 @@ class _StatusViewState extends ConsumerState<_StatusView> {
                     ),
                   ],
                 ),
+              ],
+              if (_manualUrl case final url? when !status.connected) ...[
+                const SizedBox(height: AuraSpacing.md),
+                Text(
+                  context.l10n.engineeringGithubLinkHint,
+                  style: TextStyle(fontSize: 13, color: palette.textSecondary),
+                ),
+                const SizedBox(height: AuraSpacing.xs),
+                SelectableText(url, key: const Key('github-manual-url'), style: const TextStyle(fontSize: 12)),
+                Row(children: [
+                  TextButton.icon(
+                    key: const Key('github-open-link'),
+                    icon: const Icon(Icons.open_in_new, size: 16),
+                    label: Text(context.l10n.engineeringGithubOpenLink),
+                    // A real click, so the browser allows the window; and the page keeps waiting.
+                    onPressed: () async {
+                      bool opened;
+                      try {
+                        opened = await launchUrl(Uri.parse(url), mode: LaunchMode.externalApplication);
+                      } catch (_) {
+                        opened = false;
+                      }
+                      if (opened && mounted) _startWaiting();
+                    },
+                  ),
+                  TextButton.icon(
+                    key: const Key('github-copy-link'),
+                    icon: const Icon(Icons.copy, size: 16),
+                    label: Text(context.l10n.engineeringGithubCopyLink),
+                    onPressed: () async {
+                      final copied = context.l10n.engineeringGithubLinkCopied;
+                      await Clipboard.setData(ClipboardData(text: url));
+                      if (!mounted) return;
+                      AuraSnackbar.show(this.context, message: copied, kind: AuraSnackbarKind.success);
+                      _startWaiting();
+                    },
+                  ),
+                ]),
               ],
               const SizedBox(height: AuraSpacing.lg),
               AuraButton(
