@@ -32,7 +32,7 @@ from ..domain.errors import (
     ToolTimeoutError,
     ValidationError,
 )
-from ..domain.events import ToolInvoked
+from ..domain.events import ToolCallsRecorded, ToolInvoked
 from ..domain.llm import DataClassification
 from ..domain.messages import ToolCall, ToolResult
 from ..domain.output_schema import output_errors
@@ -41,6 +41,7 @@ from ..llm.sensitivity import escalate
 from ..observability.logging import get_logger
 from ..ports.coding import TOOL_CALL_CONFIRMED
 from ..ports.runtime import Tool, ToolContext
+from .journal import ToolCallJournal, audit_to_record
 from .policy import ToolPolicy
 from .schema import validate_arguments
 
@@ -172,6 +173,7 @@ class ToolRegistry:
         metrics: Any = None,
         event_bus: Any = None,
         audit: Any = None,
+        record_sink: Callable[[ToolCallsRecorded], Awaitable[None]] | None = None,
         host_routed: Callable[[ToolContext], Awaitable[bool]] | None = None,
         result_guard: Callable[[str, str, ToolContext], Awaitable[Any]] | None = None,
     ) -> None:
@@ -194,6 +196,11 @@ class ToolRegistry:
         self._metrics = metrics
         self._events = event_bus
         self._audit = audit
+        # Where per-call audit rows and ``ToolInvoked`` events go instead of straight to
+        # ``audit`` / ``event_bus``: a coroutine function taking one ``ToolCallsRecorded`` (the
+        # container passes the durable event bus's ``publish``, which writes it to the outbox).
+        # ``None`` keeps the direct, awaited writes.
+        self._record_sink = record_sink
         # Whether a call for this context runs on the user's paired desktop rather than in the
         # sandbox; None when no desktop routing exists. Only asked for workspace_local side
         # effects, the one place the answer changes the policy (ToolPolicy.evaluate) and the
@@ -756,18 +763,23 @@ class ToolRegistry:
     ) -> None:
         if self._events is None:
             return
+        event = ToolInvoked(
+            tool=name,
+            allowed=allowed,
+            ok=ok,
+            duration_ms=duration_ms,
+            error_kind=error_kind,
+            user_id=context.user_id,
+            tainted_context=context.tainted,
+        )
+        if self._record_sink is not None and context.journal is not None:
+            context.journal.add_invoked(event)  # written once, with the rest of the pass
+            return
         try:
-            await self._events.publish(
-                ToolInvoked(
-                    tool=name,
-                    allowed=allowed,
-                    ok=ok,
-                    duration_ms=duration_ms,
-                    error_kind=error_kind,
-                    user_id=context.user_id,
-                    tainted_context=context.tainted,
-                )
-            )
+            if self._record_sink is not None:
+                await self._record_sink(ToolCallsRecorded(invoked=(event.as_dict(),)))
+            else:
+                await self._events.publish(event)
         except Exception:  # pragma: no cover - defensive
             logger.debug("tool event publication failed", exc_info=True)
 
@@ -826,17 +838,24 @@ class ToolRegistry:
             for key in ("rule", "autonomy"):
                 if key in decision.audit_fields:
                     detail[key] = decision.audit_fields[key]
+        event = AuditEvent(
+            action=f"tool.{name}",
+            actor=context.user_id.value,
+            resource=name,
+            outcome=outcome,
+            correlation_id=context.correlation_id,
+            detail=detail,
+        )
         try:
-            await self._audit.record(
-                AuditEvent(
-                    action=f"tool.{name}",
-                    actor=context.user_id.value,
-                    resource=name,
-                    outcome=outcome,
-                    correlation_id=context.correlation_id,
-                    detail=detail,
-                )
-            )
+            if self._record_sink is None:
+                await self._audit.record(event)
+            elif context.journal is not None and effect != "pending":
+                # Buffered: the pass's recorder writes it, with everything else, once. A
+                # side-effecting call's "attempted" row (effect="pending") is the exception: it
+                # must be on disk *before* the tool runs (KAN-204), so it goes out now.
+                context.journal.add_audit(event)
+            else:
+                await self._record_sink(ToolCallsRecorded(audit=(audit_to_record(event),)))
         except Exception:
             logger.warning(
                 "tool audit write failed",
@@ -844,6 +863,13 @@ class ToolRegistry:
                 exc_info=True,
             )
             self._count_audit_failure(name, outcome)
+
+    def open_journal(self) -> tuple[ToolCallJournal, Callable[[ToolCallsRecorded], Awaitable[None]]] | None:
+        """A fresh journal and the sink that writes what it buffers, or ``None`` when this
+        registry still writes each call's audit row and event directly (no ``record_sink``)."""
+        if self._record_sink is None:
+            return None
+        return ToolCallJournal(), self._record_sink
 
     def _count_audit_failure(self, name: str, outcome: str) -> None:
         counter = getattr(self._metrics, "tool_audit_failures_total", None)
