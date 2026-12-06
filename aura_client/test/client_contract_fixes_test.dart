@@ -199,7 +199,7 @@ void main() {
           (_) => http.Response('{"authorize_url":"https://github.com/login"}', 200));
       container = _scope(connect.client());
       expect(await fetchGithubAuthorizeUrl(container.read(auraApiClientProvider)),
-          'https://github.com/login');
+          'https://github.com/login?prompt=select_account');
       _expectAuthenticatedRetry(connect.requests);
 
       final disconnect = _FirstCallUnauthorized((_) => http.Response('{}', 200));
