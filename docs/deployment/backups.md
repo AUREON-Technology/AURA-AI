@@ -105,7 +105,19 @@ fetched=$(RCLONE_CONFIG_FILE=/path/to/rclone.conf \
 BACKUP_AGE_IDENTITY_FILE=/path/to/aura-backup-B.agekey ./deploy/scripts/restore-drill.sh "$fetched"
 ```
 
-Repeat with the B2 target and key A. `restore-drill.sh` restores into a throwaway Postgres
+Repeat with the B2 target and key A.
+
+To keep the evidence, set `DRILL_RECORD=/tmp/drill.tsv` for each run, then render the dated report
+(KAN-85; **not yet run on Railway**: the generator is tested on sample lines only):
+
+```bash
+python3 deploy/scripts/restore_drill_report.py /tmp/drill.tsv --operator "<name>" \
+    --target "Railway backup, both copies, keys A and B" > docs/reports/RAILWAY_RESTORE_DRILL_$(date +%F).md
+```
+
+It exits 1 and says FAILED unless every line is `OK` with at least one table and one row, and it
+lists what the drill cannot show (the second key, Redis, Qdrant, an app smoke test) for you to
+tick by hand. `restore-drill.sh` restores into a throwaway Postgres
 (`postgres:18-alpine` by default, override with `DRILL_PG_IMAGE`), never into production. Its
 Postgres must be at least as new as the dump's `pg_dump`.
 
