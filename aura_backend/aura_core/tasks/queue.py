@@ -41,6 +41,7 @@ from datetime import datetime, timedelta, timezone
 from typing import Any, Awaitable, Callable, Mapping
 
 from ..domain.errors import RateLimitedError
+from ..domain.cooperative_stop import StopToken, stop_scope
 from ..domain.side_effects import SideEffectLog, side_effect_scope
 from ..execution.progress import StepProgress, progress_scope
 from ..observability.logging import get_logger
@@ -82,6 +83,8 @@ class _Entry:
     effects: SideEffectLog | None = None
     #: The cross-worker running place this attempt holds for its owner (KAN-195), if any.
     slot: int | None = None
+    #: A cancel's request to stop at the next step, before any hard cancel (KAN-199).
+    stop: StopToken = field(default_factory=StopToken)
 
 
 def is_stale(task: AgentTask, *, now: datetime, stale_after_s: float) -> bool:
@@ -419,10 +422,19 @@ class AgentTaskQueue:
                 await self._store.save(task)
                 entry.progress = StepProgress()
                 entry.effects = SideEffectLog(on_first=lambda e=entry: self._persist_side_effects(e))
-                with progress_scope(entry.progress.note), side_effect_scope(entry.effects):
+                with progress_scope(entry.progress.note), side_effect_scope(entry.effects), \
+                        stop_scope(entry.stop):
                     outcome = await asyncio.wait_for(
                         self._runner(task, spec), timeout=self._s.task_timeout_s
                     )
+                    if entry.stop.honored and outcome.status != TaskStatus.CANCELLED:
+                        # It stopped early because it was asked to, at a step boundary: what it
+                        # finished is kept, and nothing was cut off mid-step.
+                        outcome = TaskOutcome(
+                            status=TaskStatus.CANCELLED, release_reservation=True,
+                            result={**(outcome.result or {}), "stopped_at": "step_boundary"},
+                            run_id=outcome.run_id, turn_id=outcome.turn_id,
+                        )
         except asyncio.TimeoutError:
             outcome = TaskOutcome(
                 status=TaskStatus.FAILED, release_reservation=True,
@@ -663,7 +675,8 @@ class AgentTaskQueue:
                     # Cancelled through another worker: honour it here, where the work is.
                     if running and entry.runner_task is not None and not entry.runner_task.done():
                         entry.cancel_reason = "cancelled"
-                        entry.runner_task.cancel()
+                        entry.stop.request()
+                        asyncio.get_running_loop().create_task(self._stop_running(entry))
                     elif not running:
                         self._pending.pop(entry.task_id, None)
                         await self._give_back(entry)
@@ -796,6 +809,21 @@ class AgentTaskQueue:
 
     # -- cancel ----------------------------------------------------------------------------
 
+    async def _stop_running(self, entry: _Entry) -> None:
+        """Stop a task running here: ask it to stop at the next step, give it ``cancel_grace_s`` to
+        do so, and only then cancel it hard (KAN-199). A hard cancel can land inside a tool, which
+        is what the outcome-unknown record is for; the grace period is what makes that the exception."""
+        runner = entry.runner_task
+        if runner is None or runner.done():
+            return
+        entry.stop.request()
+        grace = self._s.cancel_grace_s
+        if grace > 0:
+            await asyncio.wait({runner}, timeout=grace)
+        if not runner.done():
+            runner.cancel()
+            await asyncio.wait({runner}, timeout=5.0)
+
     async def cancel(self, task: AgentTask) -> AgentTask:
         """Cancel ``task`` (already authorised as the caller's). Returns its new state.
 
@@ -808,8 +836,7 @@ class AgentTaskQueue:
         entry = self._running.get(task.id)
         if entry is not None and entry.runner_task is not None:
             entry.cancel_reason = "cancelled"
-            entry.runner_task.cancel()
-            await asyncio.wait({entry.runner_task}, timeout=5.0)
+            await self._stop_running(entry)
             return await self._store.get(task.owner, task.id) or task.with_(status=TaskStatus.CANCELLED)
         pending = self._pending.pop(task.id, None)
         if pending is not None or task.status in (

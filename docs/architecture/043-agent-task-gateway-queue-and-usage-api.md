@@ -106,7 +106,14 @@ has it as `persona`, which is enough to run it as that agent.
   it cannot know: a cancelled task's `result.outcome_unknown` lists those tools, a timeout or
   shutdown failure carries `error.details.outcome_unknown` and `in_flight_tools`, and a task whose
   process died after a side effect reads `interrupted` with `outcome_unknown`, not retryable. The
-  `/retry` refusal repeats the list. Not built: cooperative cancel at step boundaries.
+  `/retry` refusal repeats the list. A **cancel asks first**: the queue sets a stop token the agent
+  loop's gate reads before it admits each step (`domain/cooperative_stop.py`), so the step in
+  flight finishes, nothing further starts, and the task ends `cancelled` with
+  `result.stopped_at: "step_boundary"` and what it had done. Only if the task is still running
+  `AURA_AGENT_TASKS_CANCEL_GRACE_S` (default 8; 0 = cut off at once) later is it cancelled hard,
+  and that is the case the `outcome_unknown` record above is for. A task that is in a model call
+  or a tool longer than the grace period, or that runs no agent loop, is still cut off after it.
+  A stop that arrives after the last step does not turn a completed task into a cancelled one.
 - **Per-user cap across workers (KAN-195)**: `AURA_AGENT_TASKS_MAX_CONCURRENT_PER_USER` is held in
   the shared cache, not per process. Each of a user's running places is a lease on its own key
   (an atomic `incr`; `1` means the caller took it), refreshed by the owner's heartbeat and expiring

@@ -32,7 +32,7 @@ class Rig:
     def __init__(self, runner, **settings) -> None:
         self.store = AgentTaskStore(InMemoryCache(max_entries=1000))
         defaults = dict(max_concurrent=1, max_concurrent_per_user=1, heartbeat_s=0.2,
-                        stale_after_s=5.0)
+                        stale_after_s=5.0, cancel_grace_s=0.05)  # these runners never stop themselves
         defaults.update(settings)
         self.queue = AgentTaskQueue(store=self.store, runner=runner,
                                     settings=AgentTaskSettings(**defaults), clock=FrozenClock(T0))

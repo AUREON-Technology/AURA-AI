@@ -2604,6 +2604,10 @@ class AgentTaskSettings:
     auto_retry_attempts: int = 0
     auto_retry_base_s: float = 30.0
     auto_retry_max_s: float = 600.0
+    #: A cancel asks a running task to stop at the next step first (KAN-199): the step in flight
+    #: finishes and nothing further starts. Only if the task is still running this many seconds
+    #: later is it cancelled hard, which can land inside a tool. 0 cancels hard at once.
+    cancel_grace_s: float = 8.0
 
     def __post_init__(self) -> None:
         if self.max_concurrent_per_user > self.max_concurrent:
@@ -2644,6 +2648,7 @@ class AgentTaskSettings:
             max_attempts=_int("AGENT_TASKS_MAX_ATTEMPTS", 5, minimum=0, maximum=100),
             auto_retry_attempts=_int("AGENT_TASKS_AUTO_RETRIES", 0, minimum=0, maximum=10),
             auto_retry_base_s=_float("AGENT_TASKS_AUTO_RETRY_BASE_S", 30.0, minimum=1.0, maximum=3600.0),
+            cancel_grace_s=_float("AGENT_TASKS_CANCEL_GRACE_S", 8.0, minimum=0.0, maximum=120.0),
             auto_retry_max_s=_float("AGENT_TASKS_AUTO_RETRY_MAX_S", 600.0, minimum=1.0, maximum=86_400.0),
         )
 
