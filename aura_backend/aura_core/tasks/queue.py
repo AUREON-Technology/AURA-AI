@@ -83,6 +83,8 @@ class _Entry:
     effects: SideEffectLog | None = None
     #: The cross-worker running place this attempt holds for its owner (KAN-195), if any.
     slot: int | None = None
+    #: The fleet-wide running place, with ``AURA_AGENT_TASKS_SHARED_LIMITS`` (KAN-195).
+    gslot: int | None = None
     #: A cancel's request to stop at the next step, before any hard cancel (KAN-199).
     stop: StopToken = field(default_factory=StopToken)
 
@@ -273,12 +275,32 @@ class AgentTaskQueue:
                 details={"scope": "user", "queued": mine, "limit": self._s.max_queued_per_user},
             )
 
+    async def _admit_fleet(self, task: AgentTask) -> None:
+        """``MAX_QUEUED`` for the whole fleet (with ``AURA_AGENT_TASKS_SHARED_LIMITS``): the waiting
+        tasks of every owner among the newest created, wherever they are held. Same read-before-write
+        caveat as the per-user count. An unreadable store leaves the local limit in force."""
+        try:
+            live = await self._store.live_tasks()
+        except Exception:
+            logger.warning("could not count waiting tasks across workers", exc_info=True)
+            return
+        now = self._now()
+        count = sum(1 for t in live if t.status == TaskStatus.QUEUED and t.id != task.id
+                    and not is_stale(t, now=now, stale_after_s=self._s.stale_after_s))
+        if count >= self._s.max_queued:
+            raise TaskQueueFullError(
+                "the task queue is full; try again shortly", retry_after=self._retry_after(),
+                details={"scope": "global", "queued": count, "limit": self._s.max_queued},
+            )
+
     async def _admit_shared(self, task: AgentTask) -> None:
         """The per-user queue limit across every worker (KAN-195): the owner's tasks that are
         waiting, wherever they are held. The local count in :meth:`_admit` only sees this process.
         It is a read before a write, so two workers admitting at the same instant can overshoot
         the limit by up to the number of workers; it does not drift. If the store cannot be
         read the local limit stands alone."""
+        if self._s.shared_limits:
+            await self._admit_fleet(task)
         limit = self._s.max_queued_per_user
         try:
             waiting = await self._store.list_tasks(
@@ -489,9 +511,26 @@ class AgentTaskQueue:
         if index is None:
             return False
         entry.slot = index
+        if self._s.shared_limits:
+            try:
+                gindex = await self._store.claim_global_slot(self._s.max_concurrent, self._lease_s())
+            except Exception:
+                logger.warning("could not claim a fleet running place; using this process's cap",
+                               exc_info=True)
+                return True
+            if gindex is None:
+                await self._free_slot(entry)  # the user's place goes back; the fleet is full
+                return False
+            entry.gslot = gindex
         return True
 
     async def _free_slot(self, entry: _Entry) -> None:
+        gindex, entry.gslot = entry.gslot, None
+        if gindex is not None:
+            try:
+                await self._store.release_global_slot(gindex)
+            except Exception:
+                logger.warning("could not release a fleet running place", exc_info=True)
         index, entry.slot = entry.slot, None
         if index is None:
             return
@@ -658,6 +697,11 @@ class AgentTaskQueue:
         if now.timestamp() - self._last_recovery >= self._s.stale_after_s / 2:
             await self.recover()
         for entry in self._running.values():
+            if entry.gslot is not None:
+                try:
+                    await self._store.refresh_global_slot(entry.gslot, self._lease_s())
+                except Exception:
+                    logger.warning("could not refresh a fleet running place", exc_info=True)
             if entry.slot is not None:
                 try:
                     await self._store.refresh_user_slot(entry.owner, entry.slot, self._lease_s())

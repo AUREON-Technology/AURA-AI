@@ -124,9 +124,14 @@ has it as `persona`, which is enough to run it as that agent.
   across workers too: a submit reads the owner's waiting tasks from the shared store (a task whose
   worker went silent does not count) and is refused `429 task_queue_full` (`scope: user`) at the
   limit. It is a read before a write, so workers admitting at the same instant can overshoot by up
-  to the number of workers; it does not drift. **Per process on purpose:** `MAX_CONCURRENT` and
-  `MAX_QUEUED` are the capacity of one worker (its CPU, its memory, the entries it holds), so with
-  N workers the fleet's totals are N times those values.
+  to the number of workers; it does not drift. **`MAX_CONCURRENT` and `MAX_QUEUED` are one worker's
+  capacity by default** (its CPU, its memory, the entries it holds), so with N workers the fleet's
+  totals are N times those values. `AURA_AGENT_TASKS_SHARED_LIMITS=true` makes them the fleet's:
+  running places are leases in the shared cache (as the per-user ones are) and a submit counts every
+  owner's waiting tasks among the newest 1000 created. It is opt-in because it changes capacity:
+  4 workers at the default `MAX_CONCURRENT=2` run up to 8 tasks today and would run 2, so raise
+  the values when turning it on. A submit then reads up to 1000 records, so it costs more than
+  the per-user count.
 - **Heartbeat**: the owning process refreshes `heartbeat_at` for tasks it holds. This is how a
   crash shows up, since a crash cannot mark anything.
 - **Cancel across workers**: a cancel that reaches a worker that is not running the task flags the

@@ -270,3 +270,82 @@ class TestTheQueuedLimitAcrossWorkers:
             await self._later(fleet, a, "still accepted")
         finally:
             await fleet.stop()
+
+
+class TestSharedFleetLimits:
+    """With ``shared_limits``, ``MAX_CONCURRENT`` and ``MAX_QUEUED`` are the fleet's, not a worker's."""
+
+    @staticmethod
+    def _fleet(**extra) -> Fleet:
+        fleet = Fleet(per_user=1)
+        defaults = dict(max_concurrent=2, max_concurrent_per_user=1, max_queued=3,
+                        max_queued_per_user=50, heartbeat_s=0.2, stale_after_s=5.0,
+                        shared_limits=True)
+        defaults.update(extra)
+        fleet.settings = AgentTaskSettings(**defaults)
+        return fleet
+
+    async def test_the_fleet_runs_no_more_than_max_concurrent_across_workers(self) -> None:
+        fleet = self._fleet(max_queued=10)
+        a, b = await fleet.worker(), await fleet.worker()
+        try:
+            for i, (q, owner) in enumerate([(a, "u1"), (b, "u2"), (a, "u3"), (b, "u4")]):
+                await fleet.submit(q, f"t{i}", owner=owner)
+            await fleet.settle()
+            assert sum(fleet.live.values()) == 2, "two workers, two places, however they are spread"
+            fleet.gate.set()
+            for _ in range(10):
+                await fleet.settle(advance=2.0)
+            assert len(fleet.done) == 4
+            assert sum(fleet.peak.values()) <= 4  # each owner ran once; the cap held at any instant
+        finally:
+            await fleet.stop()
+
+    async def test_without_the_flag_each_worker_keeps_its_own_cap(self) -> None:
+        fleet = self._fleet(shared_limits=False, max_queued=10)
+        a, b = await fleet.worker(), await fleet.worker()
+        try:
+            for i, (q, owner) in enumerate([(a, "u1"), (b, "u2"), (a, "u3"), (b, "u4")]):
+                await fleet.submit(q, f"t{i}", owner=owner)
+            await fleet.settle()
+            assert sum(fleet.live.values()) == 4, "2 per worker x 2 workers, as before"
+        finally:
+            await fleet.stop()
+
+    async def test_a_place_is_given_back_so_the_next_task_can_take_it(self) -> None:
+        fleet = self._fleet(max_concurrent=1, max_queued=10)
+        a, b = await fleet.worker(), await fleet.worker()
+        try:
+            await fleet.submit(a, "first", owner="u1")
+            await fleet.submit(b, "second", owner="u2")
+            await fleet.settle()
+            assert sum(fleet.live.values()) == 1
+            fleet.gate.set()
+            for _ in range(10):
+                await fleet.settle(advance=2.0)
+            assert sorted(fleet.done) == ["first", "second"]
+        finally:
+            await fleet.stop()
+
+    async def test_the_waiting_limit_is_the_fleets(self) -> None:
+        import pytest
+        from datetime import timedelta
+        from aura_core.tasks.queue import TaskQueueFullError
+        fleet = self._fleet(max_queued=2, heartbeat_s=30.0, stale_after_s=60.0)
+        a, b = await fleet.worker(), await fleet.worker()
+        try:
+            async def later(q, goal, owner):
+                task = AgentTask(
+                    id=str(uuid.uuid4()), owner=owner, goal=goal, persona="orchestrator",
+                    status=TaskStatus.QUEUED, priority="normal", created_at=T0, updated_at=T0,
+                    run_at=T0 + timedelta(days=1), heartbeat_at=T0, attempts=1)
+                return await q.submit(task, {"message": goal})
+
+            await later(a, "1", "u1")
+            await later(b, "2", "u2")
+            with pytest.raises(TaskQueueFullError) as refused:
+                await later(a, "3", "u3")  # a holds one itself; the fleet already holds two
+            assert refused.value.details["scope"] == "global"
+            assert refused.value.details["queued"] == 2
+        finally:
+            await fleet.stop()

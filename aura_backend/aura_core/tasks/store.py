@@ -197,6 +197,24 @@ class AgentTaskStore:
                 return index
         return None
 
+    @staticmethod
+    def _global_slot_key(index: int) -> str:
+        return f"aura:task:gslot:v1:{index}"
+
+    async def claim_global_slot(self, slots: int, lease_s: int) -> int | None:
+        """One of ``slots`` running places for the whole fleet (same lease scheme as the per-user
+        ones, :meth:`claim_user_slot`)."""
+        for index in range(max(1, int(slots))):
+            if int(await self._cache.incr(self._global_slot_key(index), ttl_s=int(lease_s))) == 1:
+                return index
+        return None
+
+    async def refresh_global_slot(self, index: int, lease_s: int) -> None:
+        await self._cache.set(self._global_slot_key(index), b"1", ttl_s=int(lease_s))
+
+    async def release_global_slot(self, index: int) -> None:
+        await self._cache.delete(self._global_slot_key(index))
+
     async def refresh_user_slot(self, owner: str, index: int, lease_s: int) -> None:
         """Hold a place longer. Writing ``1`` keeps the key a counter, so a contender's ``incr``
         still reads ``2`` (refused) rather than failing."""

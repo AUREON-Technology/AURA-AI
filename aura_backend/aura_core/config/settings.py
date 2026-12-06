@@ -2608,6 +2608,11 @@ class AgentTaskSettings:
     #: finishes and nothing further starts. Only if the task is still running this many seconds
     #: later is it cancelled hard, which can land inside a tool. 0 cancels hard at once.
     cancel_grace_s: float = 8.0
+    #: Opt-in (KAN-195): make ``max_concurrent`` and ``max_queued`` the whole fleet's limits instead
+    #: of each worker's. Off by default because it changes capacity: with 4 workers at the default
+    #: ``max_concurrent`` of 2 the fleet runs up to 8 tasks today and would run 2, so raise the
+    #: values when turning it on. The per-user limits are always shared.
+    shared_limits: bool = False
 
     def __post_init__(self) -> None:
         if self.max_concurrent_per_user > self.max_concurrent:
@@ -2648,6 +2653,7 @@ class AgentTaskSettings:
             max_attempts=_int("AGENT_TASKS_MAX_ATTEMPTS", 5, minimum=0, maximum=100),
             auto_retry_attempts=_int("AGENT_TASKS_AUTO_RETRIES", 0, minimum=0, maximum=10),
             auto_retry_base_s=_float("AGENT_TASKS_AUTO_RETRY_BASE_S", 30.0, minimum=1.0, maximum=3600.0),
+            shared_limits=_bool("AGENT_TASKS_SHARED_LIMITS", False),
             cancel_grace_s=_float("AGENT_TASKS_CANCEL_GRACE_S", 8.0, minimum=0.0, maximum=120.0),
             auto_retry_max_s=_float("AGENT_TASKS_AUTO_RETRY_MAX_S", 600.0, minimum=1.0, maximum=86_400.0),
         )
