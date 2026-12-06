@@ -192,6 +192,19 @@ class RemoteSessionsRepository {
     }
   }
 
+  /// Every session the IDE published for this person (`GET /remote/sessions`, newest first, up to
+  /// 100); null on a gateway without the routes.
+  Future<List<RemoteSession>?> sessions() async {
+    try {
+      final json = await _api.json(method: 'GET', path: '/api/v3/remote/sessions');
+      final rows = json['sessions'];
+      return [if (rows is List) for (final r in rows) ?RemoteSession.tryParse(r)];
+    } on AuraApiError catch (e) {
+      if (e.statusCode == 404) return null;
+      rethrow;
+    }
+  }
+
   Future<List<RemoteSession>> projectSessions(String linkId, String projectId) async {
     final json = await _api.json(method: 'GET', path: '/api/v3/remote/projects/${_e(linkId)}/${_e(projectId)}/sessions');
     final rows = json['sessions'];
@@ -238,21 +251,6 @@ class RemoteSessionsRepository {
 
   Future<void> reconnect(String linkId) =>
       _api.json(method: 'POST', path: '/api/v3/remote/desktops/${_e(linkId)}/reconnect', body: const {});
-
-  /// A reported file's diff (`GET /remote/sessions/{id}/files/content`), or null when the IDE never
-  /// reported it.
-  Future<String?> fileDiff(String sessionId, String path) async {
-    try {
-      final json = await _api.json(
-        method: 'GET',
-        path: '/api/v3/remote/sessions/${_e(sessionId)}/files/content?path=${_e(path)}',
-      );
-      return json['diff']?.toString();
-    } on AuraApiError catch (e) {
-      if (e.statusCode == 404) return null;
-      rethrow;
-    }
-  }
 }
 
 final remoteSessionsRepositoryProvider =
@@ -261,6 +259,12 @@ final remoteSessionsRepositoryProvider =
 /// `null` data means the gateway has no `/remote/*` routes.
 final remoteProjectsProvider =
     FutureProvider.autoDispose<List<RemoteProject>?>((ref) => ref.read(remoteSessionsRepositoryProvider).projects());
+
+/// `null` data means the gateway has no `/remote/*` routes.
+final remoteSessionsProvider = FutureProvider.autoDispose<List<RemoteSession>?>(
+  (ref) => ref.read(remoteSessionsRepositoryProvider).sessions(),
+  retry: (_, _) => null,
+);
 
 final remoteProjectSessionsProvider = FutureProvider.autoDispose.family<List<RemoteSession>, (String, String)>(
   (ref, key) => ref.read(remoteSessionsRepositoryProvider).projectSessions(key.$1, key.$2),

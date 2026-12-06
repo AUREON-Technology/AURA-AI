@@ -11,6 +11,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'package:aura_client/core/design_system/design_system.dart';
 import 'package:aura_client/desktop/editor/editor_tab.dart';
+import 'package:aura_client/desktop/editor/tab_actions.dart';
 import 'package:aura_client/desktop/events/ide_event.dart';
 import 'package:aura_client/desktop/events/ide_event_bus.dart';
 import 'package:aura_client/desktop/state/state_notifiers.dart';
@@ -29,6 +30,15 @@ Future<void> saveActiveFile(WidgetRef ref, {BuildContext? context}) async {
   final activeTab = ref.read(editorNotifierProvider).activeTab;
   if (activeTab == null || !activeTab.isDirty) return;
   await saveEditorTab(ref, activeTab, context: context);
+}
+
+/// Activates the tab [delta] places from the active one, wrapping (Ctrl+Tab, Ctrl+PageDown and
+/// their reverses). Does nothing with no tabs open.
+void switchEditorTab(WidgetRef ref, int delta) {
+  final state = ref.read(editorNotifierProvider);
+  final id = adjacentTabId(state.tabs, state.activeTabId, delta);
+  if (id == null || id == state.activeTabId) return;
+  ref.read(editorNotifierProvider.notifier).setActiveTab(id);
 }
 
 /// Closes what the editor area is showing: Settings when it is drawn over the files, else the

@@ -7612,13 +7612,40 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get ideRemoteIntro =>
-      'Control this computer from your phone. On the phone open Engineer, then Connected desktops, then Pair mobile. It shows a key; enter it here within 10 minutes.';
+      'Control this computer from your phone. On the phone open Engineer, then Remote Control, then Pair a desktop. It shows a key like XXXX-XXXX-XXXX; type it here within 10 minutes.';
+
+  @override
+  String get ideRemoteTerminalTitle => 'Allow terminal commands from phone';
+
+  @override
+  String get ideRemoteTerminalExplanation =>
+      'Off by default. When on, a command you approve on a paired phone can run in this computer\'s terminal. File edits are separate, and every command is still approved on the phone first.';
+
+  @override
+  String get ideRemoteTerminalConfirmTitle =>
+      'Allow terminal commands from your phone?';
+
+  @override
+  String get ideRemoteTerminalConfirmBody =>
+      'A paired phone will be able to ask the Engineer to run commands in this computer\'s granted folders. Each command is still approved on the phone first. You can turn this off here at any time.';
+
+  @override
+  String ideRemoteTerminalFailed(String error) {
+    return 'Could not change the terminal setting: $error';
+  }
+
+  @override
+  String get ideRemoteApprovalEachTitle => 'Require approval for each action';
+
+  @override
+  String get ideRemoteApprovalEachExplanation =>
+      'Off by default. When on, every command or file change from a paired phone also waits for your approval here, on top of the approval on the phone. Denying it sends the phone a refusal.';
 
   @override
   String get ideRemoteKeyLabel => 'Pairing key';
 
   @override
-  String get ideRemoteKeyHint => 'A7K-92X';
+  String get ideRemoteKeyHint => 'XXXX-XXXX-XXXX';
 
   @override
   String get ideRemotePair => 'Pair phone';
@@ -8196,4 +8223,329 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get engineerCloudSessionNotFound =>
       'This cloud session no longer exists.';
+
+  @override
+  String engineerApprovalExpires(String when) {
+    return 'Expires $when';
+  }
+
+  @override
+  String get engineerApprovalExpired =>
+      'This approval has expired. Nothing was run.';
+
+  @override
+  String get engineerApproveBlockedOffline =>
+      'Can\'t approve now: your computer isn\'t connected. Approving would use up this approval before it could run.';
+
+  @override
+  String get engineerApproveBlockedRemoteOff =>
+      'Can\'t approve now: control from the phone is off on your computer. Turn it on in AURA on the computer first.';
+
+  @override
+  String get engineerApproveBlockedTerminal =>
+      'This command can\'t be approved from the phone: your computer takes no terminal commands from it. Turn on control from the phone in AURA on the computer, then ask again.';
+
+  @override
+  String get engineerNoticeNotPaired =>
+      'This session is on a computer this phone isn\'t paired with. You can read it here, but not control it.';
+
+  @override
+  String get engineerNoticePair => 'Pair to control';
+
+  @override
+  String get engineerNoticeWaitingAtComputer =>
+      'Waiting for a yes at your computer. Approve it there; this phone can\'t answer it.';
+
+  @override
+  String get engineerNoticeApprovalExpired =>
+      'This approval expired and nothing ran. Ask again to get a new one.';
+
+  @override
+  String get engineerNoticeAskAgain => 'Ask again';
+
+  @override
+  String get engineerNoticeRemoteEnded =>
+      'This computer was disconnected after inactivity. Reconnect to keep working with it.';
+
+  @override
+  String get engineerTabSessions => 'Sessions';
+
+  @override
+  String get engineerTabProjects => 'Projects';
+
+  @override
+  String engineerComputerOnline(String name) {
+    return '$name online';
+  }
+
+  @override
+  String engineerComputerOffline(String name) {
+    return '$name offline';
+  }
+
+  @override
+  String engineerComputersOnline(int online, int total) {
+    return '$online of $total computers online';
+  }
+
+  @override
+  String get engineerComputerUnnamed => 'Your computer';
+
+  @override
+  String get engineerComputerNonePaired => 'No computer paired';
+
+  @override
+  String get engineerComputerPairOffer => 'Pair a computer';
+
+  @override
+  String get engineerBadgeCloud => 'Cloud';
+
+  @override
+  String get engineerBadgeIde => 'IDE';
+
+  @override
+  String get engineerFileTabChanges => 'Changes';
+
+  @override
+  String get engineerFileTabFull => 'Full file';
+
+  @override
+  String get engineerFileFullLocal =>
+      'The full file isn\'t kept for work that ran on your computer. Open it there to see all of it.';
+
+  @override
+  String get engineerFileFullAsleep =>
+      'This session\'s workspace is asleep, so the file can\'t be read now. It wakes the next time the session runs.';
+
+  @override
+  String get engineerFileFullNone =>
+      'The full file wasn\'t reported for this change.';
+
+  @override
+  String get engineerFileWithheldBinary =>
+      'This file is binary, so its contents aren\'t shown.';
+
+  @override
+  String get engineerFileWithheldSymlink =>
+      'This is a symbolic link, so its contents aren\'t shown.';
+
+  @override
+  String get engineerFileWithheldTooLarge =>
+      'This file is too large to show here.';
+
+  @override
+  String get engineerFileWithheldDeleted => 'The session deleted this file.';
+
+  @override
+  String get engineerFileFullCut => 'Only the start of the file is shown.';
+
+  @override
+  String get engineerFileAsk => 'Ask Aura about this change…';
+
+  @override
+  String engineerFileAskMessage(String path) {
+    return 'About the change to $path: ';
+  }
+
+  @override
+  String get engineerFileUndoAction => 'Undo this change';
+
+  @override
+  String get engineerFileUndoConfirmTitle => 'Undo this change?';
+
+  @override
+  String engineerFileUndoConfirmBody(String path) {
+    return '$path goes back to how it was before this session changed it.';
+  }
+
+  @override
+  String get engineerFileUndoConfirm => 'Undo';
+
+  @override
+  String get engineerFileUndone => 'Change undone.';
+
+  @override
+  String get engineerFileUndoPushed =>
+      'This change was already pushed, so it can\'t be undone here.';
+
+  @override
+  String get engineerFileUndoNotChanged =>
+      'This file isn\'t changed any more, so there is nothing to undo.';
+
+  @override
+  String get engineerFileUndoNoWorkspace =>
+      'This session has no workspace to undo in.';
+
+  @override
+  String get engineerFileUndoNeedsConfirmation =>
+      'Under your review settings, undoing needs a confirmation that can\'t be given here.';
+
+  @override
+  String get engineerFileUndoFailed => 'Couldn\'t undo. Nothing was changed.';
+
+  @override
+  String get engineerChangedFilesTitle => 'Changed files';
+
+  @override
+  String get engineerChangedFilesNone =>
+      'This session hasn\'t changed any files.';
+
+  @override
+  String get engineerChangedFilesAsleep =>
+      'The workspace is asleep, so its files can\'t be listed now.';
+
+  @override
+  String get engineerFileStateUncommitted => 'Not committed';
+
+  @override
+  String get engineerFileStateCommitted => 'Committed';
+
+  @override
+  String get engineerFileStatePushed => 'Pushed';
+
+  @override
+  String get engineerFileOpen => 'Open file';
+
+  @override
+  String get chatPanelTitle => 'Chat';
+
+  @override
+  String get chatPanelNew => 'New chat';
+
+  @override
+  String get chatPanelHistory => 'Chat history';
+
+  @override
+  String get chatHistorySearchHint => 'Search chats';
+
+  @override
+  String get chatHistoryToday => 'Today';
+
+  @override
+  String get chatHistoryYesterday => 'Yesterday';
+
+  @override
+  String get chatHistoryEarlier => 'Earlier';
+
+  @override
+  String get chatHistoryEmpty => 'No chats yet';
+
+  @override
+  String get chatHistoryNoMatch => 'No chat matches your search';
+
+  @override
+  String get chatHistoryUntitled => 'Untitled chat';
+
+  @override
+  String get chatActionExplain => 'Explain';
+
+  @override
+  String get chatActionFix => 'Fix';
+
+  @override
+  String get chatActionTests => 'Write tests';
+
+  @override
+  String get chatActionDocs => 'Write docs';
+
+  @override
+  String get chatActionNew => 'New chat';
+
+  @override
+  String get chatActionClear => 'Clear the message';
+
+  @override
+  String get chatMentionFile => 'File';
+
+  @override
+  String get chatMentionFolder => 'Folder';
+
+  @override
+  String get chatMentionTerminal => 'Terminal output';
+
+  @override
+  String get chatMentionChanges => 'Git changes';
+
+  @override
+  String get chatMentionProblems => 'Problems';
+
+  @override
+  String get chatSuggestionsLabel => 'Suggestions';
+
+  @override
+  String get ideCmdDebugNoSession => 'No debug session is running';
+
+  @override
+  String get ideCmdDebugNotPaused =>
+      'The program is not paused at a breakpoint';
+
+  @override
+  String get ideCmdDebugAlreadyRunning => 'A debug session is already running';
+
+  @override
+  String get tabMenuClose => 'Close';
+
+  @override
+  String get tabMenuCloseOthers => 'Close Others';
+
+  @override
+  String get tabMenuCloseRight => 'Close to the Right';
+
+  @override
+  String get tabMenuCloseSaved => 'Close Saved';
+
+  @override
+  String get tabMenuCloseAll => 'Close All';
+
+  @override
+  String get tabMenuPin => 'Pin';
+
+  @override
+  String get tabMenuUnpin => 'Unpin';
+
+  @override
+  String get tabMenuCopyPath => 'Copy Path';
+
+  @override
+  String get tabMenuCopyRelativePath => 'Copy Relative Path';
+
+  @override
+  String get tabMenuRevealInExplorer => 'Reveal in Explorer';
+
+  @override
+  String get tabMenuSplitRight => 'Split Right';
+
+  @override
+  String tabSemanticsUnsaved(String title) {
+    return '$title, unsaved changes';
+  }
+
+  @override
+  String tabSemanticsPinned(String title) {
+    return '$title, pinned';
+  }
+
+  @override
+  String tabCloseTooltip(String title) {
+    return 'Close $title';
+  }
+
+  @override
+  String get ideCmdNextTab => 'Next Tab';
+
+  @override
+  String get ideCmdPreviousTab => 'Previous Tab';
+
+  @override
+  String get panelResizeLabel => 'Resize panel';
+
+  @override
+  String gitGraphLane(int lane, int lanes) {
+    return 'Branch line $lane of $lanes';
+  }
+
+  @override
+  String gitGraphLaneMerge(int lane, int lanes) {
+    return 'Branch line $lane of $lanes, merge commit';
+  }
 }

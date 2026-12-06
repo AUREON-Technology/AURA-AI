@@ -42,6 +42,8 @@ class CloudSession {
     this.output = '',
     this.events = const [],
     this.created = false,
+    this.updatedAt,
+    this.archived = false,
   });
 
   factory CloudSession.fromJson(Map<String, dynamic> json) => CloudSession(
@@ -56,6 +58,8 @@ class CloudSession {
             if (e is Map) e.map((k, v) => MapEntry(k.toString(), v)),
         ],
         created: json['created'] == true,
+        updatedAt: DateTime.tryParse(json['updated_at']?.toString() ?? '')?.toLocal(),
+        archived: json['archived_at'] != null,
       );
 
   final String sessionId;
@@ -71,6 +75,12 @@ class CloudSession {
   /// On a create: false when the person already had an open session for the repository and that one
   /// came back (200), not a new one.
   final bool created;
+
+  /// The record's last change (`updated_at`), or null from a server that sends none.
+  final DateTime? updatedAt;
+
+  /// The person archived it: it no longer holds its repository's slot.
+  final bool archived;
 }
 
 /// `/api/v3/cloud/sessions`, through [AuraApiClient] (JWT, attestation, one retry on 401, a
@@ -107,6 +117,13 @@ class CloudSessionsClient {
 
 final cloudSessionsClientProvider = Provider<CloudSessionsClient>(
   (ref) => CloudSessionsClient(ref.read(auraApiClientProvider)),
+);
+
+/// The person's cloud sessions, for the Engineer home. A server with cloud sessions off answers an
+/// error: callers treat that as "none", never as a failure of the page.
+final cloudSessionsListProvider = FutureProvider.autoDispose<List<CloudSession>>(
+  (ref) => ref.read(cloudSessionsClientProvider).list(),
+  retry: (_, _) => null,
 );
 
 /// What `GET|POST|DELETE /engineering/cloud-consent` answers.

@@ -106,7 +106,13 @@ class _ApprovalsPageState extends ConsumerState<ApprovalsPage> {
                 final records = [...page.records, ..._more];
                 final cursor = _more.isEmpty && _cursor == null ? page.nextCursor : _cursor;
                 if (records.isEmpty) {
-                  return Center(child: Text(l10n.approvalsEmpty, key: const Key('approvals-empty')));
+                  return Center(
+                    child: AuraEmptyState(
+                      key: const Key('approvals-empty'),
+                      icon: Icons.fact_check_outlined,
+                      title: l10n.approvalsEmpty,
+                    ),
+                  );
                 }
                 return ListView(
                   padding: const EdgeInsets.all(AuraSpacing.lg),

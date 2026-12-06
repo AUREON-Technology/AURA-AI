@@ -74,6 +74,11 @@ class RpcError implements Exception {
 const remoteControlDisabledMessage = 'remote_control_disabled: Remote control is off on this '
     "computer. Turn on 'Allow control from my phone and the web' in AURA on the computer.";
 
+/// The error a remote task's terminal command gets while "Allow terminal commands from phone" is
+/// off on this computer. Like [remoteControlDisabledMessage], the code prefix is what the apps match.
+const remoteTerminalDisabledMessage = 'remote_terminal_disabled: Terminal commands from the phone '
+    "are off on this computer. Turn on 'Allow terminal commands from phone' in AURA on the computer.";
+
 /// How long a command may run before this side kills it -- a hard ceiling under whatever
 /// `timeout_s` the tool call requested, in case the caller asks for something unreasonable.
 const _maxCommandTimeout = Duration(minutes: 15);
@@ -124,7 +129,9 @@ class TaskHandler {
         _isolatedTasks = isolatedTasks ?? IsolatedTaskRegistry(_roots, gitService),
         _git = gitService ?? GitService(),
         _refreshRoots = null,
-        _remoteControlEnabled = _remoteControlOff;
+        _remoteControlEnabled = _remoteControlOff,
+        _remoteTerminalEnabled = _remoteControlOff,
+        _remoteLocalApproval = _remoteControlOff;
 
   /// The daemon's own wiring (`backend_connection.dart`): resolves every RPC against
   /// [WorkspaceStore.live] -- the same instance the control server's grant/revoke/trust/untrust
@@ -140,13 +147,17 @@ class TaskHandler {
     ApprovalQueue? approvalQueue,
     IsolatedTaskRegistry? isolatedTasks,
     bool Function()? remoteControlEnabled,
+    bool Function()? remoteTerminalEnabled,
+    bool Function()? remoteLocalApprovalRequired,
     GitService? gitService,
   })  : _roots = store.live,
         _approvals = approvalQueue ?? ApprovalQueue(),
         _isolatedTasks = isolatedTasks ?? IsolatedTaskRegistry(store.live, gitService),
         _git = gitService ?? GitService(),
         _refreshRoots = store.refreshLive,
-        _remoteControlEnabled = remoteControlEnabled ?? _remoteControlOff;
+        _remoteControlEnabled = remoteControlEnabled ?? _remoteControlOff,
+        _remoteTerminalEnabled = remoteTerminalEnabled ?? _remoteControlOff,
+        _remoteLocalApproval = remoteLocalApprovalRequired ?? _remoteControlOff;
 
   /// WP4: `list_roots`' `is_git` probe and the `init_git` RPC -- the one way the agent-facing side
   /// reaches git outside [IsolatedTaskRegistry], see `git_service.dart`'s doc comment.
@@ -156,6 +167,14 @@ class TaskHandler {
 
   /// Whether this computer's `remote_control` flag is on now (WP8, D-10b).
   final bool Function() _remoteControlEnabled;
+
+  /// Whether this computer lets a remote task run terminal commands (`remote_terminal`, off by
+  /// default), read live on every `run`. Separate from [_remoteControlEnabled].
+  final bool Function() _remoteTerminalEnabled;
+
+  /// Whether a remote action must also be approved on this computer (`remote_local_approval`, D3).
+  /// Read live on every action; off by default. Adds to, never replaces, `confirmed: true`.
+  final bool Function() _remoteLocalApproval;
 
   /// Task ids created with `origin: "remote"`. Never reaped, like [_activeTaskIds].
   final Set<String> _remoteTasks = {};
@@ -437,6 +456,14 @@ class TaskHandler {
     // refused (WP8). A desktop task ignores `confirmed`.
     if (remote) {
       _requireRemoteConfirmation(params, 'write_file');
+      if (_remoteLocalApproval()) {
+        await _awaitWriteApproval(
+          [WriteOp(path: path, finalContent: content)],
+          cwd: root.canonicalPath,
+          root: root,
+          callId: callId,
+        );
+      }
     } else if (evaluateWrite(workspaceTrusted: root.trusted).decision ==
         CommandDecision.needsApproval) {
       await _awaitWriteApproval(
@@ -529,6 +556,9 @@ class TaskHandler {
     final root = sharedRoot!;
     if (remote) {
       _requireRemoteConfirmation(params, 'write_files');
+      if (_remoteLocalApproval()) {
+        await _awaitWriteApproval(resolved, cwd: root.canonicalPath, root: root, callId: callId);
+      }
     } else if (evaluateWrite(workspaceTrusted: root.trusted).decision ==
         CommandDecision.needsApproval) {
       await _awaitWriteApproval(resolved, cwd: root.canonicalPath, root: root, callId: callId);
@@ -632,6 +662,16 @@ class TaskHandler {
 
     if (remote) {
       _requireRemoteConfirmation(params, 'delete_file');
+      if (_remoteLocalApproval()) {
+        await _awaitEntryApproval(
+          path: path,
+          preview: 'delete $path',
+          root: root,
+          verb: 'delete',
+          callId: callId,
+          entries: [entry],
+        );
+      }
     } else if (evaluateWrite(workspaceTrusted: root.trusted).decision ==
         CommandDecision.needsApproval) {
       var preview = 'delete symbolic link $path';
@@ -700,6 +740,16 @@ class TaskHandler {
 
     if (remote) {
       _requireRemoteConfirmation(params, 'rename_file');
+      if (_remoteLocalApproval()) {
+        await _awaitEntryApproval(
+          path: '$path -> $newPath',
+          preview: 'rename $path -> $newPath',
+          root: root,
+          verb: 'rename',
+          callId: callId,
+          entries: [source, destination],
+        );
+      }
     } else if (evaluateWrite(workspaceTrusted: root.trusted).decision ==
         CommandDecision.needsApproval) {
       await _awaitEntryApproval(
@@ -887,7 +937,21 @@ class TaskHandler {
       throw RpcError('command refused: ${verdict.reason}', code: verdict.code);
     }
     if (remote) {
+      // The terminal switch is a floor on this computer, checked before the phone's confirmation
+      // is even looked at: an approved command is still refused while the switch is off.
+      if (!_remoteTerminalEnabled()) {
+        throw RpcError(remoteTerminalDisabledMessage, code: HostdErrorCode.remoteTerminalDisabled);
+      }
       _requireRemoteConfirmation(params, 'run');
+      if (_remoteLocalApproval()) {
+        // D3: also ask on this computer. A "no" or a timeout is a refusal the phone sees.
+        final waited = await _awaitApproval(
+          commandForPolicy, cwd: cwd, root: root, callId: callId,
+          reason: 'this computer requires approval for each action from the phone',
+        );
+        approvalNote = '[aura_hostd] this command was also approved on the computer after '
+            '${waited.inSeconds}s';
+      }
     } else if (verdict.decision == CommandDecision.needsApproval) {
       final waited = await _awaitApproval(
         commandForPolicy, cwd: cwd, root: root, callId: callId, reason: verdict.reason,

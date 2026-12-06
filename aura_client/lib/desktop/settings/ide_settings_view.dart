@@ -17,6 +17,7 @@ import 'package:aura_client/desktop/shell/unavailable.dart';
 import 'package:aura_client/desktop/state/desktop_application_state.dart';
 import 'package:aura_client/desktop/state/state_notifiers.dart';
 import 'package:aura_client/desktop/remote/remote_control_dialog.dart';
+import 'package:aura_client/desktop/remote/remote_terminal_toggle.dart';
 import 'package:aura_client/features/engineering/presentation/remote_control_toggle.dart';
 import 'package:aura_client/features/workspaces/presentation/workspace_tile.dart';
 import 'package:aura_client/l10n/l10n.dart';
@@ -313,6 +314,19 @@ class _RemoteControlSettings extends ConsumerWidget {
                 ? HostdRemoteControlToggle(enabled: status.remoteControl)
                 : Text(l10n.ideSettingsDaemonOffline, style: Theme.of(context).textTheme.bodySmall),
           ),
+        if (status != null && status.reachable) ...[
+          const SizedBox(height: AuraSpacing.md),
+          Padding(
+            padding: _textInset,
+            child: HostdRemoteTerminalToggle(enabled: status.remoteTerminal),
+          ),
+          const SizedBox(height: AuraSpacing.md),
+          // D3: also ask here before each remote action. There is no auto-approve.
+          Padding(
+            padding: _textInset,
+            child: RemoteApprovalEachRow(enabled: status.remoteLocalApproval),
+          ),
+        ],
         const SizedBox(height: AuraSpacing.md),
         // Pair a phone: it shows a key, this takes it (docs/superpowers/specs/2026-12-05-ide-remote-shared-contract.md).
         AuraListTile(

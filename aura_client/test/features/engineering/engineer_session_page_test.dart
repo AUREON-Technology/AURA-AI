@@ -21,6 +21,8 @@ import 'package:aura_client/features/chat/data/engineer_remote_folder.dart';
 import 'package:aura_client/features/chat/data/server_approvals.dart';
 import 'package:aura_client/features/chat/data/tool_catalog_repository.dart';
 import 'package:aura_client/features/chat/data/turn_meta.dart';
+import 'package:aura_client/features/engineering/data/engineer_sessions.dart';
+import 'package:aura_client/features/engineering/data/host_devices_repository.dart';
 import 'package:aura_client/features/engineering/presentation/engineer_session_page.dart';
 import 'package:aura_client/l10n/generated/app_localizations.dart';
 import 'package:drift/drift.dart' hide isNotNull, isNull, Column;
@@ -82,6 +84,16 @@ const _computer = HostFolders(
 );
 const _offline = HostFolders(connected: false);
 
+class _Hosts implements HostDevicesRepository {
+  final reconnected = <String>[];
+
+  @override
+  Future<void> reconnect(String linkId) async => reconnected.add(linkId);
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
@@ -89,6 +101,7 @@ void main() {
   late ProviderContainer container;
   late ControlledSseClient sse;
   late bool consented;
+  final hosts = _Hosts();
 
   setUp(() async {
     SharedPreferences.setMockInitialValues({});
@@ -122,6 +135,12 @@ void main() {
     HostFolders folders = _computer,
     bool usable = true,
     List<ServerApproval> serverHeld = const [],
+    // A held call makes the sessions list keep a timer for its expiry; a test that leaves one
+    // held stubs the list so no timer outlives it.
+    bool stubSessions = false,
+    PairedComputers paired = const PairedComputers(computers: [
+      PairedComputer(linkId: 'L1', name: 'Work desktop', online: true),
+    ]),
   }) {
     container = ProviderContainer(
       retry: (_, _) => null,
@@ -133,6 +152,9 @@ void main() {
         agentsProvider.overrideWith(
             (ref) async => [AgentInfo(id: 'engineer', description: '', version: '1', usable: usable)]),
         hostFoldersProvider.overrideWith((ref) async => folders),
+        pairedComputersProvider.overrideWith((ref) async => paired),
+        if (stubSessions) engineerSessionsProvider.overrideWithValue(const AsyncData(<EngineerSession>[])),
+        hostDevicesRepositoryProvider.overrideWithValue(hosts),
         serverApprovalsClientProvider.overrideWithValue(_NoServerHeld(serverHeld)),
         toolCatalogProvider.overrideWith((ref) async => ToolCatalog.empty),
         visionCapabilitiesProvider.overrideWith((ref) async => VisionCapabilities.unavailable),
@@ -146,9 +168,10 @@ void main() {
   }
 
   /// One question and one Engineer reply in session 'eng', a few minutes old.
-  Future<void> seed(WidgetTester tester, {TurnMeta? meta, String reply = 'I will read the route handler.'}) async {
+  Future<void> seed(WidgetTester tester,
+      {TurnMeta? meta, String reply = 'I will read the route handler.', Duration age = const Duration(minutes: 3)}) async {
     await tester.runAsync(() async {
-      final at = DateTime.now().subtract(const Duration(minutes: 3));
+      final at = DateTime.now().subtract(age);
       await db.into(db.messages).insert(MessagesCompanion.insert(
           id: 'u1', conversationId: 'eng', role: 'user', content: 'Add pagination', createdAt: at));
       await db.into(db.messages).insert(MessagesCompanion.insert(
@@ -455,5 +478,90 @@ void main() {
     final row = await tester.runAsync(() => db.select(db.conversations).getSingle());
     expect(row!.archived, isTrue);
     await close(tester);
+  });
+
+  // Phone spec 6.3 (WP-06): states shown in words, derived from what the server already returns.
+  group('states in words (FR-002, FR-003)', () {
+    const held = TurnMeta(
+      turnId: 't1',
+      needsConfirmation: true,
+      workspaceRoot: '/home/me/api',
+      pendingToolCalls: [
+        PendingToolCall(
+          callId: 's1',
+          tool: 'run_command',
+          arguments: {'command': 'npm install zod'},
+          headline: 'Run: npm install zod',
+          approvalId: 'apr.1',
+        ),
+      ],
+    );
+
+    testWidgets('computer offline: Approve is disabled, says why, and shows when it expires', (tester) async {
+      build(folders: _offline, stubSessions: true);
+      await seed(tester, reply: '', meta: held);
+      await open(tester, width: 600);
+
+      expect(find.text(_en.engineerApproveBlockedOffline), findsOneWidget);
+      expect(find.byKey(const Key('approval-expiry')), findsOneWidget);
+      final approve = tester.widget<AuraButton>(find.widgetWithText(AuraButton, _en.engineerApprove));
+      expect(approve.onPressed, isNull);
+      expect(sse.requests, isEmpty);
+      await close(tester);
+    });
+
+    testWidgets('terminal not allowed: the command card has no Approve, only the reason and Deny', (tester) async {
+      build(folders: const HostFolders(connected: true, remoteControl: false), stubSessions: true);
+      await seed(tester, reply: '', meta: held);
+      await open(tester, width: 600);
+
+      expect(find.text(_en.engineerApproveBlockedTerminal), findsOneWidget);
+      expect(find.text(_en.engineerApprove), findsNothing);
+      expect(find.text(_en.engineerDeny), findsOneWidget);
+      await close(tester);
+    });
+
+    testWidgets('approval expired: says so and Ask again sends the same message as a new turn', (tester) async {
+      build();
+      await seed(tester, reply: '', meta: held, age: const Duration(hours: 2));
+      await open(tester, width: 600);
+
+      expect(find.byKey(const ValueKey('engineer-notice-approvalExpired')), findsOneWidget);
+      expect(find.text(_en.engineerNoticeApprovalExpired), findsOneWidget);
+      await tester.tap(find.text(_en.engineerNoticeAskAgain));
+      await settle(tester);
+      expect(sse.requests.single.message, 'Add pagination');
+      expect(sse.requests.single.agentId, 'engineer');
+      sse.reply('eng').done();
+      await close(tester);
+    });
+
+    testWidgets('not paired: read-only, says so, and "Pair to control" opens Remote Control', (tester) async {
+      build(folders: _offline, paired: const PairedComputers(computers: []));
+      await seed(tester, meta: inFolder);
+      await open(tester);
+
+      expect(find.byKey(const ValueKey('engineer-notice-notPaired')), findsOneWidget);
+      expect(find.text(_en.engineerNoticePair), findsOneWidget);
+      expect(tester.widget<TextField>(find.byType(TextField).last).enabled, isFalse);
+      await close(tester);
+    });
+
+    testWidgets('a computer disconnected after inactivity says so and Reconnect reopens its link', (tester) async {
+      build(
+        folders: _offline,
+        paired: const PairedComputers(computers: [
+          PairedComputer(linkId: 'L9', name: 'Work desktop', online: false, idle: true),
+        ]),
+      );
+      await seed(tester, meta: inFolder);
+      await open(tester);
+
+      expect(find.byKey(const ValueKey('engineer-notice-remoteEnded')), findsOneWidget);
+      await tester.tap(find.text(_en.engineerRcReconnect));
+      await settle(tester);
+      expect(hosts.reconnected, ['L9']);
+      await close(tester);
+    });
   });
 }
