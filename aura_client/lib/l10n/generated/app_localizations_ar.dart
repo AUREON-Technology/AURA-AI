@@ -7625,13 +7625,40 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String get ideRemoteIntro =>
-      'تحكّم في هذا الكمبيوتر من هاتفك. افتح Engineer على الهاتف ثم الأجهزة المتصلة ثم إقران جوال. سيعرض مفتاحًا، أدخله هنا خلال 10 دقائق.';
+      'تحكّم في هذا الكمبيوتر من هاتفك. افتح Engineer على الهاتف ثم التحكم عن بُعد ثم اربط كمبيوتر. سيعرض مفتاحًا مثل XXXX-XXXX-XXXX، اكتبه هنا خلال 10 دقائق.';
+
+  @override
+  String get ideRemoteTerminalTitle => 'اسمح بأوامر الترمنال من الموبايل';
+
+  @override
+  String get ideRemoteTerminalExplanation =>
+      'مقفولة تلقائيًا. لما تفتحها، أمر وافقت عليه من موبايل مربوط ممكن يشتغل في الترمنال على الكمبيوتر ده. تعديل الملفات حاجة منفصلة، وكل أمر لسه لازم توافق عليه من الموبايل الأول.';
+
+  @override
+  String get ideRemoteTerminalConfirmTitle =>
+      'تسمح بأوامر الترمنال من موبايلك؟';
+
+  @override
+  String get ideRemoteTerminalConfirmBody =>
+      'الموبايل المربوط هيقدر يطلب من المهندس يشغّل أوامر في الفولدرات المسموح بيها على الكمبيوتر ده. كل أمر لسه هيستنى موافقتك على الموبايل. تقدر تقفلها من هنا في أي وقت.';
+
+  @override
+  String ideRemoteTerminalFailed(String error) {
+    return 'مقدرناش نغيّر إعداد الترمنال: $error';
+  }
+
+  @override
+  String get ideRemoteApprovalEachTitle => 'اطلب موافقة على كل إجراء';
+
+  @override
+  String get ideRemoteApprovalEachUnavailable =>
+      'مش متاحة لسه. الموبايل بقى مش بيوافق تلقائيًا، فلسه محتاجين نحدد إيه اللي هتضيفه.';
 
   @override
   String get ideRemoteKeyLabel => 'مفتاح الإقران';
 
   @override
-  String get ideRemoteKeyHint => 'مثال: A7K-92X';
+  String get ideRemoteKeyHint => 'مثال: XXXX-XXXX-XXXX';
 
   @override
   String get ideRemotePair => 'إقران الهاتف';

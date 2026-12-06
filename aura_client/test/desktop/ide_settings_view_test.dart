@@ -32,6 +32,13 @@ import 'ide_app_harness.dart';
 
 class _Control extends Fake implements HostdControlClient {
   final calls = <bool>[];
+  final terminalCalls = <bool>[];
+
+  @override
+  Future<bool> setRemoteTerminal(bool enabled) async {
+    terminalCalls.add(enabled);
+    return enabled;
+  }
 
   @override
   Future<bool> setRemoteControl(bool enabled) async {
@@ -226,7 +233,7 @@ void main() {
         await openSettings(tester);
         await tapAndSettle(tester, category(IdeSettingsCategory.remoteControl));
 
-        await tapAndSettle(tester, inSettings(find.byType(Switch)));
+        await tapAndSettle(tester, inSettings(find.byType(Switch)).first);
         // Turning it on asks first; the answer must close the question, not a page under it.
         await tapAndSettle(tester, find.text(l10n.hostdRemoteControlConfirmAllow));
 
@@ -234,7 +241,63 @@ void main() {
         expect(find.text(l10n.hostdRemoteControlConfirmTitle), findsNothing);
         expect(location(router), '/ide');
         expect(tester.state(find.byType(DesktopShell)), same(shell));
-        expect(tester.widget<Switch>(inSettings(find.byType(Switch))).value, isTrue);
+        expect(tester.widget<Switch>(inSettings(find.byType(Switch)).first).value, isTrue);
+      },
+    );
+  });
+
+  testWidgets('Remote Control offers "Allow terminal commands from phone", off, asking before it turns on',
+      (tester) async {
+    final control = _Control();
+    await app.withApp(
+      tester,
+      TargetPlatform.windows,
+      hostd: HostdStatusSnapshot(reachable: true),
+      control: control,
+      (router, container) async {
+        await openSettings(tester);
+        await tapAndSettle(tester, category(IdeSettingsCategory.remoteControl));
+
+        final terminal = inSettings(find.byKey(const Key('remote-terminal-switch')));
+        expect(inSettings(find.text(l10n.ideRemoteTerminalTitle)), findsOneWidget);
+        expect(tester.widget<Switch>(terminal).value, isFalse, reason: 'off by default');
+
+        // Declining the question changes nothing.
+        await tapAndSettle(tester, terminal);
+        await tapAndSettle(tester, find.text(l10n.cancel));
+        expect(control.terminalCalls, isEmpty);
+        expect(tester.widget<Switch>(terminal).value, isFalse);
+
+        await tapAndSettle(tester, terminal);
+        await tapAndSettle(tester, find.text(l10n.hostdRemoteControlConfirmAllow));
+        expect(control.terminalCalls, [true]);
+        expect(control.calls, isEmpty, reason: 'a separate switch from remote control');
+        expect(tester.widget<Switch>(terminal).value, isTrue);
+
+        // Turning it off needs no question.
+        await tapAndSettle(tester, terminal);
+        expect(control.terminalCalls, [true, false]);
+      },
+    );
+  });
+
+  testWidgets('"Require approval for each action" is greyed with its reason, and there is no auto-approve',
+      (tester) async {
+    final control = _Control();
+    await app.withApp(
+      tester,
+      TargetPlatform.windows,
+      hostd: HostdStatusSnapshot(reachable: true),
+      control: control,
+      (router, container) async {
+        await openSettings(tester);
+        await tapAndSettle(tester, category(IdeSettingsCategory.remoteControl));
+
+        expect(inSettings(find.text(l10n.ideRemoteApprovalEachTitle)), findsOneWidget);
+        expect(inSettings(find.text(l10n.ideRemoteApprovalEachUnavailable)), findsOneWidget);
+        final row = inSettings(find.byKey(const Key('remote-approval-each-switch')));
+        expect(tester.widget<Switch>(row).onChanged, isNull, reason: 'unavailable until OD1 is decided');
+        expect(inSettings(find.textContaining(RegExp('auto-?approve', caseSensitive: false))), findsNothing);
       },
     );
   });

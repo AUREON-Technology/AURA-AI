@@ -214,6 +214,8 @@ class ControlServer {
           await _handleRootAction(request);
         case 'POST /remote_control':
           await _handleRemoteControl(request);
+        case 'POST /remote_terminal':
+          await _handleRemoteTerminal(request);
         case 'GET /list':
           await _handleList(request);
         case 'GET /read':
@@ -328,6 +330,7 @@ class ControlServer {
       body['backend_url'] = config.backendUrl;
       body['roots'] = workspaceStore.load().all.map((r) => r.toJson()).toList();
       body['remote_control'] = config.remoteControl;
+      body['remote_terminal'] = config.remoteTerminal;
       // Which paired computer this is (audit D1): the app sends it with each turn.
       body['device_id'] = deviceIdFromToken(config.authToken);
       body['orphaned_commands'] = orphanedCommands();
@@ -357,6 +360,28 @@ class ControlServer {
     configStore.save(configStore.load().copyWith(remoteControl: enabled));
     _logger('remote control ${enabled ? 'enabled' : 'disabled'} from the desktop');
     await _respond(request, 200, {'remote_control': enabled});
+  }
+
+  /// `POST /remote_terminal` `{"enabled": <bool>}` (decision D2, spec 12-04 O8): the desktop's
+  /// "Allow terminal commands from phone" switch, persisted to `config.json` per computer. Guarded
+  /// and loopback-only like `/remote_control`; nothing the backend sends can change it.
+  Future<void> _handleRemoteTerminal(HttpRequest request) async {
+    final Object? decoded;
+    try {
+      final raw = await utf8.decoder.bind(request).join();
+      decoded = raw.trim().isEmpty ? null : jsonDecode(raw);
+    } on FormatException {
+      await _fail(request, 400, HostdErrorCode.invalidRequestBody, 'the body must be JSON: {"enabled": true|false}');
+      return;
+    }
+    final enabled = decoded is Map ? decoded['enabled'] : null;
+    if (enabled is! bool) {
+      await _fail(request, 400, HostdErrorCode.missingParameter, '"enabled" is required and must be true or false');
+      return;
+    }
+    configStore.save(configStore.load().copyWith(remoteTerminal: enabled));
+    _logger('remote terminal ${enabled ? 'enabled' : 'disabled'} from the desktop');
+    await _respond(request, 200, {'remote_terminal': enabled});
   }
 
   Future<void> _handleListRoots(HttpRequest request) async {

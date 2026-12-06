@@ -12859,8 +12859,50 @@ abstract class AppLocalizations {
   /// Remote Control dialog: how to pair
   ///
   /// In en, this message translates to:
-  /// **'Control this computer from your phone. On the phone open Engineer, then Connected desktops, then Pair mobile. It shows a key; enter it here within 10 minutes.'**
+  /// **'Control this computer from your phone. On the phone open Engineer, then Remote Control, then Pair a desktop. It shows a key like XXXX-XXXX-XXXX; type it here within 10 minutes.'**
   String get ideRemoteIntro;
+
+  /// Settings > Remote Control: switch, off by default
+  ///
+  /// In en, this message translates to:
+  /// **'Allow terminal commands from phone'**
+  String get ideRemoteTerminalTitle;
+
+  /// Settings > Remote Control: what the terminal switch does
+  ///
+  /// In en, this message translates to:
+  /// **'Off by default. When on, a command you approve on a paired phone can run in this computer\'s terminal. File edits are separate, and every command is still approved on the phone first.'**
+  String get ideRemoteTerminalExplanation;
+
+  /// Confirmation before turning the terminal switch on
+  ///
+  /// In en, this message translates to:
+  /// **'Allow terminal commands from your phone?'**
+  String get ideRemoteTerminalConfirmTitle;
+
+  /// Confirmation before turning the terminal switch on
+  ///
+  /// In en, this message translates to:
+  /// **'A paired phone will be able to ask the Engineer to run commands in this computer\'s granted folders. Each command is still approved on the phone first. You can turn this off here at any time.'**
+  String get ideRemoteTerminalConfirmBody;
+
+  /// Snackbar when the daemon refused or could not be reached
+  ///
+  /// In en, this message translates to:
+  /// **'Could not change the terminal setting: {error}'**
+  String ideRemoteTerminalFailed(String error);
+
+  /// Settings > Remote Control: shown greyed, not available yet
+  ///
+  /// In en, this message translates to:
+  /// **'Require approval for each action'**
+  String get ideRemoteApprovalEachTitle;
+
+  /// Why the approval row is greyed
+  ///
+  /// In en, this message translates to:
+  /// **'Not available yet. The phone no longer approves automatically, so what this adds is still to be decided.'**
+  String get ideRemoteApprovalEachUnavailable;
 
   /// Remote Control dialog: key field label
   ///
@@ -12871,7 +12913,7 @@ abstract class AppLocalizations {
   /// Remote Control dialog: key field hint
   ///
   /// In en, this message translates to:
-  /// **'A7K-92X'**
+  /// **'XXXX-XXXX-XXXX'**
   String get ideRemoteKeyHint;
 
   /// Remote Control dialog: button

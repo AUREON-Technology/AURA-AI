@@ -90,6 +90,8 @@ class BackendConnection {
       // WP8: read from config.json on every call of a remote task, so the desktop's
       // "Allow control from my phone and the web" switch applies at once.
       remoteControlEnabled: configStore.remoteControlEnabled,
+      // Decision D2: "Allow terminal commands from phone", off by default, read on every `run`.
+      remoteTerminalEnabled: configStore.remoteTerminalEnabled,
     );
     final client = _clientFactory(
       wsUrl: wsUrl,

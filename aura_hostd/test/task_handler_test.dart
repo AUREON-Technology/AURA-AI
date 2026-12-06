@@ -1522,6 +1522,7 @@ void main() {
     late String root;
 
     void setRemoteControl(bool on) => config.save(config.load().copyWith(remoteControl: on));
+    void setRemoteTerminal(bool on) => config.save(config.load().copyWith(remoteTerminal: on));
     void setTrusted(bool trusted) => store.save(store.load()..setTrusted(workspaceDir.path, trusted));
 
     // The English prefix and the stable code (`error_codes.dart`) travel together.
@@ -1550,7 +1551,11 @@ void main() {
         store,
         approvalQueue: approvals,
         remoteControlEnabled: config.remoteControlEnabled,
+        remoteTerminalEnabled: config.remoteTerminalEnabled,
       );
+      // The confirmation tests below are about the phone's approval; the terminal switch has its
+      // own group. Switched on here, off by default everywhere else.
+      config.save(config.load().copyWith(remoteTerminal: true));
     });
 
     test('a remote task is refused while remote control is off, which is the default', () async {
@@ -1582,6 +1587,90 @@ void main() {
       setRemoteControl(true);
       final created = await handler.createTask({'origin': 'remote', 'cwd': root});
       expect(created['task_id'], isNotEmpty);
+    });
+
+    group('"Allow terminal commands from phone" (decision D2, spec 12-04 O8)', () {
+      Future<Object?> confirmedRun(String taskId, String shell) => handler.run({
+            'task_id': taskId,
+            'command': ['sh', '-c', shell],
+            'timeout_s': 5.0,
+            'confirmed': true,
+          });
+
+      test('is off by default: an approved command from the phone is refused and never runs', () async {
+        setRemoteControl(true);
+        setRemoteTerminal(false);
+        expect(config.remoteTerminalEnabled(), isFalse);
+        final taskId = await remoteTask();
+        await expectLater(
+          confirmedRun(taskId, 'mkdir from_phone'),
+          throwsA(isA<RpcError>()
+              .having((e) => e.code, 'code', HostdErrorCode.remoteTerminalDisabled)
+              .having((e) => e.message, 'message', startsWith('remote_terminal_disabled: '))),
+        );
+        expect(Directory(p.join(workspaceDir.path, 'from_phone')).existsSync(), isFalse);
+        expect(approvals.list(), isEmpty, reason: 'the desktop queue is never a way around the switch');
+      });
+
+      test('a fresh config file has the switch off', () {
+        final fresh = ConfigStore.forConfigDir(Directory(p.join(tempDir.path, 'fresh')));
+        expect(fresh.load().remoteTerminal, isFalse);
+        expect(fresh.remoteTerminalEnabled(), isFalse);
+      });
+
+      test('it does not stop the phone editing files, which keep their own confirmation', () async {
+        setRemoteControl(true);
+        setRemoteTerminal(false);
+        final taskId = await remoteTask();
+        final wrote = await handler.writeFile(
+            {'task_id': taskId, 'path': 'note.txt', 'content': 'hi', 'confirmed': true});
+        expect(wrote['bytes_written'], 2);
+        await expectLater(
+          handler.writeFile({'task_id': taskId, 'path': 'note2.txt', 'content': 'hi'}),
+          throwsA(isA<RpcError>().having((e) => e.code, 'code', HostdErrorCode.remoteConfirmationRequired)),
+        );
+      });
+
+      test('switched on, a command still needs the phone\'s confirmation (no auto-approve)', () async {
+        setRemoteControl(true);
+        setRemoteTerminal(true);
+        final taskId = await remoteTask();
+        await expectLater(
+          handler.run({
+            'task_id': taskId,
+            'command': ['sh', '-c', 'mkdir unconfirmed'],
+            'timeout_s': 5.0,
+          }),
+          throwsA(isA<RpcError>().having((e) => e.code, 'code', HostdErrorCode.remoteConfirmationRequired)),
+        );
+        expect((await confirmedRun(taskId, 'mkdir confirmed') as Map)['exit_code'], 0);
+      });
+
+      test('switching it off refuses the very next command of a task already under way', () async {
+        setRemoteControl(true);
+        setRemoteTerminal(true);
+        final taskId = await remoteTask();
+        expect((await confirmedRun(taskId, 'mkdir one') as Map)['exit_code'], 0);
+        setRemoteTerminal(false);
+        await expectLater(
+          confirmedRun(taskId, 'mkdir two'),
+          throwsA(isA<RpcError>().having((e) => e.code, 'code', HostdErrorCode.remoteTerminalDisabled)),
+        );
+        expect(Directory(p.join(workspaceDir.path, 'two')).existsSync(), isFalse);
+      });
+
+      test('it never applies to a task started on the computer itself', () async {
+        setRemoteControl(false);
+        setRemoteTerminal(false);
+        setTrusted(true);
+        final created = await handler.createTask({'cwd': root});
+        final ran = await handler.run({
+          'task_id': created['task_id'],
+          'command': ['sh', '-c', 'mkdir desktop_ok'],
+          'timeout_s': 5.0,
+        });
+        expect(ran['exit_code'], 0);
+      });
     });
 
     test('turning remote control off refuses the very next call of a remote task', () async {

@@ -41,13 +41,27 @@ T0 = datetime(2026, 12, 5, 12, 0, tzinfo=timezone.utc)
 
 class TestKeys:
     def test_any_spelling_of_a_key_normalises(self) -> None:
-        for raw in ("A7K-92X", "a7k92x", " a7k 92x ", "A7K-92X\n"):
-            assert normalize_key(raw) == "A7K92X"
-        assert format_key("A7K92X") == "A7K-92X"
+        for raw in ("A7K9-2XMN-PQR3", "a7k92xmnpqr3", " a7k9 2xmn pqr3 ", "A7K92X-MNPQ-R3\n", "a-7-k-9-2-x-m-n-p-q-r-3"):
+            assert normalize_key(raw) == "A7K92XMNPQR3"
+        assert format_key("A7K92XMNPQR3") == "A7K9-2XMN-PQR3"
+
+    def test_a_key_is_twelve_characters_from_the_no_lookalike_alphabet(self) -> None:
+        from aura_core.domain.remote import KEY_ALPHABET, KEY_LENGTH
+
+        assert KEY_LENGTH == 12 and len(KEY_ALPHABET) == 31
+        assert not set("01OIL") & set(KEY_ALPHABET)
+        for _ in range(200):
+            key = generate_key()
+            assert len(key) == 12 and set(key) <= set(KEY_ALPHABET)
+            shown = format_key(key)
+            assert len(shown) == 14 and [len(g) for g in shown.split("-")] == [4, 4, 4]
 
     def test_things_that_cannot_be_keys_are_none(self) -> None:
-        for raw in ("", "A7K", "A7K-92X1", "A7K-92I", "O0O-111", "XXXX-XXXX-XXXX"):
+        for raw in ("", "A7K", "A7K-92X", "A7K9-2XMN-PQR", "A7K9-2XMN-PQR3-4", "A7K9-2XMN-PQRI", "O0O0-1111-ILIL",
+                    "XXXX-XXXX-XXXX-X"):
             assert normalize_key(raw) is None
+        # the retired six-character form is no longer a key
+        assert normalize_key("A7K-92X") is None
 
     def test_generated_keys_use_the_unambiguous_alphabet(self) -> None:
         for _ in range(200):
@@ -256,7 +270,7 @@ class TestPairing:
     def test_the_phone_makes_a_key_the_desktop_redeems_it_and_the_phone_sees_the_link(self, env) -> None:
         client, _, _ = env
         key = client.post("/api/v3/remote/pair/keys", headers=A).json()
-        assert len(key["key"]) == 7 and key["key"][3] == "-" and key["expires_in"] == 600
+        assert len(key["key"]) == 14 and key["key"][4] == "-" and key["key"][9] == "-" and key["expires_in"] == 600
         poll = f"/api/v3/remote/pair/keys/{key['pairing_id']}"
         assert client.get(poll, headers=A).json() == {"status": "pending", "desktop": None}
         accepted = client.post("/api/v3/remote/pair/accept", headers=A,
@@ -326,7 +340,7 @@ class TestAuth:
     def test_the_names_the_desktop_session_imports_still_exist(self) -> None:
         from aura_core.api import remote_control
 
-        assert remote_control.normalize_key("a7k 92x") == "A7K92X" and set(remote_control.KEY_ALPHABET) >= set("A7K92X")
+        assert remote_control.normalize_key("a7k9 2xmn pqr3") == "A7K92XMNPQR3" and set(remote_control.KEY_ALPHABET) >= set("A7K92X")
 
 
 class TestDesktops:

@@ -74,6 +74,11 @@ class RpcError implements Exception {
 const remoteControlDisabledMessage = 'remote_control_disabled: Remote control is off on this '
     "computer. Turn on 'Allow control from my phone and the web' in AURA on the computer.";
 
+/// The error a remote task's terminal command gets while "Allow terminal commands from phone" is
+/// off on this computer. Like [remoteControlDisabledMessage], the code prefix is what the apps match.
+const remoteTerminalDisabledMessage = 'remote_terminal_disabled: Terminal commands from the phone '
+    "are off on this computer. Turn on 'Allow terminal commands from phone' in AURA on the computer.";
+
 /// How long a command may run before this side kills it -- a hard ceiling under whatever
 /// `timeout_s` the tool call requested, in case the caller asks for something unreasonable.
 const _maxCommandTimeout = Duration(minutes: 15);
@@ -124,7 +129,8 @@ class TaskHandler {
         _isolatedTasks = isolatedTasks ?? IsolatedTaskRegistry(_roots, gitService),
         _git = gitService ?? GitService(),
         _refreshRoots = null,
-        _remoteControlEnabled = _remoteControlOff;
+        _remoteControlEnabled = _remoteControlOff,
+        _remoteTerminalEnabled = _remoteControlOff;
 
   /// The daemon's own wiring (`backend_connection.dart`): resolves every RPC against
   /// [WorkspaceStore.live] -- the same instance the control server's grant/revoke/trust/untrust
@@ -140,13 +146,15 @@ class TaskHandler {
     ApprovalQueue? approvalQueue,
     IsolatedTaskRegistry? isolatedTasks,
     bool Function()? remoteControlEnabled,
+    bool Function()? remoteTerminalEnabled,
     GitService? gitService,
   })  : _roots = store.live,
         _approvals = approvalQueue ?? ApprovalQueue(),
         _isolatedTasks = isolatedTasks ?? IsolatedTaskRegistry(store.live, gitService),
         _git = gitService ?? GitService(),
         _refreshRoots = store.refreshLive,
-        _remoteControlEnabled = remoteControlEnabled ?? _remoteControlOff;
+        _remoteControlEnabled = remoteControlEnabled ?? _remoteControlOff,
+        _remoteTerminalEnabled = remoteTerminalEnabled ?? _remoteControlOff;
 
   /// WP4: `list_roots`' `is_git` probe and the `init_git` RPC -- the one way the agent-facing side
   /// reaches git outside [IsolatedTaskRegistry], see `git_service.dart`'s doc comment.
@@ -156,6 +164,10 @@ class TaskHandler {
 
   /// Whether this computer's `remote_control` flag is on now (WP8, D-10b).
   final bool Function() _remoteControlEnabled;
+
+  /// Whether this computer lets a remote task run terminal commands (`remote_terminal`, off by
+  /// default), read live on every `run`. Separate from [_remoteControlEnabled].
+  final bool Function() _remoteTerminalEnabled;
 
   /// Task ids created with `origin: "remote"`. Never reaped, like [_activeTaskIds].
   final Set<String> _remoteTasks = {};
@@ -887,6 +899,11 @@ class TaskHandler {
       throw RpcError('command refused: ${verdict.reason}', code: verdict.code);
     }
     if (remote) {
+      // The terminal switch is a floor on this computer, checked before the phone's confirmation
+      // is even looked at: an approved command is still refused while the switch is off.
+      if (!_remoteTerminalEnabled()) {
+        throw RpcError(remoteTerminalDisabledMessage, code: HostdErrorCode.remoteTerminalDisabled);
+      }
       _requireRemoteConfirmation(params, 'run');
     } else if (verdict.decision == CommandDecision.needsApproval) {
       final waited = await _awaitApproval(
