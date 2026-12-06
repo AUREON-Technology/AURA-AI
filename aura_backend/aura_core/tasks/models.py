@@ -125,6 +125,9 @@ class AgentTask:
     #: Set by a clean shutdown on a task it did not get to: no process holds it any more, so the
     #: next one to start may claim it at once instead of waiting out the heartbeat (KAN-191).
     orphaned: bool = False
+    #: A side-effecting tool was let through during this attempt (KAN-192): the task is not
+    #: re-run from the top, because that would repeat it.
+    side_effects: bool = False
     #: How many times a restart put this waiting task back in a queue (bounded by
     #: ``AgentTaskSettings.max_recoveries``).
     recoveries: int = 0
@@ -157,6 +160,7 @@ class AgentTask:
             "attachments": [dict(a) for a in self.attachments],
             "progress": dict(self.progress) if self.progress is not None else None,
             "orphaned": self.orphaned, "recoveries": self.recoveries,
+            "side_effects": self.side_effects,
         }
 
     @classmethod
@@ -183,6 +187,7 @@ class AgentTask:
             attachments=tuple(a for a in (data.get("attachments") or ()) if isinstance(a, Mapping)),
             progress=data.get("progress") if isinstance(data.get("progress"), Mapping) else None,
             orphaned=bool(data.get("orphaned")), recoveries=int(data.get("recoveries") or 0),
+            side_effects=bool(data.get("side_effects")),
         )
 
     def public(self) -> dict[str, Any]:
@@ -191,6 +196,7 @@ class AgentTask:
         view.pop("owner", None)
         # Bookkeeping of the queue's recovery, not part of the API's task.
         view.pop("orphaned", None)
+        view.pop("side_effects", None)
         view.pop("recoveries", None)
         return view
 

@@ -2540,6 +2540,9 @@ class AgentTaskSettings:
     #: How many of the newest tasks the recovery scan looks at (the cache has no scan, so it reads
     #: an index of the most recently created ones).
     recover_window: int = 1000
+    #: How many runs one task may have, the first included (KAN-192). Past it a failure is final
+    #: (``dead_letter``) and ``/retry`` answers 409 ``task_not_retryable``. 0 turns the cap off.
+    max_attempts: int = 5
 
     def __post_init__(self) -> None:
         if self.max_concurrent_per_user > self.max_concurrent:
@@ -2577,6 +2580,7 @@ class AgentTaskSettings:
             ),
             max_recoveries=_int("AGENT_TASKS_MAX_RECOVERIES", 3, minimum=0, maximum=20),
             recover_window=_int("AGENT_TASKS_RECOVER_WINDOW", 1000, minimum=10, maximum=10_000),
+            max_attempts=_int("AGENT_TASKS_MAX_ATTEMPTS", 5, minimum=0, maximum=100),
         )
 
 

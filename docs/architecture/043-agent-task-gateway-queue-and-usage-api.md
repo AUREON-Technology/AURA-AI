@@ -85,6 +85,15 @@ has it as `persona`, which is enough to run it as that agent.
   it may already have acted -- it becomes `failed` / `interrupted` (`retryable: true`), its
   reserved message is given back once, and the finished notification is sent, with no one having
   to poll it. A read of a stale task (`GET`) does the same through the same code.
+- **Bounded retries (KAN-192)**: a task may have `AURA_AGENT_TASKS_MAX_ATTEMPTS` runs (default 5).
+  A failure on the last one is recorded non-retryable with `details.dead_letter`, and `/retry`
+  past the cap is `409 task_not_retryable` (`details.reason: max_attempts`). A retry runs the whole
+  turn again, so it is refused when the failed attempt already let a side-effecting tool through:
+  the tool registry notes that (`domain/side_effects.py`) at the write-ahead audit point, the queue
+  stores `side_effects` on the task as it happens (a crash cannot lose it) and records the failure
+  non-retryable with `details.side_effects_ran` / `side_effect_tools`; `/retry` answers 409
+  (`reason: side_effects_ran`). Not built: automatic jittered retry for 429/503 -- every retry is
+  still a person's `POST /retry`.
 - **Heartbeat**: the owning process refreshes `heartbeat_at` for tasks it holds. This is how a
   crash shows up, since a crash cannot mark anything.
 - **Cancel across workers**: a cancel that reaches a worker that is not running the task flags the

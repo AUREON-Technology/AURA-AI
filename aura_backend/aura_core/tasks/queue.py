@@ -39,6 +39,7 @@ from datetime import datetime, timedelta, timezone
 from typing import Any, Awaitable, Callable, Mapping
 
 from ..domain.errors import RateLimitedError
+from ..domain.side_effects import SideEffectLog, side_effect_scope
 from ..execution.progress import StepProgress, progress_scope
 from ..observability.logging import get_logger
 from .models import PRIORITIES, AgentTask, TaskOutcome, TaskStatus
@@ -75,6 +76,8 @@ class _Entry:
     finished: bool = False
     #: The running task's step progress (ADR-066), saved with the heartbeat and at the end.
     progress: StepProgress | None = None
+    #: Side-effecting tools this attempt let through (KAN-192).
+    effects: SideEffectLog | None = None
 
 
 def is_stale(task: AgentTask, *, now: datetime, stale_after_s: float) -> bool:
@@ -380,7 +383,8 @@ class AgentTaskQueue:
                                   heartbeat_at=now)
                 await self._store.save(task)
                 entry.progress = StepProgress()
-                with progress_scope(entry.progress.note):
+                entry.effects = SideEffectLog(on_first=lambda e=entry: self._persist_side_effects(e))
+                with progress_scope(entry.progress.note), side_effect_scope(entry.effects):
                     outcome = await asyncio.wait_for(
                         self._runner(task, spec), timeout=self._s.task_timeout_s
                     )
@@ -415,6 +419,35 @@ class AgentTaskQueue:
             if outcome is not None:
                 await self._finish(entry, task, outcome)
 
+    async def _persist_side_effects(self, entry: _Entry) -> None:
+        """Write down, as soon as it happens, that this attempt let a side-effecting tool through, so
+        a crash that loses this process still leaves the fact on the record (KAN-192)."""
+        async with entry.lock:
+            latest = await self._store.get(entry.owner, entry.task_id)
+            if latest is not None and not latest.side_effects and latest.status == TaskStatus.RUNNING:
+                await self._store.save(latest.with_(side_effects=True))
+
+    def _final_error(self, entry: _Entry, base: AgentTask, outcome: TaskOutcome) -> dict[str, Any] | None:
+        """The failure as recorded. A task whose attempt changed the world is not offered for a
+        re-run, and one that has used its attempts is ``dead_letter`` (KAN-192)."""
+        error = outcome.error
+        if outcome.status != TaskStatus.FAILED or not error:
+            return error
+        error = dict(error)
+        details = dict(error.get("details") or {})
+        effects = entry.effects
+        if effects is not None and effects.ran:
+            error["retryable"] = False
+            details["side_effects_ran"] = True
+            details["side_effect_tools"] = list(effects.tools)
+        cap = self._s.max_attempts
+        if cap and error.get("retryable") and base.attempts >= cap:
+            error["retryable"] = False
+            details["dead_letter"] = True
+            details["max_attempts"] = cap
+        error["details"] = details
+        return error
+
     async def _finish(self, entry: _Entry, task: AgentTask | None, outcome: TaskOutcome) -> None:
         recorded: AgentTask | None = None
         try:
@@ -432,7 +465,7 @@ class AgentTaskQueue:
                     final = base.with_(
                         status=status, updated_at=now, finished_at=finished, heartbeat_at=now,
                         result=outcome.result if outcome.result is not None else base.result,
-                        error=outcome.error, run_id=outcome.run_id or base.run_id,
+                        error=self._final_error(entry, base, outcome), run_id=outcome.run_id or base.run_id,
                         turn_id=outcome.turn_id or base.turn_id,
                         cancel_requested=base.cancel_requested and status != TaskStatus.CANCELLED,
                         progress=entry.progress.view() if entry.progress is not None else base.progress,

@@ -39,6 +39,7 @@ from ..domain.events import ToolInvoked
 from ..domain.llm import DataClassification
 from ..domain.messages import ToolCall, ToolResult
 from ..domain.output_schema import output_errors
+from ..domain.side_effects import mark_side_effect
 from ..domain.tools import NESTED_DISPATCH_TAG, ToolPolicyDecision, ToolSensitivity, ToolSpec
 from ..llm.sensitivity import escalate
 from ..observability.logging import get_logger
@@ -488,6 +489,7 @@ class ToolRegistry:
         timeout = self.call_timeout(spec, context, host_routed=on_desktop)
         target = audit_target_of(spec, arguments) if spec.side_effecting else None
         if spec.side_effecting:
+            await mark_side_effect(name)  # a task that fails now must not be replayed (KAN-192)
             # Written *before* the tool runs (KAN-204): whatever happens next -- a crash, a
             # timeout, a withheld result -- the log already says a call to change the world was
             # let through, on what, and under which decision. Audit trouble is made visible
