@@ -13911,6 +13911,78 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Untitled chat'**
   String get chatHistoryUntitled;
+
+  /// IDE chat / action
+  ///
+  /// In en, this message translates to:
+  /// **'Explain'**
+  String get chatActionExplain;
+
+  /// IDE chat / action
+  ///
+  /// In en, this message translates to:
+  /// **'Fix'**
+  String get chatActionFix;
+
+  /// IDE chat / action
+  ///
+  /// In en, this message translates to:
+  /// **'Write tests'**
+  String get chatActionTests;
+
+  /// IDE chat / action
+  ///
+  /// In en, this message translates to:
+  /// **'Write docs'**
+  String get chatActionDocs;
+
+  /// IDE chat / action
+  ///
+  /// In en, this message translates to:
+  /// **'New chat'**
+  String get chatActionNew;
+
+  /// IDE chat / action
+  ///
+  /// In en, this message translates to:
+  /// **'Clear the message'**
+  String get chatActionClear;
+
+  /// IDE chat @ mention (not built yet)
+  ///
+  /// In en, this message translates to:
+  /// **'File'**
+  String get chatMentionFile;
+
+  /// IDE chat @ mention (not built yet)
+  ///
+  /// In en, this message translates to:
+  /// **'Folder'**
+  String get chatMentionFolder;
+
+  /// IDE chat @ mention (not built yet)
+  ///
+  /// In en, this message translates to:
+  /// **'Terminal output'**
+  String get chatMentionTerminal;
+
+  /// IDE chat @ mention
+  ///
+  /// In en, this message translates to:
+  /// **'Git changes'**
+  String get chatMentionChanges;
+
+  /// IDE chat @ mention
+  ///
+  /// In en, this message translates to:
+  /// **'Problems'**
+  String get chatMentionProblems;
+
+  /// IDE chat suggestions list label
+  ///
+  /// In en, this message translates to:
+  /// **'Suggestions'**
+  String get chatSuggestionsLabel;
 }
 
 class _AppLocalizationsDelegate

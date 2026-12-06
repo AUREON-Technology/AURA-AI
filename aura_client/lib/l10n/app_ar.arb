@@ -2302,5 +2302,17 @@
   "chatHistoryEarlier": "أقدم",
   "chatHistoryEmpty": "مفيش محادثات لسه",
   "chatHistoryNoMatch": "مفيش محادثة مطابقة للبحث",
-  "chatHistoryUntitled": "محادثة بدون عنوان"
+  "chatHistoryUntitled": "محادثة بدون عنوان",
+  "chatActionExplain": "اشرح",
+  "chatActionFix": "صلّح",
+  "chatActionTests": "اكتب اختبارات",
+  "chatActionDocs": "اكتب توثيق",
+  "chatActionNew": "محادثة جديدة",
+  "chatActionClear": "امسح الرسالة",
+  "chatMentionFile": "ملف",
+  "chatMentionFolder": "مجلد",
+  "chatMentionTerminal": "ناتج التيرمينال",
+  "chatMentionChanges": "تغييرات git",
+  "chatMentionProblems": "المشاكل",
+  "chatSuggestionsLabel": "اقتراحات"
 }

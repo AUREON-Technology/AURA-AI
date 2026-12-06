@@ -9,6 +9,8 @@ library;
 import 'package:aura_client/features/engineering/presentation/hostd_pairing_flow.dart';
 import 'package:aura_client/core/hostd/hostd_providers.dart';
 import 'package:aura_client/desktop/agent/chat_history.dart';
+import 'package:aura_client/desktop/agent/composer_suggestions.dart';
+import 'package:aura_client/desktop/diagnostics/diagnostics_notifier.dart';
 import 'package:aura_client/desktop/host/host_access.dart';
 import 'package:collection/collection.dart';
 import 'package:flutter/material.dart';
@@ -132,7 +134,12 @@ class _AgentPanelState extends ConsumerState<AgentPanel> {
         // WP4 (D-09): each Engineer chat works in its own git worktree (branch `aura/task-…`),
         // reviewed and merged from Agent tasks in Source Control.
         .sendMessage(
-          text,
+          // `@problems` and `@changes` become the real lists before the model sees them.
+          expandMentions(
+            text,
+            problems: ref.read(diagnosticsNotifierProvider).byFile,
+            changes: ref.read(gitNotifierProvider).files,
+          ),
           conversationId: conversationId,
           agentId: ref.read(activeAgentIdProvider),
           workspaceRoot: workspaceRoot,
@@ -276,6 +283,16 @@ class _AgentPanelState extends ConsumerState<AgentPanel> {
             ),
             PendingActionsCard(conversationId: conversationId),
             const _HostRequiredBanner(),
+            ComposerSuggestions(
+              controller: _controller,
+              onAction: (action) {
+                if (action == ChatAction.newChat) {
+                  ref.read(chatViewModelProvider.notifier).startNewSession();
+                } else if (action == ChatAction.clear) {
+                  _controller.clear();
+                }
+              },
+            ),
             ChatComposer(
               controller: _controller,
               isMobile: true,

@@ -8226,4 +8226,40 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get chatHistoryUntitled => 'Untitled chat';
+
+  @override
+  String get chatActionExplain => 'Explain';
+
+  @override
+  String get chatActionFix => 'Fix';
+
+  @override
+  String get chatActionTests => 'Write tests';
+
+  @override
+  String get chatActionDocs => 'Write docs';
+
+  @override
+  String get chatActionNew => 'New chat';
+
+  @override
+  String get chatActionClear => 'Clear the message';
+
+  @override
+  String get chatMentionFile => 'File';
+
+  @override
+  String get chatMentionFolder => 'Folder';
+
+  @override
+  String get chatMentionTerminal => 'Terminal output';
+
+  @override
+  String get chatMentionChanges => 'Git changes';
+
+  @override
+  String get chatMentionProblems => 'Problems';
+
+  @override
+  String get chatSuggestionsLabel => 'Suggestions';
 }

@@ -8227,4 +8227,40 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String get chatHistoryUntitled => 'محادثة بدون عنوان';
+
+  @override
+  String get chatActionExplain => 'اشرح';
+
+  @override
+  String get chatActionFix => 'صلّح';
+
+  @override
+  String get chatActionTests => 'اكتب اختبارات';
+
+  @override
+  String get chatActionDocs => 'اكتب توثيق';
+
+  @override
+  String get chatActionNew => 'محادثة جديدة';
+
+  @override
+  String get chatActionClear => 'امسح الرسالة';
+
+  @override
+  String get chatMentionFile => 'ملف';
+
+  @override
+  String get chatMentionFolder => 'مجلد';
+
+  @override
+  String get chatMentionTerminal => 'ناتج التيرمينال';
+
+  @override
+  String get chatMentionChanges => 'تغييرات git';
+
+  @override
+  String get chatMentionProblems => 'المشاكل';
+
+  @override
+  String get chatSuggestionsLabel => 'اقتراحات';
 }
