@@ -22,11 +22,25 @@ enum PushPermission {
 /// A tap on an alert: the type the server sent (`session_finished`, `approval_needed`, ...) and the
 /// session it concerns. The alert carries ids only, never content.
 class PushOpen {
-  const PushOpen({required this.type, this.sessionId = '', this.taskId = ''});
+  const PushOpen({
+    required this.type,
+    this.sessionId = '',
+    this.taskId = '',
+    this.linkId = '',
+    this.sessionKind = '',
+  });
 
   final String type;
   final String sessionId;
   final String taskId;
+
+  /// Set when the session belongs to a phone-linked IDE (Remote Control): `sessionId` is then that
+  /// IDE's session id, not a local chat id.
+  final String linkId;
+
+  /// `ide`, `cloud` or `local` when the server says which family `sessionId` is in; empty from an
+  /// older server, where `linkId` is the only hint.
+  final String sessionKind;
 }
 
 abstract class PushTokenSource {
@@ -117,6 +131,8 @@ class FirebasePushTokenSource implements PushTokenSource {
             type: type,
             sessionId: message.data['session_id']?.toString() ?? '',
             taskId: message.data['task_id']?.toString() ?? '',
+            linkId: message.data['link_id']?.toString() ?? '',
+            sessionKind: message.data['session_kind']?.toString() ?? '',
           );
   }
 }

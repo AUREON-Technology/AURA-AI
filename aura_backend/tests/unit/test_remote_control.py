@@ -530,6 +530,8 @@ class TestChatReplyAndSettings:
         assert n["kind"] == "chat_reply" and n["params"] == {"session_id": "s1", "link_id": link}
         [(_, message)] = sender.sent
         assert message.data["type"] == "chat_reply" and "Done" not in message.body + str(message.data)
+        # The phone tells an IDE session from a local chat by these two fields (UI-003).
+        assert message.data["session_kind"] == "ide" and message.data["link_id"] == link
 
     async def test_a_session_ending_notifies_once_per_outcome(self, env) -> None:
         client, container, sender = env
@@ -545,6 +547,7 @@ class TestChatReplyAndSettings:
         assert kinds == ["session_failed", "session_finished"]
         assert sorted(m.data["type"] for _, m in sender.sent) == ["session_failed", "session_finished"]
         assert all(m.data["session_id"] in ("s1", "s2") and "done" not in m.body.lower() for _, m in sender.sent)
+        assert all(m.data["session_kind"] == "ide" and m.data["link_id"] == link for _, m in sender.sent)
 
     async def test_the_kind_switched_off_means_no_inbox_row_and_no_push(self, env) -> None:
         client, container, sender = env
