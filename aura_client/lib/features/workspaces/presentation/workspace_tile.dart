@@ -1,6 +1,5 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:go_router/go_router.dart';
 
 import '../../../core/design_system/design_system.dart';
 import '../../../core/workspaces/active_workspace.dart';
@@ -36,7 +35,7 @@ class TeamChatsTile extends ConsumerWidget {
       key: const Key('team-chats-tile'),
       icon: Icons.forum_outlined,
       title: context.l10n.teamChatsTitle,
-      onTap: () => context.push('/team-chats'),
+      onTap: () => openFromList(context, '/team-chats'),
     );
   }
 }

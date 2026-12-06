@@ -27,6 +27,7 @@ import 'package:aura_client/l10n/l10n.dart';
 
 import '../data/engineer_sessions.dart';
 import 'engineer_consent_sheet.dart';
+import 'engineer_drafts.dart';
 import 'engineer_session_status.dart';
 import 'git_init_prompt.dart';
 import 'package:aura_client/features/chat/presentation/widgets/chat_model_chip.dart';
@@ -64,16 +65,32 @@ class _EngineerSessionPageState extends ConsumerState<EngineerSessionPage> {
   final _controller = TextEditingController();
   final _scroll = StickyBottomController();
 
-  /// Set once the person picks a folder, or "none", on this page.
-  bool _picked = false;
-  String? _pickedPath;
   bool _choosing = false;
   bool _openedSent = false;
 
   String get _id => widget.sessionId;
 
+  /// What was typed and chosen here before this page was last disposed (a resize across the
+  /// split width moves the page between layouts), and where it is saved from now on.
+  late final ProviderContainer _container = ProviderScope.containerOf(context, listen: false);
+
+  @override
+  void initState() {
+    super.initState();
+    _controller.text = _container.read(engineerSessionDraftProvider(_id)).text;
+    _controller.addListener(_saveDraft);
+  }
+
+  /// Saved after the frame: the opening message is set while the page builds, and a provider
+  /// must not change during a build.
+  void _saveDraft() {
+    final text = _controller.text;
+    Future.microtask(() => _container.read(engineerSessionDraftProvider(_id).notifier).setText(text));
+  }
+
   @override
   void dispose() {
+    _controller.removeListener(_saveDraft);
     _controller.dispose();
     _scroll.dispose();
     super.dispose();
@@ -83,7 +100,8 @@ class _EngineerSessionPageState extends ConsumerState<EngineerSessionPage> {
   /// was started with; none. A session with history that this device never ran has to ask, so the
   /// folder remembered for another chat is never used silently.
   _Folder _folderFor(List<Message> messages) {
-    if (_picked) return (known: true, path: _pickedPath);
+    final draft = ref.read(engineerSessionDraftProvider(_id));
+    if (draft.picked) return (known: true, path: draft.pickedPath);
     for (final message in messages.reversed) {
       if (message.role == 'assistant' && message.turnMetaJson != null) {
         return (known: true, path: TurnMeta.decode(message.turnMetaJson).workspaceRoot);
@@ -94,8 +112,7 @@ class _EngineerSessionPageState extends ConsumerState<EngineerSessionPage> {
   }
 
   void _pick(String? path) => setState(() {
-        _picked = true;
-        _pickedPath = path;
+        ref.read(engineerSessionDraftProvider(_id).notifier).setFolder(path);
         _choosing = false;
       });
 
@@ -241,6 +258,17 @@ class _EngineerSessionPageState extends ConsumerState<EngineerSessionPage> {
         backgroundColor: palette.background,
         appBar: AppBar(
           backgroundColor: palette.background,
+          // Beside the list the page has no route to leave: a close control puts the pane back to
+          // its prompt, and the list keeps its place.
+          automaticallyImplyLeading: widget.onClosed == null,
+          leading: widget.onClosed == null
+              ? null
+              : IconButton(
+                  key: const ValueKey('engineer-pane-close'),
+                  tooltip: l10n.close,
+                  icon: const Icon(Icons.close),
+                  onPressed: widget.onClosed,
+                ),
           title: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             mainAxisSize: MainAxisSize.min,

@@ -4,6 +4,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
 
+import 'package:aura_client/core/design_system/components/aura_refresh_action.dart';
 import 'package:aura_client/core/design_system/design_system.dart';
 import 'package:aura_client/core/network/aura_failure.dart';
 import 'package:aura_client/core/network/aura_failure_view.dart';
@@ -31,7 +32,18 @@ class EngineerActivityPage extends StatelessWidget {
     final palette = AuraPalette.of(context);
     return Scaffold(
       backgroundColor: palette.background,
-      appBar: AppBar(backgroundColor: palette.background, title: Text(context.l10n.engineerActivityTitle)),
+      appBar: AppBar(
+        backgroundColor: palette.background,
+        title: Text(context.l10n.engineerActivityTitle),
+        actions: [
+          Consumer(
+            builder: (context, ref, _) => AuraRefreshAction(
+              isWeb: isWeb,
+              onRefresh: () => ref.refresh(engineerRunsProvider.future),
+            ),
+          ),
+        ],
+      ),
       body: EngineerRunsView(isWeb: isWeb),
     );
   }

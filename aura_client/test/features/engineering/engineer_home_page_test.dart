@@ -17,6 +17,7 @@ import 'package:aura_client/features/engineering/presentation/engineer_session_p
 import 'package:aura_client/features/engineering/presentation/new_session_sheet.dart';
 import 'package:aura_client/l10n/generated/app_localizations.dart';
 import 'package:drift/native.dart';
+import 'package:flutter/foundation.dart' show TargetPlatform, debugDefaultTargetPlatformOverride;
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -80,6 +81,7 @@ void main() {
     bool servable = true,
     bool isWeb = false,
     Locale locale = const Locale('en'),
+    void Function()? onTasksLoad,
   }) {
     final router = GoRouter(
       initialLocation: '/engineer-history',
@@ -126,7 +128,10 @@ void main() {
             [AgentInfo(id: 'engineer', description: '', version: '1', usable: usable, servable: servable)]),
         // Null stands for a computer check that could not reach the server.
         hostFoldersProvider.overrideWith((ref) async => folders ?? (throw StateError('unreachable'))),
-        agentTasksProvider.overrideWith((ref) async => builds),
+        agentTasksProvider.overrideWith((ref) async {
+          onTasksLoad?.call();
+          return builds;
+        }),
         serverApprovalsClientProvider.overrideWithValue(_NoneHeld()),
         engineerFolderAccountProvider.overrideWithValue(null),
         engineerSessionsProvider.overrideWithValue(AsyncData(sessions)),
@@ -354,6 +359,90 @@ void main() {
     expect(find.text(_en.engineerPaneTitle), findsNothing);
     await tester.pumpWidget(const SizedBox());
     await settle(tester);
+  });
+
+  for (final (width, locale) in [
+    (1280.0, const Locale('en')),
+    (1000.0, const Locale('en')),
+    (1280.0, const Locale('ar')),
+  ]) {
+    testWidgets('beside the list: one bar row, a close control, the list keeps its place (${width.toInt()} ${locale.languageCode})',
+        (tester) async {
+      await pump(
+        tester,
+        app(isWeb: true, locale: locale, sessions: [_session('a', EngineerSessionStatus.done), _session('b', EngineerSessionStatus.done)]),
+        size: Size(width, 900),
+      );
+      await tester.tap(find.text('Session a'));
+      await settle(tester);
+      expect(find.byType(EngineerSessionPage), findsOneWidget);
+
+      // The list's bar and the session's bar sit side by side at the top, never stacked.
+      final bars = find.byType(AppBar);
+      expect(bars, findsNWidgets(2));
+      expect(tester.getTopLeft(bars.at(0)).dy, 0);
+      expect(tester.getTopLeft(bars.at(1)).dy, 0);
+      expect(tester.takeException(), isNull);
+
+      // Closing puts the pane back to its prompt; both rows are still listed and a second open works.
+      await tester.tap(find.byKey(const ValueKey('engineer-pane-close')));
+      await settle(tester);
+      expect(find.byType(EngineerSessionPage), findsNothing);
+      final l10n = lookupAppLocalizations(locale);
+      expect(find.text(l10n.engineerPaneTitle), findsOneWidget);
+      expect(find.text('Session a'), findsOneWidget);
+      expect(find.text('Session b'), findsOneWidget);
+      await tester.tap(find.text('Session b'));
+      await settle(tester);
+      expect(find.byType(EngineerSessionPage), findsOneWidget);
+      await tester.pumpWidget(const SizedBox());
+      await settle(tester);
+    });
+  }
+
+  testWidgets('an unsent message and the open session survive a resize across the split width', (tester) async {
+    await pump(tester, app(isWeb: true, sessions: [_session('a', EngineerSessionStatus.done)]), size: const Size(1280, 900));
+    await tester.tap(find.text('Session a'));
+    await settle(tester);
+    final composer = find.descendant(of: find.byType(EngineerSessionPage), matching: find.byType(TextField));
+    await tester.enterText(composer.last, 'refactor the parser');
+    await settle(tester);
+
+    // Narrower than the split: the list alone. The page is disposed, the draft is not lost.
+    tester.view.physicalSize = const Size(700, 900);
+    await settle(tester);
+    expect(find.byType(EngineerSessionPage), findsNothing);
+    tester.view.physicalSize = const Size(1280, 900);
+    await settle(tester);
+    expect(find.byType(EngineerSessionPage), findsOneWidget);
+    final back = find.descendant(of: find.byType(EngineerSessionPage), matching: find.byType(TextField));
+    expect(tester.widget<TextField>(back.last).controller?.text, 'refactor the parser');
+    await tester.pumpWidget(const SizedBox());
+    await settle(tester);
+  });
+
+  group('refresh without a finger', () {
+    testWidgets('the web build has a refresh button that reloads the builds', (tester) async {
+      var loads = 0;
+      await pump(tester, app(isWeb: true, onTasksLoad: () => loads++), size: const Size(1280, 900));
+      expect(loads, 1);
+      expect(find.byKey(const ValueKey('aura-refresh')), findsOneWidget);
+      expect(find.byTooltip(_en.refresh), findsOneWidget);
+      await tester.tap(find.byKey(const ValueKey('aura-refresh')));
+      await settle(tester);
+      expect(loads, 2);
+    });
+
+    testWidgets('a phone keeps pull-to-refresh alone', (tester) async {
+      debugDefaultTargetPlatformOverride = TargetPlatform.android;
+      try {
+        await pump(tester, app(isWeb: false));
+        expect(find.byKey(const ValueKey('aura-refresh')), findsNothing);
+      } finally {
+        // Reset inside the test: the framework checks it before tear-downs run.
+        debugDefaultTargetPlatformOverride = null;
+      }
+    });
   });
 
   testWidgets('Arabic lays out right to left without overflow at 320 px', (tester) async {
