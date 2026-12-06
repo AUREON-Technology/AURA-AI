@@ -110,7 +110,7 @@ from ..execution.loop_events import LoopEvent
 from ..execution.runner_output import observe_plan
 from ..llm.cache import InMemoryCache
 from ..llm.complexity import assess_complexity
-from ..llm.deadline import generation_budget, no_generation_budget
+from ..llm.deadline import generation_budget, no_generation_budget, paused_generation_budget
 from ..llm.router import (
     TurnBudget,
     current_turn_budget,
@@ -2938,7 +2938,11 @@ class AIKernel:
             extra["total_steps"] = total
         if self._authors_files(agent) and _accepts(deps.planner.plan, "authoring"):
             extra["authoring"] = True
-        plan = await deps.planner.plan(goal, available_tools=tools, **extra)
+        # Planning time is not the answer's time (KAN-14, problem 3): the turn's generation
+        # budget bounds the answer, so the planner call runs with it paused. The planner is still
+        # bounded by its own per-attempt deadline (`CompletionRequest.timeout_s`) and token cap.
+        with paused_generation_budget(time.monotonic):
+            plan = await deps.planner.plan(goal, available_tools=tools, **extra)
         if plan.fallback_reason:
             # The planner already answered "respond directly" for us, but only because its own
             # generation failed (a timeout, on the CPU host). That is a degraded turn, not a
