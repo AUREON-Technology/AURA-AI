@@ -1130,7 +1130,7 @@ abstract class AppLocalizations {
   /// **'Ask {persona} anything...'**
   String chatComposerHint(String persona);
 
-  /// Composer Stop button tooltip/label (mirrors kStopGeneratingLabel)
+  /// Composer Stop button tooltip/label
   ///
   /// In en, this message translates to:
   /// **'Stop generating'**

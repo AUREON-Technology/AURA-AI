@@ -738,7 +738,7 @@
   },
   "chatStopGenerating": "Stop generating",
   "@chatStopGenerating": {
-    "description": "Composer Stop button tooltip/label (mirrors kStopGeneratingLabel)"
+    "description": "Composer Stop button tooltip/label"
   },
   "chatSend": "Send",
   "@chatSend": {
