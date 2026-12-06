@@ -98,7 +98,10 @@ class TestGitHubLinkIntegration(unittest.TestCase):
         oauth_state.get_redis_client = lambda: None
         self.github_user = {"id": 4242, "login": "victim-gh"}
 
+        self.exchanges = 0
+
         async def exchange_code(**_):
+            self.exchanges += 1
             return GitHubOAuthToken(
                 access_token="gho_victim", refresh_token=None, expires_in=None,
                 refresh_token_expires_in=None, scope="",
@@ -194,7 +197,12 @@ class TestGitHubLinkIntegration(unittest.TestCase):
 
             self.assertEqual(done.status_code, 200, done.text)
             self.assertEqual(self._linked_to(client, subject), 4242)
-            self.assertEqual(again.status_code, 400, "the state is single-use")
+            # G-07 (#409): a double submit gets a friendly page, but the state is still spent once:
+            # the second POST exchanges no code and links nothing more.
+            self.assertEqual(again.status_code, 200, again.text)
+            self.assertIn("already submitted", again.text)
+            self.assertEqual(self.exchanges, 1, "the state is single-use: one code exchange")
+            self.assertEqual(self._linked_to(client, subject), 4242)
 
     def test_a_github_account_linked_elsewhere_is_refused(self):
         self.github_user = {"id": 777, "login": "taken"}
