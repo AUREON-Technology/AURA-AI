@@ -134,3 +134,23 @@ async def test_downgrade_removes_the_table_and_upgrade_restores_it() -> None:
         finally:
             await conn.close()
         assert (r := alembic(url, "upgrade", "0048")).returncode == 0, r.stderr[-1500:]
+
+
+async def test_list_refs_finds_old_rows_across_owners_without_decrypting(stores) -> None:
+    """WP-07: the retention query. Metadata only, so a row whose key is lost is still found and deletable."""
+    url, store, _, pool = stores
+    old, fresh = T0 - timedelta(days=31), T0 - timedelta(days=29)
+    for sid, owner, repo, at in (("o1", "alice", "acme/a", old), ("o2", "bob", "acme/a", old),
+                                 ("n1", "alice", "acme/b", fresh)):
+        await store.create_or_get(_s(sid, owner, repo, payload=CloudSessionPayload(title="x")))
+        await store.update(owner, sid, at=at)
+
+    cutoff = T0 - timedelta(days=30)
+    due = await store.list_refs(inactive_before=cutoff)
+    assert [(r.owner_id, r.session_id) for r in due] == [("alice", "o1"), ("bob", "o2")]
+    assert [r.session_id for r in await store.list_refs(owner_id="alice")] == ["o1", "n1"]
+    assert [r.session_id for r in await store.list_refs(owner_id="bob", session_id="o1")] == []
+
+    wrong_key = PostgresCloudSessionStore(url, pool=pool, cipher=FieldCipher([Fernet.generate_key().decode()]))
+    assert len(await wrong_key.list_refs(inactive_before=cutoff)) == 2  # no decryption needed
+    assert await wrong_key.delete("alice", "o1") is True

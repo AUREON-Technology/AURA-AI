@@ -2176,6 +2176,37 @@ class CloudSessionSettings:
 
 
 @dataclass(frozen=True, slots=True)
+class CloudRetentionSettings:
+    """The 30-day purge of cloud sessions (ADR-072 decision 4, WP-07).
+
+    **A purge that deletes data ships doing nothing destructive.** It deletes only when
+    ``enabled`` is true *and* ``dry_run`` is false; with either left at its default the job only
+    reports what it would delete. Both must be changed on purpose, after reading a dry run's
+    output. This switches the scheduled job only: deleting a session yourself and account erasure
+    always remove the session's records, whatever these say.
+    """
+
+    enabled: bool = False
+    dry_run: bool = True
+    retention_days: int = 30
+    #: Sessions handled per pass; a backlog drains over several passes (``more`` says so).
+    batch_limit: int = 200
+
+    @property
+    def deletes(self) -> bool:
+        return self.enabled and not self.dry_run
+
+    @classmethod
+    def from_env(cls) -> "CloudRetentionSettings":
+        return cls(
+            enabled=_bool("CLOUD_RETENTION_ENABLED", False),
+            dry_run=_bool("CLOUD_RETENTION_DRY_RUN", True),
+            retention_days=_int("CLOUD_RETENTION_DAYS", 30, minimum=1, maximum=365),
+            batch_limit=_int("CLOUD_RETENTION_BATCH_LIMIT", 200, minimum=1, maximum=5000),
+        )
+
+
+@dataclass(frozen=True, slots=True)
 class OpsSettings:
     """What the operations tools (ADR-049) may reach. Everything is empty by default, and an empty
     setting means the tool that needs it is not registered.
@@ -3189,6 +3220,7 @@ class AuraSettings:
     advisories: AdvisorySettings = field(default_factory=AdvisorySettings)
     push: PushSettings = field(default_factory=PushSettings)
     cloud_sessions: CloudSessionSettings = field(default_factory=CloudSessionSettings)
+    cloud_retention: CloudRetentionSettings = field(default_factory=CloudRetentionSettings)
     ops: OpsSettings = field(default_factory=OpsSettings)
     adaptation: AdaptationSettings = field(default_factory=AdaptationSettings)
     github: GitHubSettings = field(default_factory=GitHubSettings)
@@ -3238,6 +3270,7 @@ class AuraSettings:
             advisories=AdvisorySettings.from_env(),
             push=PushSettings.from_env(),
             cloud_sessions=CloudSessionSettings.from_env(),
+            cloud_retention=CloudRetentionSettings.from_env(),
             ops=OpsSettings.from_env(),
             adaptation=AdaptationSettings.from_env(),
             github=GitHubSettings.from_env(),

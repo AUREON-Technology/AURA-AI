@@ -8,6 +8,7 @@ infrastructure. Key layout, prefix ``aura:turnrun:v1:``::
     {run}:meta             JSON                                 -> owner, session, status, timestamps
     session:{key}:claim    counter (incr)                       -> one running run per session
     session:{key}:owner    the run id holding the claim
+    session:{key}:runs     capped list of the run ids opened for the session (so retention can find them)
 
 A frame's payload (``{seq, at, type, data}`` as JSON) is encrypted with the field cipher when one
 is enabled -- frames carry code and command output. The sequence number stays in clear in front of
@@ -27,6 +28,8 @@ from ..ports.storage import Cache
 __all__ = ["CacheTurnRunLog"]
 
 _P = "aura:turnrun:v1:"
+#: Run ids remembered per session for :meth:`purge_session`. Older runs are long past their TTL.
+_MAX_INDEXED_RUNS = 200
 
 
 class CacheTurnRunLog:
@@ -92,6 +95,9 @@ class CacheTurnRunLog:
         doc = {"run_id": run_id, "owner_id": owner_id, "session_key": session_key, "status": "running",
                "created_at": now, "updated_at": now}
         await self._save(run_id, doc)
+        if session_key is not None:
+            await self._cache.append_capped(
+                self._sk(session_key, "runs"), run_id.encode(), max_len=_MAX_INDEXED_RUNS, ttl_s=self._ttl)
         return await self._meta_from(doc, [])
 
     async def meta(self, run_id: str) -> RunMeta | None:
@@ -174,3 +180,31 @@ class CacheTurnRunLog:
         """The run id currently holding the session, if any (for the 409 body)."""
         raw = await self._cache.get(self._sk(session_key, "owner"))
         return None if raw is None else raw.decode()
+
+    # -- deletion (retention and erasure) ------------------------------------------------------
+
+    async def purge_session(self, owner_id: str, session_id: str) -> int:
+        """Delete every run logged for the owner's session: frames, counter, record and the claim.
+
+        Returns how many runs were removed. Raises when a run is still readable afterwards (the
+        cache swallows its own delete errors), so the caller reports it instead of assuming. Runs
+        started before the index existed are not found; they expire with their TTL. A run whose
+        record names another owner is left alone, whatever the index says."""
+        key = f"{owner_id}:{session_id}"
+        index = self._sk(key, "runs")
+        run_ids = [raw.decode() for raw in await self._cache.get_list(index)]
+        removed = 0
+        for run_id in dict.fromkeys(run_ids):
+            doc = await self._load(run_id)
+            if doc is not None and doc.get("owner_id") != owner_id:
+                continue
+            for part in ("meta", "seq", "frames"):
+                await self._cache.delete(self._k(run_id, part))
+            if await self._cache.get(self._k(run_id, "meta")) is not None \
+                    or await self._cache.get_list(self._k(run_id, "frames")):
+                raise RuntimeError(f"run {run_id} could not be deleted")
+            removed += 1
+        await self._cache.delete(self._sk(key, "owner"))
+        await self._cache.delete(self._sk(key, "claim"))
+        await self._cache.delete(index)
+        return removed

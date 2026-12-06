@@ -14,7 +14,7 @@ import json
 from datetime import datetime, timezone
 from typing import Any, Mapping, Sequence
 
-from ..domain.cloud_sessions import CloudSession, CloudSessionPayload, require_status
+from ..domain.cloud_sessions import CloudSession, CloudSessionPayload, CloudSessionRef, require_status
 from ..domain.errors import DependencyUnavailableError
 from .postgres_store import PostgresPool
 
@@ -132,3 +132,18 @@ class PostgresCloudSessionStore:
             result = await conn.execute(
                 "DELETE FROM aura_cloud_sessions WHERE owner_id = $1 AND session_id = $2", owner_id, session_id)
         return result.endswith(" 1")
+
+    async def list_refs(
+        self, *, owner_id: str | None = None, session_id: str | None = None,
+        inactive_before: datetime | None = None, limit: int = 100,
+    ) -> Sequence[CloudSessionRef]:
+        # No payload column is selected, so nothing is decrypted: a row whose key is lost is still found.
+        pool = await self._conn_pool()
+        async with pool.acquire() as conn:
+            rows = await conn.fetch(
+                "SELECT owner_id, session_id, repo, last_activity_at, archived_at FROM aura_cloud_sessions "
+                "WHERE ($1::text IS NULL OR owner_id = $1) AND ($2::text IS NULL OR session_id = $2) "
+                "AND ($3::timestamptz IS NULL OR last_activity_at <= $3) "
+                "ORDER BY last_activity_at, session_id LIMIT $4", owner_id, session_id, inactive_before, limit)
+        return [CloudSessionRef(r["session_id"], r["owner_id"], r["repo"], _utc(r["last_activity_at"]),
+                                _utc(r["archived_at"])) for r in rows]
