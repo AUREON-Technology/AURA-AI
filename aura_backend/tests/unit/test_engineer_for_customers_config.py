@@ -10,6 +10,13 @@ from aura_core.config.settings import AuraSettings
 from aura_core.domain.errors import ConfigurationError
 
 
+_RAILWAY_IDS = {
+    "railway_project_id": "11111111-1111-1111-1111-111111111111",
+    "railway_service_id": "22222222-2222-2222-2222-222222222222",
+    "railway_environment_id": "33333333-3333-3333-3333-333333333333",
+}
+
+
 def _on(**sections):
     settings = AuraSettings.from_env()
     settings = replace(settings, security=replace(settings.security, engineer_for_customers=True))
@@ -44,8 +51,47 @@ def test_switch_alone_is_valid() -> None:
     _accepted(_on())
 
 
-def test_switch_refuses_server_sandbox() -> None:
-    _refused(_on(sandbox={"enabled": True}), "SANDBOX")
+def test_switch_no_longer_refuses_the_server_sandbox() -> None:
+    """ADR-072 decision 2: the sandbox clause is replaced by the per-request gate
+    (``tools/cloud_gate.py``, ``tests/unit/test_cloud_gate.py``). Only this clause moved."""
+    _accepted(_on(sandbox={"enabled": True}))
+
+
+def test_customer_sandbox_flag_defaults_off(monkeypatch) -> None:
+    monkeypatch.delenv("AURA_SANDBOX_CUSTOMERS_ENABLED", raising=False)
+    assert AuraSettings.from_env().sandbox.customers_enabled is False
+    monkeypatch.setenv("AURA_SANDBOX_CUSTOMERS_ENABLED", "true")
+    assert AuraSettings.from_env().sandbox.customers_enabled is True
+
+
+def test_customer_sandbox_needs_per_person_github() -> None:
+    """A customer's cloud session uses their own GitHub; without OAuth they could never connect."""
+    _refused(_on(sandbox={"enabled": True, "customers_enabled": True},
+                 github={"enabled": False, "oauth_enabled": False}), "SANDBOX_CUSTOMERS_ENABLED")
+    _accepted(_on(sandbox={"enabled": True, "customers_enabled": True},
+                  github={"enabled": False, "oauth_enabled": True}))
+
+
+@pytest.mark.parametrize("sections, word", [
+    ({"github": {"enabled": True, "oauth_enabled": False}}, "GITHUB"),
+    ({"mcp": {"enabled": True}}, "MCP"),
+    ({"tools": {"require_confirmation_for_side_effects": False}}, "CONFIRMATION"),
+    ({"security": {"engineer_for_customers": True, "engineer_agent_roles": ("User",)}}, "ENGINEER_AGENT_ROLES"),
+    ({"ops": {"loki_url": "https://loki.example"}}, "OPS_"),
+    ({"ops": {"prometheus_url": "https://prom.example"}}, "OPS_"),
+    ({"ops": {"tempo_url": "https://tempo.example"}}, "OPS_"),
+    ({"ops": _RAILWAY_IDS}, "OPS_RAILWAY"),
+    ({"open_tools": {"exec_enabled": True}}, "OPEN_EXEC_TOOLS_ENABLED"),
+    ({"tools": {"files_root": "/srv/operator-files"}}, "AURA_TOOLS_FILES_ROOT"),
+])
+def test_every_other_clause_still_refuses_with_the_customer_sandbox_open(sections, word) -> None:
+    """The narrowing must not loosen anything else: with the sandbox on AND opened to customers,
+    each remaining startup refusal still fires (shared GitHub token, MCP, `User` in the engineer
+    roles, side-effect confirmation, operator telemetry, in-gateway code execution, files root)."""
+    base = {"sandbox": {"enabled": True, "customers_enabled": True}}
+    if "github" not in sections:
+        base["github"] = {"enabled": False, "oauth_enabled": True}
+    _refused(_on(**{**base, **sections}), word)
 
 
 def test_switch_refuses_shared_github_token() -> None:

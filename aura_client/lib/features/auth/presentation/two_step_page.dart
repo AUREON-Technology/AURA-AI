@@ -2,6 +2,7 @@
 // sign-in, through Firebase multi-factor. Offered to everyone signed in: each person owns their
 // personal workspace, so "Owners" is everyone. Nothing enforces it.
 
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -14,7 +15,10 @@ import '../../workspaces/presentation/workspace_providers.dart' show confirm;
 import 'login_page.dart' show identityErrorText;
 
 class TwoStepPage extends ConsumerStatefulWidget {
-  const TwoStepPage({super.key});
+  const TwoStepPage({super.key, bool? isWeb}) : _isWeb = isWeb;
+
+  /// Null means [kIsWeb]; tests pass a value.
+  final bool? _isWeb;
 
   @override
   ConsumerState<TwoStepPage> createState() => _TwoStepPageState();
@@ -40,6 +44,8 @@ class _TwoStepPageState extends ConsumerState<TwoStepPage> {
     _code.dispose();
     super.dispose();
   }
+
+  bool get _isWeb => widget._isWeb ?? kIsWeb;
 
   IdentityService get _identity => ref.read(identityServiceProvider);
 
@@ -138,7 +144,10 @@ class _TwoStepPageState extends ConsumerState<TwoStepPage> {
       }
     } else if (_enrolling case final enrolling?) {
       children.addAll([
-        Text(l10n.twoStepScanOrEnter),
+        // A desktop browser has no handler for `otpauth://` (and `launchUrl` can still report
+        // success with a blank tab), so on the web the key is the way in, and the page says so
+        // (audit W-14).
+        Text(_isWeb ? l10n.twoStepEnterKeyWeb : l10n.twoStepScanOrEnter),
         const SizedBox(height: AuraSpacing.sm),
         AuraCard(
           child: Row(children: [
@@ -151,12 +160,15 @@ class _TwoStepPageState extends ConsumerState<TwoStepPage> {
           ]),
         ),
         const SizedBox(height: AuraSpacing.sm),
-        AuraButton(
-          label: l10n.twoStepOpenApp,
-          variant: AuraButtonVariant.secondary,
-          onPressed: () => _openAuthenticator(enrolling.otpauthUrl),
-        ),
-        const SizedBox(height: AuraSpacing.md),
+        if (!_isWeb) ...[
+          AuraButton(
+            key: const Key('two-step-open-app'),
+            label: l10n.twoStepOpenApp,
+            variant: AuraButtonVariant.secondary,
+            onPressed: () => _openAuthenticator(enrolling.otpauthUrl),
+          ),
+          const SizedBox(height: AuraSpacing.md),
+        ],
         AuraTextField(
           key: const Key('two-step-enroll-code'),
           controller: _code,

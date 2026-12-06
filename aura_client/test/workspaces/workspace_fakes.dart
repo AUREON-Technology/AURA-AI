@@ -149,8 +149,8 @@ class FakeStore implements StoreGateway {
 /// Pumps [child] at '/' inside a router that also knows [routes].
 Future<void> pumpScreen(WidgetTester tester, Widget child, {String uid = 'own', WorkspaceSummary? active,
     List<GoRoute> routes = const [], List<Override> overrides = const [], void Function(FakeWorkspaces)? setup,
-    StoreGateway store = const NoStoreGateway(), Locale? locale}) async {
-  final router = GoRouter(routes: [
+    StoreGateway store = const NoStoreGateway(), Locale? locale, String? initialLocation}) async {
+  final router = GoRouter(initialLocation: initialLocation, routes: [
     GoRoute(path: '/', builder: (_, _) => child),
     ...routes,
   ]);

@@ -6,15 +6,20 @@
 /// `code_challenge`. The page checks them, signs the person in with Firebase *only* (it starts no
 /// AURA web session: no `AuthNotifier`, no `TokenManager`), trades the Firebase ID token at
 /// `POST /api/v3/auth/desktop/handoff` for a one-time code, signs this browser out of Firebase
-/// again (the computer may be shared), and sends this tab to `redirect_uri?code=&state=`. The
+/// again (the computer may be shared), and opens `redirect_uri?code=&state=` in a new tab. The
 /// desktop app redeems the code with its PKCE verifier; see `desktop_oauth_client_io.dart`'s
 /// `signInWithBrowserHandoff`.
+///
+/// The link's author chooses the port, so before any sign-in window opens the page shows where the
+/// sign-in will go ("the AURA desktop app on this computer, port N") and waits for a click (audit
+/// W-20). The code goes to a new tab, never this one: if the listener is gone, this page keeps its
+/// state and offers the link again instead of being replaced by a connection-refused page.
 ///
 /// The route is public (`core/routing/router.dart`): it must open signed out, and must not be
 /// sent to onboarding when this browser happens to hold an AURA session.
 library;
 
-import 'package:flutter/foundation.dart' show kIsWeb;
+import 'package:flutter/foundation.dart' show defaultTargetPlatform, kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -25,12 +30,14 @@ import 'package:aura_client/core/design_system/design_system.dart';
 import 'package:aura_client/l10n/l10n.dart';
 import 'email_sign_in_form.dart';
 import 'second_factor_dialog.dart';
-import 'login_page.dart' show identityErrorText;
+import 'login_page.dart' show appleSignInOffered, identityErrorText;
 
-enum _Phase { choosing, working, done }
+enum _Phase { confirming, choosing, working, done }
 
 class DesktopSignInPage extends ConsumerStatefulWidget {
-  const DesktopSignInPage({super.key, required this.query, bool? isWeb}) : _isWeb = isWeb;
+  const DesktopSignInPage({super.key, required this.query, bool? isWeb, bool? appleOffered})
+      : _isWeb = isWeb,
+        _appleOffered = appleOffered;
 
   /// The page's query string, as the desktop app built it.
   final Map<String, String> query;
@@ -38,15 +45,31 @@ class DesktopSignInPage extends ConsumerStatefulWidget {
   /// Null means [kIsWeb]; tests pass true to render the web page on the test host.
   final bool? _isWeb;
 
+  /// Null means the build's own setting ([appleSignInOffered] on the web); tests pass a value.
+  final bool? _appleOffered;
+
   @override
   ConsumerState<DesktopSignInPage> createState() => _DesktopSignInPageState();
 }
 
 class _DesktopSignInPageState extends ConsumerState<DesktopSignInPage> {
   late final DesktopHandoffRequest? _request = DesktopHandoffRequest.fromQuery(widget.query);
-  _Phase _phase = _Phase.choosing;
+  // Nothing opens a sign-in window until the person has seen where the sign-in is going and
+  // agreed (audit W-20): the link's author picks the port, so the page must say which.
+  _Phase _phase = _Phase.confirming;
   String? _error;
   bool _showEmailForm = false;
+
+  /// Where the one-time code goes, kept so the person can open it again without signing in twice.
+  Uri? _returnUri;
+
+  /// This browser could not be signed out of Firebase afterwards (the account may stay signed in).
+  bool _signOutFailed = false;
+
+  /// The browser was already signed in to AURA when this page opened; the provider window below
+  /// replaces that Firebase user, in this tab and in every other open AURA tab.
+  late final bool _replacesExistingSession =
+      ref.read(identityServiceProvider).current != null;
 
   bool get _isWeb => widget._isWeb ?? kIsWeb;
 
@@ -55,6 +78,7 @@ class _DesktopSignInPageState extends ConsumerState<DesktopSignInPage> {
   Future<void> _handOff(Future<IdentityUser> Function() signIn) async {
     final request = _request;
     if (request == null || _phase != _Phase.choosing) return;
+    _signOutFailed = false;
     final l10n = context.l10n;
     final identity = ref.read(identityServiceProvider);
     setState(() {
@@ -76,10 +100,12 @@ class _DesktopSignInPageState extends ConsumerState<DesktopSignInPage> {
           .requestCode(idToken: idToken, request: request);
       // Out of Firebase before leaving: going back to the desktop app unloads this page, and
       // nothing here is needed any more -- the desktop app holds its own session now.
-      await _signOut(identity);
-      signedIn = false;
-      final returned = await ref.read(desktopHandoffReturnProvider)(request.returnUri(code));
-      if (!returned) throw DesktopHandoffFailure(l10n.desktopSignInReturnFailed);
+      signedIn = !await _signOut(identity);
+      final uri = request.returnUri(code);
+      _returnUri = uri;
+      // Best effort: a tab opened after an `await` may be blocked. Either way the page stays and
+      // offers the link as a button (a click is allowed to open it).
+      await ref.read(desktopHandoffReturnProvider)(uri);
       done = true;
     } on IdentityError catch (e) {
       // Closing the provider's window is a choice, not a failure: nothing to show.
@@ -89,7 +115,7 @@ class _DesktopSignInPageState extends ConsumerState<DesktopSignInPage> {
     } catch (_) {
       error = l10n.desktopSignInServerUnreachable;
     } finally {
-      if (signedIn) await _signOut(identity);
+      if (signedIn && !await _signOut(identity)) _signOutFailed = true;  // second try failed too
     }
     if (!mounted) return;
     setState(() {
@@ -112,10 +138,23 @@ class _DesktopSignInPageState extends ConsumerState<DesktopSignInPage> {
     }
   }
 
-  Future<void> _signOut(IdentityService identity) async {
+  /// False when the provider would not sign this browser out: the account then stays signed in
+  /// here, which the page says rather than hides.
+  Future<bool> _signOut(IdentityService identity) async {
     try {
       await identity.signOut();
-    } catch (_) {}
+      return true;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  Future<void> _openDesktopApp() async {
+    final uri = _returnUri;
+    if (uri == null) return;
+    final l10n = context.l10n;
+    final opened = await ref.read(desktopHandoffReturnProvider)(uri);
+    if (mounted) setState(() => _error = opened ? null : l10n.desktopSignInReturnFailed);
   }
 
   @override
@@ -178,12 +217,70 @@ class _DesktopSignInPageState extends ConsumerState<DesktopSignInPage> {
       ];
     }
     switch (_phase) {
+      case _Phase.confirming:
+        return [
+          Text(
+            l10n.desktopSignInConfirmTarget(_request.port),
+            key: const Key('desktop-sign-in-target'),
+            textAlign: TextAlign.center,
+            style: theme.textTheme.titleMedium,
+          ),
+          const SizedBox(height: AuraSpacing.md),
+          Text(
+            l10n.desktopSignInConfirmHint,
+            textAlign: TextAlign.center,
+            style: theme.textTheme.bodySmall,
+          ),
+          if (_replacesExistingSession) ...[
+            const SizedBox(height: AuraSpacing.md),
+            AuraBanner(
+              key: const Key('desktop-sign-in-replaces'),
+              icon: Icons.info_outline,
+              tone: AuraStateTone.neutral,
+              message: l10n.desktopSignInReplacesSession,
+            ),
+          ],
+          const SizedBox(height: AuraSpacing.xl),
+          AuraButton(
+            key: const Key('desktop-sign-in-confirm'),
+            label: l10n.desktopSignInContinue,
+            expand: true,
+            onPressed: () => setState(() => _phase = _Phase.choosing),
+          ),
+        ];
       case _Phase.done:
         return [
           AuraBanner(
             icon: Icons.check_circle_outline,
             tone: AuraStateTone.neutral,
             message: l10n.desktopSignInDone,
+          ),
+          if (_error != null) ...[
+            const SizedBox(height: AuraSpacing.md),
+            AuraBanner(
+              key: const Key('desktop-sign-in-error'),
+              icon: Icons.error_outline,
+              tone: AuraStateTone.error,
+              message: _error!,
+            ),
+          ],
+          if (_signOutFailed) ...[
+            const SizedBox(height: AuraSpacing.md),
+            AuraBanner(
+              key: const Key('desktop-sign-in-signout-failed'),
+              icon: Icons.warning_amber_outlined,
+              tone: AuraStateTone.error,
+              message: l10n.desktopSignInSignOutFailed,
+            ),
+          ],
+          const SizedBox(height: AuraSpacing.md),
+          AuraButton(
+            key: const Key('desktop-sign-in-open-app'),
+            label: l10n.desktopSignInOpenApp,
+            icon: Icons.open_in_new,
+            expand: true,
+            variant: AuraButtonVariant.secondary,
+            onPressed: _openDesktopApp,
           ),
           const SizedBox(height: AuraSpacing.md),
           Text(
@@ -226,15 +323,18 @@ class _DesktopSignInPageState extends ConsumerState<DesktopSignInPage> {
             expand: true,
             onPressed: working ? null : () => _handOff(identity.signInWithGoogle),
           ),
-          // The web signs in to Apple through a Firebase popup on every platform.
-          const SizedBox(height: AuraSpacing.md),
-          AuraButton(
-            label: l10n.loginApple,
-            icon: Icons.apple,
-            expand: true,
-            variant: AuraButtonVariant.secondary,
-            onPressed: working ? null : () => _handOff(identity.signInWithApple),
-          ),
+          // The web signs in to Apple through a Firebase popup, once the build says Apple is set up.
+          if (widget._appleOffered ??
+              appleSignInOffered(platform: defaultTargetPlatform, isWeb: true)) ...[
+            const SizedBox(height: AuraSpacing.md),
+            AuraButton(
+              label: l10n.loginApple,
+              icon: Icons.apple,
+              expand: true,
+              variant: AuraButtonVariant.secondary,
+              onPressed: working ? null : () => _handOff(identity.signInWithApple),
+            ),
+          ],
           const SizedBox(height: AuraSpacing.md),
           if (_showEmailForm)
             EmailSignInForm(

@@ -349,23 +349,8 @@ def _shutdown_worker_container(**_: object) -> None:
 
 
 async def _memory_owner_ids(container) -> list:
-    from aura_core.domain.identifiers import UserId
-
-    store = container.memory_store
-    pool = getattr(store, "_pool", None)
-    if pool is not None:
-        pg = await pool._get_pool()
-        async with pg.acquire() as conn:
-            rows = await conn.fetch(
-                "SELECT DISTINCT owner_id FROM aura_memories "
-                "WHERE owner_id IS NOT NULL AND owner_id <> ''"
-            )
-        return [UserId(row["owner_id"]) for row in rows]
-    records = getattr(store, "_records", None)
-    if records:
-        seen = {record.owner_id for record in records.values() if record.owner_id}
-        return list(seen)
-    return []
+    # One access path to the memory table: the store's own port method (KAN-87).
+    return list(await container.memory_store.owner_ids())
 
 
 async def _run_knowledge_refresh() -> dict:

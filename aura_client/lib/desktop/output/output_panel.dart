@@ -45,7 +45,7 @@ class _OutputPanelState extends ConsumerState<OutputPanel> {
     });
 
     return Container(
-      color: palette.surface,
+      color: palette.panel,
       child: Column(
         children: [
           Container(

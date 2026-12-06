@@ -85,6 +85,7 @@ def workload_for_turn(
     complexity_threshold: float | None = None,
     complexity: str | None = None,
     user_quota_exempt: bool = False,
+    language: str | None = None,
 ) -> WorkloadHint:
     """The hint for one kernel turn. ``workload`` overrides the route/persona derivation.
 
@@ -118,7 +119,14 @@ def workload_for_turn(
                 "complex turn routed to the reasoning pool",
                 extra={"complexity_score": assessment.score, "signals": list(assessment.signals)},
             )
-    return WorkloadHint(workload=cls, pool=pool, user_key=user_key, user_quota_exempt=user_quota_exempt)
+    # ``language`` is what the reply will be written in (``prompts.language.reply_language``). It
+    # only matters to a provider that declares AURA_PROVIDER_<NAME>_LANGUAGES (e.g. a LoRA adapter
+    # fine-tuned for Arabic); a provider that declares none serves every language, so with no such
+    # declaration this changes nothing.
+    return WorkloadHint(
+        workload=cls, pool=pool, user_key=user_key, user_quota_exempt=user_quota_exempt,
+        language=language,
+    )
 
 
 def hint_for(workload: WorkloadClass, *, user_key: str | None = None) -> WorkloadHint:

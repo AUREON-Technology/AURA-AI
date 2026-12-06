@@ -355,7 +355,9 @@ class LiveVoiceViewModel extends Notifier<LiveVoiceState> {
         unawaited(_sink?.start(sampleRate: sampleRate));
       case LiveActionsFrame(:final actions):
         if (actions.isNotEmpty) {
-          ref.read(pendingActionsProvider.notifier).setActions(actions);
+          // To the conversation this voice session writes in, whatever chat is open.
+          final String conversationId = state.sessionId ?? ref.read(activeConversationIdProvider);
+          ref.read(pendingActionsProvider(conversationId).notifier).setActions(actions);
         }
       default:
         break;

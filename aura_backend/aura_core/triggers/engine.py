@@ -14,7 +14,7 @@ ones that succeeded, so an action must be idempotent.
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import Awaitable, Callable
+from typing import Any, Awaitable, Callable
 
 from ..domain.errors import ExecutionError
 from ..domain.events import DomainEvent
@@ -33,6 +33,12 @@ class TriggerContext:
     widening this is a deliberate future decision, not a default to grow into."""
 
     insight_sink: InsightSink
+    #: Where a drained ``ToolCallsRecorded`` replays its audit rows, and the *live* bus (the one
+    #: under the durable wrapper) where it replays its ``ToolInvoked`` events. ``None`` for a
+    #: context that does not serve that event: the action then fails, so the entry is retried
+    #: rather than deleted with its records unwritten.
+    audit: Any = None
+    live_events: Any = None
 
 
 @dataclass(frozen=True, slots=True)

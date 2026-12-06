@@ -39,8 +39,6 @@ _COMPOSE = {
     "dev": _DEPLOY / "docker-compose.dev.yml",
 }
 _GATEWAY = {"prod": "gateway", "dev": "dev-gateway"}
-_VPS_UPDATE = _DEPLOY / "scripts" / "vps-update.sh"
-_CI_DEPLOY = _DEPLOY / "scripts" / "ci-deploy.sh"
 
 #: The floors this change argues for (see the gateway comment in docker-compose.prod.yml).
 GATEWAY_GRACE_FLOOR_S = 150
@@ -349,104 +347,6 @@ class TestCeleryConfig:
 
         assert tasks._run_async(quick()) == 7
         assert state["resumed"] is False
-
-
-# ---------------------------------------------------------------------------- deploy gate
-
-
-def _ready_probe() -> str:
-    text = _VPS_UPDATE.read_text(encoding="utf-8")
-    match = re.search(r"^READY_PROBE='(.*?)'$", text, flags=re.S | re.M)
-    assert match, "READY_PROBE not found in vps-update.sh"
-    return match.group(1)
-
-
-class _Handler(http.server.BaseHTTPRequestHandler):
-    status = 200
-    payload: dict = {}
-
-    def do_GET(self):  # noqa: N802
-        body = json.dumps(type(self).payload).encode()
-        self.send_response(type(self).status)
-        self.send_header("Content-Type", "application/json")
-        self.send_header("Content-Length", str(len(body)))
-        self.end_headers()
-        self.wfile.write(body)
-
-    def log_message(self, *args):
-        pass
-
-
-class TestDeployGate:
-    def test_liveness_is_checked_on_a_routed_path_and_must_be_200(self) -> None:
-        ci = _CI_DEPLOY.read_text(encoding="utf-8")
-        update = _VPS_UPDATE.read_text(encoding="utf-8")
-
-        assert 'AURA_HEALTH_URL="https://${domain}/health/live"' in ci
-        assert '"https://${DOMAIN}/health/live"' in update
-        assert '[ "$LIVE_CODE" = 200 ]' in update, "curl -f would accept nginx's 301"
-
-    def test_readiness_is_fatal(self) -> None:
-        update = _VPS_UPDATE.read_text(encoding="utf-8")
-        assert "Not fatal" not in update
-        gate = update[update.index("Waiting for readiness") :]
-        assert "exit 1" in gate[: gate.index('info "readiness: OK')]
-
-    def test_ci_deploy_has_no_byte_order_mark(self) -> None:
-        """A BOM ahead of `#!` makes bash run the shebang line as a command."""
-        assert _CI_DEPLOY.read_bytes().startswith(b"#!")
-
-    @pytest.fixture()
-    def serve(self):
-        server = http.server.HTTPServer(("127.0.0.1", 0), _Handler)
-        thread = threading.Thread(target=server.serve_forever, daemon=True)
-        thread.start()
-
-        def run(status: int, payload: dict, expect_schema: bool = True):
-            _Handler.status, _Handler.payload = status, payload
-            probe = _ready_probe().replace(
-                "http://127.0.0.1:8000", f"http://127.0.0.1:{server.server_port}"
-            )
-            env = {**os.environ, "AURA_EXPECT_SCHEMA": "1" if expect_schema else "0"}
-            done = subprocess.run(
-                [sys.executable, "-c", probe], env=env, capture_output=True, text=True, timeout=30
-            )
-            return done.returncode, done.stdout.splitlines()[0]
-
-        yield run
-        server.shutdown()
-
-    def test_the_probe_passes_a_ready_gateway(self, serve) -> None:
-        code, verdict = serve(
-            200, {"healthy": True, "checks": {"schema": {"healthy": True, "revision": "0016"}}}
-        )
-        assert (code, verdict) == (0, "READY")
-
-    @pytest.mark.parametrize(
-        "status, payload, reason",
-        [
-            (503, {"healthy": False, "checks": {"schema": {"healthy": True, "revision": "0016"}}},
-             "healthy is not true"),
-            (503, {"healthy": False, "checks": {"schema": {
-                "healthy": False, "revision": "0013", "expected": "0016",
-                "detail": "database schema is behind the code in this image"}}},
-             "schema: database schema is behind"),
-            (200, {"healthy": True, "checks": {"schema": {
-                "healthy": True, "expected": "0016", "detail": "unverified: connection refused"}}},
-             "schema unverified"),
-            (200, {"healthy": True}, "no schema block"),
-        ],
-    )
-    def test_the_probe_refuses_anything_less(self, serve, status, payload, reason) -> None:
-        code, verdict = serve(status, payload)
-        assert code == 1
-        assert verdict.startswith("NOT_READY") and reason in verdict, verdict
-
-    def test_a_stack_without_postgres_needs_no_schema_block(self, serve) -> None:
-        assert serve(200, {"healthy": True}, expect_schema=False) == (0, "READY")
-
-
-# ---------------------------------------------------------------- forwarded headers (FSA-005)
 
 
 class TestOneLimiterBehindATrustedHop:

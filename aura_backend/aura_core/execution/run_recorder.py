@@ -94,7 +94,13 @@ class RunRecorder:
         clock: Any = None,
         metrics: Any = None,
         inbox: Any = None,
+        journal: Any = None,
+        journal_sink: Any = None,
     ) -> None:
+        #: The run's tool-call journal and where its contents go at each flush (KAN-14, problem 7):
+        #: both ``None`` unless the registry is wired to write them durably.
+        self._journal = journal
+        self._journal_sink = journal_sink
         #: Optional in-app ``Inbox`` (``notifications/inbox.py``): a run that ends failed or out of
         #: budget leaves the person a notification. A courtesy -- ``notify`` never raises.
         self._inbox = inbox
@@ -145,29 +151,52 @@ class RunRecorder:
         )
 
     async def flush(self) -> None:
-        """Persist the run row and every buffered step: two awaited writes, however many steps.
+        """Persist the run row, every buffered step and the pass's tool-call records: three
+        awaited writes, however many steps or tool calls.
 
         A pass used to cost one write per step plus a run save after each phase (k + 5 for k
-        tool calls), every one awaited on the turn's path. The run row goes first (steps
-        reference it); the steps then go in one batch, in order. A failure disables recording
-        for the rest of the run, as before -- the loop never fails because its record did.
+        tool calls), every one awaited on the turn's path -- and each tool call then added an
+        audit write and an event publish of its own. The run row goes first (steps reference it);
+        the steps then go in one batch, in order; the journal's audit rows and events go to the
+        outbox as one entry. A failure disables run recording for the rest of the run, as before
+        -- the loop never fails because its record did.
         """
         pending, self._pending = self._pending, []
-        if not self._store_ok:
+        if self._store_ok:
+            try:
+                await self._store.save_run(self.run)
+                if pending:
+                    append_steps = getattr(self._store, "append_steps", None)
+                    if append_steps is not None:
+                        await append_steps(pending)
+                    else:  # a store written before the batch method existed
+                        for step in pending:
+                            await self._store.append_step(step)
+            except Exception:
+                self._store_ok = False
+                logger.warning("failed to persist agent run; continuing without recording",
+                               extra={"agent": self.run.agent_id})
+        await self._flush_journal()
+
+    async def _flush_journal(self) -> None:
+        """Hand the pass's buffered tool-call audit rows and events to the outbox, once."""
+        if self._journal is None or self._journal_sink is None:
+            return
+        recorded = self._journal.take()
+        if recorded is None:
             return
         try:
-            await self._store.save_run(self.run)
-            if pending:
-                append_steps = getattr(self._store, "append_steps", None)
-                if append_steps is not None:
-                    await append_steps(pending)
-                else:  # a store written before the batch method existed
-                    for step in pending:
-                        await self._store.append_step(step)
+            await self._journal_sink(recorded)
         except Exception:
-            self._store_ok = False
-            logger.warning("failed to persist agent run; continuing without recording",
-                           extra={"agent": self.run.agent_id})
+            # Same rule as a failed per-call audit write: visible (warning + counter), never fatal.
+            logger.warning("failed to write tool-call records; continuing",
+                           extra={"agent": self.run.agent_id}, exc_info=True)
+            counter = getattr(self._metrics, "tool_audit_failures_total", None)
+            if counter is not None:
+                try:
+                    counter.labels(tool="*", outcome="journal").inc(len(recorded.audit))
+                except Exception:  # pragma: no cover - metrics must never raise
+                    pass
 
     async def _step(
         self,

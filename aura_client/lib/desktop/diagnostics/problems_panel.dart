@@ -62,7 +62,7 @@ class _ProblemsPanelState extends ConsumerState<ProblemsPanel> {
     }
 
     return Container(
-      color: palette.surface,
+      color: palette.panel,
       child: Column(
         children: [
           Container(

@@ -6,13 +6,17 @@
     PUT    /me/model-settings       replace them (a field left out means "no preference")
     DELETE /me/model-settings       forget them
 
-**A person chooses a routing policy, not a model.** Which model may see a piece of content is decided
-by its data classification (ADR-030): a hosted provider receives only ``internal`` content however it
-is ranked, and self-hosting is a tested invariant. A routing policy (``local_first``, ``cheapest``,
-``fastest``, ``quality_first``, ``balanced``) and ``require_local`` steer the router *inside* those
-limits; pinning one named model per chat would let a preference step around them, so it is not here.
-``GET /models`` tells the person what each model can do and who runs it (``privacy.third_party``,
-``max_data_classification``), so the choice of policy is an informed one.
+**A person chooses a routing policy, and may pin a named model for one chat.** Which model may see a
+piece of content is decided by its data classification (ADR-030): a hosted provider receives only
+``internal`` content however it is ranked, and self-hosting is a tested invariant. A routing policy
+(``local_first``, ``cheapest``, ``fastest``, ``quality_first``, ``balanced``) and ``require_local``
+steer the router *inside* those limits. A chat request may also name one model (``model``, an ``id``
+from this catalog): then no other model answers and nothing fails over. If that model's ceiling is
+below the content's classification the turn is refused (409 ``model_override_required``) unless the
+operator allows the person to confirm (``user_model_override`` below, ``AURA_ALLOW_USER_MODEL_OVERRIDE``,
+off by default) and they send ``confirm_model_override``; a model that may train on prompts is never
+overridden. ``GET /models`` tells the person what each model can do and who runs it
+(``privacy.third_party``, ``max_data_classification``), so the choice is an informed one.
 
 **Preferences are defaults.** A chat request that names ``routing_policy``, ``require_local``,
 ``temperature`` or ``max_output_tokens`` wins over them; a field left unset there falls back to the
@@ -84,6 +88,9 @@ def register_model_ops(
         return JSONResponse(content={
             "models": catalog(),
             "routing_policies": list(ROUTING_POLICIES),
+            # Whether a person may confirm sending content above a pinned model's data ceiling
+            # (AURA_ALLOW_USER_MODEL_OVERRIDE). Off: pinning a model for content above its ceiling is refused.
+            "user_model_override": bool(getattr(container.router, "allows_classification_override", False)),
             "state_scope": "worker",
         })
 

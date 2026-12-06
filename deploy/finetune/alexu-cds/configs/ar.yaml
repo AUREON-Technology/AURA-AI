@@ -1,0 +1,35 @@
+# Arabic run. Differs from en.yaml only in: language, tag, system_prompt, max_seq_len.
+language: ar
+tag: alexu-cds-ar-v1
+base_model: Qwen/Qwen2.5-7B-Instruct
+# Pinned Hub commit of Qwen/Qwen2.5-7B-Instruct (looked up 2026-12-05). The run refuses to start
+# without a pin; change it deliberately, and use the same value for every run you compare.
+base_model_revision: "a09a35458c702b33eeacc393d103063234e8bc28"
+system_prompt: >-
+  أنت AURA، مساعد تعليمي للبرمجة والرياضيات في كلية الحاسبات وعلوم البيانات بجامعة الإسكندرية.
+  اشرح خطوة بخطوة بالعربية، وأبقِ الأكواد وأسماء المتغيرات والمصطلحات التقنية بالإنجليزية كما هي،
+  واكتب الكود صحيحًا، وأنهِ المسائل الرياضية بالنتيجة النهائية.
+train:
+  quantization: 4bit
+  bf16: true
+  gradient_checkpointing: true
+  lora_rank: 64
+  lora_alpha: 128
+  lora_dropout: 0.05
+  lora_target_modules: []      # empty = all attention and MLP projections for Qwen2
+  learning_rate: 1.0e-4
+  lr_scheduler: cosine
+  warmup_ratio: 0.03
+  epochs: 3
+  batch_size: 2
+  grad_accum_steps: 16         # effective batch 32
+  max_seq_len: 3072             # Arabic needs more tokens per word; check prepare_data.py truncation_rate
+  seed: 1234
+evaluation:
+  max_new_tokens: 768
+  code_timeout_s: 10
+# The tuned model must clear every gate for evaluate.py to report passed=true, which merge needs.
+gates:
+  min_primary_gain: 0.02        # tuned minus base, on math exact-match and on code pass@1 (each)
+  max_general_probe_drop: 0.05  # forgetting: general probe may fall at most this much
+  min_language_fidelity: 0.95

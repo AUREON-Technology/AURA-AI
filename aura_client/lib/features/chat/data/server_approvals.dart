@@ -71,3 +71,16 @@ final serverPendingApprovalsProvider =
     return const [];
   }
 }, retry: (_, _) => null);
+
+/// When the server says each held approval stops working, by approval id. Empty when the server
+/// keeps no approval ledger or cannot be reached: the card then counts from when the call was raised.
+final serverApprovalExpiriesProvider = FutureProvider.autoDispose<Map<String, DateTime>>((ref) async {
+  try {
+    final all = await ref.read(serverApprovalsClientProvider).pending();
+    return {for (final a in all) if (a.expiresAt != null) a.approvalId: a.expiresAt!};
+  } on AuraApiError {
+    return const {};
+  } catch (_) {
+    return const {};
+  }
+}, retry: (_, _) => null);

@@ -326,18 +326,33 @@ class GitFileChange {
 
 @immutable
 class GitCommit {
-  const GitCommit({required this.sha, required this.author, required this.date, required this.subject});
+  const GitCommit({
+    required this.sha,
+    required this.author,
+    required this.date,
+    required this.subject,
+    this.parents = const [],
+    this.refs = const [],
+  });
 
   final String sha;
   final String author;
   final String date;
   final String subject;
 
+  /// Parent shas (two for a merge); empty from a daemon that predates the graph fields.
+  final List<String> parents;
+
+  /// Decorations as git prints them: `HEAD -> main`, `origin/main`, `tag: v1`.
+  final List<String> refs;
+
   static GitCommit fromJson(Map<String, dynamic> json) => GitCommit(
         sha: json['sha'] as String,
         author: json['author'] as String,
         date: json['date'] as String,
         subject: json['subject'] as String,
+        parents: ((json['parents'] as List?) ?? const []).whereType<String>().toList(),
+        refs: ((json['refs'] as List?) ?? const []).whereType<String>().toList(),
       );
 }
 
@@ -418,7 +433,21 @@ class HostState {
 /// Which panel occupies the primary sidebar (D5) -- previously `DesktopShell` hardcoded
 /// `ExplorerPanel` there unconditionally, since Explorer was the only panel that had ever
 /// existed.
-enum PrimarySidebarPanel { explorer, sourceControl, controlCenter }
+enum PrimarySidebarPanel { explorer, sourceControl }
+
+/// The categories of the IDE's Settings view, in the order they are listed. Those with nothing
+/// real behind them yet are drawn greyed.
+enum IdeSettingsCategory {
+  commonlyUsed,
+  textEditor,
+  workbench,
+  window,
+  features,
+  agent,
+  remoteControl,
+  account,
+  extensions,
+}
 
 /// Layout state.
 @immutable
@@ -431,6 +460,8 @@ class LayoutState {
     this.showSecondarySidebar = false,
     this.showBottomPanel = false,
     this.primarySidebarPanel = PrimarySidebarPanel.explorer,
+    this.showSettings = false,
+    this.settingsCategory = IdeSettingsCategory.commonlyUsed,
     this.workspaceId,
   });
 
@@ -441,6 +472,13 @@ class LayoutState {
   final bool showSecondarySidebar;
   final bool showBottomPanel;
   final PrimarySidebarPanel primarySidebarPanel;
+
+  /// Settings is drawn over the editor area. Not part of the saved layout: the IDE always starts
+  /// on the editor.
+  final bool showSettings;
+
+  /// The category [showSettings] shows.
+  final IdeSettingsCategory settingsCategory;
   final String? workspaceId;
 
   LayoutState copyWith({
@@ -451,6 +489,8 @@ class LayoutState {
     bool? showSecondarySidebar,
     bool? showBottomPanel,
     PrimarySidebarPanel? primarySidebarPanel,
+    bool? showSettings,
+    IdeSettingsCategory? settingsCategory,
     String? workspaceId,
   }) {
     return LayoutState(
@@ -461,6 +501,8 @@ class LayoutState {
       showSecondarySidebar: showSecondarySidebar ?? this.showSecondarySidebar,
       showBottomPanel: showBottomPanel ?? this.showBottomPanel,
       primarySidebarPanel: primarySidebarPanel ?? this.primarySidebarPanel,
+      showSettings: showSettings ?? this.showSettings,
+      settingsCategory: settingsCategory ?? this.settingsCategory,
       workspaceId: workspaceId ?? this.workspaceId,
     );
   }

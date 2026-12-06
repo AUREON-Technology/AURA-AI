@@ -66,6 +66,7 @@ __all__ = [
     "McpSettings",
     "OpenToolsSettings",
     "ExtractionSettings",
+    "ServerRunTurnSettings",
     "AdvisorySettings",
     "OpsSettings",
     "GitHubSettings",
@@ -878,7 +879,11 @@ class LLMSettings:
     #: a query expansion. 0 = no cap. AURA_LLM_MAX_ENGINE_GENERATIONS_PER_TURN.
     max_engine_generations_per_turn: int = 32
     #: USD ceiling on every generation in one turn (F30); 0 disables. Checked before each generation.
-    max_cost_per_turn_usd: float = 0.0
+    #: Non-zero by default (KAN-194): a background task on a paid provider had no ceiling at all.
+    max_cost_per_turn_usd: float = 5.0
+    #: Token ceiling (prompt plus completion) on every generation in one turn; 0 disables. The
+    #: fallback for a provider that reports no cost, which the dollar ceiling can never stop.
+    max_tokens_per_turn: int = 2_000_000
     #: Assembled prompt cap (prefill). Independent of the provider context window so a local
     #: 8k model does not ingest 1k+ token RAG prompts that CPU Ollama cannot evaluate in time.
     max_prompt_tokens: int = 400
@@ -912,6 +917,12 @@ class LLMSettings:
     #: The most a stream may run after its first chunk (PP-07). 0 = no total limit; each chunk
     #: is still bounded by the request timeout. AURA_LLM_STREAM_MAX_S.
     stream_max_s: float = 0.0
+    #: A person may pin a named model for a chat and, after confirming, send content to it even
+    #: though the provider's data ceiling is below the content's classification (chat model picker,
+    #: ADR-030 amendment). Content leaves the ceiling the operator set, so this is a consent flag
+    #: and is off by default: off, the ceiling is absolute exactly as before. A provider that may
+    #: train on prompts is refused either way. AURA_ALLOW_USER_MODEL_OVERRIDE.
+    allow_user_model_override: bool = False
 
     #: Used when nothing is configured, so ``aura_core`` is importable and testable out of the
     #: box. ``validate()`` refuses to let it run in staging/production.
@@ -961,7 +972,8 @@ class LLMSettings:
             max_engine_generations_per_turn=_int(
                 "LLM_MAX_ENGINE_GENERATIONS_PER_TURN", 32, minimum=0, maximum=512
             ),
-            max_cost_per_turn_usd=_float("LLM_MAX_COST_PER_TURN_USD", 0.0, minimum=0.0),
+            max_cost_per_turn_usd=_float("LLM_MAX_COST_PER_TURN_USD", 5.0, minimum=0.0),
+            max_tokens_per_turn=_int("LLM_MAX_TOKENS_PER_TURN", 2_000_000, minimum=0),
             max_prompt_tokens=_int(
                 "LLM_MAX_PROMPT_TOKENS", 400, minimum=64, maximum=_MAX_PROMPT_TOKENS_CEILING
             ),
@@ -982,6 +994,7 @@ class LLMSettings:
             ),
             turn_generation_budget_s=_float("LLM_TURN_GENERATION_BUDGET_S", 0.0, minimum=0.0),
             stream_max_s=_float("LLM_STREAM_MAX_S", 0.0, minimum=0.0),
+            allow_user_model_override=_bool("ALLOW_USER_MODEL_OVERRIDE", False),
         )
 
     @property
@@ -1363,8 +1376,9 @@ class ReasoningSettings:
     #: replans (today: engineer). ``critic_llm_enabled`` adds an advisory model critic on top.
     critic_enabled: bool = True
     critic_llm_enabled: bool = False
-    #: Token budget for the engineer persona's run (planner generations plus held tool output;
-    #: ``0`` = unbounded). Generous: 9 passes of a 1,200-token plan use a small fraction of it.
+    #: Token budget for the engineer persona's run: every generation of the run (planning, file
+    #: authoring, the answer; prompt plus completion) plus held tool output (KAN-194; it used to
+    #: count planner generations only). ``0`` = unbounded.
     engineer_token_budget: int = 400_000
     #: Fraction of the token budget at which ``context_pressure`` is signalled and older tool
     #: output is compressed, once.
@@ -2152,6 +2166,76 @@ class PushSettings:
 
 
 @dataclass(frozen=True, slots=True)
+class CloudSessionSettings:
+    """Cloud sessions (ADR-072): a server-side record bound to one GitHub repository. Off by default.
+
+    Off, every ``/api/v3/cloud/*`` route answers 404 as if it did not exist. Turning it on here only
+    exposes the record routes; who may use them (Engineer entitlement, consent, GitHub) is a separate
+    per-request gate that ships with the customer-access work package.
+    """
+
+    enabled: bool = False
+
+    @classmethod
+    def from_env(cls) -> "CloudSessionSettings":
+        return cls(enabled=_bool("CLOUD_SESSIONS_ENABLED", False))
+
+
+@dataclass(frozen=True, slots=True)
+class CloudCloneSettings:
+    """Clone and push limits for cloud sessions (ADR-072 WP-10). They apply only to a turn bound to a
+    cloud session, so they change nothing while ``AURA_CLOUD_SESSIONS_ENABLED`` is off. Sizes in MiB."""
+
+    max_repo_mb: int = 500
+    max_files: int = 200_000
+    max_clone_s: float = 600.0
+    depth: int = 50
+    max_push_mb: int = 100
+
+    @classmethod
+    def from_env(cls) -> "CloudCloneSettings":
+        d = cls()
+        return cls(
+            max_repo_mb=_int("CLOUD_CLONE_MAX_REPO_MB", d.max_repo_mb, minimum=1),
+            max_files=_int("CLOUD_CLONE_MAX_FILES", d.max_files, minimum=1),
+            max_clone_s=float(_int("CLOUD_CLONE_MAX_SECONDS", int(d.max_clone_s), minimum=1)),
+            depth=_int("CLOUD_CLONE_DEPTH", d.depth, minimum=1),
+            max_push_mb=_int("CLOUD_CLONE_MAX_PUSH_MB", d.max_push_mb, minimum=1),
+        )
+
+
+@dataclass(frozen=True, slots=True)
+class CloudRetentionSettings:
+    """The 30-day purge of cloud sessions (ADR-072 decision 4, WP-07).
+
+    **A purge that deletes data ships doing nothing destructive.** It deletes only when
+    ``enabled`` is true *and* ``dry_run`` is false; with either left at its default the job only
+    reports what it would delete. Both must be changed on purpose, after reading a dry run's
+    output. This switches the scheduled job only: deleting a session yourself and account erasure
+    always remove the session's records, whatever these say.
+    """
+
+    enabled: bool = False
+    dry_run: bool = True
+    retention_days: int = 30
+    #: Sessions handled per pass; a backlog drains over several passes (``more`` says so).
+    batch_limit: int = 200
+
+    @property
+    def deletes(self) -> bool:
+        return self.enabled and not self.dry_run
+
+    @classmethod
+    def from_env(cls) -> "CloudRetentionSettings":
+        return cls(
+            enabled=_bool("CLOUD_RETENTION_ENABLED", False),
+            dry_run=_bool("CLOUD_RETENTION_DRY_RUN", True),
+            retention_days=_int("CLOUD_RETENTION_DAYS", 30, minimum=1, maximum=365),
+            batch_limit=_int("CLOUD_RETENTION_BATCH_LIMIT", 200, minimum=1, maximum=5000),
+        )
+
+
+@dataclass(frozen=True, slots=True)
 class OpsSettings:
     """What the operations tools (ADR-049) may reach. Everything is empty by default, and an empty
     setting means the tool that needs it is not registered.
@@ -2370,6 +2454,22 @@ class SandboxSettings:
     #: the private broker, ``aura_sandbox_broker/``).
     provider: str = "docker"
     broker_url: str = ""
+    #: ADR-072: whether a paying customer (Engineer by plan, not by role) may use the server-side
+    #: sandbox at all. Off until staff verification passes; only the owner turns it on. Staff are
+    #: never affected by it.
+    customers_enabled: bool = False
+    #: Cloud sandbox limits (ADR-072 decision 6; the Railway plan's adopted defaults). Settings,
+    #: not constants: changing any is a variable, not a release. They bind the ``railway``
+    #: provider only; the Docker runner keeps ``max_workspaces`` / ``max_running`` above.
+    #: Monthly sandbox hours per seat, boot to destroy; a Team pools its seats' hours.
+    monthly_hours_per_seat: float = 20.0
+    #: The platform's hours a month, all people together (staff count; they have no allowance).
+    platform_monthly_hours: float = 200.0
+    #: Sandboxes running at once, platform-wide.
+    platform_max_running: int = 20
+    #: Per person: workspaces kept (the oldest of *their own* is removed past it) and running.
+    max_workspaces_per_user: int = 2
+    max_running_per_user: int = 1
 
     @property
     def broker_token(self) -> str:
@@ -2403,6 +2503,12 @@ class SandboxSettings:
                 "AURA_SANDBOX_MAX_RUNNING must be <= AURA_SANDBOX_MAX_WORKSPACES",
                 details={"max_running": self.max_running, "max_workspaces": self.max_workspaces},
             )
+        if self.max_running_per_user > self.max_workspaces_per_user:
+            raise ConfigurationError(
+                "AURA_SANDBOX_MAX_RUNNING_PER_USER must be <= AURA_SANDBOX_MAX_WORKSPACES_PER_USER",
+                details={"max_running_per_user": self.max_running_per_user,
+                         "max_workspaces_per_user": self.max_workspaces_per_user},
+            )
 
     @classmethod
     def from_env(cls) -> "SandboxSettings":
@@ -2429,6 +2535,12 @@ class SandboxSettings:
             proxy_url=_env("SANDBOX_PROXY_URL", "") or "",
             provider=(_env("SANDBOX_PROVIDER", "docker") or "docker").strip().lower(),
             broker_url=(_env("SANDBOX_BROKER_URL", "") or "").strip(),
+            customers_enabled=_bool("SANDBOX_CUSTOMERS_ENABLED", False),
+            monthly_hours_per_seat=_float("SANDBOX_MONTHLY_HOURS_PER_SEAT", 20.0, minimum=0.0, maximum=744.0),
+            platform_monthly_hours=_float("SANDBOX_PLATFORM_MONTHLY_HOURS", 200.0, minimum=0.0, maximum=1_000_000.0),
+            platform_max_running=_int("SANDBOX_PLATFORM_MAX_RUNNING", 20, minimum=1, maximum=1000),
+            max_workspaces_per_user=_int("SANDBOX_MAX_WORKSPACES_PER_USER", 2, minimum=1, maximum=64),
+            max_running_per_user=_int("SANDBOX_MAX_RUNNING_PER_USER", 1, minimum=1, maximum=64),
         )
 
 
@@ -2476,6 +2588,22 @@ class AgentTaskSettings:
     aging_s: float = 120.0
     #: How long a ``client_request_id`` / ``Idempotency-Key`` is remembered (ADR-043).
     idempotency_ttl_s: int = 86_400
+    #: How many times a restart may put one waiting task back in a queue before it is reported
+    #: ``failed`` instead (KAN-191): a task that keeps being lost should not loop for ever.
+    max_recoveries: int = 3
+    #: How many of the newest tasks the recovery scan looks at (the cache has no scan, so it reads
+    #: an index of the most recently created ones).
+    recover_window: int = 1000
+    #: How many runs one task may have, the first included (KAN-192). Past it a failure is final
+    #: (``dead_letter``) and ``/retry`` answers 409 ``task_not_retryable``. 0 turns the cap off.
+    max_attempts: int = 5
+    #: Opt-in (KAN-192): how many times the queue itself runs a task again after a *transient*
+    #: failure (a saturated or down provider, a rate limit, a restart) with nothing changed
+    #: outside AURA, waiting ``auto_retry_base_s`` doubled each time, capped at
+    #: ``auto_retry_max_s``, with jitter. 0 (the default) leaves every retry to a person.
+    auto_retry_attempts: int = 0
+    auto_retry_base_s: float = 30.0
+    auto_retry_max_s: float = 600.0
 
     def __post_init__(self) -> None:
         if self.max_concurrent_per_user > self.max_concurrent:
@@ -2511,6 +2639,12 @@ class AgentTaskSettings:
             idempotency_ttl_s=_int(
                 "AGENT_TASKS_IDEMPOTENCY_TTL_S", 86_400, minimum=60, maximum=30 * 86_400
             ),
+            max_recoveries=_int("AGENT_TASKS_MAX_RECOVERIES", 3, minimum=0, maximum=20),
+            recover_window=_int("AGENT_TASKS_RECOVER_WINDOW", 1000, minimum=10, maximum=10_000),
+            max_attempts=_int("AGENT_TASKS_MAX_ATTEMPTS", 5, minimum=0, maximum=100),
+            auto_retry_attempts=_int("AGENT_TASKS_AUTO_RETRIES", 0, minimum=0, maximum=10),
+            auto_retry_base_s=_float("AGENT_TASKS_AUTO_RETRY_BASE_S", 30.0, minimum=1.0, maximum=3600.0),
+            auto_retry_max_s=_float("AGENT_TASKS_AUTO_RETRY_MAX_S", 600.0, minimum=1.0, maximum=86_400.0),
         )
 
 
@@ -2967,7 +3101,7 @@ class ReleaseSettings:
     reports `"revision": "unknown"` rather than a plausible-looking lie.
 
     Nothing secret belongs here. This is served unauthenticated so a deploy's own smoke test can
-    assert the SHA it just shipped is the SHA now answering -- see deploy-backend.yml.
+    assert the SHA it just shipped is the SHA now answering -- see the deploy workflow.
     """
 
     #: Full 40-character git commit SHA of the source the artefact was built from.
@@ -3073,6 +3207,82 @@ class ReleaseSettings:
 
 
 @dataclass(frozen=True, slots=True)
+class ServerRunTurnSettings:
+    """Server-run turns (ADR-072 decision 1): ``POST /chat/stream`` with ``detach=true`` hands the turn
+    to a runner that survives the sender's disconnect; a device follows it by sequence number.
+
+    **Off by default.** With ``enabled=False`` the stream behaves exactly as before and a request
+    with ``detach=true`` is refused (400 ``server_run_disabled``).
+    """
+
+    enabled: bool = False
+    #: How long a run's frames and record stay readable after its last activity.
+    log_ttl_s: int = 172_800
+    #: Frames kept per run; older ones are dropped and a follower is told (``gap``).
+    max_frames: int = 5000
+    #: Hard ceiling on one run; it then fails with ``run_timeout``.
+    max_run_s: int = 1800
+    #: How often the running process refreshes the run's heartbeat, and how long a silent run is
+    #: believed. A ``running`` run whose heartbeat is older reads as ``interrupted`` (its worker died).
+    heartbeat_s: int = 10
+    stale_after_s: int = 60
+    #: Longest a ``/chat/runs/{id}/events`` long-poll waits for a new frame.
+    follow_max_wait_s: int = 25
+
+    def __post_init__(self) -> None:
+        if self.stale_after_s < 3 * self.heartbeat_s:
+            raise ConfigurationError(
+                "AURA_SERVER_RUN_TURNS_STALE_AFTER_S must be at least 3 x AURA_SERVER_RUN_TURNS_HEARTBEAT_S",
+                details={"stale_after_s": self.stale_after_s, "heartbeat_s": self.heartbeat_s},
+            )
+
+    @classmethod
+    def from_env(cls) -> "ServerRunTurnSettings":
+        return cls(
+            enabled=_bool("SERVER_RUN_TURNS_ENABLED", False),
+            log_ttl_s=_int("SERVER_RUN_TURNS_LOG_TTL_S", 172_800, minimum=60, maximum=30 * 86_400),
+            max_frames=_int("SERVER_RUN_TURNS_MAX_FRAMES", 5000, minimum=10, maximum=100_000),
+            max_run_s=_int("SERVER_RUN_TURNS_MAX_RUN_S", 1800, minimum=10, maximum=86_400),
+            heartbeat_s=_int("SERVER_RUN_TURNS_HEARTBEAT_S", 10, minimum=1, maximum=300),
+            stale_after_s=_int("SERVER_RUN_TURNS_STALE_AFTER_S", 60, minimum=3, maximum=3600),
+            follow_max_wait_s=_int("SERVER_RUN_TURNS_FOLLOW_MAX_WAIT_S", 25, minimum=1, maximum=60),
+        )
+
+
+@dataclass(frozen=True, slots=True)
+class ApprovalHoldSettings:
+    """Approval hold and restore for Engineer sessions (ADR-072 decision 3, WP-06).
+
+    **Off by default.** With ``enabled=False`` a held call waits one hour (a background task's
+    day, as before) and a cloud workspace is saved by the plain turn-end save. With it on, an
+    Engineer turn that pauses for approval waits ``engineer_ttl_s`` (24 h), its cloud workspace is
+    saved and the sandbox released, and Approve restores it before the approved call runs.
+    Copilot (every other persona) is unchanged.
+    """
+
+    enabled: bool = False
+    #: How long an Engineer hold stays valid.
+    engineer_ttl_s: int = 86_400
+    #: Tries at saving and releasing the workspace when the turn that paused ends, and the pause
+    #: between them. A failed save never destroys anything: the sandbox is left running.
+    release_attempts: int = 3
+    release_retry_s: float = 5.0
+    #: How long a finished hold's record is kept after it expires, so Approve can say "expired"
+    #: and not "unknown".
+    grace_s: int = 7 * 86_400
+
+    @classmethod
+    def from_env(cls) -> "ApprovalHoldSettings":
+        return cls(
+            enabled=_bool("APPROVAL_HOLD_ENABLED", False),
+            engineer_ttl_s=_int("APPROVAL_HOLD_ENGINEER_TTL_S", 86_400, minimum=3600, maximum=7 * 86_400),
+            release_attempts=_int("APPROVAL_HOLD_RELEASE_ATTEMPTS", 3, minimum=1, maximum=10),
+            release_retry_s=float(_int("APPROVAL_HOLD_RELEASE_RETRY_S", 5, minimum=0, maximum=600)),
+            grace_s=_int("APPROVAL_HOLD_GRACE_S", 7 * 86_400, minimum=0, maximum=90 * 86_400),
+        )
+
+
+@dataclass(frozen=True, slots=True)
 class AuraSettings:
     environment: Environment = Environment.LOCAL
     debug: bool = False
@@ -3093,6 +3303,9 @@ class AuraSettings:
     open_tools: OpenToolsSettings = field(default_factory=OpenToolsSettings)
     advisories: AdvisorySettings = field(default_factory=AdvisorySettings)
     push: PushSettings = field(default_factory=PushSettings)
+    cloud_sessions: CloudSessionSettings = field(default_factory=CloudSessionSettings)
+    cloud_clone: CloudCloneSettings = field(default_factory=CloudCloneSettings)
+    cloud_retention: CloudRetentionSettings = field(default_factory=CloudRetentionSettings)
     ops: OpsSettings = field(default_factory=OpsSettings)
     adaptation: AdaptationSettings = field(default_factory=AdaptationSettings)
     github: GitHubSettings = field(default_factory=GitHubSettings)
@@ -3105,6 +3318,8 @@ class AuraSettings:
     email: EmailSettings = field(default_factory=EmailSettings)
     control: ControlSettings = field(default_factory=ControlSettings)
     extraction: ExtractionSettings = field(default_factory=ExtractionSettings)
+    server_run_turns: ServerRunTurnSettings = field(default_factory=ServerRunTurnSettings)
+    approval_hold: ApprovalHoldSettings = field(default_factory=ApprovalHoldSettings)
 
     @classmethod
     def from_env(cls) -> "AuraSettings":
@@ -3140,6 +3355,9 @@ class AuraSettings:
             open_tools=OpenToolsSettings.from_env(),
             advisories=AdvisorySettings.from_env(),
             push=PushSettings.from_env(),
+            cloud_sessions=CloudSessionSettings.from_env(),
+            cloud_clone=CloudCloneSettings.from_env(),
+            cloud_retention=CloudRetentionSettings.from_env(),
             ops=OpsSettings.from_env(),
             adaptation=AdaptationSettings.from_env(),
             github=GitHubSettings.from_env(),
@@ -3152,6 +3370,8 @@ class AuraSettings:
             email=EmailSettings.from_env(),
             control=ControlSettings.from_env(),
             extraction=ExtractionSettings.from_env(),
+            server_run_turns=ServerRunTurnSettings.from_env(),
+            approval_hold=ApprovalHoldSettings.from_env(),
         )
 
     # -- validation --------------------------------------------------------------------
@@ -3171,9 +3391,13 @@ class AuraSettings:
         if self.security.engineer_for_customers:
             # SaaS P1-E: a customer's Engineer runs on their own computer only. Each of these
             # would hand customers something that belongs to the operator or is not built for them.
-            if self.sandbox.enabled:
-                problems.append("AURA_ENGINEER_FOR_CUSTOMERS needs AURA_SANDBOX_ENABLED=false: the server "
-                                "sandbox is not open to customers yet (phase 1b)")
+            # ADR-072 decision 2: the server sandbox is no longer refused here. Whether a given
+            # customer may use it is decided on every request (``tools/cloud_gate.py``): their
+            # plan, ``AURA_SANDBOX_CUSTOMERS_ENABLED`` (default off), their own GitHub, consent,
+            # allowance and capacity. Everything below stays a startup refusal.
+            if self.sandbox.enabled and self.sandbox.customers_enabled and not self.github.oauth_enabled:
+                problems.append("AURA_SANDBOX_CUSTOMERS_ENABLED needs AURA_GITHUB_OAUTH_ENABLED: a "
+                                "customer's cloud session uses their own GitHub, never a shared token")
             if self.github.enabled and not self.github.oauth_enabled:
                 problems.append("AURA_ENGINEER_FOR_CUSTOMERS needs AURA_GITHUB_OAUTH_ENABLED (or GitHub off): "
                                 "AURA_GITHUB_ENABLED alone shares the operator's token with every customer")
@@ -3322,6 +3546,15 @@ class AuraSettings:
                         f"infrastructure.{label} must not be 'memory' in staging/production "
                         "(data would be lost on every restart)"
                     )
+            # KAN-77: the cache port carries run cancellation, idempotency keys, approval
+            # state, rate-limit counters and sandbox/agent-task records. In memory it is private
+            # to one process, so with several workers (or a restart) those silently diverge.
+            if self.infrastructure.cache_backend == "memory":
+                problems.append(
+                    "infrastructure.cache_backend must not be 'memory' in staging/production "
+                    "(rate limits, idempotency and cancellation state would be per-process "
+                    "and lost on every restart): set AURA_CACHE_BACKEND=redis and AURA_REDIS_URL"
+                )
             # P1.2/P5.1: server-side encryption at rest is fail-closed here. Without a key the
             # stores would silently write memories and personal-OS records in plaintext -- the
             # exact state this control exists to prevent -- so a missing key refuses to start

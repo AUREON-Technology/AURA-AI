@@ -12,7 +12,7 @@ import 'package:aura_client/core/workspaces/active_workspace.dart';
 import 'package:aura_client/l10n/l10n.dart';
 import 'package:http/http.dart' as http;
 import 'package:aura_client/features/chat/data/turn_meta.dart' show PendingToolCall;
-import 'package:file_picker/file_picker.dart';
+import 'package:aura_client/features/account/presentation/account_sections.dart' show saveDownloadProvider;
 import 'package:url_launcher/url_launcher.dart';
 
 /// Where a running task is in its plan (ADR-066): descriptions only, never a tool's arguments.
@@ -285,11 +285,14 @@ final taskLinkOpenerProvider = Provider<Future<bool> Function(Uri)>(
   (ref) => (uri) => launchUrl(uri, mode: LaunchMode.externalApplication),
 );
 
-/// Saves bytes to a file the person picks; returns where, or null when they cancelled. On the web
-/// this is a browser download. A provider so tests can see what would be saved.
-final taskFileSaverProvider = Provider<Future<String?> Function(String name, Uint8List bytes)>(
-  (ref) => (name, bytes) => FilePicker.platform.saveFile(fileName: name, bytes: bytes),
-);
+/// Saves bytes as a file the person keeps; returns the file name, or null when they cancelled. Goes
+/// through `saveDownload`, which is a Blob/anchor browser download on the web and a save dialog
+/// elsewhere (`FilePicker.saveFile` is not implemented on the web and writes nothing on desktop).
+/// A provider so tests can see what would be saved.
+final taskFileSaverProvider = Provider<Future<String?> Function(String name, Uint8List bytes)>((ref) {
+  final save = ref.watch(saveDownloadProvider);
+  return (name, bytes) async => await save(fileName: name, bytes: bytes) ? name : null;
+});
 
 /// What a plan action answered: the task it created (`task`) and the plan task as it now is.
 class PlanActionResult {

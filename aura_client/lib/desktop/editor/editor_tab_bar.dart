@@ -4,14 +4,17 @@
 library;
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:aura_client/core/design_system/design_system.dart';
 import 'package:aura_client/desktop/editor/editor_tab.dart';
+import 'package:aura_client/desktop/editor/tab_actions.dart';
 import 'package:aura_client/desktop/events/ide_event.dart';
 import 'package:aura_client/desktop/events/ide_event_bus.dart';
 import 'package:aura_client/desktop/state/state_notifiers.dart';
 import 'package:aura_client/desktop/shell/desktop_actions.dart';
 import 'package:aura_client/l10n/l10n.dart';
+import 'package:path/path.dart' as p;
 
 class EditorTabBar extends ConsumerWidget {
   const EditorTabBar({super.key});
@@ -39,12 +42,11 @@ class EditorTabBar extends ConsumerWidget {
                   tab: tab,
                   isActive: isActive,
                   ideDensity: ideDensity,
-                  onTap: () => ref.read(editorNotifierProvider.notifier).setActiveTab(tab.id),
+                  onTap: () => ref
+                      .read(editorNotifierProvider.notifier)
+                      .setActiveTab(tab.id),
                   onClose: () => _closeTab(context, ref, tab),
-                  onPin: () => ref.read(editorNotifierProvider.notifier).updateTab(
-                    tab.id,
-                    (t) => t.copyWith(isPinned: !t.isPinned),
-                  ),
+                  onMenu: (at) => _showTabMenu(context, ref, tab, at),
                 );
               },
             ),
@@ -56,7 +58,113 @@ class EditorTabBar extends ConsumerWidget {
     );
   }
 
-  Future<void> _closeTab(BuildContext context, WidgetRef ref, EditorTab tab) async {
+  /// The design's tab menu. Entries whose feature is not built (reveal in the Explorer, split)
+  /// are drawn disabled with the reason as their tooltip; Material announces a disabled item as
+  /// unavailable and keeps it out of keyboard focus.
+  Future<void> _showTabMenu(
+    BuildContext context,
+    WidgetRef ref,
+    EditorTab tab,
+    Offset at,
+  ) async {
+    final l10n = context.l10n;
+    final notifier = ref.read(editorNotifierProvider.notifier);
+    final tabs = ref.read(editorNotifierProvider).tabs;
+    final root = ref.read(workspaceNotifierProvider).activeWorkspace?.rootPath;
+    final overlay =
+        Overlay.of(context).context.findRenderObject()! as RenderBox;
+
+    PopupMenuItem<String> item(
+      String id,
+      String label, {
+      bool enabled = true,
+    }) => PopupMenuItem<String>(
+      value: id,
+      enabled: enabled,
+      child: enabled
+          ? Text(label)
+          : Tooltip(message: l10n.ideNotAvailableYet, child: Text(label)),
+    );
+
+    final choice = await showMenu<String>(
+      context: context,
+      position: RelativeRect.fromRect(
+        at & const Size(1, 1),
+        Offset.zero & overlay.size,
+      ),
+      items: [
+        item('close', l10n.tabMenuClose),
+        item(
+          'others',
+          l10n.tabMenuCloseOthers,
+          enabled: tabsToClose(tabs, tab, TabCloseScope.others).isNotEmpty,
+        ),
+        item(
+          'right',
+          l10n.tabMenuCloseRight,
+          enabled: tabsToClose(tabs, tab, TabCloseScope.toTheRight).isNotEmpty,
+        ),
+        item(
+          'saved',
+          l10n.tabMenuCloseSaved,
+          enabled: tabsToClose(tabs, tab, TabCloseScope.saved).isNotEmpty,
+        ),
+        item(
+          'all',
+          l10n.tabMenuCloseAll,
+          enabled: tabsToClose(tabs, tab, TabCloseScope.all).isNotEmpty,
+        ),
+        const PopupMenuDivider(),
+        item('pin', tab.isPinned ? l10n.tabMenuUnpin : l10n.tabMenuPin),
+        const PopupMenuDivider(),
+        item('copyPath', l10n.tabMenuCopyPath, enabled: root != null),
+        item('copyRelative', l10n.tabMenuCopyRelativePath),
+        const PopupMenuDivider(),
+        item('reveal', l10n.tabMenuRevealInExplorer, enabled: false),
+        item('split', l10n.tabMenuSplitRight, enabled: false),
+      ],
+    );
+    if (choice == null || !context.mounted) return;
+    Future<void> closeAll(TabCloseScope scope) async {
+      // A tab with unsaved edits stays open (closeTab's safe default); the bar's close button is
+      // where the save-or-discard question is asked.
+      for (final t in tabsToClose(
+        ref.read(editorNotifierProvider).tabs,
+        tab,
+        scope,
+      )) {
+        await notifier.closeTab(t.id);
+      }
+    }
+
+    switch (choice) {
+      case 'close':
+        await _closeTab(context, ref, tab);
+      case 'others':
+        await closeAll(TabCloseScope.others);
+      case 'right':
+        await closeAll(TabCloseScope.toTheRight);
+      case 'saved':
+        await closeAll(TabCloseScope.saved);
+      case 'all':
+        await closeAll(TabCloseScope.all);
+      case 'pin':
+        await notifier.updateTab(
+          tab.id,
+          (t) => t.copyWith(isPinned: !t.isPinned),
+        );
+      case 'copyPath':
+        await Clipboard.setData(ClipboardData(text: p.join(root!, tab.path)));
+      case 'copyRelative':
+        await Clipboard.setData(ClipboardData(text: tab.path));
+    }
+  }
+
+  Future<void> _closeTab(
+    BuildContext context,
+    WidgetRef ref,
+    EditorTab tab,
+  ) async {
     final notifier = ref.read(editorNotifierProvider.notifier);
     if (!tab.isDirty) {
       await notifier.closeTab(tab.id);
@@ -74,11 +182,13 @@ class EditorTabBar extends ConsumerWidget {
             child: Text(dialogContext.l10n.cancel),
           ),
           TextButton(
-            onPressed: () => Navigator.of(dialogContext).pop(_UnsavedChoice.discard),
+            onPressed: () =>
+                Navigator.of(dialogContext).pop(_UnsavedChoice.discard),
             child: Text(dialogContext.l10n.editorDiscard),
           ),
           FilledButton(
-            onPressed: () => Navigator.of(dialogContext).pop(_UnsavedChoice.save),
+            onPressed: () =>
+                Navigator.of(dialogContext).pop(_UnsavedChoice.save),
             child: Text(dialogContext.l10n.commonSave),
           ),
         ],
@@ -107,7 +217,7 @@ class _EditorTabItem extends StatelessWidget {
     required this.ideDensity,
     required this.onTap,
     required this.onClose,
-    required this.onPin,
+    required this.onMenu,
   });
 
   final EditorTab tab;
@@ -115,97 +225,139 @@ class _EditorTabItem extends StatelessWidget {
   final AuraIdeDensity ideDensity;
   final VoidCallback onTap;
   final VoidCallback onClose;
-  final VoidCallback onPin;
+
+  /// Opens the tab's context menu at a global position.
+  final void Function(Offset) onMenu;
 
   @override
   Widget build(BuildContext context) {
     final palette = AuraPalette.of(context);
 
-    return MouseRegion(
-      cursor: SystemMouseCursors.click,
-      child: GestureDetector(
-        onTap: onTap,
-        onSecondaryTap: onClose,
-        child: Container(
-          constraints: const BoxConstraints(minWidth: 120, maxWidth: 240),
-          margin: EdgeInsets.symmetric(
-            horizontal: ideDensity.spacingScale * AuraSpacing.xs,
-            vertical: ideDensity.spacingScale * AuraSpacing.xs,
-          ),
-          padding: EdgeInsets.symmetric(
-            horizontal: ideDensity.spacingScale * AuraSpacing.md,
-            vertical: ideDensity.spacingScale * AuraSpacing.xs,
-          ),
-          decoration: BoxDecoration(
-            color: isActive ? palette.surfaceVariant : palette.surface,
-            borderRadius: BorderRadius.vertical(
-              top: Radius.circular(AuraRadius.sm),
+    final l10n = context.l10n;
+    final label = tab.isDirty
+        ? l10n.tabSemanticsUnsaved(tab.title)
+        : (tab.isPinned ? l10n.tabSemanticsPinned(tab.title) : tab.title);
+
+    void openMenuFromKeyboard() {
+      final box = context.findRenderObject() as RenderBox?;
+      if (box == null) return;
+      onMenu(box.localToGlobal(box.size.bottomLeft(Offset.zero)));
+    }
+
+    // A real focus target: Tab reaches it, Enter or Space activates it, the context-menu key or
+    // Shift+F10 opens the menu, and a screen reader hears the file, its state and "selected".
+    return CallbackShortcuts(
+      bindings: {
+        const SingleActivator(LogicalKeyboardKey.contextMenu):
+            openMenuFromKeyboard,
+        const SingleActivator(LogicalKeyboardKey.f10, shift: true):
+            openMenuFromKeyboard,
+      },
+      child: Semantics(
+        container: true,
+        button: true,
+        selected: isActive,
+        label: label,
+        child: InkWell(
+          key: Key('editor-tab-${tab.id}'),
+          mouseCursor: SystemMouseCursors.click,
+          onTap: onTap,
+          onSecondaryTapUp: (d) => onMenu(d.globalPosition),
+          child: Container(
+            constraints: const BoxConstraints(minWidth: 120, maxWidth: 240),
+            margin: EdgeInsets.symmetric(
+              horizontal: ideDensity.spacingScale * AuraSpacing.xs,
+              vertical: ideDensity.spacingScale * AuraSpacing.xs,
             ),
-            border: Border.all(
-              color: isActive ? palette.brand : palette.border,
-              width: isActive ? 1.5 : 1,
+            padding: EdgeInsets.symmetric(
+              horizontal: ideDensity.spacingScale * AuraSpacing.md,
+              vertical: ideDensity.spacingScale * AuraSpacing.xs,
             ),
-          ),
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              // File icon
-              Icon(
-                _getFileIcon(tab.path),
-                size: 14,
-                color: isActive ? palette.textPrimary : palette.textSecondary,
+            decoration: BoxDecoration(
+              color: isActive ? palette.surfaceVariant : palette.surface,
+              borderRadius: BorderRadius.vertical(
+                top: Radius.circular(AuraRadius.sm),
               ),
-              const SizedBox(width: AuraSpacing.xs),
-              // Title
-              Flexible(
-                child: Text(
-                  tab.title,
-                  style: TextStyle(
-                    fontSize: 12,
-                    color: isActive ? palette.textPrimary : palette.textSecondary,
-                    fontWeight: isActive ? FontWeight.w500 : FontWeight.w400,
-                  ),
-                  overflow: TextOverflow.ellipsis,
+              border: Border.all(
+                color: isActive ? palette.brand : palette.border,
+                width: isActive ? 1.5 : 1,
+              ),
+            ),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                // File icon
+                Icon(
+                  _getFileIcon(tab.path),
+                  size: 14,
+                  color: isActive ? palette.textPrimary : palette.textSecondary,
                 ),
-              ),
-              // Dirty indicator
-              if (tab.isDirty)
-                Padding(
-                  padding: const EdgeInsetsDirectional.only(start: 4),
-                  child: Container(
-                    width: 6,
-                    height: 6,
-                    decoration: BoxDecoration(
-                      color: palette.warning,
-                      shape: BoxShape.circle,
+                const SizedBox(width: AuraSpacing.xs),
+                // Title
+                Flexible(
+                  child: ExcludeSemantics(
+                    child: Text(
+                      tab.title,
+                      style: TextStyle(
+                        fontSize: 12,
+                        color: isActive
+                            ? palette.textPrimary
+                            : palette.textSecondary,
+                        fontWeight: isActive
+                            ? FontWeight.w500
+                            : FontWeight.w400,
+                      ),
+                      overflow: TextOverflow.ellipsis,
                     ),
                   ),
                 ),
-              // Pinned indicator
-              if (tab.isPinned)
-                Padding(
-                  padding: const EdgeInsetsDirectional.only(start: 4),
-                  child: Icon(
-                    Icons.push_pin,
-                    size: 12,
-                    color: palette.brand,
+                // Dirty indicator
+                if (tab.isDirty)
+                  Padding(
+                    padding: const EdgeInsetsDirectional.only(start: 4),
+                    child: Container(
+                      width: 6,
+                      height: 6,
+                      decoration: BoxDecoration(
+                        color: palette.warning,
+                        shape: BoxShape.circle,
+                      ),
+                    ),
+                  ),
+                // Pinned indicator
+                if (tab.isPinned)
+                  Padding(
+                    padding: const EdgeInsetsDirectional.only(start: 4),
+                    child: Icon(Icons.push_pin, size: 12, color: palette.brand),
+                  ),
+                const SizedBox(width: AuraSpacing.xs),
+                // Close button
+                Semantics(
+                  container: true,
+                  button: true,
+                  label: l10n.tabCloseTooltip(tab.title),
+                  child: ExcludeSemantics(
+                    child: Tooltip(
+                      message: l10n.tabCloseTooltip(tab.title),
+                      child: InkWell(
+                        onTap: onClose,
+                        borderRadius: BorderRadius.circular(AuraRadius.sm),
+                        child: Padding(
+                          padding: const EdgeInsets.all(2),
+                          child: Icon(
+                            Icons.close,
+                            size: 14,
+                            color: isActive
+                                ? palette.textPrimary
+                                : palette.textSecondary,
+                          ),
+                        ),
+                      ),
+                    ),
                   ),
                 ),
-              const SizedBox(width: AuraSpacing.xs),
-              // Close button
-              InkWell(
-                onTap: onClose,
-                borderRadius: BorderRadius.circular(AuraRadius.sm),
-                child: Padding(
-                  padding: const EdgeInsets.all(2),
-                  child: Icon(
-                    Icons.close,
-                    size: 14,
-                    color: isActive ? palette.textPrimary : palette.textSecondary,
-                  ),
-                ),
-              ),
-            ],
+              ],
+            ),
           ),
         ),
       ),
@@ -215,18 +367,29 @@ class _EditorTabItem extends StatelessWidget {
   IconData _getFileIcon(String path) {
     final ext = path.split('.').last.toLowerCase();
     switch (ext) {
-      case 'dart': return Icons.code;
-      case 'py': return Icons.code;
-      case 'js': return Icons.code;
-      case 'ts': return Icons.code;
-      case 'json': return Icons.data_object;
+      case 'dart':
+        return Icons.code;
+      case 'py':
+        return Icons.code;
+      case 'js':
+        return Icons.code;
+      case 'ts':
+        return Icons.code;
+      case 'json':
+        return Icons.data_object;
       case 'yaml':
-      case 'yml': return Icons.settings;
-      case 'md': return Icons.description;
-      case 'txt': return Icons.text_snippet;
-      case 'sh': return Icons.terminal;
-      case 'ps1': return Icons.terminal;
-      default: return Icons.insert_drive_file;
+      case 'yml':
+        return Icons.settings;
+      case 'md':
+        return Icons.description;
+      case 'txt':
+        return Icons.text_snippet;
+      case 'sh':
+        return Icons.terminal;
+      case 'ps1':
+        return Icons.terminal;
+      default:
+        return Icons.insert_drive_file;
     }
   }
 }

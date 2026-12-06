@@ -633,6 +633,7 @@ const state = {
   graceKeys: [],
   // Recorded offline payments (SaaS P1-G): each call's Idempotency-Key and what it carried.
   recordKeys: [],
+  voided: [],
   recorded: [],
   invites: [],
   // Background admin operations by id (audit A6); each succeeds shortly after it starts.
@@ -720,6 +721,31 @@ function startOperation(kind, target, result) {
   }, 300);
   return { ...operation };
 }
+
+// Audit-log and learning fixtures. Five audit events, three to a page, so "Load more" has a page.
+const AUDIT_PAGE = 3;
+const AUDIT_EVENTS = [
+  { action: "provider.update", actor: "root@example.com", actor_role: "SuperAdmin", resource: "provider/hosted1", outcome: "success", correlation_id: "c-5", at: "2026-12-05T10:05:00+00:00" },
+  { action: "prompt.pin", actor: "ops@example.com", actor_role: "Admin", resource: "prompt/system.orchestrator", outcome: "success", correlation_id: "c-4", at: "2026-12-05T10:04:00+00:00" },
+  { action: "provider.update", actor: "root@example.com", actor_role: "SuperAdmin", resource: "provider/hosted2", outcome: "denied", correlation_id: "c-3", at: "2026-12-05T10:03:00+00:00" },
+  { action: "knowledge.delete", actor: "ops@example.com", actor_role: "Admin", resource: "source/handbook", outcome: "success", correlation_id: "c-2", at: "2026-12-05T10:02:00+00:00" },
+  { action: "user.plan", actor: "root@example.com", actor_role: "SuperAdmin", resource: "ws-mona", outcome: "success", correlation_id: "c-1", at: "2026-12-05T10:01:00+00:00" },
+];
+const LEARNING_RECOMMENDATION = {
+  recommended: true,
+  reasons: ["Enough accepted examples", "Acceptance rate is above the floor"],
+  dataset_digest: "sha256:0123456789abcdef0123456789abcdef",
+  estimated_examples: 420,
+  estimated_tokens: 183000,
+  estimated_train_hours_cpu: 6.5,
+  statistics: { total_candidates: 900, accepted: 420, acceptance_rate: 0.47, distinct_users: 12, corrected_fraction: 0.18 },
+};
+const LEARNING_JOBS = [
+  { id: "job-1", status: "succeeded", dataset_digest: "sha256:aaaa1111", artefact_uri: "s3://models/job-1" },
+  { id: "job-2", status: "failed", dataset_digest: "sha256:bbbb2222", error: "out of memory" },
+  { id: "job-3", status: "running", dataset_digest: "sha256:cccc3333" },
+  { id: "job-4", status: "queued", dataset_digest: "sha256:dddd4444" },
+];
 
 function auraError(response, status, error, message, retryable = false, details = {}) {
   const body = { error, message, retryable, details };
@@ -880,7 +906,7 @@ const server = http.createServer(async (request, response) => {
 
   if (method === "GET" && path === "/__test/customer-lists") {
     json(response, 200, { calls: state.customerLists, grace_calls: state.graceCalls, grace_keys: state.graceKeys,
-      record_keys: state.recordKeys, recorded: state.recorded, invites: state.invites });
+      record_keys: state.recordKeys, voided: state.voided, recorded: state.recorded, invites: state.invites });
     return;
   }
 
@@ -967,6 +993,7 @@ const server = http.createServer(async (request, response) => {
   if (method === "POST" && path === "/__test/reset-customers") {
     state.customers = JSON.parse(CUSTOMERS_AT_START);
     state.recordKeys = [];
+    state.voided = [];
     state.recorded = [];
     state.invites = [];
     state.users = JSON.parse(USERS_AT_START);
@@ -1979,7 +2006,7 @@ const server = http.createServer(async (request, response) => {
     if (!(paidOn <= today) || paidOn < today - 61 * 86_400_000) return auraError(response, 422, "validation_error", "the payment date must be within the last 60 days");
     if (existing && (existing.provider === "apple" || existing.provider === "google")) return auraError(response, 409, "conflict", "this workspace is subscribed through an app store; cancel it there first");
     const periodEnd = new Date(Date.now() + 30 * 86_400_000).toISOString();
-    const last = { status: "paid", amount_piastres: body.amount_piastres, method: `OFFLINE:${body.method}`, reference: body.reference, at: new Date(paidOn).toISOString() };
+    const last = { id: `pay-${state.recorded.length + 1}`, status: "paid", amount_piastres: body.amount_piastres, method: `OFFLINE:${body.method}`, reference: body.reference, at: new Date(paidOn).toISOString() };
     if (existing) {
       Object.assign(existing, { plan: plan.id, seats: body.seats, status: "active", provider: "manual", period_end: periodEnd, grace_until: null, last_payment: last });
     } else {
@@ -1992,9 +2019,34 @@ const server = http.createServer(async (request, response) => {
     if (owned) Object.assign(owned, { plan: plan.id, seats: body.seats, plan_source: "subscription" });
     state.recorded.push({ workspace_id: workspaceId, ...body });
     json(response, 200, {
-      payment_id: `pay-${state.recorded.length}`, status: "paid", provider: "manual", plan: plan.id, seats: body.seats,
+      payment_id: last.id, status: "paid", provider: "manual", plan: plan.id, seats: body.seats,
       period_end: periodEnd, receipt: body.email ? "sent" : "no_address",
     });
+    return;
+  }
+
+  // aura_core/api/billing.py void_offline_payment (SaaS P1-G): SuperAdmin + step-up grant; only the
+  // payment holding the current period of a manual subscription; the plan ends.
+  const voidMatch = path.match(/^\/api\/v3\/admin\/customers\/([^/]+)\/void-payment$/);
+  if (method === "POST" && voidMatch) {
+    if (!coreGate(response, who, "SuperAdmin")) return;
+    const grant = request.headers["x-aura-step-up"];
+    const found = grant && state.control.grants[grant];
+    if (!found || found.sub !== who.uid || found.expires < Date.now()) {
+      auraError(response, 403, "authorization_error", "this change needs a fresh sign-in", false, { reason: "step_up_required" });
+      return;
+    }
+    const body = await readBody(request);
+    const workspaceId = decodeURIComponent(voidMatch[1]);
+    const row = state.customers.find((item) => item.workspace_id === workspaceId);
+    if (!body.reason || !String(body.reason).trim()) return auraError(response, 422, "validation_error", "a reason is needed");
+    if (!row || row.provider !== "manual" || !row.last_payment || row.last_payment.id !== body.payment_id) {
+      return auraError(response, 409, "conflict", "that is not the offline payment holding the current period");
+    }
+    Object.assign(row, { status: "expired" });
+    row.last_payment = { ...row.last_payment, status: "refunded" };
+    state.voided.push({ workspace_id: workspaceId, payment_id: body.payment_id, reason: body.reason });
+    json(response, 200, { payment_id: body.payment_id, status: "refunded", subscription: "expired" });
     return;
   }
 
@@ -2211,6 +2263,53 @@ const server = http.createServer(async (request, response) => {
     row.plan_source = "manual";
     state.users.writes.push({ kind: "plan", workspaceId, plan: plan.id, seats: body.seats });
     json(response, 200, { workspace_id: workspaceId, entitlement: { plan: plan.id, seats: body.seats, source: "manual" } });
+    return;
+  }
+
+  // -- audit log (api/admin.py `GET /admin/audit`): newest first, paged back with `before` (the
+  // `at` of the last row shown); `action` is a prefix. An action prefix of "explode" stands in for
+  // a store that is down, so the page's error state can be driven.
+  if (method === "GET" && path === "/api/v3/admin/audit") {
+    if (!coreGate(response, who, "Admin")) return;
+    const prefix = url.searchParams.get("action") || "";
+    if (prefix === "explode") {
+      auraError(response, 503, "dependency_unavailable", "the audit store is unavailable", true);
+      return;
+    }
+    const before = url.searchParams.get("before");
+    const matching = AUDIT_EVENTS.filter((event) => event.action.startsWith(prefix));
+    const start = before ? matching.findIndex((event) => event.at === before) + 1 : 0;
+    const page = matching.slice(start, start + AUDIT_PAGE);
+    const more = start + AUDIT_PAGE < matching.length;
+    json(response, 200, { events: page, next_before: more ? page[page.length - 1].at : null });
+    return;
+  }
+
+  // -- learning (api/admin.py `/admin/learning/*`): a curated-dataset recommendation, the
+  // fine-tune jobs, a one-click approval request and the ChatML export.
+  if (method === "GET" && path === "/api/v3/admin/learning/recommendation") {
+    if (!coreGate(response, who, "Admin")) return;
+    json(response, 200, { recommendation: LEARNING_RECOMMENDATION });
+    return;
+  }
+  if (method === "GET" && path === "/api/v3/admin/learning/jobs") {
+    if (!coreGate(response, who, "Admin")) return;
+    json(response, 200, { jobs: LEARNING_JOBS });
+    return;
+  }
+  if (method === "POST" && path === "/api/v3/admin/learning/request-approval") {
+    if (!coreGate(response, who, "SuperAdmin")) return;
+    json(response, 200, { approval: { id: "apr-learning-1" } });
+    return;
+  }
+  const learningDataset = path.match(/^\/api\/v3\/admin\/learning\/datasets\/([^/]+)$/);
+  if (method === "GET" && learningDataset) {
+    if (!coreGate(response, who, "Admin")) return;
+    json(response, 200, {
+      digest: learningDataset[1],
+      format: "chatml",
+      jsonl: '{"messages":[{"role":"user","content":"hi"},{"role":"assistant","content":"hello"}]}\n',
+    });
     return;
   }
 

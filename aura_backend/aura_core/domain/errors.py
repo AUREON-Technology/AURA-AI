@@ -44,6 +44,8 @@ __all__ = [
     "OverloadedError",
     "UserConcurrencyLimitError",
     "ConsentRequiredError",
+    "ModelUnavailableError",
+    "ModelOverrideRequiredError",
     "UserQuotaExhaustedError",
     "EmbeddingError",
     "ExtractionError",
@@ -64,6 +66,8 @@ __all__ = [
     "ApprovalRequiredError",
     "ConfirmationInvalidError",
     "TurnStoppedError",
+    "CloudRefusedError",
+    "CLOUD_REFUSAL_CODES",
 ]
 
 
@@ -339,6 +343,10 @@ class CapabilityUnavailableError(AllProvidersFailedError):
     class of content, which is what a chat-only launch looks like when memory, documents, tools
     or images are involved.
 
+    Also raised when a request sets ``require_local`` and no local provider is configured at all
+    (``details["reason"] == "no_local_provider"``). A configured local provider that is down is
+    the parent's case.
+
     Not retryable, unlike its parent: sending the same turn again reaches the same providers with
     the same content, and a "try again" button that can never work is worse than none. A
     subclass rather than a sibling so every existing ``except AllProvidersFailedError`` still
@@ -406,6 +414,33 @@ class ConsentRequiredError(AuraError):
 
     kind = "consent_required"
     http_status = 403
+    retryable = False
+
+
+class ModelUnavailableError(AuraError):
+    """The model the person pinned for this chat cannot answer it, and nothing else was tried.
+
+    **503**, not retryable as sent: AURA never swaps in a model the person did not choose, so the
+    app offers "retry" or "use automatic" instead. ``details["provider"]`` is the pinned id and
+    ``details["reason"]`` says why (``circuit_open``, ``modality_unsupported``, ``timeout``, ...).
+    """
+
+    kind = "model_unavailable"
+    http_status = 503
+    retryable = False
+
+
+class ModelOverrideRequiredError(AuraError):
+    """The pinned model may not receive this turn's content unless the person confirms.
+
+    **409**: nothing was sent. ``details`` names the provider, its ceiling and the turn's
+    classification, and ``override_allowed`` says whether this deployment lets the person confirm
+    at all (``AURA_ALLOW_USER_MODEL_OVERRIDE``). Sent again with ``confirm_model_override`` it runs,
+    when allowed.
+    """
+
+    kind = "model_override_required"
+    http_status = 409
     retryable = False
 
 
@@ -583,3 +618,36 @@ class ExecutionError(AuraError):
 class EvaluationError(AuraError):
     kind = "evaluation_error"
     http_status = 500
+
+
+# --------------------------------------------------------------------------------------
+# Cloud sessions (ADR-072 decision 2)
+# --------------------------------------------------------------------------------------
+
+#: The six reasons a cloud session is refused, each its own code so a client explains it in words.
+CLOUD_REFUSAL_CODES: dict[str, int] = {
+    "engineer_not_entitled": 403,
+    "cloud_unavailable": 503,
+    "github_not_connected": 403,
+    "cloud_consent_required": 403,
+    "sandbox_hours_exhausted": 429,
+    "sandbox_capacity": 503,
+}
+
+
+class CloudRefusedError(AuraError):
+    """A person is not (or is no longer) eligible for the server-side cloud sandbox.
+
+    ``kind`` is the code itself (``engineer_not_entitled``, ``cloud_unavailable``,
+    ``github_not_connected``, ``cloud_consent_required``, ``sandbox_hours_exhausted`` or
+    ``sandbox_capacity``), so a client reads ``error`` instead of matching prose. Only
+    ``sandbox_capacity`` is worth retrying. The message never names another person or workspace.
+    """
+
+    def __init__(self, code: str, message: str, *, details: Mapping[str, Any] | None = None) -> None:
+        if code not in CLOUD_REFUSAL_CODES:
+            raise ValueError(f"unknown cloud refusal code {code!r}")
+        super().__init__(message, details=details, retryable=code == "sandbox_capacity")
+        self.kind = code
+        self.http_status = CLOUD_REFUSAL_CODES[code]
+        self.code = code

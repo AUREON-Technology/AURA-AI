@@ -438,6 +438,9 @@ class AppLocalizationsEn extends AppLocalizations {
   String get appName => 'AURA AI';
 
   @override
+  String get appNameIde => 'AURA AI IDE';
+
+  @override
   String get cancel => 'Cancel';
 
   @override
@@ -471,6 +474,10 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get loginSessionEndedPlanRequired =>
       'You\'ve been signed out: your plan no longer includes the Engineer on your computer. Upgrade to Pro or Team, then sign in again — everything on this device is still here.';
+
+  @override
+  String get loginSignOutWipeFailed =>
+      'You\'re signed out, but this device could not erase its saved data. It will be removed the next time you sign in.';
 
   @override
   String get loginGoogle => 'Sign in with Google';
@@ -1676,7 +1683,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get controlCenterKeepIt => 'Keep it';
 
   @override
-  String get controlCenterTitle => 'Agent Review';
+  String get controlCenterTitle => 'Agent tasks';
 
   @override
   String get controlCenterEmpty =>
@@ -1856,7 +1863,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get agentLockedMessage =>
-      'The Engineer isn\'t part of this workspace. It comes with the Pro and Team plans, or an operator can grant it to your role. Until then, messages from here would be answered by the general assistant instead.';
+      'The Engineer isn\'t part of this workspace. It comes with the Pro and Team plans. Until then, messages from here would be answered by the general assistant instead.';
 
   @override
   String get agentLockedElsewhereTitle =>
@@ -2090,7 +2097,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get engineeringGithubDisconnectedBody =>
-      'Connect your own GitHub account so the engineer agent (opening PRs, reading issues, committing files) acts on the repositories you choose, instead of relying on a shared token an operator configured.';
+      'Connect your own GitHub account so the engineer agent (opening PRs, reading issues, committing files) acts on the repositories you choose.';
 
   @override
   String get engineeringGithubDisconnect => 'Disconnect GitHub';
@@ -2498,43 +2505,51 @@ class AppLocalizationsEn extends AppLocalizations {
   String get ideActivityExplorerTooltip => 'Explorer (Ctrl+B)';
 
   @override
-  String get ideActivityGoToFile => 'Go to File';
-
-  @override
-  String get ideActivityGoToFileTooltip => 'Go to File (Ctrl+P)';
-
-  @override
   String get ideActivitySourceControl => 'Source Control';
-
-  @override
-  String get ideActivityAgents => 'AURA Agents';
-
-  @override
-  String get ideActivityAgentsTooltip => 'AURA Agents (Ctrl+J)';
-
-  @override
-  String get ideActivityControlCenterTooltip => 'AURA Control Center';
-
-  @override
-  String get ideActivityPanel => 'Panel';
-
-  @override
-  String get ideActivityPanelTooltip =>
-      'Terminal, Output & Problems (Ctrl+Shift+J)';
 
   @override
   String get ideActivitySettings => 'Settings and sign out';
 
   @override
-  String ideActivityPanelProblems(int count) {
+  String get ideActivityConnectors => 'Connectors';
+
+  @override
+  String get ideActivityTestAndDebug => 'Test & Debug';
+
+  @override
+  String get ideActivitySearch => 'Search';
+
+  @override
+  String get ideActivityRemoteExplorer => 'Remote Explorer';
+
+  @override
+  String get ideActivityExtensions => 'Extensions';
+
+  @override
+  String ideActivitySourceControlBadge(int count) {
     String _temp0 = intl.Intl.pluralLogic(
       count,
       locale: localeName,
-      other: '$count problems',
-      one: '1 problem',
+      other: '$count pending items',
+      one: '1 pending item',
     );
-    return 'Panel, $_temp0';
+    return 'Source Control, $_temp0';
   }
+
+  @override
+  String get ideExplorerOutline => 'Outline';
+
+  @override
+  String get ideExplorerTimeline => 'Timeline';
+
+  @override
+  String get ideBottomPorts => 'Ports';
+
+  @override
+  String get ideBottomComments => 'Comments';
+
+  @override
+  String get ideEmptyCodeWithAgent => 'Code with Agent';
 
   @override
   String get ideBottomTerminal => 'Terminal';
@@ -2584,7 +2599,10 @@ class AppLocalizationsEn extends AppLocalizations {
   String get ideCmdShowSourceControl => 'Show Source Control';
 
   @override
-  String get ideCmdShowControlCenter => 'Show AURA Control Center';
+  String get ideCmdShowAgentTasks => 'Show Agent Tasks';
+
+  @override
+  String get ideNotAvailableYet => 'Not available yet';
 
   @override
   String get ideCmdOpenSettings => 'Open Settings';
@@ -2687,6 +2705,46 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get ideStatusLineEndingMixed => 'Mixed';
+
+  @override
+  String ideStatusBranchTooltip(String branch) {
+    return '$branch, open Source Control';
+  }
+
+  @override
+  String ideStatusProblems(int errors, int warnings) {
+    String _temp0 = intl.Intl.pluralLogic(
+      errors,
+      locale: localeName,
+      other: '$errors errors',
+      one: '1 error',
+    );
+    String _temp1 = intl.Intl.pluralLogic(
+      warnings,
+      locale: localeName,
+      other: '$warnings warnings',
+      one: '1 warning',
+    );
+    return '$_temp0, $_temp1';
+  }
+
+  @override
+  String get ideStatusProblemsUnchecked => 'Not checked yet';
+
+  @override
+  String get ideStatusTabSettings => 'Tab Settings';
+
+  @override
+  String get ideStatusPlainText => 'Plain Text';
+
+  @override
+  String get ideStatusAccount => 'AURA';
+
+  @override
+  String get ideStatusNotifications => 'Notifications';
+
+  @override
+  String get ideStatusNoNotifications => 'No new notifications';
 
   @override
   String ideUpdateRollbackTitle(String version) {
@@ -5502,7 +5560,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get desktopSignInDoneHint =>
-      'If nothing happens, switch back to the desktop app. You can close this tab.';
+      'If the desktop app did not pick it up, use the button above (it works once and expires in a minute), or start again from the desktop app. You can close this tab afterwards.';
 
   @override
   String get desktopSignInInvalidLink =>
@@ -5540,7 +5598,7 @@ class AppLocalizationsEn extends AppLocalizations {
       'This action changes things outside the chat.';
 
   @override
-  String get engineeringTasksTooltip => 'Projects and tasks';
+  String get engineeringTasksTooltip => 'Builds';
 
   @override
   String get engineeringRunSearchTooltip => 'Search runs';
@@ -5549,7 +5607,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get engineeringUsageTooltip => 'Usage and cost';
 
   @override
-  String get agentTasksTitle => 'Projects and tasks';
+  String get agentTasksTitle => 'Builds';
 
   @override
   String get agentTasksGoalHint => 'Describe the task for the agent';
@@ -5600,7 +5658,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get agentTasksSendAgain => 'Send again as a new task';
 
   @override
-  String get agentTasksSentTitle => 'Recent projects and tasks';
+  String get agentTasksSentTitle => 'Recent builds';
 
   @override
   String get agentTasksNoneYet => 'No tasks yet';
@@ -6704,14 +6762,14 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
-  String get newProjectTitle => 'New project';
+  String get newProjectTitle => 'New build';
 
   @override
   String get newProjectSpecLabel => 'What should be built?';
 
   @override
   String get newProjectSpecHint =>
-      'Describe the project: what it does, who uses it, the features, any technology you want, and how you will know it is done.';
+      'Describe what to build: what it does, who uses it, the features, any technology you want, and how you will know it is done.';
 
   @override
   String newProjectCounter(int count, int max) {
@@ -6766,7 +6824,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get newProjectNoRepoCloud =>
-      'Without a repository, a cloud project is delivered as a ZIP you download.';
+      'Without a repository, a cloud build is delivered as a ZIP you download.';
 
   @override
   String get newProjectNoRepoDesktop =>
@@ -6819,14 +6877,14 @@ class AppLocalizationsEn extends AppLocalizations {
       'The analyst\'s plan is waiting for your review.';
 
   @override
-  String get notifTaskFinishedTitle => 'Project finished';
+  String get notifTaskFinishedTitle => 'Build finished';
 
   @override
   String get notifTaskFinishedMessage =>
       'The Engineer has finished. Open it to see what was delivered.';
 
   @override
-  String get notifTaskStoppedTitle => 'Project stopped';
+  String get notifTaskStoppedTitle => 'Build stopped';
 
   @override
   String get notifTaskStoppedMessage =>
@@ -6850,7 +6908,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get agentTaskLongNote =>
-      'A project can take several minutes. You can leave this page; you will be notified when it needs you or is done.';
+      'A build can take several minutes. You can leave this page; you will be notified when it needs you or is done.';
 
   @override
   String agentTaskStepOf(int step, int total, String current) {
@@ -6864,7 +6922,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get newProjectRunsDesktopOffline =>
-      'No computer is connected. Open AURA Desktop and sign in to run the project there.';
+      'No computer is connected. Open AURA Desktop and sign in to run the build there.';
 
   @override
   String get webTasksPaneTitle => 'Choose a task';
@@ -6886,10 +6944,10 @@ class AppLocalizationsEn extends AppLocalizations {
       'Planned by the analyst, built by the Engineer';
 
   @override
-  String get historyProjectsHeading => 'Projects in progress';
+  String get historyProjectsHeading => 'Builds in progress';
 
   @override
-  String get historySeeAllProjects => 'See all projects';
+  String get historySeeAllProjects => 'See all builds';
 
   @override
   String get agentTaskPrivateContentUnavailable =>
@@ -6953,4 +7011,1541 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get engineeringGithubCheckNow => 'Check now';
+
+  @override
+  String get ideSettingsTitle => 'Settings';
+
+  @override
+  String get ideSettingsClose => 'Close Settings';
+
+  @override
+  String get ideSettingsSearch => 'Search settings';
+
+  @override
+  String get ideSettingsCommonlyUsed => 'Commonly Used';
+
+  @override
+  String get ideSettingsTextEditor => 'Text Editor';
+
+  @override
+  String get ideSettingsWorkbench => 'Workbench';
+
+  @override
+  String get ideSettingsWindow => 'Window';
+
+  @override
+  String get ideSettingsFeatures => 'Features';
+
+  @override
+  String get ideSettingsAgent => 'Agent';
+
+  @override
+  String get ideSettingsRemoteControl => 'Remote Control';
+
+  @override
+  String get ideSettingsExtensions => 'Extensions';
+
+  @override
+  String get ideSettingsColorTheme => 'Color Theme';
+
+  @override
+  String get ideSettingsColorThemeDescription =>
+      'Specifies the color theme used in the workbench.';
+
+  @override
+  String get ideSettingsDaemonOffline =>
+      'The host daemon isn\'t running, so remote control can\'t be changed here.';
+
+  @override
+  String get ideSettingsProfileSubtitle =>
+      'Signed-in account, security and sign out';
+
+  @override
+  String get ideSettingsAllAccount => 'All account settings';
+
+  @override
+  String get ideCmdSettingsCoversFile => 'Settings is covering the file';
+
+  @override
+  String get ideMenuFile => 'File';
+
+  @override
+  String get ideMenuEdit => 'Edit';
+
+  @override
+  String get ideMenuSelection => 'Selection';
+
+  @override
+  String get ideMenuView => 'View';
+
+  @override
+  String get ideMenuGo => 'Go';
+
+  @override
+  String get ideMenuRun => 'Run';
+
+  @override
+  String get ideMenuTerminal => 'Terminal';
+
+  @override
+  String get ideMenuHelp => 'Help';
+
+  @override
+  String get ideMenuApplication => 'Application menu';
+
+  @override
+  String get ideMenuNewFile => 'New File';
+
+  @override
+  String get ideMenuNewWindow => 'New Window';
+
+  @override
+  String get ideMenuOpenFile => 'Open File...';
+
+  @override
+  String get ideMenuOpenFolder => 'Open Folder...';
+
+  @override
+  String get ideMenuOpenRecent => 'Open Recent';
+
+  @override
+  String get ideMenuSave => 'Save';
+
+  @override
+  String get ideMenuSaveAs => 'Save As...';
+
+  @override
+  String get ideMenuSaveAll => 'Save All';
+
+  @override
+  String get ideMenuAutoSave => 'Auto Save';
+
+  @override
+  String get ideMenuPreferences => 'Preferences';
+
+  @override
+  String get ideMenuCloseFolder => 'Close Folder';
+
+  @override
+  String get ideMenuExit => 'Exit';
+
+  @override
+  String get ideMenuUndo => 'Undo';
+
+  @override
+  String get ideMenuRedo => 'Redo';
+
+  @override
+  String get ideMenuCut => 'Cut';
+
+  @override
+  String get ideMenuCopy => 'Copy';
+
+  @override
+  String get ideMenuPaste => 'Paste';
+
+  @override
+  String get ideMenuFind => 'Find';
+
+  @override
+  String get ideMenuReplace => 'Replace';
+
+  @override
+  String get ideMenuFindInFiles => 'Find in Files';
+
+  @override
+  String get ideMenuToggleLineComment => 'Toggle Line Comment';
+
+  @override
+  String get ideMenuToggleBlockComment => 'Toggle Block Comment';
+
+  @override
+  String get ideMenuSelectAll => 'Select All';
+
+  @override
+  String get ideMenuExpandSelection => 'Expand Selection';
+
+  @override
+  String get ideMenuShrinkSelection => 'Shrink Selection';
+
+  @override
+  String get ideMenuCopyLineUp => 'Copy Line Up';
+
+  @override
+  String get ideMenuCopyLineDown => 'Copy Line Down';
+
+  @override
+  String get ideMenuMoveLineUp => 'Move Line Up';
+
+  @override
+  String get ideMenuMoveLineDown => 'Move Line Down';
+
+  @override
+  String get ideMenuAddCursorAbove => 'Add Cursor Above';
+
+  @override
+  String get ideMenuAddCursorBelow => 'Add Cursor Below';
+
+  @override
+  String get ideMenuCommandPalette => 'Command Palette...';
+
+  @override
+  String get ideMenuOpenView => 'Open View...';
+
+  @override
+  String get ideMenuAppearance => 'Appearance';
+
+  @override
+  String get ideMenuEditorLayout => 'Editor Layout';
+
+  @override
+  String get ideMenuExplorer => 'Explorer';
+
+  @override
+  String get ideMenuSearch => 'Search';
+
+  @override
+  String get ideMenuSourceControl => 'Source Control';
+
+  @override
+  String get ideMenuAgentTasks => 'Agent Tasks';
+
+  @override
+  String get ideMenuChat => 'Chat';
+
+  @override
+  String get ideMenuExtensions => 'Extensions';
+
+  @override
+  String get ideMenuBack => 'Back';
+
+  @override
+  String get ideMenuForward => 'Forward';
+
+  @override
+  String get ideMenuGoToSymbol => 'Go to Symbol...';
+
+  @override
+  String get ideMenuGoToDefinition => 'Go to Definition';
+
+  @override
+  String get ideMenuGoToLine => 'Go to Line/Column...';
+
+  @override
+  String get ideMenuNextProblem => 'Next Problem';
+
+  @override
+  String get ideMenuPreviousProblem => 'Previous Problem';
+
+  @override
+  String get ideMenuStartDebugging => 'Start Debugging';
+
+  @override
+  String get ideMenuRunWithoutDebugging => 'Run Without Debugging';
+
+  @override
+  String get ideMenuStopDebugging => 'Stop Debugging';
+
+  @override
+  String get ideMenuRestartDebugging => 'Restart Debugging';
+
+  @override
+  String get ideMenuOpenConfigurations => 'Open Configurations';
+
+  @override
+  String get ideMenuAddConfiguration => 'Add Configuration...';
+
+  @override
+  String get ideMenuStepOver => 'Step Over';
+
+  @override
+  String get ideMenuStepInto => 'Step Into';
+
+  @override
+  String get ideMenuStepOut => 'Step Out';
+
+  @override
+  String get ideMenuToggleBreakpoint => 'Toggle Breakpoint';
+
+  @override
+  String get ideMenuNewTerminal => 'New Terminal';
+
+  @override
+  String get ideMenuSplitTerminal => 'Split Terminal';
+
+  @override
+  String get ideMenuRunTask => 'Run Task...';
+
+  @override
+  String get ideMenuRunBuildTask => 'Run Build Task...';
+
+  @override
+  String get ideMenuRunActiveFile => 'Run Active File';
+
+  @override
+  String get ideMenuConfigureTasks => 'Configure Tasks...';
+
+  @override
+  String get ideMenuWelcome => 'Welcome';
+
+  @override
+  String get ideMenuDocumentation => 'Documentation';
+
+  @override
+  String get ideMenuShowAllCommands => 'Show All Commands';
+
+  @override
+  String get ideMenuKeyboardShortcuts => 'Keyboard Shortcuts';
+
+  @override
+  String get ideMenuReportIssue => 'Report Issue';
+
+  @override
+  String get ideMenuToggleDevTools => 'Toggle Developer Tools';
+
+  @override
+  String get ideMenuCheckForUpdates => 'Check for Updates...';
+
+  @override
+  String get ideMenuAbout => 'About';
+
+  @override
+  String get ideCmdGroupEdit => 'Edit';
+
+  @override
+  String get ideCmdExit => 'Exit AURA AI IDE';
+
+  @override
+  String get ideCmdShowProblems => 'Show Problems';
+
+  @override
+  String get ideCmdShowOutput => 'Show Output';
+
+  @override
+  String get ideCmdShowDebugConsole => 'Show Debug Console';
+
+  @override
+  String get ideCmdEditUseMenu => 'Use the Edit menu or the keyboard';
+
+  @override
+  String get ideCmdNoTextFocus => 'No text field had focus';
+
+  @override
+  String get ideCmdNothingSelected => 'Nothing is selected';
+
+  @override
+  String get ideCmdReadOnlyText => 'This text can\'t be edited';
+
+  @override
+  String get ideCmdNeedsWindow => 'Open it from the IDE window';
+
+  @override
+  String get ideTitleShowChat => 'Show Chat';
+
+  @override
+  String get ideTitleHideChat => 'Hide Chat';
+
+  @override
+  String get ideWindowMinimize => 'Minimize';
+
+  @override
+  String get ideWindowMaximize => 'Maximize';
+
+  @override
+  String get ideWindowClose => 'Close';
+
+  @override
+  String ideTitleSearch(String shortcut) {
+    return 'Search commands ($shortcut)';
+  }
+
+  @override
+  String get engineerActivityTitle => 'Activity';
+
+  @override
+  String get engineerCloudWorkspacesTitle => 'Cloud workspaces';
+
+  @override
+  String get engineerNewSession => 'New session';
+
+  @override
+  String get engineerMore => 'More';
+
+  @override
+  String get engineerSearchSessions => 'Search sessions';
+
+  @override
+  String get engineerSectionActive => 'Active';
+
+  @override
+  String get engineerSectionEarlier => 'Earlier';
+
+  @override
+  String get engineerShowArchived => 'Show archived';
+
+  @override
+  String get engineerHideArchived => 'Hide archived';
+
+  @override
+  String get engineerStatusNeedsApproval => 'Needs approval';
+
+  @override
+  String get engineerStatusRunning => 'Running';
+
+  @override
+  String get engineerStatusDone => 'Done';
+
+  @override
+  String get engineerStatusFailed => 'Failed';
+
+  @override
+  String get engineerStatusStopped => 'Stopped';
+
+  @override
+  String get engineerUntitledSession => 'Untitled session';
+
+  @override
+  String get engineerNoSessionsTitle => 'No code sessions yet';
+
+  @override
+  String get engineerNoSessionsMessage =>
+      'Start one to ask the Engineer about your code.';
+
+  @override
+  String get engineerNoSessionsMatch => 'No sessions match';
+
+  @override
+  String get engineerComputerConnected => 'Computer connected';
+
+  @override
+  String get engineerMenuRemoteControl => 'Remote Control';
+
+  @override
+  String get engineerMenuRunHistory => 'Run history';
+
+  @override
+  String get engineerMenuUsage => 'Usage';
+
+  @override
+  String get engineerMenuGithub => 'GitHub';
+
+  @override
+  String get engineerMenuPreferences => 'Engineer preferences';
+
+  @override
+  String get engineerMenuDaemon => 'Computer daemon';
+
+  @override
+  String get engineerMenuNotifications => 'Notifications';
+
+  @override
+  String get engineerJustNow => 'Just now';
+
+  @override
+  String engineerMinutesAgo(int count) {
+    return '$count min ago';
+  }
+
+  @override
+  String get engineerYesterday => 'Yesterday';
+
+  @override
+  String engineerOnComputer(String folder) {
+    return 'On your computer · $folder';
+  }
+
+  @override
+  String get engineerSessionNoFolder => 'No folder';
+
+  @override
+  String engineerSessionWorkingIn(String folder) {
+    return 'Working in $folder';
+  }
+
+  @override
+  String get engineerSessionChangeFolder => 'Change';
+
+  @override
+  String get engineerSessionChooseFolder =>
+      'Choose a folder or continue without one';
+
+  @override
+  String get engineerSessionContinueWithout => 'Continue without one';
+
+  @override
+  String get engineerSessionFolderNotShared =>
+      'Your computer no longer shares this folder';
+
+  @override
+  String get engineerDetailsNotOnPhone =>
+      'Details are not available on this phone.';
+
+  @override
+  String get engineerApprove => 'Approve';
+
+  @override
+  String get engineerDeny => 'Deny';
+
+  @override
+  String get engineerWhereLabel => 'Where';
+
+  @override
+  String get engineerWhereComputer => 'Computer';
+
+  @override
+  String get engineerWhereCloud => 'Cloud';
+
+  @override
+  String get engineerWhereNoCode => 'No code';
+
+  @override
+  String get engineerFirstMessageHint => 'What should the Engineer do?';
+
+  @override
+  String get engineerStartSession => 'Start';
+
+  @override
+  String get engineerPaneTitle => 'Choose a session';
+
+  @override
+  String get engineerPaneMessage =>
+      'Pick a session from the list to read it and reply.';
+
+  @override
+  String get chatModelChipTooltip => 'Choose the model for this chat';
+
+  @override
+  String get chatModelAutomatic => 'Automatic';
+
+  @override
+  String get chatModelAutomaticDesc =>
+      'AURA chooses, using your saved preferences.';
+
+  @override
+  String get chatModelSheetTitle => 'Model for this chat';
+
+  @override
+  String get chatModelSheetIntro =>
+      'Applies to this conversation only. Your saved preferences in Settings do not change.';
+
+  @override
+  String get chatModelSectionRouting => 'How AURA chooses';
+
+  @override
+  String get chatModelSectionModels => 'A specific model';
+
+  @override
+  String get chatModelPinnedNote =>
+      'Only this model answers. If it is unavailable you will be asked what to do; AURA will not switch for you.';
+
+  @override
+  String get chatModelLoadFailed =>
+      'The models could not be loaded. Automatic still works.';
+
+  @override
+  String chatModelNotListed(String model) {
+    return '$model (no longer offered)';
+  }
+
+  @override
+  String get chatModelOverrideNeededNotice =>
+      'Not sent: the model you chose needs your confirmation to receive this chat\'s content.';
+
+  @override
+  String get chatModelUnavailableNotice =>
+      'Not answered: the model you chose cannot answer right now.';
+
+  @override
+  String chatModelOverrideTitle(String model) {
+    return 'Send this chat to $model?';
+  }
+
+  @override
+  String chatModelOverrideBody(
+    String classification,
+    String model,
+    String ceiling,
+  ) {
+    return 'This conversation holds content classed as $classification. $model is set up to receive up to $ceiling only, and it is run by a third party. If you continue, this chat\'s content is sent to it. Nothing has been sent yet.';
+  }
+
+  @override
+  String get chatModelOverrideSend => 'Send anyway';
+
+  @override
+  String get chatModelOverrideRefusedTitle => 'This model cannot be used here';
+
+  @override
+  String chatModelOverrideRefusedBody(String model) {
+    return '$model is not allowed to receive this conversation\'s content, and this server does not let you override that. Use Automatic or choose another model.';
+  }
+
+  @override
+  String get chatModelUnavailableTitle => 'That model cannot answer right now';
+
+  @override
+  String chatModelUnavailableBody(String model, String reason) {
+    return '$model did not answer ($reason). AURA did not switch to another model.';
+  }
+
+  @override
+  String get chatModelRetry => 'Retry';
+
+  @override
+  String get chatModelUseAutomatic => 'Use Automatic';
+
+  @override
+  String get chatModelDismiss => 'Close';
+
+  @override
+  String get chatModelClassPublic => 'public';
+
+  @override
+  String get chatModelClassInternal => 'internal';
+
+  @override
+  String get chatModelClassSensitive =>
+      'sensitive (your documents, memory or tool results)';
+
+  @override
+  String get ideRemotePairTile => 'Pair a phone';
+
+  @override
+  String get ideRemoteIntro =>
+      'Control this computer from your phone. On the phone open Engineer, then Remote Control, then Pair a desktop. It shows a key like XXXX-XXXX-XXXX; type it here within 10 minutes.';
+
+  @override
+  String get ideRemoteTerminalTitle => 'Allow terminal commands from phone';
+
+  @override
+  String get ideRemoteTerminalExplanation =>
+      'Off by default. When on, a command you approve on a paired phone can run in this computer\'s terminal. File edits are separate, and every command is still approved on the phone first.';
+
+  @override
+  String get ideRemoteTerminalConfirmTitle =>
+      'Allow terminal commands from your phone?';
+
+  @override
+  String get ideRemoteTerminalConfirmBody =>
+      'A paired phone will be able to ask the Engineer to run commands in this computer\'s granted folders. Each command is still approved on the phone first. You can turn this off here at any time.';
+
+  @override
+  String ideRemoteTerminalFailed(String error) {
+    return 'Could not change the terminal setting: $error';
+  }
+
+  @override
+  String get ideRemoteApprovalEachTitle => 'Require approval for each action';
+
+  @override
+  String get ideRemoteApprovalEachExplanation =>
+      'Off by default. When on, every command or file change from a paired phone also waits for your approval here, on top of the approval on the phone. Denying it sends the phone a refusal.';
+
+  @override
+  String get ideRemoteKeyLabel => 'Pairing key';
+
+  @override
+  String get ideRemoteKeyHint => 'XXXX-XXXX-XXXX';
+
+  @override
+  String get ideRemotePair => 'Pair phone';
+
+  @override
+  String get ideRemotePaired => 'Phone paired.';
+
+  @override
+  String get ideRemoteNoPhones => 'No phone is paired.';
+
+  @override
+  String get ideRemotePhonesTitle => 'Paired phones';
+
+  @override
+  String get ideRemoteUnnamedPhone => 'Phone';
+
+  @override
+  String get ideRemoteUnlink => 'Unlink';
+
+  @override
+  String get ideRemoteKeyInvalid =>
+      'That key is wrong, expired or already used. Ask the phone for a new one.';
+
+  @override
+  String get ideRemoteTooMany =>
+      'Too many wrong keys. Try again in a few minutes.';
+
+  @override
+  String get ideRemoteFailed =>
+      'Could not reach AURA. Check your connection and try again.';
+
+  @override
+  String get ideRemoteApprovalNote =>
+      'Every command or file change started from the phone is approved on the phone first. This computer\'s own \"allow control from other devices\" switch still applies.';
+
+  @override
+  String get engineerNotifTitle => 'Notifications';
+
+  @override
+  String get engineerNotifIntro =>
+      'Alerts reach your phone when it is locked. They say what happened, never what the session was doing.';
+
+  @override
+  String get engineerNotifNeedsApproval => 'Needs approval';
+
+  @override
+  String get engineerNotifNeedsApprovalHelp =>
+      'A session is waiting for your yes, or a build\'s plan is ready to review.';
+
+  @override
+  String get engineerNotifFinished => 'Session finished';
+
+  @override
+  String get engineerNotifFinishedHelp => 'A session or a build finished.';
+
+  @override
+  String get engineerNotifFailed => 'Errors and failed tests';
+
+  @override
+  String get engineerNotifFailedHelp =>
+      'A session failed, or its last command or test failed.';
+
+  @override
+  String get engineerQuietTitle => 'Quiet hours';
+
+  @override
+  String get engineerQuietHelp =>
+      'No alerts at all in this window. They still appear in the app.';
+
+  @override
+  String get engineerQuietFrom => 'From';
+
+  @override
+  String get engineerQuietTo => 'To';
+
+  @override
+  String engineerQuietZone(String zone) {
+    return 'Time zone: $zone';
+  }
+
+  @override
+  String get engineerNotifDenied =>
+      'Alerts are off in your phone\'s settings. Turn them on there to get them while your phone is locked.';
+
+  @override
+  String get engineerNotifUnsupported =>
+      'This device cannot receive alerts yet. They appear in the app.';
+
+  @override
+  String get engineerNotifSaveFailed =>
+      'Could not save your settings. Try again.';
+
+  @override
+  String get engineerRcTitle => 'Remote Control';
+
+  @override
+  String get engineerRcDesktops => 'Connected desktops';
+
+  @override
+  String get engineerRcNone => 'No desktop is paired';
+
+  @override
+  String get engineerRcNoneMessage =>
+      'Open AURA AI IDE on your computer and sign in with this account. It shows up here once it is paired.';
+
+  @override
+  String get engineerRcOnline => 'Online';
+
+  @override
+  String get engineerRcOffline => 'Offline';
+
+  @override
+  String engineerRcLastSeen(String when) {
+    return 'Last seen $when';
+  }
+
+  @override
+  String get engineerRcNeverSeen => 'Not seen yet';
+
+  @override
+  String get engineerRcRemoteOn => 'Remote Control is on';
+
+  @override
+  String get engineerRcRemoteOff => 'Remote Control is off at the computer';
+
+  @override
+  String get engineerRcDisconnect => 'Disconnect';
+
+  @override
+  String engineerRcDisconnectTitle(String name) {
+    return 'Disconnect $name?';
+  }
+
+  @override
+  String get engineerRcDisconnectBody =>
+      'The computer has to be paired again before the Engineer can use it.';
+
+  @override
+  String get engineerRcDisconnected => 'Disconnected';
+
+  @override
+  String get engineerRcCommandsAlwaysAsk =>
+      'Commands always ask you first, on the phone.';
+
+  @override
+  String get engineerRcAutoApprove => 'Auto-approve file edits';
+
+  @override
+  String get engineerRcOldServer =>
+      'This server cannot list your computers yet.';
+
+  @override
+  String get engineerRcUnnamed => 'Unnamed computer';
+
+  @override
+  String get engineerChangesTitle => 'Changes';
+
+  @override
+  String get engineerChangesCopy => 'Copy';
+
+  @override
+  String get engineerChangesCut => 'Too large to show in full. The end is cut.';
+
+  @override
+  String get engineerChangesSecret => 'This file is not shown.';
+
+  @override
+  String get engineerChangesBasis =>
+      'Built from what the Engineer was asked to change, not from the file on your computer.';
+
+  @override
+  String get engineerChangesNone => 'No change was recorded.';
+
+  @override
+  String engineerChangeCounts(int added, int removed) {
+    return '+$added −$removed';
+  }
+
+  @override
+  String engineerChangeCountsUnknown(int added) {
+    return '+$added';
+  }
+
+  @override
+  String get ideRemoteIdle => 'Idle: waiting for the phone to reconnect';
+
+  @override
+  String get ideRemoteIdleNever => 'Never disconnect';
+
+  @override
+  String ideRemoteIdleMinutes(int minutes) {
+    return 'After $minutes min idle';
+  }
+
+  @override
+  String get ideRemoteIdleNote =>
+      'A phone that stays silent past the timeout is disconnected here. It reconnects from the phone, with no new key.';
+
+  @override
+  String get engineerRcPair => 'Pair a desktop';
+
+  @override
+  String get engineerRcKeyHelp =>
+      'At your computer, open AURA AI IDE, go to Settings, then Remote Control, and type this key.';
+
+  @override
+  String get engineerRcKeyExpires => 'Works once, for 10 minutes.';
+
+  @override
+  String engineerRcKeyLinked(String name) {
+    return '$name is connected';
+  }
+
+  @override
+  String get engineerRcKeyExpired => 'The key expired. Make a new one.';
+
+  @override
+  String get engineerRcKeyFailed => 'Could not make a key. Try again.';
+
+  @override
+  String get engineerRcKeyNew => 'New key';
+
+  @override
+  String get engineerRcIdle => 'Disconnected after inactivity';
+
+  @override
+  String get engineerBlockPassed => 'Passed';
+
+  @override
+  String engineerBlockExitCode(int code) {
+    return 'Failed, exit code $code';
+  }
+
+  @override
+  String get engineerBlockCut => 'Output cut: too long to show in full.';
+
+  @override
+  String get engineerBlockTestsPassed => 'Tests passed';
+
+  @override
+  String get engineerBlockTestsFailed => 'Tests failed';
+
+  @override
+  String get engineerRcReconnect => 'Reconnect';
+
+  @override
+  String get engineerProjectsTitle => 'Projects';
+
+  @override
+  String get engineerProjectsNone => 'No projects yet';
+
+  @override
+  String get engineerProjectsNoneMessage =>
+      'Projects appear here once AURA AI IDE on a linked computer publishes them.';
+
+  @override
+  String get engineerProjectsOldServer =>
+      'This server cannot list projects yet.';
+
+  @override
+  String engineerProjectFiles(int count) {
+    return '$count files';
+  }
+
+  @override
+  String engineerProjectSessions(int count) {
+    return '$count sessions';
+  }
+
+  @override
+  String get engineerProjectOffline => 'Computer offline';
+
+  @override
+  String get engineerProjectNoSessions => 'No sessions in this project';
+
+  @override
+  String get engineerRemoteSession => 'IDE session';
+
+  @override
+  String get engineerRemoteStatusRunning => 'Running';
+
+  @override
+  String get engineerRemoteStatusWaiting => 'Waiting for approval';
+
+  @override
+  String get engineerRemoteStatusDone => 'Done';
+
+  @override
+  String get engineerRemoteStatusFailed => 'Failed';
+
+  @override
+  String get engineerRemoteMessageHint => 'Message this session…';
+
+  @override
+  String get engineerRemoteStop => 'Stop';
+
+  @override
+  String get engineerRemoteIdle =>
+      'This computer was disconnected after inactivity. Reconnect, then send again.';
+
+  @override
+  String get engineerRemoteOffline =>
+      'That computer is offline. Nothing was sent.';
+
+  @override
+  String get engineerRemoteGone => 'This session is no longer available.';
+
+  @override
+  String get engineerRemoteLost => 'Lost the connection to this session.';
+
+  @override
+  String get engineerRemoteRetry => 'Try again';
+
+  @override
+  String get engineerRemoteNoEvents =>
+      'Nothing has happened in this session yet.';
+
+  @override
+  String get engineerRemoteSent => 'Sent to the computer';
+
+  @override
+  String get engineerRemoteDiffNone => 'The IDE did not report this file.';
+
+  @override
+  String get coreApiErrorClientFailure =>
+      'Something went wrong on this device. Try again.';
+
+  @override
+  String get webStorageNotDurableBanner =>
+      'Your browser is not saving data on this device; changes sync only while this tab stays open.';
+
+  @override
+  String get webStorageOpenFailedBanner =>
+      'This browser could not open local storage, so nothing is saved on this device. Changes sync only while this tab stays open.';
+
+  @override
+  String get webStorageBannerDismiss => 'Dismiss';
+
+  @override
+  String chatImageTotalTooLarge(String name, String mb) {
+    return '$name was not added: one message can carry at most $mb MB of images.';
+  }
+
+  @override
+  String get identityPopupBlocked =>
+      'Your browser blocked the sign-in window. Allow pop-ups for this site, then try again.';
+
+  @override
+  String get identityNotConfigured =>
+      'This sign-in method isn\'t set up for AURA yet. Choose another way to sign in.';
+
+  @override
+  String get engineeringGithubLinkHint =>
+      'Your browser didn\'t open GitHub. Open this link to continue, or copy it into a new tab.';
+
+  @override
+  String get engineeringGithubOpenLink => 'Open GitHub';
+
+  @override
+  String get engineeringGithubCopyLink => 'Copy link';
+
+  @override
+  String get engineeringGithubLinkCopied =>
+      'Link copied. Paste it into a browser tab to continue.';
+
+  @override
+  String get twoStepEnterKeyWeb =>
+      'In your authenticator app, choose to add an account with a setup key, enter this key, then type the 6-digit code it shows.';
+
+  @override
+  String desktopSignInConfirmTarget(int port) {
+    return 'Sign in to the AURA desktop app on this computer (port $port).';
+  }
+
+  @override
+  String get desktopSignInConfirmHint =>
+      'Continue only if you just started this from the AURA desktop app. If someone sent you this link, close this tab.';
+
+  @override
+  String get desktopSignInContinue => 'Continue';
+
+  @override
+  String get desktopSignInReplacesSession =>
+      'You\'re already signed in to AURA in this browser. Continuing replaces that sign-in in your other open AURA tabs, and this browser is signed out afterwards.';
+
+  @override
+  String get desktopSignInOpenApp => 'Open the AURA desktop app';
+
+  @override
+  String get desktopSignInSignOutFailed =>
+      'This browser could not be signed out. Open AURA\'s Settings and sign out here, especially on a shared computer.';
+
+  @override
+  String markdownImageTapToLoad(String host) {
+    return 'Image from $host - tap to load';
+  }
+
+  @override
+  String get markdownImageLoadFailed => 'Couldn\'t load this image';
+
+  @override
+  String get engineeringGithubNeedsReconnect =>
+      'GitHub is linked, but AURA can\'t use it';
+
+  @override
+  String get engineeringGithubReconnect => 'Reconnect GitHub';
+
+  @override
+  String get engineeringGithubReasonExpired =>
+      'GitHub no longer accepts the saved sign-in (it expired or was revoked). Reconnect to give the Engineer its GitHub tools back.';
+
+  @override
+  String get engineeringGithubReasonGeneric =>
+      'The Engineer can\'t use this GitHub connection right now. Reconnecting usually fixes it.';
+
+  @override
+  String get engineeringGithubDisconnectTitle => 'Disconnect GitHub?';
+
+  @override
+  String get engineeringGithubDisconnectBody =>
+      'The Engineer\'s GitHub tools (repositories, branches, pull requests) stop working until you connect again.';
+
+  @override
+  String get engineeringGithubTimedOut =>
+      'This didn\'t finish. If you approved AURA on GitHub, check again; otherwise try again.';
+
+  @override
+  String get engineeringGithubTryAgain => 'Try again';
+
+  @override
+  String get engineeringGithubChecksFailed =>
+      'We couldn\'t check GitHub just now. Check your connection, then check again.';
+
+  @override
+  String get engineerCloudNotOnServer =>
+      'This server doesn\'t offer cloud sessions yet';
+
+  @override
+  String get engineerCloudReasonNotEntitled =>
+      'The Engineer isn\'t part of your plan — it comes with Pro and Team';
+
+  @override
+  String get engineerCloudReasonUnavailable =>
+      'Cloud sessions are switched off on this server right now';
+
+  @override
+  String get engineerCloudReasonGithub =>
+      'Connect your GitHub account to use cloud sessions';
+
+  @override
+  String get engineerCloudReasonConsent =>
+      'Read and accept the cloud notice to use cloud sessions';
+
+  @override
+  String get engineerCloudReasonHours =>
+      'This month\'s cloud sandbox hours are used up';
+
+  @override
+  String get engineerCloudReasonCapacity =>
+      'Cloud sessions are at capacity — try again shortly';
+
+  @override
+  String get engineerCloudReasonOther =>
+      'Cloud sessions aren\'t available right now';
+
+  @override
+  String get engineerCloudConnectGithub => 'Connect GitHub';
+
+  @override
+  String get engineerCloudCheckAgain => 'Check again';
+
+  @override
+  String get engineerCloudRepoLabel => 'Repository';
+
+  @override
+  String get engineerCloudRepoNotConnected => 'GitHub isn\'t connected yet.';
+
+  @override
+  String get engineerCloudRepoEmpty =>
+      'No repositories to show. Install the GitHub App on your repositories, then check again.';
+
+  @override
+  String get engineerCloudRepoLoadFailed => 'Couldn\'t load your repositories';
+
+  @override
+  String get engineerCloudCreateFailed => 'Couldn\'t start the cloud session';
+
+  @override
+  String engineerCloudExistingSession(String repo) {
+    return 'You already have a cloud session for $repo. Opened it — your message is in the box.';
+  }
+
+  @override
+  String get engineerCloudConsentTitle => 'Cloud sessions notice';
+
+  @override
+  String get engineerCloudConsentBody =>
+      '[Notice wording pending the owner\'s approval — this is a placeholder, not the notice.]';
+
+  @override
+  String get engineerCloudConsentPending =>
+      'The wording of this notice hasn\'t been approved yet, so cloud sessions can\'t be turned on.';
+
+  @override
+  String get engineerCloudConsentUpdate =>
+      'The server requires a newer notice than this app carries. Update the app to read it.';
+
+  @override
+  String get engineerCloudConsentAgree => 'I agree';
+
+  @override
+  String get engineerCloudConsentNotNow => 'Not now';
+
+  @override
+  String get engineerCloudConsentFailed =>
+      'Couldn\'t record your answer. Try again.';
+
+  @override
+  String get engineerCloudStatusRunning => 'Running';
+
+  @override
+  String get engineerCloudStatusWaitingApproval => 'Needs your approval';
+
+  @override
+  String get engineerCloudStatusDone => 'Finished';
+
+  @override
+  String get engineerCloudStatusFailed => 'Failed';
+
+  @override
+  String get engineerCloudStatusStopped => 'Stopped';
+
+  @override
+  String get engineerCloudStatusExpired => 'Expired';
+
+  @override
+  String get engineerCloudApprovalNotYet =>
+      'This session is waiting for an approval. Approving from the cloud isn\'t available yet, so it can\'t continue.';
+
+  @override
+  String get engineerCloudFilesNotYet =>
+      'Changed files and undo aren\'t available for cloud sessions yet.';
+
+  @override
+  String get engineerCloudMessageHint => 'Message this session…';
+
+  @override
+  String get engineerCloudSend => 'Send';
+
+  @override
+  String get engineerCloudStop => 'Stop';
+
+  @override
+  String get engineerCloudBusy =>
+      'A turn is already running. Your message is kept — send it when the turn ends.';
+
+  @override
+  String get engineerCloudServerRunOff =>
+      'This server can\'t run turns in the background yet, so this session can\'t take a message.';
+
+  @override
+  String get engineerCloudLoadFailed => 'Couldn\'t load this session';
+
+  @override
+  String get engineerCloudFollowLost =>
+      'Lost touch with the server. The turn keeps running there — check again.';
+
+  @override
+  String get engineerCloudGap =>
+      'Part of this turn\'s earlier output is no longer available.';
+
+  @override
+  String get engineerCloudArchive => 'Archive session';
+
+  @override
+  String get engineerCloudSessionNotFound =>
+      'This cloud session no longer exists.';
+
+  @override
+  String engineerApprovalExpires(String when) {
+    return 'Expires $when';
+  }
+
+  @override
+  String get engineerApprovalExpired =>
+      'This approval has expired. Nothing was run.';
+
+  @override
+  String get engineerApproveBlockedOffline =>
+      'Can\'t approve now: your computer isn\'t connected. Approving would use up this approval before it could run.';
+
+  @override
+  String get engineerApproveBlockedRemoteOff =>
+      'Can\'t approve now: control from the phone is off on your computer. Turn it on in AURA on the computer first.';
+
+  @override
+  String get engineerApproveBlockedTerminal =>
+      'This command can\'t be approved from the phone: your computer takes no terminal commands from it. Turn on control from the phone in AURA on the computer, then ask again.';
+
+  @override
+  String get engineerNoticeNotPaired =>
+      'This session is on a computer this phone isn\'t paired with. You can read it here, but not control it.';
+
+  @override
+  String get engineerNoticePair => 'Pair to control';
+
+  @override
+  String get engineerNoticeWaitingAtComputer =>
+      'Waiting for a yes at your computer. Approve it there; this phone can\'t answer it.';
+
+  @override
+  String get engineerNoticeApprovalExpired =>
+      'This approval expired and nothing ran. Ask again to get a new one.';
+
+  @override
+  String get engineerNoticeAskAgain => 'Ask again';
+
+  @override
+  String get engineerNoticeRemoteEnded =>
+      'This computer was disconnected after inactivity. Reconnect to keep working with it.';
+
+  @override
+  String get engineerTabSessions => 'Sessions';
+
+  @override
+  String get engineerTabProjects => 'Projects';
+
+  @override
+  String engineerComputerOnline(String name) {
+    return '$name online';
+  }
+
+  @override
+  String engineerComputerOffline(String name) {
+    return '$name offline';
+  }
+
+  @override
+  String engineerComputersOnline(int online, int total) {
+    return '$online of $total computers online';
+  }
+
+  @override
+  String get engineerComputerUnnamed => 'Your computer';
+
+  @override
+  String get engineerComputerNonePaired => 'No computer paired';
+
+  @override
+  String get engineerComputerPairOffer => 'Pair a computer';
+
+  @override
+  String get engineerBadgeCloud => 'Cloud';
+
+  @override
+  String get engineerBadgeIde => 'IDE';
+
+  @override
+  String get engineerFileTabChanges => 'Changes';
+
+  @override
+  String get engineerFileTabFull => 'Full file';
+
+  @override
+  String get engineerFileFullLocal =>
+      'The full file isn\'t kept for work that ran on your computer. Open it there to see all of it.';
+
+  @override
+  String get engineerFileFullAsleep =>
+      'This session\'s workspace is asleep, so the file can\'t be read now. It wakes the next time the session runs.';
+
+  @override
+  String get engineerFileFullNone =>
+      'The full file wasn\'t reported for this change.';
+
+  @override
+  String get engineerFileWithheldBinary =>
+      'This file is binary, so its contents aren\'t shown.';
+
+  @override
+  String get engineerFileWithheldSymlink =>
+      'This is a symbolic link, so its contents aren\'t shown.';
+
+  @override
+  String get engineerFileWithheldTooLarge =>
+      'This file is too large to show here.';
+
+  @override
+  String get engineerFileWithheldDeleted => 'The session deleted this file.';
+
+  @override
+  String get engineerFileFullCut => 'Only the start of the file is shown.';
+
+  @override
+  String get engineerFileAsk => 'Ask Aura about this change…';
+
+  @override
+  String engineerFileAskMessage(String path) {
+    return 'About the change to $path: ';
+  }
+
+  @override
+  String get engineerFileUndoAction => 'Undo this change';
+
+  @override
+  String get engineerFileUndoConfirmTitle => 'Undo this change?';
+
+  @override
+  String engineerFileUndoConfirmBody(String path) {
+    return '$path goes back to how it was before this session changed it.';
+  }
+
+  @override
+  String get engineerFileUndoConfirm => 'Undo';
+
+  @override
+  String get engineerFileUndone => 'Change undone.';
+
+  @override
+  String get engineerFileUndoPushed =>
+      'This change was already pushed, so it can\'t be undone here.';
+
+  @override
+  String get engineerFileUndoNotChanged =>
+      'This file isn\'t changed any more, so there is nothing to undo.';
+
+  @override
+  String get engineerFileUndoNoWorkspace =>
+      'This session has no workspace to undo in.';
+
+  @override
+  String get engineerFileUndoNeedsConfirmation =>
+      'Under your review settings, undoing needs a confirmation that can\'t be given here.';
+
+  @override
+  String get engineerFileUndoFailed => 'Couldn\'t undo. Nothing was changed.';
+
+  @override
+  String get engineerChangedFilesTitle => 'Changed files';
+
+  @override
+  String get engineerChangedFilesNone =>
+      'This session hasn\'t changed any files.';
+
+  @override
+  String get engineerChangedFilesAsleep =>
+      'The workspace is asleep, so its files can\'t be listed now.';
+
+  @override
+  String get engineerFileStateUncommitted => 'Not committed';
+
+  @override
+  String get engineerFileStateCommitted => 'Committed';
+
+  @override
+  String get engineerFileStatePushed => 'Pushed';
+
+  @override
+  String get engineerFileOpen => 'Open file';
+
+  @override
+  String get chatPanelTitle => 'Chat';
+
+  @override
+  String get chatPanelNew => 'New chat';
+
+  @override
+  String get chatPanelHistory => 'Chat history';
+
+  @override
+  String get chatHistorySearchHint => 'Search chats';
+
+  @override
+  String get chatHistoryToday => 'Today';
+
+  @override
+  String get chatHistoryYesterday => 'Yesterday';
+
+  @override
+  String get chatHistoryEarlier => 'Earlier';
+
+  @override
+  String get chatHistoryEmpty => 'No chats yet';
+
+  @override
+  String get chatHistoryNoMatch => 'No chat matches your search';
+
+  @override
+  String get chatHistoryUntitled => 'Untitled chat';
+
+  @override
+  String get chatActionExplain => 'Explain';
+
+  @override
+  String get chatActionFix => 'Fix';
+
+  @override
+  String get chatActionTests => 'Write tests';
+
+  @override
+  String get chatActionDocs => 'Write docs';
+
+  @override
+  String get chatActionNew => 'New chat';
+
+  @override
+  String get chatActionClear => 'Clear the message';
+
+  @override
+  String get chatMentionFile => 'File';
+
+  @override
+  String get chatMentionFolder => 'Folder';
+
+  @override
+  String get chatMentionTerminal => 'Terminal output';
+
+  @override
+  String get chatMentionChanges => 'Git changes';
+
+  @override
+  String get chatMentionProblems => 'Problems';
+
+  @override
+  String get chatSuggestionsLabel => 'Suggestions';
+
+  @override
+  String get ideCmdDebugNoSession => 'No debug session is running';
+
+  @override
+  String get ideCmdDebugNotPaused =>
+      'The program is not paused at a breakpoint';
+
+  @override
+  String get ideCmdDebugAlreadyRunning => 'A debug session is already running';
+
+  @override
+  String get tabMenuClose => 'Close';
+
+  @override
+  String get tabMenuCloseOthers => 'Close Others';
+
+  @override
+  String get tabMenuCloseRight => 'Close to the Right';
+
+  @override
+  String get tabMenuCloseSaved => 'Close Saved';
+
+  @override
+  String get tabMenuCloseAll => 'Close All';
+
+  @override
+  String get tabMenuPin => 'Pin';
+
+  @override
+  String get tabMenuUnpin => 'Unpin';
+
+  @override
+  String get tabMenuCopyPath => 'Copy Path';
+
+  @override
+  String get tabMenuCopyRelativePath => 'Copy Relative Path';
+
+  @override
+  String get tabMenuRevealInExplorer => 'Reveal in Explorer';
+
+  @override
+  String get tabMenuSplitRight => 'Split Right';
+
+  @override
+  String tabSemanticsUnsaved(String title) {
+    return '$title, unsaved changes';
+  }
+
+  @override
+  String tabSemanticsPinned(String title) {
+    return '$title, pinned';
+  }
+
+  @override
+  String tabCloseTooltip(String title) {
+    return 'Close $title';
+  }
+
+  @override
+  String get ideCmdNextTab => 'Next Tab';
+
+  @override
+  String get ideCmdPreviousTab => 'Previous Tab';
+
+  @override
+  String get panelResizeLabel => 'Resize panel';
+
+  @override
+  String gitGraphLane(int lane, int lanes) {
+    return 'Branch line $lane of $lanes';
+  }
+
+  @override
+  String gitGraphLaneMerge(int lane, int lanes) {
+    return 'Branch line $lane of $lanes, merge commit';
+  }
 }

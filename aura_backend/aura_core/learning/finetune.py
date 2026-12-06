@@ -144,6 +144,18 @@ def _count_examples(jsonl: str) -> int:
     return sum(1 for line in jsonl.splitlines() if line.strip())
 
 
+def _as_bool(value: Any) -> bool:
+    """``bool("false")`` is True; a parameters mapping read from JSON or a form can carry text."""
+    if isinstance(value, str):
+        text = value.strip().lower()
+        if text in {"1", "true", "yes", "on"}:
+            return True
+        if text in {"0", "false", "no", "off", ""}:
+            return False
+        raise ValueError(f"not a boolean: {value!r}")
+    return bool(value)
+
+
 def _spec_hyperparameters(parameters: Mapping[str, Any]) -> dict[str, Any]:
     """Translate a job's ``parameters`` mapping into typed ``FineTuneJobSpec`` fields.
 
@@ -170,6 +182,14 @@ def _spec_hyperparameters(parameters: Mapping[str, Any]) -> dict[str, Any]:
         "max_seq_len": int,
         "seed": int,
         "base_model_revision": str,
+        "quantization": str,
+        "bf16": _as_bool,
+        "gradient_checkpointing": _as_bool,
+        "grad_accum_steps": int,
+        "warmup_ratio": float,
+        "lr_scheduler": str,
+        "eval_jsonl": str,
+        "eval_fraction": float,
     }
     out: dict[str, Any] = {}
     for key, value in parameters.items():

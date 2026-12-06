@@ -69,6 +69,51 @@ workflow, because `railway up` replaces the whole image and each deploy would ot
 other's half. BUILT and parsed by actionlint locally; **no run has executed** (CB-44), so the
 handover (the web workflow restoring the live installer, checked against its SHA-256) is unproven.
 
+**Update 2026-12-05 (IDE redesign, phase 1 of 6; branch `Anas/aura-ide-phase1`, not merged):**
+BUILT, not proven. Nothing in this update describes `main`. Spec:
+[`2026-12-04-aura-desktop-ide-redesign-design.md`](../superpowers/specs/2026-12-04-aura-desktop-ide-redesign-design.md);
+client and docs only (no `aura_hostd` or `aura_backend` change).
+
+In the branch: the grey and blue "Engineer" theme for the desktop app; an IDE title bar with menus
+(it replaces the system title bar on Windows only, with the new `window_manager` 0.5.2 package;
+Linux keeps the system bar); a new rail, status bar and bottom panel with unbuilt features greyed;
+a Settings tab with an Account category; Agent tasks inside Source Control; and the design screens
+in `docs/design/aura-ide/` (19 of 20).
+
+Checked locally on Windows at `1bff1853` with Flutter 3.44.6, not CI:
+
+- `flutter analyze`: no issues.
+- `flutter test --concurrency=4`: 1991 passed, 5 skipped, 0 failed (before the phase, at
+  `8a79e26a`: 1761 passed, 5 skipped).
+- RTL layout, hardcoded text, localization and icon tooltip tests: 33 passed.
+- `flutter build windows --release` and `flutter build web`: both succeeded (build only; neither
+  output was opened).
+
+Not verified, so the evidence the spec asks of this phase (section 10) is not met. A review of the
+whole branch had also not run when this was written.
+
+- The app was not run. The only real-window check was a probe of the window-closing and
+  title-bar-hiding code on its own (at `4f610a70`, before the IDE title bar existed).
+- No screenshots were compared with the design (light and dark, English and Arabic, wide and
+  compact).
+- Not tried by hand: closing right after typing and reopening; dragging, maximising, restoring,
+  snapping and resizing the window; the new window buttons; menu keyboard use; screen readers;
+  real fonts.
+- Linux was not built or run (no Linux machine). macOS was not built.
+- No CI run.
+
+Known gaps noted while building (not fixed):
+
+- Confirming "share this folder" closes with the page's context (`desktop/workspace/open_folder.dart`,
+  with a copy in the workspace manager page). It was reported during the phase's build that under
+  the IDE's router this closes the wrong page and never grants the folder. It predates the phase and
+  was not reproduced for this update.
+- Find and Toggle Line Comment are greyed in the menus although Ctrl+F and Ctrl+/ work.
+- The rail badge and "Problems (n)" can show the previous folder's count, and the Problems tab says
+  "No problems" after a killed or crashed check.
+- Spec section 6 draws a branch picker, a tab settings popover, an AURA account menu and a "Spaces"
+  readout; phase 1 does not have them.
+
 ## Capabilities
 
 | Area | Status | Evidence |
@@ -191,3 +236,5 @@ handover (the web workflow restoring the live installer, checked against its SHA
 - Whether a Windows release bundle builds; that step was never reached.
 - Anything on macOS.
 - Rendering, accessibility and performance.
+- IDE redesign phase 1 (unmerged branch) in a real window on Windows or Linux; see the 2026-12-05
+  update above.

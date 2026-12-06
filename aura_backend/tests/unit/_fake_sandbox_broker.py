@@ -94,6 +94,8 @@ class FakeSandboxBroker(httpx.AsyncBaseTransport):
         self.destroyed: list[str] = []
         self._faults: dict[str, list[Fault]] = {}
         self._holds: dict[str, asyncio.Event] = {}
+        #: ``createdAt`` the listings report, per id or name; the default is long ago.
+        self.stamps: dict[str, str] = {}
         self.entered: dict[str, asyncio.Event] = {}
 
     # -- test controls ----------------------------------------------------------------------
@@ -114,6 +116,9 @@ class FakeSandboxBroker(httpx.AsyncBaseTransport):
     def vanish(self, sandbox_id: str) -> None:
         """The vendor destroyed the sandbox on its own (idle timeout, a crash)."""
         _remove(self.sandboxes.pop(sandbox_id))
+
+    def root_for_tests(self) -> Path:
+        return self._root
 
     def cleanup(self) -> None:
         _remove(self._root)
@@ -174,11 +179,13 @@ class FakeSandboxBroker(httpx.AsyncBaseTransport):
             return self._create(json.loads(body or b"{}"))
         if route == "list":
             return httpx.Response(200, json={"sandboxes": [
-                {"id": i, "status": "RUNNING", "createdAt": "2026-11-25T00:00:00Z"}
+                {"id": i, "status": "RUNNING",
+                 "createdAt": self.stamps.get(i, "2026-11-25T00:00:00Z")}
                 for i in self.sandboxes]})
         if route == "checkpoints":
             return httpx.Response(200, json={"checkpoints": [
-                {"name": n, "createdAt": "2026-11-25T00:00:00Z"} for n in self.checkpoints]})
+                {"name": n, "createdAt": self.stamps.get(n, "2026-11-25T00:00:00Z")}
+                for n in self.checkpoints]})
         if route == "delete_checkpoint":
             name = parts[2]
             if not _CHECKPOINT.match(name):

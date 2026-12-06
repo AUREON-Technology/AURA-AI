@@ -7,11 +7,12 @@ Every statement carries the owner. ``add`` inserts and trims the inbox to its ca
 from __future__ import annotations
 
 import json
+from dataclasses import replace
 from datetime import datetime
 from typing import Any, Sequence
 
 from ..domain.identifiers import UserId
-from ..domain.notifications import Notification, NotificationSettings
+from ..domain.notifications import Notification, NotificationSettings, QuietHours
 from ..ports.notifications import MAX_PER_OWNER
 from .postgres_store import PostgresPool
 
@@ -143,7 +144,8 @@ class PostgresNotificationSettingsStore:
         pool = await self._pool._get_pool()
         async with pool.acquire() as conn:
             row = await conn.fetchrow(
-                "SELECT disabled_kinds, updated_at FROM aura_notification_settings WHERE owner_id = $1",
+                "SELECT disabled_kinds, updated_at, push_enabled, quiet_enabled, quiet_start, quiet_end, quiet_timezone "
+                "FROM aura_notification_settings WHERE owner_id = $1",
                 owner_id.value,
             )
         if row is None:
@@ -151,17 +153,29 @@ class PostgresNotificationSettingsStore:
         kinds = row["disabled_kinds"]
         if isinstance(kinds, str):
             kinds = json.loads(kinds)
-        return NotificationSettings(disabled_kinds=frozenset(kinds), updated_at=row["updated_at"])
+        return NotificationSettings(
+            disabled_kinds=frozenset(kinds), updated_at=row["updated_at"], push_enabled=row["push_enabled"],
+            quiet_hours=QuietHours(
+                enabled=row["quiet_enabled"], start=row["quiet_start"] or "22:00",
+                end=row["quiet_end"] or "07:00", timezone=row["quiet_timezone"] or "UTC",
+            ),
+        )
 
     async def put(self, owner_id: UserId, settings: NotificationSettings, *, at: datetime) -> NotificationSettings:
         pool = await self._pool._get_pool()
         async with pool.acquire() as conn:
+            q = settings.quiet_hours
             await conn.execute(
-                "INSERT INTO aura_notification_settings (owner_id, disabled_kinds, updated_at) VALUES ($1, $2::jsonb, $3) "
-                "ON CONFLICT (owner_id) DO UPDATE SET disabled_kinds = EXCLUDED.disabled_kinds, updated_at = EXCLUDED.updated_at",
-                owner_id.value, json.dumps(sorted(settings.disabled_kinds)), at,
+                "INSERT INTO aura_notification_settings (owner_id, disabled_kinds, updated_at, push_enabled, "
+                "quiet_enabled, quiet_start, quiet_end, quiet_timezone) VALUES ($1, $2::jsonb, $3, $4, $5, $6, $7, $8) "
+                "ON CONFLICT (owner_id) DO UPDATE SET disabled_kinds = EXCLUDED.disabled_kinds, "
+                "updated_at = EXCLUDED.updated_at, push_enabled = EXCLUDED.push_enabled, "
+                "quiet_enabled = EXCLUDED.quiet_enabled, quiet_start = EXCLUDED.quiet_start, "
+                "quiet_end = EXCLUDED.quiet_end, quiet_timezone = EXCLUDED.quiet_timezone",
+                owner_id.value, json.dumps(sorted(settings.disabled_kinds)), at, settings.push_enabled,
+                q.enabled, q.start, q.end, q.timezone,
             )
-        return NotificationSettings(disabled_kinds=settings.disabled_kinds, updated_at=at)
+        return replace(settings, updated_at=at)
 
     async def delete(self, owner_id: UserId) -> bool:
         pool = await self._pool._get_pool()

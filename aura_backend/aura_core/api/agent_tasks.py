@@ -247,6 +247,10 @@ def register_agent_task_ops(
         queue = getattr(container, "task_queue", None)
         if queue is not None and queue.owns(task.id):
             return task
+        if queue is not None and hasattr(queue, "settle_stale"):
+            # Dealt with, not only reported (KAN-191): a waiting task is put back, an interrupted
+            # one gets its reservation returned and its notification, once.
+            return await queue.settle_stale(task)
         if not is_stale(task, now=_now(), stale_after_s=settings.stale_after_s):
             return task
         now = _now()
@@ -833,9 +837,28 @@ def register_agent_task_ops(
         try:
             task = await _owned(caller, task_id)
             if task.status != TaskStatus.FAILED or not (task.error or {}).get("retryable"):
+                error_details = (task.error or {}).get("details") or {}
                 raise TaskNotRetryableError(
                     f"the task is {task.status}; only a failure worth retrying can be retried",
-                    details={"status": task.status, "error": (task.error or {}).get("kind")},
+                    details={"status": task.status, "error": (task.error or {}).get("kind"),
+                             **{k: error_details[k] for k in ("dead_letter", "max_attempts",
+                                                              "side_effects_ran", "side_effect_tools")
+                                if k in error_details}},
+                )
+            cap = settings.max_attempts
+            if cap and task.attempts >= cap:
+                raise TaskNotRetryableError(
+                    f"the task has been run {task.attempts} times (the limit is {cap}); "
+                    "submit it again as a new task",
+                    details={"status": task.status, "error": (task.error or {}).get("kind"),
+                             "reason": "max_attempts", "max_attempts": cap, "attempts": task.attempts},
+                )
+            if task.side_effects:
+                raise TaskNotRetryableError(
+                    "the last attempt already changed something outside AURA, and running it again "
+                    "from the start would repeat that; submit it again as a new task",
+                    details={"status": task.status, "error": (task.error or {}).get("kind"),
+                             "reason": "side_effects_ran"},
                 )
             spec = await store.spec(owner, task.id)
             if spec is None:

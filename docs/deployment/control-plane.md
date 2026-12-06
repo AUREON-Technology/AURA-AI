@@ -475,6 +475,12 @@ Two differences from the VPS:
   is the Space sends every document, memory and tool-output turn there (ADR-030 §8). If that
   provider is down, those turns fail rather than going to the hosted slot.
 
+### Optional: per-user GitHub connect
+
+Setting up the GitHub App, its callback URL (`https://api.aureon-ai.tech/api/v3/integrations/github/callback`
+on this target), permissions, secrets and the Redis requirement with more than one worker:
+[`github-connect.md`](github-connect.md). Built, not proven live.
+
 ## 4. Secrets (names only)
 
 Set as Railway environment variables marked "sensitive" in the dashboard, never committed:

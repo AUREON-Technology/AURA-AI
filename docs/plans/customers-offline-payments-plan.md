@@ -152,5 +152,13 @@ to `test_billing_notifications.py`), the opt-in real-Postgres test `tests/load/t
 Playwright suite on the mock gateway. Not verified: the live console, a real email delivery, the
 step-up popup against real Google (the mock gateway uses the dev token), and Arabic layout by eye.
 
-Not done: the void/undo action for a mistaken entry (Phase C); a plan column in the directory (the
+Void (added 2026-12-05): `POST /admin/customers/{workspace_id}/void-payment` (SuperAdmin + step-up +
+`Idempotency-Key`, body `payment_id` and a required `reason`). Only the payment holding the current
+period of a `manual` subscription can be voided (a 409 otherwise, so a later period never stands on
+taken-back money). The payment becomes `refunded`, the plan returns to Free and the subscription to
+expired; audited as `billing.offline_payment_voided`. The Customers row shows "Void payment" while the
+last payment is a paid offline one. Tested the same way as the rest (backend integration tests, console
+Playwright on the mock gateway); not run against a live gateway.
+
+Not done: a plan column in the directory (the
 plan shows when a person is opened); the CUS-02..05 findings other than CUS-01.

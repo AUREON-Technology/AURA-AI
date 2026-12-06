@@ -143,7 +143,7 @@ void main() {
   });
 
   test('approval is refused while another reply is streaming, and nothing is lost', () async {
-    container.read(streamingMessageIdProvider.notifier).set('a2');
+    container.read(streamingMessagesProvider.notifier).start('conv-1', 'a2');
 
     final ok = await container
         .read(chatRepositoryProvider)
@@ -246,7 +246,9 @@ void main() {
         ProviderScope(
           overrides: [
             pendingConfirmationProvider.overrideWith(() => _Seeded(pending)),
-            streamingMessageIdProvider.overrideWith(() => _Streaming(streaming)),
+            // The card reads the app's open conversation, which is the default one here.
+            streamingMessagesProvider.overrideWith(
+                () => _Streaming(streaming == null ? const {} : {'default_session': streaming})),
           ],
           child: MaterialApp(
             theme: AuraThemeV2.dark,
@@ -286,10 +288,10 @@ class _Seeded extends PendingConfirmation {
   List<PendingToolCall> build() => _seed;
 }
 
-class _Streaming extends StreamingMessageId {
-  _Streaming(this._id);
-  final String? _id;
+class _Streaming extends StreamingMessages {
+  _Streaming(this._seed);
+  final Map<String, String> _seed;
 
   @override
-  String? build() => _id;
+  Map<String, String> build() => _seed;
 }

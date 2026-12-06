@@ -79,6 +79,7 @@ CONDITIONAL_TOOLS: dict[str, str] = {
     "open_workspace": "persistent workspaces are on (AURA_SANDBOX_ENABLED, ADR-013)",
     "list_workspaces": "persistent workspaces are on (AURA_SANDBOX_ENABLED, ADR-013)",
     "destroy_workspace": "persistent workspaces are on (AURA_SANDBOX_ENABLED, ADR-013)",
+    "undo_file_change": "persistent workspaces are on (AURA_SANDBOX_ENABLED, ADR-013); ADR-072 WP-08",
     # Ops (ADR-049)
     "check_platform_health": "AURA_OPS_PLATFORM_ORIGINS is set",
     "query_telemetry": "an AURA_OPS_* telemetry URL (Loki, Prometheus or Tempo) is set",
@@ -150,6 +151,10 @@ class AgentSpec:
     #: rendered prompt as a delimited, lower-priority block, never in place of it. Empty for every
     #: built-in; only a custom agent's resolved spec carries one.
     extra_instruction: str = ""
+    #: The built-in persona a custom agent was built on, as it actually resolved for this turn
+    #: (``None`` for a built-in persona). Persona-specific behaviour keys on this, not on ``id``,
+    #: which for a custom agent is ``custom:<id>`` and so never equals a built-in id (KAN-196).
+    base_id: str | None = None
 
     def __post_init__(self) -> None:
         # An empty prefix matches every name: "everything" spelled so that it reads like a
@@ -444,6 +449,8 @@ def build_default_agent_registry(
                     "git_diff", "git_commit", "git_checkout_branch", "git_status", "git_push",
                     # Snapshot and roll back the workspace (ADR-041); restore always confirms.
                     "workspace_snapshot", "list_workspace_snapshots", "workspace_restore",
+                    # ADR-072 (WP-08): put one session-changed file back; never past a push, same tool a person taps.
+                    "undo_file_change",
                     # A no-repository cloud project's download (ADR-063, decision D-4).
                     "package_workspace",
                     # Persistent workspaces (ADR-013). Only registered when a deployment wires a

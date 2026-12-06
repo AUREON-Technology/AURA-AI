@@ -1,0 +1,2 @@
+{"id": "m1", "type": "math", "lang": "ar", "prompt": "ما ناتج 40 + 41؟ اكتب الإجابة النهائية داخل صندوق.", "answer": "81"}
+{"id": "c1", "type": "code", "lang": "ar", "prompt": "اكتب دالة بايثون double(n) تُرجع 2*n.", "tests": "assert double(4) == 8\nassert double(0) == 0"}

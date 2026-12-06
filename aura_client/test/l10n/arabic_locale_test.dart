@@ -27,6 +27,8 @@ Map<String, dynamic> _arb(String name) =>
 /// of placeholders, symbols or Latin technical vocabulary Egyptians use as-is (decision 6).
 const _identicalOnPurpose = <String>{
   'appName', // AURA
+  'appNameIde', // AURA AI IDE, the desktop product name
+  'ideStatusAccount', // AURA, the product name on the IDE's status bar
   'navCopilot', // product name, as in "Ask Copilot"
   'planStepWithStatus', // placeholders only
   'chatDocumentResult', // placeholders only: "{name}: {message}"

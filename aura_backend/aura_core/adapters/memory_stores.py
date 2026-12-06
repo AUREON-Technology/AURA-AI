@@ -517,6 +517,9 @@ class InMemoryMemoryStore:
             if r.owner_id == owner_id and (kind is None or r.kind == kind)
         )
 
+    async def owner_ids(self) -> list[UserId]:
+        return list({r.owner_id for r in self._records.values() if r.owner_id and r.owner_id.value})
+
 
 def _health_day(record: PersonalOsRecord) -> str:
     """The calendar date a health record is for, as ``YYYY-MM-DD``: its ``record_date``, or the
@@ -696,6 +699,9 @@ class InMemoryEngineerRunStore:
         matches.sort(key=lambda r: r.created_at, reverse=True)
         return matches[:limit]
 
+    async def get_for_user(self, user_id: UserId, run_id: str) -> EngineerRun | None:
+        return next((r for r in reversed(self._runs) if r.user_id == user_id and r.id.value == run_id), None)
+
 
 class InMemoryWorkspaceStore:
     """Reference implementation of :class:`~aura_core.ports.coding.WorkspaceStore`.
@@ -796,14 +802,25 @@ class InMemoryCloudSandboxStore:
         self._rows[key] = _dc_replace(row, **changes)
         return True
 
-    async def ensure(self, key: str, kind: str, *, at: datetime) -> CloudSandbox:
-        return self._rows.setdefault(key, CloudSandbox(key=key, kind=kind))
+    async def ensure(
+        self, key: str, kind: str, *, at: datetime, owner: str | None = None
+    ) -> CloudSandbox:
+        row = self._rows.setdefault(key, CloudSandbox(key=key, kind=kind, owner_id=owner))
+        if owner is not None and row.owner_id is None:
+            row = self._rows[key] = _dc_replace(row, owner_id=owner)
+        return row
 
     async def get(self, key: str) -> CloudSandbox | None:
         return self._rows.get(key)
 
     async def list_keys(self, *, kind: str) -> list[str]:
         return sorted(key for key, row in self._rows.items() if row.kind == kind)
+
+    async def list_rows(self) -> list[CloudSandbox]:
+        return sorted(self._rows.values(), key=lambda row: row.key)
+
+    async def list_for_owner(self, owner: str) -> list[CloudSandbox]:
+        return [row for row in await self.list_rows() if row.owner_id == owner]
 
     async def attach(
         self, key: str, sandbox_id: str, *, expected_checkpoint: str | None, at: datetime

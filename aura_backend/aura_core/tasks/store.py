@@ -23,7 +23,10 @@ from typing import Any, Mapping
 
 from ..history.cache_log import CacheLog, owner_digest
 from ..observability.logging import get_logger
-from .models import AgentTask
+from .models import AgentTask, TaskStatus
+
+#: The one owner key of the all-owners index (it names nobody; ``CacheLog`` digests it).
+_ALL = "*"
 
 __all__ = ["AgentTaskStore"]
 
@@ -33,12 +36,15 @@ logger = get_logger("tasks.store")
 class AgentTaskStore:
     def __init__(
         self, cache: Any, *, record_ttl_s: int = 7 * 86_400, idempotency_ttl_s: int = 86_400,
-        window: int = 200,
+        window: int = 200, live_window: int = 1000,
     ) -> None:
         self._cache = cache
         self._ttl = int(record_ttl_s)
         self._idem_ttl = int(idempotency_ttl_s)
         self._index = CacheLog(cache, namespace="aura:task:idx:v1", ttl_s=self._ttl, window=window)
+        # Every owner's newest tasks in one place: the cache has no scan, and recovery after a
+        # restart has to find tasks whose owner nobody is vouching for (KAN-191).
+        self._all = CacheLog(cache, namespace="aura:task:all:v1", ttl_s=self._ttl, window=live_window)
 
     # -- keys ----------------------------------------------------------------------------
 
@@ -64,6 +70,7 @@ class AgentTaskStore:
             ttl_s=self._ttl,
         )
         await self._index.append(task.owner, {"id": task.id})
+        await self._all.append(_ALL, {"id": task.id, "owner": task.owner})
 
     async def _write(self, task: AgentTask) -> None:
         await self._cache.set(
@@ -132,6 +139,50 @@ class AgentTaskStore:
             if len(out) >= limit:
                 break
         return out
+
+    # -- recovery (KAN-191) ------------------------------------------------------------------
+
+    async def live_tasks(self, *, limit: int | None = None) -> list[AgentTask]:
+        """Queued or running tasks among the newest created, of every owner, newest first."""
+        entries = await self._all.recent(_ALL, limit)
+        pairs = [(e["owner"], e["id"]) for e in entries
+                 if isinstance(e.get("owner"), str) and isinstance(e.get("id"), str)]
+        keys = {self._record_key(o, i): o for o, i in pairs}
+        found = await self._cache.get_many(list(keys))
+        out: list[AgentTask] = []
+        for key, owner in keys.items():
+            task = self._decode(owner, found.get(key))
+            if task is not None and task.status in TaskStatus.LIVE:
+                out.append(task)
+        return out
+
+    async def set_reservation(self, owner: str, task_id: str, reservation: Mapping[str, Any] | None) -> None:
+        """What was reserved for this task (a plan message), so a process that did not take the
+        reservation can still give it back. ``None`` clears it."""
+        key = self._reservation_key(owner, task_id)
+        if reservation is None:
+            await self._cache.delete(key)
+            return
+        await self._cache.set(key, json.dumps(dict(reservation)).encode("utf-8"), ttl_s=self._ttl)
+
+    async def reservation(self, owner: str, task_id: str) -> dict[str, Any] | None:
+        blob = await self._cache.get(self._reservation_key(owner, task_id))
+        if blob is None:
+            return None
+        try:
+            decoded = json.loads(blob)
+        except ValueError:
+            return None
+        return decoded if isinstance(decoded, dict) else None
+
+    async def claim_once(self, owner: str, scope: str, key: str) -> bool:
+        """``True`` for exactly one caller across every worker (an atomic ``incr``): used so one
+        process recovers a task and one gives its reservation back."""
+        return await self.claim_idempotency(owner, scope, key)
+
+    @staticmethod
+    def _reservation_key(owner: str, task_id: str) -> str:
+        return f"aura:task:resv:v1:{owner_digest(owner)}:{task_id}"
 
     # -- idempotency ---------------------------------------------------------------------
 

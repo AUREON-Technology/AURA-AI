@@ -66,6 +66,13 @@ final _en = AppLocalizationsEn();
 /// connection error, so no Retry card: the consent sheet is the remedy, and agreeing resends.
 final String kChatEngineerConsentNeededText = _en.engineerConsentNeededNotice;
 
+/// Assistant-row text for a turn whose chosen model needs the person's confirmation to receive the
+/// chat's content (`model_override_required`), and for one whose chosen model cannot answer
+/// (`model_unavailable`). Nothing was sent to any other model; the dialog that follows is the remedy,
+/// so neither gets a Retry card.
+final String kChatModelOverrideNeededText = _en.chatModelOverrideNeededNotice;
+final String kChatModelUnavailableText = _en.chatModelUnavailableNotice;
+
 /// Assistant-row text for an Engineer turn refused with `user_quota_exhausted` (D-05), naming
 /// the reset moment from `details.reset_at` in this device's local time. No Retry card: the
 /// same turn is refused until then.
@@ -104,6 +111,8 @@ String chatUnavailableText(Object? details, {String? agentId}) {
 /// not one of them. The limit row keeps its stored reset time and only rewraps it.
 String? localizedEngineerRefusal(String content, AppLocalizations l10n) {
   if (content == kChatEngineerConsentNeededText) return l10n.engineerConsentNeededNotice;
+  if (content == kChatModelOverrideNeededText) return l10n.chatModelOverrideNeededNotice;
+  if (content == kChatModelUnavailableText) return l10n.chatModelUnavailableNotice;
   if (content == _en.engineerUnavailableNotice) return l10n.engineerUnavailableNotice;
   if (content == _en.chatPrivateContentUnavailableNotice) return l10n.chatPrivateContentUnavailableNotice;
   if (content == _en.engineerLimitReachedNoTime) return l10n.engineerLimitReachedNoTime;
@@ -122,6 +131,16 @@ String? localizedEngineerRefusal(String content, AppLocalizations l10n) {
 
 bool isChatConnectionErrorText(String text) =>
     text.startsWith(kChatConnectionErrorPrefix);
+
+/// True when [content] is the row of a turn that was refused or withheld, so it gave no answer.
+/// Not [kChatApprovalAlreadyUsedText]: that turn ran, and only its answer was lost.
+bool isChatRefusedText(String content) =>
+    isChatPlanLimitText(content) ||
+    content == kChatWithheldText ||
+    content == kChatBlockedText ||
+    content == kChatFeatureUnavailableText ||
+    content == kChatApprovalExpiredText ||
+    localizedEngineerRefusal(content, _en) != null;
 
 /// True when [error] means the host was unreachable (socket, TLS handshake,
 /// connect timeout, or an [http.ClientException] wrapping the same).

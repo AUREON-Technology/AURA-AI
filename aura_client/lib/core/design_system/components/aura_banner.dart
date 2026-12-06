@@ -47,42 +47,51 @@ class AuraBanner extends StatelessWidget {
     };
     final showAction = actionLabel != null && onAction != null;
 
-    return Semantics(
-      liveRegion: true,
-      label: semanticLabel ?? message,
-      excludeSemantics: true,
-      child: Material(
-        color: accent.withValues(alpha: 0.12),
-        child: Padding(
-          padding: const EdgeInsets.symmetric(
-            horizontal: AuraSpacing.lg,
-            vertical: AuraSpacing.sm,
-          ),
-          child: Row(
-            children: [
-              Icon(icon, size: 18, color: accent),
-              const SizedBox(width: AuraSpacing.sm),
-              Expanded(
-                child: Text(
-                  message,
-                  style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                        color: palette.textPrimary,
+    // The message is one merged live-region label; the action sits OUTSIDE that
+    // `excludeSemantics` node so Review/Retry stays a focusable button for TalkBack and
+    // VoiceOver (UI-006). Wrapping the whole Row used to drop it from the tree.
+    return Material(
+      color: accent.withValues(alpha: 0.12),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(
+          horizontal: AuraSpacing.lg,
+          vertical: AuraSpacing.sm,
+        ),
+        child: Row(
+          children: [
+            Expanded(
+              child: Semantics(
+                liveRegion: true,
+                label: semanticLabel ?? message,
+                excludeSemantics: true,
+                child: Row(
+                  children: [
+                    Icon(icon, size: 18, color: accent),
+                    const SizedBox(width: AuraSpacing.sm),
+                    Expanded(
+                      child: Text(
+                        message,
+                        style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                              color: palette.textPrimary,
+                            ),
                       ),
+                    ),
+                  ],
                 ),
               ),
-              if (showAction) ...[
-                const SizedBox(width: AuraSpacing.sm),
-                TextButton(
-                  onPressed: onAction,
-                  style: TextButton.styleFrom(
-                    visualDensity: VisualDensity.compact,
-                    foregroundColor: accent,
-                  ),
-                  child: Text(actionLabel!),
+            ),
+            if (showAction) ...[
+              const SizedBox(width: AuraSpacing.sm),
+              TextButton(
+                onPressed: onAction,
+                style: TextButton.styleFrom(
+                  visualDensity: VisualDensity.compact,
+                  foregroundColor: accent,
                 ),
-              ],
+                child: Text(actionLabel!),
+              ),
             ],
-          ),
+          ],
         ),
       ),
     );

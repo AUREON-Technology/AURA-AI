@@ -896,6 +896,12 @@ abstract class AppLocalizations {
   /// **'AURA AI'**
   String get appName;
 
+  /// Product name shown on the sign-in screen of the desktop IDE (Windows, Linux)
+  ///
+  /// In en, this message translates to:
+  /// **'AURA AI IDE'**
+  String get appNameIde;
+
   /// Generic cancel action
   ///
   /// In en, this message translates to:
@@ -955,6 +961,12 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'You\'ve been signed out: your plan no longer includes the Engineer on your computer. Upgrade to Pro or Team, then sign in again — everything on this device is still here.'**
   String get loginSessionEndedPlanRequired;
+
+  /// Banner on the login page after a sign-out whose local data wipe failed
+  ///
+  /// In en, this message translates to:
+  /// **'You\'re signed out, but this device could not erase its saved data. It will be removed the next time you sign in.'**
+  String get loginSignOutWipeFailed;
 
   /// Native Google sign-in button
   ///
@@ -1118,7 +1130,7 @@ abstract class AppLocalizations {
   /// **'Ask {persona} anything...'**
   String chatComposerHint(String persona);
 
-  /// Composer Stop button tooltip/label (mirrors kStopGeneratingLabel)
+  /// Composer Stop button tooltip/label
   ///
   /// In en, this message translates to:
   /// **'Stop generating'**
@@ -3098,10 +3110,10 @@ abstract class AppLocalizations {
   /// **'Keep it'**
   String get controlCenterKeepIt;
 
-  /// Agent Review panel: header title
+  /// Desktop IDE Source Control: header of the Agent tasks section
   ///
   /// In en, this message translates to:
-  /// **'Agent Review'**
+  /// **'Agent tasks'**
   String get controlCenterTitle;
 
   /// Control Center: no isolated Engineer tasks yet. True since WP4: every Engineer turn on the computer asks for its own worktree (D-09)
@@ -3407,7 +3419,7 @@ abstract class AppLocalizations {
   /// IDE Agent panel: explanation when Engineer is locked
   ///
   /// In en, this message translates to:
-  /// **'The Engineer isn\'t part of this workspace. It comes with the Pro and Team plans, or an operator can grant it to your role. Until then, messages from here would be answered by the general assistant instead.'**
+  /// **'The Engineer isn\'t part of this workspace. It comes with the Pro and Team plans. Until then, messages from here would be answered by the general assistant instead.'**
   String get agentLockedMessage;
 
   /// Desktop Engineer panel: Engineer is locked in the active workspace but included in another of the person's workspaces
@@ -3773,7 +3785,7 @@ abstract class AppLocalizations {
   /// GitHub connection page: explanation while not connected
   ///
   /// In en, this message translates to:
-  /// **'Connect your own GitHub account so the engineer agent (opening PRs, reading issues, committing files) acts on the repositories you choose, instead of relying on a shared token an operator configured.'**
+  /// **'Connect your own GitHub account so the engineer agent (opening PRs, reading issues, committing files) acts on the repositories you choose.'**
   String get engineeringGithubDisconnectedBody;
 
   /// GitHub connection page: button to disconnect
@@ -4478,65 +4490,83 @@ abstract class AppLocalizations {
   /// **'Explorer (Ctrl+B)'**
   String get ideActivityExplorerTooltip;
 
-  /// Desktop IDE activity bar: Quick Open item label
-  ///
-  /// In en, this message translates to:
-  /// **'Go to File'**
-  String get ideActivityGoToFile;
-
-  /// Desktop IDE activity bar: Quick Open item tooltip with its shortcut
-  ///
-  /// In en, this message translates to:
-  /// **'Go to File (Ctrl+P)'**
-  String get ideActivityGoToFileTooltip;
-
   /// Desktop IDE activity bar: Source Control (Git) item label and tooltip
   ///
   /// In en, this message translates to:
   /// **'Source Control'**
   String get ideActivitySourceControl;
 
-  /// Desktop IDE activity bar: AI agent panel item label
-  ///
-  /// In en, this message translates to:
-  /// **'AURA Agents'**
-  String get ideActivityAgents;
-
-  /// Desktop IDE activity bar: AI agent panel item tooltip with its shortcut
-  ///
-  /// In en, this message translates to:
-  /// **'AURA Agents (Ctrl+J)'**
-  String get ideActivityAgentsTooltip;
-
-  /// Desktop IDE activity bar: Control Center item tooltip
-  ///
-  /// In en, this message translates to:
-  /// **'AURA Control Center'**
-  String get ideActivityControlCenterTooltip;
-
-  /// Desktop IDE activity bar: bottom panel toggle label
-  ///
-  /// In en, this message translates to:
-  /// **'Panel'**
-  String get ideActivityPanel;
-
-  /// Desktop IDE activity bar: bottom panel toggle tooltip with its shortcut
-  ///
-  /// In en, this message translates to:
-  /// **'Terminal, Output & Problems (Ctrl+Shift+J)'**
-  String get ideActivityPanelTooltip;
-
-  /// Desktop IDE activity bar: opens the app's Settings (You) screen
+  /// Desktop IDE activity bar: opens the IDE's Settings view
   ///
   /// In en, this message translates to:
   /// **'Settings and sign out'**
   String get ideActivitySettings;
 
-  /// Desktop IDE activity bar: screen-reader label of the bottom panel toggle when it carries a problem-count badge
+  /// Desktop IDE activity bar: connectors (not available yet)
   ///
   /// In en, this message translates to:
-  /// **'Panel, {count, plural, =1{1 problem} other{{count} problems}}'**
-  String ideActivityPanelProblems(int count);
+  /// **'Connectors'**
+  String get ideActivityConnectors;
+
+  /// Desktop IDE activity bar: the testing view (not available yet)
+  ///
+  /// In en, this message translates to:
+  /// **'Test & Debug'**
+  String get ideActivityTestAndDebug;
+
+  /// Desktop IDE activity bar: search across files (not available yet)
+  ///
+  /// In en, this message translates to:
+  /// **'Search'**
+  String get ideActivitySearch;
+
+  /// Desktop IDE activity bar: remote explorer (not available yet)
+  ///
+  /// In en, this message translates to:
+  /// **'Remote Explorer'**
+  String get ideActivityRemoteExplorer;
+
+  /// Desktop IDE activity bar: extensions (not available yet)
+  ///
+  /// In en, this message translates to:
+  /// **'Extensions'**
+  String get ideActivityExtensions;
+
+  /// Desktop IDE activity bar: screen-reader label of Source Control when its badge counts changed files plus agent tasks
+  ///
+  /// In en, this message translates to:
+  /// **'Source Control, {count, plural, =1{1 pending item} other{{count} pending items}}'**
+  String ideActivitySourceControlBadge(int count);
+
+  /// Desktop IDE Explorer: header of the symbol outline section (not available yet)
+  ///
+  /// In en, this message translates to:
+  /// **'Outline'**
+  String get ideExplorerOutline;
+
+  /// Desktop IDE Explorer: header of the file history section (not available yet)
+  ///
+  /// In en, this message translates to:
+  /// **'Timeline'**
+  String get ideExplorerTimeline;
+
+  /// Desktop IDE bottom panel: forwarded ports tab (not available yet)
+  ///
+  /// In en, this message translates to:
+  /// **'Ports'**
+  String get ideBottomPorts;
+
+  /// Desktop IDE bottom panel: comments tab (not available yet)
+  ///
+  /// In en, this message translates to:
+  /// **'Comments'**
+  String get ideBottomComments;
+
+  /// Desktop IDE empty editor: beside the keyboard shortcut that opens the chat
+  ///
+  /// In en, this message translates to:
+  /// **'Code with Agent'**
+  String get ideEmptyCodeWithAgent;
 
   /// Desktop IDE bottom panel: Terminal tab
   ///
@@ -4628,13 +4658,19 @@ abstract class AppLocalizations {
   /// **'Show Source Control'**
   String get ideCmdShowSourceControl;
 
-  /// Desktop IDE command palette
+  /// Desktop IDE command palette: opens Source Control, which holds the Agent tasks section
   ///
   /// In en, this message translates to:
-  /// **'Show AURA Control Center'**
-  String get ideCmdShowControlCenter;
+  /// **'Show Agent Tasks'**
+  String get ideCmdShowAgentTasks;
 
-  /// Desktop IDE command palette: opens the app's Settings (You) screen
+  /// Desktop IDE: tooltip on a greyed control whose feature is not built yet
+  ///
+  /// In en, this message translates to:
+  /// **'Not available yet'**
+  String get ideNotAvailableYet;
+
+  /// Desktop IDE command palette: opens the IDE's Settings view
   ///
   /// In en, this message translates to:
   /// **'Open Settings'**
@@ -4795,6 +4831,54 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Mixed'**
   String get ideStatusLineEndingMixed;
+
+  /// Desktop IDE status bar: tooltip and screen reader label of the branch item
+  ///
+  /// In en, this message translates to:
+  /// **'{branch}, open Source Control'**
+  String ideStatusBranchTooltip(String branch);
+
+  /// Desktop IDE status bar: tooltip and screen reader label of the error and warning counts
+  ///
+  /// In en, this message translates to:
+  /// **'{errors, plural, =1{1 error} other{{errors} errors}}, {warnings, plural, =1{1 warning} other{{warnings} warnings}}'**
+  String ideStatusProblems(int errors, int warnings);
+
+  /// Desktop IDE status bar: tooltip of the error and warning counts when no scan of the open folder has succeeded
+  ///
+  /// In en, this message translates to:
+  /// **'Not checked yet'**
+  String get ideStatusProblemsUnchecked;
+
+  /// Desktop IDE status bar: indentation settings (not available yet)
+  ///
+  /// In en, this message translates to:
+  /// **'Tab Settings'**
+  String get ideStatusTabSettings;
+
+  /// Desktop IDE status bar: the open file is of no known language
+  ///
+  /// In en, this message translates to:
+  /// **'Plain Text'**
+  String get ideStatusPlainText;
+
+  /// Desktop IDE status bar: opens the account settings. A product name
+  ///
+  /// In en, this message translates to:
+  /// **'AURA'**
+  String get ideStatusAccount;
+
+  /// Desktop IDE status bar: the bell and the title of what it opens
+  ///
+  /// In en, this message translates to:
+  /// **'Notifications'**
+  String get ideStatusNotifications;
+
+  /// Desktop IDE status bar: the bell has nothing to list
+  ///
+  /// In en, this message translates to:
+  /// **'No new notifications'**
+  String get ideStatusNoNotifications;
 
   /// Desktop update dialog title (rollback)
   ///
@@ -9195,7 +9279,7 @@ abstract class AppLocalizations {
   /// Web desktop sign-in page: shown under the success message
   ///
   /// In en, this message translates to:
-  /// **'If nothing happens, switch back to the desktop app. You can close this tab.'**
+  /// **'If the desktop app did not pick it up, use the button above (it works once and expires in a minute), or start again from the desktop app. You can close this tab afterwards.'**
   String get desktopSignInDoneHint;
 
   /// Web desktop sign-in page: the link is missing its parameters or points somewhere other than this computer's desktop app
@@ -9255,7 +9339,7 @@ abstract class AppLocalizations {
   /// Engineer history: app bar button to the agent tasks screen
   ///
   /// In en, this message translates to:
-  /// **'Projects and tasks'**
+  /// **'Builds'**
   String get engineeringTasksTooltip;
 
   /// Engineer history: app bar button to run search
@@ -9273,7 +9357,7 @@ abstract class AppLocalizations {
   /// Agent tasks screen title
   ///
   /// In en, this message translates to:
-  /// **'Projects and tasks'**
+  /// **'Builds'**
   String get agentTasksTitle;
 
   /// Agent tasks: goal field hint
@@ -9363,7 +9447,7 @@ abstract class AppLocalizations {
   /// Agent tasks: header of the list the server holds
   ///
   /// In en, this message translates to:
-  /// **'Recent projects and tasks'**
+  /// **'Recent builds'**
   String get agentTasksSentTitle;
 
   /// Agent tasks: empty state title
@@ -11235,7 +11319,7 @@ abstract class AppLocalizations {
   /// New project page title and entry-point label
   ///
   /// In en, this message translates to:
-  /// **'New project'**
+  /// **'New build'**
   String get newProjectTitle;
 
   /// New project: spec field label
@@ -11247,7 +11331,7 @@ abstract class AppLocalizations {
   /// New project: spec field hint
   ///
   /// In en, this message translates to:
-  /// **'Describe the project: what it does, who uses it, the features, any technology you want, and how you will know it is done.'**
+  /// **'Describe what to build: what it does, who uses it, the features, any technology you want, and how you will know it is done.'**
   String get newProjectSpecHint;
 
   /// New project: characters used of the limit
@@ -11343,7 +11427,7 @@ abstract class AppLocalizations {
   /// New project: no repository, cloud
   ///
   /// In en, this message translates to:
-  /// **'Without a repository, a cloud project is delivered as a ZIP you download.'**
+  /// **'Without a repository, a cloud build is delivered as a ZIP you download.'**
   String get newProjectNoRepoCloud;
 
   /// New project: no repository, desktop
@@ -11439,7 +11523,7 @@ abstract class AppLocalizations {
   /// Notification: an Engineer task ended successfully
   ///
   /// In en, this message translates to:
-  /// **'Project finished'**
+  /// **'Build finished'**
   String get notifTaskFinishedTitle;
 
   /// Notification body
@@ -11451,7 +11535,7 @@ abstract class AppLocalizations {
   /// Notification: an Engineer task failed or was cancelled
   ///
   /// In en, this message translates to:
-  /// **'Project stopped'**
+  /// **'Build stopped'**
   String get notifTaskStoppedTitle;
 
   /// Notification body
@@ -11487,7 +11571,7 @@ abstract class AppLocalizations {
   /// Task detail: progress note
   ///
   /// In en, this message translates to:
-  /// **'A project can take several minutes. You can leave this page; you will be notified when it needs you or is done.'**
+  /// **'A build can take several minutes. You can leave this page; you will be notified when it needs you or is done.'**
   String get agentTaskLongNote;
 
   /// Task detail: the step running now, from the task's progress
@@ -11505,7 +11589,7 @@ abstract class AppLocalizations {
   /// New project: why This computer is disabled
   ///
   /// In en, this message translates to:
-  /// **'No computer is connected. Open AURA Desktop and sign in to run the project there.'**
+  /// **'No computer is connected. Open AURA Desktop and sign in to run the build there.'**
   String get newProjectRunsDesktopOffline;
 
   /// Web, wide window: the task detail pane before a task is chosen
@@ -11541,13 +11625,13 @@ abstract class AppLocalizations {
   /// Engineer page: projects that are not finished
   ///
   /// In en, this message translates to:
-  /// **'Projects in progress'**
+  /// **'Builds in progress'**
   String get historyProjectsHeading;
 
   /// Engineer page: open the projects list
   ///
   /// In en, this message translates to:
-  /// **'See all projects'**
+  /// **'See all builds'**
   String get historySeeAllProjects;
 
   /// Task failed: no provider may receive sensitive content (capability_unavailable, data_classification sensitive)
@@ -11645,6 +11729,2734 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Check now'**
   String get engineeringGithubCheckNow;
+
+  /// Desktop IDE Settings view: header
+  ///
+  /// In en, this message translates to:
+  /// **'Settings'**
+  String get ideSettingsTitle;
+
+  /// Desktop IDE Settings view: tooltip of the close button
+  ///
+  /// In en, this message translates to:
+  /// **'Close Settings'**
+  String get ideSettingsClose;
+
+  /// Desktop IDE Settings view: search box hint (not available yet)
+  ///
+  /// In en, this message translates to:
+  /// **'Search settings'**
+  String get ideSettingsSearch;
+
+  /// Desktop IDE Settings view: category
+  ///
+  /// In en, this message translates to:
+  /// **'Commonly Used'**
+  String get ideSettingsCommonlyUsed;
+
+  /// Desktop IDE Settings view: category
+  ///
+  /// In en, this message translates to:
+  /// **'Text Editor'**
+  String get ideSettingsTextEditor;
+
+  /// Desktop IDE Settings view: category
+  ///
+  /// In en, this message translates to:
+  /// **'Workbench'**
+  String get ideSettingsWorkbench;
+
+  /// Desktop IDE Settings view: category
+  ///
+  /// In en, this message translates to:
+  /// **'Window'**
+  String get ideSettingsWindow;
+
+  /// Desktop IDE Settings view: category
+  ///
+  /// In en, this message translates to:
+  /// **'Features'**
+  String get ideSettingsFeatures;
+
+  /// Desktop IDE Settings view: category
+  ///
+  /// In en, this message translates to:
+  /// **'Agent'**
+  String get ideSettingsAgent;
+
+  /// Desktop IDE Settings view: category
+  ///
+  /// In en, this message translates to:
+  /// **'Remote Control'**
+  String get ideSettingsRemoteControl;
+
+  /// Desktop IDE Settings view: category
+  ///
+  /// In en, this message translates to:
+  /// **'Extensions'**
+  String get ideSettingsExtensions;
+
+  /// Desktop IDE Settings view: setting name
+  ///
+  /// In en, this message translates to:
+  /// **'Color Theme'**
+  String get ideSettingsColorTheme;
+
+  /// Desktop IDE Settings view: what the Color Theme setting does
+  ///
+  /// In en, this message translates to:
+  /// **'Specifies the color theme used in the workbench.'**
+  String get ideSettingsColorThemeDescription;
+
+  /// Desktop IDE Settings view: Remote Control when aura_hostd is not running
+  ///
+  /// In en, this message translates to:
+  /// **'The host daemon isn\'t running, so remote control can\'t be changed here.'**
+  String get ideSettingsDaemonOffline;
+
+  /// Desktop IDE Settings view: subtitle of the Profile row, which holds sign-out
+  ///
+  /// In en, this message translates to:
+  /// **'Signed-in account, security and sign out'**
+  String get ideSettingsProfileSubtitle;
+
+  /// Desktop IDE Settings view: opens the app's You screen
+  ///
+  /// In en, this message translates to:
+  /// **'All account settings'**
+  String get ideSettingsAllAccount;
+
+  /// Desktop IDE command palette: why a command that edits the open file is disabled while Settings is shown
+  ///
+  /// In en, this message translates to:
+  /// **'Settings is covering the file'**
+  String get ideCmdSettingsCoversFile;
+
+  /// Desktop IDE menu bar: File menu
+  ///
+  /// In en, this message translates to:
+  /// **'File'**
+  String get ideMenuFile;
+
+  /// Desktop IDE menu bar: Edit menu
+  ///
+  /// In en, this message translates to:
+  /// **'Edit'**
+  String get ideMenuEdit;
+
+  /// Desktop IDE menu bar: Selection menu
+  ///
+  /// In en, this message translates to:
+  /// **'Selection'**
+  String get ideMenuSelection;
+
+  /// Desktop IDE menu bar: View menu
+  ///
+  /// In en, this message translates to:
+  /// **'View'**
+  String get ideMenuView;
+
+  /// Desktop IDE menu bar: Go menu
+  ///
+  /// In en, this message translates to:
+  /// **'Go'**
+  String get ideMenuGo;
+
+  /// Desktop IDE menu bar: Run menu, and the Run view in the View menu
+  ///
+  /// In en, this message translates to:
+  /// **'Run'**
+  String get ideMenuRun;
+
+  /// Desktop IDE menu bar: Terminal menu
+  ///
+  /// In en, this message translates to:
+  /// **'Terminal'**
+  String get ideMenuTerminal;
+
+  /// Desktop IDE menu bar: Help menu
+  ///
+  /// In en, this message translates to:
+  /// **'Help'**
+  String get ideMenuHelp;
+
+  /// Desktop IDE title bar: the one button that holds every menu on a narrow window
+  ///
+  /// In en, this message translates to:
+  /// **'Application menu'**
+  String get ideMenuApplication;
+
+  /// Desktop IDE File menu entry
+  ///
+  /// In en, this message translates to:
+  /// **'New File'**
+  String get ideMenuNewFile;
+
+  /// Desktop IDE File menu entry
+  ///
+  /// In en, this message translates to:
+  /// **'New Window'**
+  String get ideMenuNewWindow;
+
+  /// Desktop IDE File menu entry
+  ///
+  /// In en, this message translates to:
+  /// **'Open File...'**
+  String get ideMenuOpenFile;
+
+  /// Desktop IDE File menu entry, and its command in the palette
+  ///
+  /// In en, this message translates to:
+  /// **'Open Folder...'**
+  String get ideMenuOpenFolder;
+
+  /// Desktop IDE File menu entry
+  ///
+  /// In en, this message translates to:
+  /// **'Open Recent'**
+  String get ideMenuOpenRecent;
+
+  /// Desktop IDE File menu entry
+  ///
+  /// In en, this message translates to:
+  /// **'Save'**
+  String get ideMenuSave;
+
+  /// Desktop IDE File menu entry
+  ///
+  /// In en, this message translates to:
+  /// **'Save As...'**
+  String get ideMenuSaveAs;
+
+  /// Desktop IDE File menu entry
+  ///
+  /// In en, this message translates to:
+  /// **'Save All'**
+  String get ideMenuSaveAll;
+
+  /// Desktop IDE File menu entry
+  ///
+  /// In en, this message translates to:
+  /// **'Auto Save'**
+  String get ideMenuAutoSave;
+
+  /// Desktop IDE File menu entry: opens the IDE's Settings
+  ///
+  /// In en, this message translates to:
+  /// **'Preferences'**
+  String get ideMenuPreferences;
+
+  /// Desktop IDE File menu entry
+  ///
+  /// In en, this message translates to:
+  /// **'Close Folder'**
+  String get ideMenuCloseFolder;
+
+  /// Desktop IDE File menu entry: closes the app
+  ///
+  /// In en, this message translates to:
+  /// **'Exit'**
+  String get ideMenuExit;
+
+  /// Desktop IDE Edit menu entry, and its command
+  ///
+  /// In en, this message translates to:
+  /// **'Undo'**
+  String get ideMenuUndo;
+
+  /// Desktop IDE Edit menu entry, and its command
+  ///
+  /// In en, this message translates to:
+  /// **'Redo'**
+  String get ideMenuRedo;
+
+  /// Desktop IDE Edit menu entry, and its command
+  ///
+  /// In en, this message translates to:
+  /// **'Cut'**
+  String get ideMenuCut;
+
+  /// Desktop IDE Edit menu entry, and its command
+  ///
+  /// In en, this message translates to:
+  /// **'Copy'**
+  String get ideMenuCopy;
+
+  /// Desktop IDE Edit menu entry, and its command
+  ///
+  /// In en, this message translates to:
+  /// **'Paste'**
+  String get ideMenuPaste;
+
+  /// Desktop IDE Edit menu entry
+  ///
+  /// In en, this message translates to:
+  /// **'Find'**
+  String get ideMenuFind;
+
+  /// Desktop IDE Edit menu entry
+  ///
+  /// In en, this message translates to:
+  /// **'Replace'**
+  String get ideMenuReplace;
+
+  /// Desktop IDE Edit menu entry
+  ///
+  /// In en, this message translates to:
+  /// **'Find in Files'**
+  String get ideMenuFindInFiles;
+
+  /// Desktop IDE Edit menu entry
+  ///
+  /// In en, this message translates to:
+  /// **'Toggle Line Comment'**
+  String get ideMenuToggleLineComment;
+
+  /// Desktop IDE Edit menu entry
+  ///
+  /// In en, this message translates to:
+  /// **'Toggle Block Comment'**
+  String get ideMenuToggleBlockComment;
+
+  /// Desktop IDE Selection menu entry, and its command
+  ///
+  /// In en, this message translates to:
+  /// **'Select All'**
+  String get ideMenuSelectAll;
+
+  /// Desktop IDE Selection menu entry
+  ///
+  /// In en, this message translates to:
+  /// **'Expand Selection'**
+  String get ideMenuExpandSelection;
+
+  /// Desktop IDE Selection menu entry
+  ///
+  /// In en, this message translates to:
+  /// **'Shrink Selection'**
+  String get ideMenuShrinkSelection;
+
+  /// Desktop IDE Selection menu entry
+  ///
+  /// In en, this message translates to:
+  /// **'Copy Line Up'**
+  String get ideMenuCopyLineUp;
+
+  /// Desktop IDE Selection menu entry
+  ///
+  /// In en, this message translates to:
+  /// **'Copy Line Down'**
+  String get ideMenuCopyLineDown;
+
+  /// Desktop IDE Selection menu entry
+  ///
+  /// In en, this message translates to:
+  /// **'Move Line Up'**
+  String get ideMenuMoveLineUp;
+
+  /// Desktop IDE Selection menu entry
+  ///
+  /// In en, this message translates to:
+  /// **'Move Line Down'**
+  String get ideMenuMoveLineDown;
+
+  /// Desktop IDE Selection menu entry
+  ///
+  /// In en, this message translates to:
+  /// **'Add Cursor Above'**
+  String get ideMenuAddCursorAbove;
+
+  /// Desktop IDE Selection menu entry
+  ///
+  /// In en, this message translates to:
+  /// **'Add Cursor Below'**
+  String get ideMenuAddCursorBelow;
+
+  /// Desktop IDE View menu entry: opens the command palette
+  ///
+  /// In en, this message translates to:
+  /// **'Command Palette...'**
+  String get ideMenuCommandPalette;
+
+  /// Desktop IDE View menu entry
+  ///
+  /// In en, this message translates to:
+  /// **'Open View...'**
+  String get ideMenuOpenView;
+
+  /// Desktop IDE View menu entry
+  ///
+  /// In en, this message translates to:
+  /// **'Appearance'**
+  String get ideMenuAppearance;
+
+  /// Desktop IDE View menu entry
+  ///
+  /// In en, this message translates to:
+  /// **'Editor Layout'**
+  String get ideMenuEditorLayout;
+
+  /// Desktop IDE View menu entry
+  ///
+  /// In en, this message translates to:
+  /// **'Explorer'**
+  String get ideMenuExplorer;
+
+  /// Desktop IDE View menu entry: the Search view
+  ///
+  /// In en, this message translates to:
+  /// **'Search'**
+  String get ideMenuSearch;
+
+  /// Desktop IDE View menu entry
+  ///
+  /// In en, this message translates to:
+  /// **'Source Control'**
+  String get ideMenuSourceControl;
+
+  /// Desktop IDE View menu entry: opens Source Control, which holds the Agent tasks section
+  ///
+  /// In en, this message translates to:
+  /// **'Agent Tasks'**
+  String get ideMenuAgentTasks;
+
+  /// Desktop IDE View menu entry: shows or hides the chat panel
+  ///
+  /// In en, this message translates to:
+  /// **'Chat'**
+  String get ideMenuChat;
+
+  /// Desktop IDE View menu entry
+  ///
+  /// In en, this message translates to:
+  /// **'Extensions'**
+  String get ideMenuExtensions;
+
+  /// Desktop IDE Go menu entry
+  ///
+  /// In en, this message translates to:
+  /// **'Back'**
+  String get ideMenuBack;
+
+  /// Desktop IDE Go menu entry
+  ///
+  /// In en, this message translates to:
+  /// **'Forward'**
+  String get ideMenuForward;
+
+  /// Desktop IDE Go menu entry
+  ///
+  /// In en, this message translates to:
+  /// **'Go to Symbol...'**
+  String get ideMenuGoToSymbol;
+
+  /// Desktop IDE Go menu entry
+  ///
+  /// In en, this message translates to:
+  /// **'Go to Definition'**
+  String get ideMenuGoToDefinition;
+
+  /// Desktop IDE Go menu entry
+  ///
+  /// In en, this message translates to:
+  /// **'Go to Line/Column...'**
+  String get ideMenuGoToLine;
+
+  /// Desktop IDE Go menu entry
+  ///
+  /// In en, this message translates to:
+  /// **'Next Problem'**
+  String get ideMenuNextProblem;
+
+  /// Desktop IDE Go menu entry
+  ///
+  /// In en, this message translates to:
+  /// **'Previous Problem'**
+  String get ideMenuPreviousProblem;
+
+  /// Desktop IDE Run menu entry
+  ///
+  /// In en, this message translates to:
+  /// **'Start Debugging'**
+  String get ideMenuStartDebugging;
+
+  /// Desktop IDE Run menu entry
+  ///
+  /// In en, this message translates to:
+  /// **'Run Without Debugging'**
+  String get ideMenuRunWithoutDebugging;
+
+  /// Desktop IDE Run menu entry
+  ///
+  /// In en, this message translates to:
+  /// **'Stop Debugging'**
+  String get ideMenuStopDebugging;
+
+  /// Desktop IDE Run menu entry
+  ///
+  /// In en, this message translates to:
+  /// **'Restart Debugging'**
+  String get ideMenuRestartDebugging;
+
+  /// Desktop IDE Run menu entry
+  ///
+  /// In en, this message translates to:
+  /// **'Open Configurations'**
+  String get ideMenuOpenConfigurations;
+
+  /// Desktop IDE Run menu entry
+  ///
+  /// In en, this message translates to:
+  /// **'Add Configuration...'**
+  String get ideMenuAddConfiguration;
+
+  /// Desktop IDE Run menu entry
+  ///
+  /// In en, this message translates to:
+  /// **'Step Over'**
+  String get ideMenuStepOver;
+
+  /// Desktop IDE Run menu entry
+  ///
+  /// In en, this message translates to:
+  /// **'Step Into'**
+  String get ideMenuStepInto;
+
+  /// Desktop IDE Run menu entry
+  ///
+  /// In en, this message translates to:
+  /// **'Step Out'**
+  String get ideMenuStepOut;
+
+  /// Desktop IDE Run menu entry
+  ///
+  /// In en, this message translates to:
+  /// **'Toggle Breakpoint'**
+  String get ideMenuToggleBreakpoint;
+
+  /// Desktop IDE Terminal menu entry
+  ///
+  /// In en, this message translates to:
+  /// **'New Terminal'**
+  String get ideMenuNewTerminal;
+
+  /// Desktop IDE Terminal menu entry
+  ///
+  /// In en, this message translates to:
+  /// **'Split Terminal'**
+  String get ideMenuSplitTerminal;
+
+  /// Desktop IDE Terminal menu entry
+  ///
+  /// In en, this message translates to:
+  /// **'Run Task...'**
+  String get ideMenuRunTask;
+
+  /// Desktop IDE Terminal menu entry
+  ///
+  /// In en, this message translates to:
+  /// **'Run Build Task...'**
+  String get ideMenuRunBuildTask;
+
+  /// Desktop IDE Terminal menu entry
+  ///
+  /// In en, this message translates to:
+  /// **'Run Active File'**
+  String get ideMenuRunActiveFile;
+
+  /// Desktop IDE Terminal menu entry
+  ///
+  /// In en, this message translates to:
+  /// **'Configure Tasks...'**
+  String get ideMenuConfigureTasks;
+
+  /// Desktop IDE Help menu entry
+  ///
+  /// In en, this message translates to:
+  /// **'Welcome'**
+  String get ideMenuWelcome;
+
+  /// Desktop IDE Help menu entry
+  ///
+  /// In en, this message translates to:
+  /// **'Documentation'**
+  String get ideMenuDocumentation;
+
+  /// Desktop IDE Help menu entry, and the command palette's own command
+  ///
+  /// In en, this message translates to:
+  /// **'Show All Commands'**
+  String get ideMenuShowAllCommands;
+
+  /// Desktop IDE Help menu entry
+  ///
+  /// In en, this message translates to:
+  /// **'Keyboard Shortcuts'**
+  String get ideMenuKeyboardShortcuts;
+
+  /// Desktop IDE Help menu entry
+  ///
+  /// In en, this message translates to:
+  /// **'Report Issue'**
+  String get ideMenuReportIssue;
+
+  /// Desktop IDE Help menu entry
+  ///
+  /// In en, this message translates to:
+  /// **'Toggle Developer Tools'**
+  String get ideMenuToggleDevTools;
+
+  /// Desktop IDE Help menu entry
+  ///
+  /// In en, this message translates to:
+  /// **'Check for Updates...'**
+  String get ideMenuCheckForUpdates;
+
+  /// Desktop IDE Help menu entry
+  ///
+  /// In en, this message translates to:
+  /// **'About'**
+  String get ideMenuAbout;
+
+  /// Desktop IDE command palette: group heading for text editing commands
+  ///
+  /// In en, this message translates to:
+  /// **'Edit'**
+  String get ideCmdGroupEdit;
+
+  /// Desktop IDE command palette: closes the app, after backing up unsaved files
+  ///
+  /// In en, this message translates to:
+  /// **'Exit AURA AI IDE'**
+  String get ideCmdExit;
+
+  /// Desktop IDE command palette: shows the bottom panel on its Problems tab
+  ///
+  /// In en, this message translates to:
+  /// **'Show Problems'**
+  String get ideCmdShowProblems;
+
+  /// Desktop IDE command palette: shows the bottom panel on its Output tab
+  ///
+  /// In en, this message translates to:
+  /// **'Show Output'**
+  String get ideCmdShowOutput;
+
+  /// Desktop IDE command palette: shows the bottom panel on its Debug Console tab
+  ///
+  /// In en, this message translates to:
+  /// **'Show Debug Console'**
+  String get ideCmdShowDebugConsole;
+
+  /// Desktop IDE command palette: why a text-editing command is disabled there (the palette takes the focus it would act on)
+  ///
+  /// In en, this message translates to:
+  /// **'Use the Edit menu or the keyboard'**
+  String get ideCmdEditUseMenu;
+
+  /// Desktop IDE menu: why a text-editing command is disabled
+  ///
+  /// In en, this message translates to:
+  /// **'No text field had focus'**
+  String get ideCmdNoTextFocus;
+
+  /// Desktop IDE menu: why Cut or Copy is disabled
+  ///
+  /// In en, this message translates to:
+  /// **'Nothing is selected'**
+  String get ideCmdNothingSelected;
+
+  /// Desktop IDE menu: why Cut, Paste, Undo or Redo is disabled in read-only text
+  ///
+  /// In en, this message translates to:
+  /// **'This text can\'t be edited'**
+  String get ideCmdReadOnlyText;
+
+  /// Desktop IDE command palette: why Open Folder is disabled when nothing can show the folder picker
+  ///
+  /// In en, this message translates to:
+  /// **'Open it from the IDE window'**
+  String get ideCmdNeedsWindow;
+
+  /// Desktop IDE title bar: toggle that shows the chat panel
+  ///
+  /// In en, this message translates to:
+  /// **'Show Chat'**
+  String get ideTitleShowChat;
+
+  /// Desktop IDE title bar: toggle that hides the chat panel
+  ///
+  /// In en, this message translates to:
+  /// **'Hide Chat'**
+  String get ideTitleHideChat;
+
+  /// Desktop IDE title bar: window button
+  ///
+  /// In en, this message translates to:
+  /// **'Minimize'**
+  String get ideWindowMinimize;
+
+  /// Desktop IDE title bar: window button, maximises or restores the window
+  ///
+  /// In en, this message translates to:
+  /// **'Maximize'**
+  String get ideWindowMaximize;
+
+  /// Desktop IDE title bar: window button, closes the app after backing up unsaved files
+  ///
+  /// In en, this message translates to:
+  /// **'Close'**
+  String get ideWindowClose;
+
+  /// Desktop IDE title bar: tooltip of the button that opens the command palette
+  ///
+  /// In en, this message translates to:
+  /// **'Search commands ({shortcut})'**
+  String ideTitleSearch(String shortcut);
+
+  /// Engineer: the page listing what the Engineer did
+  ///
+  /// In en, this message translates to:
+  /// **'Activity'**
+  String get engineerActivityTitle;
+
+  /// Engineer: the page of the server-side workspaces
+  ///
+  /// In en, this message translates to:
+  /// **'Cloud workspaces'**
+  String get engineerCloudWorkspacesTitle;
+
+  /// Phone Engineer tab
+  ///
+  /// In en, this message translates to:
+  /// **'New session'**
+  String get engineerNewSession;
+
+  /// Phone Engineer tab
+  ///
+  /// In en, this message translates to:
+  /// **'More'**
+  String get engineerMore;
+
+  /// Phone Engineer tab
+  ///
+  /// In en, this message translates to:
+  /// **'Search sessions'**
+  String get engineerSearchSessions;
+
+  /// Phone Engineer tab
+  ///
+  /// In en, this message translates to:
+  /// **'Active'**
+  String get engineerSectionActive;
+
+  /// Phone Engineer tab
+  ///
+  /// In en, this message translates to:
+  /// **'Earlier'**
+  String get engineerSectionEarlier;
+
+  /// Phone Engineer tab
+  ///
+  /// In en, this message translates to:
+  /// **'Show archived'**
+  String get engineerShowArchived;
+
+  /// Phone Engineer tab
+  ///
+  /// In en, this message translates to:
+  /// **'Hide archived'**
+  String get engineerHideArchived;
+
+  /// Phone Engineer tab
+  ///
+  /// In en, this message translates to:
+  /// **'Needs approval'**
+  String get engineerStatusNeedsApproval;
+
+  /// Phone Engineer tab
+  ///
+  /// In en, this message translates to:
+  /// **'Running'**
+  String get engineerStatusRunning;
+
+  /// Phone Engineer tab
+  ///
+  /// In en, this message translates to:
+  /// **'Done'**
+  String get engineerStatusDone;
+
+  /// Phone Engineer tab
+  ///
+  /// In en, this message translates to:
+  /// **'Failed'**
+  String get engineerStatusFailed;
+
+  /// Phone Engineer tab
+  ///
+  /// In en, this message translates to:
+  /// **'Stopped'**
+  String get engineerStatusStopped;
+
+  /// Phone Engineer tab
+  ///
+  /// In en, this message translates to:
+  /// **'Untitled session'**
+  String get engineerUntitledSession;
+
+  /// Phone Engineer tab
+  ///
+  /// In en, this message translates to:
+  /// **'No code sessions yet'**
+  String get engineerNoSessionsTitle;
+
+  /// Phone Engineer tab
+  ///
+  /// In en, this message translates to:
+  /// **'Start one to ask the Engineer about your code.'**
+  String get engineerNoSessionsMessage;
+
+  /// Phone Engineer tab
+  ///
+  /// In en, this message translates to:
+  /// **'No sessions match'**
+  String get engineerNoSessionsMatch;
+
+  /// Phone Engineer tab
+  ///
+  /// In en, this message translates to:
+  /// **'Computer connected'**
+  String get engineerComputerConnected;
+
+  /// Phone Engineer tab
+  ///
+  /// In en, this message translates to:
+  /// **'Remote Control'**
+  String get engineerMenuRemoteControl;
+
+  /// Phone Engineer tab
+  ///
+  /// In en, this message translates to:
+  /// **'Run history'**
+  String get engineerMenuRunHistory;
+
+  /// Phone Engineer tab
+  ///
+  /// In en, this message translates to:
+  /// **'Usage'**
+  String get engineerMenuUsage;
+
+  /// Phone Engineer tab
+  ///
+  /// In en, this message translates to:
+  /// **'GitHub'**
+  String get engineerMenuGithub;
+
+  /// Phone Engineer tab
+  ///
+  /// In en, this message translates to:
+  /// **'Engineer preferences'**
+  String get engineerMenuPreferences;
+
+  /// Phone Engineer tab
+  ///
+  /// In en, this message translates to:
+  /// **'Computer daemon'**
+  String get engineerMenuDaemon;
+
+  /// Phone Engineer tab
+  ///
+  /// In en, this message translates to:
+  /// **'Notifications'**
+  String get engineerMenuNotifications;
+
+  /// Phone Engineer tab
+  ///
+  /// In en, this message translates to:
+  /// **'Just now'**
+  String get engineerJustNow;
+
+  /// Phone Engineer tab
+  ///
+  /// In en, this message translates to:
+  /// **'{count} min ago'**
+  String engineerMinutesAgo(int count);
+
+  /// Phone Engineer tab
+  ///
+  /// In en, this message translates to:
+  /// **'Yesterday'**
+  String get engineerYesterday;
+
+  /// Phone Engineer tab
+  ///
+  /// In en, this message translates to:
+  /// **'On your computer · {folder}'**
+  String engineerOnComputer(String folder);
+
+  /// Phone Engineer tab
+  ///
+  /// In en, this message translates to:
+  /// **'No folder'**
+  String get engineerSessionNoFolder;
+
+  /// Phone Engineer tab
+  ///
+  /// In en, this message translates to:
+  /// **'Working in {folder}'**
+  String engineerSessionWorkingIn(String folder);
+
+  /// Phone Engineer tab
+  ///
+  /// In en, this message translates to:
+  /// **'Change'**
+  String get engineerSessionChangeFolder;
+
+  /// Phone Engineer tab
+  ///
+  /// In en, this message translates to:
+  /// **'Choose a folder or continue without one'**
+  String get engineerSessionChooseFolder;
+
+  /// Phone Engineer tab
+  ///
+  /// In en, this message translates to:
+  /// **'Continue without one'**
+  String get engineerSessionContinueWithout;
+
+  /// Phone Engineer tab
+  ///
+  /// In en, this message translates to:
+  /// **'Your computer no longer shares this folder'**
+  String get engineerSessionFolderNotShared;
+
+  /// Phone Engineer tab
+  ///
+  /// In en, this message translates to:
+  /// **'Details are not available on this phone.'**
+  String get engineerDetailsNotOnPhone;
+
+  /// Phone Engineer tab
+  ///
+  /// In en, this message translates to:
+  /// **'Approve'**
+  String get engineerApprove;
+
+  /// Phone Engineer tab
+  ///
+  /// In en, this message translates to:
+  /// **'Deny'**
+  String get engineerDeny;
+
+  /// Phone Engineer tab
+  ///
+  /// In en, this message translates to:
+  /// **'Where'**
+  String get engineerWhereLabel;
+
+  /// Phone Engineer tab
+  ///
+  /// In en, this message translates to:
+  /// **'Computer'**
+  String get engineerWhereComputer;
+
+  /// Phone Engineer tab
+  ///
+  /// In en, this message translates to:
+  /// **'Cloud'**
+  String get engineerWhereCloud;
+
+  /// Phone Engineer tab
+  ///
+  /// In en, this message translates to:
+  /// **'No code'**
+  String get engineerWhereNoCode;
+
+  /// Phone Engineer tab
+  ///
+  /// In en, this message translates to:
+  /// **'What should the Engineer do?'**
+  String get engineerFirstMessageHint;
+
+  /// Phone Engineer tab
+  ///
+  /// In en, this message translates to:
+  /// **'Start'**
+  String get engineerStartSession;
+
+  /// Phone Engineer tab
+  ///
+  /// In en, this message translates to:
+  /// **'Choose a session'**
+  String get engineerPaneTitle;
+
+  /// Phone Engineer tab
+  ///
+  /// In en, this message translates to:
+  /// **'Pick a session from the list to read it and reply.'**
+  String get engineerPaneMessage;
+
+  /// No description provided for @chatModelChipTooltip.
+  ///
+  /// In en, this message translates to:
+  /// **'Choose the model for this chat'**
+  String get chatModelChipTooltip;
+
+  /// No description provided for @chatModelAutomatic.
+  ///
+  /// In en, this message translates to:
+  /// **'Automatic'**
+  String get chatModelAutomatic;
+
+  /// No description provided for @chatModelAutomaticDesc.
+  ///
+  /// In en, this message translates to:
+  /// **'AURA chooses, using your saved preferences.'**
+  String get chatModelAutomaticDesc;
+
+  /// No description provided for @chatModelSheetTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Model for this chat'**
+  String get chatModelSheetTitle;
+
+  /// No description provided for @chatModelSheetIntro.
+  ///
+  /// In en, this message translates to:
+  /// **'Applies to this conversation only. Your saved preferences in Settings do not change.'**
+  String get chatModelSheetIntro;
+
+  /// No description provided for @chatModelSectionRouting.
+  ///
+  /// In en, this message translates to:
+  /// **'How AURA chooses'**
+  String get chatModelSectionRouting;
+
+  /// No description provided for @chatModelSectionModels.
+  ///
+  /// In en, this message translates to:
+  /// **'A specific model'**
+  String get chatModelSectionModels;
+
+  /// No description provided for @chatModelPinnedNote.
+  ///
+  /// In en, this message translates to:
+  /// **'Only this model answers. If it is unavailable you will be asked what to do; AURA will not switch for you.'**
+  String get chatModelPinnedNote;
+
+  /// No description provided for @chatModelLoadFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'The models could not be loaded. Automatic still works.'**
+  String get chatModelLoadFailed;
+
+  /// No description provided for @chatModelNotListed.
+  ///
+  /// In en, this message translates to:
+  /// **'{model} (no longer offered)'**
+  String chatModelNotListed(String model);
+
+  /// No description provided for @chatModelOverrideNeededNotice.
+  ///
+  /// In en, this message translates to:
+  /// **'Not sent: the model you chose needs your confirmation to receive this chat\'s content.'**
+  String get chatModelOverrideNeededNotice;
+
+  /// No description provided for @chatModelUnavailableNotice.
+  ///
+  /// In en, this message translates to:
+  /// **'Not answered: the model you chose cannot answer right now.'**
+  String get chatModelUnavailableNotice;
+
+  /// No description provided for @chatModelOverrideTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Send this chat to {model}?'**
+  String chatModelOverrideTitle(String model);
+
+  /// No description provided for @chatModelOverrideBody.
+  ///
+  /// In en, this message translates to:
+  /// **'This conversation holds content classed as {classification}. {model} is set up to receive up to {ceiling} only, and it is run by a third party. If you continue, this chat\'s content is sent to it. Nothing has been sent yet.'**
+  String chatModelOverrideBody(
+    String classification,
+    String model,
+    String ceiling,
+  );
+
+  /// No description provided for @chatModelOverrideSend.
+  ///
+  /// In en, this message translates to:
+  /// **'Send anyway'**
+  String get chatModelOverrideSend;
+
+  /// No description provided for @chatModelOverrideRefusedTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'This model cannot be used here'**
+  String get chatModelOverrideRefusedTitle;
+
+  /// No description provided for @chatModelOverrideRefusedBody.
+  ///
+  /// In en, this message translates to:
+  /// **'{model} is not allowed to receive this conversation\'s content, and this server does not let you override that. Use Automatic or choose another model.'**
+  String chatModelOverrideRefusedBody(String model);
+
+  /// No description provided for @chatModelUnavailableTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'That model cannot answer right now'**
+  String get chatModelUnavailableTitle;
+
+  /// No description provided for @chatModelUnavailableBody.
+  ///
+  /// In en, this message translates to:
+  /// **'{model} did not answer ({reason}). AURA did not switch to another model.'**
+  String chatModelUnavailableBody(String model, String reason);
+
+  /// No description provided for @chatModelRetry.
+  ///
+  /// In en, this message translates to:
+  /// **'Retry'**
+  String get chatModelRetry;
+
+  /// No description provided for @chatModelUseAutomatic.
+  ///
+  /// In en, this message translates to:
+  /// **'Use Automatic'**
+  String get chatModelUseAutomatic;
+
+  /// No description provided for @chatModelDismiss.
+  ///
+  /// In en, this message translates to:
+  /// **'Close'**
+  String get chatModelDismiss;
+
+  /// No description provided for @chatModelClassPublic.
+  ///
+  /// In en, this message translates to:
+  /// **'public'**
+  String get chatModelClassPublic;
+
+  /// No description provided for @chatModelClassInternal.
+  ///
+  /// In en, this message translates to:
+  /// **'internal'**
+  String get chatModelClassInternal;
+
+  /// No description provided for @chatModelClassSensitive.
+  ///
+  /// In en, this message translates to:
+  /// **'sensitive (your documents, memory or tool results)'**
+  String get chatModelClassSensitive;
+
+  /// Settings > Remote Control: opens the pairing key dialog
+  ///
+  /// In en, this message translates to:
+  /// **'Pair a phone'**
+  String get ideRemotePairTile;
+
+  /// Remote Control dialog: how to pair
+  ///
+  /// In en, this message translates to:
+  /// **'Control this computer from your phone. On the phone open Engineer, then Remote Control, then Pair a desktop. It shows a key like XXXX-XXXX-XXXX; type it here within 10 minutes.'**
+  String get ideRemoteIntro;
+
+  /// Settings > Remote Control: switch, off by default
+  ///
+  /// In en, this message translates to:
+  /// **'Allow terminal commands from phone'**
+  String get ideRemoteTerminalTitle;
+
+  /// Settings > Remote Control: what the terminal switch does
+  ///
+  /// In en, this message translates to:
+  /// **'Off by default. When on, a command you approve on a paired phone can run in this computer\'s terminal. File edits are separate, and every command is still approved on the phone first.'**
+  String get ideRemoteTerminalExplanation;
+
+  /// Confirmation before turning the terminal switch on
+  ///
+  /// In en, this message translates to:
+  /// **'Allow terminal commands from your phone?'**
+  String get ideRemoteTerminalConfirmTitle;
+
+  /// Confirmation before turning the terminal switch on
+  ///
+  /// In en, this message translates to:
+  /// **'A paired phone will be able to ask the Engineer to run commands in this computer\'s granted folders. Each command is still approved on the phone first. You can turn this off here at any time.'**
+  String get ideRemoteTerminalConfirmBody;
+
+  /// Snackbar when the daemon refused or could not be reached
+  ///
+  /// In en, this message translates to:
+  /// **'Could not change the terminal setting: {error}'**
+  String ideRemoteTerminalFailed(String error);
+
+  /// Settings > Remote Control: switch, off by default
+  ///
+  /// In en, this message translates to:
+  /// **'Require approval for each action'**
+  String get ideRemoteApprovalEachTitle;
+
+  /// Settings > Remote Control: what the approval switch does
+  ///
+  /// In en, this message translates to:
+  /// **'Off by default. When on, every command or file change from a paired phone also waits for your approval here, on top of the approval on the phone. Denying it sends the phone a refusal.'**
+  String get ideRemoteApprovalEachExplanation;
+
+  /// Remote Control dialog: key field label
+  ///
+  /// In en, this message translates to:
+  /// **'Pairing key'**
+  String get ideRemoteKeyLabel;
+
+  /// Remote Control dialog: key field hint
+  ///
+  /// In en, this message translates to:
+  /// **'XXXX-XXXX-XXXX'**
+  String get ideRemoteKeyHint;
+
+  /// Remote Control dialog: button
+  ///
+  /// In en, this message translates to:
+  /// **'Pair phone'**
+  String get ideRemotePair;
+
+  /// Remote Control dialog: success message
+  ///
+  /// In en, this message translates to:
+  /// **'Phone paired.'**
+  String get ideRemotePaired;
+
+  /// Remote Control dialog: empty list
+  ///
+  /// In en, this message translates to:
+  /// **'No phone is paired.'**
+  String get ideRemoteNoPhones;
+
+  /// Remote Control dialog: list heading
+  ///
+  /// In en, this message translates to:
+  /// **'Paired phones'**
+  String get ideRemotePhonesTitle;
+
+  /// Remote Control dialog: a paired phone that sent no name
+  ///
+  /// In en, this message translates to:
+  /// **'Phone'**
+  String get ideRemoteUnnamedPhone;
+
+  /// Remote Control dialog: remove a paired phone
+  ///
+  /// In en, this message translates to:
+  /// **'Unlink'**
+  String get ideRemoteUnlink;
+
+  /// Remote Control dialog: 400 from the server
+  ///
+  /// In en, this message translates to:
+  /// **'That key is wrong, expired or already used. Ask the phone for a new one.'**
+  String get ideRemoteKeyInvalid;
+
+  /// Remote Control dialog: 429 from the server
+  ///
+  /// In en, this message translates to:
+  /// **'Too many wrong keys. Try again in a few minutes.'**
+  String get ideRemoteTooMany;
+
+  /// Remote Control dialog: network error
+  ///
+  /// In en, this message translates to:
+  /// **'Could not reach AURA. Check your connection and try again.'**
+  String get ideRemoteFailed;
+
+  /// Remote Control dialog: what pairing does not grant
+  ///
+  /// In en, this message translates to:
+  /// **'Every command or file change started from the phone is approved on the phone first. This computer\'s own \"allow control from other devices\" switch still applies.'**
+  String get ideRemoteApprovalNote;
+
+  /// Phone Engineer tab
+  ///
+  /// In en, this message translates to:
+  /// **'Notifications'**
+  String get engineerNotifTitle;
+
+  /// Phone Engineer tab
+  ///
+  /// In en, this message translates to:
+  /// **'Alerts reach your phone when it is locked. They say what happened, never what the session was doing.'**
+  String get engineerNotifIntro;
+
+  /// Phone Engineer tab
+  ///
+  /// In en, this message translates to:
+  /// **'Needs approval'**
+  String get engineerNotifNeedsApproval;
+
+  /// Phone Engineer tab
+  ///
+  /// In en, this message translates to:
+  /// **'A session is waiting for your yes, or a build\'s plan is ready to review.'**
+  String get engineerNotifNeedsApprovalHelp;
+
+  /// Phone Engineer tab
+  ///
+  /// In en, this message translates to:
+  /// **'Session finished'**
+  String get engineerNotifFinished;
+
+  /// Phone Engineer tab
+  ///
+  /// In en, this message translates to:
+  /// **'A session or a build finished.'**
+  String get engineerNotifFinishedHelp;
+
+  /// Phone Engineer tab
+  ///
+  /// In en, this message translates to:
+  /// **'Errors and failed tests'**
+  String get engineerNotifFailed;
+
+  /// Phone Engineer tab
+  ///
+  /// In en, this message translates to:
+  /// **'A session failed, or its last command or test failed.'**
+  String get engineerNotifFailedHelp;
+
+  /// Phone Engineer tab
+  ///
+  /// In en, this message translates to:
+  /// **'Quiet hours'**
+  String get engineerQuietTitle;
+
+  /// Phone Engineer tab
+  ///
+  /// In en, this message translates to:
+  /// **'No alerts at all in this window. They still appear in the app.'**
+  String get engineerQuietHelp;
+
+  /// Phone Engineer tab
+  ///
+  /// In en, this message translates to:
+  /// **'From'**
+  String get engineerQuietFrom;
+
+  /// Phone Engineer tab
+  ///
+  /// In en, this message translates to:
+  /// **'To'**
+  String get engineerQuietTo;
+
+  /// Phone Engineer tab
+  ///
+  /// In en, this message translates to:
+  /// **'Time zone: {zone}'**
+  String engineerQuietZone(String zone);
+
+  /// Phone Engineer tab
+  ///
+  /// In en, this message translates to:
+  /// **'Alerts are off in your phone\'s settings. Turn them on there to get them while your phone is locked.'**
+  String get engineerNotifDenied;
+
+  /// Phone Engineer tab
+  ///
+  /// In en, this message translates to:
+  /// **'This device cannot receive alerts yet. They appear in the app.'**
+  String get engineerNotifUnsupported;
+
+  /// Phone Engineer tab
+  ///
+  /// In en, this message translates to:
+  /// **'Could not save your settings. Try again.'**
+  String get engineerNotifSaveFailed;
+
+  /// Phone Engineer tab
+  ///
+  /// In en, this message translates to:
+  /// **'Remote Control'**
+  String get engineerRcTitle;
+
+  /// Phone Engineer tab
+  ///
+  /// In en, this message translates to:
+  /// **'Connected desktops'**
+  String get engineerRcDesktops;
+
+  /// Phone Engineer tab
+  ///
+  /// In en, this message translates to:
+  /// **'No desktop is paired'**
+  String get engineerRcNone;
+
+  /// Phone Engineer tab
+  ///
+  /// In en, this message translates to:
+  /// **'Open AURA AI IDE on your computer and sign in with this account. It shows up here once it is paired.'**
+  String get engineerRcNoneMessage;
+
+  /// Phone Engineer tab
+  ///
+  /// In en, this message translates to:
+  /// **'Online'**
+  String get engineerRcOnline;
+
+  /// Phone Engineer tab
+  ///
+  /// In en, this message translates to:
+  /// **'Offline'**
+  String get engineerRcOffline;
+
+  /// Phone Engineer tab
+  ///
+  /// In en, this message translates to:
+  /// **'Last seen {when}'**
+  String engineerRcLastSeen(String when);
+
+  /// Phone Engineer tab
+  ///
+  /// In en, this message translates to:
+  /// **'Not seen yet'**
+  String get engineerRcNeverSeen;
+
+  /// Phone Engineer tab
+  ///
+  /// In en, this message translates to:
+  /// **'Remote Control is on'**
+  String get engineerRcRemoteOn;
+
+  /// Phone Engineer tab
+  ///
+  /// In en, this message translates to:
+  /// **'Remote Control is off at the computer'**
+  String get engineerRcRemoteOff;
+
+  /// Phone Engineer tab
+  ///
+  /// In en, this message translates to:
+  /// **'Disconnect'**
+  String get engineerRcDisconnect;
+
+  /// Phone Engineer tab
+  ///
+  /// In en, this message translates to:
+  /// **'Disconnect {name}?'**
+  String engineerRcDisconnectTitle(String name);
+
+  /// Phone Engineer tab
+  ///
+  /// In en, this message translates to:
+  /// **'The computer has to be paired again before the Engineer can use it.'**
+  String get engineerRcDisconnectBody;
+
+  /// Phone Engineer tab
+  ///
+  /// In en, this message translates to:
+  /// **'Disconnected'**
+  String get engineerRcDisconnected;
+
+  /// Phone Engineer tab
+  ///
+  /// In en, this message translates to:
+  /// **'Commands always ask you first, on the phone.'**
+  String get engineerRcCommandsAlwaysAsk;
+
+  /// Phone Engineer tab
+  ///
+  /// In en, this message translates to:
+  /// **'Auto-approve file edits'**
+  String get engineerRcAutoApprove;
+
+  /// Phone Engineer tab
+  ///
+  /// In en, this message translates to:
+  /// **'This server cannot list your computers yet.'**
+  String get engineerRcOldServer;
+
+  /// Phone Engineer tab
+  ///
+  /// In en, this message translates to:
+  /// **'Unnamed computer'**
+  String get engineerRcUnnamed;
+
+  /// Phone Engineer tab
+  ///
+  /// In en, this message translates to:
+  /// **'Changes'**
+  String get engineerChangesTitle;
+
+  /// Phone Engineer tab
+  ///
+  /// In en, this message translates to:
+  /// **'Copy'**
+  String get engineerChangesCopy;
+
+  /// Phone Engineer tab
+  ///
+  /// In en, this message translates to:
+  /// **'Too large to show in full. The end is cut.'**
+  String get engineerChangesCut;
+
+  /// Phone Engineer tab
+  ///
+  /// In en, this message translates to:
+  /// **'This file is not shown.'**
+  String get engineerChangesSecret;
+
+  /// Phone Engineer tab
+  ///
+  /// In en, this message translates to:
+  /// **'Built from what the Engineer was asked to change, not from the file on your computer.'**
+  String get engineerChangesBasis;
+
+  /// Phone Engineer tab
+  ///
+  /// In en, this message translates to:
+  /// **'No change was recorded.'**
+  String get engineerChangesNone;
+
+  /// Phone Engineer tab
+  ///
+  /// In en, this message translates to:
+  /// **'+{added} −{removed}'**
+  String engineerChangeCounts(int added, int removed);
+
+  /// Phone Engineer tab
+  ///
+  /// In en, this message translates to:
+  /// **'+{added}'**
+  String engineerChangeCountsUnknown(int added);
+
+  /// Remote Control: a linked phone whose link went idle
+  ///
+  /// In en, this message translates to:
+  /// **'Idle: waiting for the phone to reconnect'**
+  String get ideRemoteIdle;
+
+  /// Remote Control: idle timeout choice
+  ///
+  /// In en, this message translates to:
+  /// **'Never disconnect'**
+  String get ideRemoteIdleNever;
+
+  /// Remote Control: idle timeout choice
+  ///
+  /// In en, this message translates to:
+  /// **'After {minutes} min idle'**
+  String ideRemoteIdleMinutes(int minutes);
+
+  /// Remote Control: what idle disconnect means
+  ///
+  /// In en, this message translates to:
+  /// **'A phone that stays silent past the timeout is disconnected here. It reconnects from the phone, with no new key.'**
+  String get ideRemoteIdleNote;
+
+  /// Phone Engineer tab
+  ///
+  /// In en, this message translates to:
+  /// **'Pair a desktop'**
+  String get engineerRcPair;
+
+  /// Phone Engineer tab
+  ///
+  /// In en, this message translates to:
+  /// **'At your computer, open AURA AI IDE, go to Settings, then Remote Control, and type this key.'**
+  String get engineerRcKeyHelp;
+
+  /// Phone Engineer tab
+  ///
+  /// In en, this message translates to:
+  /// **'Works once, for 10 minutes.'**
+  String get engineerRcKeyExpires;
+
+  /// Phone Engineer tab
+  ///
+  /// In en, this message translates to:
+  /// **'{name} is connected'**
+  String engineerRcKeyLinked(String name);
+
+  /// Phone Engineer tab
+  ///
+  /// In en, this message translates to:
+  /// **'The key expired. Make a new one.'**
+  String get engineerRcKeyExpired;
+
+  /// Phone Engineer tab
+  ///
+  /// In en, this message translates to:
+  /// **'Could not make a key. Try again.'**
+  String get engineerRcKeyFailed;
+
+  /// Phone Engineer tab
+  ///
+  /// In en, this message translates to:
+  /// **'New key'**
+  String get engineerRcKeyNew;
+
+  /// Phone Engineer tab
+  ///
+  /// In en, this message translates to:
+  /// **'Disconnected after inactivity'**
+  String get engineerRcIdle;
+
+  /// Phone Engineer tab
+  ///
+  /// In en, this message translates to:
+  /// **'Passed'**
+  String get engineerBlockPassed;
+
+  /// Phone Engineer tab
+  ///
+  /// In en, this message translates to:
+  /// **'Failed, exit code {code}'**
+  String engineerBlockExitCode(int code);
+
+  /// Phone Engineer tab
+  ///
+  /// In en, this message translates to:
+  /// **'Output cut: too long to show in full.'**
+  String get engineerBlockCut;
+
+  /// Phone Engineer tab
+  ///
+  /// In en, this message translates to:
+  /// **'Tests passed'**
+  String get engineerBlockTestsPassed;
+
+  /// Phone Engineer tab
+  ///
+  /// In en, this message translates to:
+  /// **'Tests failed'**
+  String get engineerBlockTestsFailed;
+
+  /// Phone Engineer tab
+  ///
+  /// In en, this message translates to:
+  /// **'Reconnect'**
+  String get engineerRcReconnect;
+
+  /// Phone Engineer tab
+  ///
+  /// In en, this message translates to:
+  /// **'Projects'**
+  String get engineerProjectsTitle;
+
+  /// Phone Engineer tab
+  ///
+  /// In en, this message translates to:
+  /// **'No projects yet'**
+  String get engineerProjectsNone;
+
+  /// Phone Engineer tab
+  ///
+  /// In en, this message translates to:
+  /// **'Projects appear here once AURA AI IDE on a linked computer publishes them.'**
+  String get engineerProjectsNoneMessage;
+
+  /// Phone Engineer tab
+  ///
+  /// In en, this message translates to:
+  /// **'This server cannot list projects yet.'**
+  String get engineerProjectsOldServer;
+
+  /// Phone Engineer tab
+  ///
+  /// In en, this message translates to:
+  /// **'{count} files'**
+  String engineerProjectFiles(int count);
+
+  /// Phone Engineer tab
+  ///
+  /// In en, this message translates to:
+  /// **'{count} sessions'**
+  String engineerProjectSessions(int count);
+
+  /// Phone Engineer tab
+  ///
+  /// In en, this message translates to:
+  /// **'Computer offline'**
+  String get engineerProjectOffline;
+
+  /// Phone Engineer tab
+  ///
+  /// In en, this message translates to:
+  /// **'No sessions in this project'**
+  String get engineerProjectNoSessions;
+
+  /// Phone Engineer tab
+  ///
+  /// In en, this message translates to:
+  /// **'IDE session'**
+  String get engineerRemoteSession;
+
+  /// Phone Engineer tab
+  ///
+  /// In en, this message translates to:
+  /// **'Running'**
+  String get engineerRemoteStatusRunning;
+
+  /// Phone Engineer tab
+  ///
+  /// In en, this message translates to:
+  /// **'Waiting for approval'**
+  String get engineerRemoteStatusWaiting;
+
+  /// Phone Engineer tab
+  ///
+  /// In en, this message translates to:
+  /// **'Done'**
+  String get engineerRemoteStatusDone;
+
+  /// Phone Engineer tab
+  ///
+  /// In en, this message translates to:
+  /// **'Failed'**
+  String get engineerRemoteStatusFailed;
+
+  /// Phone Engineer tab
+  ///
+  /// In en, this message translates to:
+  /// **'Message this session…'**
+  String get engineerRemoteMessageHint;
+
+  /// Phone Engineer tab
+  ///
+  /// In en, this message translates to:
+  /// **'Stop'**
+  String get engineerRemoteStop;
+
+  /// Phone Engineer tab
+  ///
+  /// In en, this message translates to:
+  /// **'This computer was disconnected after inactivity. Reconnect, then send again.'**
+  String get engineerRemoteIdle;
+
+  /// Phone Engineer tab
+  ///
+  /// In en, this message translates to:
+  /// **'That computer is offline. Nothing was sent.'**
+  String get engineerRemoteOffline;
+
+  /// Phone Engineer tab
+  ///
+  /// In en, this message translates to:
+  /// **'This session is no longer available.'**
+  String get engineerRemoteGone;
+
+  /// Phone Engineer tab
+  ///
+  /// In en, this message translates to:
+  /// **'Lost the connection to this session.'**
+  String get engineerRemoteLost;
+
+  /// Phone Engineer tab
+  ///
+  /// In en, this message translates to:
+  /// **'Try again'**
+  String get engineerRemoteRetry;
+
+  /// Phone Engineer tab
+  ///
+  /// In en, this message translates to:
+  /// **'Nothing has happened in this session yet.'**
+  String get engineerRemoteNoEvents;
+
+  /// Phone Engineer tab
+  ///
+  /// In en, this message translates to:
+  /// **'Sent to the computer'**
+  String get engineerRemoteSent;
+
+  /// Phone Engineer tab
+  ///
+  /// In en, this message translates to:
+  /// **'The IDE did not report this file.'**
+  String get engineerRemoteDiffNone;
+
+  /// Request error when the failure happened on this device, not the network (token, encoding)
+  ///
+  /// In en, this message translates to:
+  /// **'Something went wrong on this device. Try again.'**
+  String get coreApiErrorClientFailure;
+
+  /// Web banner when local storage is in-memory or unsafe across tabs
+  ///
+  /// In en, this message translates to:
+  /// **'Your browser is not saving data on this device; changes sync only while this tab stays open.'**
+  String get webStorageNotDurableBanner;
+
+  /// Web banner when opening the local database failed
+  ///
+  /// In en, this message translates to:
+  /// **'This browser could not open local storage, so nothing is saved on this device. Changes sync only while this tab stays open.'**
+  String get webStorageOpenFailedBanner;
+
+  /// Dismiss button on the web storage banner
+  ///
+  /// In en, this message translates to:
+  /// **'Dismiss'**
+  String get webStorageBannerDismiss;
+
+  /// Chat: error when the images on one message together exceed the request limit; mb is a number
+  ///
+  /// In en, this message translates to:
+  /// **'{name} was not added: one message can carry at most {mb} MB of images.'**
+  String chatImageTotalTooLarge(String name, String mb);
+
+  /// Sign-in failure on the web: the browser blocked the provider's pop-up window
+  ///
+  /// In en, this message translates to:
+  /// **'Your browser blocked the sign-in window. Allow pop-ups for this site, then try again.'**
+  String get identityPopupBlocked;
+
+  /// Sign-in failure: the provider is not configured for this app or this site's domain
+  ///
+  /// In en, this message translates to:
+  /// **'This sign-in method isn\'t set up for AURA yet. Choose another way to sign in.'**
+  String get identityNotConfigured;
+
+  /// GitHub connect: shown with the authorization link when the browser would not open it
+  ///
+  /// In en, this message translates to:
+  /// **'Your browser didn\'t open GitHub. Open this link to continue, or copy it into a new tab.'**
+  String get engineeringGithubLinkHint;
+
+  /// GitHub connect: button that opens the authorization link
+  ///
+  /// In en, this message translates to:
+  /// **'Open GitHub'**
+  String get engineeringGithubOpenLink;
+
+  /// GitHub connect: button that copies the authorization link
+  ///
+  /// In en, this message translates to:
+  /// **'Copy link'**
+  String get engineeringGithubCopyLink;
+
+  /// GitHub connect: snackbar after copying the authorization link
+  ///
+  /// In en, this message translates to:
+  /// **'Link copied. Paste it into a browser tab to continue.'**
+  String get engineeringGithubLinkCopied;
+
+  /// Two-step setup on the web: there is no button that opens an authenticator app
+  ///
+  /// In en, this message translates to:
+  /// **'In your authenticator app, choose to add an account with a setup key, enter this key, then type the 6-digit code it shows.'**
+  String get twoStepEnterKeyWeb;
+
+  /// Desktop sign-in confirmation: where the sign-in will be sent
+  ///
+  /// In en, this message translates to:
+  /// **'Sign in to the AURA desktop app on this computer (port {port}).'**
+  String desktopSignInConfirmTarget(int port);
+
+  /// Desktop sign-in confirmation: warning
+  ///
+  /// In en, this message translates to:
+  /// **'Continue only if you just started this from the AURA desktop app. If someone sent you this link, close this tab.'**
+  String get desktopSignInConfirmHint;
+
+  /// Desktop sign-in confirmation: button
+  ///
+  /// In en, this message translates to:
+  /// **'Continue'**
+  String get desktopSignInContinue;
+
+  /// Desktop sign-in confirmation: warning when the browser already holds a session
+  ///
+  /// In en, this message translates to:
+  /// **'You\'re already signed in to AURA in this browser. Continuing replaces that sign-in in your other open AURA tabs, and this browser is signed out afterwards.'**
+  String get desktopSignInReplacesSession;
+
+  /// Desktop sign-in: button that hands the one-time code to the desktop app again
+  ///
+  /// In en, this message translates to:
+  /// **'Open the AURA desktop app'**
+  String get desktopSignInOpenApp;
+
+  /// Desktop sign-in: sign-out failed after the hand-off
+  ///
+  /// In en, this message translates to:
+  /// **'This browser could not be signed out. Open AURA\'s Settings and sign out here, especially on a shared computer.'**
+  String get desktopSignInSignOutFailed;
+
+  /// Chat markdown: placeholder for a remote image that is only fetched after a tap
+  ///
+  /// In en, this message translates to:
+  /// **'Image from {host} - tap to load'**
+  String markdownImageTapToLoad(String host);
+
+  /// Chat markdown: remote image failed to load
+  ///
+  /// In en, this message translates to:
+  /// **'Couldn\'t load this image'**
+  String get markdownImageLoadFailed;
+
+  /// GitHub connect: status when the stored connection no longer works
+  ///
+  /// In en, this message translates to:
+  /// **'GitHub is linked, but AURA can\'t use it'**
+  String get engineeringGithubNeedsReconnect;
+
+  /// GitHub connect: button that connects again when the stored connection no longer works
+  ///
+  /// In en, this message translates to:
+  /// **'Reconnect GitHub'**
+  String get engineeringGithubReconnect;
+
+  /// GitHub connect: why the connection is unusable - token expired or revoked
+  ///
+  /// In en, this message translates to:
+  /// **'GitHub no longer accepts the saved sign-in (it expired or was revoked). Reconnect to give the Engineer its GitHub tools back.'**
+  String get engineeringGithubReasonExpired;
+
+  /// GitHub connect: why the connection is unusable - any other reason
+  ///
+  /// In en, this message translates to:
+  /// **'The Engineer can\'t use this GitHub connection right now. Reconnecting usually fixes it.'**
+  String get engineeringGithubReasonGeneric;
+
+  /// GitHub connect: disconnect confirmation title
+  ///
+  /// In en, this message translates to:
+  /// **'Disconnect GitHub?'**
+  String get engineeringGithubDisconnectTitle;
+
+  /// GitHub connect: disconnect confirmation text
+  ///
+  /// In en, this message translates to:
+  /// **'The Engineer\'s GitHub tools (repositories, branches, pull requests) stop working until you connect again.'**
+  String get engineeringGithubDisconnectBody;
+
+  /// GitHub connect: shown after the five-minute wait ran out
+  ///
+  /// In en, this message translates to:
+  /// **'This didn\'t finish. If you approved AURA on GitHub, check again; otherwise try again.'**
+  String get engineeringGithubTimedOut;
+
+  /// GitHub connect: start the connection again after the wait ran out
+  ///
+  /// In en, this message translates to:
+  /// **'Try again'**
+  String get engineeringGithubTryAgain;
+
+  /// GitHub connect: shown after several failed status checks in a row
+  ///
+  /// In en, this message translates to:
+  /// **'We couldn\'t check GitHub just now. Check your connection, then check again.'**
+  String get engineeringGithubChecksFailed;
+
+  /// Cloud sessions (ADR-072, WP-09)
+  ///
+  /// In en, this message translates to:
+  /// **'This server doesn\'t offer cloud sessions yet'**
+  String get engineerCloudNotOnServer;
+
+  /// Cloud sessions (ADR-072, WP-09)
+  ///
+  /// In en, this message translates to:
+  /// **'The Engineer isn\'t part of your plan — it comes with Pro and Team'**
+  String get engineerCloudReasonNotEntitled;
+
+  /// Cloud sessions (ADR-072, WP-09)
+  ///
+  /// In en, this message translates to:
+  /// **'Cloud sessions are switched off on this server right now'**
+  String get engineerCloudReasonUnavailable;
+
+  /// Cloud sessions (ADR-072, WP-09)
+  ///
+  /// In en, this message translates to:
+  /// **'Connect your GitHub account to use cloud sessions'**
+  String get engineerCloudReasonGithub;
+
+  /// Cloud sessions (ADR-072, WP-09)
+  ///
+  /// In en, this message translates to:
+  /// **'Read and accept the cloud notice to use cloud sessions'**
+  String get engineerCloudReasonConsent;
+
+  /// Cloud sessions (ADR-072, WP-09)
+  ///
+  /// In en, this message translates to:
+  /// **'This month\'s cloud sandbox hours are used up'**
+  String get engineerCloudReasonHours;
+
+  /// Cloud sessions (ADR-072, WP-09)
+  ///
+  /// In en, this message translates to:
+  /// **'Cloud sessions are at capacity — try again shortly'**
+  String get engineerCloudReasonCapacity;
+
+  /// Cloud sessions (ADR-072, WP-09)
+  ///
+  /// In en, this message translates to:
+  /// **'Cloud sessions aren\'t available right now'**
+  String get engineerCloudReasonOther;
+
+  /// Cloud sessions (ADR-072, WP-09)
+  ///
+  /// In en, this message translates to:
+  /// **'Connect GitHub'**
+  String get engineerCloudConnectGithub;
+
+  /// Cloud sessions (ADR-072, WP-09)
+  ///
+  /// In en, this message translates to:
+  /// **'Check again'**
+  String get engineerCloudCheckAgain;
+
+  /// Cloud sessions (ADR-072, WP-09)
+  ///
+  /// In en, this message translates to:
+  /// **'Repository'**
+  String get engineerCloudRepoLabel;
+
+  /// Cloud sessions (ADR-072, WP-09)
+  ///
+  /// In en, this message translates to:
+  /// **'GitHub isn\'t connected yet.'**
+  String get engineerCloudRepoNotConnected;
+
+  /// Cloud sessions (ADR-072, WP-09)
+  ///
+  /// In en, this message translates to:
+  /// **'No repositories to show. Install the GitHub App on your repositories, then check again.'**
+  String get engineerCloudRepoEmpty;
+
+  /// Cloud sessions (ADR-072, WP-09)
+  ///
+  /// In en, this message translates to:
+  /// **'Couldn\'t load your repositories'**
+  String get engineerCloudRepoLoadFailed;
+
+  /// Cloud sessions (ADR-072, WP-09)
+  ///
+  /// In en, this message translates to:
+  /// **'Couldn\'t start the cloud session'**
+  String get engineerCloudCreateFailed;
+
+  /// Cloud sessions (ADR-072, WP-09)
+  ///
+  /// In en, this message translates to:
+  /// **'You already have a cloud session for {repo}. Opened it — your message is in the box.'**
+  String engineerCloudExistingSession(String repo);
+
+  /// Cloud sessions (ADR-072, WP-09)
+  ///
+  /// In en, this message translates to:
+  /// **'Cloud sessions notice'**
+  String get engineerCloudConsentTitle;
+
+  /// Cloud sessions (ADR-072, WP-09)
+  ///
+  /// In en, this message translates to:
+  /// **'[Notice wording pending the owner\'s approval — this is a placeholder, not the notice.]'**
+  String get engineerCloudConsentBody;
+
+  /// Cloud sessions (ADR-072, WP-09)
+  ///
+  /// In en, this message translates to:
+  /// **'The wording of this notice hasn\'t been approved yet, so cloud sessions can\'t be turned on.'**
+  String get engineerCloudConsentPending;
+
+  /// Cloud sessions (ADR-072, WP-09)
+  ///
+  /// In en, this message translates to:
+  /// **'The server requires a newer notice than this app carries. Update the app to read it.'**
+  String get engineerCloudConsentUpdate;
+
+  /// Cloud sessions (ADR-072, WP-09)
+  ///
+  /// In en, this message translates to:
+  /// **'I agree'**
+  String get engineerCloudConsentAgree;
+
+  /// Cloud sessions (ADR-072, WP-09)
+  ///
+  /// In en, this message translates to:
+  /// **'Not now'**
+  String get engineerCloudConsentNotNow;
+
+  /// Cloud sessions (ADR-072, WP-09)
+  ///
+  /// In en, this message translates to:
+  /// **'Couldn\'t record your answer. Try again.'**
+  String get engineerCloudConsentFailed;
+
+  /// Cloud sessions (ADR-072, WP-09)
+  ///
+  /// In en, this message translates to:
+  /// **'Running'**
+  String get engineerCloudStatusRunning;
+
+  /// Cloud sessions (ADR-072, WP-09)
+  ///
+  /// In en, this message translates to:
+  /// **'Needs your approval'**
+  String get engineerCloudStatusWaitingApproval;
+
+  /// Cloud sessions (ADR-072, WP-09)
+  ///
+  /// In en, this message translates to:
+  /// **'Finished'**
+  String get engineerCloudStatusDone;
+
+  /// Cloud sessions (ADR-072, WP-09)
+  ///
+  /// In en, this message translates to:
+  /// **'Failed'**
+  String get engineerCloudStatusFailed;
+
+  /// Cloud sessions (ADR-072, WP-09)
+  ///
+  /// In en, this message translates to:
+  /// **'Stopped'**
+  String get engineerCloudStatusStopped;
+
+  /// Cloud sessions (ADR-072, WP-09)
+  ///
+  /// In en, this message translates to:
+  /// **'Expired'**
+  String get engineerCloudStatusExpired;
+
+  /// Cloud sessions (ADR-072, WP-09)
+  ///
+  /// In en, this message translates to:
+  /// **'This session is waiting for an approval. Approving from the cloud isn\'t available yet, so it can\'t continue.'**
+  String get engineerCloudApprovalNotYet;
+
+  /// Cloud sessions (ADR-072, WP-09)
+  ///
+  /// In en, this message translates to:
+  /// **'Changed files and undo aren\'t available for cloud sessions yet.'**
+  String get engineerCloudFilesNotYet;
+
+  /// Cloud sessions (ADR-072, WP-09)
+  ///
+  /// In en, this message translates to:
+  /// **'Message this session…'**
+  String get engineerCloudMessageHint;
+
+  /// Cloud sessions (ADR-072, WP-09)
+  ///
+  /// In en, this message translates to:
+  /// **'Send'**
+  String get engineerCloudSend;
+
+  /// Cloud sessions (ADR-072, WP-09)
+  ///
+  /// In en, this message translates to:
+  /// **'Stop'**
+  String get engineerCloudStop;
+
+  /// Cloud sessions (ADR-072, WP-09)
+  ///
+  /// In en, this message translates to:
+  /// **'A turn is already running. Your message is kept — send it when the turn ends.'**
+  String get engineerCloudBusy;
+
+  /// Cloud sessions (ADR-072, WP-09)
+  ///
+  /// In en, this message translates to:
+  /// **'This server can\'t run turns in the background yet, so this session can\'t take a message.'**
+  String get engineerCloudServerRunOff;
+
+  /// Cloud sessions (ADR-072, WP-09)
+  ///
+  /// In en, this message translates to:
+  /// **'Couldn\'t load this session'**
+  String get engineerCloudLoadFailed;
+
+  /// Cloud sessions (ADR-072, WP-09)
+  ///
+  /// In en, this message translates to:
+  /// **'Lost touch with the server. The turn keeps running there — check again.'**
+  String get engineerCloudFollowLost;
+
+  /// Cloud sessions (ADR-072, WP-09)
+  ///
+  /// In en, this message translates to:
+  /// **'Part of this turn\'s earlier output is no longer available.'**
+  String get engineerCloudGap;
+
+  /// Cloud sessions (ADR-072, WP-09)
+  ///
+  /// In en, this message translates to:
+  /// **'Archive session'**
+  String get engineerCloudArchive;
+
+  /// Cloud sessions (ADR-072, WP-09)
+  ///
+  /// In en, this message translates to:
+  /// **'This cloud session no longer exists.'**
+  String get engineerCloudSessionNotFound;
+
+  /// Phone Engineer tab (WP-06)
+  ///
+  /// In en, this message translates to:
+  /// **'Expires {when}'**
+  String engineerApprovalExpires(String when);
+
+  /// Phone Engineer tab (WP-06)
+  ///
+  /// In en, this message translates to:
+  /// **'This approval has expired. Nothing was run.'**
+  String get engineerApprovalExpired;
+
+  /// Phone Engineer tab (WP-06)
+  ///
+  /// In en, this message translates to:
+  /// **'Can\'t approve now: your computer isn\'t connected. Approving would use up this approval before it could run.'**
+  String get engineerApproveBlockedOffline;
+
+  /// Phone Engineer tab (WP-06)
+  ///
+  /// In en, this message translates to:
+  /// **'Can\'t approve now: control from the phone is off on your computer. Turn it on in AURA on the computer first.'**
+  String get engineerApproveBlockedRemoteOff;
+
+  /// Phone Engineer tab (WP-06)
+  ///
+  /// In en, this message translates to:
+  /// **'This command can\'t be approved from the phone: your computer takes no terminal commands from it. Turn on control from the phone in AURA on the computer, then ask again.'**
+  String get engineerApproveBlockedTerminal;
+
+  /// Phone Engineer tab (WP-06)
+  ///
+  /// In en, this message translates to:
+  /// **'This session is on a computer this phone isn\'t paired with. You can read it here, but not control it.'**
+  String get engineerNoticeNotPaired;
+
+  /// Phone Engineer tab (WP-06)
+  ///
+  /// In en, this message translates to:
+  /// **'Pair to control'**
+  String get engineerNoticePair;
+
+  /// Phone Engineer tab (WP-06)
+  ///
+  /// In en, this message translates to:
+  /// **'Waiting for a yes at your computer. Approve it there; this phone can\'t answer it.'**
+  String get engineerNoticeWaitingAtComputer;
+
+  /// Phone Engineer tab (WP-06)
+  ///
+  /// In en, this message translates to:
+  /// **'This approval expired and nothing ran. Ask again to get a new one.'**
+  String get engineerNoticeApprovalExpired;
+
+  /// Phone Engineer tab (WP-06)
+  ///
+  /// In en, this message translates to:
+  /// **'Ask again'**
+  String get engineerNoticeAskAgain;
+
+  /// Phone Engineer tab (WP-06)
+  ///
+  /// In en, this message translates to:
+  /// **'This computer was disconnected after inactivity. Reconnect to keep working with it.'**
+  String get engineerNoticeRemoteEnded;
+
+  /// Phone Engineer tab (WP-06)
+  ///
+  /// In en, this message translates to:
+  /// **'Sessions'**
+  String get engineerTabSessions;
+
+  /// Phone Engineer tab (WP-06)
+  ///
+  /// In en, this message translates to:
+  /// **'Projects'**
+  String get engineerTabProjects;
+
+  /// Phone Engineer tab (WP-06)
+  ///
+  /// In en, this message translates to:
+  /// **'{name} online'**
+  String engineerComputerOnline(String name);
+
+  /// Phone Engineer tab (WP-06)
+  ///
+  /// In en, this message translates to:
+  /// **'{name} offline'**
+  String engineerComputerOffline(String name);
+
+  /// Phone Engineer tab (WP-06)
+  ///
+  /// In en, this message translates to:
+  /// **'{online} of {total} computers online'**
+  String engineerComputersOnline(int online, int total);
+
+  /// Phone Engineer tab (WP-06)
+  ///
+  /// In en, this message translates to:
+  /// **'Your computer'**
+  String get engineerComputerUnnamed;
+
+  /// Phone Engineer tab (WP-06)
+  ///
+  /// In en, this message translates to:
+  /// **'No computer paired'**
+  String get engineerComputerNonePaired;
+
+  /// Phone Engineer tab (WP-06)
+  ///
+  /// In en, this message translates to:
+  /// **'Pair a computer'**
+  String get engineerComputerPairOffer;
+
+  /// Phone Engineer tab (WP-06)
+  ///
+  /// In en, this message translates to:
+  /// **'Cloud'**
+  String get engineerBadgeCloud;
+
+  /// Phone Engineer tab (WP-06)
+  ///
+  /// In en, this message translates to:
+  /// **'IDE'**
+  String get engineerBadgeIde;
+
+  /// Phone Engineer tab (WP-06)
+  ///
+  /// In en, this message translates to:
+  /// **'Changes'**
+  String get engineerFileTabChanges;
+
+  /// Phone Engineer tab (WP-06)
+  ///
+  /// In en, this message translates to:
+  /// **'Full file'**
+  String get engineerFileTabFull;
+
+  /// Phone Engineer tab (WP-06)
+  ///
+  /// In en, this message translates to:
+  /// **'The full file isn\'t kept for work that ran on your computer. Open it there to see all of it.'**
+  String get engineerFileFullLocal;
+
+  /// Phone Engineer tab (WP-06)
+  ///
+  /// In en, this message translates to:
+  /// **'This session\'s workspace is asleep, so the file can\'t be read now. It wakes the next time the session runs.'**
+  String get engineerFileFullAsleep;
+
+  /// Phone Engineer tab (WP-06)
+  ///
+  /// In en, this message translates to:
+  /// **'The full file wasn\'t reported for this change.'**
+  String get engineerFileFullNone;
+
+  /// Phone Engineer tab (WP-06)
+  ///
+  /// In en, this message translates to:
+  /// **'This file is binary, so its contents aren\'t shown.'**
+  String get engineerFileWithheldBinary;
+
+  /// Phone Engineer tab (WP-06)
+  ///
+  /// In en, this message translates to:
+  /// **'This is a symbolic link, so its contents aren\'t shown.'**
+  String get engineerFileWithheldSymlink;
+
+  /// Phone Engineer tab (WP-06)
+  ///
+  /// In en, this message translates to:
+  /// **'This file is too large to show here.'**
+  String get engineerFileWithheldTooLarge;
+
+  /// Phone Engineer tab (WP-06)
+  ///
+  /// In en, this message translates to:
+  /// **'The session deleted this file.'**
+  String get engineerFileWithheldDeleted;
+
+  /// Phone Engineer tab (WP-06)
+  ///
+  /// In en, this message translates to:
+  /// **'Only the start of the file is shown.'**
+  String get engineerFileFullCut;
+
+  /// Phone Engineer tab (WP-06)
+  ///
+  /// In en, this message translates to:
+  /// **'Ask Aura about this change…'**
+  String get engineerFileAsk;
+
+  /// Phone Engineer tab (WP-06)
+  ///
+  /// In en, this message translates to:
+  /// **'About the change to {path}: '**
+  String engineerFileAskMessage(String path);
+
+  /// Phone Engineer tab (WP-06)
+  ///
+  /// In en, this message translates to:
+  /// **'Undo this change'**
+  String get engineerFileUndoAction;
+
+  /// Phone Engineer tab (WP-06)
+  ///
+  /// In en, this message translates to:
+  /// **'Undo this change?'**
+  String get engineerFileUndoConfirmTitle;
+
+  /// Phone Engineer tab (WP-06)
+  ///
+  /// In en, this message translates to:
+  /// **'{path} goes back to how it was before this session changed it.'**
+  String engineerFileUndoConfirmBody(String path);
+
+  /// Phone Engineer tab (WP-06)
+  ///
+  /// In en, this message translates to:
+  /// **'Undo'**
+  String get engineerFileUndoConfirm;
+
+  /// Phone Engineer tab (WP-06)
+  ///
+  /// In en, this message translates to:
+  /// **'Change undone.'**
+  String get engineerFileUndone;
+
+  /// Phone Engineer tab (WP-06)
+  ///
+  /// In en, this message translates to:
+  /// **'This change was already pushed, so it can\'t be undone here.'**
+  String get engineerFileUndoPushed;
+
+  /// Phone Engineer tab (WP-06)
+  ///
+  /// In en, this message translates to:
+  /// **'This file isn\'t changed any more, so there is nothing to undo.'**
+  String get engineerFileUndoNotChanged;
+
+  /// Phone Engineer tab (WP-06)
+  ///
+  /// In en, this message translates to:
+  /// **'This session has no workspace to undo in.'**
+  String get engineerFileUndoNoWorkspace;
+
+  /// Phone Engineer tab (WP-06)
+  ///
+  /// In en, this message translates to:
+  /// **'Under your review settings, undoing needs a confirmation that can\'t be given here.'**
+  String get engineerFileUndoNeedsConfirmation;
+
+  /// Phone Engineer tab (WP-06)
+  ///
+  /// In en, this message translates to:
+  /// **'Couldn\'t undo. Nothing was changed.'**
+  String get engineerFileUndoFailed;
+
+  /// Phone Engineer tab (WP-06)
+  ///
+  /// In en, this message translates to:
+  /// **'Changed files'**
+  String get engineerChangedFilesTitle;
+
+  /// Phone Engineer tab (WP-06)
+  ///
+  /// In en, this message translates to:
+  /// **'This session hasn\'t changed any files.'**
+  String get engineerChangedFilesNone;
+
+  /// Phone Engineer tab (WP-06)
+  ///
+  /// In en, this message translates to:
+  /// **'The workspace is asleep, so its files can\'t be listed now.'**
+  String get engineerChangedFilesAsleep;
+
+  /// Phone Engineer tab (WP-06)
+  ///
+  /// In en, this message translates to:
+  /// **'Not committed'**
+  String get engineerFileStateUncommitted;
+
+  /// Phone Engineer tab (WP-06)
+  ///
+  /// In en, this message translates to:
+  /// **'Committed'**
+  String get engineerFileStateCommitted;
+
+  /// Phone Engineer tab (WP-06)
+  ///
+  /// In en, this message translates to:
+  /// **'Pushed'**
+  String get engineerFileStatePushed;
+
+  /// Phone Engineer tab (WP-06)
+  ///
+  /// In en, this message translates to:
+  /// **'Open file'**
+  String get engineerFileOpen;
+
+  /// IDE chat panel header (WP-05)
+  ///
+  /// In en, this message translates to:
+  /// **'Chat'**
+  String get chatPanelTitle;
+
+  /// IDE chat panel: start a new chat
+  ///
+  /// In en, this message translates to:
+  /// **'New chat'**
+  String get chatPanelNew;
+
+  /// IDE chat panel: open the history list
+  ///
+  /// In en, this message translates to:
+  /// **'Chat history'**
+  String get chatPanelHistory;
+
+  /// IDE chat history search field
+  ///
+  /// In en, this message translates to:
+  /// **'Search chats'**
+  String get chatHistorySearchHint;
+
+  /// IDE chat history group
+  ///
+  /// In en, this message translates to:
+  /// **'Today'**
+  String get chatHistoryToday;
+
+  /// IDE chat history group
+  ///
+  /// In en, this message translates to:
+  /// **'Yesterday'**
+  String get chatHistoryYesterday;
+
+  /// IDE chat history group
+  ///
+  /// In en, this message translates to:
+  /// **'Earlier'**
+  String get chatHistoryEarlier;
+
+  /// IDE chat history empty
+  ///
+  /// In en, this message translates to:
+  /// **'No chats yet'**
+  String get chatHistoryEmpty;
+
+  /// IDE chat history search with no hit
+  ///
+  /// In en, this message translates to:
+  /// **'No chat matches your search'**
+  String get chatHistoryNoMatch;
+
+  /// IDE chat history row without a title
+  ///
+  /// In en, this message translates to:
+  /// **'Untitled chat'**
+  String get chatHistoryUntitled;
+
+  /// IDE chat / action
+  ///
+  /// In en, this message translates to:
+  /// **'Explain'**
+  String get chatActionExplain;
+
+  /// IDE chat / action
+  ///
+  /// In en, this message translates to:
+  /// **'Fix'**
+  String get chatActionFix;
+
+  /// IDE chat / action
+  ///
+  /// In en, this message translates to:
+  /// **'Write tests'**
+  String get chatActionTests;
+
+  /// IDE chat / action
+  ///
+  /// In en, this message translates to:
+  /// **'Write docs'**
+  String get chatActionDocs;
+
+  /// IDE chat / action
+  ///
+  /// In en, this message translates to:
+  /// **'New chat'**
+  String get chatActionNew;
+
+  /// IDE chat / action
+  ///
+  /// In en, this message translates to:
+  /// **'Clear the message'**
+  String get chatActionClear;
+
+  /// IDE chat @ mention (not built yet)
+  ///
+  /// In en, this message translates to:
+  /// **'File'**
+  String get chatMentionFile;
+
+  /// IDE chat @ mention (not built yet)
+  ///
+  /// In en, this message translates to:
+  /// **'Folder'**
+  String get chatMentionFolder;
+
+  /// IDE chat @ mention (not built yet)
+  ///
+  /// In en, this message translates to:
+  /// **'Terminal output'**
+  String get chatMentionTerminal;
+
+  /// IDE chat @ mention
+  ///
+  /// In en, this message translates to:
+  /// **'Git changes'**
+  String get chatMentionChanges;
+
+  /// IDE chat @ mention
+  ///
+  /// In en, this message translates to:
+  /// **'Problems'**
+  String get chatMentionProblems;
+
+  /// IDE chat suggestions list label
+  ///
+  /// In en, this message translates to:
+  /// **'Suggestions'**
+  String get chatSuggestionsLabel;
+
+  /// Desktop IDE: why a Run menu entry is unavailable
+  ///
+  /// In en, this message translates to:
+  /// **'No debug session is running'**
+  String get ideCmdDebugNoSession;
+
+  /// Desktop IDE: why a Run menu step entry is unavailable
+  ///
+  /// In en, this message translates to:
+  /// **'The program is not paused at a breakpoint'**
+  String get ideCmdDebugNotPaused;
+
+  /// Desktop IDE: why Start Debugging is unavailable
+  ///
+  /// In en, this message translates to:
+  /// **'A debug session is already running'**
+  String get ideCmdDebugAlreadyRunning;
+
+  /// Editor tab context menu
+  ///
+  /// In en, this message translates to:
+  /// **'Close'**
+  String get tabMenuClose;
+
+  /// Editor tab context menu
+  ///
+  /// In en, this message translates to:
+  /// **'Close Others'**
+  String get tabMenuCloseOthers;
+
+  /// Editor tab context menu
+  ///
+  /// In en, this message translates to:
+  /// **'Close to the Right'**
+  String get tabMenuCloseRight;
+
+  /// Editor tab context menu
+  ///
+  /// In en, this message translates to:
+  /// **'Close Saved'**
+  String get tabMenuCloseSaved;
+
+  /// Editor tab context menu
+  ///
+  /// In en, this message translates to:
+  /// **'Close All'**
+  String get tabMenuCloseAll;
+
+  /// Editor tab context menu
+  ///
+  /// In en, this message translates to:
+  /// **'Pin'**
+  String get tabMenuPin;
+
+  /// Editor tab context menu
+  ///
+  /// In en, this message translates to:
+  /// **'Unpin'**
+  String get tabMenuUnpin;
+
+  /// Editor tab context menu
+  ///
+  /// In en, this message translates to:
+  /// **'Copy Path'**
+  String get tabMenuCopyPath;
+
+  /// Editor tab context menu
+  ///
+  /// In en, this message translates to:
+  /// **'Copy Relative Path'**
+  String get tabMenuCopyRelativePath;
+
+  /// Editor tab context menu (not built yet)
+  ///
+  /// In en, this message translates to:
+  /// **'Reveal in Explorer'**
+  String get tabMenuRevealInExplorer;
+
+  /// Editor tab context menu (not built yet)
+  ///
+  /// In en, this message translates to:
+  /// **'Split Right'**
+  String get tabMenuSplitRight;
+
+  /// Screen reader label of an editor tab with unsaved changes
+  ///
+  /// In en, this message translates to:
+  /// **'{title}, unsaved changes'**
+  String tabSemanticsUnsaved(String title);
+
+  /// Screen reader label of a pinned editor tab
+  ///
+  /// In en, this message translates to:
+  /// **'{title}, pinned'**
+  String tabSemanticsPinned(String title);
+
+  /// Tooltip and label of an editor tab's close button
+  ///
+  /// In en, this message translates to:
+  /// **'Close {title}'**
+  String tabCloseTooltip(String title);
+
+  /// Desktop IDE command
+  ///
+  /// In en, this message translates to:
+  /// **'Next Tab'**
+  String get ideCmdNextTab;
+
+  /// Desktop IDE command
+  ///
+  /// In en, this message translates to:
+  /// **'Previous Tab'**
+  String get ideCmdPreviousTab;
+
+  /// Screen reader label of a panel divider; arrow keys resize it
+  ///
+  /// In en, this message translates to:
+  /// **'Resize panel'**
+  String get panelResizeLabel;
+
+  /// Screen reader label of a commit's node in the Git graph
+  ///
+  /// In en, this message translates to:
+  /// **'Branch line {lane} of {lanes}'**
+  String gitGraphLane(int lane, int lanes);
+
+  /// Screen reader label of a merge commit's node in the Git graph
+  ///
+  /// In en, this message translates to:
+  /// **'Branch line {lane} of {lanes}, merge commit'**
+  String gitGraphLaneMerge(int lane, int lanes);
 }
 
 class _AppLocalizationsDelegate

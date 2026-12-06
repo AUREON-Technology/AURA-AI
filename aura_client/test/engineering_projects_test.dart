@@ -1,17 +1,8 @@
 // Phase 8 (UX-03): a plan, its revisions and the build it became are one project, and the
 // Engineer page shows the projects still in progress.
 
-import 'package:aura_client/core/ai/engineer/engineer_workspaces.dart';
-import 'package:aura_client/core/design_system/design_system.dart';
-import 'package:aura_client/core/sync/sync_client.dart';
 import 'package:aura_client/features/engineering/data/agent_task_repository.dart';
-import 'package:aura_client/features/engineering/data/engineer_run_repository.dart';
-import 'package:aura_client/features/engineering/presentation/engineer_history_page.dart';
-import 'package:aura_client/l10n/generated/app_localizations.dart';
-import 'package:flutter/material.dart';
-import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:go_router/go_router.dart';
 
 AgentTask _t(String id, String persona, String status, int minute, {String? to, String? from}) => AgentTask(
       id: id,
@@ -33,33 +24,6 @@ final _tasks = [
   _t('a2', 'analyst', 'plan_approved', 20, to: 'e1', from: 'a1'),
   _t('a1', 'analyst', 'plan_revised', 10, to: 'a2'),
 ];
-
-Widget _history(List<AgentTask> tasks) {
-  final router = GoRouter(
-    initialLocation: '/engineer-history',
-    routes: [
-      GoRoute(path: '/engineer-history', builder: (_, _) => const EngineerHistoryPage(isWeb: false)),
-      GoRoute(path: '/engineer-tasks', builder: (_, _) => const Scaffold(body: Text('projects page'))),
-      GoRoute(path: '/engineer-tasks/:id', builder: (_, s) => Scaffold(body: Text('task ${s.pathParameters['id']}'))),
-    ],
-  );
-  return ProviderScope(
-    retry: (_, _) => null,
-    overrides: [
-      parkedOutboxCountProvider.overrideWith((ref) => Stream.value(0)),
-      engineerRunsProvider.overrideWith((ref) async => const <EngineerRun>[]),
-      engineerWorkspacesProvider.overrideWith((ref) async => EngineerWorkspaceList.empty),
-      agentTasksProvider.overrideWith((ref) async => tasks),
-    ],
-    child: MaterialApp.router(
-      theme: AuraThemeV2.dark,
-      localizationsDelegates: AppLocalizations.localizationsDelegates,
-      supportedLocales: AppLocalizations.supportedLocales,
-      locale: const Locale('en'),
-      routerConfig: router,
-    ),
-  );
-}
 
 void main() {
   group('groupProjects', () {
@@ -92,30 +56,4 @@ void main() {
     });
   });
 
-  group('the Engineer page', () {
-    testWidgets('shows a project in progress, which opens its latest task', (tester) async {
-      await tester.pumpWidget(_history(_tasks));
-      await tester.pumpAndSettle();
-      expect(find.text('Projects in progress'), findsOneWidget);
-      expect(find.text('Build a Todo API (a1)'), findsOneWidget);
-      expect(find.text('Build a Todo API (o1)'), findsNothing, reason: 'finished: not in progress');
-      await tester.tap(find.text('Build a Todo API (a1)'));
-      await tester.pumpAndSettle();
-      expect(find.text('task e1'), findsOneWidget);
-    });
-
-    testWidgets('See all opens the projects list', (tester) async {
-      await tester.pumpWidget(_history(_tasks));
-      await tester.pumpAndSettle();
-      await tester.tap(find.byKey(const ValueKey('history-see-all-projects')));
-      await tester.pumpAndSettle();
-      expect(find.text('projects page'), findsOneWidget);
-    });
-
-    testWidgets('nothing in progress: no section', (tester) async {
-      await tester.pumpWidget(_history([_t('o1', 'orchestrator', 'succeeded', 1)]));
-      await tester.pumpAndSettle();
-      expect(find.byKey(const ValueKey('history-projects-in-progress')), findsNothing);
-    });
-  });
 }

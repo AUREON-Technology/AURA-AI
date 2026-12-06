@@ -48,16 +48,20 @@ class _HostPanelState extends ConsumerState<HostPanel> {
         crossAxisAlignment: CrossAxisAlignment.start,
         mainAxisSize: MainAxisSize.min,
         children: [
-          Row(
-            children: [
-              Expanded(
-                child: Text(context.l10n.hostPanelTitle, style: Theme.of(context).textTheme.titleSmall),
-              ),
-              TextButton(
-                onPressed: () => context.push('/engineer-daemon'),
-                child: Text(context.l10n.hostFullSettings),
-              ),
-            ],
+          // A Wrap: in a narrow window the sidebar can be too narrow for both side by side.
+          SizedBox(
+            width: double.infinity,
+            child: Wrap(
+              alignment: WrapAlignment.spaceBetween,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              children: [
+                Text(context.l10n.hostPanelTitle, style: Theme.of(context).textTheme.titleSmall),
+                TextButton(
+                  onPressed: () => context.push('/engineer-daemon'),
+                  child: Text(context.l10n.hostFullSettings),
+                ),
+              ],
+            ),
           ),
           const SizedBox(height: AuraSpacing.sm),
           statusAsync.when(
@@ -114,27 +118,30 @@ class _HostPanelState extends ConsumerState<HostPanel> {
               size: 10,
             ),
             const SizedBox(width: AuraSpacing.xs),
-            Text(
-              gaveUp
-                  ? context.l10n.hostStatusGaveUp
-                  : restarting
-                      ? context.l10n.hostStatusRestarting(supervisorState.nextRestartIn?.inSeconds ?? 0)
-                      : !isRunning
-                  ? context.l10n.hostStatusNotRunning
-                  : !isPaired
-                      ? context.l10n.hostStatusRunningNotPaired
-                      // INT-003: the backend refused the stored token and the daemon stopped
-                      // trying. Saying "reconnecting" here left the user waiting forever.
-                      : status.needsRepair
-                          ? context.l10n.hostStatusRepairRequired
-                      : otherServer
-                      ? context.l10n.hostStatusRunningOtherServer
-                      : switch (isConnected) {
-                          true => context.l10n.hostStatusRunningPaired,
-                          false => context.l10n.hostStatusReconnecting,
-                          null => context.l10n.hostStatusPairedUpdateDaemon,
-                        },
-              style: TextStyle(fontSize: 12, color: palette.textPrimary),
+            // Flexible: the state wraps in a narrow sidebar instead of overflowing it.
+            Flexible(
+              child: Text(
+                gaveUp
+                    ? context.l10n.hostStatusGaveUp
+                    : restarting
+                        ? context.l10n.hostStatusRestarting(supervisorState.nextRestartIn?.inSeconds ?? 0)
+                        : !isRunning
+                    ? context.l10n.hostStatusNotRunning
+                    : !isPaired
+                        ? context.l10n.hostStatusRunningNotPaired
+                        // INT-003: the backend refused the stored token and the daemon stopped
+                        // trying. Saying "reconnecting" here left the user waiting forever.
+                        : status.needsRepair
+                            ? context.l10n.hostStatusRepairRequired
+                        : otherServer
+                        ? context.l10n.hostStatusRunningOtherServer
+                        : switch (isConnected) {
+                            true => context.l10n.hostStatusRunningPaired,
+                            false => context.l10n.hostStatusReconnecting,
+                            null => context.l10n.hostStatusPairedUpdateDaemon,
+                          },
+                style: TextStyle(fontSize: 12, color: palette.textPrimary),
+              ),
             ),
           ],
         ),
@@ -340,12 +347,18 @@ class _SmallAuraButton extends StatelessWidget {
           Icon(icon, size: 14, color: fg),
           const SizedBox(width: 6),
         ],
-        Text(
-          label,
-          style: TextStyle(
-            color: fg,
-            fontWeight: FontWeight.w600,
-            fontSize: 12,
+        // Flexible: in the narrowest window at a large text size the card is barely wider than
+        // the icon, and a label that cannot shrink overflows it (NFR-001 text-scale test).
+        Flexible(
+          child: Text(
+            label,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: TextStyle(
+              color: fg,
+              fontWeight: FontWeight.w600,
+              fontSize: 12,
+            ),
           ),
         ),
       ],

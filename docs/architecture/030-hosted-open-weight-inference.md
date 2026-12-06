@@ -255,3 +255,38 @@ Known limits:
   not proven until a passing report is committed to `docs/reports/` (GAP-064).
 - Consider also refusing `is_local=true` on `REMOTE_INFERENCE_HOSTS`. That is left out here
   because it could break an existing private deployment config without warning.
+
+## Amendment (2026-12-05): a person may confirm past a ceiling for a model they chose
+
+**Plan:** `docs/plans/chat-model-picker_plan.md`. **Status:** built and unit-tested, not proven live.
+
+§4 says a provider receives only what its ceiling permits, and the router excludes one whose ceiling
+is below a request's classification. That stays the rule. The chat model picker adds one narrow,
+explicit exception, because a person who names a model for a chat is making a choice the router
+should not silently overrule, and refusing outright left them no way to use the model they picked on
+their own documents.
+
+What changes, and only this:
+
+- `POST /chat` takes `model` (a catalog id) and `confirm_model_override`. With `model`, **no other
+  provider is a candidate and nothing fails over**: an unavailable model is `model_unavailable`.
+- If the pinned model's ceiling is below the turn's classification the turn is refused, nothing
+  sent, as `409 model_override_required` (details: provider, ceiling, classification,
+  `override_allowed`).
+- The ceiling is passed only when **all four** hold: the request names that exact provider, the
+  person sent `confirm_model_override`, the operator set `AURA_ALLOW_USER_MODEL_OVERRIDE=true`
+  (default false), and the provider does **not** declare `may_train_on_prompts`.
+- It reaches the generation that writes the answer only. Planning, summarising, retrieval, the
+  reasoner and the response cache are not pinned: a pinned turn answers directly and skips the
+  cache, so planning over the same content still stays on providers the ceiling allows.
+- Each confirmed use is audited (`chat.model_override`), and the router's existing third-party
+  audit still records the classification and token counts of every generation a hosted provider serves.
+
+What does not change: with the switch off the ceiling is absolute exactly as before; classification
+remains monotonic and fail-closed; an image never goes to a third party (`third_party_image`);
+`require_local` still wins (a pinned hosted model with `require_local` is refused as `not_local`).
+
+Known limit: classification can rise during a turn (tool output escalates it). A refusal can
+therefore come after a read-only tool already ran, and confirming re-runs the turn from the start.
+Whether a side-effecting tool can have run before such a refusal depends on its own confirmation
+rules (ADR-006); this change does not alter them, and the case is not covered by a test.

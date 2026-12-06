@@ -6,15 +6,18 @@ void main() {
   group('ChatUiState', () {
     test('composer is locked while send is in flight or a stream is active', () {
       const idle = ChatUiState();
-      expect(idle.composerLocked(isStreaming: false), isFalse);
-      expect(idle.canSend('hello', isStreaming: false), isTrue);
+      expect(idle.composerLocked('a', isStreaming: false), isFalse);
+      expect(idle.canSend('hello', conversationId: 'a', isStreaming: false), isTrue);
 
-      expect(idle.canSend('  ', isStreaming: false), isFalse);
-      expect(idle.canSend('hello', isStreaming: true), isFalse);
+      expect(idle.canSend('  ', conversationId: 'a', isStreaming: false), isFalse);
+      expect(idle.canSend('hello', conversationId: 'a', isStreaming: true), isFalse);
 
-      const sending = ChatUiState(sendInFlight: true);
-      expect(sending.composerLocked(isStreaming: false), isTrue);
-      expect(sending.canSend('hello', isStreaming: false), isFalse);
+      const sending = ChatUiState(sendingIn: {'a'});
+      expect(sending.composerLocked('a', isStreaming: false), isTrue);
+      expect(sending.canSend('hello', conversationId: 'a', isStreaming: false), isFalse);
+      // A send in one conversation leaves the others free.
+      expect(sending.composerLocked('b', isStreaming: false), isFalse);
+      expect(sending.canSend('hello', conversationId: 'b', isStreaming: false), isTrue);
     });
 
     test('initial query is consumed only once', () {

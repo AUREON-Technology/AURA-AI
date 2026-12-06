@@ -1,7 +1,8 @@
 """Built-in prompt templates.
 
-Version 1.1.0 of AURA's operator-authored prompts. Every one of these is data, editable through
-the admin API and overridable per deployment; they live in code only so a fresh install has a
+AURA's operator-authored prompts. Each template carries its own version (the highest registered
+one is served unless an operator pins another). Every one of these is data, editable through the
+admin API and overridable per deployment; they live in code only so a fresh install has a
 working assistant with no configuration.
 
 Three properties every system template here shares, and they are the reason the safety
@@ -399,7 +400,7 @@ Write the updated summary as compact prose. No preamble.""",
         # padding was enough to push the JSON past the cap before its closing brackets -- logged
         # as "planning produced no usable steps" for a real "Analyze the VELVET project" turn,
         # because a truncated object never balances and `_parse_json_object` returns nothing.
-        # Naming the six valid kinds in prose instead, and showing a real single instantiation,
+        # Naming the valid kinds in prose instead, and showing a real single instantiation,
         # measurably shortened the completion for the same goal/tools/model on a live rerun.
         body="""Break this goal into the smallest set of concrete steps that achieves it.
 
@@ -423,11 +424,14 @@ Rules:
   MUST also list "sN" in its "depends_on", so it never runs before sN has actually succeeded.
 - Use a tool step only for a tool that is listed, and only with the argument names shown for it --
   "arguments" must be an object using exactly those names, every required (*) one present.
-- "kind" must be exactly one of these six words: tool, retrieve, recall, generate, verify, respond.
+- "kind" must be exactly one of these two words: tool, respond. Use "tool" for every action
+  (searching knowledge and recalling memory are tools too) and "respond" only for a final answer
+  that needs no tool.
 {{#authoring}}- To create or replace a file, add a generate step with arguments {"path": "<file>",
   "instructions": "<what the file must contain>"}, then a write_file tool step with
   {"path": "<same file>", "content": "${sN.output}"} that depends on it. One file per generate step.
-  Never put file contents in a plan.
+  Never put file contents in a plan. A generate step is only for files: to summarise, explain or
+  answer in text, use a respond step (or just answer), never a generate step with no path.
 {{/authoring}}
 Respond with JSON only. This example shows the shape for one tool step -- substitute your own
 id/kind/description/tool/arguments/depends_on for each step in your actual plan, do not copy
