@@ -815,7 +815,7 @@ class Container:
                 max_frames=srt.max_frames, log_ttl_s=srt.log_ttl_s,
             )
             self.turn_runner = TurnRunner(
-                self.kernel.stream, self.turn_run_log, self.kernel.active_turns, self.run_cancellation, srt,
+                lambda turn: self.kernel.stream(turn), self.turn_run_log, self.kernel.active_turns, self.run_cancellation, srt,
                 clock=self.clock.now,
             )
         # ADR-043: user agent tasks. The queue runs each task through `self.kernel` -- the same
