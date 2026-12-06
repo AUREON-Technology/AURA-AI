@@ -237,7 +237,7 @@ Every route the production gateway (`aura_service.app`) mounts, and where the Fl
 | GET | `/api/v3/integrations/github/connect` | `aura_client/lib/features/engineering/data/github_integration_repository.dart:68`, `aura_client/lib/features/engineering/data/github_integration_repository.dart:79` | — | — | called |  |
 | POST | `/api/v3/integrations/github/disconnect` | `aura_client/lib/features/engineering/data/github_integration_repository.dart:97`, `aura_client/lib/features/engineering/data/github_integration_repository.dart:103` | — | — | called |  |
 | GET | `/api/v3/integrations/github/repos` | `aura_client/lib/features/engineering/data/github_integration_repository.dart:116`, `aura_client/lib/features/engineering/data/github_integration_repository.dart:122` | — | — | called |  |
-| GET | `/api/v3/integrations/github/status` | `aura_client/lib/features/engineering/data/github_integration_repository.dart:5`, `aura_client/lib/features/engineering/data/github_integration_repository.dart:63` | — | — | called |  |
+| GET | `/api/v3/integrations/github/status` | `aura_client/lib/features/engineering/data/github_integration_repository.dart:5`, `aura_client/lib/features/engineering/data/github_integration_repository.dart:63` (+1) | — | — | called |  |
 | GET | `/api/v3/keys/data` | `aura_client/lib/core/security/data_key_client.dart:12`, `aura_client/lib/core/security/data_key_client.dart:44` (+2) | — | — | called |  |
 | GET | `/api/v3/knowledge` | `aura_client/lib/core/ai/knowledge/knowledge_center.dart:63`, `aura_client/lib/features/knowledge/presentation/knowledge_center_page.dart:13` | — | — | called |  |
 | GET | `/api/v3/knowledge/cag` | `aura_client/lib/core/ai/knowledge/knowledge_center.dart:486` | — | — | called |  |
