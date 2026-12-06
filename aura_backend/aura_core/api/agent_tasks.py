@@ -247,6 +247,10 @@ def register_agent_task_ops(
         queue = getattr(container, "task_queue", None)
         if queue is not None and queue.owns(task.id):
             return task
+        if queue is not None and hasattr(queue, "settle_stale"):
+            # Dealt with, not only reported (KAN-191): a waiting task is put back, an interrupted
+            # one gets its reservation returned and its notification, once.
+            return await queue.settle_stale(task)
         if not is_stale(task, now=_now(), stale_after_s=settings.stale_after_s):
             return task
         now = _now()

@@ -255,7 +255,16 @@ class ExecutionEngine:
         self._recovery = recovery
         self._sleep = sleeper or asyncio.sleep
 
-    async def execute(
+    async def execute(self, plan: Plan, **kwargs: Any) -> ExecutionOutcome:
+        """Run one pass (see ``_execute_pass``); its tool-completion audit rows are written
+        together when it ends (KAN-51) instead of one awaited write per tool call."""
+        batch = getattr(self._tools, "audit_batch", None)
+        if batch is None:
+            return await self._execute_pass(plan, **kwargs)
+        async with batch():
+            return await self._execute_pass(plan, **kwargs)
+
+    async def _execute_pass(
         self,
         plan: Plan,
         *,

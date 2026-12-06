@@ -846,6 +846,7 @@ class Container:
         self.agent_task_store = AgentTaskStore(
             self.cache_backend, record_ttl_s=settings.agent_tasks.record_ttl_s,
             idempotency_ttl_s=settings.agent_tasks.idempotency_ttl_s,
+            live_window=settings.agent_tasks.recover_window,
         )
         self.task_queue = (
             AgentTaskQueue(
@@ -853,6 +854,7 @@ class Container:
                 runner=KernelTaskRunner(self.kernel, custom_agents=self.custom_agents),
                 settings=settings.agent_tasks, clock=self.clock,
                 on_finished=self._notify_task_update,
+                reservations=_TaskReservations(self),
             )
             if settings.agent_tasks.enabled else None
         )
@@ -3397,6 +3399,38 @@ class Container:
             scan = orphans.snapshot()
             payload["cloud_sandbox"] = {"orphans": None if scan is None else scan.as_dict()}
         return payload
+
+
+class _TaskReservations:
+    """How a task's reserved plan message outlives its process (KAN-191).
+
+    The queue writes ``dump(reservation)`` beside the task's record and, when a process that did
+    not take the reservation has to give it back (a crash, a restart), reads it with ``load`` and
+    returns it through ``release``. Resolved at call time: ``plans`` is built before the queue.
+    """
+
+    def __init__(self, container: Any) -> None:
+        self._container = container
+
+    @staticmethod
+    def dump(reservation: Any) -> dict[str, Any] | None:
+        try:
+            return {"workspace_id": reservation.workspace_id, "metric": reservation.metric,
+                    "period": reservation.period, "amount": int(reservation.amount)}
+        except AttributeError:
+            return None
+
+    @staticmethod
+    def load(record: Any) -> Any:
+        from .plans.service import Reservation
+
+        return Reservation(str(record["workspace_id"]), str(record["metric"]),
+                           str(record["period"]), int(record["amount"]))
+
+    async def release(self, reservation: Any) -> None:
+        plans = getattr(self._container, "plans", None)
+        if plans is not None and reservation is not None:
+            await plans.release(reservation)
 
 
 def build_field_cipher(settings: AuraSettings, *, metrics: Any = None) -> Any:
