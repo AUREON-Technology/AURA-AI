@@ -8018,4 +8018,37 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get markdownImageLoadFailed => 'Couldn\'t load this image';
+
+  @override
+  String get engineeringGithubNeedsReconnect =>
+      'GitHub is linked, but AURA can\'t use it';
+
+  @override
+  String get engineeringGithubReconnect => 'Reconnect GitHub';
+
+  @override
+  String get engineeringGithubReasonExpired =>
+      'GitHub no longer accepts the saved sign-in (it expired or was revoked). Reconnect to give the Engineer its GitHub tools back.';
+
+  @override
+  String get engineeringGithubReasonGeneric =>
+      'The Engineer can\'t use this GitHub connection right now. Reconnecting usually fixes it.';
+
+  @override
+  String get engineeringGithubDisconnectTitle => 'Disconnect GitHub?';
+
+  @override
+  String get engineeringGithubDisconnectBody =>
+      'The Engineer\'s GitHub tools (repositories, branches, pull requests) stop working until you connect again.';
+
+  @override
+  String get engineeringGithubTimedOut =>
+      'This didn\'t finish. If you approved AURA on GitHub, check again; otherwise try again.';
+
+  @override
+  String get engineeringGithubTryAgain => 'Try again';
+
+  @override
+  String get engineeringGithubChecksFailed =>
+      'We couldn\'t check GitHub just now. Check your connection, then check again.';
 }

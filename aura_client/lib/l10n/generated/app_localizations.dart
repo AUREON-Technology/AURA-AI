@@ -13551,6 +13551,60 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Couldn\'t load this image'**
   String get markdownImageLoadFailed;
+
+  /// GitHub connect: status when the stored connection no longer works
+  ///
+  /// In en, this message translates to:
+  /// **'GitHub is linked, but AURA can\'t use it'**
+  String get engineeringGithubNeedsReconnect;
+
+  /// GitHub connect: button that connects again when the stored connection no longer works
+  ///
+  /// In en, this message translates to:
+  /// **'Reconnect GitHub'**
+  String get engineeringGithubReconnect;
+
+  /// GitHub connect: why the connection is unusable - token expired or revoked
+  ///
+  /// In en, this message translates to:
+  /// **'GitHub no longer accepts the saved sign-in (it expired or was revoked). Reconnect to give the Engineer its GitHub tools back.'**
+  String get engineeringGithubReasonExpired;
+
+  /// GitHub connect: why the connection is unusable - any other reason
+  ///
+  /// In en, this message translates to:
+  /// **'The Engineer can\'t use this GitHub connection right now. Reconnecting usually fixes it.'**
+  String get engineeringGithubReasonGeneric;
+
+  /// GitHub connect: disconnect confirmation title
+  ///
+  /// In en, this message translates to:
+  /// **'Disconnect GitHub?'**
+  String get engineeringGithubDisconnectTitle;
+
+  /// GitHub connect: disconnect confirmation text
+  ///
+  /// In en, this message translates to:
+  /// **'The Engineer\'s GitHub tools (repositories, branches, pull requests) stop working until you connect again.'**
+  String get engineeringGithubDisconnectBody;
+
+  /// GitHub connect: shown after the five-minute wait ran out
+  ///
+  /// In en, this message translates to:
+  /// **'This didn\'t finish. If you approved AURA on GitHub, check again; otherwise try again.'**
+  String get engineeringGithubTimedOut;
+
+  /// GitHub connect: start the connection again after the wait ran out
+  ///
+  /// In en, this message translates to:
+  /// **'Try again'**
+  String get engineeringGithubTryAgain;
+
+  /// GitHub connect: shown after several failed status checks in a row
+  ///
+  /// In en, this message translates to:
+  /// **'We couldn\'t check GitHub just now. Check your connection, then check again.'**
+  String get engineeringGithubChecksFailed;
 }
 
 class _AppLocalizationsDelegate

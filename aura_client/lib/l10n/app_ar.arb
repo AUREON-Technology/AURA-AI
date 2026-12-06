@@ -2242,5 +2242,14 @@
   "markdownImageTapToLoad": "صورة من {host} - المس للتحميل",
   "@markdownImageTapToLoad": {"description": "Chat markdown: placeholder for a remote image that is only fetched after a tap", "placeholders": {"host": {"type": "String"}}},
   "markdownImageLoadFailed": "تعذّر تحميل هذه الصورة",
-  "@markdownImageLoadFailed": {"description": "Chat markdown: remote image failed to load"}
+  "@markdownImageLoadFailed": {"description": "Chat markdown: remote image failed to load"},
+  "engineeringGithubNeedsReconnect": "GitHub مربوط، بس AURA مش قادر يستخدمه",
+  "engineeringGithubReconnect": "اربط GitHub تاني",
+  "engineeringGithubReasonExpired": "GitHub مبقاش بيقبل تسجيل الدخول المحفوظ (انتهى أو اتلغى). اربط تاني عشان الـ Engineer يرجعله أدوات GitHub.",
+  "engineeringGithubReasonGeneric": "الـ Engineer مش قادر يستخدم ربط GitHub ده دلوقتي. إعادة الربط بتحلها غالباً.",
+  "engineeringGithubDisconnectTitle": "تفصل GitHub؟",
+  "engineeringGithubDisconnectBody": "أدوات GitHub بتاعة الـ Engineer (المستودعات والفروع وطلبات الدمج) هتوقف لحد ما تربط تاني.",
+  "engineeringGithubTimedOut": "العملية ما خلصتش. لو وافقت لـ AURA على GitHub، اتأكد تاني؛ غير كده جرّب تاني.",
+  "engineeringGithubTryAgain": "جرّب تاني",
+  "engineeringGithubChecksFailed": "معرفناش نتأكد من GitHub دلوقتي. اتأكد من النت وبعدين اتأكد تاني."
 }
