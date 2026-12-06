@@ -448,6 +448,7 @@ def build_default_agent_registry(
                     # workspace manager, so naming them here is a grant, not a guarantee they
                     # exist -- the same rule _READ_TOOLS' own comment states.
                     "open_workspace", "list_workspaces", "destroy_workspace",
+                    "github_list_repositories",
                     "github_list_repository_files", "github_get_file_contents",
                     "github_get_issue", "github_get_pull_request",
                     "github_create_branch", "github_commit_files",

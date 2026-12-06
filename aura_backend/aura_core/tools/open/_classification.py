@@ -129,6 +129,8 @@ CLASSIFICATION: dict[str, tuple[str, str]] = {
     "sql_schema_ext": (WRAPPED, "analysis.py: inspect_sql (ADR-046)"),
     "telemetry_ext": (WRAPPED, "analysis.py: analyze_logs (ADR-046)"),
     "testgen_ext": (WRAPPED, "open_exec.py: generate_and_run_tests (ADR-046)"),
+    # --- Linked GitHub account & repository inspection tools ----------------------------------
+    "github_account_repositories_viewer": (WRAPPED, "coding.py: github_list_repositories"),
 }
 
 

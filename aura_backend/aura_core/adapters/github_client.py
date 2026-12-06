@@ -16,10 +16,10 @@ from __future__ import annotations
 
 import base64
 import re
-from typing import Any, Mapping
-from urllib.parse import quote
+from typing import Any, Mapping, Sequence
+from urllib.parse import quote, urlencode
 
-from ..ports.coding import RepoFile, RepoTree
+from ..ports.coding import RepoFile, RepoSummary, RepoTree
 
 __all__ = ["GitHubClient", "GitHubApiError"]
 
@@ -29,6 +29,10 @@ class GitHubApiError(RuntimeError):
 
 
 _REPO = re.compile(r"^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$")
+_REPO_VISIBILITIES = frozenset({"all", "public", "private"})
+_REPO_SORTS = frozenset({"created", "updated", "pushed", "full_name"})
+_REPO_AFFILIATIONS = frozenset({"owner", "collaborator", "organization_member"})
+_MAX_REPOS_LIMIT = 500
 
 
 def _path_segments(value: str, *, what: str) -> str:
@@ -145,6 +149,93 @@ class GitHubClient:
             out.append({"full_name": name, "default_branch": str(row.get("default_branch") or "main"),
                         "private": bool(row.get("private"))})
         return out
+
+    async def list_account_repositories(
+        self,
+        *,
+        visibility: str = "all",
+        affiliation: str = "owner,collaborator,organization_member",
+        sort: str = "updated",
+        limit: int = 100,
+    ) -> Sequence[RepoSummary]:
+        """All repositories accessible to the authenticated GitHub account (read or push)."""
+        vis = (visibility or "all").strip().lower()
+        if vis not in _REPO_VISIBILITIES:
+            raise GitHubApiError(
+                f"visibility {visibility!r} must be one of {sorted(_REPO_VISIBILITIES)}"
+            )
+        sort_key = (sort or "updated").strip().lower()
+        if sort_key not in _REPO_SORTS:
+            raise GitHubApiError(f"sort {sort!r} must be one of {sorted(_REPO_SORTS)}")
+
+        raw_affiliations = [
+            part.strip().lower() for part in (affiliation or "").split(",") if part.strip()
+        ]
+        if not raw_affiliations or any(part not in _REPO_AFFILIATIONS for part in raw_affiliations):
+            raise GitHubApiError(
+                f"affiliation {affiliation!r} must be a comma-separated subset of "
+                f"{sorted(_REPO_AFFILIATIONS)}"
+            )
+        clean_affiliation = ",".join(dict.fromkeys(raw_affiliations))
+
+        capped_limit = max(1, min(int(limit), _MAX_REPOS_LIMIT))
+        per_page = min(100, capped_limit)
+        collected: list[RepoSummary] = []
+        page = 1
+
+        while len(collected) < capped_limit:
+            query = urlencode(
+                {
+                    "visibility": vis,
+                    "affiliation": clean_affiliation,
+                    "sort": sort_key,
+                    "direction": "asc" if sort_key == "full_name" else "desc",
+                    "per_page": per_page,
+                    "page": page,
+                }
+            )
+            data = await self._request("GET", f"/user/repos?{query}")
+            if not isinstance(data, list) or not data:
+                break
+
+            for entry in data:
+                if not isinstance(entry, Mapping):
+                    continue
+                full_name = str(entry.get("full_name") or "").strip()
+                if not full_name:
+                    continue
+                if self._allowed_repos and full_name not in self._allowed_repos:
+                    continue
+                owner_obj = entry.get("owner")
+                owner_login = (
+                    str(owner_obj.get("login") or "")
+                    if isinstance(owner_obj, Mapping)
+                    else full_name.partition("/")[0]
+                )
+                repo_name = str(entry.get("name") or full_name.partition("/")[2])
+                collected.append(
+                    RepoSummary(
+                        full_name=full_name,
+                        name=repo_name,
+                        owner=owner_login,
+                        private=bool(entry.get("private")),
+                        description=str(entry.get("description") or ""),
+                        default_branch=str(entry.get("default_branch") or "main"),
+                        language=str(entry.get("language") or ""),
+                        html_url=str(entry.get("html_url") or f"https://github.com/{full_name}"),
+                        archived=bool(entry.get("archived")),
+                        fork=bool(entry.get("fork")),
+                        updated_at=str(entry.get("updated_at") or entry.get("pushed_at") or ""),
+                    )
+                )
+                if len(collected) >= capped_limit:
+                    break
+
+            if len(data) < per_page:
+                break
+            page += 1
+
+        return tuple(collected)
 
     async def _request_raw(self, path: str) -> bytes:
         """A file's exact bytes. The JSON contents API returns ``content: ""`` for anything over

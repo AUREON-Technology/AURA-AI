@@ -2998,6 +2998,123 @@ def build_github_tools(client_resolver: Any, *, default_repo: str = "") -> list[
     )
 
     @tool(
+        "github_list_repositories",
+        "List all GitHub repositories accessible to the connected GitHub account (personal, "
+        "collaborator, and organization repositories). Use this when the user asks what "
+        "repositories exist in their linked GitHub account or wants to find a repository slug "
+        "before inspecting or cloning it.",
+        param(
+            "visibility",
+            "string",
+            "Filter by repository visibility.",
+            required=False,
+            enum=("all", "public", "private"),
+            default="all",
+        ),
+        param(
+            "affiliation",
+            "string",
+            "Comma-separated affiliations to include from: owner, collaborator, organization_member.",
+            required=False,
+            default="owner,collaborator,organization_member",
+            max_length=120,
+        ),
+        param(
+            "sort",
+            "string",
+            "Sort order for returned repositories.",
+            required=False,
+            enum=("updated", "pushed", "created", "full_name"),
+            default="updated",
+        ),
+        param(
+            "query",
+            "string",
+            "Optional case-insensitive substring to filter by repository name, owner, language, or description.",
+            required=False,
+            max_length=200,
+        ),
+        param(
+            "include_forks",
+            "boolean",
+            "Include forked repositories in the listing.",
+            required=False,
+            default=True,
+        ),
+        param(
+            "include_archived",
+            "boolean",
+            "Include archived repositories in the listing.",
+            required=False,
+            default=True,
+        ),
+        param(
+            "limit",
+            "integer",
+            "Maximum number of repositories to return (1-200).",
+            required=False,
+            minimum=1,
+            maximum=200,
+            default=50,
+        ),
+        category=ToolCategory.DEVELOPMENT,
+        sensitivity=ToolSensitivity.CONFIDENTIAL,
+        required_capability=_ENGINEER_CAPABILITY,
+        timeout_s=30.0,
+        max_result_chars=40_000,
+        tags=("untrusted_content", NETWORK_TAG),
+    )
+    async def github_list_repositories(
+        context: ToolContext,
+        visibility: str = "all",
+        affiliation: str = "owner,collaborator,organization_member",
+        sort: str = "updated",
+        query: str | None = None,
+        include_forks: bool = True,
+        include_archived: bool = True,
+        limit: int = 50,
+    ) -> str:
+        from .open.github_account_repositories_viewer import GitHubAccountRepositoriesViewer
+
+        client = await _client(context)
+        fetch_limit = max(int(limit), 100) if (query or not include_forks or not include_archived) else int(limit)
+        list_acct = getattr(client, "list_account_repositories", None)
+        if list_acct is not None:
+            raw_repos = await list_acct(
+                visibility=visibility,
+                affiliation=affiliation,
+                sort=sort,
+                limit=min(fetch_limit, 200),
+            )
+            records = [
+                {
+                    "full_name": r.full_name,
+                    "name": r.name,
+                    "owner": r.owner,
+                    "private": r.private,
+                    "description": r.description,
+                    "default_branch": r.default_branch,
+                    "language": r.language,
+                    "html_url": r.html_url,
+                    "archived": r.archived,
+                    "fork": r.fork,
+                    "updated_at": r.updated_at,
+                }
+                for r in raw_repos
+            ]
+        else:
+            basic = await client.list_repositories(limit=min(fetch_limit, 100))
+            records = [GitHubAccountRepositoriesViewer.normalize_repository_entry(b) for b in basic]
+
+        filtered = GitHubAccountRepositoriesViewer.filter_repositories(
+            records,
+            query=query,
+            include_forks=include_forks,
+            include_archived=include_archived,
+        )[: int(limit)]
+        return GitHubAccountRepositoriesViewer.format_agent_listing(filtered, query=query)
+
+    @tool(
         "github_list_repository_files",
         "List the file paths in a GitHub repository without a workspace. Takes optional `ref` and "
         "`path_prefix`. Returns one 'path (N bytes)' line per file, noting when the list is cut "
@@ -3349,8 +3466,8 @@ def build_github_tools(client_resolver: Any, *, default_repo: str = "") -> list[
         )
 
     return [
-        github_list_repository_files, github_get_file_contents, github_get_issue,
-        github_get_pull_request, github_create_branch, github_commit_files,
+        github_list_repositories, github_list_repository_files, github_get_file_contents,
+        github_get_issue, github_get_pull_request, github_create_branch, github_commit_files,
         github_create_draft_pull_request,
     ]
 
