@@ -32,6 +32,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:uuid/uuid.dart';
 
 import 'package:aura_client/core/network/aura_api_error.dart';
+import 'package:aura_client/core/platform/tab_coordinator.dart';
 import 'package:aura_client/features/auth/presentation/auth_provider.dart';
 
 import 'agent_task_repository.dart';
@@ -191,6 +192,12 @@ class AgentTaskOutbox extends Notifier<AgentTaskOutboxState> {
   late Future<void> ready;
   bool _flushing = false;
 
+  /// The ids this tab has in memory as of its last read or write of the saved queue. An id in
+  /// here that is no longer in memory was settled or dismissed by this tab, so [_persist] removes
+  /// it from the saved queue; an id that was never in this tab's memory belongs to another tab
+  /// and is kept (W-21).
+  Set<String> _known = {};
+
   @override
   AgentTaskOutboxState build() {
     ready = _restore();
@@ -209,6 +216,7 @@ class AgentTaskOutbox extends Notifier<AgentTaskOutboxState> {
       final decoded = jsonDecode(raw);
       if (decoded is! List) return;
       final restored = decoded.map(QueuedAgentTask.fromJson).whereType<QueuedAgentTask>().toList();
+      _known = {..._known, ...restored.map((e) => e.clientRequestId)};
       // Anything queued before this finished loading (it cannot be: enqueue awaits `ready`)
       // would be kept after the restored ones.
       state = state.copyWith(entries: [...restored, ...state.entries]);
@@ -218,13 +226,51 @@ class AgentTaskOutbox extends Notifier<AgentTaskOutboxState> {
     }
   }
 
+  /// The saved queue is shared by every tab of the web app (it is localStorage), but each tab
+  /// only reads it once, at start. Writing this tab's memory over it would silently drop what
+  /// another tab queued meanwhile, so the write happens under a cross-tab lock, re-reads what is
+  /// saved, and merges by `client_request_id`: this tab's entries win, entries only the saved
+  /// copy has are kept unless this tab itself removed them. A task another tab queued is still
+  /// sent by that tab, or replayed by whichever tab starts next -- under the same
+  /// `client_request_id`, which the server answers idempotently.
   Future<void> _persist() async {
     try {
-      final prefs = await SharedPreferences.getInstance();
-      await prefs.setString(_prefsKey, jsonEncode(state.entries.map((e) => e.toJson()).toList()));
+      await ref.read(tabCoordinatorProvider).withLock(_lockName, () async {
+        final prefs = await SharedPreferences.getInstance();
+        await prefs.reload();
+        final mine = state.entries;
+        final myIds = mine.map((e) => e.clientRequestId).toSet();
+        final removedHere = _known.difference(myIds);
+        final others = _readSaved(prefs)
+            .where((e) => !myIds.contains(e.clientRequestId) && !removedHere.contains(e.clientRequestId));
+        final merged = [...others, ...mine]..sort((a, b) => a.createdAt.compareTo(b.createdAt));
+        await prefs.setString(_prefsKey, jsonEncode(merged.map((e) => e.toJson()).toList()));
+        _known = myIds;
+      });
     } catch (e) {
       debugPrint('[AgentTaskOutbox] could not save the queue: $e');
     }
+  }
+
+  static const _lockName = 'aura-agent-outbox';
+
+  static List<QueuedAgentTask> _readSaved(SharedPreferences prefs) {
+    try {
+      final raw = prefs.getString(_prefsKey);
+      if (raw == null) return const [];
+      final decoded = jsonDecode(raw);
+      if (decoded is! List) return const [];
+      return decoded.map(QueuedAgentTask.fromJson).whereType<QueuedAgentTask>().toList();
+    } catch (_) {
+      return const [];
+    }
+  }
+
+  /// Forgets this tab's in-memory queue and nothing else (another tab ended the session, W-03):
+  /// the saved queue is that tab's to clear or keep.
+  void releaseInMemory() {
+    _known = {};
+    state = const AgentTaskOutboxState();
   }
 
   /// Queues a submission and tries to send the queue at once. Returns the entry (it may already
@@ -366,6 +412,7 @@ class AgentTaskOutbox extends Notifier<AgentTaskOutboxState> {
   /// one's tasks.
   Future<void> clear() async {
     state = const AgentTaskOutboxState();
+    _known = {};
     try {
       final prefs = await SharedPreferences.getInstance();
       await prefs.remove(_prefsKey);

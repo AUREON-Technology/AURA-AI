@@ -312,6 +312,13 @@ class _LoginPageState extends ConsumerState<LoginPage> {
                                       : l10n.loginSessionExpired,
                                 ),
                               ],
+                              if (ref.watch(signOutWipeFailedProvider)) ...[
+                                const SizedBox(height: AuraSpacing.lg),
+                                AuraBanner(
+                                  icon: Icons.cleaning_services_outlined,
+                                  message: l10n.loginSignOutWipeFailed,
+                                ),
+                              ],
                               const SizedBox(height: AuraSpacing.xxl),
                               if (authState.isLoading)
                                 Center(

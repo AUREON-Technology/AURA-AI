@@ -476,6 +476,10 @@ class AppLocalizationsEn extends AppLocalizations {
       'You\'ve been signed out: your plan no longer includes the Engineer on your computer. Upgrade to Pro or Team, then sign in again — everything on this device is still here.';
 
   @override
+  String get loginSignOutWipeFailed =>
+      'You\'re signed out, but this device could not erase its saved data. It will be removed the next time you sign in.';
+
+  @override
   String get loginGoogle => 'Sign in with Google';
 
   @override
