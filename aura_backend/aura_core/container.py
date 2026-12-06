@@ -512,6 +512,8 @@ class Container:
         self.host_git = self._build_host_git()
         self.github_client = self._build_github_client()
         self._github_clients_by_user: dict[str, Any] = {}
+        #: (github_user_id, access_token) each cached client was built from.
+        self._github_client_fingerprints: dict[str, tuple[int, str]] = {}
         self.github_client_resolver = self._build_github_client_resolver()
         self.mcp_client = self._build_mcp_client()
         # Filled by startup() once MCP tools are discovered; empty when MCP is off.
@@ -2596,14 +2598,14 @@ class Container:
           `self.github_client` already is -- the pre-OAuth behaviour, unchanged, wrapped in the
           same resolver shape so `build_github_tools` never has to know which path is active.
 
-        Constructed `GitHubClient`s are cached per user id (invalidated on refresh) rather than
+        Constructed `GitHubClient`s are cached per user id (rebuilt whenever the stored credential differs from the one they were built from) rather than
         rebuilt every call, and closed in `shutdown()` alongside `self.github_client`.
         """
         if self.settings.github.oauth_enabled:
             from .adapters.github_client import GitHubClient
             from .adapters.github_oauth import GitHubOAuthError
             from .adapters.github_oauth import refresh_access_token as oauth_refresh
-            from .domain.github_identity import GitHubIdentity
+            from .domain.github_identity import GitHubIdentity, token_usability
 
             identities = self.github_identities
             allowed_repos = self.settings.github.allowed_repos
@@ -2611,55 +2613,92 @@ class Container:
             client_secret = self.settings.github.oauth_client_secret
             clock = self.clock
 
+            locks: dict[str, asyncio.Lock] = {}
+            fingerprints = self._github_client_fingerprints
+
+            def _drop(key: str) -> Any:
+                fingerprints.pop(key, None)
+                return self._github_clients_by_user.pop(key, None)
+
             async def resolve(user_id: Any) -> Any:
-                identity = await identities.get(user_id)
-                if identity is None:
-                    return None
+                key = user_id.value
+                # One resolve per user at a time in this process: GitHub refresh tokens are
+                # single-use, so two concurrent refreshes would have one fail and report "not
+                # connected". The identity is re-read inside the lock, so the loser adopts the
+                # winner's stored result instead of refreshing again.
+                lock = locks.setdefault(key, asyncio.Lock())
+                async with lock:
+                    identity = await identities.get(user_id)
+                    if identity is None:
+                        stale = _drop(key)  # disconnected (here or on another worker)
+                        if stale is not None:
+                            await stale.close()
+                        return None
 
-                now = clock.now()
-                refreshed = False
-                if identity.token_expires_at is not None and identity.token_expires_at <= now:
-                    if not identity.refresh_token:
-                        logger.info("a user's GitHub access token expired with no refresh token")
-                        return None
-                    try:
-                        token = await oauth_refresh(
-                            client_id=client_id, client_secret=client_secret,
-                            refresh_token=identity.refresh_token,
-                        )
-                    except GitHubOAuthError as exc:
-                        logger.warning("GitHub token refresh failed: %s", exc)
-                        return None
-                    identity = GitHubIdentity(
-                        github_user_id=identity.github_user_id,
-                        github_login=identity.github_login,
-                        access_token=token.access_token,
-                        refresh_token=token.refresh_token or identity.refresh_token,
-                        token_expires_at=(
-                            now + timedelta(seconds=token.expires_in)
-                            if token.expires_in else None
-                        ),
-                        refresh_token_expires_at=(
-                            now + timedelta(seconds=token.refresh_token_expires_in)
-                            if token.refresh_token_expires_in
-                            else identity.refresh_token_expires_at
-                        ),
-                        installation_id=identity.installation_id,
-                        scopes=token.scope or identity.scopes,
-                        connected_at=identity.connected_at,
-                        updated_at=now,
+                    now = clock.now()
+                    usable, _reason = token_usability(
+                        token_expires_at=identity.token_expires_at,
+                        has_refresh_token=bool(identity.refresh_token),
+                        refresh_token_expires_at=identity.refresh_token_expires_at,
+                        now=now,
                     )
-                    await identities.upsert(user_id, identity)
-                    refreshed = True
+                    if not usable:
+                        logger.info("a user's GitHub connection is not usable: %s", _reason)
+                        return None
 
-                cached = self._github_clients_by_user.get(user_id.value)
-                if cached is not None and not refreshed:
-                    return cached
-                if cached is not None:
-                    await cached.close()
-                client = GitHubClient(token=identity.access_token, allowed_repos=allowed_repos)
-                self._github_clients_by_user[user_id.value] = client
-                return client
+                    if identity.token_expires_at is not None and identity.token_expires_at <= now:
+                        try:
+                            token = await oauth_refresh(
+                                client_id=client_id, client_secret=client_secret,
+                                refresh_token=identity.refresh_token,
+                            )
+                        except GitHubOAuthError as exc:
+                            # Another worker may have spent the same single-use refresh token
+                            # and stored the result: look once more before giving up.
+                            latest = await identities.get(user_id)
+                            if (
+                                latest is None
+                                or latest.access_token == identity.access_token
+                                or (latest.token_expires_at is not None and latest.token_expires_at <= now)
+                            ):
+                                logger.warning("GitHub token refresh failed: %s", exc)
+                                return None
+                            identity = latest
+                        else:
+                            identity = GitHubIdentity(
+                                github_user_id=identity.github_user_id,
+                                github_login=identity.github_login,
+                                access_token=token.access_token,
+                                refresh_token=token.refresh_token or identity.refresh_token,
+                                token_expires_at=(
+                                    now + timedelta(seconds=token.expires_in)
+                                    if token.expires_in else None
+                                ),
+                                refresh_token_expires_at=(
+                                    now + timedelta(seconds=token.refresh_token_expires_in)
+                                    if token.refresh_token_expires_in
+                                    else identity.refresh_token_expires_at
+                                ),
+                                installation_id=identity.installation_id,
+                                scopes=token.scope or identity.scopes,
+                                connected_at=identity.connected_at,
+                                updated_at=now,
+                            )
+                            await identities.upsert(user_id, identity)
+
+                    # The cached client is only reusable for the exact credential the store holds
+                    # *now*: a reconnect as another GitHub account, or a refresh done by another
+                    # worker, changes it, and a client built on the old token must not be served.
+                    fingerprint = (identity.github_user_id, identity.access_token)
+                    cached = self._github_clients_by_user.get(key)
+                    if cached is not None and fingerprints.get(key) == fingerprint:
+                        return cached
+                    if cached is not None:
+                        await cached.close()
+                    client = GitHubClient(token=identity.access_token, allowed_repos=allowed_repos)
+                    self._github_clients_by_user[key] = client
+                    fingerprints[key] = fingerprint
+                    return client
 
             return resolve
 
@@ -2915,6 +2954,7 @@ class Container:
 
         user_clients = list(self._github_clients_by_user.values())
         self._github_clients_by_user.clear()
+        self._github_client_fingerprints.clear()
         for client in user_clients:
             closers.append(("github client (user)", client.close))
 
