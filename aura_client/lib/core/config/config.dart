@@ -17,6 +17,11 @@ class AppConfig {
     defaultValue: 'https://api.aureon-ai.tech',
   );
 
+  /// Whether the web build offers "Continue with Apple". Off unless the build says Apple is
+  /// configured in the Firebase project (`--dart-define=APPLE_SIGN_IN_WEB=true`, set by
+  /// `scripts/build-web-app.sh` from the `APPLE_SIGN_IN_WEB` variable); see `appleSignInOffered`.
+  static const bool appleSignInOnWeb = bool.fromEnvironment('APPLE_SIGN_IN_WEB');
+
   /// The Google OAuth client the desktop (Linux/Windows/macOS) loopback login uses, distinct
   /// from the "Web application"-type client hardcoded in `auth_provider.dart` (as
   /// `serverClientId`) and matching `aura_backend/config.py`'s `google_client_id`. Google

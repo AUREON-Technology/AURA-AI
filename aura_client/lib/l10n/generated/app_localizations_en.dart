@@ -476,6 +476,10 @@ class AppLocalizationsEn extends AppLocalizations {
       'You\'ve been signed out: your plan no longer includes the Engineer on your computer. Upgrade to Pro or Team, then sign in again — everything on this device is still here.';
 
   @override
+  String get loginSignOutWipeFailed =>
+      'You\'re signed out, but this device could not erase its saved data. It will be removed the next time you sign in.';
+
+  @override
   String get loginGoogle => 'Sign in with Google';
 
   @override
@@ -5556,7 +5560,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get desktopSignInDoneHint =>
-      'If nothing happens, switch back to the desktop app. You can close this tab.';
+      'If the desktop app did not pick it up, use the button above (it works once and expires in a minute), or start again from the desktop app. You can close this tab afterwards.';
 
   @override
   String get desktopSignInInvalidLink =>
@@ -7952,4 +7956,61 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get webStorageBannerDismiss => 'Dismiss';
+
+  @override
+  String get identityPopupBlocked =>
+      'Your browser blocked the sign-in window. Allow pop-ups for this site, then try again.';
+
+  @override
+  String get identityNotConfigured =>
+      'This sign-in method isn\'t set up for AURA yet. Choose another way to sign in.';
+
+  @override
+  String get engineeringGithubLinkHint =>
+      'Your browser didn\'t open GitHub. Open this link to continue, or copy it into a new tab.';
+
+  @override
+  String get engineeringGithubOpenLink => 'Open GitHub';
+
+  @override
+  String get engineeringGithubCopyLink => 'Copy link';
+
+  @override
+  String get engineeringGithubLinkCopied =>
+      'Link copied. Paste it into a browser tab to continue.';
+
+  @override
+  String get twoStepEnterKeyWeb =>
+      'In your authenticator app, choose to add an account with a setup key, enter this key, then type the 6-digit code it shows.';
+
+  @override
+  String desktopSignInConfirmTarget(int port) {
+    return 'Sign in to the AURA desktop app on this computer (port $port).';
+  }
+
+  @override
+  String get desktopSignInConfirmHint =>
+      'Continue only if you just started this from the AURA desktop app. If someone sent you this link, close this tab.';
+
+  @override
+  String get desktopSignInContinue => 'Continue';
+
+  @override
+  String get desktopSignInReplacesSession =>
+      'You\'re already signed in to AURA in this browser. Continuing replaces that sign-in in your other open AURA tabs, and this browser is signed out afterwards.';
+
+  @override
+  String get desktopSignInOpenApp => 'Open the AURA desktop app';
+
+  @override
+  String get desktopSignInSignOutFailed =>
+      'This browser could not be signed out. Open AURA\'s Settings and sign out here, especially on a shared computer.';
+
+  @override
+  String markdownImageTapToLoad(String host) {
+    return 'Image from $host - tap to load';
+  }
+
+  @override
+  String get markdownImageLoadFailed => 'Couldn\'t load this image';
 }

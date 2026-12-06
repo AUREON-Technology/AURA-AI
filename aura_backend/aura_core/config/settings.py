@@ -2974,7 +2974,7 @@ class ReleaseSettings:
     reports `"revision": "unknown"` rather than a plausible-looking lie.
 
     Nothing secret belongs here. This is served unauthenticated so a deploy's own smoke test can
-    assert the SHA it just shipped is the SHA now answering -- see deploy-backend.yml.
+    assert the SHA it just shipped is the SHA now answering -- see the deploy workflow.
     """
 
     #: Full 40-character git commit SHA of the source the artefact was built from.

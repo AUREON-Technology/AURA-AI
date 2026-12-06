@@ -131,3 +131,23 @@ async def test_a_new_subject_without_an_email_gets_the_placeholder() -> None:
     db = _Db()
     user = await get_or_create_user(db, _token(email=None, uid="fresh-uid"))
     assert user.email == "fresh-uid@unknown.local"
+
+
+# --- audit W-06: a new subject arriving with an address another account holds is logged, not linked ---
+
+@pytest.mark.asyncio
+async def test_new_subject_with_held_email_is_warned_not_linked(caplog) -> None:
+    holder = User(id=uuid.uuid4(), auth_subject=SUBJECT, email=REAL, display_name="")
+    db = _Db(holder)
+    db.add = lambda obj: db.users.append(obj)  # type: ignore[attr-defined]
+    async def _flush() -> None: return None
+    db.flush = _flush  # type: ignore[attr-defined]
+
+    with caplog.at_level("WARNING", logger="aura_backend.user_repo"):
+        user = await get_or_create_user(db, {"uid": "FirebaseUid0000000000000000028", "email": REAL.upper(),
+                                              "email_verified": True, "sign_in_provider": "password"})
+
+    assert holder.auth_subject == SUBJECT and user is not holder  # nothing linked or moved
+    text = caplog.text
+    assert SUBJECT in text and "NOT linked" in text
+    assert REAL not in text and REAL.upper() not in text  # subjects only, never the address

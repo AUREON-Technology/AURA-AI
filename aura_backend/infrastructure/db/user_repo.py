@@ -40,6 +40,7 @@ async def get_or_create_user(db: AsyncSession, user_info: dict) -> User:
     result = await db.execute(select(User).where(User.auth_subject == subject))
     user = result.scalar_one_or_none()
     if user is None:
+        await _warn_if_email_held_elsewhere(db, subject, user_info)
         user = User(
             auth_subject=subject,
             email=user_info.get("email") or f"{subject}{PLACEHOLDER_EMAIL_SUFFIX}",
@@ -52,6 +53,35 @@ async def get_or_create_user(db: AsyncSession, user_info: dict) -> User:
     elif is_placeholder_email(user.email):
         await _replace_placeholder_email(db, user, user_info)
     return user
+
+
+async def _warn_if_email_held_elsewhere(db: AsyncSession, subject: str, user_info: dict) -> None:
+    """Log, never act: a *new* subject is signing in with an address another account already holds.
+
+    That is the signature of a returning customer who reached AURA under a different subject than
+    the one their data is stored under (for instance a Firebase uid that is not their old Google
+    ``sub``; see ``docs/deployment/customer-sign-in.md`` step 5). The sign-in does **not** link to
+    the other account: that would hand its data to whoever presents the address, and a token's
+    email is only as good as ``email_verified``. ``users.email`` is unique, so the insert that
+    follows fails on an exact match, is logged by the caller, and the session has no row of its
+    own until a later path creates one under a placeholder email. Surfacing it here is what lets
+    an operator notice the split. Logs subjects only, never the address. Never raises.
+    """
+    email = (user_info.get("email") or "").strip()
+    if not email or is_placeholder_email(email):
+        return
+    try:
+        held = await db.execute(select(User).where(func.lower(User.email) == email.lower()))
+        other = held.scalar_one_or_none()
+    except Exception:  # noqa: BLE001 - a diagnostic must not break sign-in
+        return
+    if other is not None and other.auth_subject != subject:
+        logger.warning(
+            "new subject %s signed in with an email already held by subject %s "
+            "(email_verified=%s, provider=%s); NOT linked. Run scripts/audit_user_continuity.py.",
+            subject, other.auth_subject, user_info.get("email_verified") is True,
+            user_info.get("sign_in_provider"),
+        )
 
 
 async def _replace_placeholder_email(db: AsyncSession, user: User, user_info: dict) -> None:
