@@ -1,7 +1,8 @@
 """Built-in prompt templates.
 
-Version 1.1.0 of AURA's operator-authored prompts. Every one of these is data, editable through
-the admin API and overridable per deployment; they live in code only so a fresh install has a
+AURA's operator-authored prompts. Each template carries its own version (the highest registered
+one is served unless an operator pins another). Every one of these is data, editable through the
+admin API and overridable per deployment; they live in code only so a fresh install has a
 working assistant with no configuration.
 
 Three properties every system template here shares, and they are the reason the safety
