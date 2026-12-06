@@ -9445,5 +9445,9 @@
   "desktopSignInOpenApp": "Open the AURA desktop app",
   "@desktopSignInOpenApp": {"description": "Desktop sign-in: button that hands the one-time code to the desktop app again"},
   "desktopSignInSignOutFailed": "This browser could not be signed out. Open AURA's Settings and sign out here, especially on a shared computer.",
-  "@desktopSignInSignOutFailed": {"description": "Desktop sign-in: sign-out failed after the hand-off"}
+  "@desktopSignInSignOutFailed": {"description": "Desktop sign-in: sign-out failed after the hand-off"},
+  "markdownImageTapToLoad": "Image from {host} - tap to load",
+  "@markdownImageTapToLoad": {"description": "Chat markdown: placeholder for a remote image that is only fetched after a tap", "placeholders": {"host": {"type": "String"}}},
+  "markdownImageLoadFailed": "Couldn't load this image",
+  "@markdownImageLoadFailed": {"description": "Chat markdown: remote image failed to load"}
 }

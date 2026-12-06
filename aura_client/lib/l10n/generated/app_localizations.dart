@@ -13503,6 +13503,18 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'This browser could not be signed out. Open AURA\'s Settings and sign out here, especially on a shared computer.'**
   String get desktopSignInSignOutFailed;
+
+  /// Chat markdown: placeholder for a remote image that is only fetched after a tap
+  ///
+  /// In en, this message translates to:
+  /// **'Image from {host} - tap to load'**
+  String markdownImageTapToLoad(String host);
+
+  /// Chat markdown: remote image failed to load
+  ///
+  /// In en, this message translates to:
+  /// **'Couldn\'t load this image'**
+  String get markdownImageLoadFailed;
 }
 
 class _AppLocalizationsDelegate

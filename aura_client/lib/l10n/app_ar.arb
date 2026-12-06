@@ -2232,5 +2232,9 @@
   "desktopSignInContinue": "كمّل",
   "desktopSignInReplacesSession": "إنت مسجّل دخول في AURA في المتصفح ده أصلاً. لو كمّلت هيتغيّر تسجيل الدخول ده في تابات AURA التانية المفتوحة، والمتصفح ده هيتسجّل خروجه بعدها.",
   "desktopSignInOpenApp": "افتح تطبيق AURA على الكمبيوتر",
-  "desktopSignInSignOutFailed": "معرفناش نسجّل خروجك من المتصفح ده. افتح إعدادات AURA وسجّل خروج من هنا، خصوصاً لو الكمبيوتر مشترك."
+  "desktopSignInSignOutFailed": "معرفناش نسجّل خروجك من المتصفح ده. افتح إعدادات AURA وسجّل خروج من هنا، خصوصاً لو الكمبيوتر مشترك.",
+  "markdownImageTapToLoad": "صورة من {host} - المس للتحميل",
+  "@markdownImageTapToLoad": {"description": "Chat markdown: placeholder for a remote image that is only fetched after a tap", "placeholders": {"host": {"type": "String"}}},
+  "markdownImageLoadFailed": "تعذّر تحميل هذه الصورة",
+  "@markdownImageLoadFailed": {"description": "Chat markdown: remote image failed to load"}
 }

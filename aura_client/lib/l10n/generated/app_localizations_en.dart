@@ -7986,4 +7986,12 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get desktopSignInSignOutFailed =>
       'This browser could not be signed out. Open AURA\'s Settings and sign out here, especially on a shared computer.';
+
+  @override
+  String markdownImageTapToLoad(String host) {
+    return 'Image from $host - tap to load';
+  }
+
+  @override
+  String get markdownImageLoadFailed => 'Couldn\'t load this image';
 }

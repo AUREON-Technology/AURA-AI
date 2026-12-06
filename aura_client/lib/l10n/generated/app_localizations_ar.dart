@@ -7993,4 +7993,12 @@ class AppLocalizationsAr extends AppLocalizations {
   @override
   String get desktopSignInSignOutFailed =>
       'معرفناش نسجّل خروجك من المتصفح ده. افتح إعدادات AURA وسجّل خروج من هنا، خصوصاً لو الكمبيوتر مشترك.';
+
+  @override
+  String markdownImageTapToLoad(String host) {
+    return 'صورة من $host - المس للتحميل';
+  }
+
+  @override
+  String get markdownImageLoadFailed => 'تعذّر تحميل هذه الصورة';
 }

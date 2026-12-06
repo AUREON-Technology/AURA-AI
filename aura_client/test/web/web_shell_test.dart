@@ -45,8 +45,43 @@ void main() {
     final bootstrap = File('${web.path}/flutter_bootstrap.js').readAsStringSync();
     expect(bootstrap, contains('{{flutter_js}}'));
     expect(bootstrap, contains('{{flutter_build_config}}'));
-    expect(bootstrap, contains('await window.__auraFirebaseReady'));
+    expect(bootstrap, contains('window.__auraFirebaseReady'));
     expect(bootstrap, contains('_flutter.loader.load('));
+  });
+
+  test('a stalled Firebase SDK request cannot hold the app back or leave a half-set SDK', () {
+    final bootstrap = File('${web.path}/flutter_bootstrap.js').readAsStringSync();
+    final wait = int.parse(RegExp(r'FIREBASE_WAIT_MS = (\d+)').firstMatch(bootstrap)!.group(1)!);
+    expect(wait, inInclusiveRange(3000, 8000), reason: 'the wait must be short enough to feel like a boot, long enough for a slow link');
+    // The wait is a race against a timer, and the app starts after it either way.
+    expect(bootstrap, contains('Promise.race('));
+    expect(bootstrap, contains('window.__auraFirebaseAbandoned = true'));
+    expect(bootstrap.indexOf('Promise.race('), lessThan(bootstrap.indexOf('_flutter.loader.load(')));
+    expect(bootstrap, isNot(contains('await window.__auraFirebaseReady;')), reason: 'an unbounded wait is the bug');
+
+    // A late SDK is dropped, and core/auth are published together or not at all.
+    final script = File('${web.path}/firebase-sdk.js').readAsStringSync();
+    final abandonedCheck = script.indexOf('if (window.__auraFirebaseAbandoned) return;');
+    expect(abandonedCheck, isNonNegative);
+    expect(abandonedCheck, lessThan(script.indexOf('window.firebase_core =')));
+    expect(abandonedCheck, lessThan(script.indexOf('window.firebase_auth =')));
+    expect(RegExp(r'window\.firebase_core = await import').hasMatch(script), isFalse,
+        reason: 'core must not be published straight from the import');
+  });
+
+  test('the splash turns into a visible, reloadable failure message instead of vanishing', () {
+    final splash = File('${web.path}/splash.js').readAsStringSync();
+    expect(splash, contains('AURA could not start. Check your connection and reload.'));
+    expect(splash, contains('window.location.href'));
+    expect(splash, contains("addEventListener('flutter-first-frame', remove)"));
+    // The fallback shows the failure; it no longer removes the splash on its own.
+    expect(splash, contains('window.setTimeout(showFailure,'));
+    expect(splash, isNot(contains('window.setTimeout(remove')));
+    // No inline-script or markup injection: the page's CSP has no 'unsafe-inline' for scripts.
+    expect(splash, isNot(contains('innerHTML')));
+    final css = File('${web.path}/splash.css').readAsStringSync();
+    expect(css, contains('.aura-splash-error'));
+    expect(css, contains('.aura-splash-reload'));
   });
 
   test('index.html loads the SDK script before the app, and uses no inline script', () {
