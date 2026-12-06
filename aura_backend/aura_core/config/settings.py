@@ -3196,6 +3196,7 @@ class ApprovalHoldSettings:
             engineer_ttl_s=_int("APPROVAL_HOLD_ENGINEER_TTL_S", 86_400, minimum=3600, maximum=7 * 86_400),
             release_attempts=_int("APPROVAL_HOLD_RELEASE_ATTEMPTS", 3, minimum=1, maximum=10),
             release_retry_s=float(_int("APPROVAL_HOLD_RELEASE_RETRY_S", 5, minimum=0, maximum=600)),
+            grace_s=_int("APPROVAL_HOLD_GRACE_S", 7 * 86_400, minimum=0, maximum=90 * 86_400),
         )
 
 
