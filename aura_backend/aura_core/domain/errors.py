@@ -341,6 +341,10 @@ class CapabilityUnavailableError(AllProvidersFailedError):
     class of content, which is what a chat-only launch looks like when memory, documents, tools
     or images are involved.
 
+    Also raised when a request sets ``require_local`` and no local provider is configured at all
+    (``details["reason"] == "no_local_provider"``). A configured local provider that is down is
+    the parent's case.
+
     Not retryable, unlike its parent: sending the same turn again reaches the same providers with
     the same content, and a "try again" button that can never work is worse than none. A
     subclass rather than a sibling so every existing ``except AllProvidersFailedError`` still

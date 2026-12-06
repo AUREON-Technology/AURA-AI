@@ -1025,13 +1025,18 @@ def build_router(container: Any, *, authenticator: Any, rate_limiter: Any = None
             # Admission refusals (P2.4) carry a Retry-After: 503 for a saturated pool, 429 for
             # a user over their concurrent-generation quota (outcome rate_limited above).
             retry_after = result.retry_after_s
+            details = dict(result.error_details or {})
+            if retry_after:
+                details["retry_after"] = retry_after
             return JSONResponse(
                 status_code=status,
                 content={
                     "error": result.telemetry.error_kind or "turn_failed",
                     "message": "The turn did not complete.",
-                    "retryable": status in (429, 503),
-                    "details": {"retry_after": retry_after} if retry_after else {},
+                    # A 503 that no retry can clear: the same request reaches the same providers.
+                    "retryable": status in (429, 503)
+                    and result.telemetry.error_kind != "capability_unavailable",
+                    "details": details,
                     "correlation_id": result.telemetry.correlation_id.value,
                 },
                 headers={"Retry-After": str(retry_after)} if retry_after else None,
