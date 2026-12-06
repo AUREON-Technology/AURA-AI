@@ -7950,6 +7950,21 @@ class AppLocalizationsAr extends AppLocalizations {
   String get engineerRemoteDiffNone => 'الـ IDE ما بلّغش عن الملف ده.';
 
   @override
+  String get coreApiErrorClientFailure =>
+      'حصلت مشكلة على الجهاز ده. جرّب تاني.';
+
+  @override
+  String get webStorageNotDurableBanner =>
+      'المتصفح مش بيحفظ البيانات على الجهاز ده؛ التغييرات بتتزامن بس طول ما التاب ده مفتوح.';
+
+  @override
+  String get webStorageOpenFailedBanner =>
+      'المتصفح ما قدرش يفتح التخزين المحلي، فمفيش حاجة بتتحفظ على الجهاز ده. التغييرات بتتزامن بس طول ما التاب ده مفتوح.';
+
+  @override
+  String get webStorageBannerDismiss => 'إخفاء';
+
+  @override
   String chatImageTotalTooLarge(String name, String mb) {
     return '$name ما اتضافتش: الرسالة الواحدة تشيل $mb MB صور بالكتير.';
   }

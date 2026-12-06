@@ -7943,6 +7943,21 @@ class AppLocalizationsEn extends AppLocalizations {
   String get engineerRemoteDiffNone => 'The IDE did not report this file.';
 
   @override
+  String get coreApiErrorClientFailure =>
+      'Something went wrong on this device. Try again.';
+
+  @override
+  String get webStorageNotDurableBanner =>
+      'Your browser is not saving data on this device; changes sync only while this tab stays open.';
+
+  @override
+  String get webStorageOpenFailedBanner =>
+      'This browser could not open local storage, so nothing is saved on this device. Changes sync only while this tab stays open.';
+
+  @override
+  String get webStorageBannerDismiss => 'Dismiss';
+
+  @override
   String chatImageTotalTooLarge(String name, String mb) {
     return '$name was not added: one message can carry at most $mb MB of images.';
   }
