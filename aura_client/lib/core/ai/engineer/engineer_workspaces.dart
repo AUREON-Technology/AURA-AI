@@ -173,12 +173,17 @@ class EngineerWorkspacesClient {
   /// `start`, `stop` or `restart`. Throws [WorkspaceCapacityRefused] on `409 workspace_capacity`
   /// and [AuraApiError] on any other failure.
   Future<WorkspaceLifecycleResult> lifecycle(String workspaceId, String action) async {
-    assert(const {'start', 'stop', 'restart'}.contains(action));
+    // Each route is written out so a reader (and scripts/api_reachability.py) can see the three
+    // endpoints this one method reaches; assembling the path from `action` hid them (INT-005).
+    final id = Uri.encodeComponent(workspaceId);
+    final path = switch (action) {
+      'start' => '/api/v3/engineering/workspaces/$id/start',
+      'stop' => '/api/v3/engineering/workspaces/$id/stop',
+      'restart' => '/api/v3/engineering/workspaces/$id/restart',
+      _ => throw ArgumentError.value(action, 'action', 'must be start, stop or restart'),
+    };
     try {
-      final body = await _api.json(
-        method: 'POST',
-        path: '$_path/${Uri.encodeComponent(workspaceId)}/$action',
-      );
+      final body = await _api.json(method: 'POST', path: path);
       final paused = body['paused_to_make_room'];
       final yours = body['paused_yours'];
       return WorkspaceLifecycleResult(
@@ -203,7 +208,7 @@ class EngineerWorkspacesClient {
 
   /// Deletes a workspace and everything in it, including uncommitted work.
   ///
-  /// Returns whether the server actually deleted it. The caller is expected to have confirmed
+  /// Returns whether the workspace is gone: deleted now, or already absent (404). The caller is expected to have confirmed
   /// with the user first -- this is not recoverable, and the server will not ask again.
   Future<bool> destroy(String workspaceId) async {
     try {
@@ -213,7 +218,9 @@ class EngineerWorkspacesClient {
         method: 'DELETE',
         path: '$_path/${Uri.encodeComponent(workspaceId)}',
       );
-      return response.statusCode == 200;
+      // 404 is "already gone" (the reaper took it, or an earlier attempt whose answer was lost got
+      // through): the person's aim is met, and the panel must not call that a failed delete (INT-003).
+      return response.statusCode == 200 || response.statusCode == 404;
     } on AuraApiError {
       return false;
     }

@@ -61,7 +61,6 @@ TRIAGE = (
     ("/api/v3/agents/tasks", "to wire: the agent task gateway (ADR-043, roadmap rows 84/87/91) is backend-only; the client submits, polls, approves and cancels in its next step, with a client-generated idempotency key per submission"),
     ("/api/v3/usage", "to wire: usage dashboard API (ADR-043, roadmap row 72); the client's usage view is not built"),
     ("/api/v3/voice/task", "to wire: voice-to-task extraction (ADR-043, roadmap row 88); the client confirms the structured task, then POSTs /agents/tasks"),
-    ("/api/v3/engineering/workspaces/", "to wire: workspace start/stop/restart and stats (ADR-043, roadmap row 89); no client view yet"),
     ("/api/v3/host/status", "to wire: paired-desktop status (ADR-043, roadmap row 89); read-only, no client view yet"),
     ("/api/v3/agents/{agent_id}/config", "not needed by the app: it edits a custom agent through PATCH /agents/{id}; PUT /config replaces the instruction, tools and risk ceiling in one call, for API users (api/agents.py)"),
     ("/api/v3/knowledge/graph", "to wire: knowledge-graph read API (wave 2) has no view yet"),
