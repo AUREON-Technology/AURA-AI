@@ -2430,7 +2430,13 @@ def build_router(container: Any, *, authenticator: Any, rate_limiter: Any = None
 
     @router.get("/tools")
     async def list_tools(caller: Principal = Depends(principal)) -> JSONResponse:
-        specs = container.tools.available(capabilities=granted(caller))
+        # What a turn would offer this caller: their role grants plus the Engineer a customer's plan
+        # carries, minus the tools this deployment cannot run for them (audit AG-023).
+        caps = tuple(granted(caller))
+        if "engineer_agent" not in caps and await engineer_granted(caller):
+            caps = (*caps, "engineer_agent")
+        hidden = await container.kernel.hidden_tool_names(caller.user_id)
+        specs = [s for s in container.tools.available(capabilities=caps) if s.name not in hidden]
         return JSONResponse(
             content={
                 "tools": [

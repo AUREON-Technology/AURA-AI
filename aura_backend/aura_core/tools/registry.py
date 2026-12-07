@@ -320,13 +320,17 @@ class ToolRegistry:
             for spec in self.available(capabilities=capabilities, max_sensitivity=max_sensitivity)
         )
 
-    def get(self, name: str) -> Tool:
+    def get(self, name: str, *, capabilities: Sequence[str] = ()) -> Tool:
+        """The tool ``name``, or :class:`ToolNotFoundError` naming what ``capabilities`` may use.
+
+        The list in the error follows the caller's real grants (audit AG-023): an unknown name
+        must not read as "here is what exists" to someone who may use only part of it."""
         tool = self._tools.get(name)
         if tool is None or not self._is_visible(tool.spec):
             raise ToolNotFoundError(
                 f"tool {name!r} is not available",
                 tool=name,
-                details={"available": [s.name for s in self.available()]},
+                details={"available": [s.name for s in self.available(capabilities=capabilities)]},
             )
         return tool
 
@@ -389,7 +393,7 @@ class ToolRegistry:
 
         # 1. Resolution
         try:
-            tool = self.get(name)
+            tool = self.get(name, capabilities=capabilities)
         except ToolNotFoundError as exc:
             # The name is whatever the model wrote. It must not become a metrics label (every
             # distinct value would be a new time series, kept for the life of the process), nor an
