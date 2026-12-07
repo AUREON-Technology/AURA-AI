@@ -127,6 +127,14 @@ class CodeHostClient(Protocol):
     should need to know that.
     """
 
+    async def assert_repo_allowed(self, repo: str) -> None:
+        """Raise unless ``repo`` may be acted on (the deployment's allowlist, AG-008).
+
+        Callers that reach the forge by another route -- host-side ``git clone`` -- must ask this
+        first; the client's own methods already apply it.
+        """
+        ...
+
     async def get_file_contents(self, repo: str, path: str, *, ref: str | None = None) -> str:
         ...
 

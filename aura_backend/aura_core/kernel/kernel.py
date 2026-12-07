@@ -221,6 +221,12 @@ class TurnRequest:
     strategy: ReasoningStrategy | None = None
     routing_policy: RoutingPolicy | None = None
     require_local: bool = False
+    #: Set by `delegate_to_agent` to the data classification the delegating turn had reached by then
+    #: (agents & tools audit AG-012). The child's baseline is never below it, so a sub-turn cannot
+    #: send to a hosted provider what its parent's context already kept off one -- on the background
+    #: path too, where the child runs after the parent's own scope has closed. `None` for every
+    #: ordinary turn.
+    inherited_classification: DataClassification | None = None
     #: The catalog id of the model the person pinned for this chat (chat model picker). Applied to
     #: the generation that writes the answer, never to planning, summarising or retrieval, which
     #: keep routing as before. ``confirm_model_override`` is their confirmation to send content
@@ -468,6 +474,10 @@ class KernelDependencies:
     #: until the user approves them. `None` falls back to a process-local store, which is
     #: correct for one process; the container wires one over the shared cache (Redis).
     tool_confirmations: Any = None
+    #: The owner-scoped custom-agent store (`domain/custom_agents.py`), read only to re-apply, at
+    #: resume, the custom agent a confirmation was held under (AG-022). `None` means a hold made
+    #: under a custom agent cannot be resumed, never that it resumes without the agent.
+    custom_agents: Any = None
     #: `ApprovalHoldCoordinator` (`tools/approval_holds.py`, ADR-072 WP-06): the 24 h Engineer hold
     #: window, and saving / restoring the cloud workspace around a held call. `None` -- the default,
     #: and what the container wires unless `AURA_APPROVAL_HOLD_ENABLED` -- changes nothing.
@@ -656,10 +666,15 @@ class AIKernel:
         (``error_kind="turn_stopped"``), not as a raised cancellation: the caller asked for it to
         end, and the route should answer it rather than drop the connection."""
         turn_id = TurnId.new()
-        if request.delegation_depth > 0:
-            # A delegated sub-turn runs inside its parent's task and stops with it.
+        inside_parent = request.delegation_depth > 0 and self.active_turns.is_tracked(
+            request.user_id.value, asyncio.current_task())
+        if inside_parent:
+            # A synchronous delegated sub-turn runs inside its parent's task and stops with it.
             return await self._run_untracked(request, turn_id)
-        with self.active_turns.track(request.user_id.value, turn_id.value, kind="run") as entry:
+        # A background sub-turn (ADR-040) is a task of its own, so nothing above it stops, pauses or
+        # redirects it: it is registered like any turn, as a "subtask" (AG-016).
+        kind = "subtask" if request.delegation_depth > 0 else "run"
+        with self.active_turns.track(request.user_id.value, turn_id.value, kind=kind) as entry:
             started = time.perf_counter()
             try:
                 return await self._run_untracked(request, turn_id)
@@ -1875,13 +1890,18 @@ class AIKernel:
         INTERNAL, the user's own words, and is escalated by :meth:`_classify_context` and by
         tool output.
         """
+        level, reason = DataClassification.INTERNAL, ""
         if self._workload_hint(request).workload is WorkloadClass.ENGINEER:
-            return DataClassification.SENSITIVE, "engineer_workspace"
-        if request.caller_context:
-            return DataClassification.SENSITIVE, "caller_evidence"
-        if request.images:
-            return DataClassification.SENSITIVE, "image_input"
-        return DataClassification.INTERNAL, ""
+            level, reason = DataClassification.SENSITIVE, "engineer_workspace"
+        elif request.caller_context:
+            level, reason = DataClassification.SENSITIVE, "caller_evidence"
+        elif request.images:
+            level, reason = DataClassification.SENSITIVE, "image_input"
+        inherited = request.inherited_classification
+        if inherited is not None and inherited.rank > level.rank:
+            # A delegated child starts where its parent had got to (AG-012).
+            level, reason = inherited, "delegated_parent"
+        return level, reason
 
     async def _classify_context(
         self,
@@ -2869,6 +2889,16 @@ class AIKernel:
             # (aura_core/tools/delegation.py) rather than a simple API call -- the flat 60s every
             # other tool gets would truncate that sub-turn well before its own budgets do.
             deadline_s = getattr(reasoning, "delegation_deadline_s", 180.0)
+        elif agent is not None and agent.permits_tool("research_topic"):
+            # `research_topic` runs its own time budget (up to 150 s) and declares 175 s; the flat
+            # 60 s cut the Research persona's one tool off mid-report (audit AG-017). Its own
+            # declared budget is the ceiling, read from the registry so the two cannot drift.
+            tools = self._deps.tools
+            try:
+                declared = float(tools.spec("research_topic").timeout_s or 0.0) if tools is not None else 0.0
+            except Exception:  # not registered on this deployment: nothing to align with
+                declared = 0.0
+            deadline_s = max(deadline_s, declared)
         return ToolContext(
             user_id=request.user_id,
             knowledge_owner=request.knowledge_owner,
@@ -2903,6 +2933,10 @@ class AIKernel:
                 "workspace_root": request.workspace_root,
                 "host_device_id": request.host_device_id,
                 "origin": request.origin,
+                # What keeps this turn off a hosted provider, for `delegate_to_agent` to hand to its
+                # child: a sub-turn must never be less strict than its parent (AG-012).
+                "require_local": request.require_local,
+                "routing_policy": request.routing_policy,
                 # The built-in persona a custom agent is built on, so an operator's persona-scoped
                 # policy rule governs the custom agent too (`ToolContext.persona_ids`, AG-007).
                 "base_agent_id": self._base_agent_id(request, agent),
@@ -3385,6 +3419,7 @@ class AIKernel:
             turn_id=turn_id.value,
             workspace_root=request.workspace_root,
             host_device_id=request.host_device_id,
+            custom_agent_id=request.custom_agent.id if request.custom_agent is not None else None,
         )
         await self._note_hold(request, approval_ids, correlation)
         summary = tuple(
@@ -3443,6 +3478,23 @@ class AIKernel:
         if self._deps.tools is None:
             raise ConfirmationInvalidError("tools are disabled on this server")
         session_id = request.session_id.value if request.session_id else None
+        # AG-022: find the custom agent the call was held under *before* anything is restored or
+        # spent. Owner-scoped like a task's (`tasks/runner.py::with_custom_agent`) and fail-closed:
+        # a held-under agent that is gone never resumes as its wider base persona.
+        held = await self._confirmations.peek(
+            request.approval_ids, user_id=request.user_id.value, session_id=session_id,
+        )
+        custom_agent = None
+        if held.custom_agent_id:
+            store = self._deps.custom_agents
+            custom_agent = (
+                await store.get(request.user_id, held.custom_agent_id) if store is not None else None
+            )
+            if custom_agent is None:
+                raise ConfirmationInvalidError(
+                    "the custom agent this action was proposed by no longer exists; ask again",
+                    details={"reason": "custom_agent_gone"},
+                )
         holds = self._deps.approval_holds
         if holds is not None:
             # ADR-072 WP-06: restore the saved workspace (or refuse: expired, lost) *before* the
@@ -3459,6 +3511,7 @@ class AIKernel:
         )
         if holds is not None:
             await holds.resumed(request.approval_ids, user_id=request.user_id.value, session_id=session_id)
+        resume = replace(resume, custom_agent=custom_agent)
         logger.info(
             "resuming a confirmed turn",
             extra={"origin_turn_id": resume.origin_turn_id,
@@ -3478,6 +3531,9 @@ class AIKernel:
             agent=resume.agent,
             workspace_root=resume.workspace_root,
             host_device_id=resume.host_device_id,
+            # The held turn's own custom agent -- or none, when it ran as a built-in persona: the
+            # resuming request does not get to add, drop or swap it (AG-022).
+            custom_agent=resume.custom_agent,
         )
 
     async def _hold_for_confirmation(
@@ -3490,7 +3546,11 @@ class AIKernel:
             return []
         approval_ids: Mapping[str, str] = {}
         calls = list(getattr(outcome, "pending_calls", ()) or ())
-        if calls:
+        # AG-011: a delegated child's held call cannot be approved -- `delegate_to_agent` refuses a
+        # nested confirmation -- so it is described (the parent reports why it was refused) but never
+        # stored, which would leave an approvable ledger row and inbox entry, nor pushed.
+        nested = request.delegation_depth > 0
+        if calls and not nested:
             try:
                 approval_ids = await self._confirmations.issue(
                     user_id=request.user_id.value,
@@ -3504,6 +3564,7 @@ class AIKernel:
                     workspace_root=request.workspace_root,
                     **self._hold_window(request),
                     host_device_id=request.host_device_id,
+                    custom_agent_id=request.custom_agent.id if request.custom_agent is not None else None,
                 )
                 await self._note_hold(request, approval_ids, correlation)
             except Exception:
@@ -3523,7 +3584,8 @@ class AIKernel:
             if approval_id:
                 entry["approval_id"] = approval_id
             pending.append(entry)
-        self._push_approval_needed(request, turn_id, pending)
+        if not nested:
+            self._push_approval_needed(request, turn_id, pending)
         return pending
 
     def _push_approval_needed(self, request: TurnRequest, turn_id: TurnId, pending: Sequence[Mapping[str, Any]]) -> None:

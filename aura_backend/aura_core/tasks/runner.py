@@ -28,7 +28,7 @@ from ..domain.caller_context import CallerContext
 from ..domain.custom_agents import is_custom_agent_id
 from ..domain.errors import ValidationError
 from ..domain.identifiers import CorrelationId, SessionId, UserId
-from ..domain.llm import RoutingPolicy
+from ..domain.llm import DataClassification, RoutingPolicy
 from ..domain.reasoning import ReasoningStrategy
 from ..kernel.kernel import TurnRequest
 from ..observability.logging import get_logger
@@ -65,6 +65,7 @@ PERSISTED_FIELDS: frozenset[str] = frozenset({
     "success_criteria", "strategy", "routing_policy", "require_local", "capabilities", "approval_ids",
     "max_output_tokens", "temperature", "delegated_tool_grant", "desktop_task_isolation",
     "workspace_root", "origin", "caller_context", "preferred_language", "timezone", "plan_charge",
+    "inherited_classification",
 })
 
 #: Not stored because the run sets them from the task's own record.
@@ -159,6 +160,9 @@ def turn_to_spec(turn: TurnRequest) -> dict[str, Any]:
         "strategy": turn.strategy.value if turn.strategy else None,
         "routing_policy": turn.routing_policy.value if turn.routing_policy else None,
         "require_local": turn.require_local,
+        # A turn that carries its parent's data classification keeps it across the wait (AG-012).
+        "inherited_classification": (
+            turn.inherited_classification.value if turn.inherited_classification else None),
         "capabilities": list(turn.capabilities),
         "approval_ids": list(turn.approval_ids),
         "max_output_tokens": turn.max_output_tokens,
@@ -205,6 +209,9 @@ def spec_to_turn(spec: Mapping[str, Any], *, task: AgentTask) -> TurnRequest:
         strategy=ReasoningStrategy(spec["strategy"]) if spec.get("strategy") else None,
         routing_policy=RoutingPolicy(spec["routing_policy"]) if spec.get("routing_policy") else None,
         require_local=bool(spec.get("require_local", False)),
+        inherited_classification=(
+            DataClassification(spec["inherited_classification"])
+            if spec.get("inherited_classification") else None),
         capabilities=tuple(spec.get("capabilities") or ()),
         approval_ids=tuple(spec.get("approval_ids") or ()),
         max_output_tokens=int(spec.get("max_output_tokens") or 1024),
@@ -302,6 +309,10 @@ class KernelTaskRunner:
 
         if outcome_kind != "success":
             kind = telemetry.error_kind or "turn_failed"
+            if kind == "turn_stopped":
+                # The kill switch (stop-all) ended the turn: the person asked for exactly this, so it is a
+                # cancel, never a failure the queue would retry (AG-024).
+                return TaskOutcome(status=TaskStatus.CANCELLED, turn_id=turn_id, release_reservation=True)
             # Read exactly as POST /chat reads it: a saturated pool or a rate limit is worth
             # trying again; a refusal that needs the person to act first (consent, today's
             # allowance, a stale approval) is not.
@@ -329,6 +340,8 @@ class KernelTaskRunner:
             "needs_confirmation": list(result.needs_confirmation),
             "pending_tool_calls": pending,
             "plan": [dict(p) for p in result.plan_summary],
+            # Personal-OS proposals the person approves in the client, as /chat returns them (AG-013).
+            "actions": [dict(a) for a in getattr(result, "actions", ())],
             "usage": {
                 "prompt_tokens": telemetry.prompt_tokens,
                 "completion_tokens": telemetry.completion_tokens,

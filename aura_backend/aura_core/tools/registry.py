@@ -40,7 +40,13 @@ from ..domain.llm import DataClassification
 from ..domain.messages import ToolCall, ToolResult
 from ..domain.output_schema import output_errors
 from ..domain.side_effects import mark_side_effect, settle_side_effect
-from ..domain.tools import NESTED_DISPATCH_TAG, ToolPolicyDecision, ToolSensitivity, ToolSpec
+from ..domain.tools import (
+    NESTED_DISPATCH_TAG,
+    ToolPolicyDecision,
+    ToolSensitivity,
+    ToolSpec,
+    may_taint,
+)
 from ..llm.sensitivity import escalate
 from ..observability.logging import get_logger
 from ..ports.coding import TOOL_CALL_CONFIRMED
@@ -551,7 +557,8 @@ class ToolRegistry:
                 # as a success. Taint here too, or a later side-effecting call would skip its
                 # confirmation after a tool that "only failed".
                 context.tainted = True
-            return finish(ok=False, content=f"The '{name}' tool failed: {exc.message}",
+            message = await self._guard_failure_text(name, exc.message, context)
+            return finish(ok=False, content=f"The '{name}' tool failed: {message}",
                           error_kind=exc.kind, policy_reason=decision.reason)
         except Exception as exc:
             # A tool implementation bug must not end the turn. It is reported to the model as a
@@ -716,6 +723,29 @@ class ToolRegistry:
         await self._publish(name, context, allowed=True, ok=True, duration_ms=duration)
         return finish(ok=True, content=content, policy_reason=decision.reason, truncation=truncation)
 
+    async def _guard_failure_text(self, name: str, message: str, context: ToolContext) -> str:
+        """A failure message after the same output guard a success goes through (AG-009).
+
+        The text of a ``ToolExecutionError`` is free text -- for an external tool the server's own
+        words -- and it travels to the model and the replanner exactly like a result does, so it is
+        redacted, withheld and tainted by the same rules. Fails closed: text that could not be
+        checked is not handed on. The structured ``error_kind`` is untouched, so recovery still
+        sees what kind of failure it was.
+        """
+        if self._result_guard is None:
+            return message
+        try:
+            verdict = await self._result_guard(message, name, context)
+        except Exception:
+            logger.exception("tool failure guard failed", extra={"tool": name})
+            return "(error text withheld: it could not be checked)"
+        if getattr(verdict, "tainted", False):
+            context.tainted = True
+        if not verdict.allowed:
+            reasons = ", ".join(verdict.report.reasons()) or "safety guard"
+            return f"(error text withheld by a safety guard: {reasons})"
+        return verdict.text
+
     async def execute_many(
         self,
         calls: Sequence[ToolCall],
@@ -751,7 +781,7 @@ class ToolRegistry:
             i for i, spec in enumerate(specs)
             if spec is not None and spec.side_effecting and not spec.workspace_local
         ]
-        tainting = any(spec is not None and "untrusted_content" in spec.tags for spec in specs)
+        tainting = any(spec is not None and may_taint(spec) for spec in specs)
         if context.tainted or not tainting or not gated:
             return await run(calls)
 

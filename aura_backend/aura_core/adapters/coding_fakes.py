@@ -289,6 +289,9 @@ class InMemoryGitHubClient:
         self._repositories: list[dict[str, Any]] = []
         self._branch_meta: dict[tuple[str, str], tuple[str, bool]] = {}
 
+    async def assert_repo_allowed(self, repo: str) -> None:
+        """No allowlist in memory: every repository is permitted."""
+
     def seed_repository(
         self,
         full_name: str,

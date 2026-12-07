@@ -109,7 +109,7 @@ class AgentTask:
     attempts: int = 0
     cancel_requested: bool = False
     #: ``{"message", "summary", "truncated", "citations", "tools_used", "pending_tool_calls",
-    #: "needs_confirmation", "plan", "usage", "provider", "model", "degraded", "agent_run_id"}``.
+    #: "needs_confirmation", "plan", "actions", "usage", "provider", "model", "degraded", "agent_run_id"}``.
     result: Mapping[str, Any] | None = None
     #: ``{"kind", "message", "retryable", "details"}``.
     error: Mapping[str, Any] | None = None
