@@ -8655,6 +8655,15 @@
   "@attachStatusFailed": {
     "description": "Attachment status"
   },
+  "attachTooLarge": "This file is over the {limit} limit for a project attachment. Attach a smaller one, or split it.",
+  "@attachTooLarge": {
+    "description": "Attachment upload refused for size; limit is e.g. '25 MB'",
+    "placeholders": {
+      "limit": {
+        "type": "String"
+      }
+    }
+  },
   "attachRemove": "Remove",
   "@attachRemove": {
     "description": "Remove an attachment"

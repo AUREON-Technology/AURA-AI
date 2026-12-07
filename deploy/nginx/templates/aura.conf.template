@@ -248,6 +248,23 @@ server {
         include /etc/nginx/conf.d/proxy_headers.inc;
     }
 
+    # Project attachments: the gateway takes a file up to AGENT_TASKS_ATTACHMENT_MAX_BYTES (25 MB by
+    # default) plus the multipart envelope, above the 20m server cap, so nginx answered 413 to a
+    # 20-25 MB file the gateway would have taken. Only this route is widened; if that setting is
+    # raised past ~26 MB, raise this cap with it. Pinned by tests/unit/test_nginx_attachment_upload_size.py.
+    location = /api/v3/agents/tasks/attachments {
+        client_max_body_size 27m;
+        limit_req zone=aura_general burst=20 nodelay;
+
+        proxy_pass http://aura_gateway;
+        proxy_http_version 1.1;
+        proxy_set_header Connection "";
+        proxy_read_timeout 120s;
+        proxy_send_timeout 120s;
+
+        include /etc/nginx/conf.d/proxy_headers.inc;
+    }
+
     location /api/ {
         limit_req zone=aura_general burst=20 nodelay;
 
@@ -505,6 +522,20 @@ server {
 
     # /voice/task takes the same audio (it transcribes, then extracts a task): same cap, same proxy.
     location = /api/v3/voice/task {
+        client_max_body_size 27m;
+        limit_req zone=aura_general burst=20 nodelay;
+
+        proxy_pass http://$aura_dev_gateway;
+        proxy_http_version 1.1;
+        proxy_set_header Connection "";
+        proxy_read_timeout 120s;
+        proxy_send_timeout 120s;
+
+        include /etc/nginx/conf.d/proxy_headers.inc;
+    }
+
+    # Project attachments: same widening as the production block above.
+    location = /api/v3/agents/tasks/attachments {
         client_max_body_size 27m;
         limit_req zone=aura_general burst=20 nodelay;
 
