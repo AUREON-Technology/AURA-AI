@@ -150,6 +150,41 @@ class TestInterruptedNotRunning:
         reader = AgentTaskManager(cache, clock=lambda: now[0])
         assert (await reader.get(OWNER, task.id)).status == "running"
 
+    async def test_a_live_task_whose_heartbeat_lapsed_still_records_its_real_answer(self, cache) -> None:
+        """A reader's judgement that a worker went quiet is a reading, not a verdict. The worker may only
+        have stalled for a lease (a long blocking call); if the reading were saved as the final record, the
+        task's real answer would be thrown away when it finished."""
+        now = [1_000.0]
+        release = asyncio.Event()
+
+        async def runner() -> TaskResult:
+            await release.wait()
+            return TaskResult(ok=True, text="the real answer")
+
+        owner_worker = AgentTaskManager(cache, clock=lambda: now[0], poll_s=3600)  # its heartbeat stalls
+        task = await owner_worker.submit(owner_id=OWNER, agent_id="research_agent", subtask="x", runner=runner)
+        await cache.delete(f"agent-task-alive:v1:u{len(OWNER)}:{OWNER}:{task.id}")
+        now[0] += LEASE_S + 1
+
+        reader = AgentTaskManager(cache, clock=lambda: now[0])
+        assert (await reader.get(OWNER, task.id)).status == "interrupted"  # what the reader can tell
+
+        release.set()
+        await owner_worker.drain()
+        final = await reader.get(OWNER, task.id)
+        assert final.status == "succeeded" and final.result == "the real answer"
+
+    async def test_a_reading_of_interrupted_is_not_written_to_the_record(self, cache) -> None:
+        now = [1_000.0]
+        dead = AgentTaskManager(cache, clock=lambda: now[0])
+        task = await _start(dead, Gate())
+        await cache.delete(f"agent-task-alive:v1:u{len(OWNER)}:{OWNER}:{task.id}")
+        now[0] += LEASE_S + 1
+        reader = AgentTaskManager(cache, clock=lambda: now[0])
+        assert (await reader.get(OWNER, task.id)).status == "interrupted"
+        stored = await reader._load(OWNER, task.id)
+        assert stored.status == "running", "the stored record is only ever written by the worker running it"
+
     async def test_a_persons_cancel_is_still_cancelled(self, cache) -> None:
         manager = AgentTaskManager(cache)
         task = await _start(manager, Gate())
