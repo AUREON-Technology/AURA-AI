@@ -593,9 +593,24 @@ class InMemoryPersonalOsStore:
         matches.sort(key=lambda r: r.created_at, reverse=True)
         return matches[:limit]
 
-    async def update(self, record: PersonalOsRecord) -> None:
+    async def update(self, record: PersonalOsRecord) -> bool:
         async with self._lock:
+            current = self._records.get(record.id.value)
+            if current is None or current.owner_id != record.owner_id:
+                return False  # deleted, or not theirs: never brought back (as in Postgres)
+            if record.kind is RecordKind.HEALTH_RECORD:
+                day = _health_day(record)
+                if any(r.owner_id == record.owner_id and r.kind is RecordKind.HEALTH_RECORD
+                       and r.id != record.id and _health_day(r) == day
+                       for r in self._records.values()):
+                    # Postgres' unique (user, record_date) key refuses this, as a ValidationError.
+                    raise ValidationError(
+                        "could not update the personal-OS record: the values conflict with an "
+                        "existing record",
+                        details={"reason": "UniqueViolationError"},
+                    )
             self._records[record.id.value] = record
+            return True
 
     async def delete(self, record_id: PersonalOsRecordId, *, owner_id: UserId) -> bool:
         record = self._records.get(record_id.value)

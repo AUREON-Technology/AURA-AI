@@ -30,7 +30,7 @@ from datetime import datetime, timezone
 from typing import Any, Mapping, Sequence
 from zoneinfo import ZoneInfo
 
-from ..domain.errors import ToolExecutionError
+from ..domain.errors import ToolExecutionError, ValidationError
 from ..domain.identifiers import PersonalOsRecordId
 from ..domain.personal_os import PersonalOsRecord, RecordKind
 from ..domain.tools import PERSONAL_DATA_TAG, ParameterSpec, ToolCategory, ToolSensitivity
@@ -228,7 +228,10 @@ def _domain(
                 fields=fields, created_at=now, updated_at=now,
                 source=f"agent:{context.agent_id}" if context.agent_id else "kernel",
             )
-            stored = await builder.store.put(record)
+            try:
+                stored = await builder.store.put(record)
+            except ValidationError as exc:
+                raise ToolExecutionError(exc.message, tool=name) from exc
             if stored is not None and kind is RecordKind.HEALTH_RECORD:
                 # Merged onto that day's existing row: say so, with what the day now holds, so the
                 # model does not report "logged 500 ml" over a day that now reads 2,000.
@@ -288,7 +291,14 @@ def _domain(
             updated = existing.with_fields(changes, updated_at=datetime.now(timezone.utc))
             if kind is RecordKind.CALENDAR_EVENT:
                 _event_order(updated.fields, name)  # the merged event, not just what was sent
-            await builder.store.update(updated)
+            try:
+                found = await builder.store.update(updated)
+            except ValidationError as exc:
+                # The store refused the values (a health day moved onto a day that has one): say so,
+                # rather than letting the registry report "failed unexpectedly" with no reason.
+                raise ToolExecutionError(exc.message, tool=name) from exc
+            if not found:  # deleted since it was read: nothing was updated
+                return f"No {noun} found with id {_shown(record_id)[:64]}."
             return f"Updated {noun} {record_id}."
 
         # Deliberately NOT confirmation-gated (module-readiness TB-01, decided 2026-12-03): these CRUD
