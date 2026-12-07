@@ -49,7 +49,7 @@ from typing import Any, Mapping, Sequence
 from pathlib import Path
 
 from ..domain.cloud_clone import DEFAULT_LIMITS, PushRefused, check_push_branch, human_bytes, scrub_secrets
-from ..domain.errors import NotFoundError, ToolExecutionError, ValidationError
+from ..domain.errors import NotFoundError, ToolExecutionError, ToolUpstreamError, ValidationError
 from ..domain.output_schema import check_output_schema
 from ..domain.engineer_output import count_suffix, diff_counts
 from ..domain.delivery import build_workspace_zip
@@ -1725,7 +1725,44 @@ def build_sandbox_tools(
             cleaned.append("/".join(parts) or ".")
         return cleaned
 
+    def _clone_failure(exc: Exception, slug: str, tool_name: str) -> ToolExecutionError | None:
+        """A structured error for a ``git clone`` that GitHub refused, read from git's stderr (AG-036).
+
+        Host-side git has no HTTP status to read, only text. Anything not recognised is ``None``
+        and keeps git's own words.
+        """
+        text = str(exc)
+        if re.search(r"authentication failed|could not read username|invalid username or password|"
+                     r"http 401|returned error: 401", text, re.I):
+            return ToolUpstreamError(
+                f"GitHub rejected the saved credentials cloning {slug}: the account's access has "
+                "expired or was revoked. Ask the user to reconnect their account. " + text[:300],
+                tool=tool_name, kind="authentication_error", cause=exc,
+            )
+        if re.search(r"repository not found|returned error: 404|http 404", text, re.I):
+            return ToolUpstreamError(
+                f"{slug} was not found on GitHub: it does not exist, or the connected account cannot "
+                "see it (private repositories answer 'not found'). Check the name before trying again. "
+                + text[:300],
+                tool=tool_name, kind="not_found", cause=exc,
+            )
+        return None
+
     async def _host_git_clone(
+        context: ToolContext, slug: str, subdir: str, ref: str | None, destination: str | None,
+        *, tool_name: str = "clone_repository",
+    ) -> str:
+        try:
+            return await _host_git_clone_unchecked(context, slug, subdir, ref, destination, tool_name=tool_name)
+        except ToolExecutionError:
+            raise
+        except Exception as exc:
+            mapped = _clone_failure(exc, slug, tool_name)
+            if mapped is not None:
+                raise mapped from exc
+            raise
+
+    async def _host_git_clone_unchecked(
         context: ToolContext, slug: str, subdir: str, ref: str | None, destination: str | None,
         *, tool_name: str = "clone_repository",
     ) -> str:

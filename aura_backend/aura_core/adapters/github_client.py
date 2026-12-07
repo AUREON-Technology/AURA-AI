@@ -25,7 +25,24 @@ __all__ = ["GitHubClient", "GitHubApiError"]
 
 
 class GitHubApiError(RuntimeError):
-    """Raised on any non-2xx response; carries enough detail for a tool to explain the failure."""
+    """Raised on any non-2xx response; carries enough detail for a tool to explain the failure.
+
+    ``status`` is the HTTP status when the failure came from GitHub's answer (``None`` for one
+    raised before any request, such as a malformed repo name). ``tools/base.py`` reads ``status``,
+    ``rate_limited``, ``retry_after`` and ``service`` by name -- it imports no adapter -- to give
+    the model a failure it can act on (AG-036).
+    """
+
+    service = "GitHub"
+
+    def __init__(
+        self, message: str, *, status: int | None = None, rate_limited: bool = False,
+        retry_after: str | None = None,
+    ) -> None:
+        super().__init__(message)
+        self.status = status
+        self.rate_limited = rate_limited
+        self.retry_after = retry_after
 
 
 _REPO = re.compile(r"^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$")
@@ -118,6 +135,8 @@ class GitHubClient:
         if response.status_code < 400:
             return
         note = ""
+        limited = response.status_code == 429
+        retry_after: str | None = None
         if response.status_code in (403, 429):
             # GitHub answers a rate limit with 403 or 429 and a body that says so only in prose;
             # the headers say when it lifts, which is what a caller deciding whether to wait needs.
@@ -126,9 +145,12 @@ class GitHubClient:
             if response.headers.get("x-ratelimit-remaining") == "0" or retry:
                 when = f"retry after {retry}s" if retry else f"limit resets at epoch {reset}"
                 note = f" (rate limited; {when})"
+                limited = True
+                retry_after = retry or (f"until epoch {reset}" if reset else None)
         raise GitHubApiError(
             f"GitHub API {method} {path} failed: HTTP {response.status_code}{note} "
-            f"{response.text[:300]}"
+            f"{response.text[:300]}",
+            status=response.status_code, rate_limited=limited, retry_after=retry_after,
         )
 
     async def _request(self, method: str, path: str, *, json: Mapping[str, Any] | None = None) -> Any:

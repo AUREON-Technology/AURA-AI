@@ -55,7 +55,7 @@ from ..observability.logging import get_logger
 from ..ports.coding import FileWriteOp, SandboxHandle, SandboxResult
 from .sandbox_fs import delete_entry, rename_entry
 
-__all__ = ["DockerSandboxRunner", "SandboxError", "docker_available"]
+__all__ = ["DockerSandboxRunner", "SandboxError", "SandboxImageMissingError", "docker_available"]
 
 logger = get_logger("adapters.docker_sandbox")
 
@@ -225,6 +225,39 @@ def _is_read_timeout(exc: BaseException) -> bool:
 
 class SandboxError(RuntimeError):
     """Raised for any sandbox lifecycle or containment failure."""
+
+
+class SandboxImageMissingError(SandboxError):
+    """The sandbox image is not on this host and cannot be pulled here.
+
+    ``tool_error_kind`` is read by ``tools/base.py`` so the model and the recovery policy see a
+    deployment problem to surface, not a raw Docker error to retry (AG-036).
+    """
+
+    tool_error_kind = "sandbox_image_missing"
+
+
+def _run_container(client: Any, image: str, run_kwargs: dict[str, Any]) -> Any:
+    """``client.containers.run``, with a missing image reported as what it is.
+
+    The socket proxy forbids ``docker pull`` (``IMAGES`` is off), so an unbuilt image shows up as
+    ``ImageNotFound`` or as the proxy's 403 on ``images/create`` -- either way the fix is to build
+    the image, which Docker's own text does not say.
+    """
+    try:
+        return client.containers.run(**run_kwargs)
+    except Exception as exc:
+        name = type(exc).__name__
+        text = str(exc).lower()
+        explanation = str(getattr(exc, "explanation", "") or "").lower()
+        if name == "ImageNotFound" or "images/create" in text or "images/create" in explanation \
+                or "no such image" in text:
+            raise SandboxImageMissingError(
+                f"the sandbox image {image!r} is not available on this host, so no command can run. "
+                "An operator must build it (docker compose --profile sandbox build sandbox-image); "
+                "retrying will not help."
+            ) from exc
+        raise
 
 
 #: The largest text file ``read_file`` will load for an edit. An edit holds the whole file in
@@ -654,7 +687,7 @@ class DockerSandboxRunner:
             disk_ceiling = (
                 max(self._disk_limit_bytes, _tree_bytes(scratch)) if self._disk_limit_bytes else 0
             )
-            container = client.containers.run(**run_kwargs)
+            container = _run_container(client, self._image, run_kwargs)
             container_id = str(getattr(container, "id", "") or id(container))
             with self._inflight_lock:
                 self._inflight.add(container_id)
@@ -858,7 +891,7 @@ class DockerSandboxRunner:
             # Never `unless-stopped`: a host reboot must not bring every workspace back up
             # unprompted, which would spend the memory budget before anyone asked for it.
             run_kwargs["restart_policy"] = {"Name": "no"}
-            return client.containers.run(**run_kwargs)
+            return _run_container(client, self._image, run_kwargs)
 
         container = await asyncio.to_thread(_open)
         self._containers[key] = container
