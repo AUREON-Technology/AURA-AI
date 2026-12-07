@@ -547,7 +547,8 @@ class ToolRegistry:
                 # as a success. Taint here too, or a later side-effecting call would skip its
                 # confirmation after a tool that "only failed".
                 context.tainted = True
-            return finish(ok=False, content=f"The '{name}' tool failed: {exc.message}",
+            message = await self._guard_failure_text(name, exc.message, context)
+            return finish(ok=False, content=f"The '{name}' tool failed: {message}",
                           error_kind=exc.kind, policy_reason=decision.reason)
         except Exception as exc:
             # A tool implementation bug must not end the turn. It is reported to the model as a
@@ -711,6 +712,29 @@ class ToolRegistry:
                                effect="executed", target=target, decision=decision)
         await self._publish(name, context, allowed=True, ok=True, duration_ms=duration)
         return finish(ok=True, content=content, policy_reason=decision.reason, truncation=truncation)
+
+    async def _guard_failure_text(self, name: str, message: str, context: ToolContext) -> str:
+        """A failure message after the same output guard a success goes through (AG-009).
+
+        The text of a ``ToolExecutionError`` is free text -- for an external tool the server's own
+        words -- and it travels to the model and the replanner exactly like a result does, so it is
+        redacted, withheld and tainted by the same rules. Fails closed: text that could not be
+        checked is not handed on. The structured ``error_kind`` is untouched, so recovery still
+        sees what kind of failure it was.
+        """
+        if self._result_guard is None:
+            return message
+        try:
+            verdict = await self._result_guard(message, name, context)
+        except Exception:
+            logger.exception("tool failure guard failed", extra={"tool": name})
+            return "(error text withheld: it could not be checked)"
+        if getattr(verdict, "tainted", False):
+            context.tainted = True
+        if not verdict.allowed:
+            reasons = ", ".join(verdict.report.reasons()) or "safety guard"
+            return f"(error text withheld by a safety guard: {reasons})"
+        return verdict.text
 
     async def execute_many(
         self,
