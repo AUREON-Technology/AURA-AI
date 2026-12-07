@@ -53,6 +53,26 @@ are per-request: connector sign-ins (`X-Aura-Connector-Token`) and images/`respo
 (refused by the route with a 422). `run_at` may be at most `AURA_AGENT_TASKS_MAX_SCHEDULE_AHEAD_S`
 away (24 h), which also bounds how stale the stored grant can get.
 
+**What the spec carries is a decision per field (KAN-197).** Approve, retry and a queued run rebuild
+the turn from the spec, so a `TurnRequest` field the spec does not write resets to its default when
+the task runs -- for a trust or grant field, a widening (a tainted turn resumes clean). In
+`tasks/runner.py` every `TurnRequest` field is in exactly one of `PERSISTED_FIELDS`, `REBUILT_FIELDS`
+(from the task record), `NOT_CARRIED_FIELDS` (per-request objects, dropped on purpose, each with its
+reason) or `REFUSED_IF_SET_FIELDS`. `turn_to_spec` **refuses to enqueue** (422, `TurnNotQueueableError`,
+the reserved message given back) a turn whose refused field is not at its default: `inherited_taint`,
+`handoff_context`, `delegated_tool_prefixes`, `delegated_risk_ceiling`, `delegation_depth`,
+`host_device_id`, `images`, `response_schema`, `pinned_model`, `confirm_model_override`, `retry_of`,
+`route`, `workload`. No current producer sets them (the task route forbids unknown fields and
+`build_task_turn` clears connector sign-ins), so today this guards the next producer.
+`tests/unit/test_task_spec_roundtrip.py` is a reflection test over `dataclasses.fields(TurnRequest)`:
+a new field fails it until someone classifies it, and every persisted field is round-tripped with a
+non-default value. **A queued task is charged to the plan like a live turn.** `on_tokens` and `admit_child` are callables
+bound to the submitting request, so the spec stores what they were built from instead,
+`plan_charge` (`workspace_id`, `period`), and `KernelTaskRunner` rebuilds both with
+`PlanService.charge_hooks` when the task runs (retry and approve included). Its tokens count against
+the person's monthly allowance, so the next submit is refused once they cross it, and a background
+child it starts reserves a message. The period is the one the task was admitted in.
+
 A task submitted as a **custom agent** keeps it. The spec stores the agent's *id* (not the agent),
 and `KernelTaskRunner` looks it up again, under the task's owner, when the task runs, so an edit made
 after submission applies and the agent only ever narrows its base persona. If the agent no longer
@@ -114,6 +134,26 @@ has it as `persona`, which is enough to run it as that agent.
   and that is the case the `outcome_unknown` record above is for. A task that is in a model call
   or a tool longer than the grace period, or that runs no agent loop, is still cut off after it.
   A stop that arrives after the last step does not turn a completed task into a cancelled one.
+- **Queue health is visible (KAN-198)**: every final state of a task is counted once, where its
+  record is written -- `aura_agent_tasks_total{status,error_kind}` (a timeout, an `interrupted`
+  restart, a cancel, a dead letter, a failure each have their own series; `error_kind` is the
+  recorded `error.kind`, and anything outside `[a-z][a-z0-9_]*` is `other`, so a label can never
+  carry free text). An attempt that is retried automatically is not a failed task: it counts in
+  `aura_agent_task_retries_total{error_kind}` and the task counts again only when it finishes.
+  `aura_agent_task_queue_wait_seconds` is the wait before a run starts (from creation, or from the
+  retry's `run_at`), `aura_agent_tasks_dead_lettered_total` the tasks that used their attempts.
+  The fleet's picture is read from the shared store at scrape time (`refresh_scrape_gauges`), so every
+  worker reports the same fleet: `aura_agent_tasks_queued`, `aura_agent_tasks_running`,
+  `aura_agent_tasks_stale` (running, heartbeat silent, not yet settled by recovery) and
+  `aura_agent_task_oldest_queued_age_seconds` (a task waiting out a retry backoff is not counted).
+  `/health/ready` carries the same numbers as `task_queue` (with this process's `running`/`queued`),
+  informational only: a backlog never takes a healthy gateway out of rotation. The fleet view is
+  bounded by `AURA_AGENT_TASKS_RECOVER_WINDOW` newest tasks, so a very deep backlog reads as a floor.
+  This process's own counts are `aura_agent_tasks_running_here` / `_queued_here`, refreshed each turn
+  of the run loop, for telling which worker is stuck. Alert rules (`deploy/monitoring/alerts/aura.yml`,
+  copied to `control/assets/aura-alerts.yml`): `AuraTaskQueueBacklog` (oldest wait over 10 min),
+  `AuraTaskRunnerSilent`, `AuraTasksInterrupted`, `AuraTasksDeadLettered`, `AuraTasksTimingOut`.
+  Their thresholds are first guesses, unproven against real traffic.
 - **Per-user cap across workers (KAN-195)**: `AURA_AGENT_TASKS_MAX_CONCURRENT_PER_USER` is held in
   the shared cache, not per process. Each of a user's running places is a lease on its own key
   (an atomic `incr`; `1` means the caller took it), refreshed by the owner's heartbeat and expiring
