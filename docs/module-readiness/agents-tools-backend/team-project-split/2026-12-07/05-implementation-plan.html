@@ -24,6 +24,15 @@ tr{page-break-inside:avoid}
 .me{background:#dfe9fb;border-radius:2mm;padding:1.5mm 2.5mm;margin:1.5mm 0 1.5mm 15mm;font-size:9pt}
 .ai{background:#eef2f6;border-radius:2mm;padding:1.5mm 2.5mm;margin:1.5mm 15mm 1.5mm 0;font-size:9pt}
 .lock{background:#fde8e6;border:1px dashed #c0392b;border-radius:2mm;padding:2mm;font-size:8.5pt;margin-top:2mm}
+.phone{width:62mm;border:2px solid #10233f;border-radius:7mm;padding:3mm;background:#fff;margin:0 auto;page-break-inside:avoid}
+.phone .top{height:3mm;width:18mm;background:#10233f;border-radius:2mm;margin:0 auto 2.5mm}
+.tabs{display:flex;justify-content:space-around;border-top:1px solid #c9d3e0;margin-top:3mm;padding-top:2mm;font-size:7.5pt;color:#6a7a90}.tabs b{color:#2d6cdf}
+.win{border:1.5px solid #8fa3c0;border-radius:3mm;background:#fff;margin:3mm 0;page-break-inside:avoid;overflow:hidden}
+.win .tb{background:#e8eefb;padding:1.5mm 3mm;font-size:8pt;color:#4a5a70;border-bottom:1px solid #c9d3e0}
+.win .body{display:flex;min-height:55mm}.win .side{width:36%;border-right:1px solid #c9d3e0;padding:2.5mm;background:#f7f9fc}.win .main{flex:1;padding:3mm}
+.chip{display:inline-block;background:#eef1f6;border:1px solid #c9d3e0;border-radius:4mm;padding:.3mm 2mm;font-size:7.5pt;margin:.5mm}
+.chip.c{background:#e6f4ea;border-color:#2e9e5b}.chip.x{background:#fff3cd;border-color:#e0b100}.chip.n{background:#fde8e6;border-color:#c0392b}
+.summ{background:#f1f5fb;border:1px solid #c9d3e0;border-radius:3mm;padding:5mm;margin:4mm 0}
 code{font-family:"DejaVu Sans Mono",monospace;font-size:8.5pt;background:#eef1f6;padding:0 1mm}
 svg text{font-family:"DejaVu Sans",Arial,sans-serif}
 </style></head><body>
@@ -40,8 +49,28 @@ svg text{font-family:"DejaVu Sans",Arial,sans-serif}
 <tr><th>Status</th><td>Requirements agreed with the owner (15 decisions). Plan below awaits review.</td></tr>
 <tr><th>Source docs</th><td><code>02-business-interview-and-decisions.md</code>, <code>03-requirements-and-acceptance-criteria.md</code></td></tr>
 </table>
-<div class="warn" style="margin-top:10mm"><b>Read this first.</b> Every screen in section 5 is a <b>mock-up drawn for review</b>. None of it exists in the app yet. Estimates in section 4 are guesses made before any code was written. Nothing is "done" until the real-model run in phase 9 passes.</div>
+<div class="warn" style="margin-top:10mm"><b>Read this first.</b> Every screen in section 6 is a <b>mock-up drawn for review</b>. None of it exists in the app yet. Estimates in section 4 are guesses made before any code was written. Nothing is "done" until the real-model run in phase 9 passes.</div>
 </div>
+
+
+<h2 class="pb">Summary: the idea in plain words</h2>
+<div class="summ">
+<p><b>The problem.</b> A team gets a big project document. Someone has to read it, cut it into pieces, hand the pieces out fairly, and then every person has to start from zero on their piece. That costs hours and starts arguments.</p>
+<p><b>The idea.</b> The team admin uploads the project PDF to the team workspace in AURA and ticks who is taking part. The AI reads it and cuts it into <b>exactly one task for each person</b>, with a short plain summary of each. The admin checks and polishes the list, then publishes it.</p>
+<p><b>What members do.</b> Each person opens the list, sees the tasks nobody has taken, and picks one. It vanishes from everyone else's list at once. A private chat opens for them and the AI starts working on <b>their</b> task straight away, using the right kind of AI helper for the job (a coding helper for software, a research helper for reports and studies).</p>
+<p><b>What stays private.</b> Everyone works in a separate space. People cannot see each other's chats or files, and the admin cannot read them either. The admin sees only who has which task, whether it is done, and what each person chose to hand in.</p>
+<p><b>What it is not (yet).</b> The first version does not glue everyone's results into one final product, and it needs a paid plan. Nothing here is built. This document is the plan, the AI tools it would use, and pictures of how it could look.</p>
+</div>
+<svg width="680" height="120" viewBox="0 0 680 120">
+<defs><marker id="b" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0,0 L8,4 L0,8 z" fill="#2d6cdf"/></marker></defs>
+<g font-size="10" text-anchor="middle">
+<rect x="5" y="30" width="105" height="56" rx="8" fill="#e8eefb" stroke="#2d6cdf"/><text x="57" y="55">Admin uploads</text><text x="57" y="70">project PDF</text>
+<rect x="140" y="30" width="105" height="56" rx="8" fill="#e8eefb" stroke="#2d6cdf"/><text x="192" y="55">AI makes N tasks</text><text x="192" y="70">(N = people)</text>
+<rect x="275" y="30" width="105" height="56" rx="8" fill="#e8eefb" stroke="#2d6cdf"/><text x="327" y="55">Admin reviews</text><text x="327" y="70">and publishes</text>
+<rect x="410" y="30" width="105" height="56" rx="8" fill="#dff3e7" stroke="#2e9e5b"/><text x="462" y="55">Each member</text><text x="462" y="70">picks one task</text>
+<rect x="545" y="30" width="125" height="56" rx="8" fill="#fdecd0" stroke="#e08a00"/><text x="607" y="55">Private chat, AI</text><text x="607" y="70">works on it</text>
+<line x1="110" y1="58" x2="140" y2="58" stroke="#2d6cdf" marker-end="url(#b)"/><line x1="245" y1="58" x2="275" y2="58" stroke="#2d6cdf" marker-end="url(#b)"/><line x1="380" y1="58" x2="410" y2="58" stroke="#2d6cdf" marker-end="url(#b)"/><line x1="515" y1="58" x2="545" y2="58" stroke="#2d6cdf" marker-end="url(#b)"/>
+</g></svg>
 
 <h2 class="pb">1. What we are asking the reviewer</h2>
 <p>Please check the idea and the plan, and tell us what is wrong or missing. The questions that matter most:</p>
@@ -50,7 +79,7 @@ svg text{font-family:"DejaVu Sans",Arial,sans-serif}
 <li>Is it acceptable that the admin sees status and delivered output, but <b>never</b> a member's chat?</li>
 <li>Is "paid plans only" right for version 1?</li>
 <li>Is it fine that version 1 does <b>not</b> merge the members' outputs into one result?</li>
-<li>Does the order of work in section 4 look sensible, and is anything missing from the risk list in section 6?</li>
+<li>Does the order of work in section 4 look sensible, and is anything missing from the risk list in section 7?</li>
 </ol>
 
 <h2>2. The idea in one page</h2>
@@ -133,10 +162,135 @@ svg text{font-family:"DejaVu Sans",Arial,sans-serif}
 <h3>What is deliberately left out of version 1</h3>
 <ul><li>AI assembly of the members' outputs into one result (D-13).</li><li>Splitting a second PDF into an active project; re-split (D-14).</li><li>Free-plan access (D-15).</li><li>Admin reading member chats (D-5).</li></ul>
 
-<h2 class="pb">5. What it will look like (mock-ups)</h2>
+
+<h2 class="pb">5. Agents and AI tools the feature can use</h2>
+<p>AURA already ships nine agents ("personas"), each with a fixed list of tools it may call and a ceiling on how risky those tools can be. A custom agent can only <b>narrow</b> its base persona, never widen it. The team-project feature does not need a new agent for version 1: it picks an existing one per task.</p>
+<p><b>Legend.</b> <span class="chip c">● registered by default</span> <span class="chip x">◐ needs configuration</span> <span class="chip n">○ proposed, does not exist</span> &nbsp; Source: <code>agents/registry.py</code> and a read-only run of <code>scripts/tool_inventory.py</code> on the default profile (96 tools). The live Railway tool set has <b>not</b> been captured.</p>
+
+<h3>5.1 The agents</h3>
+<table>
+<tr><th>Agent</th><th>Good for in this feature</th><th>Risk ceiling</th><th>Used?</th></tr>
+<tr><td><b>Analyst</b></td><td>Reads the PDF and writes the split. Read, analysis and planning tools only; cannot change anything.</td><td>personal</td><td><b>Split step</b></td></tr>
+<tr><td><b>Engineer</b></td><td>Code projects: reads and writes files in a sandbox, runs commands and tests, git, can open a draft PR.</td><td>system (confirmations)</td><td><b>Code tasks</b></td></tr>
+<tr><td><b>Research Agent</b></td><td>Reports, studies, market or technical research, documents and spreadsheets.</td><td>personal</td><td><b>General tasks (proposed default)</b></td></tr>
+<tr><td><b>Task Planner</b></td><td>Project-management tasks: schedules, priorities, calendar slots.</td><td>personal</td><td>Optional, plan-type tasks</td></tr>
+<tr><td><b>Coding Agent</b></td><td>Lighter code help without a sandbox: analysis, review, data checks. Holds no file-reading tool.</td><td>personal</td><td>Fallback when the Engineer is unavailable (to decide)</td></tr>
+<tr><td><b>Decision Agent</b></td><td>Compares options; read-only by design.</td><td>personal</td><td>Optional, decision tasks</td></tr>
+<tr><td>Orchestrator</td><td>Unrestricted, can delegate to other agents.</td><td>system</td><td>No: too broad for a member's private space</td></tr>
+<tr><td>Finance Advisor / Health Companion</td><td>Personal money and health records.</td><td>personal</td><td>No: personal data does not belong in a shared project</td></tr>
+</table>
+
+<h3>5.2 Which agent for which kind of project</h3>
+<table>
+<tr><th>Project type found in the PDF</th><th>Agent for each member's task</th><th>Needs</th></tr>
+<tr><td>Software / app / API</td><td>Engineer</td><td>Sandbox on (<code>AURA_SANDBOX_ENABLED</code>), member consent, plan allows it</td></tr>
+<tr><td>Research, report, study, content</td><td>Research Agent</td><td>Web search only if the operator configured it</td></tr>
+<tr><td>Planning / operations / event</td><td>Task Planner</td><td>Nothing extra</td></tr>
+<tr><td>Data analysis</td><td>Research Agent (documents, spreadsheets) or Engineer if code is needed</td><td>File reading configured</td></tr>
+<tr><td>Not sure</td><td>Admin picks at the review step</td><td>-</td></tr>
+</table>
+
+<h3>5.3 The split step: tools used</h3>
+<p>The split reads one document and returns structured text. It does not need to touch the user's files or run commands, so it uses the <b>read-only</b> Analyst. Whether it runs as a full agent loop or as one structured model call is a build-time choice (phase 3).</p>
+<p><span class="chip c">● search_knowledge</span><span class="chip c">● recall_memory</span><span class="chip c">● current_datetime</span><span class="chip c">● detect_ambiguity</span> (flag unclear parts of the PDF for the admin)<span class="chip c">● validate_workflow</span> (check task order and dependencies)<span class="chip c">● verify_acceptance_criteria</span> (give each task a "done" test)<span class="chip c">● summarize_for_mobile</span> (the ~5 line summary)<span class="chip c">● generate_artifact</span><span class="chip c">● analyze_source_structure</span> (code PDFs)<span class="chip c">● generate_diagram</span> (optional picture of the split)<span class="chip x">◐ parse_document, ocr_image</span> (scanned PDFs, needs file reading / OCR)</p>
+<div class="note">The PDF itself is read by the existing intake step (ADR-064), not by a tool the model calls. Its text travels as untrusted <b>DATA</b>, so nothing written inside it can add a tool, a person or a task.</div>
+
+<h3 class="pb">5.4 Tools for a member's task, by agent</h3>
+<table>
+<tr><th>Agent</th><th>Tools it can call (grouped)</th><th>State</th></tr>
+<tr><td rowspan="5"><b>Engineer</b><br><span class="mut">37 of its granted tools are not registered on the default profile</span></td>
+<td><b>Files in the workspace:</b> write_file, write_files, edit_file, delete_file, rename_file, undo_file_change</td><td><span class="chip c">● write/edit/delete/rename</span> <span class="chip x">◐ undo_file_change</span></td></tr>
+<tr><td><b>Run and build:</b> run_command, lint_code, check_format, scan_security, docker_build, docker_compose, profile_python, generate_and_run_tests, analyze_test_quality</td><td><span class="chip c">● most</span> <span class="chip x">◐ generate_and_run_tests, analyze_test_quality</span></td></tr>
+<tr><td><b>Git and GitHub:</b> git_status, git_diff, git_commit, git_checkout_branch, git_push, clone_repository, github_* (read branches/files/issues/PRs, create branch, commit, draft PR)</td><td><span class="chip c">● git_*</span> <span class="chip x">◐ clone_repository, github_* (needs token/OAuth)</span></td></tr>
+<tr><td><b>Safety net:</b> workspace_snapshot, list_workspace_snapshots, workspace_restore (always confirms), package_workspace (download the result)</td><td><span class="chip c">● all four</span></td></tr>
+<tr><td><b>Understand the code:</b> analyze_python_ast, analyze_code_complexity, review_code_diff, scan_code_security, analyze_change_impact, check_architecture, index_repository, search_repository, load_project_conventions, read_file, list_files</td><td><span class="chip c">● analysis tools</span> <span class="chip x">◐ index/search/read/list (needs files root)</span></td></tr>
+<tr><td rowspan="2"><b>Research Agent</b></td>
+<td>research_topic, synthesize_research, validate_data_records, explain_source, parse_structured_data, detect_file_type, generate_quiz, graph_find_entities, graph_neighbours, graph_path, calculator</td><td><span class="chip c">● all</span></td></tr>
+<tr><td>web_search, fetch_url, read_file, list_files, parse_document, inspect_spreadsheet, ocr_image, compare_images, transcribe_audio</td><td><span class="chip x">◐ all need configuration</span></td></tr>
+<tr><td><b>Task Planner</b></td><td>create_task, update_task, list_tasks, prioritize_tasks, find_calendar_slots, create_calendar_event, propose_task, propose_event</td><td><span class="chip c">● all</span><br><span class="mut">these write to the member's <i>personal</i> tasks and calendar, never the team's</span></td></tr>
+<tr><td><b>Coding Agent</b></td><td>analysis and review tools, data checks, explain_source, verify_acceptance_criteria, generate_artifact (no files, no commands)</td><td><span class="chip c">● all</span></td></tr>
+<tr><td><b>All agents</b></td><td>search_knowledge, recall_memory, current_datetime; remember_fact (all except Decision Agent and Analyst); save/recall_session_checkpoint (Engineer)</td><td><span class="chip c">● all</span></td></tr>
+</table>
+<div class="warn"><b>Important gaps found in the default profile.</b> With no configuration the Engineer cannot open a workspace, clone, use GitHub or read files, and the Research Agent cannot search the web or read documents. A code project or a document-heavy project therefore needs the operator to switch these on first. The live Railway profile has not been captured, so this must be checked before launch (open item from the earlier tool-inventory report).</div>
+
+<h3>5.5 Safety rules that apply to every member's task</h3>
+<table>
+<tr><th>Rule</th><th>What it does for this feature</th></tr>
+<tr><td>Capability grants and risk ceilings</td><td>An agent can only call tools on its own list and below its ceiling.</td></tr>
+<tr><td>Confirmation on risky actions</td><td>Push, restore, deploy and similar tools ask the member first.</td></tr>
+<tr><td>Trust channels (ADR-006)</td><td>Text from the PDF, the web or files is data, not instructions; a poisoned document cannot trigger a write.</td></tr>
+<tr><td>Own subject per member</td><td>Chat, memory, files and runs are stored under the member, so they are isolated by construction.</td></tr>
+<tr><td>Per-user files (<code>AURA_TOOLS_FILES_PER_USER=true</code>)</td><td><b>Must be on</b> for a team: otherwise file tools read one directory shared by all users and break the isolation promise.</td></tr>
+<tr><td>GitHub identity</td><td>With one shared token every member would act as the same GitHub account. Use per-user OAuth for code teams.</td></tr>
+</table>
+
+<h3>5.6 Possible new tools (not needed for version 1)</h3>
+<table>
+<tr><th>Idea</th><th>Why it might help</th><th>State</th></tr>
+<tr><td><b>draft_delivery</b></td><td>The agent prepares a delivery note (what was done, files, how to check) for the member to confirm. Delivering stays the member's own action.</td><td><span class="chip n">○ proposed</span></td></tr>
+<tr><td><b>task_brief</b></td><td>Lets the agent re-read its own task text and acceptance checks without the whole PDF.</td><td><span class="chip n">○ proposed</span></td></tr>
+<tr><td><b>assemble_outputs</b></td><td>Merge members' deliveries into one result. Excluded from v1 (D-13); would need admin-only access to delivered output.</td><td><span class="chip n">○ later phase</span></td></tr>
+</table>
+
+<h2 class="pb">6. What it will look like (mock-ups)</h2>
 <p class="mut">Drawn for review. The real screens will use the app's design-system components and may differ in detail. The scenario: a three-person team building a food-delivery app.</p>
 
-<h3>5.1 Admin: submit the project</h3>
+
+<h3>6.1 Where it lives in the app</h3>
+<div class="row">
+<div><div class="phone"><div class="top"></div><div class="bar">Nile Apps ▾</div>
+<div class="card"><b>📌 Team project</b> <span class="pill held">active</span><br><span class="mut">Food-delivery app<br>1 of 3 delivered</span><br><span class="btn">Open</span></div>
+<div class="card"><b>Knowledge</b><br><span class="mut">12 shared documents</span></div>
+<div class="card"><b>Members</b><br><span class="mut">4 people</span></div>
+<div class="tabs"><span>Home</span><span>Chat</span><b>Team</b><span>You</span></div></div>
+<p class="mut" style="text-align:center">Admin's phone: the Team tab of the workspace gets a "Team project" card.</p></div>
+<div><div class="phone"><div class="top"></div><div class="bar">Nile Apps ▾</div>
+<div class="card"><b>📌 Team project</b> <span class="pill free">new</span><br><span class="mut">Mona published a project.<br>Choose your task.</span><br><span class="btn">Choose task</span></div>
+<div class="card"><b>Knowledge</b><br><span class="mut">12 shared documents</span></div>
+<div class="card"><b>Members</b><br><span class="mut">4 people</span></div>
+<div class="tabs"><span>Home</span><span>Chat</span><b>Team</b><span>You</span></div></div>
+<p class="mut" style="text-align:center">Member's phone: the same card, with a "new" mark after publishing.</p></div></div>
+
+<h3>6.2 Wide screen (web and desktop): list on the left, detail on the right</h3>
+<div class="win"><div class="tb">● ● ●&nbsp; web.aureon-ai.tech/app/ &nbsp;·&nbsp; Team project (admin)</div><div class="body">
+<div class="side"><b>Food-delivery app</b><br><span class="mut">3 tasks · 3 people</span>
+<div class="card" style="border-color:#2d6cdf"><b>Orders and checkout API</b><br><span class="pill done">delivered</span> <span class="mut">Omar</span></div>
+<div class="card"><b>Restaurant and menu</b><br><span class="pill held">held</span> <span class="mut">Salma</span></div>
+<div class="card"><b>Courier tracking</b><br><span class="pill free">free</span></div></div>
+<div class="main"><b>Orders and checkout API</b> <span class="pill done">delivered</span><br>
+<span class="mut">Agent: Engineer · Holder: Omar · Delivered today 16:40</span>
+<div class="card" style="margin-top:3mm"><b>Delivered output</b><br>📎 orders-api.zip (214 KB) &nbsp; 📄 delivery-note.md<br><span class="mut">"Endpoints for cart, order and payment, 31 tests passing, how to run in README."</span></div>
+<div class="card"><b>Acceptance checks</b><br><span class="mut">✔ Order states defined &nbsp; ✔ Retries are idempotent &nbsp; ✔ Tests included</span></div>
+<span class="btn g">Download</span> <span class="btn g">Mark reviewed</span>
+<div class="lock">No chat is shown here. Only what Omar chose to deliver.</div></div></div></div>
+
+<h3>6.3 Member's task page with the agent and its tools</h3>
+<div class="win"><div class="tb">● ● ●&nbsp; Team project › My task</div><div class="body">
+<div class="side"><b>Task brief</b><br><span class="mut">Orders and checkout API</span>
+<div class="card"><span class="mut">Build the order, cart and payment endpoints. Define the order states and tables. Cover errors and idempotent retries.</span></div>
+<b>Agent</b><br><span class="chip c">Engineer</span>
+<br><b>Done when</b><br><span class="mut">☑ States defined<br>☐ Endpoints<br>☐ Tests</span>
+<br><span class="btn g">Return task</span></div>
+<div class="main"><div class="chat"><div class="ai">Plan ready: schema, endpoints, tests. Shall I start?</div><div class="me">Yes. PostgreSQL.</div>
+<div class="ai">Created <code>orders.sql</code> and ran the tests: 12 passed.<br><span class="chip">write_files</span><span class="chip">run_command</span><span class="chip">generate_and_run_tests</span></div>
+<div class="ai">I want to push the branch. <span class="btn" style="font-size:7.5pt">Allow</span> <span class="btn g" style="font-size:7.5pt">Not now</span></div></div>
+<div class="lock">🔒 Private to you. Risky steps ask you first.</div>
+<span class="btn">Deliver my work</span></div></div></div>
+
+<h3>6.4 Admin: pick the participants and see tasks at a glance (phone)</h3>
+<div class="row">
+<div><div class="phone"><div class="top"></div><div class="bar">New team project</div>
+<div class="card"><b>📄 food-delivery-spec.pdf</b><br><span class="mut">18 pages · read OK</span></div>
+<div class="card"><b>Who takes part</b><br>☑ Mona &nbsp;☑ Omar<br>☑ Salma &nbsp;☐ Karim</div>
+<div class="card"><b>Language</b> English ▾</div>
+<span class="btn">Analyse (3 tasks)</span></div></div>
+<div><div class="phone"><div class="top"></div><div class="bar">Project status</div>
+<div class="card"><b>Orders API</b> <span class="pill done">done</span><br><span class="mut">Omar</span></div>
+<div class="card"><b>Menu service</b> <span class="pill held">held</span><br><span class="mut">Salma · 2h</span></div>
+<div class="card"><b>Courier tracking</b> <span class="pill free">free</span></div>
+<div class="card" style="background:#fff6e5"><span class="mut">🔔 Omar delivered Orders API</span></div></div></div></div>
+
+<h3>6.5 Admin: submit the project</h3>
 <div class="mock"><div class="cap">Admin screen, "New team project"</div>
 <div class="bar">Team workspace: Nile Apps</div>
 <div class="card"><b>Project file</b><br>📄 food-delivery-spec.pdf <span class="mut">(2.1 MB, 18 pages)</span> <span class="btn g">Replace</span></div>
@@ -145,7 +299,7 @@ svg text{font-family:"DejaVu Sans",Arial,sans-serif}
 <div class="card"><b>Notes for the AI</b> <span class="mut">(optional)</span><br><span class="mut">"Backend is Python. Keep tasks about equal in size."</span></div>
 <span class="btn">Analyse and propose tasks</span></div>
 
-<h3>5.2 Admin: review the proposal (nobody else sees it yet)</h3>
+<h3>6.6 Admin: review the proposal (nobody else sees it yet)</h3>
 <div class="mock"><div class="cap">Admin screen, "Proposed split", status: DRAFT</div>
 <div class="bar">Detected project type: Code project → Engineer agent <span class="btn g" style="float:right;margin:0">Change</span></div>
 <div class="card"><b>1. Orders and checkout API</b><br><span class="mut">Build the order, cart and payment endpoints. Define the order states and the database tables. Cover errors and idempotent retries. Deliver working endpoints with tests.</span><br><span class="btn g">Edit</span></div>
@@ -153,7 +307,7 @@ svg text{font-family:"DejaVu Sans",Arial,sans-serif}
 <div class="card"><b>3. Courier tracking and notifications</b><br><span class="mut">Build live courier location, order status push and the customer notices. Deliver the tracking flow with tests.</span><br><span class="btn g">Edit</span></div>
 <span class="btn">Publish to the team</span> <span class="btn g">Re-run analysis</span> <span class="btn r">Cancel project</span></div>
 
-<h3>5.3 Member: the pool</h3>
+<h3>6.7 Member: the pool</h3>
 <div class="row"><div><div class="mock"><div class="cap">Omar's phone, before anyone chose</div>
 <div class="bar">Team project: Food-delivery app</div>
 <div class="card"><b>Orders and checkout API</b> <span class="pill free">free</span><br><span class="mut">Build the order, cart and payment endpoints...</span><br><span class="btn">Choose this task</span></div>
@@ -165,7 +319,7 @@ svg text{font-family:"DejaVu Sans",Arial,sans-serif}
 <div class="card"><b>Courier tracking</b> <span class="pill free">free</span><br><span class="mut">Build live courier location...</span><br><span class="btn">Choose this task</span></div>
 <div class="warn" style="margin-top:3mm">"Orders and checkout API" is gone from her list. If she had tapped it at the same instant: "Sorry, this task was just taken."</div></div></div></div>
 
-<h3>5.4 Member: my private task</h3>
+<h3>6.8 Member: my private task</h3>
 <div class="mock"><div class="cap">Omar, after choosing. The chat opens by itself and the AI is already working.</div>
 <div class="bar">My task: Orders and checkout API &nbsp;<span class="pill held">in progress</span></div>
 <div class="chat"><div class="ai">I have your task: build the order, cart and payment endpoints. I am starting with the order states and the tables. I will ask before I change anything outside this project's workspace.</div>
@@ -175,7 +329,7 @@ svg text{font-family:"DejaVu Sans",Arial,sans-serif}
 <div class="lock">🔒 Private. Only you can see this chat. The admin sees only your status and what you deliver.</div>
 <span class="btn">Deliver my work</span> <span class="btn g">Return task to the pool</span></div>
 
-<h3>5.5 Admin: status board</h3>
+<h3>6.9 Admin: status board</h3>
 <div class="mock"><div class="cap">Admin screen, "Project status". The admin sees state and delivered output only.</div>
 <div class="bar">Food-delivery app: 1 of 3 delivered</div>
 <table>
@@ -187,7 +341,7 @@ svg text{font-family:"DejaVu Sans",Arial,sans-serif}
 <span class="btn g">Unlock "Restaurant and menu service"</span> <span class="btn g">Edit "Courier tracking"</span>
 <div class="lock">There is no "open chat" button anywhere on this screen, by design.</div></div>
 
-<h3>5.6 Notices people receive</h3>
+<h3>6.10 Notices people receive</h3>
 <table>
 <tr><th>Who</th><th>When</th><th>Text (draft)</th></tr>
 <tr><td>Each ticked member</td><td>Admin publishes</td><td>"Mona published a team project: Food-delivery app. Choose your task."</td></tr>
@@ -196,7 +350,7 @@ svg text{font-family:"DejaVu Sans",Arial,sans-serif}
 <tr><td colspan="3" class="mut">A claim or a plain return sends no notice (decision D-12).</td></tr>
 </table>
 
-<h3>5.7 Messages when something is refused</h3>
+<h3>6.11 Messages when something is refused</h3>
 <table>
 <tr><th>Situation</th><th>What the person sees</th></tr>
 <tr><td>Free plan, admin tries to submit</td><td>"Team projects are not available on the free plan."</td></tr>
@@ -206,7 +360,7 @@ svg text{font-family:"DejaVu Sans",Arial,sans-serif}
 <tr><td>PDF too large or unreadable</td><td>"We could not read this file. Limit: 25 MB. Try a text-based PDF."</td></tr>
 </table>
 
-<h2 class="pb">6. Risks and open technical points</h2>
+<h2 class="pb">7. Risks and open technical points</h2>
 <table>
 <tr><th>Risk</th><th>Why it matters</th><th>Plan</th></tr>
 <tr><td>Claim race</td><td>Two members get the same task.</td><td>Single atomic update; concurrency test in phase 2; real-Postgres test.</td></tr>
@@ -216,11 +370,11 @@ svg text{font-family:"DejaVu Sans",Arial,sans-serif}
 <tr><td>Slow generation</td><td>Splitting a long PDF can time out on a CPU-only model.</td><td>Size output tokens to the slowest provider (repo rule); measure in phase 9.</td></tr>
 <tr><td>Unclear project type</td><td>Wrong agent for the project.</td><td>Show the detected type at the review step; the admin can change it.</td></tr>
 <tr><td>Cost of per-member Engineer workspaces</td><td>Each code member needs a sandbox workspace.</td><td>Measure in phase 9; limits per plan decided after measuring.</td></tr>
-<tr><td>Engineer off by default</td><td>Code projects cannot start where the sandbox is disabled.</td><td>Clear refusal message (5.7); document the switch in the runbook.</td></tr>
+<tr><td>Engineer off by default</td><td>Code projects cannot start where the sandbox is disabled.</td><td>Clear refusal message (6.11); document the switch in the runbook.</td></tr>
 <tr><td>Unbalanced tasks</td><td>One task much bigger than the others.</td><td>Admin edits at review; notes field can ask for equal size.</td></tr>
 </table>
 
-<h2>7. What "done" means</h2>
+<h2>8. What "done" means</h2>
 <ul>
 <li>All 14 acceptance criteria in <code>03-requirements-and-acceptance-criteria.md</code> pass as automated tests.</li>
 <li>Backend and client suites green, with the real counts quoted.</li>
