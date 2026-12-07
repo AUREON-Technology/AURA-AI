@@ -76,7 +76,7 @@ _VALIDATION = frozenset({
 _DENIED = frozenset({
     "policy_denied", "confirmation_required", "needs_confirmation", "approval_required",
     "authorization_error", "authentication_error", "consent_required", "confirmation_invalid",
-    "user_quota_exhausted",
+    "user_quota_exhausted", "sandbox_image_missing",
 })
 _SECURITY = frozenset({"output_withheld", "safety_violation", "data_integrity_error"})
 

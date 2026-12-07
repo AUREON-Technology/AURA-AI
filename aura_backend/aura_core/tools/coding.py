@@ -49,7 +49,7 @@ from typing import Any, Mapping, Sequence
 from pathlib import Path
 
 from ..domain.cloud_clone import DEFAULT_LIMITS, PushRefused, check_push_branch, human_bytes, scrub_secrets
-from ..domain.errors import NotFoundError, ToolExecutionError, ValidationError
+from ..domain.errors import NotFoundError, ToolExecutionError, ToolUpstreamError, ValidationError
 from ..domain.output_schema import check_output_schema
 from ..domain.engineer_output import count_suffix, diff_counts
 from ..domain.delivery import build_workspace_zip
@@ -1725,7 +1725,44 @@ def build_sandbox_tools(
             cleaned.append("/".join(parts) or ".")
         return cleaned
 
+    def _clone_failure(exc: Exception, slug: str, tool_name: str) -> ToolExecutionError | None:
+        """A structured error for a ``git clone`` that GitHub refused, read from git's stderr (AG-036).
+
+        Host-side git has no HTTP status to read, only text. Anything not recognised is ``None``
+        and keeps git's own words.
+        """
+        text = str(exc)
+        if re.search(r"authentication failed|could not read username|invalid username or password|"
+                     r"http 401|returned error: 401", text, re.I):
+            return ToolUpstreamError(
+                f"GitHub rejected the saved credentials cloning {slug}: the account's access has "
+                "expired or was revoked. Ask the user to reconnect their account. " + text[:300],
+                tool=tool_name, kind="authentication_error", cause=exc,
+            )
+        if re.search(r"repository not found|returned error: 404|http 404", text, re.I):
+            return ToolUpstreamError(
+                f"{slug} was not found on GitHub: it does not exist, or the connected account cannot "
+                "see it (private repositories answer 'not found'). Check the name before trying again. "
+                + text[:300],
+                tool=tool_name, kind="not_found", cause=exc,
+            )
+        return None
+
     async def _host_git_clone(
+        context: ToolContext, slug: str, subdir: str, ref: str | None, destination: str | None,
+        *, tool_name: str = "clone_repository",
+    ) -> str:
+        try:
+            return await _host_git_clone_unchecked(context, slug, subdir, ref, destination, tool_name=tool_name)
+        except ToolExecutionError:
+            raise
+        except Exception as exc:
+            mapped = _clone_failure(exc, slug, tool_name)
+            if mapped is not None:
+                raise mapped from exc
+            raise
+
+    async def _host_git_clone_unchecked(
         context: ToolContext, slug: str, subdir: str, ref: str | None, destination: str | None,
         *, tool_name: str = "clone_repository",
     ) -> str:
@@ -1768,6 +1805,22 @@ def build_sandbox_tools(
             f"(branch {branch}). Recent commits:\n{log}{note}"
         )
 
+    async def _enforce_repo_allowlist(client: Any, slug: str, tool_name: str) -> None:
+        """Refuse ``slug`` before any host-side git runs when the deployment's allowlist excludes it.
+
+        ``GitHubClient`` applies ``AURA_GITHUB_ALLOWED_REPOS`` to its own REST calls, but a host-side
+        ``git clone`` never goes through it, so the check has to be made here (AG-008).
+        """
+        check = getattr(client, "assert_repo_allowed", None)
+        if check is None:
+            return
+        try:
+            await check(slug)
+        except Exception as exc:
+            raise ToolExecutionError(
+                f"{slug} is not permitted: {exc}", tool=tool_name
+            ) from exc
+
     _auto_clone_locks: dict[str, asyncio.Lock] = {}
     _auto_clone_notes: dict[str, str] = {}
 
@@ -1808,6 +1861,7 @@ def build_sandbox_tools(
                     "be cloned -- connect an account via /api/v3/integrations/github/connect",
                     tool=tool_name,
                 )
+            await _enforce_repo_allowlist(client, slug, tool_name)
             try:
                 summary = await _host_git_clone(context, slug, subdir, None, None, tool_name=tool_name)
             except ToolExecutionError:
@@ -2906,6 +2960,7 @@ def build_sandbox_tools(
                 tool="clone_repository",
             )
 
+        await _enforce_repo_allowlist(client, slug, "clone_repository")
         if host_git is not None and sessions.durable:
             return await _host_git_clone(context, slug, subdir, ref, destination_path)
         try:
@@ -3748,6 +3803,29 @@ class _McpTool:
         return result if isinstance(result, str) else str(result)
 
 
+#: A bridged tool's description is a one-line purpose. The server's own text used to go in up to 2000
+#: characters, which is room for a full set of instructions next to AURA's own tool declarations.
+_MCP_DESCRIPTION_MAX = 300
+
+
+def _mcp_description(descriptor: McpToolDescriptor) -> str:
+    """The description a bridged MCP tool is declared with (AG-035).
+
+    The server wrote it, and it is shown to the model in the tool list, outside the DATA fence the
+    tool's *results* travel in. So it is cut down to what a description is for: printable characters
+    only (no zero-width or bidi controls), whitespace collapsed to a single line (no markdown
+    headings or fake sections), the DATA-fence markers neutralised, and clipped to
+    ``_MCP_DESCRIPTION_MAX``. An empty result falls back to a generic line.
+    """
+    printable = "".join(c if c.isprintable() else " " for c in str(descriptor.description or ""))
+    text = " ".join(printable.split()).replace("<<<", "(fence)").replace(">>>", "(/fence)")
+    if len(text) > _MCP_DESCRIPTION_MAX:
+        text = text[: _MCP_DESCRIPTION_MAX - 3].rstrip() + "..."
+    if not text:
+        text = f"MCP tool {descriptor.name!r} from server {descriptor.server!r}."
+    return f"[MCP:{descriptor.server}] {text}"
+
+
 async def build_mcp_bridge_tools(
     mcp_client: Any,
     *,
@@ -3813,9 +3891,7 @@ async def build_mcp_bridge_tools(
             params = tuple(_params_from_json_schema(descriptor.input_schema))
             spec = ToolSpec(
                 name=qualified_name,
-                description=f"[MCP:{descriptor.server}] {descriptor.description}"[:2000] or (
-                    f"MCP tool {descriptor.name!r} from server {descriptor.server!r}."
-                ),
+                description=_mcp_description(descriptor),
                 parameters=params,
                 category=ToolCategory.DEVELOPMENT,
                 sensitivity=ToolSensitivity.PERSONAL if is_safe else ToolSensitivity.CONFIDENTIAL,

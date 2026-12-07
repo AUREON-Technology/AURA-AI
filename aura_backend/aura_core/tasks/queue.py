@@ -62,6 +62,10 @@ class TaskQueueFullError(RateLimitedError):
     kind = "task_queue_full"
 
 
+class _RecordMoved(Exception):
+    """The task record changed between a read and the write that was based on it (AG-021)."""
+
+
 @dataclass(eq=False)
 class _Entry:
     task_id: str
@@ -632,9 +636,10 @@ class AgentTaskQueue:
         """Write down, as soon as it happens, that this attempt let a side-effecting tool through, so
         a crash that loses this process still leaves the fact on the record (KAN-192)."""
         async with entry.lock:
-            latest = await self._store.get(entry.owner, entry.task_id)
-            if latest is not None and not latest.side_effects and latest.status == TaskStatus.RUNNING:
-                await self._store.save(latest.with_(side_effects=True))
+            await self._store.update(
+                entry.owner, entry.task_id,
+                lambda t: t.with_(side_effects=True)
+                if not t.side_effects and t.status == TaskStatus.RUNNING else None)
 
     def _final_error(self, entry: _Entry, base: AgentTask, outcome: TaskOutcome) -> dict[str, Any] | None:
         """The failure as recorded. A task whose attempt changed the world is not offered for a
@@ -674,9 +679,13 @@ class AgentTaskQueue:
             pass
         return min(delay, self._s.auto_retry_max_s)
 
+    async def _save_queued(self, queued: AgentTask, version: bytes | None) -> None:
+        if not await self._store.save_if(queued, version):
+            raise _RecordMoved()
+
     async def _auto_retry(
         self, entry: _Entry, base: AgentTask, status: str, error: Mapping[str, Any] | None,
-        now: datetime,
+        now: datetime, *, version: bytes | None,
     ) -> AgentTask | None:
         """Run a task that failed for a transient reason again, on its own (KAN-192, opt-in).
 
@@ -700,7 +709,7 @@ class AgentTaskQueue:
                 attempts=base.attempts + 1, auto_retries=base.auto_retries + 1, result=None,
                 error=None, orphaned=True, side_effects=False,
             )
-            await self._store.save(queued)  # its reservation stays on the record for the next process
+            await self._save_queued(queued, version)  # its reservation stays on the record for the next process
             self._observe_retry(error)
             return queued
         delay = self._backoff(base.auto_retries, (error.get("details") or {}).get("retry_after"))
@@ -710,7 +719,7 @@ class AgentTaskQueue:
             auto_retries=base.auto_retries + 1, result=None, error=None, orphaned=False,
             side_effects=False,
         )
-        await self._store.save(queued)
+        await self._save_queued(queued, version)
         self._observe_retry(error)
         # The reservation moves to the waiting entry; this one returns before it is given back.
         again = self._enter(queued, entry.reservation, entry.release)
@@ -723,9 +732,11 @@ class AgentTaskQueue:
         try:
             async with entry.lock:
                 entry.finished = True
-                latest = await self._store.get(entry.owner, entry.task_id)
-                base = latest or task
-                if base is not None:
+                for _attempt in range(8):
+                    latest, version = await self._store.get_versioned(entry.owner, entry.task_id)
+                    base = latest or task
+                    if base is None:
+                        break
                     now = self._now()
                     status = outcome.status
                     if latest is not None and latest.status == TaskStatus.CANCELLED:
@@ -739,21 +750,32 @@ class AgentTaskQueue:
                         # A cancel is a hard stop: a side-effecting call it interrupted may or may
                         # not have taken effect. Say so on the record instead of a bare "cancelled".
                         result = {**(result or {}), "outcome_unknown": list(entry.effects.in_flight)}
-                    again = await self._auto_retry(entry, base, status, error, now)
-                    if again is not None:
-                        # Not finished: the task is queued again, and keeps its reservation.
-                        return
-                    final = base.with_(
-                        status=status, updated_at=now, finished_at=finished, heartbeat_at=now,
-                        result=result,
-                        error=error, run_id=outcome.run_id or base.run_id,
-                        turn_id=outcome.turn_id or base.turn_id,
-                        cancel_requested=base.cancel_requested and status != TaskStatus.CANCELLED,
-                        progress=entry.progress.view() if entry.progress is not None else base.progress,
-                    )
-                    await self._store.save(final)
+                    try:
+                        again = await self._auto_retry(entry, base, status, error, now, version=version)
+                        if again is not None:
+                            # Not finished: the task is queued again, and keeps its reservation.
+                            return
+                        final = base.with_(
+                            status=status, updated_at=now, finished_at=finished, heartbeat_at=now,
+                            result=result,
+                            error=error, run_id=outcome.run_id or base.run_id,
+                            turn_id=outcome.turn_id or base.turn_id,
+                            cancel_requested=base.cancel_requested and status != TaskStatus.CANCELLED,
+                            progress=entry.progress.view() if entry.progress is not None else base.progress,
+                        )
+                        if latest is None or not await self._store.save_if(final, version):
+                            if latest is not None:
+                                raise _RecordMoved()
+                            await self._store.save(final)  # the record is gone: nothing to protect
+                    except _RecordMoved:
+                        # Another worker wrote the record since we read it (a cancel, a heartbeat): decide
+                        # again from what it holds now instead of overwriting it (AG-021).
+                        continue
                     recorded = final
                     self._observe_final(final)
+                    break
+                else:
+                    logger.warning("a task's record kept changing; its outcome was not recorded")
         except Exception:
             logger.warning("could not record a task's outcome", exc_info=True)
         if self._on_finished is not None and recorded is not None:
@@ -817,8 +839,13 @@ class AgentTaskQueue:
                         await self._give_back(entry)
                     continue
                 if task.status in TaskStatus.LIVE:
-                    progress = entry.progress.view() if entry.progress is not None else task.progress
-                    await self._store.save(task.with_(heartbeat_at=now, progress=progress))
+                    # Only the heartbeat's own fields, on whatever the record holds *now*: a cancel flag a
+                    # peer set since the read above must survive (AG-021).
+                    view = entry.progress.view() if entry.progress is not None else None
+                    await self._store.update(
+                        entry.owner, entry.task_id,
+                        lambda t: t.with_(heartbeat_at=now, progress=view if view is not None else t.progress)
+                        if t.status in TaskStatus.LIVE else None)
 
     # -- recovery (KAN-191) ----------------------------------------------------------------
 
@@ -994,14 +1021,19 @@ class AgentTaskQueue:
         if pending is not None or task.status in (
             TaskStatus.QUEUED, TaskStatus.AWAITING_APPROVAL, TaskStatus.PLAN_READY,
         ):
-            cancelled = task.with_(status=TaskStatus.CANCELLED, finished_at=now, updated_at=now,
-                                   cancel_requested=True)
-            await self._store.save(cancelled)
-            self._observe_final(cancelled)
+            cancelled = await self._store.update(
+                task.owner, task.id,
+                lambda t: t if t.is_terminal else t.with_(
+                    status=TaskStatus.CANCELLED, finished_at=now, updated_at=now, cancel_requested=True),
+            ) or task
+            if cancelled.status == TaskStatus.CANCELLED and not task.is_terminal:
+                self._observe_final(cancelled)
             if pending is not None:
                 await self._give_back(pending)
             return cancelled
         # Running, but not here.
-        flagged = task.with_(cancel_requested=True, updated_at=now)
-        await self._store.save(flagged)
-        return flagged
+        flagged = await self._store.update(
+            task.owner, task.id,
+            lambda t: t if t.is_terminal or t.cancel_requested else t.with_(cancel_requested=True, updated_at=now),
+        )
+        return flagged or task

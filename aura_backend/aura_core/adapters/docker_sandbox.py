@@ -40,6 +40,7 @@ route out, and a client that skips the proxy simply fails to connect.
 from __future__ import annotations
 
 import asyncio
+import errno
 import os
 import shutil
 import stat
@@ -53,9 +54,9 @@ from typing import Any, Callable, Sequence
 from ..domain.files import strip_absolute_prefix
 from ..observability.logging import get_logger
 from ..ports.coding import FileWriteOp, SandboxHandle, SandboxResult
-from .sandbox_fs import delete_entry, rename_entry
+from .sandbox_fs import ConfinementError, delete_entry, make_dirs_at, open_parent, read_regular, rename_entry
 
-__all__ = ["DockerSandboxRunner", "SandboxError", "docker_available"]
+__all__ = ["DockerSandboxRunner", "SandboxError", "SandboxImageMissingError", "docker_available"]
 
 logger = get_logger("adapters.docker_sandbox")
 
@@ -227,6 +228,39 @@ class SandboxError(RuntimeError):
     """Raised for any sandbox lifecycle or containment failure."""
 
 
+class SandboxImageMissingError(SandboxError):
+    """The sandbox image is not on this host and cannot be pulled here.
+
+    ``tool_error_kind`` is read by ``tools/base.py`` so the model and the recovery policy see a
+    deployment problem to surface, not a raw Docker error to retry (AG-036).
+    """
+
+    tool_error_kind = "sandbox_image_missing"
+
+
+def _run_container(client: Any, image: str, run_kwargs: dict[str, Any]) -> Any:
+    """``client.containers.run``, with a missing image reported as what it is.
+
+    The socket proxy forbids ``docker pull`` (``IMAGES`` is off), so an unbuilt image shows up as
+    ``ImageNotFound`` or as the proxy's 403 on ``images/create`` -- either way the fix is to build
+    the image, which Docker's own text does not say.
+    """
+    try:
+        return client.containers.run(**run_kwargs)
+    except Exception as exc:
+        name = type(exc).__name__
+        text = str(exc).lower()
+        explanation = str(getattr(exc, "explanation", "") or "").lower()
+        if name == "ImageNotFound" or "images/create" in text or "images/create" in explanation \
+                or "no such image" in text:
+            raise SandboxImageMissingError(
+                f"the sandbox image {image!r} is not available on this host, so no command can run. "
+                "An operator must build it (docker compose --profile sandbox build sandbox-image); "
+                "retrying will not help."
+            ) from exc
+        raise
+
+
 #: The largest text file ``read_file`` will load for an edit. An edit holds the whole file in
 #: memory twice (old and new text); a multi-hundred-megabyte log is not something to patch with a
 #: find/replace, and refusing it is better than exhausting the gateway.
@@ -274,61 +308,105 @@ def decode_workspace_text(data: bytes, label: str) -> str:
         ) from None
 
 
-def _grant_path(path: Path, *, directory: bool) -> None:
+def _grant_path(path: Path, *, directory: bool, fd: int | None = None) -> None:
     """Make a path this process just created usable by the sandbox uid.
 
     Files and directories created here belong to the gateway's uid, so a command in the container
     (uid 10001) could read them but not modify them in place (``black .``, ``echo >> file``) or add
     to a directory ``write_file`` made for it. Same chown-or-chmod fallback as the workspace root.
+
+    Given ``fd`` it acts on that open descriptor -- the object this call created -- never on
+    whatever ``path`` names by now: the workspace is writable by the sandboxed command, which can
+    swap a name for a symlink between creation and this call (audit AG-020). Without one it does
+    not follow a symlink either.
     """
+    mode = 0o777 if directory else 0o666
     try:
-        os.chown(path, _SANDBOX_UID_N, _SANDBOX_GID_N)
+        if fd is not None:
+            os.fchown(fd, _SANDBOX_UID_N, _SANDBOX_GID_N)
+        else:
+            os.chown(path, _SANDBOX_UID_N, _SANDBOX_GID_N, follow_symlinks=False)
     except (OSError, AttributeError):
         try:
-            path.chmod(0o777 if directory else 0o666)
+            if fd is not None:
+                os.fchmod(fd, mode)
+            elif not path.is_symlink():
+                path.chmod(mode)
         except OSError:
             logger.debug("could not grant a new workspace path to the sandbox user",
                          extra={"path": str(path)})
 
 
-def _make_dirs(directory: Path, grant: Callable[..., None] | None) -> list[Path]:
-    """``mkdir -p`` that returns the directories it actually created (outermost first)."""
-    missing: list[Path] = []
-    current = directory
-    while not current.exists() and current.parent != current:
-        missing.append(current)
-        current = current.parent
-    created: list[Path] = []
-    for path in reversed(missing):
-        path.mkdir(exist_ok=True)
-        created.append(path)
-        if grant is not None:
-            grant(path, directory=True)
-    return created
+def _make_dirs(root: Path, directory: Path, grant: Callable[..., None] | None) -> list[Path]:
+    """``mkdir -p`` that returns the directories it actually created (outermost first).
+
+    Each level is created and entered relative to its parent's descriptor without following a
+    symlink, so a directory swapped for a link mid-way cannot lead the creation outside ``root``.
+    """
+    on_create = (lambda fd, path: grant(path, directory=True, fd=fd)) if grant is not None else None
+    return make_dirs_at(root, directory, on_create=on_create)
 
 
-def _atomic_write(target: Path, data: bytes, grant: Callable[..., None] | None) -> None:
-    """Replace ``target`` with ``data`` in one step, so a failure never leaves a half-written file."""
-    previous = target.stat() if target.is_file() else None
-    tmp = target.with_name(f".aura-{uuid.uuid4().hex[:10]}.tmp")
-    try:
-        with open(tmp, "wb") as handle:
-            handle.write(data)
-        if previous is not None:
-            os.chmod(tmp, stat.S_IMODE(previous.st_mode))
-            try:
-                os.chown(tmp, previous.st_uid, previous.st_gid)
-            except (OSError, AttributeError):
-                pass
-        elif grant is not None:
-            grant(tmp, directory=False)
-        os.replace(tmp, target)
-    except BaseException:
+def _atomic_write(root: Path, target: Path, data: bytes, grant: Callable[..., None] | None) -> None:
+    """Replace ``target`` with ``data`` in one step, so a failure never leaves a half-written file.
+
+    The temp file is created ``O_EXCL | O_NOFOLLOW`` in the target's directory, found through
+    descriptors that refuse symlinks, and moved into place with ``renameat`` on that same
+    descriptor -- so no step re-resolves a path the sandboxed command could have changed.
+    """
+    with open_parent(root, target) as (dir_fd, name):
         try:
-            tmp.unlink()
-        except OSError:
-            pass
-        raise
+            info = os.stat(name, dir_fd=dir_fd, follow_symlinks=False)
+            previous = info if stat.S_ISREG(info.st_mode) else None
+        except FileNotFoundError:
+            previous = None
+        tmp = f".aura-{uuid.uuid4().hex[:10]}.tmp"
+        fd = os.open(
+            tmp, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW | os.O_CLOEXEC, 0o666, dir_fd=dir_fd
+        )
+        try:
+            try:
+                with os.fdopen(fd, "wb", closefd=False) as handle:
+                    handle.write(data)
+                if previous is not None:
+                    os.fchmod(fd, stat.S_IMODE(previous.st_mode))
+                    try:
+                        os.fchown(fd, previous.st_uid, previous.st_gid)
+                    except (OSError, AttributeError):
+                        pass
+                elif grant is not None:
+                    grant(target.with_name(tmp), directory=False, fd=fd)
+            finally:
+                os.close(fd)
+            os.replace(tmp, name, src_dir_fd=dir_fd, dst_dir_fd=dir_fd)
+        except BaseException:
+            try:
+                os.unlink(tmp, dir_fd=dir_fd)
+            except OSError:
+                pass
+            raise
+
+
+def _read_previous(root: Path, target: Path) -> bytes | None:
+    """The current bytes of ``target`` if it is a regular file, else ``None`` (for rollback)."""
+    try:
+        return read_regular(root, target)
+    except IsADirectoryError:
+        return None
+
+
+def _unlink_at(root: Path, path: Path) -> None:
+    with open_parent(root, path) as (dir_fd, name):
+        os.unlink(name, dir_fd=dir_fd)
+
+
+def _rmdir_at(root: Path, directory: Path) -> None:
+    """Best-effort rollback ``rmdir`` that cannot be steered through a swapped-in symlink."""
+    try:
+        with open_parent(root, directory) as (dir_fd, name):
+            os.rmdir(name, dir_fd=dir_fd)
+    except OSError:
+        pass
 
 
 def apply_write_plan(
@@ -350,27 +428,21 @@ def apply_write_plan(
     for target, data in plan:
         created: list[Path] = []
         try:
-            previous = target.read_bytes() if target.is_file() else None
-            created = _make_dirs(target.parent, grant)
-            _atomic_write(target, data, grant)
+            previous = _read_previous(root, target)
+            created = _make_dirs(root, target.parent, grant)
+            _atomic_write(root, target, data, grant)
         except Exception as exc:
             for directory in reversed(created):
-                try:
-                    directory.rmdir()
-                except OSError:
-                    pass
+                _rmdir_at(root, directory)
             stuck: list[str] = []
             for path, before, dirs in reversed(done):
                 try:
                     if before is None:
-                        path.unlink()
+                        _unlink_at(root, path)
                     else:
-                        _atomic_write(path, before, grant)
+                        _atomic_write(root, path, before, grant)
                     for directory in reversed(dirs):
-                        try:
-                            directory.rmdir()
-                        except OSError:
-                            pass
+                        _rmdir_at(root, directory)
                 except Exception:
                     stuck.append(_label(path, root))
             if stuck:
@@ -654,7 +726,7 @@ class DockerSandboxRunner:
             disk_ceiling = (
                 max(self._disk_limit_bytes, _tree_bytes(scratch)) if self._disk_limit_bytes else 0
             )
-            container = client.containers.run(**run_kwargs)
+            container = _run_container(client, self._image, run_kwargs)
             container_id = str(getattr(container, "id", "") or id(container))
             with self._inflight_lock:
                 self._inflight.add(container_id)
@@ -775,12 +847,22 @@ class DockerSandboxRunner:
 
     def _read_target_bytes(self, handle: SandboxHandle, path: str, limit: int) -> bytes:
         target = self._resolve_within(handle, path)
-        if not target.is_file():
+        root = self._scratch(handle).resolve()
+        try:
+            data = read_regular(root, target, limit=limit)
+        except ConfinementError:
+            raise SandboxError(f"path {path!r} escapes the sandbox workspace") from None
+        except IsADirectoryError:
+            raise SandboxError(f"{path} is not a file in the sandbox workspace") from None
+        except OSError as exc:
+            if exc.errno == errno.EFBIG:
+                raise SandboxError(
+                    f"{path} is too large to read here (more than {limit} bytes)"
+                ) from None
+            raise SandboxError(f"could not read {path}: {exc.strerror or exc}") from exc
+        if data is None:
             raise SandboxError(f"{path} is not a file in the sandbox workspace")
-        size = target.stat().st_size
-        if size > limit:
-            raise SandboxError(f"{path} is too large to read here ({size} bytes; limit {limit})")
-        return target.read_bytes()
+        return data
 
     async def read_file(self, handle: SandboxHandle, path: str) -> str:
         data = await asyncio.to_thread(self._read_target_bytes, handle, path, _MAX_EDIT_BYTES)
@@ -809,9 +891,15 @@ class DockerSandboxRunner:
                 if op.content is not None:
                     plan.append((target, op.content.encode("utf-8")))
                 elif op.find is not None and op.replace is not None:
-                    if not target.is_file():
+                    try:
+                        existing = read_regular(root, target)
+                    except ConfinementError:
+                        raise SandboxError(f"path {op.path!r} escapes the sandbox workspace") from None
+                    except OSError:
+                        existing = None
+                    if existing is None:
                         raise SandboxError(f"{op.path} does not exist")
-                    current = decode_workspace_text(target.read_bytes(), op.path)
+                    current = decode_workspace_text(existing, op.path)
                     occurrences = current.count(op.find)
                     if occurrences != 1:
                         raise SandboxError(
@@ -858,7 +946,7 @@ class DockerSandboxRunner:
             # Never `unless-stopped`: a host reboot must not bring every workspace back up
             # unprompted, which would spend the memory budget before anyone asked for it.
             run_kwargs["restart_policy"] = {"Name": "no"}
-            return client.containers.run(**run_kwargs)
+            return _run_container(client, self._image, run_kwargs)
 
         container = await asyncio.to_thread(_open)
         self._containers[key] = container

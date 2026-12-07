@@ -190,6 +190,33 @@ class AgentTaskManager:
             json.dumps(task.as_dict(), ensure_ascii=False).encode("utf-8"), ttl_s=ttl,
         )
 
+    async def _update(
+        self, owner: str, task_id: str, mutate: Callable[[AgentTask], AgentTask | None], *, attempts: int = 8,
+    ) -> AgentTask | None:
+        """Change a record without erasing a concurrent change (AG-021): read, apply ``mutate`` (pure; it may
+        run again), and write only if the record is still exactly what was read. ``mutate`` returns ``None``
+        to leave it alone. The record as it stands afterwards, or ``None`` if there is none."""
+        key = self._key(owner, task_id)
+        for _ in range(max(1, attempts)):
+            raw = await self._cache.get(key)
+            if raw is None:
+                return None
+            try:
+                current = AgentTask.from_dict(json.loads(raw))
+            except (ValueError, KeyError, TypeError):
+                return None
+            if current.owner_id != owner:
+                return None
+            changed = mutate(current)
+            if changed is None or changed == current:
+                return current
+            ttl = self._ttl + (int(self._deadline_s + GRACE_S) if changed.active else 0)
+            if await self._cache.compare_and_set(
+                key, raw, json.dumps(changed.as_dict(), ensure_ascii=False).encode("utf-8"), ttl_s=ttl,
+            ):
+                return changed
+        raise RuntimeError(f"background task {task_id} kept changing under {attempts} attempts")
+
     async def _index_add(self, owner: str, task_id: str) -> None:
         async with self._lock:
             ids = await self._index_read(owner)
@@ -431,11 +458,23 @@ class AgentTaskManager:
             await self._settle_cancelled(task)
             return await self.get(owner_id, task_id)
         if task.status == "failed":  # reconciled as lost: nothing is running, nothing to cancel
-            await self._store(task)
+            await self._update(owner_id, task_id, lambda t: self._reconcile(t) if t.active else None)
             return task
-        flagged = replace(task, cancel_requested=True)
-        await self._store(flagged)
-        return flagged
+        # On the record as it is now, not as read above: the running worker may have finished since, and
+        # its result must not be replaced by a "running" record that nobody would ever update.
+        flagged = await self._update(
+            owner_id, task_id, lambda t: t if not t.active or t.cancel_requested else replace(t, cancel_requested=True))
+        return flagged or task
+
+    async def cancel_all(self, owner_id: str) -> int:
+        """Cancel every active task of ``owner_id`` (the kill switch, AG-016); how many were active. A task
+        running in another worker is flagged and that worker's watcher stops it."""
+        n = 0
+        for task in await self.list(owner_id, limit=self._MAX_INDEX):
+            if task.active:
+                await self.cancel(owner_id, task.id)
+                n += 1
+        return n
 
     @property
     def running_here(self) -> int:
@@ -510,10 +549,12 @@ class AgentTaskManager:
         except Exception:  # pragma: no cover - the lease expires on its own
             pass
         try:
-            current = await self._load(final.owner_id, final.id)
-            if current is not None and not current.active:
-                return
-            await self._store(replace(final, finished_at=self._clock(), cancel_requested=False))
+            written = await self._update(
+                final.owner_id, final.id,
+                lambda cur: None if not cur.active
+                else replace(final, finished_at=self._clock(), cancel_requested=False))
+            if written is None:  # no record at all (expired): write the final one
+                await self._store(replace(final, finished_at=self._clock(), cancel_requested=False))
         except Exception:  # pragma: no cover - the cache port swallows its own errors
             logger.warning("could not write a background task's final record", exc_info=True)
 

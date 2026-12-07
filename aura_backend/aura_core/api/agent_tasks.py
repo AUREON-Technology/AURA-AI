@@ -39,7 +39,7 @@ import re
 import uuid
 from dataclasses import replace
 from datetime import datetime, timedelta, timezone
-from typing import Any, Awaitable, Callable, Literal
+from typing import Any, Awaitable, Callable, Literal, Sequence
 
 from ..domain.errors import (
     ConfirmationInvalidError,
@@ -129,6 +129,7 @@ def register_agent_task_ops(
     build_turn: Callable[..., Awaitable[Any]],
     admit_turn: Callable[..., Awaitable[Any]],
     release_turn: Callable[..., Awaitable[None]],
+    current_capabilities: Callable[[Any], Sequence[str]] | None = None,
     Depends: Any,
     JSONResponse: Any,
     Query: Any,
@@ -241,9 +242,50 @@ def register_agent_task_ops(
             )
         return next(iter(keys), None)
 
+    async def _hold_expired(task: AgentTask) -> AgentTask:
+        """AG-015: a task is ``awaiting_approval`` only while the hold behind it exists. The task
+        record outlives the hold (7 days against ``AGENT_TASKS_APPROVAL_TTL_S``), so once the
+        confirmations store no longer knows the held calls, the task is settled as ``failed`` with a
+        retryable ``approval_expired`` instead of claiming to wait for six more days. Fails open on
+        anything but the store saying the hold is gone: an unreadable spec or a store error leaves
+        the task as it was."""
+        confirmations = getattr(container, "tool_confirmations", None)
+        ids = [
+            str(p.get("approval_id")) for p in (task.result or {}).get("pending_tool_calls", [])
+            if isinstance(p, dict) and p.get("approval_id")
+        ]
+        if confirmations is None or not ids:
+            return task
+        try:
+            spec = await store.spec(task.owner, task.id)
+            await confirmations.peek(
+                ids, user_id=task.owner, session_id=(spec or {}).get("session_id") or None,
+            )
+            return task
+        except ConfirmationInvalidError as exc:
+            if (exc.details or {}).get("reason") == "session_mismatch":
+                return task
+        except Exception:
+            logger.debug("could not check a task's hold", exc_info=True)
+            return task
+        now = _now()
+        expired = task.with_(
+            status=TaskStatus.FAILED, finished_at=now, updated_at=now,
+            error={"kind": "approval_expired", "retryable": True, "details": {},
+                   "message": "the approval window closed before the held actions were approved; "
+                              "run the task again"},
+        )
+        try:
+            await store.save(expired)
+        except Exception:
+            logger.debug("could not persist an expired approval", exc_info=True)
+        return expired
+
     async def _fresh(task: AgentTask) -> AgentTask:
         """Report a queued or running task whose process went silent as ``failed``, and keep it
         that way: its owner (this worker's queue, or another's) stopped vouching for it."""
+        if task.status == TaskStatus.AWAITING_APPROVAL:
+            return await _hold_expired(task)
         queue = getattr(container, "task_queue", None)
         if queue is not None and queue.owns(task.id):
             return task
@@ -286,6 +328,17 @@ def register_agent_task_ops(
                 "the custom agent this task was submitted with no longer exists",
                 details={"agent_id": custom_agent_id_of(spec, task)},
             ) from None
+
+    def _regranted(turn: Any, caller: Any) -> Any:
+        """AG-027: ``turn`` (rebuilt from a stored spec) with only the capabilities its owner holds
+        *now*. The spec keeps what the submitter held, possibly days ago; running under that copy
+        would use a grant since revoked. The intersection never adds one the task was not submitted
+        with. Anything the plan entitlement adds (the Engineer marker) is re-derived by ``admit_turn``
+        from the current plan, after this."""
+        if current_capabilities is None:
+            return turn
+        now = set(current_capabilities(caller))
+        return replace(turn, capabilities=tuple(c for c in turn.capabilities if c in now))
 
     def _view(task: AgentTask, *, with_queue: bool = False, replay: bool | None = None) -> dict[str, Any]:
         body: dict[str, Any] = {"task": task.public()}
@@ -786,6 +839,7 @@ def register_agent_task_ops(
                 raise NotFoundError("the task's request is no longer stored; submit it again")
             turn = spec_to_turn({**spec, "approval_ids": list(payload.approval_ids)}, task=task)
             turn = await _with_agent(turn, spec, task)
+            turn = _regranted(turn, caller)
             reservation, turn = await admit_turn(caller, turn.agent, turn)
             try:
                 now = _now()
@@ -868,6 +922,7 @@ def register_agent_task_ops(
                 raise NotFoundError("the task's request is no longer stored; submit it again")
             turn = spec_to_turn(spec, task=task)
             turn = await _with_agent(turn, spec, task)
+            turn = _regranted(turn, caller)
             reservation, turn = await admit_turn(caller, turn.agent, turn)
             try:
                 await container.kernel.preflight(turn)

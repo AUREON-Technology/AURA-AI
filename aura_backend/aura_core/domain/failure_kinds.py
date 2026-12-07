@@ -41,6 +41,12 @@ class FailureKind(str, enum.Enum):
     TIMEOUT = "timeout"
     BUDGET_EXCEEDED = "budget_exceeded"
 
+    # An external service's refusal, kept distinct so recovery can tell them apart (AG-036).
+    AUTHENTICATION_ERROR = "authentication_error"
+    AUTHORIZATION_ERROR = "authorization_error"
+    RATE_LIMITED = "rate_limited"
+    SANDBOX_IMAGE_MISSING = "sandbox_image_missing"
+
     # Policy/confirmation outcomes (tools/registry.py, tools/policy.py).
     POLICY_DENIED = "policy_denied"
     CONFIRMATION_REQUIRED = "confirmation_required"

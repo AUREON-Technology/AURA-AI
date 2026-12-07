@@ -32,8 +32,8 @@ from zoneinfo import ZoneInfo
 
 from ..domain.errors import ToolExecutionError
 from ..domain.identifiers import PersonalOsRecordId
-from ..domain.personal_os import PersonalOsRecord, RecordKind
-from ..domain.tools import PERSONAL_DATA_TAG, ParameterSpec, ToolCategory, ToolSensitivity
+from ..domain.personal_os import THIRD_PARTY_SYNC_SOURCE, PersonalOsRecord, RecordKind
+from ..domain.tools import MAY_TAINT_TAG, PERSONAL_DATA_TAG, ParameterSpec, ToolCategory, ToolSensitivity
 from ..ports.runtime import ToolContext
 from ..ports.storage import PersonalOsStore
 from ..text.timezone import normalize_timezone
@@ -238,12 +238,16 @@ def _domain(
             category=ToolCategory.PRODUCTIVITY,
             sensitivity=ToolSensitivity.PERSONAL,
             # The person's own records: never read in a team turn (ADR-034 §5).
-            tags=(PERSONAL_DATA_TAG,),
+            tags=(PERSONAL_DATA_TAG, MAY_TAINT_TAG),
         )
         async def list_records(context: ToolContext, limit: int = 20) -> str:
             records = await builder.store.list_for_owner(
                 context.user_id, kind=kind, limit=limit
             )
+            if any(r.source == THIRD_PARTY_SYNC_SOURCE for r in records):
+                # Text a third party wrote (a Google Tasks title, an invite's description) is in
+                # this result: later side effects in the turn need confirmation (AG-033).
+                context.tainted = True
             return _list_summary(
                 records, empty=f"No {plural.replace('_', ' ')} recorded yet.",
                 zone=_user_zone(context),

@@ -255,6 +255,7 @@ class TestOnlySandboxOperationsAreRouted:
             ("POST", "/v1.43/containers/abc/start", "start"),
             ("POST", "/v1.43/containers/abc/wait", "wait"),
             ("GET", "/v1.43/containers/abc/logs", "logs"),
+            ("GET", "/v1.43/containers/abc/stats", "stats"),
             ("DELETE", "/v1.43/containers/abc", "remove"),
         ],
     )
@@ -268,6 +269,21 @@ class TestOnlySandboxOperationsAreRouted:
         with pytest.raises(broker.PolicyError):
             broker.validate_query(route, "all=1&filters=" + urllib.parse.quote('{"label": ["com.docker.compose.project=aura"]}'))
         broker.validate_query(route, "all=1&filters=" + urllib.parse.quote('{"label": ["aura.workspace=k"]}'))
+
+    def test_stats_must_be_a_single_sample(self) -> None:
+        """AG-034: ``stats`` streams forever by default; only ``stream`` explicitly false is a
+        bounded read, so a missing or truthy ``stream`` is refused like ``follow`` on logs."""
+        route = broker.Route(kind="stats", container_id="abc")
+        for query in ("", "stream=1", "stream=true", "stream=True", "stream=false&stream=1"):
+            with pytest.raises(broker.PolicyError):
+                broker.validate_query(route, query)
+        for query in ("stream=0", "stream=false", "stream=False", "stream=False&one-shot=1"):
+            broker.validate_query(route, query)
+
+    @pytest.mark.parametrize("method", ["POST", "DELETE", "PUT"])
+    def test_stats_is_read_only(self, method) -> None:
+        with pytest.raises(broker.PolicyError):
+            broker.classify(method, "/v1.43/containers/abc/stats")
 
     def test_logs_cannot_be_followed(self) -> None:
         route = broker.Route(kind="logs", container_id="abc")
@@ -336,8 +352,19 @@ class _FakeDaemon:
                 cid, action = match.group(1), match.group(2)
                 if action == "json":
                     return self._send(200, daemon.containers[cid])
-                if action in ("start", "stop", "kill"):
+                if action == "start":
+                    daemon.containers[cid].setdefault("State", {})["Running"] = True
+                    daemon.containers[cid]["State"]["StartedAt"] = "2026-01-01T00:00:00Z"
                     return self._send(204, b"")
+                if action in ("stop", "kill"):
+                    return self._send(204, b"")
+                if action == "stats":
+                    return self._send(200, {
+                        "cpu_stats": {"cpu_usage": {"total_usage": 200}, "system_cpu_usage": 2000, "online_cpus": 2},
+                        "precpu_stats": {"cpu_usage": {"total_usage": 100}, "system_cpu_usage": 1000},
+                        "memory_stats": {"usage": 64 * 1024 * 1024, "limit": 512 * 1024 * 1024,
+                                         "stats": {"inactive_file": 0}},
+                    })
                 if action == "wait":
                     return self._send(200, {"StatusCode": 0})
                 if action == "logs":
@@ -401,6 +428,40 @@ class TestThroughTheBroker:
         await runner.open_workspace("ws1")
 
         assert await runner.workspace_keys() == ["ws1"]
+
+    async def test_workspace_stats_work_through_the_broker(self, stack, root) -> None:
+        """AG-034: ``DockerSandboxRunner.workspace_stats`` asks for one ``stats`` sample of a
+        labelled workspace container. Through the broker that used to be a 403 on every call."""
+        fake, client = stack
+        runner = DockerSandboxRunner(image=_IMAGE, network=_NETWORK, host_root=str(root))
+        runner._client = client
+        handle = await runner.open_workspace("ws1")
+
+        stats = await runner.workspace_stats(handle)
+
+        assert stats is not None, "the broker refused the stats call"
+        assert stats["memory_mb"] == 64.0 and stats["memory_limit_mb"] == 512.0
+        assert any(path.endswith("/stats") for _, path in fake.requests)
+
+    def test_stats_of_a_non_sandbox_container_is_refused(self, stack) -> None:
+        fake, client = stack
+        import docker
+
+        with pytest.raises(docker.errors.APIError) as info:
+            client.api.stats("postgres", stream=False)
+        assert info.value.status_code == 403
+        assert all(path != "/containers/postgres/stats" for _, path in fake.requests)
+
+    def test_a_streaming_stats_request_never_reaches_the_daemon(self, stack, root) -> None:
+        fake, client = stack
+        import docker
+
+        # A labelled container is all the policy needs to see; creation is exercised elsewhere.
+        fake.containers["lab"] = {"Id": "lab", "Config": {"Image": _IMAGE, "Labels": {"aura.workspace": "k"}}, "HostConfig": {}}
+        with pytest.raises(docker.errors.APIError) as info:
+            next(iter(client.api.stats("lab", stream=True)))
+        assert info.value.status_code == 403
+        assert ("GET", "/containers/lab/stats") not in fake.requests
 
     def test_a_privileged_create_never_reaches_the_daemon(self, stack) -> None:
         fake, client = stack
