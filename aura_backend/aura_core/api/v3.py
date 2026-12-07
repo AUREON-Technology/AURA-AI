@@ -582,10 +582,16 @@ def build_router(container: Any, *, authenticator: Any, rate_limiter: Any = None
             await notify_plan_limit(caller, exc)
             raise
 
-        async def count_tokens(tokens: int, _ws: str = workspace_id, _user: str = user, _period: str = period) -> None:
-            await plans.record_tokens(_ws, _user, _period, tokens)
+        async def on_limit(exc: PlanLimitError) -> None:
+            await notify_plan_limit(caller, exc)
 
-        return reservation, replace(turn, on_tokens=count_tokens)
+        count_tokens, admit_child = plans.charge_hooks(workspace_id, user, period, on_limit)
+        # ``plan_charge`` is the same thing as plain values: a queued task stores it and rebuilds
+        # the two callables when it runs (KAN-197), which the callables themselves cannot do.
+        return reservation, replace(
+            turn, on_tokens=count_tokens, admit_child=admit_child,
+            plan_charge={"workspace_id": workspace_id, "period": period},
+        )
 
     async def engineer_granted(caller: Principal) -> bool:
         """Whether the caller has the Engineer outside a turn: by role (``granted``) or, with
@@ -3947,6 +3953,7 @@ async def refresh_scrape_gauges(container: Any) -> None:
         guarded("provider", refresh_provider_gauges),
         guarded("outbox", _refresh_outbox_gauges),
         guarded("cloud sandbox", refresh_cloud_gauges),
+        guarded("task queue", _refresh_task_queue_gauges),
     )
 
 
@@ -3991,6 +3998,23 @@ async def _refresh_knowledge_gauges(container: Any) -> None:
             )
     except Exception:
         logger.debug("knowledge refresh gauge refresh failed", exc_info=True)
+
+
+async def _refresh_task_queue_gauges(container: Any) -> None:
+    """KAN-198: the fleet's queue depth, running count, silent runners and oldest wait, read from the
+    shared task store so every worker's scrape reports the same fleet, not its own slice."""
+    queue = getattr(container, "task_queue", None)
+    if queue is None:
+        return
+    try:
+        health = await asyncio.wait_for(queue.fleet_health(), timeout=SCRAPE_REFRESH_TIMEOUT_S)
+        metrics = container.metrics
+        metrics.agent_tasks_queued.set(health["queued"])
+        metrics.agent_tasks_running.set(health["running"])
+        metrics.agent_tasks_stale.set(health["stale"])
+        metrics.agent_task_oldest_queued_age_seconds.set(health["oldest_queued_age_s"])
+    except Exception:
+        logger.debug("task queue gauge refresh failed", exc_info=True)
 
 
 async def _refresh_outbox_gauges(container: Any) -> None:

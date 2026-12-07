@@ -266,6 +266,7 @@ def build_delegation_tools(
                               if key.startswith(CONNECTOR_TOKEN_PREFIX)},
             # The sub-turn's tokens are the same person's: they count against their plan too.
             on_tokens=(context.metadata or {}).get("on_tokens"),
+            admit_child=(context.metadata or {}).get("admit_child"),
         )
 
         def with_handoff(request: Any, record: Any) -> Any:
@@ -338,13 +339,42 @@ def build_delegation_tools(
                 await finish(result)
                 return TaskResult(ok=True, text=result.text)
 
+            # KAN-193: a child that outlives this turn is one more message of the caller's plan,
+            # reserved now and given back if it does not produce an answer -- the rule the turn
+            # itself follows. The plan's refusal reaches the model as the tool's error.
+            admit_child = (context.metadata or {}).get("admit_child")
+            give_back: Any = None
+            if admit_child is not None:
+                try:
+                    give_back = await admit_child()
+                except Exception as exc:
+                    raise ToolExecutionError(
+                        str(getattr(exc, "message", None) or exc), tool="delegate_to_agent") from exc
+            charged = runner
+            if give_back is not None:
+                async def charged() -> TaskResult:  # noqa: F811 -- the same runner, with the refund
+                    try:
+                        result = await runner()
+                    except BaseException:
+                        await _give_back(give_back)
+                        raise
+                    if not result.ok:
+                        await _give_back(give_back)
+                    return result
+
             try:
                 task = await tasks.submit(
-                    owner_id=owner, agent_id=target_spec.id, subtask=subtask, runner=runner,
+                    owner_id=owner, agent_id=target_spec.id, subtask=subtask, runner=charged,
                     handoff_id=preassigned,
                 )
             except AgentTaskLimitError as exc:
+                if give_back is not None:
+                    await _give_back(give_back)
                 raise ToolExecutionError(str(exc), tool="delegate_to_agent") from exc
+            except BaseException:
+                if give_back is not None:
+                    await _give_back(give_back)
+                raise
             return json.dumps({
                 "agent_task_id": task.id, "status": task.status, "agent": task.agent_id,
                 **({"handoff_id": preassigned} if preassigned is not None else {}),
@@ -370,6 +400,13 @@ def build_delegation_tools(
     if use_handoff:
         out += _build_handoff_tools(handoffs)
     return out
+
+
+async def _give_back(give_back: Any) -> None:
+    try:
+        await give_back()
+    except Exception:
+        logger.warning("could not give back a background child's reserved message", exc_info=True)
 
 
 def _turn_failure(result: Any) -> str | None:

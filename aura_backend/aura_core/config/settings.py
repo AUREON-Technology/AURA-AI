@@ -1392,6 +1392,10 @@ class ReasoningSettings:
     #: so it holds across workers), and the cap on tasks this process runs at once.
     agent_tasks_per_user: int = 3
     agent_tasks_global: int = 16
+    #: KAN-193: whether ``agent_tasks_global`` is the whole fleet's cap (atomic leases in the shared
+    #: cache) or each process's own. Fleet-wide by default: with 4 workers the per-process reading
+    #: lets 64 background sub-turns run outside admission. Set false for the old per-process cap.
+    agent_tasks_global_shared: bool = True
     #: How long a finished task's status and result stay readable, and the wall-clock limit on one
     #: background sub-turn.
     agent_task_ttl_s: int = 3600
@@ -1447,6 +1451,7 @@ class ReasoningSettings:
             background_delegation_enabled=_bool("REASONING_BACKGROUND_DELEGATION", False),
             agent_tasks_per_user=_int("REASONING_AGENT_TASKS_PER_USER", 3, minimum=1, maximum=50),
             agent_tasks_global=_int("REASONING_AGENT_TASKS_GLOBAL", 16, minimum=1, maximum=500),
+            agent_tasks_global_shared=_bool("REASONING_AGENT_TASKS_GLOBAL_SHARED", True),
             agent_task_ttl_s=_int("REASONING_AGENT_TASK_TTL_S", 3600, minimum=60, maximum=7 * 86400),
             agent_task_deadline_s=_float(
                 "REASONING_AGENT_TASK_DEADLINE_S", 900.0, minimum=10.0, maximum=7200.0

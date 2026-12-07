@@ -19,7 +19,8 @@ customers, and service keys have their own budget (ADR-029).
 from __future__ import annotations
 
 from dataclasses import dataclass, field
-from typing import Any, Mapping
+import logging
+from typing import Any, Awaitable, Callable, Mapping
 
 from ..domain.errors import ValidationError
 from ..domain.plans import (
@@ -36,6 +37,8 @@ from ..domain.plans import (
 )
 from ..domain.tenancy import WorkspaceKind
 from ..ports.runtime import AuditEvent
+
+logger = logging.getLogger(__name__)
 
 __all__ = ["PlanService", "Reservation"]
 
@@ -159,6 +162,42 @@ class PlanService:
         """This month's tokens for each of ``user_ids`` in this workspace."""
         period = period_for(self.clock.now())
         return {uid: await self.meter.get(workspace_id, token_metric(uid), period) for uid in user_ids}
+
+    def charge_hooks(
+        self, workspace_id: str, user_id: str, period: str,
+        on_limit: Callable[[PlanLimitError], Awaitable[None]] | None = None,
+    ) -> tuple[Callable[[int], Awaitable[None]], Callable[[], Awaitable[Callable[[], Awaitable[None]]]]]:
+        """The two callables a turn carries so what it does is charged to ``user_id``'s plan:
+        ``(on_tokens, admit_child)`` (``TurnRequest.on_tokens`` / ``.admit_child``).
+
+        Built from plain values, so a queued task can rebuild them when it runs, hours after the
+        request that reserved its message (KAN-197): the submitting request's closures cannot be
+        stored. ``on_limit`` is told of a refusal (the gateway leaves an inbox note); a task that
+        runs with no caller passes none.
+        """
+        async def on_tokens(tokens: int) -> None:
+            await self.record_tokens(workspace_id, user_id, period, tokens)
+
+        async def admit_child() -> Callable[[], Awaitable[None]]:
+            """KAN-193: a background child outlives its turn, so it is one more message of the same
+            plan (refused to a person already over their tokens), reserved when it starts."""
+            try:
+                await self.admit_tokens(workspace_id, user_id)
+                child = await self.admit_message(workspace_id)
+            except PlanLimitError as exc:
+                if on_limit is not None:
+                    await on_limit(exc)
+                raise
+
+            async def give_back() -> None:
+                try:
+                    await self.release(child)
+                except Exception:  # noqa: BLE001 -- a failed refund must not fail the caller
+                    logger.warning("could not give back a reserved message", exc_info=True)
+
+            return give_back
+
+        return on_tokens, admit_child
 
     async def release(self, reservation: Reservation) -> None:
         if reservation.released:
