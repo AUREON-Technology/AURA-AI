@@ -59,6 +59,7 @@ TRIAGE = (
     ("/api/v3/admin/model-monitor", "to wire: the production-inference monitor's report and re-baseline (ADR-052) are an operator API; the console has no page for them yet"),
 
     ("/api/v3/agents/runs", "to wire: agent-run history (wave 2) has no client or admin view yet; search and timeline (ADR-043) are backend-only so far"),
+    ("/api/v3/agents/subtasks", "to wire: delegated background sub-tasks (ADR-040, AG-016) -- list, read and cancel are backend-only; the client has no view of them yet"),
     ("/api/v3/agents/tasks", "to wire: the agent task gateway (ADR-043, roadmap rows 84/87/91) is backend-only; the client submits, polls, approves and cancels in its next step, with a client-generated idempotency key per submission"),
     ("/api/v3/usage", "to wire: usage dashboard API (ADR-043, roadmap row 72); the client's usage view is not built"),
     ("/api/v3/voice/task", "to wire: voice-to-task extraction (ADR-043, roadmap row 88); the client confirms the structured task, then POSTs /agents/tasks"),
