@@ -3285,6 +3285,19 @@ class AuraSettings:
                     "variable is picked up automatically -- see ReleaseSettings.from_env.",
                     extra={"environment": str(self.environment)},
                 )
+            # Agent tasks keep their record, stored request, delivered ZIP and attachments in the
+            # cache. With the in-memory cache a restart (every deploy) erases all of them, and a
+            # retry then answers "the task's request is no longer stored". A warning, not a
+            # refusal: whether a given deployment has Redis is the operator's to confirm, and
+            # /health/ready reports it (`task_store.durable`).
+            if self.agent_tasks.enabled and self.infrastructure.cache_backend == "memory":
+                logger.warning(
+                    "AURA_CACHE_BACKEND is 'memory' while agent tasks are enabled: task records, "
+                    "their stored requests, ZIP deliveries and attachments are lost on every "
+                    "restart, so a task interrupted by a deploy cannot be retried. Set "
+                    "AURA_CACHE_BACKEND=redis and AURA_REDIS_URL.",
+                    extra={"environment": str(self.environment)},
+                )
             # In-memory stores lose all data on restart -- never acceptable as a system of record.
             for label, backend in (
                 ("vector_backend", self.infrastructure.vector_backend),

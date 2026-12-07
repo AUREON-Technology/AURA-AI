@@ -2960,6 +2960,20 @@ class Container:
             status["missing"] = missing
         return status
 
+    def task_store_status(self) -> dict[str, Any]:
+        """Where agent task records live and whether they survive a restart.
+
+        Tasks are stored in the cache (``AgentTaskStore``): with the in-memory cache a deploy
+        erases every record and stored request, so an interrupted task cannot be retried.
+        Informational, never gates readiness; no secret is reported, only the backend's name.
+        """
+        backend = self.settings.infrastructure.cache_backend
+        return {
+            "enabled": self.task_queue is not None,
+            "backend": backend,
+            "durable": backend == "redis",
+        }
+
     async def health(self) -> dict[str, Any]:
         """Dependency health, for the readiness probe."""
         providers = await self.router.health()
@@ -3039,6 +3053,8 @@ class Container:
             "mcp": self.mcp_status(detail=False),
             # TB-02. Informational, never gates readiness; counts only (names are on /admin/status).
             "persona_grants": self.persona_grant_status(detail=False),
+            # Informational, never gates readiness: does an interrupted task survive a deploy?
+            "task_store": self.task_store_status(),
             "healthy": healthy,
             # Informational, never gates readiness: `healthy` needs any provider, but a turn sent
             # with `require_local` (service callers such as Flame default to it) can only use a
