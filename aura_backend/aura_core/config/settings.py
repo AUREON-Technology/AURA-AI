@@ -2438,8 +2438,11 @@ class AgentTaskSettings:
     #: How far ahead ``run_at`` may be. The task runs with the capabilities the owner had when
     #: they submitted it, so this also bounds how stale that grant can get.
     max_schedule_ahead_s: int = 86_400
-    #: Hard ceiling on one task's execution; it then fails with ``timeout``.
-    task_timeout_s: float = 900.0
+    #: Hard ceiling on one task's execution; it then fails with ``timeout``. It must stay above the
+    #: Engineer loop's own deadline (``REASONING_ENGINEER_LOOP_DEADLINE_S``, 960 s) with room to
+    #: spare, or this cut-off lands first and the loop never reaches its own orderly stop; 1200 is
+    #: that deadline plus 240 s. ``AuraSettings.validate`` warns when a deployment sets it lower.
+    task_timeout_s: float = 1200.0
     #: How long a task's record (status and result) is kept after its last update.
     record_ttl_s: int = 7 * 86_400
     #: How long a project task's downloadable ZIP is kept (ADR-063).
@@ -2481,7 +2484,7 @@ class AgentTaskSettings:
             max_schedule_ahead_s=_int(
                 "AGENT_TASKS_MAX_SCHEDULE_AHEAD_S", 86_400, minimum=60, maximum=30 * 86_400
             ),
-            task_timeout_s=_float("AGENT_TASKS_TIMEOUT_S", 900.0, minimum=5.0, maximum=86_400.0),
+            task_timeout_s=_float("AGENT_TASKS_TIMEOUT_S", 1200.0, minimum=5.0, maximum=86_400.0),
             record_ttl_s=_int("AGENT_TASKS_RECORD_TTL_S", 7 * 86_400, minimum=3600, maximum=90 * 86_400),
             artifact_ttl_s=_int("AGENT_TASKS_ARTIFACT_TTL_S", 7 * 86_400, minimum=3600, maximum=30 * 86_400),
             attachment_max_bytes=_int("AGENT_TASKS_ATTACHMENT_MAX_BYTES", 25_000_000, minimum=1, maximum=100_000_000),
@@ -3177,6 +3180,15 @@ class AuraSettings:
             problems.append("AURA_TOOLS_FILES_ROOT must be an absolute path that is not '/' and has no '..'")
         if self.tools.files_per_user and not root:
             problems.append("AURA_TOOLS_FILES_PER_USER needs AURA_TOOLS_FILES_ROOT")
+        if (self.agent_tasks.enabled
+                and self.agent_tasks.task_timeout_s < self.reasoning.engineer_loop_deadline_s + 60):
+            # A warning, not a refusal: a deployment may choose short tasks on purpose.
+            logger.warning(
+                "AURA_AGENT_TASKS_TIMEOUT_S (%ss) is below the Engineer loop deadline "
+                "(AURA_REASONING_ENGINEER_LOOP_DEADLINE_S, %ss) plus 60 s: a long Engineer task is "
+                "cut off by the queue before the loop can stop on its own",
+                int(self.agent_tasks.task_timeout_s), int(self.reasoning.engineer_loop_deadline_s),
+            )
         if self.tools.web_search_url:
             from ..domain.network import validate_search_url
 
