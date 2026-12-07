@@ -147,3 +147,35 @@ def test_ordinary_nested_writes_reads_and_overwrites_still_work(tmp_path: Path) 
     apply_write_plan([(root / "a" / "b" / "c.txt", b"two")], root)
     assert (root / "a" / "b" / "c.txt").read_bytes() == b"two"
     assert not [p for p in root.rglob(".aura-*.tmp")]
+
+
+class TestConcurrentWritesIntoANewDirectory:
+    """``clone_repository`` writes its files concurrently. Two writers that both find a directory
+    missing must not fail because the other one made it first (found after AG-020's descriptor-based
+    ``mkdirat``: the loser got ``FileExistsError`` -- "could not write widgets/src/app.py: File exists")."""
+
+    def test_two_threads_creating_the_same_directory_both_succeed(self, tmp_path) -> None:
+        import threading
+
+        from aura_core.adapters.sandbox_fs import make_dirs_at
+
+        root = tmp_path.resolve()
+        for round_no in range(200):
+            target = root / f"d{round_no}" / "src"
+            barrier = threading.Barrier(2)
+            errors: list[BaseException] = []
+
+            def worker() -> None:
+                try:
+                    barrier.wait()
+                    make_dirs_at(root, target)
+                except BaseException as exc:  # noqa: BLE001 - the test reports whatever escaped
+                    errors.append(exc)
+
+            threads = [threading.Thread(target=worker) for _ in range(2)]
+            for t in threads:
+                t.start()
+            for t in threads:
+                t.join()
+            assert errors == [], f"round {round_no}: {errors!r}"
+            assert target.is_dir()
