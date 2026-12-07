@@ -32,10 +32,7 @@ from typing import Any, Iterator
 __all__ = ["ActiveTurns", "TrackedTurn", "StoppedTurn", "MAX_PAUSE_S", "MAX_REDIRECT_CHARS", "MAX_REDIRECTS"]
 
 #: A pause that nobody resumes ends by itself, so a forgotten phone cannot hold a turn (and the
-#: connection and sandbox behind it) forever. The loop then carries on and says so. Kept under every
-#: clock that keeps running while the turn is held and silent: nginx's 300 s read timeout on
-#: ``/chat/stream`` (600 s on ``/chat``) and half of the task timeout (900 s), the loop's own deadline
-#: counting pause time too (AG-026; ``tests/unit/test_pause_limit.py`` pins the relation).
+#: connection and sandbox behind it) forever. The loop then carries on and says so.
 MAX_PAUSE_S = 240.0
 
 #: How often a running turn looks for a control event another worker appended. One small Redis read per
@@ -302,21 +299,34 @@ class ActiveTurns:
                 return entry
         return None
 
-    async def hold(self, user_id: str, turn_id: str) -> bool:
+    @staticmethod
+    async def _wait_resumed(entry: "TrackedTurn", wake: "asyncio.Event | None") -> bool:
+        """Wait for a resume, a redirect, ``wake`` (a cancel of the run) or :data:`MAX_PAUSE_S`; false when
+        the time ran out."""
+        waits = [asyncio.ensure_future(entry.resumed.wait())]
+        if wake is not None:
+            waits.append(asyncio.ensure_future(wake.wait()))
+        try:
+            done, _ = await asyncio.wait(waits, timeout=MAX_PAUSE_S, return_when=asyncio.FIRST_COMPLETED)
+        finally:
+            for w in waits:
+                w.cancel()
+        return bool(done)
+
+    async def hold(self, user_id: str, turn_id: str, wake: "asyncio.Event | None" = None) -> bool:
         """Wait while the turn is paused; true when an instruction is waiting for it (the caller then
         stops what it is doing and lets the loop pick the instruction up). Does not drain."""
         entry = self.entry_for(user_id, turn_id)
         if entry is None:
             return False
-        if entry.paused:
-            try:
-                await asyncio.wait_for(entry.resumed.wait(), timeout=MAX_PAUSE_S)
-            except asyncio.TimeoutError:
-                entry.paused = False
-                entry.resumed.set()
+        if entry.paused and not await self._wait_resumed(entry, wake) and entry.paused:
+            entry.paused = False
+            entry.resumed.set()
         return bool(entry.redirects)
 
-    async def checkpoint(self, user_id: str, turn_id: str) -> tuple[list[str], str | None]:
+    async def checkpoint(
+        self, user_id: str, turn_id: str, wake: "asyncio.Event | None" = None,
+    ) -> tuple[list[str], str | None]:
         """Called by the agent loop between passes. Holds while the turn is paused (at most
         :data:`MAX_PAUSE_S`), then returns ``(redirects, note)``: the instructions queued for this turn
         (drained) and, if a pause timed out, a sentence saying so. A turn nobody controls returns
@@ -326,9 +336,7 @@ class ActiveTurns:
             return [], None
         note: str | None = None
         if entry.paused:
-            try:
-                await asyncio.wait_for(entry.resumed.wait(), timeout=MAX_PAUSE_S)
-            except asyncio.TimeoutError:
+            if not await self._wait_resumed(entry, wake):
                 entry.paused = False
                 entry.resumed.set()
                 note = f"The pause lasted {int(MAX_PAUSE_S // 60)} minutes with no answer, so the run carried on."
