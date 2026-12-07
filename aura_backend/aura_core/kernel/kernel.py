@@ -3484,7 +3484,11 @@ class AIKernel:
             return []
         approval_ids: Mapping[str, str] = {}
         calls = list(getattr(outcome, "pending_calls", ()) or ())
-        if calls:
+        # AG-011: a delegated child's held call cannot be approved -- `delegate_to_agent` refuses a
+        # nested confirmation -- so it is described (the parent reports why it was refused) but never
+        # stored, which would leave an approvable ledger row and inbox entry, nor pushed.
+        nested = request.delegation_depth > 0
+        if calls and not nested:
             try:
                 approval_ids = await self._confirmations.issue(
                     user_id=request.user_id.value,
@@ -3517,7 +3521,8 @@ class AIKernel:
             if approval_id:
                 entry["approval_id"] = approval_id
             pending.append(entry)
-        self._push_approval_needed(request, turn_id, pending)
+        if not nested:
+            self._push_approval_needed(request, turn_id, pending)
         return pending
 
     def _push_approval_needed(self, request: TurnRequest, turn_id: TurnId, pending: Sequence[Mapping[str, Any]]) -> None:
