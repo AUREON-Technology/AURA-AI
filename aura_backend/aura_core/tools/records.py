@@ -141,6 +141,12 @@ def _checked(
         for key in _INSTANT_FIELDS:
             if key in out:
                 out[key] = _to_utc_iso(out[key], zone, key, tool_name)
+    if kind is RecordKind.HEALTH_RECORD and "record_date" in out:
+        # A health day is a calendar date, keyed as that date's UTC midnight. Postgres keeps it in a
+        # timestamptz natural key, so "2026-09-01T23:00:00-05:00" would be a different key from the
+        # day itself and never merge, where the in-memory store sliced the text and did. Store the
+        # day as written, as a bare date, so both stores see the same key (audit AG-018).
+        out["record_date"] = out["record_date"].strip()[:10]
     return out
 
 
@@ -206,6 +212,11 @@ def _domain(
             )
             if kind is RecordKind.CALENDAR_EVENT:
                 _event_order(fields, name)
+            zone = _user_zone(context)
+            if kind is RecordKind.HEALTH_RECORD and "record_date" not in fields and zone:
+                # "Today" is the user's day, not the server's UTC one: at 01:00 in Riyadh the UTC
+                # date is still yesterday, and the app's own logging files under the local day.
+                fields["record_date"] = now.astimezone(zone).date().isoformat()
             if kind is RecordKind.HEALTH_RECORD and not any(k in fields for k in _METRIC_FIELDS):
                 # A row with a date and nothing else is a blank entry that then blocks that day's
                 # real one (health records merge by date).
