@@ -523,6 +523,22 @@ allow_skips = false
 min_tests = 15
 env = { AURA_QA_GATEWAY_URL = "http://gateway-ai:8000", AURA_QA_JWT_SECRET = "{jwt_secret}" }
 
+[[suite]]
+id = "logic-audit-self"
+title = "AURA Logic Auditor's own tests: formal engines (Z3), datasets, scorers, adapters, egress guard"
+category = "ai"
+subsystem = "platform"
+# Medium on purpose: this proves the *harness* (it needs no model and no gateway). It says nothing
+# about how AURA or a model reasons; that is a model run (scripts/aura-logic-audit.sh), not a gate.
+severity = "medium"
+# Builds its own throwaway venv from the hashed lock (inspect-ai and z3 are not in any other
+# environment), then runs the auditor's tests. No network beyond the package registry.
+command = ["sh", "-c", "uv venv --python 3.11 {out}/venv && uv pip install --python {out}/venv/bin/python --require-hashes -r qa/logic_audit/audit-deps.lock && cd qa/logic_audit && {out}/venv/bin/python -m pytest tests -q -p no:cacheprovider --junitxml={out}/junit.xml"]
+parser = "junit"
+requires = ["tool:uv"]
+timeout_s = 1800
+min_tests = 60
+
 # ------------------------------------------------------------------------------- red team
 
 [[suite]]

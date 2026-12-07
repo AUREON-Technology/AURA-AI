@@ -1582,6 +1582,10 @@ class AIKernel:
                     ),
                     "turn_id": turn_id.value,
                     "correlation_id": correlation.value,
+                    # Which provider and model actually answered (after any pre-token failover), as
+                    # `run`'s response reports them, so a streamed answer can be attributed.
+                    "provider": telemetry.provider,
+                    "model": telemetry.model,
                     # Stream does not run the reasoner; null is honest, not a fake score.
                     "confidence": None,
                     "degraded": bool(degraded_reasons),

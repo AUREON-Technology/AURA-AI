@@ -157,3 +157,7 @@ aura_web/app-build/*
 
 # AURA Assurance run output (reports, source snapshots, evidence)
 qa/reports/
+
+# AURA Logic Auditor: local venv and run output
+qa/logic_audit/.venv/
+qa/logic_audit/runs/

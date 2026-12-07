@@ -1,0 +1,8 @@
+name = "tool-decision"
+description = "Whether the right tool is used, unnecessary tools are avoided, and irreversible actions are held. Needs a tool-capable AURA turn."
+[[stage]]
+id = "tool-decisions"
+kind = "inspect"
+task = "logic_audit"
+arms = ["aura:tool_assisted"]
+args = { dataset = "aura-tools-v1", max_tokens = 400 }
