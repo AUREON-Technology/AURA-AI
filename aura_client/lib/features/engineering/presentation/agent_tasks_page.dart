@@ -101,15 +101,6 @@ class _AgentTasksPageState extends ConsumerState<AgentTasksPage> {
               onPressed: () => context.push('/engineer-tasks/new'),
             ),
             const SizedBox(height: AuraSpacing.sm),
-            AuraButton(
-              key: const ValueKey('agent-tasks-describe'),
-              label: l10n.voiceTaskTitle,
-              icon: Icons.record_voice_over_outlined,
-              variant: AuraButtonVariant.secondary,
-              expand: true,
-              onPressed: () => context.push('/engineer-tasks/describe'),
-            ),
-            const SizedBox(height: AuraSpacing.md),
             AuraTextField(
               controller: _goal,
               hintText: l10n.agentTasksGoalHint,
@@ -169,7 +160,16 @@ class _AgentTasksPageState extends ConsumerState<AgentTasksPage> {
     PreferredSizeWidget bar() => AppBar(
           backgroundColor: palette.background,
           title: Text(l10n.agentTasksTitle),
-          actions: [AuraRefreshAction(isWeb: widget.isWeb, onRefresh: refresh)],
+          actions: [
+            // Say it (or type it) in your own words; the server reads it into a task to confirm.
+            IconButton(
+              key: const ValueKey('agent-tasks-describe'),
+              tooltip: l10n.voiceTaskTitle,
+              icon: const Icon(Icons.record_voice_over_outlined),
+              onPressed: () => context.push('/engineer-tasks/describe'),
+            ),
+            AuraRefreshAction(isWeb: widget.isWeb, onRefresh: refresh),
+          ],
         );
 
     return LayoutBuilder(
