@@ -2874,6 +2874,16 @@ class AIKernel:
             # (aura_core/tools/delegation.py) rather than a simple API call -- the flat 60s every
             # other tool gets would truncate that sub-turn well before its own budgets do.
             deadline_s = getattr(reasoning, "delegation_deadline_s", 180.0)
+        elif agent is not None and agent.permits_tool("research_topic"):
+            # `research_topic` runs its own time budget (up to 150 s) and declares 175 s; the flat
+            # 60 s cut the Research persona's one tool off mid-report (audit AG-017). Its own
+            # declared budget is the ceiling, read from the registry so the two cannot drift.
+            tools = self._deps.tools
+            try:
+                declared = float(tools.spec("research_topic").timeout_s or 0.0) if tools is not None else 0.0
+            except Exception:  # not registered on this deployment: nothing to align with
+                declared = 0.0
+            deadline_s = max(deadline_s, declared)
         return ToolContext(
             user_id=request.user_id,
             knowledge_owner=request.knowledge_owner,
