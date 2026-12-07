@@ -39,7 +39,7 @@ import re
 import uuid
 from dataclasses import replace
 from datetime import datetime, timedelta, timezone
-from typing import Any, Awaitable, Callable, Literal
+from typing import Any, Awaitable, Callable, Literal, Sequence
 
 from ..domain.errors import (
     ConfirmationInvalidError,
@@ -129,6 +129,7 @@ def register_agent_task_ops(
     build_turn: Callable[..., Awaitable[Any]],
     admit_turn: Callable[..., Awaitable[Any]],
     release_turn: Callable[..., Awaitable[None]],
+    current_capabilities: Callable[[Any], Sequence[str]] | None = None,
     Depends: Any,
     JSONResponse: Any,
     Query: Any,
@@ -327,6 +328,17 @@ def register_agent_task_ops(
                 "the custom agent this task was submitted with no longer exists",
                 details={"agent_id": custom_agent_id_of(spec, task)},
             ) from None
+
+    def _regranted(turn: Any, caller: Any) -> Any:
+        """AG-027: ``turn`` (rebuilt from a stored spec) with only the capabilities its owner holds
+        *now*. The spec keeps what the submitter held, possibly days ago; running under that copy
+        would use a grant since revoked. The intersection never adds one the task was not submitted
+        with. Anything the plan entitlement adds (the Engineer marker) is re-derived by ``admit_turn``
+        from the current plan, after this."""
+        if current_capabilities is None:
+            return turn
+        now = set(current_capabilities(caller))
+        return replace(turn, capabilities=tuple(c for c in turn.capabilities if c in now))
 
     def _view(task: AgentTask, *, with_queue: bool = False, replay: bool | None = None) -> dict[str, Any]:
         body: dict[str, Any] = {"task": task.public()}
@@ -827,6 +839,7 @@ def register_agent_task_ops(
                 raise NotFoundError("the task's request is no longer stored; submit it again")
             turn = spec_to_turn({**spec, "approval_ids": list(payload.approval_ids)}, task=task)
             turn = await _with_agent(turn, spec, task)
+            turn = _regranted(turn, caller)
             reservation, turn = await admit_turn(caller, turn.agent, turn)
             try:
                 now = _now()
@@ -909,6 +922,7 @@ def register_agent_task_ops(
                 raise NotFoundError("the task's request is no longer stored; submit it again")
             turn = spec_to_turn(spec, task=task)
             turn = await _with_agent(turn, spec, task)
+            turn = _regranted(turn, caller)
             reservation, turn = await admit_turn(caller, turn.agent, turn)
             try:
                 await container.kernel.preflight(turn)
