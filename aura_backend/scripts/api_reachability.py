@@ -34,9 +34,11 @@ CLIENT_DIRS = {"flutter": (ROOT / "aura_client" / "lib", (".dart",)),
 SKIP_PARTS = {"node_modules", ".next", "build", ".dart_tool", "test", "tests", "e2e", "integration_test"}
 
 #: What the heuristic cannot tell, stated in the document rather than guessed at (audit FSA-083).
-METHOD_BLIND_NOTE = (
-    "The match is by path only: a caller of one HTTP method on a path credits every method the "
-    "gateway serves on it, so a `called` row for a DELETE or PATCH may rest on a GET caller alone."
+METHOD_NOTE = (
+    "The HTTP method is read from the text around each match (`method: 'POST'`, a verb passed as the "
+    "first argument, `http.post(`, the admin console's `api(` default of GET and `stepUp.write(` always POST). A match whose method "
+    "cannot be read credits every method on that path, so a `called` row can still rest on a caller "
+    "of a different method; a match whose method is read credits only that method."
 )
 
 # Why a route with no caller has none -- decided by a person, kept here so a re-run keeps it.
@@ -52,14 +54,17 @@ TRIAGE = (
     ("/api/v3/billing/google/notify", "server-only: Play RTDN via Pub/Sub push (SaaS P1-D2)"),
     ("/api/v3/chat$", "server-to-server: the non-streaming turn is for integrating systems (ADR-029 service keys, AR-6 structured output); the app streams via /chat/stream"),
     ("/api/v3/chat/plan-feedback", "to wire: free-text feedback on a plan held by plan_mode review (ADR-047, row 51); the client's review screen only approves or walks away so far"),
+    ("/api/v3/chat/runs", "to wire: server-run turns (ADR-072 WP-02) -- detach, follow, status and stop are backend-only until the cloud-session client work (WP-09); off by default behind AURA_SERVER_RUN_TURNS_ENABLED"),
     ("/api/v3/auth/desktop/", "to wire: desktop pairing flow (ADR-011), no caller in client or hostd yet"),
     ("/api/v3/admin/model-monitor", "to wire: the production-inference monitor's report and re-baseline (ADR-052) are an operator API; the console has no page for them yet"),
 
     ("/api/v3/agents/runs", "to wire: agent-run history (wave 2) has no client or admin view yet; search and timeline (ADR-043) are backend-only so far"),
+    ("/api/v3/agents/subtasks", "to wire: delegated background sub-tasks (ADR-040, AG-016) -- list, read and cancel are backend-only; the client has no view of them yet"),
     ("/api/v3/agents/tasks", "to wire: the agent task gateway (ADR-043, roadmap rows 84/87/91) is backend-only; the client submits, polls, approves and cancels in its next step, with a client-generated idempotency key per submission"),
     ("/api/v3/usage", "to wire: usage dashboard API (ADR-043, roadmap row 72); the client's usage view is not built"),
     ("/api/v3/voice/task", "to wire: voice-to-task extraction (ADR-043, roadmap row 88); the client confirms the structured task, then POSTs /agents/tasks"),
     ("/api/v3/engineering/workspaces/", "to wire: workspace start/stop/restart and stats (ADR-043, roadmap row 89); no client view yet"),
+    ("/api/v3/engineering/cloud-consent", "to wire: cloud consent (ADR-072 WP-05) is backend-only; the client's consent sheet is a later package, and the notice wording is the owner's"),
     ("/api/v3/host/status", "to wire: paired-desktop status (ADR-043, roadmap row 89); read-only, no client view yet"),
     ("/api/v3/agents/{agent_id}/config", "not needed by the app: it edits a custom agent through PATCH /agents/{id}; PUT /config replaces the instruction, tools and risk ceiling in one call, for API users (api/agents.py)"),
     ("/api/v3/knowledge/graph", "to wire: knowledge-graph read API (wave 2) has no view yet"),
@@ -68,6 +73,9 @@ TRIAGE = (
     ("/api/v3/admin/blueprints", "to wire: Console blueprint review and deploy are Track AP phase AP9"),
     ("/api/v3/admin/", "to wire: admin console page missing for this route"),
     ("/api/v3/learning/", "to wire or remove: learning surface with no caller (GAP-013)"),
+    ("/api/v3/cloud/sessions", "to wire: ADR-072 cloud sessions. WP-03 is the record only (off by default, AURA_CLOUD_SESSIONS_ENABLED); the phone's new-session sheet and session list come with the client work package once server-run turns (WP-02) exist (api/cloud_sessions.py)"),
+    ("/api/v3/remote/", "to wire: the phone Engineer tab's Connected desktops screen (phone track of the IDE work; docs/superpowers/specs/2026-12-05-ide-remote-shared-contract.md). The desktop IDE calls accept/phones; the phone calls keys/desktops"),
+    ("/api/v3/engineering/runs/", "to wire: one run and its file/diff for the phone's file view (same contract, section 5); the phone Engineer tab is being built against it"),
     ("/api/v3/notifications", "to wire: the server inbox (approvals waiting, failed runs, billing, plan limits); the app's notification center is built locally from telemetry and keeps its read mark on the device (api/notifications.py)"),
     ("/api/v3/me/notification-settings", "to wire: which notification kinds are on; the app has no such setting (api/notifications.py)"),
     ("/api/v3/plans", "to wire: the plan catalogue (what each plan allows) for an upgrade screen; the app has no such list today (api/usage.py)"),
@@ -79,6 +87,7 @@ TRIAGE = (
     ("/api/v3/runtime", "to wire: whether the paired computer is connected and which device; the app learns it today from its own daemon's /status, and the phone and web only from /host/folders (aura_core/api/v3.py)"),
     ("/api/v3/approvals", "to wire: the app approves held tool calls through /chat (approval_ids) and keeps the pending ones only on the device that received them; no screen lists them, shows the history, or refuses one on the server yet (api/approvals.py)"),
     ("/api/v3/tools", "to wire: tool catalogue is not shown anywhere"),
+    ("/api/v3/models/{model_id}$", "to wire: one model's capabilities; the app reads the whole list from GET /models and picks from it (api/models.py)"),
     ("/api/v3/sessions/{session_id}/checkpoint", "to wire: session checkpoint (row 26, ADR-040) is backend-only until the client shows a resume card; backend scope"),
     ("/api/v3/workspaces", "client: team workspaces, plan, billing and shared chats are called from aura_client/lib/features/workspaces/data/workspaces_client.dart through AuraApiClient's string-built paths (SaaS P1-F2)"),
 )
@@ -123,9 +132,45 @@ def routes() -> list[tuple[str, str]]:
 _OPEN_WRAPPER = re.compile(r"\b(?:api|stepUp\.write)(?:<.*>)?\(\s*$")
 
 
-def scan_tree(base: Path, exts: tuple[str, ...], *, root: Path = ROOT) -> list[tuple[str, int, str]]:
-    """`(repo-relative file, line number, text)` for every line that could hold a path."""
-    out: list[tuple[str, int, str]] = []
+_VERBS = ("GET", "POST", "PUT", "PATCH", "DELETE")
+# A verb written as data next to a call: `method: 'POST'`, or `_call('POST', path)`.
+_VERB_DATA = re.compile(r"(?:method\s*:\s*|\(\s*)[\"'](GET|POST|PUT|PATCH|DELETE)[\"']")
+# A verb written as a method of an HTTP client object. Only names that are HTTP clients: a bare
+# `.get(` is also `headers.get(` and `Map.get(`.
+_VERB_CALL = re.compile(r"\b(?:http|client|_client|_http|dio|axios)\.(get|post|put|patch|delete)\(")
+_BEFORE, _AFTER = 3, 6
+
+
+def infer_method(lines: list[str], index: int) -> str | None:
+    """The HTTP method of the call whose path is on ``lines[index]``, or None when it cannot be read.
+
+    The nearest verb within a few lines wins (a call's options follow its path, an earlier call's
+    end precedes it). The admin console's `api(` wrapper means GET when no verb is given.
+    """
+    best: tuple[int, str] | None = None
+    for j in range(max(0, index - _BEFORE), min(len(lines), index + _AFTER + 1)):
+        for m in _VERB_DATA.finditer(lines[j]):
+            cand = (abs(j - index) + (0.5 if j > index else 0), m.group(1))
+            if best is None or cand < best:
+                best = cand
+        for m in _VERB_CALL.finditer(lines[j]):
+            cand = (abs(j - index) + (0.5 if j > index else 0), m.group(1).upper())
+            if best is None or cand < best:
+                best = cand
+    if best is not None:
+        return best[1]
+    # `stepUp.write(path, body)` is the control center's write helper: it always POSTs
+    # (aura_admin/src/lib/control.ts). Plain `api(path)` is a GET unless it says otherwise.
+    if re.search(r"\bstepUp\.write(?:<.*>)?\(", lines[index]):
+        return "POST"
+    if re.search(r"\bapi(?:<.*>)?\(", lines[index]):
+        return "GET"
+    return None
+
+
+def scan_tree(base: Path, exts: tuple[str, ...], *, root: Path = ROOT) -> list[tuple[str, int, str, str | None]]:
+    """`(repo-relative file, line number, text, method)` for every line that could hold a path."""
+    out: list[tuple[str, int, str, str | None]] = []
     if not base.is_dir():
         return out
     # rglob order is filesystem-dependent; sorted keeps the committed matrix identical on every OS.
@@ -135,11 +180,12 @@ def scan_tree(base: Path, exts: tuple[str, ...], *, root: Path = ROOT) -> list[t
             continue
         rel = path.relative_to(root).as_posix()
         carry = ""
-        for i, line in enumerate(path.read_text(encoding="utf-8", errors="ignore").splitlines(), 1):
+        raw = path.read_text(encoding="utf-8", errors="ignore").splitlines()
+        for i, line in enumerate(raw, 1):
             text = carry + line.lstrip() if carry else line
             carry = "api(" if _OPEN_WRAPPER.search(line) else ""
             if "/" in text:
-                out.append((rel, i, text))
+                out.append((rel, i, text, infer_method(raw, i - 1)))
     return out
 
 
@@ -157,7 +203,7 @@ def triage_note(path: str) -> str:
     return "untriaged"
 
 
-def sources() -> dict[str, list[tuple[str, int, str]]]:
+def sources() -> dict[str, list[tuple[str, int, str, str | None]]]:
     return {name: scan_tree(base, exts) for name, (base, exts) in CLIENT_DIRS.items()}
 
 
@@ -202,6 +248,14 @@ def matchers(path: str) -> list[tuple[re.Pattern[str], re.Pattern[str] | None]]:
             break
         out.append((re.compile(_join(prefix, literal_params=False) + _END),
                     re.compile(_join(segs[k:], literal_params=False) + _END)))
+    # A helper that builds the part up to and including a parameter (`_ws(id)` returning
+    # `/api/v3/workspaces/${id}`) and call sites that append the rest to its result
+    # (`${_ws(id)}/members`). The helper's line is the base; the suffix must follow an interpolation.
+    for k in range(1, len(segs)):
+        if not segs[k - 1].startswith("{") or any(s.startswith("{") for s in segs[: k - 1]):
+            continue
+        out.append((re.compile(_BASE + _join(segs[:k], literal_params=True) + r"['\"`]"),
+                    re.compile(_INTERP + _join(segs[k:], literal_params=False) + _END)))
     return out
 
 
@@ -212,19 +266,27 @@ def render() -> tuple[str, Counter]:
         pats = matchers(path)
         callers = {}
         for name, lines in src.items():
-            by_file: dict[str, list[tuple[int, str]]] = {}
-            for f, n, text in lines:
-                by_file.setdefault(f, []).append((n, text))
+            by_file: dict[str, list[tuple[int, str, str | None]]] = {}
+            for f, n, text, verb in lines:
+                by_file.setdefault(f, []).append((n, text, verb))
             hits = []
+
+            def counts_for(verb: str | None) -> bool:
+                """A match with no readable method credits every method; WS has none to compare."""
+                return verb is None or method == "WS" or verb == method
+
             for f, flines in by_file.items():
                 for whole_or_base, suffix in pats:
-                    base_hits = [n for n, t in flines if whole_or_base.search(t)]
+                    base_hits = [(n, v) for n, t, v in flines if whole_or_base.search(t)]
                     if not base_hits:
                         continue
                     if suffix is None:
-                        hits += [f"`{f}:{n}`" for n in base_hits]
-                        break
-                    suffix_hits = [n for n, t in flines if suffix.search(t)]
+                        credited = [n for n, v in base_hits if counts_for(v)]
+                        if credited:
+                            hits += [f"`{f}:{n}`" for n in credited]
+                            break
+                        continue
+                    suffix_hits = [n for n, t, v in flines if suffix.search(t) and counts_for(v)]
                     if suffix_hits:
                         hits += [f"`{f}:{n}`" for n in suffix_hits]
                         break
@@ -250,7 +312,7 @@ def render() -> tuple[str, Counter]:
         "builds its path. Generated by a "
         "string heuristic, not a call graph: a path assembled from several constants reads as "
         "`none`, so confirm a `none` by hand before wiring or removing it. `infra` routes serve "
-        "probes, Prometheus or API docs, not an app client. " + METHOD_BLIND_NOTE + "\n\n"
+        "probes, Prometheus or API docs, not an app client. " + METHOD_NOTE + "\n\n"
         f"**Totals:** {sum(counts.values())} routes — {counts['called']} called, "
         f"{counts['none']} with no caller found, {counts['infra']} infrastructure.\n\n"
         "| Method | Path | Flutter caller | Admin caller | hostd caller | Status | Triage |\n"

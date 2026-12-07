@@ -42,7 +42,7 @@ from ..domain.knowledge import (
 )
 from ..domain.graph import FactProvenance, normalize_alias, summarise_provenance
 from ..domain.memory import BASE_CONFIDENCE_METADATA_KEY, MemoryKind, MemoryRecord
-from ..domain.personal_os import PersonalOsRecord, RecordKind
+from ..domain.personal_os import ADDITIVE_HEALTH_FIELDS, PersonalOsRecord, RecordKind
 from dataclasses import replace as _dc_replace
 from ..llm.embeddings import cosine_similarity
 from ..ports.coding import CloudSandbox
@@ -517,6 +517,37 @@ class InMemoryMemoryStore:
             if r.owner_id == owner_id and (kind is None or r.kind == kind)
         )
 
+    async def owner_ids(self) -> list[UserId]:
+        return list({r.owner_id for r in self._records.values() if r.owner_id and r.owner_id.value})
+
+
+def _health_day(record: PersonalOsRecord) -> str:
+    """The calendar date a health record is for, as ``YYYY-MM-DD``: its ``record_date``, or the
+    day it was created when it names none (the Postgres store defaults the key the same way)."""
+    value = record.fields.get("record_date")
+    if isinstance(value, datetime):
+        return (value.astimezone(timezone.utc) if value.tzinfo else value).date().isoformat()
+    if isinstance(value, str) and len(value) >= 10:
+        return value[:10]
+    return record.created_at.astimezone(timezone.utc).date().isoformat()
+
+
+def _merge_health_fields(old: Mapping[str, Any], new: Mapping[str, Any]) -> dict[str, Any]:
+    """``new`` merged onto a day's existing fields: running totals add, everything else (weight)
+    is replaced, and a metric ``new`` does not give is kept. The day itself is never rewritten."""
+    merged = dict(old)
+    for key, value in new.items():
+        if key == "record_date" and key in old:
+            continue
+        previous = old.get(key)
+        if (key in ADDITIVE_HEALTH_FIELDS and isinstance(value, (int, float))
+                and not isinstance(value, bool) and isinstance(previous, (int, float))
+                and not isinstance(previous, bool)):
+            merged[key] = previous + value
+        else:
+            merged[key] = value
+    return merged
+
 
 class InMemoryPersonalOsStore:
     """Reference implementation of :class:`~aura_core.ports.storage.PersonalOsStore` (Phase C2)."""
@@ -525,9 +556,24 @@ class InMemoryPersonalOsStore:
         self._records: dict[str, PersonalOsRecord] = {}
         self._lock = asyncio.Lock()
 
-    async def put(self, record: PersonalOsRecord) -> None:
+    async def put(self, record: PersonalOsRecord) -> PersonalOsRecord | None:
         async with self._lock:
+            if record.kind is RecordKind.HEALTH_RECORD:
+                # A health day is one record (as in the Postgres store): a different record for
+                # a day that has one adds to its running totals instead of making a second row.
+                day = _health_day(record)
+                twin = next(
+                    (r for r in self._records.values()
+                     if r.owner_id == record.owner_id and r.kind is RecordKind.HEALTH_RECORD
+                     and r.id != record.id and _health_day(r) == day), None)
+                if twin is not None:
+                    merged = twin.with_fields(
+                        _merge_health_fields(twin.fields, record.fields),
+                        updated_at=record.updated_at)
+                    self._records[twin.id.value] = merged
+                    return merged
             self._records[record.id.value] = record
+            return None
 
     async def get(
         self, record_id: PersonalOsRecordId, *, owner_id: UserId
@@ -653,6 +699,9 @@ class InMemoryEngineerRunStore:
         matches.sort(key=lambda r: r.created_at, reverse=True)
         return matches[:limit]
 
+    async def get_for_user(self, user_id: UserId, run_id: str) -> EngineerRun | None:
+        return next((r for r in reversed(self._runs) if r.user_id == user_id and r.id.value == run_id), None)
+
 
 class InMemoryWorkspaceStore:
     """Reference implementation of :class:`~aura_core.ports.coding.WorkspaceStore`.
@@ -753,14 +802,25 @@ class InMemoryCloudSandboxStore:
         self._rows[key] = _dc_replace(row, **changes)
         return True
 
-    async def ensure(self, key: str, kind: str, *, at: datetime) -> CloudSandbox:
-        return self._rows.setdefault(key, CloudSandbox(key=key, kind=kind))
+    async def ensure(
+        self, key: str, kind: str, *, at: datetime, owner: str | None = None
+    ) -> CloudSandbox:
+        row = self._rows.setdefault(key, CloudSandbox(key=key, kind=kind, owner_id=owner))
+        if owner is not None and row.owner_id is None:
+            row = self._rows[key] = _dc_replace(row, owner_id=owner)
+        return row
 
     async def get(self, key: str) -> CloudSandbox | None:
         return self._rows.get(key)
 
     async def list_keys(self, *, kind: str) -> list[str]:
         return sorted(key for key, row in self._rows.items() if row.kind == kind)
+
+    async def list_rows(self) -> list[CloudSandbox]:
+        return sorted(self._rows.values(), key=lambda row: row.key)
+
+    async def list_for_owner(self, owner: str) -> list[CloudSandbox]:
+        return [row for row in await self.list_rows() if row.owner_id == owner]
 
     async def attach(
         self, key: str, sandbox_id: str, *, expected_checkpoint: str | None, at: datetime

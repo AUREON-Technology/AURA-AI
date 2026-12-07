@@ -218,8 +218,8 @@ class HostdControlClient {
     return _request('GET', '/git/diff?$query');
   }
 
-  Future<Map<String, dynamic>> gitLog({required String root, int limit = 30}) =>
-      _request('GET', '/git/log?root=${Uri.encodeQueryComponent(root)}&limit=$limit');
+  Future<Map<String, dynamic>> gitLog({required String root, int limit = 30, bool all = false}) =>
+      _request('GET', '/git/log?root=${Uri.encodeQueryComponent(root)}&limit=$limit${all ? '&all=1' : ''}');
 
   Future<Map<String, dynamic>> gitStage({required String root, required List<String> paths}) =>
       _request('POST', '/git/stage', body: {'root': root, 'paths': paths});
@@ -326,6 +326,19 @@ class HostdControlClient {
   Future<bool> setRemoteControl(bool enabled) async {
     final result = await _request('POST', '/remote_control', body: {'enabled': enabled});
     return result['remote_control'] == true;
+  }
+
+  /// "Allow terminal commands from phone" (decision D2): a second, narrower switch, off by
+  /// default, enforced by the daemon on this computer. Returns the daemon's own answer.
+  Future<bool> setRemoteTerminal(bool enabled) async {
+    final result = await _request('POST', '/remote_terminal', body: {'enabled': enabled});
+    return result['remote_terminal'] == true;
+  }
+
+  /// "Require approval for each action" (decision D3), enforced by the daemon.
+  Future<bool> setRemoteLocalApproval(bool enabled) async {
+    final result = await _request('POST', '/remote_local_approval', body: {'enabled': enabled});
+    return result['remote_local_approval'] == true;
   }
 
   Future<Map<String, dynamic>> startPairing({String? backendUrl}) =>

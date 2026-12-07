@@ -36,6 +36,7 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any, AsyncIterator, Coroutine, Sequence
 
+from ..domain.approval_holds import WorkspaceLostError as _WorkspaceLost
 from ..observability.logging import get_logger
 from ..ports.coding import (
     BranchExport,
@@ -48,7 +49,7 @@ from ..ports.coding import (
 from .docker_sandbox import SandboxError, decode_workspace_text
 from .sandbox_transfer import export_branch, workspace_relative
 
-__all__ = ["RailwaySandboxRunner", "SandboxOutcomeUnknown"]
+__all__ = ["RailwaySandboxRunner", "SandboxOutcomeUnknown", "WorkspaceLostError"]
 
 logger = get_logger("adapters.railway_sandbox")
 
@@ -72,6 +73,8 @@ _NOTHING_CHANGED = frozenset(
 )
 _ERROR_CODE = re.compile(r"[a-z_]{1,40}")
 _SANDBOX_ID = re.compile(r"[0-9A-Za-z-]{1,64}")
+#: The names this runner gives checkpoints (``_save``); anything else is not its to touch.
+_CHECKPOINT_NAME = re.compile(r"ws-[0-9a-f]{32}")
 
 #: ``$1`` is the destination folder; refused unless it is absent or an empty folder.
 _EMPTY_CHECK = """
@@ -132,6 +135,12 @@ class SandboxOutcomeUnknown(SandboxError):
     """A command may or may not have run. It was not, and must not be, sent again blindly."""
 
 
+class WorkspaceLostError(SandboxError, _WorkspaceLost):
+    """The workspace's saved copy is gone (or was never made), so it cannot be restored. Nothing was
+    started and nothing was created in its place: the caller says so and offers to begin again
+    (ADR-072 decision 3). Never retryable."""
+
+
 class _Refused(SandboxError):
     """The broker answered with an error code."""
 
@@ -173,6 +182,10 @@ class RailwaySandboxRunner:
     """``SandboxRunner``, ``StreamingSandboxRunner`` and ``RepositoryTransferRunner`` over the
     broker. Nothing touches the network or the store until the first call."""
 
+    #: ``open_workspace`` takes ``owner=``: whose a workspace is, for erasure and the per-person
+    #: running count (``WorkspaceManager`` probes this rather than guessing from the signature).
+    accepts_owner = True
+
     def __init__(
         self,
         *,
@@ -188,7 +201,9 @@ class RailwaySandboxRunner:
         poll_s: float = 0.5,
         max_transfer_bytes: int = 1024 * 1024 * 1024,
         part_bytes: int = 32 * 1024 * 1024,
+        telemetry: Any = None,
     ) -> None:
+        self._telemetry = telemetry  # CloudTelemetry (WP-11) or None; observation only
         self._broker_url = broker_url.rstrip("/")
         self._token = token
         self._store = store
@@ -208,6 +223,16 @@ class RailwaySandboxRunner:
 
     def __repr__(self) -> str:  # the token must never reach a log through the object
         return f"RailwaySandboxRunner(broker_url={self._broker_url!r})"
+
+    def _observe(self, op: str, outcome: str, started: float, key: str, sandbox_id: str | None = None) -> None:
+        """One sandbox operation, for logs and metrics. Never raises, never carries content."""
+        if self._telemetry is None:
+            return
+        try:
+            self._telemetry.sandbox_op(
+                op, outcome, seconds=time.monotonic() - started, key=key, sandbox_id=sandbox_id)
+        except Exception:  # pragma: no cover
+            logger.debug("sandbox telemetry failed", exc_info=True)
 
     def _now(self) -> datetime:
         if self._clock is not None:
@@ -336,34 +361,44 @@ class RailwaySandboxRunner:
         if record is None or record.sandbox_id is not None:
             return
         checkpoint = record.checkpoint_name
+        op = "restore" if checkpoint else "allocate"
+        started = time.monotonic()
+        outcome, booted = "failed", None
         try:
-            response = await self._request(
-                "POST", "/v1/sandboxes",
-                json={"checkpoint": checkpoint} if checkpoint else {},
-                timeout_s=self._boot_timeout_s,
-            )
-        except _Refused as exc:
-            if exc.code != "checkpoint_not_found":
-                raise SandboxError(f"could not start a cloud sandbox ({exc.code})") from None
-            current = await self._store.get(key)
-            if current is None or current.checkpoint_name != checkpoint:
-                return  # saved again meanwhile: the caller looks and boots the newer one
-            raise SandboxError(
-                "this workspace's saved copy no longer exists, so it cannot be restored. "
-                "Nothing was started; destroy the workspace to begin again."
-            ) from None
-        sandbox_id = self._field(response, "id")
-        if not isinstance(sandbox_id, str) or not _SANDBOX_ID.fullmatch(sandbox_id):
-            raise SandboxError("the sandbox broker answered without a sandbox id")
-        attached = False
-        try:
-            attached = await self._store.attach(
-                key, sandbox_id, expected_checkpoint=checkpoint, at=self._now()
-            )
+            try:
+                response = await self._request(
+                    "POST", "/v1/sandboxes",
+                    json={"checkpoint": checkpoint} if checkpoint else {},
+                    timeout_s=self._boot_timeout_s,
+                )
+            except _Refused as exc:
+                if exc.code != "checkpoint_not_found":
+                    raise SandboxError(f"could not start a cloud sandbox ({exc.code})") from None
+                outcome = "checkpoint_missing"
+                current = await self._store.get(key)
+                if current is None or current.checkpoint_name != checkpoint:
+                    outcome = "raced"
+                    return  # saved again meanwhile: the caller looks and boots the newer one
+                raise WorkspaceLostError(
+                    "this workspace's saved copy no longer exists, so it cannot be restored. "
+                    "Nothing was started; destroy the workspace to begin again."
+                ) from None
+            sandbox_id = self._field(response, "id")
+            if not isinstance(sandbox_id, str) or not _SANDBOX_ID.fullmatch(sandbox_id):
+                raise SandboxError("the sandbox broker answered without a sandbox id")
+            booted = sandbox_id
+            attached = False
+            try:
+                attached = await self._store.attach(
+                    key, sandbox_id, expected_checkpoint=checkpoint, at=self._now()
+                )
+            finally:
+                if not attached:
+                    # Another worker attached one first, or the key is gone: this one has no owner.
+                    await self._quietly(self._destroy(sandbox_id), "an unused sandbox")
+            outcome = "ok" if attached else "raced"
         finally:
-            if not attached:
-                # Another worker attached one first, or the key is gone: this one has no owner.
-                await self._quietly(self._destroy(sandbox_id), "an unused sandbox")
+            self._observe(op, outcome, started, key, booted)
 
     async def _claim(self, key: str, lease_s: float) -> str:
         """A running sandbox for ``key``, counted as in use. Waits out a save in progress."""
@@ -419,7 +454,9 @@ class RailwaySandboxRunner:
         # The routing arguments mean something to a paired desktop only (see `ports/coding.py`);
         # accepted and ignored here, as the other server-side runners do.
         key = f"task-{uuid.uuid4().hex}"
-        await self._store.ensure(key, "task", at=self._now())
+        owner = getattr(user_id, "value", user_id)
+        await self._store.ensure(
+            key, "task", at=self._now(), owner=owner if isinstance(owner, str) else None)
         return SandboxHandle(task_id=key)
 
     async def destroy(self, handle: SandboxHandle) -> None:
@@ -737,16 +774,57 @@ class RailwaySandboxRunner:
 
     # -- durable workspaces -----------------------------------------------------------------
 
-    async def open_workspace(self, key: str) -> SandboxHandle:
-        """Record the key. No sandbox starts until something needs one, so listing, pausing and
-        removing workspaces cost nothing."""
-        await self._store.ensure(key, "workspace", at=self._now())
+    async def open_workspace(self, key: str, *, owner: str | None = None) -> SandboxHandle:
+        """Record the key (and whose it is, when known). No sandbox starts until something needs
+        one, so listing, pausing and removing workspaces cost nothing."""
+        await self._store.ensure(key, "workspace", at=self._now(), owner=owner)
         return SandboxHandle(task_id=key)
 
     async def pause_workspace(self, handle: SandboxHandle) -> None:
         """Save a checkpoint, then destroy the sandbox. Raises, leaving the sandbox running, when
         it cannot be saved or a command is running in it."""
         await asyncio.shield(self._spawn(self._save(handle.task_id)))
+
+    async def workspace_checkpoint(self, handle: SandboxHandle) -> str | None:
+        """The checkpoint name the last save left for this workspace, if any."""
+        record = await self._store.get(handle.task_id)
+        return record.checkpoint_name if record is not None else None
+
+    async def restore_workspace(
+        self, handle: SandboxHandle, *, require_saved: bool = False, boot: bool = True,
+    ) -> str:
+        """Bring a saved workspace back *now*, so that what an approved call needs is known to exist
+        before the call is released (ADR-072 decision 3). Returns ``"running"`` when a sandbox is
+        already attached (a save that failed leaves one) and ``"restored"`` after booting one from
+        the checkpoint; the sandbox then stays up until the turn ends and saves it again.
+
+        Raises :class:`WorkspaceLostError`, having started nothing, when there is no record, when
+        ``require_saved`` and there is no checkpoint, when the sandbox vanished before its last
+        changes were saved, or when the vendor no longer holds the checkpoint. Never falls back to
+        an empty workspace or to an older copy. With ``boot=False`` it only checks (and returns
+        ``"restorable"`` or ``"running"``), so the caller can admit the request -- hours, capacity --
+        before anything starts.
+        """
+        key = handle.task_id
+        record = await self._store.get(key)
+        if record is None:
+            raise WorkspaceLostError("this workspace no longer exists, so nothing was restored.")
+        if record.lost:
+            raise WorkspaceLostError(
+                "this workspace's sandbox vanished before its last changes were saved, so the "
+                "saved copy is older than the work you approved. Nothing was started.")
+        if record.sandbox_id is not None:
+            return "running"
+        if record.checkpoint_name is None:
+            if require_saved:
+                raise WorkspaceLostError(
+                    "this workspace was saved but its saved copy is gone. Nothing was started.")
+            return "running"  # never had a sandbox: there is nothing to restore
+        if not boot:
+            return "restorable"
+        async with self._sandbox(key):
+            pass
+        return "restored"
 
     async def _save(self, key: str) -> None:
         record = await self._store.get(key)
@@ -764,6 +842,7 @@ class RailwaySandboxRunner:
             return
         record = await self._store.get(key)
         previous = record.checkpoint_name if record else None
+        started = time.monotonic()
         try:
             used: int | None = await self._usage(sandbox_id)
         except SandboxError:
@@ -779,7 +858,9 @@ class RailwaySandboxRunner:
                 # request making room) is not who lost the work: the key's next user is told.
                 logger.warning("a cloud sandbox vanished before it could be saved")
                 await self._store.detach(key, sandbox_id, lost=True)
+                self._observe("checkpoint", "lost", started, key, sandbox_id)
                 return
+            self._observe("checkpoint", "failed", started, key, sandbox_id)
             await self._store.release_save(key, name)
             await self._quietly(self._delete_checkpoint(name), "an unfinished checkpoint")
             if not isinstance(exc, SandboxError):
@@ -788,17 +869,22 @@ class RailwaySandboxRunner:
                 f"the workspace was not saved, and its sandbox was left running: {exc}"
             ) from None
         if not await self._store.commit_save(key, name, used_bytes=used):
+            self._observe("checkpoint", "raced", started, key, sandbox_id)
             await self._quietly(self._delete_checkpoint(name), "an unowned checkpoint")
             return
+        self._observe("checkpoint", "ok", started, key, sandbox_id)
         if previous and previous != name:
             await self._quietly(self._delete_checkpoint(previous), "a replaced checkpoint")
+        released = time.monotonic()
         try:
             await self._destroy(sandbox_id)
         except SandboxError as exc:
+            self._observe("release", "failed", released, key, sandbox_id)
             await self._store.release_save(key, name)
             raise SandboxError(
                 f"the workspace was saved, but its sandbox could not be removed: {exc}"
             ) from None
+        self._observe("release", "ok", released, key, sandbox_id)
         await self._store.detach(key, sandbox_id)
 
     async def _wait_for_other_save(self, key: str, sandbox_id: str) -> None:
@@ -835,7 +921,13 @@ class RailwaySandboxRunner:
                     raise SandboxError("the workspace is still being saved; try again shortly")
                 await asyncio.sleep(self._poll_s)
             if record.sandbox_id is not None:
-                await self._destroy(record.sandbox_id)
+                released = time.monotonic()
+                try:
+                    await self._destroy(record.sandbox_id)
+                except BaseException:
+                    self._observe("release", "failed", released, key, record.sandbox_id)
+                    raise
+                self._observe("release", "ok", released, key, record.sandbox_id)
                 await self._store.detach(key, record.sandbox_id)
             for name in {record.checkpoint_name, record.saving_name} - {None}:
                 await self._delete_checkpoint(name)
@@ -847,6 +939,55 @@ class RailwaySandboxRunner:
 
     async def workspace_keys(self) -> Sequence[str]:
         return await self._store.list_keys(kind="workspace")
+
+    # -- inventory and erasure (the sweeper's and account erasure's view of the vendor) -----
+
+    @staticmethod
+    def _created(value: Any) -> datetime | None:
+        if not isinstance(value, str):
+            return None
+        try:
+            moment = datetime.fromisoformat(value.replace("Z", "+00:00"))
+        except ValueError:
+            return None
+        return moment if moment.tzinfo else moment.replace(tzinfo=timezone.utc)
+
+    async def vendor_inventory(
+        self,
+    ) -> tuple[list[tuple[str, datetime | None]], list[tuple[str, datetime | None]]]:
+        """What the sandbox project holds: ``(sandboxes, checkpoints)`` as ``(id or name, created)``.
+
+        Names that are not this runner's own shapes are left out, so the sweeper can never be
+        made to remove something it did not create.
+        """
+        sandboxes: list[tuple[str, datetime | None]] = []
+        for item in self._field(await self._request("GET", "/v1/sandboxes"), "sandboxes") or []:
+            ident = item.get("id") if isinstance(item, dict) else None
+            if isinstance(ident, str) and _SANDBOX_ID.fullmatch(ident):
+                sandboxes.append((ident, self._created(item.get("createdAt"))))
+        checkpoints: list[tuple[str, datetime | None]] = []
+        for item in self._field(await self._request("GET", "/v1/checkpoints"), "checkpoints") or []:
+            name = item.get("name") if isinstance(item, dict) else None
+            if isinstance(name, str) and _CHECKPOINT_NAME.fullmatch(name):
+                checkpoints.append((name, self._created(item.get("createdAt"))))
+        return sandboxes, checkpoints
+
+    async def destroy_vendor_sandbox(self, sandbox_id: str) -> None:
+        """Destroy one sandbox by id, with no record to consult (the orphan sweep)."""
+        await asyncio.shield(self._spawn(self._destroy(sandbox_id)))
+
+    async def delete_vendor_checkpoint(self, name: str) -> None:
+        await asyncio.shield(self._spawn(self._delete_checkpoint(name)))
+
+    async def erase_owner(self, owner: str) -> int:
+        """Destroy every sandbox and delete every checkpoint recorded for ``owner`` (account
+        erasure), then forget the records. Raises when the vendor refuses, leaving the record in
+        place so a retry still knows what to remove. Returns how many keys were removed."""
+        removed = 0
+        for row in await self._store.list_for_owner(owner):
+            await asyncio.shield(self._spawn(self._discard(row.key)))
+            removed += 1
+        return removed
 
     async def workspace_disk_usage_mb(self, handle: SandboxHandle) -> float:
         """Measured while a sandbox runs, else the last measurement. Never boots one."""

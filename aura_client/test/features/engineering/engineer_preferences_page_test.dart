@@ -145,6 +145,25 @@ void main() {
     expect(find.text('Lessons are not available on this server.'), findsOneWidget);
   });
 
+  testWidgets('the feature_disabled envelope naming memory reads the same way', (tester) async {
+    final repo = _FakeRepo()
+      ..lessonsError = const AuraApiError(
+          error: 'feature_disabled',
+          message: 'memory is not enabled on this install',
+          retryable: false,
+          statusCode: 503,
+          details: {'feature': 'memory'});
+    await _pump(tester, repo);
+    expect(find.text('Lessons are not available on this server.'), findsOneWidget);
+  });
+
+  test('only memory being off hides the lessons card', () {
+    AuraApiError off(String feature) => AuraApiError(
+        error: 'feature_disabled', message: 'm', retryable: false, statusCode: 503, details: {'feature': feature});
+    expect(isMemoryOff(off('memory')), isTrue);
+    expect(isMemoryOff(off('cag')), isFalse);
+  });
+
   test('ReviewProfile reads the server body', () {
     final p = ReviewProfile.fromJson({
       'profile': 'autonomous',

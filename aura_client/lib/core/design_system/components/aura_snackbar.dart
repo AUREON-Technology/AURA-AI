@@ -39,14 +39,16 @@ class AuraSnackbar {
     VoidCallback? onAction,
     Duration? duration,
   }) {
-    final color = switch (kind) {
-      AuraSnackbarKind.success => palette.success,
-      AuraSnackbarKind.error => palette.danger,
-      AuraSnackbarKind.info => palette.brand,
+    // Each kind is a (fill, text) pair that holds WCAG AA in both themes (palette.aaTextPairs).
+    // The text colour used to be inherited -- near-white on a bright dark-mode fill, 2.4:1.
+    final (color, onColor) = switch (kind) {
+      AuraSnackbarKind.success => (palette.success, palette.onSuccess),
+      AuraSnackbarKind.error => (palette.danger, palette.onDanger),
+      AuraSnackbarKind.info => (palette.brandFill, palette.onBrand),
     };
     return messenger.showSnackBar(
       SnackBar(
-        content: Text(message),
+        content: Text(message, style: TextStyle(color: onColor)),
         backgroundColor: color,
         behavior: SnackBarBehavior.floating,
         duration: duration ?? const Duration(milliseconds: 4000),
@@ -57,7 +59,7 @@ class AuraSnackbar {
             ? null
             : SnackBarAction(
                 label: actionLabel,
-                textColor: palette.onBrand,
+                textColor: onColor,
                 onPressed: onAction ?? () {},
               ),
       ),

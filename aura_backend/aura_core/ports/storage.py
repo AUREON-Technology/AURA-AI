@@ -309,6 +309,12 @@ class MemoryStore(Protocol):
     async def count(self, owner_id: UserId, *, kind: MemoryKind | None = None) -> int:
         ...
 
+    async def owner_ids(self) -> Sequence[UserId]:
+        """Every owner that has at least one memory row (KAN-87). The background consolidation
+        job walks these; it used to read ``aura_memories`` itself, a second access path to a
+        table this port owns."""
+        ...
+
 
 @runtime_checkable
 class PersonalOsStore(Protocol):
@@ -327,7 +333,12 @@ class PersonalOsStore(Protocol):
     async def put(self, record: PersonalOsRecord) -> PersonalOsRecord | None:
         """Store a new record. May return the record as stored when it differs from the one
         given -- e.g. a health record merged onto that day's existing row, under that row's id.
-        ``None`` means it was stored as given."""
+        ``None`` means it was stored as given.
+
+        A health day is one record: a *different* record for a day that already has one is merged
+        onto it, adding to the running totals (``ADDITIVE_HEALTH_FIELDS``) and replacing weight --
+        the same arithmetic as the app's own ``logWater`` and friends (audit AG-003). The same
+        record put again states its values again; it does not add them twice."""
         ...
 
     async def get(self, record_id: PersonalOsRecordId, *, owner_id: UserId) -> PersonalOsRecord | None:
@@ -560,6 +571,13 @@ class Cache(Protocol):
         ...
 
     async def get_many(self, keys: Sequence[str]) -> Mapping[str, bytes]:
+        ...
+
+    async def compare_and_set(self, key: str, expected: bytes | None, value: bytes, *, ttl_s: int | None = None) -> bool:
+        """Write ``value`` only if the key still holds exactly ``expected`` (``None`` = still absent);
+        whether it was written. The primitive for a record several workers change: a read followed by a
+        plain :meth:`set` lets the later writer erase what the earlier one just wrote. Like :meth:`incr`
+        this **raises** on a backend failure, because "not written" must mean "someone else wrote"."""
         ...
 
     async def append_capped(self, key: str, value: bytes, *, max_len: int, ttl_s: int | None = None) -> int:

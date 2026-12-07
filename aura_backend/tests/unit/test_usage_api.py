@@ -327,7 +327,9 @@ class TestPlans:
         assert {"free", "pro", "team"} <= set(by_id)
         for plan in by_id.values():
             assert set(plan) == {"id", "messages_per_month", "messages_pooled_per_seat", "engineer", "storage_bytes",
-                                 "min_seats", "max_seats", "workspace_kinds", "tokens_per_user_per_month"}
+                                 "tokens_per_user_per_month", "min_seats", "max_seats", "workspace_kinds"}
+            assert isinstance(plan["tokens_per_user_per_month"], int)
+        assert by_id["free"]["tokens_per_user_per_month"] > 0
         assert by_id["free"]["engineer"] is False and by_id["pro"]["messages_per_month"] > by_id["free"]["messages_per_month"]
         assert by_id["team"]["workspace_kinds"] == ["team"] and by_id["team"]["messages_pooled_per_seat"] is True
         assert "personal" in by_id["free"]["workspace_kinds"]

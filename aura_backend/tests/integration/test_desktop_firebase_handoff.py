@@ -132,6 +132,9 @@ def test_the_code_expires(client, switch, monkeypatch) -> None:
 
 @pytest.mark.parametrize("redirect", [
     "https://evil.example/", "http://localhost:5000/", "http://127.0.0.1:0/", "http://127.0.0.2:80/",
+    # Privileged ports, a missing slash and a trailing newline (audit W-20).
+    "http://127.0.0.1:80/", "http://127.0.0.1:1023/", "http://127.0.0.1:53682",
+    "http://127.0.0.1:53682/\n", "http://127.0.0.1:65536/",
 ])
 def test_the_page_may_only_send_a_code_to_the_loopback(client, switch, redirect) -> None:
     _verifier, challenge = _pkce()
@@ -226,3 +229,21 @@ def test_redis_store_redeems_once_across_workers(monkeypatch) -> None:
     assert handoff.redeem(code, code_verifier=verifier, redirect_uri=REDIRECT)["uid"] == "boss"
     with pytest.raises(handoff.HandoffError):
         handoff.redeem(code, code_verifier=verifier, redirect_uri=REDIRECT)
+
+
+@pytest.mark.parametrize("port", [1024, 53682, 65535])
+def test_an_unprivileged_loopback_port_gets_a_code(client, switch, port) -> None:
+    _verifier, challenge = _pkce()
+    response = _handoff(client, _person("boss"), challenge=challenge, redirect=f"http://127.0.0.1:{port}/")
+    assert response.status_code == 200
+
+
+@pytest.mark.parametrize("uri,ok", [
+    ("http://127.0.0.1:1024/", True), ("http://127.0.0.1:65535/", True),
+    ("http://127.0.0.1:1023/", False), ("http://127.0.0.1:1/", False), ("http://127.0.0.1:0/", False),
+    ("http://127.0.0.1:65536/", False), ("http://127.0.0.1:53682", False),
+    ("http://127.0.0.1:53682/\n", False), ("http://127.0.0.1:53682/x", False),
+])
+def test_is_loopback_redirect_bounds(uri, ok) -> None:
+    from services.google_oauth import is_loopback_redirect
+    assert is_loopback_redirect(uri) is ok

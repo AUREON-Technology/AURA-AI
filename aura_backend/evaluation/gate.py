@@ -13,6 +13,12 @@ trusted to mean "this change regressed quality" rather than "the model sampled d
 * ``agent_tasks`` -- the 50-case round trip through ``AIKernel`` with the default
   ``EchoProvider``. A smoke gate on the kernel/planning/tool-execution loop, not on answer
   quality (see ``tests/e2e/test_agent_tasks_gate.py`` for why echo can only check that).
+* ``persona_tasks`` -- every specialist persona (three or more cases each, plus fallback cases),
+  driven through ``AIKernel.stream`` because that is the path the app uses (audit C4). Each case
+  names the persona it asks for, and the gate asserts the *resolved* agent from the ``done``
+  frame, not the requested one: ``agent_resolution_rate`` has no tolerance, so a persona that
+  stops answering, or a fallback that stops falling back, fails the check. Like ``agent_tasks`` it
+  runs on echo, so it checks routing and the round trip, not answer quality.
 * ``docs_corpus_retrieval`` -- recall@5/MRR/nDCG over the repository's own ADRs with the default
   hash embedder (Phase A3).
 * ``docs_corpus_answer`` -- groundedness and citation coverage through the full kernel with
@@ -210,6 +216,23 @@ async def _score_agent_tasks(container: Container) -> Any:
     return await AgentEvaluator(container.kernel).run(cases)
 
 
+async def _score_persona_tasks(container: Container) -> Any:
+    from datetime import datetime, timezone
+
+    from aura_core.domain.engineering import ENGINEER_CONSENT_NOTICE_VERSION
+    from aura_core.domain.identifiers import UserId
+
+    # The Engineer's turns need the person's Anthropic consent on record, as in production.
+    await container.engineer_consent.accept(
+        UserId("eval-user"), ENGINEER_CONSENT_NOTICE_VERSION,
+        at=datetime(2026, 11, 30, tzinfo=timezone.utc),
+    )
+    cases = load_agent_cases(SUITE_DIR / "persona_tasks.jsonl")
+    return await AgentEvaluator(
+        container.kernel, transport="stream", suite_name="persona_tasks"
+    ).run(cases)
+
+
 async def _score_docs_retrieval(container: Container) -> Any:
     await _ingest_docs_corpus(container)
     return await RetrievalEvaluator(container.knowledge, k=RETRIEVAL_K).run(_docs_corpus_suite())
@@ -244,6 +267,11 @@ class GateSpec:
 
 GATES: tuple[GateSpec, ...] = (
     GateSpec("agent_tasks", "agent_tasks_baseline.json", _score_agent_tasks),
+    GateSpec(
+        "persona_tasks", "persona_tasks_baseline.json", _score_persona_tasks,
+        # Routing is deterministic, not sampled: the right persona answers, or it does not.
+        tolerances={**dict(RegressionGate().tolerances), "agent_resolution_rate": 0.0},
+    ),
     GateSpec("docs_corpus_retrieval", "docs_corpus_baseline.json", _score_docs_retrieval),
     GateSpec(
         "docs_corpus_answer", "docs_corpus_answer_baseline.json", _score_docs_answer,

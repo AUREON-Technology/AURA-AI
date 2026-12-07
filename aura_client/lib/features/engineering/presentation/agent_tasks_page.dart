@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:intl/intl.dart';
 
+import 'package:aura_client/core/design_system/components/aura_refresh_action.dart';
 import 'package:aura_client/core/design_system/design_system.dart';
 import 'package:aura_client/core/network/aura_failure.dart';
 import 'package:aura_client/core/network/aura_failure_view.dart';
@@ -81,11 +82,13 @@ class _AgentTasksPageState extends ConsumerState<AgentTasksPage> {
     final queued = outbox.forOwner(owner);
     final tasksAsync = ref.watch(agentTasksProvider);
 
+    Future<void> refresh() async {
+      await ref.read(agentTaskOutboxProvider.notifier).flush(force: true);
+      ref.invalidate(agentTasksProvider);
+    }
+
     Widget list(bool split) => RefreshIndicator(
-        onRefresh: () async {
-          await ref.read(agentTaskOutboxProvider.notifier).flush(force: true);
-          ref.invalidate(agentTasksProvider);
-        },
+        onRefresh: refresh,
         child: ListView(
           physics: const AlwaysScrollableScrollPhysics(),
           padding: const EdgeInsets.all(AuraSpacing.md),
@@ -154,27 +157,41 @@ class _AgentTasksPageState extends ConsumerState<AgentTasksPage> {
         ),
       );
 
-    return Scaffold(
-      backgroundColor: palette.background,
-      appBar: AppBar(backgroundColor: palette.background, title: Text(l10n.agentTasksTitle)),
-      body: LayoutBuilder(
-        builder: (context, box) {
-          final split = masterDetailSplits(box.maxWidth, isWeb: widget.isWeb);
-          if (!split) return list(false);
-          final id = _selectedTaskId;
-          return AuraMasterDetail(
+    PreferredSizeWidget bar() => AppBar(
+          backgroundColor: palette.background,
+          title: Text(l10n.agentTasksTitle),
+          actions: [AuraRefreshAction(isWeb: widget.isWeb, onRefresh: refresh)],
+        );
+
+    return LayoutBuilder(
+      builder: (context, box) {
+        final split = masterDetailSplits(box.maxWidth, isWeb: widget.isWeb);
+        if (!split) return Scaffold(backgroundColor: palette.background, appBar: bar(), body: list(false));
+        final id = _selectedTaskId;
+        // The list's bar covers the list's column only, so the open task's own bar sits level
+        // with it rather than under a second, full-width one.
+        return Scaffold(
+          backgroundColor: palette.background,
+          body: AuraMasterDetail(
             masterWidth: 400,
-            master: list(true),
+            master: Scaffold(backgroundColor: palette.background, appBar: bar(), body: list(true)),
             detail: id == null
                 ? AuraDetailPlaceholder(
                     icon: Icons.task_alt_outlined,
                     title: l10n.webTasksPaneTitle,
                     message: l10n.webTasksPaneMessage,
                   )
-                : AgentTaskDetailPage(key: ValueKey(id), taskId: id),
-          );
-        },
-      ),
+                : AgentTaskDetailPage(
+                    key: ValueKey(id),
+                    taskId: id,
+                    // Approving a plan or sending feedback moves on to the next task: it opens
+                    // here, in the pane, and stays selected in the list.
+                    onOpenTask: (next) => setState(() => _selectedTaskId = next),
+                    onClose: () => setState(() => _selectedTaskId = null),
+                  ),
+          ),
+        );
+      },
     );
   }
 }

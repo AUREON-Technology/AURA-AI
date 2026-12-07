@@ -10,6 +10,11 @@ import 'package:aura_client/core/network/aura_failure_view.dart';
 import 'package:aura_client/features/engineering/data/engineer_preferences_repository.dart';
 import 'package:aura_client/l10n/l10n.dart';
 
+/// Whether the server says memory is switched off: the `feature_disabled` envelope naming
+/// `memory` (every current gateway), or the `memory_disabled` an older one sent.
+bool isMemoryOff(AuraApiError e) =>
+    e.error == 'memory_disabled' || (e.error == 'feature_disabled' && e.details['feature'] == 'memory');
+
 class EngineerPreferencesPage extends StatelessWidget {
   const EngineerPreferencesPage({super.key});
 
@@ -189,7 +194,7 @@ class _PendingLessonsCardState extends ConsumerState<PendingLessonsCard> {
           const SizedBox(height: AuraSpacing.md),
           lessons.when(
             loading: () => const Center(child: CircularProgressIndicator()),
-            error: (e, _) => e is AuraApiError && e.error == 'memory_disabled'
+            error: (e, _) => e is AuraApiError && isMemoryOff(e)
                 ? Text(l10n.lessonsUnavailable, style: Theme.of(context).textTheme.bodyMedium)
                 : AuraFailureView(
                     failure: AuraFailure.from(e),

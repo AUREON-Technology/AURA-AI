@@ -269,7 +269,8 @@ class TestCancellation:
         await gate.started.wait()
         await manager.shutdown()
         assert manager.running_here == 0
-        assert (await manager.get(ALICE_ID, task.id)).status == "cancelled"
+        # A restart is not the person's cancel: it reads "interrupted" (KAN-193).
+        assert (await manager.get(ALICE_ID, task.id)).status == "interrupted"
 
 
 class TestExpiryAndLoss:
@@ -287,7 +288,11 @@ class TestExpiryAndLoss:
         lost = await reader.get(ALICE_ID, task.id)
         assert lost.status == "failed" and lost.error.startswith("lost")
 
-        # ... and it no longer counts against the user's cap.
+        # ... and it no longer counts against the user's cap. (A worker that really died stops
+        # refreshing its place and heartbeat, which then expire; this one is only pretending, so
+        # expire them the way the cache would.)
+        await cache.delete(f"agent-task-slot:v1:u{len(ALICE_ID)}:{ALICE_ID}:0")
+        await cache.delete(f"agent-task-alive:v1:u{len(ALICE_ID)}:{ALICE_ID}:{task.id}")
         capped = AgentTaskManager(cache, per_user=1, clock=lambda: now[0])
         replacement = Gate()
         await _submit(capped, replacement)

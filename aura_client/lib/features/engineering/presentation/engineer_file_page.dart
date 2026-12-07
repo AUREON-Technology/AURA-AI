@@ -1,0 +1,311 @@
+// The file view (phone spec 6.4): one file a session changed, with its Changes (diff, copy, counts)
+// and Full file tabs, Ask Aura about it, and Undo where the server offers it (cloud sessions only).
+import 'dart:async';
+
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
+
+import 'package:aura_client/core/design_system/design_system.dart';
+import 'package:aura_client/core/network/aura_failure.dart';
+import 'package:aura_client/core/network/aura_failure_view.dart';
+import 'package:aura_client/features/chat/presentation/widgets/sandbox_file_view.dart';
+import 'package:aura_client/l10n/l10n.dart';
+
+import '../data/engineer_file_repository.dart';
+import '../data/engineer_run_repository.dart' show RunDiff;
+import 'cloud_session_page.dart' show CloudSessionStart;
+import 'engineer_changes_view.dart';
+
+String _baseName(String path) {
+  final parts = path.split(RegExp(r'[\\/]+')).where((p) => p.isNotEmpty).toList();
+  return parts.isEmpty ? path : parts.last;
+}
+
+class EngineerFilePage extends ConsumerWidget {
+  const EngineerFilePage({super.key, required this.target});
+
+  final EngineerFileTarget target;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final l10n = context.l10n;
+    final palette = AuraPalette.of(context);
+    final async = ref.watch(engineerFileProvider(target));
+    final file = async.value;
+    final added = file?.added ?? target.added;
+    final removed = file?.removed ?? target.removed;
+    final counts = added == null
+        ? ''
+        : removed == null
+            ? l10n.engineerChangeCountsUnknown(added)
+            : l10n.engineerChangeCounts(added, removed);
+
+    return DefaultTabController(
+      length: 2,
+      child: Scaffold(
+        backgroundColor: palette.background,
+        appBar: AppBar(
+          backgroundColor: palette.background,
+          title: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(_baseName(target.path), maxLines: 1, overflow: TextOverflow.ellipsis, key: const Key('engineer-file-name')),
+              if (target.path != _baseName(target.path))
+                Directionality(
+                  // A path reads left to right whatever the app language.
+                  textDirection: TextDirection.ltr,
+                  child: Text(
+                    target.path,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: AuraTypography.code(palette, color: palette.textSecondary, fontSize: 11),
+                  ),
+                ),
+            ],
+          ),
+          bottom: TabBar(
+            key: const Key('engineer-file-tabs'),
+            tabs: [Tab(text: l10n.engineerFileTabChanges), Tab(text: l10n.engineerFileTabFull)],
+          ),
+        ),
+        body: Column(
+          children: [
+            Expanded(
+              child: AuraReadableWidth(
+                child: TabBarView(
+                  children: [
+                    ListView(
+                      key: const Key('engineer-file-changes-tab'),
+                      padding: const EdgeInsets.all(AuraSpacing.lg),
+                      children: [
+                        EngineerChangesBody(
+                          counts: counts,
+                          diff: async.whenData((f) => RunDiff(path: f.path, diff: f.diff, truncated: f.truncated)),
+                          onRetry: () => ref.invalidate(engineerFileProvider(target)),
+                          showBasis: target.source == EngineerFileSource.run,
+                        ),
+                      ],
+                    ),
+                    ListView(
+                      key: const Key('engineer-file-full-tab'),
+                      padding: const EdgeInsets.all(AuraSpacing.lg),
+                      children: [_fullFile(context, ref, async)],
+                    ),
+                  ],
+                ),
+              ),
+            ),
+            _actions(context, ref, file),
+          ],
+        ),
+      ),
+    );
+  }
+
+  /// The whole file where the source keeps it; where it does not, in words why, never blank.
+  Widget _fullFile(BuildContext context, WidgetRef ref, AsyncValue<EngineerFile> async) {
+    final l10n = context.l10n;
+    final palette = AuraPalette.of(context);
+    Widget words(String text, Key key) => Text(text, key: key, style: TextStyle(color: palette.textSecondary));
+    return async.when(
+      loading: () => const Padding(padding: EdgeInsets.all(AuraSpacing.md), child: LinearProgressIndicator()),
+      error: (e, _) => isSecretFileRefusal(e)
+          ? words(l10n.engineerChangesSecret, const Key('full-secret'))
+          : AuraFailureView(
+              failure: AuraFailure.from(e),
+              compact: true,
+              onRetry: () => ref.invalidate(engineerFileProvider(target)),
+            ),
+      data: (file) {
+        final content = file.content;
+        if (content != null) {
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              SandboxFileView(path: file.path, content: content, maxLines: 600),
+              if (file.truncated)
+                Padding(
+                  padding: const EdgeInsets.only(top: AuraSpacing.xs),
+                  child: Text(l10n.engineerFileFullCut, key: const Key('full-cut'), style: TextStyle(fontSize: 12, color: palette.warning)),
+                ),
+            ],
+          );
+        }
+        if (file.workspaceState != null && file.workspaceState != 'ready') {
+          return words(l10n.engineerFileFullAsleep, const Key('full-asleep'));
+        }
+        final reason = switch (file.withheld) {
+          'binary' => l10n.engineerFileWithheldBinary,
+          'symlink' => l10n.engineerFileWithheldSymlink,
+          'too_large' => l10n.engineerFileWithheldTooLarge,
+          'deleted' => l10n.engineerFileWithheldDeleted,
+          _ => null,
+        };
+        if (reason != null) return words(reason, const Key('full-withheld'));
+        // A recorded run never keeps the file; an IDE that did not send it says so differently.
+        return words(
+          target.source == EngineerFileSource.run ? l10n.engineerFileFullLocal : l10n.engineerFileFullNone,
+          const Key('full-none'),
+        );
+      },
+    );
+  }
+
+  Widget _actions(BuildContext context, WidgetRef ref, EngineerFile? file) {
+    final l10n = context.l10n;
+    final session = target.sessionId;
+    final canUndo = target.source == EngineerFileSource.cloud && (file?.undoable ?? false);
+    if (session == null && !canUndo) return const SizedBox.shrink();
+    return SafeArea(
+      top: false,
+      child: Padding(
+        padding: const EdgeInsets.all(AuraSpacing.md),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            if (session != null)
+              AuraButton(
+                key: const Key('engineer-file-ask'),
+                label: l10n.engineerFileAsk,
+                icon: Icons.chat_bubble_outline,
+                expand: true,
+                variant: AuraButtonVariant.secondary,
+                onPressed: () => _ask(context, session),
+              ),
+            if (canUndo) ...[
+              const SizedBox(height: AuraSpacing.sm),
+              AuraButton(
+                key: const Key('engineer-file-undo'),
+                label: l10n.engineerFileUndoAction,
+                icon: Icons.undo,
+                expand: true,
+                variant: AuraButtonVariant.destructive,
+                onPressed: () => unawaited(_undo(context, ref, session!)),
+              ),
+            ],
+          ],
+        ),
+      ),
+    );
+  }
+
+  /// Back to the session with the file named in the message box, for the person to finish and send.
+  void _ask(BuildContext context, String session) {
+    final message = context.l10n.engineerFileAskMessage(target.path);
+    if (target.source == EngineerFileSource.cloud) {
+      unawaited(context.push('/engineer-cloud-session/${Uri.encodeComponent(session)}',
+          extra: CloudSessionStart(message: message, send: false)));
+    } else {
+      unawaited(context.push('/engineer-remote-session/${Uri.encodeComponent(session)}', extra: message));
+    }
+  }
+
+  Future<void> _undo(BuildContext context, WidgetRef ref, String session) async {
+    final l10n = context.l10n;
+    final sure = await showDialog<bool>(
+      context: context,
+      builder: (dialog) => AlertDialog(
+        title: Text(l10n.engineerFileUndoConfirmTitle),
+        content: Text(l10n.engineerFileUndoConfirmBody(target.path)),
+        actions: [
+          TextButton(onPressed: () => Navigator.of(dialog).pop(false), child: Text(l10n.cancel)),
+          TextButton(
+            key: const Key('engineer-file-undo-confirm'),
+            onPressed: () => Navigator.of(dialog).pop(true),
+            child: Text(l10n.engineerFileUndoConfirm),
+          ),
+        ],
+      ),
+    );
+    if (sure != true || !context.mounted) return;
+    String? problem;
+    try {
+      await ref.read(engineerFileRepositoryProvider).undoCloud(session, target.path);
+    } on UndoRefused catch (r) {
+      problem = switch (r.reason) {
+        UndoRefusal.alreadyPushed => l10n.engineerFileUndoPushed,
+        UndoRefusal.notChanged => l10n.engineerFileUndoNotChanged,
+        UndoRefusal.noWorkspace => l10n.engineerFileUndoNoWorkspace,
+        UndoRefusal.needsConfirmation => l10n.engineerFileUndoNeedsConfirmation,
+        UndoRefusal.other => l10n.engineerFileUndoFailed,
+      };
+    } catch (_) {
+      problem = l10n.engineerFileUndoFailed;
+    }
+    ref.invalidate(cloudChangedFilesProvider(session));
+    if (!context.mounted) return;
+    if (problem != null) {
+      AuraSnackbar.show(context, message: problem, kind: AuraSnackbarKind.error);
+      return;
+    }
+    AuraSnackbar.show(context, message: l10n.engineerFileUndone, kind: AuraSnackbarKind.success);
+    // The file is no longer changed: there is nothing left to look at.
+    if (context.canPop()) context.pop();
+  }
+}
+
+/// A cloud session's changed files, each opening the file view. Reached from the cloud session page;
+/// the file view is what this exists to lead to.
+class EngineerChangedFilesPage extends ConsumerWidget {
+  const EngineerChangedFilesPage({super.key, required this.sessionId});
+
+  final String sessionId;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final l10n = context.l10n;
+    final palette = AuraPalette.of(context);
+    final async = ref.watch(cloudChangedFilesProvider(sessionId));
+    return Scaffold(
+      backgroundColor: palette.background,
+      appBar: AppBar(backgroundColor: palette.background, title: Text(l10n.engineerChangedFilesTitle)),
+      body: async.when(
+        loading: () => const Center(child: CircularProgressIndicator()),
+        error: (e, _) => AuraFailureView(
+          failure: AuraFailure.from(e),
+          onRetry: () => ref.invalidate(cloudChangedFilesProvider(sessionId)),
+        ),
+        data: (list) {
+          if (list.workspaceState != 'ready') {
+            return Center(child: Padding(padding: const EdgeInsets.all(AuraSpacing.xl), child: Text(l10n.engineerChangedFilesAsleep, key: const Key('changed-files-asleep'))));
+          }
+          if (list.files.isEmpty) {
+            return Center(child: Padding(padding: const EdgeInsets.all(AuraSpacing.xl), child: Text(l10n.engineerChangedFilesNone, key: const Key('changed-files-none'))));
+          }
+          return ListView(
+            key: const Key('changed-files'),
+            padding: const EdgeInsets.all(AuraSpacing.md),
+            children: [
+              for (final f in list.files)
+                ListTile(
+                  key: Key('changed-file-${f.path}'),
+                  leading: const Icon(Icons.edit_note),
+                  title: Directionality(
+                    textDirection: TextDirection.ltr,
+                    child: Text(f.path, style: AuraTypography.code(palette, fontSize: 13)),
+                  ),
+                  subtitle: switch (f.state) {
+                    'pushed' => Text(l10n.engineerFileStatePushed),
+                    'committed' => Text(l10n.engineerFileStateCommitted),
+                    'uncommitted' => Text(l10n.engineerFileStateUncommitted),
+                    _ => null,
+                  },
+                  trailing: f.added == null
+                      ? null
+                      : Text(f.removed == null
+                          ? l10n.engineerChangeCountsUnknown(f.added!)
+                          : l10n.engineerChangeCounts(f.added!, f.removed!)),
+                  onTap: () => unawaited(context.push(
+                    '/engineer-file',
+                    extra: EngineerFileTarget.cloud(sessionId, path: f.path, added: f.added, removed: f.removed),
+                  )),
+                ),
+            ],
+          );
+        },
+      ),
+    );
+  }
+}

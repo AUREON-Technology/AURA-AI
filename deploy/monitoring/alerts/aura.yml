@@ -464,3 +464,62 @@ groups:
           description: >
             Invites, receipts, renewal references or past-due notices are not reaching people.
             Check the SMTP settings in docs/deployment/email.md and the audit log's email.failed.
+
+      - alert: AuraTaskQueueBacklog
+        expr: max(aura_agent_task_oldest_queued_age_seconds) > 600
+        for: 10m
+        labels: {severity: warning}
+        annotations:
+          summary: "An agent task has been waiting more than 10 minutes to start"
+          description: >
+            Every worker is at its limit, or none is picking tasks up. Read task_queue on
+            /health/ready (queued, running, stale) and check whether AURA_AGENT_TASKS_MAX_CONCURRENT
+            or the per-user limit is the one holding them. The gauge is read from the shared store
+            at scrape time, so it needs /metrics to be scraped.
+
+      - alert: AuraTaskRunnerSilent
+        expr: max(aura_agent_tasks_stale) > 0
+        for: 5m
+        labels: {severity: warning}
+        annotations:
+          summary: "A running agent task's worker has gone quiet"
+          description: >
+            A task is marked running but its heartbeat stopped, and recovery has not settled it.
+            Its worker probably died or is stuck; recovery reports it failed (interrupted) within a
+            minute or two of that. If this persists, no worker is running recovery.
+
+      - alert: AuraTasksInterrupted
+        expr: sum(increase(aura_agent_tasks_total{error_kind="interrupted"}[1h])) > 3
+        for: 0m
+        labels: {severity: warning}
+        annotations:
+          summary: "Agent tasks are being interrupted by restarts or crashes"
+          description: >
+            More than three running tasks in an hour lost their worker. Look for a crash loop or a
+            deploy that restarted workers mid-task; each of these may have taken effect (see
+            error.details.outcome_unknown on the task).
+
+      - alert: AuraTasksDeadLettered
+        expr: sum(increase(aura_agent_tasks_dead_lettered_total[1h])) > 0
+        for: 0m
+        labels: {severity: warning}
+        annotations:
+          summary: "An agent task used all its attempts and will not be offered a retry"
+          description: >
+            A task failed on every attempt (AURA_AGENT_TASKS_MAX_ATTEMPTS). Group
+            aura_agent_tasks_total by error_kind to see what keeps failing, then fix that before
+            anyone resubmits it.
+
+      - alert: AuraTasksTimingOut
+        expr: |
+          sum(increase(aura_agent_tasks_total{error_kind="timeout"}[1h]))
+            / clamp_min(sum(increase(aura_agent_tasks_total[1h])), 1) > 0.2
+          and sum(increase(aura_agent_tasks_total[1h])) >= 5
+        for: 15m
+        labels: {severity: warning}
+        annotations:
+          summary: "More than a fifth of agent tasks are hitting the task timeout"
+          description: >
+            Usually a slow or overloaded provider, or a task limit set below what the work needs
+            (AURA_AGENT_TASKS_TIMEOUT_S). Compare with aura_agent_task_queue_wait_seconds and the
+            provider health on /health/ready.

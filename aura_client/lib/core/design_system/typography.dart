@@ -10,8 +10,10 @@ import 'aura_palette.dart';
 class AuraTypography {
   AuraTypography._();
 
-  static TextTheme textTheme(AuraPalette palette) {
-    return GoogleFonts.outfitTextTheme(
+  /// Outfit on phone and web; Inter, for the desktop IDE's Engineer themes.
+  static TextTheme textTheme(AuraPalette palette, {bool inter = false}) {
+    final family = inter ? GoogleFonts.interTextTheme : GoogleFonts.outfitTextTheme;
+    return family(
       TextTheme(
         displayLarge: TextStyle(fontSize: 34, fontWeight: FontWeight.w800, height: 1.15, color: palette.textPrimary),
         displayMedium: TextStyle(fontSize: 28, fontWeight: FontWeight.w800, height: 1.2, color: palette.textPrimary),
@@ -30,9 +32,9 @@ class AuraTypography {
     ).apply(fontFamilyFallback: arabicFallback);
   }
 
-  /// Outfit has no Arabic glyphs. Cairo is bundled (pubspec `fonts:`, SIL OFL) so Arabic renders
-  /// the same on every platform and offline, instead of whatever system font each OS picks
-  /// (docs/plans/arabic-language_plan.md, decision 13).
+  /// Neither Outfit nor Inter has Arabic glyphs. Cairo is bundled (pubspec `fonts:`, SIL OFL) so
+  /// Arabic renders the same on every platform and offline, instead of whatever system font each
+  /// OS picks (docs/plans/arabic-language_plan.md, decision 13).
   static const arabicFallback = <String>['Cairo'];
 
   /// Primary monospace family. `'monospace'` is the generic alias Android

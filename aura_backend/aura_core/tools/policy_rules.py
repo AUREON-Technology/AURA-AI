@@ -227,11 +227,16 @@ class PolicyRule:
     host_routed: bool | None
     max_value_chars: int
 
-    def applies(self, tool: str, persona: str | None, sensitivity: str, host_routed: bool) -> bool:
+    def applies(
+        self, tool: str, persona: "str | Sequence[str] | None", sensitivity: str, host_routed: bool,
+    ) -> bool:
         if not fnmatch.fnmatchcase(tool, self.tool):
             return False
-        if self.personas and (persona or "") not in self.personas:
-            return False
+        if self.personas:
+            # One id, or every id the turn runs under (a custom agent and its base persona).
+            names = (persona or "",) if isinstance(persona, str) or persona is None else tuple(persona)
+            if not any(name in self.personas for name in names):
+                return False
         if self.sensitivities and sensitivity not in self.sensitivities:
             return False
         if self.host_routed is not None and self.host_routed != host_routed:
@@ -361,11 +366,14 @@ class PolicyRuleSet:
         tool: str,
         arguments: Mapping[str, Any] | None,
         *,
-        persona: str | None,
+        persona: "str | Sequence[str] | None",
         sensitivity: str,
         host_routed: bool,
     ) -> RuleVerdict | None:
         """The strictest verdict any rule gives this call: a ``deny`` anywhere beats a ``confirm``.
+
+        ``persona`` is the turn's persona id, or all of them (``ToolContext.persona_ids``): a rule
+        scoped to a persona also governs a custom agent built on it.
 
         ``arguments=None`` means the caller did not pass them (no registry path does); a rule that
         needs an argument then asks for confirmation rather than silently not firing.

@@ -58,6 +58,7 @@ class ToolContext:
         "user_id", "correlation_id", "deadline_s", "tainted", "credentials", "metadata",
         "agent_id", "allowed_tools", "allowed_tool_prefixes", "max_sensitivity", "memory_scope",
         "capabilities", "delegation_depth", "knowledge_owner", "session_id", "autonomy", "cancel_event",
+        "withheld_capabilities", "journal",
     )
 
     def __init__(
@@ -80,6 +81,7 @@ class ToolContext:
         session_id: str | None = None,
         autonomy: str = "standard",
         cancel_event: Any = None,
+        withheld_capabilities: frozenset[str] = frozenset(),
     ) -> None:
         self.user_id = user_id
         # The conversation this turn belongs to (``None`` for a turn without one). Carried for the
@@ -113,10 +115,52 @@ class ToolContext:
         # ToolContext is the one object that already flows from kernel to tool unchanged.
         self.capabilities = capabilities
         self.delegation_depth = delegation_depth
+        #: Capabilities whose tools this turn's persona may not reach, whatever the caller holds
+        #: (``domain/tools.py::PERSONA_BOUND_CAPABILITIES``): the persona-level half of a tool's
+        #: ``required_capability`` gate, so one persona's tools never ride on another's turn.
+        self.withheld_capabilities = frozenset(withheld_capabilities)
+        #: The agent loop's :class:`~aura_core.tools.journal.ToolCallJournal` for this run, when it
+        #: has one: the registry buffers per-call audit rows and events there instead of awaiting
+        #: a write for each (KAN-14, problem 7). ``None`` for every other caller.
+        self.journal: Any = None
 
     def permits_tool(self, name: str) -> bool:
         """Whether this turn's agent-level grant (names and prefixes) permits ``name``."""
         return tool_grant_permits(name, self.allowed_tools, self.allowed_tool_prefixes)
+
+    @property
+    def persona_ids(self) -> tuple[str, ...]:
+        """Every persona id a policy rule scoped to ``personas`` may name for this turn.
+
+        A custom agent runs under ``custom:<id>`` but is its base persona plus narrowing, so a rule
+        written for the base must govern it too -- otherwise creating a custom agent would turn an
+        operator's deny into a pass (ADR-041: a rule can only make a call stricter; audit AG-007).
+        The base rides ``metadata["base_agent_id"]``, set by the kernel for a custom turn.
+        """
+        ids: list[str] = []
+        for candidate in (self.agent_id, self.metadata.get("base_agent_id")):
+            if isinstance(candidate, str) and candidate and candidate not in ids:
+                ids.append(candidate)
+        return tuple(ids)
+
+    @property
+    def team_scoped(self) -> bool:
+        """Whether this turn runs in a team workspace (ADR-034): its shareable-data owner is a
+        ``workspace:`` scope, not the person. A team turn's answer is read by teammates, so it may
+        not draw on the person's never-shared data -- memory, goals, Personal-OS records, session
+        history, agent runs (``PERSONAL_DATA_TAG``)."""
+        return self.knowledge_owner is not None and self.knowledge_owner != self.user_id
+
+    @property
+    def timezone(self) -> str | None:
+        """The user's IANA zone name for this turn, or ``None`` when the client sent none.
+
+        Caller data rather than a policy input, so it rides ``metadata`` (like ``origin``) and not
+        a dedicated slot. The kernel validates it before it gets here; a tool that turns it into a
+        ``ZoneInfo`` should still go through ``aura_core.text.timezone.resolve_timezone``.
+        """
+        value = self.metadata.get("timezone")
+        return value if isinstance(value, str) and value else None
 
 
 @runtime_checkable

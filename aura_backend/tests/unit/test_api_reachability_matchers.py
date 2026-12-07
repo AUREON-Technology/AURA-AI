@@ -9,7 +9,7 @@ sources for a string that builds the path. Three ways it over-credited:
 - a caller of one method on a path credited every method on it, and nothing said so.
 
 The first two are fixed below; the third is stated in the generated document rather than guessed
-at from source text (`METHOD_BLIND_NOTE`).
+at from source text (`METHOD_NOTE`).
 """
 
 from __future__ import annotations
@@ -99,7 +99,7 @@ class TestACallSplitAcrossLinesStillCounts:
             encoding="utf-8",
         )
         lines = reach.scan_tree(page.parent, (".tsx",), root=tmp_path)
-        texts = [text for _, _, text in lines]
+        texts = [row[2] for row in lines]
         joined = [t for t in texts if "/forget" in t]
         assert joined and all("api(" in t for t in joined), texts
         whole, _ = reach.matchers("/api/v3/admin/users/{subject}/forget")[0]
@@ -149,12 +149,24 @@ class TestTestsAreNotCallers:
 
     def test_no_scanned_source_lives_under_a_test_directory(self, reach) -> None:
         for name, lines in reach.sources().items():
-            offenders = sorted({f for f, _, _ in lines if any(part in reach.SKIP_PARTS for part in f.split("/"))})
+            offenders = sorted({f for f, *_ in lines if any(part in reach.SKIP_PARTS for part in f.split("/"))})
             assert offenders == [], f"{name} scanned test files: {offenders[:5]}"
 
 
 class TestTheDocumentSaysWhatItCannotTell:
-    def test_the_method_blind_note_is_part_of_the_rendered_header(self, reach) -> None:
+    def test_the_method_note_is_part_of_the_rendered_header(self, reach) -> None:
         text, _counts = reach.render()
-        assert reach.METHOD_BLIND_NOTE in text
-        assert "method" in reach.METHOD_BLIND_NOTE.lower()
+        assert reach.METHOD_NOTE in text
+        assert "method" in reach.METHOD_NOTE.lower()
+
+
+class TestTheCallerMethodIsInferredFromTheNeighbouringLines:
+    def test_a_post_next_to_the_path_is_a_post(self, reach) -> None:
+        lines = ["await api(", "  `/admin/x`,", "  { method: 'POST' },", ")"]
+        assert reach.infer_method(lines, 1) == "POST"
+
+    def test_a_bare_wrapper_call_is_a_get(self, reach) -> None:
+        assert reach.infer_method(["const r = await api('/admin/x');"], 0) == "GET"
+
+    def test_a_step_up_write_is_a_post(self, reach) -> None:
+        assert reach.infer_method(["await stepUp.write(`/admin/x`, {"], 0) == "POST"

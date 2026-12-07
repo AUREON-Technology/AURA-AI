@@ -3,7 +3,7 @@ import 'package:aura_client/core/design_system/design_system.dart';
 import 'package:aura_client/core/routing/router.dart';
 import 'package:aura_client/core/sync/sync_client.dart';
 import 'package:aura_client/features/engineering/data/engineer_run_repository.dart';
-import 'package:aura_client/features/engineering/presentation/engineer_history_page.dart';
+import 'package:aura_client/features/engineering/presentation/engineer_activity_page.dart';
 import 'package:aura_client/features/settings/presentation/settings_page.dart';
 import 'package:aura_client/l10n/generated/app_localizations.dart';
 import 'package:flutter/material.dart';
@@ -214,7 +214,7 @@ void main() {
   group('Engineer runs', () {
     testWidgets('a wide web window opens a run beside the list', (tester) async {
       await _size(tester, 1280);
-      await tester.pumpWidget(_host(const EngineerHistoryPage(isWeb: true), overrides: _runOverrides));
+      await tester.pumpWidget(_host(const EngineerActivityPage(isWeb: true), overrides: _runOverrides));
       await tester.pumpAndSettle();
 
       expect(find.text(_en.webEngineerPaneTitle), findsOneWidget);
@@ -236,7 +236,7 @@ void main() {
     testWidgets('Arabic puts the run list on the right', (tester) async {
       await _size(tester, 1280);
       await tester.pumpWidget(
-        _host(const EngineerHistoryPage(isWeb: true), locale: const Locale('ar'), overrides: _runOverrides),
+        _host(const EngineerActivityPage(isWeb: true), locale: const Locale('ar'), overrides: _runOverrides),
       );
       await tester.pumpAndSettle();
       expect(tester.takeException(), isNull);
@@ -247,7 +247,7 @@ void main() {
 
     testWidgets('a phone opens a run in a bottom sheet, as before', (tester) async {
       await _size(tester, 390, 800);
-      await tester.pumpWidget(_host(const EngineerHistoryPage(isWeb: true), overrides: _runOverrides));
+      await tester.pumpWidget(_host(const EngineerActivityPage(isWeb: true), overrides: _runOverrides));
       await tester.pumpAndSettle();
 
       expect(find.text(_en.webEngineerPaneTitle), findsNothing);
@@ -259,7 +259,7 @@ void main() {
 
     testWidgets('off the web a wide window still opens the sheet', (tester) async {
       await _size(tester, 1280);
-      await tester.pumpWidget(_host(const EngineerHistoryPage(isWeb: false), overrides: _runOverrides));
+      await tester.pumpWidget(_host(const EngineerActivityPage(isWeb: false), overrides: _runOverrides));
       await tester.pumpAndSettle();
       await tester.tap(find.text('feature/one'));
       await tester.pumpAndSettle();

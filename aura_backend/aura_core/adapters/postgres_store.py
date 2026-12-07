@@ -1081,5 +1081,17 @@ class PostgresMemoryStore:
             raise _unavailable(f"could not count memories: {exc}") from exc
         return int(value or 0)
 
+    async def owner_ids(self) -> list[UserId]:
+        pool = await self._pool._get_pool()
+        try:
+            async with pool.acquire() as conn:
+                rows = await conn.fetch(
+                    "SELECT DISTINCT owner_id FROM aura_memories "
+                    "WHERE owner_id IS NOT NULL AND owner_id <> ''"
+                )
+        except Exception as exc:
+            raise _unavailable(f"could not list memory owners: {exc}") from exc
+        return [UserId(row["owner_id"]) for row in rows]
+
     async def close(self) -> None:
         await self._pool.close()

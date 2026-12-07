@@ -12,12 +12,26 @@ class GithubConnectionStatus {
   final String? scopes;
   final DateTime? connectedAt;
 
+  /// Whether the Engineer's GitHub tools can actually use the stored connection (audit G-03).
+  /// `connected` only says a token is stored; it may have expired or been revoked. A backend that
+  /// does not send `usable` yet is an older one, whose "connected" is all there is to go on, so a
+  /// missing field counts as usable.
+  final bool usable;
+
+  /// Why [usable] is false, as the server names it (free-form, may be absent).
+  final String? reason;
+
   const GithubConnectionStatus({
     required this.connected,
     this.githubLogin,
     this.scopes,
     this.connectedAt,
+    this.usable = true,
+    this.reason,
   });
+
+  /// Connected on paper, but the tools cannot use it: the person has to connect again.
+  bool get needsReconnect => connected && !usable;
 
   factory GithubConnectionStatus.fromJson(Map<String, dynamic> json) {
     return GithubConnectionStatus(
@@ -25,6 +39,8 @@ class GithubConnectionStatus {
       githubLogin: json['github_login']?.toString(),
       scopes: json['scopes']?.toString(),
       connectedAt: DateTime.tryParse(json['connected_at']?.toString() ?? ''),
+      usable: json['usable'] != false,
+      reason: json['reason']?.toString(),
     );
   }
 
@@ -36,8 +52,12 @@ class GithubConnectionStatus {
 ///
 /// All three calls here go through [AuraApiClient] (INT-024): attestation headers, one retry on
 /// 401, a deadline, and a typed [AuraApiError] on failure.
+///
+/// No automatic retry: Riverpod would otherwise re-run a failed check several times in a second and
+/// stay "loading", which hides the page's own Retry and makes one failed poll look like a burst
+/// of failures. The page polls and retries on its own terms.
 final githubConnectionStatusProvider =
-    FutureProvider.autoDispose<GithubConnectionStatus>((ref) async {
+    FutureProvider.autoDispose<GithubConnectionStatus>(retry: (_, _) => null, (ref) async {
   final decoded = await ref.read(auraApiClientProvider).json(
         method: 'GET',
         path: '/api/v3/integrations/github/status',
@@ -62,7 +82,16 @@ Future<String> fetchGithubAuthorizeUrl(AuraApiClient api) async {
   if (url == null || url.isEmpty) {
     throw Exception('Server did not return a GitHub authorization URL.');
   }
-  return url;
+  return withAccountPicker(url);
+}
+
+/// Adds `prompt=select_account` so GitHub asks which account to use instead of silently reusing
+/// the one the browser is signed in to (GitHub-connect audit). The backend's `/connect` builds the URL and
+/// does not set `prompt` today; if it ever does, its value stays and nothing is added twice.
+String withAccountPicker(String authorizeUrl) {
+  final uri = Uri.tryParse(authorizeUrl);
+  if (uri == null || uri.queryParameters.containsKey('prompt')) return authorizeUrl;
+  return uri.replace(queryParameters: {...uri.queryParameters, 'prompt': 'select_account'}).toString();
 }
 
 /// `POST /api/v3/integrations/github/disconnect` -- revokes AURA's stored copy of the token.
@@ -105,4 +134,48 @@ final githubRepositoriesProvider = FutureProvider.autoDispose<List<GithubReposit
     if (e.statusCode == 409 && e.error == 'github_not_connected') return null;
     rethrow;
   }
+});
+
+/// One branch of a repository, from `GET /api/v3/integrations/github/repos/{owner}/{repo}/branches`.
+class GithubBranch {
+  const GithubBranch({
+    required this.name,
+    this.commitSha = '',
+    this.isProtected = false,
+    this.isDefault = false,
+  });
+
+  final String name;
+  final String commitSha;
+  final bool isProtected;
+  final bool isDefault;
+}
+
+/// The branches of [fullName] (`owner/name`), default first: what the person picks the
+/// Engineer's working branch from. Null when no GitHub account is linked.
+Future<List<GithubBranch>?> fetchGithubBranches(AuraApiClient api, String fullName) async {
+  try {
+    final decoded = await api.json(
+      method: 'GET',
+      path: '/api/v3/integrations/github/repos/$fullName/branches',
+    );
+    final rows = decoded['branches'];
+    return [
+      for (final b in (rows is List ? rows : const []).whereType<Map>())
+        GithubBranch(
+          name: b['name']?.toString() ?? '',
+          commitSha: b['commit_sha']?.toString() ?? '',
+          isProtected: b['protected'] == true,
+          isDefault: b['is_default'] == true,
+        ),
+    ];
+  } on AuraApiError catch (e) {
+    if (e.statusCode == 409 && e.error == 'github_not_connected') return null;
+    rethrow;
+  }
+}
+
+final githubBranchesProvider =
+    FutureProvider.autoDispose.family<List<GithubBranch>?, String>((ref, fullName) {
+  return fetchGithubBranches(ref.read(auraApiClientProvider), fullName);
 });

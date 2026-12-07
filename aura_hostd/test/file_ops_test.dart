@@ -15,6 +15,25 @@ import 'package:aura_hostd/src/workspace_store.dart';
 import 'package:path/path.dart' as p;
 import 'package:test/test.dart';
 
+/// Why symlink cases cannot run here, or `null` when they can. Windows lets a link be created only
+/// with the right privilege (elevated shell or Developer Mode; GitHub's `windows-latest` has it),
+/// so the cases probe for it and run wherever it works instead of skipping Windows outright.
+final String? _noSymlinks = _probeSymlinks();
+
+String? _probeSymlinks() {
+  final dir = Directory.systemTemp.createTempSync('aura-hostd-link-probe-');
+  try {
+    final target = Directory(p.join(dir.path, 'target'))..createSync();
+    Link(p.join(dir.path, 'link')).createSync(target.path);
+    return null;
+  } on FileSystemException catch (e) {
+    return 'this machine cannot create symlinks (${e.osError?.message ?? e.message}); on Windows '
+        'that needs an elevated shell or Developer Mode';
+  } finally {
+    dir.deleteSync(recursive: true);
+  }
+}
+
 void main() {
   late Directory tempDir;
   late Directory workspaceDir;
@@ -137,7 +156,7 @@ void main() {
 
       expect(FileSystemEntity.typeSync(at('link.txt'), followLinks: false), FileSystemEntityType.notFound);
       expect(target.readAsStringSync(), 'precious');
-    }, skip: Platform.isWindows ? 'symlinks need elevation on Windows' : false);
+    }, skip: _noSymlinks);
   });
 
   group('delete_file in an untrusted workspace', () {
@@ -302,7 +321,7 @@ void main() {
       expect(FileSystemEntity.typeSync(at('moved-link.txt'), followLinks: false), FileSystemEntityType.link);
       expect(FileSystemEntity.typeSync(at('link.txt'), followLinks: false), FileSystemEntityType.notFound);
       expect(target.readAsStringSync(), 'precious');
-    }, skip: Platform.isWindows ? 'symlinks need elevation on Windows' : false);
+    }, skip: _noSymlinks);
   });
 
   group('rename_file in an untrusted workspace', () {

@@ -45,7 +45,9 @@ from typing import Sequence
 
 from typing import Any, Mapping
 
-from ..domain.tools import NETWORK_TAG, ToolPolicyDecision, ToolSensitivity, ToolSpec
+from ..domain.tools import (
+    NETWORK_TAG, PERSONAL_DATA_TAG, ToolPolicyDecision, ToolSensitivity, ToolSpec,
+)
 from ..ports.runtime import ToolContext
 from .policy_rules import PolicyRuleSet, load_policy_rules
 
@@ -113,10 +115,19 @@ class ToolPolicy:
         ``CompositeSandboxRunner`` performs. The registry works it out; it changes what
         ``workspace_local`` can promise (see below)."""
         profile = self.effective_autonomy(context)
+        if PERSONAL_DATA_TAG in spec.tags and context.team_scoped:
+            # ADR-034 §5: a team turn's answer is read by teammates, so it may not read the
+            # person's never-shared data. A refusal, not a confirmation: the person approving
+            # would not be the people who then read what it returned.
+            return ToolPolicyDecision.deny(
+                "team_scope_private_data", tool=spec.name, sensitivity=spec.sensitivity.name,
+                side_effecting=spec.side_effecting, tainted=context.tainted,
+                host_routed=host_routed, autonomy=profile,
+            )
         verdict = None
         if self._rules:
             verdict = self._rules.evaluate(
-                spec.name, arguments, persona=context.agent_id,
+                spec.name, arguments, persona=context.persona_ids,
                 sensitivity=spec.sensitivity.name, host_routed=host_routed,
             )
         if verdict is not None and verdict.action == "deny":
@@ -185,6 +196,12 @@ class ToolPolicy:
         # honoured here exactly as at declaration time.
         if not context.permits_tool(spec.name):
             return ToolPolicyDecision.deny("outside_agent_grant", **audit)
+
+        # A capability bound to one persona (the Engineer's) is not reachable from another persona's
+        # turn, even for a caller who holds it: that turn has none of the persona's consent,
+        # workload, memory-scope or budget controls (ADR-058).
+        if spec.required_capability and spec.required_capability in context.withheld_capabilities:
+            return ToolPolicyDecision.deny("capability_bound_to_persona", **audit)
 
         effective_max_sensitivity = (
             self._max_sensitivity if context.max_sensitivity is None

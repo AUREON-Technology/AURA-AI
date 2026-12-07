@@ -8,7 +8,7 @@ import 'package:aura_client/core/network/aura_api_error.dart';
 import 'package:aura_client/core/network/aura_failure.dart';
 import 'package:aura_client/core/network/aura_failure_view.dart';
 import 'package:aura_client/features/agents/data/custom_agents_repository.dart';
-import 'package:aura_client/features/chat/data/agent_config_repository.dart';
+import 'package:aura_client/features/chat/data/active_agent.dart';
 import 'package:aura_client/features/chat/data/agents_repository.dart';
 import 'package:aura_client/l10n/l10n.dart';
 

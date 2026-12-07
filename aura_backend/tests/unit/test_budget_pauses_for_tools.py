@@ -121,3 +121,56 @@ class TestEnginePausesDuringToolDispatch:
             budget.remaining(time.monotonic())
             await ExecutionEngine(tools=_Tools()).execute(plan, context=context)
             assert budget.remaining(time.monotonic()) > 0.95
+
+
+class TestChatTurnKeepsItsAnswerBudget:
+    """The ticket's test, through the kernel: a 40 s tool and a 45 s budget still answers.
+
+    Scaled 1/100 -- 0.45 s budget, 0.40 s tool -- with a 0.2 s planner call and a 0.3 s answer on
+    top. Charged to the budget, planning + answer alone is 0.5 s > 0.45 s, so the answer would end
+    in ``turn_deadline`` even before the tool ran.
+    """
+
+    async def _turn(self, container, user, scripted, *, plan_delay_ms: float, tool_s: float):
+        import dataclasses
+        import json
+
+        from aura_core.kernel import TurnRequest
+        from aura_core.tools import param, tool
+
+        await container.startup()
+        kernel = container.kernel
+        settings = kernel._deps.settings
+        kernel._deps.settings = dataclasses.replace(
+            settings, llm=dataclasses.replace(settings.llm, turn_generation_budget_s=0.45)
+        )
+
+        @tool("slow_lookup", "A slow lookup.", param("q", "string", "query"))
+        async def slow_lookup(q: str) -> str:
+            await asyncio.sleep(tool_s)
+            return f"result for {q}"
+
+        container.tools.register(slow_lookup, overwrite=True)
+        echo = container.router.get("echo")
+        echo.queue(
+            scripted(
+                delay_ms=plan_delay_ms,
+                text=json.dumps({"steps": [
+                    {"id": "s1", "kind": "tool", "description": "look it up",
+                     "tool": "slow_lookup", "arguments": {"q": "x"}},
+                    {"id": "s2", "kind": "respond", "description": "answer", "depends_on": ["s1"]},
+                ]}),
+            ),
+            scripted(delay_ms=300, text="The answer."),
+        )
+        return await kernel.run(TurnRequest(message="look it up", user_id=user, plan=True))
+
+    async def test_a_slow_tool_does_not_starve_the_answer(self, container, user, scripted) -> None:
+        result = await self._turn(container, user, scripted, plan_delay_ms=0, tool_s=0.40)
+        assert result.tool_calls == ("slow_lookup",)
+        assert result.text == "The answer."
+
+    async def test_planning_time_does_not_starve_the_answer(self, container, user, scripted) -> None:
+        result = await self._turn(container, user, scripted, plan_delay_ms=200, tool_s=0.40)
+        assert result.tool_calls == ("slow_lookup",)
+        assert result.text == "The answer."

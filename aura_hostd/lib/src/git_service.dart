@@ -240,6 +240,74 @@ class GitService {
     return head.stdout.trim();
   }
 
+  /// Spec 2026-12-04 s.6, "Accept all / Reject": records what the Engineer changed in one turn as
+  /// a commit on the task branch, so Merge brings it over, the task diff shows it, and Reject can
+  /// undo exactly it. `git add -A`, then a commit with [message].
+  ///
+  /// **Hooks are always off here, whatever the folder's trust flag says.** This is bookkeeping
+  /// nobody asked for, so it asks no approval -- and a hook kept in the working tree could
+  /// otherwise run code the agent just wrote, with no prompt. (The person's own commits from the
+  /// Git panel still run their hooks in a trusted folder; this path never does.) The commit uses
+  /// the person's git identity, falling back once to `AURA <aura@localhost>` given on the command
+  /// line so nothing is written to the repository's config.
+  ///
+  /// Returns `{ok: true, committed: false}` when the turn changed nothing, else
+  /// `{ok: true, committed: true, sha, files, added, deleted}` -- the "+N -M" of that commit.
+  Future<Map<String, Object?>> commitTurn(String cwd, {required String message}) async {
+    final off = untrustedGitGlobalArgs(sharedEmptyHooksDir());
+    Future<_GitResult> step(List<String> args) => _runBounded(cwd, args, _localTimeout, globalArgs: off);
+
+    final added = await step(['add', '-A']);
+    if (added.exitCode != 0) {
+      if (_looksLikeNotARepo(added.stderr)) throw GitNotARepositoryError('not a git repository');
+      throw GitCommandError('git add failed: ${added.stderr.trim()}');
+    }
+    final pending = await step(['diff', '--cached', '--quiet']);
+    if (pending.exitCode == 0) return {'ok': true, 'committed': false};
+
+    final commitArgs = ['commit', '-q', '-m', message];
+    var committed = await step(commitArgs);
+    if (committed.exitCode != 0 && _missingIdentity(committed.stderr)) {
+      committed = await step(['-c', 'user.name=AURA', '-c', 'user.email=aura@localhost', ...commitArgs]);
+    }
+    if (committed.exitCode != 0) throw GitCommandError('git commit failed: ${committed.stderr.trim()}');
+
+    final sha = (await step(['rev-parse', 'HEAD'])).stdout.trim();
+    final stat = await step(['show', '--numstat', '--format=', '-z', sha]);
+    var files = 0, plus = 0, minus = 0;
+    // `-z` --numstat: "ADDED\tDELETED\tPATH\0"; a rename is "ADDED\tDELETED\t\0OLD\0NEW\0". A
+    // binary file shows "-" for both counts and counts as no lines.
+    for (final entry in stat.stdout.split('\u0000')) {
+      final parts = entry.split('\t');
+      if (parts.length < 3) continue;
+      files++;
+      plus += int.tryParse(parts[0]) ?? 0;
+      minus += int.tryParse(parts[1]) ?? 0;
+    }
+    return {'ok': true, 'committed': true, 'sha': sha, 'files': files, 'added': plus, 'deleted': minus};
+  }
+
+  /// "Reject" for one turn: a new commit that undoes [sha] (a [commitTurn] result) and nothing
+  /// else, hooks off for the same reason. A conflict with later work aborts the revert and returns
+  /// `{ok: false, reason: 'conflict'}`, leaving the branch as it was.
+  Future<Map<String, Object?>> revertTurn(String cwd, String sha) async {
+    if (!RegExp(r'^[0-9a-fA-F]{7,64}$').hasMatch(sha)) throw GitCommandError('not a commit id: $sha');
+    final off = untrustedGitGlobalArgs(sharedEmptyHooksDir());
+    Future<_GitResult> step(List<String> args) => _runBounded(cwd, args, _localTimeout, globalArgs: off);
+
+    final args = ['revert', '--no-edit', sha];
+    var result = await step(args);
+    if (result.exitCode != 0 && _missingIdentity(result.stderr)) {
+      result = await step(['-c', 'user.name=AURA', '-c', 'user.email=aura@localhost', ...args]);
+    }
+    if (result.exitCode != 0) {
+      await step(['revert', '--abort']);
+      return {'ok': false, 'reason': 'conflict'};
+    }
+    final head = (await step(['rev-parse', 'HEAD'])).stdout.trim();
+    return {'ok': true, 'sha': head};
+  }
+
   /// git's messages for "no user.name/user.email to commit with" (its `ident.c`).
   static bool _missingIdentity(String stderr) =>
       stderr.contains('Please tell me who you are') ||
@@ -322,11 +390,13 @@ class GitService {
     return {'stat': result.stdout};
   }
 
-  Future<Map<String, Object?>> log(String cwd, {int limit = 30}) async {
+  /// [all] walks every branch and tag (`--all --topo-order`), which the IDE's graph needs; the
+  /// default stays the current branch only. `parents` and `refs` are additive fields.
+  Future<Map<String, Object?>> log(String cwd, {int limit = 30, bool all = false}) async {
     // Unit-separator (\x1f) delimited so a commit subject containing arbitrary text (including a
     // literal pipe or comma) can't break parsing -- matches this file's own containment
     // discipline of never trusting command output to be shell-safe.
-    final result = await _run(cwd, ['log', '-n', '$limit', '--format=%H%x1f%an%x1f%aI%x1f%s']);
+    final result = await _run(cwd, ['log', if (all) ...['--all', '--topo-order'], '-n', '$limit', '--format=%H%x1f%an%x1f%aI%x1f%s%x1f%P%x1f%D']);
     if (result.exitCode != 0) {
       if (_looksLikeNotARepo(result.stderr)) {
         throw GitNotARepositoryError('not a git repository');
@@ -340,8 +410,15 @@ class GitService {
     for (final line in const LineSplitter().convert(result.stdout)) {
       if (line.isEmpty) continue;
       final parts = line.split('\x1f');
-      if (parts.length != 4) continue;
-      commits.add({'sha': parts[0], 'author': parts[1], 'date': parts[2], 'subject': parts[3]});
+      if (parts.length != 6) continue;
+      commits.add({
+        'sha': parts[0],
+        'author': parts[1],
+        'date': parts[2],
+        'subject': parts[3],
+        'parents': parts[4].isEmpty ? const <String>[] : parts[4].split(' '),
+        'refs': parts[5].isEmpty ? const <String>[] : parts[5].split(', '),
+      });
     }
     return {'commits': commits};
   }

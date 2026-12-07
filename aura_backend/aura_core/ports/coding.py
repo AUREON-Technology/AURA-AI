@@ -23,6 +23,8 @@ __all__ = [
     "EngineerConsentStore",
     "McpToolDescriptor",
     "McpClient",
+    "RepoSummary",
+    "RepoBranch",
     "RepoFile",
     "RepoTree",
     "CodeHostClient",
@@ -68,6 +70,33 @@ class McpClient(Protocol):
 
 
 @dataclass(frozen=True, slots=True)
+class RepoSummary:
+    """Metadata for one repository accessible to the authenticated code-host identity."""
+
+    full_name: str
+    name: str
+    owner: str
+    private: bool = False
+    description: str = ""
+    default_branch: str = "main"
+    language: str = ""
+    html_url: str = ""
+    archived: bool = False
+    fork: bool = False
+    updated_at: str = ""
+
+
+@dataclass(frozen=True, slots=True)
+class RepoBranch:
+    """One branch of a repository."""
+
+    name: str
+    commit_sha: str = ""
+    protected: bool = False
+    is_default: bool = False
+
+
+@dataclass(frozen=True, slots=True)
 class RepoFile:
     """One file (blob) in a repository at a given ref. ``size`` is in bytes, 0 if unreported."""
 
@@ -98,6 +127,14 @@ class CodeHostClient(Protocol):
     should need to know that.
     """
 
+    async def assert_repo_allowed(self, repo: str) -> None:
+        """Raise unless ``repo`` may be acted on (the deployment's allowlist, AG-008).
+
+        Callers that reach the forge by another route -- host-side ``git clone`` -- must ask this
+        first; the client's own methods already apply it.
+        """
+        ...
+
     async def get_file_contents(self, repo: str, path: str, *, ref: str | None = None) -> str:
         ...
 
@@ -127,6 +164,23 @@ class CodeHostClient(Protocol):
     async def list_repositories(self, *, limit: int = 100) -> list[dict[str, Any]]:
         """Repositories the linked account can push to, newest push first (ADR-064):
         ``{full_name, default_branch, private}``."""
+        ...
+
+    async def list_branches(
+        self, repo: str, *, protected_only: bool | None = None, limit: int = 100,
+    ) -> Sequence[RepoBranch]:
+        """Branches of ``repo``, the default branch first."""
+        ...
+
+    async def list_account_repositories(
+        self,
+        *,
+        visibility: str = "all",
+        affiliation: str = "owner,collaborator,organization_member",
+        sort: str = "updated",
+        limit: int = 100,
+    ) -> Sequence[RepoSummary]:
+        """All repositories accessible to the linked account (read or write), filtered by ``allowed_repos``."""
         ...
 
     async def commit_files(
@@ -458,6 +512,9 @@ class CloudSandbox:
     used_bytes: int | None = None
     #: A sandbox vanished with unsaved changes and nobody using the key has been told yet.
     lost: bool = False
+    #: Whose it is (a ``UserId`` string), so erasure and the per-person running count find it.
+    #: ``None`` for rows from before ownership was recorded.
+    owner_id: str | None = None
 
 
 @runtime_checkable
@@ -469,14 +526,24 @@ class CloudSandboxStore(Protocol):
     runs a command in it.
     """
 
-    async def ensure(self, key: str, kind: str, *, at: datetime) -> CloudSandbox:
-        """The row for ``key``, created empty if there was none."""
+    async def ensure(
+        self, key: str, kind: str, *, at: datetime, owner: str | None = None
+    ) -> CloudSandbox:
+        """The row for ``key``, created empty if there was none. ``owner`` is recorded when the
+        row has none yet; a recorded owner is never changed."""
         ...
 
     async def get(self, key: str) -> CloudSandbox | None:
         ...
 
     async def list_keys(self, *, kind: str) -> Sequence[str]:
+        ...
+
+    async def list_rows(self) -> Sequence[CloudSandbox]:
+        """Every row: what the platform believes exists at the vendor (the orphan sweep)."""
+        ...
+
+    async def list_for_owner(self, owner: str) -> Sequence[CloudSandbox]:
         ...
 
     async def attach(
@@ -578,6 +645,10 @@ class EngineerRunStore(Protocol):
     async def list_for_user(
         self, user_id: UserId, *, since: datetime | None = None, limit: int = 200,
     ) -> Sequence[EngineerRun]:
+        ...
+
+    async def get_for_user(self, user_id: UserId, run_id: str) -> EngineerRun | None:
+        """One of the caller's own runs; another person's id is simply not found."""
         ...
 
 

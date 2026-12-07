@@ -38,7 +38,12 @@ from typing import Any, Mapping
 
 from ..domain.errors import AuraError, DataIntegrityError, DependencyUnavailableError, ValidationError
 from ..domain.identifiers import PersonalOsRecordId, UserId
-from ..domain.personal_os import PersonalOsRecord, RecordKind
+from ..domain.personal_os import (
+    ADDITIVE_HEALTH_FIELDS,
+    THIRD_PARTY_SYNC_SOURCE,
+    PersonalOsRecord,
+    RecordKind,
+)
 from ..domain.user_keys import UserKeyring
 from .personal_data_crypto import decrypt_field, encrypt_field
 from .postgres_app_users import ensure_user_id, find_user_id
@@ -65,6 +70,9 @@ class _Table:
     name: str
     columns: tuple[_Col, ...]
     natural_key: str | None = None
+    #: A column that is set only on a row the app imported from Google. Its presence means the
+    #: text was written by someone other than the user (AG-033).
+    external_id_column: str | None = None
 
     @property
     def enc_columns(self) -> tuple[_Col, ...]:
@@ -81,14 +89,14 @@ TABLES: dict[RecordKind, _Table] = {
         _Col("category", "category", "text"),
         _Col("due_date", "due_date", "date"),
         _Col("completed", "completed_at", "done"),
-    )),
+    ), external_id_column="google_task_id"),
     RecordKind.CALENDAR_EVENT: _Table("calendar_events", (
         _Col("title", "title_enc", "enc", required=True),
         _Col("description", "description_enc", "enc"),
         _Col("start_time", "start_time", "ts", required=True),
         _Col("end_time", "end_time", "ts", required=True),
         _Col("all_day", "all_day", "bool"),
-    )),
+    ), external_id_column="google_event_id"),
     RecordKind.FINANCE_RECORD: _Table("finance_records", (
         _Col("type", "type", "text", required=True),
         _Col("amount", "amount", "float", required=True),
@@ -243,10 +251,13 @@ class PostgresSyncedPersonalOsStore:
         self, kind: RecordKind, row: Mapping[str, Any], owner_id: UserId,
         keyring: UserKeyring | None,
     ) -> PersonalOsRecord:
+        external = TABLES[kind].external_id_column
+        imported = external is not None and bool(row.get(external))
         return PersonalOsRecord(
             id=PersonalOsRecordId(str(row["id"])), owner_id=owner_id, kind=kind,
             fields=from_row(kind, row, keyring), created_at=_utc(row["created_at"]),
-            updated_at=_utc(row["updated_at"]), source="sync",
+            updated_at=_utc(row["updated_at"]),
+            source=THIRD_PARTY_SYNC_SOURCE if imported else "sync",
         )
 
     async def _run(self, what: str, work):
@@ -287,20 +298,37 @@ class PostgresSyncedPersonalOsStore:
                 f"missing required field(s): {', '.join(missing)}", details={"fields": missing}
             )
 
+        additive = frozenset(
+            c.column for c in table.columns
+            if record.kind is RecordKind.HEALTH_RECORD and c.field in ADDITIVE_HEALTH_FIELDS
+        )
+
         async def work(conn):
             async with conn.transaction():
                 user_id = await ensure_user_id(conn, record.owner_id.value)
                 if table.natural_key is not None:
-                    twin = await conn.fetchval(
-                        f"SELECT id FROM {table.name} "
+                    twin = await conn.fetchrow(
+                        f"SELECT id, deleted_at FROM {table.name} "
                         f"WHERE user_id = $1 AND {table.natural_key} = $2",
                         user_id, columns[table.natural_key],
                     )
                     if twin is not None:
-                        # The sync push's rule: a new record for a key whose previous holder was
-                        # deleted is a new record, so the tombstone is revived.
-                        await self._write(conn, table, twin, user_id, columns, now, revive=True)
-                        return twin
+                        written = dict(columns)
+                        if twin["deleted_at"] is not None:
+                            # The sync push's rule: a new record for a key whose previous holder
+                            # was deleted is a new record, so the tombstone is revived -- and what
+                            # the tombstone still held is not part of it (audit AG-003/AG-018).
+                            for col in table.columns:
+                                if col.column not in written and col.type in ("int", "float"):
+                                    written[col.column] = 0 if col.type == "int" else None
+                        # A *different* record for a live day adds to its running totals; the same
+                        # record put again (a replay) just states them again.
+                        adds = twin["deleted_at"] is None and twin["id"] != row_id
+                        await self._write(
+                            conn, table, twin["id"], user_id, written, now, revive=True,
+                            accumulate=additive if adds else frozenset(),
+                        )
+                        return twin["id"]
                 names = ["id", "user_id", "client_updated_at", *columns]
                 values = [row_id, user_id, now, *columns.values()]
                 placeholders = ", ".join(f"${i}" for i in range(1, len(values) + 1))
@@ -323,14 +351,19 @@ class PostgresSyncedPersonalOsStore:
     async def _write(
         self, conn: Any, table: _Table, row_id: uuid.UUID, user_id: uuid.UUID,
         columns: Mapping[str, Any], now: datetime, *, revive: bool = False,
+        accumulate: frozenset[str] = frozenset(),
     ) -> bool:
         # A task already completed keeps its completion time when an update re-asserts it.
         done = {c.column for c in table.columns if c.type == "done"}
-        sets = [
-            f"{name} = COALESCE({name}, ${i})" if name in done and columns[name] is not None
-            else f"{name} = ${i}"
-            for i, name in enumerate(columns, start=4)
-        ]
+        sets = []
+        for i, name in enumerate(columns, start=4):
+            if name in accumulate and columns[name] is not None:
+                # A running total adds in SQL, so two writers racing on one day both count.
+                sets.append(f"{name} = COALESCE({name}, 0) + ${i}")
+            elif name in done and columns[name] is not None:
+                sets.append(f"{name} = COALESCE({name}, ${i})")
+            else:
+                sets.append(f"{name} = ${i}")
         sets += ["client_updated_at = $3", "updated_at = now()", f"sync_txid = {_SYNC_TXID}"]
         if revive:
             sets.append("deleted_at = NULL")

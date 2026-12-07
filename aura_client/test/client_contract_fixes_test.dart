@@ -199,7 +199,7 @@ void main() {
           (_) => http.Response('{"authorize_url":"https://github.com/login"}', 200));
       container = _scope(connect.client());
       expect(await fetchGithubAuthorizeUrl(container.read(auraApiClientProvider)),
-          'https://github.com/login');
+          'https://github.com/login?prompt=select_account');
       _expectAuthenticatedRetry(connect.requests);
 
       final disconnect = _FirstCallUnauthorized((_) => http.Response('{}', 200));
@@ -273,14 +273,14 @@ void main() {
       const limits = VisionCapabilities(
         enabled: true, available: true, maxImages: 4, maxImageBytes: 100,
         maxRequestImageBytes: 150);
-      final pending = container.read(pendingChatImagesProvider.notifier);
+      final pending = container.read(pendingChatImagesProvider('c1').notifier);
       ChatImageAttachment image(int size) =>
           ChatImageAttachment(bytes: Uint8List(size), name: 'a.png');
 
       expect(pending.add(image(80), limits), isNull);
       expect(pending.add(image(80), limits), AttachRejection.totalTooLarge);
       expect(pending.add(image(70), limits), isNull);
-      expect(container.read(pendingChatImagesProvider), hasLength(2));
+      expect(container.read(pendingChatImagesProvider('c1')), hasLength(2));
     });
   });
 

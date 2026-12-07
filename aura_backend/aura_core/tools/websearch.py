@@ -32,7 +32,7 @@ from urllib.parse import urlparse
 
 from ..domain.errors import ToolExecutionError
 from ..domain.network import validate_search_url
-from ..domain.tools import ToolCategory, ToolSensitivity
+from ..domain.tools import NETWORK_TAG, ToolCategory, ToolSensitivity
 from ..ports.runtime import Tool
 from .base import param, tool
 
@@ -139,7 +139,7 @@ def build_web_search_tool(
         timeout_s=timeout_s + 5.0,
         max_result_chars=12_000,
         # Other people's page titles and snippets: attacker-influenceable text, exactly like fetch_url's.
-        tags=("untrusted_content",),
+        tags=("untrusted_content", NETWORK_TAG),
     )
     async def web_search(query: str, limit: int = _DEFAULT_RESULTS) -> str:
         text = (query or "").strip()

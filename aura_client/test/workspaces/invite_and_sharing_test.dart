@@ -115,6 +115,21 @@ void main() {
     expect(fake.calls, contains('unshare:s2'));
   });
 
+  testWidgets('unsharing after a refresh (a one-page stack) goes to the list, not an error', (tester) async {
+    final chats = [SharedChatSummary(id: 's2', title: 'Mine', sharedBy: 'bob')];
+    final routes = [
+      GoRoute(path: '/team-chats', builder: (_, _) => const Text('list page')),
+      GoRoute(path: '/team-chats/:sid', builder: (_, s) => SharedChatView(sharedId: s.pathParameters['sid']!)),
+    ];
+    await pumpScreen(tester, const SizedBox(), uid: 'bob', active: team(role: 'member'),
+        routes: routes, initialLocation: '/team-chats/s2', setup: (f) => f.sharedList = chats);
+    await tester.tap(find.byKey(const Key('unshare')));
+    await tester.pumpAndSettle();
+    expect(fake.calls, contains('unshare:s2'));
+    expect(find.text('list page'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('an empty team says so', (tester) async {
     await pumpScreen(tester, const SharedChatsPage(), active: team());
     expect(find.byKey(const Key('team-chats-empty')), findsOneWidget);

@@ -31,12 +31,15 @@ __all__ = [
     "ToolSpec",
     "ToolPolicyDecision",
     "ToolInvocation",
+    "PERSONA_BOUND_CAPABILITIES",
     "tool_grant_permits",
+    "withheld_capabilities",
     "intersect_tool_grants",
     "NESTED_DISPATCH_TAG",
     "NETWORK_TAG",
+    "PERSONAL_DATA_TAG",
     "MAY_TAINT_TAG",
-    "can_taint",
+    "may_taint",
 ]
 
 #: A tool tagged with this runs further tool calls through the same ``ToolRegistry`` while it
@@ -46,21 +49,28 @@ __all__ = [
 #: never get one, until the delegation timeout cut them all off.
 NESTED_DISPATCH_TAG = "nested_dispatch"
 
-#: A tool tagged with this *may* taint the turn depending on what it returns (it sets
-#: ``context.tainted`` itself, e.g. ``recall_session_checkpoint`` for a checkpoint distilled from a
-#: tainted session, T-2). Unlike ``untrusted_content`` it does not taint unconditionally; it only
-#: tells the schedulers to order it before taint-gated calls, because a taint that lands when a
-#: call returns is invisible to a sibling's policy check that already ran.
-MAY_TAINT_TAG = "may_taint"
-
-
-def can_taint(spec: "ToolSpec") -> bool:
-    """Whether running ``spec`` can taint the turn, so a taint-gated sibling must wait for it."""
-    return "untrusted_content" in spec.tags or MAY_TAINT_TAG in spec.tags
-
 #: Marks a tool that reaches a network service on the caller's behalf (a web fetch, a forge call,
 #: a bridged MCP server). The ``strict`` autonomy profile refuses these outright (ADR-041).
 NETWORK_TAG = "network"
+
+#: Marks a tool that *reads* the person's own never-shared data -- memory, Personal-OS records
+#: (tasks, calendar, finance, health), session history, agent runs (ADR-034 §2). A team-scoped turn
+#: refuses it, whoever asked: a teammate reads the answer (ADR-034 §5). Writes are not tagged;
+#: they land on the person and answer with an id.
+PERSONAL_DATA_TAG = "personal_data"
+
+#: Marks a tool whose output is untrusted only *sometimes* -- a ``list_*`` over records the app
+#: synced from a third party (AG-033). The tool taints the turn itself when what it returns has
+#: that provenance. The tag exists so the two batch schedulers still order a taint-gated call
+#: after it, exactly as they do for ``untrusted_content``: a taint decided at run time is still
+#: a taint a concurrent write must not race.
+MAY_TAINT_TAG = "may_taint"
+
+
+def may_taint(spec: object) -> bool:
+    """Whether running this tool can taint the turn (always, or depending on what it returns)."""
+    tags = getattr(spec, "tags", ())
+    return "untrusted_content" in tags or MAY_TAINT_TAG in tags
 
 
 class ToolSensitivity(int, enum.Enum):
@@ -317,6 +327,20 @@ class ToolInvocation:
 
 
 # --------------------------------------------------------------------------- agent tool grants
+
+
+#: Capabilities whose tools belong to one persona. A tool gated by one of these is reachable only
+#: by a persona that itself requires the capability (``AgentSpec.required_capabilities``), never by
+#: the unrestricted orchestrator on the strength of the *caller's* capability alone. The Engineer's
+#: consent (the Anthropic notice), workload class, memory scope and loop budget are all decided from
+#: the resolved persona at turn start, before any tool runs, so a tool reached through another
+#: persona would run with none of them (ADR-058).
+PERSONA_BOUND_CAPABILITIES: frozenset[str] = frozenset({"engineer_agent"})
+
+
+def withheld_capabilities(required_capabilities: frozenset[str]) -> frozenset[str]:
+    """The persona-bound capabilities a persona may not reach, given what it requires itself."""
+    return PERSONA_BOUND_CAPABILITIES - frozenset(required_capabilities)
 
 
 def tool_grant_permits(

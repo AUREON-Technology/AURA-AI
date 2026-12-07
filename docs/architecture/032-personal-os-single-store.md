@@ -250,8 +250,17 @@ checks the result through the sync endpoint itself. The rules:
 - **Deletes.** A delete writes a tombstone: `deleted_at` is set and every `*_enc` column is
   blanked, as `_drop_tombstone_content` does. Tombstoned rows are invisible to the agent.
 - **Health records.** `health_records` holds one row per user per `record_date`. Creating one for
-  a date that already has a row merges onto that row, as a sync push does, and the tool reports
-  the stored id.
+  a date that already has a row merges onto that row and the tool reports the stored id, with what
+  the day now shows. The merge is the app's own arithmetic (`logWater` and friends): water, sleep,
+  exercise and calories **add** (in SQL, so racing writers both count) and weight is replaced. The
+  same record put again replaces rather than adds, so a replay cannot double-count, and a day whose
+  row was deleted starts over. `update_health_record` sets an exact total.
+- **Times and time zones.** The app sends its IANA zone in `X-Client-Timezone` on every request. A
+  time the model writes without an offset is read in that zone and stored as UTC; a bare date is
+  that day's local midnight (what the app stores for a day the user picked); `list_*` and
+  `current_datetime` show the user's own clock with its offset. A health `record_date` is the
+  exception: it is a calendar date, UTC midnight on every device, and is never converted. With no
+  zone (an older app, a service key) values are stored and listed as written.
 - **Fields the server cannot read.** `*_enc` fields are decrypted with the user's DEK. A field
   that is still legacy `gcm:` is left out of what the agent sees, with a note that it becomes
   readable once that device upgrades.

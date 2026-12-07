@@ -55,7 +55,7 @@ fix T-2 (add taint to checkpoints / tag recall) and then remove the xfail; add t
 
 - `SessionCheckpoint.tainted` (set in `EpisodicMemory.checkpoint()` from the source messages and summary),
   `recall_session_checkpoint` sets `context.tainted` when the recalled checkpoint is tainted, and a new
-  `may_taint` tool tag (`domain/tools.py: can_taint`) makes `ToolRegistry` and `ExecutionEngine` order that
+  `may_taint` tool tag (`domain/tools.py: may_taint`) makes `ToolRegistry` and `ExecutionEngine` order that
   tool before taint-gated siblings. The first attempt (tainting inside the tool only) did NOT work: the
   sibling's policy check ran before the taint landed. That is why the scheduler change is part of the fix.
 - Evidence: `tests/logic_invariants` 3/3 pass with the xfail removed (the clean control still runs

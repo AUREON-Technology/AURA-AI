@@ -51,6 +51,16 @@ copy of them. `detail` is kept for older clients that read it; new code reads th
 | 429 | Rate limited (carries `Retry-After`) or the turn's cost budget was exhausted |
 | 503 | Every provider failed, or a dependency is unavailable |
 
+**A capability this install has not switched on** answers by what the call does. A read that lists
+something (`GET /memory`, `/workspaces`, the usage routes) returns `200` with an empty list and
+`"enabled": false`, so a screen can show an empty state instead of an error. A write, or a read of one
+named thing, returns `503` with the standard envelope: `error` is `feature_disabled`, `retryable` is
+`false`, and `details.feature` names the capability (`memory`, `cag`, `adaptation`, `track_ap`,
+`local_models`, `consent`). Branch on those, not on the wording. A `503` with `retryable: true` is
+different: something is down (`dependency_unavailable`, `all_providers_failed`), so try again.
+Gateways older than this change sent `{"detail": {"error": "memory_disabled"}}` for memory and a plain
+string elsewhere; the Flutter client still reads the old memory spelling.
+
 **Rate limiting** is cost-weighted, not per-request: a chat turn costs 10 and an agent turn 20
 against a health check's 0. Limits are layered per user then per IP.
 
@@ -146,7 +156,7 @@ One complete turn.
 | `plan` | bool | auto | Forces planning on or off. The default answer is *no*: decomposing a simple question wastes a generation. |
 | `strategy` | string | auto | `direct`, `chain_of_thought`, `self_consistency`, `tree_of_thoughts` |
 | `routing_policy` | string | deployment default | `local_first`, `cheapest`, `fastest`, `quality_first`, `balanced` |
-| `require_local` | bool | `false` | Forces on-premise inference regardless of policy |
+| `require_local` | bool | `false` | Forces on-premise inference regardless of policy. On a deployment with no local provider the turn is refused — see *When no provider may answer* |
 | `approval_ids` | string[] | `[]` | The `approval_id`s, from one turn's `pending_tool_calls`, of the calls the user approved — see `needs_confirmation`. (`confirmed_tools`/`confirmed_call_ids` are no longer read.) |
 | `max_output_tokens` | int | 1024 | 16–8192 |
 | `temperature` | float | 0.3 | 0.0–2.0. Only `0.0` is cacheable. |
@@ -191,6 +201,29 @@ The answer is still usable; the list says what it was produced without.
 **`confidence`** — calibrated from observable signals (groundedness, verification, retrieval
 strength, self-consistency), not by asking the model how sure it is. Below ~0.45 is worth
 surfacing to the user.
+
+#### When no provider may answer
+
+`503 capability_unavailable` with `"retryable": false` means resending the same request will not
+help. It covers two cases:
+
+- No provider allowed to receive the turn's content answered (its data classification, or an image
+  a third party may not see).
+- The turn set `require_local: true` and no local provider is configured. `details.reason` is
+  `no_local_provider`. Check `local_healthy` on `GET /health/ready`, or the `local` field on
+  `GET /api/v3/models`, before sending it.
+
+```json
+{ "error": "capability_unavailable", "message": "The turn did not complete.",
+  "retryable": false, "details": { "reason": "no_local_provider" }, "correlation_id": "c-7f3a…" }
+```
+
+A local provider that is configured but down is a different answer: `503 all_providers_failed` with
+`"retryable": true`.
+
+`POST /chat/stream` has already answered `200` by then, so the same `error`, `retryable` and
+`details.reason` arrive in its terminal `error` frame. Its `details` also lists the providers it
+excluded.
 
 #### Caller context (`context`)
 
@@ -288,6 +321,24 @@ data: {"type":"done","tainted":false,"guards_complete":true,"citations":[…],"t
 | `done` | `tainted`, `guards_complete`, `citations`, `needs_confirmation`, `turn_id`, `correlation_id`, `confidence`, `degraded`, `degraded_reasons`, `usage` | Terminal, success. `confidence` is null on the stream path (the reasoner does not run). `degraded_reasons` lists why `degraded` is true, from a fixed set: `provider_fallback`, `tainted_context`, `empty_retrieval`, `tool_failure`, `planning_failed` (planning or tool execution failed and no tool ran), `empty_generation_fallback`. Use `turn_id` for `POST /feedback`. |
 | `error` | `error`, `message`, `retryable`, `post_hoc` | Terminal, failure |
 
+**Agent-loop frames** (ADR-039). An agentic turn also sends these between `step` frames and `done`; a
+client that does not know one must ignore it, and a plain chat turn never sends them. Field names are read
+from `aura_core/execution/agentic_loop.py` and `token_monitor.py`.
+
+| Frame | Fields | Meaning |
+| --- | --- | --- |
+| `critic` | `stage` (`plan` or `outcome`, `answer` for the closing check), `findings[]` (`code`, `severity`, `message`, `step_id`, `blocking`, `source`) | The critic found something in the plan, the results or the answer |
+| `stuck` | `rule`, `detail`, `count`, `tool`, `escalation`, `iterations` | The loop stopped because it was repeating itself; `escalation` is what the person is told |
+| `budget` | `budget`, `used`, `remaining`, `percent`, `generation_tokens`, `held_output_tokens`, `iteration` | The run's token budget after a pass (sent every pass of a run that has a budget) |
+| `context_pressure` | `percent`, `used`, `budget`, `threshold`, `recommendations[]`, `action`, `characters_saved`, `iteration` | The context crossed the pressure threshold; `action` says whether anything was compressed |
+| `pause_timeout` | `detail` | A paused run was not resumed in time |
+| `redirected` | `instructions[]`, `iteration` | The person redirected the run |
+
+`done` also carries, on an agentic turn: `agent_run_id` (the run's id for `/agents/runs/{id}`), `agent_loop`
+(`stop_reason`, `trace`, `stuck`, `escalation`, `findings`, `budget`, `critic_active`, `pressure`,
+`history_compacted`; `null` with no loop), `plan_summary`, `plan_mode`, `pending_tool_calls` and
+`resolved_agent`.
+
 > **A limitation stated in the contract, not hidden.** Guards that need the complete answer —
 > system-prompt leakage, groundedness — cannot run before the first token is emitted. They run at
 > the end, and `guards_complete` on the `done` frame reports whether they did. Guards over a
@@ -296,6 +347,33 @@ data: {"type":"done","tainted":false,"guards_complete":true,"citations":[…],"t
 > should use `POST /chat` instead.
 
 ---
+
+### Server-run turns: `detach`, follow, status, stop (ADR-072, off by default)
+
+With `AURA_SERVER_RUN_TURNS_ENABLED=true`, `POST /chat/stream` accepts `"detach": true`. The server then runs
+the turn in its own task and your response is only a **follower** of it: closing the connection (a locked
+phone) does not stop the turn. With the flag off, `detach: true` is a `400 server_run_disabled` (never run
+attached behind your back), and a request without `detach` behaves exactly as before.
+
+* The response carries `X-Run-Id`, and every SSE message an `id: <seq>` line (1, 2, 3, ...). Frame types and
+  `data` are the ones above. A `: keepalive` comment is sent every 15 s.
+* A second detached send for the same `session_id` while its run is going is `409`
+  `{"error":"turn_in_progress","run_id":...}`; the first run is untouched. Sessions are per person.
+* A turn that ends holding calls for approval ends the *run* as `waiting_approval`; approve with a new request
+  carrying `approval_ids`, as today.
+
+| Route | Returns |
+| --- | --- |
+| `GET /chat/runs/{run_id}` | `{run_id, status, last_seq, first_seq, created_at, updated_at}` |
+| `GET /chat/runs/{run_id}/events?after=<seq>&limit=<n>&wait_s=<s>` | `{status, frames:[{seq, at, type, data}], last_seq, gap, done}`. Long-polls up to `min(wait_s, 25)` s when nothing newer exists. `last_seq` is the cursor to send as the next `after`. `gap` is true when frames between `after` and the oldest kept one were dropped by the cap (the SSE follower sends one `event: gap`). `done` is true when the run has ended and nothing is left after `last_seq` |
+| `POST /chat/runs/{run_id}/stop` | `{stopped, status}`. Idempotent: `stopped` is false when the run was not running. `POST /agents/stop-all` also ends server-run turns |
+
+`status` is one of `running`, `waiting_approval`, `done`, `failed`, `stopped`, `interrupted`. `interrupted` means
+the worker running the turn went away (a deploy, a crash): the run ends with a `run_interrupted` error frame
+instead of hanging. Another person's run id answers `404 run_not_found`, exactly as a missing one. Frames (which
+can contain code and command output) are encrypted in the cache when `AURA_DATA_ENCRYPTION_KEYS` is set and
+expire `AURA_SERVER_RUN_TURNS_LOG_TTL_S` (48 h) after the last activity. A shared cache (Redis) is needed for a
+run to be followed from another worker; with the in-memory cache one process serves it.
 
 ## Knowledge
 

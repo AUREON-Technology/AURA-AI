@@ -109,11 +109,11 @@ class GitNotifier extends StateNotifier<GitState> {
     }
   }
 
-  Future<void> loadLog({int limit = 30}) async {
+  Future<void> loadLog({int limit = 30, bool all = false}) async {
     final root = _rootPath;
     if (root == null) return;
     try {
-      final result = await _hostdClient.gitLog(root: root, limit: limit);
+      final result = await _hostdClient.gitLog(root: root, limit: limit, all: all);
       final commits = ((result['commits'] as List?) ?? const [])
           .cast<Map<String, dynamic>>()
           .map(GitCommit.fromJson)

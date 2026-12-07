@@ -39,7 +39,7 @@ import re
 import uuid
 from dataclasses import replace
 from datetime import datetime, timedelta, timezone
-from typing import Any, Awaitable, Callable, Literal
+from typing import Any, Awaitable, Callable, Literal, Sequence
 
 from ..domain.errors import (
     ConfirmationInvalidError,
@@ -57,13 +57,16 @@ from ..history.run_search import parse_bound
 from ..observability.logging import get_logger
 from ..tasks import (
     AgentTask,
+    CustomAgentGone,
     IdempotencyInProgressError,
     IdempotencyKeyReusedError,
     TaskPriority,
     TaskStatus,
+    custom_agent_id_of,
     is_stale,
     spec_to_turn,
     turn_to_spec,
+    with_custom_agent,
 )
 from .idempotency import IDEMPOTENCY_HEADER, REPLAYED_HEADER, parse_idempotency_key
 
@@ -126,6 +129,7 @@ def register_agent_task_ops(
     build_turn: Callable[..., Awaitable[Any]],
     admit_turn: Callable[..., Awaitable[Any]],
     release_turn: Callable[..., Awaitable[None]],
+    current_capabilities: Callable[[Any], Sequence[str]] | None = None,
     Depends: Any,
     JSONResponse: Any,
     Query: Any,
@@ -238,12 +242,57 @@ def register_agent_task_ops(
             )
         return next(iter(keys), None)
 
+    async def _hold_expired(task: AgentTask) -> AgentTask:
+        """AG-015: a task is ``awaiting_approval`` only while the hold behind it exists. The task
+        record outlives the hold (7 days against ``AGENT_TASKS_APPROVAL_TTL_S``), so once the
+        confirmations store no longer knows the held calls, the task is settled as ``failed`` with a
+        retryable ``approval_expired`` instead of claiming to wait for six more days. Fails open on
+        anything but the store saying the hold is gone: an unreadable spec or a store error leaves
+        the task as it was."""
+        confirmations = getattr(container, "tool_confirmations", None)
+        ids = [
+            str(p.get("approval_id")) for p in (task.result or {}).get("pending_tool_calls", [])
+            if isinstance(p, dict) and p.get("approval_id")
+        ]
+        if confirmations is None or not ids:
+            return task
+        try:
+            spec = await store.spec(task.owner, task.id)
+            await confirmations.peek(
+                ids, user_id=task.owner, session_id=(spec or {}).get("session_id") or None,
+            )
+            return task
+        except ConfirmationInvalidError as exc:
+            if (exc.details or {}).get("reason") == "session_mismatch":
+                return task
+        except Exception:
+            logger.debug("could not check a task's hold", exc_info=True)
+            return task
+        now = _now()
+        expired = task.with_(
+            status=TaskStatus.FAILED, finished_at=now, updated_at=now,
+            error={"kind": "approval_expired", "retryable": True, "details": {},
+                   "message": "the approval window closed before the held actions were approved; "
+                              "run the task again"},
+        )
+        try:
+            await store.save(expired)
+        except Exception:
+            logger.debug("could not persist an expired approval", exc_info=True)
+        return expired
+
     async def _fresh(task: AgentTask) -> AgentTask:
         """Report a queued or running task whose process went silent as ``failed``, and keep it
         that way: its owner (this worker's queue, or another's) stopped vouching for it."""
+        if task.status == TaskStatus.AWAITING_APPROVAL:
+            return await _hold_expired(task)
         queue = getattr(container, "task_queue", None)
         if queue is not None and queue.owns(task.id):
             return task
+        if queue is not None and hasattr(queue, "settle_stale"):
+            # Dealt with, not only reported (KAN-191): a waiting task is put back, an interrupted
+            # one gets its reservation returned and its notification, once.
+            return await queue.settle_stale(task)
         if not is_stale(task, now=_now(), stale_after_s=settings.stale_after_s):
             return task
         now = _now()
@@ -264,6 +313,32 @@ def register_agent_task_ops(
             # Another person's id and an unknown id read the same.
             raise NotFoundError("task not found")
         return await _fresh(task)
+
+    async def _with_agent(turn: Any, spec: Any, task: AgentTask) -> Any:
+        """``turn`` (rebuilt from a stored spec) with the task's custom agent attached.
+
+        The spec is rewritten from this turn when a task is approved or retried, so the agent has
+        to be on it or the next run would drop its narrowing (audit AG-005). One that is gone is
+        refused (404), not carried on to the wider base persona.
+        """
+        try:
+            return await with_custom_agent(turn, spec, task, getattr(container, "custom_agents", None))
+        except CustomAgentGone:
+            raise NotFoundError(
+                "the custom agent this task was submitted with no longer exists",
+                details={"agent_id": custom_agent_id_of(spec, task)},
+            ) from None
+
+    def _regranted(turn: Any, caller: Any) -> Any:
+        """AG-027: ``turn`` (rebuilt from a stored spec) with only the capabilities its owner holds
+        *now*. The spec keeps what the submitter held, possibly days ago; running under that copy
+        would use a grant since revoked. The intersection never adds one the task was not submitted
+        with. Anything the plan entitlement adds (the Engineer marker) is re-derived by ``admit_turn``
+        from the current plan, after this."""
+        if current_capabilities is None:
+            return turn
+        now = set(current_capabilities(caller))
+        return replace(turn, capabilities=tuple(c for c in turn.capabilities if c in now))
 
     def _view(task: AgentTask, *, with_queue: bool = False, replay: bool | None = None) -> dict[str, Any]:
         body: dict[str, Any] = {"task": task.public()}
@@ -353,7 +428,8 @@ def register_agent_task_ops(
         delivery_view = delivery.to_dict(task_id, goal) if delivery is not None else None
         if delivery_view is not None:
             turn = replace(turn, delivery=delivery_view)
-        reservation, turn = await admit_turn(caller, persona, turn)
+        # `turn.agent`, as /chat does: the persona the turn runs on (a custom agent's base).
+        reservation, turn = await admit_turn(caller, turn.agent, turn)
         try:
             # Consent is refused here, at submission, not discovered later in a failed task.
             # After admission, because admission can grant a customer's Engineer capability
@@ -488,6 +564,37 @@ def register_agent_task_ops(
             raise GitHubNotConnectedError("connect a GitHub account to choose a repository")
         repos = await client.list_repositories(limit=100)
         return JSONResponse(content={"repositories": list(repos)})
+
+    @router.get("/integrations/github/repos/{owner}/{repo}/branches")
+    async def list_github_repository_branches(
+        owner: str, repo: str, request: Request, caller: Any = Depends(principal),
+    ) -> JSONResponse:
+        """The branches of one repository of the person's linked GitHub account, default first --
+        what the app offers so the person picks the branch the Engineer works on. ``409
+        github_not_connected`` when no account is linked."""
+        await enforce_rate_limit(request, caller, "read")
+        resolver = getattr(container, "github_client_resolver", None)
+        client = await resolver(caller.user_id) if resolver is not None else None
+        if client is None or not hasattr(client, "list_branches"):
+            raise GitHubNotConnectedError("connect a GitHub account to choose a branch")
+        slug = f"{owner}/{repo}"
+        if not re.fullmatch(REPO_PATTERN, slug):
+            raise ValidationError("repository must be an owner/name slug")
+        try:
+            branches = await client.list_branches(slug, limit=200)
+        except DependencyUnavailableError:
+            raise
+        except Exception as exc:  # an allowlist refusal or an API error: the person's request is what failed
+            raise ValidationError(f"could not list branches of {slug}: {str(exc)[:200]}") from exc
+        return JSONResponse(content={
+            "repository": slug,
+            "default_branch": next((b.name for b in branches if b.is_default), None),
+            "branches": [
+                {"name": b.name, "commit_sha": b.commit_sha, "protected": b.protected,
+                 "is_default": b.is_default}
+                for b in branches
+            ],
+        })
 
     # -- submit --------------------------------------------------------------------------
 
@@ -731,7 +838,9 @@ def register_agent_task_ops(
             if spec is None:
                 raise NotFoundError("the task's request is no longer stored; submit it again")
             turn = spec_to_turn({**spec, "approval_ids": list(payload.approval_ids)}, task=task)
-            reservation, turn = await admit_turn(caller, task.persona, turn)
+            turn = await _with_agent(turn, spec, task)
+            turn = _regranted(turn, caller)
+            reservation, turn = await admit_turn(caller, turn.agent, turn)
             try:
                 now = _now()
                 queued = task.with_(
@@ -782,15 +891,39 @@ def register_agent_task_ops(
         try:
             task = await _owned(caller, task_id)
             if task.status != TaskStatus.FAILED or not (task.error or {}).get("retryable"):
+                error_details = (task.error or {}).get("details") or {}
                 raise TaskNotRetryableError(
                     f"the task is {task.status}; only a failure worth retrying can be retried",
-                    details={"status": task.status, "error": (task.error or {}).get("kind")},
+                    details={"status": task.status, "error": (task.error or {}).get("kind"),
+                             **{k: error_details[k] for k in ("dead_letter", "max_attempts",
+                                                              "side_effects_ran", "side_effect_tools",
+                                                              "outcome_unknown", "in_flight_tools")
+                                if k in error_details},
+                             **({"outcome_unknown": (task.result or {})["outcome_unknown"]}
+                                if (task.result or {}).get("outcome_unknown") else {})},
+                )
+            cap = settings.max_attempts
+            if cap and task.attempts >= cap:
+                raise TaskNotRetryableError(
+                    f"the task has been run {task.attempts} times (the limit is {cap}); "
+                    "submit it again as a new task",
+                    details={"status": task.status, "error": (task.error or {}).get("kind"),
+                             "reason": "max_attempts", "max_attempts": cap, "attempts": task.attempts},
+                )
+            if task.side_effects:
+                raise TaskNotRetryableError(
+                    "the last attempt already changed something outside AURA, and running it again "
+                    "from the start would repeat that; submit it again as a new task",
+                    details={"status": task.status, "error": (task.error or {}).get("kind"),
+                             "reason": "side_effects_ran"},
                 )
             spec = await store.spec(owner, task.id)
             if spec is None:
                 raise NotFoundError("the task's request is no longer stored; submit it again")
             turn = spec_to_turn(spec, task=task)
-            reservation, turn = await admit_turn(caller, task.persona, turn)
+            turn = await _with_agent(turn, spec, task)
+            turn = _regranted(turn, caller)
+            reservation, turn = await admit_turn(caller, turn.agent, turn)
             try:
                 await container.kernel.preflight(turn)
                 now = _now()

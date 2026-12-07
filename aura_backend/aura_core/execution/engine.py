@@ -26,12 +26,13 @@ import time
 from dataclasses import replace
 from typing import Any, AsyncIterator, Callable, Mapping, Sequence
 
+from ..domain.engineer_output import COMMAND_TOOLS, DIFF_TOOLS, run_detail
 from ..domain.errors import BudgetExceededError, ExecutionError
 from ..domain.failure_kinds import FailureKind
 from ..domain.identifiers import ToolCallId
 from ..domain.messages import ToolCall
 from ..domain.planning import Plan, PlanStep, StepKind, StepStatus
-from ..domain.tools import can_taint
+from ..domain.tools import may_taint
 from ..llm.deadline import paused_generation_budget
 from ..observability.logging import get_logger
 from ..ports.runtime import ToolContext
@@ -43,6 +44,9 @@ __all__ = ["ExecutionEngine", "ExecutionOutcome", "StepEvent"]
 logger = get_logger("execution")
 
 # Returned as the 4th `_run_step` slot when a kind has no handler. Not a tool report.
+#: The tools whose successful steps carry structured output on the live frame.
+_OUTPUT_TOOLS = COMMAND_TOOLS | DIFF_TOOLS | {"git_diff"}
+
 _NO_HANDLER = object()
 
 # Returned as the 4th `_run_step` slot when a `${step_id.output}` reference in the step's
@@ -57,6 +61,11 @@ _UNRESOLVED_REFERENCE = object()
 #: docstrings rather than shared code.
 _OUTPUT_TOKEN = re.compile(r"\$\{\s*([A-Za-z0-9_.\-]+)\.output\s*\}")
 
+#: How deep into an array/object argument references are resolved. Real arguments are one or two
+#: levels (`operations[].content`); the cap exists only so a pathologically nested value cannot
+#: exhaust the stack.
+_MAX_RESOLVE_DEPTH = 32
+
 
 def _resolve_output_tokens(
     arguments: Mapping[str, Any], plan: Plan
@@ -66,38 +75,67 @@ def _resolve_output_tokens(
     This is what stops a dependent step from ever calling its tool with LLM-fabricated content
     standing in for "whatever the earlier step produced": a token that names a step which never
     ran, is not yet SUCCEEDED, or produced no result is left unresolved and reported back, so the
-    caller can fail the step instead of dispatching it. Non-string argument values pass through
-    unchanged -- a token can only appear inside text a model wrote.
+    caller can fail the step instead of dispatching it. Strings are resolved wherever they sit --
+    top level, or as a value inside an array or object argument (``write_files.operations``,
+    ``github_commit_files.files``) -- because a reference there is just as much a placeholder and
+    would otherwise be written into the file verbatim. Numbers, booleans and dictionary keys pass
+    through unchanged.
     """
     unresolved: list[str] = []
     by_id = {s.id.value: s for s in plan.steps}
 
-    def resolve(value: Any) -> Any:
-        if not isinstance(value, str):
+    def repl(match: "re.Match[str]") -> str:
+        ref = match.group(1)
+        dep = by_id.get(ref)
+        if dep is None or dep.status is not StepStatus.SUCCEEDED or dep.result is None:
+            unresolved.append(ref)
+            return match.group(0)
+        return dep.result
+
+    def resolve(value: Any, depth: int = 0) -> Any:
+        if isinstance(value, str):
+            return _OUTPUT_TOKEN.sub(repl, value)
+        # Past the cap a value is left as it is; the schema check scans iteratively and refuses a
+        # reference that survives there, so deep nesting cannot smuggle a placeholder through.
+        if depth >= _MAX_RESOLVE_DEPTH:
             return value
-
-        def repl(match: "re.Match[str]") -> str:
-            ref = match.group(1)
-            dep = by_id.get(ref)
-            if dep is None or dep.status is not StepStatus.SUCCEEDED or dep.result is None:
-                unresolved.append(ref)
-                return match.group(0)
-            return dep.result
-
-        return _OUTPUT_TOKEN.sub(repl, value)
+        if isinstance(value, Mapping):
+            return {key: resolve(item, depth + 1) for key, item in value.items()}
+        if isinstance(value, list):
+            return [resolve(item, depth + 1) for item in value]
+        if isinstance(value, tuple):
+            return tuple(resolve(item, depth + 1) for item in value)
+        return value
 
     resolved = {key: resolve(value) for key, value in arguments.items()}
     return resolved, unresolved
 
 
+def _step_output(step: Any, report: Any, text: str) -> dict[str, Any] | None:
+    """The structured output of a successful tool step for the live frame, or ``None`` when the tool
+    has none (``blocks`` empty and no file facts). Bounded: each stream is cut to 4 KB."""
+    tool = getattr(step, "tool", None) or ""
+    if tool not in _OUTPUT_TOOLS:
+        return None
+    arguments = getattr(report, "arguments", None) or getattr(step, "arguments", None) or {}
+    detail = run_detail(tool, arguments, text, ok=True)
+    out: dict[str, Any] = {}
+    if detail["blocks"]:
+        out["blocks"] = detail["blocks"]
+    for key in ("path", "added", "removed"):
+        if detail[key] is not None:
+            out[key] = detail[key]
+    return out or None
+
+
 class StepEvent:
     """A plan-progress notification, streamed to the caller."""
 
-    __slots__ = ("step_id", "kind", "status", "description", "detail", "elapsed_ms")
+    __slots__ = ("step_id", "kind", "status", "description", "detail", "elapsed_ms", "output")
 
     def __init__(
         self, *, step_id: str, kind: str, status: str, description: str,
-        detail: str = "", elapsed_ms: float = 0.0,
+        detail: str = "", elapsed_ms: float = 0.0, output: Mapping[str, Any] | None = None,
     ) -> None:
         self.step_id = step_id
         self.kind = kind
@@ -105,9 +143,13 @@ class StepEvent:
         self.description = description
         self.detail = detail
         self.elapsed_ms = elapsed_ms
+        #: What a successful Engineer tool did, as data (``domain/engineer_output.py``): ``blocks``
+        #: (command / test / diff output) and, for edit tools, ``path``, ``added`` and ``removed``.
+        #: ``None`` for every other step, so their frames are unchanged.
+        self.output = output
 
     def as_dict(self) -> dict[str, Any]:
-        return {
+        frame = {
             "step_id": self.step_id,
             "kind": self.kind,
             "status": self.status,
@@ -115,6 +157,9 @@ class StepEvent:
             "detail": self.detail,
             "elapsed_ms": round(self.elapsed_ms, 2),
         }
+        if self.output:
+            frame.update(self.output)
+        return frame
 
 
 class ExecutionOutcome:
@@ -184,6 +229,11 @@ class ExecutionOutcome:
 
 
 class ExecutionEngine:
+    @property
+    def tools(self) -> Any:
+        """The registry this engine dispatches to (read by the agent loop to open its journal)."""
+        return self._tools
+
     def __init__(
         self,
         *,
@@ -211,7 +261,16 @@ class ExecutionEngine:
         self._recovery = recovery
         self._sleep = sleeper or asyncio.sleep
 
-    async def execute(
+    async def execute(self, plan: Plan, **kwargs: Any) -> ExecutionOutcome:
+        """Run one pass (see ``_execute_pass``); its tool-completion audit rows are written
+        together when it ends (KAN-51) instead of one awaited write per tool call."""
+        batch = getattr(self._tools, "audit_batch", None)
+        if batch is None:
+            return await self._execute_pass(plan, **kwargs)
+        async with batch():
+            return await self._execute_pass(plan, **kwargs)
+
+    async def _execute_pass(
         self,
         plan: Plan,
         *,
@@ -348,6 +407,7 @@ class ExecutionEngine:
                     StepEvent(
                         step_id=step.id.value, kind=str(step.kind), status="succeeded",
                         description=step.description, elapsed_ms=elapsed,
+                        output=_step_output(step, report, text),
                     ),
                 )
             else:
@@ -438,11 +498,12 @@ class ExecutionEngine:
                     if candidates:
                         admitted: list[PlanStep] = []
                         for step in candidates:
-                            reason = (
-                                gate.admit(step, self._tool_spec(step))
-                                if gate is not None and step.kind is StepKind.TOOL and step.tool
-                                else None
-                            )
+                            reason = None
+                            if gate is not None and step.kind is StepKind.TOOL and step.tool:
+                                reason = gate.admit(step, self._tool_spec(step))
+                            elif gate is not None and step.kind is StepKind.GENERATE:
+                                # Only the token budget applies to a generate step (KAN-194).
+                                reason = getattr(gate, "admit_generation", lambda _s: None)(step)
                             if reason is None:
                                 admitted.append(step)
                                 continue
@@ -589,7 +650,7 @@ class ExecutionEngine:
             # Rolling scheduler: a tainting step already running will taint the context when it
             # returns, so a taint-gated step must not start until it has (same rule as a batch).
             running_tainting = any(
-                (spec := self._tool_spec(s)) is not None and can_taint(spec)
+                (spec := self._tool_spec(s)) is not None and may_taint(spec)
                 for s in inflight
             )
             if running_tainting:
@@ -603,7 +664,7 @@ class ExecutionEngine:
         specs = [self._tool_spec(step) for step in batch]
         tainting = [
             i for i, spec in enumerate(specs)
-            if spec is not None and can_taint(spec)
+            if spec is not None and may_taint(spec)
         ]
         if not tainting:
             return batch

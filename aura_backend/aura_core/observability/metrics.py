@@ -53,6 +53,10 @@ _TTFT_BUCKETS = (0.05, 0.1, 0.2, 0.4, 0.8, 1.5, 3.0, 6.0, 12.0, 30.0, 60.0, 120.
 _HTTP_BUCKETS = (
     0.005, 0.01, 0.025, 0.05, 0.1, 0.25, 0.5, 1.0, 2.5, 5.0, 10.0, 30.0, 60.0, 120.0, 300.0, 600.0,
 )
+# Server-run turns are bounded by ``max_run_s`` (1800 s by default), not by an HTTP read timeout.
+_RUN_BUCKETS = (1.0, 5.0, 15.0, 30.0, 60.0, 120.0, 300.0, 600.0, 900.0, 1200.0, 1800.0, 3600.0)
+# A boot or restore is seconds to minutes; a checkpoint of a large repository can reach ten.
+_SANDBOX_OP_BUCKETS = (0.1, 0.5, 1.0, 2.0, 5.0, 10.0, 20.0, 30.0, 60.0, 120.0, 300.0, 600.0)
 _TOKEN_BUCKETS = (64, 256, 512, 1024, 2048, 4096, 8192, 16384, 32768)
 _SCORE_BUCKETS = (0.0, 0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9, 1.0)
 # Generation-phase buckets reach 240 s because CPU inference really does take that long (Phase A4
@@ -275,6 +279,63 @@ class Metrics:
             "outbox_oldest_pending_age_seconds",
             "Age of the oldest event waiting for delivery (0 when none is).",
             multiprocess_mode="livemax",
+        )
+
+        # -- cloud sessions (ADR-072, WP-11, NFR-004) ---------------------------------------
+        # Every label is a bounded enum (see ``observability/cloud.py``: anything outside the
+        # enum is folded into ``other``). No person, repository, session, run or sandbox id is
+        # ever a label. All of these are labelled, so with the cloud flags off no series exists
+        # and /metrics is byte-for-byte what it was before.
+        self.cloud_refusals_total = self._counter(
+            "cloud_refusals_total", "Cloud-session eligibility refusals by code and where they were raised.",
+            ("code", "source"),
+        )
+        self.cloud_session_events_total = self._counter(
+            "cloud_session_events_total", "Cloud session record events (created/reused/archived/deleted).",
+            ("event",),
+        )
+        self.turn_runs_total = self._counter(
+            "turn_runs_total", "Server-run turns (WP-02) by terminal outcome.", ("outcome",)
+        )
+        self.turn_run_duration = self._histogram(
+            "turn_run_duration_seconds", "Server-run turn duration, start to terminal status.",
+            ("outcome",), _RUN_BUCKETS,
+        )
+        self.cloud_sandbox_ops_total = self._counter(
+            "cloud_sandbox_operations_total",
+            "Cloud sandbox operations (allocate/restore/checkpoint/release) by outcome.",
+            ("op", "outcome"),
+        )
+        self.cloud_sandbox_op_duration = self._histogram(
+            "cloud_sandbox_operation_seconds", "Cloud sandbox operation latency.", ("op",),
+            _SANDBOX_OP_BUCKETS,
+        )
+        # Scrape-time gauges, like the outbox ones: read from the records, not pushed by a worker.
+        self.cloud_sandboxes = self._gauge(
+            "cloud_sandboxes", "Cloud sandboxes by state: running (open hours span) or saved (checkpoint, no sandbox).",
+            ("state",), multiprocess_mode="livemostrecent",
+        )
+        self.cloud_sandbox_limit = self._gauge(
+            "cloud_sandbox_limit", "Configured platform cap: max_running sandboxes.",
+            ("kind",), multiprocess_mode="livemostrecent",
+        )
+        self.cloud_sandbox_hours = self._gauge(
+            "cloud_sandbox_hours", "Platform sandbox hours this month: used, and the cap.",
+            ("kind",), multiprocess_mode="livemostrecent",
+        )
+        self.cloud_orphans = self._gauge(
+            "cloud_orphans",
+            "Vendor sandboxes/checkpoints no record names and older than the grace period (read-only count).",
+            ("kind",), multiprocess_mode="livemostrecent",
+        )
+        self.cloud_orphan_scan_ok = self._gauge(
+            "cloud_orphan_scan_ok", "1 when the last vendor inventory read succeeded, 0 when it failed "
+            "(a failed scan must not read as zero orphans).",
+            ("source",), multiprocess_mode="livemostrecent",
+        )
+        self.cloud_orphan_scan_age = self._gauge(
+            "cloud_orphan_scan_age_seconds", "Age of the last successful vendor inventory read.",
+            ("source",), multiprocess_mode="livemostrecent",
         )
 
         # -- vision (ADR-031) ----------------------------------------------------------
@@ -663,6 +724,45 @@ class Metrics:
         self.agent_run_iterations = self._histogram(
             "agent_run_iterations", "Execution passes per agent run.", ("agent",),
             (1, 2, 3, 4, 5, 6, 7, 8, 9, 12),
+        )
+        # -- agent task queue (KAN-198) ------------------------------------------------
+        # ``status`` is a TaskStatus and ``error_kind`` the recorded ``error.kind`` ("" when there
+        # is none); the queue maps anything outside its known set to "other", so both are bounded.
+        self.agent_tasks_total = self._counter(
+            "agent_tasks_total", "Agent tasks by terminal status and error kind.",
+            ("status", "error_kind"),
+        )
+        self.agent_task_queue_wait_seconds = self._histogram(
+            "agent_task_queue_wait_seconds", "Seconds a task waited in the queue before it started.",
+            (), _TURN_BUCKETS,
+        )
+        self.agent_task_retries_total = self._counter(
+            "agent_task_retries_total", "Automatic re-runs of a task that failed for a transient reason.",
+            ("error_kind",),
+        )
+        self.agent_tasks_dead_lettered_total = self._counter(
+            "agent_tasks_dead_lettered_total", "Tasks that used their attempts and are no longer offered a retry.",
+        )
+        # Read from the shared store at scrape time (api/v3.py refresh_scrape_gauges), so they describe
+        # the whole fleet, not the process that answered: livemax, never summed across workers.
+        self.agent_tasks_queued = self._gauge(
+            "agent_tasks_queued", "Agent tasks waiting, fleet-wide.", multiprocess_mode="livemax")
+        self.agent_tasks_running = self._gauge(
+            "agent_tasks_running", "Agent tasks running, fleet-wide.", multiprocess_mode="livemax")
+        # What this worker process itself holds (summed over the live processes of one instance, so
+        # compare per ``instance``). The fleet gauges above cannot say *which* worker is stuck.
+        self.agent_tasks_running_here = self._gauge(
+            "agent_tasks_running_here", "Agent tasks running in this worker process.")
+        self.agent_tasks_queued_here = self._gauge(
+            "agent_tasks_queued_here", "Agent tasks waiting in this worker process.")
+        self.agent_tasks_stale = self._gauge(
+            "agent_tasks_stale",
+            "Running agent tasks whose worker has gone quiet and that recovery has not yet settled.",
+            multiprocess_mode="livemax",
+        )
+        self.agent_task_oldest_queued_age_seconds = self._gauge(
+            "agent_task_oldest_queued_age_seconds", "Age of the longest-waiting queued task.",
+            multiprocess_mode="livemax",
         )
         self.agent_budget_exhausted_total = self._counter(
             "agent_budget_exhausted_total",

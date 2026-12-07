@@ -20,12 +20,18 @@ name: Web App Main Channel
 #   variables FIREBASE_WEB_API_KEY, FIREBASE_WEB_APP_ID, FIREBASE_WEB_PROJECT_ID, and optionally
 #             FIREBASE_WEB_AUTH_DOMAIN, FIREBASE_WEB_MESSAGING_SENDER_ID: the Firebase web app's
 #             public config. Without them the app still deploys; web sign-in says it is unavailable.
+#   variable  APPLE_SIGN_IN_WEB=true: once Apple is configured in Firebase. Until then the web
+#             login does not offer "Continue with Apple" (audit W-13).
 #
 # A merge that touches this file also runs the workflow, so a docs-only or workflow-only PR can be
 # used to republish /app/ from the current main without changing the client.
 #
-# Not a gate on Railway's own GitHub auto-deploy of main (CB-44): it ships whatever main holds, with
-# or without this workflow. This workflow only decides whether /app/ is refreshed.
+# AURA-Web must have NO Railway GitHub deployment trigger. A build from git has an empty
+# aura_web/app-build/ and aura_web/build-assets/, so a trigger on main replaces the app and the
+# installer with their "not built yet" pages on every merge, backend-only ones included (it did,
+# on 2026-12-06, after being deleted on 2026-11-22). This workflow and desktop-main-channel.yml
+# are the only publishers; web-service-guard.yml fails when the live site stops serving a build.
+# (The backend service AURA-AI is different: its Railway auto-deploy of main is intended, CB-44.)
 
 on:
   push:
@@ -53,6 +59,7 @@ env:
   FIREBASE_WEB_PROJECT_ID: ${{ vars.FIREBASE_WEB_PROJECT_ID }}
   FIREBASE_WEB_AUTH_DOMAIN: ${{ vars.FIREBASE_WEB_AUTH_DOMAIN }}
   FIREBASE_WEB_MESSAGING_SENDER_ID: ${{ vars.FIREBASE_WEB_MESSAGING_SENDER_ID }}
+  APPLE_SIGN_IN_WEB: ${{ vars.APPLE_SIGN_IN_WEB }}
 
 jobs:
   build:

@@ -161,15 +161,6 @@ class Conversations extends Table {
   Set<Column> get primaryKey => {id};
 }
 
-class AgentConfigurations extends Table {
-  TextColumn get agentId => text()(); // orchestrator, task_planner, finance_advisor, health_companion, academic_coach
-  TextColumn get systemInstruction => text()();
-  DateTimeColumn get updatedAt => dateTime()();
-
-  @override
-  Set<Column> get primaryKey => {agentId};
-}
-
 class UserMemories extends Table {
   TextColumn get id => text()();
   TextColumn get fact => text().map(const EncryptedTextConverter())();
@@ -382,7 +373,7 @@ class DesktopAgentState extends Table {
 // Database Connection & Class
 // ----------------------------------------------------
 
-@DriftDatabase(tables: [Tasks, CalendarEvents, FinanceRecords, HealthRecords, Messages, Conversations, AgentConfigurations, UserMemories, Projects, Goals, PendingDeletes, LearningLogs, OfflineModelWeights, TelemetryLogs, OutboxEntries, SyncMetadata, DesktopWorkspaces, DesktopEditorState, DesktopTerminalState, DesktopLayoutState, DesktopAgentState, DesktopUnsavedBuffers])
+@DriftDatabase(tables: [Tasks, CalendarEvents, FinanceRecords, HealthRecords, Messages, Conversations, UserMemories, Projects, Goals, PendingDeletes, LearningLogs, OfflineModelWeights, TelemetryLogs, OutboxEntries, SyncMetadata, DesktopWorkspaces, DesktopEditorState, DesktopTerminalState, DesktopLayoutState, DesktopAgentState, DesktopUnsavedBuffers])
 class AppDatabase extends _$AppDatabase {
   AppDatabase() : super(openConnection());
 
@@ -398,7 +389,7 @@ class AppDatabase extends _$AppDatabase {
   static const Uuid _outboxIds = Uuid();
 
   @override
-  int get schemaVersion => 17;
+  int get schemaVersion => 18;
 
   Future<List<TelemetryLog>> getTelemetry() => select(telemetryLogs).get();
   Future<void> insertTelemetry(TelemetryLogsCompanion log) => into(telemetryLogs).insert(log);
@@ -539,7 +530,6 @@ class AppDatabase extends _$AppDatabase {
       await delete(healthRecords).go();
       await delete(messages).go();
       await delete(conversations).go();
-      await delete(agentConfigurations).go();
       await delete(userMemories).go();
       await delete(projects).go();
       await delete(goals).go();
@@ -603,6 +593,18 @@ class AppDatabase extends _$AppDatabase {
     return false;
   }
 
+  /// `Migrator.addColumn`, skipped when the column is already there.
+  ///
+  /// `createTable` builds a table with every column the *current* schema has, so a step that
+  /// created a table (2: user_memories, 7: outbox_entries) is followed by later steps that add
+  /// columns to it (6, 13) -- which collide on a database upgrading from before the table existed:
+  /// "duplicate column name", the open fails and the app cannot start (KAN-86).
+  Future<void> _addColumnIfMissing(Migrator m, TableInfo table, GeneratedColumn column) async {
+    final existing = await customSelect('PRAGMA table_info("${table.actualTableName}")').get();
+    if (existing.any((row) => row.read<String>('name') == column.name)) return;
+    await m.addColumn(table, column);
+  }
+
   @override
   MigrationStrategy get migration => MigrationStrategy(
         onCreate: (m) async {
@@ -610,21 +612,20 @@ class AppDatabase extends _$AppDatabase {
         },
         onUpgrade: (m, from, to) async {
           if (from < 2) {
-            await m.createTable(agentConfigurations);
             await m.createTable(userMemories);
           }
           if (from < 3) {
-            await m.addColumn(tasks, tasks.isSynced);
-            await m.addColumn(tasks, tasks.updatedAt);
+            await _addColumnIfMissing(m, tasks, tasks.isSynced);
+            await _addColumnIfMissing(m, tasks, tasks.updatedAt);
             
-            await m.addColumn(calendarEvents, calendarEvents.isSynced);
-            await m.addColumn(calendarEvents, calendarEvents.updatedAt);
+            await _addColumnIfMissing(m, calendarEvents, calendarEvents.isSynced);
+            await _addColumnIfMissing(m, calendarEvents, calendarEvents.updatedAt);
             
-            await m.addColumn(financeRecords, financeRecords.isSynced);
-            await m.addColumn(financeRecords, financeRecords.updatedAt);
+            await _addColumnIfMissing(m, financeRecords, financeRecords.isSynced);
+            await _addColumnIfMissing(m, financeRecords, financeRecords.updatedAt);
             
-            await m.addColumn(healthRecords, healthRecords.isSynced);
-            await m.addColumn(healthRecords, healthRecords.updatedAt);
+            await _addColumnIfMissing(m, healthRecords, healthRecords.isSynced);
+            await _addColumnIfMissing(m, healthRecords, healthRecords.updatedAt);
             
             await m.createTable(pendingDeletes);
           }
@@ -636,24 +637,24 @@ class AppDatabase extends _$AppDatabase {
             await m.createTable(telemetryLogs);
           }
           if (from < 6) {
-            await m.addColumn(userMemories, userMemories.isSynced);
-            await m.addColumn(userMemories, userMemories.updatedAt);
+            await _addColumnIfMissing(m, userMemories, userMemories.isSynced);
+            await _addColumnIfMissing(m, userMemories, userMemories.updatedAt);
           }
           if (from < 7) {
             await m.createTable(outboxEntries);
             await m.createTable(syncMetadata);
           }
           if (from < 8) {
-            await m.addColumn(messages, messages.citationsJson);
-            await m.addColumn(messages, messages.toolCallsJson);
-            await m.addColumn(messages, messages.agentId);
+            await _addColumnIfMissing(m, messages, messages.citationsJson);
+            await _addColumnIfMissing(m, messages, messages.toolCallsJson);
+            await _addColumnIfMissing(m, messages, messages.agentId);
           }
           if (from < 9) {
-            await m.addColumn(messages, messages.updatedAt);
+            await _addColumnIfMissing(m, messages, messages.updatedAt);
           }
           if (from < 10) {
-            await m.addColumn(messages, messages.turnId);
-            await m.addColumn(messages, messages.turnMetaJson);
+            await _addColumnIfMissing(m, messages, messages.turnId);
+            await _addColumnIfMissing(m, messages, messages.turnMetaJson);
           }
           if (from < 11) {
             await m.createTable(projects);
@@ -667,8 +668,8 @@ class AppDatabase extends _$AppDatabase {
             await m.createTable(desktopAgentState);
           }
           if (from < 13) {
-            await m.addColumn(outboxEntries, outboxEntries.attempts);
-            await m.addColumn(outboxEntries, outboxEntries.lastError);
+            await _addColumnIfMissing(m, outboxEntries, outboxEntries.attempts);
+            await _addColumnIfMissing(m, outboxEntries, outboxEntries.lastError);
             // Memory rows queued before F-13 have a decimal hash for an id and
             // a `content_enc` key: the server can never accept them, and they
             // would sit parked in the "not synced" count forever. The memory
@@ -695,6 +696,14 @@ class AppDatabase extends _$AppDatabase {
           }
           if (from < 17) {
             await m.createTable(conversations);
+          }
+          if (from < 18) {
+            // `agent_configurations` held per-persona custom system instructions that nothing ever
+            // read or sent: the backend takes a persona's prompt from its own registry, and the
+            // repository over this table had no caller (agent audit F13). Dropped rather than kept
+            // as an orphan table; the rows were never used by any feature. IF EXISTS: a database
+            // that never had the table (created fresh at 17+) has nothing to drop.
+            await customStatement('DROP TABLE IF EXISTS agent_configurations');
           }
         },
         beforeOpen: (details) async {
@@ -725,7 +734,6 @@ class AppDatabase extends _$AppDatabase {
               await delete(healthRecords).go();
               await delete(messages).go();
               await delete(conversations).go();
-              await delete(agentConfigurations).go();
               await delete(userMemories).go();
               await delete(projects).go();
               await delete(goals).go();

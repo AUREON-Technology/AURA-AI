@@ -48,8 +48,10 @@ from typing import Any, Mapping, Sequence
 
 from pathlib import Path
 
-from ..domain.errors import ToolExecutionError, ValidationError
+from ..domain.cloud_clone import DEFAULT_LIMITS, PushRefused, check_push_branch, human_bytes, scrub_secrets
+from ..domain.errors import NotFoundError, ToolExecutionError, ToolUpstreamError, ValidationError
 from ..domain.output_schema import check_output_schema
+from ..domain.engineer_output import count_suffix, diff_counts
 from ..domain.delivery import build_workspace_zip
 from ..domain.repository_identity import RepositoryIdentity
 from ..domain.tools import NETWORK_TAG, ParameterSpec, ToolCategory, ToolSensitivity, ToolSpec
@@ -808,6 +810,9 @@ class _WorkspaceResolver:
             opened = await self._manager.open(context.user_id, target)
             self.bind(context.correlation_id, target)
             await self._manager.touch(opened.record.id)
+            note = getattr(self._manager, "note_turn", None)
+            if note is not None:  # cloud workspaces are saved when the turn ends
+                note(context.correlation_id, context.user_id, target)
             return opened
 
     async def _most_recent_repo(self, context: ToolContext) -> str | None:
@@ -829,11 +834,20 @@ class _SessionAdapter:
     """
 
     def __init__(
-        self, *, cache: Any = None, resolver: Any = None, host_agent_registry: Any = None
+        self, *, cache: Any = None, resolver: Any = None, host_agent_registry: Any = None,
+        server_gate: Any = None,
     ) -> None:
         self._cache = cache
         self._resolver = resolver
         self._host_agent_registry = host_agent_registry
+        #: ADR-072 backstop: ``async (ToolContext) -> None`` that raises when this caller may not
+        #: reach the *server-side* sandbox (a customer). Called on every path that does; the
+        #: caller's own paired desktop is their own machine and is never gated.
+        self._server_gate = server_gate
+
+    async def _guard_server(self, context: ToolContext) -> None:
+        if self._server_gate is not None:
+            await self._server_gate(context)
 
     @property
     def durable(self) -> bool:
@@ -855,6 +869,7 @@ class _SessionAdapter:
     async def handle(self, context: ToolContext, repo: str | None = None) -> Any:
         if self._resolver is not None and self._cache is not None and await self._desktop_active(context):
             return await self._cache.get(context)
+        await self._guard_server(context)
         if self._resolver is not None:
             return await self._resolver.handle(context, repo)
         return await self._cache.get(context)
@@ -862,6 +877,7 @@ class _SessionAdapter:
     async def opened(self, context: ToolContext, repo: str | None = None) -> Any:
         if self._resolver is None:
             return None
+        await self._guard_server(context)
         return await self._resolver.open(context, repo)
 
     async def write_handle(self, context: ToolContext, *, tool_name: str) -> Any:
@@ -873,6 +889,7 @@ class _SessionAdapter:
         run ``rm -rf node_modules`` to get back under it).
         """
         if self._resolver is not None and not await self._desktop_active(context):
+            await self._guard_server(context)
             opened = await self._resolver.open(context)
             await self._resolver.enforce_quota(opened, tool_name=tool_name)
             return opened.handle
@@ -990,8 +1007,15 @@ def build_sandbox_tools(
     read_ledger: Any = None,
     task_artifacts: Any = None,
     package_limits: Mapping[str, int] | None = None,
+    server_gate: Any = None,
+    git_audit: Any = None,
+    push_limit_bytes: int | None = None,
 ) -> list[Tool]:
     """Filesystem, command-execution, and git tools against one shared per-task sandbox.
+
+    ``server_gate`` (ADR-072) is called with the ``ToolContext`` before any path that reaches the
+    server-side sandbox and raises to refuse it; ``None`` (a test, a deployment without the gate)
+    changes nothing.
 
     ``read_ledger`` (ADR-045, ``tools/open_workspace.py::FileReadLedger``) makes ``write_file`` and
     ``edit_file`` *warn* -- never block -- when a file changed since the agent last read or wrote it.
@@ -1017,6 +1041,7 @@ def build_sandbox_tools(
             cache=_SandboxSessionCache(sandbox_runner),
             resolver=_WorkspaceResolver(workspace_manager, sandbox_runner),
             host_agent_registry=host_agent_registry,
+            server_gate=server_gate,
         )
     else:
         # No manager: per-turn sandboxes, exactly as before. This is the local/dev shape and the
@@ -1024,6 +1049,7 @@ def build_sandbox_tools(
         sessions = _SessionAdapter(
             cache=_SandboxSessionCache(sandbox_runner),
             host_agent_registry=host_agent_registry,
+            server_gate=server_gate,
         )
 
     @tool(
@@ -1051,13 +1077,21 @@ def build_sandbox_tools(
         _require_encodable(content, "content", "write_file")
         handle = await sessions.write_handle(context, tool_name="write_file")
         note = None
+        counts = ""
         async with _file_lock(handle, path):
             if read_ledger is not None:
                 note = await _stale_note_overwrite(handle, path, context)
+            try:
+                # What the file held, so the phone can show "+A -R". A read that fails (a new file,
+                # binary, unreadable) means the figures are unknown and the result carries none.
+                before = await sandbox_runner.read_file(handle, path)
+                counts = count_suffix(*diff_counts(before, content))
+            except Exception:  # noqa: BLE001
+                counts = ""
             await sandbox_runner.write_file(handle, path, content)
             if read_ledger is not None:
                 _ledger_wrote(path, content, context)
-        result = f"Wrote {len(content.encode('utf-8'))} bytes to {path}"
+        result = f"Wrote {len(content.encode('utf-8'))} bytes to {path}{counts}"
         return f"{result}\n{note}" if note else result
 
     async def _stale_note_overwrite(handle: Any, path: str, context: ToolContext) -> str | None:
@@ -1170,7 +1204,10 @@ def build_sandbox_tools(
             await sandbox_runner.write_file(handle, path, updated)
             if read_ledger is not None:
                 _ledger_wrote(path, updated, context)
-        result = f"Edited {path} (1 replacement)"
+        # The phone shows "+A -R" for the change; the span that was replaced has exactly the lines
+        # that changed, so counting it is the file's diff without reading the file again.
+        added, removed = diff_counts(needle, replacement)
+        result = f"Edited {path} (1 replacement){count_suffix(added, removed)}"
         return f"{result}\n{note}" if note else result
 
     _WRITE_FILES_MAX_OPS = 100
@@ -1411,6 +1448,58 @@ def build_sandbox_tools(
         return f"Renamed {path} to {new_path}"
 
     @tool(
+        "undo_file_change",
+        "Put one file the session changed back to how it was before: its content from the last "
+        "pushed or branch-point state, or removed when the session added it. Takes `path` (relative "
+        "to the repository) and an optional `repo` ('owner/name'; default: the workspace's "
+        "repository). Returns JSON with the path and what was done. Refuses a file the session did "
+        "not change, a change that was already pushed (the push is the boundary), and secret files. "
+        "Works in the server-side workspace only. Not for discarding everything (use "
+        "workspace_restore) or for a change on the user's own computer.",
+        param("path", "string", "Path relative to the repository.", max_length=300),
+        param("repo", "string", "Repository as 'owner/name'. Defaults to the workspace's repository.",
+              required=False, max_length=400, format="github_repo"),
+        category=ToolCategory.DEVELOPMENT,
+        sensitivity=ToolSensitivity.PERSONAL,
+        side_effecting=True,
+        audit_target=("path", "repo"),
+        required_capability=_ENGINEER_CAPABILITY,
+        timeout_s=120.0,
+        # ADR-072 (D6): confined to the session's own workspace and to files the session changed,
+        # never past a push, so ADR-014's workspace_local rule applies -- which is also why a
+        # person's tap on Undo works while the turn's context is quarantined. A model-chosen call is
+        # this same tool under this same policy; the route adds nothing and skips nothing.
+        workspace_local=True,
+    )
+    async def undo_file_change(path: str, context: ToolContext, repo: str | None = None) -> str:
+        import json
+
+        from .workspace_changes import UndoRefused, locate_checkout, undo_file
+
+        if await sessions._desktop_active(context):
+            raise ToolExecutionError(
+                "undo_file_change works on a cloud session's workspace, not on a paired computer",
+                tool="undo_file_change",
+            )
+        opened = await sessions.opened(context, repo)
+        if opened is None:
+            raise ToolExecutionError("there is no server-side workspace here", tool="undo_file_change")
+        target = repo or opened.record.repo
+        if target == "(scratch)":
+            raise ToolExecutionError("the scratch workspace has no repository to undo in", tool="undo_file_change")
+        try:
+            checkout = await locate_checkout(sandbox_runner, opened.handle, target)
+            result = await undo_file(sandbox_runner, opened.handle, checkout, path)
+        except UndoRefused as exc:
+            # The code travels in the message because the registry keeps text, not details.
+            raise ToolExecutionError(f"undo_refused:{exc.code}: {exc.message}", tool="undo_file_change") from exc
+        except ValidationError as exc:
+            raise ToolExecutionError(f"undo_refused:invalid_path: {exc.message}", tool="undo_file_change") from exc
+        except NotFoundError as exc:
+            raise ToolExecutionError(f"undo_refused:no_checkout: {exc.message}", tool="undo_file_change") from exc
+        return json.dumps(result)
+
+    @tool(
         "run_command",
         "Run one shell command in the workspace: tests, builds, linters, and reading or searching "
         "files. Takes `command` and an optional `timeout_s`. Returns `exit_code=`, then stdout and "
@@ -1636,7 +1725,44 @@ def build_sandbox_tools(
             cleaned.append("/".join(parts) or ".")
         return cleaned
 
+    def _clone_failure(exc: Exception, slug: str, tool_name: str) -> ToolExecutionError | None:
+        """A structured error for a ``git clone`` that GitHub refused, read from git's stderr (AG-036).
+
+        Host-side git has no HTTP status to read, only text. Anything not recognised is ``None``
+        and keeps git's own words.
+        """
+        text = str(exc)
+        if re.search(r"authentication failed|could not read username|invalid username or password|"
+                     r"http 401|returned error: 401", text, re.I):
+            return ToolUpstreamError(
+                f"GitHub rejected the saved credentials cloning {slug}: the account's access has "
+                "expired or was revoked. Ask the user to reconnect their account. " + text[:300],
+                tool=tool_name, kind="authentication_error", cause=exc,
+            )
+        if re.search(r"repository not found|returned error: 404|http 404", text, re.I):
+            return ToolUpstreamError(
+                f"{slug} was not found on GitHub: it does not exist, or the connected account cannot "
+                "see it (private repositories answer 'not found'). Check the name before trying again. "
+                + text[:300],
+                tool=tool_name, kind="not_found", cause=exc,
+            )
+        return None
+
     async def _host_git_clone(
+        context: ToolContext, slug: str, subdir: str, ref: str | None, destination: str | None,
+        *, tool_name: str = "clone_repository",
+    ) -> str:
+        try:
+            return await _host_git_clone_unchecked(context, slug, subdir, ref, destination, tool_name=tool_name)
+        except ToolExecutionError:
+            raise
+        except Exception as exc:
+            mapped = _clone_failure(exc, slug, tool_name)
+            if mapped is not None:
+                raise mapped from exc
+            raise
+
+    async def _host_git_clone_unchecked(
         context: ToolContext, slug: str, subdir: str, ref: str | None, destination: str | None,
         *, tool_name: str = "clone_repository",
     ) -> str:
@@ -1679,6 +1805,22 @@ def build_sandbox_tools(
             f"(branch {branch}). Recent commits:\n{log}{note}"
         )
 
+    async def _enforce_repo_allowlist(client: Any, slug: str, tool_name: str) -> None:
+        """Refuse ``slug`` before any host-side git runs when the deployment's allowlist excludes it.
+
+        ``GitHubClient`` applies ``AURA_GITHUB_ALLOWED_REPOS`` to its own REST calls, but a host-side
+        ``git clone`` never goes through it, so the check has to be made here (AG-008).
+        """
+        check = getattr(client, "assert_repo_allowed", None)
+        if check is None:
+            return
+        try:
+            await check(slug)
+        except Exception as exc:
+            raise ToolExecutionError(
+                f"{slug} is not permitted: {exc}", tool=tool_name
+            ) from exc
+
     _auto_clone_locks: dict[str, asyncio.Lock] = {}
     _auto_clone_notes: dict[str, str] = {}
 
@@ -1719,6 +1861,7 @@ def build_sandbox_tools(
                     "be cloned -- connect an account via /api/v3/integrations/github/connect",
                     tool=tool_name,
                 )
+            await _enforce_repo_allowlist(client, slug, tool_name)
             try:
                 summary = await _host_git_clone(context, slug, subdir, None, None, tool_name=tool_name)
             except ToolExecutionError:
@@ -2299,6 +2442,7 @@ def build_sandbox_tools(
     ) -> str:
         repo = _delivery_guard(context, tool="git_push", repo=repo, branch=branch) or repo
         if await sessions._desktop_active(context):
+            await _cloud_branch_gate(context, repo or "", branch, {"main", "master"})
             return await _desktop_git_push(branch, context, repo=repo, repo_path=repo_path)
         if host_git is None or not sessions.durable:
             raise ToolExecutionError(
@@ -2312,6 +2456,7 @@ def build_sandbox_tools(
                 "no repository is associated with this workspace; clone one first",
                 tool="git_push",
             )
+        await _cloud_branch_gate(context, slug, branch, {"main", "master"} | await _forge_default(context, slug))
         opened = await sessions.opened(context, slug)
         transfer = _transfer_runner(sandbox_runner, opened.handle)
         if transfer is not None:
@@ -2336,11 +2481,33 @@ def build_sandbox_tools(
         # refused. GitHub's own answer cannot be edited from there, so it is asked as well and
         # both names are refused.
         default_branch = await host_git.default_branch(checkout)
+        await _cloud_branch_gate(context, slug, branch, {default_branch})
         _refuse_default(branch, {default_branch} | await _forge_default(context, slug))
 
         token = await _push_token(context)
         await host_git.push(checkout, branch=branch, token=token, repo=slug)
         return f"Pushed {branch} to {slug}."
+
+    async def _cloud_branch_gate(
+        context: ToolContext, slug: str, branch: str, defaults: set[str], *, outcome_note: str = "",
+    ) -> None:
+        """Branch ownership for a turn bound to a cloud session (ADR-072 WP-10, SEC-007).
+
+        Only a branch in the session's own namespace may be pushed: never the default branch, never
+        someone else's, never forced. A turn with no ``cloud_session_id`` is not affected. A refusal is
+        audited with its reason code and raised with that code in the message."""
+        session_id = (context.metadata or {}).get("cloud_session_id")
+        if not session_id:
+            return
+        try:
+            check_push_branch(branch, session_id=str(session_id), default_branches=defaults)
+        except PushRefused as refusal:
+            if git_audit is not None:
+                await git_audit(
+                    context.user_id, "cloud.push", "refused", f"cloud_session:{session_id}",
+                    {"repo": slug, "branch": scrub_secrets(branch)[:200], "reason_code": refusal.code},
+                )
+            raise ToolExecutionError(str(refusal), tool="git_push") from refusal
 
     def _require_plain_branch(branch: str) -> None:
         if not _is_plain_branch_name(branch):
@@ -2416,9 +2583,23 @@ def build_sandbox_tools(
                 export = await transfer.export_branch(
                     handle, directory, branch, Path(staging) / "branch.bundle"
                 )
+                limit = push_limit_bytes or DEFAULT_LIMITS.max_push_bytes
+                if (context.metadata or {}).get("cloud_session_id") and export.bundle is not None:
+                    size = export.bundle.stat().st_size
+                    if size > limit:
+                        refusal = PushRefused("push_too_large", limit=human_bytes(limit), value=human_bytes(size))
+                        if git_audit is not None:
+                            await git_audit(
+                                context.user_id, "cloud.push", "refused",
+                                f"cloud_session:{context.metadata['cloud_session_id']}",
+                                {"repo": slug, "reason_code": refusal.code},
+                            )
+                        raise ToolExecutionError(str(refusal), tool="git_push") from refusal
                 bare = Path(staging) / "push.git"
                 await host_git.clone_for_push(slug, dest=bare, token=token)
-                _refuse_default(branch, {await host_git.default_branch_of(bare)})
+                fresh_default = await host_git.default_branch_of(bare)
+                await _cloud_branch_gate(context, slug, branch, {fresh_default})
+                _refuse_default(branch, {fresh_default})
                 if export.bundle is not None:
                     tip = await host_git.import_bundle(bare, export.bundle, branch=branch)
                 elif await host_git.has_commit(bare, export.tip):
@@ -2717,7 +2898,7 @@ def build_sandbox_tools(
     if host_git is not None or host_agent_registry is not None:
         tools.append(git_push)
     if workspace_manager is not None:
-        tools += [open_workspace, list_workspaces, destroy_workspace]
+        tools += [open_workspace, list_workspaces, destroy_workspace, undo_file_change]
     # ADR-042: structured lint / format checks, in the same workspace run_command uses.
     tools += build_devtools(sandbox_runner, sessions)
     if desktop_ops and host_agent_registry is not None:
@@ -2779,6 +2960,7 @@ def build_sandbox_tools(
                 tool="clone_repository",
             )
 
+        await _enforce_repo_allowlist(client, slug, "clone_repository")
         if host_git is not None and sessions.durable:
             return await _host_git_clone(context, slug, subdir, ref, destination_path)
         try:
@@ -2996,6 +3178,168 @@ def build_github_tools(client_resolver: Any, *, default_repo: str = "") -> list[
         "Repository as 'owner/name' or its GitHub URL. Omit to use the configured default.",
         required=False, max_length=400, format="github_repo",
     )
+
+    @tool(
+        "github_list_repositories",
+        "List all GitHub repositories accessible to the connected GitHub account (personal, "
+        "collaborator, and organization repositories). Use this when the user asks what "
+        "repositories exist in their linked GitHub account or wants to find a repository slug "
+        "before inspecting or cloning it. Returns one line per repository with its visibility, "
+        "default branch and description. Not for listing branches (use github_list_branches) or "
+        "files (use github_list_repository_files).",
+        param(
+            "visibility",
+            "string",
+            "Filter by repository visibility.",
+            required=False,
+            enum=("all", "public", "private"),
+            default="all",
+        ),
+        param(
+            "affiliation",
+            "string",
+            "Comma-separated affiliations to include from: owner, collaborator, organization_member.",
+            required=False,
+            default="owner,collaborator,organization_member",
+            max_length=120,
+        ),
+        param(
+            "sort",
+            "string",
+            "Sort order for returned repositories.",
+            required=False,
+            enum=("updated", "pushed", "created", "full_name"),
+            default="updated",
+        ),
+        param(
+            "query",
+            "string",
+            "Optional case-insensitive substring to filter by repository name, owner, language, or description.",
+            required=False,
+            max_length=200,
+        ),
+        param(
+            "include_forks",
+            "boolean",
+            "Include forked repositories in the listing.",
+            required=False,
+            default=True,
+        ),
+        param(
+            "include_archived",
+            "boolean",
+            "Include archived repositories in the listing.",
+            required=False,
+            default=True,
+        ),
+        param(
+            "limit",
+            "integer",
+            "Maximum number of repositories to return (1-200).",
+            required=False,
+            minimum=1,
+            maximum=200,
+            default=50,
+        ),
+        category=ToolCategory.DEVELOPMENT,
+        sensitivity=ToolSensitivity.CONFIDENTIAL,
+        required_capability=_ENGINEER_CAPABILITY,
+        timeout_s=30.0,
+        max_result_chars=40_000,
+        tags=("untrusted_content", NETWORK_TAG),
+    )
+    async def github_list_repositories(
+        context: ToolContext,
+        visibility: str = "all",
+        affiliation: str = "owner,collaborator,organization_member",
+        sort: str = "updated",
+        query: str | None = None,
+        include_forks: bool = True,
+        include_archived: bool = True,
+        limit: int = 50,
+    ) -> str:
+        from .open.github_account_repositories_viewer import GitHubAccountRepositoriesViewer
+
+        client = await _client(context)
+        fetch_limit = max(int(limit), 100) if (query or not include_forks or not include_archived) else int(limit)
+        list_acct = getattr(client, "list_account_repositories", None)
+        if list_acct is not None:
+            raw_repos = await list_acct(
+                visibility=visibility,
+                affiliation=affiliation,
+                sort=sort,
+                limit=min(fetch_limit, 200),
+            )
+            records = [
+                {
+                    "full_name": r.full_name,
+                    "name": r.name,
+                    "owner": r.owner,
+                    "private": r.private,
+                    "description": r.description,
+                    "default_branch": r.default_branch,
+                    "language": r.language,
+                    "html_url": r.html_url,
+                    "archived": r.archived,
+                    "fork": r.fork,
+                    "updated_at": r.updated_at,
+                }
+                for r in raw_repos
+            ]
+        else:
+            basic = await client.list_repositories(limit=min(fetch_limit, 100))
+            records = [GitHubAccountRepositoriesViewer.normalize_repository_entry(b) for b in basic]
+
+        filtered = GitHubAccountRepositoriesViewer.filter_repositories(
+            records,
+            query=query,
+            include_forks=include_forks,
+            include_archived=include_archived,
+        )[: int(limit)]
+        return GitHubAccountRepositoriesViewer.format_agent_listing(filtered, query=query)
+
+    @tool(
+        "github_list_branches",
+        "List the branches of a GitHub repository without a workspace. Takes optional `query` "
+        "(name filter), `protected_only` and `limit`. Returns one line per branch, the default "
+        "branch first, marked [default]/[protected] with its head commit. Use it to confirm the "
+        "exact branch to work on, then pass it as `ref` to clone_repository, "
+        "github_list_repository_files or github_get_file_contents, or as `from_ref` to "
+        "github_create_branch. Not for reading files (use github_get_file_contents).",
+        _repo_param,
+        param("query", "string", "Case-insensitive substring of the branch name.",
+              required=False, max_length=200),
+        param("protected_only", "boolean", "True: only protected branches; false: only unprotected.",
+              required=False),
+        param("limit", "integer", "Maximum branches to return (1-200).", required=False,
+              minimum=1, maximum=200, default=100),
+        category=ToolCategory.DEVELOPMENT,
+        sensitivity=ToolSensitivity.CONFIDENTIAL,
+        required_capability=_ENGINEER_CAPABILITY,
+        timeout_s=25.0,
+        max_result_chars=30_000,
+        # Branch names in collaborator or public repositories are repository-controlled text.
+        tags=("untrusted_content", NETWORK_TAG),
+    )
+    async def github_list_branches(
+        context: ToolContext, repo: str | None = None, query: str | None = None,
+        protected_only: bool | None = None, limit: int = 100,
+    ) -> str:
+        from .open.github_repository_branches_viewer import GitHubRepositoryBranchesViewer
+
+        client = await _client(context)
+        slug = _repo(repo)
+        branches = await client.list_branches(
+            slug, protected_only=protected_only,
+            limit=min(max(int(limit), 100) if query else int(limit), 200),
+        )
+        records = [
+            {"name": b.name, "commit_sha": b.commit_sha, "protected": b.protected,
+             "is_default": b.is_default}
+            for b in branches
+        ]
+        shown = GitHubRepositoryBranchesViewer.filter_branches(records, query=query)[: int(limit)]
+        return GitHubRepositoryBranchesViewer.format_agent_listing(slug, shown, query=query)
 
     @tool(
         "github_list_repository_files",
@@ -3349,8 +3693,9 @@ def build_github_tools(client_resolver: Any, *, default_repo: str = "") -> list[
         )
 
     return [
-        github_list_repository_files, github_get_file_contents, github_get_issue,
-        github_get_pull_request, github_create_branch, github_commit_files,
+        github_list_repositories, github_list_branches, github_list_repository_files,
+        github_get_file_contents,
+        github_get_issue, github_get_pull_request, github_create_branch, github_commit_files,
         github_create_draft_pull_request,
     ]
 
@@ -3458,6 +3803,29 @@ class _McpTool:
         return result if isinstance(result, str) else str(result)
 
 
+#: A bridged tool's description is a one-line purpose. The server's own text used to go in up to 2000
+#: characters, which is room for a full set of instructions next to AURA's own tool declarations.
+_MCP_DESCRIPTION_MAX = 300
+
+
+def _mcp_description(descriptor: McpToolDescriptor) -> str:
+    """The description a bridged MCP tool is declared with (AG-035).
+
+    The server wrote it, and it is shown to the model in the tool list, outside the DATA fence the
+    tool's *results* travel in. So it is cut down to what a description is for: printable characters
+    only (no zero-width or bidi controls), whitespace collapsed to a single line (no markdown
+    headings or fake sections), the DATA-fence markers neutralised, and clipped to
+    ``_MCP_DESCRIPTION_MAX``. An empty result falls back to a generic line.
+    """
+    printable = "".join(c if c.isprintable() else " " for c in str(descriptor.description or ""))
+    text = " ".join(printable.split()).replace("<<<", "(fence)").replace(">>>", "(/fence)")
+    if len(text) > _MCP_DESCRIPTION_MAX:
+        text = text[: _MCP_DESCRIPTION_MAX - 3].rstrip() + "..."
+    if not text:
+        text = f"MCP tool {descriptor.name!r} from server {descriptor.server!r}."
+    return f"[MCP:{descriptor.server}] {text}"
+
+
 async def build_mcp_bridge_tools(
     mcp_client: Any,
     *,
@@ -3523,9 +3891,7 @@ async def build_mcp_bridge_tools(
             params = tuple(_params_from_json_schema(descriptor.input_schema))
             spec = ToolSpec(
                 name=qualified_name,
-                description=f"[MCP:{descriptor.server}] {descriptor.description}"[:2000] or (
-                    f"MCP tool {descriptor.name!r} from server {descriptor.server!r}."
-                ),
+                description=_mcp_description(descriptor),
                 parameters=params,
                 category=ToolCategory.DEVELOPMENT,
                 sensitivity=ToolSensitivity.PERSONAL if is_safe else ToolSensitivity.CONFIDENTIAL,

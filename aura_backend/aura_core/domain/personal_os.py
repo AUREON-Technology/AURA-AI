@@ -21,7 +21,12 @@ from typing import Any, Mapping
 
 from .identifiers import PersonalOsRecordId, UserId
 
-__all__ = ["RecordKind", "PersonalOsRecord"]
+__all__ = ["ADDITIVE_HEALTH_FIELDS", "THIRD_PARTY_SYNC_SOURCE", "RecordKind", "PersonalOsRecord"]
+
+#: The health metrics that run up through a day -- the app's own ``logWater``/``logSleep``/
+#: ``logExercise``/``logCalories`` add to them. A second entry for a day that already has a record
+#: adds to these (audit AG-003); ``weight_kg`` is a reading, not a running total, and is replaced.
+ADDITIVE_HEALTH_FIELDS = ("water_ml", "sleep_minutes", "exercise_minutes", "calories")
 
 
 class RecordKind(str, enum.Enum):
@@ -32,6 +37,11 @@ class RecordKind(str, enum.Enum):
 
     def __str__(self) -> str:
         return self.value
+
+
+#: ``PersonalOsRecord.source`` of a record the app imported from a third party (Google Tasks,
+#: Google Calendar). Its text was not written by the user, so a tool that returns it taints the turn.
+THIRD_PARTY_SYNC_SOURCE = "sync:google"
 
 
 @dataclass(frozen=True, slots=True)

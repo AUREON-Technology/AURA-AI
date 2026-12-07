@@ -1,0 +1,67 @@
+name: Web Service Guard
+
+# Fails when https://web.aureon-ai.tech is not serving a built web app.
+#
+# Why it exists: `AURA-Web` is published only by web-app-main-channel.yml and
+# desktop-main-channel.yml (`railway up` of a staged tree that carries the Flutter build and the
+# installer). If Railway's own GitHub deployment trigger is connected to the service, every push
+# to main (a backend-only merge included) rebuilds it from git, where aura_web/app-build/ and
+# aura_web/build-assets/ are empty, and /app/ becomes "The web app is not built yet". That
+# happened on 2026-12-06, after the trigger had been deleted on 2026-11-22: nothing noticed,
+# because the publishing workflows only run when they run. See docs/deployment/web-app.md,
+# "How it is published".
+#
+# Read-only: it fetches two public URLs and changes nothing. A red run means one of:
+#   1. the GitHub trigger on AURA-Web is back -> delete it (runbook, "Keep the trigger off");
+#   2. the publishing workflows have not succeeded since the last clobber -> dispatch
+#      "Web App Main Channel" (and "Desktop Main Channel" for the installer).
+
+on:
+  schedule:
+    - cron: "23 */6 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  SITE_URL: https://web.aureon-ai.tech
+
+jobs:
+  guard:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: The live site serves a built web app
+        run: |
+          set -euo pipefail
+          status=000
+          for attempt in 1 2 3; do
+            status="$(curl -sS -o app-version.json -w '%{http_code}' "${SITE_URL}/app/app-version.json" || echo 000)"
+            [ "$status" = "200" ] && break
+            echo "attempt ${attempt}: /app/app-version.json answered ${status}"
+            sleep 15
+          done
+          if [ "$status" != "200" ]; then
+            echo "::error::${SITE_URL}/app/app-version.json answered ${status}: the live web service has no built web app. Likely cause: Railway's GitHub deployment trigger on AURA-Web is connected again and rebuilt the service from git. Delete the trigger, then run 'Web App Main Channel' (docs/deployment/web-app.md)."
+            exit 1
+          fi
+          python3 - <<'PY'
+          import json
+          v = json.load(open("app-version.json"))
+          commit = v.get("commit", "")
+          if len(commit) != 40:
+              raise SystemExit(f"::error::app-version.json has no 40-character commit: {v!r}")
+          print(f"Live web app is built from {commit}.")
+          PY
+
+      # Not a failure: a fresh environment has no installer until Desktop Main Channel first runs.
+      # It is reported so a clobbered installer shows up in the run.
+      - name: The installer manifest is served
+        run: |
+          status="$(curl -sS -o /dev/null -w '%{http_code}' "${SITE_URL}/desktop-ide/download/latest.json" || echo 000)"
+          if [ "$status" = "200" ]; then
+            echo "latest.json is served."
+          else
+            echo "::warning::${SITE_URL}/desktop-ide/download/latest.json answered ${status}: no desktop installer is published. Run 'Desktop Main Channel' to publish one."
+          fi

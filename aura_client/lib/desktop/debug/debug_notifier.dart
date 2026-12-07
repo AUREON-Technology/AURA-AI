@@ -220,6 +220,8 @@ class DebugNotifier extends StateNotifier<DebugState> {
     await _transport?.dispose();
     _dap = null;
     _transport = null;
+    // dispose() calls this without waiting; by now the notifier may be gone.
+    if (!mounted) return;
     state = state.copyWith(status: DebugStatus.stopped, clearCurrentThreadId: true, stackFrames: const [], variablesByScope: const {});
   }
 

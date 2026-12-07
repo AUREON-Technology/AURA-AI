@@ -68,4 +68,20 @@ void main() {
       expect(lineEndingLabelFor('a\r\n'), 'CRLF');
     });
   });
+
+  group('the language of a file', () {
+    test('goes by the extension, whatever its case', () {
+      expect(languageIdFor('src/main.py'), 'python');
+      expect(languageIdFor('lib/App.DART'), 'dart');
+      expect(languageIdFor('ci.yml'), 'yaml');
+      expect(languageNameFor(languageIdFor('tool.ps1')), 'PowerShell');
+    });
+
+    test('is plain text, with no name of its own, when none is known', () {
+      for (final path in ['NOTES', 'archive.bin', 'dir.v2/README']) {
+        expect(languageIdFor(path), 'plaintext', reason: path);
+      }
+      expect(languageNameFor('plaintext'), isNull);
+    });
+  });
 }

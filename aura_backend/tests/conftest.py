@@ -21,6 +21,47 @@ import pytest
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 
+def assign_shards(weights: dict[str, int], count: int) -> dict[str, int]:
+    """Spread test modules over `count` shards, heaviest first onto the lightest shard.
+
+    Whole modules move together, never single tests: module- and session-scoped fixtures and any
+    ordering a module relies on stay inside one process. Deterministic for a given tree, so every
+    shard computes the same split without talking to the others.
+    """
+    load = [0] * count
+    out: dict[str, int] = {}
+    for module in sorted(weights, key=lambda m: (-weights[m], m)):
+        shard = min(range(count), key=lambda i: (load[i], i))
+        out[module] = shard
+        load[shard] += weights[module]
+    return out
+
+
+def pytest_addoption(parser: pytest.Parser) -> None:
+    group = parser.getgroup("aura-shard")
+    group.addoption("--shard-count", type=int, default=1, help="split the run into this many shards")
+    group.addoption("--shard-index", type=int, default=0, help="run only this shard (0-based)")
+
+
+def pytest_collection_modifyitems(config: pytest.Config, items: list[pytest.Item]) -> None:
+    count = config.getoption("--shard-count")
+    index = config.getoption("--shard-index")
+    if count <= 1:
+        return
+    if not 0 <= index < count:
+        raise pytest.UsageError(f"--shard-index {index} is outside 0..{count - 1}")
+    weights: dict[str, int] = {}
+    for item in items:
+        module = item.nodeid.split("::")[0]
+        weights[module] = weights.get(module, 0) + 1
+    shards = assign_shards(weights, count)
+    kept = [i for i in items if shards[i.nodeid.split("::")[0]] == index]
+    dropped = [i for i in items if shards[i.nodeid.split("::")[0]] != index]
+    if dropped:
+        config.hook.pytest_deselected(items=dropped)
+    items[:] = kept
+
+
 
 def pytest_configure(config: pytest.Config) -> None:
     """Say so when this interpreter is not the locked environment (audit G-07 / FSA-080).

@@ -24,9 +24,21 @@ class TurnMeta {
   // AgentRegistry.resolve() silently fell back to the orchestrator -- absent (null) against an
   // un-upgraded backend that doesn't send this field yet.
   final String? resolvedAgent;
+  // The agent run this turn recorded (`done.agent_run_id`), so a screen can read or cancel it
+  // through `/agents/runs/{id}`. Null with no loop, or against an older backend.
+  final String? agentRunId;
+  // Why the agent loop stopped (`done.agent_loop.stop_reason`, e.g. `stuck`); null with no loop.
+  final String? loopStopReason;
+  // Short, bounded notes from the loop's own frames (`stuck:<rule>`, `critic:<n>`,
+  // `context_pressure:<percent>`). Client-built; never carries message text.
+  final List<String> loopNotes;
   // Client-side only: the stream ended before `done` -- the user pressed Stop, the connection
   // dropped, or it went idle -- and [Message.content] holds only the partial answer (F-31).
   final bool interrupted;
+  // Client-side only (W-10): set from the moment the placeholder reply is saved until the turn
+  // settles in this session. A row still carrying it after a restart was cut off by a reload or
+  // a closed tab, and startup recovery marks it [interrupted].
+  final bool inProgress;
   // Client-side only (G-14a): the user answered this turn's held calls (approved or declined),
   // so they are not offered again after a restart and the bubble no longer asks to confirm.
   final bool confirmationResolved;
@@ -51,7 +63,11 @@ class TurnMeta {
     this.pendingToolCalls = const [],
     this.plan = const [],
     this.resolvedAgent,
+    this.agentRunId,
+    this.loopStopReason,
+    this.loopNotes = const [],
     this.interrupted = false,
+    this.inProgress = false,
     this.confirmationResolved = false,
     this.workspaceRoot,
     this.desktopTaskIsolation = false,
@@ -75,7 +91,11 @@ class TurnMeta {
     List<PendingToolCall>? pendingToolCalls,
     List<PlanStep>? plan,
     String? resolvedAgent,
+    String? agentRunId,
+    String? loopStopReason,
+    List<String>? loopNotes,
     bool? interrupted,
+    bool? inProgress,
     bool? confirmationResolved,
     String? workspaceRoot,
     bool? desktopTaskIsolation,
@@ -96,7 +116,11 @@ class TurnMeta {
       pendingToolCalls: pendingToolCalls ?? this.pendingToolCalls,
       plan: plan ?? this.plan,
       resolvedAgent: resolvedAgent ?? this.resolvedAgent,
+      agentRunId: agentRunId ?? this.agentRunId,
+      loopStopReason: loopStopReason ?? this.loopStopReason,
+      loopNotes: loopNotes ?? this.loopNotes,
       interrupted: interrupted ?? this.interrupted,
+      inProgress: inProgress ?? this.inProgress,
       confirmationResolved: confirmationResolved ?? this.confirmationResolved,
       workspaceRoot: workspaceRoot ?? this.workspaceRoot,
       desktopTaskIsolation: desktopTaskIsolation ?? this.desktopTaskIsolation,
@@ -119,7 +143,11 @@ class TurnMeta {
         'pending_tool_calls': pendingToolCalls.map((p) => p.toJson()).toList(),
         'plan': plan.map((p) => p.toJson()).toList(),
         'resolved_agent': resolvedAgent,
+        'agent_run_id': ?agentRunId,
+        'loop_stop_reason': ?loopStopReason,
+        if (loopNotes.isNotEmpty) 'loop_notes': loopNotes,
         'interrupted': interrupted,
+        if (inProgress) 'in_progress': true,
         if (confirmationResolved) 'confirmation_resolved': true,
         'workspace_root': ?workspaceRoot,
         if (desktopTaskIsolation) 'desktop_task_isolation': true,
@@ -171,7 +199,14 @@ class TurnMeta {
               .toList()
           : const [],
       resolvedAgent: json['resolved_agent']?.toString(),
+      agentRunId: json['agent_run_id']?.toString(),
+      loopStopReason: json['loop_stop_reason']?.toString() ??
+          (json['agent_loop'] is Map ? (json['agent_loop'] as Map)['stop_reason']?.toString() : null),
+      loopNotes: json['loop_notes'] is List
+          ? (json['loop_notes'] as List).whereType<String>().toList()
+          : const [],
       interrupted: json['interrupted'] == true,
+      inProgress: json['in_progress'] == true,
       confirmationResolved: json['confirmation_resolved'] == true,
       workspaceRoot: json['workspace_root']?.toString(),
       desktopTaskIsolation: json['desktop_task_isolation'] == true,
@@ -404,4 +439,32 @@ void upsertStep(List<TurnStep> steps, TurnStep step) {
     }
   }
   steps.add(step);
+}
+
+
+/// A short, bounded note for one of the agent loop's own frames ([kLoopFrameTypes] in
+/// `sse_agent_client.dart`), or null when the frame needs none (`budget` arrives every pass).
+/// Carries slugs and counts only, never message text, so it is safe to store with the turn.
+String? loopFrameNote(String? type, Map<String, dynamic>? data) {
+  String slug(Object? raw) {
+    final cleaned = (raw?.toString() ?? '').toLowerCase().replaceAll(RegExp(r'[^a-z0-9_]'), '');
+    return cleaned.isEmpty ? 'unknown' : (cleaned.length > 40 ? cleaned.substring(0, 40) : cleaned);
+  }
+
+  switch (type) {
+    case 'stuck':
+      return 'stuck:${slug(data?['rule'])}';
+    case 'critic':
+      final findings = data?['findings'];
+      return 'critic:${slug(data?['stage'])}:${findings is List ? findings.length : 0}';
+    case 'context_pressure':
+      final percent = data?['percent'];
+      return 'context_pressure:${percent is num ? percent.round() : 0}';
+    case 'pause_timeout':
+      return 'pause_timeout';
+    case 'redirected':
+      return 'redirected';
+    default:
+      return null;
+  }
 }

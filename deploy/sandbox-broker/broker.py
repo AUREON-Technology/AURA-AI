@@ -18,7 +18,7 @@ calls ``DockerSandboxRunner`` actually makes:
   root, with no symlink on the way. Every key must be one the adapter sends, spelled exactly as
   docker-py spells it, because the daemon's JSON decoder matches keys case-insensitively and a
   key this broker did not recognise could still mean something to it.
-* ``inspect``/``start``/``stop``/``kill``/``wait``/``logs``/``DELETE`` of a container -- only one
+* ``inspect``/``start``/``stop``/``kill``/``wait``/``logs``/``stats``/``DELETE`` of a container -- only one
   that carries a sandbox label, so ``postgres``, ``ollama`` or ``nginx`` can be neither stopped,
   removed nor read. ``start`` re-checks the bind sources too, because bind mounts are resolved
   when a container starts, not when it is created.
@@ -75,6 +75,7 @@ _ROUTES: tuple[tuple[str, re.Pattern[str], str], ...] = tuple(
         ("POST", rf"/containers/{_ID}/kill", "kill"),
         ("POST", rf"/containers/{_ID}/wait", "wait"),
         ("GET", rf"/containers/{_ID}/logs", "logs"),
+        ("GET", rf"/containers/{_ID}/stats", "stats"),
         ("DELETE", rf"/containers/{_ID}", "remove"),
     )
 )
@@ -188,6 +189,12 @@ def validate_query(route: Route, query: str) -> None:
     elif route.kind == "logs":
         if any(_truthy_param(v) for v in params.get("follow", [])):
             raise PolicyError("following logs is not supported")
+    elif route.kind == "stats":
+        # ``stats`` streams until the client hangs up unless told otherwise, so the default is the
+        # dangerous one: ``stream`` must be present and every occurrence false -- one bounded sample.
+        values = params.get("stream", [])
+        if not values or any(_truthy_param(v) for v in values):
+            raise PolicyError("stats must be a single sample: pass stream=false")
     elif route.kind == "remove":
         if any(_truthy_param(v) for v in params.get("link", [])):
             raise PolicyError("removing links is not a sandbox operation")

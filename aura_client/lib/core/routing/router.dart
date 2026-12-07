@@ -20,7 +20,18 @@ import '../sync/sync_alert_banner.dart';
 import '../../features/engineering/presentation/agent_task_detail_page.dart';
 import '../../features/engineering/presentation/agent_tasks_page.dart';
 import '../../features/engineering/presentation/new_project_page.dart';
-import '../../features/engineering/presentation/engineer_history_page.dart';
+import '../../features/engineering/presentation/engineer_activity_page.dart';
+import '../../features/engineering/presentation/engineer_notifications_page.dart';
+import '../../features/engineering/presentation/engineer_projects_page.dart';
+import '../../features/engineering/presentation/engineer_remote_control_page.dart';
+import '../../features/engineering/presentation/engineer_remote_session_page.dart';
+import '../../features/engineering/presentation/engineer_home_page.dart';
+import '../../features/engineering/data/engineer_file_repository.dart' show EngineerFileTarget;
+import '../../features/engineering/presentation/engineer_file_page.dart';
+import '../../features/engineering/presentation/engineer_session_page.dart';
+import '../../features/engineering/presentation/cloud_session_page.dart';
+import '../../features/engineering/presentation/new_session_sheet.dart';
+import '../../features/engineering/presentation/engineer_workspaces_page.dart';
 import '../../features/engineering/presentation/engineer_preferences_page.dart';
 import '../../features/agents/presentation/custom_agents_page.dart';
 import '../../features/engineering/presentation/run_history_page.dart';
@@ -43,6 +54,7 @@ import '../../features/settings/presentation/desktop_devices_page.dart';
 import '../../features/settings/presentation/settings_page.dart';
 import '../../features/workspaces/presentation/invite_accept_page.dart';
 import '../../features/workspaces/presentation/pending_invite.dart';
+import '../../features/approvals/presentation/approvals_page.dart';
 import '../../features/workspaces/presentation/plan_page.dart';
 import '../../features/workspaces/presentation/shared_chats_page.dart';
 import '../../features/workspaces/presentation/team_settings_page.dart';
@@ -106,8 +118,18 @@ class ShellLayout extends ConsumerWidget {
   }
 
   /// Engineer's pages, which the Engineer tab opens.
-  static bool _isEngineerPath(String path) =>
+  static bool isEngineerPath(String path) =>
+      path.startsWith('/engineer-session') ||
+      path.startsWith('/engineer-cloud-session') ||
+      path.startsWith('/engineer-cloud-files') ||
+      path.startsWith('/engineer-file') ||
       path.startsWith('/engineer-history') ||
+      path.startsWith('/engineer-activity') ||
+      path.startsWith('/engineer-remote-control') ||
+      path.startsWith('/engineer-remote-session') ||
+      path.startsWith('/engineer-projects') ||
+      path.startsWith('/engineer-notifications') ||
+      path.startsWith('/engineer-workspaces') ||
       path.startsWith('/engineer-preferences') ||
       path.startsWith('/engineer-tasks') ||
       path.startsWith('/engineer-runs') ||
@@ -115,12 +137,23 @@ class ShellLayout extends ConsumerWidget {
       path.startsWith('/github-connect') ||
       path.startsWith('/engineer-daemon');
 
+  /// The query flag the You menu adds when it opens one of Engineer's pages (remote control,
+  /// GitHub, preferences) in its own detail pane. It keeps the menu on screen and the rail on You
+  /// for that page, where the same page reached from the Engineer menu is an Engineer one.
+  static const fromYouParam = 'from';
+  static const fromYouValue = 'you';
+
+  /// Whether [uri] is an Engineer page opened from the You menu.
+  static bool isOpenedFromYou(Uri uri) =>
+      isEngineerPath(uri.path) && uri.queryParameters[fromYouParam] == fromYouValue;
+
   int _calculateSelectedIndex(BuildContext context) {
-    final path = GoRouterState.of(context).uri.path;
+    final uri = GoRouterState.of(context).uri;
+    final path = uri.path;
     // The desktop shell only ever shows the IDE and You; You is index 1 there.
     if (isDesktopIde) return 1;
     if (path.startsWith('/chat')) return 0;
-    if (_isEngineerPath(path)) return 1;
+    if (isEngineerPath(path) && !isOpenedFromYou(uri)) return 1;
     return 2;
   }
 
@@ -141,7 +174,9 @@ class ShellLayout extends ConsumerWidget {
 
   bool _showCaptureFab(BuildContext context) {
     final path = GoRouterState.of(context).uri.path;
-    return !path.startsWith('/chat');
+    // It asks Copilot, so a build without Copilot (the desktop app) has no button. On the
+    // Engineer screens it would cover the composer.
+    return !path.startsWith('/chat') && !isEngineerPath(path) && isReachableRoute('/chat', desktop: isDesktopIde);
   }
 
   @override
@@ -246,7 +281,7 @@ class ShellLayout extends ConsumerWidget {
                     Expanded(
                       child: _WebContentFrame(
                         isWeb: isWeb,
-                        path: GoRouterState.of(context).uri.path,
+                        uri: GoRouterState.of(context).uri,
                         child: child,
                       ),
                     ),
@@ -266,30 +301,60 @@ class ShellLayout extends ConsumerWidget {
 /// - Copilot (`/chat`) and the Engineer run list lay themselves out (list and detail panes).
 /// - Every other screen is, to the navigation, part of **You** (`_calculateSelectedIndex`): with
 ///   room for two panes it opens beside the You menu, and the menu stays put while the page
-///   changes. `/you` itself shows a prompt in the detail pane.
+///   changes. `/you` itself shows a prompt in the detail pane. An Engineer page the You menu opened
+///   (`?from=you`) is one of these too.
 /// - Engineer's other pages, and any screen too narrow to split, stay one column, centered at a
-///   readable width.
+///   readable width. The gutters beside an Engineer page are painted in the Engineer background
+///   (the theme only wraps the page itself, so the shell's colour would otherwise show as bands).
+///
+/// The routed page is kept under one [GlobalKey], so crossing the split width (a resize, a zoom)
+/// moves it between layouts instead of rebuilding it: a form half filled in stays filled in.
 ///
 /// Off the web, and on a narrow window, it returns [child] as it was, so the mobile app is
 /// unchanged.
-class _WebContentFrame extends StatelessWidget {
-  const _WebContentFrame({required this.isWeb, required this.path, required this.child});
+class _WebContentFrame extends StatefulWidget {
+  const _WebContentFrame({required this.isWeb, required this.uri, required this.child});
 
   final bool isWeb;
-  final String path;
+  final Uri uri;
   final Widget child;
 
   @override
+  State<_WebContentFrame> createState() => _WebContentFrameState();
+}
+
+class _WebContentFrameState extends State<_WebContentFrame> {
+  final _pageKey = GlobalKey(debugLabel: 'web-content-page');
+
+  /// Whether the open page was reached from the You menu itself (the location just left `/you`).
+  /// Only then can a stack under it be nothing but the menu.
+  bool _leftYou = false;
+
+  @override
+  void didUpdateWidget(_WebContentFrame old) {
+    super.didUpdateWidget(old);
+    // Rebuilds for a resize carry the same location and must not forget where the page came from.
+    if (old.uri.path != widget.uri.path) _leftYou = old.uri.path == '/you';
+  }
+
+  @override
   Widget build(BuildContext context) {
-    // History and the tasks list split into list and detail themselves (UX-10), so they get
-    // the whole width rather than a reading column.
-    if (!isWeb || path.startsWith('/chat') || path.startsWith('/engineer-history') || path == '/engineer-tasks') {
-      return child;
+    final path = widget.uri.path;
+    // History, Activity and the tasks list split into list and detail themselves (UX-10), so
+    // they get the whole width rather than a reading column.
+    if (!widget.isWeb ||
+        path.startsWith('/chat') ||
+        path.startsWith('/engineer-history') ||
+        path == '/engineer-activity' ||
+        path == '/engineer-tasks') {
+      return widget.child;
     }
+    final page = KeyedSubtree(key: _pageKey, child: widget.child);
     return LayoutBuilder(
       builder: (context, box) {
-        final youPage = !ShellLayout._isEngineerPath(path);
-        if (youPage && masterDetailSplits(box.maxWidth, isWeb: isWeb)) {
+        final engineerPage = ShellLayout.isEngineerPath(path) && !ShellLayout.isOpenedFromYou(widget.uri);
+        final youPage = !engineerPage;
+        if (youPage && masterDetailSplits(box.maxWidth, isWeb: widget.isWeb)) {
           final l10n = context.l10n;
           return AuraMasterDetail(
             master: AuraPaneScope(selectedPath: path, child: const SettingsPage()),
@@ -299,13 +364,120 @@ class _WebContentFrame extends StatelessWidget {
                     title: l10n.webYouPaneTitle,
                     message: l10n.webYouPaneMessage,
                   )
-                : child,
+                : _SplitStackReset(
+                    uri: widget.uri,
+                    overYou: _leftYou,
+                    onFlattened: () => _leftYou = false,
+                    child: page,
+                  ),
           );
         }
-        return AuraReadableWidth(enabled: true, child: child);
+        final column = AuraReadableWidth(enabled: true, child: page);
+        if (engineerPage) {
+          final dark = Theme.of(context).brightness == Brightness.dark;
+          return ColoredBox(
+            color: (dark ? AuraPalette.engineerDark : AuraPalette.engineerLight).background,
+            child: column,
+          );
+        }
+        // A page the wide layout opened with `go` has nothing under it once the window narrows,
+        // so it would have no way back to the menu.
+        return _NarrowYouPage(uri: widget.uri, child: column);
       },
     );
   }
+}
+
+/// A You page opened with `go` while the window was wide has a stack of one. Narrowed, it would
+/// show no back arrow, so this adds a slim bar that leads back to the You menu. A page that was
+/// stacked on top (`push`) already has its own arrow and gets nothing extra.
+///
+/// Whether something is stacked is only known once the navigator below has been updated, which is
+/// after this widget builds, so it is read after the frame.
+class _NarrowYouPage extends StatefulWidget {
+  const _NarrowYouPage({required this.uri, required this.child});
+
+  final Uri uri;
+  final Widget child;
+
+  @override
+  State<_NarrowYouPage> createState() => _NarrowYouPageState();
+}
+
+class _NarrowYouPageState extends State<_NarrowYouPage> {
+  bool _stacked = false;
+
+  void _readStack() {
+    if (!mounted) return;
+    final stacked = GoRouter.of(context).canPop();
+    if (stacked != _stacked) setState(() => _stacked = stacked);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    WidgetsBinding.instance.addPostFrameCallback((_) => _readStack());
+    if (widget.uri.path == '/you' || _stacked) return widget.child;
+    final l10n = context.l10n;
+    final palette = AuraPalette.of(context);
+    return Column(
+      children: [
+        Material(
+          color: palette.background,
+          child: Align(
+            alignment: AlignmentDirectional.centerStart,
+            child: TextButton.icon(
+              key: const ValueKey('web-back-to-you'),
+              onPressed: () => context.go('/you'),
+              icon: const BackButtonIcon(),
+              label: Text(l10n.navYou),
+            ),
+          ),
+        ),
+        Expanded(child: widget.child),
+      ],
+    );
+  }
+}
+
+/// A page stacked over `/you` (`push`) shows a back arrow that, in the wide layout, only lands on
+/// the placeholder beside the menu. With the menu already on screen the stack is replaced by the
+/// page itself, so the arrow is not drawn. Only a page reached straight from the menu is
+/// flattened ([overYou]); a sub-page of the open page keeps the arrow that leads back to it.
+class _SplitStackReset extends StatefulWidget {
+  const _SplitStackReset({required this.uri, required this.overYou, required this.onFlattened, required this.child});
+
+  final Uri uri;
+  final bool overYou;
+  final VoidCallback onFlattened;
+  final Widget child;
+
+  @override
+  State<_SplitStackReset> createState() => _SplitStackResetState();
+}
+
+class _SplitStackResetState extends State<_SplitStackReset> {
+  @override
+  void initState() {
+    super.initState();
+    _checkAfterFrame();
+  }
+
+  @override
+  void didUpdateWidget(_SplitStackReset old) {
+    super.didUpdateWidget(old);
+    if (old.uri != widget.uri || old.overYou != widget.overYou) _checkAfterFrame();
+  }
+
+  void _checkAfterFrame() => WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted || !widget.overYou) return;
+        final router = GoRouter.of(context);
+        if (!router.canPop()) return;
+        widget.onFlattened();
+        router.go(widget.uri.toString());
+      });
+
+  @override
+  Widget build(BuildContext context) => widget.child;
 }
 
 /// The brand mark at the top of the wide-layout rail: the app icon on a
@@ -399,7 +571,9 @@ class _RailShortcuts extends StatelessWidget {
         l10n.settingsAutomationsTitle,
         '/automations',
       ),
-    ];
+    ].where((link) => isReachableRoute(link.$3, desktop: isDesktopIde)).toList();
+    // The desktop app shows none of them, so no heading over an empty list either.
+    if (links.isEmpty) return const SizedBox.shrink();
     return SizedBox(
       width: 232,
       child: Padding(
@@ -578,14 +752,17 @@ Future<String?> resolveAppRedirect({
 Widget desktopIdeShellBuilder(BuildContext context, GoRouterState state, Widget child) =>
     isDesktopIde ? DesktopShell(child: child) : const DesktopIdeUnavailablePage();
 
-/// Screens the desktop app (Windows, Linux) shows besides the IDE: account and
-/// settings, nothing else.
+/// Screens the desktop app (Windows, Linux) shows besides the IDE: account,
+/// settings and the local daemon, nothing else.
 const _desktopScreens = [
   '/you', '/profile', '/appearance', '/server-environment',
   // How much the Engineer asks before acting on this computer, and its lessons (audit C7).
   '/engineer-preferences',
+  // This computer's daemon, which the IDE's Host panel opens as "Full settings": its executable
+  // path, folder grants and output, plus the read-only browser under it.
+  '/engineer-daemon',
   // Account screens of the customer workspace (SaaS P1-F2).
-  '/workspaces', '/plan', '/sign-in-methods', '/two-step', '/invite', '/team-chats',
+  '/workspaces', '/plan', '/sign-in-methods', '/two-step', '/invite', '/team-chats', '/approvals',
 ];
 
 /// Whether a signed-in build shows this screen. The mobile app has Chat and
@@ -636,6 +813,17 @@ String? _webInitialLocation() {
   if (location != null && location.startsWith('/invite?')) dropAddressPathAndQuery();
   return location;
 }
+
+/// A page of the Engineer tab: shown in the Engineer theme, with the shell outside it. Every
+/// route [ShellLayout.isEngineerPath] matches is one of these.
+class EngineerRoute extends GoRoute {
+  EngineerRoute({required super.path, super.redirect, required Widget Function(BuildContext, GoRouterState) page})
+      : super(builder: (context, state) => EngineerTheme(child: page(context, state)));
+}
+
+/// Where `/engineer-daemon/browse` goes when it was opened without the folder it browses
+/// (typed URL, refresh): back to the daemon page, instead of a cast error. Null means proceed.
+String? engineerDaemonBrowseRedirect(Object? extra) => extra is String ? null : '/engineer-daemon';
 
 final routerProvider = Provider<GoRouter>((ref) {
   final notifier = RouterTransitionNotifier(ref);
@@ -710,6 +898,7 @@ final routerProvider = Provider<GoRouter>((ref) {
             builder: (context, state) => const SettingsPage(),
           ),
           GoRoute(path: '/plan', builder: (context, state) => const PlanPage()),
+          GoRoute(path: '/approvals', builder: (context, state) => const ApprovalsPage()),
           GoRoute(path: '/sign-in-methods', builder: (context, state) => const LinkedAccountsPage()),
           GoRoute(path: '/two-step', builder: (context, state) => const TwoStepPage()),
           GoRoute(path: '/invite', builder: (context, state) => InviteAcceptPage(token: state.uri.queryParameters['token'])),
@@ -762,51 +951,119 @@ final routerProvider = Provider<GoRouter>((ref) {
             path: '/models',
             builder: (context, state) => const ModelManagerPage(),
           ),
-          GoRoute(
+          EngineerRoute(
             path: '/engineer-preferences',
-            builder: (context, state) => const EngineerPreferencesPage(),
+            page: (context, state) => const EngineerPreferencesPage(),
           ),
           GoRoute(
             path: '/custom-agents',
             builder: (context, state) => const CustomAgentsPage(),
           ),
-          GoRoute(
+          EngineerRoute(
             path: '/engineer-history',
-            builder: (context, state) => const EngineerHistoryPage(),
+            page: (context, state) => const EngineerHomePage(),
           ),
-          GoRoute(
+          EngineerRoute(
+            path: '/engineer-session/:id',
+            page: (context, state) {
+              final start = state.extra is NewSessionRequest ? state.extra! as NewSessionRequest : null;
+              return EngineerSessionPage(
+                sessionId: state.pathParameters['id']!,
+                initialMessage: start?.message,
+                initialWorkspaceRoot: start?.workspaceRoot,
+              );
+            },
+          ),
+          EngineerRoute(
+            path: '/engineer-cloud-session/:id',
+            page: (context, state) {
+              final start = state.extra is CloudSessionStart ? state.extra! as CloudSessionStart : null;
+              return CloudSessionPage(
+                sessionId: state.pathParameters['id']!,
+                initialMessage: start?.message,
+                sendInitial: start?.send ?? false,
+              );
+            },
+          ),
+          EngineerRoute(
+            path: '/engineer-cloud-files/:id',
+            page: (context, state) => EngineerChangedFilesPage(sessionId: state.pathParameters['id']!),
+          ),
+          EngineerRoute(
+            path: '/engineer-file',
+            page: (context, state) => state.extra is EngineerFileTarget
+                ? EngineerFilePage(target: state.extra! as EngineerFileTarget)
+                : const EngineerHomePage(),
+          ),
+          EngineerRoute(
+            path: '/engineer-remote-control',
+            page: (context, state) => const EngineerRemoteControlPage(),
+          ),
+          EngineerRoute(
+            path: '/engineer-projects',
+            page: (context, state) => const EngineerProjectsPage(),
+          ),
+          EngineerRoute(
+            path: '/engineer-projects/:link/:project',
+            page: (context, state) => EngineerProjectPage(
+              linkId: state.pathParameters['link']!,
+              projectId: state.pathParameters['project']!,
+              name: state.extra is String ? state.extra! as String : null,
+            ),
+          ),
+          EngineerRoute(
+            path: '/engineer-remote-session/:id',
+            page: (context, state) => EngineerRemoteSessionPage(
+              sessionId: state.pathParameters['id']!,
+              initialMessage: state.extra is String ? state.extra! as String : null,
+            ),
+          ),
+          EngineerRoute(
+            path: '/engineer-notifications',
+            page: (context, state) => const EngineerNotificationsPage(),
+          ),
+          EngineerRoute(
+            path: '/engineer-activity',
+            page: (context, state) => const EngineerActivityPage(),
+          ),
+          EngineerRoute(
+            path: '/engineer-workspaces',
+            page: (context, state) => const EngineerWorkspacesPage(),
+          ),
+          EngineerRoute(
             path: '/engineer-tasks',
-            builder: (context, state) => const AgentTasksPage(),
+            page: (context, state) => const AgentTasksPage(),
           ),
           // Before ':id', which would otherwise take "new" for a task id.
-          GoRoute(
+          EngineerRoute(
             path: '/engineer-tasks/new',
-            builder: (context, state) => const NewProjectPage(),
+            page: (context, state) => const NewProjectPage(),
           ),
-          GoRoute(
+          EngineerRoute(
             path: '/engineer-tasks/:id',
-            builder: (context, state) => AgentTaskDetailPage(taskId: state.pathParameters['id']!),
+            page: (context, state) => AgentTaskDetailPage(taskId: state.pathParameters['id']!),
           ),
-          GoRoute(
+          EngineerRoute(
             path: '/engineer-runs',
-            builder: (context, state) => const RunHistoryPage(),
+            page: (context, state) => const RunHistoryPage(),
           ),
-          GoRoute(
+          EngineerRoute(
             path: '/usage',
-            builder: (context, state) => const UsagePage(),
+            page: (context, state) => const UsagePage(),
           ),
-          GoRoute(
+          EngineerRoute(
             path: '/github-connect',
-            builder: (context, state) => const GithubConnectionPage(),
+            page: (context, state) => const GithubConnectionPage(),
           ),
-          GoRoute(
+          EngineerRoute(
             path: '/engineer-daemon',
-            builder: (context, state) => const HostDaemonPage(),
+            page: (context, state) => const HostDaemonPage(),
           ),
-          GoRoute(
+          EngineerRoute(
             path: '/engineer-daemon/browse',
-            builder: (context, state) =>
-                HostFileBrowserPage(root: state.extra as String),
+            // The root travels in `extra`, which a typed URL or a refresh does not have.
+            redirect: (context, state) => engineerDaemonBrowseRedirect(state.extra),
+            page: (context, state) => HostFileBrowserPage(root: state.extra as String),
           ),
           GoRoute(
             path: '/projects',

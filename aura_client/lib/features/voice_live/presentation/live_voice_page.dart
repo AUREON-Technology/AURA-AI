@@ -4,6 +4,7 @@ import 'package:go_router/go_router.dart';
 
 import 'package:aura_client/core/ai/voice/voice_language.dart';
 import 'package:aura_client/core/design_system/design_system.dart';
+import 'package:aura_client/features/chat/data/chat_repository.dart';
 import 'package:aura_client/features/chat/presentation/widgets/engineer_confirmation_card.dart';
 import 'package:aura_client/features/chat/presentation/widgets/pending_actions_card.dart';
 import 'package:aura_client/features/voice_live/presentation/live_voice_view_model.dart';
@@ -128,7 +129,9 @@ class _LiveVoicePageState extends ConsumerState<LiveVoicePage>
                   draft: voice.assistantDraft,
                 ),
               ),
-            const PendingActionsCard(),
+            PendingActionsCard(
+              conversationId: voice.sessionId ?? ref.watch(activeConversationIdProvider),
+            ),
             EngineerConfirmationCard(
               calls: ref.watch(liveVoicePendingProvider),
               onConfirm: () =>

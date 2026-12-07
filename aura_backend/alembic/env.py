@@ -1,5 +1,6 @@
 import asyncio
 import os
+from pathlib import Path
 from logging.config import fileConfig
 
 from sqlalchemy import pool
@@ -8,6 +9,7 @@ from sqlalchemy.ext.asyncio import async_engine_from_config
 from alembic import context
 
 from config import settings
+from infrastructure.db.downgrade_guard import guarded
 from infrastructure.db.base import Base, with_asyncpg_driver
 from infrastructure.db import models  # noqa: F401 — registers all tables on Base.metadata
 
@@ -17,6 +19,23 @@ if config.config_file_name is not None:
     fileConfig(config.config_file_name)
 
 target_metadata = Base.metadata
+
+
+def _guard_downgrades() -> None:
+    """KAN-80: refuse a downgrade past a data-deleting revision unless explicitly allowed.
+
+    Call after ``context.configure``. The migration context holds the command's own work function
+    (it yields the steps to run); wrapping it runs the check before any step executes, in online
+    and ``--sql`` mode alike. ``_migrations_fn`` is Alembic-private, which is why
+    ``tests/load/test_migration_data_guards_postgres.py`` drives the real CLI: an Alembic upgrade
+    that renames it fails there instead of silently disabling the guard.
+    """
+    migration_context = context.get_context()
+    fn = getattr(migration_context, "_migrations_fn", None)
+    if fn is None:
+        raise RuntimeError("alembic no longer exposes _migrations_fn; the downgrade guard cannot attach")
+    versions = Path(__file__).resolve().parent / "versions"
+    migration_context._migrations_fn = guarded(fn, versions, context.get_x_argument(as_dictionary=True))
 
 
 def include_object(object_, name, type_, reflected, compare_to):
@@ -74,6 +93,7 @@ def run_migrations_offline() -> None:
         literal_binds=True,
         dialect_opts={"paramstyle": "named"},
     )
+    _guard_downgrades()
     with context.begin_transaction():
         context.run_migrations()
 
@@ -82,6 +102,7 @@ def do_run_migrations(connection):
     context.configure(
         connection=connection, target_metadata=target_metadata, include_object=include_object
     )
+    _guard_downgrades()
     with context.begin_transaction():
         context.run_migrations()
 

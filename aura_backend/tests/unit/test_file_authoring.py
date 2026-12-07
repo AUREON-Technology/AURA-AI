@@ -196,6 +196,22 @@ async def test_a_replan_keeps_authoring() -> None:
     assert "generate step" in str(router.text)
 
 
+async def test_a_generate_step_naming_no_file_is_not_a_file_step(container) -> None:
+    """The Engineer's "write a concise summary" step (a text answer the planner labelled
+    ``generate``) must not fail with ExecutionError and strand the turn."""
+    from aura_core.kernel import TurnRequest as _TurnRequest
+
+    request = _TurnRequest(message="summarise the attached file", user_id=UserId("eng-sum"),
+                           agent="engineer", capabilities=CAPS, plan=True)
+    plan = Plan(id=PlanId.new(), goal=Goal(description="summarise"), steps=(
+        PlanStep(id=StepId("s1"), kind=StepKind.GENERATE, description="Write a concise summary"),
+    ))
+    handlers = container.kernel._authoring_handlers(request, request.message, plan, ())
+    assert handlers is not None
+    out = await handlers[StepKind.GENERATE](plan.steps[0])
+    assert "nothing was written" in out
+
+
 @pytest.mark.parametrize("arguments", [{"path": "a.py"}, {"instructions": "x"}, {}])
 async def test_a_generate_step_without_path_or_instructions_fails(container, arguments) -> None:
     from aura_core.domain.errors import ExecutionError

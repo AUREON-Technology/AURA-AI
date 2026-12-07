@@ -11,6 +11,7 @@ import '../auth/token_manager.dart';
 import '../config/backend_url_provider.dart';
 import '../security/device_validation_service.dart';
 import '../workspaces/active_workspace.dart';
+import '../../features/chat/data/chat_connection_error.dart' show isUnreachableBackendError;
 import 'aura_api_error.dart';
 
 /// Shared authenticated HTTP client for `/api/v3` JSON routes.
@@ -34,6 +35,9 @@ class AuraApiClient {
   /// Deadline for `/health/ready`: a readiness probe that takes longer than this is a failed
   /// probe, whatever it eventually answers.
   final Duration healthTimeout;
+
+  /// How long past the deadline we wait for a client to honour the abort before giving up on it.
+  static const _abortGrace = Duration(milliseconds: 200);
 
   static const defaultTimeout = Duration(seconds: 30);
   static const defaultHealthTimeout = Duration(seconds: 5);
@@ -78,10 +82,15 @@ class AuraApiClient {
         ? Uri.parse(path)
         : Uri.parse('$_backendUrl$path');
     final tokens = _ref.read(tokenManagerProvider);
+    String? correlation = correlationId;
     // One key per logical write, shared by the 401 re-send below (audit FSA-046).
     //
     // A caller that replays a write from a durable queue passes its own [idempotencyKey]
     // (ADR-043: the key is also the body's `client_request_id`, and the two must agree).
+    //
+    // A write that failed as unreachable may still have landed, so the error carries its key
+    // ([AuraApiError.idempotencyKey]): a caller that retries passes it back, and the server
+    // replays the first answer instead of writing twice (W-26).
     final writeKey = idempotencyKey ?? (isSideEffecting(method) ? newIdempotencyKey() : null);
 
     Future<http.Response> send() async {
@@ -93,34 +102,39 @@ class AuraApiClient {
         workspaceScoped: !uri.path.startsWith('/api/v3/workspaces'),
       );
       if (writeKey != null) headers[idempotencyKeyHeader] = writeKey;
-      final encoded = body == null ? null : jsonEncode(body);
-      final client = _http;
-      final Future<http.Response> pending;
-      switch (method) {
-        case 'GET':
-          pending = client != null
-              ? client.get(uri, headers: headers)
-              : http.get(uri, headers: headers);
-        case 'DELETE':
-          pending = client != null
-              ? client.delete(uri, headers: headers)
-              : http.delete(uri, headers: headers);
-        case 'POST':
-          pending = client != null
-              ? client.post(uri, headers: headers, body: encoded)
-              : http.post(uri, headers: headers, body: encoded);
-        case 'PATCH':
-          pending = client != null
-              ? client.patch(uri, headers: headers, body: encoded)
-              : http.patch(uri, headers: headers, body: encoded);
-        case 'PUT':
-          pending = client != null
-              ? client.put(uri, headers: headers, body: encoded)
-              : http.put(uri, headers: headers, body: encoded);
-        default:
-          throw ArgumentError('Unsupported method $method');
+      correlation = headers['X-Correlation-Id'];
+      final upper = method.toUpperCase();
+      if (!const {'GET', 'DELETE', 'POST', 'PATCH', 'PUT'}.contains(upper)) {
+        throw ArgumentError('Unsupported method $method');
       }
-      return pending.timeout(deadline);
+      // Abortable (http 1.x): when the deadline passes the request is cancelled, not just
+      // abandoned. A `Future.timeout` alone left the fetch running, so a write could still land
+      // server-side after the UI had reported "unreachable" (W-26).
+      final abort = Completer<void>();
+      final request = http.AbortableRequest(upper, uri, abortTrigger: abort.future)
+        ..headers.addAll(headers);
+      if (body != null) request.body = jsonEncode(body);
+      final ownClient = _http == null;
+      final client = _http ?? http.Client();
+      final timer = Timer(deadline, () {
+        if (!abort.isCompleted) abort.complete();
+      });
+      try {
+        // The deadline is enforced twice: the abort above cancels a client that honours it, and
+        // `timeout` still ends the wait for one that does not (a test double, a custom client).
+        return await (() async {
+          final streamed = await client.send(request);
+          return http.Response.fromStream(streamed);
+        })().timeout(deadline + _abortGrace);
+      } on TimeoutException {
+        if (!abort.isCompleted) abort.complete();
+        rethrow;
+      } on http.RequestAbortedException {
+        throw TimeoutException('request aborted after the deadline', deadline);
+      } finally {
+        timer.cancel();
+        if (ownClient) client.close();
+      }
     }
 
     try {
@@ -137,9 +151,18 @@ class AuraApiClient {
     } on TimeoutException {
       throw AuraApiError.unreachable(
         'no answer within ${deadline.inSeconds > 0 ? '${deadline.inSeconds} s' : '${deadline.inMilliseconds} ms'}',
+        correlation,
+        writeKey,
       );
+    } on ArgumentError {
+      rethrow;
     } catch (e) {
-      throw AuraApiError.unreachable(e);
+      // Only a failure of the network is "unreachable" (W-12). Anything else -- a token,
+      // attestation or encoding error -- is this device's own and is reported as such.
+      if (isUnreachableBackendError(e)) {
+        throw AuraApiError.unreachable(e, correlation, writeKey);
+      }
+      throw AuraApiError.client(e, correlation);
     }
   }
 

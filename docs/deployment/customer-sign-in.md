@@ -109,6 +109,62 @@ Re-running the import before each release is still cheap and keeps Firebase tidy
 **Roll back:** the import only adds Firebase users. Delete them with
 `firebase_admin.auth.delete_users([...uids])`. Nothing in AURA changes.
 
+## Before inviting existing customers (continuity check, audit W-06)
+
+**Status: built and unit-tested, not run against any real data.** Nothing here proves that a
+returning customer reaches their data; only the owner's run below, plus a real sign-in per sampled
+account, can.
+
+**When does a second, empty account appear?** (read from `services/security.py`,
+`api/v2/auth.py`, `infrastructure/db/user_repo.py`; an account is a `users` row keyed by
+`auth_subject`)
+- **By uid, always.** `/consumer/token` signs the person in as the Firebase **uid**
+  (`canonical_subject`). A uid with no `users` row gets a new one on first sight.
+- **Rescue by Google subject, only when:** the token carries a `google.com` identity, that Google
+  `sub` already is a `users.auth_subject`, **and the Firebase uid has no row of its own**. Then the
+  session is the old subject. Once the uid has its own row (any earlier sign-in or path created it),
+  the rescue never applies again and that person is split for good.
+- **By email: never.** Nothing links accounts on an email match, and that is deliberate: an email is
+  only as good as `email_verified` (Apple, email/password), so linking would let whoever registers an
+  address take over its owner's data. `users.email` is unique, so when a new uid arrives with an
+  address another row holds, the row insert fails on the exact match, `_persist_user` logs
+  "failed to persist authenticated user", and **the token is still issued**. A later path
+  (`ensure_user_id`) then creates the row under an `@unknown.local` placeholder. Result: signed in,
+  empty account, no warning to the person. A case-different address is not even blocked.
+- **Firebase side:** "Link accounts that use the same email" keeps one *Firebase* account per
+  address; it does not make that uid equal the old subject. Only the import (step 5) does.
+- **Not detected by the backend, by design:** it will not guess a link. It now logs one warning when a
+  new subject signs in with an email another subject holds ("new subject … signed in with an email
+  already held by subject …; NOT linked", subjects and flags only, no address). Linking was **not**
+  implemented; if wanted, it needs a design that requires `email_verified` from a provider that
+  proves the address *and* the old account's own re-authentication, with an audit record.
+
+**The check (read-only; owner runs it).** `aura_backend/scripts/audit_user_continuity.py` reads
+`users` inside a `READ ONLY` transaction and, with `--firebase`, only *lists* Firebase users. Credentials
+come from the environment only (`AURA_DATABASE_URL`, `FIREBASE_CREDENTIALS_JSON`); nothing secret and
+no full address is printed.
+
+```bash
+cd aura_backend
+railway run --service AURA-AI -- python scripts/audit_user_continuity.py                 # database only
+FIREBASE_CREDENTIALS_JSON="$(cat service-account.json)" \
+  railway run --service AURA-AI -- python scripts/audit_user_continuity.py --firebase    # the real check
+```
+
+Exit 0: no HIGH finding. Exit 2: at least one HIGH. Exit 1: error.
+
+| Finding | Meaning | Action |
+|---|---|---|
+| `HIGH split-account` | the Firebase uid for this person already has its own AURA account | the person already has two; decide by hand which holds the data. Never auto-merge |
+| `HIGH uid-differs-from-subject` | Firebase has this person (by Google identity or email) under another uid | resolve before inviting: delete the stray Firebase user if unused, re-run the import |
+| `HIGH duplicate-email` | two `users` rows share an address (case-insensitively) | by hand; merging joins two people's data |
+| `MEDIUM not-in-firebase` | no Firebase user with this uid | run the import (step 5); until then only the Google-identity rescue applies |
+| `INFO placeholder-email` | `@unknown.local` stand-in | none; replaced on a verified sign-in |
+
+Run it **after** step 5's import and again right before the invitation; sample a few accounts with a
+real Google sign-in (Verify, above). A clean run still does not cover anyone who signs in with Apple
+or a password under an address that Google already owns: that is refused by Firebase, not split.
+
 ## What the backend now enforces
 
 - **The customer web route** is `/api/v3/auth/consumer/token`:

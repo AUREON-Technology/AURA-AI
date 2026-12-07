@@ -150,6 +150,24 @@ checksum makes an un-bumped edit detectable, and telemetry records which version
 
 ---
 
+## Delegation (`delegate_to_agent`)
+
+The orchestrator can hand a self-contained sub-task to a specialist persona (`tools/delegation.py`).
+It runs the kernel again as that persona, so every control of a normal turn applies to it: the input
+guards, the Engineer's consent check, persona-bound capabilities (ADR-058), and a risk ceiling and
+tool grant that are the **intersection** of both personas', never the union. Depth is capped at
+`AURA_REASONING_MAX_DELEGATION_DEPTH` (default 1), the tool's deadline is
+`delegation_deadline_s` (default 180 s), taint is inherited, and the sub-turn is charged to the turn
+that started it (`TurnBudget.parent`).
+
+**Known limit: a delegated write that needs the person's confirmation is not supported.** A sub-turn
+whose plan would need confirmation (a task, finance or health write, any Engineer write) is refused
+with "delegation does not support nested confirmation", because the confirmation card belongs to
+the parent turn and there is no way to approve a call inside a stateless sub-turn. Delegation is
+therefore for read-only sub-tasks. The orchestrator's prompt says so (`system.orchestrator` 1.3.0):
+it handles writes itself through planning. Tests: `tests/unit/test_delegation.py`,
+`tests/unit/test_delegation_controls.py`.
+
 ## Conventions
 
 **Errors are typed.** Every failure is an `AuraError` subclass with a stable `kind` slug (used
@@ -222,6 +240,24 @@ deployment that never trains does not install.
 | Where is everything wired? | `container.py` |
 | How do persistent engineer workspaces work? | ADR-013, ADR-014, `adapters/docker_sandbox.py`, `domain/engineering.py`, `adapters/postgres_workspaces.py` |
 | How does the desktop Engineer agent reach the user's machine? | ADR-011, `adapters/host_agent.py`, `aura_hostd/` |
+
+## Migration downgrades that delete data
+
+`alembic downgrade` refuses to run past any revision whose `downgrade()` drops a table or column or
+deletes rows, unless you opt in (KAN-80). The guard reads each revision's `downgrade()` source
+(`infrastructure/db/downgrade_guard.py`, attached in `alembic/env.py`), so a new migration is covered
+without anyone extending a list. It runs before any step, in online and `--sql` mode, and names every
+revision that would lose data. Upgrades are never affected.
+
+```bash
+alembic downgrade 0018                                   # refused: lists 0019, 0020, ...
+AURA_ALLOW_DESTRUCTIVE_DOWNGRADE=true alembic downgrade 0018
+alembic -x allow_destructive=true downgrade 0018         # same, per command
+```
+
+Take a backup first (`docs/deployment/backups.md`). Tests that downgrade on purpose get the opt-in
+from `tests/postgres_migrations.py::alembic`; pass `allow_destructive=False` to see the refusal.
+`0019` and `0030` still refuse on their own while they hold data the downgrade cannot restore.
 
 ## Persistent engineer workspaces
 
