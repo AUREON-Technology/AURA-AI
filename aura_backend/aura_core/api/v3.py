@@ -3059,7 +3059,7 @@ def build_router(container: Any, *, authenticator: Any, rate_limiter: Any = None
     @router.post("/agents/pause")
     async def pause_agents(request: Request, caller: Principal = Depends(principal)) -> JSONResponse:
         """Hold the caller's running agent turns at their next checkpoint (between steps, never
-        inside a tool call). Idempotent; auto-resumes after 15 minutes. Same scope as stop-all:
+        inside a tool call). Idempotent; auto-resumes after 4 minutes. Same scope as stop-all:
         this process's turns, plus other workers' when a shared cache is configured."""
         _refuse_service_key(caller, "pause a person's agent")
         sent = await container.kernel.active_turns.signal(caller.user_id.value, "pause")

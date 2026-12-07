@@ -32,8 +32,11 @@ from typing import Any, Iterator
 __all__ = ["ActiveTurns", "TrackedTurn", "StoppedTurn", "MAX_PAUSE_S", "MAX_REDIRECT_CHARS", "MAX_REDIRECTS"]
 
 #: A pause that nobody resumes ends by itself, so a forgotten phone cannot hold a turn (and the
-#: connection and sandbox behind it) forever. The loop then carries on and says so.
-MAX_PAUSE_S = 900.0
+#: connection and sandbox behind it) forever. The loop then carries on and says so. Kept under every
+#: clock that keeps running while the turn is held and silent: nginx's 300 s read timeout on
+#: ``/chat/stream`` (600 s on ``/chat``) and half of the task timeout (900 s), the loop's own deadline
+#: counting pause time too (AG-026; ``tests/unit/test_pause_limit.py`` pins the relation).
+MAX_PAUSE_S = 240.0
 
 #: How often a running turn looks for a control event another worker appended. One small Redis read per
 #: running turn per interval; nothing is read when no shared cache is configured.
