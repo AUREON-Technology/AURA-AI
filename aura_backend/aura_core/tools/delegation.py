@@ -41,6 +41,7 @@ from ..agents.registry import AgentRegistry
 from ..agents.tasks import AgentTaskLimitError, AgentTaskManager, TaskResult
 from ..domain.caller_context import CallerContext
 from ..domain.connectors import CONNECTOR_TOKEN_PREFIX
+from ..llm.sensitivity import current_data_scope
 from ..domain.errors import ToolExecutionError
 from ..domain.identifiers import CorrelationId
 from ..domain.tools import (
@@ -257,6 +258,9 @@ def build_delegation_tools(
             # WP8: a delegated sub-turn acts for the same device as its parent, so a phone cannot
             # reach the desktop unheld by going through the orchestrator.
             origin=(context.metadata or {}).get("origin"),
+            # The same open desktop workspace (AG-028): without it an Engineer child works in the
+            # daemon's "first granted root", not the folder the person has open.
+            workspace_root=(context.metadata or {}).get("workspace_root"),
             # The same person's clock: a delegated sub-turn writing a calendar event reads "14:30"
             # in the user's zone, not the server's.
             timezone=context.timezone,
@@ -264,10 +268,24 @@ def build_delegation_tools(
             connector_tokens={key.removeprefix(CONNECTOR_TOKEN_PREFIX): token
                               for key, token in context.credentials.items()
                               if key.startswith(CONNECTOR_TOKEN_PREFIX)},
+            # A child is never less strict than its parent (AG-012): the same local-only demand, the
+            # same routing policy, and a data classification no lower than the parent's by now --
+            # the last also on the background path, which outlives the parent's own scope.
+            require_local=bool((context.metadata or {}).get("require_local")),
+            routing_policy=(context.metadata or {}).get("routing_policy"),
+            inherited_classification=(
+                scope.level if (scope := current_data_scope()) is not None else None),
             # The sub-turn's tokens are the same person's: they count against their plan too.
             on_tokens=(context.metadata or {}).get("on_tokens"),
             admit_child=(context.metadata or {}).get("admit_child"),
         )
+
+        if background:
+            # AG-029: a background child can run for up to 900 s, long after the request that carried
+            # the person's delegated-connector sign-ins has ended. A queued task never stores them
+            # (tasks/runner.py NOT_CARRIED_FIELDS); a background child gets the same: it acts
+            # without those connectors rather than keeping a live sign-in past its request.
+            child_request = dataclasses.replace(child_request, connector_tokens={})
 
         def with_handoff(request: Any, record: Any) -> Any:
             # DATA channel, as context: fenced with the child turn's nonce and put through the
