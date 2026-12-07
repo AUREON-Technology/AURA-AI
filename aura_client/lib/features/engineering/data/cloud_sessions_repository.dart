@@ -30,6 +30,63 @@ final cloudExecutionProvider = Provider<CloudExecution>((ref) {
   return agents is AgentList ? agents.execution : CloudExecution.unknown;
 });
 
+/// Where the copy of a session's repository into its workspace stands (`clone` of a session, and of
+/// `GET|POST /cloud/sessions/{id}/clone`; aura_core/domain/cloud_clone.py `CloneStatus`). It is a
+/// checkout of the repository, not a copy of the conversation (ADR-072).
+class CloudClone {
+  const CloudClone({
+    required this.state,
+    this.phase = '',
+    this.percent,
+    this.reasonCode,
+    this.message,
+    this.attempts = 1,
+  });
+
+  /// Null when the map is not a clone state the server defines (the four states), so a shape this app
+  /// does not know reads as "no clone", never as a half-filled one.
+  static CloudClone? tryParse(Object? raw) {
+    if (raw is! Map) return null;
+    final state = raw['state']?.toString();
+    if (state == null || !const {'queued', 'cloning', 'ready', 'failed'}.contains(state)) return null;
+    String? text(Object? v) {
+      final s = v?.toString();
+      return s == null || s.isEmpty ? null : s;
+    }
+
+    final percent = raw['percent'];
+    return CloudClone(
+      state: state,
+      phase: raw['phase']?.toString() ?? state,
+      percent: percent is num ? percent.toInt().clamp(0, 100) : null,
+      reasonCode: text(raw['reason_code']),
+      message: text(raw['message']),
+      attempts: raw['attempts'] is num ? (raw['attempts'] as num).toInt() : 1,
+    );
+  }
+
+  /// `queued`, `cloning`, `ready` or `failed`.
+  final String state;
+
+  /// What git is doing (`counting`, `receiving`, ...). Free-form on the server and not to switch on.
+  final String phase;
+
+  /// 0 to 100 where git reports one for the current step.
+  final int? percent;
+
+  /// Why it failed: `clone_repo_too_large`, `clone_too_many_files`, `clone_timeout`, `clone_failed`,
+  /// `clone_interrupted`; any other is kept as sent.
+  final String? reasonCode;
+
+  /// The server's own wording of the failure (English).
+  final String? message;
+  final int attempts;
+
+  bool get isActive => state == 'queued' || state == 'cloning';
+  bool get isReady => state == 'ready';
+  bool get isFailed => state == 'failed';
+}
+
 /// One cloud session as `/cloud/sessions` shows it. [text], [output] and [events] come only from
 /// the single-session read.
 class CloudSession {
@@ -44,6 +101,7 @@ class CloudSession {
     this.created = false,
     this.updatedAt,
     this.archived = false,
+    this.clone,
   });
 
   factory CloudSession.fromJson(Map<String, dynamic> json) => CloudSession(
@@ -60,6 +118,7 @@ class CloudSession {
         created: json['created'] == true,
         updatedAt: DateTime.tryParse(json['updated_at']?.toString() ?? '')?.toLocal(),
         archived: json['archived_at'] != null,
+        clone: CloudClone.tryParse(json['clone']),
       );
 
   final String sessionId;
@@ -81,6 +140,9 @@ class CloudSession {
 
   /// The person archived it: it no longer holds its repository's slot.
   final bool archived;
+
+  /// The repository checkout's state; null until a clone was started (and from an older server).
+  final CloudClone? clone;
 }
 
 /// `/api/v3/cloud/sessions`, through [AuraApiClient] (JWT, attestation, one retry on 401, a
@@ -113,6 +175,27 @@ class CloudSessionsClient {
   Future<void> delete(String id) async {
     await _api.json(method: 'DELETE', path: '$base/${Uri.encodeComponent(id)}');
   }
+
+  /// `POST /cloud/sessions/{id}/clone`: starts copying the session's repository into its workspace
+  /// (or retries a failed copy). Answers at once: 202 when one was started, 200 when one is already
+  /// running or done; either way the state comes back. Throws [AuraApiError]: one of
+  /// [kCloudRefusalCodes] (the same per-request gate as opening a workspace), or 404 when this
+  /// deployment has no cloning or the session is not the caller's.
+  Future<CloudClone> startClone(String id) async {
+    final decoded = await _api.json(method: 'POST', path: '/api/v3/cloud/sessions/${Uri.encodeComponent(id)}/clone');
+    return _cloneOf(decoded);
+  }
+
+  /// `GET /cloud/sessions/{id}/clone`: the state now, or null when no clone was ever started. Throws
+  /// [AuraApiError] (404: this deployment has no cloning).
+  Future<CloudClone?> cloneStatus(String id) async {
+    final decoded = await _api.json(method: 'GET', path: '/api/v3/cloud/sessions/${Uri.encodeComponent(id)}/clone');
+    return CloudClone.tryParse(decoded['clone']);
+  }
+
+  static CloudClone _cloneOf(Map<String, dynamic> decoded) =>
+      CloudClone.tryParse(decoded['clone']) ??
+      (throw const AuraApiError(error: 'bad_response', message: 'bad_response', retryable: false));
 }
 
 final cloudSessionsClientProvider = Provider<CloudSessionsClient>(

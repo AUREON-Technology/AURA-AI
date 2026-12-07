@@ -1,6 +1,7 @@
 import 'dart:convert';
 
 import 'package:aura_client/core/platform/client_language.dart';
+import 'package:aura_client/features/chat/data/chat_connection_error.dart' show isUnreachableBackendError;
 import 'package:aura_client/l10n/l10n.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -11,6 +12,7 @@ import '../../config/backend_url_provider.dart';
 import '../../network/aura_api_error.dart';
 import '../../security/device_validation_service.dart';
 import 'speech_text.dart';
+import 'voice_task.dart';
 
 /// Outcome of `POST /api/v3/voice/speak`. [audio] is WAV bytes on success;
 /// [errorMessage] is a short, user-facing reason on failure.
@@ -110,6 +112,67 @@ class VoiceClient {
       return null;
     }
   }
+
+  /// `POST /api/v3/voice/task` with a typed or already-transcribed request: the structured task the
+  /// server read out of [text], **never started** (`started` is always false) and safe to ask again
+  /// with more text -- the route keeps nothing between calls. [language] is the optional `en`/`ar`
+  /// hint; left out, the server reads the language from the text's script. [refine] lets the server
+  /// use a model to tidy the extraction (it falls back to its deterministic reading either way).
+  ///
+  /// Sent as a url-encoded form (the route takes `file` or `text` as form fields), through the same
+  /// token and device-attestation headers as the other voice calls. Throws [AuraApiError] for every
+  /// refusal (422 for empty or over-long text, 429 when over the voice rate limit, 413 for an
+  /// over-size body) and when the server cannot be reached.
+  Future<VoiceTaskDraft> extractTask(String text, {String? language, bool refine = true}) async {
+    final tokens = _ref.read(tokenManagerProvider);
+    Future<http.Response> send() async {
+      final token = await tokens.getValidAccessToken();
+      final request = http.Request('POST', Uri.parse('$_backendUrl/task'))
+        ..bodyFields = {
+          'text': text,
+          if (language != null && language.trim().isNotEmpty) 'language': language.trim(),
+          'refine': refine ? 'true' : 'false',
+        };
+      request.headers.addAll(await _headers(token));
+      final ownClient = _http == null;
+      final client = _http ?? http.Client();
+      try {
+        return await http.Response.fromStream(await client.send(request));
+      } finally {
+        if (ownClient) client.close();
+      }
+    }
+
+    try {
+      var response = await send().timeout(extractTaskTimeout);
+      if (response.statusCode == 401) {
+        tokens.invalidateAccessToken();
+        response = await send().timeout(extractTaskTimeout);
+      }
+      if (response.statusCode < 200 || response.statusCode >= 300) {
+        throw AuraApiError.fromResponse(
+          statusCode: response.statusCode,
+          body: response.body,
+          retryAfterHeader: response.headers['retry-after'],
+          correlationId: response.headers['x-correlation-id'],
+        );
+      }
+      final parsed = VoiceTaskDraft.tryParse(jsonDecode(utf8.decode(response.bodyBytes)));
+      if (parsed == null) {
+        throw const AuraApiError(error: 'bad_response', message: 'bad_response', retryable: false);
+      }
+      return parsed;
+    } on AuraApiError {
+      rethrow;
+    } catch (e) {
+      if (isUnreachableBackendError(e)) throw AuraApiError.unreachable(e);
+      throw AuraApiError.client(e);
+    }
+  }
+
+  /// A refinement may call the model, which on the CPU-only deployment is slow; bounded so a stalled
+  /// server cannot leave the screen waiting for ever.
+  static const extractTaskTimeout = Duration(seconds: 90);
 
   /// Synthesizes a reply to WAV bytes for playback.
   Future<VoiceSpeakResult> speak(String text, {String? voice}) async {

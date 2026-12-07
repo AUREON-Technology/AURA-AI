@@ -14739,6 +14739,522 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Optional comment'**
   String get chatFeedbackComment;
+
+  /// Engineer menu entry and title of the page listing work handed to other agents in the background
+  ///
+  /// In en, this message translates to:
+  /// **'Background tasks'**
+  String get engineerMenuBackgroundTasks;
+
+  /// Background tasks: explanation above the list
+  ///
+  /// In en, this message translates to:
+  /// **'Work the assistant handed to another agent to finish in the background. Finished tasks stay here for about an hour.'**
+  String get bgTasksIntro;
+
+  /// Background tasks: empty list title
+  ///
+  /// In en, this message translates to:
+  /// **'No background tasks'**
+  String get bgTasksEmptyTitle;
+
+  /// Background tasks: empty list message
+  ///
+  /// In en, this message translates to:
+  /// **'When the assistant hands work to another agent to do in the background, it shows up here.'**
+  String get bgTasksEmptyMessage;
+
+  /// Background tasks: shown when the server does not offer them
+  ///
+  /// In en, this message translates to:
+  /// **'Background tasks are not turned on'**
+  String get bgTasksUnavailableTitle;
+
+  /// Background tasks: message when the server does not offer them
+  ///
+  /// In en, this message translates to:
+  /// **'This server does not run background tasks, so there is nothing to show here.'**
+  String get bgTasksUnavailableMessage;
+
+  /// Background task status
+  ///
+  /// In en, this message translates to:
+  /// **'Waiting'**
+  String get bgTaskStatusQueued;
+
+  /// Background task status
+  ///
+  /// In en, this message translates to:
+  /// **'Running'**
+  String get bgTaskStatusRunning;
+
+  /// Background task status: a cancel was requested
+  ///
+  /// In en, this message translates to:
+  /// **'Stopping'**
+  String get bgTaskStatusStopping;
+
+  /// Background task status
+  ///
+  /// In en, this message translates to:
+  /// **'Finished'**
+  String get bgTaskStatusSucceeded;
+
+  /// Background task status
+  ///
+  /// In en, this message translates to:
+  /// **'Failed'**
+  String get bgTaskStatusFailed;
+
+  /// Background task status
+  ///
+  /// In en, this message translates to:
+  /// **'Cancelled'**
+  String get bgTaskStatusCancelled;
+
+  /// Background task status: the server restarted or lost the worker
+  ///
+  /// In en, this message translates to:
+  /// **'Interrupted'**
+  String get bgTaskStatusInterrupted;
+
+  /// Background task: which agent it was handed to
+  ///
+  /// In en, this message translates to:
+  /// **'Agent: {agent}'**
+  String bgTaskAgent(String agent);
+
+  /// Background task: start time
+  ///
+  /// In en, this message translates to:
+  /// **'Started {when}'**
+  String bgTaskStarted(String when);
+
+  /// Background task: end time, after the start time on the same line
+  ///
+  /// In en, this message translates to:
+  /// **'ended {when}'**
+  String bgTaskEnded(String when);
+
+  /// Background task detail section
+  ///
+  /// In en, this message translates to:
+  /// **'What it was asked to do'**
+  String get bgTaskRequest;
+
+  /// Background task detail section
+  ///
+  /// In en, this message translates to:
+  /// **'Result'**
+  String get bgTaskResult;
+
+  /// Background task detail section
+  ///
+  /// In en, this message translates to:
+  /// **'What went wrong'**
+  String get bgTaskError;
+
+  /// Background task finished with an empty answer
+  ///
+  /// In en, this message translates to:
+  /// **'It finished without any text to show.'**
+  String get bgTaskNoResult;
+
+  /// Background task expired on the server
+  ///
+  /// In en, this message translates to:
+  /// **'This task is no longer available. Finished tasks are kept for about an hour.'**
+  String get bgTaskGone;
+
+  /// Background task cancel button
+  ///
+  /// In en, this message translates to:
+  /// **'Cancel task'**
+  String get bgTaskCancel;
+
+  /// Background task cancel dialog title
+  ///
+  /// In en, this message translates to:
+  /// **'Cancel this task?'**
+  String get bgTaskCancelTitle;
+
+  /// Background task cancel dialog message
+  ///
+  /// In en, this message translates to:
+  /// **'The agent stops as soon as it can. Anything it already did is not undone.'**
+  String get bgTaskCancelMessage;
+
+  /// Background task cancel dialog confirm button
+  ///
+  /// In en, this message translates to:
+  /// **'Cancel task'**
+  String get bgTaskCancelConfirm;
+
+  /// Background task cancel dialog dismiss button
+  ///
+  /// In en, this message translates to:
+  /// **'Keep running'**
+  String get bgTaskKeepRunning;
+
+  /// Background task: a cancel was sent and the task has not stopped yet
+  ///
+  /// In en, this message translates to:
+  /// **'Stop requested. It ends within a few seconds.'**
+  String get bgTaskCancelRequested;
+
+  /// Snackbar after a background task was cancelled
+  ///
+  /// In en, this message translates to:
+  /// **'Task cancelled.'**
+  String get bgTaskCancelled;
+
+  /// Describe a task screen title, Tasks button and Engineer menu entry
+  ///
+  /// In en, this message translates to:
+  /// **'Describe a task'**
+  String get voiceTaskTitle;
+
+  /// Describe a task: explanation at the top
+  ///
+  /// In en, this message translates to:
+  /// **'Say or type what you want done. AURA reads it, asks about anything that is missing, and sends nothing until you confirm.'**
+  String get voiceTaskIntro;
+
+  /// Describe a task: text field hint
+  ///
+  /// In en, this message translates to:
+  /// **'What should the agent do?'**
+  String get voiceTaskHint;
+
+  /// Describe a task: button that sends the text to be read into a task
+  ///
+  /// In en, this message translates to:
+  /// **'Check my request'**
+  String get voiceTaskCheck;
+
+  /// Describe a task: heading above the questions
+  ///
+  /// In en, this message translates to:
+  /// **'A few things to settle first'**
+  String get voiceTaskQuestionsTitle;
+
+  /// Describe a task: answer field hint
+  ///
+  /// In en, this message translates to:
+  /// **'Your answer'**
+  String get voiceTaskAnswerHint;
+
+  /// Describe a task: re-check with the answers added
+  ///
+  /// In en, this message translates to:
+  /// **'Check again'**
+  String get voiceTaskCheckAgain;
+
+  /// Describe a task: continue without settling every question
+  ///
+  /// In en, this message translates to:
+  /// **'Use it as written'**
+  String get voiceTaskUseAsWritten;
+
+  /// Describe a task: explains what Use it as written does
+  ///
+  /// In en, this message translates to:
+  /// **'Your words and answers go out as they are. The agent may still ask you about what is unclear.'**
+  String get voiceTaskUseAsWrittenNote;
+
+  /// Describe a task: shown when Check again is pressed with no answers
+  ///
+  /// In en, this message translates to:
+  /// **'Answer at least one question, or use it as written.'**
+  String get voiceTaskAnswerNeeded;
+
+  /// Describe a task: confirmation heading
+  ///
+  /// In en, this message translates to:
+  /// **'Ready to send'**
+  String get voiceTaskConfirmTitle;
+
+  /// Describe a task: label above the task text to confirm
+  ///
+  /// In en, this message translates to:
+  /// **'The task'**
+  String get voiceTaskTaskLabel;
+
+  /// Describe a task: priority label
+  ///
+  /// In en, this message translates to:
+  /// **'Priority'**
+  String get voiceTaskPriorityLabel;
+
+  /// Task priority
+  ///
+  /// In en, this message translates to:
+  /// **'High'**
+  String get voiceTaskPriorityHigh;
+
+  /// Task priority
+  ///
+  /// In en, this message translates to:
+  /// **'Normal'**
+  String get voiceTaskPriorityNormal;
+
+  /// Task priority
+  ///
+  /// In en, this message translates to:
+  /// **'Low'**
+  String get voiceTaskPriorityLow;
+
+  /// Describe a task: the confirm button that sends it
+  ///
+  /// In en, this message translates to:
+  /// **'Send task'**
+  String get voiceTaskSend;
+
+  /// Describe a task: go back to the text
+  ///
+  /// In en, this message translates to:
+  /// **'Edit'**
+  String get voiceTaskEdit;
+
+  /// Describe a task: says where the task goes
+  ///
+  /// In en, this message translates to:
+  /// **'It goes to the analyst, who writes a plan for you to approve before anything is built.'**
+  String get voiceTaskPlanNote;
+
+  /// Deliverable choice
+  ///
+  /// In en, this message translates to:
+  /// **'A pull request'**
+  String get voiceTaskOptionPullRequest;
+
+  /// Deliverable choice
+  ///
+  /// In en, this message translates to:
+  /// **'A summary'**
+  String get voiceTaskOptionSummary;
+
+  /// Deliverable choice
+  ///
+  /// In en, this message translates to:
+  /// **'A report'**
+  String get voiceTaskOptionReport;
+
+  /// Deliverable choice
+  ///
+  /// In en, this message translates to:
+  /// **'A document'**
+  String get voiceTaskOptionDocument;
+
+  /// Deliverable choice
+  ///
+  /// In en, this message translates to:
+  /// **'An answer'**
+  String get voiceTaskOptionAnswer;
+
+  /// Agent run status
+  ///
+  /// In en, this message translates to:
+  /// **'Cancelled'**
+  String get runStatusCancelled;
+
+  /// Agent run status: the loop was repeating itself and stopped on purpose
+  ///
+  /// In en, this message translates to:
+  /// **'Stopped, going in circles'**
+  String get runStatusStuck;
+
+  /// Run timeline: live updates are on
+  ///
+  /// In en, this message translates to:
+  /// **'Following live'**
+  String get runLiveFollowing;
+
+  /// Run timeline: live updates are paused
+  ///
+  /// In en, this message translates to:
+  /// **'Live updates paused'**
+  String get runLivePaused;
+
+  /// Run timeline: pause live updates
+  ///
+  /// In en, this message translates to:
+  /// **'Pause'**
+  String get runLivePause;
+
+  /// Run timeline: resume live updates
+  ///
+  /// In en, this message translates to:
+  /// **'Follow live'**
+  String get runLiveFollow;
+
+  /// Run timeline: the live read failed
+  ///
+  /// In en, this message translates to:
+  /// **'Live updates stopped. The run itself is not affected.'**
+  String get runLiveLost;
+
+  /// Run timeline: cancel a running run
+  ///
+  /// In en, this message translates to:
+  /// **'Cancel run'**
+  String get runCancel;
+
+  /// Run cancel dialog title
+  ///
+  /// In en, this message translates to:
+  /// **'Cancel this run?'**
+  String get runCancelTitle;
+
+  /// Run cancel dialog message
+  ///
+  /// In en, this message translates to:
+  /// **'The run stops at its next step. A step that is already running finishes first, and nothing it already did is undone.'**
+  String get runCancelMessage;
+
+  /// Run cancel dialog dismiss button
+  ///
+  /// In en, this message translates to:
+  /// **'Keep running'**
+  String get runCancelKeep;
+
+  /// Run cancel: accepted
+  ///
+  /// In en, this message translates to:
+  /// **'Stop requested. The run ends at its next step.'**
+  String get runCancelRequested;
+
+  /// Run cancel: the server closed an orphaned run
+  ///
+  /// In en, this message translates to:
+  /// **'This run had lost its worker. It is closed now.'**
+  String get runCancelOrphaned;
+
+  /// Run cancel: too late
+  ///
+  /// In en, this message translates to:
+  /// **'This run had already finished.'**
+  String get runCancelAlreadyFinished;
+
+  /// Run cancel: not supported on this deployment
+  ///
+  /// In en, this message translates to:
+  /// **'This server cannot cancel runs.'**
+  String get runCancelUnavailable;
+
+  /// Run history view switch: the searchable list
+  ///
+  /// In en, this message translates to:
+  /// **'Runs'**
+  String get runViewList;
+
+  /// Run history view switch: runs grouped by day
+  ///
+  /// In en, this message translates to:
+  /// **'By day'**
+  String get runViewByDay;
+
+  /// Run history by day: empty
+  ///
+  /// In en, this message translates to:
+  /// **'No runs in the last 14 days'**
+  String get runDaysEmpty;
+
+  /// Run history by day: what is shown
+  ///
+  /// In en, this message translates to:
+  /// **'The last 14 days, grouped by UTC day.'**
+  String get runDaysNote;
+
+  /// Run history by day: one day's totals
+  ///
+  /// In en, this message translates to:
+  /// **'{runs} runs · {tools} tool calls · {tokens} tokens'**
+  String runDaySummary(int runs, int tools, int tokens);
+
+  /// Cloud session: the section about copying the repository into the workspace
+  ///
+  /// In en, this message translates to:
+  /// **'Repository checkout'**
+  String get cloudCloneTitle;
+
+  /// Cloud session: no clone started
+  ///
+  /// In en, this message translates to:
+  /// **'The repository has not been copied into the workspace yet.'**
+  String get cloudCloneNone;
+
+  /// Cloud session: start cloning the repository
+  ///
+  /// In en, this message translates to:
+  /// **'Copy repository'**
+  String get cloudCloneStart;
+
+  /// Cloud session: clone in progress
+  ///
+  /// In en, this message translates to:
+  /// **'Copying the repository…'**
+  String get cloudCloneRunning;
+
+  /// Cloud session: clone progress percentage
+  ///
+  /// In en, this message translates to:
+  /// **'{percent}%'**
+  String cloudClonePercent(int percent);
+
+  /// Cloud session: clone finished
+  ///
+  /// In en, this message translates to:
+  /// **'The repository is in the workspace.'**
+  String get cloudCloneReady;
+
+  /// Cloud session clone failure: clone_repo_too_large
+  ///
+  /// In en, this message translates to:
+  /// **'The repository is too large to copy.'**
+  String get cloudCloneFailedTooLarge;
+
+  /// Cloud session clone failure: clone_too_many_files
+  ///
+  /// In en, this message translates to:
+  /// **'The repository has too many files to copy.'**
+  String get cloudCloneFailedTooManyFiles;
+
+  /// Cloud session clone failure: clone_timeout
+  ///
+  /// In en, this message translates to:
+  /// **'Copying took too long and was stopped.'**
+  String get cloudCloneFailedTimeout;
+
+  /// Cloud session clone failure: clone_interrupted
+  ///
+  /// In en, this message translates to:
+  /// **'Copying was interrupted when the server restarted.'**
+  String get cloudCloneFailedInterrupted;
+
+  /// Cloud session clone failure: clone_failed or any other code
+  ///
+  /// In en, this message translates to:
+  /// **'The repository could not be copied.'**
+  String get cloudCloneFailedOther;
+
+  /// Cloud session: the server has no cloning (404)
+  ///
+  /// In en, this message translates to:
+  /// **'Copying the repository is not available on this server.'**
+  String get cloudCloneUnavailable;
+
+  /// Cloud session: the clone status read failed
+  ///
+  /// In en, this message translates to:
+  /// **'Could not check how the copy is going. The copy itself is not affected.'**
+  String get cloudCloneLost;
+
+  /// Cloud session: starting the clone failed
+  ///
+  /// In en, this message translates to:
+  /// **'Couldn\'t start copying the repository.'**
+  String get cloudCloneStartFailed;
 }
 
 class _AppLocalizationsDelegate

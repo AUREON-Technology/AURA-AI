@@ -100,6 +100,15 @@ class _AgentTasksPageState extends ConsumerState<AgentTasksPage> {
               expand: true,
               onPressed: () => context.push('/engineer-tasks/new'),
             ),
+            const SizedBox(height: AuraSpacing.sm),
+            AuraButton(
+              key: const ValueKey('agent-tasks-describe'),
+              label: l10n.voiceTaskTitle,
+              icon: Icons.record_voice_over_outlined,
+              variant: AuraButtonVariant.secondary,
+              expand: true,
+              onPressed: () => context.push('/engineer-tasks/describe'),
+            ),
             const SizedBox(height: AuraSpacing.md),
             AuraTextField(
               controller: _goal,

@@ -8715,4 +8715,292 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get chatFeedbackComment => 'Optional comment';
+
+  @override
+  String get engineerMenuBackgroundTasks => 'Background tasks';
+
+  @override
+  String get bgTasksIntro =>
+      'Work the assistant handed to another agent to finish in the background. Finished tasks stay here for about an hour.';
+
+  @override
+  String get bgTasksEmptyTitle => 'No background tasks';
+
+  @override
+  String get bgTasksEmptyMessage =>
+      'When the assistant hands work to another agent to do in the background, it shows up here.';
+
+  @override
+  String get bgTasksUnavailableTitle => 'Background tasks are not turned on';
+
+  @override
+  String get bgTasksUnavailableMessage =>
+      'This server does not run background tasks, so there is nothing to show here.';
+
+  @override
+  String get bgTaskStatusQueued => 'Waiting';
+
+  @override
+  String get bgTaskStatusRunning => 'Running';
+
+  @override
+  String get bgTaskStatusStopping => 'Stopping';
+
+  @override
+  String get bgTaskStatusSucceeded => 'Finished';
+
+  @override
+  String get bgTaskStatusFailed => 'Failed';
+
+  @override
+  String get bgTaskStatusCancelled => 'Cancelled';
+
+  @override
+  String get bgTaskStatusInterrupted => 'Interrupted';
+
+  @override
+  String bgTaskAgent(String agent) {
+    return 'Agent: $agent';
+  }
+
+  @override
+  String bgTaskStarted(String when) {
+    return 'Started $when';
+  }
+
+  @override
+  String bgTaskEnded(String when) {
+    return 'ended $when';
+  }
+
+  @override
+  String get bgTaskRequest => 'What it was asked to do';
+
+  @override
+  String get bgTaskResult => 'Result';
+
+  @override
+  String get bgTaskError => 'What went wrong';
+
+  @override
+  String get bgTaskNoResult => 'It finished without any text to show.';
+
+  @override
+  String get bgTaskGone =>
+      'This task is no longer available. Finished tasks are kept for about an hour.';
+
+  @override
+  String get bgTaskCancel => 'Cancel task';
+
+  @override
+  String get bgTaskCancelTitle => 'Cancel this task?';
+
+  @override
+  String get bgTaskCancelMessage =>
+      'The agent stops as soon as it can. Anything it already did is not undone.';
+
+  @override
+  String get bgTaskCancelConfirm => 'Cancel task';
+
+  @override
+  String get bgTaskKeepRunning => 'Keep running';
+
+  @override
+  String get bgTaskCancelRequested =>
+      'Stop requested. It ends within a few seconds.';
+
+  @override
+  String get bgTaskCancelled => 'Task cancelled.';
+
+  @override
+  String get voiceTaskTitle => 'Describe a task';
+
+  @override
+  String get voiceTaskIntro =>
+      'Say or type what you want done. AURA reads it, asks about anything that is missing, and sends nothing until you confirm.';
+
+  @override
+  String get voiceTaskHint => 'What should the agent do?';
+
+  @override
+  String get voiceTaskCheck => 'Check my request';
+
+  @override
+  String get voiceTaskQuestionsTitle => 'A few things to settle first';
+
+  @override
+  String get voiceTaskAnswerHint => 'Your answer';
+
+  @override
+  String get voiceTaskCheckAgain => 'Check again';
+
+  @override
+  String get voiceTaskUseAsWritten => 'Use it as written';
+
+  @override
+  String get voiceTaskUseAsWrittenNote =>
+      'Your words and answers go out as they are. The agent may still ask you about what is unclear.';
+
+  @override
+  String get voiceTaskAnswerNeeded =>
+      'Answer at least one question, or use it as written.';
+
+  @override
+  String get voiceTaskConfirmTitle => 'Ready to send';
+
+  @override
+  String get voiceTaskTaskLabel => 'The task';
+
+  @override
+  String get voiceTaskPriorityLabel => 'Priority';
+
+  @override
+  String get voiceTaskPriorityHigh => 'High';
+
+  @override
+  String get voiceTaskPriorityNormal => 'Normal';
+
+  @override
+  String get voiceTaskPriorityLow => 'Low';
+
+  @override
+  String get voiceTaskSend => 'Send task';
+
+  @override
+  String get voiceTaskEdit => 'Edit';
+
+  @override
+  String get voiceTaskPlanNote =>
+      'It goes to the analyst, who writes a plan for you to approve before anything is built.';
+
+  @override
+  String get voiceTaskOptionPullRequest => 'A pull request';
+
+  @override
+  String get voiceTaskOptionSummary => 'A summary';
+
+  @override
+  String get voiceTaskOptionReport => 'A report';
+
+  @override
+  String get voiceTaskOptionDocument => 'A document';
+
+  @override
+  String get voiceTaskOptionAnswer => 'An answer';
+
+  @override
+  String get runStatusCancelled => 'Cancelled';
+
+  @override
+  String get runStatusStuck => 'Stopped, going in circles';
+
+  @override
+  String get runLiveFollowing => 'Following live';
+
+  @override
+  String get runLivePaused => 'Live updates paused';
+
+  @override
+  String get runLivePause => 'Pause';
+
+  @override
+  String get runLiveFollow => 'Follow live';
+
+  @override
+  String get runLiveLost =>
+      'Live updates stopped. The run itself is not affected.';
+
+  @override
+  String get runCancel => 'Cancel run';
+
+  @override
+  String get runCancelTitle => 'Cancel this run?';
+
+  @override
+  String get runCancelMessage =>
+      'The run stops at its next step. A step that is already running finishes first, and nothing it already did is undone.';
+
+  @override
+  String get runCancelKeep => 'Keep running';
+
+  @override
+  String get runCancelRequested =>
+      'Stop requested. The run ends at its next step.';
+
+  @override
+  String get runCancelOrphaned =>
+      'This run had lost its worker. It is closed now.';
+
+  @override
+  String get runCancelAlreadyFinished => 'This run had already finished.';
+
+  @override
+  String get runCancelUnavailable => 'This server cannot cancel runs.';
+
+  @override
+  String get runViewList => 'Runs';
+
+  @override
+  String get runViewByDay => 'By day';
+
+  @override
+  String get runDaysEmpty => 'No runs in the last 14 days';
+
+  @override
+  String get runDaysNote => 'The last 14 days, grouped by UTC day.';
+
+  @override
+  String runDaySummary(int runs, int tools, int tokens) {
+    return '$runs runs · $tools tool calls · $tokens tokens';
+  }
+
+  @override
+  String get cloudCloneTitle => 'Repository checkout';
+
+  @override
+  String get cloudCloneNone =>
+      'The repository has not been copied into the workspace yet.';
+
+  @override
+  String get cloudCloneStart => 'Copy repository';
+
+  @override
+  String get cloudCloneRunning => 'Copying the repository…';
+
+  @override
+  String cloudClonePercent(int percent) {
+    return '$percent%';
+  }
+
+  @override
+  String get cloudCloneReady => 'The repository is in the workspace.';
+
+  @override
+  String get cloudCloneFailedTooLarge => 'The repository is too large to copy.';
+
+  @override
+  String get cloudCloneFailedTooManyFiles =>
+      'The repository has too many files to copy.';
+
+  @override
+  String get cloudCloneFailedTimeout =>
+      'Copying took too long and was stopped.';
+
+  @override
+  String get cloudCloneFailedInterrupted =>
+      'Copying was interrupted when the server restarted.';
+
+  @override
+  String get cloudCloneFailedOther => 'The repository could not be copied.';
+
+  @override
+  String get cloudCloneUnavailable =>
+      'Copying the repository is not available on this server.';
+
+  @override
+  String get cloudCloneLost =>
+      'Could not check how the copy is going. The copy itself is not affected.';
+
+  @override
+  String get cloudCloneStartFailed => 'Couldn\'t start copying the repository.';
 }

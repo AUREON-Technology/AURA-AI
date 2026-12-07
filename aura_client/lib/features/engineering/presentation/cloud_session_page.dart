@@ -56,6 +56,7 @@ class CloudSessionPage extends ConsumerStatefulWidget {
     this.initialMessage,
     this.sendInitial = true,
     this.pollGap = const Duration(milliseconds: 400),
+    this.clonePollEvery = const Duration(seconds: 2),
   });
 
   final String sessionId;
@@ -68,6 +69,9 @@ class CloudSessionPage extends ConsumerStatefulWidget {
   /// Pause when the server answered an events request with nothing, so a server that ignores the
   /// long-poll wait cannot make this a busy loop.
   final Duration pollGap;
+
+  /// How often the repository checkout's progress is read while it is running.
+  final Duration clonePollEvery;
 
   @override
   ConsumerState<CloudSessionPage> createState() => _CloudSessionPageState();
@@ -88,6 +92,19 @@ class _CloudSessionPageState extends ConsumerState<CloudSessionPage> {
   String? _status;
   String? _notice;
 
+  /// The repository checkout, as the latest start / poll said; falls back to the record's.
+  CloudClone? _clone;
+  Timer? _cloneTimer;
+  bool _cloneBusy = false;
+  bool _clonePolling = false;
+
+  /// The server has no cloning (404): said once, no button.
+  bool _cloneUnavailable = false;
+
+  /// The last status read failed: say so and offer to check again (the copy itself is unaffected).
+  bool _cloneLost = false;
+  String? _cloneNotice;
+
   @override
   void initState() {
     super.initState();
@@ -105,6 +122,7 @@ class _CloudSessionPageState extends ConsumerState<CloudSessionPage> {
   void dispose() {
     // Leaving ends only this follower; the turn keeps running on the server.
     _following = false;
+    _cloneTimer?.cancel();
     _controller.dispose();
     super.dispose();
   }
@@ -211,6 +229,156 @@ class _CloudSessionPageState extends ConsumerState<CloudSessionPage> {
     }
   }
 
+  void _scheduleClonePoll() {
+    _cloneTimer?.cancel();
+    _cloneTimer = Timer(widget.clonePollEvery, _pollClone);
+  }
+
+  Future<void> _pollClone() async {
+    _cloneTimer = null;
+    if (!mounted || _clonePolling) return;
+    _clonePolling = true;
+    try {
+      final read = await ref.read(cloudSessionsClientProvider).cloneStatus(widget.sessionId);
+      if (!mounted) return;
+      setState(() {
+        _cloneLost = false;
+        if (read != null) _clone = read;
+      });
+      if (read != null && read.isActive) _scheduleClonePoll();
+    } on AuraApiError catch (e) {
+      if (!mounted) return;
+      setState(() {
+        if (e.statusCode == 404) {
+          _cloneUnavailable = true;
+        } else {
+          _cloneLost = true;
+        }
+      });
+    } catch (_) {
+      if (mounted) setState(() => _cloneLost = true);
+    } finally {
+      _clonePolling = false;
+    }
+  }
+
+  /// `POST .../clone`: starts the copy, or retries a failed one.
+  Future<void> _startClone() async {
+    final l10n = context.l10n;
+    setState(() {
+      _cloneBusy = true;
+      _cloneNotice = null;
+      _cloneLost = false;
+    });
+    try {
+      final started = await ref.read(cloudSessionsClientProvider).startClone(widget.sessionId);
+      if (!mounted) return;
+      setState(() => _clone = started);
+      if (started.isActive) _scheduleClonePoll();
+    } on AuraApiError catch (e) {
+      if (!mounted) return;
+      setState(() {
+        if (e.statusCode == 404 && cloudRefusalTextFor(l10n, e) == null) {
+          _cloneUnavailable = true;
+        } else {
+          _cloneNotice = cloudRefusalTextFor(l10n, e) ?? l10n.cloudCloneStartFailed;
+        }
+      });
+    } catch (_) {
+      if (mounted) setState(() => _cloneNotice = l10n.cloudCloneStartFailed);
+    } finally {
+      if (mounted) setState(() => _cloneBusy = false);
+    }
+  }
+
+  /// The words for why a copy failed: each code the server defines has its own; another one reads as
+  /// the general failure (the server's English message is not shown in a translated page).
+  String _cloneFailureText(CloudClone clone) {
+    final l10n = context.l10n;
+    return switch (clone.reasonCode) {
+      'clone_repo_too_large' => l10n.cloudCloneFailedTooLarge,
+      'clone_too_many_files' => l10n.cloudCloneFailedTooManyFiles,
+      'clone_timeout' => l10n.cloudCloneFailedTimeout,
+      'clone_interrupted' => l10n.cloudCloneFailedInterrupted,
+      _ => l10n.cloudCloneFailedOther,
+    };
+  }
+
+  Widget _cloneCard(CloudClone? clone) {
+    final l10n = context.l10n;
+    final palette = AuraPalette.of(context);
+    final small = TextStyle(fontSize: 12, color: palette.textSecondary);
+    final Widget body;
+    if (_cloneUnavailable) {
+      body = Text(l10n.cloudCloneUnavailable, key: const ValueKey('cloud-clone-unavailable'), style: small);
+    } else if (clone != null && clone.isActive) {
+      body = Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(l10n.cloudCloneRunning, key: const ValueKey('cloud-clone-running'), style: small),
+          const SizedBox(height: AuraSpacing.xs),
+          // A bar with a value when git reports one, else the indeterminate one; the figure is also
+          // written, so the progress is not only a bar.
+          LinearProgressIndicator(value: clone.percent == null ? null : clone.percent! / 100),
+          if (clone.percent != null) Text(l10n.cloudClonePercent(clone.percent!), key: const ValueKey('cloud-clone-percent'), style: small),
+        ],
+      );
+    } else if (clone != null && clone.isReady) {
+      body = Row(children: [
+        Icon(Icons.check_circle_outline, size: 18, color: palette.success),
+        const SizedBox(width: AuraSpacing.sm),
+        Expanded(child: Text(l10n.cloudCloneReady, key: const ValueKey('cloud-clone-ready'))),
+      ]);
+    } else {
+      final failed = clone != null && clone.isFailed;
+      body = Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            failed ? _cloneFailureText(clone) : l10n.cloudCloneNone,
+            key: ValueKey(failed ? 'cloud-clone-failed' : 'cloud-clone-none'),
+            style: failed ? TextStyle(color: palette.danger) : small,
+          ),
+          const SizedBox(height: AuraSpacing.sm),
+          Align(
+            alignment: AlignmentDirectional.centerStart,
+            child: AuraButton(
+              key: ValueKey(failed ? 'cloud-clone-retry' : 'cloud-clone-start'),
+              label: failed ? l10n.retry : l10n.cloudCloneStart,
+              variant: AuraButtonVariant.secondary,
+              onPressed: _cloneBusy ? null : _startClone,
+            ),
+          ),
+        ],
+      );
+    }
+    return AuraCard(
+      key: const ValueKey('cloud-clone-card'),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(l10n.cloudCloneTitle, style: Theme.of(context).textTheme.titleSmall),
+          const SizedBox(height: AuraSpacing.xs),
+          body,
+          if (_cloneNotice != null)
+            Padding(
+              padding: const EdgeInsets.only(top: AuraSpacing.sm),
+              child: Text(_cloneNotice!, key: const ValueKey('cloud-clone-notice'), style: TextStyle(color: palette.danger)),
+            ),
+          if (_cloneLost)
+            Row(children: [
+              Expanded(child: Text(l10n.cloudCloneLost, key: const ValueKey('cloud-clone-lost'), style: small)),
+              TextButton(
+                key: const ValueKey('cloud-clone-recheck'),
+                onPressed: _pollClone,
+                child: Text(l10n.engineerCloudCheckAgain),
+              ),
+            ]),
+        ],
+      ),
+    );
+  }
+
   String _statusText(String status) {
     final l10n = context.l10n;
     return switch (status) {
@@ -231,6 +399,11 @@ class _CloudSessionPageState extends ConsumerState<CloudSessionPage> {
     final record = session.value;
     final status = _status ?? record?.status;
     final title = record?.title.isNotEmpty == true ? record!.title : (record?.repo ?? '');
+    final clone = _clone ?? record?.clone;
+    // A copy the record says is running is followed from the moment the page has it.
+    if (clone != null && clone.isActive && _cloneTimer == null && !_clonePolling && !_cloneUnavailable && !_cloneLost && !_cloneBusy) {
+      _scheduleClonePoll();
+    }
 
     return Scaffold(
       backgroundColor: palette.background,
@@ -282,6 +455,11 @@ class _CloudSessionPageState extends ConsumerState<CloudSessionPage> {
                   child: ListView(
                     padding: const EdgeInsets.all(AuraSpacing.lg),
                     children: [
+                      if (record != null && !record.archived)
+                        Padding(
+                          padding: const EdgeInsets.only(bottom: AuraSpacing.md),
+                          child: _cloneCard(clone),
+                        ),
                       if (record != null && record.text.isNotEmpty && _lines.isEmpty)
                         Text(record.text, key: const ValueKey('cloud-record-text')),
                       for (final line in _lines)

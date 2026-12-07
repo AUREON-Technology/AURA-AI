@@ -1,6 +1,7 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'package:aura_client/core/network/aura_api_client.dart';
+import 'package:aura_client/core/network/aura_api_error.dart';
 
 Map<String, dynamic> _asMap(Object? value) =>
     value is Map ? value.map((k, v) => MapEntry(k.toString(), v)) : <String, dynamic>{};
@@ -123,6 +124,146 @@ class AgentRunTimeline {
   final List<AgentRunStep> steps;
 }
 
+/// One read of a run's step log (`GET /agents/runs/{id}/logs`): the steps after the `after_seq` that
+/// was asked for, oldest first. A step here has the fields a step of `GET /agents/runs/{id}` has.
+class RunLogPage {
+  const RunLogPage({
+    required this.runId,
+    required this.status,
+    required this.terminal,
+    required this.steps,
+    this.nextAfterSeq,
+  });
+
+  factory RunLogPage.fromJson(Map<String, dynamic> json) {
+    final logs = json['logs'];
+    final next = json['next_after_seq'];
+    return RunLogPage(
+      runId: json['run_id']?.toString() ?? '',
+      status: json['status']?.toString() ?? '',
+      terminal: json['terminal'] == true,
+      steps: [
+        if (logs is List)
+          for (final row in logs)
+            if (row is Map) AgentRunStep.fromJson(_asMap(row)),
+      ]..sort((a, b) => a.seq.compareTo(b.seq)),
+      nextAfterSeq: next is num ? next.toInt() : null,
+    );
+  }
+
+  final String runId;
+  final String status;
+
+  /// The run has ended (any final status). Once it has and [nextAfterSeq] is null, nothing more comes.
+  final bool terminal;
+  final List<AgentRunStep> steps;
+
+  /// More steps are waiting past this page: read again with this as `after_seq`, at once.
+  final int? nextAfterSeq;
+
+  /// Everything has been read: the run ended and no further page is waiting.
+  bool get finished => terminal && nextAfterSeq == null;
+}
+
+/// What `POST /agents/runs/{id}/cancel` came to.
+enum RunCancelOutcome {
+  /// 202: the run was told to stop and does so at its next step boundary (a model call or tool already
+  /// running finishes first).
+  requested,
+
+  /// 200 `orphaned`: no worker had touched the run for longer than any live run goes between saves,
+  /// so the server closed it directly.
+  orphaned,
+
+  /// 409 `already_finished`: it ended before the request arrived.
+  alreadyFinished,
+
+  /// 409 `unavailable`: this deployment cannot cancel runs.
+  unavailable,
+}
+
+/// One run in a [RunDay] (`items[]` of `GET /agents/runs/timeline`).
+class RunDayItem {
+  const RunDayItem({
+    required this.id,
+    required this.agent,
+    required this.status,
+    required this.createdAt,
+    required this.elapsedSeconds,
+    this.goalPreview,
+  });
+
+  factory RunDayItem.fromJson(Map<String, dynamic> json) {
+    final preview = json['goal_preview']?.toString();
+    return RunDayItem(
+      id: json['id']?.toString() ?? '',
+      agent: json['agent']?.toString() ?? '',
+      status: json['status']?.toString() ?? '',
+      createdAt: DateTime.tryParse(json['created_at']?.toString() ?? '') ?? DateTime.now(),
+      elapsedSeconds: json['elapsed_s'] is num ? (json['elapsed_s'] as num).toDouble() : 0,
+      goalPreview: preview == null || preview.isEmpty ? null : preview,
+    );
+  }
+
+  final String id;
+  final String agent;
+  final String status;
+  final DateTime createdAt;
+  final double elapsedSeconds;
+  final String? goalPreview;
+}
+
+/// One UTC day of runs with its totals (`days[]` of `GET /agents/runs/timeline`).
+class RunDay {
+  const RunDay({
+    required this.date,
+    required this.runs,
+    required this.byStatus,
+    required this.toolCalls,
+    required this.tokensUsed,
+    required this.elapsedSeconds,
+    required this.items,
+  });
+
+  factory RunDay.fromJson(Map<String, dynamic> json) {
+    int asInt(Object? v) => v is num ? v.toInt() : 0;
+    final byStatus = _asMap(json['by_status']);
+    final items = json['items'];
+    return RunDay(
+      // `YYYY-MM-DD`, a UTC day.
+      date: DateTime.tryParse('${json['date']}T00:00:00Z') ?? DateTime.fromMillisecondsSinceEpoch(0, isUtc: true),
+      runs: asInt(json['runs']),
+      byStatus: {for (final e in byStatus.entries) e.key: asInt(e.value)},
+      toolCalls: asInt(json['tool_calls']),
+      tokensUsed: asInt(json['tokens_used']),
+      elapsedSeconds: json['elapsed_s'] is num ? (json['elapsed_s'] as num).toDouble() : 0,
+      items: [
+        if (items is List)
+          for (final i in items)
+            if (i is Map) RunDayItem.fromJson(_asMap(i)),
+      ],
+    );
+  }
+
+  /// Midnight UTC of the day.
+  final DateTime date;
+  final int runs;
+  final Map<String, int> byStatus;
+  final int toolCalls;
+  final int tokensUsed;
+  final double elapsedSeconds;
+  final List<RunDayItem> items;
+}
+
+/// `GET /agents/runs/timeline`: the person's runs grouped by UTC day, newest day first (the last 14
+/// days unless asked otherwise).
+class RunDayTimeline {
+  const RunDayTimeline({required this.days, required this.totalRuns});
+
+  final List<RunDay> days;
+  final int totalRuns;
+}
+
 class RunSearchResult {
   const RunSearchResult({
     required this.query,
@@ -232,6 +373,57 @@ class RunHistoryRepository {
       goalTextSearchable: scope['goal_text_searchable'] == true,
       scopeNote: scope['note']?.toString(),
     );
+  }
+
+  /// `GET /agents/runs/timeline`: runs grouped by UTC day, newest day first. Empty (not an error) on a
+  /// deployment that records no runs.
+  Future<RunDayTimeline> daysTimeline() async {
+    final decoded = await _api.json(method: 'GET', path: '/api/v3/agents/runs/timeline');
+    final days = decoded['days'];
+    final totals = _asMap(decoded['totals']);
+    return RunDayTimeline(
+      days: [
+        if (days is List)
+          for (final d in days)
+            if (d is Map) RunDay.fromJson(_asMap(d)),
+      ],
+      totalRuns: totals['runs'] is num ? (totals['runs'] as num).toInt() : 0,
+    );
+  }
+
+  /// `GET /agents/runs/{id}/logs?after_seq=`: the steps recorded after [afterSeq] (-1 for all), to
+  /// follow a live run by passing the last `seq` back. Throws [AuraApiError] (404 for a run that is
+  /// not the caller's or does not exist).
+  Future<RunLogPage> logs(String runId, {int afterSeq = -1}) async {
+    final decoded = await _api.json(
+      method: 'GET',
+      path: '/api/v3/agents/runs/${Uri.encodeComponent(runId)}/logs?after_seq=$afterSeq',
+    );
+    return RunLogPage.fromJson(decoded);
+  }
+
+  /// `POST /agents/runs/{id}/cancel`: asks a running run to stop at its next step boundary. The two
+  /// 409s the server answers with are outcomes, not failures; anything else throws [AuraApiError].
+  Future<RunCancelOutcome> cancel(String runId) async {
+    final response = await _api.request(
+      method: 'POST',
+      path: '/api/v3/agents/runs/${Uri.encodeComponent(runId)}/cancel',
+      body: const {},
+    );
+    if (response.statusCode == 202) return RunCancelOutcome.requested;
+    if (response.statusCode == 200) return RunCancelOutcome.orphaned;
+    final error = AuraApiError.fromResponse(
+      statusCode: response.statusCode,
+      body: response.body,
+      retryAfterHeader: response.headers['retry-after'],
+      correlationId: response.headers['x-correlation-id'],
+    );
+    if (response.statusCode == 409) {
+      final reason = error.details['reason'];
+      if (reason == 'already_finished') return RunCancelOutcome.alreadyFinished;
+      if (reason == 'unavailable') return RunCancelOutcome.unavailable;
+    }
+    throw error;
   }
 
   /// `GET /agents/runs/{id}`: the run and its steps, oldest first.
