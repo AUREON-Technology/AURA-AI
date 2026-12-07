@@ -547,6 +547,16 @@ function isSecret(name, value) {
   return (!name.endsWith("_ENV") && SECRET_NAME.test(name)) || /^[a-z][a-z0-9+.-]*:\/\/[^/@\s]+@/i.test(value || "");
 }
 
+
+// A global source with provenance and an approved licence, as the gateway lists one.
+function sourceWithProvenance(id) {
+  return {
+    id, type: "web", uri: `https://example.com/${id}`, enabled: true, trust_tier: 2, last_success_at: null,
+    owner: null, name: `${id} name`, publisher: "Example Press", domains: ["example.com"], language: "en",
+    license_spdx: "CC-BY-4.0", license_status: "approved", attribution: "Example Press", ingestible: true,
+  };
+}
+
 const state = {
   control: { platforms: {}, changes: [], nonces: {}, grants: {}, stepUps: 0, receivedTokens: [], vaultReady: true, railway: freshRailway(), space: freshSpace(), cf: freshCloudflare(), grafana: freshGrafana(), qdrant: freshQdrant() },
   operators: [
@@ -592,6 +602,10 @@ const state = {
     // Deleted by the source-delete spec (audit A3); has live documents, so the gateway
     // refuses (409) a delete that does not say what happens to them.
     { id: "old-wiki", type: "web", uri: "https://example.com/old-wiki", enabled: true, trust_tier: 2, last_success_at: null },
+    // The three below carry provenance, as aura_core/api/admin.py _source_payload returns it. They are
+    // only touched by tests/e2e/knowledge-ops.spec.ts (reset by /__test/reset-ops): provenance and
+    // CAG pins on "handbook", takedown on "legacy-feed", a partial takedown on "stubborn-feed".
+    ...["handbook", "legacy-feed", "stubborn-feed"].map((id) => sourceWithProvenance(id)),
   ],
   sourceDocumentCounts: { "old-wiki": 3 },
   // Raw paths (with query) of every DELETE /admin/sources/..., for the specs to read.
@@ -697,6 +711,76 @@ function userPlans(subject) {
     }),
     plans: PLAN_CATALOGUE,
   };
+}
+
+// -- Operator operations added with the gateway/console gap fixes: service keys (ADR-029), source
+// provenance, takedown and CAG pins, the scorecard, the model monitor, cloud retention and the
+// billing cycle. Reset by /__test/reset-ops?area=...; each area is read by its own spec.
+const OPS_SOURCES = ["handbook", "legacy-feed", "stubborn-feed"];
+// SERVICE_ROUTES in aura_core/domain/service_keys.py.
+const SERVICE_ROUTES = ["POST /api/v3/chat", "POST /api/v3/knowledge/documents"];
+const ALLOWED_LICENCES = ["cc0-1.0", "cc-by-4.0", "mit", "apache-2.0"];
+
+function freshOps() {
+  return {
+    serviceKeys: [
+      {
+        key_id: "0123456789abcdef", name: "flame-in-freefall", principal: "service:flame-in-freefall",
+        routes: ["POST /api/v3/chat"], rate_per_minute: 10, created_at: "2026-11-30T09:00:00+00:00",
+        created_by: "root@aura.ai", revoked_at: null, revoked_by: null,
+      },
+    ],
+    // Every token ever issued, so a test can prove the list never returns one. Not an API.
+    issuedTokens: [],
+    issueHeaders: [],
+    provenanceWrites: [],
+    takedowns: [],
+    pins: {},
+    // Documents a source "has contributed" (GET /admin/sources/{id}/documents lists the first 20).
+    documents: {
+      handbook: [
+        { id: "handbook:intro", title: "Introduction", version: 2 },
+        { id: "handbook:faq", title: "FAQ", version: 1 },
+        { id: "handbook:draft", title: "Draft notes", version: 1 },
+      ],
+    },
+    monitor: {
+      enabled: true,
+      report: {
+        generated_at: "2026-12-06T10:00:00+00:00", window_hours: 24, min_turns: 20,
+        models_observed: ["qwen2.5-7b", "llama-3.1-8b"], observations: 14,
+        drift: [
+          { model: "qwen2.5-7b", metric: "p95_latency_ms", turns: 240, status: "drift", reference: 1800, current: 3100, change: 0.7222, drift: true },
+        ],
+        findings: [],
+        skipped: [{ model: "llama-3.1-8b", metric: "groundedness", reason: "too few turns" }],
+        evaluation_triggered: false, action_required: "evaluate_or_retrain",
+        note: "Drift is measured against each series' pinned baseline; re-baseline deliberately after a model change.",
+      },
+    },
+    rebaselines: [],
+    retention: { enabled: true, dry_run: true, deletes: false, runs: [] },
+    billing: { enabled: true, cycles: [] },
+  };
+}
+state.ops = freshOps();
+
+// Which parts of state.ops each spec owns: specs run in parallel against one gateway, so a spec
+// resets only its own area (POST /__test/reset-ops?area=...).
+const OPS_AREAS = {
+  "service-keys": ["serviceKeys", "issuedTokens", "issueHeaders"],
+  knowledge: ["provenanceWrites", "takedowns", "pins", "documents"],
+  operations: ["monitor", "rebaselines", "retention"],
+  billing: ["billing"],
+};
+
+function resetOps(area) {
+  const fresh = freshOps();
+  for (const field of OPS_AREAS[area] ?? []) state.ops[field] = fresh[field];
+  if (area === "knowledge") {
+    state.sources = state.sources.filter((row) => !OPS_SOURCES.includes(row.id)).concat(OPS_SOURCES.map(sourceWithProvenance));
+    for (const id of OPS_SOURCES) delete state.sourceDocumentCounts[id];
+  }
 }
 
 const SUPER_ADMIN_APPROVAL_KINDS = new Set(["connector_registration", "blueprint_deployment"]);
@@ -979,6 +1063,29 @@ const server = http.createServer(async (request, response) => {
     if (typeof body.usage === "string") views.usage = body.usage;
     if (typeof body.r2 === "string") views.r2 = body.r2;
     json(response, 200, { ...views });
+    return;
+  }
+  // Operator operations (service keys, provenance, takedown, CAG pins, scorecard, model monitor,
+  // cloud retention, billing cycle): what reached the gateway, and switches for the unusual states.
+  if (method === "GET" && path === "/__test/ops") {
+    json(response, 200, {
+      issued_tokens: state.ops.issuedTokens, issue_headers: state.ops.issueHeaders,
+      provenance_writes: state.ops.provenanceWrites, takedowns: state.ops.takedowns, pins: state.ops.pins,
+      rebaselines: state.ops.rebaselines, retention_runs: state.ops.retention.runs, billing_cycles: state.ops.billing.cycles,
+    });
+    return;
+  }
+  if (method === "POST" && path === "/__test/reset-ops") {
+    resetOps(url.searchParams.get("area"));
+    json(response, 200, { reset: true });
+    return;
+  }
+  // { retention_deletes?: boolean, billing_enabled?: boolean }
+  if (method === "POST" && path === "/__test/ops-config") {
+    const body = await readBody(request);
+    if (typeof body.retention_deletes === "boolean") state.ops.retention.deletes = body.retention_deletes;
+    if (typeof body.billing_enabled === "boolean") state.ops.billing.enabled = body.billing_enabled;
+    json(response, 200, { ok: true });
     return;
   }
   if (method === "POST" && path === "/__test/reset-users") {
@@ -1894,7 +2001,11 @@ const server = http.createServer(async (request, response) => {
   const sourceDocs = path.match(/^\/api\/v3\/admin\/sources\/([^/]+)\/documents$/);
   if (method === "GET" && sourceDocs) {
     if (!coreGate(response, who, "Admin")) return;
-    json(response, 200, { count: state.sourceDocumentCounts[decodeURIComponent(sourceDocs[1])] ?? 0 });
+    const sourceId = decodeURIComponent(sourceDocs[1]);
+    const listed = state.ops.documents[sourceId];
+    json(response, 200, {
+      source_id: sourceId, count: listed ? listed.length : (state.sourceDocumentCounts[sourceId] ?? 0), documents: listed ?? [],
+    });
     return;
   }
   const sourceRow = path.match(/^\/api\/v3\/admin\/sources\/([^/]+)$/);
@@ -1957,6 +2068,238 @@ const server = http.createServer(async (request, response) => {
     row.status = body.approved ? "approved" : "rejected";
     row.decided_by = who.email;
     json(response, 200, { approval: row });
+    return;
+  }
+
+  // aura_core/api/admin_service_keys.py (ADR-029): all three Super Admin. The token is in the answer
+  // to POST once and nowhere else; the list carries neither it nor the digest.
+  if (path === "/api/v3/admin/service-keys" && (method === "GET" || method === "POST")) {
+    if (!coreGate(response, who, "SuperAdmin")) return;
+    if (method === "GET") {
+      json(response, 200, { keys: state.ops.serviceKeys });
+      return;
+    }
+    const body = await readBody(request);
+    state.ops.issueHeaders.push(request.headers["idempotency-key"] ?? null);
+    const allowedFields = new Set(["name", "routes", "rate_per_minute"]);
+    const extra = Object.keys(body).filter((field) => !allowedFields.has(field));
+    if (extra.length) {
+      json(response, 422, { detail: extra.map((field) => ({ type: "extra_forbidden", loc: ["body", field], msg: "Extra inputs are not permitted" })) });
+      return;
+    }
+    const rate = body.rate_per_minute ?? 10;
+    if (typeof body.name !== "string" || body.name.length < 2 || body.name.length > 48) {
+      json(response, 422, { detail: [{ type: "string_too_short", loc: ["body", "name"], msg: "String should have at least 2 characters" }] });
+      return;
+    }
+    if (!Number.isInteger(rate) || rate < 1 || rate > 600) {
+      json(response, 422, { detail: [{ type: "less_than_equal", loc: ["body", "rate_per_minute"], msg: "Input should be less than or equal to 600" }] });
+      return;
+    }
+    const routes = body.routes ?? ["POST /api/v3/chat"];
+    if (!Array.isArray(routes) || routes.length < 1 || routes.length > 8) {
+      json(response, 422, { detail: [{ type: "too_short", loc: ["body", "routes"], msg: "List should have at least 1 item" }] });
+      return;
+    }
+    const unknown = routes.filter((route) => !SERVICE_ROUTES.includes(route));
+    if (unknown.length) {
+      auraError(response, 422, "validation_error", "routes outside the service allowlist", false, { routes: unknown, allowed: SERVICE_ROUTES });
+      return;
+    }
+    if (!/^[a-z][a-z0-9-]{1,47}$/.test(body.name)) {
+      auraError(response, 422, "validation_error", "a service name is a lower-case slug of 2-48 characters, starting with a letter", false, { name: body.name });
+      return;
+    }
+    const keyId = Array.from({ length: 16 }, () => Math.floor(Math.random() * 16).toString(16)).join("");
+    const secret = Buffer.from(Array.from({ length: 32 }, () => Math.floor(Math.random() * 256))).toString("base64url");
+    const token = `aurask_${keyId}_${secret}`;
+    const key = {
+      key_id: keyId, name: body.name, principal: `service:${body.name}`, routes: [...new Set(routes)].sort(),
+      rate_per_minute: rate, created_at: new Date().toISOString(), created_by: who.email, revoked_at: null, revoked_by: null,
+    };
+    state.ops.serviceKeys.push(key);
+    state.ops.issuedTokens.push(token);
+    response.writeHead(201, { "content-type": "application/json", "cache-control": "no-store" });
+    response.end(JSON.stringify({ key, token, note: "Store this token now. It is not stored by AURA and cannot be shown again." }));
+    return;
+  }
+  const revokeKey = path.match(/^\/api\/v3\/admin\/service-keys\/([^/]+)\/revoke$/);
+  if (method === "POST" && revokeKey) {
+    if (!coreGate(response, who, "SuperAdmin")) return;
+    const key = state.ops.serviceKeys.find((row) => row.key_id === revokeKey[1]);
+    if (!key) {
+      auraError(response, 404, "not_found", `no service key '${revokeKey[1]}'`);
+      return;
+    }
+    if (!key.revoked_at) Object.assign(key, { revoked_at: new Date().toISOString(), revoked_by: who.email });
+    json(response, 200, { key });
+    return;
+  }
+
+  // aura_core/api/admin.py update_source_provenance: Super Admin. A licence off the allow-list is
+  // refused with the list; a restricted source stays restricted unless `restricted: false` says so.
+  const provenance = path.match(/^\/api\/v3\/admin\/sources\/([^/]+)\/provenance$/);
+  if (method === "PUT" && provenance) {
+    if (!coreGate(response, who, "SuperAdmin")) return;
+    const source = state.sources.find((row) => row.id === decodeURIComponent(provenance[1]));
+    if (!source) {
+      auraError(response, 404, "not_found", `unknown source '${provenance[1]}'`);
+      return;
+    }
+    const body = await readBody(request);
+    state.ops.provenanceWrites.push(body);
+    const checked = (spdx) => {
+      if (!spdx || !spdx.trim()) return "unknown";
+      if (!ALLOWED_LICENCES.includes(spdx.trim().toLowerCase())) {
+        const error = new Error("this licence is not accepted for the global corpus");
+        error.details = { license_spdx: spdx, allowed: ALLOWED_LICENCES };
+        throw error;
+      }
+      return "approved";
+    };
+    try {
+      let status = null;
+      if (body.restricted === true) status = "restricted";
+      else if (body.license_spdx !== undefined && body.license_spdx !== null) {
+        status = source.license_status === "restricted" && body.restricted !== false ? null : checked(body.license_spdx);
+      } else if (body.restricted === false) status = checked(source.license_spdx);
+      for (const field of ["name", "publisher", "language", "license_spdx", "attribution"]) {
+        if (typeof body[field] === "string") source[field] = body[field].trim();
+      }
+      if (Array.isArray(body.domains)) source.domains = body.domains.map((d) => String(d).trim().toLowerCase()).filter(Boolean);
+      if (status) source.license_status = status;
+      source.ingestible = source.license_status === "approved" && source.enabled;
+    } catch (err) {
+      auraError(response, 422, "validation_error", err.message, false, err.details);
+      return;
+    }
+    json(response, 200, { source });
+    return;
+  }
+
+  // aura_core/api/admin.py takedown_source: Super Admin, a reason of 3 to 500 characters, global
+  // sources only. The source stays listed as restricted and disabled; "stubborn-feed" retires only
+  // some of its documents, as a store failure would.
+  const takedown = path.match(/^\/api\/v3\/admin\/sources\/([^/]+)\/takedown$/);
+  if (method === "POST" && takedown) {
+    if (!coreGate(response, who, "SuperAdmin")) return;
+    const id = decodeURIComponent(takedown[1]);
+    const body = await readBody(request);
+    if (typeof body.reason !== "string" || body.reason.length < 3 || body.reason.length > 500) {
+      json(response, 422, { detail: [{ type: "string_too_short", loc: ["body", "reason"], msg: "String should have at least 3 characters" }] });
+      return;
+    }
+    const source = state.sources.find((row) => row.id === id);
+    if (!source) {
+      auraError(response, 404, "not_found", `unknown source '${id}'`);
+      return;
+    }
+    state.ops.takedowns.push({ id, reason: body.reason, idempotency_key: request.headers["idempotency-key"] ?? null });
+    Object.assign(source, { license_status: "restricted", enabled: false, ingestible: false });
+    const retirement = id === "stubborn-feed"
+      ? { source_id: id, matched: 5, retired: 3, chunks_removed: 9, failed: ["stubborn-feed:d4", "stubborn-feed:d5"], complete: false }
+      : { source_id: id, matched: 4, retired: 4, chunks_removed: 12, failed: [], complete: true };
+    if (retirement.complete) {
+      state.sourceDocumentCounts[id] = 0;
+      if (state.ops.documents[id]) state.ops.documents[id] = [];
+    }
+    json(response, 200, { source, retirement });
+    return;
+  }
+
+  // aura_core/api/admin.py admin_pin_cag / admin_unpin_cag: Admin. A document under VERIFIED trust
+  // may not be pinned globally (CAGEngine.set_pin); an unknown one is a 404.
+  const cagPin = path.match(/^\/api\/v3\/admin\/knowledge\/documents\/([^/]+)\/cag-pin$/);
+  if (cagPin && (method === "POST" || method === "DELETE")) {
+    if (!coreGate(response, who, "Admin")) return;
+    const documentId = decodeURIComponent(cagPin[1]);
+    const known = Object.values(state.ops.documents).flat().find((doc) => doc.id === documentId);
+    if (!known) {
+      auraError(response, 404, "not_found", `document '${documentId}' not found`, false, { document_id: documentId });
+      return;
+    }
+    if (method === "POST" && documentId === "handbook:draft") {
+      auraError(response, 422, "validation_error", "global CAG pins require VERIFIED or INTERNAL trust", false, { document_id: documentId, trust_tier: 1 });
+      return;
+    }
+    state.ops.pins[documentId] = method === "POST";
+    json(response, 200, { document_id: documentId, version: known.version, cag_pinned: method === "POST" });
+    return;
+  }
+
+  // aura_core/api/admin.py scorecard: Admin. A 30-day window has no turns in the mock, which is the
+  // empty state; baselines are the saved suites on disk.
+  if (method === "GET" && path === "/api/v3/admin/scorecard") {
+    if (!coreGate(response, who, "Admin")) return;
+    const hours = Number(url.searchParams.get("hours") || 24);
+    const empty = hours >= 720;
+    json(response, 200, {
+      generated_at: new Date().toISOString(), window_hours: hours,
+      turns: empty
+        ? { turns: 0, since: new Date().toISOString(), error_rate: null, degraded_rate: null, refusal_rate: null, cache_hit_rate: null,
+            p50_latency_ms: null, p95_latency_ms: null, avg_prompt_tokens: null, avg_completion_tokens: null,
+            avg_cost_usd: null, tool_success_rate: null, avg_groundedness: null }
+        : { turns: hours === 168 ? 1480 : 212, since: new Date().toISOString(), error_rate: 0.0425, degraded_rate: 0.012, refusal_rate: 0.003,
+            cache_hit_rate: 0.31, p50_latency_ms: 842.5, p95_latency_ms: 2910.2, avg_prompt_tokens: 1204.3,
+            avg_completion_tokens: 233.1, avg_cost_usd: 0.000412, tool_success_rate: 0.97, avg_groundedness: 0.88 },
+      retrieval: { retrieval_smoke: { recall_at_5: 0.82, mrr: 0.61 } },
+    });
+    return;
+  }
+
+  // aura_core/api/admin.py model_monitor_report / model_monitor_rebaseline: both Admin.
+  if (method === "GET" && path === "/api/v3/admin/model-monitor") {
+    if (!coreGate(response, who, "Admin")) return;
+    json(response, 200, state.ops.monitor);
+    return;
+  }
+  if (method === "POST" && path === "/api/v3/admin/model-monitor/rebaseline") {
+    if (!coreGate(response, who, "Admin")) return;
+    const model = url.searchParams.get("model");
+    state.ops.rebaselines.push(model);
+    const report = state.ops.monitor.report;
+    const pinned = report.models_observed.filter((name) => !model || name === model).map((name) => `${name}:p95_latency_ms`);
+    report.drift = report.drift.filter((finding) => model && finding.model !== model);
+    json(response, 200, { rebaselined: pinned });
+    return;
+  }
+
+  // aura_core/api/cloud_sessions.py register_cloud_retention_admin: Super Admin. dry_run true is the
+  // only value honoured as a request; false means "as the settings say" (deletes only when `deletes`).
+  if (method === "GET" && path === "/api/v3/admin/cloud-retention") {
+    if (!coreGate(response, who, "SuperAdmin")) return;
+    const retention = state.ops.retention;
+    const last = retention.runs[retention.runs.length - 1];
+    json(response, 200, {
+      enabled: retention.enabled, dry_run: retention.dry_run && !retention.deletes, deletes: retention.deletes, retention_days: 30,
+      last_started_at: last ? new Date().toISOString() : null, last_finished_at: last ? new Date().toISOString() : null,
+      last_summary: last ?? {},
+    });
+    return;
+  }
+  if (method === "POST" && path === "/api/v3/admin/cloud-retention/run") {
+    if (!coreGate(response, who, "SuperAdmin")) return;
+    const body = await readBody(request);
+    const retention = state.ops.retention;
+    const enforce = retention.deletes && body.dry_run === false;
+    const summary = {
+      mode: enforce ? "enforce" : "dry_run", cutoff: "2026-11-07T00:00:00+00:00", candidates: 3, more: false,
+      deleted: enforce ? 3 : 0, failed: 0, skipped_running: 0, workspace_failed: 0,
+    };
+    retention.runs.push(summary);
+    json(response, 200, summary);
+    return;
+  }
+
+  // aura_core/api/billing.py run_billing_cycle: Super Admin; 503 billing_unavailable when billing is off.
+  if (method === "POST" && path === "/api/v3/admin/billing/run-cycle") {
+    if (!coreGate(response, who, "SuperAdmin")) return;
+    if (!state.ops.billing.enabled) {
+      auraError(response, 503, "billing_unavailable", "billing is not enabled on this deployment");
+      return;
+    }
+    state.ops.billing.cycles.push({ idempotency_key: request.headers["idempotency-key"] ?? null });
+    json(response, 200, { renewals: 2, advanced: 1, expired: 1, reconciled: 0, errors: 0 });
     return;
   }
 
