@@ -8553,4 +8553,166 @@ class AppLocalizationsEn extends AppLocalizations {
   String gitGraphLaneMerge(int lane, int lanes) {
     return 'Branch line $lane of $lanes, merge commit';
   }
+
+  @override
+  String get chatPlanMenuItem => 'Plan and definition of done';
+
+  @override
+  String get chatPlanSheetTitle => 'How this chat plans';
+
+  @override
+  String get chatPlanSheetIntro =>
+      'Applies to this chat only, on this device. It only matters when the assistant has tools to use.';
+
+  @override
+  String get chatPlanToolsOff =>
+      'Tools are off for this chat, so nothing will be planned.';
+
+  @override
+  String get chatPlanModeAutomatic => 'Automatic';
+
+  @override
+  String get chatPlanModeAutomaticDesc =>
+      'AURA decides for each message (the default).';
+
+  @override
+  String get chatPlanModeFast => 'Fast';
+
+  @override
+  String get chatPlanModeFastDesc =>
+      'Answers directly without planning. A request that asks for an action is still planned.';
+
+  @override
+  String get chatPlanModePlan => 'Plan first';
+
+  @override
+  String get chatPlanModePlanDesc => 'Plans the steps, then runs them.';
+
+  @override
+  String get chatPlanModeReview => 'Review the plan';
+
+  @override
+  String get chatPlanModeReviewDesc =>
+      'Plans, then stops and shows you the steps. Nothing runs until you approve.';
+
+  @override
+  String get chatPlanCriteriaTitle => 'Definition of done';
+
+  @override
+  String get chatPlanCriteriaIntro =>
+      'Optional. Say what must be true when this task is finished. It is sent with your next message, then cleared. Afterwards each item is checked against what the tools reported, not against the answer; if no tool runs, items stay unverified.';
+
+  @override
+  String get chatPlanCriterionHint => 'For example: all tests pass';
+
+  @override
+  String get chatPlanCriterionAdd => 'Add';
+
+  @override
+  String chatPlanCriterionRemove(String text) {
+    return 'Remove \"$text\"';
+  }
+
+  @override
+  String chatPlanCriteriaFull(int max) {
+    return 'You can add up to $max items.';
+  }
+
+  @override
+  String get chatTurnPlanEscalated =>
+      'You chose Fast, but this request asks for an action, so it was planned.';
+
+  @override
+  String get chatTurnPlanUnavailable =>
+      'A plan was requested, but planning was not available, so this was answered directly.';
+
+  @override
+  String chatTurnAcceptance(int met, int total, int unmet, int unverified) {
+    return 'Definition of done: $met of $total shown met by the tool results ($unmet not met, $unverified unverified).';
+  }
+
+  @override
+  String get chatCheckpointMenuItem => 'Checkpoint';
+
+  @override
+  String get chatCheckpointTitle => 'Conversation checkpoint';
+
+  @override
+  String get chatCheckpointIntro =>
+      'A short note of where this conversation stands, kept on the server so you can pick it up later.';
+
+  @override
+  String get chatCheckpointNone =>
+      'No checkpoint has been saved for this conversation yet.';
+
+  @override
+  String get chatCheckpointSave => 'Save checkpoint now';
+
+  @override
+  String get chatCheckpointUpdate => 'Update checkpoint';
+
+  @override
+  String get chatCheckpointSaved => 'Checkpoint saved.';
+
+  @override
+  String get chatCheckpointEmptySession =>
+      'The server holds nothing for this conversation yet, so there is nothing to write down. Send a message first.';
+
+  @override
+  String get chatCheckpointDecisions => 'Decisions';
+
+  @override
+  String get chatCheckpointCompleted => 'Completed';
+
+  @override
+  String get chatCheckpointBlockers => 'Blockers';
+
+  @override
+  String get chatCheckpointNextSteps => 'Next steps';
+
+  @override
+  String get chatCheckpointNothingListed => 'Nothing listed.';
+
+  @override
+  String get chatCheckpointSourceModel => 'Written by the model';
+
+  @override
+  String get chatCheckpointSourceExtractive =>
+      'Extracted from the conversation';
+
+  @override
+  String chatCheckpointMeta(int count, String when) {
+    return 'Covers $count messages. Saved $when.';
+  }
+
+  @override
+  String get chatExportMenuItem => 'Export conversation';
+
+  @override
+  String get chatExportTitle => 'Export conversation';
+
+  @override
+  String get chatExportPartialNote =>
+      'This is the server\'s working transcript: a summary of older turns plus the recent ones, kept for 30 days. The full chat lives, encrypted, on your devices.';
+
+  @override
+  String get chatExportMarkdown => 'Save as Markdown (.md)';
+
+  @override
+  String get chatExportJson => 'Save as JSON (.json)';
+
+  @override
+  String chatExportSaved(String fileName) {
+    return 'Saved $fileName.';
+  }
+
+  @override
+  String get chatExportNothing =>
+      'The server holds no transcript of this conversation yet. Send a message first.';
+
+  @override
+  String get chatExportTooSoon => 'Too many exports. Try again in a minute.';
+
+  @override
+  String get chatFeedbackComment => 'Optional comment';
 }

@@ -11,6 +11,7 @@ import 'package:aura_client/core/undo/undoable_deletes.dart';
 
 import '../../data/chat_repository.dart';
 import '../chat_view_model.dart';
+import 'conversation_session_sheets.dart';
 import 'persona_picker.dart';
 import 'package:aura_client/core/network/aura_failure.dart';
 import 'package:aura_client/core/network/aura_failure_view.dart';
@@ -125,6 +126,19 @@ class _ChatSidebarState extends ConsumerState<ChatSidebar> {
             onPressed: () => ref.read(chatRepositoryProvider).setConversationPinned(session, !pinned),
             child: Text(pinned ? l10n.chatUnpin : l10n.chatPin),
           ),
+        // The server's record of the chat: a saved checkpoint, and its transcript as a file.
+        MenuItemButton(
+          key: const ValueKey('chat-checkpoint'),
+          leadingIcon: const Icon(Icons.bookmark_border, size: 18),
+          onPressed: () => showCheckpointSheet(context, session),
+          child: Text(l10n.chatCheckpointMenuItem),
+        ),
+        MenuItemButton(
+          key: const ValueKey('chat-export'),
+          leadingIcon: const Icon(Icons.file_download_outlined, size: 18),
+          onPressed: () => showExportSheet(context, session),
+          child: Text(l10n.chatExportMenuItem),
+        ),
         MenuItemButton(
           key: const ValueKey('chat-archive'),
           leadingIcon: Icon(archived ? Icons.unarchive_outlined : Icons.archive_outlined, size: 18),

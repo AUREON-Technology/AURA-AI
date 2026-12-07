@@ -14463,6 +14463,282 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Branch line {lane} of {lanes}, merge commit'**
   String gitGraphLaneMerge(int lane, int lanes);
+
+  /// Composer options menu entry that opens the plan sheet
+  ///
+  /// In en, this message translates to:
+  /// **'Plan and definition of done'**
+  String get chatPlanMenuItem;
+
+  /// Title of the plan sheet
+  ///
+  /// In en, this message translates to:
+  /// **'How this chat plans'**
+  String get chatPlanSheetTitle;
+
+  /// Intro under the plan sheet title
+  ///
+  /// In en, this message translates to:
+  /// **'Applies to this chat only, on this device. It only matters when the assistant has tools to use.'**
+  String get chatPlanSheetIntro;
+
+  /// Note in the plan sheet when the Tools option is off
+  ///
+  /// In en, this message translates to:
+  /// **'Tools are off for this chat, so nothing will be planned.'**
+  String get chatPlanToolsOff;
+
+  /// Plan mode option: nothing is sent, the server decides
+  ///
+  /// In en, this message translates to:
+  /// **'Automatic'**
+  String get chatPlanModeAutomatic;
+
+  /// Description of the Automatic plan mode
+  ///
+  /// In en, this message translates to:
+  /// **'AURA decides for each message (the default).'**
+  String get chatPlanModeAutomaticDesc;
+
+  /// Plan mode option: answer without planning
+  ///
+  /// In en, this message translates to:
+  /// **'Fast'**
+  String get chatPlanModeFast;
+
+  /// Description of the Fast plan mode
+  ///
+  /// In en, this message translates to:
+  /// **'Answers directly without planning. A request that asks for an action is still planned.'**
+  String get chatPlanModeFastDesc;
+
+  /// Plan mode option: plan, then run
+  ///
+  /// In en, this message translates to:
+  /// **'Plan first'**
+  String get chatPlanModePlan;
+
+  /// Description of the Plan first mode
+  ///
+  /// In en, this message translates to:
+  /// **'Plans the steps, then runs them.'**
+  String get chatPlanModePlanDesc;
+
+  /// Plan mode option: plan, then wait for approval
+  ///
+  /// In en, this message translates to:
+  /// **'Review the plan'**
+  String get chatPlanModeReview;
+
+  /// Description of the Review the plan mode
+  ///
+  /// In en, this message translates to:
+  /// **'Plans, then stops and shows you the steps. Nothing runs until you approve.'**
+  String get chatPlanModeReviewDesc;
+
+  /// Heading of the acceptance criteria section
+  ///
+  /// In en, this message translates to:
+  /// **'Definition of done'**
+  String get chatPlanCriteriaTitle;
+
+  /// Explains what the definition of done does and does not promise
+  ///
+  /// In en, this message translates to:
+  /// **'Optional. Say what must be true when this task is finished. It is sent with your next message, then cleared. Afterwards each item is checked against what the tools reported, not against the answer; if no tool runs, items stay unverified.'**
+  String get chatPlanCriteriaIntro;
+
+  /// Hint of the definition of done text field
+  ///
+  /// In en, this message translates to:
+  /// **'For example: all tests pass'**
+  String get chatPlanCriterionHint;
+
+  /// Button that adds one definition of done item
+  ///
+  /// In en, this message translates to:
+  /// **'Add'**
+  String get chatPlanCriterionAdd;
+
+  /// Tooltip of the button that removes one definition of done item
+  ///
+  /// In en, this message translates to:
+  /// **'Remove \"{text}\"'**
+  String chatPlanCriterionRemove(String text);
+
+  /// Shown when the definition of done list is full
+  ///
+  /// In en, this message translates to:
+  /// **'You can add up to {max} items.'**
+  String chatPlanCriteriaFull(int max);
+
+  /// Note under an answer whose Fast mode was raised to planning
+  ///
+  /// In en, this message translates to:
+  /// **'You chose Fast, but this request asks for an action, so it was planned.'**
+  String get chatTurnPlanEscalated;
+
+  /// Note under an answer when a requested plan did not happen
+  ///
+  /// In en, this message translates to:
+  /// **'A plan was requested, but planning was not available, so this was answered directly.'**
+  String get chatTurnPlanUnavailable;
+
+  /// Note under an answer with the acceptance check result
+  ///
+  /// In en, this message translates to:
+  /// **'Definition of done: {met} of {total} shown met by the tool results ({unmet} not met, {unverified} unverified).'**
+  String chatTurnAcceptance(int met, int total, int unmet, int unverified);
+
+  /// Conversation menu entry that opens the checkpoint sheet
+  ///
+  /// In en, this message translates to:
+  /// **'Checkpoint'**
+  String get chatCheckpointMenuItem;
+
+  /// Title of the checkpoint sheet
+  ///
+  /// In en, this message translates to:
+  /// **'Conversation checkpoint'**
+  String get chatCheckpointTitle;
+
+  /// Intro of the checkpoint sheet
+  ///
+  /// In en, this message translates to:
+  /// **'A short note of where this conversation stands, kept on the server so you can pick it up later.'**
+  String get chatCheckpointIntro;
+
+  /// Checkpoint sheet when none exists
+  ///
+  /// In en, this message translates to:
+  /// **'No checkpoint has been saved for this conversation yet.'**
+  String get chatCheckpointNone;
+
+  /// Button that writes a checkpoint
+  ///
+  /// In en, this message translates to:
+  /// **'Save checkpoint now'**
+  String get chatCheckpointSave;
+
+  /// Button that writes a new checkpoint over the saved one
+  ///
+  /// In en, this message translates to:
+  /// **'Update checkpoint'**
+  String get chatCheckpointUpdate;
+
+  /// Snackbar after a checkpoint was written
+  ///
+  /// In en, this message translates to:
+  /// **'Checkpoint saved.'**
+  String get chatCheckpointSaved;
+
+  /// Shown when writing a checkpoint is refused because the conversation is empty on the server
+  ///
+  /// In en, this message translates to:
+  /// **'The server holds nothing for this conversation yet, so there is nothing to write down. Send a message first.'**
+  String get chatCheckpointEmptySession;
+
+  /// Checkpoint section heading
+  ///
+  /// In en, this message translates to:
+  /// **'Decisions'**
+  String get chatCheckpointDecisions;
+
+  /// Checkpoint section heading
+  ///
+  /// In en, this message translates to:
+  /// **'Completed'**
+  String get chatCheckpointCompleted;
+
+  /// Checkpoint section heading
+  ///
+  /// In en, this message translates to:
+  /// **'Blockers'**
+  String get chatCheckpointBlockers;
+
+  /// Checkpoint section heading
+  ///
+  /// In en, this message translates to:
+  /// **'Next steps'**
+  String get chatCheckpointNextSteps;
+
+  /// Checkpoint section with no items
+  ///
+  /// In en, this message translates to:
+  /// **'Nothing listed.'**
+  String get chatCheckpointNothingListed;
+
+  /// Checkpoint provenance: model-written
+  ///
+  /// In en, this message translates to:
+  /// **'Written by the model'**
+  String get chatCheckpointSourceModel;
+
+  /// Checkpoint provenance: extractive
+  ///
+  /// In en, this message translates to:
+  /// **'Extracted from the conversation'**
+  String get chatCheckpointSourceExtractive;
+
+  /// Checkpoint size and time line
+  ///
+  /// In en, this message translates to:
+  /// **'Covers {count} messages. Saved {when}.'**
+  String chatCheckpointMeta(int count, String when);
+
+  /// Conversation menu entry that exports it
+  ///
+  /// In en, this message translates to:
+  /// **'Export conversation'**
+  String get chatExportMenuItem;
+
+  /// Title of the export sheet
+  ///
+  /// In en, this message translates to:
+  /// **'Export conversation'**
+  String get chatExportTitle;
+
+  /// Says an exported conversation is partial
+  ///
+  /// In en, this message translates to:
+  /// **'This is the server\'s working transcript: a summary of older turns plus the recent ones, kept for 30 days. The full chat lives, encrypted, on your devices.'**
+  String get chatExportPartialNote;
+
+  /// Export option
+  ///
+  /// In en, this message translates to:
+  /// **'Save as Markdown (.md)'**
+  String get chatExportMarkdown;
+
+  /// Export option
+  ///
+  /// In en, this message translates to:
+  /// **'Save as JSON (.json)'**
+  String get chatExportJson;
+
+  /// Snackbar after an exported conversation was saved
+  ///
+  /// In en, this message translates to:
+  /// **'Saved {fileName}.'**
+  String chatExportSaved(String fileName);
+
+  /// Shown when the export is refused with 404
+  ///
+  /// In en, this message translates to:
+  /// **'The server holds no transcript of this conversation yet. Send a message first.'**
+  String get chatExportNothing;
+
+  /// Shown when the export is rate limited
+  ///
+  /// In en, this message translates to:
+  /// **'Too many exports. Try again in a minute.'**
+  String get chatExportTooSoon;
+
+  /// Feedback sheet comment field label
+  ///
+  /// In en, this message translates to:
+  /// **'Optional comment'**
+  String get chatFeedbackComment;
 }
 
 class _AppLocalizationsDelegate

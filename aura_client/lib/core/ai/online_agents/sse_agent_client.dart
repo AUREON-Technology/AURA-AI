@@ -11,6 +11,7 @@ import '../../platform/aura_platform.dart';
 import '../../network/aura_api_error.dart';
 import '../../security/device_validation_service.dart';
 import '../chat_model_choice.dart';
+import '../chat_plan_choice.dart';
 import '../vision/chat_images.dart';
 import '../../../features/chat/data/turn_meta.dart';
 import 'llm_timeouts.dart';
@@ -193,8 +194,12 @@ Map<String, dynamic> chatStreamBody({
   String? hostDeviceId,
   Map<String, dynamic> modelFields = const {},
   bool confirmModelOverride = false,
+  Map<String, dynamic> planFields = const {},
 }) {
   return {
+    // The chat's own plan choice (`plan_mode`, `success_criteria`); empty for Automatic, so such a
+    // turn is exactly the body it was before the plan sheet existed.
+    ...planFields,
     // The chat's own model choice (`model`, or `routing_policy` / `require_local`); empty for
     // Automatic, so such a turn is exactly the body it was before the picker existed.
     ...modelFields,
@@ -330,6 +335,7 @@ class SseAgentClient {
       // is consumed by exactly this send.
       final choice = await _ref.read(chatModelChoiceStoreProvider).load(sessionId);
       final confirmModelOverride = _ref.read(chatModelConfirmationsProvider.notifier).consume(sessionId);
+      final planChoice = await _ref.read(chatPlanChoiceStoreProvider).load(sessionId);
       final request = http.Request('POST', Uri.parse(_url));
       Future<void> applyAuth(http.Request req) async {
         req.headers['Content-Type'] = 'application/json';
@@ -360,6 +366,7 @@ class SseAgentClient {
         hostDeviceId: isDesktopApp ? localHostDeviceId(_ref, appBackendUrl: _backendUrl) : null,
         modelFields: choice.toRequestFields(),
         confirmModelOverride: confirmModelOverride,
+        planFields: planChoice.toRequestFields(),
       ));
 
       var response = await client.send(request).timeout(kLlmConnectTimeout);

@@ -46,6 +46,12 @@ class TurnMeta {
   // own worktree -- so approving its held calls after a restart resumes it in the same place.
   final String? workspaceRoot;
   final bool desktopTaskIsolation;
+  // What the server decided about planning this turn (`done.plan_mode`, ADR-040). Null from a
+  // backend that does not send it.
+  final PlanModeDecision? planMode;
+  // How the run fared against the definition of done the person set (`done.agent_loop.acceptance`,
+  // ADR-047). Null when none was sent.
+  final AcceptanceResult? acceptance;
 
   const TurnMeta({
     this.turnId,
@@ -71,6 +77,8 @@ class TurnMeta {
     this.confirmationResolved = false,
     this.workspaceRoot,
     this.desktopTaskIsolation = false,
+    this.planMode,
+    this.acceptance,
   });
 
   bool get showLowConfidence => confidence != null && confidence! < 0.45;
@@ -99,6 +107,8 @@ class TurnMeta {
     bool? confirmationResolved,
     String? workspaceRoot,
     bool? desktopTaskIsolation,
+    PlanModeDecision? planMode,
+    AcceptanceResult? acceptance,
   }) {
     return TurnMeta(
       turnId: turnId ?? this.turnId,
@@ -124,6 +134,8 @@ class TurnMeta {
       confirmationResolved: confirmationResolved ?? this.confirmationResolved,
       workspaceRoot: workspaceRoot ?? this.workspaceRoot,
       desktopTaskIsolation: desktopTaskIsolation ?? this.desktopTaskIsolation,
+      planMode: planMode ?? this.planMode,
+      acceptance: acceptance ?? this.acceptance,
     );
   }
 
@@ -151,6 +163,8 @@ class TurnMeta {
         if (confirmationResolved) 'confirmation_resolved': true,
         'workspace_root': ?workspaceRoot,
         if (desktopTaskIsolation) 'desktop_task_isolation': true,
+        if (planMode != null) 'plan_mode': planMode!.toJson(),
+        if (acceptance != null) 'acceptance': acceptance!.toJson(),
       };
 
   String encode() => jsonEncode(toJson());
@@ -210,7 +224,20 @@ class TurnMeta {
       confirmationResolved: json['confirmation_resolved'] == true,
       workspaceRoot: json['workspace_root']?.toString(),
       desktopTaskIsolation: json['desktop_task_isolation'] == true,
+      planMode: json['plan_mode'] is Map
+          ? PlanModeDecision.fromJson(Map<String, dynamic>.from(json['plan_mode'] as Map))
+          : null,
+      // The done frame nests it under `agent_loop`; what this app stores is the result alone.
+      acceptance: _readAcceptance(json),
     );
+  }
+
+  static AcceptanceResult? _readAcceptance(Map<String, dynamic> json) {
+    final stored = json['acceptance'];
+    if (stored is Map) return AcceptanceResult.fromJson(Map<String, dynamic>.from(stored));
+    final loop = json['agent_loop'];
+    final nested = loop is Map ? loop['acceptance'] : null;
+    return nested is Map ? AcceptanceResult.fromJson(Map<String, dynamic>.from(nested)) : null;
   }
 
   factory TurnMeta.decode(String? raw) {
@@ -234,6 +261,87 @@ class TurnMeta {
     if (raw == true) return true;
     if (raw is List) return raw.isNotEmpty;
     return false;
+  }
+}
+
+/// What the server decided about planning one turn (`done.plan_mode`, `PlanDecision.as_dict`):
+/// the mode asked for, the one in force, a bounded reason slug, and whether it planned at all.
+class PlanModeDecision {
+  const PlanModeDecision({
+    this.requested,
+    this.effective,
+    this.reason,
+    this.planned = false,
+    this.escalatedFrom,
+    this.awaitingApproval = false,
+    this.planningFailed = false,
+  });
+
+  /// A mode name, `plan: true` / `plan: false` for the legacy flag, or null when none was asked for.
+  final String? requested;
+
+  /// `default`, `plan`, `fast`, `review`, `auto` or `resumed`.
+  final String? effective;
+  final String? reason;
+  final bool planned;
+
+  /// Set when the decision moved off the requested mode (`fast` -> `plan`, because the request
+  /// asked for an action that a tool could perform).
+  final String? escalatedFrom;
+  final bool awaitingApproval;
+  final bool planningFailed;
+
+  /// A mode this app offers was asked for and the server could not or did not honour it as chosen
+  /// -- the only two outcomes worth a line under the answer.
+  bool get escalated => escalatedFrom != null && effective != null && effective != escalatedFrom;
+  bool get askedForPlanButNone =>
+      !planned && (requested == 'plan' || requested == 'review') && (effective == 'plan' || effective == 'review');
+
+  Map<String, dynamic> toJson() => {
+        'requested': requested,
+        'effective': effective,
+        'reason': reason,
+        'planned': planned,
+        'escalated_from': ?escalatedFrom,
+        if (awaitingApproval) 'awaiting_approval': true,
+        if (planningFailed) 'planning_failed': true,
+      };
+
+  factory PlanModeDecision.fromJson(Map<String, dynamic> json) => PlanModeDecision(
+        requested: json['requested']?.toString(),
+        effective: json['effective']?.toString(),
+        reason: json['reason']?.toString(),
+        planned: json['planned'] == true,
+        escalatedFrom: json['escalated_from']?.toString(),
+        awaitingApproval: json['awaiting_approval'] == true,
+        planningFailed: json['planning_failed'] == true,
+      );
+}
+
+/// The verdict of the acceptance check on a finished run (`agent_loop.acceptance`, ADR-047):
+/// counts only, never the criteria's text. The check reads what the run's tools reported, not the
+/// answer, so `unverified` means nothing the run produced speaks to it.
+class AcceptanceResult {
+  const AcceptanceResult({this.status = 'none', this.met = 0, this.unmet = 0, this.unverified = 0});
+
+  /// `met` | `unmet` | `unverified` (| `none`).
+  final String status;
+  final int met;
+  final int unmet;
+  final int unverified;
+
+  int get total => met + unmet + unverified;
+
+  Map<String, dynamic> toJson() => {'status': status, 'met': met, 'unmet': unmet, 'unverified': unverified};
+
+  factory AcceptanceResult.fromJson(Map<String, dynamic> json) {
+    int count(Object? v) => v is List ? v.length : (v is num ? v.toInt() : 0);
+    return AcceptanceResult(
+      status: json['status']?.toString() ?? 'none',
+      met: count(json['met']),
+      unmet: count(json['unmet']),
+      unverified: count(json['unverified']),
+    );
   }
 }
 

@@ -8550,4 +8550,165 @@ class AppLocalizationsAr extends AppLocalizations {
   String gitGraphLaneMerge(int lane, int lanes) {
     return 'خط الفرع $lane من $lanes، كوميت دمج';
   }
+
+  @override
+  String get chatPlanMenuItem => 'الخطة وتعريف الإنجاز';
+
+  @override
+  String get chatPlanSheetTitle => 'كيف تخطط هذه المحادثة';
+
+  @override
+  String get chatPlanSheetIntro =>
+      'ينطبق على هذه المحادثة فقط وعلى هذا الجهاز. ولا يؤثر إلا عندما تتوفر للمساعد أدوات يستخدمها.';
+
+  @override
+  String get chatPlanToolsOff =>
+      'الأدوات متوقفة في هذه المحادثة، فلن يُخطَّط لأي شيء.';
+
+  @override
+  String get chatPlanModeAutomatic => 'تلقائي';
+
+  @override
+  String get chatPlanModeAutomaticDesc =>
+      'يقرر AURA لكل رسالة (الوضع الافتراضي).';
+
+  @override
+  String get chatPlanModeFast => 'سريع';
+
+  @override
+  String get chatPlanModeFastDesc =>
+      'يجيب مباشرة دون تخطيط. أما الطلب الذي يتضمن تنفيذ إجراء فيُخطَّط له رغم ذلك.';
+
+  @override
+  String get chatPlanModePlan => 'خطط أولاً';
+
+  @override
+  String get chatPlanModePlanDesc => 'يخطط الخطوات ثم ينفذها.';
+
+  @override
+  String get chatPlanModeReview => 'راجع الخطة';
+
+  @override
+  String get chatPlanModeReviewDesc =>
+      'يخطط ثم يتوقف ويعرض عليك الخطوات. لا يُنفَّذ شيء حتى توافق.';
+
+  @override
+  String get chatPlanCriteriaTitle => 'تعريف الإنجاز';
+
+  @override
+  String get chatPlanCriteriaIntro =>
+      'اختياري. اكتب ما يجب أن يتحقق عند انتهاء هذه المهمة. يُرسل مع رسالتك التالية ثم يُمسح. بعد ذلك يُقارن كل بند بما أبلغت به الأدوات، لا بالرد نفسه؛ وإذا لم تعمل أي أداة يبقى البند غير مؤكَّد.';
+
+  @override
+  String get chatPlanCriterionHint => 'مثلاً: تنجح كل الاختبارات';
+
+  @override
+  String get chatPlanCriterionAdd => 'أضف';
+
+  @override
+  String chatPlanCriterionRemove(String text) {
+    return 'أزل \"$text\"';
+  }
+
+  @override
+  String chatPlanCriteriaFull(int max) {
+    return 'يمكنك إضافة حتى $max بندًا.';
+  }
+
+  @override
+  String get chatTurnPlanEscalated =>
+      'اخترت الوضع السريع، لكن هذا الطلب يتضمن تنفيذ إجراء فخُطِّط له.';
+
+  @override
+  String get chatTurnPlanUnavailable =>
+      'طُلبت خطة لكن التخطيط لم يكن متاحًا، فجاء الرد مباشرة.';
+
+  @override
+  String chatTurnAcceptance(int met, int total, int unmet, int unverified) {
+    return 'تعريف الإنجاز: تأكدت $met من $total بنتائج الأدوات ($unmet لم تتحقق، $unverified بلا دليل).';
+  }
+
+  @override
+  String get chatCheckpointMenuItem => 'نقطة استئناف';
+
+  @override
+  String get chatCheckpointTitle => 'نقطة استئناف المحادثة';
+
+  @override
+  String get chatCheckpointIntro =>
+      'ملاحظة قصيرة عن موضع هذه المحادثة، محفوظة على الخادم لتتمكن من استئنافها لاحقًا.';
+
+  @override
+  String get chatCheckpointNone => 'لم تُحفظ نقطة استئناف لهذه المحادثة بعد.';
+
+  @override
+  String get chatCheckpointSave => 'احفظ نقطة استئناف الآن';
+
+  @override
+  String get chatCheckpointUpdate => 'حدّث نقطة الاستئناف';
+
+  @override
+  String get chatCheckpointSaved => 'تم حفظ نقطة الاستئناف.';
+
+  @override
+  String get chatCheckpointEmptySession =>
+      'لا يحتفظ الخادم بأي شيء من هذه المحادثة بعد، فلا شيء لتدوينه. أرسل رسالة أولاً.';
+
+  @override
+  String get chatCheckpointDecisions => 'القرارات';
+
+  @override
+  String get chatCheckpointCompleted => 'ما أُنجز';
+
+  @override
+  String get chatCheckpointBlockers => 'العوائق';
+
+  @override
+  String get chatCheckpointNextSteps => 'الخطوات التالية';
+
+  @override
+  String get chatCheckpointNothingListed => 'لا شيء.';
+
+  @override
+  String get chatCheckpointSourceModel => 'كتبه النموذج';
+
+  @override
+  String get chatCheckpointSourceExtractive => 'مستخرج من المحادثة';
+
+  @override
+  String chatCheckpointMeta(int count, String when) {
+    return 'يشمل $count رسالة. حُفظ $when.';
+  }
+
+  @override
+  String get chatExportMenuItem => 'صدّر المحادثة';
+
+  @override
+  String get chatExportTitle => 'تصدير المحادثة';
+
+  @override
+  String get chatExportPartialNote =>
+      'هذا هو السجل الذي يحتفظ به الخادم للعمل: ملخص للأدوار الأقدم مع الأحدث، ويُحفظ ٣٠ يومًا. أما المحادثة الكاملة فمشفرة على أجهزتك.';
+
+  @override
+  String get chatExportMarkdown => 'احفظ بصيغة Markdown ‏(.md)';
+
+  @override
+  String get chatExportJson => 'احفظ بصيغة JSON ‏(.json)';
+
+  @override
+  String chatExportSaved(String fileName) {
+    return 'تم حفظ $fileName.';
+  }
+
+  @override
+  String get chatExportNothing =>
+      'لا يحتفظ الخادم بسجل لهذه المحادثة بعد. أرسل رسالة أولاً.';
+
+  @override
+  String get chatExportTooSoon =>
+      'عمليات التصدير كثيرة. حاول مرة أخرى بعد دقيقة.';
+
+  @override
+  String get chatFeedbackComment => 'تعليق (اختياري)';
 }
