@@ -268,6 +268,9 @@ final taskAttachmentLimitProvider = FutureProvider.autoDispose<int?>((ref) async
 Future<TaskAttachment> _uploadAttachment(Ref ref, String name, Uint8List bytes) async {
   final tokens = ref.read(tokenManagerProvider);
   final backend = ref.read(backendUrlProvider);
+  // One client for the upload and its 401 re-send, closed when it is done (INT-004: each attempt used
+  // to open a client and never close one -- the knowledge upload was fixed the same way, audit C8).
+  final client = http.Client();
   Future<http.StreamedResponse> send() async {
     final token = await tokens.getValidAccessToken();
     final request = http.MultipartRequest('POST', Uri.parse('$backend/api/v3/agents/tasks/attachments'))
@@ -275,19 +278,29 @@ Future<TaskAttachment> _uploadAttachment(Ref ref, String name, Uint8List bytes) 
     if (token != null) request.headers['Authorization'] = 'Bearer $token';
     request.headers.addAll(await workspaceHeaders(ref));
     request.headers.addAll(await DeviceValidationService.getAttestationHeaders(backendUrl: backend));
-    return http.Client().send(request);
+    return client.send(request);
   }
 
-  var streamed = await send().timeout(const Duration(minutes: 3));
-  if (streamed.statusCode == 401) {
-    tokens.invalidateAccessToken();
-    streamed = await send().timeout(const Duration(minutes: 3));
+  // The deadline covers reading the answer too, not just the first byte of it.
+  Future<http.Response> exchange() async {
+    var streamed = await send();
+    if (streamed.statusCode == 401) {
+      tokens.invalidateAccessToken();
+      await streamed.stream.drain<void>(); // free the refused answer before re-sending
+      streamed = await send();
+    }
+    return http.Response.fromStream(streamed);
   }
-  final response = await http.Response.fromStream(streamed);
-  if (response.statusCode != 201) {
-    throw AuraApiError.fromResponse(statusCode: response.statusCode, body: response.body);
+
+  try {
+    final response = await exchange().timeout(const Duration(minutes: 5));
+    if (response.statusCode != 201) {
+      throw AuraApiError.fromResponse(statusCode: response.statusCode, body: response.body);
+    }
+    return TaskAttachment.fromJson(_asMap(_asMap(jsonDecode(response.body))['attachment']));
+  } finally {
+    client.close();
   }
-  return TaskAttachment.fromJson(_asMap(_asMap(jsonDecode(response.body))['attachment']));
 }
 
 /// The task's download is gone: never packaged, or past its keep time.

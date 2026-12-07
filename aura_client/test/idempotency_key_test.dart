@@ -168,5 +168,16 @@ void main() {
       expect(rec.keysFor('DELETE').single, matches(_uuidV4));
       expect(rec.keysFor('GET').single, isNull);
     });
+
+    test('INT-003: destroying a workspace that is already gone counts as done; other failures do not', () async {
+      Future<bool> destroyWith(int status) async {
+        final rec = _Recorder()..status = (_) => status;
+        return scope(rec.client()).read(engineerWorkspacesClientProvider).destroy('ws-1');
+      }
+
+      expect(await destroyWith(404), isTrue);
+      expect(await destroyWith(500), isFalse);
+      expect(await destroyWith(403), isFalse);
+    });
   });
 }

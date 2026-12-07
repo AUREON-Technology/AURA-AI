@@ -2306,7 +2306,19 @@ def build_router(container: Any, *, authenticator: Any, rate_limiter: Any = None
 
     @router.get("/tools")
     async def list_tools(caller: Principal = Depends(principal)) -> JSONResponse:
-        specs = container.tools.available(capabilities=granted(caller))
+        caps = frozenset(granted(caller))
+        # INT-002: the Engineer a customer's plan includes (WP11) is usable on ``/agents``, so its tools
+        # belong in the catalog the app reads for its chips and confirmation cards. Display only (a
+        # call is still checked at dispatch), so a failed plan lookup lists what the role grants
+        # instead of failing the whole catalog -- unlike ``/agents``, which must not report "not
+        # entitled" for a customer who is.
+        if "engineer_agent" not in caps:
+            try:
+                if await engineer_granted(caller):
+                    caps = caps | {"engineer_agent"}
+            except HTTPException:
+                logger.warning("could not read the caller's plan for the tool catalog", exc_info=True)
+        specs = container.tools.available(capabilities=tuple(caps))
         return JSONResponse(
             content={
                 "tools": [
