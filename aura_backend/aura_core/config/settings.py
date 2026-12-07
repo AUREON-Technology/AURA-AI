@@ -1636,6 +1636,9 @@ class InfrastructureSettings:
     document_backend: str = "memory"  # memory | postgres
     memory_backend: str = "memory"  # memory | postgres
     cache_backend: str = "memory"  # memory | redis
+    #: The gateway's uvicorn worker count (``AURA_WORKERS``; the image's CMD exports the value it
+    #: passes to ``--workers``). Only used to refuse an in-memory cache shared by several processes.
+    workers: int = 1
     #: Relay desktop host-agent calls between gateway workers over Redis
     #: (``adapters/host_agent_relay.py``). On whenever ``redis_url`` is set; ``False`` is the
     #: kill switch back to single-process behaviour (only the worker holding a daemon's socket
@@ -1675,6 +1678,7 @@ class InfrastructureSettings:
             document_backend=(_env("DOCUMENT_BACKEND", "memory") or "memory").lower(),
             memory_backend=(_env("MEMORY_BACKEND", "memory") or "memory").lower(),
             cache_backend=(_env("CACHE_BACKEND", "memory") or "memory").lower(),
+            workers=_int("WORKERS", 1, minimum=1, maximum=256),
             host_agent_relay=_bool("HOST_AGENT_RELAY", True),
             postgres_pool_min_size=pool_min,
             postgres_pool_max_size=pool_max,
@@ -3487,6 +3491,17 @@ class AuraSettings:
             # retry them for a week before dropping them.
             problems.append("billing.google_package_name needs AURA_GOOGLE_PUSH_AUDIENCE, "
                             "AURA_GOOGLE_PUSH_SERVICE_ACCOUNT and the Play credentials JSON")
+
+        if self.infrastructure.cache_backend == "memory" and self.infrastructure.workers > 1:
+            # AG-031: the cache port carries run cancellation, idempotency keys, approval state and
+            # rate-limit counters. In memory each worker has its own copy, so with several of them a
+            # cancel reaches one process and the rest keep going, a retried key is accepted again,
+            # and every limit is multiplied. Wrong in any environment, not only production-like ones.
+            problems.append(
+                f"infrastructure.cache_backend is 'memory' but AURA_WORKERS={self.infrastructure.workers}: "
+                "each worker would keep its own cancellation, idempotency and rate-limit state "
+                "(set AURA_CACHE_BACKEND=redis and AURA_REDIS_URL, or run one worker)"
+            )
 
         if self.environment.is_production_like:
             # SEC-05: a single debug flag currently turns every endpoint into an
