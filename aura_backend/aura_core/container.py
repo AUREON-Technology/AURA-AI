@@ -809,6 +809,7 @@ class Container:
                 # F-04: pending tool confirmations live in the shared cache (Redis in
                 # production), so any replica can resume the exact turn the user approved.
                 tool_confirmations=self.tool_confirmations,
+                custom_agents=self.custom_agents,
                 approval_holds=self.approval_holds,
                 vision=self.vision,
                 lesson_sink=self.lesson_sink,

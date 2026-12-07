@@ -153,6 +153,12 @@ class ResumedTurn:
     #: The paired computer the held turn was proposed for (audit D1), pinned the same way: an
     #: approved command runs on that computer, not on whichever one connected since.
     host_device_id: str | None = None
+    #: The custom agent the turn was held under (AG-022). It only ever narrows its base persona, so
+    #: the resume re-applies it rather than trust the resuming request to name it again.
+    custom_agent_id: str | None = None
+    #: That agent as the kernel reloaded it, owner-scoped, just before the claim; ``None`` for a
+    #: built-in persona. Set by the kernel, never read from the stored record.
+    custom_agent: Any = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -166,6 +172,7 @@ class HeldTurn:
     origin_turn_id: str | None = None
     workspace_root: str | None = None
     host_device_id: str | None = None
+    custom_agent_id: str | None = None
 
 
 class PendingConfirmationStore:
@@ -205,6 +212,7 @@ class PendingConfirmationStore:
         workspace_root: str | None = None,
         ttl_s: int | None = None,
         host_device_id: str | None = None,
+        custom_agent_id: str | None = None,
     ) -> dict[str, str]:
         """Store the pending turn; return ``{call_id: approval_id}`` for each held call.
 
@@ -238,6 +246,7 @@ class PendingConfirmationStore:
             "turn_id": turn_id,
             "workspace_root": workspace_root,
             "host_device_id": host_device_id,
+            "custom_agent_id": custom_agent_id,
             "plan": _plan_to_dict(plan),
             "calls": entries,
         }
@@ -334,6 +343,7 @@ class PendingConfirmationStore:
             origin_turn_id=record.get("turn_id"),
             workspace_root=record.get("workspace_root") or None,
             host_device_id=record.get("host_device_id") or None,
+            custom_agent_id=record.get("custom_agent_id") or None,
         )
 
     async def claim(
@@ -373,6 +383,7 @@ class PendingConfirmationStore:
             origin_turn_id=record.get("turn_id"),
             workspace_root=record.get("workspace_root") or None,
             host_device_id=record.get("host_device_id") or None,
+            custom_agent_id=record.get("custom_agent_id") or None,
         )
 
     # -- reject --------------------------------------------------------------------------
