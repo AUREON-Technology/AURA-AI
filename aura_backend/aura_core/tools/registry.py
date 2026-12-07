@@ -36,7 +36,7 @@ from ..domain.events import ToolInvoked
 from ..domain.llm import DataClassification
 from ..domain.messages import ToolCall, ToolResult
 from ..domain.output_schema import output_errors
-from ..domain.tools import NESTED_DISPATCH_TAG, ToolPolicyDecision, ToolSensitivity, ToolSpec
+from ..domain.tools import NESTED_DISPATCH_TAG, can_taint, ToolPolicyDecision, ToolSensitivity, ToolSpec
 from ..llm.sensitivity import escalate
 from ..observability.logging import get_logger
 from ..ports.coding import TOOL_CALL_CONFIRMED
@@ -661,7 +661,7 @@ class ToolRegistry:
             i for i, spec in enumerate(specs)
             if spec is not None and spec.side_effecting and not spec.workspace_local
         ]
-        tainting = any(spec is not None and "untrusted_content" in spec.tags for spec in specs)
+        tainting = any(spec is not None and can_taint(spec) for spec in specs)
         if context.tainted or not tainting or not gated:
             return await run(calls)
 

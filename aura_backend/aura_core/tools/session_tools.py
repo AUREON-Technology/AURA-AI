@@ -18,7 +18,7 @@ from typing import Any
 
 from ..domain.errors import ToolExecutionError
 from ..domain.identifiers import SessionId
-from ..domain.tools import ToolCategory, ToolSensitivity
+from ..domain.tools import MAY_TAINT_TAG, ToolCategory, ToolSensitivity
 from ..ports.runtime import Tool, ToolContext
 from .base import param, tool
 
@@ -76,6 +76,7 @@ def build_session_tools(episodic: Any) -> list[Tool]:
         ),
         category=ToolCategory.MEMORY,
         sensitivity=ToolSensitivity.PERSONAL,
+        tags=(MAY_TAINT_TAG,),
         timeout_s=10.0,
     )
     async def recall_session_checkpoint(context: ToolContext, session_id: str | None = None) -> str:
@@ -83,6 +84,11 @@ def build_session_tools(episodic: Any) -> list[Tool]:
         checkpoint = await episodic.latest_checkpoint(session, context.user_id)
         if checkpoint is None:
             return "No checkpoint has been saved for this conversation yet."
+        if checkpoint.tainted:
+            # T-2: this text was distilled from a tainted turn, so reading it taints this one and any
+            # later side-effecting call needs confirmation. Conditional on purpose: tagging the tool
+            # `untrusted_content` would hold every recall, including the clean ones.
+            context.tainted = True
         return checkpoint.as_text()
 
     return [save_session_checkpoint, recall_session_checkpoint]

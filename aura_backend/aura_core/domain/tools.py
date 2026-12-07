@@ -35,6 +35,8 @@ __all__ = [
     "intersect_tool_grants",
     "NESTED_DISPATCH_TAG",
     "NETWORK_TAG",
+    "MAY_TAINT_TAG",
+    "can_taint",
 ]
 
 #: A tool tagged with this runs further tool calls through the same ``ToolRegistry`` while it
@@ -43,6 +45,18 @@ __all__ = [
 #: ``max_parallel`` concurrent delegations would each occupy a slot waiting for a child that can
 #: never get one, until the delegation timeout cut them all off.
 NESTED_DISPATCH_TAG = "nested_dispatch"
+
+#: A tool tagged with this *may* taint the turn depending on what it returns (it sets
+#: ``context.tainted`` itself, e.g. ``recall_session_checkpoint`` for a checkpoint distilled from a
+#: tainted session, T-2). Unlike ``untrusted_content`` it does not taint unconditionally; it only
+#: tells the schedulers to order it before taint-gated calls, because a taint that lands when a
+#: call returns is invisible to a sibling's policy check that already ran.
+MAY_TAINT_TAG = "may_taint"
+
+
+def can_taint(spec: "ToolSpec") -> bool:
+    """Whether running ``spec`` can taint the turn, so a taint-gated sibling must wait for it."""
+    return "untrusted_content" in spec.tags or MAY_TAINT_TAG in spec.tags
 
 #: Marks a tool that reaches a network service on the caller's behalf (a web fetch, a forge call,
 #: a bridged MCP server). The ``strict`` autonomy profile refuses these outright (ADR-041).

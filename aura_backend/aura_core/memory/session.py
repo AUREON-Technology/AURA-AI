@@ -518,6 +518,10 @@ class EpisodicMemory:
         if result is None or result.is_empty():
             extracted = extract_checkpoint(state.messages, state.summary)
             result = replace(extracted, covers_messages=covers) if result is None or not extracted.is_empty() else result
+        # T-2: the checkpoint is a rewrite of this transcript, so it inherits the transcript's taint
+        # exactly as a summary does (``state.summary_tainted`` is only meaningful when there is one).
+        if (state.summary_tainted and bool(state.summary)) or any(is_tainted(m) for m in state.messages):
+            result = replace(result, tainted=True)
         if save:
             await self._cache.set(
                 self._checkpoint_key(session_id, owner_id), result.to_json().encode("utf-8"), ttl_s=self._ttl
