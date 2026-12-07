@@ -466,6 +466,16 @@ class AgentTaskManager:
             owner_id, task_id, lambda t: t if not t.active or t.cancel_requested else replace(t, cancel_requested=True))
         return flagged or task
 
+    async def cancel_all(self, owner_id: str) -> int:
+        """Cancel every active task of ``owner_id`` (the kill switch, AG-016); how many were active. A task
+        running in another worker is flagged and that worker's watcher stops it."""
+        n = 0
+        for task in await self.list(owner_id, limit=self._MAX_INDEX):
+            if task.active:
+                await self.cancel(owner_id, task.id)
+                n += 1
+        return n
+
     @property
     def running_here(self) -> int:
         return len(self._live)

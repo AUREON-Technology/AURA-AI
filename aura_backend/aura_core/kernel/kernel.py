@@ -656,10 +656,15 @@ class AIKernel:
         (``error_kind="turn_stopped"``), not as a raised cancellation: the caller asked for it to
         end, and the route should answer it rather than drop the connection."""
         turn_id = TurnId.new()
-        if request.delegation_depth > 0:
-            # A delegated sub-turn runs inside its parent's task and stops with it.
+        inside_parent = request.delegation_depth > 0 and self.active_turns.is_tracked(
+            request.user_id.value, asyncio.current_task())
+        if inside_parent:
+            # A synchronous delegated sub-turn runs inside its parent's task and stops with it.
             return await self._run_untracked(request, turn_id)
-        with self.active_turns.track(request.user_id.value, turn_id.value, kind="run") as entry:
+        # A background sub-turn (ADR-040) is a task of its own, so nothing above it stops, pauses or
+        # redirects it: it is registered like any turn, as a "subtask" (AG-016).
+        kind = "subtask" if request.delegation_depth > 0 else "run"
+        with self.active_turns.track(request.user_id.value, turn_id.value, kind=kind) as entry:
             started = time.perf_counter()
             try:
                 return await self._run_untracked(request, turn_id)
