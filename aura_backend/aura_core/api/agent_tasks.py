@@ -241,9 +241,50 @@ def register_agent_task_ops(
             )
         return next(iter(keys), None)
 
+    async def _hold_expired(task: AgentTask) -> AgentTask:
+        """AG-015: a task is ``awaiting_approval`` only while the hold behind it exists. The task
+        record outlives the hold (7 days against ``AGENT_TASKS_APPROVAL_TTL_S``), so once the
+        confirmations store no longer knows the held calls, the task is settled as ``failed`` with a
+        retryable ``approval_expired`` instead of claiming to wait for six more days. Fails open on
+        anything but the store saying the hold is gone: an unreadable spec or a store error leaves
+        the task as it was."""
+        confirmations = getattr(container, "tool_confirmations", None)
+        ids = [
+            str(p.get("approval_id")) for p in (task.result or {}).get("pending_tool_calls", [])
+            if isinstance(p, dict) and p.get("approval_id")
+        ]
+        if confirmations is None or not ids:
+            return task
+        try:
+            spec = await store.spec(task.owner, task.id)
+            await confirmations.peek(
+                ids, user_id=task.owner, session_id=(spec or {}).get("session_id") or None,
+            )
+            return task
+        except ConfirmationInvalidError as exc:
+            if (exc.details or {}).get("reason") == "session_mismatch":
+                return task
+        except Exception:
+            logger.debug("could not check a task's hold", exc_info=True)
+            return task
+        now = _now()
+        expired = task.with_(
+            status=TaskStatus.FAILED, finished_at=now, updated_at=now,
+            error={"kind": "approval_expired", "retryable": True, "details": {},
+                   "message": "the approval window closed before the held actions were approved; "
+                              "run the task again"},
+        )
+        try:
+            await store.save(expired)
+        except Exception:
+            logger.debug("could not persist an expired approval", exc_info=True)
+        return expired
+
     async def _fresh(task: AgentTask) -> AgentTask:
         """Report a queued or running task whose process went silent as ``failed``, and keep it
         that way: its owner (this worker's queue, or another's) stopped vouching for it."""
+        if task.status == TaskStatus.AWAITING_APPROVAL:
+            return await _hold_expired(task)
         queue = getattr(container, "task_queue", None)
         if queue is not None and queue.owns(task.id):
             return task
