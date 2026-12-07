@@ -98,11 +98,19 @@ class ActiveTurns:
         if self.shared is None:
             return False
         event = {"id": uuid.uuid4().hex, "op": op, "text": text}
+        # The caller applied the op to this process's turns before publishing, so those turns must not
+        # apply the same event again when their watcher reads it back (AG-014: a redirect was queued twice
+        # on the worker that received it). Marked before the write so the watcher can never win the race.
+        local = list(self._by_user.get(user_id, ()))
+        for entry in local:
+            entry.seen.add(event["id"])
         try:
             await self.shared.append_capped(
                 self._key(user_id), json.dumps(event).encode("utf-8"), max_len=_EVENT_CAP, ttl_s=_EVENT_TTL_S)
             return True
         except Exception:
+            for entry in local:
+                entry.seen.discard(event["id"])
             return False
 
     async def _events(self, user_id: str) -> list[dict[str, Any]]:
