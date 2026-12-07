@@ -16,19 +16,40 @@ from __future__ import annotations
 
 import base64
 import re
-from typing import Any, Mapping
-from urllib.parse import quote
+from typing import Any, Mapping, Sequence
+from urllib.parse import quote, urlencode
 
-from ..ports.coding import RepoFile, RepoTree
+from ..ports.coding import RepoBranch, RepoFile, RepoSummary, RepoTree
 
 __all__ = ["GitHubClient", "GitHubApiError"]
 
 
 class GitHubApiError(RuntimeError):
-    """Raised on any non-2xx response; carries enough detail for a tool to explain the failure."""
+    """Raised on any non-2xx response; carries enough detail for a tool to explain the failure.
+
+    ``status`` is the HTTP status when the failure came from GitHub's answer (``None`` for one
+    raised before any request, such as a malformed repo name). ``tools/base.py`` reads ``status``,
+    ``rate_limited``, ``retry_after`` and ``service`` by name -- it imports no adapter -- to give
+    the model a failure it can act on (AG-036).
+    """
+
+    service = "GitHub"
+
+    def __init__(
+        self, message: str, *, status: int | None = None, rate_limited: bool = False,
+        retry_after: str | None = None,
+    ) -> None:
+        super().__init__(message)
+        self.status = status
+        self.rate_limited = rate_limited
+        self.retry_after = retry_after
 
 
 _REPO = re.compile(r"^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$")
+_REPO_VISIBILITIES = frozenset({"all", "public", "private"})
+_REPO_SORTS = frozenset({"created", "updated", "pushed", "full_name"})
+_REPO_AFFILIATIONS = frozenset({"owner", "collaborator", "organization_member"})
+_MAX_REPOS_LIMIT = 500
 
 
 def _path_segments(value: str, *, what: str) -> str:
@@ -77,6 +98,11 @@ class GitHubClient:
         self._timeout_s = timeout_s
         self._client: Any = None
 
+    async def assert_repo_allowed(self, repo: str) -> None:
+        """Public form of the allowlist check, for callers that reach GitHub *without* this client
+        (host-side ``git clone``) and so would otherwise bypass ``AURA_GITHUB_ALLOWED_REPOS``."""
+        self._assert_repo_allowed(repo)
+
     def _assert_repo_allowed(self, repo: str) -> None:
         owner, _, name = repo.partition("/")
         if not _REPO.match(repo) or owner in (".", "..") or name in (".", ".."):
@@ -109,6 +135,8 @@ class GitHubClient:
         if response.status_code < 400:
             return
         note = ""
+        limited = response.status_code == 429
+        retry_after: str | None = None
         if response.status_code in (403, 429):
             # GitHub answers a rate limit with 403 or 429 and a body that says so only in prose;
             # the headers say when it lifts, which is what a caller deciding whether to wait needs.
@@ -117,9 +145,12 @@ class GitHubClient:
             if response.headers.get("x-ratelimit-remaining") == "0" or retry:
                 when = f"retry after {retry}s" if retry else f"limit resets at epoch {reset}"
                 note = f" (rate limited; {when})"
+                limited = True
+                retry_after = retry or (f"until epoch {reset}" if reset else None)
         raise GitHubApiError(
             f"GitHub API {method} {path} failed: HTTP {response.status_code}{note} "
-            f"{response.text[:300]}"
+            f"{response.text[:300]}",
+            status=response.status_code, rate_limited=limited, retry_after=retry_after,
         )
 
     async def _request(self, method: str, path: str, *, json: Mapping[str, Any] | None = None) -> Any:
@@ -145,6 +176,93 @@ class GitHubClient:
             out.append({"full_name": name, "default_branch": str(row.get("default_branch") or "main"),
                         "private": bool(row.get("private"))})
         return out
+
+    async def list_account_repositories(
+        self,
+        *,
+        visibility: str = "all",
+        affiliation: str = "owner,collaborator,organization_member",
+        sort: str = "updated",
+        limit: int = 100,
+    ) -> Sequence[RepoSummary]:
+        """All repositories accessible to the authenticated GitHub account (read or push)."""
+        vis = (visibility or "all").strip().lower()
+        if vis not in _REPO_VISIBILITIES:
+            raise GitHubApiError(
+                f"visibility {visibility!r} must be one of {sorted(_REPO_VISIBILITIES)}"
+            )
+        sort_key = (sort or "updated").strip().lower()
+        if sort_key not in _REPO_SORTS:
+            raise GitHubApiError(f"sort {sort!r} must be one of {sorted(_REPO_SORTS)}")
+
+        raw_affiliations = [
+            part.strip().lower() for part in (affiliation or "").split(",") if part.strip()
+        ]
+        if not raw_affiliations or any(part not in _REPO_AFFILIATIONS for part in raw_affiliations):
+            raise GitHubApiError(
+                f"affiliation {affiliation!r} must be a comma-separated subset of "
+                f"{sorted(_REPO_AFFILIATIONS)}"
+            )
+        clean_affiliation = ",".join(dict.fromkeys(raw_affiliations))
+
+        capped_limit = max(1, min(int(limit), _MAX_REPOS_LIMIT))
+        per_page = min(100, capped_limit)
+        collected: list[RepoSummary] = []
+        page = 1
+
+        while len(collected) < capped_limit:
+            query = urlencode(
+                {
+                    "visibility": vis,
+                    "affiliation": clean_affiliation,
+                    "sort": sort_key,
+                    "direction": "asc" if sort_key == "full_name" else "desc",
+                    "per_page": per_page,
+                    "page": page,
+                }
+            )
+            data = await self._request("GET", f"/user/repos?{query}")
+            if not isinstance(data, list) or not data:
+                break
+
+            for entry in data:
+                if not isinstance(entry, Mapping):
+                    continue
+                full_name = str(entry.get("full_name") or "").strip()
+                if not full_name:
+                    continue
+                if self._allowed_repos and full_name not in self._allowed_repos:
+                    continue
+                owner_obj = entry.get("owner")
+                owner_login = (
+                    str(owner_obj.get("login") or "")
+                    if isinstance(owner_obj, Mapping)
+                    else full_name.partition("/")[0]
+                )
+                repo_name = str(entry.get("name") or full_name.partition("/")[2])
+                collected.append(
+                    RepoSummary(
+                        full_name=full_name,
+                        name=repo_name,
+                        owner=owner_login,
+                        private=bool(entry.get("private")),
+                        description=str(entry.get("description") or ""),
+                        default_branch=str(entry.get("default_branch") or "main"),
+                        language=str(entry.get("language") or ""),
+                        html_url=str(entry.get("html_url") or f"https://github.com/{full_name}"),
+                        archived=bool(entry.get("archived")),
+                        fork=bool(entry.get("fork")),
+                        updated_at=str(entry.get("updated_at") or entry.get("pushed_at") or ""),
+                    )
+                )
+                if len(collected) >= capped_limit:
+                    break
+
+            if len(data) < per_page:
+                break
+            page += 1
+
+        return tuple(collected)
 
     async def _request_raw(self, path: str) -> bytes:
         """A file's exact bytes. The JSON contents API returns ``content: ""`` for anything over
@@ -232,6 +350,45 @@ class GitHubClient:
         )
         return f"Created branch {branch!r} on {repo} from {from_ref!r} ({sha[:7]})"
 
+    async def list_branches(
+        self, repo: str, *, protected_only: bool | None = None, limit: int = 100,
+    ) -> Sequence[RepoBranch]:
+        """Branches via ``GET /repos/{repo}/branches``, the default branch first."""
+        self._assert_repo_allowed(repo)
+        try:
+            default_name = await self.default_branch(repo)
+        except GitHubApiError:
+            default_name = ""
+        capped = max(1, min(int(limit), _MAX_REPOS_LIMIT))
+        per_page = min(100, capped)
+        collected: list[RepoBranch] = []
+        page = 1
+        while len(collected) < capped:
+            params: dict[str, Any] = {"per_page": per_page, "page": page}
+            if protected_only is not None:
+                params["protected"] = "true" if protected_only else "false"
+            data = await self._request("GET", f"/repos/{repo}/branches?{urlencode(params)}")
+            if not isinstance(data, list) or not data:
+                break
+            for entry in data:
+                if not isinstance(entry, Mapping) or not entry.get("name"):
+                    continue
+                commit = entry.get("commit")
+                name = str(entry["name"])
+                collected.append(RepoBranch(
+                    name=name,
+                    commit_sha=str(commit.get("sha") or "") if isinstance(commit, Mapping) else "",
+                    protected=bool(entry.get("protected")),
+                    is_default=bool(default_name) and name == default_name,
+                ))
+                if len(collected) >= capped:
+                    break
+            if len(data) < per_page:
+                break
+            page += 1
+        collected.sort(key=lambda b: (not b.is_default, b.name.lower()))
+        return tuple(collected)
+
     async def default_branch(self, repo: str) -> str:
         """The repository's own default branch, as GitHub reports it (WP5, D-07)."""
         self._assert_repo_allowed(repo)
@@ -240,6 +397,16 @@ class GitHubClient:
         if not isinstance(branch, str) or not branch:
             raise GitHubApiError(f"GitHub did not report a default branch for {repo}")
         return branch
+
+    async def repo_size_bytes(self, repo: str) -> int | None:
+        """The repository's size as GitHub reports it (``size`` is KiB; ``None`` when it does not say).
+
+        Read before a cloud-session clone so a repository over the limit is refused without
+        transferring it (ADR-072 WP-10). An estimate: the on-disk size is checked again after."""
+        self._assert_repo_allowed(repo)
+        data = await self._request("GET", f"/repos/{repo}")
+        size = data.get("size") if isinstance(data, Mapping) else None
+        return size * 1024 if isinstance(size, int) and not isinstance(size, bool) and size >= 0 else None
 
     async def commit_files(
         self, repo: str, *, branch: str, message: str, files: Mapping[str, str]

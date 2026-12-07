@@ -25,7 +25,80 @@ from ..domain.memory import SHARED_MEMORY_SCOPE
 from ..domain.tools import ToolSensitivity, tool_grant_permits
 from ..prompts.library import AGENT_PROMPT_IDS
 
-__all__ = ["AgentSpec", "AgentRegistry", "build_default_agent_registry"]
+__all__ = [
+    "AgentSpec",
+    "AgentRegistry",
+    "build_default_agent_registry",
+    "CONDITIONAL_TOOLS",
+    "RISK_CEILING_WAIVERS",
+]
+
+#: Tools a persona's grant names that exist only when a deployment opts in, with the condition that
+#: registers each. A grant is a ceiling on what a persona *may* use, not a promise that the tool is
+#: there: ``GET /api/v3/agents`` lists only the registered ones (the rest under ``unavailable_tools``
+#: with their condition), and ``tests/unit/test_agent_tool_integrity.py`` fails when a granted tool is
+#: neither registered by default nor listed here, or when an entry here is stale. The conditions were
+#: read from ``tools/builtin.py::default_tools`` and confirmed by registering each in a container.
+CONDITIONAL_TOOLS: dict[str, str] = {
+    # Network (settings.tools)
+    "fetch_url": "AURA_TOOLS_HTTP_ALLOWED_HOSTS is non-empty",
+    "web_search": "AURA_WEB_SEARCH_URL is set",
+    # The confined files directory (ADR-042): without a root neither file tool is registered
+    "list_files": "AURA_TOOLS_FILES_ROOT is set",
+    "read_file": "AURA_TOOLS_FILES_ROOT is set",
+    # Readers over the confined files directory (ADR-042)
+    "compare_images": "AURA_TOOLS_FILES_ROOT is set",
+    "inspect_spreadsheet": "AURA_TOOLS_FILES_ROOT is set",
+    "parse_document": "AURA_TOOLS_FILES_ROOT is set",
+    "transcribe_audio": "AURA_TOOLS_FILES_ROOT is set",
+    "ocr_image": "AURA_TOOLS_FILES_ROOT is set and an OCR engine is configured",
+    "analyze_image_requirements": "AURA_TOOLS_FILES_ROOT is set and a vision engine is configured",
+    # tools/open that read the workspace (ADR-045)
+    "check_file_staleness": "AURA_TOOLS_FILES_ROOT is set",
+    "index_repository": "AURA_TOOLS_FILES_ROOT is set",
+    "inspect_binary_file": "AURA_TOOLS_FILES_ROOT is set",
+    "load_project_conventions": "AURA_TOOLS_FILES_ROOT is set",
+    "load_project_skills": "AURA_TOOLS_FILES_ROOT is set",
+    "read_notebook": "AURA_TOOLS_FILES_ROOT is set",
+    "search_repository": "AURA_TOOLS_FILES_ROOT is set",
+    "verify_backup": "AURA_TOOLS_FILES_ROOT is set",
+    # Runs project code (ADR-044): off by default
+    "generate_and_run_tests": "AURA_OPEN_EXEC_TOOLS_ENABLED=true and a server-side sandbox",
+    "analyze_test_quality": "AURA_OPEN_EXEC_TOOLS_ENABLED=true and a server-side sandbox",
+    # Code host and persistent workspaces (ADR-013/014)
+    "clone_repository": "a code host is configured (AURA_GITHUB_ENABLED)",
+    "github_commit_files": "a code host is configured (AURA_GITHUB_ENABLED)",
+    "github_create_branch": "a code host is configured (AURA_GITHUB_ENABLED)",
+    "github_create_draft_pull_request": "a code host is configured (AURA_GITHUB_ENABLED)",
+    "github_get_file_contents": "a code host is configured (AURA_GITHUB_ENABLED)",
+    "github_get_issue": "a code host is configured (AURA_GITHUB_ENABLED)",
+    "github_get_pull_request": "a code host is configured (AURA_GITHUB_ENABLED)",
+    "github_list_repository_files": "a code host is configured (AURA_GITHUB_ENABLED)",
+    "github_list_repositories": "a code host is configured (AURA_GITHUB_ENABLED)",
+    "github_list_branches": "a code host is configured (AURA_GITHUB_ENABLED)",
+    "open_workspace": "persistent workspaces are on (AURA_SANDBOX_ENABLED, ADR-013)",
+    "list_workspaces": "persistent workspaces are on (AURA_SANDBOX_ENABLED, ADR-013)",
+    "destroy_workspace": "persistent workspaces are on (AURA_SANDBOX_ENABLED, ADR-013)",
+    "undo_file_change": "persistent workspaces are on (AURA_SANDBOX_ENABLED, ADR-013); ADR-072 WP-08",
+    # Ops (ADR-049)
+    "check_platform_health": "AURA_OPS_PLATFORM_ORIGINS is set",
+    "query_telemetry": "an AURA_OPS_* telemetry URL (Loki, Prometheus or Tempo) is set",
+    "deploy_release": "AURA_OPS_* deploy workflows are configured and a code host is configured",
+    "rollback_release": "AURA_OPS_* deploy workflows are configured and a code host is configured",
+    "list_workflow_runs": "AURA_OPS_* deploy workflows are configured and a code host is configured",
+    "verify_release_health": "AURA_TOOLS_HTTP_ALLOWED_HOSTS is non-empty and analysis tools are on",
+}
+
+#: A persona whose ``risk_ceiling`` is not simply the highest sensitivity among the tools it is
+#: granted, with the reason. ``tests/unit/test_agent_tool_integrity.py`` requires every persona's
+#: ceiling to cover its tools and to be exactly that maximum unless it is listed here.
+RISK_CEILING_WAIVERS: dict[str, str] = {
+    "orchestrator": (
+        "an unrestricted grant (allowed_tools=None): it may use any tool the caller's capabilities "
+        "allow, so its ceiling is the top of the scale rather than the maximum of a list. "
+        "Persona-bound capabilities (the Engineer's) are withheld from it, ADR-058."
+    ),
+}
 
 
 @dataclass(frozen=True, slots=True)
@@ -78,6 +151,10 @@ class AgentSpec:
     #: rendered prompt as a delimited, lower-priority block, never in place of it. Empty for every
     #: built-in; only a custom agent's resolved spec carries one.
     extra_instruction: str = ""
+    #: The built-in persona a custom agent was built on, as it actually resolved for this turn
+    #: (``None`` for a built-in persona). Persona-specific behaviour keys on this, not on ``id``,
+    #: which for a custom agent is ``custom:<id>`` and so never equals a built-in id (KAN-196).
+    base_id: str | None = None
 
     def __post_init__(self) -> None:
         # An empty prefix matches every name: "everything" spelled so that it reads like a
@@ -311,12 +388,15 @@ def build_default_agent_registry(
             AgentSpec(
                 id="research_agent", name="Research Agent",
                 prompt_template_id=AGENT_PROMPT_IDS["research_agent"],
-                # fetch_url is CONFIDENTIAL (reaches the network) and opt-in server-side; naming
-                # it here only matters once a deployment configures AURA_HTTP_ALLOWED_HOSTS.
+                # fetch_url and web_search are PUBLIC (they read the open web) and opt-in server-side
+                # (CONDITIONAL_TOOLS); naming them here only matters once a deployment configures
+                # them. Every tool below is PERSONAL or lower, so PERSONAL is the ceiling: the
+                # earlier CONFIDENTIAL rested on a wrong note that fetch_url was CONFIDENTIAL, and
+                # left headroom for a CONFIDENTIAL tool added later to be granted unnoticed.
                 allowed_tools=_READ_TOOLS | _MEMORY_WRITE_TOOLS | {"calculator", "fetch_url", "web_search"} | {
                     "synthesize_research", "validate_data_records",
                 } | _DOCUMENT_READING_TOOLS | {"transcribe_audio"} | _OPEN_PURE_RESEARCH_TOOLS | _RESEARCH_TOOLS | _GRAPH_READ_TOOLS,
-                risk_ceiling=ToolSensitivity.CONFIDENTIAL, memory_scope="shared",
+                risk_ceiling=ToolSensitivity.PERSONAL, memory_scope="shared",
             ),
             AgentSpec(
                 id="coding_agent", name="Coding Agent",
@@ -369,12 +449,15 @@ def build_default_agent_registry(
                     "git_diff", "git_commit", "git_checkout_branch", "git_status", "git_push",
                     # Snapshot and roll back the workspace (ADR-041); restore always confirms.
                     "workspace_snapshot", "list_workspace_snapshots", "workspace_restore",
+                    # ADR-072 (WP-08): put one session-changed file back; never past a push, same tool a person taps.
+                    "undo_file_change",
                     # A no-repository cloud project's download (ADR-063, decision D-4).
                     "package_workspace",
                     # Persistent workspaces (ADR-013). Only registered when a deployment wires a
                     # workspace manager, so naming them here is a grant, not a guarantee they
                     # exist -- the same rule _READ_TOOLS' own comment states.
                     "open_workspace", "list_workspaces", "destroy_workspace",
+                    "github_list_repositories", "github_list_branches",
                     "github_list_repository_files", "github_get_file_contents",
                     "github_get_issue", "github_get_pull_request",
                     "github_create_branch", "github_commit_files",

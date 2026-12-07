@@ -20,7 +20,7 @@
   <meta content="IE=Edge" http-equiv="X-UA-Compatible">
   <meta name="description" content="AURA AI: your private AI copilot and engineer, with memory, knowledge and tools, in the browser.">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
-  <meta name="theme-color" content="#0a0f1f" media="(prefers-color-scheme: dark)">
+  <meta name="theme-color" content="#0f0c1b" media="(prefers-color-scheme: dark)">
   <meta name="theme-color" content="#f8fafc" media="(prefers-color-scheme: light)">
   <meta name="color-scheme" content="dark light">
 
@@ -56,6 +56,9 @@
 
   <link rel="manifest" href="manifest.json">
   <link rel="stylesheet" href="splash.css">
+  <!-- Without JavaScript nothing removes the splash, so it would cover the message below with an
+       endless loading bar. A <style> needs no script; the CSP keeps 'unsafe-inline' for style. -->
+  <noscript><style>#aura-splash { display: none !important; }</style></noscript>
   <script src="firebase-sdk.js"></script>
 </head>
 <body>
@@ -66,7 +69,7 @@
     <div class="aura-splash-name">AURA AI</div>
     <div class="aura-splash-bar"><span></span></div>
   </div>
-  <noscript>AURA AI needs JavaScript to run.</noscript>
+  <noscript class="aura-noscript">AURA AI needs JavaScript to run.</noscript>
   <script src="splash.js"></script>
   <!--
     You can customize the "flutter_bootstrap.js" script.

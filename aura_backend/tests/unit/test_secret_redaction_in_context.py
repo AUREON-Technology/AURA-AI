@@ -31,6 +31,21 @@ from aura_core.safety.pipeline import SafetyPipeline
 USER = UserId("secret-user")
 
 
+@pytest.fixture(autouse=True)
+def _fixed_fence_nonce(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Pin the turn's random fence nonce (``secrets.token_hex(6)``).
+
+    The nonce is part of the prompt the context budget is fitted against, and the heuristic
+    tokenizer counts a letter/digit-alternating nonce as more tokens than a uniform one. The
+    retrieved chunk fits the small default budget (321) with only a few tokens to spare, so with
+    a random nonce it was dropped on roughly one run in four ("context items dropped for
+    budget", used 207-209 of 321 with the chunk out). That made the "key reaches the model" test
+    fail at random, and would let any "key is not in the prompt" test below pass for the wrong
+    reason: the chunk was never there to redact.
+    """
+    monkeypatch.setattr("aura_core.domain.context.secrets.token_hex", lambda _n: "0" * 12)
+
+
 def _fake_key() -> str:
     """An OpenAI-style key shape, assembled so no literal in the source looks like one."""
     return "sk" + "-" + "Zq7Lm2Xv9Rt4Bw8Nc3Hy6Kd1Pf5"
@@ -157,7 +172,9 @@ class TestKeyPlantedInADocument:
         container.kernel._deps.settings = replace(container.kernel._deps.settings, safety=settings)
         after = await container.kernel.run(_turn(QUESTION))
         assert before.telemetry.outcome.value == after.telemetry.outcome.value == "success"
-        assert _fake_key() not in _prompt_seen_by_the_model(container)
+        prompt = _prompt_seen_by_the_model(container)
+        assert "failover procedure takes about ten minutes" in prompt, "the chunk was retrieved again"
+        assert _fake_key() not in prompt
 
     async def test_the_injection_chain_still_quarantines_a_poisoned_chunk_that_also_has_a_key(
         self, monkeypatch
@@ -217,7 +234,9 @@ class TestKeyPlantedInADocument:
             kind=MemoryKind.SEMANTIC,
         )
         await container.kernel.run(_turn("how long does the staging failover take"))
-        assert _fake_key() not in _prompt_seen_by_the_model(container)
+        prompt = _prompt_seen_by_the_model(container)
+        assert "the failover takes ten minutes" in prompt, "the memory was recalled, so absence means redaction"
+        assert _fake_key() not in prompt
 
 
 # --------------------------------------------------------------------------------------

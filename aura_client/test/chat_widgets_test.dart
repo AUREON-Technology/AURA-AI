@@ -14,6 +14,9 @@ import 'package:aura_client/features/chat/presentation/widgets/streaming_message
 import 'package:aura_client/features/chat/presentation/widgets/turn_status_row.dart';
 import 'package:aura_client/features/chat/presentation/widgets/user_facing_citations.dart';
 import 'package:aura_client/core/design_system/design_system.dart';
+import 'package:aura_client/l10n/generated/app_localizations_en.dart';
+
+final _l10n = AppLocalizationsEn();
 
 /// The bubble's "is this the latest turn" lookup, answered without a database (F2): unknown, so
 /// a failed turn keeps its Retry.
@@ -100,8 +103,8 @@ void main() {
         meta: TurnMeta(degraded: true, searchedButEmpty: true),
         hasCitations: true,
       )));
-      expect(find.text(TurnStatusRow.libraryEmptyCopy), findsOneWidget);
-      expect(find.text(TurnStatusRow.reducedModeCopy), findsNothing);
+      expect(find.text(_l10n.chatTurnLibraryEmpty), findsOneWidget);
+      expect(find.text(_l10n.chatTurnReducedMode), findsNothing);
     });
 
     testWidgets('degraded only shows a short reduced-mode line', (tester) async {
@@ -109,8 +112,8 @@ void main() {
         meta: TurnMeta(degraded: true),
         hasCitations: true,
       )));
-      expect(find.text(TurnStatusRow.reducedModeCopy), findsOneWidget);
-      expect(find.text(TurnStatusRow.libraryEmptyCopy), findsNothing);
+      expect(find.text(_l10n.chatTurnReducedMode), findsOneWidget);
+      expect(find.text(_l10n.chatTurnLibraryEmpty), findsNothing);
     });
   });
 

@@ -53,6 +53,8 @@ from typing import Any, AsyncIterator, Callable, Iterator, Mapping, Sequence
 
 from ..domain.errors import (
     AllProvidersFailedError,
+    ModelOverrideRequiredError,
+    ModelUnavailableError,
     AuraError,
     BudgetExceededError,
     CapabilityUnavailableError,
@@ -148,18 +150,57 @@ _SPEED_TIER_PRIOR = {1: 2.0, 2: 1.0, 3: 0.5}
 _CONTENT_EXCLUSIONS = frozenset({"data_classification", "third_party_image"})
 
 
+def _pinned_failure(
+    pinned: str,
+    decision: "RoutingDecision",
+    attempts: Sequence[Mapping[str, Any]],
+    *,
+    ceiling: str,
+    override_allowed: bool,
+) -> AuraError:
+    """The error for a turn whose pinned model did not answer. Never names another provider."""
+    reason = decision.excluded.get(pinned)
+    if reason is None:
+        tried = next((a for a in attempts if a.get("provider") == pinned), None)
+        reason = str((tried or {}).get("error") or "unavailable")
+    if reason == "data_classification":
+        return ModelOverrideRequiredError(
+            "this model may not receive this conversation's content unless you confirm",
+            details={
+                "provider": pinned, "ceiling": ceiling,
+                "data_classification": decision.data_classification,
+                "override_allowed": override_allowed,
+            },
+        )
+    return ModelUnavailableError(
+        f"the model you chose ({pinned}) cannot answer this right now: {reason}",
+        details={"provider": pinned, "reason": reason},
+    )
+
+
 def _exhausted(
     message: str,
     decision: "RoutingDecision",
     attempts: Sequence[Mapping[str, Any]],
     quota: QuotaTracker | None = None,
+    pinned: tuple[str, str, bool] | None = None,
+    no_local_provider: bool = False,
 ) -> AuraError:
     """The error for a request no provider answered, naming content refusals when there were any.
 
     A provider excluded for content would have been tried had the turn not contained what it
     does, so "the model is not answering, retry" is the wrong thing to tell the user: retrying
-    sends the same content to the same refusal.
+    sends the same content to the same refusal. The same holds for ``no_local_provider``: the
+    request required a local model and none is configured, whatever its health.
     """
+    if pinned is not None:
+        return _pinned_failure(pinned[0], decision, attempts, ceiling=pinned[1], override_allowed=pinned[2])
+    if no_local_provider:
+        return CapabilityUnavailableError(
+            f"{message}; require_local was set and no local provider is configured",
+            attempts=list(attempts),
+            details={"reason": "no_local_provider"},
+        )
     over_allowance = sorted(
         {n for n, r in decision.excluded.items() if r == "user_quota_tpd"}
         | {str(a.get("provider")) for a in attempts if a.get("error") == "user_quota_tpd"}
@@ -339,6 +380,10 @@ class TurnBudget:
     cost_used_usd: float = 0.0
     max_engine_generations: int = 0
     engine_generations_used: int = 0
+    #: Ceiling on the tokens (prompt plus completion) of every generation in the turn; 0 disables.
+    #: The cost ceiling cannot stand in for it: a provider that reports no price charges nothing
+    #: to it however much it generates (KAN-194).
+    max_tokens: int = 0
     #: Every generation charged to this turn (and to the turns it was started from), summed.
     usage: TurnUsage = field(default_factory=TurnUsage)
     #: Generations of this turn that a fallback provider served, because the one the router
@@ -397,9 +442,15 @@ class TurnBudget:
             budget.engine_generations_used += 1
 
     def check_cost(self) -> None:
-        """The cost ceiling alone, of this turn and of every turn it was started from (F30)."""
+        """The spend ceilings alone -- dollars, and tokens -- of this turn and of every turn it
+        was started from (F30, KAN-194)."""
         budget: TurnBudget | None = self
         while budget is not None:
+            if budget.max_tokens and budget.usage.total_tokens >= budget.max_tokens:
+                raise BudgetExceededError(
+                    "turn exceeded its token budget",
+                    details={"limit_tokens": budget.max_tokens, "used_tokens": budget.usage.total_tokens},
+                )
             if budget.max_cost_usd and budget.cost_used_usd >= budget.max_cost_usd:
                 raise BudgetExceededError(
                     "turn exceeded its cost budget",
@@ -521,6 +572,7 @@ class ProviderRouter:
         audit: Any = None,
         default_timeout_s: float = 60.0,
         stream_max_s: float = 0.0,
+        allow_classification_override: bool = False,
     ) -> None:
         """``default_max_queue``/``default_queue_timeout_s``/``user_max_concurrent`` default to
         the pre-P2.4 behaviour (unbounded wait, no per-user quota). Each capacity group's slot
@@ -532,6 +584,8 @@ class ProviderRouter:
             raise ValidationError("ProviderRouter requires at least one provider")
         #: The deadline for a request that names none (``CompletionRequest.timeout_s=None``).
         self._default_timeout_s = default_timeout_s
+        #: Whether a request may carry ``classification_override`` (operator switch, off by default).
+        self._allow_override = allow_classification_override
         #: The most a stream may run after its first chunk (PP-07); 0 = no total limit. Each
         #: chunk is separately bounded by the request's own timeout, whatever this is.
         self._stream_max_s = stream_max_s
@@ -719,10 +773,16 @@ class ProviderRouter:
         hint = hint or effective_workload(request)
         if not caps.is_generative:
             return "not_generative"
+        if request.pinned_provider is not None and provider.name != request.pinned_provider:
+            return "not_pinned"
         # Before anything else content-related: an unhinted request is INTERACTIVE here
         # (DEFAULT_WORKLOAD), so a provider fenced to the Engineer never receives it (WP6a).
         if not caps.serves_workload(hint.workload):
             return "workload_not_allowed"
+        # Before the content rules below: a provider ``require_local`` already ruled out must not
+        # be reported as a content refusal, which would make a down local model look permanent.
+        if request.require_local and not caps.is_local:
+            return "not_local"
         if hint.modalities and not set(hint.modalities) <= caps.effective_modalities:
             return "modality_unsupported"
         if request.images:
@@ -739,11 +799,18 @@ class ProviderRouter:
             return "language_unsupported"
         if hint.min_context and caps.context_window < hint.min_context:
             return "context_window_too_small"
-        if request.require_local and not caps.is_local:
-            return "not_local"
         classification = classification or effective_classification(request)
         if not caps.max_data_classification.permits(classification):
-            return "data_classification"
+            # The one place a ceiling can be passed: this exact provider, named by the person,
+            # confirmed by them, with the operator's switch on, and not one that trains on prompts.
+            overridden = (
+                request.classification_override
+                and self._allow_override
+                and request.pinned_provider == provider.name
+                and not caps.may_train_on_prompts
+            )
+            if not overridden:
+                return "data_classification"
         if request.needs_tools and not caps.supports_tools:
             return "no_tool_support"
         if request.needs_json and not caps.supports_json_mode:
@@ -867,7 +934,7 @@ class ProviderRouter:
             caps = provider.capabilities
             # Pool tiering. With no pool requested, or a generalist provider (no pools
             # declared), there is nothing to tier on -- the legacy behaviour.
-            if wanted is not None and caps.pools and wanted not in caps.pools:
+            if wanted is not None and caps.pools and wanted not in caps.pools and request.pinned_provider is None:
                 if hint.strict_pool or not any(p in FALLBACK_POOLS for p in caps.pools):
                     excluded[name] = "pool_mismatch"
                     continue
@@ -1169,6 +1236,8 @@ class ProviderRouter:
                 decision,
                 [{"provider": n, "reason": r} for n, r in decision.excluded.items()],
                 quota=self._quota,
+                pinned=self._pinned_args(request),
+                no_local_provider=self._lacks_local_provider(request),
             )
 
         attempts: list[dict[str, Any]] = []
@@ -1307,7 +1376,26 @@ class ProviderRouter:
             decision,
             attempts,
             quota=self._quota,
+            pinned=self._pinned_args(request),
         )
+
+    def _lacks_local_provider(self, request: CompletionRequest) -> bool:
+        """Whether ``require_local`` can never be met here. Configuration, not health: a local
+        provider that is down still counts, so that turn stays retryable."""
+        return request.require_local and not any(
+            p.capabilities.is_local and p.capabilities.is_generative
+            for p in self._providers.values()
+        )
+
+    def _pinned_args(self, request: CompletionRequest) -> tuple[str, str, bool] | None:
+        """What `_exhausted` needs to explain a pinned turn: the id, its ceiling, and whether this
+        deployment lets a person confirm past it. ``None`` for a turn that pinned nothing."""
+        name = request.pinned_provider
+        if name is None or name not in self._providers:
+            return None
+        caps = self._providers[name].capabilities
+        allowed = self._allow_override and not caps.may_train_on_prompts
+        return name, caps.max_data_classification.value, allowed
 
     def _note_fallback(
         self,
@@ -1351,6 +1439,8 @@ class ProviderRouter:
                 decision,
                 [{"provider": n, "reason": r} for n, r in decision.excluded.items()],
                 quota=self._quota,
+                pinned=self._pinned_args(request),
+                no_local_provider=self._lacks_local_provider(request),
             )
 
         attempts: list[dict[str, Any]] = []
@@ -1548,9 +1638,15 @@ class ProviderRouter:
             decision,
             attempts,
             quota=self._quota,
+            pinned=self._pinned_args(request),
         )
 
     # -- introspection and lifecycle ---------------------------------------------------
+
+    @property
+    def allows_classification_override(self) -> bool:
+        """Whether a person may confirm sending content above a pinned model's data ceiling."""
+        return self._allow_override
 
     @property
     def provider_names(self) -> tuple[str, ...]:

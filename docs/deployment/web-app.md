@@ -96,6 +96,40 @@ With no build in `aura_web/app-build/`, `/app/` answers a plain "not built yet" 
     got **no** new deployment and still served the published build at 16:49:26 UTC. One observation
     after one merge, not a standing guarantee; check Railway's deployment list after the next merge.
     To restore the old behaviour, reconnect a GitHub trigger on `main` in the dashboard.
+  - **It came back, and the site was clobbered (2026-12-06).** Read through Railway's API
+    (read-only), `AURA-Web` again had a GitHub trigger on `AUREON-Technology/AURA-AI` `main`
+    (the repository is now under that organization). Why it reappeared is not established; nothing
+    in the repository re-adds it. Railway deployed every merge from git: `01b8b73` (a backend-only merge) went
+    `SUCCESS` at 09:50 UTC and was the live deployment, so `/app/` answered the "not built yet"
+    page, `/app/app-version.json` and `/desktop-ide/download/latest.json` answered 404. Other
+    merges were `SKIPPED` ("CI check suite failed"), `FAILED` or stuck `WAITING` on CI.
+  - **Why nothing republished the app:** the web workflow's own gate had been red on `main` since
+    `16547f9e`. `aura_client/test/data_key_crypto_test.dart` ("signing out forgets the account key
+    but keeps a key to write with") failed because `readEncryptionBackupKey()` in
+    `encryption_runtime_io.dart` let a `path_provider` failure escape, and sign-out now calls it
+    through `forgetDataKeys`. The `build` job failed at `flutter test`, `deploy-web` was skipped,
+    and 6 of the last 7 completed runs failed. Fixed by making that read answer "no key" on
+    failure, as the web version already did (PR #410, the same change). Reproduced locally
+    before the fix (1 failed, 15 passed in that file) and fixed after (16 passed); `flutter
+    analyze` clean.
+  - **Done 2026-12-06:** the trigger was deleted again through the API
+    (`deploymentTriggerDelete`, trigger `a085765b-bc05-4e07-871a-11e83cd4ff7e`); read back,
+    `AURA-Web` has no deployment triggers and keeps root directory `/` and the repository as its
+    source, and `AURA-AI` (the backend) kept its own. **Observed after (2026-12-06, #424
+    merged at 10:40 UTC):** the merge `3563df0` made no new git deployment on `AURA-Web`; the
+    deployment queued by the old trigger (`587f43a`, `WAITING`) ended `REMOVED`, superseded by
+    the workflows' CLI uploads (10:52 and 10:53 UTC). `Web App Main Channel` and `Desktop Main
+    Channel` both passed (the web gate green for the first time that day, `deploy-web` included, with
+    its own live check), and the live site then served `/app/app-version.json` at `3563df0`,
+    `/desktop-ide/download/latest.json` (200) and `/app/` (200). A manual run of `Web Service Guard`
+    passed. One merge, one observation: not a standing guarantee.
+  - **Keep the trigger off.** Deleting it does not stop someone reconnecting it, so
+    `.github/workflows/web-service-guard.yml` runs every six hours (and on demand) and fails when
+    `/app/app-version.json` is not served. A red run means the trigger is back or the
+    publishing workflows have not succeeded since the last clobber. To check by hand: Railway
+    dashboard, `AURA-Web`, Settings, Source (no connected repository trigger), or
+    `deploymentTriggers(projectId, environmentId, serviceId)` in the GraphQL API returning no
+    edges.
 
 ## Owner setup (nothing here can be done from the repository)
 
@@ -104,7 +138,7 @@ With no build in `aura_web/app-build/`, `/app/` answers a plain "not built yet" 
 | Step | State |
 |---|---|
 | 1. CORS | **Done.** Gateway `ALLOWED_ORIGINS` is now `https://aureon-ai.tech,https://web.aureon-ai.tech` (appended; the old entry kept). Preflight from the web origin answered 400 before and 200 with `access-control-allow-origin: https://web.aureon-ai.tech` after. The API is served at `api.aureon-ai.tech`; the apex `aureon-ai.tech` answers 404 "Application not found". |
-| 2. Firebase | **Mostly done.** A Web app ("AURA AI Web Client") already existed in project `aura-ai-anas-gnedy`, so none was registered. `web.aureon-ai.tech` added to authorized domains; Email/Password enabled (email link and anonymous off); Google was already enabled; the five `FIREBASE_WEB_*` repository variables set. The gateway had **no** `FIREBASE_CREDENTIALS_JSON`, so it refused every Firebase sign-in (log: "Firebase Auth verification is disabled"; `POST /api/v3/auth/consumer/token` answered 401); a key for the project's Firebase Admin service account was created and set (customer-sign-in.md step 1) and the log now reads "Firebase Admin SDK successfully initialized". **Apple is not configured** (the provider answers `CONFIGURATION_NOT_FOUND`; needs a Services ID, Team ID, Key ID and key). The user import (customer-sign-in.md step 5) was **not run**. |
+| 2. Firebase | **Mostly done.** A Web app ("AURA AI Web Client") already existed in project `aura-ai-anas-gnedy`, so none was registered. `web.aureon-ai.tech` added to authorized domains; Email/Password enabled (email link and anonymous off); Google was already enabled; the five `FIREBASE_WEB_*` repository variables set. The gateway had **no** `FIREBASE_CREDENTIALS_JSON`, so it refused every Firebase sign-in (log: "Firebase Auth verification is disabled"; `POST /api/v3/auth/consumer/token` answered 401); a key for the project's Firebase Admin service account was created and set (customer-sign-in.md step 1) and the log now reads "Firebase Admin SDK successfully initialized". **Apple is not configured** (the provider answers `CONFIGURATION_NOT_FOUND`; needs a Services ID, Team ID, Key ID and key). Until it is, the web login does not offer "Continue with Apple": the button appears only in a build made with the repository variable `APPLE_SIGN_IN_WEB=true` (`--dart-define=APPLE_SIGN_IN_WEB`, plumbed through `scripts/build-web-app.sh` and both workflows). Set that variable once the provider works, then redeploy. The user import (customer-sign-in.md step 5) was **not run**. |
 | 3. Deploy token | **Not done.** The repository has no secrets, `RAILWAY_WEB_TOKEN` included. The first publish was made by hand (below). |
 | 4. `AURA_APP_BASE_URL` | **Done.** `https://web.aureon-ai.tech/app`. |
 | 5. `AURA-Web` settings | **Root directory `/` and `aura_web/Dockerfile`: done. GitHub trigger: deleted** (see "How it is published"). The builder still reads Railpack; the Dockerfile is used through `RAILWAY_DOCKERFILE_PATH`. |
@@ -187,6 +221,10 @@ allowance names what needs it; the file is the reference. Two decisions worth kn
 When a change needs a new host, widen the file deliberately and run the smoke test: it fails on any
 CSP violation.
 
+Where web sign-in secrets are stored, what the wildcard hosts allow, and what could be narrowed are
+recorded in [`web-app-security-notes.md`](web-app-security-notes.md) (a decision for the owner, not
+proven).
+
 ## Smoke test
 
 ```bash
@@ -259,9 +297,15 @@ image built under `nginx -t`. No installer was published, so none was carried.
   page behind sign-in, has not been observed or checked by any sweep.
 - The workflow path: `web-app-main-channel.yml`, `RAILWAY_WEB_TOKEN`, the live-installer handover
   and the two-workflow deploy have **never run** (billing block). The one publish was manual.
-- That the GitHub trigger stays off across merges (one merge observed, above).
+- That the GitHub trigger stays off across merges. It did not once (2026-12-06, above); after the
+  second deletion one merge (#424) has been observed to leave it off. The guard has run once, by
+  hand, not yet on its six-hourly schedule.
 - The user import (customer-sign-in.md step 5), so existing accounts' continuity on a Firebase uid
-  is unobserved beyond the one account above.
+  is unobserved beyond the one account above. A returning customer whose Firebase uid is not their
+  stored subject, and whose uid already has a row, gets a second empty account with no warning
+  (rules in customer-sign-in.md, "Before inviting existing customers"). **Before inviting existing
+  customers** run `aura_backend/scripts/audit_user_continuity.py --firebase` and resolve every HIGH.
+  The script is built and unit-tested only; it has not been run against real data.
 - Safari, Firefox, screen readers, Arabic rendering per OS, real-network performance of the ~6 MB
   `main.dart.js` plus CanvasKit, and Fawry checkout.
 
@@ -288,3 +332,12 @@ Google/Apple/email sign-in (needs the owner's Firebase project); the Railway dep
 workflow (`railway up`) and the two-workflow handover; Fawry checkout; Arabic rendering on each OS;
 screen readers; behaviour on Safari and Firefox (Chromium only); real-network performance of the
 ~6 MB `main.dart.js` plus CanvasKit.
+
+## Access log and the invite token (audit W-19)
+
+`/app/invite?token=...` carries a single-use invite token. The service's access log
+(`log_format aura_noquery` in `aura_web/nginx/default.conf.template`) writes the request path and
+the referrer's path, never a query string, so neither the page request nor the asset requests that
+carry it as their referrer put it in Railway's logs. `tests/unit/test_web_nginx_access_log.py`
+pins the format. Not changed: a reload of the login page before signing in still loses a pending
+invite token, because the client keeps it in memory only.

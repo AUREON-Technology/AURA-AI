@@ -1,7 +1,9 @@
 import 'package:flutter/material.dart';
+import 'package:intl/intl.dart' show DateFormat;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'package:aura_client/core/design_system/design_system.dart';
+import 'package:aura_client/features/chat/data/approval_gate.dart';
 import 'package:aura_client/features/chat/data/chat_repository.dart';
 import 'package:aura_client/features/chat/data/tool_catalog_repository.dart';
 import 'package:aura_client/features/chat/data/turn_meta.dart';
@@ -26,7 +28,7 @@ import 'sandbox_terminal_view.dart';
 ///
 /// Confirming sends the selected calls' server-issued approval ids, bound to this card's turn
 /// (F-04). A call without an approval id cannot be confirmed, and Confirm is disabled while
-/// another chat reply is still streaming -- a send then would be dropped, losing the approval.
+/// that conversation has a reply streaming -- a send then would be dropped, losing the approval.
 class EngineerConfirmationCard extends ConsumerStatefulWidget {
   const EngineerConfirmationCard({
     super.key,
@@ -34,9 +36,27 @@ class EngineerConfirmationCard extends ConsumerStatefulWidget {
     this.calls,
     this.onConfirm,
     this.onCancel,
+    this.conversationId,
+    this.approveDeny = false,
+    this.expiresAt,
+    this.approveBlock,
   });
 
+  /// When the held call stops being approvable (the Engineer tab shows it; Copilot's card passes
+  /// none and looks as before). At or past it the card says so and offers no Approve.
+  final DateTime? expiresAt;
+
+  /// Why Approve is not offered right now (see [approveBlockFor]); the card says why in words.
+  final ApproveBlock? approveBlock;
+
+  /// The Engineer tab's wording, "Deny" and "Approve", instead of "Cancel" and "Confirm".
+  final bool approveDeny;
+
   final String? turnId;
+
+  /// The conversation the held turn belongs to: where Confirm resends and feedback goes. Null
+  /// means the app's active conversation.
+  final String? conversationId;
 
   /// When set, the calls to show, instead of reading [pendingConfirmationProvider].
   final List<PendingToolCall>? calls;
@@ -72,7 +92,9 @@ class _EngineerConfirmationCardState extends ConsumerState<EngineerConfirmationC
     if (text.isEmpty || _sending) return;
     final l10n = context.l10n;
     setState(() => _sending = true);
-    final outcome = await ref.read(chatViewModelProvider.notifier).revisePlan(pending, text);
+    final outcome = await ref
+        .read(chatViewModelProvider.notifier)
+        .revisePlan(pending, text, conversationId: widget.conversationId);
     if (!mounted) return;
     final settled = outcome.status == PlanFeedbackStatus.revised || outcome.status == PlanFeedbackStatus.unchanged;
     setState(() {
@@ -102,6 +124,17 @@ class _EngineerConfirmationCardState extends ConsumerState<EngineerConfirmationC
 
   static String? _key(PendingToolCall call) => call.approvalId ?? call.callId;
 
+  /// "5:30 PM" when it is today, else "Dec 7, 5:30 PM", in the app's language.
+  static String _expiryWords(BuildContext context, DateTime at) {
+    final locale = Localizations.localeOf(context).toString();
+    final local = at.toLocal();
+    final now = DateTime.now();
+    final today = local.year == now.year && local.month == now.month && local.day == now.day;
+    return today
+        ? DateFormat.jm(locale).format(local)
+        : '${DateFormat.MMMd(locale).format(local)}, ${DateFormat.jm(locale).format(local)}';
+  }
+
   @override
   Widget build(BuildContext context) {
     final List<PendingToolCall> all = widget.calls ?? ref.watch(pendingConfirmationProvider);
@@ -111,7 +144,10 @@ class _EngineerConfirmationCardState extends ConsumerState<EngineerConfirmationC
     if (pending.isEmpty) return const SizedBox.shrink();
 
     final ownsConfirm = widget.onConfirm != null;
-    final streaming = !ownsConfirm && ref.watch(streamingMessageIdProvider) != null;
+    final streaming = !ownsConfirm &&
+        ref.watch(streamingMessageIdProvider(
+                widget.conversationId ?? ref.watch(activeConversationIdProvider))) !=
+            null;
     // Only a call the server issued an approval id for can be approved from here; a caller with
     // its own confirm path (live voice) approves server-side state and needs none.
     final confirmable = ownsConfirm ? pending : pending.where((c) => c.canConfirm).toList();
@@ -119,7 +155,19 @@ class _EngineerConfirmationCardState extends ConsumerState<EngineerConfirmationC
     final toConfirm = confirmable
         .where((c) => _key(c) == null || !_deselected.contains(_key(c)))
         .toList();
-    final canPress = toConfirm.isNotEmpty && !streaming;
+    final expiresAt = widget.expiresAt;
+    final expired = expiresAt != null && !expiresAt.isAfter(DateTime.now());
+    final block = widget.approveBlock;
+    final canPress = toConfirm.isNotEmpty && !streaming && !expired && block == null;
+    final hideApprove = block == ApproveBlock.terminalNotAllowed;
+    final reason = expired
+        ? context.l10n.engineerApprovalExpired
+        : switch (block) {
+            ApproveBlock.computerOffline => context.l10n.engineerApproveBlockedOffline,
+            ApproveBlock.remoteControlOff => context.l10n.engineerApproveBlockedRemoteOff,
+            ApproveBlock.terminalNotAllowed => context.l10n.engineerApproveBlockedTerminal,
+            null => null,
+          };
 
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: AuraSpacing.sm),
@@ -150,27 +198,55 @@ class _EngineerConfirmationCardState extends ConsumerState<EngineerConfirmationC
                 }),
               ),
             ],
+            if (expiresAt != null && !expired) ...[
+              const SizedBox(height: AuraSpacing.sm),
+              Text(
+                context.l10n.engineerApprovalExpires(_expiryWords(context, expiresAt)),
+                key: const Key('approval-expiry'),
+                style: Theme.of(context)
+                    .textTheme
+                    .labelMedium
+                    ?.copyWith(color: AuraPalette.of(context).textSecondary),
+              ),
+            ],
+            if (reason != null) ...[
+              const SizedBox(height: AuraSpacing.sm),
+              Text(
+                reason,
+                key: const Key('approval-blocked'),
+                style: Theme.of(context)
+                    .textTheme
+                    .bodySmall
+                    ?.copyWith(color: AuraPalette.of(context).warning),
+              ),
+            ],
             const SizedBox(height: AuraSpacing.md),
             Row(
               children: [
                 Expanded(
                   child: AuraButton(
-                    label: context.l10n.cancel,
+                    label: widget.approveDeny ? context.l10n.engineerDeny : context.l10n.cancel,
+                    // Each takes half the card: a long label ends in an ellipsis, not an overflow.
+                    expand: true,
                     variant: AuraButtonVariant.secondary,
                     onPressed: widget.onCancel ??
                         () => ref.read(chatViewModelProvider.notifier).rejectTools(pending),
                   ),
                 ),
-                const SizedBox(width: AuraSpacing.md),
+                if (!hideApprove) const SizedBox(width: AuraSpacing.md),
+                if (!hideApprove)
                 Expanded(
                   child: AuraButton(
+                    expand: true,
                     label: toConfirm.length < pending.length
                         ? context.l10n.chatConfirmSelected
-                        : context.l10n.commonConfirm,
+                        : (widget.approveDeny ? context.l10n.engineerApprove : context.l10n.commonConfirm),
                     onPressed: !canPress
                         ? null
                         : (widget.onConfirm ??
-                            () => ref.read(chatViewModelProvider.notifier).confirmTools(toConfirm)),
+                            () => ref
+                                .read(chatViewModelProvider.notifier)
+                                .confirmTools(toConfirm, conversationId: widget.conversationId)),
                   ),
                 ),
               ],
@@ -185,6 +261,9 @@ class _EngineerConfirmationCardState extends ConsumerState<EngineerConfirmationC
                   child: AuraButton(
                     label: context.l10n.chatPlanFeedbackAction,
                     icon: Icons.edit_note,
+                    // Expanding lets a long label shrink to an ellipsis: at 320 px the natural
+                    // width overflowed by a few pixels.
+                    expand: true,
                     variant: AuraButtonVariant.ghost,
                     onPressed: () => setState(() => _giving = true),
                   ),

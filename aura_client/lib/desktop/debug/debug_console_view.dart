@@ -67,7 +67,7 @@ class _DebugConsoleViewState extends ConsumerState<DebugConsoleView> {
     }
 
     return LtrContent(child: Container(
-      color: palette.surface,
+      color: palette.panel,
       child: Column(
         children: [
           _buildToolbar(palette, workspace.rootPath, debug, notifier),

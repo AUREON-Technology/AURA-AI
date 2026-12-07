@@ -241,6 +241,48 @@ class TestProductionGate:
         problems = _problems(self._production(env, **{variable: "memory"}))
         assert any("data would be lost on every restart" in p for p in problems)
 
+    def test_in_memory_cache_is_refused_in_production(self, env) -> None:
+        """KAN-77: the cache port holds idempotency, cancellation and rate-limit state."""
+        problems = _problems(self._production(env, AURA_CACHE_BACKEND="memory"))
+        assert any("cache_backend must not be 'memory'" in p for p in problems)
+
+    def test_the_default_cache_backend_is_refused_in_production(self, env) -> None:
+        """Unset means 'memory': a deployment that forgot the variable must not boot."""
+        problems = _problems(self._production(env))
+        assert any("cache_backend must not be 'memory'" in p for p in problems)
+
+    def test_redis_cache_is_accepted_in_production(self, env) -> None:
+        problems = _problems(self._production(
+            env, AURA_CACHE_BACKEND="redis", AURA_REDIS_URL="redis://redis:6379/0"))
+        assert not any("cache_backend" in p for p in problems)
+
+    @pytest.mark.parametrize("environment", ["development", "staging", "production"])
+    def test_in_memory_cache_with_several_workers_is_refused_in_every_environment(
+        self, env, environment: str
+    ) -> None:
+        """AG-031: with N uvicorn workers each process has its own cache, so cancellation,
+        idempotency keys, approvals and rate-limit counters silently diverge. That is wrong in any
+        environment that runs more than one worker, not only the production-like ones."""
+        env.setenv("AURA_ENVIRONMENT", environment)
+        env.setenv("AURA_WORKERS", "4")
+        problems = _problems(AuraSettings.from_env())
+        assert any("cache_backend" in p and "AURA_WORKERS=4" in p for p in problems), problems
+
+    def test_in_memory_cache_with_one_worker_is_fine_for_local_development(self, env) -> None:
+        env.setenv("AURA_WORKERS", "1")
+        AuraSettings.from_env().validate()
+
+    def test_redis_cache_with_several_workers_is_accepted(self, env) -> None:
+        env.setenv("AURA_WORKERS", "4")
+        env.setenv("AURA_CACHE_BACKEND", "redis")
+        env.setenv("AURA_REDIS_URL", "redis://redis:6379/0")
+        AuraSettings.from_env().validate()
+
+    def test_in_memory_cache_is_still_fine_for_local_development(self, env) -> None:
+        settings = AuraSettings.from_env()
+        assert settings.infrastructure.cache_backend == "memory"
+        settings.validate()
+
     def test_the_echo_provider_is_refused(self, env) -> None:
         """It answers with the user's own message; in production that is not a fallback."""
         env.setenv("AURA_LLM_PROVIDERS", "test")

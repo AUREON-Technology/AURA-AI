@@ -9,12 +9,15 @@ import '../pending_actions_executor.dart';
 import 'package:aura_client/l10n/l10n.dart';
 
 class PendingActionsCard extends ConsumerWidget {
-  const PendingActionsCard({super.key});
+  const PendingActionsCard({super.key, required this.conversationId});
+
+  /// Whose suggested actions to show, approve or reject.
+  final String conversationId;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final palette = AuraPalette.of(context);
-    final actions = ref.watch(pendingActionsProvider);
+    final actions = ref.watch(pendingActionsProvider(conversationId));
     if (actions.isEmpty) return const SizedBox();
     final approving = ref.watch(chatViewModelProvider.select((s) => s.approvingActions));
 
@@ -80,7 +83,9 @@ class PendingActionsCard extends ConsumerWidget {
                   variant: AuraButtonVariant.ghost,
                   onPressed: approving
                       ? null
-                      : () => ref.read(chatViewModelProvider.notifier).rejectPendingActions(),
+                      : () => ref
+                          .read(chatViewModelProvider.notifier)
+                          .rejectPendingActions(conversationId: conversationId),
                 ),
                 AuraButton(
                   label: context.l10n.pendingActionsApprove,
@@ -92,7 +97,7 @@ class PendingActionsCard extends ConsumerWidget {
                     final messenger = ScaffoldMessenger.of(context);
                     final outcome = await ref
                         .read(chatViewModelProvider.notifier)
-                        .approvePendingActions();
+                        .approvePendingActions(conversationId: conversationId);
                     if (outcome == null || !context.mounted) return;
                     messenger.showSnackBar(_snackBarFor(outcome, palette, context.l10n));
                   },

@@ -58,6 +58,14 @@ TRAINING_REQUIREMENTS_FILE = "requirements-train.txt"
 
 _HEAVY_MODULES = ("torch", "transformers", "peft")
 
+#: LoRA targets for decoder families whose attention and MLP projections share these names (Qwen2,
+#: Llama, Mistral). Used only when the spec names no modules; other architectures keep PEFT's own
+#: per-architecture default.
+_ALL_LINEAR_TARGETS = ("q_proj", "k_proj", "v_proj", "o_proj", "gate_proj", "up_proj", "down_proj")
+_ALL_LINEAR_FAMILIES = frozenset({"qwen2", "llama", "mistral"})
+_QUANTIZATIONS = frozenset({"none", "4bit"})
+_SCHEDULERS = frozenset({"constant", "cosine"})
+
 
 def _module_imports_torch_at_top_level(source: str) -> bool:
     """Architecture helper: refuse module-scope torch/transformers/peft imports."""
@@ -96,11 +104,21 @@ class LocalLoraTrainer:
 
     async def train(self, job: FineTuneJobSpec) -> TrainResult:
         self._validate_base_model(job.base_model)
+        _validate_options(job)
         rows = _parse_dataset(job.dataset_jsonl)
+        if job.eval_jsonl.strip():
+            eval_rows = _parse_dataset(job.eval_jsonl)
+        else:
+            rows, eval_rows = _split_train_eval(rows, job.eval_fraction, job.seed)
         stack = _import_training_stack()
         self._assert_hardware(stack["torch"], job.base_model)
+        if job.quantization == "4bit" and not bool(stack["torch"].cuda.is_available()):
+            raise ConfigurationError(
+                "quantization='4bit' needs a CUDA device (bitsandbytes); none is available",
+                details={"base_model": job.base_model},
+            )
         out_dir = self._work_dir / job.job_id
-        return await asyncio.to_thread(self._train_blocking, stack, job, rows, out_dir)
+        return await asyncio.to_thread(self._train_blocking, stack, job, rows, eval_rows, out_dir)
 
     # -- validation ----------------------------------------------------------------------
 
@@ -152,6 +170,7 @@ class LocalLoraTrainer:
         stack: dict[str, Any],
         job: FineTuneJobSpec,
         rows: Sequence[list[dict[str, str]]],
+        eval_rows: Sequence[list[dict[str, str]]],
         out_dir: Path,
     ) -> TrainResult:
         torch = stack["torch"]
@@ -169,9 +188,27 @@ class LocalLoraTrainer:
             if tokenizer.eos_token is None:
                 raise ValidationError("base model tokenizer has neither a pad nor an eos token")
             tokenizer.pad_token = tokenizer.eos_token
-        model = transformers.AutoModelForCausalLM.from_pretrained(
-            base, revision=revision, dtype=torch.float32
-        )
+        cuda = bool(torch.cuda.is_available())
+        compute_dtype = torch.bfloat16 if (job.bf16 and cuda) else torch.float32
+        load_kwargs: dict[str, Any] = {"revision": revision, "dtype": compute_dtype}
+        if job.quantization == "4bit":
+            load_kwargs["quantization_config"] = transformers.BitsAndBytesConfig(
+                load_in_4bit=True,
+                bnb_4bit_quant_type="nf4",
+                bnb_4bit_use_double_quant=True,
+                bnb_4bit_compute_dtype=compute_dtype,
+            )
+            load_kwargs["device_map"] = {"": 0}
+        model = transformers.AutoModelForCausalLM.from_pretrained(base, **load_kwargs)
+        if hasattr(model, "config"):
+            model.config.use_cache = False
+        if job.quantization == "4bit":
+            model = peft.prepare_model_for_kbit_training(
+                model, use_gradient_checkpointing=job.gradient_checkpointing
+            )
+        elif job.gradient_checkpointing:
+            model.gradient_checkpointing_enable()
+            model.enable_input_require_grads()
         resolved_revision = str(getattr(model.config, "_commit_hash", "") or revision or "")
 
         examples = [
@@ -184,16 +221,24 @@ class LocalLoraTrainer:
                 details={"rows": len(rows), "max_seq_len": job.max_seq_len},
             )
 
+        eval_examples = [
+            ex for ex in (_encode(tokenizer, msgs, job.max_seq_len) for msgs in eval_rows)
+            if ex is not None
+        ]
+        targets = list(job.lora_target_modules) or None
+        if targets is None and str(getattr(model.config, "model_type", "")) in _ALL_LINEAR_FAMILIES:
+            targets = list(_ALL_LINEAR_TARGETS)
         lora = peft.LoraConfig(
             task_type=peft.TaskType.CAUSAL_LM,
             r=job.lora_rank,
             lora_alpha=job.lora_alpha,
             lora_dropout=job.lora_dropout,
-            target_modules=list(job.lora_target_modules) or None,
+            target_modules=targets,
         )
         model = peft.get_peft_model(model, lora)
-        device = "cuda" if torch.cuda.is_available() else "cpu"
-        model.to(device)
+        device = "cuda" if cuda else "cpu"
+        if job.quantization != "4bit":
+            model.to(device)  # a quantised model was already placed by device_map
 
         trainable = [(n, p) for n, p in model.named_parameters() if p.requires_grad]
         if not trainable:
@@ -205,30 +250,55 @@ class LocalLoraTrainer:
         pad_id = int(tokenizer.pad_token_id)
         loss_before = _mean_loss(torch, model, examples, job.batch_size, pad_id, device)
 
+        loss_before_eval = (
+            _mean_loss(torch, model, eval_examples, job.batch_size, pad_id, device)
+            if eval_examples else None
+        )
+
+        accum = max(1, job.grad_accum_steps)
         optimiser = torch.optim.AdamW([p for _, p in trainable], lr=job.learning_rate)
+        micro_per_epoch = math.ceil(len(examples) / job.batch_size)
+        planned_steps = max(1, math.ceil(micro_per_epoch / accum) * job.epochs)
+        if job.max_steps:
+            planned_steps = min(planned_steps, job.max_steps)
+        scheduler = torch.optim.lr_scheduler.LambdaLR(
+            optimiser,
+            lambda step: _lr_factor(step, planned_steps, job.warmup_ratio, job.lr_scheduler),
+        )
         generator = torch.Generator().manual_seed(job.seed)
         losses: list[float] = []
         steps = 0
+        micro = 0
         epochs_completed = 0
         model.train()
+        done = False
         for _epoch in range(job.epochs):
             order = torch.randperm(len(examples), generator=generator).tolist()
             for start in range(0, len(order), job.batch_size):
                 batch = _collate(torch, [examples[i] for i in order[start:start + job.batch_size]],
                                  pad_id, device)
                 output = model(**batch)
-                output.loss.backward()
-                optimiser.step()
-                optimiser.zero_grad(set_to_none=True)
+                (output.loss / accum).backward()
                 losses.append(float(output.loss.detach().cpu()))
-                steps += 1
-                if job.max_steps and steps >= job.max_steps:
-                    break
+                micro += 1
+                last_of_epoch = start + job.batch_size >= len(order)
+                if micro % accum == 0 or last_of_epoch:
+                    optimiser.step()
+                    scheduler.step()
+                    optimiser.zero_grad(set_to_none=True)
+                    steps += 1
+                    if job.max_steps and steps >= job.max_steps:
+                        done = True
+                        break
             epochs_completed += 1
-            if job.max_steps and steps >= job.max_steps:
+            if done:
                 break
         model.eval()
         loss_after = _mean_loss(torch, model, examples, job.batch_size, pad_id, device)
+        loss_after_eval = (
+            _mean_loss(torch, model, eval_examples, job.batch_size, pad_id, device)
+            if eval_examples else None
+        )
 
         with torch.no_grad():
             delta_sq = sum(
@@ -250,7 +320,11 @@ class LocalLoraTrainer:
             "total_params": float(total_params),
             "duration_s": time.perf_counter() - started,
         }
-        if not all(math.isfinite(v) for k, v in metrics.items() if k.startswith(("train_", "dataset_"))):
+        if loss_before_eval is not None and loss_after_eval is not None:
+            metrics["heldout_examples"] = float(len(eval_examples))
+            metrics["heldout_loss_before"] = loss_before_eval
+            metrics["heldout_loss_after"] = loss_after_eval
+        if not all(math.isfinite(v) for k, v in metrics.items() if k.startswith(("train_", "dataset_", "heldout_loss"))):
             raise ValidationError("training diverged: a loss is not finite", details=metrics)
         if steps == 0 or weight_delta == 0.0:
             return TrainResult.not_trained(
@@ -281,6 +355,12 @@ class LocalLoraTrainer:
                 "lora_target_modules": sorted(_target_modules(model)),
                 "max_seq_len": job.max_seq_len,
                 "seed": job.seed,
+                "quantization": job.quantization,
+                "bf16": job.bf16,
+                "gradient_checkpointing": job.gradient_checkpointing,
+                "grad_accum_steps": accum,
+                "warmup_ratio": job.warmup_ratio,
+                "lr_scheduler": job.lr_scheduler,
             },
             "metrics": metrics,
             "versions": {
@@ -332,6 +412,45 @@ def _import_training_stack() -> dict[str, Any]:
             details={"missing": missing},
         )
     return stack
+
+
+def _validate_options(job: FineTuneJobSpec) -> None:
+    """Refuse a nonsensical option at the boundary rather than deep inside a training loop."""
+    if job.quantization not in _QUANTIZATIONS:
+        raise ValidationError("quantization must be 'none' or '4bit'",
+                              details={"quantization": job.quantization})
+    if job.lr_scheduler not in _SCHEDULERS:
+        raise ValidationError("lr_scheduler must be 'constant' or 'cosine'",
+                              details={"lr_scheduler": job.lr_scheduler})
+    if job.grad_accum_steps < 1:
+        raise ValidationError("grad_accum_steps must be >= 1")
+    if not 0.0 <= job.warmup_ratio < 1.0:
+        raise ValidationError("warmup_ratio must be in [0, 1)")
+    if not 0.0 <= job.eval_fraction < 1.0:
+        raise ValidationError("eval_fraction must be in [0, 1)")
+
+
+def _split_train_eval(rows: Sequence[list[dict[str, str]]], fraction: float, seed: int
+                      ) -> tuple[list[list[dict[str, str]]], list[list[dict[str, str]]]]:
+    if fraction <= 0.0 or len(rows) < 2:
+        return list(rows), []
+    order = sorted(range(len(rows)),
+                   key=lambda i: hashlib.sha256(f"{seed}:{i}".encode()).digest())
+    count = min(len(rows) - 1, max(1, round(len(rows) * fraction)))
+    held = set(order[:count])
+    return ([r for i, r in enumerate(rows) if i not in held],
+            [r for i, r in enumerate(rows) if i in held])
+
+
+def _lr_factor(step: int, total: int, warmup_ratio: float, schedule: str) -> float:
+    """Multiplier on the base learning rate at optimiser step ``step`` (0-based)."""
+    warm = int(total * warmup_ratio)
+    if warm and step < warm:
+        return (step + 1) / warm
+    if schedule == "cosine":
+        progress = (step - warm) / max(1, total - warm)
+        return 0.5 * (1.0 + math.cos(math.pi * min(1.0, progress)))
+    return 1.0
 
 
 def _parse_dataset(jsonl: str) -> list[list[dict[str, str]]]:

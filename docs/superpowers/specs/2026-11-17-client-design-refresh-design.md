@@ -39,6 +39,8 @@ surfaceVariant `#221F3B`, brand `#6366F1`→`#8B5CF6`, status colours) with a li
 `prefers-color-scheme` mirroring `AuraPalette.light`. Type: Inter with system fallback. Radius
 scale 8/12/16, matching `AuraRadius`.
 
+Amended 2026-12-04: the desktop app and the phone Engineer tab are an exception to this one brand; see section 8 of [`2026-12-04-aura-desktop-ide-redesign-design.md`](2026-12-04-aura-desktop-ide-redesign-design.md).
+
 ### 2. Console
 Grouped icon sidebar (Operate: Overview, Providers, Models, Knowledge · Intelligence: Prompts,
 Learning · Governance: Approvals, Audit, Access, Settings), sticky top bar with breadcrumb and a

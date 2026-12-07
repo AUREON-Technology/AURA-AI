@@ -232,6 +232,30 @@ class TestAcrossWorkers:
         with pytest.raises(asyncio.CancelledError):
             await task
 
+    async def test_a_redirect_is_applied_once_on_the_worker_that_received_it(self, monkeypatch) -> None:
+        """AG-014: the request lands on the worker running the turn. ``signal`` applies it locally and the
+        same event comes back through the shared list, so without ``seen`` it was applied twice."""
+        from aura_core.llm.cache import InMemoryCache
+
+        await self._poll(monkeypatch)
+        turns = ActiveTurns(shared=InMemoryCache())
+        entry_box: list = []
+
+        async def turn():
+            with turns.track("u1", "t1", kind="run") as entry:
+                entry_box.append(entry)
+                await asyncio.sleep(30)
+
+        task = asyncio.create_task(turn())
+        await asyncio.sleep(0.1)  # the watcher has taken its cursor
+        sent = await turns.signal("u1", "redirect", "do the other thing")
+        assert sent == {"local": 1, "published": True}
+        await asyncio.sleep(0.3)  # many poll intervals: the echoed event would have landed by now
+        assert entry_box[0].redirects == ["do the other thing"]
+        task.cancel()
+        with pytest.raises(asyncio.CancelledError):
+            await task
+
     async def test_a_stop_pressed_before_a_turn_began_does_not_kill_it(self, monkeypatch) -> None:
         from aura_core.llm.cache import InMemoryCache
 

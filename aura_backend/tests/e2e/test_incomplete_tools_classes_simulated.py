@@ -577,6 +577,17 @@ async def test_rows136_to_140_eval_tools_through_a_real_registry_and_the_run_eva
 # --------------------------------------------------------------------- row 65: live progress streaming
 
 
+async def _consent_engineer(container, user) -> None:
+    """Engineer tools are reachable only as that persona, with consent on record (ADR-058)."""
+    from datetime import datetime, timezone
+
+    from aura_core.domain.engineering import ENGINEER_CONSENT_NOTICE_VERSION
+
+    await container.engineer_consent.accept(
+        user, ENGINEER_CONSENT_NOTICE_VERSION, at=datetime(2026, 11, 30, tzinfo=timezone.utc))
+
+
+
 async def test_row65_kernel_stream_emits_step_frames_then_tokens_then_done(container) -> None:
     from aura_core.adapters.coding_fakes import InMemorySandboxRunner
     from aura_core.tools.coding import build_sandbox_tools
@@ -585,8 +596,11 @@ async def test_row65_kernel_stream_emits_step_frames_then_tokens_then_done(conta
     runner = InMemorySandboxRunner()
     for tool in build_sandbox_tools(runner):
         container.tools.register(tool, overwrite=True)
+    # The kernel hides write tools when no runner is available (audit T-13); this one is.
+    container.kernel._deps.sandbox_runner = runner
     container.kernel._deps.planner = ScriptedPlanner("write_file", {"path": "note.txt", "content": "hello"})
-    frames = [f async for f in container.kernel.stream(TurnRequest(message="write a note", user_id=UserId("stream-sim"), capabilities=ENGINEER))]
+    await _consent_engineer(container, UserId("stream-sim"))
+    frames = [f async for f in container.kernel.stream(TurnRequest(message="write a note", user_id=UserId("stream-sim"), capabilities=ENGINEER, agent="engineer"))]
     kinds = [f["type"] for f in frames]
     assert kinds[-1] == "done" and "error" not in kinds
     steps = [f for f in frames if f["type"] == "step"]

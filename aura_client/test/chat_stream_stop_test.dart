@@ -11,12 +11,15 @@ import 'package:aura_client/features/chat/data/chat_connection_error.dart';
 import 'package:aura_client/features/chat/data/chat_repository.dart';
 import 'package:aura_client/features/chat/data/turn_meta.dart';
 import 'package:aura_client/features/chat/presentation/widgets/chat_composer.dart';
+import 'package:aura_client/l10n/generated/app_localizations_en.dart';
 import 'package:drift/native.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
+
+final _stopLabel = AppLocalizationsEn().chatStopGenerating;
 
 // F-31 / R4.1: a stalled chat stream must not lock the chat, and Stop must unlock it at once,
 // keeping the partial answer in both cases.
@@ -85,13 +88,13 @@ void main() {
         .read(chatRepositoryProvider)
         .sendChatMessage(conversationId: 'conv-1', userContent: 'hello');
     await pumpEventQueue();
-    expect(container.read(streamingMessageIdProvider), isNotNull);
+    expect(container.read(streamingMessageIdProvider('conv-1')), isNotNull);
 
     // Without the idle timeout this future never completes.
     await send.timeout(const Duration(seconds: 5));
     stopwatch.stop();
 
-    expect(container.read(streamingMessageIdProvider), isNull);
+    expect(container.read(streamingMessageIdProvider('conv-1')), isNull);
     expect(stopwatch.elapsed, lessThan(const Duration(seconds: 3)));
     final assistant = await assistantRow();
     expect(assistant.content, 'Partial answer');
@@ -131,11 +134,11 @@ void main() {
     final repo = container.read(chatRepositoryProvider);
     final send = repo.sendChatMessage(conversationId: 'conv-1', userContent: 'hello');
     await pumpEventQueue();
-    expect(container.read(streamingMessageIdProvider), isNotNull);
+    expect(container.read(streamingMessageIdProvider('conv-1')), isNotNull);
 
-    repo.stopStreaming();
+    repo.stopStreaming('conv-1');
     // Synchronously: the chat is unlocked before the turn has even finished saving.
-    expect(container.read(streamingMessageIdProvider), isNull);
+    expect(container.read(streamingMessageIdProvider('conv-1')), isNull);
 
     await send.timeout(const Duration(seconds: 2));
     final assistant = await assistantRow();
@@ -155,7 +158,7 @@ void main() {
       ],
     );
     addTearDown(container.dispose);
-    container.read(streamingMessageIdProvider.notifier).set('assistant-1');
+    container.read(streamingMessagesProvider.notifier).start('default_session', 'assistant-1');
 
     await tester.pumpWidget(
       UncontrolledProviderScope(
@@ -167,24 +170,26 @@ void main() {
               controller: TextEditingController(),
               isMobile: true,
               onSend: () {},
+              conversationId: 'default_session',
+              agentId: 'orchestrator',
             ),
           ),
         ),
       ),
     );
 
-    final stop = find.byTooltip(kStopGeneratingLabel);
+    final stop = find.byTooltip(_stopLabel);
     expect(stop, findsOneWidget);
     // What a screen reader announces for the button.
     final node = tester.getSemantics(stop).getSemanticsData();
-    expect(node.tooltip, kStopGeneratingLabel);
+    expect(node.tooltip, _stopLabel);
     expect(node.flagsCollection.isButton, isTrue);
 
     await tester.tap(stop);
     await tester.pump();
 
-    expect(container.read(streamingMessageIdProvider), isNull);
-    expect(find.byTooltip(kStopGeneratingLabel), findsNothing);
+    expect(container.read(streamingMessageIdProvider('default_session')), isNull);
+    expect(find.byTooltip(_stopLabel), findsNothing);
     expect(find.byIcon(Icons.send), findsOneWidget);
     semantics.dispose();
   });

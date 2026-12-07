@@ -11,6 +11,7 @@ import 'package:aura_client/core/design_system/components/aura_command_palette.d
 import 'package:aura_client/core/security/encryption_service.dart';
 import 'package:aura_client/desktop/events/ide_event_bus.dart';
 import 'package:aura_client/desktop/shell/desktop_commands.dart';
+import 'package:aura_client/desktop/state/desktop_application_state.dart';
 import 'package:aura_client/desktop/state/state_notifiers.dart';
 import 'package:drift/native.dart';
 import 'package:flutter/material.dart';
@@ -123,6 +124,23 @@ void main() {
     }
   });
 
+  testWidgets('inline completion is unavailable while Settings covers the file, and says why', (tester) async {
+    final (_, ref) = await build(tester);
+    await ref
+        .read(editorNotifierProvider.notifier)
+        .openTab(tabId: 'a.dart', path: 'a.dart', workspaceId: 'ws-1');
+    await tester.pumpAndSettle();
+    final (withFile, _) = await build(tester);
+    expect(byId(withFile, 'aura.inlineCompletion').isEnabled, isTrue);
+
+    ref.read(layoutNotifierProvider.notifier).openSettings();
+    await tester.pumpAndSettle();
+    final (covered, _) = await build(tester);
+
+    expect(byId(covered, 'aura.inlineCompletion').isEnabled, isFalse);
+    expect(byId(covered, 'aura.inlineCompletion').disabledReason, 'Settings is covering the file');
+  });
+
   testWidgets('layout commands are always available — they need nothing', (tester) async {
     final (commands, _) = await build(tester);
 
@@ -137,6 +155,18 @@ void main() {
     ]) {
       expect(byId(commands, id).isEnabled, isTrue, reason: id);
     }
+  });
+
+  testWidgets('the old Control Center command now shows Agent tasks, in Source Control', (tester) async {
+    final (commands, ref) = await build(tester);
+    final command = byId(commands, 'view.controlCenter');
+
+    expect(command.title, 'Show Agent Tasks');
+    command.onInvoke!();
+    await tester.pumpAndSettle();
+
+    expect(ref.read(layoutNotifierProvider).primarySidebarPanel, PrimarySidebarPanel.sourceControl);
+    expect(ref.read(layoutNotifierProvider).showPrimarySidebar, isTrue);
   });
 
   testWidgets('a toggle is titled for what it will do, not for what it is',

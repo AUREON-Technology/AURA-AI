@@ -1,9 +1,10 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:go_router/go_router.dart';
 
 import 'package:aura_client/core/config/backend_url_settings.dart';
 import 'package:aura_client/core/design_system/design_system.dart';
+import 'package:aura_client/core/platform/aura_platform.dart';
+import 'package:aura_client/core/routing/router.dart' show ShellLayout, isReachableRoute;
 import 'package:aura_client/features/auth/presentation/delete_account_confirmation.dart';
 import 'package:aura_client/features/engineering/presentation/engineer_consent_tile.dart';
 import 'package:aura_client/features/workspaces/presentation/workspace_tile.dart';
@@ -11,16 +12,41 @@ import 'package:aura_client/l10n/l10n.dart';
 
 /// Opens one of You's pages. Beside a detail pane (the web layout) it replaces what the pane
 /// shows; everywhere else it stacks the page on top, as the mobile app always did.
-void _open(BuildContext context, String path) {
-  if (AuraPaneScope.maybeOf(context) != null) {
-    context.go(path);
-  } else {
-    context.push(path);
-  }
-}
+///
+/// [inPane] marks an Engineer page (remote control, GitHub, preferences): it opens in the pane
+/// with the menu still on screen. Without the flag the shell would treat it as an Engineer page
+/// and switch tabs, which is what the Engineer row itself is meant to do.
+void _open(BuildContext context, String path, {bool inPane = false}) => openFromList(
+      context,
+      path,
+      paneQuery: inPane ? const {ShellLayout.fromYouParam: ShellLayout.fromYouValue} : null,
+    );
 
 bool _isOpen(BuildContext context, String path) =>
     AuraPaneScope.maybeOf(context)?.isSelected(path) ?? false;
+
+/// Whether this build routes [path]. A row for a screen it does not route would only bounce the
+/// person back to the landing screen (the desktop app shows few of them), so it is left out.
+bool _routed(String path) => isReachableRoute(path, desktop: isDesktopIde);
+
+/// A heading and its card of rows, or nothing when this build shows none of them.
+List<Widget> _section(String title, List<Widget> rows) => [
+  if (rows.isNotEmpty) ...[
+    _SectionLabel(title),
+    AuraCard(
+      padding: EdgeInsets.zero,
+      child: Column(
+        children: [
+          for (final (i, row) in rows.indexed) ...[
+            if (i > 0) const _RowDivider(),
+            row,
+          ],
+        ],
+      ),
+    ),
+    const SizedBox(height: AuraSpacing.xl),
+  ],
+];
 
 /// "You" — grouped as Account, (Desktop,) Your AURA, Engineer, System and
 /// About, so each of its pages is found under the heading it belongs to rather
@@ -106,14 +132,16 @@ class SettingsPage extends ConsumerWidget {
                         onTap: () => _open(context, '/server-environment'),
                         ),
                       ],
-                      const _RowDivider(),
-                      AuraListTile(
-                        icon: Icons.devices_outlined,
-                        title: l10n.devicesTitle,
-                        subtitle: l10n.settingsDevicesSubtitle,
-                        selected: _isOpen(context, '/desktop-devices'),
-                        onTap: () => _open(context, '/desktop-devices'),
-                      ),
+                      if (_routed('/desktop-devices')) ...[
+                        const _RowDivider(),
+                        AuraListTile(
+                          icon: Icons.devices_outlined,
+                          title: l10n.devicesTitle,
+                          subtitle: l10n.settingsDevicesSubtitle,
+                          selected: _isOpen(context, '/desktop-devices'),
+                          onTap: () => _open(context, '/desktop-devices'),
+                        ),
+                      ],
                       const _RowDivider(),
                       AuraListTile(
                         key: const Key('sign-in-methods-tile'),
@@ -129,117 +157,108 @@ class SettingsPage extends ConsumerWidget {
                   ),
                 ),
                 const SizedBox(height: AuraSpacing.xl),
-                _SectionLabel(l10n.settingsSectionYourAura),
-                AuraCard(
-                  padding: EdgeInsets.zero,
-                  child: Column(
-                    children: [
-                      AuraListTile(
-                        icon: Icons.folder_shared_outlined,
-                        title: l10n.knowledgeTitle,
-                        subtitle: l10n.settingsKnowledgeSubtitle,
-                        selected: _isOpen(context, '/knowledge'),
-                        onTap: () => _open(context, '/knowledge'),
-                      ),
-                      const _RowDivider(),
-                      AuraListTile(
-                        icon: Icons.psychology_outlined,
-                        title: l10n.memoryTitle,
-                        subtitle: l10n.settingsMemorySubtitle,
-                        selected: _isOpen(context, '/memory'),
-                        onTap: () => _open(context, '/memory'),
-                      ),
-                      const _RowDivider(),
-                      AuraListTile(
-                        icon: Icons.bolt_outlined,
-                        iconColor: AuraPalette.of(context).warning,
-                        title: l10n.settingsAutomationsTitle,
-                        subtitle: l10n.settingsAutomationsSubtitle,
-                        selected: _isOpen(context, '/automations'),
-                        onTap: () => _open(context, '/automations'),
-                      ),
-                      const _RowDivider(),
-                      AuraListTile(
-                        key: const Key('custom-agents-tile'),
-                        icon: Icons.tune,
-                        title: l10n.customAgentsTitle,
-                        subtitle: l10n.settingsCustomAgentsSubtitle,
-                        selected: _isOpen(context, '/custom-agents'),
-                        onTap: () => _open(context, '/custom-agents'),
-                      ),
-                      const _RowDivider(),
-                      AuraListTile(
-                        icon: Icons.rate_review_outlined,
-                        title: l10n.feedbackTitle,
-                        subtitle: l10n.settingsFeedbackSubtitle,
-                        selected: _isOpen(context, '/feedback'),
-                        onTap: () => _open(context, '/feedback'),
-                      ),
-                    ],
-                  ),
-                ),
-                const SizedBox(height: AuraSpacing.xl),
-                _SectionLabel(l10n.settingsSectionEngineer),
-                AuraCard(
-                  padding: EdgeInsets.zero,
-                  child: Column(
-                    children: [
-                      AuraListTile(
-                        icon: Icons.code_outlined,
-                        title: l10n.settingsEngineerTitle,
-                        subtitle: l10n.settingsEngineerSubtitle,
-                        selected: _isOpen(context, '/engineer-history'),
-                        onTap: () => _open(context, '/engineer-history'),
-                      ),
-                      const _RowDivider(),
-                      AuraListTile(
-                        key: const Key('engineer-preferences-tile'),
-                        icon: Icons.rule_outlined,
-                        title: l10n.engineerPrefsTitle,
-                        subtitle: l10n.settingsEngineerPrefsSubtitle,
-                        selected: _isOpen(context, '/engineer-preferences'),
-                        onTap: () => _open(context, '/engineer-preferences'),
-                      ),
-                      const _RowDivider(),
-                      AuraListTile(
-                        icon: Icons.hub_outlined,
-                        title: l10n.settingsGithubTitle,
-                        subtitle: l10n.settingsGithubSubtitle,
-                        selected: _isOpen(context, '/github-connect'),
-                        onTap: () => _open(context, '/github-connect'),
-                      ),
-                      const _RowDivider(),
-                      const EngineerConsentTile(),
-                    ],
-                  ),
-                ),
-                const SizedBox(height: AuraSpacing.xl),
-                _SectionLabel(l10n.settingsSectionSystem),
-                AuraCard(
-                  padding: EdgeInsets.zero,
-                  child: Column(
-                    children: [
-                      AuraListTile(
-                        icon: Icons.cloud_outlined,
-                        iconColor: AuraPalette.of(context).info,
-                        title: l10n.engineStatusTitle,
-                        subtitle: l10n.settingsEngineStatusSubtitle,
-                        selected: _isOpen(context, '/models'),
-                        onTap: () => _open(context, '/models'),
-                      ),
-                      const _RowDivider(),
-                      AuraListTile(
-                        icon: Icons.phone_iphone_outlined,
-                        iconColor: AuraPalette.of(context).success,
-                        title: l10n.settingsUsageTitle,
-                        subtitle: l10n.settingsUsageSubtitle,
-                        selected: _isOpen(context, '/analytics'),
-                        onTap: () => _open(context, '/analytics'),
-                      ),
-                    ],
-                  ),
-                ),
-                const SizedBox(height: AuraSpacing.xl),
+                ..._section(l10n.settingsSectionYourAura, [
+                  if (_routed('/knowledge'))
+                    AuraListTile(
+                      icon: Icons.folder_shared_outlined,
+                      title: l10n.knowledgeTitle,
+                      subtitle: l10n.settingsKnowledgeSubtitle,
+                      selected: _isOpen(context, '/knowledge'),
+                      onTap: () => _open(context, '/knowledge'),
+                    ),
+                  if (_routed('/memory'))
+                    AuraListTile(
+                      icon: Icons.psychology_outlined,
+                      title: l10n.memoryTitle,
+                      subtitle: l10n.settingsMemorySubtitle,
+                      selected: _isOpen(context, '/memory'),
+                      onTap: () => _open(context, '/memory'),
+                    ),
+                  if (_routed('/automations'))
+                    AuraListTile(
+                      icon: Icons.bolt_outlined,
+                      iconColor: AuraPalette.of(context).warning,
+                      title: l10n.settingsAutomationsTitle,
+                      subtitle: l10n.settingsAutomationsSubtitle,
+                      selected: _isOpen(context, '/automations'),
+                      onTap: () => _open(context, '/automations'),
+                    ),
+                  if (_routed('/custom-agents'))
+                    AuraListTile(
+                      key: const Key('custom-agents-tile'),
+                      icon: Icons.tune,
+                      title: l10n.customAgentsTitle,
+                      subtitle: l10n.settingsCustomAgentsSubtitle,
+                      selected: _isOpen(context, '/custom-agents'),
+                      onTap: () => _open(context, '/custom-agents'),
+                    ),
+                  if (_routed('/feedback'))
+                    AuraListTile(
+                      icon: Icons.rate_review_outlined,
+                      title: l10n.feedbackTitle,
+                      subtitle: l10n.settingsFeedbackSubtitle,
+                      selected: _isOpen(context, '/feedback'),
+                      onTap: () => _open(context, '/feedback'),
+                    ),
+                ]),
+                ..._section(l10n.settingsSectionEngineer, [
+                  if (_routed('/engineer-history'))
+                    AuraListTile(
+                      icon: Icons.code_outlined,
+                      title: l10n.settingsEngineerTitle,
+                      subtitle: l10n.settingsEngineerSubtitle,
+                      selected: _isOpen(context, '/engineer-history'),
+                      onTap: () => _open(context, '/engineer-history'),
+                    ),
+                  if (_routed('/engineer-preferences'))
+                    AuraListTile(
+                      key: const Key('engineer-preferences-tile'),
+                      icon: Icons.rule_outlined,
+                      title: l10n.engineerPrefsTitle,
+                      subtitle: l10n.settingsEngineerPrefsSubtitle,
+                      selected: _isOpen(context, '/engineer-preferences'),
+                      onTap: () => _open(context, '/engineer-preferences', inPane: true),
+                    ),
+                  // Phone and web only (phone spec P8): the same page as the Engineer menu's.
+                  if (!isDesktopIde && _routed('/engineer-remote-control'))
+                    AuraListTile(
+                      key: const Key('remote-control-tile'),
+                      icon: Icons.settings_remote_outlined,
+                      title: l10n.engineerRcTitle,
+                      subtitle: l10n.engineerRcDesktops,
+                      selected: _isOpen(context, '/engineer-remote-control'),
+                      onTap: () => _open(context, '/engineer-remote-control', inPane: true),
+                    ),
+                  if (_routed('/github-connect'))
+                    AuraListTile(
+                      icon: Icons.hub_outlined,
+                      title: l10n.settingsGithubTitle,
+                      subtitle: l10n.settingsGithubSubtitle,
+                      selected: _isOpen(context, '/github-connect'),
+                      onTap: () => _open(context, '/github-connect', inPane: true),
+                    ),
+                  const EngineerConsentTile(),
+                ]),
+                ..._section(l10n.settingsSectionSystem, [
+                  if (_routed('/models'))
+                    AuraListTile(
+                      icon: Icons.cloud_outlined,
+                      iconColor: AuraPalette.of(context).info,
+                      title: l10n.engineStatusTitle,
+                      subtitle: l10n.settingsEngineStatusSubtitle,
+                      selected: _isOpen(context, '/models'),
+                      onTap: () => _open(context, '/models'),
+                    ),
+                  if (_routed('/analytics'))
+                    AuraListTile(
+                      icon: Icons.phone_iphone_outlined,
+                      iconColor: AuraPalette.of(context).success,
+                      title: l10n.settingsUsageTitle,
+                      subtitle: l10n.settingsUsageSubtitle,
+                      selected: _isOpen(context, '/analytics'),
+                      onTap: () => _open(context, '/analytics'),
+                    ),
+                ]),
                 _SectionLabel(l10n.settingsSectionAbout),
                 const AuraCard(child: _AboutCard()),
               ].indexed)

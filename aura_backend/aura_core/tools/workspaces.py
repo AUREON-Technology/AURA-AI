@@ -26,10 +26,13 @@ from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
 from typing import Any, Mapping, Sequence
 
+from ..domain.approval_holds import WorkspaceLostError
+from ..domain.cloud_sandbox import SandboxCapacityError
 from ..domain.engineering import AgentWorkspace, WorkspaceStatus
 from ..domain.errors import ToolExecutionError
 from ..domain.identifiers import UserId, WorkspaceId
 from ..observability.logging import get_logger
+from ..ports.coding import SandboxHandle
 
 __all__ = ["WorkspaceManager", "WorkspaceCapacityError", "OpenWorkspace", "available_memory_mb"]
 
@@ -126,8 +129,21 @@ class WorkspaceManager:
         clock: Any = None,
         metrics: Any = None,
         provider: str = "docker",
+        limits: Any = None,
+        max_workspaces_per_user: int = 2,
+        max_running_per_user: int = 1,
     ) -> None:
         self._provider = provider
+        #: A cloud sandbox uses none of this host's memory, so the host-wide policy below (one
+        #: least-recently-used list for everybody) has no business there: it would let one
+        #: person's request save or delete another's workspace while the platform has room.
+        self._per_person = provider != "docker"
+        self._limits = limits
+        self._max_workspaces_per_user = max_workspaces_per_user
+        self._max_running_per_user = max_running_per_user
+        self._user_locks: dict[str, asyncio.Lock] = {}
+        self._turns: dict[str, tuple[UserId, set[str]]] = {}
+        self._background: set[asyncio.Task] = set()
         self._runner = runner
         self._store = store
         self._host_root = host_root
@@ -144,6 +160,12 @@ class WorkspaceManager:
         # for one more and both take it, which is how a capacity ceiling stops being one.
         self._lock = asyncio.Lock()
 
+    @property
+    def runner(self) -> Any:
+        """The sandbox runner this manager serves (read-only; the cloud file view needs the one
+        that holds the workspace, not a second one)."""
+        return self._runner
+
     def _now(self) -> datetime:
         if self._clock is not None and hasattr(self._clock, "now"):
             return self._clock.now()
@@ -155,7 +177,12 @@ class WorkspaceManager:
         Refuses with :class:`WorkspaceCapacityError` when the host cannot afford it. Never
         silently degrades: an agent that is told "no" can say so, whereas one handed a workspace
         that then dies mid-build cannot explain what happened.
+
+        A cloud workspace takes :meth:`_open_for_person` instead: the person's own limits, never
+        anyone else's workspace, and the consent / hours / capacity check first.
         """
+        if self._per_person:
+            return await self._open_for_person(user_id, repo)
         async with self._lock:
             now = self._now()
             existing = await self._store.get(user_id, repo)
@@ -195,6 +222,214 @@ class WorkspaceManager:
             handle = await self._runner.open_workspace(record.id.value)
             await self._publish_gauges()
             return OpenWorkspace(record=record, handle=handle, evicted=tuple(evicted))
+
+    # -- cloud workspaces: one person's limits, nobody else's workspace -------------------------
+
+    def _lock_for(self, user_id: UserId) -> asyncio.Lock:
+        """One admission lock per person. A save can take a minute; it must hold up that person's
+        next request, not everybody's."""
+        return self._user_locks.setdefault(user_id.value, asyncio.Lock())
+
+    async def _open_for_person(self, user_id: UserId, repo: str) -> OpenWorkspace:
+        if self._limits is not None:
+            # Consent, hours and capacity, before anything starts. Called on every open, so a
+            # command already running finishes and the next call is the one refused.
+            await self._limits.admit(user_id)
+        async with self._lock_for(user_id):
+            now = self._now()
+            existing = await self._store.get(user_id, repo)
+            if existing is not None and existing.status == WorkspaceStatus.HOT:
+                await self._store.touch(existing.id, at=now)
+                handle = await self._open_cloud(existing.id.value, user_id)
+                return OpenWorkspace(record=existing, handle=handle)
+
+            mine = list(await self._store.list_for_user(user_id))  # most recently used first
+            evicted = await self._room_to_run_for(mine, keep=existing.id if existing else None, now=now)
+            if existing is None:
+                evicted += await self._room_to_exist_for(mine)
+
+            if existing is None:
+                record = AgentWorkspace(
+                    id=WorkspaceId(workspace_key(user_id, repo)), user_id=user_id, repo=repo,
+                    workspace_path=workspace_key(user_id, repo), status=WorkspaceStatus.HOT,
+                    created_at=now, last_active_at=now, provider=self._provider,
+                )
+                await self._store.upsert(record)
+            else:
+                record = existing
+                await self._store.touch(record.id, at=now, status=WorkspaceStatus.HOT)
+                record = await self._store.get_by_id(record.id) or record
+            handle = await self._open_cloud(record.id.value, user_id)
+            await self._publish_gauges()
+            return OpenWorkspace(record=record, handle=handle, evicted=tuple(evicted))
+
+    async def _open_cloud(self, key: str, user_id: UserId) -> Any:
+        """The runner's handle for ``key``, recording whose it is (erasure and the per-person
+        running count both need that) when the runner can."""
+        if getattr(self._runner, "accepts_owner", False):
+            return await self._runner.open_workspace(key, owner=user_id.value)
+        return await self._runner.open_workspace(key)
+
+    async def _room_to_run_for(
+        self, mine: Sequence[AgentWorkspace], *, keep: WorkspaceId | None, now: datetime
+    ) -> list[str]:
+        """Save this person's own least-recently-used running workspaces until one more may run.
+        Never looks at anyone else's."""
+        if self._max_running_per_user < 1:
+            raise SandboxCapacityError("cloud workspaces may not run on this deployment")
+        evicted: list[str] = []
+        hot = [w for w in mine if w.status == WorkspaceStatus.HOT and (keep is None or w.id != keep)]
+        while len(hot) >= self._max_running_per_user:
+            victim = hot.pop()  # `mine` is most-recently-used first: the last is the oldest
+            try:
+                await self._pause(victim, now)
+            except Exception as exc:
+                logger.warning(
+                    "could not save the person's other workspace to make room",
+                    extra={"workspace": victim.id.value}, exc_info=True,
+                )
+                raise SandboxCapacityError(
+                    f"your workspace for {victim.repo} is still running and could not be saved "
+                    "to make room for this one. Nothing was started; let it finish and try again."
+                ) from exc
+            evicted.append(f"saved {victim.repo}")
+        return evicted
+
+    async def _room_to_exist_for(self, mine: Sequence[AgentWorkspace]) -> list[str]:
+        """Remove this person's own oldest workspaces until one more may exist, and say which."""
+        if self._max_workspaces_per_user < 1:
+            raise SandboxCapacityError("cloud workspaces may not exist on this deployment")
+        evicted: list[str] = []
+        remaining = list(mine)
+        while len(remaining) >= self._max_workspaces_per_user:
+            victim = remaining.pop()
+            try:
+                await self.destroy(victim)
+            except Exception as exc:
+                raise SandboxCapacityError(
+                    f"you have {self._max_workspaces_per_user} workspaces and the oldest "
+                    f"({victim.repo}) could not be removed to make room. Nothing was started."
+                ) from exc
+            evicted.append(f"removed {victim.repo} (workspace limit reached)")
+        return evicted
+
+    # -- save on turn end -----------------------------------------------------------------------
+
+    def note_turn(self, correlation_id: str, user_id: UserId, repo: str) -> None:
+        """Remember which workspaces a turn used, so that turn ending can save them. The tool
+        layer calls this after each open; a plain ``open`` outside a turn is saved by the idle
+        sweep instead."""
+        if not self._per_person or not correlation_id:
+            return
+        entry = self._turns.setdefault(correlation_id, (user_id, set()))
+        entry[1].add(repo)
+        while len(self._turns) > 2048:  # bounded: a turn that never ends is the sweep's
+            self._turns.pop(next(iter(self._turns)))
+
+    async def finish_turn(self, correlation_id: str) -> dict[str, list[str]]:
+        """A turn ended: save the cloud workspaces it used. A no-op for the Docker runner (its
+        workspaces stay hot until room is needed, by design)."""
+        entry = self._turns.pop(correlation_id, None)
+        if entry is None or not self._per_person:
+            return {"saved": [], "failed": []}
+        return await self.end_turn(entry[0], sorted(entry[1]))
+
+    async def end_turn(self, user_id: UserId, repos: Sequence[str]) -> dict[str, list[str]]:
+        """Save (checkpoint, then stop) ``user_id``'s running workspaces for ``repos``.
+
+        **A save that fails never destroys anything.** The runner leaves the sandbox running and
+        raises; the workspace stays ``HOT`` here, so it is reported and the idle sweep tries
+        again. Nothing is deleted on this path.
+        """
+        report: dict[str, list[str]] = {"saved": [], "failed": []}
+        for repo in repos:
+            record = await self._store.get(user_id, repo)
+            if record is None or record.status != WorkspaceStatus.HOT:
+                continue
+            try:
+                async with self._lock_for(user_id):
+                    await self._pause(record, self._now())
+                report["saved"].append(repo)
+            except Exception:
+                logger.warning(
+                    "a workspace was not saved when its turn ended; it stays running and the "
+                    "idle sweep will retry", extra={"workspace": record.id.value}, exc_info=True,
+                )
+                report["failed"].append(repo)
+        await self._publish_gauges()
+        return report
+
+    # -- approval hold and restore (ADR-072 decision 3, WP-06) ----------------------------------
+
+    def turn_workspaces(self, correlation_id: str) -> tuple[UserId, tuple[str, ...]] | None:
+        """Who a running turn is, and which workspaces it has used so far; ``None`` when it has
+        used none (or this is not a per-person cloud deployment)."""
+        entry = self._turns.get(correlation_id)
+        if entry is None or not self._per_person:
+            return None
+        return entry[0], tuple(sorted(entry[1]))
+
+    def forget_turn(self, correlation_id: str) -> None:
+        """Drop a turn's bookkeeping once its workspaces were dealt with another way."""
+        self._turns.pop(correlation_id, None)
+
+    @property
+    def saves_on_turn_end(self) -> bool:
+        return self._per_person
+
+    async def checkpoints_of(self, user_id: UserId, repos: Sequence[str]) -> dict[str, str | None]:
+        """For each repo, the checkpoint a save left (``None`` when it has none)."""
+        reader = getattr(self._runner, "workspace_checkpoint", None)
+        found: dict[str, str | None] = {}
+        for repo in repos:
+            record = await self._store.get(user_id, repo)
+            if record is None or reader is None:
+                found[repo] = None
+                continue
+            found[repo] = await reader(SandboxHandle(task_id=record.id.value))
+        return found
+
+    async def restore(
+        self, user_id: UserId, repo: str, *, require_saved: bool, correlation_id: str | None = None,
+    ) -> str:
+        """Bring a saved workspace back before an approved call is released.
+
+        Raises :class:`WorkspaceLostError` -- starting nothing, creating nothing -- when it cannot
+        be restored. Any other exception is a failure to *reach* the vendor, which a retry may
+        cure. On success the workspace is ``HOT`` again, so that the turn ending saves it again and
+        no sandbox is left running (and billed) after the approved call.
+        """
+        record = await self._store.get(user_id, repo)
+        if record is None:
+            raise WorkspaceLostError(f"the workspace for {repo} no longer exists. Nothing was started.")
+        restorer = getattr(self._runner, "restore_workspace", None)
+        if restorer is None:
+            return "running"
+        # Not ``open_workspace``: that would write a fresh, empty record over a deleted one.
+        handle = SandboxHandle(task_id=record.id.value)
+        # What cannot be restored is learned first, before hours or capacity can hide it.
+        await restorer(handle, require_saved=require_saved, boot=False)
+        if self._limits is not None:
+            await self._limits.admit(user_id)  # the same consent / hours / capacity as any open
+        async with self._lock_for(user_id):
+            now = self._now()
+            if record.status != WorkspaceStatus.HOT:
+                mine = list(await self._store.list_for_user(user_id))
+                await self._room_to_run_for(mine, keep=record.id, now=now)
+            outcome = await restorer(handle, require_saved=require_saved)
+            await self._store.touch(record.id, at=now, status=WorkspaceStatus.HOT)
+        if correlation_id:
+            self.note_turn(correlation_id, user_id, repo)
+        await self._publish_gauges()
+        return outcome
+
+    def finish_turn_in_background(self, correlation_id: str) -> None:
+        """Save without holding up the turn's own completion (a checkpoint can take a minute)."""
+        if correlation_id not in self._turns or not self._per_person:
+            return
+        task = asyncio.ensure_future(self.finish_turn(correlation_id))
+        self._background.add(task)
+        task.add_done_callback(self._background.discard)
 
     def _check_memory(self) -> None:
         available = available_memory_mb()
@@ -418,6 +653,20 @@ class WorkspaceManager:
 
     async def get(self, user_id: UserId, repo: str) -> AgentWorkspace | None:
         return await self._store.get(user_id, repo)
+
+    async def erase_owner(self, user_id: UserId) -> int:
+        """Account erasure: remove every workspace this person has, its sandbox and its saved
+        checkpoint at the vendor included, then anything else the runner recorded as theirs
+        (single-task sandboxes). Raises on the first thing that cannot be removed, so the caller
+        keeps the account and the same call can be retried. Returns how many were removed."""
+        removed = 0
+        for workspace in list(await self._store.list_for_user(user_id)):
+            await self.destroy(workspace)
+            removed += 1
+        erase = getattr(self._runner, "erase_owner", None)
+        if erase is not None:
+            removed += await erase(user_id.value)
+        return removed
 
     async def touch(self, workspace_id: WorkspaceId) -> None:
         """Record activity. Every tool call does this; it is what the TTL measures."""

@@ -28,16 +28,18 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any, Callable, Sequence
 from urllib.parse import urlparse
+from zoneinfo import ZoneInfo
 
 from ..domain.errors import ToolExecutionError
 from ..domain.memory import SHARED_MEMORY_SCOPE, MemoryKind, MemoryQuery, readable_scopes
 from ..domain.network import is_internal_address
 from ..security.pinned_http import pinned_transport
-from ..domain.tools import NETWORK_TAG, ToolCategory, ToolSensitivity
+from ..domain.tools import NETWORK_TAG, PERSONAL_DATA_TAG, ToolCategory, ToolSensitivity
 from ..ports.runtime import Tool, ToolContext
 from .fact_grounding import check_fact_support
 from ..domain.safety import GuardAction, GuardStage
 from ..safety.guards import SecretGuard
+from ..text.timezone import normalize_timezone
 from .analysis import build_analysis_tools
 from .open_pure import build_open_pure_tools
 from .base import param, tool
@@ -224,12 +226,23 @@ async def calculator(expression: str) -> str:
     "current_datetime",
     "Get the current date and time. Call this before any reasoning about 'today', 'tomorrow', "
     "'this week', or relative deadlines -- do not assume the date.",
-    param("timezone_offset_hours", "number", "UTC offset in hours, e.g. 2 for UTC+2. Defaults to UTC.",
+    param("timezone_offset_hours", "number",
+          "UTC offset in hours, e.g. 2 for UTC+2. Defaults to the user's own timezone when it is "
+          "known, otherwise UTC.",
           required=False, minimum=-12, maximum=14),
     category=ToolCategory.UTILITY,
     timeout_s=1.0,
 )
-async def current_datetime(timezone_offset_hours: float | None = None) -> str:
+async def current_datetime(
+    context: ToolContext, timezone_offset_hours: float | None = None
+) -> str:
+    if timezone_offset_hours is None:
+        # The user's own clock (X-Client-Timezone): "today" and "tomorrow" are their days, and
+        # the record tools read a time with no offset in this same zone (audit AG-002).
+        name = normalize_timezone(context.timezone)
+        if name:
+            now = datetime.now(timezone.utc).astimezone(ZoneInfo(name))
+            return f"{now.strftime('%A, %d %B %Y, %H:%M')} {name} (ISO: {now.isoformat()})"
     hours = timezone_offset_hours or 0.0
     if not math.isfinite(hours):
         raise ToolExecutionError("timezone_offset_hours must be a finite number", tool="current_datetime")
@@ -307,6 +320,8 @@ def build_memory_tools(memory_engine: Any) -> list[Tool]:
         category=ToolCategory.MEMORY,
         sensitivity=ToolSensitivity.PERSONAL,
         timeout_s=10.0,
+        # The person's own memory: never read in a team turn (ADR-034 §5).
+        tags=(PERSONAL_DATA_TAG,),
     )
     async def recall_memory(query: str, context: ToolContext, limit: int = 5) -> str:
         hits = await memory_engine.recall(
@@ -335,12 +350,19 @@ def build_memory_tools(memory_engine: Any) -> list[Tool]:
               "words.", max_length=500),
         param("subject", "string", "A 1-3 word topic label, e.g. 'diet' or 'work location'.",
               required=False, max_length=64),
+        param("corrects_earlier", "boolean", "True only when the user is correcting or updating "
+              "something they said before on this same subject (\"actually my manager is Omar "
+              "now\"): the earlier fact on that subject is replaced. Needs a subject. Leave it "
+              "false for an additional fact (\"I also like coffee\").", required=False),
         category=ToolCategory.MEMORY,
         sensitivity=ToolSensitivity.PERSONAL,
         side_effecting=True,
         timeout_s=10.0,
     )
-    async def remember_fact(fact: str, context: ToolContext, subject: str | None = None) -> str:
+    async def remember_fact(
+        fact: str, context: ToolContext, subject: str | None = None,
+        corrects_earlier: bool = False,
+    ) -> str:
         # A NUL byte is legal Python and illegal in a Postgres text column; stripping it here keeps
         # one odd character from turning into a storage error.
         fact = fact.replace("\x00", "").strip()
@@ -379,6 +401,12 @@ def build_memory_tools(memory_engine: Any) -> list[Tool]:
                 raise ToolExecutionError(
                     f"the fact was not stored: {support.explain()}", tool="remember_fact"
                 )
+        if corrects_earlier and not subject:
+            raise ToolExecutionError(
+                "a correction needs a subject (a 1-3 word topic label) so it is clear what it "
+                "replaces; call again with one, or without corrects_earlier for a new fact",
+                tool="remember_fact",
+            )
         record = await memory_engine.remember(
             owner_id=context.user_id,
             content=fact,
@@ -386,6 +414,7 @@ def build_memory_tools(memory_engine: Any) -> list[Tool]:
             subject=subject or None,
             source=f"tool:remember_fact:{context.correlation_id}",
             scope=getattr(context, "memory_scope", None) or SHARED_MEMORY_SCOPE,
+            corrects_subject=bool(corrects_earlier),
         )
         return f"Recorded: {record.content}"
 
@@ -977,6 +1006,9 @@ def default_tools(
     host_git: Any = None,
     github_token_resolver: Any = None,
     host_agent_registry: Any = None,
+    server_sandbox_gate: Any = None,
+    git_audit: Any = None,
+    git_push_limit_bytes: int | None = None,
     enable_analysis_tools: bool = False,
     enable_open_exec_tools: bool = False,
     enable_desktop_ops_tools: bool = False,
@@ -1067,6 +1099,9 @@ def default_tools(
             host_git=host_git,
             token_resolver=github_token_resolver,
             host_agent_registry=host_agent_registry,
+            server_gate=server_sandbox_gate,
+            git_audit=git_audit,
+            push_limit_bytes=git_push_limit_bytes,
             desktop_ops=enable_desktop_ops_tools,
             read_ledger=read_ledger,
             task_artifacts=task_artifacts,
@@ -1111,7 +1146,8 @@ def default_tools(
         from .graph_tools import build_graph_tools
 
         tools += build_graph_tools(graph_store)
-    if enable_open_exec_tools:
+    if enable_open_exec_tools and sandbox_runner is not None:
+        # KAN-201: never registered without a sandbox -- there is nowhere safe to run the code.
         # ADR-036 group B: runs generated/supplied tests inside `sandbox_runner` (never in the
         # gateway process). Operator opt-in only, behind `engineer_agent` plus confirmation.
         tools += build_open_exec_tools(sandbox_runner)

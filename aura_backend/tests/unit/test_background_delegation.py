@@ -361,6 +361,33 @@ class TestThroughTheRealContainer:
         listed, _ = await _call(container, "list_agent_tasks", {}, context)
         assert json.loads(listed.content)["tasks"][0]["agent_task_id"] == started["agent_task_id"]
 
+    async def test_a_background_child_runs_under_its_own_cost_and_token_ceiling(self) -> None:
+        """KAN-193: the child outlives its parent's turn (and its budget), so it must carry a ceiling
+        of its own -- the per-turn cost and token limits -- rather than run unbounded."""
+        container = _container()
+        await container.startup()
+        budgets: list = []
+        real = container.kernel._new_turn_budget
+
+        def spy(request=None):
+            budget = real(request)
+            budgets.append(budget)
+            return budget
+
+        container.kernel._new_turn_budget = spy
+        container.providers[0].queue(ScriptedTurn(text="done"))
+        await _call(container, "delegate_to_agent", {
+            "target_agent_id": "finance_advisor", "subtask": "x", "background": True},
+            _context(allowed_tools=None))
+        await container.agent_tasks.drain()
+        llm = container.settings.llm
+        assert budgets, "the child's turn made no budget"
+        child = budgets[-1]
+        assert child.parent is None, "it is not charged to (or freed by) a turn that has already ended"
+        assert child.max_cost_usd == float(llm.max_cost_per_turn_usd or 0.0)
+        assert child.max_tokens == int(llm.max_tokens_per_turn or 0)
+        assert child.max_generations == llm.max_generations_per_turn
+
     async def test_reading_a_result_taints_the_turn_like_a_synchronous_delegation(self) -> None:
         container = _container()
         await container.startup()
@@ -406,7 +433,7 @@ class TestThroughTheRealContainer:
         await asyncio.sleep(0.05)
         await container.shutdown()
         assert container.agent_tasks.running_here == 0
-        assert (await container.agent_tasks.get(ALICE.value, task_id)).status == "cancelled"
+        assert (await container.agent_tasks.get(ALICE.value, task_id)).status == "interrupted"
 
     async def test_the_default_container_has_no_task_machinery(self) -> None:
         container = Container(load_settings(refresh=True, validate=False))

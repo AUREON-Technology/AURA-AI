@@ -48,6 +48,7 @@ _GITHUB_WRITES = {
     "github_create_branch": "creates a branch in a remote repository",
     "github_create_draft_pull_request": "opens a pull request",
     "clone_repository": "downloads a repository",
+    "git_push": "publishes commits to a remote repository",
 }
 
 
@@ -62,7 +63,7 @@ def _paths(arguments: Mapping[str, Any]) -> list[str]:
     for key in ("path", "file", "destination", "repo_path"):
         if isinstance(arguments.get(key), str):
             out.append(arguments[key])
-    for key in ("paths", "files"):
+    for key in ("paths", "files", "operations"):
         value = arguments.get(key)
         if isinstance(value, Mapping):
             out += [str(k) for k in value]
@@ -80,6 +81,8 @@ def _headline(tool: str, args: Mapping[str, Any], paths: list[str]) -> str:
         return f"{verb} {_clip(paths[0], 80)}" if paths else f"{verb} a file"
     if tool == "write_files":
         return f"Write {len(paths)} file(s)" + (f": {_clip(paths[0], 60)}" if paths else "")
+    if tool == "git_push":
+        return f"Push {_clip(args.get('branch'), 60) or 'a branch'} to {_clip(args.get('repo'), 60) or 'origin'}"
     if tool == "git_commit":
         return f"Commit: {_clip(args.get('message'), 80)}"
     if tool == "git_checkout_branch":
@@ -128,7 +131,7 @@ def describe_pending_call(tool: str, arguments: Mapping[str, Any] | None, diff_p
         if tool in ("deploy_release", "rollback_release"):
             flags.append(("deployment", _HIGH, "starts a deployment" if tool == "deploy_release" else "redeploys an older version"))
         if tool in _GITHUB_WRITES:
-            flags.append(("remote_write", _MEDIUM if tool != "clone_repository" else _LOW, _GITHUB_WRITES[tool]))
+            flags.append(("remote_write", _LOW if tool == "clone_repository" else _MEDIUM, _GITHUB_WRITES[tool]))
         size = _diff_size(diff_preview)
         if size > 500:
             flags.append(("large_change", _MEDIUM, f"large change ({size} lines)"))

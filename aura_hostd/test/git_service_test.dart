@@ -163,6 +163,24 @@ void main() {
       expect(commits, hasLength(1));
       expect(commits.single['subject'], 'first commit');
       expect(commits.single['sha'], isNotEmpty);
+      expect(commits.single['parents'], isEmpty);
+    });
+
+    test('all: true includes other branches, with parents and refs for the graph', () async {
+      await commitFile('a.txt', 'one', message: 'base');
+      await _git(repoDir.path, ['checkout', '-q', '-b', 'feature']);
+      await commitFile('b.txt', 'two', message: 'on feature');
+      await _git(repoDir.path, ['checkout', '-q', '-']);
+      await _git(repoDir.path, ['tag', 'v1']);
+      final current = (await git.log(repoDir.path))['commits'] as List;
+      expect(current, hasLength(1));
+      final all = ((await git.log(repoDir.path, all: true))['commits'] as List).cast<Map<String, Object?>>();
+      expect(all.map((c) => c['subject']), containsAll(['base', 'on feature']));
+      final tip = all.firstWhere((c) => c['subject'] == 'on feature');
+      expect((tip['parents'] as List), hasLength(1));
+      expect((tip['refs'] as List).join(','), contains('feature'));
+      final base = all.firstWhere((c) => c['subject'] == 'base');
+      expect((base['refs'] as List).join(','), contains('tag: v1'));
     });
   });
 

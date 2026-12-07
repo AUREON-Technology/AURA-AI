@@ -80,12 +80,84 @@ def _alice_can_still_find_her_document(client) -> bool:
     return any("PELICAN-7731" in hit["content"] for hit in hits)
 
 
+class TestGitHubBranches:
+    """The repo and branch names are a path parameter, but the object is the caller's own linked
+    GitHub account: the client is resolved from the caller's identity, never from the request."""
+
+    def test_bob_without_a_linked_account_cannot_list_alices_repository_branches(self, client, container):
+        from aura_core.adapters.coding_fakes import InMemoryGitHubClient
+
+        alice_client = InMemoryGitHubClient()
+        alice_client.seed_repository("alice-private/vault", default_branch="main", private=True)
+        alice_client.seed_branch("alice-private/vault", "main")
+        alice_client.seed_branch("alice-private/vault", "secret-release")
+
+        async def resolve(user_id):
+            return alice_client if user_id.value == ALICE else None
+
+        container.github_client_resolver = resolve
+        url = "/api/v3/integrations/github/repos/alice-private/vault/branches"
+
+        own = client.get(url, headers=AUTH_A)
+        assert own.status_code == 200, own.text
+        assert own.json()["default_branch"] == "main"
+
+        refused = client.get(url, headers=AUTH_B)
+        assert refused.status_code == 409, refused.text
+        assert refused.json()["error"] == "github_not_connected"
+        assert "branches" not in refused.json() and "secret-release" not in refused.text
+
+
 # --------------------------------------------------------------------------------------
 # Route enumeration
 # --------------------------------------------------------------------------------------
 
 #: (method, path) -> the test(s) in this file that prove the IDOR property for it.
 COVERED = {
+    ("GET", "/api/v3/integrations/github/repos/{owner}/{repo}/branches"):
+        "TestGitHubBranches::test_bob_without_a_linked_account_cannot_list_alices_repository_branches",
+    ("GET", "/api/v3/chat/runs/{run_id}"):
+        "TestServerRunTurns::test_bob_cannot_read_follow_or_stop_alices_run",
+    ("GET", "/api/v3/chat/runs/{run_id}/events"):
+        "TestServerRunTurns::test_bob_cannot_read_follow_or_stop_alices_run",
+    ("POST", "/api/v3/chat/runs/{run_id}/stop"):
+        "TestServerRunTurns::test_bob_cannot_read_follow_or_stop_alices_run",
+    ("GET", "/api/v3/engineering/runs/{run_id}"):
+        "TestRemoteControl::test_bob_cannot_read_alices_engineer_run_or_its_file",
+    ("GET", "/api/v3/engineering/runs/{run_id}/file"):
+        "TestRemoteControl::test_bob_cannot_read_alices_engineer_run_or_its_file",
+    ("DELETE", "/api/v3/remote/desktops/{link_id}"):
+        "TestRemoteControl::test_bob_cannot_revoke_or_change_alices_link",
+    ("DELETE", "/api/v3/remote/phones/{link_id}"):
+        "TestRemoteControl::test_bob_cannot_revoke_or_change_alices_link",
+    ("PATCH", "/api/v3/remote/links/{link_id}"):
+        "TestRemoteControl::test_bob_cannot_revoke_or_change_alices_link",
+    ("POST", "/api/v3/remote/desktops/{link_id}/reconnect"):
+        "TestRemoteControl::test_bob_cannot_revoke_or_change_alices_link",
+    ("POST", "/api/v3/remote/links/{link_id}/heartbeat"):
+        "TestRemoteControl::test_bob_cannot_revoke_or_change_alices_link",
+    ("GET", "/api/v3/remote/pair/keys/{pairing_id}"):
+        "TestRemoteControl::test_bob_cannot_poll_alices_pairing_key",
+    ("PUT", "/api/v3/remote/links/{link_id}/projects/{project_id}"):
+        "TestRemoteControl::test_bob_cannot_publish_into_alices_link",
+    ("PUT", "/api/v3/remote/links/{link_id}/sessions/{session_id}"):
+        "TestRemoteControl::test_bob_cannot_publish_into_alices_link",
+    ("POST", "/api/v3/remote/links/{link_id}/sessions/{session_id}/events"):
+        "TestRemoteControl::test_bob_cannot_publish_into_alices_link",
+    ("GET", "/api/v3/remote/links/{link_id}/sessions/{session_id}/commands"):
+        "TestRemoteControl::test_bob_cannot_publish_into_alices_link",
+    ("GET", "/api/v3/remote/projects/{link_id}/{project_id}/sessions"):
+        "TestRemoteControl::test_bob_cannot_read_alices_projects_and_sessions",
+    ("GET", "/api/v3/remote/sessions/{session_id}"):
+        "TestRemoteControl::test_bob_cannot_read_alices_projects_and_sessions",
+    ("GET", "/api/v3/remote/sessions/{session_id}/events"):
+        "TestRemoteControl::test_bob_cannot_read_alices_projects_and_sessions",
+    ("GET", "/api/v3/remote/sessions/{session_id}/files"):
+        "TestRemoteControl::test_bob_cannot_read_alices_projects_and_sessions",
+    ("GET", "/api/v3/remote/sessions/{session_id}/files/content"):
+        "TestRemoteControl::test_bob_cannot_read_alices_projects_and_sessions",
+    ("POST", "/api/v3/remote/sessions/{session_id}/commands"):
+        "TestRemoteControl::test_bob_cannot_command_alices_session",
     ("DELETE", "/api/v3/push/devices/{device_id}"):
         "TestPushDevices::test_bob_cannot_remove_alices_push_device",
     ("DELETE", "/api/v3/knowledge/documents/{document_id}"):
@@ -119,6 +191,10 @@ COVERED = {
         "TestEngineering::test_bob_cannot_delete_alices_workspace",
     ("GET", "/api/v3/agents/runs/{run_id}"):
         "TestAgentRuns::test_bob_cannot_read_alices_agent_run",
+    ("GET", "/api/v3/agents/subtasks/{task_id}"):
+        "TestBackgroundSubtasks::test_bob_cannot_read_or_cancel_alices_background_subtask",
+    ("POST", "/api/v3/agents/subtasks/{task_id}/cancel"):
+        "TestBackgroundSubtasks::test_bob_cannot_read_or_cancel_alices_background_subtask",
     ("GET", "/api/v3/agents/tasks/{task_id}"):
         "TestAgentTasks::test_bob_cannot_read_alices_task",
     ("POST", "/api/v3/agents/tasks/{task_id}/cancel"):
@@ -223,6 +299,22 @@ COVERED = {
         "TestCustomAgents::test_bob_cannot_delete_alices_agent",
     ("POST", "/api/v3/agents/{agent_id}/clone"):
         "TestCustomAgents::test_bob_cannot_clone_alices_agent",
+    ("GET", "/api/v3/cloud/sessions/{session_id}"):
+        "TestCloudSessions::test_bob_cannot_read_alices_cloud_session",
+    ("POST", "/api/v3/cloud/sessions/{session_id}/archive"):
+        "TestCloudSessions::test_bob_cannot_archive_or_delete_alices_cloud_session",
+    ("DELETE", "/api/v3/cloud/sessions/{session_id}"):
+        "TestCloudSessions::test_bob_cannot_archive_or_delete_alices_cloud_session",
+    ("GET", "/api/v3/cloud/sessions/{session_id}/files"):
+        "TestCloudSessions::test_bob_cannot_read_or_undo_alices_workspace_files",
+    ("GET", "/api/v3/cloud/sessions/{session_id}/files/content"):
+        "TestCloudSessions::test_bob_cannot_read_or_undo_alices_workspace_files",
+    ("POST", "/api/v3/cloud/sessions/{session_id}/files/undo"):
+        "TestCloudSessions::test_bob_cannot_read_or_undo_alices_workspace_files",
+    ("POST", "/api/v3/cloud/sessions/{session_id}/clone"):
+        "TestCloudSessions::test_bob_cannot_start_or_read_alices_clone",
+    ("GET", "/api/v3/cloud/sessions/{session_id}/clone"):
+        "TestCloudSessions::test_bob_cannot_start_or_read_alices_clone",
     ("POST", "/api/v3/insights/{insight_id}/dismiss"):
         "Postgres-only route (api/v2/insights.py): `row.user_id != user.id` -> 404; exercised "
         "against a real database by test_insights_integration.py in the legacy suite",
@@ -586,6 +678,24 @@ class TestEngineeringLifecycle:
             assert client.get(f"{base}/{wid}/stats", headers=AUTH_B).status_code == 404
             rows = client.get(base, headers=AUTH_A).json()["workspaces"]
             assert [(w["repo"], w["status"]) for w in rows] == [("acme/private", "hot")]
+
+
+class TestBackgroundSubtasks:
+    """AG-016 / ADR-040: a delegated background sub-task is its owner's. Another person's id reads as absent."""
+
+    def test_bob_cannot_read_or_cancel_alices_background_subtask(self) -> None:
+        from tests.unit.test_background_task_controls import (
+            _auth, _client, _container, _start_slow_child,
+        )
+
+        container = _container()
+        with _client(container) as c:
+            task_id = c.portal.call(lambda: _start_slow_child(container))
+            assert c.get(f"/api/v3/agents/subtasks/{task_id}", headers=_auth("bob")).status_code == 404
+            assert c.post(f"/api/v3/agents/subtasks/{task_id}/cancel", headers=_auth("bob")).status_code == 404
+            assert c.get("/api/v3/agents/subtasks", headers=_auth("bob")).json()["tasks"] == []
+            mine = c.get(f"/api/v3/agents/subtasks/{task_id}", headers=_auth("alice"))
+            assert mine.status_code == 200 and mine.json()["status"] != "cancelled"
 
 
 class TestAgentTasks:
@@ -1180,3 +1290,202 @@ class TestWorkspaces:
     def test_bob_cannot_revoke_alices_invite(self, client, team) -> None:
         self._refused(client.delete(f"/api/v3/workspaces/{team[0]}/invites/{team[1]}", headers=AUTH_B))
         assert self._unchanged(client, team[0])
+
+
+class TestRemoteControl:
+    """Phone <-> desktop IDE links and what the IDE publishes: every one is its owner's alone."""
+
+    @staticmethod
+    def _alice(client):
+        key = client.post("/api/v3/remote/pair/keys", headers=AUTH_A).json()
+        link = client.post("/api/v3/remote/pair/accept", headers=AUTH_A,
+                           json={"key": key["key"], "device_name": "ALICE-PC"}).json()["link_id"]
+        client.put(f"/api/v3/remote/links/{link}/projects/p1", headers=AUTH_A, json={"name": "secret-project", "file_count": 9})
+        client.put(f"/api/v3/remote/links/{link}/sessions/s1", headers=AUTH_A, json={"project_id": "p1", "title": "secret-title"})
+        client.post(f"/api/v3/remote/links/{link}/sessions/s1/events", headers=AUTH_A, json={"events": [
+            {"kind": "file_change", "file": {"path": "secret.py", "added": 1, "removed": 0, "diff": "+secret", "content": "secret"}}]})
+        return key, link
+
+    def test_bob_cannot_poll_alices_pairing_key(self, client) -> None:
+        key, _ = self._alice(client)
+        assert client.get(f"/api/v3/remote/pair/keys/{key['pairing_id']}", headers=AUTH_B).status_code == 404
+
+    def test_bob_cannot_revoke_or_change_alices_link(self, client) -> None:
+        _, link = self._alice(client)
+        client.delete(f"/api/v3/remote/desktops/{link}", headers=AUTH_B)
+        client.delete(f"/api/v3/remote/phones/{link}", headers=AUTH_B)
+        assert client.patch(f"/api/v3/remote/links/{link}", headers=AUTH_B, json={"idle_timeout_minutes": 1}).status_code == 404
+        assert client.post(f"/api/v3/remote/desktops/{link}/reconnect", headers=AUTH_B).status_code == 404
+        assert client.post(f"/api/v3/remote/links/{link}/heartbeat", headers=AUTH_B, json={"side": "phone"}).status_code == 404
+        [still] = client.get("/api/v3/remote/desktops", headers=AUTH_A).json()["desktops"]
+        assert still["link_id"] == link and still["idle_timeout_minutes"] is None
+        assert client.get("/api/v3/remote/desktops", headers=AUTH_B).json()["desktops"] == []
+
+    def test_bob_cannot_publish_into_alices_link(self, client) -> None:
+        _, link = self._alice(client)
+        assert client.put(f"/api/v3/remote/links/{link}/projects/p2", headers=AUTH_B, json={"name": "x"}).status_code == 404
+        assert client.put(f"/api/v3/remote/links/{link}/sessions/s1", headers=AUTH_B, json={"project_id": "p1", "title": "pwned"}).status_code == 404
+        assert client.post(f"/api/v3/remote/links/{link}/sessions/s1/events", headers=AUTH_B,
+                           json={"events": [{"kind": "step", "text": "x"}]}).status_code == 404
+        assert client.get(f"/api/v3/remote/links/{link}/sessions/s1/commands", headers=AUTH_B).status_code == 404
+        assert client.get("/api/v3/remote/sessions/s1", headers=AUTH_A).json()["title"] == "secret-title"
+
+    def test_bob_cannot_read_alices_projects_and_sessions(self, client) -> None:
+        _, link = self._alice(client)
+        for url in (f"/api/v3/remote/projects/{link}/p1/sessions", "/api/v3/remote/sessions/s1",
+                    "/api/v3/remote/sessions/s1/events", "/api/v3/remote/sessions/s1/files",
+                    "/api/v3/remote/sessions/s1/files/content?path=secret.py"):
+            r = client.get(url, headers=AUTH_B)
+            assert r.status_code == 404 and "secret" not in r.text, url
+        assert client.get("/api/v3/remote/projects", headers=AUTH_B).json()["projects"] == []
+        assert client.get("/api/v3/remote/sessions", headers=AUTH_B).json()["sessions"] == []
+
+    def test_bob_cannot_command_alices_session(self, client) -> None:
+        _, link = self._alice(client)
+        r = client.post("/api/v3/remote/sessions/s1/commands", headers=AUTH_B, json={"kind": "message", "text": "rm -rf"})
+        assert r.status_code == 404
+        assert client.get(f"/api/v3/remote/links/{link}/sessions/s1/commands", headers=AUTH_A).json()["commands"] == []
+
+    def test_bob_cannot_read_alices_engineer_run_or_its_file(self, container, client) -> None:
+        from datetime import datetime, timezone
+
+        from aura_core.domain.engineering import EngineerRun
+        from aura_core.domain.identifiers import EngineerRunId
+
+        now = datetime.now(timezone.utc)
+        asyncio.run(container.engineer_runs.record(EngineerRun(
+            id=EngineerRunId("alice-run"), user_id=UserId(ALICE), turn_id="t", correlation_id="c", persona="engineer",
+            tool="edit_file", call_id="c1", status="succeeded", created_at=now, updated_at=now,
+            path="private_notes.py", added=1, removed=0, diff="+PELICAN")))
+        for url in ("/api/v3/engineering/runs/alice-run", "/api/v3/engineering/runs/alice-run/file"):
+            r = client.get(url, headers=AUTH_B)
+            assert r.status_code == 404 and "PELICAN" not in r.text
+            assert client.get(url, headers=AUTH_A).status_code == 200
+
+
+# --------------------------------------------------------------------------------------
+# Server-run turns (ADR-072 WP-02)
+# --------------------------------------------------------------------------------------
+
+
+class TestServerRunTurns:
+    def test_bob_cannot_read_follow_or_stop_alices_run(self, monkeypatch) -> None:
+        from fastapi.testclient import TestClient
+
+        from aura_core.config.settings import load_settings
+        from aura_core.container import Container
+
+        monkeypatch.setenv("AURA_SERVER_RUN_TURNS_ENABLED", "true")
+        container = Container(load_settings(refresh=True, validate=False))
+
+        async def seed() -> None:
+            await container.turn_run_log.open("run-a", ALICE, None)
+            await container.turn_run_log.append("run-a", "token", {"text": "PELICAN-7731"})
+
+        asyncio.run(seed())
+        with TestClient(_app(container)) as client:
+            for res in (
+                client.get("/api/v3/chat/runs/run-a", headers=AUTH_B),
+                client.get("/api/v3/chat/runs/run-a/events", headers=AUTH_B),
+                client.post("/api/v3/chat/runs/run-a/stop", headers=AUTH_B),
+                client.get("/api/v3/chat/runs/missing", headers=AUTH_B),
+            ):
+                assert res.status_code == 404 and "PELICAN" not in res.text
+            # Bob's attempts changed nothing, and Alice still reads her own run.
+            mine = client.get("/api/v3/chat/runs/run-a/events", headers=AUTH_A).json()
+            assert [f["data"]["text"] for f in mine["frames"]] == ["PELICAN-7731"]
+            assert mine["status"] == "running"
+
+
+class TestCloudSessions:
+    """ADR-072 cloud session records: another owner's id answers exactly as a missing one."""
+
+    @pytest.fixture
+    def client(self, monkeypatch):
+        from fastapi.testclient import TestClient
+
+        from aura_core.config.settings import load_settings
+        from aura_core.container import Container
+
+        monkeypatch.setenv("AURA_CLOUD_SESSIONS_ENABLED", "true")
+        with TestClient(_app(Container(load_settings(refresh=True, validate=False)))) as c:
+            yield c
+
+    @staticmethod
+    def _alice(client) -> str:
+        return client.post("/api/v3/cloud/sessions", headers=AUTH_A,
+                           json={"repo": "acme/secret-app", "title": "PELICAN-7731"}).json()["session_id"]
+
+    def test_bob_cannot_read_alices_cloud_session(self, client) -> None:
+        sid = self._alice(client)
+        mine = client.get(f"/api/v3/cloud/sessions/{sid}", headers=AUTH_B)
+        missing = client.get("/api/v3/cloud/sessions/does-not-exist", headers=AUTH_B)
+        assert mine.status_code == missing.status_code == 404
+        assert {k: v for k, v in mine.json().items() if k != "details"} == \
+            {k: v for k, v in missing.json().items() if k != "details"}
+        assert "PELICAN" not in mine.text and "secret-app" not in mine.text
+        listing = client.get("/api/v3/cloud/sessions", headers=AUTH_B)
+        assert listing.json()["sessions"] == [] and "PELICAN" not in listing.text
+
+    def test_bob_cannot_archive_or_delete_alices_cloud_session(self, client) -> None:
+        sid = self._alice(client)
+        assert client.post(f"/api/v3/cloud/sessions/{sid}/archive", headers=AUTH_B).status_code == 404
+        assert client.delete(f"/api/v3/cloud/sessions/{sid}", headers=AUTH_B).status_code == 404
+        still = client.get(f"/api/v3/cloud/sessions/{sid}", headers=AUTH_A).json()
+        assert still["archived_at"] is None and still["title"] == "PELICAN-7731"
+
+    def test_bob_cannot_read_or_undo_alices_workspace_files(self, client) -> None:
+        # The deep tests (real git, real tool registry) are tests/unit/test_cloud_session_files.py.
+        sid = self._alice(client)
+        missing = client.get("/api/v3/cloud/sessions/does-not-exist/files", headers=AUTH_B)
+        for response in (
+            client.get(f"/api/v3/cloud/sessions/{sid}/files", headers=AUTH_B),
+            client.get(f"/api/v3/cloud/sessions/{sid}/files/content?path=app.py", headers=AUTH_B),
+            client.post(f"/api/v3/cloud/sessions/{sid}/files/undo", headers=AUTH_B, json={"path": "app.py"}),
+        ):
+            assert response.status_code == missing.status_code == 404
+            assert "PELICAN" not in response.text and "secret-app" not in response.text
+
+    def test_bob_cannot_start_or_read_alices_clone(self, monkeypatch) -> None:
+        from types import SimpleNamespace
+
+        from fastapi.testclient import TestClient
+
+        from aura_core.config.settings import load_settings
+        from aura_core.container import Container
+        from aura_core.domain.cloud_clone import CloneLimits
+        from aura_core.tools.cloud_clone import CloneService
+
+        monkeypatch.setenv("AURA_CLOUD_SESSIONS_ENABLED", "true")
+        container = Container(load_settings(refresh=True, validate=False))
+        started: list[str] = []
+
+        class Git:
+            async def is_repository(self, path):
+                started.append("touched")
+                return False
+
+        async def open_ws(user, repo):
+            started.append("opened")
+            return SimpleNamespace(handle="h", evicted=())
+
+        async def allow(_subject):
+            return None
+
+        container.cloud_gate = SimpleNamespace(require_for_server_sandbox=allow)
+        container.cloud_clone = CloneService(
+            store=container.cloud_sessions, clock=container.clock, limits=CloneLimits(), host_git=Git(),
+            runner=SimpleNamespace(), open_workspace=open_ws,
+        )
+        with TestClient(_app(container)) as client:
+            sid = self._alice(client)
+            mine = client.post(f"/api/v3/cloud/sessions/{sid}/clone", headers=AUTH_B)
+            missing = client.post("/api/v3/cloud/sessions/does-not-exist/clone", headers=AUTH_B)
+            assert mine.status_code == missing.status_code == 404 and started == []
+            assert client.get(f"/api/v3/cloud/sessions/{sid}/clone", headers=AUTH_B).status_code == 404
+            assert "PELICAN" not in mine.text and "secret-app" not in mine.text
+
+    def test_bobs_create_for_the_same_repo_is_his_own_not_alices(self, client) -> None:
+        sid = self._alice(client)
+        bob = client.post("/api/v3/cloud/sessions", headers=AUTH_B, json={"repo": "acme/secret-app"})
+        assert bob.status_code == 201 and bob.json()["session_id"] != sid and bob.json()["title"] == ""

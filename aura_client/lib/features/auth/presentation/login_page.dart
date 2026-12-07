@@ -9,8 +9,10 @@ import 'second_factor_dialog.dart';
 import 'package:aura_client/core/auth/identity_service.dart';
 import 'package:aura_client/core/auth/platform_login_support.dart';
 import 'package:aura_client/core/config/app_links.dart';
+import 'package:aura_client/core/config/config.dart';
 import 'package:aura_client/core/design_system/design_system.dart';
 import 'package:aura_client/core/network/aura_failure.dart';
+import 'package:aura_client/core/platform/aura_platform.dart';
 import 'package:aura_client/l10n/l10n.dart';
 
 /// The device's biometric API, behind a provider so tests can stand in for it.
@@ -49,8 +51,19 @@ CachedSessionUnlock cachedSessionUnlock({
 /// Where "Continue with Apple" is offered (SaaS P1-B). The App Store requires it on iOS once
 /// Google sign-in is offered; macOS and the web support it through Firebase. Android and the
 /// Linux/Windows desktop builds offer Google and email instead.
-bool appleSignInOffered({required TargetPlatform platform, required bool isWeb}) =>
-    isWeb || platform == TargetPlatform.iOS || platform == TargetPlatform.macOS;
+///
+/// On the web the button is offered only when the build says Apple is set up for it
+/// (`--dart-define=APPLE_SIGN_IN_WEB=true`, [AppConfig.appleSignInOnWeb]): until the Firebase
+/// project has Apple configured the provider answers `CONFIGURATION_NOT_FOUND`, so showing the
+/// button just sends people to an error (audit W-13). Mobile and macOS are unchanged.
+bool appleSignInOffered({
+  required TargetPlatform platform,
+  required bool isWeb,
+  bool webConfigured = AppConfig.appleSignInOnWeb,
+}) =>
+    // On the web `platform` is the browser's host OS (Safari on a Mac says macOS), so the flag
+    // alone decides there.
+    isWeb ? webConfigured : (platform == TargetPlatform.iOS || platform == TargetPlatform.macOS);
 
 /// Where "Continue in your browser" (Google, Apple or email through the web app, WP12) is
 /// offered: the Linux and Windows apps, which cannot sign in with Firebase themselves, and only
@@ -256,7 +269,7 @@ class _LoginPageState extends ConsumerState<LoginPage> {
                           ],
                         ).createShader(bounds),
                         child: Text(
-                          l10n.appName,
+                          isDesktopIde ? l10n.appNameIde : l10n.appName,
                           style: Theme.of(context).textTheme.displayLarge
                               ?.copyWith(
                                 letterSpacing: 4.0,
@@ -297,6 +310,13 @@ class _LoginPageState extends ConsumerState<LoginPage> {
                                   message: ref.watch(sessionEndedForPlanProvider)
                                       ? l10n.loginSessionEndedPlanRequired
                                       : l10n.loginSessionExpired,
+                                ),
+                              ],
+                              if (ref.watch(signOutWipeFailedProvider)) ...[
+                                const SizedBox(height: AuraSpacing.lg),
+                                AuraBanner(
+                                  icon: Icons.cleaning_services_outlined,
+                                  message: l10n.loginSignOutWipeFailed,
                                 ),
                               ],
                               const SizedBox(height: AuraSpacing.xxl),
@@ -579,5 +599,7 @@ String identityErrorText(IdentityErrorKind kind, AppLocalizations l10n) => switc
       IdentityErrorKind.credentialInUse => l10n.signInMethodInUse,
       IdentityErrorKind.reauthRequired => l10n.identityReauthRequired,
       IdentityErrorKind.wrongCode => l10n.identityWrongCode,
+      IdentityErrorKind.popupBlocked => l10n.identityPopupBlocked,
+      IdentityErrorKind.notConfigured => l10n.identityNotConfigured,
       IdentityErrorKind.cancelled || IdentityErrorKind.unavailable => l10n.identityUnavailable,
     };

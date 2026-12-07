@@ -1,8 +1,10 @@
 /// Desktop IDE shell layout.
 ///
-/// Main layout for the Desktop IDE (Windows and Linux): ActivityBar | PrimarySidebar | MainWorkspace | SecondarySidebar
+/// Main layout for the Desktop IDE (Windows and Linux): the title bar over
+/// ActivityBar | PrimarySidebar | MainWorkspace | SecondarySidebar
 library;
 
+import 'package:aura_client/desktop/remote/remote_session_bridge.dart';
 import 'dart:async';
 
 import 'package:flutter/material.dart';
@@ -15,8 +17,10 @@ import 'package:aura_client/desktop/shell/desktop_commands.dart';
 import 'package:aura_client/desktop/shell/status_bar.dart';
 import 'package:aura_client/desktop/shell/desktop_shortcuts.dart';
 import 'package:aura_client/desktop/shell/resize_handle.dart';
+import 'package:aura_client/desktop/shell/title_bar.dart';
 import 'package:aura_client/desktop/agent/agent_panel.dart';
-import 'package:aura_client/desktop/control_center/control_center_panel.dart';
+import 'package:aura_client/desktop/control_center/control_center_notifier.dart';
+import 'package:aura_client/desktop/editor/editor_empty_state.dart';
 import 'package:aura_client/desktop/explorer/explorer_panel.dart';
 import 'package:aura_client/desktop/git/git_panel.dart';
 import 'package:aura_client/desktop/editor/editor_tab_bar.dart';
@@ -24,13 +28,16 @@ import 'package:aura_client/desktop/editor/code_editor_view.dart';
 import 'package:aura_client/desktop/editor/quick_open_dialog.dart';
 import 'package:aura_client/desktop/events/ide_event.dart';
 import 'package:aura_client/desktop/events/ide_event_bus.dart';
+import 'package:aura_client/desktop/settings/ide_settings_view.dart';
 import 'package:aura_client/desktop/state/desktop_application_state.dart';
 import 'package:aura_client/desktop/state/state_notifiers.dart';
 import 'package:aura_client/l10n/l10n.dart';
 
 /// [child] is the currently routed `/ide/*` page (welcome or workspace
-/// manager) — shown in the main content area only while no file is open,
-/// the same way an IDE shows a "Get Started" view until a tab is active.
+/// manager) — shown in the main content area only while no folder and no file
+/// is open, the same way an IDE shows a "Get Started" view until there is
+/// something to work on. With a folder and no file it is [EditorEmptyState];
+/// the recent folders are then under File > Open Recent.
 class DesktopShell extends ConsumerStatefulWidget {
   const DesktopShell({super.key, required this.child});
 
@@ -43,19 +50,83 @@ class DesktopShell extends ConsumerStatefulWidget {
 class _DesktopShellState extends ConsumerState<DesktopShell> {
   StreamSubscription<IdeEvent>? _eventSub;
 
+  /// The regions of the last build: which panels are floating over the editor area right now.
+  ShellRegions? _regions;
+
+  /// The first menu of the title bar, which F10 opens.
+  final _firstMenu = MenuController();
+
+  /// The folder the refreshes below were last asked for, and whether its git status has been.
+  String? _openedFolderId;
+  bool _askedGitStatus = false;
+
   @override
   void initState() {
     super.initState();
     _eventSub = ref.read(ideEventBusProvider).stream.listen((event) {
       if (event is ShowQuickOpenRequested) _showQuickOpen();
       if (event is ShowCommandPaletteRequested) _showCommandPalette();
+      if (event is ShowSettingsRequested && mounted) _openSettings(event.category);
+      // Opening or picking a file shows the file, even when it was already the active tab.
+      if ((event is TabOpened || event is TabActivated) && mounted) {
+        ref.read(layoutNotifierProvider.notifier).closeSettings();
+      }
     });
+    ref.listenManual(
+      workspaceNotifierProvider.select((w) {
+        final folder = w.activeWorkspace;
+        if (folder == null) return null;
+        return (
+          id: folder.id,
+          root: folder.rootPath,
+          shared: w.hostdRoots.any((r) => r.path == folder.rootPath),
+        );
+      }),
+      (_, folder) => _refreshForFolder(folder),
+      fireImmediately: true,
+    );
+  }
+
+  /// What Source Control's badge counts, asked for when a folder opens, so it is right before the
+  /// panel is first shown: the agent tasks once, and the git status once the folder is shared with
+  /// the daemon (which refuses any other).
+  void _refreshForFolder(({String id, String root, bool shared})? folder) {
+    if (folder == null) {
+      _openedFolderId = null;
+      return;
+    }
+    if (folder.id != _openedFolderId) {
+      _openedFolderId = folder.id;
+      _askedGitStatus = false;
+      _afterBuild(() => ref.read(controlCenterNotifierProvider.notifier).refresh());
+    }
+    if (folder.shared && !_askedGitStatus) {
+      _askedGitStatus = true;
+      _afterBuild(() => ref.read(gitNotifierProvider.notifier).refresh(folder.id, folder.root));
+    }
+  }
+
+  /// A refresh changes a provider at once, which is not allowed while widgets are being built.
+  void _afterBuild(void Function() action) {
+    WidgetsBinding.instance
+      ..addPostFrameCallback((_) {
+        if (mounted) action();
+      })
+      ..ensureVisualUpdate();
   }
 
   @override
   void dispose() {
     _eventSub?.cancel();
     super.dispose();
+  }
+
+  void _openSettings(IdeSettingsCategory category) {
+    final notifier = ref.read(layoutNotifierProvider.notifier);
+    // Settings is drawn on the editor area, so a panel floating over it would hide it.
+    if (_regions?.secondaryFloating ?? false) notifier.toggleSecondarySidebar();
+    if (_regions?.primaryFloating ?? false) notifier.togglePrimarySidebar();
+    notifier.openSettings(category);
   }
 
   void _showQuickOpen() {
@@ -105,6 +176,13 @@ class _DesktopShellState extends ConsumerState<DesktopShell> {
     ideExtensions[AuraIdeDensity] = AuraIdeDensity.defaultDensity;
     final ideTheme = appTheme.copyWith(extensions: ideExtensions.values);
 
+    // A different file coming to the front (the one before it was closed, renamed or deleted)
+    // takes Settings down with it.
+    ref.listen(
+      editorNotifierProvider.select((s) => s.activeTab?.id),
+      (_, _) => ref.read(layoutNotifierProvider.notifier).closeSettings(),
+    );
+
     // The LayoutBuilder sits outside DesktopShortcuts on purpose: the Escape
     // binding that dismisses a floating panel has to be registered at or
     // above the Focus that DesktopShortcuts autofocuses, or shortcut
@@ -123,6 +201,7 @@ class _DesktopShellState extends ConsumerState<DesktopShell> {
           availableWidth: constraints.maxWidth,
           activityBarWidth: AuraIdeDensity.defaultDensity.activityBarWidth,
         );
+        _regions = regions;
 
         return DesktopShortcuts(
           // Only bound while something is actually floating, so Escape keeps
@@ -130,10 +209,24 @@ class _DesktopShellState extends ConsumerState<DesktopShell> {
           onDismissOverlay: regions.hasFloatingPanel
               ? () => _dismissTopPanel(ref, regions)
               : null,
+          onOpenMenuBar: () => _firstMenu.isOpen ? _firstMenu.close() : _firstMenu.open(),
           child: Theme(
             data: ideTheme,
-            child: Scaffold(
-              body: _ShellBody(regions: regions, child: widget.child),
+            child: RemoteSessionBridge(
+              child: Scaffold(
+              body: Column(
+                children: [
+                  // Above the panels, so a floating one never covers the menus or the window
+                  // buttons.
+                  IdeTitleBar(
+                    menuController: _firstMenu,
+                    agentPanelFloating: regions.secondaryFloating,
+                    sidebarFloating: regions.primaryFloating,
+                  ),
+                  Expanded(child: _ShellBody(regions: regions, child: widget.child)),
+                ],
+              ),
+            ),
             ),
           ),
         );
@@ -166,17 +259,28 @@ class _ShellBody extends ConsumerWidget {
   final ShellRegions regions;
   final Widget child;
 
-  Widget _primaryPanel(PrimarySidebarPanel panel) => switch (panel) {
-        PrimarySidebarPanel.explorer => const ExplorerPanel(),
-        PrimarySidebarPanel.sourceControl => const GitPanel(),
-        PrimarySidebarPanel.controlCenter => const ControlCenterPanel(),
-      };
+  Widget _primaryPanel(PrimarySidebarPanel panel, AuraPalette palette, {double elevation = 0}) => Material(
+        color: palette.background,
+        elevation: elevation,
+        child: switch (panel) {
+          PrimarySidebarPanel.explorer => const ExplorerPanel(),
+          PrimarySidebarPanel.sourceControl => const GitPanel(),
+        },
+      );
+
+  Widget _chatPanel(AuraPalette palette, {double elevation = 0}) => Material(
+        color: palette.panel,
+        elevation: elevation,
+        child: const AgentPanel(),
+      );
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final ideDensity = context.ideDensity;
+    final palette = AuraPalette.of(context);
     final layoutState = ref.watch(layoutNotifierProvider);
     final hasActiveTab = ref.watch(editorNotifierProvider).activeTab != null;
+    final hasFolder = ref.watch(workspaceNotifierProvider.select((w) => w.activeWorkspace != null));
 
     final shell = Column(
       children: [
@@ -185,15 +289,12 @@ class _ShellBody extends ConsumerWidget {
             children: [
               SizedBox(
                 width: ideDensity.activityBarWidth,
-                child: ActivityBar(
-                  agentPanelFloating: regions.secondaryFloating,
-                  sidebarFloating: regions.primaryFloating,
-                ),
+                child: ActivityBar(agentPanelFloating: regions.secondaryFloating),
               ),
               if (regions.primaryDocked) ...[
                 SizedBox(
                   width: regions.primaryWidth,
-                  child: _primaryPanel(layoutState.primarySidebarPanel),
+                  child: _primaryPanel(layoutState.primarySidebarPanel, palette),
                 ),
                 ResizeHandle(
                   axis: ResizeHandleAxis.horizontal,
@@ -206,14 +307,22 @@ class _ShellBody extends ConsumerWidget {
                 child: Column(
                   children: [
                     Expanded(
-                      child: hasActiveTab
-                          ? Column(
-                              children: [
-                                const EditorTabBar(),
-                                const Expanded(child: CodeEditorView()),
-                              ],
-                            )
-                          : child,
+                      child: _EditorArea(
+                        showSettings: layoutState.showSettings,
+                        shows: (file: hasActiveTab, folder: hasFolder),
+                        child: hasActiveTab
+                            ? Column(
+                                children: [
+                                  const EditorTabBar(),
+                                  const Expanded(child: CodeEditorView()),
+                                ],
+                              )
+                            : hasFolder
+                                ? const EditorEmptyState()
+                                // The routed page's barrier blocks the semantics painted before
+                                // it (title bar, rail, panels) up to the nearest container.
+                                : Semantics(container: true, child: child),
+                      ),
                     ),
                     if (layoutState.showBottomPanel)
                       ResizeHandle(
@@ -241,7 +350,7 @@ class _ShellBody extends ConsumerWidget {
                 ),
                 SizedBox(
                   width: regions.secondaryWidth,
-                  child: const AgentPanel(),
+                  child: _chatPanel(palette),
                 ),
               ],
             ],
@@ -250,14 +359,18 @@ class _ShellBody extends ConsumerWidget {
         // Status bar
         SizedBox(
           height: ideDensity.statusBarHeight,
-          child: const StatusBar(),
+          child: StatusBar(
+            agentPanelFloating: regions.secondaryFloating,
+            sidebarFloating: regions.primaryFloating,
+          ),
         ),
       ],
     );
 
-    if (!regions.hasFloatingPanel) return shell;
-
+    // A Stack whether or not anything floats: a different tree would rebuild the whole shell when
+    // a panel starts or stops floating, and the bottom panel would lose the tab it was asked for.
     return Stack(
+      fit: StackFit.expand,
       children: [
         shell,
         // A floating panel covers the editor, so it gets a scrim: without one
@@ -265,27 +378,25 @@ class _ShellBody extends ConsumerWidget {
         // being interacted with, and no way to dismiss it by pointer except
         // by finding the same activity-bar item again.
         //
-        // The scrim starts after the activity bar. Covering it too meant a
-        // click on any activity-bar item only closed the panel, so reaching
-        // another destination took two clicks; the activity bar now handles
-        // floating panels itself (see ActivityBar._openPrimary).
-        PositionedDirectional(
-          start: ideDensity.activityBarWidth,
-          top: 0,
-          end: 0,
-          bottom: 0,
-          child: _OverlayScrim(onDismiss: () => _dismissTopPanel(ref, regions)),
-        ),
+        // The scrim starts after the activity bar and stops above the status
+        // bar. Covering them meant a click on any of their items only closed
+        // the panel, so reaching a destination took two clicks; both handle
+        // floating panels themselves (see ActivityBar._openPrimary).
+        if (regions.hasFloatingPanel)
+          PositionedDirectional(
+            start: ideDensity.activityBarWidth,
+            top: 0,
+            end: 0,
+            bottom: ideDensity.statusBarHeight,
+            child: _OverlayScrim(onDismiss: () => _dismissTopPanel(ref, regions)),
+          ),
         if (regions.primaryFloating && !regions.secondaryFloating)
           PositionedDirectional(
             start: ideDensity.activityBarWidth,
             top: 0,
             bottom: ideDensity.statusBarHeight,
             width: regions.primaryWidth,
-            child: Material(
-              elevation: AuraElevation.floating,
-              child: _primaryPanel(layoutState.primarySidebarPanel),
-            ),
+            child: _primaryPanel(layoutState.primarySidebarPanel, palette, elevation: AuraElevation.floating),
           ),
         if (regions.secondaryFloating)
           PositionedDirectional(
@@ -296,12 +407,109 @@ class _ShellBody extends ConsumerWidget {
             top: 0,
             bottom: ideDensity.statusBarHeight,
             width: regions.secondaryFillsContentArea ? null : regions.secondaryWidth,
-            child: Material(
-              elevation: AuraElevation.floating,
-              child: const AgentPanel(),
-            ),
+            child: _chatPanel(palette, elevation: AuraElevation.floating),
           ),
       ],
+    );
+  }
+}
+
+/// The files (or the welcome page), with Settings drawn over them while it is open.
+///
+/// Settings is not an editor tab, so what is underneath stays mounted and untouched -- buffers,
+/// cursor, undo history, hot exit. It is hidden and cannot hold focus meanwhile, so nothing typed
+/// in Settings can land in a file that is not on screen; closing Settings gives focus back.
+class _EditorArea extends StatefulWidget {
+  const _EditorArea({required this.showSettings, required this.shows, required this.child});
+
+  final bool showSettings;
+
+  /// Which of the welcome page, the empty editor and the files [child] is.
+  final ({bool file, bool folder}) shows;
+  final Widget child;
+
+  @override
+  State<_EditorArea> createState() => _EditorAreaState();
+}
+
+class _EditorAreaState extends State<_EditorArea> {
+  /// Holds no focus of its own: it says whether focus is somewhere in this area, and takes it
+  /// when there is nothing better to give it back to, so the IDE's shortcuts still reach.
+  final _focus = FocusNode(debugLabel: 'IdeEditorArea', skipTraversal: true);
+
+  /// What had focus when Settings opened.
+  FocusNode? _before;
+
+  @override
+  void didUpdateWidget(_EditorArea oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.showSettings == oldWidget.showSettings) {
+      if (widget.shows != oldWidget.shows && !widget.showSettings) _keepFocusInTheShell();
+      return;
+    }
+    if (widget.showSettings) {
+      // Read here, before the files below are excluded from focus.
+      _before = FocusManager.instance.primaryFocus;
+    } else {
+      final wasInSettings = _focus.hasFocus;
+      WidgetsBinding.instance.addPostFrameCallback((_) => _giveFocusBack(wasInSettings));
+    }
+  }
+
+  /// Focus that was in what [_EditorArea.child] no longer shows leaves the shell with it, and the
+  /// IDE's shortcuts only hear keys from inside: take it, unless something else has it.
+  void _keepFocusInTheShell() {
+    final route = ModalRoute.of(context);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      // A dialog over the IDE keeps its focus.
+      if (!mounted || !(route?.isCurrent ?? true)) return;
+      final current = FocusManager.instance.primaryFocus;
+      if (current == null || current is FocusScopeNode) _focus.requestFocus();
+    });
+  }
+
+  void _giveFocusBack(bool wasInSettings) {
+    final before = _before;
+    _before = null;
+    if (!mounted) return;
+    // Settings can also close because a file was opened from elsewhere; focus that is somewhere
+    // of its own stays there.
+    final current = FocusManager.instance.primaryFocus;
+    if (!wasInSettings && current != null && current is! FocusScopeNode) return;
+    // `parent` is null once a node has left the tree.
+    if (before != null && before.parent != null && before is! FocusScopeNode && before.canRequestFocus) {
+      before.requestFocus();
+    } else {
+      _focus.requestFocus();
+    }
+  }
+
+  @override
+  void dispose() {
+    _focus.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    // The same widgets whether or not Settings is open: a different tree would rebuild the child.
+    return Focus(
+      focusNode: _focus,
+      includeSemantics: false,
+      child: Material(
+        color: AuraPalette.of(context).surface,
+        child: Stack(
+          fit: StackFit.expand,
+          children: [
+            Visibility(
+              visible: !widget.showSettings,
+              maintainState: true,
+              child: ExcludeFocus(excluding: widget.showSettings, child: widget.child),
+            ),
+            if (widget.showSettings) const IdeSettingsView(),
+          ],
+        ),
+      ),
     );
   }
 }

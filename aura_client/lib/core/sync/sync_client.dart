@@ -15,6 +15,7 @@ import '../security/encryption_service.dart';
 import 'outbox_ack.dart';
 import 'remote_deletes.dart';
 import 'sync_result.dart';
+import 'package:aura_client/features/chat/data/chat_repository.dart' show streamingMessagesProvider;
 import 'package:aura_client/features/chat/data/memory_repository.dart';
 
 /// V2 cursor-based sync client (Doc/V2_BLUEPRINT.md §5/§7) — talks to
@@ -547,10 +548,24 @@ class SyncClient {
     }
   }
 
+  /// A pulled message never overwrites this device's own newer copy (W-11).
+  ///
+  /// The pull returns this device's just-pushed rows too (`sync_txid >= cursor`). The empty
+  /// assistant placeholder is pushed when the turn starts, so a sync that fires mid-turn used to
+  /// bring back "" and replace the partial answer being streamed until the next token write
+  /// (minutes during a tool phase). A row is therefore left alone while its reply is streaming
+  /// here, and while it has a mutation waiting in the outbox: the server's copy is older than
+  /// what is about to be sent, and the push that follows carries the newer one.
   Future<void> _applyMessages(List<dynamic> rows) async {
+    final streaming = _ref.read(streamingMessagesProvider).values.toSet();
+    final pending = (await _db.select(_db.outboxEntries).get())
+        .where((e) => e.targetTable == 'messages')
+        .map((e) => e.recordId)
+        .toSet();
     for (final raw in rows) {
       final row = raw as Map<String, dynamic>;
       final id = row["id"] as String;
+      if (streaming.contains(id) || pending.contains(id)) continue;
       if (row["deleted_at"] != null) {
         await (_db.delete(_db.messages)..where((t) => t.id.equals(id))).go();
         continue;

@@ -111,3 +111,18 @@ async def test_no_contact_no_email_and_no_failure(env, outbox) -> None:
     checkout = await billing.checkout("dan", ws, "pro", 1, email=None)
     assert await billing.handle_notification(provider.notification(checkout["payment_id"], "paid", 15000)) == "applied"
     assert [m for m in outbox.outbox if m.tag == "receipt"] == []
+
+
+async def test_an_offline_past_due_notice_does_not_mention_fawry_and_says_who_to_tell(env, outbox) -> None:
+    container, billing, provider, notifier = env
+    await notifier.past_due_offline("ann@example.com", "Ann's space", None)
+    [message] = outbox.outbox
+    assert message.tag == "past_due_offline" and "Fawry" not in message.text and "support" in message.text
+
+
+async def test_the_sign_in_invitation_links_to_the_app_and_carries_no_token(env, outbox) -> None:
+    container, billing, provider, notifier = env
+    await notifier.sign_in_invite("new@example.com", "sa@example.com")
+    [message] = outbox.outbox
+    assert message.tag == "signin_invite" and "https://app.example" in message.text
+    assert "token" not in message.text.lower() and "sa@example.com" in message.text

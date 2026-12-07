@@ -14,10 +14,12 @@ import 'package:aura_client/core/undo/undoable_deletes.dart';
 import 'package:aura_client/core/network/aura_api_client.dart';
 import 'package:aura_client/core/network/aura_api_error.dart';
 import 'package:aura_client/core/ai/engineer/engineer_consent_repository.dart';
-import 'agent_config_repository.dart';
+import 'package:aura_client/core/platform/page_lifecycle.dart';
+import 'active_agent.dart';
 import 'chat_connection_error.dart';
 import 'server_approvals.dart';
 import 'turn_meta.dart';
+import '../../../core/ai/chat_model_choice.dart';
 
 // `interrupted`: the stream ended early (Stop, a drop, or the idle timeout) and whatever text had
 // arrived was kept, marked [TurnMeta.interrupted] -- never replaced by the error bubble.
@@ -38,6 +40,11 @@ enum _SseSendOutcome {
   quotaExhausted,
   approvalExpired,
   planLimit,
+  // The model the person chose for this chat needs their confirmation to receive the content
+  // (`model_override_required`), or cannot answer (`model_unavailable`). Neither is retried as
+  // sent, and no other model was tried.
+  modelOverrideRequired,
+  modelUnavailable,
 }
 
 class _SseResult {
@@ -54,6 +61,8 @@ _SseSendOutcome? _engineerRefusal(String? errorKind) => switch (errorKind) {
       // G-14b: an approval id the server no longer holds (expired after its TTL, already used,
       // or unknown). Retrying would resend the original message as a brand-new turn.
       'confirmation_invalid' => _SseSendOutcome.approvalExpired,
+      'model_override_required' => _SseSendOutcome.modelOverrideRequired,
+      'model_unavailable' => _SseSendOutcome.modelUnavailable,
       _ => null,
     };
 
@@ -96,7 +105,12 @@ class PlanFeedbackOutcome {
   final List<PendingToolCall> calls;
 }
 
+/// The suggested actions of one conversation, waiting for the user.
 class PendingActions extends Notifier<List<dynamic>> {
+  PendingActions(this.conversationId);
+
+  final String conversationId;
+
   @override
   List<dynamic> build() => [];
   
@@ -104,9 +118,8 @@ class PendingActions extends Notifier<List<dynamic>> {
   void clear() => state = [];
 }
 
-final pendingActionsProvider = NotifierProvider<PendingActions, List<dynamic>>(() {
-  return PendingActions();
-});
+final pendingActionsProvider =
+    NotifierProvider.family<PendingActions, List<dynamic>, String>(PendingActions.new);
 
 class PendingConfirmation extends Notifier<List<PendingToolCall>> {
   @override
@@ -136,55 +149,80 @@ class PendingConfirmation extends Notifier<List<PendingToolCall>> {
 final pendingConfirmationProvider =
     NotifierProvider<PendingConfirmation, List<PendingToolCall>>(PendingConfirmation.new);
 
-/// The id of the assistant message currently receiving a stream, or null
-/// when nothing is in flight. Distinct from "content is empty" -- lets the
-/// UI show a loading skeleton only while a turn is genuinely still
-/// streaming, not forever on a message that legitimately finished empty.
-class StreamingMessageId extends Notifier<String?> {
+/// The replies in flight: conversation id to the assistant message receiving the stream. One per
+/// conversation, not one per app -- an Engineer session and Copilot's chat can both be answering.
+class StreamingMessages extends Notifier<Map<String, String>> {
   @override
-  String? build() => null;
+  Map<String, String> build() => const {};
 
-  void set(String? messageId) => state = messageId;
+  void start(String conversationId, String messageId) =>
+      state = {...state, conversationId: messageId};
+
+  /// Does nothing unless [messageId] is still the one streaming there: a stopped turn finishing
+  /// late must not unlock the reply sent after it.
+  void finish(String conversationId, String messageId) {
+    if (state[conversationId] != messageId) return;
+    state = {...state}..remove(conversationId);
+  }
 }
 
-final streamingMessageIdProvider = NotifierProvider<StreamingMessageId, String?>(() {
-  return StreamingMessageId();
-});
+final streamingMessagesProvider =
+    NotifierProvider<StreamingMessages, Map<String, String>>(StreamingMessages.new);
+
+/// The id of the assistant message of [conversationId] currently receiving a stream, or null
+/// when nothing is in flight there. Distinct from "content is empty" -- lets the
+/// UI show a loading skeleton only while a turn is genuinely still
+/// streaming, not forever on a message that legitimately finished empty.
+final streamingMessageIdProvider = Provider.family<String?, String>(
+  (ref, conversationId) => ref.watch(streamingMessagesProvider.select((all) => all[conversationId])),
+);
 
 class ChatRepository {
   final AppDatabase _db;
   final Ref _ref;
   final _uuid = const Uuid();
 
-  // The in-flight turn's event stream, kept so [stopStreaming] can cancel it, and the assistant
-  // message that Stop was pressed for.
-  StreamIterator<SseChatEvent>? _activeStream;
+  // Each in-flight turn's event stream by conversation, kept so [stopStreaming] can cancel it,
+  // and the assistant messages that Stop was pressed for.
+  final Map<String, StreamIterator<SseChatEvent>> _activeStreams = {};
   /// FSA-006: the workspace root each conversation last sent, so a retry (`retryLastFailedTurn`) or an
   /// approval resend (`confirmPendingCalls`) keeps running in the root the user was looking at
   /// rather than falling back to the daemon's first granted root.
   final Map<String, String> _lastWorkspaceRoot = {};
   /// WP4: the conversations whose turns asked for an isolated worktree, kept for the same reason.
   final Set<String> _isolatedConversations = {};
-  String? _stoppedMessageId;
-  /// A send that has passed the in-flight gate but has not marked its reply as streaming yet
-  /// (it is still saving its rows). Without it, two sends started in the same frame -- a double
-  /// tap on Retry -- would both pass the gate and both reach the server.
-  bool _claimingSend = false;
-  /// A retry between its gate and its send, for the same reason (F2).
-  bool _retrying = false;
+  final Set<String> _stoppedMessageIds = {};
+  /// Conversations with a send that has passed the in-flight gate but has not marked its reply as
+  /// streaming yet (it is still saving its rows). Without it, two sends started in the same frame
+  /// -- a double tap on Retry -- would both pass the gate and both reach the server.
+  final Set<String> _claimingSend = {};
+  /// Conversations with a retry between its gate and its send, for the same reason (F2).
+  final Set<String> _retrying = {};
 
   ChatRepository(this._db, this._ref);
 
-  /// Stops the in-flight response (the composer's Stop button). The chat unlocks at once -- the
-  /// streaming id is cleared here, not when the network notices -- and the text received so far
-  /// stays in the bubble, marked interrupted, when [sendChatMessage] finishes the turn.
-  void stopStreaming() {
-    final streamingId = _ref.read(streamingMessageIdProvider);
+  /// Forgets the folder [conversationId] last worked in, so a send without one carries none. For
+  /// a screen where the person chose "no folder" after a turn that had one.
+  void forgetWorkspace(String conversationId) {
+    _lastWorkspaceRoot.remove(conversationId);
+    _isolatedConversations.remove(conversationId);
+  }
+
+  /// Whether [conversationId] has a reply in flight.
+  bool _isStreaming(String conversationId) =>
+      _ref.read(streamingMessagesProvider).containsKey(conversationId);
+
+  /// Stops [conversationId]'s in-flight response (the composer's Stop button). That chat unlocks
+  /// at once -- the streaming id is cleared here, not when the network notices -- and the text
+  /// received so far stays in the bubble, marked interrupted, when [sendChatMessage] finishes
+  /// the turn. Other conversations keep answering.
+  void stopStreaming(String conversationId) {
+    final streamingId = _ref.read(streamingMessagesProvider)[conversationId];
     if (streamingId == null) return;
-    _stoppedMessageId = streamingId;
-    _ref.read(streamingMessageIdProvider.notifier).set(null);
+    _stoppedMessageIds.add(streamingId);
+    _ref.read(streamingMessagesProvider.notifier).finish(conversationId, streamingId);
     // A pending `moveNext` completes with false on cancel, so the turn loop ends right away.
-    final active = _activeStream;
+    final active = _activeStreams[conversationId];
     if (active != null) unawaited(active.cancel().catchError((_) {}));
   }
 
@@ -198,15 +236,28 @@ class ChatRepository {
   // measurable jank (most visible in debug builds, where the pure-Dart cipher isn't JIT-warmed).
   // Ordering by `createdAt DESC` to take the most recent `limit` rows, then reversing back to
   // ascending order for display, keeps this a single indexed query rather than a full scan.
+  //
+  // `createdAt` is stored in whole seconds, so a prompt and its reply (saved milliseconds apart)
+  // usually tie. `rowId` -- insertion order -- breaks the tie, in the same direction, so the
+  // prompt is always shown before its reply.
   Stream<List<Message>> watchMessages(String conversationId, {int? limit}) {
+    if (_recoveredConversations.add(conversationId)) {
+      unawaited(recoverInterruptedTurns(conversationId: conversationId).catchError((_) => 0));
+    }
     final query = _db.select(_db.messages)
       ..where((m) => m.conversationId.equals(conversationId));
     if (limit == null) {
-      query.orderBy([(m) => OrderingTerm(expression: m.createdAt, mode: OrderingMode.asc)]);
+      query.orderBy([
+        (m) => OrderingTerm(expression: m.createdAt, mode: OrderingMode.asc),
+        (m) => OrderingTerm(expression: m.rowId, mode: OrderingMode.asc),
+      ]);
       return query.watch();
     }
     query
-      ..orderBy([(m) => OrderingTerm(expression: m.createdAt, mode: OrderingMode.desc)])
+      ..orderBy([
+        (m) => OrderingTerm(expression: m.createdAt, mode: OrderingMode.desc),
+        (m) => OrderingTerm(expression: m.rowId, mode: OrderingMode.desc),
+      ])
       ..limit(limit);
     return query.watch().map((rows) => rows.reversed.toList());
   }
@@ -255,6 +306,28 @@ class ChatRepository {
         titles.putIfAbsent(message.conversationId, () => conversationTitleFrom(message.content));
       }
       return titles;
+    });
+  }
+
+  /// Every conversation's newest assistant reply at once, by conversation id: what a list of
+  /// sessions needs to say how each one stands. One query, as [watchConversationTitles] is, and
+  /// mapped through the table so the encrypted columns are decrypted as everywhere else.
+  Stream<Map<String, Message>> watchLatestAssistantMessages() {
+    return _db
+        .customSelect(
+          'SELECT m.* FROM messages m WHERE m.role = \'assistant\' AND m.created_at = '
+          '(SELECT MAX(f.created_at) FROM messages f '
+          'WHERE f.conversation_id = m.conversation_id AND f.role = \'assistant\')',
+          readsFrom: {_db.messages},
+        )
+        .watch()
+        .map((rows) {
+      final latest = <String, Message>{};
+      for (final row in rows) {
+        final message = _db.messages.map(row.data);
+        latest.putIfAbsent(message.conversationId, () => message);
+      }
+      return latest;
     });
   }
 
@@ -379,7 +452,8 @@ class ChatRepository {
 
   /// Sends a message and streams the response, saving to Drift as it arrives.
   ///
-  /// Returns false when the send was ignored because another reply is still in flight, and
+  /// Returns false when the send was ignored because this conversation already has a reply in
+  /// flight (other conversations do not count), and
   /// otherwise whether the turn got an answer: false too when it ended as a connection failure
   /// ([kChatConnectionErrorPrefix], the bubble with Retry). [onAccepted] runs once the send has
   /// passed the in-flight gate and saved its rows, before the request goes out.
@@ -400,13 +474,16 @@ class ChatRepository {
     // G-14c: the persona to ask and to label the reply with. Null means the active persona; an
     // approval resend passes the held turn's own, which the user may have switched away from.
     String? agentId,
+    // The person confirmed sending this chat's content to the model they chose although its data
+    // ceiling is below it (answer to a `model_override_required` prompt). One send only.
+    bool confirmModelOverride = false,
     Future<void> Function()? onAccepted,
   }) async {
-    if (_claimingSend || _ref.read(streamingMessageIdProvider) != null) {
+    if (_claimingSend.contains(conversationId) || _isStreaming(conversationId)) {
       debugPrint("[ChatRepository] ignoring send while a stream is already in flight");
       return false;
     }
-    _claimingSend = true;
+    _claimingSend.add(conversationId);
     if (workspaceRoot != null) {
       _lastWorkspaceRoot[conversationId] = workspaceRoot;
     }
@@ -417,7 +494,7 @@ class ChatRepository {
     final String activeAgentId;
 
     try {
-      _ref.read(pendingActionsProvider.notifier).clear();
+      _ref.read(pendingActionsProvider(conversationId).notifier).clear();
       // Pending confirmations are turn-scoped (each `PendingToolCall.turnId`), not cleared wholesale
       // here -- a new message must not silently discard a still-unresolved earlier turn's pending
       // calls. `confirmPendingCalls`/`rejectPendingCalls` remove entries as they resolve.
@@ -458,9 +535,15 @@ class ChatRepository {
           agentId: Value(activeAgentId),
           // Where the turn runs, from the start: a turn that fails before `done` is retried in the
           // same folder and worktree, after a restart too (F2).
-          turnMetaJson: effectiveRoot != null || effectiveIsolation
-              ? Value(TurnMeta(workspaceRoot: effectiveRoot, desktopTaskIsolation: effectiveIsolation).encode())
-              : const Value.absent(),
+          // Always written (W-10): `inProgress` is what lets a restart tell a reply that was cut
+          // off by a closed tab from one that finished.
+          turnMetaJson: Value(
+            TurnMeta(
+              workspaceRoot: effectiveRoot,
+              desktopTaskIsolation: effectiveIsolation,
+              inProgress: true,
+            ).encode(),
+          ),
           createdAt: DateTime.now(),
           updatedAt: Value(DateTime.now()),
         ),
@@ -470,11 +553,12 @@ class ChatRepository {
       // 3. Stream against the v3 kernel. Conversation history is loaded server-side
       // from episodic memory keyed by session_id. SSE errors stay a retry bubble;
       // there is no v1 orchestrator fallback.
-      _ref.read(streamingMessageIdProvider.notifier).set(assistantMsgId);
+      _ref.read(streamingMessagesProvider.notifier).start(conversationId, assistantMsgId);
     } finally {
-      _claimingSend = false;
+      _claimingSend.remove(conversationId);
     }
     EngineerConsentPrompt? consentPrompt;
+    ChatModelPrompt? modelPrompt;
     var answered = true;
     try {
       if (onAccepted != null) {
@@ -484,6 +568,9 @@ class ChatRepository {
           debugPrint("[ChatRepository] after-accept step failed: $e");
         }
       }
+      // The person's confirmation covers this one send: the stream client consumes it when it
+      // builds the request, and it is cleared below whether or not it was.
+      if (confirmModelOverride) _ref.read(chatModelConfirmationsProvider.notifier).add(conversationId);
       final sseOutcome = await _sendViaSse(
         message: userContent,
         sessionId: conversationId,
@@ -521,6 +608,21 @@ class ChatRepository {
           messageId: assistantMsgId,
           currentVersion: current is String ? current : null,
         );
+      } else if (sseOutcome.outcome == _SseSendOutcome.modelOverrideRequired ||
+          sseOutcome.outcome == _SseSendOutcome.modelUnavailable) {
+        final needsConfirm = sseOutcome.outcome == _SseSendOutcome.modelOverrideRequired;
+        await _updateMessageText(
+          assistantMsgId,
+          needsConfirm ? kChatModelOverrideNeededText : kChatModelUnavailableText,
+        );
+        modelPrompt = ChatModelPrompt.fromRefusal(
+          kind: needsConfirm ? ChatModelPromptKind.overrideRequired : ChatModelPromptKind.unavailable,
+          conversationId: conversationId,
+          messageId: assistantMsgId,
+          fallbackProvider:
+              (await _ref.read(chatModelChoiceStoreProvider).load(conversationId)).model ?? '',
+          details: sseOutcome.details,
+        );
       } else if (sseOutcome.outcome == _SseSendOutcome.quotaExhausted) {
         await _updateMessageText(assistantMsgId, engineerLimitReachedText(sseOutcome.details));
       } else if (sseOutcome.outcome == _SseSendOutcome.approvalExpired) {
@@ -528,26 +630,30 @@ class ChatRepository {
           assistantMsgId,
           await _alreadyApproved(approvalIds) ? kChatApprovalAlreadyUsedText : kChatApprovalExpiredText,
         );
-      } else if (sseOutcome.message != null) {
+      } else if (sseOutcome.message != null || sseOutcome.outcome == _SseSendOutcome.failed) {
         answered = false;
+        // A machine code, never exception or server prose (W-12): this row is synced to every
+        // device, and the bubble renders its own localized copy. `message` here is the error's
+        // code (`unreachable`, `http_503`, `user_concurrency_limit`); the prose is in telemetry.
+        final code = sseOutcome.message;
         await _updateMessageText(
           assistantMsgId,
-          '$kChatConnectionErrorPrefix: ${sseOutcome.message}',
+          code == null || code.isEmpty ? kChatConnectionErrorMessage : '$kChatConnectionErrorPrefix: $code',
         );
-      } else if (sseOutcome.outcome == _SseSendOutcome.failed) {
-        answered = false;
-        await _updateMessageText(assistantMsgId, kChatConnectionErrorMessage);
       }
     } finally {
-      if (_stoppedMessageId == assistantMsgId) _stoppedMessageId = null;
-      if (_ref.read(streamingMessageIdProvider) == assistantMsgId) {
-        _ref.read(streamingMessageIdProvider.notifier).set(null);
-      }
+      await _settleTurn(assistantMsgId);
+      _ref.read(chatModelConfirmationsProvider.notifier).consume(conversationId);
+      _stoppedMessageIds.remove(assistantMsgId);
+      _ref.read(streamingMessagesProvider.notifier).finish(conversationId, assistantMsgId);
     }
     // After the stream is released: agreeing in the sheet resends this turn, and a send is
     // ignored while a stream is still marked in flight.
     if (consentPrompt != null) {
       _ref.read(engineerConsentPromptProvider.notifier).request(consentPrompt);
+    }
+    if (modelPrompt != null) {
+      _ref.read(chatModelPromptProvider.notifier).request(modelPrompt);
     }
     return answered;
   }
@@ -557,7 +663,7 @@ class ChatRepository {
   /// message, persona, workspace root and isolation (F2 / INT-108). It used to resend whichever
   /// user message was last, whatever bubble was tapped, and in the active persona.
   ///
-  /// Returns false, changing nothing, while another reply is in flight or when the turn is no
+  /// Returns false, changing nothing, while this conversation has a reply in flight or when the turn is no
   /// longer in the conversation. The failed rows are deleted only once the resend has been
   /// accepted, so a refused retry cannot lose the message. An approval resend that failed has
   /// no user message of its own (it resumed a held turn): its retry asks again as a new turn,
@@ -565,14 +671,15 @@ class ChatRepository {
   Future<bool> retryLastFailedTurn({
     required String conversationId,
     required String errorMessageId,
+    bool confirmModelOverride = false,
   }) async {
-    if (_retrying || _ref.read(streamingMessageIdProvider) != null) return false;
-    _retrying = true;
+    if (_retrying.contains(conversationId) || _isStreaming(conversationId)) return false;
+    _retrying.add(conversationId);
     try {
       final turn = await _turnOf(conversationId, (m) => m.id == errorMessageId);
       if (turn == null) return false;
       // Again after the await: a reply may have started meanwhile.
-      if (_ref.read(streamingMessageIdProvider) != null) return false;
+      if (_isStreaming(conversationId)) return false;
 
       final ownUser = turn.ownUserMessage;
       final meta = TurnMeta.decode(turn.assistant.turnMetaJson);
@@ -590,6 +697,7 @@ class ChatRepository {
         agentId: turn.assistant.agentId,
         workspaceRoot: meta.workspaceRoot,
         desktopTaskIsolation: meta.desktopTaskIsolation,
+        confirmModelOverride: confirmModelOverride,
         onAccepted: () async {
           accepted = true;
           await (_db.delete(_db.messages)..where((m) => m.id.equals(errorMessageId))).go();
@@ -602,7 +710,7 @@ class ChatRepository {
       );
       return accepted;
     } finally {
-      _retrying = false;
+      _retrying.remove(conversationId);
     }
   }
 
@@ -613,7 +721,7 @@ class ChatRepository {
   /// approved ones. The resend carries the user message of the bubble's own turn, so a later
   /// message in the conversation can neither be replayed nor consume the approval.
   ///
-  /// Returns false, changing nothing, while another stream is in flight (the send would be
+  /// Returns false, changing nothing, while this conversation has a stream in flight (the send would be
   /// dropped and the approval silently lost) or when [calls] have no approval id or span turns.
   /// Pending entries are removed only once the server has answered the resend: one that ended
   /// as a connection failure leaves the card up, so the approval can be given again.
@@ -621,7 +729,7 @@ class ChatRepository {
     required String conversationId,
     required List<PendingToolCall> calls,
   }) async {
-    if (_ref.read(streamingMessageIdProvider) != null) return false;
+    if (_isStreaming(conversationId)) return false;
     final approvable = calls.where((c) => c.canConfirm && c.turnId != null).toList();
     if (approvable.isEmpty) return false;
     final turnId = approvable.first.turnId!;
@@ -631,7 +739,7 @@ class ChatRepository {
     if (held == null) return false;
     // Again after the await: `sendChatMessage` drops a send while a stream is in flight, and
     // the entries below must not be removed for a send that never happened.
-    if (_ref.read(streamingMessageIdProvider) != null) return false;
+    if (_isStreaming(conversationId)) return false;
 
     final heldMeta = TurnMeta.decode(held.assistant.turnMetaJson);
     var accepted = false;
@@ -662,17 +770,22 @@ class ChatRepository {
   /// local copy of the held turn, so it resends just their approval ids. The server resumes the
   /// held turn as it was proposed -- its own message, persona, folder and computer -- and streams
   /// the answer into this conversation. Returns whether the turn was answered.
+  ///
+  /// [agentId] is the persona of the screen that approved, which the reply is asked for and
+  /// labelled with; null means the active persona.
   Future<bool> approveServerHeld({
     required String conversationId,
     required List<ServerApproval> approvals,
+    String? agentId,
   }) async {
-    if (approvals.isEmpty || _ref.read(streamingMessageIdProvider) != null) return false;
+    if (approvals.isEmpty || _isStreaming(conversationId)) return false;
     return sendChatMessage(
       conversationId: conversationId,
       // Replaced server-side by the held turn's own message; never stored here.
       userContent: 'approve',
       approvalIds: [for (final a in approvals) a.approvalId],
       persistUserMessage: false,
+      agentId: agentId,
     );
   }
 
@@ -720,7 +833,10 @@ class ChatRepository {
     final cutoff = (now ?? DateTime.now()).subtract(kHeldTurnTtl);
     final rows = await (_db.select(_db.messages)
           ..where((m) => m.conversationId.equals(conversationId) & m.role.equals('assistant'))
-          ..orderBy([(m) => OrderingTerm(expression: m.createdAt, mode: OrderingMode.asc)]))
+          ..orderBy([
+            (m) => OrderingTerm(expression: m.createdAt, mode: OrderingMode.asc),
+            (m) => OrderingTerm(expression: m.rowId, mode: OrderingMode.asc),
+          ]))
         .get();
     final notifier = _ref.read(pendingConfirmationProvider.notifier);
     final known = _ref.read(pendingConfirmationProvider).map((c) => c.approvalId).toSet();
@@ -771,7 +887,10 @@ class ChatRepository {
   ) async {
     final messages = await (_db.select(_db.messages)
           ..where((m) => m.conversationId.equals(conversationId))
-          ..orderBy([(m) => OrderingTerm(expression: m.createdAt, mode: OrderingMode.asc)]))
+          ..orderBy([
+            (m) => OrderingTerm(expression: m.createdAt, mode: OrderingMode.asc),
+            (m) => OrderingTerm(expression: m.rowId, mode: OrderingMode.asc),
+          ]))
         .get();
     final index = messages.indexWhere((m) => m.role == 'assistant' && matches(m));
     if (index < 0) return null;
@@ -925,7 +1044,11 @@ class ChatRepository {
     DateTime lastDbUpdate = DateTime.now();
     final citations = <String>[];
     final toolCalls = <Map<String, dynamic>>[];
-    var meta = TurnMeta(workspaceRoot: workspaceRoot, desktopTaskIsolation: desktopTaskIsolation);
+    var meta = TurnMeta(
+      workspaceRoot: workspaceRoot,
+      desktopTaskIsolation: desktopTaskIsolation,
+      inProgress: true,
+    );
     final steps = <TurnStep>[];
     final loopNotes = <String>[];
     // F21: only a `done` frame says the turn finished. A stream that simply ends without one was
@@ -951,6 +1074,7 @@ class ChatRepository {
     }
 
     StreamIterator<SseChatEvent>? events;
+    void Function()? unhookPageHide;
     try {
       final client = _ref.read(sseAgentClientProvider);
       final stream = client.streamAgentEvents(
@@ -967,9 +1091,17 @@ class ChatRepository {
       );
 
       events = StreamIterator(stream);
-      _activeStream = events;
+      _activeStreams[sessionId] = events;
+      // Best effort when the tab is closed or reloaded mid-stream: write what has arrived. The
+      // write may not finish before the page goes; the `inProgress` marker is what recovery
+      // relies on (W-10).
+      unhookPageHide = onPageHide(() {
+        if (displayText.isNotEmpty) {
+          unawaited(_updateMessageText(assistantMsgId, displayText, enqueue: false).catchError((_) {}));
+        }
+      });
       // Stop pressed while this turn was still saving its placeholder: nothing to wait for.
-      if (_stoppedMessageId == assistantMsgId) unawaited(events.cancel().catchError((_) {}));
+      if (_stoppedMessageIds.contains(assistantMsgId)) unawaited(events.cancel().catchError((_) {}));
 
       while (await events.moveNext()) {
         final event = events.current;
@@ -999,7 +1131,7 @@ class ChatRepository {
             }
             break;
           case SseEventKind.actions:
-            _ref.read(pendingActionsProvider.notifier).setActions(event.actions ?? []);
+            _ref.read(pendingActionsProvider(sessionId).notifier).setActions(event.actions ?? []);
             break;
           case SseEventKind.citations:
             citations
@@ -1069,7 +1201,7 @@ class ChatRepository {
               modelUsed: "server-sse",
               errorMessage: event.message,
             );
-            return _SseResult(_SseSendOutcome.failed, event.message);
+            return _SseResult(_SseSendOutcome.failed, event.errorKind ?? 'stream_error');
           case SseEventKind.done:
             sawDone = true;
             if (citations.isEmpty && (event.citations ?? []).isNotEmpty) {
@@ -1131,7 +1263,7 @@ class ChatRepository {
         }
       }
 
-      if (_stoppedMessageId == assistantMsgId) return keepPartial("stopped_by_user");
+      if (_stoppedMessageIds.contains(assistantMsgId)) return keepPartial("stopped_by_user");
       if (!sawDone) {
         if (displayText.isNotEmpty) return keepPartial("ended_without_done");
         await _logTelemetry(
@@ -1160,7 +1292,7 @@ class ChatRepository {
         );
         return _SseResult(engineerRefusal, null, e.details);
       }
-      if (displayText.isNotEmpty || _stoppedMessageId == assistantMsgId) {
+      if (displayText.isNotEmpty || _stoppedMessageIds.contains(assistantMsgId)) {
         return keepPartial("stream_failed", error: e.message);
       }
       if (e.statusCode == 402 && e.error == 'plan_limit') {
@@ -1174,11 +1306,11 @@ class ChatRepository {
         modelUsed: "server-sse",
         errorMessage: e.message,
       );
-      return _SseResult(_SseSendOutcome.failed, e.message);
+      return _SseResult(_SseSendOutcome.failed, e.error);
     } catch (e) {
       debugPrint("[ChatRepository] SSE path failed: $e");
       // Includes the idle timeout (`ChatStreamIdleTimeoutException`) after a partial answer.
-      if (displayText.isNotEmpty || _stoppedMessageId == assistantMsgId) {
+      if (displayText.isNotEmpty || _stoppedMessageIds.contains(assistantMsgId)) {
         return keepPartial("stream_failed", error: e.toString());
       }
       await _logTelemetry(
@@ -1190,7 +1322,8 @@ class ChatRepository {
       );
       return const _SseResult(_SseSendOutcome.failed);
     } finally {
-      if (identical(_activeStream, events)) _activeStream = null;
+      unhookPageHide?.call();
+      if (identical(_activeStreams[sessionId], events)) _activeStreams.remove(sessionId);
       // Ends the generator (and its connection) on every early return above; a no-op once the
       // stream has finished on its own.
       if (events != null) unawaited(events.cancel().catchError((_) {}));
@@ -1236,6 +1369,59 @@ class ChatRepository {
   }
 
   // Updates message content in Drift database
+  /// Clears the in-progress marker once a turn has settled in this session (W-10). Not synced:
+  /// turn meta stays on the device.
+  Future<void> _settleTurn(String messageId) async {
+    final row = await (_db.select(_db.messages)..where((m) => m.id.equals(messageId))).getSingleOrNull();
+    if (row == null) return;
+    final meta = TurnMeta.decode(row.turnMetaJson);
+    if (!meta.inProgress) return;
+    await (_db.update(_db.messages)..where((m) => m.id.equals(messageId))).write(
+      MessagesCompanion(turnMetaJson: Value(meta.copyWith(inProgress: false).encode())),
+    );
+  }
+
+  final _recoveredConversations = <String>{};
+
+  /// Marks assistant replies that a previous session left mid-stream as interrupted (W-10).
+  ///
+  /// A reload or closed tab never reaches [sendChatMessage]'s cleanup, so the row keeps its
+  /// in-progress marker while the in-memory streaming flag is gone: whatever partial text it
+  /// holds then reads as a finished answer, and the empty placeholder had already synced to
+  /// other devices. Rows still being streamed by this session are left alone. A partial answer
+  /// is kept, marked [TurnMeta.interrupted] (the same mark Stop and a dropped stream use) and
+  /// queued so the other devices get the text; an empty one needs no text, and its retry card
+  /// shows once the marker is cleared. Returns how many rows were recovered.
+  Future<int> recoverInterruptedTurns({String? conversationId}) async {
+    final streaming = _ref.read(streamingMessagesProvider).values.toSet();
+    // Turn meta is stored encrypted, so it cannot be matched in SQL: take the newest assistant
+    // rows (an orphan is a recent one) and read the marker from each.
+    final since = DateTime.now().subtract(const Duration(days: 3));
+    final query = _db.select(_db.messages)
+      ..where((m) =>
+          m.role.equals('assistant') &
+          m.createdAt.isBiggerThanValue(since) &
+          (conversationId == null ? const Constant(true) : m.conversationId.equals(conversationId)))
+      ..orderBy([
+        (m) => OrderingTerm(expression: m.createdAt, mode: OrderingMode.desc),
+        (m) => OrderingTerm(expression: m.rowId, mode: OrderingMode.desc),
+      ])
+      ..limit(50);
+    var recovered = 0;
+    for (final row in await query.get()) {
+      if (streaming.contains(row.id)) continue;
+      final meta = TurnMeta.decode(row.turnMetaJson);
+      if (!meta.inProgress) continue;
+      final hasText = row.content.trim().isNotEmpty;
+      await _updateMessageTurnMeta(
+        row.id,
+        meta.copyWith(inProgress: false, interrupted: hasText || meta.interrupted),
+      );
+      recovered++;
+    }
+    return recovered;
+  }
+
   Future<void> _updateMessageText(String messageId, String text, {bool enqueue = true}) async {
     await (_db.update(_db.messages)..where((m) => m.id.equals(messageId))).write(
       MessagesCompanion(

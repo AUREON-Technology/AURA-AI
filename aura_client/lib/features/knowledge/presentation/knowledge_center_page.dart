@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import 'package:aura_client/core/design_system/design_system.dart';
+import 'package:aura_client/core/network/aura_failure_view.dart';
 
 import 'knowledge_view_model.dart';
 import 'package:aura_client/l10n/l10n.dart';
@@ -227,10 +228,11 @@ class _KnowledgeCenterPageState extends ConsumerState<KnowledgeCenterPage> {
           if (state.loading)
             const AuraSkeletonCard()
           else if (state.error != null)
-            AuraEmptyState(
-              icon: Icons.error_outline,
-              title: context.l10n.knowledgeLoadFailed,
-              message: state.error,
+            AuraFailureView(
+              failure: state.error!,
+              // Never the gateway's own text: a failed load must not print what a server said.
+              showDetail: false,
+              onRetry: () => ref.read(knowledgeViewModelProvider.notifier).refresh(),
             )
           else if (state.documents.isEmpty)
             AuraEmptyState(

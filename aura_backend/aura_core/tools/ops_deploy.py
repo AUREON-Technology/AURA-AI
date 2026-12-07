@@ -6,7 +6,7 @@ deployment keeps every gate that workflow has (CI, secrets, environments) and sh
 run history. What this module adds is the fence around that request:
 
 * **An allowlist, from the operator.** ``AURA_OPS_DEPLOY_WORKFLOWS`` names workflow *files*
-  (``deploy-backend.yml`` or ``deploy-backend.yml:sha`` -- the part after ``:`` is the workflow input
+  (``control-plane-deploy.yml`` or ``name.yml:sha`` -- the part after ``:`` is the workflow input
   that takes a commit). Nothing else can be dispatched, and with no allowlist the tools do not exist.
 * **A fixed repository** (the deployment's default repository) and **fixed refs**
   (``AURA_OPS_DEPLOY_REFS``, default ``main``): a deploy cannot be pointed at a branch of the model's
@@ -97,7 +97,7 @@ def build_deploy_tools(
         "list_workflow_runs",
         "Recent runs of a deploy workflow: status, conclusion, commit, link. Use it to see whether a deploy "
         "started, finished or failed. Workflows: " + names,
-        param("workflow", "string", "Workflow file, e.g. deploy-backend.yml.", max_length=100),
+        param("workflow", "string", "Workflow file, e.g. control-plane-deploy.yml.", max_length=100),
         param("limit", "integer", "How many runs (default 5, max 20).", required=False, default=5, minimum=1, maximum=20),
         category=ToolCategory.DEVELOPMENT, sensitivity=ToolSensitivity.PERSONAL, timeout_s=20.0,
         tags=("untrusted_content", NETWORK_TAG),

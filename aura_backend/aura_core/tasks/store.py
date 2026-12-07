@@ -16,16 +16,25 @@ it against the stored record as well, so a task id is never enough to read someo
 
 from __future__ import annotations
 
+import asyncio
 import hashlib
 import json
+import random
 from datetime import datetime
-from typing import Any, Mapping
+from typing import Any, Callable, Mapping
 
 from ..history.cache_log import CacheLog, owner_digest
 from ..observability.logging import get_logger
-from .models import AgentTask
+from .models import AgentTask, TaskStatus
 
-__all__ = ["AgentTaskStore"]
+#: The one owner key of the all-owners index (it names nobody; ``CacheLog`` digests it).
+_ALL = "*"
+
+__all__ = ["AgentTaskStore", "TaskRecordContended"]
+
+
+class TaskRecordContended(RuntimeError):
+    """A record changed under every attempt to update it."""
 
 logger = get_logger("tasks.store")
 
@@ -33,12 +42,15 @@ logger = get_logger("tasks.store")
 class AgentTaskStore:
     def __init__(
         self, cache: Any, *, record_ttl_s: int = 7 * 86_400, idempotency_ttl_s: int = 86_400,
-        window: int = 200,
+        window: int = 200, live_window: int = 1000,
     ) -> None:
         self._cache = cache
         self._ttl = int(record_ttl_s)
         self._idem_ttl = int(idempotency_ttl_s)
         self._index = CacheLog(cache, namespace="aura:task:idx:v1", ttl_s=self._ttl, window=window)
+        # Every owner's newest tasks in one place: the cache has no scan, and recovery after a
+        # restart has to find tasks whose owner nobody is vouching for (KAN-191).
+        self._all = CacheLog(cache, namespace="aura:task:all:v1", ttl_s=self._ttl, window=live_window)
 
     # -- keys ----------------------------------------------------------------------------
 
@@ -64,6 +76,7 @@ class AgentTaskStore:
             ttl_s=self._ttl,
         )
         await self._index.append(task.owner, {"id": task.id})
+        await self._all.append(_ALL, {"id": task.id, "owner": task.owner})
 
     async def _write(self, task: AgentTask) -> None:
         await self._cache.set(
@@ -78,6 +91,38 @@ class AgentTaskStore:
     async def get(self, owner: str, task_id: str) -> AgentTask | None:
         blob = await self._cache.get(self._record_key(owner, task_id))
         return self._decode(owner, blob)
+
+    async def get_versioned(self, owner: str, task_id: str) -> tuple[AgentTask | None, bytes | None]:
+        """The record and the exact bytes it was read as: hand those to :meth:`save_if` to write only
+        if nobody else wrote in between (AG-021)."""
+        blob = await self._cache.get(self._record_key(owner, task_id))
+        return self._decode(owner, blob), blob
+
+    async def save_if(self, task: AgentTask, version: bytes | None) -> bool:
+        """Write ``task`` only if the record is still exactly ``version``; whether it was written."""
+        return await self._cache.compare_and_set(
+            self._record_key(task.owner, task.id), version,
+            json.dumps(task.to_record(), separators=(",", ":")).encode("utf-8"), ttl_s=self._ttl)
+
+    async def update(
+        self, owner: str, task_id: str, mutate: Callable[[AgentTask], AgentTask | None], *, attempts: int = 16,
+    ) -> AgentTask | None:
+        """Change a record without erasing a concurrent change: read it, apply ``mutate`` (pure; it may run
+        again) and write only if it is unchanged, else start over from what the other writer left.
+        ``mutate`` returns ``None`` to leave the record alone. Returns the record as it stands afterwards,
+        or ``None`` if there is none."""
+        for attempt in range(max(1, attempts)):
+            if attempt:
+                await asyncio.sleep(random.uniform(0, 0.004 * attempt))  # writers that collided spread out
+            task, version = await self.get_versioned(owner, task_id)
+            if task is None:
+                return None
+            changed = mutate(task)
+            if changed is None or changed == task:
+                return task
+            if await self.save_if(changed, version):
+                return changed
+        raise TaskRecordContended(f"task {task_id} kept changing under {attempts} attempts")
 
     @staticmethod
     def _decode(owner: str, blob: bytes | None) -> AgentTask | None:
@@ -132,6 +177,93 @@ class AgentTaskStore:
             if len(out) >= limit:
                 break
         return out
+
+    # -- recovery (KAN-191) ------------------------------------------------------------------
+
+    async def live_tasks(self, *, limit: int | None = None) -> list[AgentTask]:
+        """Queued or running tasks among the newest created, of every owner, newest first."""
+        entries = await self._all.recent(_ALL, limit)
+        pairs = [(e["owner"], e["id"]) for e in entries
+                 if isinstance(e.get("owner"), str) and isinstance(e.get("id"), str)]
+        keys = {self._record_key(o, i): o for o, i in pairs}
+        found = await self._cache.get_many(list(keys))
+        out: list[AgentTask] = []
+        for key, owner in keys.items():
+            task = self._decode(owner, found.get(key))
+            if task is not None and task.status in TaskStatus.LIVE:
+                out.append(task)
+        return out
+
+    async def set_reservation(self, owner: str, task_id: str, reservation: Mapping[str, Any] | None) -> None:
+        """What was reserved for this task (a plan message), so a process that did not take the
+        reservation can still give it back. ``None`` clears it."""
+        key = self._reservation_key(owner, task_id)
+        if reservation is None:
+            await self._cache.delete(key)
+            return
+        await self._cache.set(key, json.dumps(dict(reservation)).encode("utf-8"), ttl_s=self._ttl)
+
+    async def reservation(self, owner: str, task_id: str) -> dict[str, Any] | None:
+        blob = await self._cache.get(self._reservation_key(owner, task_id))
+        if blob is None:
+            return None
+        try:
+            decoded = json.loads(blob)
+        except ValueError:
+            return None
+        return decoded if isinstance(decoded, dict) else None
+
+    async def claim_once(self, owner: str, scope: str, key: str) -> bool:
+        """``True`` for exactly one caller across every worker (an atomic ``incr``): used so one
+        process recovers a task and one gives its reservation back."""
+        return await self.claim_idempotency(owner, scope, key)
+
+    # -- per-user running slots, across workers (KAN-195) ---------------------------------
+
+    @staticmethod
+    def _slot_key(owner: str, index: int) -> str:
+        return f"aura:task:slot:v1:{owner_digest(owner)}:{index}"
+
+    async def claim_user_slot(self, owner: str, slots: int, lease_s: int) -> int | None:
+        """Take one of ``slots`` running places for ``owner``, across every worker: the index taken,
+        or ``None`` when all are held. Each place is an atomic ``incr`` on its own key (``1`` means
+        this caller made it), so two workers never both get the same one. A place is a *lease*: it
+        expires ``lease_s`` after it was taken unless its holder refreshes it, so a worker that
+        died does not hold a place for ever. Raises when the cache does."""
+        for index in range(max(1, int(slots))):
+            if int(await self._cache.incr(self._slot_key(owner, index), ttl_s=int(lease_s))) == 1:
+                return index
+        return None
+
+    @staticmethod
+    def _global_slot_key(index: int) -> str:
+        return f"aura:task:gslot:v1:{index}"
+
+    async def claim_global_slot(self, slots: int, lease_s: int) -> int | None:
+        """One of ``slots`` running places for the whole fleet (same lease scheme as the per-user
+        ones, :meth:`claim_user_slot`)."""
+        for index in range(max(1, int(slots))):
+            if int(await self._cache.incr(self._global_slot_key(index), ttl_s=int(lease_s))) == 1:
+                return index
+        return None
+
+    async def refresh_global_slot(self, index: int, lease_s: int) -> None:
+        await self._cache.set(self._global_slot_key(index), b"1", ttl_s=int(lease_s))
+
+    async def release_global_slot(self, index: int) -> None:
+        await self._cache.delete(self._global_slot_key(index))
+
+    async def refresh_user_slot(self, owner: str, index: int, lease_s: int) -> None:
+        """Hold a place longer. Writing ``1`` keeps the key a counter, so a contender's ``incr``
+        still reads ``2`` (refused) rather than failing."""
+        await self._cache.set(self._slot_key(owner, index), b"1", ttl_s=int(lease_s))
+
+    async def release_user_slot(self, owner: str, index: int) -> None:
+        await self._cache.delete(self._slot_key(owner, index))
+
+    @staticmethod
+    def _reservation_key(owner: str, task_id: str) -> str:
+        return f"aura:task:resv:v1:{owner_digest(owner)}:{task_id}"
 
     # -- idempotency ---------------------------------------------------------------------
 

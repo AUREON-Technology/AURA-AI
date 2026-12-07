@@ -1,0 +1,343 @@
+// Phone Engineer tab: joining an IDE session, and the IDE's projects.
+
+import 'package:aura_client/features/chat/data/server_approvals.dart';
+import 'package:aura_client/features/engineering/data/engineer_file_repository.dart';
+import 'package:aura_client/features/engineering/data/host_devices_repository.dart';
+import 'package:aura_client/features/engineering/data/remote_sessions_repository.dart';
+import 'package:aura_client/features/engineering/presentation/engineer_file_page.dart';
+import 'package:aura_client/features/engineering/presentation/engineer_projects_page.dart';
+import 'package:aura_client/features/engineering/presentation/engineer_remote_session_page.dart';
+import 'package:aura_client/l10n/generated/app_localizations.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:go_router/go_router.dart';
+
+final AppLocalizations _en = lookupAppLocalizations(const Locale('en'));
+
+class _FakeRepo implements RemoteSessionsRepository {
+  RemoteSession? sessionRow = const RemoteSession(
+    sessionId: 's1', linkId: 'L1', projectId: 'p1', title: 'Add pagination', status: RemoteSessionStatus.running,
+  );
+  List<RemoteProject>? projectRows = const [];
+  List<RemoteSession> projectSessionRows = const [];
+  final batches = <RemoteEvents>[];
+  Object? eventsError;
+  int eventCalls = 0;
+  final sent = <String>[];
+  int stops = 0;
+  Object? commandError;
+
+  @override
+  Future<RemoteSession?> session(String id) async => sessionRow;
+
+  @override
+  Future<RemoteEvents> events(String sessionId, {int after = 0, int waitSeconds = 0}) async {
+    eventCalls++;
+    if (eventsError != null) throw eventsError!;
+    if (batches.isNotEmpty) return batches.removeAt(0);
+    return RemoteEvents(events: const [], lastSeq: after);
+  }
+
+  @override
+  Future<void> sendMessage(String sessionId, String text) async {
+    if (commandError != null) throw commandError!;
+    sent.add(text);
+  }
+
+  @override
+  Future<void> stop(String sessionId) async {
+    if (commandError != null) throw commandError!;
+    stops++;
+  }
+
+  @override
+  Future<void> reconnect(String linkId) async {}
+
+  @override
+  Future<List<RemoteProject>?> projects() async => projectRows;
+
+  @override
+  Future<List<RemoteSession>?> sessions() async => [sessionRow!];
+
+  @override
+  Future<List<RemoteSession>> projectSessions(String linkId, String projectId) async => projectSessionRows;
+}
+
+class _Files implements EngineerFileRepository {
+  EngineerFile? file = const EngineerFile(path: 'a.py', diff: '-old\n+new\n', added: 1, removed: 1);
+
+  @override
+  Future<EngineerFile> load(EngineerFileTarget target) async => file!;
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
+class _Hosts implements HostDevicesRepository {
+  final reconnected = <String>[];
+
+  @override
+  Future<void> reconnect(String linkId) async => reconnected.add(linkId);
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
+RemoteEvent _msg(int seq, String role, String text) =>
+    RemoteEvent(seq: seq, kind: RemoteEventKind.message, role: role, text: text);
+
+void main() {
+  group('parsing', () {
+    test('events, sessions and projects skip what they cannot read', () {
+      expect(RemoteEvent.tryParse({'seq': 1, 'kind': 'hologram'}), isNull);
+      expect(RemoteEvent.tryParse({'kind': 'message'}), isNull);
+      final e = RemoteEvent.tryParse({
+        'seq': 4, 'kind': 'file_change', 'file': {'path': 'a.py', 'added': 3, 'removed': 1},
+      })!;
+      expect((e.filePath, e.added, e.removed), ('a.py', 3, 1));
+      expect(RemoteSession.tryParse({'session_id': ''}), isNull);
+      expect(RemoteSession.tryParse({'session_id': 's', 'status': 'waiting_approval'})!.status, RemoteSessionStatus.waitingApproval);
+      expect(RemoteProject.tryParse({'project_id': 'p'}), isNull);
+      expect(RemoteProject.tryParse({'project_id': 'p', 'link_id': 'l', 'file_count': 9})!.fileCount, 9);
+    });
+  });
+
+  group('joined session page', () {
+    Future<_FakeRepo> pump(
+      WidgetTester t, {
+      _FakeRepo? repo,
+      List<ServerApproval> approvals = const [],
+      PairedComputers? paired,
+      _Files? files,
+    }) async {
+      final fake = repo ?? _FakeRepo();
+      final router = GoRouter(routes: [
+        GoRoute(
+          path: '/',
+          builder: (_, _) => const EngineerRemoteSessionPage(
+              sessionId: 's1', waitSeconds: 0, retryDelay: Duration(milliseconds: 20)),
+        ),
+        GoRoute(
+          path: '/engineer-file',
+          builder: (_, state) => EngineerFilePage(target: state.extra! as EngineerFileTarget),
+        ),
+      ]);
+      await t.pumpWidget(ProviderScope(
+        retry: (_, _) => null,
+        overrides: [
+          engineerFileRepositoryProvider.overrideWithValue(files ?? _Files()),
+          remoteSessionsRepositoryProvider.overrideWithValue(fake),
+          hostDevicesRepositoryProvider.overrideWithValue(_Hosts()),
+          serverPendingApprovalsProvider('s1').overrideWith((ref) async => approvals),
+          if (paired != null) pairedComputersProvider.overrideWith((ref) async => paired),
+        ],
+        child: MaterialApp.router(
+          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          supportedLocales: AppLocalizations.supportedLocales,
+          routerConfig: router,
+        ),
+      ));
+      await t.pump();
+      await t.pump(const Duration(milliseconds: 30));
+      return fake;
+    }
+
+    testWidgets('shows the session, its status in words and the events it follows', (t) async {
+      final repo = _FakeRepo()
+        ..batches.add(RemoteEvents(events: [
+          _msg(1, 'user', 'Add pagination'),
+          const RemoteEvent(seq: 2, kind: RemoteEventKind.step, text: 'Reading server.js'),
+          const RemoteEvent(seq: 3, kind: RemoteEventKind.fileChange, filePath: 'server.js', added: 9, removed: 2),
+        ], lastSeq: 3));
+      await pump(t, repo: repo);
+      await t.pump(const Duration(milliseconds: 30));
+      expect(find.text('Add pagination'), findsWidgets);
+      expect(tester(t, 'remote-status'), _en.engineerRemoteStatusRunning);
+      expect(find.text('Reading server.js'), findsOneWidget);
+      expect(find.textContaining('+9 −2'), findsOneWidget);
+    });
+
+    testWidgets('a changed file opens the file view: its diff, then the full file where the IDE sent it', (t) async {
+      final repo = _FakeRepo()
+        ..batches.add(const RemoteEvents(events: [
+          RemoteEvent(seq: 1, kind: RemoteEventKind.fileChange, filePath: 'a.py', added: 1, removed: 0),
+        ], lastSeq: 1));
+      final files = _Files()..file = const EngineerFile(path: 'a.py', diff: '-old\n+new\n', content: 'print(1)\n');
+      await pump(t, repo: repo, files: files);
+      await t.pump(const Duration(milliseconds: 30));
+      await t.tap(find.byKey(const Key('file-1')));
+      await t.pumpAndSettle();
+      expect(find.byKey(const Key('engineer-file-name')), findsOneWidget);
+      expect(find.textContaining('+new'), findsOneWidget);
+
+      await t.tap(find.text(_en.engineerFileTabFull));
+      await t.pumpAndSettle();
+      expect(find.textContaining('print(1)'), findsOneWidget);
+    });
+
+    testWidgets('a file the IDE sent no content for says so in the Full file tab', (t) async {
+      final repo = _FakeRepo()
+        ..batches.add(const RemoteEvents(events: [
+          RemoteEvent(seq: 1, kind: RemoteEventKind.fileChange, filePath: 'a.py', added: 1, removed: 0),
+        ], lastSeq: 1));
+      await pump(t, repo: repo);
+      await t.pump(const Duration(milliseconds: 30));
+      await t.tap(find.byKey(const Key('file-1')));
+      await t.pumpAndSettle();
+      await t.tap(find.text(_en.engineerFileTabFull));
+      await t.pumpAndSettle();
+      expect(find.byKey(const Key('full-none')), findsOneWidget);
+    });
+
+    testWidgets('sending posts a message command and clears the box; Stop posts a stop', (t) async {
+      final repo = await pump(t);
+      await t.enterText(find.byKey(const Key('remote-input')), 'use cursor paging');
+      await t.tap(find.byKey(const Key('remote-send')));
+      await t.pump();
+      expect(repo.sent, ['use cursor paging']);
+      expect(tester(t, 'remote-input'), isNull);
+      await t.tap(find.byKey(const Key('remote-stop')));
+      await t.pump();
+      expect(repo.stops, 1);
+    });
+
+    testWidgets('an idle link says so, keeps the text, and Reconnect asks the link to reopen', (t) async {
+      final repo = _FakeRepo()..commandError = const RemoteCommandRefused(RemoteCommandRefusal.linkIdle);
+      await pump(t, repo: repo);
+      await t.enterText(find.byKey(const Key('remote-input')), 'hello');
+      await t.tap(find.byKey(const Key('remote-send')));
+      await t.pump();
+      expect(find.text(_en.engineerRemoteIdle), findsOneWidget);
+      expect(t.widget<TextField>(find.byKey(const Key('remote-input'))).controller!.text, 'hello');
+      expect(find.byKey(const Key('remote-reconnect')), findsOneWidget);
+      await t.tap(find.byKey(const Key('remote-reconnect')));
+      await t.pump();
+      expect(find.text(_en.engineerRemoteIdle), findsNothing);
+    });
+
+    testWidgets('an offline computer says nothing was sent and offers no Reconnect', (t) async {
+      final repo = _FakeRepo()..commandError = const RemoteCommandRefused(RemoteCommandRefusal.desktopOffline);
+      await pump(t, repo: repo);
+      await t.enterText(find.byKey(const Key('remote-input')), 'hi');
+      await t.tap(find.byKey(const Key('remote-send')));
+      await t.pump();
+      expect(find.text(_en.engineerRemoteOffline), findsOneWidget);
+      expect(find.byKey(const Key('remote-reconnect')), findsNothing);
+    });
+
+    // Phone spec 6.3 (WP-06): the states an IDE session shows in words.
+    testWidgets("a computer this phone isn't paired with: read-only and \"Pair to control\"", (t) async {
+      await pump(t, paired: const PairedComputers(computers: [PairedComputer(linkId: 'OTHER', name: 'x', online: true)]));
+      expect(find.byKey(const ValueKey('engineer-notice-notPaired')), findsOneWidget);
+      expect(find.text(_en.engineerNoticePair), findsOneWidget);
+      expect(t.widget<TextField>(find.byKey(const Key('remote-input'))).enabled, isFalse);
+      expect(t.widget<IconButton>(find.byKey(const Key('remote-send'))).onPressed, isNull);
+    });
+
+    testWidgets('a link left idle says the computer disconnected, and Reconnect reopens it', (t) async {
+      await pump(t, paired: const PairedComputers(computers: [PairedComputer(linkId: 'L1', name: 'x', online: false, idle: true)]));
+      expect(find.byKey(const ValueKey('engineer-notice-remoteEnded')), findsOneWidget);
+      await t.tap(find.byKey(const ValueKey('engineer-notice-action')));
+      await t.pump();
+    });
+
+    testWidgets('waiting for approval that this phone cannot answer says it needs a yes at the computer', (t) async {
+      final repo = _FakeRepo()
+        ..sessionRow = const RemoteSession(
+            sessionId: 's1', linkId: 'L1', projectId: 'p1', title: 'Add pagination', status: RemoteSessionStatus.waitingApproval);
+      await pump(t, repo: repo, paired: const PairedComputers(computers: [PairedComputer(linkId: 'L1', name: 'x', online: true)]));
+      expect(find.byKey(const ValueKey('engineer-notice-waitingAtComputer')), findsOneWidget);
+      expect(find.text(_en.engineerNoticeWaitingAtComputer), findsOneWidget);
+    });
+
+    testWidgets('a session that is gone says so', (t) async {
+      await pump(t, repo: _FakeRepo()..sessionRow = null);
+      expect(find.byKey(const Key('remote-gone')), findsOneWidget);
+    });
+
+    testWidgets('a held call shows the approvals banner with the call, not a command', (t) async {
+      await pump(t, approvals: const [ServerApproval(approvalId: 'a1', tool: 'run_command', sessionId: 's1', turnId: 't1', expiresAt: null)]);
+      await t.pump();
+      expect(find.text(_en.chatServerApprovalsTitle), findsOneWidget);
+    });
+
+    testWidgets('three failed requests in a row say the connection was lost, with a retry', (t) async {
+      final repo = _FakeRepo()..eventsError = StateError('offline');
+      await pump(t, repo: repo);
+      await t.pump(const Duration(milliseconds: 100));
+      expect(find.byKey(const Key('remote-lost')), findsOneWidget);
+      expect(repo.eventCalls, 3);
+      expect(find.byKey(const Key('remote-retry')), findsOneWidget);
+    });
+
+    testWidgets('leaving the page stops asking for news', (t) async {
+      final repo = await pump(t);
+      await t.pumpWidget(const SizedBox());
+      final calls = repo.eventCalls;
+      await t.pump(const Duration(milliseconds: 200));
+      expect(repo.eventCalls, calls);
+    });
+  });
+
+  group('projects', () {
+    Future<void> pumpProjects(WidgetTester t, _FakeRepo repo, Widget home) => t.pumpWidget(ProviderScope(
+          key: UniqueKey(),
+          retry: (_, _) => null,
+          overrides: [remoteSessionsRepositoryProvider.overrideWithValue(repo)],
+          child: MaterialApp(
+            localizationsDelegates: AppLocalizations.localizationsDelegates,
+            supportedLocales: AppLocalizations.supportedLocales,
+            home: home,
+          ),
+        ));
+
+    testWidgets('each project shows its computer, files, sessions and branch; search filters; offline said in words', (t) async {
+      final repo = _FakeRepo()
+        ..projectRows = const [
+          RemoteProject(projectId: 'p1', linkId: 'L1', name: 'aura-ai', desktopName: 'ANAS-PC', online: true, fileCount: 1423, branch: 'main', sessionCount: 4),
+          RemoteProject(projectId: 'p2', linkId: 'L2', name: 'notes', desktopName: 'LAPTOP', online: false, sessionCount: 0),
+        ];
+      await pumpProjects(t, repo, const EngineerProjectsPage());
+      await t.pumpAndSettle();
+      expect(find.text('aura-ai'), findsOneWidget);
+      expect(find.text('${_en.engineerProjectFiles(1423)} · ${_en.engineerProjectSessions(4)} · main'), findsOneWidget);
+      expect(find.textContaining(_en.engineerProjectOffline), findsOneWidget);
+      await t.enterText(find.byKey(const Key('projects-search')), 'note');
+      await t.pump();
+      expect(find.text('aura-ai'), findsNothing);
+      expect(find.text('notes'), findsOneWidget);
+    });
+
+    testWidgets('no projects, and an older server, are said differently', (t) async {
+      await pumpProjects(t, _FakeRepo(), const EngineerProjectsPage());
+      await t.pumpAndSettle();
+      expect(find.byKey(const Key('projects-none')), findsOneWidget);
+      await pumpProjects(t, _FakeRepo()..projectRows = null, const EngineerProjectsPage());
+      await t.pumpAndSettle();
+      expect(find.byKey(const Key('projects-old-server')), findsOneWidget);
+      expect(find.byKey(const Key('projects-none')), findsNothing);
+    });
+
+    testWidgets("a project's page lists its sessions with status and counts", (t) async {
+      final repo = _FakeRepo()
+        ..projectSessionRows = const [
+          RemoteSession(sessionId: 's9', linkId: 'L1', projectId: 'p1', title: 'Fix login', status: RemoteSessionStatus.waitingApproval, filesChanged: 2, added: 5, removed: 1),
+        ];
+      await pumpProjects(t, repo, const EngineerProjectPage(linkId: 'L1', projectId: 'p1', name: 'aura-ai'));
+      await t.pumpAndSettle();
+      expect(find.text('Fix login'), findsOneWidget);
+      expect(find.textContaining(_en.engineerRemoteStatusWaiting), findsOneWidget);
+      expect(find.text(_en.engineerChangeCounts(5, 1)), findsOneWidget);
+    });
+  });
+}
+
+/// The text of a keyed Text, or the controller text of a keyed TextField when it is one.
+String? tester(WidgetTester t, String key) {
+  final finder = find.byKey(Key(key));
+  final w = t.widget(finder);
+  if (w is Text) return w.data;
+  if (w is TextField) return w.controller?.text.isEmpty ?? true ? null : w.controller!.text;
+  return null;
+}

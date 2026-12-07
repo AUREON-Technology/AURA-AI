@@ -405,14 +405,25 @@ class TestThroughTheKernel:
         runner = InMemorySandboxRunner()
         for tool in build_sandbox_tools(runner):
             container.tools.register(tool, overwrite=True)
+        # The kernel hides write tools when no runner is available (audit T-13); this one is.
+        container.kernel._deps.sandbox_runner = runner
         container.kernel._deps.planner = _Steps([
             ("run_command", {"command": "git init -q -b main && printf 'a\\n' > f.txt"}),
             ("workspace_snapshot", {"label": "start"}),
             ("write_file", {"path": "f.txt", "content": "b\n"}),
             ("workspace_restore", {"snapshot_id": "snap-0123456789ab"}),
         ])
+        # Engineer tools are reachable only as the Engineer persona (ADR-058), consent on record.
+        from datetime import datetime, timezone
+
+        from aura_core.domain.engineering import ENGINEER_CONSENT_NOTICE_VERSION
+
+        await container.engineer_consent.accept(
+            ALICE, ENGINEER_CONSENT_NOTICE_VERSION,
+            at=datetime(2026, 11, 30, tzinfo=timezone.utc))
         result = await container.kernel.run(
-            TurnRequest(message="try something and roll back", user_id=ALICE, use_tools=True, capabilities=CAPS))
+            TurnRequest(message="try something and roll back", user_id=ALICE, use_tools=True,
+                        agent="engineer", capabilities=CAPS))
         assert result.tool_calls[:3] == ("run_command", "workspace_snapshot", "write_file")
         assert result.needs_confirmation == ("workspace_restore",)
         assert [p["tool"] for p in result.pending_tool_calls] == ["workspace_restore"]

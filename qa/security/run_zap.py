@@ -32,8 +32,12 @@ def main(out: Path) -> int:
     done = subprocess.run(
         ["zap-api-scan.py", "-t", f"{base}/openapi.json", "-f", "openapi", "-J", "zap.json",
          "-r", "zap.html", "-I", "-T", os.environ.get("AURA_QA_ZAP_MINUTES", "30")],
-        env=environment, check=False)
+        # ZAP's launcher writes zap.out into the current directory. The mounted source is not
+        # writable by the image's user, so start from ZAP's own work directory.
+        env=environment, cwd=WORK, check=False)
     out.mkdir(parents=True, exist_ok=True)
+    if (WORK / "zap.out").exists():  # ZAP's own log: the only account of why it did not start
+        (out / "zap.out").write_bytes((WORK / "zap.out").read_bytes())
     tests: list[dict] = []
     metrics: dict[str, int] = {"zap_exit_code": done.returncode}
     report = WORK / "zap.json"

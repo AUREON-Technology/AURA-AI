@@ -82,59 +82,68 @@ class AuraEmptyState extends StatelessWidget {
     final palette = AuraPalette.of(context);
     final prefix = _tonePrefix(context);
 
-    return Semantics(
-      // A state view replaces content that was there a moment ago, so its
-      // arrival is worth announcing rather than leaving the user to discover
-      // by exploring.
-      liveRegion: true,
-      label: <String>[
-        ?prefix,
-        title,
-        ?message,
-      ].join('. '),
-      // The label above already says everything; without this a screen reader
-      // reads the same words twice.
-      excludeSemantics: true,
-      child: Padding(
-        padding: const EdgeInsets.symmetric(vertical: AuraSpacing.xxl, horizontal: AuraSpacing.lg),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Icon(icon, size: 36, color: _iconColor(palette)),
-            const SizedBox(height: AuraSpacing.md),
-            Text(title, style: Theme.of(context).textTheme.titleSmall, textAlign: TextAlign.center),
-            if (message != null) ...[
-              const SizedBox(height: AuraSpacing.xs),
-              Text(
-                message!,
-                style: Theme.of(context).textTheme.bodySmall,
-                textAlign: TextAlign.center,
-              ),
-            ],
-            if (_hasAction || _hasSecondaryAction) ...[
-              const SizedBox(height: AuraSpacing.lg),
-              Wrap(
-                spacing: AuraSpacing.sm,
-                runSpacing: AuraSpacing.sm,
-                alignment: WrapAlignment.center,
-                children: [
-                  if (_hasAction)
-                    AuraButton(
-                      label: actionLabel!,
-                      onPressed: onAction,
-                      variant: AuraButtonVariant.secondary,
-                    ),
-                  if (_hasSecondaryAction)
-                    AuraButton(
-                      label: secondaryActionLabel!,
-                      onPressed: onSecondaryAction,
-                      variant: AuraButtonVariant.ghost,
-                    ),
+    // Two sibling groups, not one `excludeSemantics` wrapper around everything: that wrapper
+    // replaced the whole subtree, so Retry and the secondary action were invisible to TalkBack
+    // and VoiceOver (UI-006). The text is one merged, announced label; each action stays its
+    // own focusable button node (AuraButton supplies the label, button flag and tap action).
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: AuraSpacing.xxl, horizontal: AuraSpacing.lg),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Semantics(
+            // A state view replaces content that was there a moment ago, so its
+            // arrival is worth announcing rather than leaving the user to discover
+            // by exploring.
+            liveRegion: true,
+            label: <String>[
+              ?prefix,
+              title,
+              ?message,
+            ].join('. '),
+            // The label above already says everything; without this a screen reader
+            // reads the same words twice. It covers only the text, never the actions.
+            excludeSemantics: true,
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Icon(icon, size: 36, color: _iconColor(palette)),
+                const SizedBox(height: AuraSpacing.md),
+                Text(title, style: Theme.of(context).textTheme.titleSmall, textAlign: TextAlign.center),
+                if (message != null) ...[
+                  const SizedBox(height: AuraSpacing.xs),
+                  Text(
+                    message!,
+                    style: Theme.of(context).textTheme.bodySmall,
+                    textAlign: TextAlign.center,
+                  ),
                 ],
-              ),
-            ],
+              ],
+            ),
+          ),
+          if (_hasAction || _hasSecondaryAction) ...[
+            const SizedBox(height: AuraSpacing.lg),
+            Wrap(
+              spacing: AuraSpacing.sm,
+              runSpacing: AuraSpacing.sm,
+              alignment: WrapAlignment.center,
+              children: [
+                if (_hasAction)
+                  AuraButton(
+                    label: actionLabel!,
+                    onPressed: onAction,
+                    variant: AuraButtonVariant.secondary,
+                  ),
+                if (_hasSecondaryAction)
+                  AuraButton(
+                    label: secondaryActionLabel!,
+                    onPressed: onSecondaryAction,
+                    variant: AuraButtonVariant.ghost,
+                  ),
+              ],
+            ),
           ],
-        ),
+        ],
       ),
     );
   }

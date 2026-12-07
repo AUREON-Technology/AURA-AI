@@ -1,8 +1,11 @@
 import 'dart:async';
+import 'package:flutter/foundation.dart' show visibleForTesting;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../../core/platform/page_lifecycle.dart';
 import '../../core/sync/sync_client.dart';
 import '../../core/sync/sync_result.dart';
 import '../../features/auth/presentation/auth_provider.dart';
+import '../chat/data/chat_repository.dart';
 
 enum SyncState {
   synced,
@@ -28,6 +31,27 @@ enum SyncState {
 /// only thing building it.
 class SyncEngine extends Notifier<SyncState> {
   Timer? _syncTimer;
+  StreamSubscription<void>? _resumeSub;
+  DateTime? _lastResumeSync;
+
+  /// Minimum gap between syncs triggered by tab focus / coming online (W-24): switching tabs
+  /// quickly, or a flapping connection, must not fire a push+pull each time.
+  static const resumeDebounce = Duration(seconds: 5);
+
+  /// Overridable clock so the debounce is testable.
+  @visibleForTesting
+  DateTime Function() now = DateTime.now;
+
+  /// Syncs because the tab was refocused or the browser came back online, unless one was
+  /// triggered that way within [resumeDebounce].
+  @visibleForTesting
+  void onTabResumed() {
+    final at = now();
+    final last = _lastResumeSync;
+    if (last != null && at.difference(last) < resumeDebounce) return;
+    _lastResumeSync = at;
+    synchronize();
+  }
 
   @override
   SyncState build() {
@@ -37,12 +61,19 @@ class SyncEngine extends Notifier<SyncState> {
     _syncTimer = Timer.periodic(const Duration(seconds: 60), (_) {
       synchronize();
     });
+    _resumeSub = tabResumeSignals().listen((_) => onTabResumed());
     ref.onDispose(() {
       _syncTimer?.cancel();
+      _resumeSub?.cancel();
     });
 
     Future.microtask(() {
-      if (ref.mounted) synchronize();
+      if (!ref.mounted) return;
+      // Replies a previous session left mid-stream (a closed tab) are marked as interrupted
+      // (W-10). Not awaited: the first sync must not wait on it, and a recovered row that missed
+      // this push goes with the next one. A failure here must not cost the sync.
+      unawaited(ref.read(chatRepositoryProvider).recoverInterruptedTurns().then((_) {}, onError: (_) {}));
+      synchronize();
     });
     return SyncState.offline;
   }

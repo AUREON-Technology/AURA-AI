@@ -44,6 +44,7 @@ def register_engineering_ops(
     Request: Any,
     engineer_granted: Callable,
     AuthorizationError: Any,
+    require_cloud: Callable | None = None,
 ) -> None:
     def _manager() -> Any:
         manager = getattr(container, "workspace_manager", None)
@@ -98,6 +99,8 @@ def register_engineering_ops(
                 status_code=403,
                 detail=AuthorizationError("the Engineer is not available to this account").to_dict(),
             )
+        if action != "stop" and require_cloud is not None:
+            await require_cloud(caller)  # ADR-072: starting a sandbox is a cloud request
         before = await _own_running(caller)
         evicted: tuple[str, ...] = ()
         was_running = workspace.id.value in before

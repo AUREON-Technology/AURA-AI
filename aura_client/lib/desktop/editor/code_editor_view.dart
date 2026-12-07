@@ -12,6 +12,7 @@ import 'package:aura_client/core/design_system/design_system.dart';
 import 'package:aura_client/desktop/editor/editor_abstraction.dart';
 import 'package:aura_client/desktop/events/ide_event.dart';
 import 'package:aura_client/desktop/events/ide_event_bus.dart';
+import 'package:aura_client/desktop/shell/editor_position.dart';
 import 'package:aura_client/desktop/editor/editor_tab.dart';
 import 'package:aura_client/desktop/editor/providers/flutter_code_editor_provider.dart';
 import 'package:aura_client/desktop/state/state_notifiers.dart';
@@ -98,7 +99,10 @@ class _EditorContentState extends ConsumerState<_EditorContent> {
     // instance is currently focused -- this widget is the only place that does.
     _ideEventSubscription = ref.read(ideEventBusProvider).stream.listen((event) {
       if (event is RequestInlineCompletionRequested) {
-        _controller?.executeCommand(const RequestInlineCompletionCommand());
+        // This editor stays mounted under Settings, and the bus reaches it there.
+        if (_onScreen) {
+          _controller?.executeCommand(RequestInlineCompletionCommand(stillWanted: () => _onScreen));
+        }
       } else if (event is RevealPositionRequested &&
           ref.read(editorNotifierProvider.notifier).isSameTabPath(event.path, widget.tab.path)) {
         _controller?.executeCommand(RevealPositionCommand(line: event.line, column: event.column));
@@ -106,8 +110,11 @@ class _EditorContentState extends ConsumerState<_EditorContent> {
     });
   }
 
+  /// Whether this file is one the user can see: still mounted, and not covered by Settings.
+  bool get _onScreen => mounted && !ref.read(layoutNotifierProvider).showSettings;
+
   Future<void> _initializeEditor() async {
-    final languageId = _getLanguageId(widget.tab.path);
+    final languageId = languageIdFor(widget.tab.path);
     final notifier = ref.read(editorNotifierProvider.notifier);
     final cached = notifier.contentFor(widget.tab.id);
 
@@ -187,23 +194,6 @@ class _EditorContentState extends ConsumerState<_EditorContent> {
     }
   }
 
-  String _getLanguageId(String path) {
-    final ext = path.contains('.') ? path.split('.').last.toLowerCase() : '';
-    switch (ext) {
-      case 'dart': return 'dart';
-      case 'py': return 'python';
-      case 'js': return 'javascript';
-      case 'ts': return 'typescript';
-      case 'json': return 'json';
-      case 'yaml':
-      case 'yml': return 'yaml';
-      case 'md': return 'markdown';
-      case 'sh': return 'shell';
-      case 'ps1': return 'powershell';
-      default: return 'plaintext';
-    }
-  }
-
   @override
   void dispose() {
     _ideEventSubscription?.cancel();
@@ -219,7 +209,7 @@ class _EditorContentState extends ConsumerState<_EditorContent> {
     }
 
     return LtrContent(child: Container(
-      color: AuraPalette.of(context).background,
+      color: AuraPalette.of(context).surface,
       child: Column(
         children: [
           if (_restoredNotice != null)

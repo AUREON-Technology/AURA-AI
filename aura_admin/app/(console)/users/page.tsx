@@ -7,12 +7,13 @@ import { Alert } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
+import { InviteToSignIn } from "@/components/invite-to-sign-in";
 import { Input } from "@/components/ui/input";
 import { PageHeader } from "@/components/ui/page-header";
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
-import { api, fetchMe } from "@/lib/api";
+import { Table, TableBody, TableCell, TableEmpty, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { api, AuraApiError, fetchMe } from "@/lib/api";
 import { useI18n } from "@/lib/i18n/context";
-import type { OperatorRole, PlanSummary, UserLookup, UserPlans, UserWorkspacePlan } from "@/lib/types";
+import type { OperatorRole, PlanSummary, UserLookup, UserPlans, UsersPage, UserWorkspacePlan } from "@/lib/types";
 
 // A SuperAdmin's view of one person: their role, their own monthly token limit, and the plan of
 // every workspace they belong to. Every route here is SuperAdmin-only (api/admin_platform.py,
@@ -180,11 +181,42 @@ export default function UsersPage() {
   const [plans, setPlans] = useState<UserPlans | null>(null);
   const [error, setError] = useState<unknown>(null);
   const [busy, setBusy] = useState(false);
+  const [missing, setMissing] = useState<string | null>(null);
+  // The directory: everyone who has signed in, searchable, a page at a time.
+  const [directory, setDirectory] = useState<UserLookup[]>([]);
+  const [dirNext, setDirNext] = useState<string | null>(null);
+  const [dirLoading, setDirLoading] = useState(false);
+  const [query, setQuery] = useState("");
+  const [dirError, setDirError] = useState<unknown>(null);
   const emailId = useId();
+  const searchId = useId();
+
+  function loadDirectory(q: string, after: string | null) {
+    setDirLoading(true);
+    setDirError(null);
+    const params = new URLSearchParams({ limit: "25" });
+    if (q.trim()) params.set("q", q.trim());
+    if (after) params.set("after", after);
+    api<UsersPage>(`/admin/users?${params}`)
+      .then((body) => {
+        // Appended by subject, so a repeated "Load more" can never show someone twice.
+        setDirectory((current) => {
+          const base = after ? current : [];
+          const seen = new Set(base.map((row) => row.subject));
+          return [...base, ...body.users.filter((row) => !seen.has(row.subject))];
+        });
+        setDirNext(body.next);
+      })
+      .catch((err: unknown) => setDirError(err))
+      .finally(() => setDirLoading(false));
+  }
 
   useEffect(() => {
     fetchMe()
-      .then((me) => setAllowed(me.is_super_admin))
+      .then((me) => {
+        setAllowed(me.is_super_admin);
+        if (me.is_super_admin) loadDirectory("", null);
+      })
       .catch((err: unknown) => setError(err));
   }, []);
 
@@ -192,19 +224,38 @@ export default function UsersPage() {
     setPlans(await api<UserPlans>(`/admin/users/${encodeURIComponent(subject)}/plans`));
   }
 
-  async function find(event: FormEvent) {
-    event.preventDefault();
-    if (!email.trim()) return;
+  async function open(found: UserLookup) {
     setBusy(true);
     setError(null);
-    setPerson(null);
+    setMissing(null);
+    setPerson(found);
     setPlans(null);
     try {
-      const found = await api<UserLookup>(`/admin/users/lookup?email=${encodeURIComponent(email.trim())}`);
-      setPerson(found);
       await loadPlans(found.subject);
     } catch (err) {
       setError(err);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function find(event: FormEvent) {
+    event.preventDefault();
+    const wanted = email.trim();
+    if (!wanted) return;
+    setBusy(true);
+    setError(null);
+    setMissing(null);
+    setPerson(null);
+    setPlans(null);
+    try {
+      const found = await api<UserLookup>(`/admin/users/lookup?email=${encodeURIComponent(wanted)}`);
+      setPerson(found);
+      await loadPlans(found.subject);
+    } catch (err) {
+      // No account: nothing to set up until they have signed in once, so offer to tell them.
+      if (err instanceof AuraApiError && err.status === 404) setMissing(wanted);
+      else setError(err);
     } finally {
       setBusy(false);
     }
@@ -221,6 +272,66 @@ export default function UsersPage() {
         error ? <Alert>{errorText(error)}</Alert> : null
       ) : (
         <>
+          <section aria-labelledby="user-directory" className="mb-6">
+            <h2 id="user-directory" className="mb-2 text-[15px] font-semibold">
+              {t("users.directory")}
+            </h2>
+            <form
+              onSubmit={(event) => {
+                event.preventDefault();
+                loadDirectory(query, null);
+              }}
+              className="mb-3 flex flex-wrap items-end gap-2"
+            >
+              <div className="flex min-w-[260px] flex-1 flex-col gap-1.5">
+                <label htmlFor={searchId} className="text-[12.5px] font-medium text-muted">
+                  {t("users.search")}
+                </label>
+                <Input id={searchId} type="search" autoComplete="off" value={query} onChange={(e) => setQuery(e.target.value)} />
+              </div>
+              <Button type="submit" disabled={dirLoading}>
+                {t("users.searchButton")}
+              </Button>
+            </form>
+            {dirError ? <Alert>{errorText(dirError)}</Alert> : null}
+            <Table>
+              <TableHeader>
+                <TableRow>
+                  <TableHead>{t("users.colPerson")}</TableHead>
+                  <TableHead>{t("users.colRole")}</TableHead>
+                  <TableHead></TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {directory.map((row) => (
+                  <TableRow key={row.subject}>
+                    <TableCell>
+                      <div className="font-medium">{row.display_name || row.email}</div>
+                      <div className="text-[12px] text-muted">{row.email}</div>
+                    </TableCell>
+                    <TableCell>
+                      <Badge tone={row.role === "User" ? "neutral" : "brand"}>{row.role}</Badge>
+                    </TableCell>
+                    <TableCell>
+                      <div className="flex justify-end">
+                        <Button aria-label={t("users.openFor", { email: row.email })} disabled={busy} onClick={() => void open(row)}>
+                          {t("users.open")}
+                        </Button>
+                      </div>
+                    </TableCell>
+                  </TableRow>
+                ))}
+                {!dirLoading && !dirError && directory.length === 0 ? <TableEmpty colSpan={3}>{t("users.dirEmpty")}</TableEmpty> : null}
+              </TableBody>
+            </Table>
+            {dirNext ? (
+              <div className="mt-3 flex justify-center">
+                <Button disabled={dirLoading} onClick={() => loadDirectory(query, dirNext)}>
+                  {t("users.loadMore")}
+                </Button>
+              </div>
+            ) : null}
+          </section>
           <form onSubmit={find} className="mb-5 flex flex-wrap items-end gap-2">
             <div className="flex min-w-[260px] flex-1 flex-col gap-1.5">
               <label htmlFor={emailId} className="text-[12.5px] font-medium text-muted">
@@ -240,6 +351,7 @@ export default function UsersPage() {
             </Button>
           </form>
           {error ? <Alert>{errorText(error)}</Alert> : null}
+          {missing ? <InviteToSignIn email={missing} /> : null}
           {person ? (
             <Card className="mb-5 p-4" data-testid="user-card">
               <div className="flex flex-wrap items-start justify-between gap-3">

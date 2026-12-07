@@ -130,10 +130,48 @@ export type Customer = {
   provider: string;
   period_end: string;
   grace_until: string | null;
-  last_payment: { status: string; amount_piastres: number; at: string } | null;
+  last_payment: {
+    /** The payment's id, which "Void payment" names. */
+    id: string;
+    status: string;
+    amount_piastres: number;
+    /** `PAYATFAWRY`, `CARD`, or `OFFLINE:<kind>` for a payment an operator recorded. */
+    method: string;
+    /** The receipt or transfer number of a recorded payment; null for Fawry's. */
+    reference: string | null;
+    at: string;
+  } | null;
 };
 
-export type CustomersPage = { customers: Customer[]; next: string | null };
+/** A plan an operator can record a payment for (GET /admin/customers, `plans`). */
+export type SellablePlan = {
+  id: string;
+  workspace_kinds: string[];
+  min_seats: number;
+  max_seats: number;
+  price_piastres: number;
+  per_seat: boolean;
+};
+
+export type CustomersPage = { customers: Customer[]; next: string | null; plans: SellablePlan[] };
+
+export const OFFLINE_METHODS = ["cash", "bank_transfer", "instapay", "vodafone_cash", "other"] as const;
+export type OfflineMethod = (typeof OFFLINE_METHODS)[number];
+
+/** POST /admin/customers/{workspace_id}/record-payment */
+export type RecordedPayment = {
+  payment_id: string;
+  status: string;
+  provider: string;
+  plan: string;
+  seats: number;
+  period_end: string;
+  /** `sent`, `no_address` (nobody to email) or `email_off` (email is not configured). */
+  receipt: "sent" | "no_address" | "email_off";
+};
+
+/** GET /admin/users: one page of everyone who has signed in. */
+export type UsersPage = { users: UserLookup[]; next: string | null };
 
 /** GET /admin/users/lookup?email= (api/admin_platform.py): one person, found by email. */
 export type UserLookup = {

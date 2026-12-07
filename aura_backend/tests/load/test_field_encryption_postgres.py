@@ -123,6 +123,8 @@ class TestMemoryStore:
             by_kind = await store.list_for_owner(UserId("alice"), kinds=[MemoryKind.ENTITY])
             assert [r.content for r in by_kind] == ["Alice's badge number is 4471"]
             assert await store.count(UserId("alice")) == 4
+            # KAN-87: the consolidation job's owner walk goes through the store, not raw SQL.
+            assert sorted(o.value for o in await store.owner_ids()) == ["alice", "bob"]
 
             touched = got.touched()
             await store.update(touched)
@@ -249,20 +251,22 @@ class TestPersonalOsStore:
         try:
             await store.put(_pos("r1", RecordKind.HEALTH_RECORD, {"blood_pressure": "130/85"}))
             await store.put(_pos("r2", RecordKind.FINANCE_RECORD,
-                                 {"amount": 1200.5, "type": "expense", "note": "rent"}))
-            await store.put(_pos("r3", RecordKind.TASK, {"title": "Call mum"}, owner="bob"))
+                                 {"amount": 1200.5, "type": "expense", "note": "rent is due on the first of the month"}))
+            await store.put(_pos("r3", RecordKind.TASK, {"title": "Call mum about the family dinner"}, owner="bob"))
 
             rows = await raw.fetch("SELECT id, kind, fields::text AS f FROM aura_personal_os_records")
             for row in rows:
                 parsed = json.loads(row["f"])
                 assert list(parsed) == [JSON_ENVELOPE_KEY]
                 assert FieldCipher.is_encrypted(parsed[JSON_ENVELOPE_KEY])
-                for word in ("130/85", "rent", "mum"):
+                # Long probes: a 3-4 letter word can occur by chance inside random base64 ciphertext
+                # (a short "mum" did, once, and failed this test).
+                for word in ("130/85", "rent is due on the first", "Call mum about the family"):
                     assert word not in row["f"]
 
             got = await store.get(PersonalOsRecordId("r2"), owner_id=UserId("alice"))
             assert got is not None and got.fields == {
-                "amount": 1200.5, "type": "expense", "note": "rent",
+                "amount": 1200.5, "type": "expense", "note": "rent is due on the first of the month",
             }
             assert await store.get(PersonalOsRecordId("r2"), owner_id=UserId("bob")) is None
             finance = await store.list_for_owner(UserId("alice"), kind=RecordKind.FINANCE_RECORD)

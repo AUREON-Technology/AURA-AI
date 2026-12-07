@@ -48,6 +48,13 @@ enum IdentityErrorKind {
   reauthRequired,
   /// An authenticator code that did not match (SaaS P1-I).
   wrongCode,
+  /// The browser blocked the provider's sign-in window (web only). The person can fix it
+  /// themselves by allowing pop-ups for this site, so it gets its own words (audit W-13).
+  popupBlocked,
+  /// The provider is not set up for this app: Apple/Google not enabled in the Firebase project,
+  /// or this site's domain not on its authorized list. Not something the person can fix, and not
+  /// "try again later", so it is told apart from [unavailable] (audit W-13).
+  notConfigured,
   unavailable,
 }
 
@@ -89,6 +96,13 @@ IdentityErrorKind identityErrorKindFor(String code) {
     case 'invalid-verification-code':
     case 'invalid-mfa-verification-code':
       return IdentityErrorKind.wrongCode;
+    case 'popup-blocked':
+      return IdentityErrorKind.popupBlocked;
+    case 'unauthorized-domain':
+    case 'operation-not-allowed':
+    case 'configuration-not-found':
+    case 'CONFIGURATION_NOT_FOUND':
+      return IdentityErrorKind.notConfigured;
     case 'popup-closed-by-user':
     case 'cancelled-popup-request':
     case 'web-context-canceled':

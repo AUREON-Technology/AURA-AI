@@ -3,6 +3,8 @@
 /// File tree with hostd integration and dart:io fallback.
 library;
 
+import 'dart:math' as math;
+
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -11,9 +13,13 @@ import 'package:aura_client/desktop/explorer/explorer_access.dart';
 import 'package:aura_client/desktop/explorer/explorer_tree_tile.dart';
 import 'package:aura_client/desktop/explorer/explorer_service.dart';
 import 'package:aura_client/desktop/host/host_panel.dart';
+import 'package:aura_client/desktop/shell/unavailable.dart';
 import 'package:aura_client/desktop/state/state_notifiers.dart';
 import 'package:aura_client/features/engineering/presentation/remote_control_toggle.dart';
 import 'package:aura_client/l10n/l10n.dart';
+
+/// Kept for the tree when the sections under it want more height than there is.
+const double _kMinTreeHeight = 96;
 
 class ExplorerPanel extends ConsumerStatefulWidget {
   const ExplorerPanel({super.key});
@@ -35,80 +41,134 @@ class _ExplorerPanelState extends ConsumerState<ExplorerPanel> {
     final workspace = ref.watch(workspaceNotifierProvider).activeWorkspace;
     final hostState = ref.watch(hostNotifierProvider);
 
+    // The computer connection panel: the status bar's remote button leads here, so it is there
+    // with or without a folder open. Host daemon controls while the daemon is not paired -- the
+    // toolbar's "Host offline" badge is not clickable and the full settings page
+    // (`/engineer-daemon`) has no other nav entry in this shell -- and the paired computer's
+    // "Allow control from my phone and the web" switch (WP8) once it is.
+    final computer = hostState.isConnected ? const HostdRemoteControlCard() : const HostPanel();
+    // The design's two sections under the tree, not built yet, then the computer panel.
+    final sections = Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        _UnavailableSection(label: context.l10n.ideExplorerOutline),
+        _UnavailableSection(label: context.l10n.ideExplorerTimeline),
+        computer,
+      ],
+    );
+
     if (workspace == null) {
-      return const _NoWorkspaceSelected();
+      return _NoWorkspaceSelected(sections: sections);
     }
 
-    return Column(
-      children: [
-        // Toolbar
-        Container(
-          height: ideDensity.compactControlHeight,
-          padding: EdgeInsets.symmetric(horizontal: ideDensity.spacingScale * AuraSpacing.sm),
-          decoration: BoxDecoration(
-            color: palette.surface,
-            border: Border(bottom: BorderSide(color: palette.border)),
-          ),
-          child: Row(
-            children: [
-              Text(
-                workspace.displayName,
-                style: TextStyle(
-                  fontSize: 12,
-                  fontWeight: FontWeight.w600,
-                  color: palette.textPrimary,
-                ),
-              ),
-              const Spacer(),
-              if (!hostState.isConnected)
-                Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
-                  decoration: BoxDecoration(
-                    color: palette.warning.withValues(alpha: 0.1),
-                    borderRadius: BorderRadius.circular(AuraRadius.pill),
-                  ),
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Icon(Icons.cloud_off, size: 12, color: palette.warning),
-                      const SizedBox(width: 4),
-                      Text(
-                        context.l10n.explorerHostOffline,
-                        style: TextStyle(fontSize: 10, color: palette.warning),
-                      ),
-                    ],
+    return LayoutBuilder(
+      builder: (context, constraints) => Column(
+        children: [
+          // Toolbar
+          Container(
+            height: ideDensity.compactControlHeight,
+            padding: EdgeInsets.symmetric(horizontal: ideDensity.spacingScale * AuraSpacing.sm),
+            decoration: BoxDecoration(
+              border: Border(bottom: BorderSide(color: palette.border)),
+            ),
+            child: Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    workspace.displayName,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      fontSize: 12,
+                      fontWeight: FontWeight.w600,
+                      color: palette.textPrimary,
+                    ),
                   ),
                 ),
-              IconButton(
-                icon: Icon(Icons.refresh, size: 16, color: palette.textSecondary),
-                onPressed: () {
-                  ref.invalidate(explorerServiceProvider);
-                  _treeKey.currentState?.reload();
-                },
-                tooltip: context.l10n.commonRefresh,
+                if (!hostState.isConnected)
+                  Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+                    decoration: BoxDecoration(
+                      color: palette.warning.withValues(alpha: 0.1),
+                      borderRadius: BorderRadius.circular(AuraRadius.pill),
+                    ),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Icon(Icons.cloud_off, size: 12, color: palette.warning),
+                        const SizedBox(width: 4),
+                        Text(
+                          context.l10n.explorerHostOffline,
+                          style: TextStyle(fontSize: 10, color: palette.warning),
+                        ),
+                      ],
+                    ),
+                  ),
+                IconButton(
+                  icon: Icon(Icons.refresh, size: 16, color: palette.textSecondary),
+                  onPressed: () {
+                    ref.invalidate(explorerServiceProvider);
+                    _treeKey.currentState?.reload();
+                  },
+                  tooltip: context.l10n.commonRefresh,
+                ),
+              ],
+            ),
+          ),
+          // Tree
+          Expanded(
+            child: _ExplorerTree(
+              key: _treeKey,
+              workspaceId: workspace.id,
+              workspaceRoot: workspace.rootPath,
+              grantedRoots: hostState.grantedRoots,
+              ideDensity: ideDensity,
+            ),
+          ),
+          // As tall as they are, until that would leave the tree no room; then they scroll.
+          ConstrainedBox(
+            constraints: BoxConstraints(
+              maxHeight: math.max(0, constraints.maxHeight - ideDensity.compactControlHeight - _kMinTreeHeight),
+            ),
+            child: SingleChildScrollView(child: sections),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// The header of an Explorer section that is not built yet.
+class _UnavailableSection extends StatelessWidget {
+  const _UnavailableSection({required this.label});
+
+  final String label;
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = AuraPalette.of(context);
+    return AuraUnavailable(
+      label: label,
+      child: Container(
+        height: context.ideDensity.compactControlHeight,
+        padding: const EdgeInsets.symmetric(horizontal: AuraSpacing.xs),
+        decoration: BoxDecoration(border: Border(top: BorderSide(color: palette.border))),
+        child: Row(
+          children: [
+            Icon(Icons.chevron_right, size: 16, color: palette.textSecondary),
+            const SizedBox(width: AuraSpacing.xs),
+            Expanded(
+              child: Text(
+                label,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: palette.textPrimary),
               ),
-            ],
-          ),
+            ),
+          ],
         ),
-        // Tree
-        Expanded(
-          child: _ExplorerTree(
-            key: _treeKey,
-            workspaceId: workspace.id,
-            workspaceRoot: workspace.rootPath,
-            grantedRoots: hostState.grantedRoots,
-            ideDensity: ideDensity,
-          ),
-        ),
-        // Host daemon controls -- shown once the toolbar's "Host offline" badge above fires,
-        // since that badge itself isn't clickable and the full settings page
-        // (`/engineer-daemon`) has no other nav entry in this shell.
-        if (!hostState.isConnected)
-          const HostPanel()
-        else
-          // WP8: the paired computer's "Allow control from my phone and the web" switch.
-          const HostdRemoteControlCard(),
-      ],
+      ),
     );
   }
 }
@@ -230,19 +290,29 @@ class _ExplorerTreeState extends ConsumerState<_ExplorerTree> {
 }
 
 class _NoWorkspaceSelected extends StatelessWidget {
-  const _NoWorkspaceSelected();
+  const _NoWorkspaceSelected({required this.sections});
+
+  /// The sections that are there with or without a folder.
+  final Widget sections;
 
   @override
   Widget build(BuildContext context) {
     // The welcome page this points at is already showing in the editor area
     // beside this panel whenever no file is open, so naming it is the whole
     // instruction — a button here would be a second door to the same room.
+    // One scroll view, so a short window scrolls to the computer panel instead of overflowing.
     return Center(
       child: SingleChildScrollView(
-        child: AuraEmptyState(
-          icon: Icons.folder_outlined,
-          title: context.l10n.explorerNoWorkspaceTitle,
-          message: context.l10n.explorerNoWorkspaceMessage,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            AuraEmptyState(
+              icon: Icons.folder_outlined,
+              title: context.l10n.explorerNoWorkspaceTitle,
+              message: context.l10n.explorerNoWorkspaceMessage,
+            ),
+            sections,
+          ],
         ),
       ),
     );
@@ -275,11 +345,12 @@ class _ErrorView extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    // Scrolls: the tree can be shorter than the message and its two buttons.
     return Center(
-      child: Padding(
+      child: SingleChildScrollView(
         padding: const EdgeInsets.all(AuraSpacing.lg),
         child: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
+          mainAxisSize: MainAxisSize.min,
           children: [
             Icon(Icons.error_outline, size: 48, color: palette.danger),
             const SizedBox(height: AuraSpacing.md),

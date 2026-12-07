@@ -238,9 +238,13 @@ class MemoryRepository {
   /// gone here and queued for the server, which the caller should say rather
   /// than imply it is done everywhere (audit F-33).
   Future<bool> deleteMemory(String memoryId) async {
+    // A save the server never confirmed has no server id: nothing was uploaded to either path, so
+    // there is nothing to retract on either (KAN-82).
+    final neverSent = (await pendingSaveIds()).contains(memoryId);
     await (_db.delete(_db.userMemories)..where((m) => m.id.equals(memoryId))).go();
     // A save still queued for it must not bring it back (F22).
     await _dropPendingSave(memoryId);
+    if (neverSent) return true;
     await _db.enqueueOutbox(table: 'memories', recordId: memoryId, operation: 'delete');
     return _remoteDeletes.request(RemoteDeleteKind.memory, memoryId);
   }
@@ -288,16 +292,23 @@ class MemoryRepository {
     });
 
     final result = await _attemptSave(localId, fact, kind: kind, subject: subject);
-    if (result.outcome != MemorySaveOutcome.refused) {
-      await _db.enqueueOutbox(
-        table: 'memories',
-        recordId: result.id,
-        operation: 'upsert',
-        payload: SyncPayloads.userMemory(fact),
-      );
+    // The encrypted sync copy is keyed by the id the server holds the memory under. While the save
+    // is only queued that id is not known, and the local one is never going to exist there:
+    // queueing under it meant a delete and a second upsert once the real id arrived, and an
+    // orphan row on the server in between (KAN-82). [flushPendingSaves] queues it, once, on success.
+    if (result.outcome == MemorySaveOutcome.saved) {
+      await _queueSyncCopy(result.id, fact);
     }
     return result.outcome;
   }
+
+  /// Queues the encrypted sync copy of a memory the server holds under [serverId].
+  Future<void> _queueSyncCopy(String serverId, String fact) => _db.enqueueOutbox(
+        table: 'memories',
+        recordId: serverId,
+        operation: 'upsert',
+        payload: SyncPayloads.userMemory(fact),
+      );
 
   /// Local ids of memory saves the server has not confirmed yet.
   Future<Set<String>> pendingSaveIds() async {
@@ -337,18 +348,9 @@ class MemoryRepository {
       final result = await _attemptSave(localId, local.fact, kind: kind, subject: subject);
       switch (result.outcome) {
         case MemorySaveOutcome.saved:
-          if (result.id != localId) {
-            // The encrypted sync copy was queued under the local id when the save was made.
-            await _db.enqueueOutbox(table: 'memories', recordId: localId, operation: 'delete');
-            await _db.enqueueOutbox(
-              table: 'memories',
-              recordId: result.id,
-              operation: 'upsert',
-              payload: SyncPayloads.userMemory(local.fact),
-            );
-          }
+          await _queueSyncCopy(result.id, local.fact);
         case MemorySaveOutcome.refused:
-          await _db.enqueueOutbox(table: 'memories', recordId: localId, operation: 'delete');
+          // Nothing was queued for it on the sync path, so there is nothing to retract.
           refused.add(local.fact);
         case MemorySaveOutcome.queued:
           break; // still unreachable: the next sync tries again

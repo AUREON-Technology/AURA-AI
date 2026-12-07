@@ -120,6 +120,10 @@ abstract final class HostdErrorCode {
   /// WP8 (D-10b): a remote task's call while remote control is switched off on this computer.
   static const remoteControlDisabled = 'remote_control_disabled';
 
+  /// A remote task's terminal command while "Allow terminal commands from phone" is off here
+  /// (decision D2, spec 12-04 O8). Refused on this computer whatever the phone approved.
+  static const remoteTerminalDisabled = 'remote_terminal_disabled';
+
   /// WP8 (D-10c): a remote task's run or write arrived without `confirmed: true`.
   static const remoteConfirmationRequired = 'remote_confirmation_required';
 
@@ -206,6 +210,7 @@ abstract final class HostdErrorCode {
     diagnosticsUntrusted,
     invalidRequestBody,
     remoteControlDisabled,
+    remoteTerminalDisabled,
     remoteConfirmationRequired,
     secretReadRemote,
     invalidTaskKey,

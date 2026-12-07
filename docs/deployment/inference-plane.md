@@ -299,3 +299,65 @@ settings alone does not last.
   disable it) in the same PR. Set `AURA_PROVIDER_HFSPACE_HEALTH_PROBE=passive` on Railway first;
   otherwise readiness polling keeps the Space awake.
 
+
+## 10. Multi-LoRA: an Arabic and an English adapter on one Space (opt-in)
+
+Built, **not proven**: tested with a stubbed `python3` (`tests/deployment/test_entrypoint_multi_lora.py`)
+and in the router (`tests/unit/test_language_adapter_routing.py`). Not run against real vLLM, a GPU or
+a real adapter. Off unless `VLLM_LORA_MODULES` is set; unset, the Space is the plain single-model server
+it was. Plan: `docs/plans/alexu-cds-finetune_plan.md` (addendum). Adapters come from
+`deploy/finetune/alexu-cds/` (`merge_and_publish.py --adapter-only`).
+
+**Space.** The base must be the full-precision model the adapters were trained on, not AWQ.
+
+```
+VLLM_MODEL=Qwen/Qwen2.5-7B-Instruct
+VLLM_MODEL_REVISION=<the same base commit the kit configs pin>
+VLLM_LORA_MODULES=alexu-cds-ar-v1=<you>/alexu-cds-ar-v1@<40-char SHA>,alexu-cds-en-v1=<you>/alexu-cds-en-v1@<40-char SHA>
+HF_TOKEN=<read token for the private adapter repos>          # secret
+```
+
+`VLLM_MAX_LORA_RANK` defaults to 64 (the kit's rank); change it only if you trained at another rank.
+The entrypoint downloads each adapter at its pinned commit and refuses to boot on an unpinned,
+malformed or non-adapter entry. The base is about 15 GB in bf16; two rank-64 adapters add a few GB. On
+the 24 GB L4 keep `VLLM_MAX_MODEL_LEN` at 8192 and check the startup log for the KV-cache size before
+relying on it.
+
+**Gateway (Railway).** Two more providers pointing at the same Space. The kernel now sets each turn's
+language (`reply_language`: the language the message is written in, else the app's display language),
+and a provider that declares `LANGUAGES` is only eligible for that language.
+
+```
+AURA_LLM_PROVIDERS=hosted1,hfspace,hfspace_ar,hfspace_en
+AURA_ALLOW_REMOTE_INFERENCE=true                              # already set for hfspace
+AURA_PROVIDER_HFSPACE_AR_KIND=openai_compatible
+AURA_PROVIDER_HFSPACE_AR_BASE_URL=<same as AURA_PROVIDER_HFSPACE_BASE_URL>
+AURA_PROVIDER_HFSPACE_AR_API_KEY_ENV=AURA_PROVIDER_HFSPACE_API_KEY   # same Space key, no new secret
+AURA_PROVIDER_HFSPACE_AR_MODEL=alexu-cds-ar-v1                # the module NAME, not the repo
+AURA_PROVIDER_HFSPACE_AR_MODEL_REVISION=<the adapter SHA>
+AURA_PROVIDER_HFSPACE_AR_LANGUAGES=ar
+AURA_PROVIDER_HFSPACE_AR_CAPACITY_GROUP=hfspace               # one concurrency cap for the one GPU
+AURA_PROVIDER_HFSPACE_AR_QUALITY_TIER=3
+AURA_PROVIDER_HFSPACE_AR_MAX_DATA_CLASSIFICATION=sensitive    # as hfspace: rented compute you control
+# ...and every other AURA_PROVIDER_HFSPACE_* value (context window, timeouts, health probe) copied.
+# Repeat for HFSPACE_EN with MODEL=alexu-cds-en-v1 and LANGUAGES=en.
+```
+
+**Make the adapters outrank the rest.** `quality_tier` tops out at 3, and the router breaks equal tiers
+by load, not by language. For a language's adapter to be the first choice, every other provider that
+serves that language must sit below it: set `AURA_PROVIDER_HOSTED1_QUALITY_TIER=2` and
+`AURA_PROVIDER_HFSPACE_QUALITY_TIER=1`, with `AURA_LLM_ROUTING_POLICY=quality_first` (the policy where
+tier decides). This lowers `hosted1`'s standing for *every* turn, including ones the adapters do not
+serve, such as code-only messages with no language, where all three tier-3 slots stay eligible. That
+is a routing decision, not a default: make it deliberately, after the evaluation report says an adapter
+beats the base. Both `AURA_PROVIDER_HFSPACE_*` changes are Railway dashboard edits; nothing in the
+repo sets them.
+
+**What it does not do.** A turn in neither language, or one whose adapter slot is down, is answered by
+the next eligible provider (the base `hfspace`, then `hosted1`); it never reaches the wrong adapter.
+One adapter does not borrow the other's traffic. Health: `/v1/models` lists the base and both module
+names, so the existing probe path works; a missing adapter shows up as that provider failing, not as the
+Space being down. Vision stays on the base model: adapters were trained on text.
+
+**Rollback.** Remove `hfspace_ar,hfspace_en` from `AURA_LLM_PROVIDERS`, restore the two quality tiers,
+and unset `VLLM_LORA_MODULES` (restart the Space).

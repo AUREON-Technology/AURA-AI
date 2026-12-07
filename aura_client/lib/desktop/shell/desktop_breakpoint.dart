@@ -9,7 +9,15 @@ library;
 
 import 'dart:math' as math;
 
+import 'dart:ui' show Size;
+
 import 'package:flutter/foundation.dart';
+
+/// The smallest window the shell is laid out for (NFR-001). The Windows and Linux runners
+/// enforce it (`windows/runner/flutter_window.cpp`, `linux/runner/my_application.cc`); a test
+/// reads both files and fails when they disagree with this, and the shell smoke test runs every
+/// destination at exactly this size. Logical pixels.
+const Size kMinDesktopWindowSize = Size(640, 480);
 
 /// How much room the shell has, in the only terms the layout cares about.
 ///
@@ -39,7 +47,7 @@ enum DesktopBreakpoint {
     return DesktopBreakpoint.wide;
   }
 
-  /// The Explorer / Source Control / Control Center sidebar floats over the
+  /// The Explorer / Source Control sidebar floats over the
   /// editor instead of taking a column from it.
   bool get primarySidebarIsOverlay => this == DesktopBreakpoint.compact;
 
@@ -85,7 +93,7 @@ class ShellRegions {
     required this.secondaryFillsContentArea,
   });
 
-  /// Explorer / Source Control / Control Center takes its own column.
+  /// Explorer / Source Control takes its own column.
   final bool primaryDocked;
 
   /// ...or floats over the editor.

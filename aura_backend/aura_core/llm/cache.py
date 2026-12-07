@@ -112,6 +112,20 @@ class InMemoryCache:
         await self.set(key, str(value).encode(), ttl_s=ttl_s)
         return value
 
+    async def compare_and_set(self, key: str, expected: bytes | None, value: bytes, *, ttl_s: int | None = None) -> bool:
+        # ``get`` and ``set`` here never yield to the loop, so the check and the write are one step.
+        entry = self._data.get(key)
+        current = None
+        if entry is not None and not (entry[0] and entry[0] < time.time()):
+            current = entry[1]
+        if current != expected:
+            return False
+        ttl = self._default_ttl if ttl_s is None else ttl_s
+        self._data.pop(key, None)  # written here, not through ``set``: a subclass's ``set`` may yield
+        self._data[key] = (time.time() + ttl if ttl else 0.0, value)
+        self._evict_if_needed()
+        return True
+
     async def append_capped(self, key: str, value: bytes, *, max_len: int, ttl_s: int | None = None) -> int:
         # No ``await`` between the read and the write below, so on one event loop this is atomic --
         # the same guarantee Redis' RPUSH + LTRIM transaction gives across processes.

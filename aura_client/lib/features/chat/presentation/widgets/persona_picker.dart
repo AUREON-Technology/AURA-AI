@@ -7,7 +7,7 @@ import 'package:aura_client/core/network/aura_failure.dart';
 import 'package:aura_client/core/network/aura_failure_view.dart';
 import 'package:aura_client/core/workspaces/active_workspace.dart';
 
-import '../../data/agent_config_repository.dart';
+import '../../data/active_agent.dart';
 import '../../data/agents_repository.dart';
 import 'package:aura_client/l10n/l10n.dart';
 

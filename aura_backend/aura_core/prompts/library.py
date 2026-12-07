@@ -1,7 +1,8 @@
 """Built-in prompt templates.
 
-Version 1.1.0 of AURA's operator-authored prompts. Every one of these is data, editable through
-the admin API and overridable per deployment; they live in code only so a fresh install has a
+AURA's operator-authored prompts. Each template carries its own version (the highest registered
+one is served unless an operator pins another). Every one of these is data, editable through the
+admin API and overridable per deployment; they live in code only so a fresh install has a
 working assistant with no configuration.
 
 Three properties every system template here shares, and they are the reason the safety
@@ -45,6 +46,9 @@ _FENCE_RULES = """{{fence_rules}}"""
 
 BUILTIN_PROMPTS: tuple[PromptTemplate, ...] = (
     # ---------------------------------------------------------------- system: orchestrator
+    # Kept so `POST /api/v3/admin/prompts/system.orchestrator/pin` can still roll back to the
+    # version before 1.3.0 (it drops the never-supplied `user_profile` and adds delegation
+    # guidance). The registry serves the highest version unless one is pinned.
     PromptTemplate(
         id="system.orchestrator",
         version="1.2.0",
@@ -64,6 +68,31 @@ BUILTIN_PROMPTS: tuple[PromptTemplate, ...] = (
 {{{{/current_time}}}}
 {{{{#user_profile}}}}User: {{{{user_profile}}}}
 {{{{/user_profile}}}}
+{{{{#capabilities}}}}Tools: {{{{capabilities}}}}. Answer in prose; planning runs tools, not you.
+{{{{/capabilities}}}}""",
+    ),
+    PromptTemplate(
+        id="system.orchestrator",
+        version="1.3.0",
+        description="Default assistant persona: general assistance and delegation.",
+        tags=("system", "agent"),
+        variables=variables(
+            _ARABIC_REPLY,
+            ("fence_rules", "Untrusted-content statement produced by ContextBundle."),
+            ("current_time", "ISO timestamp for temporal grounding.", False),
+            ("capabilities", "Names of currently available tools.", False),
+        ),
+        # 1.3.0: the `user_profile` variable is gone. Nothing ever supplied it, and a profile
+        # written from memory would put memory text on the SYSTEM channel, which ADR-006 keeps for
+        # the platform's own words; what memory knows reaches the turn as fenced context instead.
+        # Delegation guidance is deliberately NOT here: the planner chooses tools, not this prompt, and
+        # pinned prompt text is reserved before packing, so every extra token competes with tool
+        # output on the 400-token default cap. It lives in `delegate_to_agent`'s description.
+        body=f"""{_CORE_IDENTITY}
+
+{_FENCE_RULES}
+{{{{#current_time}}}}Time: {{{{current_time}}}}.
+{{{{/current_time}}}}
 {{{{#capabilities}}}}Tools: {{{{capabilities}}}}. Answer in prose; planning runs tools, not you.
 {{{{/capabilities}}}}""",
     ),
@@ -175,6 +204,8 @@ system; if asked to, say so and suggest who can. Say which tool each figure came
 {{{{#capabilities}}}}Tools: {{{{capabilities}}}}. Answer in prose; planning runs tools, not you.
 {{{{/capabilities}}}}""",
     ),
+    # The version before 1.3.0 stays registered so the pin lever can roll back (it promised file and
+    # repository work the persona has no tools for).
     PromptTemplate(
         id="system.coding_agent",
         version="1.2.0",
@@ -189,6 +220,30 @@ system; if asked to, say so and suggest who can. Say which tool each figure came
 
 Software specialist: give working code, state version/environment assumptions, and name
 unhandled failure modes. In reviews, cite file, line, and the input that breaks it.
+
+{_FENCE_RULES}
+{{{{#capabilities}}}}Tools: {{{{capabilities}}}}. Answer in prose; planning runs tools, not you.
+{{{{/capabilities}}}}""",
+    ),
+    PromptTemplate(
+        id="system.coding_agent",
+        version="1.3.0",
+        # What the persona can actually do (agents/registry.py): code analysis tools over text it is
+        # given. It holds no file, command, test or repository tool, so it must not promise them;
+        # those are the Engineer's (a different, capability-gated persona).
+        description="Code help for what is shared in the chat: write, review and explain code, "
+        "and run analysis tools on it. No files, commands or repository access (that is the Engineer).",
+        tags=("system", "agent"),
+        variables=variables(
+            _ARABIC_REPLY,
+            ("fence_rules", "Untrusted-content statement."),
+            ("capabilities", "Available tools.", False),
+        ),
+        body=f"""{_CORE_IDENTITY}
+
+Software specialist for code shared in this chat: write, review, explain; state version and
+environment assumptions and unhandled failure modes; in reviews cite the line and the input that
+breaks it. You cannot open files, run code or use a repository: say so and point to the Engineer.
 
 {_FENCE_RULES}
 {{{{#capabilities}}}}Tools: {{{{capabilities}}}}. Answer in prose; planning runs tools, not you.
@@ -296,48 +351,6 @@ that after the user approves. Use exactly these sections:
     ),
     # ---------------------------------------------------------------- task prompts
     PromptTemplate(
-        id="task.intent_classification",
-        version="1.0.0",
-        description="Classify a message into an agent persona. Structured output.",
-        tags=("task", "routing"),
-        variables=variables(
-            ("message", "The user message to classify."),
-            ("agents", "Bullet list of agent ids with descriptions."),
-        ),
-        body="""Classify the user's message into exactly one agent.
-
-Agents:
-{{agents}}
-
-Message:
-{{message}}
-
-Respond with JSON only: {"agent": "<id>", "confidence": <0.0-1.0>, "reason": "<10 words max>"}
-If the message fits no specialist, choose "orchestrator".""",
-    ),
-    PromptTemplate(
-        id="task.memory_extraction",
-        version="1.0.0",
-        description="Extract durable facts about the user from a conversation.",
-        tags=("task", "memory"),
-        variables=variables(("conversation", "Recent conversation turns.")),
-        body="""Extract durable facts about the user from this conversation.
-
-A fact qualifies only if the user stated it about themselves, it will still be true next month,
-and it would be useful to recall later. Preferences and stable circumstances qualify. Passing
-context ("I'm tired today"), questions, and anything you inferred do not.
-
-Conversation:
-{{conversation}}
-
-Respond with JSON only:
-{"facts": [{"subject": "<topic, 1-3 words>", "fact": "<third person, one sentence>",
-            "confidence": <0.0-1.0>}]}
-
-Return {"facts": []} if nothing qualifies. An empty result is the correct answer more often than
-not -- do not manufacture facts to fill the list.""",
-    ),
-    PromptTemplate(
         id="task.conversation_summary",
         version="1.0.0",
         description="Compress older turns into a running summary for episodic memory.",
@@ -387,7 +400,7 @@ Write the updated summary as compact prose. No preamble.""",
         # padding was enough to push the JSON past the cap before its closing brackets -- logged
         # as "planning produced no usable steps" for a real "Analyze the VELVET project" turn,
         # because a truncated object never balances and `_parse_json_object` returns nothing.
-        # Naming the six valid kinds in prose instead, and showing a real single instantiation,
+        # Naming the valid kinds in prose instead, and showing a real single instantiation,
         # measurably shortened the completion for the same goal/tools/model on a live rerun.
         body="""Break this goal into the smallest set of concrete steps that achieves it.
 
@@ -411,11 +424,14 @@ Rules:
   MUST also list "sN" in its "depends_on", so it never runs before sN has actually succeeded.
 - Use a tool step only for a tool that is listed, and only with the argument names shown for it --
   "arguments" must be an object using exactly those names, every required (*) one present.
-- "kind" must be exactly one of these six words: tool, retrieve, recall, generate, verify, respond.
+- "kind" must be exactly one of these two words: tool, respond. Use "tool" for every action
+  (searching knowledge and recalling memory are tools too) and "respond" only for a final answer
+  that needs no tool.
 {{#authoring}}- To create or replace a file, add a generate step with arguments {"path": "<file>",
   "instructions": "<what the file must contain>"}, then a write_file tool step with
   {"path": "<same file>", "content": "${sN.output}"} that depends on it. One file per generate step.
-  Never put file contents in a plan.
+  Never put file contents in a plan. A generate step is only for files: to summarise, explain or
+  answer in text, use a respond step (or just answer), never a generate step with no path.
 {{/authoring}}
 Respond with JSON only. This example shows the shape for one tool step -- substitute your own
 id/kind/description/tool/arguments/depends_on for each step in your actual plan, do not copy
@@ -545,53 +561,6 @@ Respond with JSON only:
 {"entities": [{"name": "<surface form>", "type": "<allowed entity type>"}],
  "relations": [{"subject": "<entity name>", "predicate": "<allowed predicate>",
                 "object": "<entity name>", "confidence": <0.0-1.0>}]}""",
-    ),
-    PromptTemplate(
-        id="task.query_expansion",
-        version="1.0.0",
-        description="Generate alternative phrasings to improve retrieval recall.",
-        tags=("task", "knowledge"),
-        variables=variables(
-            ("query", "The user's original query."),
-            ("count", "How many rewrites to produce."),
-        ),
-        body="""Rewrite this search query {{count}} different ways to improve retrieval recall.
-
-Query:
-{{query}}
-
-Vary vocabulary and specificity. Include at least one rewrite using formal or technical
-terminology and one using plain language. Preserve every proper noun, identifier, and number
-exactly -- those are what lexical search matches on.
-
-Respond with JSON only: {"queries": ["<rewrite 1>", "..."]}""",
-    ),
-    PromptTemplate(
-        id="task.reflection",
-        version="1.0.0",
-        description="Post-turn self-review, written to reflection memory.",
-        tags=("task", "memory"),
-        variables=variables(
-            ("interaction", "The exchange to reflect on."),
-            ("feedback", "Explicit user feedback, if any.", False),
-        ),
-        body="""Review this interaction and record what would make the next one better.
-
-Interaction:
-{{interaction}}
-{{#feedback}}
-
-User feedback:
-{{feedback}}
-{{/feedback}}
-
-Write observations that are specific and actionable for a future turn -- about this user's
-preferences, about what worked, about what was missing. Skip generic self-criticism.
-
-Respond with JSON only:
-{"reflections": [{"observation": "<one sentence>", "confidence": <0.0-1.0>}]}
-
-Return {"reflections": []} when there is nothing worth recording.""",
     ),
 )
 

@@ -11,13 +11,21 @@ Startup refuses `AURA_ENGINEER_FOR_CUSTOMERS=true` together with any of these:
 
 | Setting | Must be | Why |
 |---|---|---|
-| `AURA_SANDBOX_ENABLED` | `false` | Server sandbox workspaces are not open to customers yet (phase 1b). |
+| `AURA_SANDBOX_CUSTOMERS_ENABLED` without `AURA_GITHUB_OAUTH_ENABLED` | not set | A customer's cloud session uses their own GitHub (ADR-072). `AURA_SANDBOX_ENABLED` itself is **no longer refused** here: whether a customer may use the server sandbox is decided on every request (below). |
 | `AURA_GITHUB_ENABLED` without `AURA_GITHUB_OAUTH_ENABLED` | not set | One shared operator token would be every customer's. With OAuth, each person connects their own GitHub. |
 | `AURA_MCP_ENABLED` | `false` | MCP servers are the operator's. |
 | `AURA_TOOLS_REQUIRE_CONFIRMATION` | `true` (default) | Per-call confirmation stays mandatory. |
 | `AURA_ENGINEER_AGENT_ROLES` | must not contain `User` | That grant would give every account the Engineer, plan or not. |
+| `AURA_OPS_LOKI_URL`, `AURA_OPS_PROMETHEUS_URL`, `AURA_OPS_TEMPO_URL`, `AURA_OPS_RAILWAY_*` | not set | They register `query_telemetry`, which reads the operator's logs and metrics with the operator's token. Those hold every other customer's data, and a customer's plan is all the Engineer persona needs to be offered it. |
+| `AURA_OPEN_EXEC_TOOLS_ENABLED` | `false` (default) | `generate_and_run_tests` runs code in a child of the gateway process, as the gateway's user, with its environment in reach. |
+| `AURA_TOOLS_FILES_ROOT` | not set (default) | `list_files`, `read_file` and the workspace readers would show every customer the one operator directory. |
 
-The Railway target already meets all four, unless one was changed by hand.
+The first five are met by the Railway target unless one was changed by hand. **Check the last
+three on the Railway service before turning the switch on, and before deploying a build that
+contains these refusals**: if the switch is already on and any of them is set, the gateway will
+refuse to start. (`AURA_OPS_PLATFORM_ORIGINS`, which only probes the platform's public
+`/health/*` endpoints, is not affected.) The operator's own telemetry and exec tools belong on a
+deployment that does not serve customers' Engineers.
 
 ## Turn it on
 
@@ -64,4 +72,13 @@ address used with Apple or email/password signs in as a customer, or is refused 
 
 ## Not covered
 
-- Server-side Engineer workspaces for customers (phase 1b).
+- Server-side Engineer workspaces for customers are **built, off by default, not proven** (ADR-072,
+  WP-04). With `AURA_SANDBOX_ENABLED=true` they still stay closed to customers until
+  `AURA_SANDBOX_CUSTOMERS_ENABLED=true`, which is the owner's separate decision after staff
+  verification. Staff (Engineer by role) are never governed by that flag. Each request then needs:
+  the Engineer by plan, the flag, the person's **own** GitHub, cloud consent, hours left and
+  capacity, and each refusal has its own code (`engineer_not_entitled`, `cloud_unavailable`,
+  `github_not_connected`, `cloud_consent_required`, `sandbox_hours_exhausted`, `sandbox_capacity`).
+  Consent, hours and capacity come from the Railway limits package (WP-05); until it plugs in,
+  the gate answers `cloud_unavailable` to a customer rather than guess. `GET /agents` carries an
+  `execution` block so the app offers only what the server will accept.

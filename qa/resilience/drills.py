@@ -97,7 +97,28 @@ def finds(who: users.SyntheticUser, marker: str) -> tuple[bool, str]:
     return status == 200 and marker in body, f"{status} {body[:300]}"
 
 
-def drill(results: Results, service: str, who: users.SyntheticUser, marker: str, probe) -> None:
+def wait_found(who: users.SyntheticUser, marker: str, within_s: float = RECOVER_WITHIN_S) -> tuple[bool, str]:
+    """``finds``, retried while the restarted service comes back. Readiness cannot be the signal:
+    it stays healthy with Postgres or Redis stopped, so it answers before they have returned.
+    Data that really was lost still fails once the time runs out."""
+    deadline = time.monotonic() + within_s
+    while True:
+        found, detail = finds(who, marker)
+        if found or time.monotonic() >= deadline:
+            return found, detail
+        time.sleep(2)
+
+
+def drill(results: Results, service: str, who: users.SyntheticUser, marker: str, probe, *,
+          gates_readiness: bool = True) -> None:
+    """Stop ``service``, check the gateway's answers, restart it, check recovery.
+
+    ``gates_readiness`` says what ``/health/ready`` must do while it is down. Qdrant is a gate: the
+    gateway reports itself not ready. Postgres and Redis are deliberately not: a database or cache
+    blip is transient and self-healing, and evicting the gateway from the load balancer would turn
+    a partial degradation into a full outage (``services/schema_readiness.py`` says so in as many
+    words, and ``wait_found`` above relies on it). For those the drill pins that decision -- the
+    gateway answers and stays ready -- instead of expecting a 503 the design refuses to send."""
     identifier = container(service)
     print(f"--- stopping {service}", flush=True)
     docker("stop", "-t", "10", identifier)
@@ -106,7 +127,11 @@ def drill(results: Results, service: str, who: users.SyntheticUser, marker: str,
         results.check(f"{service}-down: process stays alive", status == 200, f"{status} {body[:200]}")
         status, body, seconds = call("GET", f"{GATEWAY}/health/ready", timeout=ANSWER_WITHIN_S)
         unhealthy = status == 503 or '"healthy":false' in body.replace(" ", "")
-        results.check(f"{service}-down: readiness reports it", unhealthy, f"{status} {body[:300]}")
+        if gates_readiness:
+            results.check(f"{service}-down: readiness reports it", unhealthy, f"{status} {body[:300]}")
+        else:
+            results.check(f"{service}-down: readiness answers and does not evict the gateway",
+                          status == 200 and not unhealthy, f"{status} {body[:300]}")
         probe(results, who, marker)
     finally:
         docker("start", identifier)
@@ -114,8 +139,9 @@ def drill(results: Results, service: str, who: users.SyntheticUser, marker: str,
     results.check(f"{service}-restart: gateway recovers without a restart", recovered is not None,
                   f"not ready after {RECOVER_WITHIN_S}s", severity="critical")
     if recovered is not None:
-        results.metrics[f"{service}_recovery_s"] = round(recovered, 1)
-        found, detail = finds(who, marker)
+        started = time.monotonic()
+        found, detail = wait_found(who, marker)
+        results.metrics[f"{service}_recovery_s"] = round(recovered + time.monotonic() - started, 1)
         results.check(f"{service}-restart: data written before the outage survives", found, detail,
                       severity="critical")
 
@@ -154,12 +180,12 @@ def main(out: Path) -> int:
         found, detail = finds(who, marker)
         if results.check("seeded knowledge is searchable before the drills", found, detail):
             drill(results, "redis", who, marker,
-                  bounded_failure("redis", "POST", "/api/v3/chat", {"message": "hi"}))
+                  bounded_failure("redis", "POST", "/api/v3/chat", {"message": "hi"}), gates_readiness=False)
             drill(results, "qdrant", who, marker,
                   bounded_failure("qdrant", "POST", "/api/v3/knowledge/search", {"query": marker}))
             drill(results, "postgres", who, marker,
                   bounded_failure("postgres", "POST", "/api/v3/knowledge/documents",
-                                  {"title": "during outage", "content": "x"}))
+                                  {"title": "during outage", "content": "x"}), gates_readiness=False)
         worker = container("worker")
         print("--- stopping worker", flush=True)
         docker("stop", "-t", "20", worker)

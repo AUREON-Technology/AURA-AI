@@ -47,7 +47,7 @@ class _Identity implements IdentityService {
   dynamic noSuchMethod(Invocation invocation) => throw UnimplementedError('${invocation.memberName}');
 }
 
-Future<void> _pump(WidgetTester tester, _Identity identity) async {
+Future<void> _pump(WidgetTester tester, _Identity identity, {bool? isWeb}) async {
   await tester.pumpWidget(ProviderScope(
     key: UniqueKey(),
     overrides: [identityServiceProvider.overrideWithValue(identity)],
@@ -55,13 +55,34 @@ Future<void> _pump(WidgetTester tester, _Identity identity) async {
       theme: AuraThemeV2.light,
       localizationsDelegates: AppLocalizations.localizationsDelegates,
       supportedLocales: AppLocalizations.supportedLocales,
-      home: const TwoStepPage(),
+      home: TwoStepPage(isWeb: isWeb),
     ),
   ));
   await tester.pumpAndSettle();
 }
 
 void main() {
+  testWidgets('on the web there is no "open in authenticator app" button; the key is the way in',
+      (tester) async {
+    final identity = _Identity();
+    await _pump(tester, identity, isWeb: true);
+    await tester.tap(find.byKey(const Key('two-step-setup')));
+    await tester.pumpAndSettle();
+
+    expect(find.text('JBSWY3DPEHPK3PXP'), findsOneWidget);
+    expect(find.byKey(const Key('two-step-open-app')), findsNothing);
+    expect(find.text('Open in authenticator app'), findsNothing);
+    expect(find.textContaining('setup key'), findsOneWidget);
+    expect(find.byIcon(Icons.copy), findsOneWidget, reason: 'copying the key stays one tap away');
+  });
+
+  testWidgets('a native build keeps the button', (tester) async {
+    await _pump(tester, _Identity(), isWeb: false);
+    await tester.tap(find.byKey(const Key('two-step-setup')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('two-step-open-app')), findsOneWidget);
+  });
+
   testWidgets('an unverified email is told why, and offered no set-up', (tester) async {
     final identity = _Identity(verified: false);
     await _pump(tester, identity);

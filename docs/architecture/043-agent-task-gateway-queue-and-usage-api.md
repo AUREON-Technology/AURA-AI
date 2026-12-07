@@ -53,6 +53,33 @@ are per-request: connector sign-ins (`X-Aura-Connector-Token`) and images/`respo
 (refused by the route with a 422). `run_at` may be at most `AURA_AGENT_TASKS_MAX_SCHEDULE_AHEAD_S`
 away (24 h), which also bounds how stale the stored grant can get.
 
+**What the spec carries is a decision per field (KAN-197).** Approve, retry and a queued run rebuild
+the turn from the spec, so a `TurnRequest` field the spec does not write resets to its default when
+the task runs -- for a trust or grant field, a widening (a tainted turn resumes clean). In
+`tasks/runner.py` every `TurnRequest` field is in exactly one of `PERSISTED_FIELDS`, `REBUILT_FIELDS`
+(from the task record), `NOT_CARRIED_FIELDS` (per-request objects, dropped on purpose, each with its
+reason) or `REFUSED_IF_SET_FIELDS`. `turn_to_spec` **refuses to enqueue** (422, `TurnNotQueueableError`,
+the reserved message given back) a turn whose refused field is not at its default: `inherited_taint`,
+`handoff_context`, `delegated_tool_prefixes`, `delegated_risk_ceiling`, `delegation_depth`,
+`host_device_id`, `images`, `response_schema`, `pinned_model`, `confirm_model_override`, `retry_of`,
+`route`, `workload`. No current producer sets them (the task route forbids unknown fields and
+`build_task_turn` clears connector sign-ins), so today this guards the next producer.
+`tests/unit/test_task_spec_roundtrip.py` is a reflection test over `dataclasses.fields(TurnRequest)`:
+a new field fails it until someone classifies it, and every persisted field is round-tripped with a
+non-default value. **A queued task is charged to the plan like a live turn.** `on_tokens` and `admit_child` are callables
+bound to the submitting request, so the spec stores what they were built from instead,
+`plan_charge` (`workspace_id`, `period`), and `KernelTaskRunner` rebuilds both with
+`PlanService.charge_hooks` when the task runs (retry and approve included). Its tokens count against
+the person's monthly allowance, so the next submit is refused once they cross it, and a background
+child it starts reserves a message. The period is the one the task was admitted in.
+
+A task submitted as a **custom agent** keeps it. The spec stores the agent's *id* (not the agent),
+and `KernelTaskRunner` looks it up again, under the task's owner, when the task runs, so an edit made
+after submission applies and the agent only ever narrows its base persona. If the agent no longer
+exists the task fails (`agent_not_found`, not retryable) rather than run as the wider base persona;
+approving a task whose agent is gone answers 404. A task stored before the spec carried the id still
+has it as `persona`, which is enough to run it as that agent.
+
 `AgentTaskQueue` (`aura_core/tasks/queue.py`) decides *when* a task may start and hands it to
 `KernelTaskRunner`, which calls `kernel.run`:
 
@@ -65,12 +92,88 @@ away (24 h), which also bounds how stale the stored grant can get.
   `Retry-After` and creates nothing (its idempotency key is released).
 - **`run_at`**: invisible to the picker until its time; a past time means now.
 - **Lifecycle**: started in `Container.startup()`, stopped first in `Container.shutdown()`. `stop`
-  cancels running work and marks every task it holds `failed` / `server_shutdown`
-  (`retryable: true`), so none is left reading `running` for a process that is gone.
-- **Heartbeat**: the owning process refreshes `heartbeat_at` for tasks it holds. A queued or
-  running task whose heartbeat is older than `AURA_AGENT_TASKS_STALE_AFTER_S` is *reported* as
-  `failed` / `interrupted` (`retryable: true`) by any worker that reads it. This is how a crash
-  shows up, since a crash cannot mark anything.
+  cancels running work and marks it `failed` / `server_shutdown` (`retryable: true`), so none is
+  left reading `running` for a process that is gone. A task it had **not started** (including a
+  scheduled one with a future `run_at`) is not failed: it stays `queued`, marked held by nobody
+  (`orphaned`), with its reservation kept on the side (KAN-191).
+- **Recovery** (KAN-191): `start()`, and then the heartbeat loop every `stale_after_s / 2`, scans an
+  all-owners index of the newest `AURA_AGENT_TASKS_RECOVER_WINDOW` tasks for queued or running ones
+  that no process vouches for (handed back by a clean stop, or heartbeat older than
+  `AURA_AGENT_TASKS_STALE_AFTER_S`). One worker wins each claim (an atomic `incr`). A **waiting**
+  one is put back in that worker's queue (its `run_at` still applies; at most
+  `AURA_AGENT_TASKS_MAX_RECOVERIES` times, then it is failed). A **running** one is never re-run --
+  it may already have acted -- it becomes `failed` / `interrupted` (`retryable: true`), its
+  reserved message is given back once, and the finished notification is sent, with no one having
+  to poll it. A read of a stale task (`GET`) does the same through the same code.
+- **Bounded retries (KAN-192)**: a task may have `AURA_AGENT_TASKS_MAX_ATTEMPTS` runs (default 5).
+  A failure on the last one is recorded non-retryable with `details.dead_letter`, and `/retry`
+  past the cap is `409 task_not_retryable` (`details.reason: max_attempts`). A retry runs the whole
+  turn again, so it is refused when the failed attempt already let a side-effecting tool through:
+  the tool registry notes that (`domain/side_effects.py`) at the write-ahead audit point, the queue
+  stores `side_effects` on the task as it happens (a crash cannot lose it) and records the failure
+  non-retryable with `details.side_effects_ran` / `side_effect_tools`; `/retry` answers 409
+  (`reason: side_effects_ran`). **Automatic retry** is opt-in (`AURA_AGENT_TASKS_AUTO_RETRIES`,
+  default 0): after a *transient* failure (`rate_limited`, `overloaded`, `all_providers_failed`,
+  `server_shutdown`; never a timeout, a refusal or a budget stop) that changed nothing outside AURA
+  and is still under the attempt cap, the queue puts the task back as `queued` with a `run_at`
+  one jittered backoff away (base doubled each time, capped, never sooner than the provider's
+  `retry_after`), keeping its reserved message; it fires no finished notification until the last
+  run. A restart hands the task to the next process instead of waiting in this one. A person's
+  `POST /retry` is not counted against the automatic bound.
+- **Stopped mid-tool (KAN-199)**: cancel and the task timeout are hard stops. The tool registry
+  notes a side-effecting call when it starts and clears it when the call answers (it returns, or
+  fails cleanly). A call a cancel or timeout interrupts stays *in flight*, so the record says what
+  it cannot know: a cancelled task's `result.outcome_unknown` lists those tools, a timeout or
+  shutdown failure carries `error.details.outcome_unknown` and `in_flight_tools`, and a task whose
+  process died after a side effect reads `interrupted` with `outcome_unknown`, not retryable. The
+  `/retry` refusal repeats the list. A **cancel asks first**: the queue sets a stop token the agent
+  loop's gate reads before it admits each step (`domain/cooperative_stop.py`), so the step in
+  flight finishes, nothing further starts, and the task ends `cancelled` with
+  `result.stopped_at: "step_boundary"` and what it had done. Only if the task is still running
+  `AURA_AGENT_TASKS_CANCEL_GRACE_S` (default 3; 0 = cut off at once) later is it cancelled hard,
+  and that is the case the `outcome_unknown` record above is for. A task that is in a model call
+  or a tool longer than the grace period, or that runs no agent loop, is still cut off after it.
+  A stop that arrives after the last step does not turn a completed task into a cancelled one.
+- **Queue health is visible (KAN-198)**: every final state of a task is counted once, where its
+  record is written -- `aura_agent_tasks_total{status,error_kind}` (a timeout, an `interrupted`
+  restart, a cancel, a dead letter, a failure each have their own series; `error_kind` is the
+  recorded `error.kind`, and anything outside `[a-z][a-z0-9_]*` is `other`, so a label can never
+  carry free text). An attempt that is retried automatically is not a failed task: it counts in
+  `aura_agent_task_retries_total{error_kind}` and the task counts again only when it finishes.
+  `aura_agent_task_queue_wait_seconds` is the wait before a run starts (from creation, or from the
+  retry's `run_at`), `aura_agent_tasks_dead_lettered_total` the tasks that used their attempts.
+  The fleet's picture is read from the shared store at scrape time (`refresh_scrape_gauges`), so every
+  worker reports the same fleet: `aura_agent_tasks_queued`, `aura_agent_tasks_running`,
+  `aura_agent_tasks_stale` (running, heartbeat silent, not yet settled by recovery) and
+  `aura_agent_task_oldest_queued_age_seconds` (a task waiting out a retry backoff is not counted).
+  `/health/ready` carries the same numbers as `task_queue` (with this process's `running`/`queued`),
+  informational only: a backlog never takes a healthy gateway out of rotation. The fleet view is
+  bounded by `AURA_AGENT_TASKS_RECOVER_WINDOW` newest tasks, so a very deep backlog reads as a floor.
+  This process's own counts are `aura_agent_tasks_running_here` / `_queued_here`, refreshed each turn
+  of the run loop, for telling which worker is stuck. Alert rules (`deploy/monitoring/alerts/aura.yml`,
+  copied to `control/assets/aura-alerts.yml`): `AuraTaskQueueBacklog` (oldest wait over 10 min),
+  `AuraTaskRunnerSilent`, `AuraTasksInterrupted`, `AuraTasksDeadLettered`, `AuraTasksTimingOut`.
+  Their thresholds are first guesses, unproven against real traffic.
+- **Per-user cap across workers (KAN-195)**: `AURA_AGENT_TASKS_MAX_CONCURRENT_PER_USER` is held in
+  the shared cache, not per process. Each of a user's running places is a lease on its own key
+  (an atomic `incr`; `1` means the caller took it), refreshed by the owner's heartbeat and expiring
+  `stale_after_s` after the last refresh, so a worker that died does not hold one for ever. A
+  worker that picks a task whose owner's places are all held puts it back for about a second
+  instead of running it. If the cache cannot be reached the task runs under that process's own cap
+  (a cache outage should not stop every task). `AURA_AGENT_TASKS_MAX_QUEUED_PER_USER` is counted
+  across workers too: a submit reads the owner's waiting tasks from the shared store (a task whose
+  worker went silent does not count) and is refused `429 task_queue_full` (`scope: user`) at the
+  limit. It is a read before a write, so workers admitting at the same instant can overshoot by up
+  to the number of workers; it does not drift. **`MAX_CONCURRENT` and `MAX_QUEUED` are one worker's
+  capacity by default** (its CPU, its memory, the entries it holds), so with N workers the fleet's
+  totals are N times those values. `AURA_AGENT_TASKS_SHARED_LIMITS=true` makes them the fleet's:
+  running places are leases in the shared cache (as the per-user ones are) and a submit counts every
+  owner's waiting tasks among the newest 1000 created. It is opt-in because it changes capacity:
+  4 workers at the default `MAX_CONCURRENT=2` run up to 8 tasks today and would run 2, so raise
+  the values when turning it on. A submit then reads up to 1000 records, so it costs more than
+  the per-user count.
+- **Heartbeat**: the owning process refreshes `heartbeat_at` for tasks it holds. This is how a
+  crash shows up, since a crash cannot mark anything.
 - **Cancel across workers**: a cancel that reaches a worker that is not running the task flags the
   shared record; the owner's heartbeat loop stops the work within `heartbeat_s`.
 
@@ -82,9 +185,11 @@ the newest 200 tasks per user.
 
 **What a dropped connection does not lose, and what a restart does.** The task runs inside the
 gateway process; the connection that submitted it is not involved, and the record is shared, so any
-worker can answer a poll. A **server restart or crash does** lose queued and running tasks: they
-read `failed` / `interrupted` and the client resubmits. Surviving a restart needs a durable job
-table, which is a migration this change was told not to make (see "Not yet proven").
+worker can answer a poll. A **server restart** keeps queued and scheduled tasks (see Recovery above);
+a **crash or restart** while a task is *running* fails it `interrupted` and the client resubmits. The
+cache is Redis in production; with the in-memory cache nothing outlives the process. The recovery scan
+reads an index of the newest tasks, not every key, so a task older than that window is not recovered
+(it still reads `failed` / `interrupted` when polled).
 
 ### 2. Idempotent replay (row 91)
 
@@ -271,7 +376,8 @@ offer a retry under a **new** key (the old key returns the failed task). On `429
 
 ## Consequences
 
-- Tasks do not survive a server restart (they fail as `interrupted`/`server_shutdown`, retryably).
+- A task that was *running* does not survive a restart (it fails as `interrupted`/`server_shutdown`,
+  retryably); a queued or scheduled one does (KAN-191).
 - Queue and concurrency limits are **per gateway process**; with N workers the effective ceilings are
   N times the setting. The shared record is what lets any worker answer a poll.
 - Task records, usage records, idempotency claims and previews share the cache with the LLM cache. On

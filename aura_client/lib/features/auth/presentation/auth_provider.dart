@@ -18,7 +18,10 @@ import 'package:aura_client/core/config/app_links.dart';
 import 'package:aura_client/core/config/backend_url_provider.dart';
 import 'package:aura_client/core/config/config.dart';
 import 'package:aura_client/core/database/database_provider.dart';
+import 'package:aura_client/core/notifications/push_registrar.dart';
+import 'package:aura_client/core/platform/tab_coordinator.dart';
 import 'package:aura_client/core/security/aura_secure_storage.dart';
+import 'package:aura_client/core/security/encryption_service.dart';
 import 'package:aura_client/core/sync/sync_client.dart';
 import 'package:aura_client/core/undo/undoable_deletes.dart';
 
@@ -89,8 +92,72 @@ class AuthNotifier extends AsyncNotifier<UserProfile?> {
   /// Windows have no Firebase or google_sign_in plugin and keep the loopback desktop flow below.
   IdentityService get _identity => ref.read(identityServiceProvider);
 
+  /// Other tabs of the web app share this tab's storage, database and identity (W-03): what they
+  /// announce, and the moment this tab is looked at again, are the cues that the account it shows
+  /// is no longer the one the browser holds.
+  @visibleForTesting
+  void watchOtherTabs() {
+    final tabs = ref.read(tabCoordinatorProvider);
+    final messages = tabs.messages.listen((message) {
+      final current = state.value;
+      if (current == null || current.id == _mockUserId) return;
+      if (message.type == TabMessage.signedOut) {
+        unawaited(endSessionFromOtherTab());
+      } else if (message.type == TabMessage.sessionStarted && message.data['uid'] != current.id) {
+        unawaited(endSessionFromOtherTab());
+      }
+    });
+    final visible = tabs.becameVisible.listen((_) => unawaited(recheckIdentity()));
+    ref.onDispose(() {
+      messages.cancel();
+      visible.cancel();
+    });
+  }
+
+  /// A tab that was hidden may have missed a broadcast: compare what it shows with what the
+  /// browser's storage says is signed in, and end the session here if they differ.
+  Future<void> recheckIdentity() async {
+    final current = state.value;
+    if (current == null || current.id == _mockUserId) return;
+    try {
+      final storedId = await _storage.read(key: 'user_id');
+      // Re-read the state: the check awaited, and a sign-in or out may have happened since.
+      if (state.value?.id != current.id) return;
+      if (storedId == null || storedId.isEmpty || storedId != current.id) {
+        await endSessionFromOtherTab();
+      }
+    } catch (e) {
+      debugPrint("[Auth] identity re-check failed (continuing): $e");
+    }
+  }
+
+  /// Another tab signed out, deleted the account or signed in as somebody else. Ends *this tab's*
+  /// session without touching anything shared: the tokens, keys, database and preferences in
+  /// storage belong to whatever that tab did (it may already have started a new session), and
+  /// the old session's token was revoked there. This tab only drops what it holds in memory --
+  /// access token, keys, queued work, sync timers (they stop with the signed-in state) -- and
+  /// shows the login page (W-03).
+  Future<void> endSessionFromOtherTab() async {
+    final current = state.value;
+    if (current == null || current.id == _mockUserId) return;
+    debugPrint("[Auth] another tab changed the session -- ending it in this tab");
+    ref.read(tokenManagerProvider).endLocally();
+    ref.read(undoableDeletesProvider.notifier).discardAll();
+    EncryptionService.releaseKeysInMemory();
+    ref.read(agentTaskOutboxProvider.notifier).releaseInMemory();
+    ref.invalidate(knowledgeViewModelProvider);
+    ref.invalidate(gmailViewModelProvider);
+    ref.invalidate(gitHubViewModelProvider);
+    ref.invalidate(driveViewModelProvider);
+    ref.invalidate(activeWorkspaceProvider);
+    ref.read(sessionExpiredProvider.notifier).set(true);
+    ref.read(sessionEndedForPlanProvider.notifier).set(false);
+    state = const AsyncValue.data(null);
+  }
+
   @override
   FutureOr<UserProfile?> build() async {
+    watchOtherTabs();
     if (!supportsNativeGoogleSignIn()) {
       return null;
     }
@@ -326,7 +393,7 @@ class AuthNotifier extends AsyncNotifier<UserProfile?> {
     if (user == null || !user.emailVerified) return false;
     final idToken = await _identity.idToken(forceRefresh: true);
     if (idToken == null) return false;
-    await ref.read(tokenManagerProvider).startSession(idToken);
+    await ref.read(tokenManagerProvider).startSession(idToken, ownerUid: user.uid);
     await _storage.write(key: 'auth_token', value: idToken);
     return true;
   }
@@ -357,7 +424,7 @@ class AuthNotifier extends AsyncNotifier<UserProfile?> {
       // rather than leaving the user on a session nothing can renew. Only a refusal stops the
       // sign-in: offline, or a device that failed attestation (main.dart's banner, C1), still
       // gets in and keeps everything that works without the backend.
-      final outcome = await ref.read(tokenManagerProvider).startSession(idToken);
+      final outcome = await ref.read(tokenManagerProvider).startSession(idToken, ownerUid: user.uid);
       if (outcome == SessionStart.refused) {
         await _abandonIdentity();
         throw const SignInRefused();
@@ -484,11 +551,18 @@ class AuthNotifier extends AsyncNotifier<UserProfile?> {
     ref.read(sessionExpiredProvider.notifier).set(false);
     ref.read(sessionEndedForPlanProvider.notifier).set(false);
     final previous = await _storage.read(key: 'user_id');
-    if (previous != null && previous.isNotEmpty && previous != newUserId) {
+    // A sign-out whose data wipe failed removed `user_id` all the same, so the line above sees
+    // nobody: the marker it left says the rows are still there (W-08).
+    final wipePending = await _storage.read(key: _pendingWipeKey) != null;
+    if (wipePending || (previous != null && previous.isNotEmpty && previous != newUserId)) {
       await ref.read(databaseProvider).wipeUserData();
       await ref.read(activeWorkspaceProvider.notifier).clear();
+      await _storage.delete(key: _pendingWipeKey);
+      ref.read(signOutWipeFailedProvider.notifier).set(false);
     }
   }
+
+  static const _pendingWipeKey = 'pending_local_data_wipe';
 
   Future<void> signOut() async {
     state = const AsyncValue.loading();
@@ -500,6 +574,12 @@ class AuthNotifier extends AsyncNotifier<UserProfile?> {
       debugPrint("[Auth] pending deletes before sign-out failed (continuing): $e");
     }
     await _abandonIdentity(); // also fine when this device never used the identity provider
+    // Stop alerts for this install while the token still works. Best effort and bounded.
+    try {
+      await ref.read(pushRegistrarProvider).unregister();
+    } catch (e) {
+      debugPrint("[Auth] push unregister before sign-out failed (continuing): $e");
+    }
 
     // Last chance to upload offline edits before they are wiped below.
     // Best effort and bounded: signing out must work offline too, and an
@@ -554,36 +634,58 @@ class AuthNotifier extends AsyncNotifier<UserProfile?> {
     return result;
   }
 
+  /// Ends this device's session. Best effort, step by step (W-08): every step has its own try,
+  /// the stored credentials are removed whatever failed before, and the person always ends on
+  /// the login state. A failed local data wipe (for instance the browser's database worker is
+  /// unavailable) leaves a marker so the next sign-in wipes the rows before anyone sees them,
+  /// and raises [signOutWipeFailedProvider] for the login page to say so.
   Future<void> _clearThisDevice({required bool revoke}) async {
-    // Revokes the refresh token server-side (when [revoke]), then clears
-    // TokenManager's in-memory access/refresh token cache — without the
-    // latter, a still-valid (up to 15min) cached v2 access token from the
-    // outgoing session could authenticate v2 API calls as the wrong user if
-    // a different account signs in before the app restarts.
-    await ref.read(tokenManagerProvider).clear(revoke: revoke);
+    var wiped = true;
+    Future<void> step(String what, Future<void> Function() action, {bool isWipe = false}) async {
+      try {
+        await action();
+      } catch (e) {
+        debugPrint("[Auth] sign-out step failed ($what), continuing: $e");
+        if (isWipe) wiped = false;
+      }
+    }
 
-    // The local DB is not keyed by user, so the next account to sign in
-    // would otherwise inherit this one's data, unsynced outbox and cursor.
-    await ref.read(databaseProvider).wipeUserData();
+    try {
+      // Revokes the refresh token server-side (when [revoke]), then clears
+      // TokenManager's in-memory access/refresh token cache -- without the
+      // latter, a still-valid (up to 15min) cached v2 access token from the
+      // outgoing session could authenticate v2 API calls as the wrong user if
+      // a different account signs in before the app restarts.
+      await step('tokens', () => ref.read(tokenManagerProvider).clear(revoke: revoke));
 
-    // The next account must not start in this one's team (F2 review #1).
-    await ref.read(activeWorkspaceProvider.notifier).clear();
+      // The local DB is not keyed by user, so the next account to sign in
+      // would otherwise inherit this one's data, unsynced outbox and cursor.
+      await step('local database', () => ref.read(databaseProvider).wipeUserData(), isWipe: true);
 
-    // Nor may it replay this one's queued agent tasks (they are saved locally, not in the DB).
-    await ref.read(agentTaskOutboxProvider.notifier).clear();
+      // The next account must not start in this one's team (F2 review #1).
+      await step('active workspace', () => ref.read(activeWorkspaceProvider.notifier).clear());
 
-    // App-wide view models that hold this account's server data in memory: their next reader
-    // must load for the next account, not show this one's (audit C2).
-    ref.invalidate(knowledgeViewModelProvider);
-    ref.invalidate(gmailViewModelProvider);
-    ref.invalidate(gitHubViewModelProvider);
-    ref.invalidate(driveViewModelProvider);
+      // Nor may it replay this one's queued agent tasks (they are saved locally, not in the DB).
+      await step('agent task queue', () => ref.read(agentTaskOutboxProvider.notifier).clear(),
+          isWipe: true);
 
-    await _storage.deleteAll();
-    // Shared storage also drops the DB encryption-key copy. Tokens must be
-    // re-issued on login; EncryptionService restores the Drift key from
-    // `.aura_db_key` on the next init() so encrypted rows stay readable.
-    state = const AsyncValue.data(null);
+      // App-wide view models that hold this account's server data in memory: their next reader
+      // must load for the next account, not show this one's (audit C2).
+      ref.invalidate(knowledgeViewModelProvider);
+      ref.invalidate(gmailViewModelProvider);
+      ref.invalidate(gitHubViewModelProvider);
+      ref.invalidate(driveViewModelProvider);
+    } finally {
+      // Shared storage also drops the DB encryption-key copy. Tokens must be
+      // re-issued on login; EncryptionService restores the Drift key from
+      // `.aura_db_key` on the next init() so encrypted rows stay readable.
+      await step('stored credentials', () => _storage.deleteAll());
+      if (!wiped) {
+        await step('wipe marker', () => _storage.write(key: _pendingWipeKey, value: '1'));
+      }
+      ref.read(signOutWipeFailedProvider.notifier).set(!wiped);
+      state = const AsyncValue.data(null);
+    }
   }
 
   Future<String?> getIdToken() async {
@@ -629,4 +731,10 @@ final sessionExpiredProvider =
 /// longer includes the desktop Engineer (`X-Aura-Refusal: plan_required` on `/refresh`, WP11).
 /// Cleared with it by the next sign-in.
 final sessionEndedForPlanProvider =
+    NotifierProvider<SessionExpiredNotifier, bool>(SessionExpiredNotifier.new);
+
+/// Set when the last sign-out could not erase this device's local data (W-08): the account is
+/// signed out, the stored credentials are gone, but its cached rows may still be on disk until
+/// the next sign-in removes them. The login page says so, without blocking anything.
+final signOutWipeFailedProvider =
     NotifierProvider<SessionExpiredNotifier, bool>(SessionExpiredNotifier.new);

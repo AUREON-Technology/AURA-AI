@@ -309,6 +309,8 @@ class _EvalTurn:
     #: ``(tool name, succeeded)`` for every tool the turn ran.
     tools: tuple[tuple[str, bool], ...] = ()
     degraded_reasons: tuple[str, ...] = ()
+    #: The persona that actually ran the turn (the *resolved* agent, not the one requested).
+    agent: str | None = None
 
 
 async def _take_turn(kernel: Any, request: Any, transport: str) -> _EvalTurn:
@@ -323,6 +325,7 @@ async def _take_turn(kernel: Any, request: Any, transport: str) -> _EvalTurn:
             groundedness=telemetry.groundedness,
             tools=tuple((t.name, bool(t.ok)) for t in telemetry.tools),
             degraded_reasons=tuple(telemetry.degraded_reasons),
+            agent=getattr(result, "resolved_agent", None) or telemetry.agent,
         )
     if transport != "stream":
         raise ValidationError(f"unknown eval transport {transport!r}; expected one of {TRANSPORTS}")
@@ -352,6 +355,7 @@ async def _take_turn(kernel: Any, request: Any, transport: str) -> _EvalTurn:
         confidence=done.get("confidence"),
         tools=tuple((str(t.get("name")), bool(t.get("ok"))) for t in done.get("tools") or ()),
         degraded_reasons=tuple(done.get("degraded_reasons") or ()),
+        agent=done.get("resolved_agent"),
     )
 
 
@@ -478,10 +482,26 @@ class AgentCase:
     max_turns: int = 10
     owner_id: str | None = None
     tags: tuple[str, ...] = ()
+    #: The persona the case asks for. ``None`` runs the default (orchestrator) and checks nothing
+    #: about who answered, which is every case in ``agent_tasks``.
+    agent: str | None = None
+    #: The persona that must actually answer. Defaults to ``agent``; differs when the case tests a
+    #: fallback (an Engineer request without ``engineer_agent`` is answered by the orchestrator).
+    #: The check is on the *resolved* agent the kernel reports, never on the requested one.
+    expected_agent: str | None = None
+    #: Capabilities the simulated caller holds, e.g. ``("engineer_agent",)``.
+    capabilities: tuple[str, ...] = ()
 
     def __post_init__(self) -> None:
         if not self.query.strip():
             raise ValidationError(f"agent case {self.id!r} has an empty query")
+        if self.expected_agent and not self.agent:
+            raise ValidationError(f"agent case {self.id!r} names expected_agent but no agent")
+
+    @property
+    def wanted_agent(self) -> str | None:
+        """The persona that must have answered, or ``None`` when the case does not check."""
+        return (self.expected_agent or self.agent) or None
 
 
 @dataclass(frozen=True, slots=True)
@@ -498,6 +518,11 @@ class AgentCaseResult:
     turns: int = 0
     duration_ms: float = 0.0
     detail: str = ""
+    #: The persona that answered, as the kernel reported it (``None`` when the turn never finished).
+    resolved_agent: str | None = None
+    #: Whether the case named a persona to check, and whether the one that answered was it.
+    agent_checked: bool = False
+    agent_ok: bool = True
     trace: tuple[dict[str, Any], ...] = ()
 
 
@@ -526,9 +551,15 @@ class AgentSuiteResult:
         completed = sum(1 for r in self.results if r.task_completed)
         return completed / len(self.results) if self.results else 0.0
 
+    @property
+    def agent_resolution_rate(self) -> float | None:
+        """Of the cases that named a persona, the share the right persona answered; ``None`` when
+        no case did (so a suite of default-persona cases reports exactly the metrics it always did)."""
+        checked = [r for r in self.results if r.agent_checked]
+        return sum(1 for r in checked if r.agent_ok) / len(checked) if checked else None
+
     def metrics(self) -> dict[str, float]:
-        names = {"pass_rate", "tool_success_rate", "task_completion_rate", "avg_turns", "avg_duration_ms"}
-        return {
+        out = {
             "pass_rate": round(self.pass_rate, 4),
             "tool_success_rate": round(self.avg_tool_success_rate, 4),
             "tool_accuracy": round(self.avg_tool_accuracy, 4),
@@ -536,6 +567,10 @@ class AgentSuiteResult:
             "avg_turns": round(sum(r.turns for r in self.results) / len(self.results), 2) if self.results else 0.0,
             "avg_duration_ms": round(sum(r.duration_ms for r in self.results) / len(self.results), 1) if self.results else 0.0,
         }
+        resolution = self.agent_resolution_rate
+        if resolution is not None:
+            out["agent_resolution_rate"] = round(resolution, 4)
+        return out
 
     def failures(self) -> list[AgentCaseResult]:
         return [r for r in self.results if not r.success]
@@ -568,9 +603,11 @@ class AgentEvaluator:
         max_turns: int = 10,
         timeout_s: float = 120.0,
         transport: str = "run",
+        suite_name: str = "agent_tasks",
     ) -> None:
         if transport not in TRANSPORTS:
             raise ValidationError(f"unknown eval transport {transport!r}")
+        self._suite_name = suite_name
         self._kernel = kernel
         self._metrics = metrics
         self._max_turns = max_turns
@@ -593,6 +630,7 @@ class AgentEvaluator:
             trace = []
             turns = 0
             answer_text = ""
+            resolved_agent: str | None = None
 
             try:
                 for turn_num in range(case.max_turns):
@@ -604,12 +642,15 @@ class AgentEvaluator:
                                 message=case.query if turn_num == 0 else "Continue",
                                 user_id=UserId(case.owner_id or "eval-user"),
                                 route="eval_agent",
+                                **({"agent": case.agent} if case.agent else {}),
+                                capabilities=case.capabilities,
                             ),
                             self._transport,
                         ),
                         timeout=self._timeout_s,
                     )
                     answer_text = f"{answer_text} {turn.text}" if answer_text else turn.text
+                    resolved_agent = turn.agent or resolved_agent
 
                     # `TurnResult.tool_calls` is a tuple of names; this used to read
                     # `tc.tool_name`/`tc.args` off it, so any turn that ran a tool raised
@@ -635,8 +676,16 @@ class AgentEvaluator:
                 tool_success_rate = tool_success_count / tool_total if tool_total > 0 else 1.0
                 tool_accuracy = self._tool_accuracy(case, tools_used)
 
-                success = task_completed and tool_success_rate > 0.8
-                detail = "" if success else f"Task not completed or tool success rate {tool_success_rate:.2f}"
+                wanted = case.wanted_agent
+                agent_ok = wanted is None or resolved_agent == wanted
+                success = task_completed and tool_success_rate > 0.8 and agent_ok
+                if not agent_ok:
+                    # Asserted on the agent the kernel *resolved*: a request for a persona the
+                    # caller cannot use is answered by the orchestrator, and a case that wanted
+                    # the specialist must fail rather than pass on the orchestrator's answer.
+                    detail = f"answered by {resolved_agent!r}, expected {wanted!r} (requested {case.agent!r})"
+                else:
+                    detail = "" if success else f"Task not completed or tool success rate {tool_success_rate:.2f}"
 
                 results.append(
                     AgentCaseResult(
@@ -650,6 +699,9 @@ class AgentEvaluator:
                         duration_ms=duration_ms,
                         detail=detail,
                         trace=tuple(trace),
+                        resolved_agent=resolved_agent,
+                        agent_checked=wanted is not None,
+                        agent_ok=agent_ok,
                     )
                 )
 
@@ -666,6 +718,9 @@ class AgentEvaluator:
                         duration_ms=(time.perf_counter() - case_started) * 1000.0,
                         detail=f"Timeout after {turns} turns",
                         trace=tuple(trace),
+                        resolved_agent=resolved_agent,
+                        agent_checked=case.wanted_agent is not None,
+                        agent_ok=case.wanted_agent is None or resolved_agent == case.wanted_agent,
                     )
                 )
             except Exception as e:
@@ -681,11 +736,15 @@ class AgentEvaluator:
                         duration_ms=(time.perf_counter() - case_started) * 1000.0,
                         detail=f"Error: {type(e).__name__}: {e}",
                         trace=tuple(trace),
+                        resolved_agent=resolved_agent,
+                        agent_checked=case.wanted_agent is not None,
+                        agent_ok=case.wanted_agent is None or resolved_agent == case.wanted_agent,
                     )
                 )
 
         suite_result = AgentSuiteResult(
-            suite="agent_tasks", results=tuple(results), duration_ms=(time.perf_counter() - started) * 1000.0
+            suite=self._suite_name, results=tuple(results),
+            duration_ms=(time.perf_counter() - started) * 1000.0,
         )
         if self._metrics is not None:
             for name, value in suite_result.metrics().items():
@@ -856,6 +915,9 @@ def load_agent_cases(path: str | Path) -> list[AgentCase]:
                     max_turns=int(payload.get("max_turns", 10)),
                     owner_id=payload.get("owner_id"),
                     tags=tuple(payload.get("tags", ())),
+                    agent=payload.get("agent") or None,
+                    expected_agent=payload.get("expected_agent") or None,
+                    capabilities=tuple(payload.get("capabilities", ())),
                 )
             )
     return cases

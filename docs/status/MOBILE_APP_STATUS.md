@@ -10,6 +10,103 @@ iOS:
 
 Evidence scale and refresh steps: [README.md](README.md).
 
+## Update 2026-12-05 (phone Engineer tab, later phases: blocks, reconnect, joined IDE sessions, projects; branch `anas/aura-ide-phone`)
+
+**BUILT and TESTED locally, client only, not CI-run, not live, not run against a real gateway or IDE.**
+Spec `docs/superpowers/specs/2026-12-05-aura-ide-phone-later-phases-design.md`. Coded against the
+IDE backend contract (`anas/aura-ide-backend`, sections 2 to 5), which is **not on `main`**: on a
+gateway without `/remote/*` each page says so in words and offers nothing it cannot do.
+
+- **Connected desktops and pairing:** `GET /remote/desktops`, a key shown on the phone
+  (`POST /remote/pair/keys`, polled), Disconnect, and **Reconnect** for a link left idle.
+- **Activity** shows command, test and diff blocks (`blocks` on run rows); an unknown block type is
+  skipped. Blocks do not yet show live inside the phone's own Engineer chat.
+- **Joined IDE session** (`/engineer-remote-session/:id`): follows the session by long-poll, shows
+  messages, steps, output and changed files (tap for the IDE-reported diff), Send and Stop as
+  commands, and approvals through the existing approvals banner (`/approvals` + `POST /chat`), never
+  as a command. A 409 `link_idle` offers Reconnect; `desktop_offline` says nothing was sent.
+- **Projects** (Engineer menu): the IDE's projects with computer, branch, file and session counts, and
+  each project's sessions. Read only.
+
+Evidence: see the latest `flutter analyze` / `flutter test` counts in the PR. **Not shown:** following
+a live session, an approval round trip, an idle disconnect on a real clock.
+
+## Update 2026-12-05 (phone Engineer tab: alerts, quiet hours, Remote Control status, changes; branch `anas/aura-ide-phone`)
+
+**BUILT and TESTED locally, not CI-run, not live, not run on a device. Client only: the server routes it reads (quiet hours, run diffs, `/host/devices`, session alerts) are the backend session's and are not on `main`.** Spec
+`docs/superpowers/specs/2026-12-05-aura-ide-phone-design.md`, plan `docs/superpowers/plans/2026-12-05-aura-ide-phone.md`.
+The Engineer menu's **Notifications** and **Remote Control** rows, greyed until now, open real pages:
+
+- **Notifications:** Needs approval, Session finished, Errors and failed tests, and quiet hours
+  (start, end, the phone's time zone). Saving sends every switched-off kind back, so billing and
+  other alerts the page does not show are never turned on.
+- **Push registration (Android only):** `firebase_messaging` behind a small interface; the
+  permission prompt is asked when the first session is started, not at launch; unregistered at
+  sign-out; a tap on an alert opens the session or build. iOS and web register nothing: the
+  repository has no iOS Firebase file or Apple push key. **Whether the live server has push
+  configured (`AURA_PUSH_ENABLED`, a Firebase service-account file) was not checked, so no alert is
+  proven to reach a phone.**
+- **Remote Control** (Engineer menu, and one row under You > Settings on phone and web): paired
+  computers with online or offline and last seen, Disconnect. **No Pair button and no key shown on
+  the phone**: pairing a computer from the phone needs the computer's own daemon to redeem a key,
+  which this change does not build. "Auto-approve file edits" is greyed.
+- **Activity** shows `path +A −R` on a file change and opens its diff. The diff is built from what
+  the Engineer was asked to change, not read from the computer, and the page says so.
+
+Evidence: see the PR description for the counts. **Not shown:** an alert on a locked phone, the
+permission prompt on a device, quiet hours on a real clock at the boundary, screens beside the
+design, right-to-left by eye. The Engineer palette is the grey and `#3170DC` one already on `main`
+(the owner's choice in the shared contract), not the design's navy.
+
+## Update 2026-12-05 (phone Engineer tab, phase 1 screens; branch `Anas/phone-engineer-phase1-screens`)
+
+**TESTED locally (Windows, Flutter 3.44.6), not live, not run on a device or emulator.** Built on
+top of the entry below (which is merged, PR #365):
+
+- **Engineer colours:** every Engineer screen is grey with `#3170DC`; the bottom bar, Copilot and
+  You are unchanged, and the Ask Copilot button is hidden on Engineer screens.
+- **Engineer home** replaces the history page: code sessions (Active, Earlier, archived on
+  request), builds in progress, the computer's state, search, and a menu with everything the tab
+  had. Remote Control and Notifications are shown as not available.
+- **Session page** (`/engineer-session/:id`): transcript, status, approval card, the folder a send
+  works in; it asks before the first reply of a session this phone never ran.
+- **New-session sheet** (**+**): a folder on the paired computer or no code, then the first
+  message. Cloud is shown as not available.
+
+Evidence: `flutter analyze` clean; `flutter test` 2111 passed, 5 skipped, 0 failed.
+**Not shown:** any screen on a device, screens beside the design, right-to-left layout by eye,
+screen-reader output. One thing to check on a device: with the wide test font the approval card's
+buttons overflow in a 420 px view.
+
+## Update 2026-12-05 (phone Engineer tab redesign, phase 1 in part; branch `Anas/phone-engineer-phase1-build-af322c`)
+
+**TESTED locally (Windows, Flutter 3.44.6), not CI-run, not live, not run on a device or emulator.**
+Plan: `docs/superpowers/plans/2026-12-04-aura-engineer-phone-phase1.md` (Tasks 1, 2, 4, 5 and 9).
+
+- **Chat engine:** one reply in flight per conversation instead of one per app; the composer,
+  approval card, suggested actions, attachments and Share with team act on a named conversation.
+  Three changes a Copilot user can notice (mobile, web and the desktop agent panel): attached images
+  now stay with the chat they were attached in instead of following to the next one opened; the
+  card of suggested actions shows only in the chat that produced it, and a send in another chat no
+  longer clears it; and a reply streaming in one chat no longer locks the others, so one person can
+  have several replies being generated at once. The server's per-person limit
+  (`user_max_concurrent_generations`) defaults to none.
+- **Session summaries** (`features/engineering/data/engineer_sessions.dart`): built; no screen
+  shows them yet.
+- **Activity** (`/engineer-activity`) and **Cloud workspaces** (`/engineer-workspaces`) pages
+  exist; no menu links to them yet, and the Engineer tab still shows both lists itself.
+- **Engineer "Projects" are called "Builds"** in English and Arabic.
+- **Not built:** the Engineer colours, Engineer home, session page and new-session sheet (Tasks 3,
+  6, 7, 8). They wait for the desktop Engineer palette and `AuraUnavailable`, not on `main` on
+  2026-12-05.
+
+Evidence: `flutter analyze` clean; `flutter test` 1810 passed, 5 skipped, 0 failed (before the
+change, `a2880aeb`: 1761 passed, 5 skipped); `test/ux`, `test/l10n` and the contrast test 258
+passed; `flutter build web` succeeded; `flutter build apk --release` succeeded (87.7 MB, signed
+with the debug key because this machine has no release signing, never installed). **Not shown:**
+any screen on a device, screens beside the design, the by-hand check that an Engineer send leaves
+Copilot's chat alone, two Copilot chats answering at once against a real server, screen-reader output, right-to-left layout by eye.
+
 ## Update 2026-12-02 (chat UI from the client UX audit, branch `anas/jolly-pasteur-upn4f7`, draft PR #343)
 
 **TESTED locally (Flutter 3.44.6: `flutter analyze` clean, `flutter test` 1719 passed, 4 skipped), not live, not tried on a device.** Findings F1–F8 of a UI/UX audit against Claude's clients:

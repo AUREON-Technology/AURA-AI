@@ -197,3 +197,34 @@ async def test_the_billing_cycle_queries_skip_payments_whose_workspace_was_erase
     assert ids["received"] not in {p.id for p in await store.received()}
     orphan = await store.get(ids["pending"])
     assert orphan is not None and orphan.workspace_id is None
+
+
+# -- KAN-80: the global guard ---------------------------------------------------------------------
+
+
+async def test_a_downgrade_past_a_data_deleting_revision_needs_the_flag(head_url) -> None:
+    """Refused before anything runs, so the revision and the data are untouched."""
+    import asyncpg
+
+    conn = await asyncpg.connect(head_url)
+    try:
+        before = await _revision(conn)
+    finally:
+        await conn.close()
+
+    refused = alembic(head_url, "downgrade", "0018", allow_destructive=False)
+    assert refused.returncode != 0
+    assert "AURA_ALLOW_DESTRUCTIVE_DOWNGRADE" in refused.stderr + refused.stdout
+
+    conn = await asyncpg.connect(head_url)
+    try:
+        assert await _revision(conn) == before, "a refused downgrade must change nothing"
+    finally:
+        await conn.close()
+
+
+async def test_the_flag_lets_a_downgrade_run_and_upgrades_never_need_it(head_url) -> None:
+    allowed = alembic(head_url, "downgrade", "0018", allow_destructive=True)
+    assert allowed.returncode == 0, allowed.stderr[-2000:]
+    again = alembic(head_url, "upgrade", "head", allow_destructive=False)
+    assert again.returncode == 0, again.stderr[-2000:]

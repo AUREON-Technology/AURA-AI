@@ -17,7 +17,7 @@ from dataclasses import replace
 from pathlib import Path
 from typing import Callable
 
-from . import junit
+from . import container_diag, junit
 from .config import QA_ROOT, REPO_ROOT, Registry, Suite
 from .model import CONFIRMED, ENVIRONMENT, SUSPECTED, Failure, Status, SuiteResult
 from .redact import redact, redact_tree
@@ -140,6 +140,8 @@ class Runner:
         self._stack_error = ""
         self._volume = ""
         self._volume_lock = threading.Lock()
+        #: suite id -> the one-line account of how its container ended (see container_diag).
+        self._container_facts: dict[str, str] = {}
 
     @property
     def snapshot(self) -> Path:
@@ -338,7 +340,9 @@ class Runner:
             if error:
                 return 127, error
             name = f"aura-qa-{self.run_id}-{suite.id}".lower().replace(":", "-")
-            cmd = ["docker", "run", "--rm", "--name", name,
+            # Not --rm: the daemon's own record of how it ended (OOMKilled) is read before the
+            # container is removed in the finally below.
+            cmd = ["docker", "run", "--name", name,
                    "-v", f"{self.source_mount(image)}:/work", "-v", f"{out}:/out",
                    "-w", f"/work/{suite.cwd}".rstrip("/.")]
             if suite.network:
@@ -365,15 +369,27 @@ class Runner:
         posix_container = suite.runner == "container" and os.name == "posix"
         if posix_container:
             out.chmod(0o777)  # images with their own non-root user (ZAP) must be able to write
-        with output_path.open("wb") as sink:
-            process = subprocess.Popen(cmd, cwd=cwd, env=env, stdout=sink, stderr=subprocess.STDOUT)
-            try:
-                code: int | None = process.wait(timeout=timeout)
-            except subprocess.TimeoutExpired:
-                code = None
-                if name:
-                    _ok(["docker", "kill", name])
-                _kill_tree(process)
+        watcher = container_diag.Watcher(name) if suite.runner == "container" else None
+        try:
+            with output_path.open("wb") as sink:
+                process = subprocess.Popen(cmd, cwd=cwd, env=env, stdout=sink, stderr=subprocess.STDOUT)
+                try:
+                    if watcher:
+                        watcher.__enter__()
+                    code: int | None = process.wait(timeout=timeout)
+                except subprocess.TimeoutExpired:
+                    code = None
+                    if name:
+                        _ok(["docker", "kill", name])
+                    _kill_tree(process)
+                finally:
+                    if watcher:
+                        watcher.__exit__(None, None, None)
+            if watcher:
+                self._record_container_facts(suite, out, name, code, watcher)
+        finally:
+            if watcher:
+                container_diag.remove(name)
         if posix_container:
             # On Linux the container's files are owned by its user; hand them back so the
             # evidence can be redacted and uploaded.
@@ -382,6 +398,15 @@ class Runner:
         output = redact(output_path.read_text(encoding="utf-8", errors="replace"))
         output_path.write_text(output, encoding="utf-8")
         return code, output
+
+    def _record_container_facts(self, suite: Suite, out: Path, name: str, code: int | None, watcher) -> None:
+        """Keep what the daemon and the sampler know about how the container ended. Never raises."""
+        try:
+            facts = container_diag.describe(code, container_diag.oom_killed(name), watcher)
+            (out / "container-diagnostics.json").write_text(json.dumps(facts, indent=2), encoding="utf-8")
+            self._container_facts[suite.id] = container_diag.summary(facts)
+        except Exception:  # noqa: BLE001 -- evidence about a failure must not become a new failure
+            self._container_facts.pop(suite.id, None)
 
     def _collect(self, suite: Suite, result: SuiteResult, out: Path, code: int | None, output: str) -> None:
         result.exit_code = code
@@ -416,6 +441,9 @@ class Runner:
         elif code != 0:
             result.status = Status.ERROR
             result.reason = f"exit {code} with no failing test reported"
+            facts = self._container_facts.get(suite.id)
+            if facts:
+                result.reason += f" ({facts})"
             result.failures.append(Failure(suite.id, result.reason, output[-6000:], kind=ENVIRONMENT))
         elif counts.total == 0:
             result.status, result.reason = Status.NOT_RUN, "collected no tests"

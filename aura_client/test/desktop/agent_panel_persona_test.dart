@@ -10,7 +10,7 @@ import 'package:aura_client/core/workspaces/active_workspace.dart';
 import 'package:aura_client/desktop/agent/agent_panel.dart';
 import 'package:aura_client/desktop/events/ide_event_bus.dart';
 import 'package:aura_client/desktop/state/state_notifiers.dart';
-import 'package:aura_client/features/chat/data/agent_config_repository.dart';
+import 'package:aura_client/features/chat/data/active_agent.dart';
 import 'package:aura_client/features/chat/data/agents_repository.dart';
 import 'package:aura_client/features/chat/presentation/widgets/chat_composer.dart';
 import 'package:drift/native.dart';
@@ -111,6 +111,10 @@ void main() {
     final (container, closePanel) = await pumpPanel(tester, _usable);
     expect(container.read(activeAgentIdProvider), 'engineer');
     expect(find.byType(ChatComposer), findsOneWidget);
+    // WP-05: titled "Chat" (not by persona), with new and history in the header.
+    expect(find.text('Chat'), findsOneWidget);
+    expect(find.byKey(const Key('chat-new-button')), findsOneWidget);
+    expect(find.byKey(const Key('chat-history-button')), findsOneWidget);
 
     await closePanel();
     expect(container.read(activeAgentIdProvider), 'finance_advisor');

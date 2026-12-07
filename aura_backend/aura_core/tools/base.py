@@ -12,7 +12,7 @@ from __future__ import annotations
 import inspect
 from typing import Any, Awaitable, Callable, Mapping, Sequence
 
-from ..domain.errors import ToolExecutionError
+from ..domain.errors import ToolExecutionError, ToolUpstreamError
 from ..domain.tools import ParameterSpec, ToolCategory, ToolSensitivity, ToolSpec
 from ..ports.runtime import ToolContext
 
@@ -82,6 +82,9 @@ class FunctionTool:
         except ToolExecutionError:
             raise
         except Exception as exc:
+            upstream = _upstream_error(exc, self._spec.name)
+            if upstream is not None:
+                raise upstream from exc
             detail = str(exc) or type(exc).__name__
             raise ToolExecutionError(
                 f"{self._spec.name} failed: {detail}",
@@ -89,6 +92,51 @@ class FunctionTool:
                 cause=exc,
             ) from exc
         return result if isinstance(result, str) else str(result)
+
+
+def _upstream_error(exc: Exception, tool_name: str) -> ToolUpstreamError | None:
+    """A structured failure for an exception a service raised, or ``None`` for any other (AG-036).
+
+    Read by attribute, so this layer imports no adapter: an exception carrying ``tool_error_kind``
+    names its own kind (a missing sandbox image), and one carrying an HTTP ``status`` (the GitHub
+    client's) is mapped for the statuses a model can act on. The message says what to do; the
+    vendor's own text is kept after it, since it is what an operator greps for.
+    """
+    vendor = str(exc)
+    kind = getattr(exc, "tool_error_kind", None)
+    if isinstance(kind, str) and kind:
+        return ToolUpstreamError(vendor, tool=tool_name, kind=kind, cause=exc)
+    status = getattr(exc, "status", None)
+    if not isinstance(status, int):
+        return None
+    service = str(getattr(exc, "service", "") or "The service")
+    if getattr(exc, "rate_limited", False) or status == 429:
+        wait = getattr(exc, "retry_after", None)
+        when = f"; retry after {wait}" if wait else "; try again shortly"
+        return ToolUpstreamError(
+            f"{service} rate limit reached (HTTP {status}){when}. {vendor}",
+            tool=tool_name, kind="rate_limited", retryable=True, cause=exc,
+        )
+    if status == 401:
+        return ToolUpstreamError(
+            f"{service} rejected the saved credentials (HTTP 401): the account's access has expired "
+            f"or was revoked. Ask the user to reconnect their account. {vendor}",
+            tool=tool_name, kind="authentication_error", cause=exc,
+        )
+    if status == 403:
+        return ToolUpstreamError(
+            f"{service} refused access (HTTP 403): the connected account lacks permission for this "
+            f"repository or action. Do not retry; tell the user what access is needed. {vendor}",
+            tool=tool_name, kind="authorization_error", cause=exc,
+        )
+    if status == 404:
+        return ToolUpstreamError(
+            f"{service} reported not found (HTTP 404): the repository, branch, path or number does "
+            "not exist, or the connected account cannot see it (private resources answer 404). "
+            f"Check the name before trying again. {vendor}",
+            tool=tool_name, kind="not_found", cause=exc,
+        )
+    return None
 
 
 def tool(

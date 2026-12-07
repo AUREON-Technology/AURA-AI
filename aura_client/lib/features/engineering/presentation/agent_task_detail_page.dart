@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_markdown/flutter_markdown.dart';
+import 'package:aura_client/core/markdown/gated_markdown_image.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
@@ -16,6 +17,7 @@ import 'package:aura_client/features/chat/data/turn_meta.dart' show PendingToolC
 
 import '../data/agent_task_repository.dart';
 import 'engineer_consent_sheet.dart';
+import 'engineer_drafts.dart';
 import 'agent_tasks_page.dart' show agentTaskStatusLabel;
 
 /// One agent task: its status, delivery, and -- for an analyst's project plan -- the plan with
@@ -24,9 +26,16 @@ import 'agent_tasks_page.dart' show agentTaskStatusLabel;
 /// Approving hands the plan to the Engineer and approves nothing else: every push, commit and
 /// pull request still asks first (D-7), and the page says so beside the button.
 class AgentTaskDetailPage extends ConsumerStatefulWidget {
-  const AgentTaskDetailPage({super.key, required this.taskId});
+  const AgentTaskDetailPage({super.key, required this.taskId, this.onOpenTask, this.onClose});
 
   final String taskId;
+
+  /// Beside the tasks list: opens another task in the same pane (after a plan is approved or sent
+  /// back for revision). Null when the page is a route of its own, which pushes the next one.
+  final ValueChanged<String>? onOpenTask;
+
+  /// Beside the tasks list: puts the pane back to its prompt. Null when the page is a route.
+  final VoidCallback? onClose;
 
   /// How often a task that is still queued or running is re-read while the page is open.
   static const refreshEvery = Duration(seconds: 5);
@@ -41,12 +50,36 @@ class _AgentTaskDetailPageState extends ConsumerState<AgentTaskDetailPage> {
   bool _giving = false;
   bool _busy = false;
 
+  /// The feedback box and what is typed in it outlive this page: a resize across the split width
+  /// moves the page between layouts, and an unsent revision request must not go with it.
+  late final ProviderContainer _container = ProviderScope.containerOf(context, listen: false);
+
+  @override
+  void initState() {
+    super.initState();
+    final draft = _container.read(agentTaskFeedbackDraftProvider(widget.taskId));
+    _feedback.text = draft.text;
+    _giving = draft.open;
+    _feedback.addListener(_saveDraft);
+  }
+
+  void _saveDraft() {
+    final text = _feedback.text;
+    Future.microtask(() => _container.read(agentTaskFeedbackDraftProvider(widget.taskId).notifier).save(text: text));
+  }
+
+  void _setGiving(bool open) {
+    setState(() => _giving = open);
+    _container.read(agentTaskFeedbackDraftProvider(widget.taskId).notifier).save(open: open);
+  }
+
   /// One key per approval attempt on this page: a retry after a lost answer returns the same
   /// Engineer task instead of starting a second one.
   late final String _approveKey = 'approve-${widget.taskId}-${DateTime.now().microsecondsSinceEpoch}';
 
   @override
   void dispose() {
+    _feedback.removeListener(_saveDraft);
     _refresh?.cancel();
     _feedback.dispose();
     super.dispose();
@@ -82,7 +115,11 @@ class _AgentTaskDetailPageState extends ConsumerState<AgentTaskDetailPage> {
     ref.invalidate(agentTasksProvider);
     if (!mounted) return;
     ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(message)));
-    context.push('/engineer-tasks/${next.id}');
+    if (widget.onOpenTask case final open?) {
+      open(next.id);
+    } else {
+      unawaited(context.push('/engineer-tasks/${next.id}'));
+    }
   }
 
   Future<void> _approve() async {
@@ -103,7 +140,7 @@ class _AgentTaskDetailPageState extends ConsumerState<AgentTaskDetailPage> {
       final result = await ref.read(agentTaskRepositoryProvider).sendPlanFeedback(widget.taskId, text);
       _feedback.clear();
       if (mounted) {
-        setState(() => _giving = false);
+        _setGiving(false);
         _afterAction(context.l10n.agentTaskPlanRevisingSnack, result.task);
       }
     });
@@ -149,7 +186,19 @@ class _AgentTaskDetailPageState extends ConsumerState<AgentTaskDetailPage> {
 
     return Scaffold(
       backgroundColor: palette.background,
-      appBar: AppBar(backgroundColor: palette.background, title: Text(l10n.agentTaskDetailTitle)),
+      appBar: AppBar(
+        backgroundColor: palette.background,
+        automaticallyImplyLeading: widget.onClose == null,
+        leading: widget.onClose == null
+            ? null
+            : IconButton(
+                key: const ValueKey('agent-task-pane-close'),
+                tooltip: l10n.close,
+                icon: const Icon(Icons.close),
+                onPressed: widget.onClose,
+              ),
+        title: Text(l10n.agentTaskDetailTitle),
+      ),
       body: taskAsync.when(
         data: (task) => _body(context, task),
         loading: () => const Center(child: CircularProgressIndicator()),
@@ -217,6 +266,7 @@ class _AgentTaskDetailPageState extends ConsumerState<AgentTaskDetailPage> {
                 key: const ValueKey('agent-task-plan'),
                 data: task.resultMessage!,
                 selectable: true,
+                sizedImageBuilder: gatedMarkdownImage,
               ),
             ),
           ],
@@ -520,7 +570,7 @@ class _AgentTaskDetailPageState extends ConsumerState<AgentTaskDetailPage> {
               label: l10n.agentTaskRequestChanges,
               icon: Icons.edit_note,
               variant: AuraButtonVariant.secondary,
-              onPressed: _busy ? null : () => setState(() => _giving = !_giving),
+              onPressed: _busy ? null : () => _setGiving(!_giving),
               // Side by side on a phone: the label gives way rather than overflowing.
               expand: true,
             ),
