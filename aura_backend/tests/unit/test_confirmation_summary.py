@@ -21,6 +21,10 @@ class TestHeadlines:
         ("edit_file", {"path": "src/app.py", "find": "a", "replace": "b"}, "Edit src/app.py"),
         ("write_file", {"path": "a.txt", "content": "x"}, "Write a.txt"),
         ("write_files", {"files": [{"path": "a"}, {"path": "b"}]}, "Write 2 file(s): a"),
+        ("write_files", {"operations": [{"path": "a.py", "content": "x"}, {"path": "b.py", "find": "a", "replace": "b"}]},
+         "Write 2 file(s): a.py"),
+        ("git_push", {"branch": "feature/x"}, "Push feature/x to origin"),
+        ("git_push", {"branch": "feature/x", "repo": "acme/widgets"}, "Push feature/x to acme/widgets"),
         ("git_commit", {"message": "fix login"}, "Commit: fix login"),
         ("git_checkout_branch", {"branch": "fix/x"}, "Switch to branch fix/x"),
         ("clone_repository", {"repo": "acme/widgets"}, "Clone acme/widgets"),
@@ -59,9 +63,17 @@ class TestFlags:
         ("deploy_release", {"workflow": "d.yml"}, "deployment"),
         ("rollback_release", {"workflow": "d.yml", "sha": "abc1234"}, "deployment"),
         ("github_commit_files", {"files": {"a": "x"}, "branch": "b"}, "remote_write"),
+        ("write_files", {"operations": [{"path": ".env", "content": "x"}]}, "sensitive_file"),
+        ("write_files", {"operations": [{"path": "alembic/versions/0040_x.py", "content": "x"}]}, "migration"),
+        ("write_files", {"operations": [{"path": ".github/workflows/ci.yml", "content": "x"}]}, "pipeline"),
+        ("git_push", {"branch": "feature/x"}, "remote_write"),
     ])
     def test_files_and_remote_actions_are_flagged(self, tool, args, code) -> None:
         assert code in codes(d(tool, args))
+
+    def test_a_push_is_never_shown_without_a_flag(self) -> None:
+        flags = d("git_push", {"branch": "main"})["risk_flags"]
+        assert flags and flags[0]["level"] in ("medium", "high")
 
     def test_a_large_diff_is_flagged(self) -> None:
         diff = "\n".join(["+x"] * 400 + ["-y"] * 200)

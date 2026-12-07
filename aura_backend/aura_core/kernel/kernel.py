@@ -468,6 +468,10 @@ class KernelDependencies:
     #: until the user approves them. `None` falls back to a process-local store, which is
     #: correct for one process; the container wires one over the shared cache (Redis).
     tool_confirmations: Any = None
+    #: The owner-scoped custom-agent store (`domain/custom_agents.py`), read only to re-apply, at
+    #: resume, the custom agent a confirmation was held under (AG-022). `None` means a hold made
+    #: under a custom agent cannot be resumed, never that it resumes without the agent.
+    custom_agents: Any = None
     #: `ApprovalHoldCoordinator` (`tools/approval_holds.py`, ADR-072 WP-06): the 24 h Engineer hold
     #: window, and saving / restoring the cloud workspace around a held call. `None` -- the default,
     #: and what the container wires unless `AURA_APPROVAL_HOLD_ENABLED` -- changes nothing.
@@ -3379,6 +3383,7 @@ class AIKernel:
             turn_id=turn_id.value,
             workspace_root=request.workspace_root,
             host_device_id=request.host_device_id,
+            custom_agent_id=request.custom_agent.id if request.custom_agent is not None else None,
         )
         await self._note_hold(request, approval_ids, correlation)
         summary = tuple(
@@ -3437,6 +3442,23 @@ class AIKernel:
         if self._deps.tools is None:
             raise ConfirmationInvalidError("tools are disabled on this server")
         session_id = request.session_id.value if request.session_id else None
+        # AG-022: find the custom agent the call was held under *before* anything is restored or
+        # spent. Owner-scoped like a task's (`tasks/runner.py::with_custom_agent`) and fail-closed:
+        # a held-under agent that is gone never resumes as its wider base persona.
+        held = await self._confirmations.peek(
+            request.approval_ids, user_id=request.user_id.value, session_id=session_id,
+        )
+        custom_agent = None
+        if held.custom_agent_id:
+            store = self._deps.custom_agents
+            custom_agent = (
+                await store.get(request.user_id, held.custom_agent_id) if store is not None else None
+            )
+            if custom_agent is None:
+                raise ConfirmationInvalidError(
+                    "the custom agent this action was proposed by no longer exists; ask again",
+                    details={"reason": "custom_agent_gone"},
+                )
         holds = self._deps.approval_holds
         if holds is not None:
             # ADR-072 WP-06: restore the saved workspace (or refuse: expired, lost) *before* the
@@ -3453,6 +3475,7 @@ class AIKernel:
         )
         if holds is not None:
             await holds.resumed(request.approval_ids, user_id=request.user_id.value, session_id=session_id)
+        resume = replace(resume, custom_agent=custom_agent)
         logger.info(
             "resuming a confirmed turn",
             extra={"origin_turn_id": resume.origin_turn_id,
@@ -3472,6 +3495,9 @@ class AIKernel:
             agent=resume.agent,
             workspace_root=resume.workspace_root,
             host_device_id=resume.host_device_id,
+            # The held turn's own custom agent -- or none, when it ran as a built-in persona: the
+            # resuming request does not get to add, drop or swap it (AG-022).
+            custom_agent=resume.custom_agent,
         )
 
     async def _hold_for_confirmation(
@@ -3484,7 +3510,11 @@ class AIKernel:
             return []
         approval_ids: Mapping[str, str] = {}
         calls = list(getattr(outcome, "pending_calls", ()) or ())
-        if calls:
+        # AG-011: a delegated child's held call cannot be approved -- `delegate_to_agent` refuses a
+        # nested confirmation -- so it is described (the parent reports why it was refused) but never
+        # stored, which would leave an approvable ledger row and inbox entry, nor pushed.
+        nested = request.delegation_depth > 0
+        if calls and not nested:
             try:
                 approval_ids = await self._confirmations.issue(
                     user_id=request.user_id.value,
@@ -3498,6 +3528,7 @@ class AIKernel:
                     workspace_root=request.workspace_root,
                     **self._hold_window(request),
                     host_device_id=request.host_device_id,
+                    custom_agent_id=request.custom_agent.id if request.custom_agent is not None else None,
                 )
                 await self._note_hold(request, approval_ids, correlation)
             except Exception:
@@ -3517,7 +3548,8 @@ class AIKernel:
             if approval_id:
                 entry["approval_id"] = approval_id
             pending.append(entry)
-        self._push_approval_needed(request, turn_id, pending)
+        if not nested:
+            self._push_approval_needed(request, turn_id, pending)
         return pending
 
     def _push_approval_needed(self, request: TurnRequest, turn_id: TurnId, pending: Sequence[Mapping[str, Any]]) -> None:

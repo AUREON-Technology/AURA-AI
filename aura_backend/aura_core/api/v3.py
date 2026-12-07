@@ -3317,6 +3317,7 @@ def build_router(container: Any, *, authenticator: Any, rate_limiter: Any = None
     register_agent_task_ops(
         router, container, principal=principal, enforce_rate_limit=enforce_rate_limit,
         build_turn=build_task_turn, admit_turn=admit_turn, release_turn=release_turn,
+        current_capabilities=granted,
         Depends=Depends, JSONResponse=JSONResponse, Query=Query, Request=Request,
     )
 
