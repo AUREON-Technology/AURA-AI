@@ -40,7 +40,7 @@ Status at the time of the run:
 
 - ProofWriter, PlanBench (no verifiable license on mirrors), LogicGame, RuleArena (not located),
   ACPBench-Hard, ARC-AGI-2.
-- Argument-level tool correctness (HTTP exposes tools used, not arguments); multi-turn memory recall.
+- Argument-level tool correctness (opt-in `include_tool_trace` now exists, section 8, but no scorer grades arguments yet); model-driven multi-turn memory recall.
 - Gateway-side egress (use the repo's ai-egress suite); throughput/timing.
 - Any model larger than 0.5B; CI execution of the new workflow (never run on GitHub); the
   `qa/config/suites.toml` registration (deliberately not wired: unverified contract).
@@ -94,3 +94,16 @@ samples (format_failure -> correct 7, wrong_answer 13, abstained 2); about 58 re
 format failures. The headline rates and the model-vs-kernel comparison in section 3 were NOT
 recomputed; they predate this rule. This rule was written after seeing the results, so treat the
 changed counts as a scoring-policy change, not as a model improvement.
+
+## 8. Follow-up: tool-call arguments, opt-in (2026-12-07)
+
+`POST /api/v3/chat` accepts `include_tool_trace` (default `false`). When set, the response adds
+`tool_trace`: each planned tool step as `{id, tool, status, arguments}` (arguments as planned, before
+`${step.output}` substitution). A request that does not set it gets byte-for-byte the old response, so
+user data is not added to anything by default. Tests: `tests/unit/test_tool_trace.py` (3 pass); the
+contract/kernel/stream subset (1167 passed, 13 skipped, 1 xfail) and `tests/architecture` (503 passed)
+are unchanged. The auditor adapter passes the flag with model arg `tool_trace=true` and keeps the field.
+
+Not done: no tool-decision scorer grades arguments yet, and nothing was run against a live gateway.
+Streaming (`/chat/stream`) does not carry the trace. This is a production API change made at the
+owner's request, outside any evaluation run; it needs the owner's review as an API-surface decision.

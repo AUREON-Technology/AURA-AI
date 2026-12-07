@@ -28,7 +28,7 @@ from .context import REQUEST_OVERRIDES, USER_ID
 _KEEP = ("tools_used", "needs_confirmation", "pending_tool_calls", "plan", "plan_mode", "citations",
          "degraded", "degraded_reasons", "tainted", "correlation_id", "turn_id", "provider", "model",
          "usage", "cached", "resolved_agent", "agent_run_id", "agent_loop", "confidence", "actions",
-         "tools", "guards_complete", "searched_but_empty", "empty_generation_fallback")
+         "tool_trace", "tools", "guards_complete", "searched_but_empty", "empty_generation_fallback")
 
 
 def _text_of(messages: list[ChatMessage]) -> tuple[str, str]:
@@ -100,6 +100,8 @@ class AuraGateway(_Base):
         }
         if a.get("plan_mode"):
             body["plan_mode"] = a["plan_mode"]
+        if _b(a.get("tool_trace", False)):
+            body["include_tool_trace"] = True          # opt-in on the gateway; arguments are user data
         if a.get("routing_policy"):
             body["routing_policy"] = a["routing_policy"]
         temp = config.temperature if config.temperature is not None else a.get("temperature")

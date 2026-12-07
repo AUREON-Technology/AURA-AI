@@ -319,6 +319,9 @@ class TurnResult:
     #: same tool must surface as two separate pending calls, not collapse into one.
     pending_tool_calls: tuple[Mapping[str, Any], ...] = ()
     plan_summary: tuple[Mapping[str, Any], ...] = ()
+    #: The plan's tool steps with their (unresolved) arguments. Kept off the wire unless the caller
+    #: asks for it (`include_tool_trace` on `POST /chat`): arguments are user data.
+    tool_trace: tuple[Mapping[str, Any], ...] = ()
     #: Personal-OS proposals this turn made (`propose_task`, ...), as the streamed `actions` frame carries
     #: them: `{"type", "params"}` entries the client applies after the user approves. Empty when the turn
     #: proposed nothing. Added so the non-streaming `POST /chat` is not the one route that drops them (tool
@@ -760,6 +763,7 @@ class AIKernel:
         needs_confirmation: list[str] = []
         pending_tool_calls: list[Mapping[str, Any]] = []
         plan_summary: list[Mapping[str, Any]] = []
+        tool_trace: list[Mapping[str, Any]] = []
         plan_steps = plan_revisions = 0
         agent_run_id: str | None = None
         agent_loop: Mapping[str, Any] | None = None
@@ -813,6 +817,10 @@ class AIKernel:
                     {"id": s.id.value, "kind": str(s.kind), "status": str(s.status),
                      "description": s.description}
                     for s in outcome.plan.steps
+                ]
+                tool_trace = [
+                    {"id": s.id.value, "tool": s.tool, "status": str(s.status), "arguments": dict(s.arguments)}
+                    for s in outcome.plan.steps if s.tool
                 ]
                 execution_notes.extend(self._execution_notes(outcome))
                 for report in outcome.tool_reports:
@@ -1004,6 +1012,7 @@ class AIKernel:
             needs_confirmation=tuple(dict.fromkeys(needs_confirmation)),
             pending_tool_calls=tuple(pending_tool_calls),
             plan_summary=tuple(plan_summary),
+            tool_trace=tuple(tool_trace),
             actions=tuple(actions_from_tool_results(tool_results)),
             resolved_agent=resolved_agent,
             agent_run_id=agent_run_id,

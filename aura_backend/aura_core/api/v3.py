@@ -325,6 +325,9 @@ def build_router(container: Any, *, authenticator: Any, rate_limiter: Any = None
         #: ``agent_loop.acceptance`` says which the run's tool results show met, which they
         #: contradict and which nothing speaks to. Absent is today's behaviour exactly.
         success_criteria: list[str] = Field(default_factory=list, max_length=20)
+        #: Opt-in: add ``tool_trace`` (each tool step with its arguments) to the response. Off by
+        #: default because arguments are user data; a request that does not set it is unchanged.
+        include_tool_trace: bool = False
         strategy: str | None = None
         routing_policy: str | None = None
         #: ``None`` = not specified: the caller's stored preference (``/me/model-settings``) applies,
@@ -982,6 +985,7 @@ def build_router(container: Any, *, authenticator: Any, rate_limiter: Any = None
                 # `actions` frame). Always present, empty when nothing was proposed.
                 "actions": list(result.actions),
                 "plan": list(result.plan_summary),
+                **({"tool_trace": list(result.tool_trace)} if payload.include_tool_trace else {}),
                 "plan_mode": result.plan_mode,
                 # ADR-047: the loop report appears only when the request asked for an
                 # acceptance check, so a request without criteria keeps its old shape.
