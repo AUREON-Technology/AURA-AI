@@ -88,12 +88,18 @@ def open_parent(
             except FileNotFoundError:
                 if not create:
                     raise
-                os.mkdir(name, 0o777, dir_fd=fd)
-                nxt = _open_dir_at(fd, name)
-                if created is not None:
-                    created.append(walked)
-                if on_create is not None:
-                    on_create(nxt, walked)
+                try:
+                    os.mkdir(name, 0o777, dir_fd=fd)
+                except FileExistsError:
+                    # A concurrent writer made it between our open and our mkdir (``clone_repository``
+                    # writes its files in parallel). It is theirs to report and grant; ours to enter.
+                    nxt = _open_dir_at(fd, name)
+                else:
+                    nxt = _open_dir_at(fd, name)
+                    if created is not None:
+                        created.append(walked)
+                    if on_create is not None:
+                        on_create(nxt, walked)
             os.close(fd)
             fd = nxt
         yield fd, parts[-1]
