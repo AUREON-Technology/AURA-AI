@@ -6743,6 +6743,11 @@ class AppLocalizationsEn extends AppLocalizations {
   String get attachStatusFailed => 'Upload failed';
 
   @override
+  String attachTooLarge(String limit) {
+    return 'This file is over the $limit limit for a project attachment. Attach a smaller one, or split it.';
+  }
+
+  @override
   String get attachRemove => 'Remove';
 
   @override

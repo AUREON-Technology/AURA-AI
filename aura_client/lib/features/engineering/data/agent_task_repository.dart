@@ -250,6 +250,21 @@ final taskAttachmentUploaderProvider = Provider<Future<TaskAttachment> Function(
   (ref) => (name, bytes) => _uploadAttachment(ref, name, bytes),
 );
 
+/// The largest file a project attachment may be, from `GET /api/v3/capabilities`
+/// (`agent_tasks.max_attachment_bytes`, INT-001). Null when the server does not say (an older
+/// gateway) or cannot be asked: the server enforces its limit either way, this only lets the app
+/// say so before it sends a file that cannot be accepted.
+final taskAttachmentLimitProvider = FutureProvider.autoDispose<int?>((ref) async {
+  try {
+    final decoded = await ref.read(auraApiClientProvider).json(method: 'GET', path: '/api/v3/capabilities');
+    final tasks = decoded['agent_tasks'];
+    final limit = tasks is Map ? tasks['max_attachment_bytes'] : null;
+    return limit is num && limit > 0 ? limit.toInt() : null;
+  } catch (_) {
+    return null;
+  }
+});
+
 Future<TaskAttachment> _uploadAttachment(Ref ref, String name, Uint8List bytes) async {
   final tokens = ref.read(tokenManagerProvider);
   final backend = ref.read(backendUrlProvider);

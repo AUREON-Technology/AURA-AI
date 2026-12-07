@@ -6758,6 +6758,11 @@ class AppLocalizationsAr extends AppLocalizations {
   String get attachStatusFailed => 'الرفع فشل';
 
   @override
+  String attachTooLarge(String limit) {
+    return 'الملف ده أكبر من حد $limit لمرفقات المشروع. ارفع ملف أصغر أو قسّمه.';
+  }
+
+  @override
   String get attachRemove => 'شيل';
 
   @override
