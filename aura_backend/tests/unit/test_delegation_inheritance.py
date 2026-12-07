@@ -109,3 +109,17 @@ class TestTheKernelHonoursWhatWasInherited:
         request = TurnRequest(message="x", user_id=UserId("u"), agent="research_agent")
         level, _ = container.kernel._baseline_classification(request)
         assert level is DataClassification.INTERNAL
+
+
+@pytest.mark.parametrize("background", [False, True], ids=["sync", "background"])
+class TestTheDesktopWorkspaceCrossesTheHop:
+    """AG-028: without it an Engineer child works in the daemon's first granted root."""
+
+    async def test_the_childs_workspace_root_is_the_parents(self, background) -> None:
+        context = _context(metadata={"workspace_root": "/work/app"})
+        child = await _delegate(_Kernel(), context, background=background)
+        assert child.workspace_root == "/work/app"
+
+    async def test_no_open_workspace_stays_none(self, background) -> None:
+        child = await _delegate(_Kernel(), _context(), background=background)
+        assert child.workspace_root is None

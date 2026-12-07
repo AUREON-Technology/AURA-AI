@@ -258,6 +258,9 @@ def build_delegation_tools(
             # WP8: a delegated sub-turn acts for the same device as its parent, so a phone cannot
             # reach the desktop unheld by going through the orchestrator.
             origin=(context.metadata or {}).get("origin"),
+            # The same open desktop workspace (AG-028): without it an Engineer child works in the
+            # daemon's "first granted root", not the folder the person has open.
+            workspace_root=(context.metadata or {}).get("workspace_root"),
             # The same person's clock: a delegated sub-turn writing a calendar event reads "14:30"
             # in the user's zone, not the server's.
             timezone=context.timezone,
