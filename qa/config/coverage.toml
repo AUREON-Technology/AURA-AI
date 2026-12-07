@@ -270,8 +270,8 @@ area = "AI experimentation"
 name = "Logic, planning, context and tool-decision audit (AURA Logic Auditor)"
 status = "partial"
 suites = ["logic-audit-self"]
-tests = ["qa/logic_audit/tests/test_formal.py", "qa/logic_audit/tests/test_datasets.py", "qa/logic_audit/tests/test_scoring.py", "qa/logic_audit/tests/test_adapters.py", "qa/logic_audit/tests/test_diagnostics.py", "qa/logic_audit/tests/test_netguard.py"]
-gap = "The suite proves the harness only. Model runs (scripts/aura-logic-audit.sh) are manual, were run once with a 0.5B model at 1 sample per category, and are not gated in CI; several external benchmarks and multi-turn memory recall are not covered."
+tests = ["qa/logic_audit/tests/test_formal.py", "qa/logic_audit/tests/test_datasets.py", "qa/logic_audit/tests/test_scoring.py", "qa/logic_audit/tests/test_adapters.py", "qa/logic_audit/tests/test_diagnostics.py", "qa/logic_audit/tests/test_netguard.py", "qa/logic_audit/tests/test_memory_cases.py", "aura_backend/tests/logic_invariants/test_memory_multiturn.py"]
+gap = "The suite proves the harness only. Model runs (scripts/aura-logic-audit.sh) are manual, were run once with a 0.5B model at 1 sample per category, and are not gated in CI; several external benchmarks and model-driven multi-turn memory recall (dataset aura-memory-v1) has not been run."
 
 [[feature]]
 area = "Release"

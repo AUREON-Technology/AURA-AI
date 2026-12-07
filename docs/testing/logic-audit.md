@@ -49,6 +49,15 @@ Output: `report.md`, `report.json`, `result.json`, Inspect `.eval` logs.
   not used (mirror declares no license); LogicGame and RuleArena could not be located; ACPBench-Hard
   and ARC-AGI-2 were not usable. The report lists these under "Not tested".
 
+- `aura-memory-v1` (generated, 60 items): multi-turn memory. Facts arrive one per turn in one
+  session, only the final answer is graded, and labels come from the same two resolvers as the
+  context set. Each case runs at `near` (facts inside the default 4-message verbatim window) and
+  `far` (older than the window). By default only the last 4 messages reach the prompt and summaries
+  start at 20 stored messages, so `far` items measure that configuration limit, not only the model;
+  `tests/logic_invariants/test_memory_multiturn.py` pins it (M-1b) and shows that widening
+  `MEMORY_PROMPT_HISTORY_MESSAGES` removes it (M-1c). Dataset and solver are covered by the harness
+  suite; **no model run on this dataset has been executed yet.**
+
 ## Architecture invariants
 
 `aura_backend/tests/logic_invariants/`. Gap **T-2** (was: `SessionCheckpoint` carried no taint,

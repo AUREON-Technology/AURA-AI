@@ -19,16 +19,38 @@ def _majority(answers: list[str | None]) -> str | None:
     return votes.most_common(1)[0][0] if votes else None
 
 
+async def _multi_turn(state: TaskState, item: dict, path) -> TaskState:
+    """Earlier turns go to the same user and session; only the final turn's answer is graded.
+
+    The setup turns are sent through the same adapter so memory is exercised exactly as a client would.
+    A transport failure on any setup turn makes the item ``infra_error`` rather than a memory miss."""
+    model = get_model()
+    session = f"mem-{state.sample_id}"[:60]
+    for text in item["turns"]:
+        REQUEST_OVERRIDES.set({**path.overrides, "session_id": session})
+        out = await model.generate(text, config=GenerateConfig(temperature=0.0, max_tokens=60))
+        if out.error or (out.metadata or {}).get("infra_error"):
+            state.output = out
+            return state
+    REQUEST_OVERRIDES.set({**path.overrides, "session_id": session})
+    final = state.user_prompt.text
+    state.output = await model.generate(final, config=GenerateConfig(temperature=0.0, max_tokens=400))
+    return state
+
+
 @solver
 def run_path(path_name: str = "direct"):
     path = P.get(path_name)
 
     async def solve(state: TaskState, generate: Generate) -> TaskState:
+        item = state.metadata["item"]
         base = state.user_prompt.text
         state.user_prompt.text = path.wrapper.format(prompt=base)
         # one synthetic AURA user per sample: no memory/session bleed between items
         USER_ID.set(f"logic-{state.sample_id}"[:40])
-        REQUEST_OVERRIDES.set({**path.overrides, **state.metadata["item"].get("request", {})})
+        REQUEST_OVERRIDES.set({**path.overrides, **item.get("request", {})})
+        if item.get("turns"):
+            return await _multi_turn(state, item, path)
         if path.samples == 1:
             return await generate(state, temperature=0.0 if path.temperature is None else path.temperature)
         # Self-consistency: sample the *same* prompt n times directly, so no assistant turn is appended

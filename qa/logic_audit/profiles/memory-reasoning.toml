@@ -9,3 +9,9 @@ kind = "inspect"
 task = "logic_audit"
 arms = ["aura", "aura:memory"]
 args = { families = "propositional", variants = "0", limit_per_category = 3, max_tokens = 300 }
+[[stage]]
+id = "multi-turn-memory"
+kind = "inspect"
+task = "logic_audit"
+arms = ["aura:memory"]
+args = { dataset = "aura-memory-v1", variants = "0,1", max_tokens = 300 }

@@ -13,6 +13,10 @@ ANSWER_RULE = ("\n\nEnd your reply with one line of the form `ANSWER: <value>`. 
 
 def read_items(dataset: str = "aura-logic-v1", families: list[str] | None = None,
                categories: list[str] | None = None, variants: list[int] | None = None) -> list[dict]:
+    if dataset == "aura-memory-v1":
+        from . import memory_cases
+        return [i for i in memory_cases.build() if (not categories or i["category"] in categories)
+                and (variants is None or i.get("variant", 0) in variants)]
     if dataset in ("aura-context-v1", "aura-tools-v1"):
         from . import context_cases, tool_cases
         items = (context_cases if dataset == "aura-context-v1" else tool_cases).build()
