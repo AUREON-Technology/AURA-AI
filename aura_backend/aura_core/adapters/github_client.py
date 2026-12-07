@@ -81,6 +81,11 @@ class GitHubClient:
         self._timeout_s = timeout_s
         self._client: Any = None
 
+    async def assert_repo_allowed(self, repo: str) -> None:
+        """Public form of the allowlist check, for callers that reach GitHub *without* this client
+        (host-side ``git clone``) and so would otherwise bypass ``AURA_GITHUB_ALLOWED_REPOS``."""
+        self._assert_repo_allowed(repo)
+
     def _assert_repo_allowed(self, repo: str) -> None:
         owner, _, name = repo.partition("/")
         if not _REPO.match(repo) or owner in (".", "..") or name in (".", ".."):

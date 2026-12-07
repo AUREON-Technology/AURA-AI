@@ -1768,6 +1768,22 @@ def build_sandbox_tools(
             f"(branch {branch}). Recent commits:\n{log}{note}"
         )
 
+    async def _enforce_repo_allowlist(client: Any, slug: str, tool_name: str) -> None:
+        """Refuse ``slug`` before any host-side git runs when the deployment's allowlist excludes it.
+
+        ``GitHubClient`` applies ``AURA_GITHUB_ALLOWED_REPOS`` to its own REST calls, but a host-side
+        ``git clone`` never goes through it, so the check has to be made here (AG-008).
+        """
+        check = getattr(client, "assert_repo_allowed", None)
+        if check is None:
+            return
+        try:
+            await check(slug)
+        except Exception as exc:
+            raise ToolExecutionError(
+                f"{slug} is not permitted: {exc}", tool=tool_name
+            ) from exc
+
     _auto_clone_locks: dict[str, asyncio.Lock] = {}
     _auto_clone_notes: dict[str, str] = {}
 
@@ -1808,6 +1824,7 @@ def build_sandbox_tools(
                     "be cloned -- connect an account via /api/v3/integrations/github/connect",
                     tool=tool_name,
                 )
+            await _enforce_repo_allowlist(client, slug, tool_name)
             try:
                 summary = await _host_git_clone(context, slug, subdir, None, None, tool_name=tool_name)
             except ToolExecutionError:
@@ -2906,6 +2923,7 @@ def build_sandbox_tools(
                 tool="clone_repository",
             )
 
+        await _enforce_repo_allowlist(client, slug, "clone_repository")
         if host_git is not None and sessions.durable:
             return await _host_git_clone(context, slug, subdir, ref, destination_path)
         try:
