@@ -53,8 +53,9 @@ as an asyncio task owned by `AgentTaskManager` (`agents/tasks.py`).
   id) lives in the cache port, so any worker answers `get_agent_task` / `list_agent_tasks`. The
   running task is an `asyncio` task in **the process that started it** and does not survive a restart.
   A running task refreshes a heartbeat key every poll interval (30 s lease). An active record older
-  than one lease with no heartbeat, and not live in the reading process, reads `interrupted` (KAN-193),
-  and the record is finalised so it stays so. A record still `running` well past its deadline with a
+  than one lease with no heartbeat, and not live in the reading process, reads `interrupted` (KAN-193).
+  That is a reading, never written back: the stored record is written only by the worker running the
+  task, so a worker that merely stalled for a lease still records its real answer. A record still `running` well past its deadline with a
   heartbeat that somehow persists is still reported `failed: lost`.
 * **Bounds.** `AURA_REASONING_AGENT_TASKS_PER_USER` (default 3). Since KAN-193 it is enforced with
   one atomic `incr` lease per place per owner in the cache, so it holds across workers with no race
