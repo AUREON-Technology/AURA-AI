@@ -302,6 +302,10 @@ class KernelTaskRunner:
 
         if outcome_kind != "success":
             kind = telemetry.error_kind or "turn_failed"
+            if kind == "turn_stopped":
+                # The kill switch (stop-all) ended the turn: the person asked for exactly this, so it is a
+                # cancel, never a failure the queue would retry (AG-024).
+                return TaskOutcome(status=TaskStatus.CANCELLED, turn_id=turn_id, release_reservation=True)
             # Read exactly as POST /chat reads it: a saturated pool or a rate limit is worth
             # trying again; a refusal that needs the person to act first (consent, today's
             # allowance, a stale approval) is not.
