@@ -219,6 +219,10 @@ COVERED = {
         "TestAgentRuns::test_bob_cannot_read_alices_run_status_or_logs",
     ("GET", "/api/v3/agents/runs/{run_id}/logs"):
         "TestAgentRuns::test_bob_cannot_read_alices_run_status_or_logs",
+    ("GET", "/api/v3/agents/subtasks/{task_id}"):
+        "TestBackgroundSubtasks::test_bob_cannot_read_or_cancel_alices_background_task",
+    ("POST", "/api/v3/agents/subtasks/{task_id}/cancel"):
+        "TestBackgroundSubtasks::test_bob_cannot_read_or_cancel_alices_background_task",
     ("POST", "/api/v3/agents/runs/{run_id}/cancel"):
         "TestAgentRuns::test_bob_cannot_cancel_alices_run",
     ("POST", "/api/v3/notifications/{notification_id}/read"):
@@ -1373,6 +1377,46 @@ class TestServerRunTurns:
             mine = client.get("/api/v3/chat/runs/run-a/events", headers=AUTH_A).json()
             assert [f["data"]["text"] for f in mine["frames"]] == ["PELICAN-7731"]
             assert mine["status"] == "running"
+
+
+class TestBackgroundSubtasks:
+    def test_bob_cannot_read_or_cancel_alices_background_task(self) -> None:
+        import dataclasses
+
+        from fastapi.testclient import TestClient
+
+        from aura_core.agents.tasks import TaskResult
+        from aura_core.config.settings import load_settings
+        from aura_core.container import Container
+
+        base = load_settings(refresh=True, validate=False)
+        container = Container(dataclasses.replace(
+            base, reasoning=dataclasses.replace(base.reasoning, background_delegation_enabled=True)))
+        gate: dict = {}
+
+        async def seed() -> str:
+            gate["go"] = asyncio.Event()
+
+            async def runner() -> TaskResult:
+                await gate["go"].wait()
+                return TaskResult(ok=True, text="PELICAN-7731")
+
+            return (await container.agent_tasks.submit(
+                owner_id=ALICE, agent_id="research_agent", subtask="alice's secret", runner=runner)).id
+
+        with TestClient(_app(container)) as client:
+            task_id = client.portal.call(seed)
+            for res in (
+                client.get(f"/api/v3/agents/subtasks/{task_id}", headers=AUTH_B),
+                client.post(f"/api/v3/agents/subtasks/{task_id}/cancel", headers=AUTH_B),
+                client.get("/api/v3/agents/subtasks/missing", headers=AUTH_B),
+            ):
+                assert res.status_code == 404 and "PELICAN" not in res.text and "secret" not in res.text
+            assert client.get("/api/v3/agents/subtasks", headers=AUTH_B).json()["tasks"] == []
+            # Bob's attempts changed nothing: Alice's task is still running and not flagged.
+            mine = client.get(f"/api/v3/agents/subtasks/{task_id}", headers=AUTH_A).json()
+            assert mine["status"] == "running" and mine["cancel_requested"] is False
+            client.portal.call(lambda: (gate["go"].set(), container.agent_tasks.drain())[1])
 
 
 class TestCloudSessions:
