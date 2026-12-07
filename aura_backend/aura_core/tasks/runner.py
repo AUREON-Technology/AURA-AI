@@ -336,6 +336,8 @@ class KernelTaskRunner:
             "needs_confirmation": list(result.needs_confirmation),
             "pending_tool_calls": pending,
             "plan": [dict(p) for p in result.plan_summary],
+            # Personal-OS proposals the person approves in the client, as /chat returns them (AG-013).
+            "actions": [dict(a) for a in getattr(result, "actions", ())],
             "usage": {
                 "prompt_tokens": telemetry.prompt_tokens,
                 "completion_tokens": telemetry.completion_tokens,
