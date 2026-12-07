@@ -3,8 +3,9 @@
 The turn offers a caller only the tools their *real* grants allow: role capabilities plus the
 Engineer a customer's plan carries, minus the tools the deployment hides when no runner exists.
 ``GET /tools`` used the role grants alone, so a Pro customer's Engineer tools were missing from it
-while a staff Engineer was shown ``run_command`` that the turn never offered. And the reply to a
-call for an unknown tool listed tools for a caller with no grants at all.
+(fixed). It deliberately does NOT drop the tools the turn hides for want of a runner: it is the app's
+display catalog (INT-002), so hiding them would break chips and cards. And the reply to a call for an
+unknown tool listed tools for a caller with no grants at all (fixed).
 """
 
 from __future__ import annotations
@@ -75,9 +76,12 @@ async def test_a_role_engineer_still_sees_them(container) -> None:
         assert gated in _names(client, "staff")
 
 
-async def test_tools_the_turn_hides_for_want_of_a_runner_are_not_listed(container) -> None:
+async def test_tools_the_turn_hides_for_want_of_a_runner_are_still_cataloged(container) -> None:
     """The default test container has neither a paired desktop nor a server sandbox, so the turn
-    never offers ``run_command``; listing it invites a call that always fails."""
+    never offers ``run_command``. ``GET /tools`` still lists it, deliberately (INT-002): the app uses
+    the catalog to decorate tool chips and confirmation cards, including for a call made when a
+    runner was present, so it stays a catalog of what the caller's grants allow, not of what this
+    turn can run right now."""
     from fastapi.testclient import TestClient
 
     await container.startup()
@@ -86,7 +90,7 @@ async def test_tools_the_turn_hides_for_want_of_a_runner_are_not_listed(containe
     assert ENGINEER_TOOL not in offered
     with TestClient(_app(container, capabilities=("engineer_agent",))) as client:
         listed = _names(client, "staff")
-    assert ENGINEER_TOOL not in listed
+    assert ENGINEER_TOOL in listed
     assert ENGINEER_ONLY_NO_RUNNER in listed
 
 

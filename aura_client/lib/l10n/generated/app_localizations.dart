@@ -11394,6 +11394,12 @@ abstract class AppLocalizations {
   /// **'Upload failed'**
   String get attachStatusFailed;
 
+  /// Attachment upload refused for size; limit is e.g. '25 MB'
+  ///
+  /// In en, this message translates to:
+  /// **'This file is over the {limit} limit for a project attachment. Attach a smaller one, or split it.'**
+  String attachTooLarge(String limit);
+
   /// Remove an attachment
   ///
   /// In en, this message translates to:

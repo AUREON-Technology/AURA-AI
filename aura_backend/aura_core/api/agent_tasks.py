@@ -305,6 +305,16 @@ def register_agent_task_ops(
             await store.save(stale)
         except Exception:
             logger.debug("could not persist a stale task's state", exc_info=True)
+            return stale
+        # A process that died (a deploy, a crash) never reached the queue's own "finished" hook, so
+        # the person would learn of the loss only by opening the task. Tell them here, once: the
+        # inbox dedupes on task, status and attempt, so every later read is a no-op.
+        notify = getattr(container, "_notify_task_update", None)
+        if notify is not None:
+            try:
+                await notify(stale)
+            except Exception:
+                logger.debug("could not notify an interrupted task", exc_info=True)
         return stale
 
     async def _owned(caller: Any, task_id: str) -> AgentTask:

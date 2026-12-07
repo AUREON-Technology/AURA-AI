@@ -1132,6 +1132,10 @@ def build_router(container: Any, *, authenticator: Any, rate_limiter: Any = None
         ``knowledge.max_upload_bytes`` is the size ``/knowledge/documents/upload`` refuses above
         (its 422 reports the same number as ``limit_bytes``), read from the same setting so a
         client can check a file before sending it.
+
+        ``agent_tasks.max_attachment_bytes`` is the same for ``/agents/tasks/attachments``
+        (INT-001): the size that route refuses above, so the New project screen can say so
+        before it uploads a file nginx or the gateway would reject.
         """
         vision = settings.vision
         return JSONResponse(content={
@@ -1142,6 +1146,7 @@ def build_router(container: Any, *, authenticator: Any, rate_limiter: Any = None
                 "max_request_image_bytes": vision.max_request_image_bytes,
             },
             "knowledge": {"max_upload_bytes": settings.knowledge.max_document_bytes},
+            "agent_tasks": {"max_attachment_bytes": settings.agent_tasks.attachment_max_bytes},
             # What a client may offer for choosing how a chat is answered (``GET /models``).
             "models": {
                 "routing_policies": [p.value for p in RoutingPolicy],
@@ -2430,13 +2435,19 @@ def build_router(container: Any, *, authenticator: Any, rate_limiter: Any = None
 
     @router.get("/tools")
     async def list_tools(caller: Principal = Depends(principal)) -> JSONResponse:
-        # What a turn would offer this caller: their role grants plus the Engineer a customer's plan
-        # carries, minus the tools this deployment cannot run for them (audit AG-023).
-        caps = tuple(granted(caller))
-        if "engineer_agent" not in caps and await engineer_granted(caller):
-            caps = (*caps, "engineer_agent")
-        hidden = await container.kernel.hidden_tool_names(caller.user_id)
-        specs = [s for s in container.tools.available(capabilities=caps) if s.name not in hidden]
+        caps = frozenset(granted(caller))
+        # INT-002: the Engineer a customer's plan includes (WP11) is usable on ``/agents``, so its tools
+        # belong in the catalog the app reads for its chips and confirmation cards. Display only (a
+        # call is still checked at dispatch), so a failed plan lookup lists what the role grants
+        # instead of failing the whole catalog -- unlike ``/agents``, which must not report "not
+        # entitled" for a customer who is.
+        if "engineer_agent" not in caps:
+            try:
+                if await engineer_granted(caller):
+                    caps = caps | {"engineer_agent"}
+            except HTTPException:
+                logger.warning("could not read the caller's plan for the tool catalog", exc_info=True)
+        specs = container.tools.available(capabilities=tuple(caps))
         return JSONResponse(
             content={
                 "tools": [
@@ -3494,6 +3505,7 @@ def build_router(container: Any, *, authenticator: Any, rate_limiter: Any = None
                 "prompts": await _shared_prompt_inventory(),
                 "tools": container.tools.describe(),
                 "mcp": container.mcp_status(detail=True),
+                "persona_grants": container.persona_grant_status(detail=True),
                 "settings": container.settings.as_dict(),
                 "learning": extra_payload.get("learning") or {},
                 "refresh": report.as_dict() if report else None,

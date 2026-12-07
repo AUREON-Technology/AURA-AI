@@ -1882,6 +1882,7 @@
   "attachStatusUnreadable": "مرفق، مش مقروء",
   "attachStatusUploading": "بيترفع…",
   "attachStatusFailed": "الرفع فشل",
+  "attachTooLarge": "الملف ده أكبر من حد {limit} لمرفقات المشروع. ارفع ملف أصغر أو قسّمه.",
   "attachRemove": "شيل",
   "attachRetry": "حاول تاني",
   "newProjectDeliveryHeading": "التسليم",
