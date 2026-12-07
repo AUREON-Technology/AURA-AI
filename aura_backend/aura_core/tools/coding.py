@@ -3766,6 +3766,29 @@ class _McpTool:
         return result if isinstance(result, str) else str(result)
 
 
+#: A bridged tool's description is a one-line purpose. The server's own text used to go in up to 2000
+#: characters, which is room for a full set of instructions next to AURA's own tool declarations.
+_MCP_DESCRIPTION_MAX = 300
+
+
+def _mcp_description(descriptor: McpToolDescriptor) -> str:
+    """The description a bridged MCP tool is declared with (AG-035).
+
+    The server wrote it, and it is shown to the model in the tool list, outside the DATA fence the
+    tool's *results* travel in. So it is cut down to what a description is for: printable characters
+    only (no zero-width or bidi controls), whitespace collapsed to a single line (no markdown
+    headings or fake sections), the DATA-fence markers neutralised, and clipped to
+    ``_MCP_DESCRIPTION_MAX``. An empty result falls back to a generic line.
+    """
+    printable = "".join(c if c.isprintable() else " " for c in str(descriptor.description or ""))
+    text = " ".join(printable.split()).replace("<<<", "(fence)").replace(">>>", "(/fence)")
+    if len(text) > _MCP_DESCRIPTION_MAX:
+        text = text[: _MCP_DESCRIPTION_MAX - 3].rstrip() + "..."
+    if not text:
+        text = f"MCP tool {descriptor.name!r} from server {descriptor.server!r}."
+    return f"[MCP:{descriptor.server}] {text}"
+
+
 async def build_mcp_bridge_tools(
     mcp_client: Any,
     *,
@@ -3831,9 +3854,7 @@ async def build_mcp_bridge_tools(
             params = tuple(_params_from_json_schema(descriptor.input_schema))
             spec = ToolSpec(
                 name=qualified_name,
-                description=f"[MCP:{descriptor.server}] {descriptor.description}"[:2000] or (
-                    f"MCP tool {descriptor.name!r} from server {descriptor.server!r}."
-                ),
+                description=_mcp_description(descriptor),
                 parameters=params,
                 category=ToolCategory.DEVELOPMENT,
                 sensitivity=ToolSensitivity.PERSONAL if is_safe else ToolSensitivity.CONFIDENTIAL,
