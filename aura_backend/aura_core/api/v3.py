@@ -1022,6 +1022,10 @@ def build_router(container: Any, *, authenticator: Any, rate_limiter: Any = None
         ``knowledge.max_upload_bytes`` is the size ``/knowledge/documents/upload`` refuses above
         (its 422 reports the same number as ``limit_bytes``), read from the same setting so a
         client can check a file before sending it.
+
+        ``agent_tasks.max_attachment_bytes`` is the same for ``/agents/tasks/attachments``
+        (INT-001): the size that route refuses above, so the New project screen can say so
+        before it uploads a file nginx or the gateway would reject.
         """
         vision = settings.vision
         return JSONResponse(content={
@@ -1032,6 +1036,7 @@ def build_router(container: Any, *, authenticator: Any, rate_limiter: Any = None
                 "max_request_image_bytes": vision.max_request_image_bytes,
             },
             "knowledge": {"max_upload_bytes": settings.knowledge.max_document_bytes},
+            "agent_tasks": {"max_attachment_bytes": settings.agent_tasks.attachment_max_bytes},
             # What a client may offer for choosing how a chat is answered (``GET /models``).
             "models": {
                 "routing_policies": [p.value for p in RoutingPolicy],
