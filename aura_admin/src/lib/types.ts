@@ -66,6 +66,133 @@ export type KnowledgeSource = {
   enabled: boolean;
   trust_tier: number;
   last_success_at: string | null;
+  // Provenance (aura_core/api/admin.py _source_payload). Optional: older gateways omit it.
+  /** The owning user of a per-user source; null/absent for a global one. */
+  owner?: string | null;
+  name?: string;
+  publisher?: string;
+  domains?: string[];
+  language?: string | null;
+  license_spdx?: string | null;
+  license_status?: "approved" | "restricted" | "unknown";
+  attribution?: string;
+  /** False: the nightly refresh skips it (a global source needs an approved licence). */
+  ingestible?: boolean;
+};
+
+/** What a takedown or a source delete retired (aura_core/knowledge/source_retirement.py). */
+export type Retirement = {
+  source_id: string;
+  matched: number;
+  retired: number;
+  chunks_removed: number;
+  failed: string[];
+  complete: boolean;
+};
+
+/** One document GET /admin/sources/{id}/documents lists (the first 20 of `count`). */
+export type SourceDocument = { id: string; title: string; version: number | string };
+
+/** One key of GET /admin/service-keys (aura_core/api/admin_service_keys.py). No token, no digest. */
+export type ServiceKey = {
+  key_id: string;
+  name: string;
+  /** `service:<name>`: the identity the key acts as. */
+  principal: string;
+  routes: string[];
+  rate_per_minute: number;
+  created_at: string;
+  created_by: string;
+  revoked_at: string | null;
+  revoked_by: string | null;
+};
+
+/** The answer to POST /admin/service-keys: the only time the token is ever returned. */
+export type IssuedServiceKey = { key: ServiceKey; token: string; note: string };
+
+/** GET /admin/scorecard: real turn telemetry over a trailing window plus saved eval baselines. */
+export type Scorecard = {
+  generated_at: string;
+  window_hours: number;
+  turns: {
+    turns: number;
+    error_rate: number | null;
+    degraded_rate: number | null;
+    refusal_rate?: number | null;
+    cache_hit_rate: number | null;
+    p50_latency_ms: number | null;
+    p95_latency_ms: number | null;
+    avg_prompt_tokens: number | null;
+    avg_completion_tokens: number | null;
+    avg_cost_usd: number | null;
+    tool_success_rate?: number | null;
+    avg_groundedness: number | null;
+  };
+  retrieval: Record<string, Record<string, unknown>>;
+};
+
+/** One drift finding of the model monitor (aura_core/learning/model_monitor.py). */
+export type ModelMonitorFinding = {
+  model: string;
+  metric: string;
+  turns: number;
+  status: "baseline" | "stable" | "drift";
+  reference: number;
+  current: number;
+  change: number | "inf";
+  drift: boolean;
+};
+
+/** GET /admin/model-monitor. `report` is null until the monitor job has run once. */
+export type ModelMonitor = {
+  enabled: boolean;
+  report: {
+    generated_at: string;
+    window_hours: number;
+    min_turns: number;
+    models_observed: string[];
+    observations: number;
+    drift: ModelMonitorFinding[];
+    findings: ModelMonitorFinding[];
+    skipped: { model: string; metric: string; reason: string }[];
+    action_required: string | null;
+    note: string;
+  } | null;
+};
+
+/** GET /admin/cloud-retention (aura_core/tools/cloud_retention.py status()). */
+export type CloudRetentionStatus = {
+  enabled: boolean;
+  dry_run: boolean;
+  /** `enabled` and not `dry_run`: only then can a pass delete anything. */
+  deletes: boolean;
+  retention_days: number;
+  last_started_at: string | null;
+  last_finished_at: string | null;
+  last_summary: Partial<CloudRetentionSummary>;
+};
+
+/** One retention pass, as POST /admin/cloud-retention/run and `last_summary` give it. */
+export type CloudRetentionSummary = {
+  mode: "enforce" | "dry_run";
+  cutoff: string;
+  candidates: number;
+  more: boolean;
+  deleted: number;
+  failed: number;
+  skipped_running: number;
+  workspace_failed: number;
+};
+
+/** POST /admin/billing/run-cycle (aura_core/billing/service.py run_cycle). */
+export type BillingCycleResult = {
+  renewals: number;
+  advanced: number;
+  expired: number;
+  reconciled: number;
+  errors: number;
+  /** True: another worker holds the cycle lock, so nothing ran. */
+  skipped?: boolean;
 };
 
 export type Approval = {

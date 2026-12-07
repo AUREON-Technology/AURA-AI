@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 
+import { CloudRetentionCard } from "@/components/cloud-retention-card";
 import { PlatformCard } from "@/components/platform-card";
 import { Alert } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
@@ -45,6 +46,7 @@ export default function SettingsOverview() {
           <PlatformCard key={row.platform} row={row} vaultReady={overview.vault_ready} onChanged={load} />
         ))}
       </div>
+      <CloudRetentionCard />
     </div>
   );
 }

@@ -5,6 +5,7 @@ import { useEffect, useState } from "react";
 import { Activity, Database, Globe, HeartPulse } from "lucide-react";
 
 import { GrafanaFrame } from "@/components/grafana-frame";
+import { ScorecardCard } from "@/components/scorecard-card";
 import { StatusPill } from "@/components/status-pill";
 import { Alert } from "@/components/ui/alert";
 import { Card, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -90,6 +91,7 @@ export default function OverviewPage() {
           ))}
         </div>
       </Card>
+      <ScorecardCard />
       <GrafanaFrame title={t("nav.overview")} uid="aura-overview" />
       <GrafanaFrame title={t("overview.grafanaQuality")} uid="aura-quality" />
       <GrafanaFrame title={t("overview.grafanaSecurity")} uid="aura-security" />

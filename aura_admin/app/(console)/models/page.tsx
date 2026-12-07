@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 
 import { ConfirmDialog } from "@/components/confirm-dialog";
+import { ModelMonitorCard } from "@/components/model-monitor-card";
 import { Alert } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -338,6 +339,7 @@ export default function ModelsPage() {
           </div>
         ) : null}
       </Card>
+      <ModelMonitorCard />
     </>
   );
 }
