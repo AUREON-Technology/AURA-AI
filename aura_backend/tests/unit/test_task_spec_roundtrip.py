@@ -45,6 +45,7 @@ ALL_FIELDS = {f.name for f in dataclasses.fields(TurnRequest)}
 #: A value that is not the field's default, for each persisted field.
 NON_DEFAULTS = {
     "message": "do the thing",
+    "plan_charge": {"workspace_id": "ws-1", "period": "2026-12"},
     "user_id": UserId("alice"),
     "session_id": SessionId("sess-1"),
     "knowledge_owner": UserId("team-1"),
@@ -203,10 +204,7 @@ class TestWhatATaskCannotKeepIsRefused:
 
     @pytest.mark.parametrize("name", sorted(NOT_CARRIED_FIELDS))
     def test_a_per_request_object_is_dropped_not_stored(self, name: str) -> None:
-        async def callback(*_a, **_k):  # a stand-in for on_tokens / admit_child
-            return None
-
-        sample = {"connector_tokens": {"drive": object()}, "on_tokens": callback, "admit_child": callback}[name]
+        sample = {"connector_tokens": {"drive": object()}}[name]
         turn = dataclasses.replace(_full_turn(), **{name: sample})
         spec = turn_to_spec(turn)
         assert name not in spec and "object at" not in repr(spec)
@@ -241,3 +239,76 @@ class TestThroughTheRealRoute:
             return (await container.plans.usage(ws))["messages_used"]
 
         assert asyncio.run(used()) == 0, "the refused request still used up one of the person's messages"
+
+
+class TestAQueuedTaskIsChargedToThePlan:
+    """KAN-197 follow-up: a queued task's tokens count against the person's monthly allowance, and
+    a background child it starts reserves a message, exactly as for a live turn."""
+
+    def _tokens(self, container, person: str = "alice") -> int:
+        import asyncio
+
+        async def read() -> int:
+            ws = (await container.tenancy.ensure_personal(person)).id
+            return (await container.plans.member_tokens(ws, [person]))[person]
+
+        return asyncio.run(read())
+
+    def _run_one(self, container, goal: str = "say hi"):
+        from fastapi.testclient import TestClient
+
+        from tests.unit.test_agent_task_gateway import AUTH_A, TASKS, _app, _wait
+
+        with TestClient(_app(container)) as client:
+            made = client.post(TASKS, json={"goal": goal, "plan": False, "use_tools": False}, headers=AUTH_A)
+            assert made.status_code in (200, 201, 202), made.text
+            done = _wait(client, made.json()["task"]["id"], AUTH_A, {"succeeded", "failed"})
+        return made, done
+
+    def test_the_tasks_tokens_raise_the_monthly_meter(self, container) -> None:
+        assert self._tokens(container) == 0
+        _made, done = self._run_one(container)
+        assert done["status"] == "succeeded", done
+        assert self._tokens(container) > 0, "a queued task's tokens were never counted"
+
+    def test_a_task_over_the_allowance_makes_the_next_submit_402(self, container) -> None:
+        from types import MappingProxyType
+
+        from fastapi.testclient import TestClient
+
+        from tests.unit.test_agent_task_gateway import AUTH_A, TASKS, _app
+
+        free = container.plans.catalogue["free"]
+        container.plans.catalogue = MappingProxyType(
+            {**container.plans.catalogue, "free": dataclasses.replace(free, tokens_per_user_per_month=1)})
+        _made, done = self._run_one(container)
+        assert done["status"] == "succeeded", done
+        with TestClient(_app(container)) as client:
+            again = client.post(TASKS, json={"goal": "again", "plan": False, "use_tools": False}, headers=AUTH_A)
+        assert again.status_code == 402, again.text
+
+    def test_the_rebuilt_admit_child_reserves_and_gives_back_a_message(self, container) -> None:
+        import asyncio
+
+        from aura_core.tasks.runner import KernelTaskRunner
+
+        async def go() -> tuple[int, int]:
+            ws = (await container.tenancy.ensure_personal("alice")).id
+            runner = KernelTaskRunner(container.kernel, plans=lambda: container.plans)
+            turn = runner._charge(dataclasses.replace(
+                _full_turn(), user_id=UserId("alice"),
+                plan_charge={"workspace_id": ws, "period": "2026-12"}))
+            assert turn.on_tokens is not None and turn.admit_child is not None
+            give_back = await turn.admit_child()
+            used = (await container.plans.usage(ws))["messages_used"]
+            await give_back()
+            return used, (await container.plans.usage(ws))["messages_used"]
+
+        assert asyncio.run(go()) == (1, 0)
+
+    def test_a_task_with_no_plan_charge_stays_uncharged(self, container) -> None:
+        from aura_core.tasks.runner import KernelTaskRunner
+
+        turn = KernelTaskRunner(container.kernel, plans=lambda: container.plans)._charge(
+            dataclasses.replace(_full_turn(), plan_charge=None))
+        assert turn.on_tokens is None and turn.admit_child is None

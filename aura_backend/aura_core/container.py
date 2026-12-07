@@ -853,7 +853,9 @@ class Container:
         self.task_queue = (
             AgentTaskQueue(
                 store=self.agent_task_store,
-                runner=KernelTaskRunner(self.kernel, custom_agents=self.custom_agents),
+                runner=KernelTaskRunner(
+                    self.kernel, custom_agents=self.custom_agents,
+                    plans=lambda: getattr(self, "plans", None)),
                 settings=settings.agent_tasks, clock=self.clock, metrics=self.metrics,
                 on_finished=self._notify_task_update,
                 reservations=_TaskReservations(self),

@@ -582,25 +582,16 @@ def build_router(container: Any, *, authenticator: Any, rate_limiter: Any = None
             await notify_plan_limit(caller, exc)
             raise
 
-        async def count_tokens(tokens: int, _ws: str = workspace_id, _user: str = user, _period: str = period) -> None:
-            await plans.record_tokens(_ws, _user, _period, tokens)
+        async def on_limit(exc: PlanLimitError) -> None:
+            await notify_plan_limit(caller, exc)
 
-        async def admit_child(_ws: str = workspace_id, _user: str = user) -> Any:
-            """KAN-193: a background child outlives this turn, so it is one more message of the same
-            plan (and refused to a person already over their tokens), reserved when it starts."""
-            try:
-                await plans.admit_tokens(_ws, _user)
-                child = await plans.admit_message(_ws)
-            except PlanLimitError as exc:
-                await notify_plan_limit(caller, exc)
-                raise
-
-            async def give_back(_r: Any = child) -> None:
-                await release_turn(_r)
-
-            return give_back
-
-        return reservation, replace(turn, on_tokens=count_tokens, admit_child=admit_child)
+        count_tokens, admit_child = plans.charge_hooks(workspace_id, user, period, on_limit)
+        # ``plan_charge`` is the same thing as plain values: a queued task stores it and rebuilds
+        # the two callables when it runs (KAN-197), which the callables themselves cannot do.
+        return reservation, replace(
+            turn, on_tokens=count_tokens, admit_child=admit_child,
+            plan_charge={"workspace_id": workspace_id, "period": period},
+        )
 
     async def engineer_granted(caller: Principal) -> bool:
         """Whether the caller has the Engineer outside a turn: by role (``granted``) or, with

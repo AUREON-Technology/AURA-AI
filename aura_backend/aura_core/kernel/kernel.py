@@ -330,6 +330,10 @@ class TurnRequest:
     #: returns an async callable that gives it back. Raises when the plan has none left. A child
     #: inherits it, so a grandchild is charged too. Never persisted.
     admit_child: Callable[[], Awaitable[Callable[[], Awaitable[None]]]] | None = None
+    #: What ``on_tokens`` and ``admit_child`` were built from, as plain values (``workspace_id``,
+    #: ``period``), set beside them by the API layer. The callables cannot be stored with a queued
+    #: task; this can, and the task runner rebuilds them from it (KAN-197). ``None``: unmetered.
+    plan_charge: Mapping[str, str] | None = None
 
 
 @dataclass(frozen=True, slots=True)

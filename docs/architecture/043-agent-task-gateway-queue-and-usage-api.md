@@ -66,9 +66,12 @@ the reserved message given back) a turn whose refused field is not at its defaul
 `build_task_turn` clears connector sign-ins), so today this guards the next producer.
 `tests/unit/test_task_spec_roundtrip.py` is a reflection test over `dataclasses.fields(TurnRequest)`:
 a new field fails it until someone classifies it, and every persisted field is round-tripped with a
-non-default value. **Known gap it surfaced, not fixed by KAN-197:** `on_tokens` (and `admit_child`) are
-callables bound to the submitting request, so they are dropped, and a queued task's tokens are
-therefore *not* counted against the plan's monthly token allowance (it is only checked at submission).
+non-default value. **A queued task is charged to the plan like a live turn.** `on_tokens` and `admit_child` are callables
+bound to the submitting request, so the spec stores what they were built from instead,
+`plan_charge` (`workspace_id`, `period`), and `KernelTaskRunner` rebuilds both with
+`PlanService.charge_hooks` when the task runs (retry and approve included). Its tokens count against
+the person's monthly allowance, so the next submit is refused once they cross it, and a background
+child it starts reserves a message. The period is the one the task was admitted in.
 
 A task submitted as a **custom agent** keeps it. The spec stores the agent's *id* (not the agent),
 and `KernelTaskRunner` looks it up again, under the task's owner, when the task runs, so an edit made

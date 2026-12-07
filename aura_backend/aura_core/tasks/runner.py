@@ -64,24 +64,24 @@ PERSISTED_FIELDS: frozenset[str] = frozenset({
     "use_memory", "use_tools", "plan", "plan_mode", "complexity", "delivery", "workspace_files",
     "success_criteria", "strategy", "routing_policy", "require_local", "capabilities", "approval_ids",
     "max_output_tokens", "temperature", "delegated_tool_grant", "desktop_task_isolation",
-    "workspace_root", "origin", "caller_context", "preferred_language", "timezone",
+    "workspace_root", "origin", "caller_context", "preferred_language", "timezone", "plan_charge",
 })
 
 #: Not stored because the run sets them from the task's own record.
 REBUILT_FIELDS: dict[str, str] = {
     "correlation_id": "taken from the task record (task.correlation_id)",
     "task_id": "the task's own id, set by spec_to_turn",
+    "on_tokens": "a callable bound to the submitting request, so not stored: the spec keeps "
+                 "plan_charge and KernelTaskRunner rebuilds it, so a queued task's tokens count "
+                 "against the plan's monthly allowance (KAN-197)",
+    "admit_child": "rebuilt from plan_charge like on_tokens: a background child started by a queued "
+                   "task is charged a message, as one started by a live turn is (KAN-193)",
 }
 
 #: Dropped on purpose, whatever their value: per-request objects that must not be stored.
 NOT_CARRIED_FIELDS: dict[str, str] = {
     "connector_tokens": "a person's delegated connector sign-ins are never stored; a background "
                         "task has no live caller to hold them (build_task_turn clears them)",
-    "on_tokens": "a callable bound to the submitting request. KNOWN GAP: a queued task's tokens are "
-                 "therefore not counted against the plan's monthly token allowance (only checked at "
-                 "submission); reported on KAN-197, not fixed by it",
-    "admit_child": "a callable bound to the submitting request. KNOWN GAP, same as on_tokens: a "
-                   "background child started by a queued task is not charged a message",
 }
 
 #: What the task route cannot carry. Writing such a turn into a spec would let it resume *without*
@@ -179,6 +179,8 @@ def turn_to_spec(turn: TurnRequest) -> dict[str, Any]:
         # The user's clock for the record tools: a task can run hours after the request that
         # carried the header, so it travels with the spec (older specs simply lack it).
         "timezone": turn.timezone,
+        # Whose plan the run is charged to; the callables themselves are rebuilt (KernelTaskRunner).
+        "plan_charge": dict(turn.plan_charge) if turn.plan_charge else None,
     }
 
 
@@ -217,6 +219,7 @@ def spec_to_turn(spec: Mapping[str, Any], *, task: AgentTask) -> TurnRequest:
         ),
         preferred_language=spec.get("preferred_language"),
         timezone=spec.get("timezone"),
+        plan_charge=dict(spec["plan_charge"]) if spec.get("plan_charge") else None,
         task_id=task.id,
     )
 
@@ -256,14 +259,28 @@ async def with_custom_agent(
 
 
 class KernelTaskRunner:
-    def __init__(self, kernel: Any, custom_agents: Any = None) -> None:
+    def __init__(self, kernel: Any, custom_agents: Any = None, plans: Any = None) -> None:
         self._kernel = kernel
         self._custom_agents = custom_agents
+        # A callable returning the PlanService (or None), resolved per run: it is built before the
+        # queue, but a test or a deployment without plans leaves it unset.
+        self._plans = plans
+
+    def _charge(self, turn: TurnRequest) -> TurnRequest:
+        """``turn`` with its plan callables rebuilt from the stored ``plan_charge`` (KAN-197)."""
+        charge = turn.plan_charge
+        plans = self._plans() if callable(self._plans) else self._plans
+        if not charge or plans is None:
+            return turn
+        on_tokens, admit_child = plans.charge_hooks(
+            str(charge["workspace_id"]), turn.user_id.value, str(charge["period"]))
+        return replace(turn, on_tokens=on_tokens, admit_child=admit_child)
 
     async def __call__(self, task: AgentTask, spec: Mapping[str, Any]) -> TaskOutcome:
         try:
             turn = spec_to_turn(spec, task=task)
             turn = await with_custom_agent(turn, spec, task, self._custom_agents)
+            turn = self._charge(turn)
         except CustomAgentGone:
             return TaskOutcome(
                 status=TaskStatus.FAILED, release_reservation=True,
