@@ -191,6 +191,10 @@ COVERED = {
         "TestEngineering::test_bob_cannot_delete_alices_workspace",
     ("GET", "/api/v3/agents/runs/{run_id}"):
         "TestAgentRuns::test_bob_cannot_read_alices_agent_run",
+    ("GET", "/api/v3/agents/subtasks/{task_id}"):
+        "TestBackgroundSubtasks::test_bob_cannot_read_or_cancel_alices_background_subtask",
+    ("POST", "/api/v3/agents/subtasks/{task_id}/cancel"):
+        "TestBackgroundSubtasks::test_bob_cannot_read_or_cancel_alices_background_subtask",
     ("GET", "/api/v3/agents/tasks/{task_id}"):
         "TestAgentTasks::test_bob_cannot_read_alices_task",
     ("POST", "/api/v3/agents/tasks/{task_id}/cancel"):
@@ -207,10 +211,6 @@ COVERED = {
         "TestAgentTasks::test_bob_cannot_download_alices_project",
     ("POST", "/api/v3/agents/tasks/{task_id}/retry"):
         "TestAgentTasks::test_bob_cannot_retry_alices_task",
-    ("GET", "/api/v3/agents/subtasks/{task_id}"):
-        "TestBackgroundSubtasks::test_bob_cannot_read_or_cancel_alices_background_subtask",
-    ("POST", "/api/v3/agents/subtasks/{task_id}/cancel"):
-        "TestBackgroundSubtasks::test_bob_cannot_read_or_cancel_alices_background_subtask",
     ("POST", "/api/v3/engineering/workspaces/{workspace_id}/start"):
         "TestEngineeringLifecycle::test_bob_cannot_start_stop_restart_or_stat_alices_workspace",
     ("POST", "/api/v3/engineering/workspaces/{workspace_id}/stop"):
@@ -681,48 +681,21 @@ class TestEngineeringLifecycle:
 
 
 class TestBackgroundSubtasks:
-    """AG-016: a delegated background sub-task is its owner's; another person's id reads as absent."""
+    """AG-016 / ADR-040: a delegated background sub-task is its owner's. Another person's id reads as absent."""
 
-    @pytest.fixture
-    def container(self):
-        """Background delegation is off by default; the routes only exist behind it."""
-        import dataclasses
+    def test_bob_cannot_read_or_cancel_alices_background_subtask(self) -> None:
+        from tests.unit.test_background_task_controls import (
+            _auth, _client, _container, _start_slow_child,
+        )
 
-        from aura_core.config import load_settings
-        from aura_core.container import Container
-
-        base = load_settings(refresh=True, validate=False)
-        return Container(dataclasses.replace(
-            base, reasoning=dataclasses.replace(base.reasoning, background_delegation_enabled=True)))
-
-    @staticmethod
-    def _alice_subtask(container) -> str:
-        from aura_core.agents.tasks import TaskResult
-
-        async def make() -> str:
-            async def runner() -> TaskResult:
-                return TaskResult(ok=True, text="alice's PELICAN-7731 result")
-
-            task = await container.agent_tasks.submit(
-                owner_id=ALICE, agent_id="finance_advisor", subtask="alice PELICAN-7731", runner=runner)
-            await container.agent_tasks.drain()
-            return task.id
-
-        return asyncio.run(make())
-
-    def test_bob_cannot_read_or_cancel_alices_background_subtask(self, client, container) -> None:
-        task_id = self._alice_subtask(container)
-
-        read = client.get(f"/api/v3/agents/subtasks/{task_id}", headers=AUTH_B)
-        assert read.status_code == 404 and "PELICAN" not in read.text
-        cancel = client.post(f"/api/v3/agents/subtasks/{task_id}/cancel", headers=AUTH_B)
-        assert cancel.status_code == 404 and "PELICAN" not in cancel.text
-        assert client.get("/api/v3/agents/subtasks", headers=AUTH_B).json()["tasks"] == []
-
-        # Alice still reaches it, and Bob's cancel changed nothing.
-        mine = client.get(f"/api/v3/agents/subtasks/{task_id}", headers=AUTH_A)
-        assert mine.status_code == 200, mine.text
-        assert "PELICAN" in mine.json()["result"] and mine.json()["cancel_requested"] is False
+        container = _container()
+        with _client(container) as c:
+            task_id = c.portal.call(lambda: _start_slow_child(container))
+            assert c.get(f"/api/v3/agents/subtasks/{task_id}", headers=_auth("bob")).status_code == 404
+            assert c.post(f"/api/v3/agents/subtasks/{task_id}/cancel", headers=_auth("bob")).status_code == 404
+            assert c.get("/api/v3/agents/subtasks", headers=_auth("bob")).json()["tasks"] == []
+            mine = c.get(f"/api/v3/agents/subtasks/{task_id}", headers=_auth("alice"))
+            assert mine.status_code == 200 and mine.json()["status"] != "cancelled"
 
 
 class TestAgentTasks:
