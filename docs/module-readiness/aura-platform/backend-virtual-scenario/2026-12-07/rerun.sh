@@ -1,5 +1,6 @@
 set -e
-SP=/tmp/claude-0/s/776246739184/scratchpad
+# SP: folder with probe.py and env.sh (DB URL, JWT secret, role env vars; env.sh is never committed)
+SP=${SP:-$(cd "$(dirname "$0")" && pwd)}
 cd /home/user/AURA-AI/aura_backend && . .venv/bin/activate && . $SP/env.sh
 pkill -f "uvicorn aura_service" || true; sleep 2
 psql -q -h 127.0.0.1 -p 55432 -U aura -d postgres -c "drop database if exists aura" -c "create database aura"
