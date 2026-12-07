@@ -157,6 +157,9 @@ class _ConversationCheckpointSheetState extends ConsumerState<ConversationCheckp
   }
 }
 
+/// A list marker, not a user-facing word, so it is not routed through the l10n files.
+const _bullet = '\u2022 ';
+
 class _Section extends StatelessWidget {
   const _Section(this.title, this.items);
 
@@ -181,7 +184,7 @@ class _Section extends StatelessWidget {
                 child: Row(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    const Text('• '),
+                    const Text(_bullet),
                     Expanded(child: Text(item)),
                   ],
                 ),
