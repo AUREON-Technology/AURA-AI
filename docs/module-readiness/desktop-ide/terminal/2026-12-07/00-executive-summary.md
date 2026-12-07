@@ -46,8 +46,17 @@ The 2 failing daemon tests, and why they are not terminal defects:
 
 **Not run:** a real app window, real ConPTY, a real Linux desktop, macOS (out of scope), the 50 MB bulk-output measurement, a screen reader.
 
-## Open decision
+## Decision made this run (D-5): Windows + Linux
 
-One question is open (platform target for this release) — see `02-business-interview-and-decisions.md`.
+The owner chose Windows + Linux as the release target. Consequences:
+
+- A dated real-machine run on **both** is a release condition (WP7); macOS is not.
+- **N-1 is now P2 and a release item:** document that the Linux terminal needs `perl`, give the failure a localized message, add a missing-`perl` test.
+- Pilot gate becomes: no open P0/P1 (met) **plus** the Windows and Linux real-machine runs.
+- GA gate: pilot gate **plus** G-01 (WP2), G-03 (WP4, needs the session cap approved — A-2) and the G-05 measurement.
+
+Still open and non-blocking for the pilot: A-1 (scope assumption), A-2 (cap of 8 not approved), A-3 (scrollback cap), D-4 (Windows shell).
+
+Suggested order: WP2 (stream decode + size handshake) → N-1 fix → WP7 on both OSes → WP4 → WP5 (only if the measurement justifies it). Say "PLAN" or "IMPLEMENT" to take it further; I have not changed any application code.
 
 Details: `01-as-is-system-map.md`, `04-gap-and-risk-register.md`, `06-requirement-traceability-and-test-matrix.md`.
