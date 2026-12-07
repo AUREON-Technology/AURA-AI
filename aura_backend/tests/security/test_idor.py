@@ -191,6 +191,10 @@ COVERED = {
         "TestEngineering::test_bob_cannot_delete_alices_workspace",
     ("GET", "/api/v3/agents/runs/{run_id}"):
         "TestAgentRuns::test_bob_cannot_read_alices_agent_run",
+    ("GET", "/api/v3/agents/subtasks/{task_id}"):
+        "TestBackgroundSubtasks::test_bob_cannot_read_or_cancel_alices_background_subtask",
+    ("POST", "/api/v3/agents/subtasks/{task_id}/cancel"):
+        "TestBackgroundSubtasks::test_bob_cannot_read_or_cancel_alices_background_subtask",
     ("GET", "/api/v3/agents/tasks/{task_id}"):
         "TestAgentTasks::test_bob_cannot_read_alices_task",
     ("POST", "/api/v3/agents/tasks/{task_id}/cancel"):
@@ -674,6 +678,24 @@ class TestEngineeringLifecycle:
             assert client.get(f"{base}/{wid}/stats", headers=AUTH_B).status_code == 404
             rows = client.get(base, headers=AUTH_A).json()["workspaces"]
             assert [(w["repo"], w["status"]) for w in rows] == [("acme/private", "hot")]
+
+
+class TestBackgroundSubtasks:
+    """AG-016 / ADR-040: a delegated background sub-task is its owner's. Another person's id reads as absent."""
+
+    def test_bob_cannot_read_or_cancel_alices_background_subtask(self) -> None:
+        from tests.unit.test_background_task_controls import (
+            _auth, _client, _container, _start_slow_child,
+        )
+
+        container = _container()
+        with _client(container) as c:
+            task_id = c.portal.call(lambda: _start_slow_child(container))
+            assert c.get(f"/api/v3/agents/subtasks/{task_id}", headers=_auth("bob")).status_code == 404
+            assert c.post(f"/api/v3/agents/subtasks/{task_id}/cancel", headers=_auth("bob")).status_code == 404
+            assert c.get("/api/v3/agents/subtasks", headers=_auth("bob")).json()["tasks"] == []
+            mine = c.get(f"/api/v3/agents/subtasks/{task_id}", headers=_auth("alice"))
+            assert mine.status_code == 200 and mine.json()["status"] != "cancelled"
 
 
 class TestAgentTasks:
