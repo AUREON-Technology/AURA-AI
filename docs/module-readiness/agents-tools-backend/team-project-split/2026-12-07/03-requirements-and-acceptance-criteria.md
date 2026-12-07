@@ -1,6 +1,6 @@
 # Team project split: requirements (PROPOSED, not built)
 
-Mode: PLAN. Source: the owner's idea and the decisions in `02-business-interview-and-decisions.md` (D-1..D-9).
+Mode: PLAN. Source: the owner's idea and the decisions in `02-business-interview-and-decisions.md` (D-1..D-15). All questions are closed; nothing is built.
 Nothing here is implemented. Items marked OPEN still need the owner.
 
 ## The flow, as the owner described it
@@ -41,6 +41,12 @@ stay on that member's own subject, which is exactly the isolation the owner aske
 | TP-FR-09 | A member MUST be able to return their task to the pool; the admin MUST be able to unlock a held task. A returned task MUST reappear for the others. | D-3 | P1 |
 | TP-FR-10 | On return or unlock, the first member's chat and files MUST stay with them and MUST NOT be visible to the next holder, who starts clean. | D-7 | P0 |
 | TP-FR-11 | A member MUST be able to deliver their output with an explicit action. The admin MUST see each task's state (free, held by whom, delivered) and each delivered output. | D-5 | P1 |
+| TP-FR-12 | When a holder is removed from the workspace, their task MUST return to the pool automatically and the admin MUST be notified. | D-10 | P1 |
+| TP-FR-13 | The admin MUST choose the language of titles and summaries when submitting the PDF; the AI MUST write them in that language. | D-11 | P1 |
+| TP-FR-14 | Selected participants MUST be notified when the split is published; the admin MUST be notified when a task is delivered and when a removed member's task returns. No other notices. | D-12 | P1 |
+| TP-FR-15 | Version 1 MUST NOT merge delivered outputs; the admin reads each. (AI assembly is a later phase.) | D-13 | P2 |
+| TP-FR-16 | A workspace MUST have at most one active project. After publishing, the admin MUST be able to edit tasks nobody holds, and MUST be able to cancel the project. | D-14 | P1 |
+| TP-FR-17 | The feature MUST be available on paid plans only; on the free plan the answer MUST say it is not available on that plan. | D-15 | P1 |
 | TP-SEC-01 | The admin MUST NOT be able to read any member's chat, files or agent runs, whatever the admin role. | D-5, ADR-034 | P0 |
 | TP-SEC-02 | No member MUST be able to read another member's chat, files or agent runs. | owner (isolation) | P0 |
 | TP-SEC-03 | The PDF text MUST travel on the DATA channel (untrusted) so a hostile sentence cannot change the split, the participants or who holds what. | ADR-006 | P0 |
@@ -58,14 +64,23 @@ stay on that member's own subject, which is exactly the isolation the owner aske
 7. The admin's API cannot return any member's messages, files or runs; member B's API cannot return member A's.
 8. Removing a member makes their very next request return no tasks.
 9. A code PDF given to a member without the Engineer available does not start work and tells the member why.
+10. Removing a member who holds a task returns the task to the pool and the admin gets a notice.
+11. The summaries are in the language the admin chose.
+12. A selected participant gets a notice on publish; the admin gets one on delivery; a claim or a return alone raises none.
+13. A second project cannot be created while one is active; the admin can edit a free task after publishing but cannot edit a held one.
+14. On the free plan the submit call answers that the feature is not available on that plan.
 
-## OPEN (not yet asked)
-- **OPEN-A Membership changes:** a member who holds a task is removed or leaves; a new member joins after publishing. (Recommend: a removed member's task returns to the pool automatically.)
-- **OPEN-B The PDF:** size limit, scanned PDFs (OCR), and the language of the task summaries (Arabic or English, or follow the PDF).
-- **OPEN-C Notifications:** are participants told when a split is published, and the admin when something is delivered?
-- **OPEN-D Plans and limits:** whether this feature is part of a plan, and limits on PDF size, participants and splits per workspace (`/workspaces/{id}/plan`).
-- **OPEN-E Assembling the result:** does the admin just read each output, or does the AI also merge the delivered parts into one document?
-- **OPEN-F A second PDF or a re-split** for the same workspace.
+## Closed questions (previously OPEN)
+- Membership changes: D-10 (task returns, admin notified).
+- The PDF: size and scans reuse ADR-064's existing limit (assumption); language: D-11.
+- Notifications: D-12.
+- Plans and limits: D-15 (paid plans only; detailed limits after measuring cost).
+- Assembling the result: D-13 (later phase).
+- A second PDF or a re-split: D-14.
+
+## Still to decide at build time (technical, not asked)
+- How a member's "own space" is built for a code project (a per-member Engineer workspace, ADR-013/014) and its cost; for non-code projects it is a plain private chat.
+- How the project type is detected from the PDF and what happens when the AI is unsure (suggestion: ask the admin at the review step).
 
 ## Dependencies and sequencing (estimate, unverified)
-1. Close OPEN-A..F. 2. New team-scoped tables and an Alembic migration. 3. Split step reusing intake and the analyst. 4. Routes: submit, review, publish, pool, claim, return, unlock, deliver, status. 5. Start a member's chat seeded with the task, with the agent chosen from the project type. 6. Notifications. 7. Client screens (admin: submit, review, status; member: pool, my task). 8. Tests above, then a real-model run: nothing is proven until then.
+1. (done: all owner questions closed) 2. New team-scoped tables and an Alembic migration. 3. Split step reusing intake and the analyst. 4. Routes: submit, review, publish, pool, claim, return, unlock, deliver, status. 5. Start a member's chat seeded with the task, with the agent chosen from the project type. 6. Notifications. 7. Client screens (admin: submit, review, status; member: pool, my task). 8. Tests above, then a real-model run: nothing is proven until then.

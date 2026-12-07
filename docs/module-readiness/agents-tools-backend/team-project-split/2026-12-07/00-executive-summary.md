@@ -1,9 +1,9 @@
 # Team project split: summary
 
-Status: PLAN. Requirements and nine owner decisions recorded (`02-...`, `03-...`). No code, no readiness verdict.
+Status: PLAN. Fifteen owner decisions (D-1..D-15) and 23 requirements recorded. No code, no readiness verdict.
 
-The owner's flow: an admin submits a project PDF and ticks who takes part; the AI proposes one task per participant; the admin reviews and publishes; each participant chooses one task from a shared pool (it leaves the pool for others) and works on it in a completely separate space with the AI, which picks the agent from the project type; members can return tasks, deliver output, and take another if one is free; the admin sees status and delivered output, never the chat.
+Flow: an admin on a paid team workspace submits a project PDF, picks who takes part and the language; the AI proposes one task per participant; the admin reviews, edits and publishes; participants get a notice and each chooses one task from a shared pool (it leaves the pool for the others); the chosen task opens in that member's own completely separate space and the AI starts, with the agent picked from the project type (Engineer for code, a general agent otherwise). A member can return a task, or deliver; after delivering they may take another free one. The admin sees status and delivered outputs, never the chat, and can unlock a task. A removed member's task returns to the pool. One active project per workspace. AI assembly of outputs is a later phase.
 
-Key finding: ADR-034 keeps agent runs and chats per person, so a new team-scoped entity (in Postgres, via migration) is needed for the pool and the claim. Claiming must be atomic. Code projects depend on the Engineer, which is off by default.
+Key findings: a new team-scoped entity in Postgres (migration with downgrade) is needed, because ADR-034 keeps chats and agent runs per person; claiming must be atomic; code projects depend on the Engineer, which is off by default.
 
-Six questions remain (membership changes, PDF limits and language, notifications, plans, assembling results, a second PDF).
+Next: turn this into an implementation plan (`05-implementation-plan.md`) when the owner says so.
