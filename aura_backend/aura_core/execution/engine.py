@@ -32,6 +32,7 @@ from ..domain.failure_kinds import FailureKind
 from ..domain.identifiers import ToolCallId
 from ..domain.messages import ToolCall
 from ..domain.planning import Plan, PlanStep, StepKind, StepStatus
+from ..domain.tools import may_taint
 from ..llm.deadline import paused_generation_budget
 from ..observability.logging import get_logger
 from ..ports.runtime import ToolContext
@@ -649,7 +650,7 @@ class ExecutionEngine:
             # Rolling scheduler: a tainting step already running will taint the context when it
             # returns, so a taint-gated step must not start until it has (same rule as a batch).
             running_tainting = any(
-                (spec := self._tool_spec(s)) is not None and "untrusted_content" in spec.tags
+                (spec := self._tool_spec(s)) is not None and may_taint(spec)
                 for s in inflight
             )
             if running_tainting:
@@ -663,7 +664,7 @@ class ExecutionEngine:
         specs = [self._tool_spec(step) for step in batch]
         tainting = [
             i for i, spec in enumerate(specs)
-            if spec is not None and "untrusted_content" in spec.tags
+            if spec is not None and may_taint(spec)
         ]
         if not tainting:
             return batch

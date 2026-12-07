@@ -38,6 +38,8 @@ __all__ = [
     "NESTED_DISPATCH_TAG",
     "NETWORK_TAG",
     "PERSONAL_DATA_TAG",
+    "MAY_TAINT_TAG",
+    "may_taint",
 ]
 
 #: A tool tagged with this runs further tool calls through the same ``ToolRegistry`` while it
@@ -56,6 +58,19 @@ NETWORK_TAG = "network"
 #: refuses it, whoever asked: a teammate reads the answer (ADR-034 §5). Writes are not tagged;
 #: they land on the person and answer with an id.
 PERSONAL_DATA_TAG = "personal_data"
+
+#: Marks a tool whose output is untrusted only *sometimes* -- a ``list_*`` over records the app
+#: synced from a third party (AG-033). The tool taints the turn itself when what it returns has
+#: that provenance. The tag exists so the two batch schedulers still order a taint-gated call
+#: after it, exactly as they do for ``untrusted_content``: a taint decided at run time is still
+#: a taint a concurrent write must not race.
+MAY_TAINT_TAG = "may_taint"
+
+
+def may_taint(spec: object) -> bool:
+    """Whether running this tool can taint the turn (always, or depending on what it returns)."""
+    tags = getattr(spec, "tags", ())
+    return "untrusted_content" in tags or MAY_TAINT_TAG in tags
 
 
 class ToolSensitivity(int, enum.Enum):
