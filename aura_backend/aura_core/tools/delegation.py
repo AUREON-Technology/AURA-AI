@@ -346,6 +346,12 @@ def build_delegation_tools(
                 except Exception as exc:
                     await finish(None, error=str(getattr(exc, "message", None) or type(exc).__name__))
                     raise
+                if getattr(getattr(result, "telemetry", None), "error_kind", None) == "turn_stopped":
+                    # The kill switch ended this child (the kernel answers a stop as a result, not a raise):
+                    # it is a cancel, not a failure (AG-016).
+                    if handoff_ref[0] is not None:
+                        await _record_cancelled(handoffs, owner, handoff_ref[0].id)
+                    raise asyncio.CancelledError()
                 if result.needs_confirmation or result.pending_tool_calls:
                     refusal = nested_refusal(result)
                     await finish(result, error=refusal)

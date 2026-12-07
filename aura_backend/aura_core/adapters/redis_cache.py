@@ -177,6 +177,24 @@ class RedisCache:
         results = await pipe.execute()
         return int(results[0])
 
+    #: Compare then write, as one step on the server. ARGV: present flag ("1"/"0"), expected, new value, ttl.
+    _CAS = (
+        "local cur = redis.call('GET', KEYS[1]) "
+        "if ARGV[1] == '1' then if cur ~= ARGV[2] then return 0 end "
+        "else if cur then return 0 end end "
+        "if tonumber(ARGV[4]) > 0 then redis.call('SET', KEYS[1], ARGV[3], 'EX', ARGV[4]) "
+        "else redis.call('SET', KEYS[1], ARGV[3]) end return 1"
+    )
+
+    async def compare_and_set(self, key: str, expected: bytes | None, value: bytes, *, ttl_s: int | None = None) -> bool:
+        """One Lua script: the comparison and the write cannot be separated by another client. **Raises**
+        on backend failure (a refusal has to mean someone else wrote, never "the cache was down")."""
+        ttl = self._default_ttl if ttl_s is None else ttl_s
+        done = await self._get_client().eval(
+            self._CAS, 1, key, "1" if expected is not None else "0", expected if expected is not None else b"",
+            value, int(ttl or 0))
+        return bool(int(done))
+
     async def append_capped(self, key: str, value: bytes, *, max_len: int, ttl_s: int | None = None) -> int:
         """``RPUSH`` + ``LTRIM`` (+ ``EXPIRE``) in one transaction: atomic across replicas, no
         read-modify-write. **Raises** on backend failure (a lost history write must not be silent)."""

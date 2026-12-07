@@ -2961,6 +2961,15 @@ def build_router(container: Any, *, authenticator: Any, rate_limiter: Any = None
         # With a shared cache the other workers' turns of this person are told too (ADR-059).
         published = await container.kernel.active_turns._publish(user_id.value, "stop")
 
+        # Delegated background sub-tasks (ADR-040) are tasks of their own; their records end up cancelled.
+        subtasks = getattr(container, "agent_tasks", None)
+        subtasks_cancelled = 0
+        if subtasks is not None:
+            try:
+                subtasks_cancelled = await subtasks.cancel_all(user_id.value)
+            except Exception:
+                logger.warning("cancelling background sub-tasks failed", exc_info=True)
+
         registry = getattr(container, "host_agent_registry", None)
         sessions_closed = 0
         if registry is not None:
@@ -2988,7 +2997,8 @@ def build_router(container: Any, *, authenticator: Any, rate_limiter: Any = None
                 correlation_id=request.headers.get("x-correlation-id") or "",
                 source_ip=client_ip(request),
                 detail={
-                    "turns_stopped": len(stopped), "desktop_sessions_closed": sessions_closed,
+                    "turns_stopped": len(stopped), "background_tasks_cancelled": subtasks_cancelled,
+                    "desktop_sessions_closed": sessions_closed,
                     "revoke_devices": revoke,
                     "devices_revoked": len(devices.get("revoked", [])),
                 },
@@ -3004,9 +3014,59 @@ def build_router(container: Any, *, authenticator: Any, rate_limiter: Any = None
                 {"turn_id": s.turn_id, "kind": s.kind, "running_s": s.running_s} for s in stopped
             ],
             "turns_stopped": len(stopped),
+            "background_tasks_cancelled": subtasks_cancelled,
             "desktop_sessions_closed": sessions_closed,
             "devices": devices,
         })
+
+    # -- delegated background sub-tasks (ADR-040, AG-016) --------------------------------
+
+    def _subtasks() -> Any:
+        manager = getattr(container, "agent_tasks", None)
+        if manager is None:
+            raise NotFoundError("background delegation is not enabled on this deployment")
+        return manager
+
+    def _subtask_view(task: Any) -> dict[str, Any]:
+        view: dict[str, Any] = {
+            "agent_task_id": task.id, "agent": task.agent_id, "status": task.status, "subtask": task.subtask,
+            "created_at": task.created_at, "finished_at": task.finished_at,
+            "cancel_requested": task.cancel_requested,
+        }
+        if task.result is not None:
+            view["result"] = task.result
+        if task.error:
+            view["error"] = task.error
+        return view
+
+    @router.get("/agents/subtasks")
+    async def list_subtasks(limit: int = 20, caller: Principal = Depends(principal)) -> JSONResponse:
+        """The caller's delegated background sub-tasks, newest first (the tasks ``delegate_to_agent`` with
+        ``background=true`` starts; not the queue behind ``/agents/tasks``). Owner-scoped."""
+        _refuse_service_key(caller, "list a person's background tasks")
+        tasks = await _subtasks().list(caller.user_id.value, limit=max(1, min(limit, 100)))
+        return JSONResponse(content={"tasks": [_subtask_view(t) for t in tasks]})
+
+    @router.get("/agents/subtasks/{task_id}")
+    async def get_subtask(task_id: str, caller: Principal = Depends(principal)) -> JSONResponse:
+        _refuse_service_key(caller, "read a person's background task")
+        task = await _subtasks().get(caller.user_id.value, task_id)
+        if task is None:
+            raise NotFoundError("no such background task")
+        return JSONResponse(content=_subtask_view(task))
+
+    @router.post("/agents/subtasks/{task_id}/cancel")
+    async def cancel_subtask(
+        request: Request, task_id: str, caller: Principal = Depends(principal),
+    ) -> JSONResponse:
+        """Cancel one background sub-task. A finished one is returned unchanged; another person's id is
+        indistinguishable from one that does not exist."""
+        _refuse_service_key(caller, "cancel a person's background task")
+        task = await _subtasks().cancel(caller.user_id.value, task_id)
+        if task is None:
+            raise NotFoundError("no such background task")
+        await _audit_control(request, caller, "agents.subtask_cancel", {"task_id": task_id, "status": task.status})
+        return JSONResponse(content=_subtask_view(task))
 
     # -- push notification devices (ADR-060) --------------------------------------------
 
@@ -3059,7 +3119,7 @@ def build_router(container: Any, *, authenticator: Any, rate_limiter: Any = None
     @router.post("/agents/pause")
     async def pause_agents(request: Request, caller: Principal = Depends(principal)) -> JSONResponse:
         """Hold the caller's running agent turns at their next checkpoint (between steps, never
-        inside a tool call). Idempotent; auto-resumes after 15 minutes. Same scope as stop-all:
+        inside a tool call). Idempotent; auto-resumes after 4 minutes. Same scope as stop-all:
         this process's turns, plus other workers' when a shared cache is configured."""
         _refuse_service_key(caller, "pause a person's agent")
         sent = await container.kernel.active_turns.signal(caller.user_id.value, "pause")

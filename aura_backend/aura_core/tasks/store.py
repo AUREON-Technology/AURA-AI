@@ -16,10 +16,12 @@ it against the stored record as well, so a task id is never enough to read someo
 
 from __future__ import annotations
 
+import asyncio
 import hashlib
 import json
+import random
 from datetime import datetime
-from typing import Any, Mapping
+from typing import Any, Callable, Mapping
 
 from ..history.cache_log import CacheLog, owner_digest
 from ..observability.logging import get_logger
@@ -28,7 +30,11 @@ from .models import AgentTask, TaskStatus
 #: The one owner key of the all-owners index (it names nobody; ``CacheLog`` digests it).
 _ALL = "*"
 
-__all__ = ["AgentTaskStore"]
+__all__ = ["AgentTaskStore", "TaskRecordContended"]
+
+
+class TaskRecordContended(RuntimeError):
+    """A record changed under every attempt to update it."""
 
 logger = get_logger("tasks.store")
 
@@ -85,6 +91,38 @@ class AgentTaskStore:
     async def get(self, owner: str, task_id: str) -> AgentTask | None:
         blob = await self._cache.get(self._record_key(owner, task_id))
         return self._decode(owner, blob)
+
+    async def get_versioned(self, owner: str, task_id: str) -> tuple[AgentTask | None, bytes | None]:
+        """The record and the exact bytes it was read as: hand those to :meth:`save_if` to write only
+        if nobody else wrote in between (AG-021)."""
+        blob = await self._cache.get(self._record_key(owner, task_id))
+        return self._decode(owner, blob), blob
+
+    async def save_if(self, task: AgentTask, version: bytes | None) -> bool:
+        """Write ``task`` only if the record is still exactly ``version``; whether it was written."""
+        return await self._cache.compare_and_set(
+            self._record_key(task.owner, task.id), version,
+            json.dumps(task.to_record(), separators=(",", ":")).encode("utf-8"), ttl_s=self._ttl)
+
+    async def update(
+        self, owner: str, task_id: str, mutate: Callable[[AgentTask], AgentTask | None], *, attempts: int = 16,
+    ) -> AgentTask | None:
+        """Change a record without erasing a concurrent change: read it, apply ``mutate`` (pure; it may run
+        again) and write only if it is unchanged, else start over from what the other writer left.
+        ``mutate`` returns ``None`` to leave the record alone. Returns the record as it stands afterwards,
+        or ``None`` if there is none."""
+        for attempt in range(max(1, attempts)):
+            if attempt:
+                await asyncio.sleep(random.uniform(0, 0.004 * attempt))  # writers that collided spread out
+            task, version = await self.get_versioned(owner, task_id)
+            if task is None:
+                return None
+            changed = mutate(task)
+            if changed is None or changed == task:
+                return task
+            if await self.save_if(changed, version):
+                return changed
+        raise TaskRecordContended(f"task {task_id} kept changing under {attempts} attempts")
 
     @staticmethod
     def _decode(owner: str, blob: bytes | None) -> AgentTask | None:

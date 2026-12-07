@@ -36,8 +36,21 @@ class RunWatch:
     def __init__(self, registry: "RunCancellation", key: str) -> None:
         self._registry = registry
         self._key = key
-        self.cancelled = False
+        self._cancelled = False
+        #: Set when the run is asked to stop, so a run held by a pause wakes at once instead of sitting
+        #: out the pause first (AG-025).
+        self.wake = asyncio.Event()
         self._task: asyncio.Task | None = None
+
+    @property
+    def cancelled(self) -> bool:
+        return self._cancelled
+
+    @cancelled.setter
+    def cancelled(self, value: bool) -> None:
+        self._cancelled = bool(value)
+        if value:
+            self.wake.set()
 
     async def close(self) -> None:
         """Stop watching. Idempotent; safe from a ``finally`` or an exception handler."""
