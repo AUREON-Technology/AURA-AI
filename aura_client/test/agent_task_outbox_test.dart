@@ -413,4 +413,91 @@ void main() {
     expect(await h.outbox.enqueue('one too many'), isNull);
     expect(h.state.entries, hasLength(kMaxQueuedAgentTasks));
   });
+
+  group('the server remembers a request id for 24 hours (audit AG-030)', () {
+    test('an entry whose earlier attempt may have got through is not replayed once that memory has lapsed',
+        () async {
+      // The first attempt was accepted but its answer was lost. A replay after the server has
+      // forgotten the id would create a second task, so the entry is parked instead of sent.
+      final gw = _Gateway()..mode = 'lostAnswer';
+      var now = DateTime.utc(2026, 11, 23, 10);
+      final h = _Harness(gw, clock: () => now);
+      addTearDown(h.dispose);
+      await h.start();
+      final entry = await h.outbox.enqueue('deploy the fix');
+      expect(gw.tasks, hasLength(1));
+
+      now = now.add(kAgentTaskReplayWindow + const Duration(minutes: 1));
+      gw.mode = 'ok';
+      await h.outbox.flush(force: true);
+
+      expect(gw.requests, hasLength(1), reason: 'nothing was sent again');
+      expect(gw.tasks, hasLength(1), reason: 'so no second task exists');
+      final parked = h.state.entries.single;
+      expect(parked.clientRequestId, entry!.clientRequestId);
+      expect(parked.isFailed, isTrue, reason: 'kept visible, never silently dropped');
+      expect(parked.errorKind, 'outbox_expired');
+      expect(parked.lastError, contains('Tasks'));
+    });
+
+    test('a person can send a parked entry again as a new submission', () async {
+      final gw = _Gateway()..mode = 'offline';
+      var now = DateTime.utc(2026, 11, 23, 10);
+      final h = _Harness(gw, clock: () => now);
+      addTearDown(h.dispose);
+      await h.start();
+      final entry = await h.outbox.enqueue('deploy the fix');
+      now = now.add(const Duration(days: 3));
+      await h.outbox.flush(force: true);
+      expect(h.state.entries.single.isFailed, isTrue);
+
+      gw.mode = 'ok';
+      await h.outbox.resendAsNew(entry!.clientRequestId);
+
+      expect(gw.tasks, hasLength(1));
+      expect(gw.sentKeys.last, isNot(entry.clientRequestId));
+      expect(h.state.entries, isEmpty);
+    });
+
+    test('an entry still inside the window is replayed under its own id', () async {
+      final gw = _Gateway()..mode = 'offline';
+      var now = DateTime.utc(2026, 11, 23, 10);
+      final h = _Harness(gw, clock: () => now);
+      addTearDown(h.dispose);
+      await h.start();
+      final entry = await h.outbox.enqueue('deploy the fix');
+
+      now = now.add(kAgentTaskReplayWindow - const Duration(minutes: 5));
+      gw.mode = 'ok';
+      await h.outbox.flush(force: true);
+
+      expect(h.state.entries, isEmpty);
+      expect(gw.sentKeys.last, entry!.clientRequestId);
+    });
+
+    test('an entry that was never sent has nothing to duplicate, however old', () async {
+      final queuedAt = DateTime.utc(2026, 11, 1).toIso8601String();
+      SharedPreferences.setMockInitialValues({
+        'aura.agent_task_outbox.v1': jsonEncode([
+          {
+            'client_request_id': 'never-sent',
+            'owner': 'user-1',
+            'goal': 'old but unsent',
+            'created_at': queuedAt,
+            'attempts': 0,
+            'state': 'waiting',
+          },
+        ]),
+      });
+      final gw = _Gateway();
+      final h = _Harness(gw, clock: () => DateTime.utc(2026, 11, 23));
+      addTearDown(h.dispose);
+      await h.start();
+
+      await h.outbox.flush(force: true);
+
+      expect(gw.sentKeys, ['never-sent']);
+      expect(h.state.entries, isEmpty);
+    });
+  });
 }

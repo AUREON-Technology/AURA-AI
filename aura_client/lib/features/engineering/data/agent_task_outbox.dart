@@ -43,6 +43,12 @@ const _prefsKey = 'aura.agent_task_outbox.v1';
 /// device left offline is a bug report waiting to happen.
 const int kMaxQueuedAgentTasks = 50;
 
+/// How long the server remembers a `client_request_id` (`AURA_AGENT_TASK_IDEMPOTENCY_TTL_S`,
+/// 24 h), less a margin for clock skew and a request still in flight. Past this an entry that may
+/// already have been accepted can no longer be told apart from a new task, so it is not replayed
+/// (audit AG-030).
+const Duration kAgentTaskReplayWindow = Duration(hours: 23);
+
 /// The backend's ceiling for a goal (`goal: max_length=32_000`).
 const int kMaxAgentGoalChars = 32000;
 
@@ -311,6 +317,18 @@ class AgentTaskOutbox extends Notifier<AgentTaskOutboxState> {
             .where((e) => e.owner == owner && e.state == QueuedAgentTaskState.waiting)
             .firstOrNull;
         if (next == null) break;
+        if (_replayWouldDuplicate(next)) {
+          // The server has forgotten this id. If an earlier attempt got through, sending it again
+          // would run the task twice; if none did, the person can say so. Keep it visible.
+          _replace(next.copyWith(
+            state: QueuedAgentTaskState.failed,
+            errorKind: 'outbox_expired',
+            lastError: 'Not sent: this waited too long to be sent safely, and it may already have '
+                'been received. Check Tasks, then send it again if it is not there.',
+          ));
+          await _persist();
+          continue;
+        }
         if (!force && next.nextAttemptAt != null && next.nextAttemptAt!.isAfter(_now())) break;
         final keepGoing = await _attempt(next);
         if (!keepGoing) break;
@@ -320,6 +338,12 @@ class AgentTaskOutbox extends Notifier<AgentTaskOutboxState> {
       if (ref.mounted) state = state.copyWith(sendingId: null);
     }
   }
+
+  /// Whether replaying [entry] could create a second task: an earlier attempt may have been
+  /// accepted (it was tried at least once) and the server's memory of its id has lapsed. An entry
+  /// never tried has nothing to duplicate, however old (audit AG-030).
+  bool _replayWouldDuplicate(QueuedAgentTask entry) =>
+      entry.attempts > 0 && _now().difference(entry.createdAt) > kAgentTaskReplayWindow;
 
   /// One send. Returns true when the next entry may be tried (this one is settled: accepted or
   /// refused for good), false when it must wait.

@@ -139,8 +139,24 @@ class PostgresPersonalOsStore:
             raise _unavailable(f"could not list personal-OS records: {exc}") from exc
         return [self._record(row, self._cipher) for row in rows]
 
-    async def update(self, record: PersonalOsRecord) -> None:
-        await self.put(record)
+    async def update(self, record: PersonalOsRecord) -> bool:
+        """Only a record that exists and is the owner's; a deleted one is not recreated."""
+        pool = await self._pool._get_pool()
+        try:
+            async with pool.acquire() as conn:
+                result = await conn.execute(
+                    "UPDATE aura_personal_os_records SET fields = $3, updated_at = $4 "
+                    "WHERE id = $1 AND owner_id = $2",
+                    record.id.value, record.owner_id.value,
+                    json.dumps(self._cipher.encrypt_mapping(
+                        record.fields,
+                        context=self.encryption_context(record.id.value, record.owner_id.value),
+                    )),
+                    record.updated_at,
+                )
+        except Exception as exc:
+            raise _unavailable(f"could not update personal-OS record: {exc}") from exc
+        return result != "UPDATE 0"
 
     async def delete(self, record_id: PersonalOsRecordId, *, owner_id: UserId) -> bool:
         pool = await self._pool._get_pool()

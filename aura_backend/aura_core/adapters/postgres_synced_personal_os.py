@@ -429,24 +429,25 @@ class PostgresSyncedPersonalOsStore:
         records.sort(key=lambda r: r.created_at, reverse=True)
         return records[:limit]
 
-    async def update(self, record: PersonalOsRecord) -> None:
+    async def update(self, record: PersonalOsRecord) -> bool:
         table = TABLES[record.kind]
         row_id = _as_uuid(record.id.value)
         if row_id is None:
-            return
+            return False
         keyring = await self._keys.keyring(record.owner_id, create=True)
         now = datetime.now(timezone.utc)
         columns = to_columns(record.kind, record.fields, keyring, now=now)
         if not columns:
-            return
+            return True  # nothing to change is not a failure to find the record
 
         async def work(conn):
             user_id = await find_user_id(conn, record.owner_id.value)
             if user_id is None:
                 return False
+            # Live rows only (``_write`` without ``revive``): a deleted record is not updated.
             return await self._write(conn, table, row_id, user_id, columns, now)
 
-        await self._run("update the personal-OS record", work)
+        return bool(await self._run("update the personal-OS record", work))
 
     async def delete(self, record_id: PersonalOsRecordId, *, owner_id: UserId) -> bool:
         row_id = _as_uuid(record_id.value)

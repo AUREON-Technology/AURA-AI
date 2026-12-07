@@ -349,7 +349,11 @@ class PersonalOsStore(Protocol):
     ) -> Sequence[PersonalOsRecord]:
         ...
 
-    async def update(self, record: PersonalOsRecord) -> None:
+    async def update(self, record: PersonalOsRecord) -> bool:
+        """Replace a *live* record's fields. ``False`` when there is nothing to update: it was
+        deleted, or is not the owner's. Never recreates a deleted record. A change that would
+        collide with another record (a health day moved onto a day that has one) raises
+        :class:`~aura_core.domain.errors.ValidationError`, as both stores do (audit AG-032)."""
         ...
 
     async def delete(self, record_id: PersonalOsRecordId, *, owner_id: UserId) -> bool:

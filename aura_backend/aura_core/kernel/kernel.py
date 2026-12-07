@@ -2588,6 +2588,21 @@ class AIKernel:
         owner = request.knowledge_owner
         return owner is not None and owner != request.user_id
 
+    async def hidden_tool_names(self, user_id: Any) -> frozenset[str]:
+        """Tools this deployment cannot run for ``user_id`` right now, which a turn never offers:
+        sandbox-backed tools with no runner, desktop-only ones with no paired desktop (audit T-13).
+        ``GET /tools`` asks the same question so it does not list what a turn would not offer
+        (audit AG-023)."""
+        if await self._desktop_active(user_id):
+            return self._DESKTOP_ONLY_UNAVAILABLE
+        if self._deps.host_agent_registry is not None:
+            return (
+                self._REQUIRES_PAIRED_DESKTOP
+                if self._has_server_sandbox()
+                else self._REQUIRES_SANDBOX_OR_DESKTOP
+            )
+        return frozenset()
+
     async def _tool_declarations(self, request: TurnRequest) -> tuple[Mapping[str, Any], ...]:
         deps = self._deps
         if not (request.use_tools and deps.tools is not None):
@@ -2598,16 +2613,7 @@ class AIKernel:
             capabilities=request.capabilities,
             max_sensitivity=max_sensitivity if max_sensitivity is not None else ToolSensitivity.SYSTEM,
         )
-        if await self._desktop_active(getattr(request, "user_id", None)):
-            unavailable = self._DESKTOP_ONLY_UNAVAILABLE
-        elif self._deps.host_agent_registry is not None:
-            unavailable = (
-                self._REQUIRES_PAIRED_DESKTOP
-                if self._has_server_sandbox()
-                else self._REQUIRES_SANDBOX_OR_DESKTOP
-            )
-        else:
-            unavailable = frozenset()
+        unavailable = await self.hidden_tool_names(getattr(request, "user_id", None))
         if unavailable:
             declarations = tuple(
                 d for d in declarations if d.get("name") not in unavailable
