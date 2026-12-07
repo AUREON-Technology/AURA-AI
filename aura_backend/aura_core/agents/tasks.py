@@ -278,7 +278,13 @@ class AgentTaskManager:
     async def _interrupted(self, task: AgentTask) -> AgentTask:
         """An active record that no live worker is running reads ``interrupted`` (KAN-193), not
         ``running`` until its deadline and grace pass. Judged by the heartbeat: absent while the task
-        is older than one lease means its worker stopped. The record is finalised so it stays so."""
+        is older than one lease means its worker stopped.
+
+        This is a *reading*, never written back. A worker that only stalled for a lease (a long
+        blocking call) must still be able to record its real answer when it finishes, and a saved
+        guess would have been taken as the final record and thrown that answer away. The stored
+        record is written only by the worker running the task; a dead worker's stays ``running`` there
+        until it expires and reads ``interrupted`` meanwhile."""
         if (
             not task.active or task.id in self._live
             or self._clock() < task.created_at + LEASE_S
@@ -289,15 +295,8 @@ class AgentTaskManager:
                 return task
         except Exception:
             return task
-        final = replace(task, status="interrupted", cancel_requested=False,
-                        error="interrupted: the worker running this task stopped", finished_at=self._clock())
-        try:
-            current = await self._load(task.owner_id, task.id)
-            if current is not None and current.active:
-                await self._store(final)
-        except Exception:  # pragma: no cover
-            logger.debug("could not record an interrupted task", exc_info=True)
-        return final
+        return replace(task, status="interrupted", cancel_requested=False,
+                       error="interrupted: the worker running this task stopped", finished_at=self._clock())
 
     def _reconcile(self, task: AgentTask) -> AgentTask:
         """A task nobody is running any more is not "running": a record still active well past its
