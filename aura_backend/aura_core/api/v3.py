@@ -3109,6 +3109,7 @@ def build_router(container: Any, *, authenticator: Any, rate_limiter: Any = None
                 "prompts": await _shared_prompt_inventory(),
                 "tools": container.tools.describe(),
                 "mcp": container.mcp_status(detail=True),
+                "persona_grants": container.persona_grant_status(detail=True),
                 "settings": container.settings.as_dict(),
                 "learning": extra_payload.get("learning") or {},
                 "refresh": report.as_dict() if report else None,

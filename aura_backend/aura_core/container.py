@@ -2934,6 +2934,32 @@ class Container:
             status["skipped"] = [dict(c) for c in self.mcp_tool_collisions]
         return status
 
+    def persona_grant_status(self, *, detail: bool) -> dict[str, Any]:
+        """Which persona grants name a tool this deployment did not register.
+
+        A tool whose dependency is not configured is dropped without an error, while the persona
+        grants (``agents/registry.py``) still name it, so the persona's prompt may promise a tool
+        the model is never offered (TB-02). Informational: a missing optional tool is a missing
+        capability, not a reason to evict the gateway. ``detail`` adds each persona's missing
+        names; the unauthenticated readiness route gets counts only, as for ``mcp_status``.
+        ``allowed_tools=None`` (the orchestrator) names nothing, so it cannot have a gap.
+        """
+        registered = set(self.tools.names())
+        missing: dict[str, list[str]] = {}
+        for spec in self.agents:
+            if spec.allowed_tools is None:
+                continue
+            gone = sorted(name for name in spec.allowed_tools if name not in registered)
+            if gone:
+                missing[spec.id] = gone
+        status: dict[str, Any] = {
+            "personas_affected": len(missing),
+            "unregistered_grants": sum(len(v) for v in missing.values()),
+        }
+        if detail:
+            status["missing"] = missing
+        return status
+
     async def health(self) -> dict[str, Any]:
         """Dependency health, for the readiness probe."""
         providers = await self.router.health()
@@ -3011,6 +3037,8 @@ class Container:
             # capability, not a reason to evict the gateway. Counts only -- this route is
             # unauthenticated; which tools collided is on /admin/status.
             "mcp": self.mcp_status(detail=False),
+            # TB-02. Informational, never gates readiness; counts only (names are on /admin/status).
+            "persona_grants": self.persona_grant_status(detail=False),
             "healthy": healthy,
             # Informational, never gates readiness: `healthy` needs any provider, but a turn sent
             # with `require_local` (service callers such as Flame default to it) can only use a
