@@ -15,6 +15,7 @@ import pytest
 
 from aura_core.agents.registry import build_default_agent_registry
 from aura_core.agents.tasks import AgentTaskManager
+from aura_core.domain.connectors import Credential, connector_token_key
 from aura_core.domain.identifiers import UserId
 from aura_core.domain.llm import DataClassification, RoutingPolicy
 from aura_core.kernel import TurnRequest
@@ -123,3 +124,20 @@ class TestTheDesktopWorkspaceCrossesTheHop:
     async def test_no_open_workspace_stays_none(self, background) -> None:
         child = await _delegate(_Kernel(), _context(), background=background)
         assert child.workspace_root is None
+
+
+class TestConnectorTokensDoNotOutliveTheRequest:
+    """AG-029: a background child can run for up to 900 s, long after the request that carried the
+    person's delegated connector sign-ins has ended. A task never stores them (tasks/runner.py)."""
+
+    @staticmethod
+    def _with_token() -> ToolContext:
+        return _context(credentials={connector_token_key("gmail"): Credential("tok-123")})
+
+    async def test_a_synchronous_child_still_reads_as_its_caller(self) -> None:
+        child = await _delegate(_Kernel(), self._with_token(), background=False)
+        assert set(child.connector_tokens or {}) == {"gmail"}
+
+    async def test_a_background_child_is_given_none(self) -> None:
+        child = await _delegate(_Kernel(), self._with_token(), background=True)
+        assert not child.connector_tokens

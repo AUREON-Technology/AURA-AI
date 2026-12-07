@@ -280,6 +280,13 @@ def build_delegation_tools(
             admit_child=(context.metadata or {}).get("admit_child"),
         )
 
+        if background:
+            # AG-029: a background child can run for up to 900 s, long after the request that carried
+            # the person's delegated-connector sign-ins has ended. A queued task never stores them
+            # (tasks/runner.py NOT_CARRIED_FIELDS); a background child gets the same: it acts
+            # without those connectors rather than keeping a live sign-in past its request.
+            child_request = dataclasses.replace(child_request, connector_tokens={})
+
         def with_handoff(request: Any, record: Any) -> Any:
             # DATA channel, as context: fenced with the child turn's nonce and put through the
             # context guards like a retrieved chunk. Never `message` (USER) and never the system
