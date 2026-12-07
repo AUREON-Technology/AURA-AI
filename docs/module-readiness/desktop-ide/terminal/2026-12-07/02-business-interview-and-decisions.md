@@ -15,3 +15,10 @@ Decisions D-1…D-4 from `../2026-11-22/02-business-interview-and-decisions.md` 
 - **Why it matters:** it fixes which real-machine checklist (WP7) is a release condition and whether N-1 is a blocker.
 - **Options:** (a) Windows + Linux; (b) Windows only, Linux "preview"; (c) Linux only.
 - **Recommendation:** (a), because both are already shipped as IDE targets and a terminal that works on one only would be the surprising behaviour; cost is one extra real-machine run and one doc/error-message fix.
+
+## Q-2 — what "closing a workspace" means (FR-004) — OPEN
+
+- **What I found:** the app has no close-workspace action. Switching (`setActiveWorkspace`) keeps every earlier workspace's shells alive until app exit; `removeWorkspace` deletes the record without publishing an event; `WorkspaceClosed`/`WorkspaceRemoved` events exist but nobody publishes them.
+- **Why it matters:** D-3 says shells end "when the workspace closes", but that trigger does not exist yet, so WP-C cannot be built or tested until it is defined.
+- **Options:** (a) end a workspace's shells only when it is **removed** from the IDE; (b) also end them when you **switch** to another workspace; (c) removal plus an explicit "Close workspace" action.
+- **Recommendation:** (a). Switching away should not kill a running dev server; removal is the one unambiguous "this workspace is gone" moment, and the daemon already ends every shell when the app quits.

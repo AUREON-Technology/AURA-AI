@@ -59,4 +59,4 @@ Still open and non-blocking for the pilot: A-1 (scope assumption), A-2 (cap of 8
 
 Suggested order: WP2 (stream decode + size handshake) → N-1 fix → WP7 on both OSes → WP4 → WP5 (only if the measurement justifies it). Say "PLAN" or "IMPLEMENT" to take it further; I have not changed any application code.
 
-Details: `01-as-is-system-map.md`, `04-gap-and-risk-register.md`, `06-requirement-traceability-and-test-matrix.md`.
+Plan (PLAN mode, awaiting approval): `05-implementation-plan.md`. Details: `01-as-is-system-map.md`, `04-gap-and-risk-register.md`, `06-requirement-traceability-and-test-matrix.md`.
