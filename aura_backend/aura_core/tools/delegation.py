@@ -41,6 +41,7 @@ from ..agents.registry import AgentRegistry
 from ..agents.tasks import AgentTaskLimitError, AgentTaskManager, TaskResult
 from ..domain.caller_context import CallerContext
 from ..domain.connectors import CONNECTOR_TOKEN_PREFIX
+from ..llm.sensitivity import current_data_scope
 from ..domain.errors import ToolExecutionError
 from ..domain.identifiers import CorrelationId
 from ..domain.tools import (
@@ -264,6 +265,13 @@ def build_delegation_tools(
             connector_tokens={key.removeprefix(CONNECTOR_TOKEN_PREFIX): token
                               for key, token in context.credentials.items()
                               if key.startswith(CONNECTOR_TOKEN_PREFIX)},
+            # A child is never less strict than its parent (AG-012): the same local-only demand, the
+            # same routing policy, and a data classification no lower than the parent's by now --
+            # the last also on the background path, which outlives the parent's own scope.
+            require_local=bool((context.metadata or {}).get("require_local")),
+            routing_policy=(context.metadata or {}).get("routing_policy"),
+            inherited_classification=(
+                scope.level if (scope := current_data_scope()) is not None else None),
             # The sub-turn's tokens are the same person's: they count against their plan too.
             on_tokens=(context.metadata or {}).get("on_tokens"),
             admit_child=(context.metadata or {}).get("admit_child"),

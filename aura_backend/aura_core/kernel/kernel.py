@@ -221,6 +221,12 @@ class TurnRequest:
     strategy: ReasoningStrategy | None = None
     routing_policy: RoutingPolicy | None = None
     require_local: bool = False
+    #: Set by `delegate_to_agent` to the data classification the delegating turn had reached by then
+    #: (agents & tools audit AG-012). The child's baseline is never below it, so a sub-turn cannot
+    #: send to a hosted provider what its parent's context already kept off one -- on the background
+    #: path too, where the child runs after the parent's own scope has closed. `None` for every
+    #: ordinary turn.
+    inherited_classification: DataClassification | None = None
     #: The catalog id of the model the person pinned for this chat (chat model picker). Applied to
     #: the generation that writes the answer, never to planning, summarising or retrieval, which
     #: keep routing as before. ``confirm_model_override`` is their confirmation to send content
@@ -1875,13 +1881,18 @@ class AIKernel:
         INTERNAL, the user's own words, and is escalated by :meth:`_classify_context` and by
         tool output.
         """
+        level, reason = DataClassification.INTERNAL, ""
         if self._workload_hint(request).workload is WorkloadClass.ENGINEER:
-            return DataClassification.SENSITIVE, "engineer_workspace"
-        if request.caller_context:
-            return DataClassification.SENSITIVE, "caller_evidence"
-        if request.images:
-            return DataClassification.SENSITIVE, "image_input"
-        return DataClassification.INTERNAL, ""
+            level, reason = DataClassification.SENSITIVE, "engineer_workspace"
+        elif request.caller_context:
+            level, reason = DataClassification.SENSITIVE, "caller_evidence"
+        elif request.images:
+            level, reason = DataClassification.SENSITIVE, "image_input"
+        inherited = request.inherited_classification
+        if inherited is not None and inherited.rank > level.rank:
+            # A delegated child starts where its parent had got to (AG-012).
+            level, reason = inherited, "delegated_parent"
+        return level, reason
 
     async def _classify_context(
         self,
@@ -2897,6 +2908,10 @@ class AIKernel:
                 "workspace_root": request.workspace_root,
                 "host_device_id": request.host_device_id,
                 "origin": request.origin,
+                # What keeps this turn off a hosted provider, for `delegate_to_agent` to hand to its
+                # child: a sub-turn must never be less strict than its parent (AG-012).
+                "require_local": request.require_local,
+                "routing_policy": request.routing_policy,
                 # The built-in persona a custom agent is built on, so an operator's persona-scoped
                 # policy rule governs the custom agent too (`ToolContext.persona_ids`, AG-007).
                 "base_agent_id": self._base_agent_id(request, agent),

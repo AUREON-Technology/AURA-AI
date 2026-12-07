@@ -23,7 +23,7 @@ from aura_core.domain.caller_context import CallerContext
 from aura_core.domain.custom_agents import CustomAgent
 from aura_core.domain.identifiers import CorrelationId, SessionId, UserId
 from aura_core.domain.images import ImageInput
-from aura_core.domain.llm import RoutingPolicy, WorkloadClass
+from aura_core.domain.llm import DataClassification, RoutingPolicy, WorkloadClass
 from aura_core.domain.reasoning import ReasoningStrategy
 from aura_core.domain.tools import ToolSensitivity
 from aura_core.kernel.kernel import TurnRequest
@@ -64,6 +64,7 @@ NON_DEFAULTS = {
     else next(iter(ReasoningStrategy)),
     "routing_policy": RoutingPolicy.QUALITY_FIRST,
     "require_local": True,
+    "inherited_classification": DataClassification.SENSITIVE,
     "capabilities": ("engineer_agent",),
     "approval_ids": ("appr-1",),
     "max_output_tokens": 2048,
