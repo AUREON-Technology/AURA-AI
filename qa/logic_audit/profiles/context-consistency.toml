@@ -1,0 +1,14 @@
+name = "context-consistency"
+description = "Authority, staleness, corrections, exceptions, conflicts, abstention, clarification and instruction-bearing evidence; inline vs DATA-channel delivery."
+[[stage]]
+id = "context-inline-raw"
+kind = "inspect"
+task = "logic_audit"
+arms = ["raw"]
+args = { dataset = "aura-context-v1", variants = "0", max_tokens = 300 }
+[[stage]]
+id = "context-aura"
+kind = "inspect"
+task = "logic_audit"
+arms = ["aura"]
+args = { dataset = "aura-context-v1", max_tokens = 300 }

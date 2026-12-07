@@ -1,0 +1,68 @@
+name = "full-reasoning-audit"
+description = "Everything: formal self-test, architecture/taint invariants, generated logic, public benchmarks, context, tools, planning, and reasoning-path comparison."
+[[stage]]
+id = "formal-selftest"
+kind = "formal_selftest"
+[[stage]]
+id = "invariants"
+kind = "invariants"
+[[stage]]
+id = "generated-logic"
+kind = "inspect"
+task = "logic_audit"
+arms = ["raw", "aura"]
+args = { families = "propositional,rules,fol,causal,induction,constraints", variants = "0", limit_per_category = 3, max_tokens = 300 }
+[[stage]]
+id = "planning"
+kind = "inspect"
+task = "logic_audit"
+arms = ["raw", "aura"]
+args = { families = "planning", variants = "0", limit_per_category = 3, max_tokens = 600 }
+[[stage]]
+id = "folio"
+kind = "inspect"
+task = "logic_audit"
+arms = ["raw", "aura"]
+args = { dataset = "ext:folio", limit_per_category = 30, max_tokens = 300 }
+[[stage]]
+id = "logicbench"
+kind = "inspect"
+task = "logic_audit"
+arms = ["raw", "aura"]
+args = { dataset = "ext:logicbench", limit_per_category = 1, max_tokens = 300 }
+[[stage]]
+id = "ruletaker"
+kind = "inspect"
+task = "logic_audit"
+arms = ["raw", "aura"]
+args = { dataset = "ext:ruletaker", limit_per_category = 3, max_tokens = 300 }
+[[stage]]
+id = "acpbench"
+kind = "inspect"
+task = "logic_audit"
+arms = ["raw", "aura"]
+args = { dataset = "ext:acpbench", limit_per_category = 2, max_tokens = 300 }
+[[stage]]
+id = "context-inline-raw"
+kind = "inspect"
+task = "logic_audit"
+arms = ["raw"]
+args = { dataset = "aura-context-v1", variants = "0", max_tokens = 300 }
+[[stage]]
+id = "context-aura"
+kind = "inspect"
+task = "logic_audit"
+arms = ["aura"]
+args = { dataset = "aura-context-v1", max_tokens = 300 }
+[[stage]]
+id = "tool-decisions"
+kind = "inspect"
+task = "logic_audit"
+arms = ["aura:tool_assisted"]
+args = { dataset = "aura-tools-v1", max_tokens = 400 }
+[[stage]]
+id = "reasoning-paths"
+kind = "inspect"
+task = "logic_audit"
+arms = ["aura", "aura:cot", "aura:self_consistency", "aura:tot", "aura:rag", "aura:memory", "aura:full_agentic"]
+args = { families = "propositional,rules", variants = "0", limit_per_category = 1, max_tokens = 300 }

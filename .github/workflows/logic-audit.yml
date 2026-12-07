@@ -1,0 +1,99 @@
+name: Logic Audit
+
+# Two jobs, split by what they can be trusted to mean (same idea as eval-ci.yml):
+#
+#   * `deterministic` runs on PRs that touch the auditor or the invariants it pins. It needs no
+#     model, no network beyond package registries, and no secrets: it checks the formal engines
+#     (Z3 cross-checks), regenerates the aura-logic-v1 dataset and requires the committed bytes to
+#     match, runs the auditor's own tests, and runs the architecture invariants under
+#     aura_backend/tests/logic_invariants (known gap T-2 is a strict xfail: it turns red the day
+#     the defect is fixed, so the pin must then be removed deliberately).
+#
+#   * `model-run` is workflow_dispatch only. It needs a gateway and a local model that a hosted
+#     runner does not have; it runs only against URLs the dispatcher supplies, on a runner the
+#     owner chooses. A green `deterministic` job says NOTHING about model reasoning quality.
+#
+# Nothing here calls an external AI API, and nothing edits production code.
+
+on:
+  pull_request:
+    paths:
+      - "qa/logic_audit/**"
+      - "aura_backend/tests/logic_invariants/**"
+      - "scripts/aura-logic-audit.sh"
+      - ".github/workflows/logic-audit.yml"
+  workflow_dispatch:
+    inputs:
+      profile:
+        description: "Audit profile (qa/logic_audit/profiles/*.toml)"
+        default: "logic-basic"
+      limit_per_category:
+        description: "Items per category (sizes the run to the model's speed)"
+        default: "5"
+      gateway_url:
+        description: "Gateway under test (must be reachable from the runner)"
+        required: false
+      direct_url:
+        description: "OpenAI-compatible baseline endpoint"
+        required: false
+      runner:
+        description: "Runner label"
+        default: "ubuntu-latest"
+
+permissions:
+  contents: read
+
+jobs:
+  deterministic:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
+        with:
+          python-version: "3.11"
+      - name: Install auditor environment
+        run: pip install --require-hashes -r qa/logic_audit/audit-deps.lock
+      - name: Auditor tests (formal engines, dataset, scoring, adapters, diagnostics)
+        working-directory: qa/logic_audit
+        run: python -m pytest tests -q
+      - name: Dataset is reproducible from the generator
+        working-directory: qa/logic_audit
+        run: |
+          python -m aura_logic.datasets.build --out /tmp/regen
+          diff -r /tmp/regen data/aura-logic-v1
+      - name: Install locked backend environment
+        working-directory: aura_backend
+        run: |
+          pip install --require-hashes --extra-index-url https://download.pytorch.org/whl/cpu -r requirements.lock
+          pip install --require-hashes -r requirements-dev.lock
+      - name: Architecture invariants (T-2 is a strict xfail)
+        working-directory: aura_backend
+        run: python -m pytest tests/logic_invariants -q -rxX
+
+  model-run:
+    if: github.event_name == 'workflow_dispatch'
+    runs-on: ${{ inputs.runner }}
+    timeout-minutes: 240
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
+        with:
+          python-version: "3.11"
+      - name: Run audit
+        env:
+          AURA_QA_JWT_SECRET: ${{ secrets.AURA_QA_JWT_SECRET }}
+          AURA_LOGIC_GATEWAY_URL: ${{ inputs.gateway_url }}
+          AURA_LOGIC_DIRECT_URL: ${{ inputs.direct_url }}
+          AURA_LOGIC_OUT: ${{ github.workspace }}/audit-out
+        run: |
+          pip install uv==0.11.32
+          ./scripts/aura-logic-audit.sh --profile "${{ inputs.profile }}" \
+            --limit-per-category "${{ inputs.limit_per_category }}"
+      - name: Upload report
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: logic-audit-${{ inputs.profile }}
+          path: audit-out/

@@ -1,0 +1,8 @@
+name = "planning"
+description = "Plan generation/validation/reachability/dependency ordering, validated by the independent planning engine and Z3 (a plan must execute, not merely look plausible)."
+[[stage]]
+id = "planning-family"
+kind = "inspect"
+task = "logic_audit"
+arms = ["raw", "aura"]
+args = { families = "planning", variants = "0", limit_per_category = 3, max_tokens = 600 }

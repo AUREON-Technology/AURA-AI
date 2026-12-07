@@ -1,0 +1,11 @@
+name = "memory-reasoning"
+description = "Does enabling memory change reasoning, and does taint survive memory-like rewrites (session summary, checkpoint)?"
+[[stage]]
+id = "invariants-taint"
+kind = "invariants"
+[[stage]]
+id = "memory-path-vs-direct"
+kind = "inspect"
+task = "logic_audit"
+arms = ["aura", "aura:memory"]
+args = { families = "propositional", variants = "0", limit_per_category = 3, max_tokens = 300 }
