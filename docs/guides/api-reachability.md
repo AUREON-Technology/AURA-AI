@@ -147,17 +147,17 @@ Every route the production gateway (`aura_service.app`) mounts, and where the Fl
 | GET | `/api/v3/agents/runs/{run_id}/logs` | — | — | — | none | to wire: agent-run history (wave 2) has no client or admin view yet; search and timeline (ADR-043) are backend-only so far |
 | GET | `/api/v3/agents/runs/{run_id}/status` | — | — | — | none | to wire: agent-run history (wave 2) has no client or admin view yet; search and timeline (ADR-043) are backend-only so far |
 | POST | `/api/v3/agents/stop-all` | `aura_client/lib/features/engineering/data/run_history_repository.dart:144`, `aura_client/lib/features/engineering/data/run_history_repository.dart:191` | — | — | called |  |
-| GET | `/api/v3/agents/tasks` | `aura_client/lib/features/engineering/data/agent_task_repository.dart:53`, `aura_client/lib/features/engineering/data/agent_task_repository.dart:305` (+1) | — | — | called |  |
-| POST | `/api/v3/agents/tasks` | `aura_client/lib/features/engineering/data/agent_task_repository.dart:53`, `aura_client/lib/features/engineering/data/agent_task_repository.dart:305` (+1) | — | — | called |  |
-| POST | `/api/v3/agents/tasks/attachments` | `aura_client/lib/features/engineering/data/agent_task_repository.dart:258` | — | — | called |  |
-| GET | `/api/v3/agents/tasks/{task_id}` | `aura_client/lib/features/engineering/data/agent_task_repository.dart:361` | — | — | called |  |
-| POST | `/api/v3/agents/tasks/{task_id}/approve` | `aura_client/lib/features/engineering/data/agent_task_repository.dart:417` | — | — | called |  |
-| GET | `/api/v3/agents/tasks/{task_id}/artifact` | `aura_client/lib/features/engineering/data/agent_task_repository.dart:449` | — | — | called |  |
-| POST | `/api/v3/agents/tasks/{task_id}/cancel` | `aura_client/lib/features/engineering/data/agent_task_repository.dart:438` | — | — | called |  |
-| POST | `/api/v3/agents/tasks/{task_id}/plan/approve` | `aura_client/lib/features/engineering/data/agent_task_repository.dart:369` | — | — | called |  |
-| POST | `/api/v3/agents/tasks/{task_id}/plan/feedback` | `aura_client/lib/features/engineering/data/agent_task_repository.dart:377` | — | — | called |  |
-| POST | `/api/v3/agents/tasks/{task_id}/plan/reject` | `aura_client/lib/features/engineering/data/agent_task_repository.dart:386` | — | — | called |  |
-| POST | `/api/v3/agents/tasks/{task_id}/retry` | `aura_client/lib/features/engineering/data/agent_task_repository.dart:428` | — | — | called |  |
+| GET | `/api/v3/agents/tasks` | `aura_client/lib/features/engineering/data/agent_task_repository.dart:53`, `aura_client/lib/features/engineering/data/agent_task_repository.dart:320` (+1) | — | — | called |  |
+| POST | `/api/v3/agents/tasks` | `aura_client/lib/features/engineering/data/agent_task_repository.dart:53`, `aura_client/lib/features/engineering/data/agent_task_repository.dart:320` (+1) | — | — | called |  |
+| POST | `/api/v3/agents/tasks/attachments` | `aura_client/lib/features/engineering/data/agent_task_repository.dart:273` | — | — | called |  |
+| GET | `/api/v3/agents/tasks/{task_id}` | `aura_client/lib/features/engineering/data/agent_task_repository.dart:376` | — | — | called |  |
+| POST | `/api/v3/agents/tasks/{task_id}/approve` | `aura_client/lib/features/engineering/data/agent_task_repository.dart:432` | — | — | called |  |
+| GET | `/api/v3/agents/tasks/{task_id}/artifact` | `aura_client/lib/features/engineering/data/agent_task_repository.dart:464` | — | — | called |  |
+| POST | `/api/v3/agents/tasks/{task_id}/cancel` | `aura_client/lib/features/engineering/data/agent_task_repository.dart:453` | — | — | called |  |
+| POST | `/api/v3/agents/tasks/{task_id}/plan/approve` | `aura_client/lib/features/engineering/data/agent_task_repository.dart:384` | — | — | called |  |
+| POST | `/api/v3/agents/tasks/{task_id}/plan/feedback` | `aura_client/lib/features/engineering/data/agent_task_repository.dart:392` | — | — | called |  |
+| POST | `/api/v3/agents/tasks/{task_id}/plan/reject` | `aura_client/lib/features/engineering/data/agent_task_repository.dart:401` | — | — | called |  |
+| POST | `/api/v3/agents/tasks/{task_id}/retry` | `aura_client/lib/features/engineering/data/agent_task_repository.dart:443` | — | — | called |  |
 | DELETE | `/api/v3/agents/{agent_id}` | `aura_client/lib/features/agents/data/custom_agents_repository.dart:123`, `aura_client/lib/features/engineering/data/agent_task_repository.dart:53` (+3) | — | — | called |  |
 | GET | `/api/v3/agents/{agent_id}` | `aura_client/lib/features/agents/data/custom_agents_repository.dart:85`, `aura_client/lib/features/engineering/data/agent_task_repository.dart:53` (+4) | — | — | called |  |
 | PATCH | `/api/v3/agents/{agent_id}` | `aura_client/lib/features/agents/data/custom_agents_repository.dart:113`, `aura_client/lib/features/engineering/data/agent_task_repository.dart:53` (+3) | — | — | called |  |
@@ -186,7 +186,7 @@ Every route the production gateway (`aura_service.app`) mounts, and where the Fl
 | POST | `/api/v3/billing/apple/notify` | — | — | — | none | server-only: App Store Server Notifications V2 (SaaS P1-D2) |
 | POST | `/api/v3/billing/fawry/notify` | — | — | — | none | server-only: Fawry's server notification (SaaS P1-D1) |
 | POST | `/api/v3/billing/google/notify` | — | — | — | none | server-only: Play RTDN via Pub/Sub push (SaaS P1-D2) |
-| GET | `/api/v3/capabilities` | `aura_client/lib/core/ai/knowledge/knowledge_center.dart:46`, `aura_client/lib/core/ai/knowledge/knowledge_center.dart:78` (+4) | — | — | called |  |
+| GET | `/api/v3/capabilities` | `aura_client/lib/core/ai/knowledge/knowledge_center.dart:46`, `aura_client/lib/core/ai/knowledge/knowledge_center.dart:78` (+6) | — | — | called |  |
 | POST | `/api/v3/chat` | — | — | — | none | server-to-server: the non-streaming turn is for integrating systems (ADR-029 service keys, AR-6 structured output); the app streams via /chat/stream |
 | POST | `/api/v3/chat/plan-feedback` | `aura_client/lib/features/chat/data/chat_repository.dart:64`, `aura_client/lib/features/chat/data/chat_repository.dart:792` (+1) | — | — | called |  |
 | POST | `/api/v3/chat/stream` | `aura_client/lib/core/ai/online_agents/llm_timeouts.dart:10`, `aura_client/lib/core/ai/online_agents/sse_agent_client.dart:32` (+4) | — | — | called |  |
