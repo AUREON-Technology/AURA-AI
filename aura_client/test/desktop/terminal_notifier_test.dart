@@ -351,6 +351,28 @@ void main() {
     });
   });
 
+  group('session ids stay unique on a coarse clock (found on Windows CI)', () {
+    test('terminals started inside one clock tick get distinct ids and distinct connections', () async {
+      final frozen = DateTime.utc(2026, 12, 8, 12);
+      final tight = TerminalNotifier(db, bus,
+          clientFactory: () {
+            final client = FakeTerminalClient();
+            clients.add(client);
+            return client;
+          },
+          now: () => frozen);
+      addTearDown(tight.dispose);
+
+      final ids = [for (var i = 0; i < 3; i++) await tight.start(workspaceId: 'ws', rootPath: '/r')];
+
+      expect(ids.toSet(), hasLength(3));
+      expect(tight.state.sessions, hasLength(3));
+      clients.first.exitWith(7);
+      await until(() => tight.state.sessions.where((s) => !s.isRunning).length == 1, 'one exit to be seen');
+      expect(tight.state.sessions.where((s) => s.exitCode == 7), hasLength(1));
+    });
+  });
+
   group('saving scrollback is debounced per workspace (N-2)', () {
     test('output in two workspaces inside one window saves both, not just the later one', () async {
       final quick = TerminalNotifier(db, bus,

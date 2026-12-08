@@ -734,7 +734,9 @@ class TerminalNotifier extends StateNotifier<TerminalState> {
     this._eventBus, {
     HostdTerminalClient Function()? clientFactory,
     this.persistDelay = const Duration(seconds: 2),
-  })  : _clientFactory = clientFactory ?? HostdTerminalClient.new,
+    DateTime Function()? now,
+  })  : _now = now ?? DateTime.now,
+        _clientFactory = clientFactory ?? HostdTerminalClient.new,
         super(const TerminalState()) {
     _subscribeToEvents();
   }
@@ -743,6 +745,8 @@ class TerminalNotifier extends StateNotifier<TerminalState> {
   final IdeEventBus _eventBus;
   final HostdTerminalClient Function() _clientFactory;
   final Duration persistDelay;
+  final DateTime Function() _now;
+  int _sessionSeq = 0;
   final Map<String, HostdTerminalClient> _clients = {};
   StreamSubscription? _eventSub;
 
@@ -920,7 +924,9 @@ class TerminalNotifier extends StateNotifier<TerminalState> {
     int cols = 80,
     int rows = 24,
   }) async {
-    final sessionId = 'term_${DateTime.now().microsecondsSinceEpoch}';
+    // The clock alone is not unique: Windows' is coarse enough that two terminals started in one
+    // tick (a double-click on "+") shared an id and so a connection and a saved row.
+    final sessionId = 'term_${_now().microsecondsSinceEpoch}_${_sessionSeq++}';
     final session = TerminalSessionState(
       id: sessionId,
       workspaceId: workspaceId,
