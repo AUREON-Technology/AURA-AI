@@ -1,4 +1,17 @@
-# Desktop IDE Terminal — implementation plan (2026-12-07, PLAN mode, for approval)
+# Desktop IDE Terminal — implementation plan (2026-12-07, PLAN mode)
+
+## Implementation status (2026-12-08)
+
+| WP | State | Commit | Verification |
+|---|---|---|---|
+| WP-A | **Done** | `ae2c2a08` | tests first, seen failing; client suite 2717 passed / 4 skipped / 0 failed; analyze clean |
+| WP-B | **Done** | `2942b296` | tests first, seen failing; hostd 728 passed / 2 environmental failures; client 2718 passed / 4 skipped / 0 failed |
+| WP-C | **Not started** — blocked on Q-2 and A-2 | — | — |
+| WP-D, WP-E, WP-F | Not started | — | — |
+
+Deviation from the text below: in WP-A the early resize is sent **right after the `start` frame**, not "on the `started` frame". The daemon handles a connection's frames strictly in order, so it lands on the session the `start` created, and the client does not have to wait for a reply.
+
+_Original plan follows._
 
 **Nothing here is implemented.** Decisions it rests on: D-1…D-4 (`../2026-11-22/02-…`), **D-5 Windows + Linux** (`02-…`). Files are named from code read at `822c9f90`; a name marked *(verify)* is an inference to confirm when the work starts. Requirement IDs are in `../2026-11-22/03-…`; findings in `04-…`.
 
