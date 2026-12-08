@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../auth/presentation/auth_provider.dart';
 import 'package:aura_client/core/design_system/design_system.dart';
+import 'package:aura_client/core/design_system/components/aura_tap_target.dart';
 import 'package:aura_client/l10n/l10n.dart';
 import 'automations_view_model.dart';
 import 'widgets/drive_tab.dart';
@@ -48,7 +49,7 @@ class AutomationsPage extends ConsumerWidget {
                   style: TextStyle(color: palette.textSecondary, fontSize: 14),
                 ),
                 const SizedBox(height: 20),
-                const _AutomationsTabs(),
+                const AutomationsTabs(),
                 const SizedBox(height: 24),
                 Expanded(
                   child: activeTab == 0
@@ -66,8 +67,9 @@ class AutomationsPage extends ConsumerWidget {
   }
 }
 
-class _AutomationsTabs extends ConsumerWidget {
-  const _AutomationsTabs();
+/// The tab chips; public so the tests can pump them without the tabs' network panels.
+class AutomationsTabs extends ConsumerWidget {
+  const AutomationsTabs({super.key});
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -103,8 +105,11 @@ class _TabItem extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final palette = AuraPalette.of(context);
-    return GestureDetector(
+    return AuraTapTarget(
       onTap: () => ref.read(automationsViewModelProvider.notifier).selectTab(index),
+      selected: isActive,
+      semanticLabel: label,
+      borderRadius: BorderRadius.circular(12),
       child: Container(
         padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
         decoration: BoxDecoration(
