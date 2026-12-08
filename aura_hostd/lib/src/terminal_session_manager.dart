@@ -60,11 +60,15 @@ PtySessionInterface _defaultPtyFactory({
             initialRows: rows,
           );
 
+/// How many live terminals one workspace root may hold (FR-005; approved 2026-12-08, A-2).
+const int defaultMaxSessionsPerRoot = 8;
+
 class TerminalSessionManager {
   TerminalSessionManager(
     this._workspaceStore, {
     TerminalSessionLogger? logger,
     PtySessionFactory? ptyFactory,
+    this.maxSessionsPerRoot = defaultMaxSessionsPerRoot,
   })  : _logger = logger ?? _defaultLogger,
         _ptyFactory = ptyFactory ?? _defaultPtyFactory;
 
@@ -72,6 +76,14 @@ class TerminalSessionManager {
   final TerminalSessionLogger _logger;
   final PtySessionFactory _ptyFactory;
   final Map<String, PtySessionInterface> _sessions = {};
+
+  /// The most live terminals one root may hold; a `start` over it is refused with
+  /// `terminal_limit_reached` and nothing is spawned.
+  final int maxSessionsPerRoot;
+
+  /// Slots in use per root, including one being started: a slot is reserved *before* the shell is
+  /// spawned, so two `start` frames racing on different connections cannot both pass the check.
+  final Map<String, int> _slotsByRoot = {};
 
   /// Handles one `/terminal` WebSocket connection end to end: trust-checks
   /// [rootPath] against granted roots (same bar `command_policy.dart` uses
@@ -104,10 +116,24 @@ class TerminalSessionManager {
 
     PtySessionInterface? session;
     StreamSubscription<Uint8List>? outputSub;
+    final slotKey = root.canonicalPath;
+    var slotHeld = false;
+
+    void releaseSlot() {
+      if (!slotHeld) return;
+      slotHeld = false;
+      final left = (_slotsByRoot[slotKey] ?? 1) - 1;
+      if (left <= 0) {
+        _slotsByRoot.remove(slotKey);
+      } else {
+        _slotsByRoot[slotKey] = left;
+      }
+    }
 
     Future<void> teardown() async {
       final s = session;
       if (s == null) return;
+      releaseSlot();
       _sessions.remove(s.sessionId);
       await outputSub?.cancel();
       await s.dispose();
@@ -127,6 +153,18 @@ class TerminalSessionManager {
             if (session != null) continue;
             final cols = (msg['cols'] as num?)?.toInt() ?? 80;
             final rows = (msg['rows'] as num?)?.toInt() ?? 24;
+            if ((_slotsByRoot[slotKey] ?? 0) >= maxSessionsPerRoot) {
+              _logger('terminal start refused: $slotKey already has $maxSessionsPerRoot');
+              await _sendError(
+                socket,
+                HostdErrorCode.terminalLimitReached,
+                'this workspace already has $maxSessionsPerRoot terminals open -- close one first',
+                detail: '$maxSessionsPerRoot',
+              );
+              continue;
+            }
+            _slotsByRoot[slotKey] = (_slotsByRoot[slotKey] ?? 0) + 1;
+            slotHeld = true;
             final sessionId = 'pty_${DateTime.now().microsecondsSinceEpoch}';
             final PtySessionInterface s = _ptyFactory(
               sessionId: sessionId,
@@ -138,6 +176,7 @@ class TerminalSessionManager {
               await s.start();
             } on PtyHelperMissing catch (error) {
               _logger('terminal $sessionId failed to start: $error');
+              releaseSlot();
               await _sendError(
                 socket,
                 HostdErrorCode.terminalHelperMissing,
@@ -147,6 +186,7 @@ class TerminalSessionManager {
               continue;
             } catch (error) {
               _logger('terminal $sessionId failed to start: $error');
+              releaseSlot();
               await _sendError(
                 socket,
                 HostdErrorCode.terminalStartFailed,
