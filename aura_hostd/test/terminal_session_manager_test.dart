@@ -112,6 +112,7 @@ void main() {
   late List<FakePty> ptys;
   late List<String> logs;
   Object? nextStartError;
+  DateTime Function()? clock;
 
   Future<_Conn> connect({String? root}) async {
     final ws = await WebSocket.connect(
@@ -134,9 +135,11 @@ void main() {
     nextStartError = null;
     grant(trusted: true);
 
+    clock = null;
     final manager = TerminalSessionManager(
       store,
       logger: logs.add,
+      now: () => (clock ?? DateTime.now)(),
       ptyFactory: ({required sessionId, required workingDirectory, required cols, required rows}) {
         final startError = nextStartError;
         nextStartError = null;
@@ -299,6 +302,23 @@ void main() {
       conn.input('ls\r');
       await until(() => ptys.single.writes.isNotEmpty, 'the write');
       expect(conn.closed, isFalse);
+    });
+  });
+
+  group('session ids stay unique on a coarse clock (N-3)', () {
+    test('terminals started inside one clock tick get distinct ids', () async {
+      final frozen = DateTime.utc(2026, 12, 8, 12);
+      clock = () => frozen;
+      final conns = <_Conn>[];
+      for (var i = 0; i < 3; i++) {
+        final c = await connect();
+        c.send({'type': 'start', 'cols': 80, 'rows': 24});
+        await until(() => c.ofType('started').isNotEmpty, 'terminal ${i + 1} to start');
+        conns.add(c);
+      }
+
+      final ids = conns.map((c) => c.ofType('started').single['session_id']).toSet();
+      expect(ids, hasLength(3));
     });
   });
 

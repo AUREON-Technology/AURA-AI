@@ -69,10 +69,14 @@ class TerminalSessionManager {
     TerminalSessionLogger? logger,
     PtySessionFactory? ptyFactory,
     this.maxSessionsPerRoot = defaultMaxSessionsPerRoot,
-  })  : _logger = logger ?? _defaultLogger,
+    DateTime Function()? now,
+  })  : _now = now ?? DateTime.now,
+        _logger = logger ?? _defaultLogger,
         _ptyFactory = ptyFactory ?? _defaultPtyFactory;
 
   final WorkspaceStore _workspaceStore;
+  final DateTime Function() _now;
+  int _sessionSeq = 0;
   final TerminalSessionLogger _logger;
   final PtySessionFactory _ptyFactory;
   final Map<String, PtySessionInterface> _sessions = {};
@@ -165,7 +169,8 @@ class TerminalSessionManager {
             }
             _slotsByRoot[slotKey] = (_slotsByRoot[slotKey] ?? 0) + 1;
             slotHeld = true;
-            final sessionId = 'pty_${DateTime.now().microsecondsSinceEpoch}';
+            // The clock alone is not unique (Windows' is coarse); the counter makes it so.
+            final sessionId = 'pty_${_now().microsecondsSinceEpoch}_${_sessionSeq++}';
             final PtySessionInterface s = _ptyFactory(
               sessionId: sessionId,
               workingDirectory: root.canonicalPath,
