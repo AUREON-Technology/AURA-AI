@@ -12,6 +12,7 @@ import 'package:aura_client/core/design_system/components/aura_refresh_action.da
 import 'package:aura_client/core/design_system/design_system.dart';
 import 'package:aura_client/core/network/aura_failure.dart';
 import 'package:aura_client/core/network/aura_failure_view.dart';
+import 'package:aura_client/core/ai/engineer/host_status_client.dart';
 import 'package:aura_client/desktop/shell/unavailable.dart';
 import 'package:aura_client/features/engineering/data/host_devices_repository.dart';
 import 'package:aura_client/l10n/l10n.dart';
@@ -113,6 +114,17 @@ class _EngineerRemoteControlPageState extends ConsumerState<EngineerRemoteContro
                   ),
                   const SizedBox(height: AuraSpacing.sm),
                 ],
+              // `GET /host/status`: a daemon that holds a connection but did not answer. Unknown (loading,
+              // failed, nothing connected) shows nothing rather than a guess.
+              if (ref.watch(hostStatusProvider).value?.connectedButSilent ?? false)
+                Padding(
+                  padding: const EdgeInsets.only(top: AuraSpacing.xs),
+                  child: Text(
+                    l10n.engineerRcSilent,
+                    key: const Key('rc-silent'),
+                    style: TextStyle(color: palette.warning),
+                  ),
+                ),
               if (result.supported) ...[
                 const SizedBox(height: AuraSpacing.md),
                 OutlinedButton.icon(

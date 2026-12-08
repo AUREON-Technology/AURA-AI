@@ -7695,6 +7695,21 @@
   "@runMetricIterations": {
     "description": "Run detail metric label"
   },
+  "runStopReason": "Stopped: {reason}",
+  "@runStopReason": {
+    "description": "Run detail: why the run stopped (the server's stop_reason, shown as sent)",
+    "placeholders": {"reason": {"type": "String"}}
+  },
+  "runBudgetExhausted": "Budget used up: {budget}",
+  "@runBudgetExhausted": {
+    "description": "Run detail: which budget ended the run early (exhausted_budget, shown as sent)",
+    "placeholders": {"budget": {"type": "String"}}
+  },
+  "runRetryOf": "Retry of run {run}",
+  "@runRetryOf": {
+    "description": "Run detail: the earlier run this one retries",
+    "placeholders": {"run": {"type": "String"}}
+  },
   "runSeconds": "{seconds} s",
   "@runSeconds": {
     "description": "Duration in seconds",
@@ -9333,6 +9348,8 @@
   "@engineerRcRemoteOn": {"description": "Phone Engineer tab"},
   "engineerRcRemoteOff": "Remote Control is off at the computer",
   "@engineerRcRemoteOff": {"description": "Phone Engineer tab"},
+  "engineerRcSilent": "A computer is connected but is not answering right now.",
+  "@engineerRcSilent": {"description": "Phone Engineer tab: the daemon holds a connection but did not answer the server's status call (GET /host/status reachable=false)"},
   "engineerRcDisconnect": "Disconnect",
   "@engineerRcDisconnect": {"description": "Phone Engineer tab"},
   "engineerRcDisconnectTitle": "Disconnect {name}?",

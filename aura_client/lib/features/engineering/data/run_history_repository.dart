@@ -23,6 +23,8 @@ class AgentRunSummary {
     required this.toolCallsOk,
     required this.tokensUsed,
     this.stopReason,
+    this.exhaustedBudget,
+    this.retryOf,
     this.goalPreview,
     this.tools = const [],
     this.matchedOn = const [],
@@ -44,6 +46,12 @@ class AgentRunSummary {
   final int tokensUsed;
   final String? stopReason;
 
+  /// Which budget (`iterations`, `tokens`, ...) ended the run early (`exhausted_budget`); null when none did.
+  final String? exhaustedBudget;
+
+  /// The earlier run this one retries (`retry_of`), if any.
+  final String? retryOf;
+
   /// Only present when the operator turned previews on; otherwise goal text is not stored.
   final String? goalPreview;
   final List<String> tools;
@@ -55,6 +63,11 @@ class AgentRunSummary {
   factory AgentRunSummary.fromJson(Map<String, dynamic> json) {
     int asInt(Object? v) => v is num ? v.toInt() : 0;
     final preview = json['goal_preview']?.toString();
+    String? text(Object? v) {
+      final s = v?.toString();
+      return s == null || s.isEmpty ? null : s;
+    }
+
     return AgentRunSummary(
       id: json['id']?.toString() ?? '',
       agent: (json['agent_id'] ?? json['agent'])?.toString() ?? '',
@@ -67,7 +80,9 @@ class AgentRunSummary {
       toolCalls: asInt(json['tool_calls']),
       toolCallsOk: asInt(json['tool_calls_ok']),
       tokensUsed: asInt(json['tokens_used']),
-      stopReason: json['stop_reason']?.toString(),
+      stopReason: text(json['stop_reason']),
+      exhaustedBudget: text(json['exhausted_budget']),
+      retryOf: text(json['retry_of']),
       goalPreview: preview == null || preview.isEmpty ? null : preview,
       tools: (json['tools'] is List ? json['tools'] as List : const []).map((t) => t.toString()).toList(),
       matchedOn: (json['matched_on'] is List ? json['matched_on'] as List : const []).map((t) => t.toString()).toList(),

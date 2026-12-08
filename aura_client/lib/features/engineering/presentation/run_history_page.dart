@@ -759,6 +759,23 @@ class _TimelineBodyState extends ConsumerState<_TimelineBody> {
           metric(l10n.runMetricIterations, '${run.iterations}'),
         ],
       ),
+      if (run.stopReason != null || run.exhaustedBudget != null || run.retryOf != null)
+        Padding(
+          padding: const EdgeInsets.only(top: AuraSpacing.sm),
+          child: Column(
+            key: const ValueKey('run-stop-info'),
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              if (run.stopReason != null)
+                Text(l10n.runStopReason(run.stopReason!), style: TextStyle(fontSize: 12, color: palette.textSecondary)),
+              if (run.exhaustedBudget != null)
+                Text(l10n.runBudgetExhausted(run.exhaustedBudget!),
+                    style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: palette.danger)),
+              if (run.retryOf != null)
+                Text(l10n.runRetryOf(run.retryOf!), style: TextStyle(fontSize: 12, color: palette.textSecondary)),
+            ],
+          ),
+        ),
       const SizedBox(height: AuraSpacing.md),
       if (_running || _lost)
         Padding(

@@ -5809,6 +5809,21 @@ class AppLocalizationsAr extends AppLocalizations {
   String get runMetricIterations => 'الدورات';
 
   @override
+  String runStopReason(String reason) {
+    return 'توقف: $reason';
+  }
+
+  @override
+  String runBudgetExhausted(String budget) {
+    return 'استُنفدت الميزانية: $budget';
+  }
+
+  @override
+  String runRetryOf(String run) {
+    return 'إعادة محاولة للتشغيل $run';
+  }
+
+  @override
   String runSeconds(String seconds) {
     return '$seconds ث';
   }
@@ -7786,6 +7801,9 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String get engineerRcRemoteOff => 'التحكم عن بُعد مقفول على الكمبيوتر';
+
+  @override
+  String get engineerRcSilent => 'هناك حاسوب متصل لكنه لا يستجيب الآن.';
 
   @override
   String get engineerRcDisconnect => 'افصل';
