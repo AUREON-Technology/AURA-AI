@@ -409,7 +409,8 @@ class MemoryRepository {
         return (outcome: MemorySaveOutcome.saved, id: serverId);
       }
       if (_isFinalRefusal(response.statusCode)) {
-        debugPrint("[MemoryRepository] memory save refused: ${response.statusCode} ${response.body}");
+        // Status only: the body can echo the memory text, and debugPrint runs in release builds.
+        debugPrint("[MemoryRepository] memory save refused: ${response.statusCode}");
         await _db.transaction(() async {
           await (_db.delete(_db.userMemories)..where((m) => m.id.equals(localId))).go();
           await _dropPendingSave(localId);
