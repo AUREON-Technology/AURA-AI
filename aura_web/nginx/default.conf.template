@@ -38,7 +38,8 @@ server {
     absolute_redirect off;
 
     gzip on;
-    gzip_types text/css application/javascript application/json application/wasm image/svg+xml;
+    # application/octet-stream: AssetManifest.bin and the other .bin assets (WEB-04).
+    gzip_types text/css text/javascript application/javascript application/json application/wasm application/octet-stream image/svg+xml;
 
     include /etc/nginx/snippets/security-headers.conf;
 
@@ -72,10 +73,16 @@ server {
     # Dotfiles (.gitkeep, .last_build_id) are not served.
     location ~ ^/app/\. { return 404; }
 
-    # Big, rarely changing, and named by the build: one day.
+    # Big, but NOT content-hashed: assets/AssetManifest.*, canvaskit/ and icons/ keep the same URL
+    # across builds, so a max-age would let a returning user pair a new main.dart.js with an old
+    # manifest or CanvasKit for the whole window (WEB-01). `no-cache` makes the browser revalidate
+    # with the ETag nginx already sends: an unchanged file costs a 304, a changed one is refetched.
+    # Long caching is only safe for content-hashed names; this build emits none under these paths
+    # (not verified against a real Flutter 3.44 build from this repo's CI; if a hashed path appears,
+    # give it its own location with max-age and immutable).
     location ~ ^/app/(canvaskit|assets|icons)/ {
         include /etc/nginx/snippets/security-headers-app.conf;
-        add_header Cache-Control "public, max-age=86400" always;
+        add_header Cache-Control "no-cache" always;
         try_files $uri =404;
     }
 
