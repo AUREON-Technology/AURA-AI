@@ -68,12 +68,17 @@ class _TodayScaffold extends ConsumerWidget {
       ),
       body: RefreshIndicator(
         onRefresh: () async {
+          // A pull asks for today's insights, not the last scheduled run's: regenerate (the server
+          // replaces only the ones not yet dismissed, so a dismissed insight stays gone), then
+          // re-read. A failed generation returns nothing and the re-read keeps the current list.
+          final regenerated = ref.read(insightsClientProvider).generate();
           ref.invalidate(tasksStreamProvider);
           ref.invalidate(calendarEventsStreamProvider);
           ref.invalidate(financeTransactionsStreamProvider);
           ref.invalidate(dailyHealthStreamProvider(DateTime.now()));
-          ref.invalidate(insightsProvider);
           await ref.read(aiRouter).probeGateway();
+          await regenerated;
+          ref.invalidate(insightsProvider);
         },
         child: ListView(
           padding: const EdgeInsets.all(AuraSpacing.lg),
