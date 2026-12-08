@@ -99,6 +99,10 @@ final githubAuthorizeLauncherProvider = Provider<Future<GithubLaunch> Function()
         pending?.close();
         rethrow;
       }
+      if (!isHttpsUrl(authorizeUrl)) {
+        pending?.close();
+        throw Exception('GitHub authorization URL is not https.');
+      }
       if (pending != null && pending.navigate(authorizeUrl)) {
         return (opened: true, url: authorizeUrl);
       }
@@ -426,6 +430,7 @@ class _StatusViewState extends ConsumerState<_StatusView> {
                     label: Text(context.l10n.engineeringGithubOpenLink),
                     // A real click, so the browser allows the window; and the page keeps waiting.
                     onPressed: () async {
+                      if (!isHttpsUrl(url)) return;
                       bool opened;
                       try {
                         opened = await launchUrl(Uri.parse(url), mode: LaunchMode.externalApplication);

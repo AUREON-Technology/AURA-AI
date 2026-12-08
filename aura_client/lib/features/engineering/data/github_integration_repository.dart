@@ -82,7 +82,18 @@ Future<String> fetchGithubAuthorizeUrl(AuraApiClient api) async {
   if (url == null || url.isEmpty) {
     throw Exception('Server did not return a GitHub authorization URL.');
   }
+  // The URL is opened in a browser: only a plain https link may be (no javascript:, data:, file:
+  // or a custom app scheme a server response could smuggle in).
+  if (!isHttpsUrl(url)) {
+    throw Exception('Server returned a GitHub authorization URL that is not https.');
+  }
   return withAccountPicker(url);
+}
+
+/// True for an absolute `https://host/...` URL: the only kind this page may hand to the browser.
+bool isHttpsUrl(String url) {
+  final uri = Uri.tryParse(url);
+  return uri != null && uri.scheme == 'https' && uri.host.isNotEmpty;
 }
 
 /// Adds `prompt=select_account` so GitHub asks which account to use instead of silently reusing
