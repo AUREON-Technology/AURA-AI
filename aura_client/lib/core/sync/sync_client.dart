@@ -8,6 +8,7 @@ import '../config/backend_url_provider.dart';
 import '../database/database.dart';
 import '../database/database_provider.dart';
 import '../database/health_day.dart';
+import '../platform/tab_coordinator.dart';
 import '../security/data_key_client.dart';
 import '../security/data_key_migration.dart';
 import '../security/device_validation_service.dart';
@@ -35,6 +36,21 @@ class SyncClient {
   final Ref _ref;
   final http.Client? _http;
   SyncClient(this._db, this._ref, {http.Client? httpClient}) : _http = httpClient;
+
+  /// Name of the cross-tab lock push and pull run under (F1).
+  static const syncLockName = 'aura-sync';
+
+  /// Whether other browser tabs share this client's database. Off the web nothing else writes it,
+  /// so push and pull run exactly as before, with no lock. Overridable for tests.
+  @visibleForTesting
+  bool sharedAcrossTabsOverride = false;
+  bool get _sharedAcrossTabs => kIsWeb || sharedAcrossTabsOverride;
+
+  /// Runs [action] under the cross-tab sync lock on the web. Two tabs share one IndexedDB outbox,
+  /// so without it both read the same pending rows and push them twice. Not reentrant: [push] and
+  /// [pull] each take it once and [synchronize] calls them one after the other, never nested.
+  Future<T> _exclusive<T>(Future<T> Function() action) =>
+      _sharedAcrossTabs ? _ref.read(tabCoordinatorProvider).withLock(syncLockName, action) : action();
 
   String get _syncUrl => '${_ref.read(backendUrlProvider)}/api/v3/sync';
   String get _backendUrl => _ref.read(backendUrlProvider);
@@ -213,7 +229,10 @@ class SyncClient {
     });
   }
 
-  Future<SyncResult> push() async {
+  Future<SyncResult> push() => _exclusive(_push);
+
+  Future<SyncResult> _push() async {
+    // Read inside the lock: a row another tab just acknowledged is already gone from the outbox.
     final pending = await _db.pendingOutbox();
     if (pending.isEmpty) return const SyncResult.success();
 
@@ -346,7 +365,9 @@ class SyncClient {
   /// wiped database, where the next account to sign in inherited them (F56). Each page, and the
   /// cursor, is written only while the session it was fetched under is still the current one
   /// ([TokenManager.sessionGeneration]), checked inside the write's own transaction.
-  Future<SyncResult> pull() async {
+  Future<SyncResult> pull() => _exclusive(_pull);
+
+  Future<SyncResult> _pull() async {
     final tokens = _ref.read(tokenManagerProvider);
     final session = tokens.sessionGeneration;
     final cursor = await _db.getSyncCursor();
@@ -384,7 +405,8 @@ class SyncClient {
           return const SyncResult.fail(SyncFailureKind.unavailable);
         }
         if (response.statusCode != 200) {
-          debugPrint("[SyncClient] pull failed: ${response.statusCode} ${response.body}");
+          // Status only: a response body can carry the user's data and this prints in release builds too.
+          debugPrint("[SyncClient] pull failed: ${response.statusCode}");
           return const SyncResult.fail(SyncFailureKind.unknown);
         }
 
