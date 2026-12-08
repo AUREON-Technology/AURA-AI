@@ -54,6 +54,7 @@ const _daemonErrorCodes = [
   'workspace_not_trusted',
   'terminal_start_failed',
   'terminal_helper_missing',
+  'terminal_limit_reached',
   'debug_start_failed',
   'debug_unreachable',
   // Trust tier, remote control and isolated tasks (WP3, WP8).
@@ -114,6 +115,17 @@ void main() {
       expect(ar, contains('perl'));
       expect(en, isNot(hostdCodeMessage('terminal_start_failed', raw, detail: raw, l10n: _en)));
       expect(ar, isNot(en));
+    });
+
+    test('the terminal cap says to close one, in both languages, and is not the generic failure (FR-005)', () {
+      const raw = 'this workspace already has 8 terminals open -- close one first';
+      final en = hostdCodeMessage('terminal_limit_reached', raw, detail: '8', l10n: _en);
+      final ar = hostdCodeMessage('terminal_limit_reached', raw, detail: '8', l10n: _ar);
+
+      expect(en, isNot(raw), reason: 'a known code must be translated, not fall back to the daemon text');
+      expect(en.toLowerCase(), contains('close'));
+      expect(ar, isNot(en));
+      expect(ar, isNot(raw));
     });
 
     test('an unknown code falls back to the daemon text', () {

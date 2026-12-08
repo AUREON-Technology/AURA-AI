@@ -79,6 +79,8 @@ class WorkspaceNotifier extends StateNotifier<WorkspaceState> {
     if (state.activeWorkspaceId == workspaceId) {
       state = state.copyWith(activeWorkspaceId: null);
     }
+    // Tells the terminal (and anything else that cares) to let go of this workspace (Q-2).
+    _eventBus.publish(WorkspaceRemoved(workspaceId));
   }
 
   Future<void> updateHostdRoots(List<HostdRoot> roots) async {
@@ -800,8 +802,28 @@ class TerminalNotifier extends StateNotifier<TerminalState> {
   void _subscribeToEvents() {
     _eventSub = _eventBus.stream.listen((event) {
       if (event is WorkspaceOpened) _loadSession(event.workspaceId);
+      // Q-2: a workspace's shells end when the workspace is removed, not when the user merely
+      // switches to another one.
+      if (event is WorkspaceRemoved) unawaited(_endWorkspaceSessions(event.workspaceId));
     });
     _eventSub?.onDone(() => _eventSub = null);
+  }
+
+  /// Ends every terminal of [workspaceId] and forgets its saved scrollback.
+  Future<void> _endWorkspaceSessions(String workspaceId) async {
+    _autoStartClaimed.remove(workspaceId);
+    final ending = state.sessions.where((s) => s.workspaceId == workspaceId).toList();
+    for (final session in ending) {
+      final client = _clients.remove(session.id);
+      _terminals.remove(session.id);
+      await client?.dispose();
+    }
+    final endingIds = ending.map((s) => s.id).toSet();
+    state = state.copyWith(
+      sessions: state.sessions.where((s) => s.workspaceId != workspaceId).toList(),
+      clearActiveSessionId: endingIds.contains(state.activeSessionId),
+    );
+    await _persist(workspaceId);
   }
 
   /// Restores persisted scrollback/metadata for [workspaceId]. The live OS
@@ -928,6 +950,20 @@ class TerminalNotifier extends StateNotifier<TerminalState> {
     client.errors.listen((message) => _appendOutput(sessionId, '\n[error] $message\n', exited: true));
   }
 
+  /// Workspaces whose first shell was already offered this run (see [claimAutoStart]).
+  final Set<String> _autoStartClaimed = {};
+
+  /// Whether the terminal view may start a shell for [workspaceId] on its own: only the **first**
+  /// one per workspace per app run, and only when it has none (FR-003). A workspace that already
+  /// has a terminal, live or restored, is marked as handled. After that the user decides: closing
+  /// the last tab leaves an empty state with a "New terminal" button instead of the view quietly
+  /// spawning a shell again on its next rebuild. Forgotten when the workspace is removed.
+  bool claimAutoStart(String workspaceId) {
+    final alreadyClaimed = !_autoStartClaimed.add(workspaceId);
+    if (alreadyClaimed) return false;
+    return !state.sessions.any((s) => s.workspaceId == workspaceId);
+  }
+
   void setActive(String sessionId) {
     if (state.sessions.any((s) => s.id == sessionId)) {
       state = state.copyWith(activeSessionId: sessionId);
@@ -968,15 +1004,23 @@ class TerminalNotifier extends StateNotifier<TerminalState> {
   }
 
   Future<void> closeSession(String sessionId) async {
-    final workspaceId = state.sessions.where((s) => s.id == sessionId).firstOrNull?.workspaceId;
+    final closing = state.sessions.where((s) => s.id == sessionId).firstOrNull;
+    final workspaceId = closing?.workspaceId;
     final client = _clients.remove(sessionId);
     await client?.dispose();
     _terminals.remove(sessionId);
     final wasActive = state.activeSessionId == sessionId;
-    state = state.copyWith(
-      sessions: state.sessions.where((s) => s.id != sessionId).toList(),
-      clearActiveSessionId: wasActive,
-    );
+    final remaining = state.sessions.where((s) => s.id != sessionId).toList();
+    // The tab to land on is a neighbour in the same workspace: the one before it, else the one
+    // after. `activeSessionId` spans every open workspace, so never fall through to another one's.
+    final siblings = state.sessions.where((s) => s.workspaceId == workspaceId).toList();
+    final at = siblings.indexWhere((s) => s.id == sessionId);
+    final neighbour = at < 0
+        ? null
+        : (at > 0 ? siblings[at - 1] : (siblings.length > 1 ? siblings[1] : null));
+    state = wasActive && neighbour != null
+        ? state.copyWith(sessions: remaining, activeSessionId: neighbour.id)
+        : state.copyWith(sessions: remaining, clearActiveSessionId: wasActive);
     if (workspaceId != null) await _persist(workspaceId);
   }
 

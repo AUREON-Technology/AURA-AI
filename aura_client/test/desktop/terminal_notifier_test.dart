@@ -243,6 +243,114 @@ void main() {
     });
   });
 
+  group('several terminals per workspace (G-03; FR-003, FR-004; Q-2)', () {
+    Future<String> open(String ws) => notifier.start(workspaceId: ws, rootPath: '/r/$ws');
+
+    test('closing the active terminal activates one that is left in the same workspace', () async {
+      final first = await open('ws');
+      final second = await open('ws');
+      expect(notifier.state.activeSessionId, second);
+
+      await notifier.closeSession(second);
+
+      expect(notifier.state.activeSessionId, first);
+    });
+
+    test('closing a terminal that is not active leaves the active one alone', () async {
+      final first = await open('ws');
+      final second = await open('ws');
+
+      await notifier.closeSession(first);
+
+      expect(notifier.state.activeSessionId, second);
+    });
+
+    test('closing one terminal leaves the other connected and still saved', () async {
+      final first = await open('ws');
+      final second = await open('ws');
+      clients[1].emit('keep me\r\n');
+      await until(() async => (await rows()).isNotEmpty, 'the row to be saved');
+
+      await notifier.closeSession(first);
+
+      expect(clients[0].disposed, isTrue);
+      expect(clients[1].disposed, isFalse);
+      expect(notifier.state.sessions.map((s) => s.id), [second]);
+      await until(() async {
+        final saved = await rows();
+        return saved.length == 1;
+      }, 'the surviving terminal to stay saved');
+    });
+
+    test('closing the last terminal of a workspace activates nothing', () async {
+      final only = await open('ws');
+
+      await notifier.closeSession(only);
+
+      expect(notifier.state.activeSessionId, isNull);
+    });
+
+    test('removing a workspace ends its terminals and drops their saved rows, and only its own', () async {
+      final a1 = await open('a');
+      final a2 = await open('a');
+      final b1 = await open('b');
+      // An exit saves at once; plain output is debounced on one shared timer.
+      clients[0].exitWith(0);
+      clients[2].exitWith(0);
+      await until(() async => (await rows()).length == 2, 'both workspaces to be saved');
+
+      bus.publish(const WorkspaceRemoved('a'));
+      await until(() => notifier.state.sessions.length == 1, 'the removed workspace\'s terminals to end');
+
+      expect(clients[0].disposed, isTrue);
+      expect(clients[1].disposed, isTrue);
+      expect(clients[2].disposed, isFalse);
+      expect(notifier.terminalFor(a1), isNull);
+      expect(notifier.terminalFor(a2), isNull);
+      expect(notifier.terminalFor(b1), isNotNull);
+      expect(notifier.state.sessions.single.id, b1);
+      await until(() async => (await rows()).map((r) => r.workspaceId).toList().join() == 'b', 'only b to stay saved');
+    });
+
+    test('switching away from a workspace does not end its terminals (Q-2)', () async {
+      await open('a');
+      bus.publish(const WorkspaceOpened('b'));
+      await Future<void>.delayed(const Duration(milliseconds: 50));
+
+      expect(clients.single.disposed, isFalse);
+      expect(notifier.state.sessions, hasLength(1));
+    });
+  });
+
+  group('auto-start is once per workspace per run (FR-003)', () {
+    test('a workspace with no terminal may auto-start one, once', () {
+      expect(notifier.claimAutoStart('ws'), isTrue);
+      expect(notifier.claimAutoStart('ws'), isFalse);
+    });
+
+    test('closing the last terminal does not let the view start another by itself', () async {
+      expect(notifier.claimAutoStart('ws'), isTrue);
+      final id = await notifier.start(workspaceId: 'ws', rootPath: '/r');
+      await notifier.closeSession(id);
+
+      expect(notifier.claimAutoStart('ws'), isFalse);
+    });
+
+    test('a workspace that already has a terminal (restored or live) never auto-starts one', () async {
+      await notifier.start(workspaceId: 'ws', rootPath: '/r');
+
+      expect(notifier.claimAutoStart('ws'), isFalse);
+    });
+
+    test('a removed workspace that is added again auto-starts afresh', () async {
+      expect(notifier.claimAutoStart('ws'), isTrue);
+      bus.publish(const WorkspaceRemoved('ws'));
+      await Future<void>.delayed(const Duration(milliseconds: 50));
+
+      expect(notifier.claimAutoStart('ws'), isTrue);
+    });
+  });
+
   group('scrollback is sealed at rest (D-1)', () {
     test('the stored column is an encryption envelope that does not contain the output', () async {
       await notifier.start(workspaceId: 'ws', rootPath: '/r');
