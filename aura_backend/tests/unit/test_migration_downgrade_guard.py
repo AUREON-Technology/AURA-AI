@@ -57,6 +57,36 @@ class TestClassification:
         )
         assert guard.destructive_revisions(tmp_path) == {}
 
+    def test_sql_kept_in_a_module_constant_the_downgrade_loops_over_is_seen(self, tmp_path) -> None:
+        """Revisions 0031-0033, 0037, 0044, 0045 and 0047-0049 keep their undo SQL in a tuple that
+        ``downgrade()`` only iterates; scanning the function body alone called them harmless."""
+        (tmp_path / "0001_x.py").write_text(
+            'revision = "0001"\n\nDOWNGRADE_STATEMENTS = (\n    "DROP TABLE aura_things",\n)\n\n'
+            "def upgrade():\n    pass\n\n"
+            "def downgrade():\n    for statement in DOWNGRADE_STATEMENTS:\n        op.execute(statement)\n"
+        )
+        assert guard.destructive_revisions(tmp_path) == {"0001": "0001_x.py"}
+
+    def test_it_follows_a_helper_function_and_a_constant_the_helper_uses(self, tmp_path) -> None:
+        (tmp_path / "0001_x.py").write_text(
+            'revision = "0001"\n\nTABLES = ("a", "b")\n\n'
+            "def _undo():\n    for t in TABLES:\n        op.execute(f'DROP TABLE {t}')\n\n"
+            "def upgrade():\n    pass\n\ndef downgrade():\n    _undo()\n"
+        )
+        assert guard.destructive_revisions(tmp_path) == {"0001": "0001_x.py"}
+
+    def test_a_constant_only_the_upgrade_uses_does_not_count(self, tmp_path) -> None:
+        (tmp_path / "0001_x.py").write_text(
+            'revision = "0001"\n\nUPGRADE_SQL = "DROP TABLE legacy"\n\n'
+            "def upgrade():\n    op.execute(UPGRADE_SQL)\n\ndef downgrade():\n    pass\n"
+        )
+        assert guard.destructive_revisions(tmp_path) == {}
+
+    def test_every_revision_that_drops_data_through_a_constant_is_now_flagged(self) -> None:
+        flagged = guard.destructive_revisions(VERSIONS)
+        for revision in ("0031", "0032", "0033", "0037", "0044", "0045", "0047", "0048", "0049"):
+            assert revision in flagged, revision
+
     def test_the_real_history_has_many_destructive_revisions(self) -> None:
         found = guard.destructive_revisions(VERSIONS)
         assert len(found) >= 30

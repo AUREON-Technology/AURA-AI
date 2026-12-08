@@ -696,6 +696,16 @@ class InMemoryEngineerRunStore:
 
     # -- engineer runs -----------------------------------------------------------------------
 
+    async def delete_for_user(self, user_id: UserId) -> int:
+        async with self._lock:
+            before = len(self._runs)
+            self._runs = [r for r in self._runs if r.user_id != user_id]
+            mine = [rid for rid, r in self._agent_runs.items() if r.user_id == user_id]
+            for rid in mine:
+                del self._agent_runs[rid]
+                self._agent_steps.pop(rid, None)
+            return before - len(self._runs) + len(mine)
+
     async def record(self, run: EngineerRun) -> None:
         async with self._lock:
             self._runs.append(run)

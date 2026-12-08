@@ -92,3 +92,62 @@ async def test_a_failing_store_is_reported_not_swallowed(container, monkeypatch)
 
     assert failed == ["memories"]
     assert "documents" in counts
+
+
+# ---- stores the account row's cascade never reached (push, remote control, agent runs, limits) ----
+
+async def _seed_owner_keyed_rows(container, owner: UserId) -> None:
+    import uuid
+    from datetime import timedelta
+
+    from aura_core.domain.agent_runs import AgentRun, AgentStep
+    from aura_core.domain.identifiers import AgentRunId, AgentStepId
+    from aura_core.domain.remote import DeviceLink, PairingKey
+
+    now = datetime.now(timezone.utc)
+    await container.push_notifier.register(owner.value, f"dev-{owner.value}", f"tok-{owner.value}", "android")
+    store = container.remote_control
+    await store.create_key(PairingKey(pairing_id=f"pk-{owner.value}", owner_id=owner.value, key="ABCDEFGHJKMN",
+                                      created_at=now, expires_at=now + timedelta(minutes=10)))
+    await store.link_with_key(owner.value, "ABCDEFGHJKMN",
+                              DeviceLink(link_id=f"ln-{owner.value}", owner_id=owner.value, device_name="pc",
+                                         platform="linux", created_at=now), now)
+    await store.note_failed_accept(owner.value, now)
+    run = AgentRun(id=AgentRunId(str(uuid.uuid4())), user_id=owner, agent_id="engineer", turn_id="t",
+                   correlation_id="c", status="running", created_at=now, updated_at=now)
+    await container.agent_runs.save_run(run)
+    await container.agent_runs.append_step(AgentStep(
+        id=AgentStepId(str(uuid.uuid4())), run_id=run.id, user_id=owner, seq=0, iteration=1,
+        phase="execute", kind="tool_call", created_at=now))
+    await container.plans.set_token_limit("root", owner.value, 1000)
+
+
+async def _owner_keyed_state(container, owner: UserId) -> dict:
+    store = container.remote_control
+    return {
+        "push": len(await container.push_notifier._store.for_user(owner.value)),
+        "links": len(await store.list_links(owner.value)),
+        "keys": len(await store.get_key(owner.value, f"pk-{owner.value}") and [1] or []),
+        "runs": len(await container.agent_runs.list_runs(owner)),
+        "limit": 1 if await container.plans.token_limits.get(owner.value) else 0,
+    }
+
+
+async def test_owner_keyed_tables_without_a_users_fk_are_erased(container) -> None:
+    await _seed_owner_keyed_rows(container, ALICE)
+    await _seed_owner_keyed_rows(container, BOB)
+    assert await _owner_keyed_state(container, ALICE) == {"push": 1, "links": 1, "keys": 1, "runs": 1, "limit": 1}
+
+    counts, failed = await _erase_core(container, ALICE.value, set())
+
+    assert failed == []
+    for step in ("push_devices", "remote_control", "agent_runs", "token_limits"):
+        assert step in counts
+    assert await _owner_keyed_state(container, ALICE) == {"push": 0, "links": 0, "keys": 0, "runs": 0, "limit": 0}
+    assert await _owner_keyed_state(container, BOB) == {"push": 1, "links": 1, "keys": 1, "runs": 1, "limit": 1}
+
+
+def test_agent_run_history_is_no_longer_listed_as_not_erased() -> None:
+    from api.admin_platform import NOT_ERASED
+
+    assert "agent run history" not in NOT_ERASED

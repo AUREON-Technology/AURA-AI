@@ -63,6 +63,10 @@ class PushNotifier:
     async def unregister(self, user_id: str, device_id: str) -> bool:
         return await self._store.remove(user_id, device_id)
 
+    async def erase_user(self, user_id: str) -> int:
+        """Account erasure: forget every push token the person registered."""
+        return await self._store.delete_for_user(user_id)
+
     async def _allowed(self, user_id: str, kind: str) -> bool:
         """Whether the person's settings let a push of ``kind`` go out now. A settings read that fails
         allows it: a push is a nudge, and a database blip must not silence an approval request."""

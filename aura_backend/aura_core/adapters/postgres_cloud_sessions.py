@@ -46,6 +46,11 @@ class PostgresCloudSessionStore:
         except Exception as exc:  # noqa: BLE001
             raise DependencyUnavailableError(f"cloud session store unavailable: {exc}", dependency="postgres") from exc
 
+    @staticmethod
+    def encryption_context(owner_id: str, session_id: str) -> str:
+        """What binds a sealed payload to its row; ``scripts/reencrypt_fields.py`` needs it too."""
+        return _context(owner_id, session_id)
+
     def _seal(self, owner_id: str, session_id: str, payload: CloudSessionPayload) -> str:
         sealed = self._cipher.encrypt_mapping(payload.validated().as_mapping(), context=_context(owner_id, session_id))
         return json.dumps(sealed)

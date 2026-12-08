@@ -10,9 +10,11 @@ Seals every row the current data key would store differently:
   rows still sealed under an older one. Run this, confirm it reports nothing left, and only then
   drop the old key.
 
-Covers ``aura_memories.content``, ``aura_personal_os_records.fields`` and -- since ADR-032 --
-``aura_user_data_keys.wrapped_key`` (each user's data key, wrapped by these same keys), for every
-owner. Re-wrapping a data key changes only its wrapping: the ``gcm2`` ciphertext in the synced
+Covers ``aura_memories.content``, ``aura_personal_os_records.fields``, ``aura_cloud_sessions.payload``
+and -- since ADR-032 -- ``aura_user_data_keys.wrapped_key`` (each user's data key, wrapped by these
+same keys), for every owner. The third-party-secret tables rotate under their own key set,
+``AURA_SECRETS_ENCRYPTION_KEY`` (comma-separated, newest first): ``aura_connector_credentials`` and the
+GitHub OAuth tokens in ``github_identities``. ``--tables data`` / ``--tables secrets`` run one group. Re-wrapping a data key changes only its wrapping: the ``gcm2`` ciphertext in the synced
 tables is sealed with the data key itself and is untouched. Server-side encryption at rest, not
 end-to-end: see ``aura_core/adapters/field_crypto.py``.
 
@@ -236,39 +238,233 @@ async def _rewrap_user_data_keys(
     return report
 
 
+async def _reencrypt_cloud_sessions(
+    pool: Any, cipher: Any, *, batch: int, dry_run: bool
+) -> TableReport:
+    """``aura_cloud_sessions.payload`` (ADR-072): the same ``{"_aura_enc": ...}`` JSONB shape as the
+    personal-OS records, bound to ``cloud_session:<owner>:<session>``."""
+    from aura_core.adapters.field_crypto import ENVELOPE_PREFIX, JSON_ENVELOPE_KEY
+    from aura_core.adapters.postgres_cloud_sessions import PostgresCloudSessionStore
+    from aura_core.domain.errors import AuraError
+
+    report = TableReport("aura_cloud_sessions")
+    current = f"{ENVELOPE_PREFIX}{cipher.primary_key_id}:%"
+    last = ("", "")
+    async with pool.acquire() as conn:
+        if not await _table_exists(conn, "aura_cloud_sessions"):
+            return report
+        while True:
+            rows = await conn.fetch(
+                "SELECT owner_id, session_id, payload::text AS payload FROM aura_cloud_sessions "
+                "WHERE (owner_id, session_id) > ($1, $2) AND COALESCE(payload->>$3, '') NOT LIKE $4 "
+                "ORDER BY owner_id, session_id LIMIT $5",
+                last[0], last[1], JSON_ENVELOPE_KEY, current, batch,
+            )
+            if not rows:
+                break
+            last = (rows[-1]["owner_id"], rows[-1]["session_id"])
+            async with conn.transaction():
+                for row in rows:
+                    report.examined += 1
+                    label = f"{row['owner_id']}/{row['session_id']}"
+                    stored_text = row["payload"]
+                    stored = json.loads(stored_text)
+                    context = PostgresCloudSessionStore.encryption_context(row["owner_id"], row["session_id"])
+                    try:
+                        payload = cipher.decrypt_mapping(stored, context=context)
+                    except (AuraError, ValueError):
+                        report.failed_ids.append(label)
+                        continue
+                    if cipher.is_encrypted_mapping(stored):
+                        report.rotated += 1
+                    else:
+                        report.plaintext += 1
+                    if dry_run:
+                        continue
+                    status = await conn.execute(
+                        "UPDATE aura_cloud_sessions SET payload = $1::jsonb "
+                        "WHERE owner_id = $2 AND session_id = $3 AND payload = $4::jsonb",
+                        json.dumps(cipher.encrypt_mapping(payload, context=context)),
+                        row["owner_id"], row["session_id"], stored_text,
+                    )
+                    if status.endswith(" 1"):
+                        report.written += 1
+                    else:
+                        report.raced += 1
+    return report
+
+
+async def _reencrypt_connector_credentials(
+    pool: Any, cipher: Any, *, batch: int, dry_run: bool
+) -> TableReport:
+    """``aura_connector_credentials.ciphertext`` -- connector and control-center secrets, sealed
+    under ``AURA_SECRETS_ENCRYPTION_KEY`` (a different key set from the data keys)."""
+    from aura_core.adapters.credential_vault import encryption_context
+    from aura_core.adapters.field_crypto import ENVELOPE_PREFIX
+    from aura_core.domain.errors import AuraError
+
+    report = TableReport("aura_connector_credentials")
+    current = f"{ENVELOPE_PREFIX}{cipher.primary_key_id}:%"
+    last_ref = ""
+    async with pool.acquire() as conn:
+        if not await _table_exists(conn, "aura_connector_credentials"):
+            return report
+        while True:
+            rows = await conn.fetch(
+                "SELECT secret_ref, ciphertext FROM aura_connector_credentials "
+                "WHERE secret_ref > $1 AND ciphertext NOT LIKE $2 ORDER BY secret_ref LIMIT $3",
+                last_ref, current, batch,
+            )
+            if not rows:
+                break
+            last_ref = rows[-1]["secret_ref"]
+            async with conn.transaction():
+                for row in rows:
+                    report.examined += 1
+                    stored = row["ciphertext"]
+                    context = encryption_context(row["secret_ref"])
+                    try:
+                        plaintext = cipher.decrypt(stored, context=context)
+                    except AuraError:
+                        report.failed_ids.append(row["secret_ref"])
+                        continue
+                    report.rotated += 1
+                    if dry_run:
+                        continue
+                    status = await conn.execute(
+                        "UPDATE aura_connector_credentials SET ciphertext = $1 "
+                        "WHERE secret_ref = $2 AND ciphertext = $3",
+                        cipher.encrypt(plaintext, context=context), row["secret_ref"], stored,
+                    )
+                    if status.endswith(" 1"):
+                        report.written += 1
+                    else:
+                        report.raced += 1
+    return report
+
+
+async def _reencrypt_github_tokens(pool: Any, *, batch: int, dry_run: bool) -> TableReport:
+    """``github_identities.access_token_enc`` / ``refresh_token_enc``: bare Fernet tokens
+    (``secrets_crypto``), re-sealed under the first ``AURA_SECRETS_ENCRYPTION_KEY`` entry."""
+    from aura_core.adapters.secrets_crypto import needs_rotation, rotate_secret
+    from aura_core.domain.errors import AuraError
+
+    report = TableReport("github_identities")
+    last_id = None
+    async with pool.acquire() as conn:
+        if not await _table_exists(conn, "github_identities"):
+            return report
+        while True:
+            rows = await conn.fetch(
+                "SELECT id, access_token_enc, refresh_token_enc FROM github_identities "
+                "WHERE ($1::uuid IS NULL OR id > $1) ORDER BY id LIMIT $2",
+                last_id, batch,
+            )
+            if not rows:
+                break
+            last_id = rows[-1]["id"]
+            async with conn.transaction():
+                for row in rows:
+                    report.examined += 1
+                    try:
+                        new_access = new_refresh = None
+                        stale_access = needs_rotation(row["access_token_enc"])
+                        stale_refresh = bool(row["refresh_token_enc"]) and needs_rotation(row["refresh_token_enc"])
+                        if stale_access:
+                            new_access = rotate_secret(row["access_token_enc"])
+                        if stale_refresh:
+                            new_refresh = rotate_secret(row["refresh_token_enc"])
+                    except AuraError:
+                        report.failed_ids.append(str(row["id"]))
+                        continue
+                    if not (stale_access or stale_refresh):
+                        continue
+                    report.rotated += 1
+                    if dry_run:
+                        continue
+                    status = await conn.execute(
+                        "UPDATE github_identities SET access_token_enc = COALESCE($1, access_token_enc), "
+                        "refresh_token_enc = COALESCE($2, refresh_token_enc) "
+                        "WHERE id = $3 AND access_token_enc = $4 AND refresh_token_enc IS NOT DISTINCT FROM $5",
+                        new_access, new_refresh, row["id"], row["access_token_enc"], row["refresh_token_enc"],
+                    )
+                    if status.endswith(" 1"):
+                        report.written += 1
+                    else:
+                        report.raced += 1
+    return report
+
+
+DATA_TABLES = ("memories", "personal_os", "user_data_keys", "cloud_sessions")
+SECRETS_TABLES = ("connector_credentials", "github_tokens")
+
+
 async def run(*, dry_run: bool, batch: int, tables: str, database_url: str | None = None) -> int:
+    from aura_core.adapters.credential_vault import SECRETS_KEYS_ENV
+    from aura_core.adapters.field_crypto import FieldCipher
     from aura_core.adapters.postgres_store import PostgresPool
-    from aura_core.config.settings import load_settings
+    from aura_core.config.settings import load_settings, secrets_encryption_keys
     from aura_core.container import build_field_cipher
 
     settings = load_settings(refresh=True, validate=False)
-    cipher = build_field_cipher(settings)  # refuses in staging/production without a key
-    if not cipher.enabled:
-        print(
-            json.dumps({"error": "AURA_DATA_ENCRYPTION_KEYS is not set; nothing to encrypt with"}),
-            file=sys.stderr,
-        )
-        return 2
+    wanted = {
+        "all": DATA_TABLES + SECRETS_TABLES, "data": DATA_TABLES, "secrets": SECRETS_TABLES,
+    }.get(tables, (tables,))
+    want_data = [t for t in wanted if t in DATA_TABLES]
+    want_secrets = [t for t in wanted if t in SECRETS_TABLES]
+
+    cipher = None
+    if want_data:
+        cipher = build_field_cipher(settings)  # refuses in staging/production without a key
+        if not cipher.enabled:
+            print(
+                json.dumps({"error": "AURA_DATA_ENCRYPTION_KEYS is not set; nothing to encrypt with"}),
+                file=sys.stderr,
+            )
+            return 2
+    secrets_cipher = None
+    skipped: list[str] = []
+    if want_secrets:
+        keys = secrets_encryption_keys()
+        if keys:
+            secrets_cipher = FieldCipher(keys, setting=SECRETS_KEYS_ENV)
+        elif tables in ("secrets", *SECRETS_TABLES):
+            print(json.dumps({"error": f"{SECRETS_KEYS_ENV} is not set; nothing to encrypt with"}), file=sys.stderr)
+            return 2
+        else:
+            skipped = want_secrets  # 'all' on a deployment that has no vault key: say so, don't fail
 
     pool = PostgresPool(database_url or settings.infrastructure.database_url, min_size=1, max_size=2)
     reports: list[TableReport] = []
     try:
         pg = await pool._get_pool()
-        if tables in ("all", "memories"):
+        if "memories" in want_data:
             reports.append(await _reencrypt_memories(pg, cipher, batch=batch, dry_run=dry_run))
-        if tables in ("all", "personal_os"):
+        if "personal_os" in want_data:
             reports.append(await _reencrypt_personal_os(pg, cipher, batch=batch, dry_run=dry_run))
-        if tables in ("all", "user_data_keys"):
+        if "user_data_keys" in want_data:
             reports.append(await _rewrap_user_data_keys(pg, cipher, batch=batch, dry_run=dry_run))
+        if "cloud_sessions" in want_data:
+            reports.append(await _reencrypt_cloud_sessions(pg, cipher, batch=batch, dry_run=dry_run))
+        if secrets_cipher is not None:
+            if "connector_credentials" in want_secrets:
+                reports.append(await _reencrypt_connector_credentials(pg, secrets_cipher, batch=batch, dry_run=dry_run))
+            if "github_tokens" in want_secrets:
+                reports.append(await _reencrypt_github_tokens(pg, batch=batch, dry_run=dry_run))
     finally:
         await pool.close()
 
-    print(json.dumps({
-        "dry_run": dry_run,
-        "primary_key_id": cipher.primary_key_id,
-        "configured_key_ids": list(cipher.key_ids),
-        "tables": [r.as_dict() for r in reports],
-    }, indent=2))
+    out: dict[str, Any] = {"dry_run": dry_run}
+    if cipher is not None:
+        out["primary_key_id"] = cipher.primary_key_id
+        out["configured_key_ids"] = list(cipher.key_ids)
+    if secrets_cipher is not None:
+        out["secrets_primary_key_id"] = secrets_cipher.primary_key_id
+        out["secrets_configured_key_ids"] = list(secrets_cipher.key_ids)
+    if skipped:
+        out["skipped_no_secrets_key"] = skipped
+    out["tables"] = [r.as_dict() for r in reports]
+    print(json.dumps(out, indent=2))
     return 1 if any(r.failed_ids for r in reports) else 0
 
 
@@ -278,7 +474,8 @@ def main(argv: list[str] | None = None) -> int:
                         help="decrypt and count candidate rows, write nothing")
     parser.add_argument("--batch-size", type=int, default=500)
     parser.add_argument(
-        "--tables", choices=("all", "memories", "personal_os", "user_data_keys"), default="all"
+        "--tables", choices=("all", "data", "secrets", *DATA_TABLES, *SECRETS_TABLES), default="all",
+        help="data = AURA_DATA_ENCRYPTION_KEYS tables; secrets = AURA_SECRETS_ENCRYPTION_KEY tables",
     )
     parser.add_argument("--database-url", default=None,
                         help="override AURA_DATABASE_URL (default: the configured one)")

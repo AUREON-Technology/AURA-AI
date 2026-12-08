@@ -99,6 +99,19 @@ class PostgresEngineerRunStore:
             raise _unavailable(f"could not read engineer run: {exc}") from exc
         return self._run(row) if row is not None else None
 
+    async def delete_for_user(self, user_id: UserId) -> int:
+        pool = await self._pool._get_pool()
+        removed = 0
+        try:
+            async with pool.acquire() as conn, conn.transaction():
+                # Steps cascade from their run; they are counted by the run delete.
+                for table in ("aura_agent_runs", "aura_engineer_runs"):
+                    tag = str(await conn.execute(f"DELETE FROM {table} WHERE user_id = $1", user_id.value))  # noqa: S608 - fixed names
+                    removed += int(tag.rsplit(" ", 1)[-1])
+        except Exception as exc:
+            raise _unavailable(f"could not erase agent runs: {exc}") from exc
+        return removed
+
     async def record(self, run: EngineerRun) -> None:
         pool = await self._pool._get_pool()
         try:

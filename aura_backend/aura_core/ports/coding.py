@@ -651,6 +651,11 @@ class EngineerRunStore(Protocol):
         """One of the caller's own runs; another person's id is simply not found."""
         ...
 
+    async def delete_for_user(self, user_id: UserId) -> int:
+        """Account erasure: every engineer-run row, agent run and agent step the person owns.
+        Not a client operation (the client never deletes runs). Returns rows removed."""
+        ...
+
 
 @runtime_checkable
 class AgentRunStore(EngineerRunStore, Protocol):

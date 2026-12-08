@@ -86,6 +86,16 @@ class PostgresRemoteControlStore:
                 key.created_at, key.expires_at,
             )
 
+    async def delete_for_owner(self, owner_id: str) -> int:
+        pool = await self._conn_pool()
+        removed = 0
+        async with pool.acquire() as conn, conn.transaction():
+            # Links first: projects, sessions, events, files and commands cascade from them.
+            for table in ("aura_remote_links", "aura_remote_keys", "aura_remote_attempts"):
+                tag = str(await conn.execute(f"DELETE FROM {table} WHERE owner_id = $1", owner_id))  # noqa: S608 - fixed names
+                removed += int(tag.rsplit(" ", 1)[-1])
+        return removed
+
     async def get_key(self, owner_id: str, pairing_id: str) -> PairingKey | None:
         pool = await self._conn_pool()
         async with pool.acquire() as conn:

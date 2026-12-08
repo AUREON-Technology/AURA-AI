@@ -24,6 +24,9 @@ class PushDeviceStore(Protocol):
     async def for_user(self, user_id: str) -> Sequence[PushDevice]:
         """The user's devices, newest first."""
 
+    async def delete_for_user(self, user_id: str) -> int:
+        """Erase every registration of ``user_id`` (account erasure); how many were removed."""
+
 
 @runtime_checkable
 class PushSender(Protocol):
