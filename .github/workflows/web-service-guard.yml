@@ -65,3 +65,34 @@ jobs:
           else
             echo "::warning::${SITE_URL}/desktop-ide/download/latest.json answered ${status}: no desktop installer is published. Run 'Desktop Main Channel' to publish one."
           fi
+
+  # INT-B01: the browser app is blocked entirely when the API's ALLOWED_ORIGINS stops listing the
+  # web origin (the gateway answers the preflight without Access-Control-Allow-Origin). Nothing
+  # else notices: the site is up, the API is up, and every request from the app fails.
+  # Read-only: one unauthenticated OPTIONS preflight, no credentials, nothing mutated.
+  cors-preflight:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env:
+      API_URL: https://api.aureon-ai.tech
+    steps:
+      - name: The API allows the web origin
+        run: |
+          set -euo pipefail
+          origin="${SITE_URL}"
+          allow=""
+          for attempt in 1 2 3; do
+            curl -sS -o /dev/null -D headers.txt -X OPTIONS "${API_URL}/api/v3/chat" \
+              -H "Origin: ${origin}" -H "Access-Control-Request-Method: POST" \
+              -H "Access-Control-Request-Headers: authorization,content-type" || true
+            allow="$(tr -d '\r' < headers.txt | awk -F': ' 'tolower($1)=="access-control-allow-origin"{print $2}' | head -1)"
+            [ "${allow}" = "${origin}" ] && break
+            echo "attempt ${attempt}: Access-Control-Allow-Origin is '${allow}'"
+            sleep 15
+          done
+          if [ "${allow}" != "${origin}" ]; then
+            echo "::error::Preflight to ${API_URL}/api/v3/chat from ${origin} did not echo the origin (got '${allow}'). Add ${origin} to the gateway's ALLOWED_ORIGINS (docs/deployment/web-app.md, Owner setup step 1)."
+            cat headers.txt
+            exit 1
+          fi
+          echo "CORS preflight allows ${origin}."

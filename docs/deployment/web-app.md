@@ -130,6 +130,16 @@ With no build in `aura_web/app-build/`, `/app/` answers a plain "not built yet" 
     dashboard, `AURA-Web`, Settings, Source (no connected repository trigger), or
     `deploymentTriggers(projectId, environmentId, serviceId)` in the GraphQL API returning no
     edges.
+  - **CORS preflight (INT-B01).** The same workflow has a second job, `cors-preflight`, that sends
+    an unauthenticated `OPTIONS https://api.aureon-ai.tech/api/v3/chat` with
+    `Origin: https://web.aureon-ai.tech` and `Access-Control-Request-Method: POST`, and fails when
+    `Access-Control-Allow-Origin` does not echo that origin. A red run means the gateway's
+    `ALLOWED_ORIGINS` lost the web origin (Owner setup, step 1). Read-only, no credentials.
+  - **Edge guards pinned by tests** (`aura_backend/tests/unit/test_web_edge_guards.py`): the
+    `/app/` CSP `script-src` never has `'unsafe-inline'`; `assets/`, `canvaskit/` and `icons/` are
+    `no-cache` (they are not content-hashed, so a max-age would mix old and new builds); gzip covers
+    `application/octet-stream` (AssetManifest.bin). `scripts/build-web-app.sh` also refuses a
+    `BACKEND_URL` whose host is not in the CSP `connect-src` (`scripts/check-web-backend-csp.sh`).
 
 ## Owner setup (nothing here can be done from the repository)
 
