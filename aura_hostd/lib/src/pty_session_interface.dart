@@ -29,3 +29,10 @@ class PtyException implements Exception {
   @override
   String toString() => 'PtyException: $message';
 }
+
+/// The POSIX backend could not start the `perl` helper it spawns the shell through (not installed,
+/// or not on `PATH`). Its own type so the daemon can send a precise, translatable code instead of the
+/// generic start failure (N-1).
+class PtyHelperMissing extends PtyException {
+  PtyHelperMissing(super.message);
+}

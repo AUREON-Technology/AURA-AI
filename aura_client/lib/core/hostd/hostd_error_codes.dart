@@ -49,6 +49,7 @@ String hostdCodeMessage(String? code, String fallback, {String? detail, AppLocal
     'pairing_ended' => t.hostdCodePairingEnded,
     'workspace_not_trusted' => t.hostdCodeWorkspaceNotTrusted,
     'terminal_start_failed' => t.hostdCodeTerminalStartFailed(quoted),
+    'terminal_helper_missing' => t.hostdCodeTerminalHelperMissing,
     'debug_start_failed' => t.hostdCodeDebugStartFailed(quoted),
     'debug_unreachable' => t.hostdCodeDebugUnreachable(quoted),
     // Trust-tier, remote-control and isolation refusals (WP3, WP8; D-06, D-10b, D-10c).

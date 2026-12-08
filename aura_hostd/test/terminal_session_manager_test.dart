@@ -236,6 +236,21 @@ void main() {
       await until(() => conn.ofType('started').isNotEmpty, 'started after the retry');
       expect(ptys, hasLength(2));
     });
+    test('a missing perl helper reports terminal_helper_missing, not the generic start failure (N-1)', () async {
+      nextStartError = PtyHelperMissing('perl');
+      final conn = await connect();
+      conn.send({'type': 'start', 'cols': 80, 'rows': 24});
+      await until(() => conn.ofType('error').isNotEmpty, 'the error frame');
+
+      final error = conn.ofType('error').single;
+      expect(error['code'], HostdErrorCode.terminalHelperMissing);
+      expect(error['code'], isNot(HostdErrorCode.terminalStartFailed));
+      expect(conn.ofType('started'), isEmpty);
+
+      // Installing perl and trying again must not need a new connection.
+      conn.send({'type': 'start', 'cols': 80, 'rows': 24});
+      await until(() => conn.ofType('started').isNotEmpty, 'started after the retry');
+    });
   });
 
   group('data flow', () {

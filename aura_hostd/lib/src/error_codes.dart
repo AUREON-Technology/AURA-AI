@@ -107,6 +107,9 @@ abstract final class HostdErrorCode {
   static const pairingEnded = 'pairing_ended';
   static const workspaceNotTrusted = 'workspace_not_trusted';
   static const terminalStartFailed = 'terminal_start_failed';
+
+  /// The Linux/macOS terminal needs `perl` to start the shell and could not run it (N-1).
+  static const terminalHelperMissing = 'terminal_helper_missing';
   static const debugStartFailed = 'debug_start_failed';
   static const debugUnreachable = 'debug_unreachable';
 
@@ -200,6 +203,7 @@ abstract final class HostdErrorCode {
     pairingEnded,
     workspaceNotTrusted,
     terminalStartFailed,
+    terminalHelperMissing,
     debugStartFailed,
     debugUnreachable,
     protectedGitDirFile,

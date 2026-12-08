@@ -7746,6 +7746,12 @@ abstract class AppLocalizations {
   /// **'Couldn\'t start the terminal: {detail}'**
   String hostdCodeTerminalStartFailed(String detail);
 
+  /// Host Daemon error shown in the desktop app (daemon code terminal_helper_missing): the Linux terminal starts the shell through perl and could not find it
+  ///
+  /// In en, this message translates to:
+  /// **'The terminal needs perl, which isn\'t installed or isn\'t on your PATH. Install the \"perl\" package, then restart the terminal.'**
+  String get hostdCodeTerminalHelperMissing;
+
   /// Host Daemon refusal/error shown in the desktop app (daemon code debug_start_failed)
   ///
   /// In en, this message translates to:

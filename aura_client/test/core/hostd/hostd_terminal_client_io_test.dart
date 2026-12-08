@@ -108,4 +108,77 @@ void main() {
 
     await client.dispose();
   });
+
+  group('size handshake (G-06)', () {
+    // Records every frame the client sends, in order, and answers `start` like the daemon does.
+    Future<(_Recorder, HostdTerminalClient)> connectedTo({required void Function(HostdTerminalClient) before}) async {
+      final recorder = await _Recorder.start();
+      addTearDown(recorder.close);
+      final client = HostdTerminalClient(
+        discoverEndpoint: () async => HostdControlEndpoint(port: recorder.port, token: 't'),
+      );
+      addTearDown(client.dispose);
+      before(client);
+      await client.connect(rootPath: '/p', cols: 80, rows: 24);
+      await Future<void>.delayed(const Duration(milliseconds: 300));
+      return (recorder, client);
+    }
+
+    test('a resize made before the connection exists is sent right after the start frame', () async {
+      final (recorder, _) = await connectedTo(before: (c) => c.resize(120, 40));
+
+      expect(recorder.frames, [
+        {'type': 'start', 'cols': 80, 'rows': 24},
+        {'type': 'resize', 'cols': 120, 'rows': 40},
+      ]);
+    });
+
+    test('with no earlier resize, only the start frame is sent', () async {
+      final (recorder, _) = await connectedTo(before: (_) {});
+
+      expect(recorder.frames, [
+        {'type': 'start', 'cols': 80, 'rows': 24},
+      ]);
+    });
+
+    test('the latest of several early resizes wins, and one equal to the start size is not repeated', () async {
+      final (early, _) = await connectedTo(before: (c) {
+        c.resize(100, 30);
+        c.resize(132, 43);
+      });
+      expect(early.frames.last, {'type': 'resize', 'cols': 132, 'rows': 43});
+      expect(early.frames.where((f) => f['type'] == 'resize'), hasLength(1));
+
+      final (same, _) = await connectedTo(before: (c) => c.resize(80, 24));
+      expect(same.frames, [
+        {'type': 'start', 'cols': 80, 'rows': 24},
+      ]);
+    });
+  });
+}
+
+/// A `/terminal` server that keeps every JSON frame it receives, in arrival order.
+class _Recorder {
+  _Recorder._(this._http);
+
+  final HttpServer _http;
+  final List<Map<String, dynamic>> frames = [];
+
+  static Future<_Recorder> start() async {
+    final http = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+    final recorder = _Recorder._(http);
+    unawaited(() async {
+      await for (final request in http) {
+        final socket = await WebSocketTransformer.upgrade(request);
+        socket.listen((data) {
+          if (data is String) recorder.frames.add(jsonDecode(data) as Map<String, dynamic>);
+        });
+      }
+    }());
+    return recorder;
+  }
+
+  int get port => _http.port;
+
+  Future<void> close() => _http.close(force: true);
 }

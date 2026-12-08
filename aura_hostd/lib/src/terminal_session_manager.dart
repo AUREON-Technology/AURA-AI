@@ -136,6 +136,15 @@ class TerminalSessionManager {
             );
             try {
               await s.start();
+            } on PtyHelperMissing catch (error) {
+              _logger('terminal $sessionId failed to start: $error');
+              await _sendError(
+                socket,
+                HostdErrorCode.terminalHelperMissing,
+                'the terminal needs perl, which is not installed or not on PATH: ${error.message}',
+                detail: error.message,
+              );
+              continue;
             } catch (error) {
               _logger('terminal $sessionId failed to start: $error');
               await _sendError(

@@ -53,6 +53,7 @@ const _daemonErrorCodes = [
   'pairing_ended',
   'workspace_not_trusted',
   'terminal_start_failed',
+  'terminal_helper_missing',
   'debug_start_failed',
   'debug_unreachable',
   // Trust tier, remote control and isolated tasks (WP3, WP8).
@@ -102,6 +103,17 @@ void main() {
         ),
         "Couldn't start the terminal: ProcessException: no pty",
       );
+    });
+
+    test('a missing perl helper says what to install, in both languages, and is not the generic failure (N-1)', () {
+      const raw = 'perl was not found on PATH';
+      final en = hostdCodeMessage('terminal_helper_missing', raw, detail: raw, l10n: _en);
+      final ar = hostdCodeMessage('terminal_helper_missing', raw, detail: raw, l10n: _ar);
+
+      expect(en, contains('perl'));
+      expect(ar, contains('perl'));
+      expect(en, isNot(hostdCodeMessage('terminal_start_failed', raw, detail: raw, l10n: _en)));
+      expect(ar, isNot(en));
     });
 
     test('an unknown code falls back to the daemon text', () {
