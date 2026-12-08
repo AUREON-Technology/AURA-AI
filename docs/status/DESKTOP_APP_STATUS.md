@@ -233,6 +233,10 @@ Known gaps noted while building (not fixed):
 
 - Desktop login end to end on a real machine.
 - Interactive terminals (ConPTY or POSIX).
+- Terminal accessibility (2026-12-08, module-readiness UX-001): the terminal is drawn by the
+  `xterm` widget, which has no screen-reader support in this app. Nothing in `test/` checks
+  screen-reader output for it, and no real screen reader has been run against it. Do not describe
+  the terminal as accessible to screen-reader users until that has been tried on a real machine.
 - Whether a Windows release bundle builds; that step was never reached.
 - Anything on macOS.
 - Rendering, accessibility and performance.
