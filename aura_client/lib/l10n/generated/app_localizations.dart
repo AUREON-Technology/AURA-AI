@@ -3218,6 +3218,30 @@ abstract class AppLocalizations {
   /// **'Restart'**
   String get terminalRestart;
 
+  /// IDE terminal: button/tooltip that opens another terminal in the workspace
+  ///
+  /// In en, this message translates to:
+  /// **'New terminal'**
+  String get terminalNew;
+
+  /// IDE terminal: tooltip on a tab's close button; ends that terminal
+  ///
+  /// In en, this message translates to:
+  /// **'Close terminal'**
+  String get terminalClose;
+
+  /// IDE terminal: label of one terminal tab, numbered within its workspace
+  ///
+  /// In en, this message translates to:
+  /// **'Terminal {number}'**
+  String terminalTabLabel(int number);
+
+  /// IDE terminal: empty state after the last terminal was closed
+  ///
+  /// In en, this message translates to:
+  /// **'No terminal is open in this workspace.'**
+  String get terminalNoneOpen;
+
   /// IDE Output panel: channel filter option showing every channel
   ///
   /// In en, this message translates to:
@@ -7751,6 +7775,12 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'The terminal needs perl, which isn\'t installed or isn\'t on your PATH. Install the \"perl\" package, then restart the terminal.'**
   String get hostdCodeTerminalHelperMissing;
+
+  /// Host Daemon refusal shown in the desktop app (daemon code terminal_limit_reached): the per-workspace cap on live terminals was reached
+  ///
+  /// In en, this message translates to:
+  /// **'This workspace already has as many terminals open as it can hold. Close one, then try again.'**
+  String get hostdCodeTerminalLimitReached;
 
   /// Host Daemon refusal/error shown in the desktop app (daemon code debug_start_failed)
   ///

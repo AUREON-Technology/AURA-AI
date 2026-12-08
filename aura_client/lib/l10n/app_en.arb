@@ -2341,6 +2341,27 @@
   "@terminalRestart": {
     "description": "IDE terminal: restart the session"
   },
+  "terminalNew": "New terminal",
+  "@terminalNew": {
+    "description": "IDE terminal: button/tooltip that opens another terminal in the workspace"
+  },
+  "terminalClose": "Close terminal",
+  "@terminalClose": {
+    "description": "IDE terminal: tooltip on a tab's close button; ends that terminal"
+  },
+  "terminalTabLabel": "Terminal {number}",
+  "@terminalTabLabel": {
+    "description": "IDE terminal: label of one terminal tab, numbered within its workspace",
+    "placeholders": {
+      "number": {
+        "type": "int"
+      }
+    }
+  },
+  "terminalNoneOpen": "No terminal is open in this workspace.",
+  "@terminalNoneOpen": {
+    "description": "IDE terminal: empty state after the last terminal was closed"
+  },
   "outputFilterAll": "All",
   "@outputFilterAll": {
     "description": "IDE Output panel: channel filter option showing every channel"
@@ -6181,6 +6202,10 @@
   "hostdCodeTerminalHelperMissing": "The terminal needs perl, which isn't installed or isn't on your PATH. Install the \"perl\" package, then restart the terminal.",
   "@hostdCodeTerminalHelperMissing": {
     "description": "Host Daemon error shown in the desktop app (daemon code terminal_helper_missing): the Linux terminal starts the shell through perl and could not find it"
+  },
+  "hostdCodeTerminalLimitReached": "This workspace already has as many terminals open as it can hold. Close one, then try again.",
+  "@hostdCodeTerminalLimitReached": {
+    "description": "Host Daemon refusal shown in the desktop app (daemon code terminal_limit_reached): the per-workspace cap on live terminals was reached"
   },
   "hostdCodeDebugStartFailed": "Couldn't start the debugger (debugpy): {detail}",
   "@hostdCodeDebugStartFailed": {

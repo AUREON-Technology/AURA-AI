@@ -112,6 +112,7 @@ void main() {
   late List<FakePty> ptys;
   late List<String> logs;
   Object? nextStartError;
+  DateTime Function()? clock;
 
   Future<_Conn> connect({String? root}) async {
     final ws = await WebSocket.connect(
@@ -134,9 +135,11 @@ void main() {
     nextStartError = null;
     grant(trusted: true);
 
+    clock = null;
     final manager = TerminalSessionManager(
       store,
       logger: logs.add,
+      now: () => (clock ?? DateTime.now)(),
       ptyFactory: ({required sessionId, required workingDirectory, required cols, required rows}) {
         final startError = nextStartError;
         nextStartError = null;
@@ -299,6 +302,94 @@ void main() {
       conn.input('ls\r');
       await until(() => ptys.single.writes.isNotEmpty, 'the write');
       expect(conn.closed, isFalse);
+    });
+  });
+
+  group('session ids stay unique on a coarse clock (N-3)', () {
+    test('terminals started inside one clock tick get distinct ids', () async {
+      final frozen = DateTime.utc(2026, 12, 8, 12);
+      clock = () => frozen;
+      final conns = <_Conn>[];
+      for (var i = 0; i < 3; i++) {
+        final c = await connect();
+        c.send({'type': 'start', 'cols': 80, 'rows': 24});
+        await until(() => c.ofType('started').isNotEmpty, 'terminal ${i + 1} to start');
+        conns.add(c);
+      }
+
+      final ids = conns.map((c) => c.ofType('started').single['session_id']).toSet();
+      expect(ids, hasLength(3));
+    });
+  });
+
+  group('per-workspace session cap (FR-005, A-2: 8)', () {
+    Future<List<_Conn>> startMany(int n, {String? root}) async {
+      final conns = <_Conn>[];
+      for (var i = 0; i < n; i++) {
+        final c = await connect(root: root);
+        c.send({'type': 'start', 'cols': 80, 'rows': 24});
+        await until(() => c.ofType('started').isNotEmpty, 'terminal ${i + 1} to start');
+        conns.add(c);
+      }
+      return conns;
+    }
+
+    test('the 9th terminal on a root is refused with terminal_limit_reached; the 8 live ones are untouched', () async {
+      final live = await startMany(8);
+      final ninth = await connect();
+      ninth.send({'type': 'start', 'cols': 80, 'rows': 24});
+      await until(() => ninth.ofType('error').isNotEmpty, 'the refusal');
+
+      expect(ninth.ofType('error').single['code'], HostdErrorCode.terminalLimitReached);
+      expect(ninth.ofType('started'), isEmpty);
+      expect(ptys.length, 8, reason: 'no ninth shell may be spawned');
+      expect(ptys.every((p) => !p.disposed), isTrue);
+      expect(live.every((c) => !c.closed), isTrue);
+    });
+
+    test('the refusal leaves the connection open, and closing one terminal frees a slot for a retry', () async {
+      final live = await startMany(8);
+      final ninth = await connect();
+      ninth.send({'type': 'start', 'cols': 80, 'rows': 24});
+      await until(() => ninth.ofType('error').isNotEmpty, 'the refusal');
+      expect(ninth.closed, isFalse);
+
+      live.first.send({'type': 'close'});
+      await until(() => ptys.first.disposed, 'the first terminal to end');
+      ninth.send({'type': 'start', 'cols': 80, 'rows': 24});
+      await until(() => ninth.ofType('started').isNotEmpty, 'the retry to start');
+      expect(ptys.length, 9);
+    });
+
+    test('a terminal whose socket dropped frees its slot too', () async {
+      final live = await startMany(8);
+      await live.first.ws.close();
+      await until(() => ptys.first.disposed, 'the dropped terminal to end');
+
+      final again = await startMany(1);
+      expect(again.single.ofType('started'), isNotEmpty);
+    });
+
+    test('a start that fails does not use up a slot', () async {
+      nextStartError = StateError('no shell');
+      final failing = await connect();
+      failing.send({'type': 'start', 'cols': 80, 'rows': 24});
+      await until(() => failing.ofType('error').isNotEmpty, 'the start failure');
+      expect(failing.ofType('error').single['code'], HostdErrorCode.terminalStartFailed);
+
+      final live = await startMany(8);
+      expect(live.length, 8);
+    });
+
+    test('the cap counts per root: a second root has its own 8', () async {
+      await startMany(8);
+      final other = Directory('${tmp.path}${Platform.pathSeparator}other')..createSync();
+      final roots = store.load();
+      final otherPath = roots.addRoot(other.path, trusted: true).canonicalPath;
+      store.save(roots);
+
+      final onOther = await startMany(1, root: otherPath);
+      expect(onOther.single.ofType('started'), isNotEmpty);
     });
   });
 

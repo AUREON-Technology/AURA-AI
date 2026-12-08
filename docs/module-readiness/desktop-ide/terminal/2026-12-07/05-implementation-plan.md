@@ -6,8 +6,10 @@
 |---|---|---|---|
 | WP-A | **Done** | `ae2c2a08` | tests first, seen failing; client suite 2717 passed / 4 skipped / 0 failed; analyze clean |
 | WP-B | **Done** | `2942b296` | tests first, seen failing; hostd 728 passed / 2 environmental failures; client 2718 passed / 4 skipped / 0 failed |
-| WP-C | **Not started** — blocked on Q-2 and A-2 | — | — |
-| WP-D, WP-E, WP-F | Not started | — | — |
+| WP-C | **Done in code** (Q-2 = on removal only; A-2 = 8) | _PR #481_ | tests first, seen failing; hostd cap tests; client notifier, tab-strip and removal-event tests; not run on a real machine |
+| WP-D | **Measured; restructure deferred** (see G-05) | _this PR_ | opt-in benchmark `terminal_bulk_output_bench_test.dart`; default suite skips it |
+| WP-E | Partly done (smoke script removed, accessibility disclosure added; status rows wait for WP-F) | _PR #481_ | `TerminalStarted.command` kept: it is persisted session state |
+| WP-F | Not started | — | needs a person on real Windows 11 and Linux |
 
 Deviation from the text below: in WP-A the early resize is sent **right after the `start` frame**, not "on the `started` frame". The daemon handles a connection's frames strictly in order, so it lands on the session the `start` created, and the client does not have to wait for a reply.
 

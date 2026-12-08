@@ -243,6 +243,177 @@ void main() {
     });
   });
 
+  group('several terminals per workspace (G-03; FR-003, FR-004; Q-2)', () {
+    Future<String> open(String ws) => notifier.start(workspaceId: ws, rootPath: '/r/$ws');
+
+    test('closing the active terminal activates one that is left in the same workspace', () async {
+      final first = await open('ws');
+      final second = await open('ws');
+      expect(notifier.state.activeSessionId, second);
+
+      await notifier.closeSession(second);
+
+      expect(notifier.state.activeSessionId, first);
+    });
+
+    test('closing a terminal that is not active leaves the active one alone', () async {
+      final first = await open('ws');
+      final second = await open('ws');
+
+      await notifier.closeSession(first);
+
+      expect(notifier.state.activeSessionId, second);
+    });
+
+    test('closing one terminal leaves the other connected and still saved', () async {
+      final first = await open('ws');
+      final second = await open('ws');
+      clients[1].emit('keep me\r\n');
+      await until(() async => (await rows()).isNotEmpty, 'the row to be saved');
+
+      await notifier.closeSession(first);
+
+      expect(clients[0].disposed, isTrue);
+      expect(clients[1].disposed, isFalse);
+      expect(notifier.state.sessions.map((s) => s.id), [second]);
+      await until(() async {
+        final saved = await rows();
+        return saved.length == 1;
+      }, 'the surviving terminal to stay saved');
+    });
+
+    test('closing the last terminal of a workspace activates nothing', () async {
+      final only = await open('ws');
+
+      await notifier.closeSession(only);
+
+      expect(notifier.state.activeSessionId, isNull);
+    });
+
+    test('removing a workspace ends its terminals and drops their saved rows, and only its own', () async {
+      final a1 = await open('a');
+      final a2 = await open('a');
+      final b1 = await open('b');
+      // An exit saves at once; plain output is debounced on one shared timer.
+      clients[0].exitWith(0);
+      clients[2].exitWith(0);
+      await until(() async => (await rows()).length == 2, 'both workspaces to be saved');
+
+      bus.publish(const WorkspaceRemoved('a'));
+      await until(() => notifier.state.sessions.length == 1, 'the removed workspace\'s terminals to end');
+
+      expect(clients[0].disposed, isTrue);
+      expect(clients[1].disposed, isTrue);
+      expect(clients[2].disposed, isFalse);
+      expect(notifier.terminalFor(a1), isNull);
+      expect(notifier.terminalFor(a2), isNull);
+      expect(notifier.terminalFor(b1), isNotNull);
+      expect(notifier.state.sessions.single.id, b1);
+      await until(() async => (await rows()).map((r) => r.workspaceId).toList().join() == 'b', 'only b to stay saved');
+    });
+
+    test('switching away from a workspace does not end its terminals (Q-2)', () async {
+      await open('a');
+      bus.publish(const WorkspaceOpened('b'));
+      await Future<void>.delayed(const Duration(milliseconds: 50));
+
+      expect(clients.single.disposed, isFalse);
+      expect(notifier.state.sessions, hasLength(1));
+    });
+  });
+
+  group('auto-start is once per workspace per run (FR-003)', () {
+    test('a workspace with no terminal may auto-start one, once', () {
+      expect(notifier.claimAutoStart('ws'), isTrue);
+      expect(notifier.claimAutoStart('ws'), isFalse);
+    });
+
+    test('closing the last terminal does not let the view start another by itself', () async {
+      expect(notifier.claimAutoStart('ws'), isTrue);
+      final id = await notifier.start(workspaceId: 'ws', rootPath: '/r');
+      await notifier.closeSession(id);
+
+      expect(notifier.claimAutoStart('ws'), isFalse);
+    });
+
+    test('a workspace that already has a terminal (restored or live) never auto-starts one', () async {
+      await notifier.start(workspaceId: 'ws', rootPath: '/r');
+
+      expect(notifier.claimAutoStart('ws'), isFalse);
+    });
+
+    test('a removed workspace that is added again auto-starts afresh', () async {
+      expect(notifier.claimAutoStart('ws'), isTrue);
+      bus.publish(const WorkspaceRemoved('ws'));
+      await Future<void>.delayed(const Duration(milliseconds: 50));
+
+      expect(notifier.claimAutoStart('ws'), isTrue);
+    });
+  });
+
+  group('session ids stay unique on a coarse clock (found on Windows CI)', () {
+    test('terminals started inside one clock tick get distinct ids and distinct connections', () async {
+      final frozen = DateTime.utc(2026, 12, 8, 12);
+      final tight = TerminalNotifier(db, bus,
+          clientFactory: () {
+            final client = FakeTerminalClient();
+            clients.add(client);
+            return client;
+          },
+          now: () => frozen);
+      addTearDown(tight.dispose);
+
+      final ids = [for (var i = 0; i < 3; i++) await tight.start(workspaceId: 'ws', rootPath: '/r')];
+
+      expect(ids.toSet(), hasLength(3));
+      expect(tight.state.sessions, hasLength(3));
+      clients.first.exitWith(7);
+      await until(() => tight.state.sessions.where((s) => !s.isRunning).length == 1, 'one exit to be seen');
+      expect(tight.state.sessions.where((s) => s.exitCode == 7), hasLength(1));
+    });
+  });
+
+  group('saving scrollback is debounced per workspace (N-2)', () {
+    test('output in two workspaces inside one window saves both, not just the later one', () async {
+      final quick = TerminalNotifier(db, bus,
+          clientFactory: () {
+            final client = FakeTerminalClient();
+            clients.add(client);
+            return client;
+          },
+          persistDelay: const Duration(milliseconds: 80));
+      addTearDown(quick.dispose);
+      await quick.start(workspaceId: 'a', rootPath: '/r/a');
+      await quick.start(workspaceId: 'b', rootPath: '/r/b');
+
+      clients[0].emit('from a\r\n');
+      clients[1].emit('from b\r\n');
+
+      await until(() async => (await rows()).length == 2, 'both workspaces to be saved');
+      expect((await rows()).map((r) => r.workspaceId).toSet(), {'a', 'b'});
+    });
+
+    test('a steady stream into one workspace still saves once it pauses, not on every chunk', () async {
+      final quick = TerminalNotifier(db, bus,
+          clientFactory: () {
+            final client = FakeTerminalClient();
+            clients.add(client);
+            return client;
+          },
+          persistDelay: const Duration(milliseconds: 150));
+      addTearDown(quick.dispose);
+      await quick.start(workspaceId: 'a', rootPath: '/r/a');
+
+      for (var i = 0; i < 4; i++) {
+        clients.last.emit('chunk $i\r\n');
+        await Future<void>.delayed(const Duration(milliseconds: 50));
+      }
+      expect(await rows(), isEmpty, reason: 'the window keeps moving while output keeps arriving');
+
+      await until(() async => (await rows()).length == 1, 'the save after the pause');
+    });
+  });
+
   group('scrollback is sealed at rest (D-1)', () {
     test('the stored column is an encryption envelope that does not contain the output', () async {
       await notifier.start(workspaceId: 'ws', rootPath: '/r');

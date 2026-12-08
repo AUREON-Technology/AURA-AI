@@ -1743,6 +1743,20 @@ class AppLocalizationsAr extends AppLocalizations {
   String get terminalRestart => 'إعادة تشغيل';
 
   @override
+  String get terminalNew => 'تيرمينال جديد';
+
+  @override
+  String get terminalClose => 'اقفل التيرمينال';
+
+  @override
+  String terminalTabLabel(int number) {
+    return 'تيرمينال $number';
+  }
+
+  @override
+  String get terminalNoneOpen => 'مفيش تيرمينال مفتوح في مساحة الشغل دي.';
+
+  @override
   String get outputFilterAll => 'الكل';
 
   @override
@@ -4654,6 +4668,10 @@ class AppLocalizationsAr extends AppLocalizations {
   @override
   String get hostdCodeTerminalHelperMissing =>
       'التيرمينال محتاج perl وهو مش متسطّب أو مش موجود في الـ PATH. سطّب باكدج \"perl\" وبعدين شغّل التيرمينال من جديد.';
+
+  @override
+  String get hostdCodeTerminalLimitReached =>
+      'مساحة الشغل دي فاتحة أقصى عدد تيرمينالات ممكن. اقفل واحد وجرّب تاني.';
 
   @override
   String hostdCodeDebugStartFailed(String detail) {

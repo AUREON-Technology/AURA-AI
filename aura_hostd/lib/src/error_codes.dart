@@ -110,6 +110,9 @@ abstract final class HostdErrorCode {
 
   /// The Linux/macOS terminal needs `perl` to start the shell and could not run it (N-1).
   static const terminalHelperMissing = 'terminal_helper_missing';
+
+  /// A root already has its maximum number of live terminals (FR-005); close one and try again.
+  static const terminalLimitReached = 'terminal_limit_reached';
   static const debugStartFailed = 'debug_start_failed';
   static const debugUnreachable = 'debug_unreachable';
 
@@ -204,6 +207,7 @@ abstract final class HostdErrorCode {
     workspaceNotTrusted,
     terminalStartFailed,
     terminalHelperMissing,
+    terminalLimitReached,
     debugStartFailed,
     debugUnreachable,
     protectedGitDirFile,

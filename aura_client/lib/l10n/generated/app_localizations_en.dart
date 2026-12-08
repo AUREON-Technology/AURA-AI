@@ -1746,6 +1746,20 @@ class AppLocalizationsEn extends AppLocalizations {
   String get terminalRestart => 'Restart';
 
   @override
+  String get terminalNew => 'New terminal';
+
+  @override
+  String get terminalClose => 'Close terminal';
+
+  @override
+  String terminalTabLabel(int number) {
+    return 'Terminal $number';
+  }
+
+  @override
+  String get terminalNoneOpen => 'No terminal is open in this workspace.';
+
+  @override
   String get outputFilterAll => 'All';
 
   @override
@@ -4611,6 +4625,10 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get hostdCodeTerminalHelperMissing =>
       'The terminal needs perl, which isn\'t installed or isn\'t on your PATH. Install the \"perl\" package, then restart the terminal.';
+
+  @override
+  String get hostdCodeTerminalLimitReached =>
+      'This workspace already has as many terminals open as it can hold. Close one, then try again.';
 
   @override
   String hostdCodeDebugStartFailed(String detail) {
