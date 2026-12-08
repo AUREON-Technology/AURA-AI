@@ -69,7 +69,7 @@ class AuraTheme {
           textStyle: GoogleFonts.outfit(
             fontSize: 16,
             fontWeight: FontWeight.w600,
-          ),
+          ).copyWith(fontFamilyFallback: AuraTypography.arabicFallback),
         ),
       ),
       inputDecorationTheme: InputDecorationTheme(
