@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -49,6 +51,9 @@ class AppNotification {
     this.route,
     this.conversationId,
   });
+
+  /// The server's own id for a [fromServer] row (the `server:` prefix is this list's namespace).
+  String? get serverId => fromServer && id.startsWith('server:') ? id.substring('server:'.length) : null;
 
   /// Where tapping it goes, when it is about one thing the app can open (a project task, ADR-065).
   final String? route;
@@ -341,6 +346,20 @@ class _NotificationTile extends ConsumerWidget {
     if (!isDesktopIde) router?.go('/chat');
   }
 
+  /// Tapping a server notification marks that one read on the server. Best effort: offline, the
+  /// close-sheet `read-all` still clears it later, and the badge never turns into an error.
+  Future<void> _markRead(WidgetRef ref) async {
+    final id = item.serverId;
+    if (id == null || item.serverRead) return;
+    final client = ref.read(notificationsClientProvider);
+    try {
+      await client.markRead(id);
+      ref.invalidate(serverInboxProvider);
+    } on AuraApiError {
+      // Left for read-all on close.
+    }
+  }
+
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final tile = _tile(context);
@@ -350,6 +369,7 @@ class _NotificationTile extends ConsumerWidget {
       return InkWell(
         key: ValueKey('notification-open-${item.id}'),
         onTap: () {
+          unawaited(_markRead(ref));
           // Close the notification sheet, then open what it is about.
           final router = GoRouter.of(context);
           Navigator.of(context).pop();
@@ -362,7 +382,10 @@ class _NotificationTile extends ConsumerWidget {
     if (conversationId == null) return tile;
     return InkWell(
       key: ValueKey('notification-open-${item.id}'),
-      onTap: () => _open(context, ref, conversationId),
+      onTap: () {
+        unawaited(_markRead(ref));
+        _open(context, ref, conversationId);
+      },
       child: tile,
     );
   }
