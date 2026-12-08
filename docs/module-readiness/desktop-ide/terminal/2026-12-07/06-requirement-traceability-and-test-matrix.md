@@ -11,8 +11,8 @@ Requirement text is in `../2026-11-22/03-requirements-and-acceptance-criteria.md
 | FR-003 | Create / switch / close terminals | none; `closeSession` has no caller | **GAP** | G-03, WP4 |
 | FR-004 | Closing a workspace ends its shells | none | **GAP** | G-03, WP4 |
 | FR-005 | Daemon cap per workspace (REC 8) | none | **GAP** | needs A-2 approved |
-| FR-006 | Streaming decode; no `�` | none; code uses per-frame decode | **GAP** | G-01, WP2 |
-| FR-007 | PTY size matches view after start | daemon test: resize before `start` is dropped, after `start` reaches PTY (run). Client ordering not tested | **UNVERIFIABLE** | G-06 |
+| FR-006 | Streaming decode; no `�` | `terminal_notifier_test`: split Arabic letter intact on start and after restart (written first, failed, pass; run) | **PASS** (headless) | Real-machine row 3 |
+| FR-007 | PTY size matches view after start | client wire tests: early resize sent right after `start`, latest wins, none repeated (run); daemon test: resize after `start` reaches PTY (run) | **PARTIAL** | Whether the real xterm layout produces the early resize, on a real window (WP-F row 1) |
 | DATA-001 | Cap on a line boundary, no split surrogate/escape | `capScrollback (DATA-001)` tests (run) | **PASS** | — |
 | NFR-001 | Bulk output does not freeze UI | none | **UNVERIFIABLE** | G-05 |
 | UX-001 | A11y exclusion disclosed | code shows exclusion; disclosure not found/checked | **GAP** | G-10 |
