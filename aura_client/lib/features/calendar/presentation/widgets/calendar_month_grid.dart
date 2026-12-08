@@ -4,6 +4,7 @@ import 'package:intl/intl.dart';
 
 import 'package:aura_client/core/database/database.dart';
 import 'package:aura_client/core/design_system/design_system.dart';
+import 'package:aura_client/core/design_system/components/aura_tap_target.dart';
 import '../calendar_view_model.dart';
 import 'package:aura_client/l10n/l10n.dart';
 
@@ -96,8 +97,11 @@ class CalendarMonthGrid extends ConsumerWidget {
                     final isToday = cellDate.year == now.year && cellDate.month == now.month && cellDate.day == now.day;
                     final hasEvents = eventsByDay.containsKey(dayKey(cellDate));
                     return Expanded(
-                      child: GestureDetector(
+                      child: AuraTapTarget(
                         onTap: () => vm.selectDate(cellDate),
+                        selected: isSelected,
+                        // Day number, month and year: "12" alone says nothing to a screen reader.
+                        semanticLabel: DateFormat.yMMMMEEEEd().format(cellDate),
                         child: Container(
                           margin: const EdgeInsets.symmetric(vertical: 4.0, horizontal: 2.0),
                           decoration: BoxDecoration(
