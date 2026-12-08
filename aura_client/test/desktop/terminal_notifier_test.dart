@@ -69,6 +69,7 @@ class FakeTerminalClient extends HostdTerminalClient {
   }
 
   void emit(String text) => _out.add(Uint8List.fromList(utf8.encode(text)));
+  void emitBytes(List<int> bytes) => _out.add(Uint8List.fromList(bytes));
   void exitWith(int code) => _exit.add(code);
   void fail(String message) => _err.add(message);
 }
@@ -324,6 +325,46 @@ void main() {
 
       expect(sessionOf(notifier, id).isRunning, isFalse);
       expect(await rows(), isEmpty);
+    });
+  });
+
+  group('streaming decode and restart hygiene (G-01, G-09)', () {
+    // 'ع' (U+0639) is the two bytes D8 B9. The daemon reads the PTY in 4096-byte buffers, so a
+    // character can straddle two `output` frames; decoding each frame alone turns it into U+FFFD.
+    test('a character split across two output frames is shown once, intact', () async {
+      final id = await notifier.start(workspaceId: 'ws', rootPath: '/r');
+      clients.single.emitBytes([0xD8]);
+      clients.single.emitBytes([0xB9]);
+      await pumpEventQueue();
+
+      final session = sessionOf(notifier, id);
+      expect(session.output, '\u0639');
+      expect(session.output, isNot(contains('\uFFFD')));
+      expect(notifier.terminalFor(id)!.buffer.getText(), isNot(contains('\uFFFD')));
+    });
+
+    test('a character split across frames is also intact after a restart', () async {
+      final id = await notifier.start(workspaceId: 'ws', rootPath: '/r');
+      clients.single.exitWith(0);
+      await pumpEventQueue();
+      await notifier.restart(id, rootPath: '/r');
+      clients.last.emitBytes([0xD8]);
+      clients.last.emitBytes([0xB9]);
+      await pumpEventQueue();
+
+      expect(sessionOf(notifier, id).output, '\u0639');
+    });
+
+    test('restart disposes the connection it replaces', () async {
+      final id = await notifier.start(workspaceId: 'ws', rootPath: '/r');
+      clients.single.exitWith(0);
+      await pumpEventQueue();
+      final old = clients.single;
+      await notifier.restart(id, rootPath: '/r');
+
+      expect(clients, hasLength(2));
+      expect(old.disposed, isTrue);
+      expect(clients.last.disposed, isFalse);
     });
   });
 

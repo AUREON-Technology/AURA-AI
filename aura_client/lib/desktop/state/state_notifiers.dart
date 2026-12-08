@@ -904,10 +904,7 @@ class TerminalNotifier extends StateNotifier<TerminalState> {
     _terminalFor(sessionId, cols: cols, rows: rows);
 
     final client = _clientFactory();
-    _clients[sessionId] = client;
-    client.output.listen((bytes) => _appendOutput(sessionId, utf8.decode(bytes, allowMalformed: true)));
-    client.exitCode.listen((code) => _handleExit(sessionId, code));
-    client.errors.listen((message) => _appendOutput(sessionId, '\n[error] $message\n', exited: true));
+    _attachClient(sessionId, client);
 
     try {
       await client.connect(rootPath: rootPath, cols: cols, rows: rows);
@@ -916,6 +913,19 @@ class TerminalNotifier extends StateNotifier<TerminalState> {
       _appendOutput(sessionId, '[error] $error\n', exited: true);
     }
     return sessionId;
+  }
+
+  /// Wires one daemon connection to a session: output, exit and error frames.
+  ///
+  /// Output is decoded with **one streaming decoder per connection**. The daemon reads the PTY in
+  /// fixed-size buffers, so a multi-byte character (every Arabic letter is two bytes) can straddle two
+  /// `output` frames; decoding each frame on its own turned both halves into U+FFFD (G-01). The
+  /// stream decoder holds the incomplete tail until the rest arrives.
+  void _attachClient(String sessionId, HostdTerminalClient client) {
+    _clients[sessionId] = client;
+    const Utf8Decoder(allowMalformed: true).bind(client.output).listen((text) => _appendOutput(sessionId, text));
+    client.exitCode.listen((code) => _handleExit(sessionId, code));
+    client.errors.listen((message) => _appendOutput(sessionId, '\n[error] $message\n', exited: true));
   }
 
   void setActive(String sessionId) {
@@ -944,11 +954,11 @@ class TerminalNotifier extends StateNotifier<TerminalState> {
     // the restart rather than starting from a blank screen.
     _terminalFor(sessionId, cols: existing.cols, rows: existing.rows);
 
+    // The ended session's old connection is dead but still holds its streams: release it rather
+    // than leaving it behind the new one (G-09).
+    await _clients[sessionId]?.dispose();
     final client = _clientFactory();
-    _clients[sessionId] = client;
-    client.output.listen((bytes) => _appendOutput(sessionId, utf8.decode(bytes, allowMalformed: true)));
-    client.exitCode.listen((code) => _handleExit(sessionId, code));
-    client.errors.listen((message) => _appendOutput(sessionId, '\n[error] $message\n', exited: true));
+    _attachClient(sessionId, client);
 
     try {
       await client.connect(rootPath: rootPath, cols: existing.cols, rows: existing.rows);

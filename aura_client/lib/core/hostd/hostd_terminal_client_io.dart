@@ -77,14 +77,28 @@ class HostdTerminalClient {
       }
     });
     channel.sink.add(jsonEncode({'type': 'start', 'cols': cols, 'rows': rows}));
+    // The daemon handles frames in order, so this lands on the session the `start` just created.
+    final pending = _pendingSize;
+    _pendingSize = null;
+    if (pending != null && pending != (cols, rows)) resize(pending.$1, pending.$2);
   }
 
   void sendInput(Uint8List bytes) {
     _channel?.sink.add(jsonEncode({'type': 'input', 'data': base64Encode(bytes)}));
   }
 
+  /// A resize that arrived before there was a connection to send it on (the emulator reports its
+  /// layout as soon as it is built, before [connect] has found the daemon). Only the latest matters.
+  /// Without this the daemon kept the size the `start` frame carried until the next layout change (G-06).
+  (int, int)? _pendingSize;
+
   void resize(int cols, int rows) {
-    _channel?.sink.add(jsonEncode({'type': 'resize', 'cols': cols, 'rows': rows}));
+    final channel = _channel;
+    if (channel == null) {
+      _pendingSize = (cols, rows);
+      return;
+    }
+    channel.sink.add(jsonEncode({'type': 'resize', 'cols': cols, 'rows': rows}));
   }
 
   Future<void> close() async {
