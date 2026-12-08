@@ -4373,6 +4373,9 @@ class AppLocalizationsEn extends AppLocalizations {
       'Pull to refresh when you are back online.';
 
   @override
+  String get homeRefreshInsights => 'Refresh insights';
+
+  @override
   String get homeDismissInsight => 'Dismiss insight';
 
   @override

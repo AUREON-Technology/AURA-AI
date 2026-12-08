@@ -7380,6 +7380,12 @@ abstract class AppLocalizations {
   /// **'Pull to refresh when you are back online.'**
   String get homeInsightsLoadFailedMessage;
 
+  /// Home: tooltip and screen-reader label of the button that asks the server to analyse today's data again
+  ///
+  /// In en, this message translates to:
+  /// **'Refresh insights'**
+  String get homeRefreshInsights;
+
   /// Home: screen-reader label of the button that dismisses an insight
   ///
   /// In en, this message translates to:

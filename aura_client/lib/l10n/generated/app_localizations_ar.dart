@@ -4417,6 +4417,9 @@ class AppLocalizationsAr extends AppLocalizations {
       'اسحب لتحت علشان تحدّث لما النت يرجع.';
 
   @override
+  String get homeRefreshInsights => 'حدّث الملاحظات';
+
+  @override
   String get homeDismissInsight => 'تجاهل الملاحظة';
 
   @override

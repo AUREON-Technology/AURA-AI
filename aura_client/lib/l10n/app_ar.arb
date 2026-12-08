@@ -1212,6 +1212,7 @@
   "homeSendToAura": "ابعت لـ AURA",
   "homeInsightsLoadFailed": "معرفناش نحمّل الملاحظات",
   "homeInsightsLoadFailedMessage": "اسحب لتحت علشان تحدّث لما النت يرجع.",
+  "homeRefreshInsights": "حدّث الملاحظات",
   "homeDismissInsight": "تجاهل الملاحظة",
   "homeDueTask": "مهمة: {title}",
   "homeDueEvent": "ميعاد: {title}",
