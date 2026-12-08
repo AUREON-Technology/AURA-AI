@@ -1,0 +1,31 @@
+# Terminal — requirement traceability (2026-12-07)
+
+Requirement text is in `../2026-11-22/03-requirements-and-acceptance-criteria.md`. Status uses PASS / GAP / PARTIAL / UNVERIFIABLE; PASS needs a named, executed test or observation.
+
+| Req | Expected (short) | Evidence | Status | Gap |
+|---|---|---|---|---|
+| FR-001 | Start only for granted+trusted root; session never outlives socket | `terminal_session_manager_test`: both refusals, socket-drop disposes PTY, `close` frame (run, Linux, fake PTY; CI green) | **PASS** | Real ConPTY teardown: one manual run only (V-1) |
+| FR-002 | Exit code reaches UI; Restart | daemon test "reported with its exit code" (run); notifier restart tests (run) | **PARTIAL** | Banner text in `TerminalView` has no widget test |
+| SEC-001 | Scrollback encrypted at rest; old plaintext wiped | notifier "sealed at rest" + `database_migration_test:261` (run) | **PASS** (local + CI-green) | Real upgraded DB not run |
+| SEC-002 | Untrust does not end live terminals; panel does not imply it | daemon test "D-2" (run) | **PARTIAL** | Host-panel copy unchecked |
+| FR-003 | Create / switch / close terminals | none; `closeSession` has no caller | **GAP** | G-03, WP4 |
+| FR-004 | Closing a workspace ends its shells | none | **GAP** | G-03, WP4 |
+| FR-005 | Daemon cap per workspace (REC 8) | none | **GAP** | needs A-2 approved |
+| FR-006 | Streaming decode; no `�` | none; code uses per-frame decode | **GAP** | G-01, WP2 |
+| FR-007 | PTY size matches view after start | daemon test: resize before `start` is dropped, after `start` reaches PTY (run). Client ordering not tested | **UNVERIFIABLE** | G-06 |
+| DATA-001 | Cap on a line boundary, no split surrogate/escape | `capScrollback (DATA-001)` tests (run) | **PASS** | — |
+| NFR-001 | Bulk output does not freeze UI | none | **UNVERIFIABLE** | G-05 |
+| UX-001 | A11y exclusion disclosed | code shows exclusion; disclosure not found/checked | **GAP** | G-10 |
+| UX-002 | LTR terminal, localized chrome under Arabic | `desktop_shell_smoke_test` RTL+LTR, Windows+Linux forced (run, 216 total) | **PASS** (headless) | No real RTL/IME run |
+| QA-001 | Every requirement has a CI-run test; real-machine checklist for ConPTY/Linux | CI runs the existing suites (green); no checklist | **PARTIAL** | WP7 |
+
+## Test inventory (this session)
+
+| Suite | Count | Where it runs |
+|---|---|---|
+| `aura_hostd/test/terminal_session_manager_test.dart` | 14 (all pass) | Linux local; Host Daemon CI (Linux + Windows jobs) |
+| `aura_hostd/test/posix_pty_session_test.dart` | pass (real PTY) | Linux local; CI |
+| `aura_hostd` whole suite | 726 pass / 2 environmental fails | Linux local |
+| `aura_client/test/desktop/terminal_notifier_test.dart` | 20 (all pass) | local; Client CI |
+| Client subset (notifier, daemon-client wire, DB migration, bottom panel, shell smoke) | 216 pass | local |
+| Real ConPTY, real Linux desktop | **none** | — |
