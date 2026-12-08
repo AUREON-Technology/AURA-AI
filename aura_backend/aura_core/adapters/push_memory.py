@@ -34,6 +34,12 @@ class InMemoryPushDeviceStore:
             del self._rows[key]
         return len(gone)
 
+    async def delete_for_user(self, user_id: str) -> int:
+        gone = [k for k in self._rows if k[0] == user_id]
+        for key in gone:
+            del self._rows[key]
+        return len(gone)
+
     async def for_user(self, user_id: str) -> Sequence[PushDevice]:
         return sorted((v for k, v in self._rows.items() if k[0] == user_id), key=lambda d: d.updated_at, reverse=True)
 

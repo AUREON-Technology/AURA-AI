@@ -461,7 +461,6 @@ NOT_ERASED = (
     "feedback records",
     "audit log events (kept; the actor is pseudonymised and the source IP dropped)",
     "LLM response cache (expires within an hour)",
-    "agent run history",
     "idempotency keys (expire within a day)",
     "conversation transcripts never synced to this server (expire after 30 days)",
 )
@@ -547,8 +546,10 @@ async def _erase_core(
         # D-03: the record of agreeing to send code to Anthropic is personal data too.
         await step("engineer_consent", lambda: consent_store.delete_for_owner(owner_id))
     cloud_manager = getattr(container, "workspace_manager", None)
-    if cloud_manager is not None and getattr(container, "cloud_sandbox_runner", None) is not None:
-        # ADR-072 WP-05: the person's cloud sandboxes and saved checkpoints, at the vendor. First,
+    if cloud_manager is not None:
+        # ADR-072 WP-05: the person's workspaces (Docker checkouts included, not only cloud ones, so
+        # no aura_agent_workspaces row or on-host checkout outlives the account), their cloud
+        # sandboxes and saved checkpoints at the vendor. First,
         # and a vendor refusal fails the step (so the account row stays and the call can be retried)
         # rather than leaving a person's code at a vendor with nothing that names it.
         await step("cloud_sandboxes", lambda: cloud_manager.erase_owner(owner_id))
@@ -580,6 +581,22 @@ async def _erase_core(
     approval_ledger = getattr(container, "approval_ledger", None)
     if approval_ledger is not None:
         await step("tool_approvals", lambda: approval_ledger.delete_for_owner(owner_id))
+    push = getattr(container, "push_notifier", None)
+    if push is not None:
+        # The device token is a stable identifier of the person's phone (migration 0042).
+        await step("push_devices", lambda: push.erase_user(owner))
+    remote = getattr(container, "remote_control", None)
+    if remote is not None:
+        # Pairing keys, links, and the sessions, events, file diffs and commands under them. These
+        # tables key on a plain text owner with no FK to users, so the account-row cascade never
+        # reaches them.
+        await step("remote_control", lambda: remote.delete_for_owner(owner))
+    runs = getattr(container, "agent_runs", None)
+    if runs is not None:
+        await step("agent_runs", lambda: runs.delete_for_user(owner_id))
+    token_limits = getattr(getattr(container, "plans", None), "token_limits", None)
+    if token_limits is not None:
+        await step("token_limits", lambda: token_limits.delete(owner))
     await step("audit_events_pseudonymised", audit_actor)
     return counts, failed
 

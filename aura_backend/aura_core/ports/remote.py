@@ -23,6 +23,11 @@ class RemoteControlStore(Protocol):
 
     async def get_key(self, owner_id: str, pairing_id: str) -> PairingKey | None: ...
 
+    async def delete_for_owner(self, owner_id: str) -> int:
+        """Account erasure: every pairing key, failed-accept record and link of the owner, with
+        everything that hangs off a link (projects, sessions, events, files, commands). Returns the
+        number of links, keys and attempts removed."""
+
     async def keys_created_since(self, owner_id: str, since: datetime) -> int:
         """How many keys the owner made since ``since`` (the creation rate limit)."""
 
