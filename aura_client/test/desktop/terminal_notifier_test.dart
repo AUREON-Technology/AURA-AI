@@ -351,6 +351,47 @@ void main() {
     });
   });
 
+  group('saving scrollback is debounced per workspace (N-2)', () {
+    test('output in two workspaces inside one window saves both, not just the later one', () async {
+      final quick = TerminalNotifier(db, bus,
+          clientFactory: () {
+            final client = FakeTerminalClient();
+            clients.add(client);
+            return client;
+          },
+          persistDelay: const Duration(milliseconds: 80));
+      addTearDown(quick.dispose);
+      await quick.start(workspaceId: 'a', rootPath: '/r/a');
+      await quick.start(workspaceId: 'b', rootPath: '/r/b');
+
+      clients[0].emit('from a\r\n');
+      clients[1].emit('from b\r\n');
+
+      await until(() async => (await rows()).length == 2, 'both workspaces to be saved');
+      expect((await rows()).map((r) => r.workspaceId).toSet(), {'a', 'b'});
+    });
+
+    test('a steady stream into one workspace still saves once it pauses, not on every chunk', () async {
+      final quick = TerminalNotifier(db, bus,
+          clientFactory: () {
+            final client = FakeTerminalClient();
+            clients.add(client);
+            return client;
+          },
+          persistDelay: const Duration(milliseconds: 150));
+      addTearDown(quick.dispose);
+      await quick.start(workspaceId: 'a', rootPath: '/r/a');
+
+      for (var i = 0; i < 4; i++) {
+        clients.last.emit('chunk $i\r\n');
+        await Future<void>.delayed(const Duration(milliseconds: 50));
+      }
+      expect(await rows(), isEmpty, reason: 'the window keeps moving while output keeps arriving');
+
+      await until(() async => (await rows()).length == 1, 'the save after the pause');
+    });
+  });
+
   group('scrollback is sealed at rest (D-1)', () {
     test('the stored column is an encryption envelope that does not contain the output', () async {
       await notifier.start(workspaceId: 'ws', rootPath: '/r');

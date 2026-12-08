@@ -727,8 +727,14 @@ class EditorNotifier extends StateNotifier<EditorState> {
 class TerminalNotifier extends StateNotifier<TerminalState> {
   /// [clientFactory] builds the daemon connection for a session; a test passes a fake so the
   /// notifier can be exercised without a daemon.
-  TerminalNotifier(this._db, this._eventBus, {HostdTerminalClient Function()? clientFactory})
-      : _clientFactory = clientFactory ?? HostdTerminalClient.new,
+  ///
+  /// [persistDelay] is how long after the last output a workspace's scrollback is saved.
+  TerminalNotifier(
+    this._db,
+    this._eventBus, {
+    HostdTerminalClient Function()? clientFactory,
+    this.persistDelay = const Duration(seconds: 2),
+  })  : _clientFactory = clientFactory ?? HostdTerminalClient.new,
         super(const TerminalState()) {
     _subscribeToEvents();
   }
@@ -736,9 +742,13 @@ class TerminalNotifier extends StateNotifier<TerminalState> {
   final AppDatabase _db;
   final IdeEventBus _eventBus;
   final HostdTerminalClient Function() _clientFactory;
+  final Duration persistDelay;
   final Map<String, HostdTerminalClient> _clients = {};
   StreamSubscription? _eventSub;
-  Timer? _saveDebounce;
+
+  /// One pending save per workspace: a single shared timer let output in workspace B cancel
+  /// workspace A's save (N-2).
+  final Map<String, Timer> _saveDebounces = {};
 
   /// One real VT100 emulator per live/restored session, keyed by session id --
   /// not part of [TerminalState] since it's a mutable, listenable buffer object
@@ -1050,8 +1060,11 @@ class TerminalNotifier extends StateNotifier<TerminalState> {
   }
 
   void _debouncedPersist(String workspaceId) {
-    _saveDebounce?.cancel();
-    _saveDebounce = Timer(const Duration(seconds: 2), () => unawaited(_persist(workspaceId)));
+    _saveDebounces[workspaceId]?.cancel();
+    _saveDebounces[workspaceId] = Timer(persistDelay, () {
+      _saveDebounces.remove(workspaceId);
+      unawaited(_persist(workspaceId));
+    });
   }
 
   /// Persists every session for [workspaceId], always as `isRunning: false`
@@ -1090,7 +1103,10 @@ class TerminalNotifier extends StateNotifier<TerminalState> {
   @override
   void dispose() {
     _eventSub?.cancel();
-    _saveDebounce?.cancel();
+    for (final timer in _saveDebounces.values) {
+      timer.cancel();
+    }
+    _saveDebounces.clear();
     for (final client in _clients.values) {
       unawaited(client.dispose());
     }
