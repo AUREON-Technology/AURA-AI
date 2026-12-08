@@ -4606,6 +4606,10 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
+  String get hostdCodeTerminalHelperMissing =>
+      'The terminal needs perl, which isn\'t installed or isn\'t on your PATH. Install the \"perl\" package, then restart the terminal.';
+
+  @override
   String hostdCodeDebugStartFailed(String detail) {
     return 'Couldn\'t start the debugger (debugpy): $detail';
   }

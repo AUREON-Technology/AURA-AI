@@ -4649,6 +4649,10 @@ class AppLocalizationsAr extends AppLocalizations {
   }
 
   @override
+  String get hostdCodeTerminalHelperMissing =>
+      'التيرمينال محتاج perl وهو مش متسطّب أو مش موجود في الـ PATH. سطّب باكدج \"perl\" وبعدين شغّل التيرمينال من جديد.';
+
+  @override
   String hostdCodeDebugStartFailed(String detail) {
     return 'مقدرناش نشغّل الـ Debugger (debugpy): $detail';
   }

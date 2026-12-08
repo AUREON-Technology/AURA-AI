@@ -6174,6 +6174,10 @@
       }
     }
   },
+  "hostdCodeTerminalHelperMissing": "The terminal needs perl, which isn't installed or isn't on your PATH. Install the \"perl\" package, then restart the terminal.",
+  "@hostdCodeTerminalHelperMissing": {
+    "description": "Host Daemon error shown in the desktop app (daemon code terminal_helper_missing): the Linux terminal starts the shell through perl and could not find it"
+  },
   "hostdCodeDebugStartFailed": "Couldn't start the debugger (debugpy): {detail}",
   "@hostdCodeDebugStartFailed": {
     "description": "Host Daemon refusal/error shown in the desktop app (daemon code debug_start_failed)",

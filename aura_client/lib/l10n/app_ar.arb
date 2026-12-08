@@ -1272,6 +1272,7 @@
   "hostdCodePairingEnded": "الربط خلص قبل ما يتوافق عليه.",
   "hostdCodeWorkspaceNotTrusted": "مساحة الشغل دي مش موثوقة. خلّيها موثوقة الأول علشان تفتح التيرمينال أو الـ Debugger هنا.",
   "hostdCodeTerminalStartFailed": "مقدرناش نشغّل التيرمينال: {detail}",
+  "hostdCodeTerminalHelperMissing": "التيرمينال محتاج perl وهو مش متسطّب أو مش موجود في الـ PATH. سطّب باكدج \"perl\" وبعدين شغّل التيرمينال من جديد.",
   "hostdCodeDebugStartFailed": "مقدرناش نشغّل الـ Debugger (debugpy): {detail}",
   "hostdCodeDebugUnreachable": "الـ Debugger (debugpy) اشتغل بس مقدرناش نوصله: {detail}",
   "coreEngineerWorkspacesLoadFailed": "معرفناش نحمّل مساحات الشغل بتاعتك. شغلك مضاعش -- جرّب تاني بعد شوية.",
