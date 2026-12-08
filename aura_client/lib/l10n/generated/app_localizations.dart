@@ -9672,6 +9672,24 @@ abstract class AppLocalizations {
   /// **'Passes'**
   String get runMetricIterations;
 
+  /// Run detail: why the run stopped (the server's stop_reason, shown as sent)
+  ///
+  /// In en, this message translates to:
+  /// **'Stopped: {reason}'**
+  String runStopReason(String reason);
+
+  /// Run detail: which budget ended the run early (exhausted_budget, shown as sent)
+  ///
+  /// In en, this message translates to:
+  /// **'Budget used up: {budget}'**
+  String runBudgetExhausted(String budget);
+
+  /// Run detail: the earlier run this one retries
+  ///
+  /// In en, this message translates to:
+  /// **'Retry of run {run}'**
+  String runRetryOf(String run);
+
   /// Duration in seconds
   ///
   /// In en, this message translates to:
@@ -13143,6 +13161,12 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Remote Control is off at the computer'**
   String get engineerRcRemoteOff;
+
+  /// Phone Engineer tab: the daemon holds a connection but did not answer the server's status call (GET /host/status reachable=false)
+  ///
+  /// In en, this message translates to:
+  /// **'A computer is connected but is not answering right now.'**
+  String get engineerRcSilent;
 
   /// Phone Engineer tab
   ///

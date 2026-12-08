@@ -5782,6 +5782,21 @@ class AppLocalizationsEn extends AppLocalizations {
   String get runMetricIterations => 'Passes';
 
   @override
+  String runStopReason(String reason) {
+    return 'Stopped: $reason';
+  }
+
+  @override
+  String runBudgetExhausted(String budget) {
+    return 'Budget used up: $budget';
+  }
+
+  @override
+  String runRetryOf(String run) {
+    return 'Retry of run $run';
+  }
+
+  @override
   String runSeconds(String seconds) {
     return '$seconds s';
   }
@@ -7778,6 +7793,10 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get engineerRcRemoteOff => 'Remote Control is off at the computer';
+
+  @override
+  String get engineerRcSilent =>
+      'A computer is connected but is not answering right now.';
 
   @override
   String get engineerRcDisconnect => 'Disconnect';

@@ -251,6 +251,59 @@ void main() {
       expect(find.text(_en.engineerNoticeWaitingAtComputer), findsOneWidget);
     });
 
+    testWidgets('the changed-files action lists what the IDE reported and opens one in the file view', (t) async {
+      final files = _Files()..file = const EngineerFile(path: 'lib/a.py', diff: '-old\n+new\n');
+      final router = GoRouter(routes: [
+        GoRoute(
+          path: '/',
+          builder: (_, _) => const EngineerRemoteSessionPage(
+              sessionId: 's1', waitSeconds: 0, retryDelay: Duration(milliseconds: 20)),
+        ),
+        GoRoute(
+          path: '/engineer-file',
+          builder: (_, state) {
+            final target = state.extra! as EngineerFileTarget;
+            expect((target.source, target.id, target.path), (EngineerFileSource.ide, 's1', 'lib/a.py'));
+            return EngineerFilePage(target: target);
+          },
+        ),
+      ]);
+      await t.pumpWidget(ProviderScope(
+        retry: (_, _) => null,
+        overrides: [
+          engineerFileRepositoryProvider.overrideWithValue(files),
+          remoteSessionsRepositoryProvider.overrideWithValue(_FakeRepo()),
+          hostDevicesRepositoryProvider.overrideWithValue(_Hosts()),
+          serverPendingApprovalsProvider('s1').overrideWith((ref) async => const []),
+          ideChangedFilesProvider('s1').overrideWith(
+            (ref) async => const ChangedFiles(files: [ChangedFile(path: 'lib/a.py', added: 3, removed: 1)]),
+          ),
+        ],
+        child: MaterialApp.router(
+          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          supportedLocales: AppLocalizations.supportedLocales,
+          routerConfig: router,
+        ),
+      ));
+      await t.pump();
+      await t.pump(const Duration(milliseconds: 30));
+      await t.tap(find.byKey(const Key('remote-files')));
+      await t.pumpAndSettle();
+      expect(find.text('lib/a.py'), findsOneWidget);
+      expect(find.text(_en.engineerChangeCounts(3, 1)), findsOneWidget);
+      await t.tap(find.byKey(const Key('remote-file-lib/a.py')));
+      await t.pumpAndSettle();
+      expect(find.byKey(const Key('engineer-file-name')), findsOneWidget);
+    });
+
+    testWidgets('a session with no reported files says so in the changed-files sheet', (t) async {
+      await pump(t);
+      await t.tap(find.byKey(const Key('remote-files')));
+      await t.pumpAndSettle();
+      // `_Files` has no list route: the sheet shows the failure, never an empty guess.
+      expect(find.byKey(const Key('remote-files-error')), findsOneWidget);
+    });
+
     testWidgets('a session that is gone says so', (t) async {
       await pump(t, repo: _FakeRepo()..sessionRow = null);
       expect(find.byKey(const Key('remote-gone')), findsOneWidget);

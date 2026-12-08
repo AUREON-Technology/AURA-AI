@@ -12,7 +12,8 @@ import 'package:aura_client/core/design_system/design_system.dart';
 import 'package:aura_client/core/network/aura_failure.dart';
 import 'package:aura_client/features/chat/data/server_approvals.dart';
 import 'package:aura_client/features/chat/presentation/widgets/server_approvals_banner.dart';
-import 'package:aura_client/features/engineering/data/engineer_file_repository.dart' show EngineerFileTarget;
+import 'package:aura_client/features/engineering/data/engineer_file_repository.dart'
+    show EngineerFileTarget, ideChangedFilesProvider;
 import 'package:aura_client/features/engineering/data/host_devices_repository.dart';
 import 'package:aura_client/features/engineering/data/remote_sessions_repository.dart';
 import 'package:aura_client/features/engineering/data/engineer_session_notice.dart';
@@ -209,6 +210,71 @@ class _EngineerRemoteSessionPageState extends ConsumerState<EngineerRemoteSessio
     ));
   }
 
+  /// Every file the IDE reported changing in this session (`GET /remote/sessions/{id}/files`), as a
+  /// list to open one from, not only the ones that scrolled past in the feed.
+  void _showChangedFiles() {
+    ref.invalidate(ideChangedFilesProvider(widget.sessionId));
+    unawaited(showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      builder: (sheetContext) => Consumer(builder: (ctx, ref, _) {
+        final l10n = ctx.l10n;
+        final palette = AuraPalette.of(ctx);
+        final async = ref.watch(ideChangedFilesProvider(widget.sessionId));
+        return SafeArea(
+          child: ConstrainedBox(
+            constraints: BoxConstraints(maxHeight: MediaQuery.sizeOf(ctx).height * 0.7),
+            child: async.when(
+              loading: () => const Padding(padding: EdgeInsets.all(AuraSpacing.xl), child: Center(child: CircularProgressIndicator())),
+              error: (e, _) => Padding(
+                padding: const EdgeInsets.all(AuraSpacing.xl),
+                child: Column(mainAxisSize: MainAxisSize.min, children: [
+                  Text(AuraFailure.from(e).message, key: const Key('remote-files-error')),
+                  TextButton(
+                    onPressed: () => ref.invalidate(ideChangedFilesProvider(widget.sessionId)),
+                    child: Text(l10n.engineerRemoteRetry),
+                  ),
+                ]),
+              ),
+              data: (list) => list.files.isEmpty
+                  ? Padding(
+                      padding: const EdgeInsets.all(AuraSpacing.xl),
+                      child: Text(l10n.engineerChangedFilesNone, key: const Key('remote-files-none')),
+                    )
+                  : ListView(
+                      key: const Key('remote-files-list'),
+                      shrinkWrap: true,
+                      children: [
+                        for (final f in list.files)
+                          ListTile(
+                            key: Key('remote-file-${f.path}'),
+                            leading: const Icon(Icons.edit_note),
+                            title: Directionality(
+                              textDirection: TextDirection.ltr,
+                              child: Text(f.path, style: AuraTypography.code(palette, fontSize: 13)),
+                            ),
+                            trailing: f.added == null
+                                ? null
+                                : Text(f.removed == null
+                                    ? l10n.engineerChangeCountsUnknown(f.added!)
+                                    : l10n.engineerChangeCounts(f.added!, f.removed!)),
+                            onTap: () {
+                              Navigator.of(sheetContext).pop();
+                              unawaited(context.push(
+                                '/engineer-file',
+                                extra: EngineerFileTarget.ide(widget.sessionId, path: f.path, added: f.added, removed: f.removed),
+                              ));
+                            },
+                          ),
+                      ],
+                    ),
+            ),
+          ),
+        );
+      }),
+    ));
+  }
+
   String _statusWord(RemoteSessionStatus s) {
     final l10n = context.l10n;
     return switch (s) {
@@ -250,6 +316,12 @@ class _EngineerRemoteSessionPageState extends ConsumerState<EngineerRemoteSessio
           ],
         ),
         actions: [
+          IconButton(
+            key: const Key('remote-files'),
+            tooltip: l10n.engineerChangedFilesTitle,
+            icon: const Icon(Icons.difference_outlined),
+            onPressed: _showChangedFiles,
+          ),
           if (session?.status == RemoteSessionStatus.running)
             TextButton(
               key: const Key('remote-stop'),
