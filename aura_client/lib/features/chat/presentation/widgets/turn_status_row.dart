@@ -55,6 +55,36 @@ class TurnStatusRow extends StatelessWidget {
             color: palette.warning,
             text: l10n.chatTurnRedacted,
           ),
+        // The two outcomes of the person's own plan choice worth a line (ADR-040): Fast that the
+        // server raised to planning, and a plan that was asked for and did not happen.
+        if (meta.planMode?.escalated ?? false)
+          _Note(
+            key: const Key('turn-plan-escalated'),
+            icon: Icons.checklist,
+            color: palette.textSecondary,
+            text: l10n.chatTurnPlanEscalated,
+          )
+        else if (meta.planMode?.askedForPlanButNone ?? false)
+          _Note(
+            key: const Key('turn-plan-unavailable'),
+            icon: Icons.checklist,
+            color: palette.warning,
+            text: l10n.chatTurnPlanUnavailable,
+          ),
+        // What the run's own tool results say about the definition of done (ADR-047). Counts
+        // only; the server has already put the details in the answer when something was not met.
+        if (meta.acceptance case final acceptance? when acceptance.total > 0)
+          _Note(
+            key: const Key('turn-acceptance'),
+            icon: acceptance.status == 'met' ? Icons.task_alt : Icons.rule,
+            color: acceptance.status == 'unmet' ? palette.warning : palette.textSecondary,
+            text: l10n.chatTurnAcceptance(
+              acceptance.met,
+              acceptance.total,
+              acceptance.unmet,
+              acceptance.unverified,
+            ),
+          ),
         if (meta.showLowConfidence)
           _Note(
             icon: Icons.speed_outlined,
@@ -94,7 +124,7 @@ class _Note extends StatelessWidget {
   final IconData icon;
   final Color color;
   final String text;
-  const _Note({required this.icon, required this.color, required this.text});
+  const _Note({super.key, required this.icon, required this.color, required this.text});
 
   @override
   Widget build(BuildContext context) {

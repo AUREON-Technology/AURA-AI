@@ -43,6 +43,12 @@ class _FakeSessions implements CloudSessionsClient {
 
   @override
   Future<void> delete(String id) => throw UnimplementedError();
+
+  @override
+  Future<CloudClone> startClone(String id) => throw UnimplementedError();
+
+  @override
+  Future<CloudClone?> cloneStatus(String id) => throw UnimplementedError();
 }
 
 class _FakeRuns implements CloudRunsClient {

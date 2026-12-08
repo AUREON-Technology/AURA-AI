@@ -14,7 +14,7 @@ import { api, fetchMe } from "@/lib/api";
 import { StepUp } from "@/lib/control";
 import { useI18n } from "@/lib/i18n/context";
 import type { MessageKey } from "@/lib/i18n";
-import type { Customer, CustomersPage, Me, SellablePlan } from "@/lib/types";
+import type { BillingCycleResult, Customer, CustomersPage, Me, SellablePlan } from "@/lib/types";
 
 // SaaS P1-F3 (spec §5.4 "Owner tooling"): customers, one audited write (extend grace), and (P1-G)
 // recording a payment received outside the system. Every route is SuperAdmin-only
@@ -124,6 +124,7 @@ export default function CustomersPage() {
   const [plans, setPlans] = useState<SellablePlan[]>([]);
   // null: closed; {target: null}: add a customer (find them first); {target}: this workspace.
   const [panel, setPanel] = useState<{ target: PaymentTarget | null } | null>(null);
+  const [cycle, setCycle] = useState<BillingCycleResult | null>(null);
   const stepUp = useMemo(() => (me ? new StepUp(me.email) : null), [me]);
 
   function load(after: string | null) {
@@ -189,12 +190,44 @@ export default function CustomersPage() {
       <PageHeader
         title={t("nav.customers")}
         actions={
-          allowed && stepUp ? <Button variant="primary" onClick={() => setPanel({ target: null })}>{t("customers.addCustomer")}</Button> : null
+          allowed ? (
+            <>
+              {/* POST /admin/billing/run-cycle: the scheduled renewal pass, on demand. Super Admin;
+                  the gateway answers 503 when billing is off on this deployment, shown in the dialog. */}
+              <ConfirmDialog
+                danger
+                title={t("customers.cycleTitle")}
+                confirmText={t("customers.cycleWord")}
+                body={<p className="text-[13px]">{t("customers.cycleBody")}</p>}
+                onConfirm={async () => {
+                  const result = await api<BillingCycleResult>("/admin/billing/run-cycle", { method: "POST" });
+                  setCycle(result);
+                  reload();
+                }}
+              >
+                {t("customers.cycle")}
+              </ConfirmDialog>
+              {stepUp ? <Button variant="primary" onClick={() => setPanel({ target: null })}>{t("customers.addCustomer")}</Button> : null}
+            </>
+          ) : null
         }
       >
         {t("customers.sub")}
       </PageHeader>
       {error ? <Alert>{errorText(error)}</Alert> : null}
+      {cycle ? (
+        <p role="status" className="mb-4 text-[13.5px] text-muted" data-testid="cycle-result">
+          {cycle.skipped
+            ? t("customers.cycleSkipped")
+            : t("customers.cycleDone", {
+                renewals: cycle.renewals,
+                advanced: cycle.advanced,
+                expired: cycle.expired,
+                reconciled: cycle.reconciled,
+                errors: cycle.errors,
+              })}
+        </p>
+      ) : null}
       {panel && stepUp ? (
         <RecordPaymentPanel
           key={panel.target?.workspace_id ?? "new"}

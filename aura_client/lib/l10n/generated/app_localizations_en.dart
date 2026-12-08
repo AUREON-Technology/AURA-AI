@@ -8553,4 +8553,454 @@ class AppLocalizationsEn extends AppLocalizations {
   String gitGraphLaneMerge(int lane, int lanes) {
     return 'Branch line $lane of $lanes, merge commit';
   }
+
+  @override
+  String get chatPlanMenuItem => 'Plan and definition of done';
+
+  @override
+  String get chatPlanSheetTitle => 'How this chat plans';
+
+  @override
+  String get chatPlanSheetIntro =>
+      'Applies to this chat only, on this device. It only matters when the assistant has tools to use.';
+
+  @override
+  String get chatPlanToolsOff =>
+      'Tools are off for this chat, so nothing will be planned.';
+
+  @override
+  String get chatPlanModeAutomatic => 'Automatic';
+
+  @override
+  String get chatPlanModeAutomaticDesc =>
+      'AURA decides for each message (the default).';
+
+  @override
+  String get chatPlanModeFast => 'Fast';
+
+  @override
+  String get chatPlanModeFastDesc =>
+      'Answers directly without planning. A request that asks for an action is still planned.';
+
+  @override
+  String get chatPlanModePlan => 'Plan first';
+
+  @override
+  String get chatPlanModePlanDesc => 'Plans the steps, then runs them.';
+
+  @override
+  String get chatPlanModeReview => 'Review the plan';
+
+  @override
+  String get chatPlanModeReviewDesc =>
+      'Plans, then stops and shows you the steps. Nothing runs until you approve.';
+
+  @override
+  String get chatPlanCriteriaTitle => 'Definition of done';
+
+  @override
+  String get chatPlanCriteriaIntro =>
+      'Optional. Say what must be true when this task is finished. It is sent with your next message, then cleared. Afterwards each item is checked against what the tools reported, not against the answer; if no tool runs, items stay unverified.';
+
+  @override
+  String get chatPlanCriterionHint => 'For example: all tests pass';
+
+  @override
+  String get chatPlanCriterionAdd => 'Add';
+
+  @override
+  String chatPlanCriterionRemove(String text) {
+    return 'Remove \"$text\"';
+  }
+
+  @override
+  String chatPlanCriteriaFull(int max) {
+    return 'You can add up to $max items.';
+  }
+
+  @override
+  String get chatTurnPlanEscalated =>
+      'You chose Fast, but this request asks for an action, so it was planned.';
+
+  @override
+  String get chatTurnPlanUnavailable =>
+      'A plan was requested, but planning was not available, so this was answered directly.';
+
+  @override
+  String chatTurnAcceptance(int met, int total, int unmet, int unverified) {
+    return 'Definition of done: $met of $total shown met by the tool results ($unmet not met, $unverified unverified).';
+  }
+
+  @override
+  String get chatCheckpointMenuItem => 'Checkpoint';
+
+  @override
+  String get chatCheckpointTitle => 'Conversation checkpoint';
+
+  @override
+  String get chatCheckpointIntro =>
+      'A short note of where this conversation stands, kept on the server so you can pick it up later.';
+
+  @override
+  String get chatCheckpointNone =>
+      'No checkpoint has been saved for this conversation yet.';
+
+  @override
+  String get chatCheckpointSave => 'Save checkpoint now';
+
+  @override
+  String get chatCheckpointUpdate => 'Update checkpoint';
+
+  @override
+  String get chatCheckpointSaved => 'Checkpoint saved.';
+
+  @override
+  String get chatCheckpointEmptySession =>
+      'The server holds nothing for this conversation yet, so there is nothing to write down. Send a message first.';
+
+  @override
+  String get chatCheckpointDecisions => 'Decisions';
+
+  @override
+  String get chatCheckpointCompleted => 'Completed';
+
+  @override
+  String get chatCheckpointBlockers => 'Blockers';
+
+  @override
+  String get chatCheckpointNextSteps => 'Next steps';
+
+  @override
+  String get chatCheckpointNothingListed => 'Nothing listed.';
+
+  @override
+  String get chatCheckpointSourceModel => 'Written by the model';
+
+  @override
+  String get chatCheckpointSourceExtractive =>
+      'Extracted from the conversation';
+
+  @override
+  String chatCheckpointMeta(int count, String when) {
+    return 'Covers $count messages. Saved $when.';
+  }
+
+  @override
+  String get chatExportMenuItem => 'Export conversation';
+
+  @override
+  String get chatExportTitle => 'Export conversation';
+
+  @override
+  String get chatExportPartialNote =>
+      'This is the server\'s working transcript: a summary of older turns plus the recent ones, kept for 30 days. The full chat lives, encrypted, on your devices.';
+
+  @override
+  String get chatExportMarkdown => 'Save as Markdown (.md)';
+
+  @override
+  String get chatExportJson => 'Save as JSON (.json)';
+
+  @override
+  String chatExportSaved(String fileName) {
+    return 'Saved $fileName.';
+  }
+
+  @override
+  String get chatExportNothing =>
+      'The server holds no transcript of this conversation yet. Send a message first.';
+
+  @override
+  String get chatExportTooSoon => 'Too many exports. Try again in a minute.';
+
+  @override
+  String get chatFeedbackComment => 'Optional comment';
+
+  @override
+  String get engineerMenuBackgroundTasks => 'Background tasks';
+
+  @override
+  String get bgTasksIntro =>
+      'Work the assistant handed to another agent to finish in the background. Finished tasks stay here for about an hour.';
+
+  @override
+  String get bgTasksEmptyTitle => 'No background tasks';
+
+  @override
+  String get bgTasksEmptyMessage =>
+      'When the assistant hands work to another agent to do in the background, it shows up here.';
+
+  @override
+  String get bgTasksUnavailableTitle => 'Background tasks are not turned on';
+
+  @override
+  String get bgTasksUnavailableMessage =>
+      'This server does not run background tasks, so there is nothing to show here.';
+
+  @override
+  String get bgTaskStatusQueued => 'Waiting';
+
+  @override
+  String get bgTaskStatusRunning => 'Running';
+
+  @override
+  String get bgTaskStatusStopping => 'Stopping';
+
+  @override
+  String get bgTaskStatusSucceeded => 'Finished';
+
+  @override
+  String get bgTaskStatusFailed => 'Failed';
+
+  @override
+  String get bgTaskStatusCancelled => 'Cancelled';
+
+  @override
+  String get bgTaskStatusInterrupted => 'Interrupted';
+
+  @override
+  String bgTaskAgent(String agent) {
+    return 'Agent: $agent';
+  }
+
+  @override
+  String bgTaskStarted(String when) {
+    return 'Started $when';
+  }
+
+  @override
+  String bgTaskEnded(String when) {
+    return 'ended $when';
+  }
+
+  @override
+  String get bgTaskRequest => 'What it was asked to do';
+
+  @override
+  String get bgTaskResult => 'Result';
+
+  @override
+  String get bgTaskError => 'What went wrong';
+
+  @override
+  String get bgTaskNoResult => 'It finished without any text to show.';
+
+  @override
+  String get bgTaskGone =>
+      'This task is no longer available. Finished tasks are kept for about an hour.';
+
+  @override
+  String get bgTaskCancel => 'Cancel task';
+
+  @override
+  String get bgTaskCancelTitle => 'Cancel this task?';
+
+  @override
+  String get bgTaskCancelMessage =>
+      'The agent stops as soon as it can. Anything it already did is not undone.';
+
+  @override
+  String get bgTaskCancelConfirm => 'Cancel task';
+
+  @override
+  String get bgTaskKeepRunning => 'Keep running';
+
+  @override
+  String get bgTaskCancelRequested =>
+      'Stop requested. It ends within a few seconds.';
+
+  @override
+  String get bgTaskCancelled => 'Task cancelled.';
+
+  @override
+  String get voiceTaskTitle => 'Describe a task';
+
+  @override
+  String get voiceTaskIntro =>
+      'Say or type what you want done. AURA reads it, asks about anything that is missing, and sends nothing until you confirm.';
+
+  @override
+  String get voiceTaskHint => 'What should the agent do?';
+
+  @override
+  String get voiceTaskCheck => 'Check my request';
+
+  @override
+  String get voiceTaskQuestionsTitle => 'A few things to settle first';
+
+  @override
+  String get voiceTaskAnswerHint => 'Your answer';
+
+  @override
+  String get voiceTaskCheckAgain => 'Check again';
+
+  @override
+  String get voiceTaskUseAsWritten => 'Use it as written';
+
+  @override
+  String get voiceTaskUseAsWrittenNote =>
+      'Your words and answers go out as they are. The agent may still ask you about what is unclear.';
+
+  @override
+  String get voiceTaskAnswerNeeded =>
+      'Answer at least one question, or use it as written.';
+
+  @override
+  String get voiceTaskConfirmTitle => 'Ready to send';
+
+  @override
+  String get voiceTaskTaskLabel => 'The task';
+
+  @override
+  String get voiceTaskPriorityLabel => 'Priority';
+
+  @override
+  String get voiceTaskPriorityHigh => 'High';
+
+  @override
+  String get voiceTaskPriorityNormal => 'Normal';
+
+  @override
+  String get voiceTaskPriorityLow => 'Low';
+
+  @override
+  String get voiceTaskSend => 'Send task';
+
+  @override
+  String get voiceTaskEdit => 'Edit';
+
+  @override
+  String get voiceTaskPlanNote =>
+      'It goes to the analyst, who writes a plan for you to approve before anything is built.';
+
+  @override
+  String get voiceTaskOptionPullRequest => 'A pull request';
+
+  @override
+  String get voiceTaskOptionSummary => 'A summary';
+
+  @override
+  String get voiceTaskOptionReport => 'A report';
+
+  @override
+  String get voiceTaskOptionDocument => 'A document';
+
+  @override
+  String get voiceTaskOptionAnswer => 'An answer';
+
+  @override
+  String get runStatusCancelled => 'Cancelled';
+
+  @override
+  String get runStatusStuck => 'Stopped, going in circles';
+
+  @override
+  String get runLiveFollowing => 'Following live';
+
+  @override
+  String get runLivePaused => 'Live updates paused';
+
+  @override
+  String get runLivePause => 'Pause';
+
+  @override
+  String get runLiveFollow => 'Follow live';
+
+  @override
+  String get runLiveLost =>
+      'Live updates stopped. The run itself is not affected.';
+
+  @override
+  String get runCancel => 'Cancel run';
+
+  @override
+  String get runCancelTitle => 'Cancel this run?';
+
+  @override
+  String get runCancelMessage =>
+      'The run stops at its next step. A step that is already running finishes first, and nothing it already did is undone.';
+
+  @override
+  String get runCancelKeep => 'Keep running';
+
+  @override
+  String get runCancelRequested =>
+      'Stop requested. The run ends at its next step.';
+
+  @override
+  String get runCancelOrphaned =>
+      'This run had lost its worker. It is closed now.';
+
+  @override
+  String get runCancelAlreadyFinished => 'This run had already finished.';
+
+  @override
+  String get runCancelUnavailable => 'This server cannot cancel runs.';
+
+  @override
+  String get runViewList => 'Runs';
+
+  @override
+  String get runViewByDay => 'By day';
+
+  @override
+  String get runDaysEmpty => 'No runs in the last 14 days';
+
+  @override
+  String get runDaysNote => 'The last 14 days, grouped by UTC day.';
+
+  @override
+  String runDaySummary(int runs, int tools, int tokens) {
+    return '$runs runs · $tools tool calls · $tokens tokens';
+  }
+
+  @override
+  String get cloudCloneTitle => 'Repository checkout';
+
+  @override
+  String get cloudCloneNone =>
+      'The repository has not been copied into the workspace yet.';
+
+  @override
+  String get cloudCloneStart => 'Copy repository';
+
+  @override
+  String get cloudCloneRunning => 'Copying the repository…';
+
+  @override
+  String cloudClonePercent(int percent) {
+    return '$percent%';
+  }
+
+  @override
+  String get cloudCloneReady => 'The repository is in the workspace.';
+
+  @override
+  String get cloudCloneFailedTooLarge => 'The repository is too large to copy.';
+
+  @override
+  String get cloudCloneFailedTooManyFiles =>
+      'The repository has too many files to copy.';
+
+  @override
+  String get cloudCloneFailedTimeout =>
+      'Copying took too long and was stopped.';
+
+  @override
+  String get cloudCloneFailedInterrupted =>
+      'Copying was interrupted when the server restarted.';
+
+  @override
+  String get cloudCloneFailedOther => 'The repository could not be copied.';
+
+  @override
+  String get cloudCloneUnavailable =>
+      'Copying the repository is not available on this server.';
+
+  @override
+  String get cloudCloneLost =>
+      'Could not check how the copy is going. The copy itself is not affected.';
+
+  @override
+  String get cloudCloneStartFailed => 'Couldn\'t start copying the repository.';
 }

@@ -53,3 +53,24 @@ test("an aura_console_lang=ar cookie renders the login page in Arabic", async ({
   await expect(page.getByRole("heading", { name: "كونسول AURA", level: 1 })).toBeVisible();
   await expect(page.getByRole("button", { name: "دخول تجريبي (Developer)" })).toBeVisible();
 });
+
+// The new operator pages have Arabic text and RTL layout. The write paths (issuing a key, the
+// billing cycle) are covered in Arabic in service-keys.spec.ts and customers.spec.ts, the files that
+// own the state they change.
+test("the knowledge page's provenance, takedown and handbook controls read in Arabic", async ({ page }) => {
+  await page.context().addCookies([{ name: "aura_console_lang", value: "ar", url: app }]);
+  await page.goto("/login");
+  await page.getByRole("button", { name: "دخول تجريبي (SuperAdmin)" }).click();
+  await expect(page.getByRole("heading", { name: "نظرة عامة", level: 1 })).toBeVisible();
+  await page.goto("/knowledge");
+  await expect(page.getByRole("heading", { name: "المعرفة", level: 1 })).toBeVisible();
+  await expect(page.getByRole("columnheader", { name: "الرخصة" })).toBeVisible();
+  const handbook = page.getByRole("row").filter({ hasText: "handbook" }).first();
+  await expect(handbook).toContainText("معتمدة");
+  await expect(page.getByRole("button", { name: "سحب المصدر handbook" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "تعديل مصدرية handbook" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "الدليل المثبّت (CAG)" })).toBeVisible();
+  await page.getByRole("button", { name: "سحب المصدر handbook" }).click();
+  await expect(page.getByRole("dialog")).toContainText("بيوقّف سحب المصدر ده");
+  await expect(page.getByLabel("اكتب handbook")).toBeVisible();
+});

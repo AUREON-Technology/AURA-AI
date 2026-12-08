@@ -8550,4 +8550,448 @@ class AppLocalizationsAr extends AppLocalizations {
   String gitGraphLaneMerge(int lane, int lanes) {
     return 'خط الفرع $lane من $lanes، كوميت دمج';
   }
+
+  @override
+  String get chatPlanMenuItem => 'الخطة وتعريف الإنجاز';
+
+  @override
+  String get chatPlanSheetTitle => 'كيف تخطط هذه المحادثة';
+
+  @override
+  String get chatPlanSheetIntro =>
+      'ينطبق على هذه المحادثة فقط وعلى هذا الجهاز. ولا يؤثر إلا عندما تتوفر للمساعد أدوات يستخدمها.';
+
+  @override
+  String get chatPlanToolsOff =>
+      'الأدوات متوقفة في هذه المحادثة، فلن يُخطَّط لأي شيء.';
+
+  @override
+  String get chatPlanModeAutomatic => 'تلقائي';
+
+  @override
+  String get chatPlanModeAutomaticDesc =>
+      'يقرر AURA لكل رسالة (الوضع الافتراضي).';
+
+  @override
+  String get chatPlanModeFast => 'سريع';
+
+  @override
+  String get chatPlanModeFastDesc =>
+      'يجيب مباشرة دون تخطيط. أما الطلب الذي يتضمن تنفيذ إجراء فيُخطَّط له رغم ذلك.';
+
+  @override
+  String get chatPlanModePlan => 'خطط أولاً';
+
+  @override
+  String get chatPlanModePlanDesc => 'يخطط الخطوات ثم ينفذها.';
+
+  @override
+  String get chatPlanModeReview => 'راجع الخطة';
+
+  @override
+  String get chatPlanModeReviewDesc =>
+      'يخطط ثم يتوقف ويعرض عليك الخطوات. لا يُنفَّذ شيء حتى توافق.';
+
+  @override
+  String get chatPlanCriteriaTitle => 'تعريف الإنجاز';
+
+  @override
+  String get chatPlanCriteriaIntro =>
+      'اختياري. اكتب ما يجب أن يتحقق عند انتهاء هذه المهمة. يُرسل مع رسالتك التالية ثم يُمسح. بعد ذلك يُقارن كل بند بما أبلغت به الأدوات، لا بالرد نفسه؛ وإذا لم تعمل أي أداة يبقى البند غير مؤكَّد.';
+
+  @override
+  String get chatPlanCriterionHint => 'مثلاً: تنجح كل الاختبارات';
+
+  @override
+  String get chatPlanCriterionAdd => 'أضف';
+
+  @override
+  String chatPlanCriterionRemove(String text) {
+    return 'أزل \"$text\"';
+  }
+
+  @override
+  String chatPlanCriteriaFull(int max) {
+    return 'يمكنك إضافة حتى $max بندًا.';
+  }
+
+  @override
+  String get chatTurnPlanEscalated =>
+      'اخترت الوضع السريع، لكن هذا الطلب يتضمن تنفيذ إجراء فخُطِّط له.';
+
+  @override
+  String get chatTurnPlanUnavailable =>
+      'طُلبت خطة لكن التخطيط لم يكن متاحًا، فجاء الرد مباشرة.';
+
+  @override
+  String chatTurnAcceptance(int met, int total, int unmet, int unverified) {
+    return 'تعريف الإنجاز: تأكدت $met من $total بنتائج الأدوات ($unmet لم تتحقق، $unverified بلا دليل).';
+  }
+
+  @override
+  String get chatCheckpointMenuItem => 'نقطة استئناف';
+
+  @override
+  String get chatCheckpointTitle => 'نقطة استئناف المحادثة';
+
+  @override
+  String get chatCheckpointIntro =>
+      'ملاحظة قصيرة عن موضع هذه المحادثة، محفوظة على الخادم لتتمكن من استئنافها لاحقًا.';
+
+  @override
+  String get chatCheckpointNone => 'لم تُحفظ نقطة استئناف لهذه المحادثة بعد.';
+
+  @override
+  String get chatCheckpointSave => 'احفظ نقطة استئناف الآن';
+
+  @override
+  String get chatCheckpointUpdate => 'حدّث نقطة الاستئناف';
+
+  @override
+  String get chatCheckpointSaved => 'تم حفظ نقطة الاستئناف.';
+
+  @override
+  String get chatCheckpointEmptySession =>
+      'لا يحتفظ الخادم بأي شيء من هذه المحادثة بعد، فلا شيء لتدوينه. أرسل رسالة أولاً.';
+
+  @override
+  String get chatCheckpointDecisions => 'القرارات';
+
+  @override
+  String get chatCheckpointCompleted => 'ما أُنجز';
+
+  @override
+  String get chatCheckpointBlockers => 'العوائق';
+
+  @override
+  String get chatCheckpointNextSteps => 'الخطوات التالية';
+
+  @override
+  String get chatCheckpointNothingListed => 'لا شيء.';
+
+  @override
+  String get chatCheckpointSourceModel => 'كتبه النموذج';
+
+  @override
+  String get chatCheckpointSourceExtractive => 'مستخرج من المحادثة';
+
+  @override
+  String chatCheckpointMeta(int count, String when) {
+    return 'يشمل $count رسالة. حُفظ $when.';
+  }
+
+  @override
+  String get chatExportMenuItem => 'صدّر المحادثة';
+
+  @override
+  String get chatExportTitle => 'تصدير المحادثة';
+
+  @override
+  String get chatExportPartialNote =>
+      'هذا هو السجل الذي يحتفظ به الخادم للعمل: ملخص للأدوار الأقدم مع الأحدث، ويُحفظ ٣٠ يومًا. أما المحادثة الكاملة فمشفرة على أجهزتك.';
+
+  @override
+  String get chatExportMarkdown => 'احفظ بصيغة Markdown ‏(.md)';
+
+  @override
+  String get chatExportJson => 'احفظ بصيغة JSON ‏(.json)';
+
+  @override
+  String chatExportSaved(String fileName) {
+    return 'تم حفظ $fileName.';
+  }
+
+  @override
+  String get chatExportNothing =>
+      'لا يحتفظ الخادم بسجل لهذه المحادثة بعد. أرسل رسالة أولاً.';
+
+  @override
+  String get chatExportTooSoon =>
+      'عمليات التصدير كثيرة. حاول مرة أخرى بعد دقيقة.';
+
+  @override
+  String get chatFeedbackComment => 'تعليق (اختياري)';
+
+  @override
+  String get engineerMenuBackgroundTasks => 'المهام في الخلفية';
+
+  @override
+  String get bgTasksIntro =>
+      'أعمال سلّمها المساعد إلى وكيل آخر لينجزها في الخلفية. تبقى المهام المنتهية هنا نحو ساعة.';
+
+  @override
+  String get bgTasksEmptyTitle => 'لا توجد مهام في الخلفية';
+
+  @override
+  String get bgTasksEmptyMessage =>
+      'عندما يسلّم المساعد عملًا إلى وكيل آخر لينفذه في الخلفية، سيظهر هنا.';
+
+  @override
+  String get bgTasksUnavailableTitle => 'المهام في الخلفية غير مفعّلة';
+
+  @override
+  String get bgTasksUnavailableMessage =>
+      'هذا الخادم لا يشغّل مهامًا في الخلفية، لذا لا يوجد ما يُعرض هنا.';
+
+  @override
+  String get bgTaskStatusQueued => 'في الانتظار';
+
+  @override
+  String get bgTaskStatusRunning => 'قيد التنفيذ';
+
+  @override
+  String get bgTaskStatusStopping => 'جارٍ الإيقاف';
+
+  @override
+  String get bgTaskStatusSucceeded => 'انتهت';
+
+  @override
+  String get bgTaskStatusFailed => 'فشلت';
+
+  @override
+  String get bgTaskStatusCancelled => 'أُلغيت';
+
+  @override
+  String get bgTaskStatusInterrupted => 'تعطّلت';
+
+  @override
+  String bgTaskAgent(String agent) {
+    return 'الوكيل: $agent';
+  }
+
+  @override
+  String bgTaskStarted(String when) {
+    return 'بدأت $when';
+  }
+
+  @override
+  String bgTaskEnded(String when) {
+    return 'انتهت $when';
+  }
+
+  @override
+  String get bgTaskRequest => 'ما طُلب منها';
+
+  @override
+  String get bgTaskResult => 'النتيجة';
+
+  @override
+  String get bgTaskError => 'ما الذي حدث';
+
+  @override
+  String get bgTaskNoResult => 'انتهت دون نص لعرضه.';
+
+  @override
+  String get bgTaskGone =>
+      'لم تعد هذه المهمة متاحة. تُحفظ المهام المنتهية نحو ساعة.';
+
+  @override
+  String get bgTaskCancel => 'إلغاء المهمة';
+
+  @override
+  String get bgTaskCancelTitle => 'هل تريد إلغاء هذه المهمة؟';
+
+  @override
+  String get bgTaskCancelMessage =>
+      'يتوقف الوكيل في أقرب وقت ممكن. ولا يُتراجع عمّا أنجزه بالفعل.';
+
+  @override
+  String get bgTaskCancelConfirm => 'إلغاء المهمة';
+
+  @override
+  String get bgTaskKeepRunning => 'أبقها تعمل';
+
+  @override
+  String get bgTaskCancelRequested => 'طُلب الإيقاف. ستنتهي خلال ثوانٍ.';
+
+  @override
+  String get bgTaskCancelled => 'أُلغيت المهمة.';
+
+  @override
+  String get voiceTaskTitle => 'صِف مهمة';
+
+  @override
+  String get voiceTaskIntro =>
+      'قل أو اكتب ما تريد إنجازه. يقرأه AURA ويسأل عمّا ينقص، ولا يُرسل شيئًا حتى تؤكد.';
+
+  @override
+  String get voiceTaskHint => 'ماذا تريد من الوكيل أن يفعل؟';
+
+  @override
+  String get voiceTaskCheck => 'افحص طلبي';
+
+  @override
+  String get voiceTaskQuestionsTitle => 'بعض الأمور تحتاج إلى توضيح أولًا';
+
+  @override
+  String get voiceTaskAnswerHint => 'إجابتك';
+
+  @override
+  String get voiceTaskCheckAgain => 'افحص مرة أخرى';
+
+  @override
+  String get voiceTaskUseAsWritten => 'استخدمه كما هو';
+
+  @override
+  String get voiceTaskUseAsWrittenNote =>
+      'يُرسل كلامك وإجاباتك كما هي. وقد يسألك الوكيل لاحقًا عمّا بقي غير واضح.';
+
+  @override
+  String get voiceTaskAnswerNeeded =>
+      'أجب عن سؤال واحد على الأقل، أو استخدمه كما هو.';
+
+  @override
+  String get voiceTaskConfirmTitle => 'جاهزة للإرسال';
+
+  @override
+  String get voiceTaskTaskLabel => 'المهمة';
+
+  @override
+  String get voiceTaskPriorityLabel => 'الأولوية';
+
+  @override
+  String get voiceTaskPriorityHigh => 'عالية';
+
+  @override
+  String get voiceTaskPriorityNormal => 'عادية';
+
+  @override
+  String get voiceTaskPriorityLow => 'منخفضة';
+
+  @override
+  String get voiceTaskSend => 'أرسل المهمة';
+
+  @override
+  String get voiceTaskEdit => 'تعديل';
+
+  @override
+  String get voiceTaskPlanNote =>
+      'تذهب إلى المحلل الذي يكتب خطة توافق عليها قبل أن يُبنى أي شيء.';
+
+  @override
+  String get voiceTaskOptionPullRequest => 'طلب دمج (pull request)';
+
+  @override
+  String get voiceTaskOptionSummary => 'ملخص';
+
+  @override
+  String get voiceTaskOptionReport => 'تقرير';
+
+  @override
+  String get voiceTaskOptionDocument => 'مستند';
+
+  @override
+  String get voiceTaskOptionAnswer => 'إجابة';
+
+  @override
+  String get runStatusCancelled => 'أُلغيت';
+
+  @override
+  String get runStatusStuck => 'توقفت لأنها تكرر نفسها';
+
+  @override
+  String get runLiveFollowing => 'متابعة مباشرة';
+
+  @override
+  String get runLivePaused => 'تم إيقاف التحديث المباشر مؤقتًا';
+
+  @override
+  String get runLivePause => 'إيقاف مؤقت';
+
+  @override
+  String get runLiveFollow => 'تابع مباشرة';
+
+  @override
+  String get runLiveLost => 'توقفت التحديثات المباشرة. لا يتأثر التشغيل نفسه.';
+
+  @override
+  String get runCancel => 'إلغاء التشغيل';
+
+  @override
+  String get runCancelTitle => 'هل تريد إلغاء هذا التشغيل؟';
+
+  @override
+  String get runCancelMessage =>
+      'يتوقف التشغيل عند خطوته التالية. تكتمل الخطوة الجارية أولًا، ولا يُتراجع عمّا أُنجز.';
+
+  @override
+  String get runCancelKeep => 'أبقه يعمل';
+
+  @override
+  String get runCancelRequested =>
+      'طُلب الإيقاف. ينتهي التشغيل عند خطوته التالية.';
+
+  @override
+  String get runCancelOrphaned =>
+      'فقد هذا التشغيل العامل الذي ينفذه. وقد أُغلق الآن.';
+
+  @override
+  String get runCancelAlreadyFinished => 'كان هذا التشغيل قد انتهى بالفعل.';
+
+  @override
+  String get runCancelUnavailable => 'لا يستطيع هذا الخادم إلغاء التشغيل.';
+
+  @override
+  String get runViewList => 'التشغيلات';
+
+  @override
+  String get runViewByDay => 'حسب اليوم';
+
+  @override
+  String get runDaysEmpty => 'لا توجد تشغيلات في آخر ١٤ يومًا';
+
+  @override
+  String get runDaysNote => 'آخر ١٤ يومًا، مجمّعة حسب اليوم بتوقيت UTC.';
+
+  @override
+  String runDaySummary(int runs, int tools, int tokens) {
+    return '$runs تشغيل · $tools استدعاء أداة · $tokens رمز';
+  }
+
+  @override
+  String get cloudCloneTitle => 'نسخة المستودع';
+
+  @override
+  String get cloudCloneNone => 'لم يُنسخ المستودع إلى مساحة العمل بعد.';
+
+  @override
+  String get cloudCloneStart => 'انسخ المستودع';
+
+  @override
+  String get cloudCloneRunning => 'جارٍ نسخ المستودع…';
+
+  @override
+  String cloudClonePercent(int percent) {
+    return '$percent٪';
+  }
+
+  @override
+  String get cloudCloneReady => 'المستودع موجود في مساحة العمل.';
+
+  @override
+  String get cloudCloneFailedTooLarge => 'المستودع أكبر من أن يُنسخ.';
+
+  @override
+  String get cloudCloneFailedTooManyFiles =>
+      'عدد ملفات المستودع أكبر من أن يُنسخ.';
+
+  @override
+  String get cloudCloneFailedTimeout => 'استغرق النسخ وقتًا طويلًا فتوقف.';
+
+  @override
+  String get cloudCloneFailedInterrupted =>
+      'انقطع النسخ عند إعادة تشغيل الخادم.';
+
+  @override
+  String get cloudCloneFailedOther => 'تعذّر نسخ المستودع.';
+
+  @override
+  String get cloudCloneUnavailable => 'نسخ المستودع غير متاح على هذا الخادم.';
+
+  @override
+  String get cloudCloneLost =>
+      'تعذّر التحقق من سير النسخ. لا يتأثر النسخ نفسه.';
+
+  @override
+  String get cloudCloneStartFailed => 'تعذّر بدء نسخ المستودع.';
 }

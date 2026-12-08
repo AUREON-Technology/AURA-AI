@@ -491,7 +491,7 @@ async function connectPlatform(page: Page, platform: string, target?: string) {
 async function openKeys(page: Page, platforms: [string, string?][]) {
   await openSettings(page);
   for (const [platform, target] of platforms) await connectPlatform(page, platform, target);
-  await page.getByRole("link", { name: "Keys" }).click();
+  await page.getByRole("link", { name: "Keys", exact: true }).click();
   await expect(page.getByTestId("keys-panel")).toBeVisible();
 }
 

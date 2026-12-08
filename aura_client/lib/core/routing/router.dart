@@ -35,6 +35,8 @@ import '../../features/engineering/presentation/engineer_workspaces_page.dart';
 import '../../features/engineering/presentation/engineer_preferences_page.dart';
 import '../../features/agents/presentation/custom_agents_page.dart';
 import '../../features/engineering/presentation/run_history_page.dart';
+import '../../features/engineering/presentation/background_subtasks_page.dart';
+import '../../features/engineering/presentation/describe_task_page.dart';
 import '../../features/engineering/presentation/usage_page.dart';
 import '../../features/engineering/presentation/github_connection_page.dart';
 import '../../features/engineering/presentation/host_daemon_page.dart';
@@ -133,6 +135,7 @@ class ShellLayout extends ConsumerWidget {
       path.startsWith('/engineer-preferences') ||
       path.startsWith('/engineer-tasks') ||
       path.startsWith('/engineer-runs') ||
+      path.startsWith('/engineer-subtasks') ||
       path.startsWith('/usage') ||
       path.startsWith('/github-connect') ||
       path.startsWith('/engineer-daemon');
@@ -1040,12 +1043,20 @@ final routerProvider = Provider<GoRouter>((ref) {
             page: (context, state) => const NewProjectPage(),
           ),
           EngineerRoute(
+            path: '/engineer-tasks/describe',
+            page: (context, state) => const DescribeTaskPage(),
+          ),
+          EngineerRoute(
             path: '/engineer-tasks/:id',
             page: (context, state) => AgentTaskDetailPage(taskId: state.pathParameters['id']!),
           ),
           EngineerRoute(
             path: '/engineer-runs',
             page: (context, state) => const RunHistoryPage(),
+          ),
+          EngineerRoute(
+            path: '/engineer-subtasks',
+            page: (context, state) => const BackgroundSubtasksPage(),
           ),
           EngineerRoute(
             path: '/usage',

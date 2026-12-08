@@ -122,10 +122,10 @@ class TestTriageMatchesExactlyUnlessWrittenAsAPrefix:
         assert reach.triage_note("/api/v3/auth/desktop/pair").startswith("to wire")
 
     def test_a_bare_pattern_still_covers_its_own_sub_resources(self, reach) -> None:
-        """`/api/v3/agents/runs` explains `/api/v3/agents/runs/{run_id}` too: one feature, one note.
-        A bare pattern matches at a segment boundary, not at the character."""
-        assert reach.triage_note("/api/v3/agents/runs/{run_id}").startswith("to wire")
-        assert reach.triage_note("/api/v3/agents/runsheet") == "untriaged"
+        """`/api/v3/cloud/sessions` explains `/api/v3/cloud/sessions/{session_id}` too: one feature,
+        one note. A bare pattern matches at a segment boundary, not at the character."""
+        assert reach.triage_note("/api/v3/cloud/sessions/{session_id}").startswith("to wire")
+        assert reach.triage_note("/api/v3/cloud/sessionsheet") == "untriaged"
 
 
 class TestTheSkipListIsRelativeToTheScannedTree:

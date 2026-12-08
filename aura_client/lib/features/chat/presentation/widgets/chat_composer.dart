@@ -3,6 +3,7 @@ import 'package:flutter/foundation.dart' show kIsWeb, visibleForTesting;
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import 'package:aura_client/core/ai/chat_plan_choice.dart';
 import 'package:aura_client/core/ai/vision/chat_images.dart';
 import 'package:aura_client/core/design_system/design_system.dart';
 import 'package:aura_client/core/platform/web_capabilities.dart';
@@ -14,6 +15,7 @@ import 'enter_to_send.dart';
 import 'chat_document_upload.dart';
 import 'chat_image_attachments.dart';
 import 'chat_model_chip.dart';
+import 'chat_plan_sheet.dart';
 import 'voice_recorder_button.dart';
 import 'package:aura_client/l10n/l10n.dart';
 
@@ -86,7 +88,7 @@ class ChatComposer extends ConsumerWidget {
             // Send stays at the bottom edge as the field grows to several lines.
             crossAxisAlignment: CrossAxisAlignment.end,
             children: [
-              ContextOptionsButton(enabled: !locked),
+              ContextOptionsButton(enabled: !locked, conversationId: conversationId),
               LayoutBuilder(
                 builder: (context, c) => ChatModelChip(
                   conversationId: conversationId,
@@ -168,10 +170,15 @@ class ChatComposer extends ConsumerWidget {
 /// They used to be three chips above the field, always on screen, which made the composer three
 /// rows tall on a phone for settings most turns never change. A dot on the button says when one
 /// of them is off, so a turn that will not search knowledge is still visible before sending.
+///
+/// With a [conversationId] the menu also opens the plan sheet (plan mode and definition of done,
+/// `chat_plan_sheet.dart`); the dot then also says when this chat is not on Automatic or has a
+/// definition of done waiting for its next message.
 class ContextOptionsButton extends ConsumerWidget {
-  const ContextOptionsButton({super.key, required this.enabled});
+  const ContextOptionsButton({super.key, required this.enabled, this.conversationId});
 
   final bool enabled;
+  final String? conversationId;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -179,6 +186,8 @@ class ContextOptionsButton extends ConsumerWidget {
     final l10n = context.l10n;
     final chat = ref.watch(chatViewModelProvider);
     final vm = ref.read(chatViewModelProvider.notifier);
+    final id = conversationId;
+    final planChanged = id != null && !ref.watch(chatPlanChoiceProvider(id)).isAutomatic;
     final anyOff = !chat.useRag || !chat.useMemory || !chat.useTools;
 
     return MenuAnchor(
@@ -201,13 +210,20 @@ class ContextOptionsButton extends ConsumerWidget {
           onChanged: (v) => vm.setUseTools(v ?? true),
           child: Text(l10n.chatToggleTools),
         ),
+        if (id != null)
+          MenuItemButton(
+            key: const ValueKey('chat-option-plan'),
+            leadingIcon: const Icon(Icons.checklist, size: 18),
+            onPressed: () => showChatPlanSheet(context, id),
+            child: Text(l10n.chatPlanMenuItem),
+          ),
       ],
       builder: (context, controller, _) => IconButton(
         key: const ValueKey('chat-options-button'),
         tooltip: l10n.chatSourcesAndTools,
         onPressed: enabled ? () => controller.isOpen ? controller.close() : controller.open() : null,
         icon: Badge(
-          isLabelVisible: anyOff,
+          isLabelVisible: anyOff || planChanged,
           smallSize: 8,
           backgroundColor: palette.warning,
           child: Icon(Icons.tune, color: palette.textSecondary),

@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
@@ -17,8 +19,13 @@ String runStatusLabel(AppLocalizations l10n, String status) => switch (status) {
       'running' => l10n.runStatusRunning,
       'awaiting_approval' => l10n.runStatusAwaitingApproval,
       'budget_exhausted' => l10n.runStatusBudgetExhausted,
+      'cancelled' => l10n.runStatusCancelled,
+      'stuck' => l10n.runStatusStuck,
       _ => status,
     };
+
+/// How often a running run's log is read again while its timeline is open and following.
+const Duration kRunLogPollEvery = Duration(seconds: 3);
 
 /// The query the page is showing ('' lists the newest runs).
 class _RunSearchQuery extends Notifier<String> {
@@ -35,6 +42,13 @@ final _runSearchProvider = FutureProvider.autoDispose<RunSearchResult>((ref) {
   return ref.read(runHistoryRepositoryProvider).search(query: query);
 });
 
+/// The runs grouped by UTC day (`GET /agents/runs/timeline`), for the "By day" view.
+final _runDaysProvider = FutureProvider.autoDispose<RunDayTimeline>(
+  (ref) => ref.read(runHistoryRepositoryProvider).daysTimeline(),
+);
+
+enum _RunView { list, byDay }
+
 /// Search the person's agent runs and open any one as a timeline (ADR-043 section 5, inventory
 /// row 71). Reached from the Engineer history page.
 class RunHistoryPage extends ConsumerStatefulWidget {
@@ -46,6 +60,7 @@ class RunHistoryPage extends ConsumerStatefulWidget {
 
 class _RunHistoryPageState extends ConsumerState<RunHistoryPage> {
   final _controller = TextEditingController();
+  _RunView _view = _RunView.list;
 
   @override
   void dispose() {
@@ -138,6 +153,8 @@ class _RunHistoryPageState extends ConsumerState<RunHistoryPage> {
     final palette = AuraPalette.of(context);
     final l10n = context.l10n;
     final results = ref.watch(_runSearchProvider);
+    final byDay = _view == _RunView.byDay;
+    Future<void> refresh() => byDay ? ref.refresh(_runDaysProvider.future) : ref.refresh(_runSearchProvider.future);
 
     return Scaffold(
       backgroundColor: palette.background,
@@ -145,7 +162,7 @@ class _RunHistoryPageState extends ConsumerState<RunHistoryPage> {
         backgroundColor: palette.background,
         title: Text(l10n.runSearchTitle),
         actions: [
-          AuraRefreshAction(onRefresh: () => ref.refresh(_runSearchProvider.future)),
+          AuraRefreshAction(onRefresh: refresh),
           IconButton(
             key: const ValueKey('pause-button'),
             tooltip: l10n.agentPauseTooltip,
@@ -173,11 +190,25 @@ class _RunHistoryPageState extends ConsumerState<RunHistoryPage> {
         ],
       ),
       body: RefreshIndicator(
-        onRefresh: () => ref.refresh(_runSearchProvider.future),
+        onRefresh: refresh,
         child: ListView(
           physics: const AlwaysScrollableScrollPhysics(),
           padding: const EdgeInsets.all(AuraSpacing.md),
           children: [
+            SegmentedButton<_RunView>(
+              key: const ValueKey('run-view-switch'),
+              segments: [
+                ButtonSegment(value: _RunView.list, icon: const Icon(Icons.list), label: Text(l10n.runViewList)),
+                ButtonSegment(
+                    value: _RunView.byDay, icon: const Icon(Icons.calendar_month_outlined), label: Text(l10n.runViewByDay)),
+              ],
+              selected: {_view},
+              onSelectionChanged: (value) => setState(() => _view = value.first),
+            ),
+            const SizedBox(height: AuraSpacing.md),
+            if (byDay)
+              const _DaysView()
+            else ...[
             Row(
               children: [
                 Expanded(
@@ -210,8 +241,112 @@ class _RunHistoryPageState extends ConsumerState<RunHistoryPage> {
                 onRetry: () => ref.invalidate(_runSearchProvider),
               ),
             ),
+            ],
           ],
         ),
+      ),
+    );
+  }
+}
+
+/// The runs of the last 14 days grouped by UTC day: each day's counts, and its runs (each opens its
+/// timeline). The server groups and sums; nothing is recomputed here.
+class _DaysView extends ConsumerWidget {
+  const _DaysView();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final palette = AuraPalette.of(context);
+    final l10n = context.l10n;
+    final days = ref.watch(_runDaysProvider);
+    return days.when(
+      data: (timeline) {
+        if (timeline.days.isEmpty) {
+          return AuraEmptyState(
+            key: const ValueKey('run-days-empty'),
+            icon: Icons.calendar_month_outlined,
+            title: l10n.runDaysEmpty,
+          );
+        }
+        return Column(
+          key: const ValueKey('run-days'),
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(l10n.runDaysNote, style: TextStyle(fontSize: 11, color: palette.textSecondary)),
+            const SizedBox(height: AuraSpacing.sm),
+            for (final day in timeline.days)
+              Padding(
+                padding: const EdgeInsets.only(bottom: AuraSpacing.md),
+                child: _DayCard(day: day),
+              ),
+          ],
+        );
+      },
+      loading: () => const Padding(
+        padding: EdgeInsets.symmetric(vertical: AuraSpacing.xl),
+        child: Center(child: CircularProgressIndicator()),
+      ),
+      error: (err, _) => AuraFailureView(
+        failure: AuraFailure.from(err),
+        onRetry: () => ref.invalidate(_runDaysProvider),
+      ),
+    );
+  }
+}
+
+class _DayCard extends StatelessWidget {
+  const _DayCard({required this.day});
+
+  final RunDay day;
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = AuraPalette.of(context);
+    final l10n = context.l10n;
+    final fmt = DateFormat.Hm();
+    return AuraCard(
+      key: ValueKey('run-day-${day.date.toIso8601String().substring(0, 10)}'),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          // The server's day is a UTC date; formatted as that date, not shifted to the local zone.
+          Text(DateFormat.yMMMEd().format(DateTime(day.date.year, day.date.month, day.date.day)),
+              style: Theme.of(context).textTheme.titleSmall),
+          const SizedBox(height: 2),
+          Text(l10n.runDaySummary(day.runs, day.toolCalls, day.tokensUsed),
+              style: TextStyle(fontSize: 12, color: palette.textSecondary)),
+          if (day.byStatus.isNotEmpty)
+            Text(
+              [for (final e in day.byStatus.entries) '${runStatusLabel(l10n, e.key)} ${e.value}'].join(' · '),
+              style: TextStyle(fontSize: 12, color: palette.textSecondary),
+            ),
+          const SizedBox(height: AuraSpacing.sm),
+          for (final item in day.items)
+            InkWell(
+              key: ValueKey('run-day-item-${item.id}'),
+              onTap: () => showRunTimeline(context, item.id),
+              child: Padding(
+                padding: const EdgeInsets.symmetric(vertical: 6),
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: Text(item.goalPreview ?? item.agent, maxLines: 1, overflow: TextOverflow.ellipsis),
+                    ),
+                    const SizedBox(width: AuraSpacing.sm),
+                    Text(runStatusLabel(l10n, item.status),
+                        style: TextStyle(
+                            fontSize: 12,
+                            fontWeight: FontWeight.w600,
+                            color: item.status == 'failed' || item.status == 'budget_exhausted'
+                                ? palette.danger
+                                : palette.textSecondary)),
+                    const SizedBox(width: AuraSpacing.sm),
+                    Text(fmt.format(item.createdAt.toLocal()), style: TextStyle(fontSize: 11, color: palette.textSecondary)),
+                  ],
+                ),
+              ),
+            ),
+        ],
       ),
     );
   }
@@ -340,25 +475,29 @@ class RunTile extends StatelessWidget {
   }
 }
 
-void showRunTimeline(BuildContext context, String runId) {
+void showRunTimeline(BuildContext context, String runId, {Duration pollEvery = kRunLogPollEvery}) {
   showModalBottomSheet<void>(
     context: context,
     isScrollControlled: true,
     backgroundColor: Colors.transparent,
-    builder: (_) => RunTimelineSheet(runId: runId),
+    builder: (_) => RunTimelineSheet(runId: runId, pollEvery: pollEvery),
   );
 }
 
-/// The timeline of one run: its metrics and every recorded step in order, grouped by pass.
+/// The timeline of one run: its metrics and every recorded step in order, grouped by pass. A run that
+/// is still running is followed live (its log is read again every [pollEvery]) and can be cancelled.
 class RunTimelineSheet extends ConsumerWidget {
-  const RunTimelineSheet({super.key, required this.runId});
+  const RunTimelineSheet({super.key, required this.runId, this.pollEvery = kRunLogPollEvery});
 
   final String runId;
+  final Duration pollEvery;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final palette = AuraPalette.of(context);
     final l10n = context.l10n;
+    // `skipLoadingOnReload`: the refresh a finished run triggers must not rebuild the body from
+    // scratch (that would drop what is on screen for a spinner).
     final timeline = ref.watch(agentRunTimelineProvider(runId));
     final maxHeight = MediaQuery.sizeOf(context).height * 0.85;
 
@@ -382,7 +521,12 @@ class RunTimelineSheet extends ConsumerWidget {
                   Text(l10n.runTimelineTitle, style: Theme.of(context).textTheme.titleSmall),
                   const SizedBox(height: AuraSpacing.sm),
                   timeline.when(
-                    data: (t) => _TimelineBody(timeline: t),
+                    skipLoadingOnReload: true,
+                    data: (t) => _TimelineBody(
+                      key: ValueKey('run-timeline-body-$runId'),
+                      timeline: t,
+                      pollEvery: pollEvery,
+                    ),
                     loading: () => const Padding(
                       padding: EdgeInsets.symmetric(vertical: AuraSpacing.xl),
                       child: Center(child: CircularProgressIndicator()),
@@ -402,18 +546,182 @@ class RunTimelineSheet extends ConsumerWidget {
   }
 }
 
-class _TimelineBody extends StatelessWidget {
-  const _TimelineBody({required this.timeline});
+class _TimelineBody extends ConsumerStatefulWidget {
+  const _TimelineBody({super.key, required this.timeline, required this.pollEvery});
 
   final AgentRunTimeline timeline;
+  final Duration pollEvery;
+
+  @override
+  ConsumerState<_TimelineBody> createState() => _TimelineBodyState();
+}
+
+class _TimelineBodyState extends ConsumerState<_TimelineBody> {
+  Timer? _timer;
+
+  /// Steps read from `/logs` after the timeline was loaded; merged by `seq`, never shown twice.
+  final Map<int, AgentRunStep> _live = {};
+
+  /// The run's status as the latest `/logs` read gave it; null until one has.
+  String? _liveStatus;
+
+  /// Reading the log is switched on (the person can pause it). Only ever on for a running run.
+  bool _following = false;
+  bool _lost = false;
+  bool _polling = false;
+  bool _cancelRequested = false;
+  bool _cancelling = false;
+
+  String get _status => _liveStatus ?? widget.timeline.run.status;
+  bool get _running => _status == 'running';
+
+  List<AgentRunStep> get _steps {
+    final bySeq = {for (final s in widget.timeline.steps) s.seq: s, ..._live};
+    return (bySeq.values.toList()..sort((a, b) => a.seq.compareTo(b.seq)));
+  }
+
+  int get _lastSeq => _steps.isEmpty ? -1 : _steps.last.seq;
+
+  @override
+  void initState() {
+    super.initState();
+    if (widget.timeline.run.status == 'running') {
+      _following = true;
+      _schedule(widget.pollEvery);
+    }
+  }
+
+  @override
+  void didUpdateWidget(_TimelineBody old) {
+    super.didUpdateWidget(old);
+    if (!identical(old.timeline, widget.timeline)) {
+      // A fresh read of the whole run: it holds everything /logs had, so start from it.
+      final newest = widget.timeline.steps.isEmpty ? -1 : widget.timeline.steps.last.seq;
+      _live.removeWhere((seq, _) => seq <= newest);
+      _liveStatus = null;
+    }
+  }
+
+  @override
+  void dispose() {
+    _timer?.cancel();
+    super.dispose();
+  }
+
+  void _schedule(Duration after) {
+    _timer?.cancel();
+    if (!_following) return;
+    _timer = Timer(after, _poll);
+  }
+
+  Future<void> _poll() async {
+    if (!mounted || !_following || _polling) return;
+    _polling = true;
+    try {
+      final repo = ref.read(runHistoryRepositoryProvider);
+      final runId = widget.timeline.run.id;
+      while (true) {
+        final page = await repo.logs(runId, afterSeq: _lastSeq);
+        if (!mounted) return;
+        setState(() {
+          for (final step in page.steps) {
+            _live[step.seq] = step;
+          }
+          _liveStatus = page.status.isEmpty ? _liveStatus : page.status;
+          _lost = false;
+        });
+        // More is already waiting: read it now rather than a poll interval later.
+        if (page.nextAfterSeq != null && _following) continue;
+        if (page.finished) {
+          setState(() => _following = false);
+          // The run ended: read it whole once, so the metrics (tokens, tool calls) are final.
+          ref.invalidate(agentRunTimelineProvider(runId));
+        } else {
+          // Nothing new: wait longer before asking again.
+          _schedule(page.steps.isEmpty ? widget.pollEvery * 2 : widget.pollEvery);
+        }
+        return;
+      }
+    } catch (_) {
+      if (!mounted) return;
+      // Stop quietly and say so; the run itself is not affected.
+      setState(() {
+        _following = false;
+        _lost = true;
+      });
+    } finally {
+      _polling = false;
+    }
+  }
+
+  void _setFollowing(bool on) {
+    setState(() {
+      _following = on;
+      if (on) _lost = false;
+    });
+    if (on) {
+      _schedule(Duration.zero);
+    } else {
+      _timer?.cancel();
+    }
+  }
+
+  Future<void> _cancel() async {
+    final l10n = context.l10n;
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text(l10n.runCancelTitle),
+        content: Text(l10n.runCancelMessage),
+        actions: [
+          TextButton(onPressed: () => Navigator.of(ctx).pop(false), child: Text(l10n.runCancelKeep)),
+          FilledButton(
+            key: const ValueKey('run-cancel-confirm'),
+            onPressed: () => Navigator.of(ctx).pop(true),
+            child: Text(l10n.runCancel),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true || !mounted) return;
+    setState(() => _cancelling = true);
+    final messenger = ScaffoldMessenger.of(context);
+    final runId = widget.timeline.run.id;
+    try {
+      final outcome = await ref.read(runHistoryRepositoryProvider).cancel(runId);
+      if (!mounted) return;
+      switch (outcome) {
+        case RunCancelOutcome.requested:
+          // The run ends at its next step: keep following so the end shows up when it happens.
+          setState(() => _cancelRequested = true);
+          if (!_following) _setFollowing(true);
+          messenger.showSnackBar(SnackBar(content: Text(l10n.runCancelRequested)));
+        case RunCancelOutcome.orphaned:
+        case RunCancelOutcome.alreadyFinished:
+          setState(() => _following = false);
+          _timer?.cancel();
+          ref.invalidate(agentRunTimelineProvider(runId));
+          messenger.showSnackBar(SnackBar(
+            content: Text(outcome == RunCancelOutcome.orphaned ? l10n.runCancelOrphaned : l10n.runCancelAlreadyFinished),
+          ));
+        case RunCancelOutcome.unavailable:
+          messenger.showSnackBar(SnackBar(content: Text(l10n.runCancelUnavailable)));
+      }
+    } catch (err) {
+      if (!mounted) return;
+      messenger.showSnackBar(SnackBar(content: Text(AuraFailure.from(err).message)));
+    } finally {
+      if (mounted) setState(() => _cancelling = false);
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
     final palette = AuraPalette.of(context);
     final l10n = context.l10n;
-    final run = timeline.run;
-    final failed = run.isFailed;
-    final word = runStatusLabel(l10n, run.status);
+    final run = widget.timeline.run;
+    final failed = run.isFailed || _status == 'failed' || _status == 'budget_exhausted';
+    final word = runStatusLabel(l10n, _status);
     final fmt = DateFormat.Hms();
 
     Widget metric(String label, String value) => Padding(
@@ -427,7 +735,7 @@ class _TimelineBody extends StatelessWidget {
           ),
         );
 
-    final steps = timeline.steps;
+    final steps = _steps;
     final children = <Widget>[
       Row(
         children: [
@@ -452,6 +760,40 @@ class _TimelineBody extends StatelessWidget {
         ],
       ),
       const SizedBox(height: AuraSpacing.md),
+      if (_running || _lost)
+        Padding(
+          padding: const EdgeInsets.only(bottom: AuraSpacing.md),
+          child: Wrap(
+            spacing: AuraSpacing.sm,
+            runSpacing: AuraSpacing.sm,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            children: [
+              Text(
+                _lost
+                    ? l10n.runLiveLost
+                    : _following
+                        ? l10n.runLiveFollowing
+                        : l10n.runLivePaused,
+                key: const ValueKey('run-live-status'),
+                style: TextStyle(fontSize: 12, color: _lost ? palette.danger : palette.textSecondary),
+              ),
+              if (_running)
+                TextButton.icon(
+                  key: const ValueKey('run-live-toggle'),
+                  onPressed: () => _setFollowing(!_following),
+                  icon: Icon(_following ? Icons.pause : Icons.play_arrow, size: 18),
+                  label: Text(_following ? l10n.runLivePause : l10n.runLiveFollow),
+                ),
+              if (_running && !_cancelRequested)
+                OutlinedButton.icon(
+                  key: const ValueKey('run-cancel'),
+                  onPressed: _cancelling ? null : _cancel,
+                  icon: const Icon(Icons.stop_circle_outlined, size: 18),
+                  label: Text(l10n.runCancel),
+                ),
+            ],
+          ),
+        ),
     ];
 
     if (steps.isEmpty) {

@@ -6,6 +6,9 @@ import 'package:aura_client/core/database/database.dart';
 import 'package:aura_client/core/database/database_provider.dart';
 import 'package:aura_client/core/network/aura_api_client.dart';
 
+/// The backend's limit for `FeedbackRequest.comment` (`aura_core/api/v3.py`).
+const kFeedbackCommentMax = 2000;
+
 class FeedbackRepository {
   final AppDatabase _db;
   final AuraApiClient _api;
@@ -25,6 +28,10 @@ class FeedbackRepository {
     required String turnId,
     required int rating,
     String? correction,
+    // A free-text note about the answer (`FeedbackRequest.comment`, at most [kFeedbackCommentMax]).
+    // Not the same as [correction]: that is what the answer should have said, and curation trains
+    // on it; a comment is only recorded beside the rating.
+    String? comment,
     String? prompt,
     String? response,
   }) async {
@@ -35,6 +42,7 @@ class FeedbackRepository {
         'turn_id': turnId,
         'rating': rating,
         if (correction != null && correction.isNotEmpty) 'correction': correction,
+        if (comment != null && comment.trim().isNotEmpty) 'comment': comment.trim(),
         if (prompt != null && prompt.isNotEmpty) 'prompt': prompt,
         if (response != null && response.isNotEmpty) 'response': response,
       },

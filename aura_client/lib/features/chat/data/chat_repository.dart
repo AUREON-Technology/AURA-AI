@@ -20,6 +20,7 @@ import 'chat_connection_error.dart';
 import 'server_approvals.dart';
 import 'turn_meta.dart';
 import '../../../core/ai/chat_model_choice.dart';
+import '../../../core/ai/chat_plan_choice.dart';
 
 // `interrupted`: the stream ended early (Stop, a drop, or the idle timeout) and whatever text had
 // arrived was kept, marked [TurnMeta.interrupted] -- never replaced by the error bubble.
@@ -1233,6 +1234,11 @@ class ChatRepository {
               turnId: done.turnId ?? assistantMsgId,
             );
             await _updateMessageTurnMeta(assistantMsgId, meta);
+            // The definition of done was for this task: spent once the turn is over, but not while
+            // a plan is held for approval -- the approval resend runs it and must carry them again.
+            if (meta.pendingToolCalls.isEmpty && !(meta.planMode?.awaitingApproval ?? false)) {
+              await _spendCriteria(sessionId);
+            }
             if (meta.pendingToolCalls.isNotEmpty) {
               // The backend's `pending_tool_calls` (the actual confirm-gated calls, with their
               // real arguments) replaces the old guess from `toolCalls` -- those are the native,
@@ -1327,6 +1333,19 @@ class ChatRepository {
       // Ends the generator (and its connection) on every early return above; a no-op once the
       // stream has finished on its own.
       if (events != null) unawaited(events.cancel().catchError((_) {}));
+    }
+  }
+
+  /// Drops the definition of done a finished turn used (`chat_plan_choice.dart`). The plan mode
+  /// stays: it is the person's standing choice for this conversation. Never fails the turn.
+  Future<void> _spendCriteria(String conversationId) async {
+    try {
+      if (await _ref.read(chatPlanChoiceStoreProvider).clearCriteria(conversationId)) {
+        // A sheet or badge that is showing this conversation reloads from the store.
+        _ref.invalidate(chatPlanChoiceProvider(conversationId));
+      }
+    } catch (e) {
+      debugPrint("[ChatRepository] could not clear the definition of done: $e");
     }
   }
 
@@ -1489,6 +1508,8 @@ class ChatRepository {
       await _db.enqueueOutbox(table: 'conversations', recordId: row.id, operation: 'delete');
     }
     await _ref.read(remoteDeletesProvider).request(RemoteDeleteKind.chatSession, conversationId);
+    // This device's plan choice for the conversation goes with it.
+    await _ref.read(chatPlanChoiceStoreProvider).clear(conversationId);
   }
 }
 

@@ -79,6 +79,59 @@ test("days outside 1-30 are refused before anything is sent", async ({ page, req
   expect((await calls(request)).grace_calls).toBe(before);
 });
 
+// POST /admin/billing/run-cycle (aura_core/api/billing.py): Super Admin; 503 billing_unavailable
+// when billing is off on the deployment. It lives here because this file owns the customer-list
+// request counter that the next spec reads.
+test("a SuperAdmin runs the billing cycle after confirming, and sees what it did", async ({ page, request }) => {
+  await request.post(`${gateway}/__test/reset-ops?area=billing`);
+  await openAsSuper(page);
+  await page.getByRole("button", { name: "Run billing cycle" }).click();
+  await page.getByRole("button", { name: "Cancel" }).click();
+  await expect(page.getByTestId("cycle-result")).toHaveCount(0);
+
+  await page.getByRole("button", { name: "Run billing cycle" }).click();
+  await page.getByLabel("Type cycle").fill("cycle");
+  await page.getByRole("button", { name: "Confirm" }).click();
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await expect(page.getByTestId("cycle-result")).toHaveText(
+    "Cycle finished: 2 renewals, 1 advanced, 1 expired, 0 reconciled, 0 errors.",
+  );
+  const { billing_cycles } = (await (await request.get(`${gateway}/__test/ops`)).json()) as {
+    billing_cycles: { idempotency_key: string | null }[];
+  };
+  expect(billing_cycles).toHaveLength(1);
+  expect(billing_cycles[0].idempotency_key).toBeTruthy();
+});
+
+test("billing that is off on the deployment is explained in the dialog", async ({ page, request }) => {
+  await request.post(`${gateway}/__test/reset-ops?area=billing`);
+  await request.post(`${gateway}/__test/ops-config`, { data: { billing_enabled: false } });
+  try {
+    await openAsSuper(page);
+    await page.getByRole("button", { name: "Run billing cycle" }).click();
+    await page.getByLabel("Type cycle").fill("cycle");
+    await page.getByRole("button", { name: "Confirm" }).click();
+    await expect(page.getByRole("dialog").getByText("billing is not enabled on this deployment")).toBeVisible();
+    await expect(page.getByTestId("cycle-result")).toHaveCount(0);
+  } finally {
+    await request.post(`${gateway}/__test/reset-ops?area=billing`);
+  }
+});
+
+test("in Arabic the billing cycle dialog and its result read in Arabic", async ({ page, request, context }) => {
+  await request.post(`${gateway}/__test/reset-ops?area=billing`);
+  await context.addCookies([{ name: "aura_console_lang", value: "ar", url: process.env.PLAYWRIGHT_BASE_URL || "http://127.0.0.1:3000" }]);
+  await page.goto("/login");
+  await page.getByRole("button", { name: "دخول تجريبي (SuperAdmin)" }).click();
+  await expect(page.getByRole("heading", { name: "نظرة عامة", level: 1 })).toBeVisible();
+  await page.goto("/customers");
+  await page.getByRole("button", { name: "تشغيل دورة الفواتير" }).click();
+  await expect(page.getByRole("dialog")).toContainText("بتشغّل المرور المجدول دلوقتي");
+  await page.getByLabel("اكتب دورة").fill("دورة");
+  await page.getByRole("button", { name: "تأكيد" }).click();
+  await expect(page.getByTestId("cycle-result")).toContainText("الدورة خلصت: 2 تجديد");
+});
+
 test("an Admin sees why the page is empty and never asks for customers", async ({ page, request }) => {
   const before = (await calls(request)).calls;
   await page.goto("/login");
