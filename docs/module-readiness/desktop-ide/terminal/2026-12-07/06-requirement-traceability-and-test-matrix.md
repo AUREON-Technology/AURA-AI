@@ -14,7 +14,7 @@ Requirement text is in `../2026-11-22/03-requirements-and-acceptance-criteria.md
 | FR-006 | Streaming decode; no `�` | `terminal_notifier_test`: split Arabic letter intact on start and after restart (written first, failed, pass; run) | **PASS** (headless) | Real-machine row 3 |
 | FR-007 | PTY size matches view after start | client wire tests: early resize sent right after `start`, latest wins, none repeated (run); daemon test: resize after `start` reaches PTY (run) | **PARTIAL** | Whether the real xterm layout produces the early resize, on a real window (WP-F row 1) |
 | DATA-001 | Cap on a line boundary, no split surrogate/escape | `capScrollback (DATA-001)` tests (run) | **PASS** | — |
-| NFR-001 | Bulk output does not freeze UI | none | **UNVERIFIABLE** | G-05 |
+| NFR-001 | Bulk output does not freeze UI | headless benchmark (opt-in): 1.2–1.8 ms/frame notifier work, 2–3 MB/s sustained, RSS +55 MB for 50 MB (run 2026-12-08). No frame-time evidence | **PARTIAL** | Real-window check (WP-F row 9); target still to be agreed |
 | UX-001 | A11y exclusion disclosed | code shows exclusion; disclosure not found/checked | **GAP** | G-10 |
 | UX-002 | LTR terminal, localized chrome under Arabic | `desktop_shell_smoke_test` RTL+LTR, Windows+Linux forced (run, 216 total) | **PASS** (headless) | No real RTL/IME run |
 | QA-001 | Every requirement has a CI-run test; real-machine checklist for ConPTY/Linux | CI runs the existing suites (green); no checklist | **PARTIAL** | WP7 |
