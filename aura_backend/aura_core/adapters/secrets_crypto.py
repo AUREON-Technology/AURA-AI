@@ -18,20 +18,27 @@ directly from the environment, never stored on a dataclass a settings dump could
 from __future__ import annotations
 
 import os
+import re
 from typing import Any
 
 from ..domain.errors import ConfigurationError
 
-__all__ = ["encrypt_secret", "decrypt_secret"]
+__all__ = ["encrypt_secret", "decrypt_secret", "needs_rotation", "rotate_secret"]
 
 _KEY_ENV = "AURA_SECRETS_ENCRYPTION_KEY"
 
 
-def _fernet() -> Any:
+def _keys() -> list[str]:
+    """Comma/whitespace-separated, newest first -- the same format the connector vault reads from
+    this variable (``config.settings.secrets_encryption_keys``), so one value rotates both."""
+    return [part for part in re.split(r"[\s,]+", os.environ.get(_KEY_ENV, "").strip()) if part]
+
+
+def _fernets() -> list[Any]:
     from cryptography.fernet import Fernet
 
-    key = os.environ.get(_KEY_ENV, "")
-    if not key:
+    keys = _keys()
+    if not keys:
         raise ConfigurationError(
             f"{_KEY_ENV} must be set before any secret can be encrypted or decrypted "
             "(generate one with: python -c \"from cryptography.fernet import Fernet; "
@@ -39,11 +46,38 @@ def _fernet() -> Any:
             details={"setting": _KEY_ENV},
         )
     try:
-        return Fernet(key.encode("ascii"))
+        return [Fernet(key.encode("ascii")) for key in keys]
     except Exception as exc:
         raise ConfigurationError(
             f"{_KEY_ENV} is not a valid Fernet key", details={"setting": _KEY_ENV}
         ) from exc
+
+
+def _fernet() -> Any:
+    """Encrypts with the first key, decrypts with any. One key behaves exactly as before."""
+    from cryptography.fernet import MultiFernet
+
+    return MultiFernet(_fernets())
+
+
+def needs_rotation(ciphertext: str) -> bool:
+    """True when ``ciphertext`` is not sealed under the first (primary) key. Raises
+    ``ConfigurationError`` when no configured key opens it at all."""
+    from cryptography.fernet import InvalidToken
+
+    token = ciphertext.encode("ascii")
+    try:
+        _fernets()[0].decrypt(token)
+        return False
+    except InvalidToken:
+        pass
+    decrypt_secret(ciphertext)  # raises when no configured key can open it
+    return True
+
+
+def rotate_secret(ciphertext: str) -> str:
+    """Re-seal under the primary key (the value is unchanged)."""
+    return _fernet().rotate(ciphertext.encode("ascii")).decode("ascii")
 
 
 def encrypt_secret(plaintext: str) -> str:
