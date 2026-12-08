@@ -9,6 +9,7 @@ from contextvars import ContextVar
 from typing import Iterator
 
 from sqlalchemy import func, select
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from .models import User
@@ -37,51 +38,82 @@ async def get_or_create_user(db: AsyncSession, user_info: dict) -> User:
     ``_replace_placeholder_email``). Any other email on an existing row is left alone.
     """
     subject = user_info["uid"]
-    result = await db.execute(select(User).where(User.auth_subject == subject))
-    user = result.scalar_one_or_none()
+    user = await _find_by_subject(db, subject)
     if user is None:
-        await _warn_if_email_held_elsewhere(db, subject, user_info)
-        user = User(
-            auth_subject=subject,
-            email=user_info.get("email") or f"{subject}{PLACEHOLDER_EMAIL_SUFFIX}",
-            display_name=user_info.get("name") or "",
-            photo_url=user_info.get("picture"),
-            role="User",
-        )
-        db.add(user)
-        await db.flush()
+        placeholder = f"{subject}{PLACEHOLDER_EMAIL_SUFFIX}"
+        email = user_info.get("email") or placeholder
+        if await _warn_if_email_held_elsewhere(db, subject, user_info):
+            # Never linked, and never a 500 (F-01): the session gets its own row under a
+            # placeholder, as ``_replace_placeholder_email`` already keeps one when the verified
+            # address belongs to someone else. An operator resolves the split.
+            email = placeholder
+        try:
+            user = await _insert(db, subject, email, user_info)
+        except IntegrityError:
+            # Lost a race between the lookups above and the insert: a concurrent request created
+            # this subject's row (use it), or another account took the address (placeholder).
+            user = await _find_by_subject(db, subject)
+            if user is None:
+                if email == placeholder:
+                    raise
+                logger.warning("email taken during sign-in; new row for subject %s kept a placeholder", subject)
+                user = await _insert(db, subject, placeholder, user_info)
     elif is_placeholder_email(user.email):
         await _replace_placeholder_email(db, user, user_info)
     return user
 
 
-async def _warn_if_email_held_elsewhere(db: AsyncSession, subject: str, user_info: dict) -> None:
+async def _find_by_subject(db: AsyncSession, subject: str) -> User | None:
+    result = await db.execute(select(User).where(User.auth_subject == subject))
+    return result.scalar_one_or_none()
+
+
+async def _insert(db: AsyncSession, subject: str, email: str, user_info: dict) -> User:
+    """Insert inside a savepoint, so a unique violation undoes only this insert and leaves the
+    caller's transaction usable for the retry (Postgres aborts the whole transaction otherwise)."""
+    user = User(
+        auth_subject=subject,
+        email=email,
+        display_name=user_info.get("name") or "",
+        photo_url=user_info.get("picture"),
+        role="User",
+    )
+    async with db.begin_nested():
+        db.add(user)
+        await db.flush()
+    return user
+
+
+async def _warn_if_email_held_elsewhere(db: AsyncSession, subject: str, user_info: dict) -> bool:
     """Log, never act: a *new* subject is signing in with an address another account already holds.
 
     That is the signature of a returning customer who reached AURA under a different subject than
     the one their data is stored under (for instance a Firebase uid that is not their old Google
     ``sub``; see ``docs/deployment/customer-sign-in.md`` step 5). The sign-in does **not** link to
     the other account: that would hand its data to whoever presents the address, and a token's
-    email is only as good as ``email_verified``. ``users.email`` is unique, so the insert that
-    follows fails on an exact match, is logged by the caller, and the session has no row of its
-    own until a later path creates one under a placeholder email. Surfacing it here is what lets
-    an operator notice the split. Logs subjects only, never the address. Never raises.
+    email is only as good as ``email_verified``. Returns whether the address is held (matched
+    case-insensitively), so the caller creates this subject's row under a placeholder instead of
+    colliding with ``users.email``'s unique constraint -- which used to surface as a 500 on every
+    legacy route (F-01). Surfacing it here is what lets an operator notice the split. Logs
+    subjects only, never the address. Never raises.
     """
     email = (user_info.get("email") or "").strip()
     if not email or is_placeholder_email(email):
-        return
+        return False
     try:
         held = await db.execute(select(User).where(func.lower(User.email) == email.lower()))
         other = held.scalar_one_or_none()
     except Exception:  # noqa: BLE001 - a diagnostic must not break sign-in
-        return
-    if other is not None and other.auth_subject != subject:
-        logger.warning(
-            "new subject %s signed in with an email already held by subject %s "
-            "(email_verified=%s, provider=%s); NOT linked. Run scripts/audit_user_continuity.py.",
-            subject, other.auth_subject, user_info.get("email_verified") is True,
-            user_info.get("sign_in_provider"),
-        )
+        return False
+    if other is None or other.auth_subject == subject:
+        return False
+    logger.warning(
+        "new subject %s signed in with an email already held by subject %s "
+        "(email_verified=%s, provider=%s); NOT linked. Run scripts/audit_user_continuity.py.",
+        subject, other.auth_subject, user_info.get("email_verified") is True,
+        user_info.get("sign_in_provider"),
+    )
+    return True
 
 
 async def _replace_placeholder_email(db: AsyncSession, user: User, user_info: dict) -> None:
