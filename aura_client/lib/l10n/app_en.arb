@@ -7906,6 +7906,12 @@
   "@chatRiskAdvisory": {
     "description": "Confirmation card: reminder that the risk chips are automatic and advisory"
   },
+  "chatRiskLevelHigh": "High risk",
+  "@chatRiskLevelHigh": {"description": "Screen-reader level of a risk chip on an approval card (ENG-C06)"},
+  "chatRiskLevelMedium": "Medium risk",
+  "@chatRiskLevelMedium": {"description": "Screen-reader level of a risk chip on an approval card (ENG-C06)"},
+  "chatRiskLevelLow": "Low risk",
+  "@chatRiskLevelLow": {"description": "Screen-reader level of a risk chip on an approval card (ENG-C06)"},
   "chatRiskCommand": "Risky command",
   "@chatRiskCommand": {
     "description": "Confirmation card: chatRiskCommand"

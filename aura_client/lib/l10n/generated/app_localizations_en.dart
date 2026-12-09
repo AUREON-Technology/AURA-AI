@@ -5939,6 +5939,15 @@ class AppLocalizationsEn extends AppLocalizations {
       'Automatic check: a missing warning does not mean it is safe.';
 
   @override
+  String get chatRiskLevelHigh => 'High risk';
+
+  @override
+  String get chatRiskLevelMedium => 'Medium risk';
+
+  @override
+  String get chatRiskLevelLow => 'Low risk';
+
+  @override
   String get chatRiskCommand => 'Risky command';
 
   @override

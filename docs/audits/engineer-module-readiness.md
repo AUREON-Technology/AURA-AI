@@ -28,7 +28,7 @@ No P0 or P1 defect in code paths that can be exercised locally remains unfixed, 
 - **The documented trust-channel gap is already closed.** `03-turn-pipeline.md` still described it as open: the LLM summary rode on SYSTEM and taint was not persisted. The code fixed both under KAN-101 (§7.3), and the doc is now corrected.
 - **The daemon's core containment holds.** Its fixes since 2026-11-17 hold (task-key escape, revocation, Windows backslash, the 2 MiB read cap, the pairing role check). Its suite: **706 passed, 0 failed**.
 
-**What this run fixed** (15 changes, each with a regression test, §11; the last three were added on 2026-12-09):
+**What this run fixed** (18 changes, each with a regression test, §11; ENG-B06/D07/C05 and then B07/B08/C06 were added on 2026-12-09):
 
 | ID | Severity | What was wrong |
 |---|---|---|
@@ -45,6 +45,9 @@ No P0 or P1 defect in code paths that can be exercised locally remains unfixed, 
 | ENG-D07 | P2 | The daemon let a credential folder (`~/.ssh`, `~/.aws`, ...) or a folder holding its own config be granted as a root. |
 | ENG-C05 | P2 | A Deny that never reached the server looked settled, while the call stayed approvable from other devices. |
 | ENG-B04 | P3 | The run history showed failed commands as succeeded. |
+| ENG-B07 | P3 | A write bound for the user's computer could start beside a tainting step and pass against a still-clean context. |
+| ENG-B08 | P3 | Consent changes were not audited; the run-history list had no rate limit and served service keys. |
+| ENG-C06 | P3 | Two refresh buttons were smaller than 48 dp; a risk chip's level was colour only. |
 | ENG-D03 | P3 | A `base_branch` value could inject a git option. |
 | Docs | — | `03-turn-pipeline.md` and `05-engineer-agent.md` corrected. |
 
@@ -107,9 +110,13 @@ Defects found and fixed: ENG-B01 to B05.
 
 Also fixed: ENG-B06. A secret file's hunks are now dropped per file from `git_diff` text, in both the stored diff and the transcript.
 
+Also fixed, on 2026-12-09:
+- **ENG-B07:** the engine orders a workspace-local write as taint-gated when the registry says it runs on the user's machine (`ToolRegistry.runs_on_user_machine`). The ADR-014 behaviour on the server is unchanged and still pinned.
+- **ENG-B08:** `engineer.consent_accepted` and `engineer.consent_withdrawn` audit rows. The run-history list refuses service keys and is rate-limited.
+- **`is_secret_path`:** now also covers names ending in `.env`, as the daemon's rule does.
+- **The ENG-B06 parser:** hardened after a security review. Quoted or unreadable `diff --git` headers now withhold their hunks.
+
 Open:
-- ENG-B07 (P3): taint ordering skips host-routed workspace-local tools.
-- ENG-B08 (P3): consent changes are not audited, and `GET /engineering/runs` has no rate limit.
 - ENG-B09 (P3, suspected): a claim key can outlive its record after a failed delete.
 
 ### aura_client
@@ -123,10 +130,9 @@ Open:
 
 **Fixed:** ENG-C01 to C05. In ENG-C05, a Deny the server did not take now shows an error saying the call stays approvable elsewhere. Its second half was a false positive: after a partial approve, the server re-holds the deselected calls under fresh ids (`PendingConfirmationStore.claim`), so they are offered again, not lost.
 
+**Also fixed:** ENG-C06. The refresh buttons use the standard 48 dp target. A risk chip has an icon for medium and high, and a screen reader hears its level in words, once.
+
 **Open:**
-- **ENG-C06 (P3), small accessibility items:**
-  - Two refresh buttons are smaller than 48 dp.
-  - The risk chip shows its level by colour only.
 - **ENG-C07 (P3), run history:** it uses a raw `SnackBar` rather than `AuraSnackbar`.
 
 ### aura_admin
@@ -278,7 +284,7 @@ The assets are:
 | ENG-D01 | P2 | Untrusted folder: `cat .env`, `head id_rsa`, `grep -r KEY .` ran without approval | **Fixed** |
 | ENG-B06 | P2 | `git_diff` of secret files is stored in the run ledger and returned by `/engineering/runs` | **Fixed** |
 | ENG-D07 | P2 | The root denylist is exact-match. `~/.ssh`, `~/.aws` or the daemon's own config dir can be granted, exposing the device token | **Fixed**: protected trees are refused as roots (equal, inside or containing), and `requireContained` refuses any path resolving into one, which also covers older stored grants |
-| ENG-B07 | P3 | Taint ordering treats host-routed workspace-local tools as ungated | Open |
+| ENG-B07 | P3 | Taint ordering treats host-routed workspace-local tools as ungated | **Fixed** |
 | ENG-D03 | P3 | `base_branch` was passed positionally to git | **Fixed** |
 | D-P3s | P3 | Token in argv for `auth set-token`; macOS case folding; FIFO read can block; no local unpair command; orphaned commands up to 15 minutes | Open |
 
@@ -337,6 +343,8 @@ Every command ran on this Windows host, from this worktree, except where marked.
 | Client, red before the fix | `flutter test test/features/engineering/cloud_session_page_test.dart` (fix not yet applied) | 2 new tests failed as expected (revision, post_hoc); 11 passed |
 | Client, card and approval tests | `flutter test --concurrency=1` over the six files above + `engineer_confirmation_card_test`, `features/chat/engineer_approval_gate_test` | **88 passed, 0 failed** (after the last edit) |
 | Client, analyze | `flutter analyze` on the 13 changed Dart files, then on the 6 files ENG-C05 touched | **No issues found** (both) |
+| Client, ENG-C06 | `flutter test --concurrency=1` over `engineer_confirmation_card_test`, `engineer_desktop_bar_test`, `engineer_session_page_test`, `engineer_session_notice_test`, `l10n/engineer_arabic_test` | **82 passed, 0 failed** |
+| Backend, ENG-B07/B08 and the secret rule | `pytest` over `security/test_concurrent_taint`, `test_host_routed_policy`, `test_workspace_local_policy`, `test_agentic_loop`, `test_engineer_consent`, `test_usage_and_run_history`, `test_engineer_output_secrets`, `test_engineer_runs` | All pass. `test_cloud_session_files` has the same 8 failures on `HEAD` and here (Windows-only) |
 | Client, ENG-C05 | `flutter test --concurrency=1` over `engineer_confirmation_card_test`, `chat_confirmation_binding_test`, `features/chat/server_approvals_test`, `chat_robustness_test`, `features/chat/engineer_approval_gate_test` | **73 passed, 0 failed** |
 | Backend, ENG-B06 | `pytest` over `test_engineer_output_secrets`, `test_engineer_runs`, `test_remote_control` | All new tests pass. 1 failure, which also fails on `HEAD` (Windows `O_DIRECTORY`). The new ledger test fails on `HEAD` |
 | Backend, changed areas | `pytest` over `test_engineer_consent`, `test_workspace_manager`, `test_engineer_runs`, `test_confirmation_binding`, `test_history_summary_taint`, `logic_invariants/test_checkpoint_taint` | **108 passed, 3 failed** |
@@ -392,9 +400,9 @@ Every command ran on this Windows host, from this worktree, except where marked.
 | ENG-A01 | P2 | admin | No Engineer operator view | agent survey | Ops blind without SQL | No admin routes | Open (product) | — |
 | ENG-B04 | P3 | backend | Failed commands recorded as succeeded | `kernel._record_engineer_runs` | Misleading history | `report.ok` ignores the exit code | `_failed_exit(blocks)` | `test_engineer_runs.py` (3 parametrized) |
 | ENG-D03 | P3 | daemon | `base_branch` option injection | `git_service.dart` `createWorktree` | git option injection | Positional argument | Refuse empty or `-`-prefixed | `git_service_test.dart` (1 new) |
-| ENG-B07 | P3 | backend | Taint ordering skips host-routed workspace-local tools | `execution/engine.py:659-674` | Low | Gate definition | Open | — |
-| ENG-B08 | P3 | backend | Consent changes unaudited; `/engineering/runs` not rate-limited | `v3.py:2775-2802,3297` | Audit gap | — | Open | — |
-| ENG-C06 | P3 | client | Tap targets under 48 dp; colour-only risk | `engineer_session_page.dart:500`, `engineer_desktop_bar.dart:60`, card `_RiskChip` | Accessibility | — | Open | — |
+| ENG-B07 | P3 | backend | Taint ordering skips host-routed workspace-local tools | `execution/engine.py::_taint_ordered` | Low | The engine could not tell host routing | `ToolRegistry.runs_on_user_machine`; the engine treats such writes as gated | `security/test_concurrent_taint.py` (1 new; red on `HEAD`); the pinned server-side test is unchanged |
+| ENG-B08 | P3 | backend | Consent changes unaudited; `/engineering/runs` not rate-limited | `api/v3.py` | Audit gap | — | Audit rows for consent changes; service-key refusal and `read` rate limit on the list | `test_engineer_consent.py` (2 new) |
+| ENG-C06 | P3 | client | Tap targets under 48 dp; colour-only risk | `engineer_session_page.dart`, `engineer_desktop_bar.dart`, card `_RiskChip` | Accessibility | — | Standard density; level icon and spoken level | card test (1 new) |
 | ENG-D02 | — | daemon | Suspected write race after approval | — | — | **Disproved**: `_awaitWriteApproval` re-checks containment | none | `file_ops_test.dart` pins it (2 new) |
 | ENG-T01 | — | docs | Trust-channel gap documented as open | `03-turn-pipeline.md` | Misleading doc | Code fixed (KAN-101), doc not | Doc corrected | §7.3 |
 
@@ -456,9 +464,9 @@ The scores reflect evidence gathered here, not confidence.
 | Tool execution | 65 | `ToolRegistry` path, unit tests | Live runners unverified |
 | Local execution | 60 | Daemon 706 passed; routing fixed | D04–D07, no real-device E2E |
 | Server workspaces | 20 | Units only | GAP-025, OD-1 |
-| Security | 60 | Fixes B01–B06, D01, D03, D07 | D04–D06 (P1) |
+| Security | 62 | Fixes B01–B08, D01, D03, D07 | D04–D06 (P1) |
 | API integration | 70 | Contracts traced; C01 fixed | No live WS/SSE |
-| Flutter UX | 67 | Widget tests | C06; no device run |
+| Flutter UX | 70 | Widget tests | C07; no device run or screen reader |
 | Admin UX | 15 | Retention card and audit log only | A01 |
 | Host daemon | 72 | Full suite green (711) | D04–D06 |
 | Reliability | 45 | Budgets, cancellation, refusals tested | No fault injection against real infrastructure |
@@ -481,4 +489,4 @@ The scores reflect evidence gathered here, not confidence.
 
 After the blockers, the remaining non-blocking work, in order:
 - ENG-A01 (operator view);
-- the P3 items.
+- ENG-B09 and ENG-C07 (P3).

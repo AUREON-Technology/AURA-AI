@@ -249,6 +249,24 @@ class TestTheRoutes:
             assert withdrawn.status_code == 200 and withdrawn.json()["accepted"] is False
             assert client.delete("/api/v3/engineering/consent").status_code == 200  # idempotent
 
+    async def test_agreeing_and_withdrawing_are_audited(self, container) -> None:
+        """ENG-B08 (audit 2026-12-08): consent decides whether a person's code reaches Anthropic,
+        so who agreed or withdrew, and when, is in the audit log."""
+        with _client(container) as client:
+            client.post("/api/v3/engineering/consent",
+                        json={"notice_version": ENGINEER_CONSENT_NOTICE_VERSION})
+            client.delete("/api/v3/engineering/consent")
+
+        [accepted] = await container.audit.query(action="engineer.consent_accepted")
+        [withdrawn] = await container.audit.query(action="engineer.consent_withdrawn")
+        assert accepted.resource == "user:eng-1" and withdrawn.resource == "user:eng-1"
+        assert accepted.detail == {"notice_version": ENGINEER_CONSENT_NOTICE_VERSION}
+
+    def test_a_service_key_cannot_list_engineer_runs(self, container) -> None:
+        """ENG-B08: the list refuses a service key, as each single run already did."""
+        with _client(container, service=True) as client:
+            assert client.get("/api/v3/engineering/runs").status_code == 403
+
     def test_an_older_notice_is_refused_with_409(self, container) -> None:
         with _client(container) as client:
             response = client.post("/api/v3/engineering/consent", json={"notice_version": "2025-01-01"})

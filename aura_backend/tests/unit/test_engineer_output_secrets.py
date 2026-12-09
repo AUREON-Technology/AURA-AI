@@ -94,6 +94,16 @@ class TestWithholdSecretDiffs:
         assert withhold_secret_diffs("") == ""
 
 
+class TestIsSecretPath:
+    def test_a_name_ending_in_env_is_secret_like_the_daemon_says(self) -> None:
+        from aura_core.domain.engineer_output import is_secret_path
+
+        for path in (".env", "config/.env.production", "prod.env", "deploy/local.ENV"):
+            assert is_secret_path(path), path
+        for path in ("sample.env", "env.example.env", ".env.example", "src/environment.py", "README.md"):
+            assert not is_secret_path(path), path
+
+
 class TestRunDetail:
     def test_a_git_diff_record_never_holds_a_secret_body(self) -> None:
         detail = run_detail("git_diff", {}, _GIT_DIFF)

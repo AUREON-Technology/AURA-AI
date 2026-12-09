@@ -9936,6 +9936,24 @@ abstract class AppLocalizations {
   /// **'Automatic check: a missing warning does not mean it is safe.'**
   String get chatRiskAdvisory;
 
+  /// Screen-reader level of a risk chip on an approval card (ENG-C06)
+  ///
+  /// In en, this message translates to:
+  /// **'High risk'**
+  String get chatRiskLevelHigh;
+
+  /// Screen-reader level of a risk chip on an approval card (ENG-C06)
+  ///
+  /// In en, this message translates to:
+  /// **'Medium risk'**
+  String get chatRiskLevelMedium;
+
+  /// Screen-reader level of a risk chip on an approval card (ENG-C06)
+  ///
+  /// In en, this message translates to:
+  /// **'Low risk'**
+  String get chatRiskLevelLow;
+
   /// Confirmation card: chatRiskCommand
   ///
   /// In en, this message translates to:

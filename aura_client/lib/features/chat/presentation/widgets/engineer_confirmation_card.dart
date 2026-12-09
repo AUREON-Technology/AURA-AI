@@ -524,20 +524,44 @@ class _RiskChip extends StatelessWidget {
       'medium' => scheme.tertiary,
       _ => scheme.outline,
     };
-    return Tooltip(
-      message: flag.text,
-      child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: AuraSpacing.sm, vertical: 2),
-        decoration: BoxDecoration(
-          color: color.withValues(alpha: 0.12),
-          border: Border.all(color: color),
-          borderRadius: BorderRadius.circular(AuraRadius.sm),
-        ),
-        child: Semantics(
-          label: flag.text,
-          child: Text(
-            _label(context),
-            style: Theme.of(context).textTheme.labelSmall?.copyWith(color: color, fontWeight: FontWeight.w600),
+    // ENG-C06 (audit 2026-12-08): the level is not carried by colour alone -- high and medium
+    // carry an icon, and a screen reader hears the level in words, once (the tooltip is excluded).
+    final l10n = context.l10n;
+    final level = switch (flag.level) {
+      'high' => l10n.chatRiskLevelHigh,
+      'medium' => l10n.chatRiskLevelMedium,
+      _ => l10n.chatRiskLevelLow,
+    };
+    final icon = switch (flag.level) {
+      'high' => Icons.warning_amber_rounded,
+      'medium' => Icons.info_outline,
+      _ => null,
+    };
+    return Semantics(
+      label: '$level: ${flag.text}',
+      excludeSemantics: true,
+      child: Tooltip(
+        message: flag.text,
+        excludeFromSemantics: true,
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: AuraSpacing.sm, vertical: 2),
+          decoration: BoxDecoration(
+            color: color.withValues(alpha: 0.12),
+            border: Border.all(color: color),
+            borderRadius: BorderRadius.circular(AuraRadius.sm),
+          ),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              if (icon != null) ...[
+                Icon(icon, size: 12, color: color),
+                const SizedBox(width: AuraSpacing.xs),
+              ],
+              Text(
+                _label(context),
+                style: Theme.of(context).textTheme.labelSmall?.copyWith(color: color, fontWeight: FontWeight.w600),
+              ),
+            ],
           ),
         ),
       ),

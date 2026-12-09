@@ -26,10 +26,23 @@ _SECRET_PATH = re.compile(
 )
 
 
+#: Env-file names that are shared on purpose and hold no secrets (as the daemon's `isSecretFile`).
+_ENV_EXAMPLE_WORDS = ("example", "sample", "template", "dist")
+
+
 def is_secret_path(path: str | None) -> bool:
     """Whether ``path`` looks like a file of secrets (``.env``, keys, certificates, credentials). Its
-    change is counted but its body is never stored or shown to the phone."""
-    return bool(path) and _SECRET_PATH.search(str(path).replace("\\", "/")) is not None
+    change is counted but its body is never stored or shown to the phone.
+
+    A name *ending* in ``.env`` (``prod.env``, ``local.env``) counts too, as it does in the
+    daemon's ``isSecretFile`` -- unless it is an example such as ``sample.env`` (audit 2026-12-08)."""
+    if not path:
+        return False
+    normalised = str(path).replace("\\", "/")
+    if _SECRET_PATH.search(normalised) is not None:
+        return True
+    name = normalised.rsplit("/", 1)[-1].lower()
+    return name.endswith(".env") and not any(word in name for word in _ENV_EXAMPLE_WORDS)
 
 #: A run's stored diff and the per-stream text of a live step frame are bounded.
 MAX_RUN_DIFF_CHARS = 16 * 1024

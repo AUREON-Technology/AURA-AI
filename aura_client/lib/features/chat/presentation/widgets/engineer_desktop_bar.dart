@@ -57,9 +57,9 @@ class EngineerDesktopBar extends ConsumerWidget {
               Icon(Icons.computer_outlined, size: 16, color: palette.textSecondary),
               const SizedBox(width: AuraSpacing.sm),
               Expanded(child: content),
+              // Standard density: a 48 dp target (audit 2026-12-08, ENG-C06).
               IconButton(
                 tooltip: l10n.engineerDesktopRefresh,
-                visualDensity: VisualDensity.compact,
                 icon: Icon(Icons.refresh, size: 18, color: palette.textSecondary),
                 onPressed: () => ref.invalidate(hostFoldersProvider),
               ),

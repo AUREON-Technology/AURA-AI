@@ -488,7 +488,7 @@ class ExecutionEngine:
                     ] if slots > 0 else []
                     # A step held for its backoff may be a tainting step that has not run yet:
                     # it counts as in flight for ordering, or a gated step could start before it.
-                    candidates = self._taint_ordered(
+                    candidates = await self._taint_ordered(
                         ready[:slots], context,
                         inflight=[
                             *(s for _, s in in_flight.values()),
@@ -625,7 +625,7 @@ class ExecutionEngine:
             # Unknown tool: the registry refuses it at dispatch; it neither taints nor is gated.
             return None
 
-    def _taint_ordered(
+    async def _taint_ordered(
         self, batch: Sequence[PlanStep], context: ToolContext,
         inflight: Sequence[PlanStep] = (),
     ) -> Sequence[PlanStep]:
@@ -646,6 +646,18 @@ class ExecutionEngine:
         """
         if context.tainted:
             return batch
+        # A `workspace_local` side effect is gated too when it would run on the person's own
+        # computer, as policy rules (`tools/policy.py`, host-routed in a tainted context). Without
+        # this, such a write could start beside a tainting step and pass against a still-clean
+        # context (audit 2026-12-08, ENG-B07). Asked of the registry once per batch.
+        ask = getattr(self._tools, "runs_on_user_machine", None)
+        on_machine = bool(await ask(context)) if ask is not None else False
+
+        def taint_gated(spec: Any) -> bool:
+            return spec is not None and spec.side_effecting and (
+                not spec.workspace_local or on_machine
+            )
+
         if inflight:
             # Rolling scheduler: a tainting step already running will taint the context when it
             # returns, so a taint-gated step must not start until it has (same rule as a batch).
@@ -654,11 +666,7 @@ class ExecutionEngine:
                 for s in inflight
             )
             if running_tainting:
-                return [
-                    step for step in batch
-                    if not ((spec := self._tool_spec(step)) is not None
-                            and spec.side_effecting and not spec.workspace_local)
-                ]
+                return [step for step in batch if not taint_gated(self._tool_spec(step))]
         if len(batch) < 2:
             return batch
         specs = [self._tool_spec(step) for step in batch]
@@ -668,10 +676,7 @@ class ExecutionEngine:
         ]
         if not tainting:
             return batch
-        gated = {
-            i for i, spec in enumerate(specs)
-            if spec is not None and spec.side_effecting and not spec.workspace_local
-        }
+        gated = {i for i, spec in enumerate(specs) if taint_gated(spec)}
         if not gated:
             return batch
         ungated = [step for i, step in enumerate(batch) if i not in gated]
