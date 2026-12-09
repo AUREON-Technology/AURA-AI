@@ -100,7 +100,11 @@ class TestIsSecretPath:
 
         for path in (".env", "config/.env.production", "prod.env", "deploy/local.ENV"):
             assert is_secret_path(path), path
-        for path in ("sample.env", "env.example.env", ".env.example", "src/environment.py", "README.md"):
+        # The example exemption is for the ``*.env`` suffix rule only. A ``.env.*`` name stays
+        # withheld whatever follows the dot (the older, stricter rule), ``.env.example`` included:
+        # its body is not shown, which errs on the safe side.
+        assert is_secret_path(".env.example")
+        for path in ("sample.env", "env.example.env", "src/environment.py", "README.md"):
             assert not is_secret_path(path), path
 
 
