@@ -134,6 +134,18 @@ class _EngineerConfirmationCardState extends ConsumerState<EngineerConfirmationC
     });
   }
 
+  /// Refuses [calls] and, when the refusal did not reach the server, says so (ENG-C05). The card
+  /// is gone by then (resolved locally first), so the messenger and palette are read up front.
+  Future<void> _reject(List<PendingToolCall> calls) async {
+    final messenger = ScaffoldMessenger.maybeOf(context);
+    final palette = AuraPalette.of(context);
+    final message = context.l10n.engineerRejectNotDelivered;
+    final delivered = await ref.read(chatViewModelProvider.notifier).rejectTools(calls);
+    if (!delivered && messenger != null) {
+      AuraSnackbar.showOn(messenger, palette: palette, message: message, kind: AuraSnackbarKind.error);
+    }
+  }
+
   @override
   void dispose() {
     _expiryTimer?.cancel();
@@ -309,8 +321,7 @@ class _EngineerConfirmationCardState extends ConsumerState<EngineerConfirmationC
                     // Each takes half the card: a long label ends in an ellipsis, not an overflow.
                     expand: true,
                     variant: AuraButtonVariant.secondary,
-                    onPressed: widget.onCancel ??
-                        () => ref.read(chatViewModelProvider.notifier).rejectTools(pending),
+                    onPressed: widget.onCancel ?? () => _reject(pending),
                   ),
                 ),
                 if (!hideApprove) const SizedBox(width: AuraSpacing.md),

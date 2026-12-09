@@ -8286,6 +8286,10 @@ class AppLocalizationsAr extends AppLocalizations {
   String get engineerApprovalExpired => 'الموافقة دي انتهت. مفيش حاجة اتنفّذت.';
 
   @override
+  String get engineerRejectNotDelivered =>
+      'مقدرناش نبلّغ السيرفر إنك رفضت. لحد ما تنتهي صلاحيته، الإجراء ده لسه ممكن يتوافق عليه من أجهزتك التانية.';
+
+  @override
   String engineerApprovalRunsOnComputer(String folder) {
     return 'هيتنفّذ على الكمبيوتر بتاعك، في $folder';
   }

@@ -28,7 +28,7 @@ No P0 or P1 defect in code paths that can be exercised locally remains unfixed, 
 - **The documented trust-channel gap is already closed.** `03-turn-pipeline.md` still described it as open: the LLM summary rode on SYSTEM and taint was not persisted. The code fixed both under KAN-101 (§7.3), and the doc is now corrected.
 - **The daemon's core containment holds.** Its fixes since 2026-11-17 hold (task-key escape, revocation, Windows backslash, the 2 MiB read cap, the pairing role check). Its suite: **706 passed, 0 failed**.
 
-**What this run fixed** (12 changes, each with a regression test, §11):
+**What this run fixed** (15 changes, each with a regression test, §11; the last three were added on 2026-12-09):
 
 | ID | Severity | What was wrong |
 |---|---|---|
@@ -41,6 +41,9 @@ No P0 or P1 defect in code paths that can be exercised locally remains unfixed, 
 | ENG-D01 | P2 | An untrusted daemon folder printed `.env` and keys without approval. |
 | ENG-C03 | P2 | Phones showed a daemon UI that cannot work there. |
 | ENG-C04 | P2 | An expired approval card kept an enabled Approve. |
+| ENG-B06 | P2 | A `git_diff` covering a `.env` or key stored that file's hunks in the run ledger and `/engineering/runs`. |
+| ENG-D07 | P2 | The daemon let a credential folder (`~/.ssh`, `~/.aws`, ...) or a folder holding its own config be granted as a root. |
+| ENG-C05 | P2 | A Deny that never reached the server looked settled, while the call stayed approvable from other devices. |
 | ENG-B04 | P3 | The run history showed failed commands as succeeded. |
 | ENG-D03 | P3 | A `base_branch` value could inject a git option. |
 | Docs | — | `03-turn-pipeline.md` and `05-engineer-agent.md` corrected. |
@@ -102,8 +105,9 @@ The backend is architecturally sound and well tested at unit level.
 
 Defects found and fixed: ENG-B01 to B05.
 
+Also fixed: ENG-B06. A secret file's hunks are now dropped per file from `git_diff` text, in both the stored diff and the transcript.
+
 Open:
-- ENG-B06 (P2): `git_diff` output for secret files is stored in the run ledger.
 - ENG-B07 (P3): taint ordering skips host-routed workspace-local tools.
 - ENG-B08 (P3): consent changes are not audited, and `GET /engineering/runs` has no rate limit.
 - ENG-B09 (P3, suspected): a claim key can outlive its record after a failed delete.
@@ -117,12 +121,9 @@ Open:
 - Web correctly hides the local daemon.
 - Cloud availability is driven by the server and stated honestly.
 
-**Fixed:** ENG-C01 to C04.
+**Fixed:** ENG-C01 to C05. In ENG-C05, a Deny the server did not take now shows an error saying the call stays approvable elsewhere. Its second half was a false positive: after a partial approve, the server re-holds the deselected calls under fresh ids (`PendingConfirmationStore.claim`), so they are offered again, not lost.
 
 **Open:**
-- **ENG-C05 (P2), reject paths:**
-  - A failed reject only prints to the debug log.
-  - A deselected call is dropped without a server reject.
 - **ENG-C06 (P3), small accessibility items:**
   - Two refresh buttons are smaller than 48 dp.
   - The risk chip shows its level by colour only.
@@ -151,9 +152,9 @@ No console code changed, so its suites were not re-run here (§9).
 - Approval is re-fingerprinted after the wait.
 - The control server is loopback-only, checks the Host header and compares its token in constant time.
 
-**Fixed:** ENG-D01, ENG-D03. ENG-D02 was suspected but disproved, and is now pinned by a test.
+**Fixed:** ENG-D01, ENG-D03 and ENG-D07. ENG-D02 was suspected but disproved, and is now pinned by a test.
 
-**Open, owner decisions:** ENG-D04, D05, D06 (P1), D07 (P2). See §7.
+**Open, owner decisions:** ENG-D04, D05, D06 (P1). See §7.
 
 ## 5. Functional assessment (workflows)
 
@@ -205,7 +206,7 @@ Schema validation and policy (capability, taint, sensitivity) happen in `ToolReg
 | Side-effecting call or `git_push` | Held; approval is bound to the call digest |
 | Tainted or quarantined turn | `workspace_local` tools become gated when host-routed (`policy.py`); taint survives into later turns via history (KAN-101) |
 | Expired approval | Server refuses; the client card now flips at expiry (ENG-C04) |
-| Rejected approval | Not executed. Client gap ENG-C05: a failed reject is silent |
+| Rejected approval | Not executed. A reject the server did not take is now reported to the person (ENG-C05) |
 | Repeated approval | One use; a second claim is refused |
 | Approval after consent was withdrawn | Refused **without** spending the approval (ENG-B02) |
 | Resume after reconnect | Approval ids survive; daemon approvals are cancelled when the connection drops |
@@ -275,8 +276,8 @@ The assets are:
 | ENG-B03 | P2 | Sandbox handle cache keyed by a header-suppliable correlation id (cross-user handle) | **Fixed** |
 | ENG-B01 | P2 | Another user's repository name in eviction notes (HTTP and model output) | **Fixed** (deletion policy: OD-1) |
 | ENG-D01 | P2 | Untrusted folder: `cat .env`, `head id_rsa`, `grep -r KEY .` ran without approval | **Fixed** |
-| ENG-B06 | P2 | `git_diff` of secret files is stored in the run ledger and returned by `/engineering/runs` | Open (needs secret-path filtering of diff hunks) |
-| ENG-D07 | P2 | The root denylist is exact-match. `~/.ssh`, `~/.aws` or the daemon's own config dir can be granted, exposing the device token | Open |
+| ENG-B06 | P2 | `git_diff` of secret files is stored in the run ledger and returned by `/engineering/runs` | **Fixed** |
+| ENG-D07 | P2 | The root denylist is exact-match. `~/.ssh`, `~/.aws` or the daemon's own config dir can be granted, exposing the device token | **Fixed**: protected trees are refused as roots (equal, inside or containing), and `requireContained` refuses any path resolving into one, which also covers older stored grants |
 | ENG-B07 | P3 | Taint ordering treats host-routed workspace-local tools as ungated | Open |
 | ENG-D03 | P3 | `base_branch` was passed positionally to git | **Fixed** |
 | D-P3s | P3 | Token in argv for `auth set-token`; macOS case folding; FIFO read can block; no local unpair command; orphaned commands up to 15 minutes | Open |
@@ -330,12 +331,14 @@ Every command ran on this Windows host, from this worktree, except where marked.
 | Suite | Command | Result |
 |---|---|---|
 | Daemon, analyze | `cd aura_hostd; dart analyze --fatal-infos` | **No issues** (before and after the changes) |
-| Daemon, full | `dart test -j 2` | **706 passed, 0 failed, 0 skipped** (after the changes; includes 7 new tests) |
+| Daemon, full | `dart test -j 2` | **711 passed, 0 failed** (after the ENG-D07 change, 2026-12-09; it was 706 before it) |
 | Daemon, changed files | `dart test -j 1 test/command_policy_test.dart test/file_ops_test.dart test/git_service_test.dart` | First run: 1 failure, my own new test's matcher (ENG-D02 was disproved). Fixed and included in the full run above |
 | Client, touched files | `flutter test --concurrency=1` over `cloud_session_page_test`, `web_capabilities_test`, `web_daemon_notice_test`, `host_daemon_trust_label_test`, `remote_control_toggle_test`, `repair_flow_test` | **50 passed, 0 failed** |
 | Client, red before the fix | `flutter test test/features/engineering/cloud_session_page_test.dart` (fix not yet applied) | 2 new tests failed as expected (revision, post_hoc); 11 passed |
 | Client, card and approval tests | `flutter test --concurrency=1` over the six files above + `engineer_confirmation_card_test`, `features/chat/engineer_approval_gate_test` | **88 passed, 0 failed** (after the last edit) |
-| Client, analyze | `flutter analyze` on the 13 changed Dart files | **No issues found** |
+| Client, analyze | `flutter analyze` on the 13 changed Dart files, then on the 6 files ENG-C05 touched | **No issues found** (both) |
+| Client, ENG-C05 | `flutter test --concurrency=1` over `engineer_confirmation_card_test`, `chat_confirmation_binding_test`, `features/chat/server_approvals_test`, `chat_robustness_test`, `features/chat/engineer_approval_gate_test` | **73 passed, 0 failed** |
+| Backend, ENG-B06 | `pytest` over `test_engineer_output_secrets`, `test_engineer_runs`, `test_remote_control` | All new tests pass. 1 failure, which also fails on `HEAD` (Windows `O_DIRECTORY`). The new ledger test fails on `HEAD` |
 | Backend, changed areas | `pytest` over `test_engineer_consent`, `test_workspace_manager`, `test_engineer_runs`, `test_confirmation_binding`, `test_history_summary_taint`, `logic_invariants/test_checkpoint_taint` | **108 passed, 3 failed** |
 | Backend, the 3 failures on unmodified `HEAD` | same file, in a clean worktree at `1b7a8ac5` | **The same 3 fail**: `os.O_DIRECTORY` and `/proc/meminfo` do not exist on Windows. Pre-existing and Windows-local |
 | Backend, broad Engineer set | `pytest` over 32 Engineer unit files, 3 integration files, `tests/security`, and 4 architecture files (§9.1) | 1719 passed, 33 failed, 58 errors, 10 skipped. **Every failure and error also fails on unmodified `HEAD`** (§9.1) |
@@ -383,9 +386,9 @@ Every command ran on this Windows host, from this worktree, except where marked.
 | ENG-D01 | P2 | daemon | Untrusted tier printed secret files | `command_policy.dart` allowlist | Secrets to backend and model | `isSecretFile` only in `read_file` | Named and scanned secret check for content readers → approval | `command_policy_test.dart` (4 new) |
 | ENG-C03 | P2 | client | Daemon UI on phones | `web_capabilities.dart` | A non-working UI that looks functional | Gate was web-only | Desktop-platform gate + phone wording | `web_capabilities_test`, `web_daemon_notice_test` |
 | ENG-C04 | P2 | client | Expiry computed once per build | `engineer_confirmation_card.dart:159` | Enabled Approve after expiry | No rebuild | Timer at `expiresAt` | card test (1 new) |
-| ENG-C05 | P2 | client | Silent reject failure; deselected calls dropped | `chat_repository.dart:765,1005` | Calls stay approvable elsewhere | Best-effort reject | Open | — |
-| ENG-B06 | P2 | backend | Secret diffs in the ledger | `domain/engineer_output.py:156-159` | Secret exposure in history | `path=None` for `git_diff` | Open: filter hunks with `is_secret_path` | — |
-| ENG-D07 | P2 | daemon | Root denylist exact-match | `containment.dart:253-261` | Device token exposure if `~/.config` is granted | Exact match | Open: deny overlap with the config and credential dirs | — |
+| ENG-C05 | P2 | client | Silent reject failure (the "deselected calls dropped" half was a false positive) | `chat_repository.dart` `rejectPendingCalls`, `rejectServerHeld` | Calls stay approvable elsewhere without the person knowing | Failures only reached `debugPrint` | `_refuseOnServer` returns whether it was delivered (404 and 409 count as delivered); the card and the server-approvals banner show an error | `chat_confirmation_binding_test` (3 asserts), card tests (2 new) |
+| ENG-B06 | P2 | backend | Secret diffs in the ledger | `domain/engineer_output.py` `run_detail`, `kernel._record_engineer_runs` | Secret exposure in history | `path=None` for `git_diff`, so the guard never fired | `withhold_secret_diffs()` drops a secret file's hunks per file, keeps its header | `test_engineer_output_secrets.py` (6 new), `test_engineer_runs.py` (1 new; red on `HEAD`) |
+| ENG-D07 | P2 | daemon | Root denylist exact-match | `containment.dart` | Device token exposure if `~/.config` is granted | Exact match | `defaultProtectedTrees()`; refused in `addRoot` and `requireContained` | `containment_test.dart` (5 new) |
 | ENG-A01 | P2 | admin | No Engineer operator view | agent survey | Ops blind without SQL | No admin routes | Open (product) | — |
 | ENG-B04 | P3 | backend | Failed commands recorded as succeeded | `kernel._record_engineer_runs` | Misleading history | `report.ok` ignores the exit code | `_failed_exit(blocks)` | `test_engineer_runs.py` (3 parametrized) |
 | ENG-D03 | P3 | daemon | `base_branch` option injection | `git_service.dart` `createWorktree` | git option injection | Positional argument | Refuse empty or `-`-prefixed | `git_service_test.dart` (1 new) |
@@ -453,11 +456,11 @@ The scores reflect evidence gathered here, not confidence.
 | Tool execution | 65 | `ToolRegistry` path, unit tests | Live runners unverified |
 | Local execution | 60 | Daemon 706 passed; routing fixed | D04–D07, no real-device E2E |
 | Server workspaces | 20 | Units only | GAP-025, OD-1 |
-| Security | 55 | Fixes B01–B05, D01, D03 | D04–D06 (P1), B06, D07 |
+| Security | 60 | Fixes B01–B06, D01, D03, D07 | D04–D06 (P1) |
 | API integration | 70 | Contracts traced; C01 fixed | No live WS/SSE |
-| Flutter UX | 65 | Widget tests | C05, C06; no device run |
+| Flutter UX | 67 | Widget tests | C06; no device run |
 | Admin UX | 15 | Retention card and audit log only | A01 |
-| Host daemon | 70 | Full suite green | D04–D07 |
+| Host daemon | 72 | Full suite green (711) | D04–D06 |
 | Reliability | 45 | Budgets, cancellation, refusals tested | No fault injection against real infrastructure |
 | Test coverage | 70 | Broad unit coverage, new regression tests | No E2E |
 | Deployment readiness | 30 | Live health 200 | Phase J, CI gaps (CB-44), `main` unprotected |
@@ -477,8 +480,5 @@ The scores reflect evidence gathered here, not confidence.
 - **OD-5:** Move the daemon control token off disk (pipe or fd to the IDE), or add a human-only challenge for approve, trust and grant?
 
 After the blockers, the remaining non-blocking work, in order:
-- ENG-B06 (secret diffs);
-- ENG-D07 (root denylist);
-- ENG-C05 (reject paths);
 - ENG-A01 (operator view);
 - the P3 items.

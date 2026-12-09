@@ -2315,6 +2315,7 @@
   "engineerCloudSessionNotFound": "جلسة السحابة دي مبقتش موجودة.",
   "engineerApprovalExpires": "بتنتهي {when}",
   "engineerApprovalExpired": "الموافقة دي انتهت. مفيش حاجة اتنفّذت.",
+  "engineerRejectNotDelivered": "مقدرناش نبلّغ السيرفر إنك رفضت. لحد ما تنتهي صلاحيته، الإجراء ده لسه ممكن يتوافق عليه من أجهزتك التانية.",
   "engineerApprovalRunsOnComputer": "هيتنفّذ على الكمبيوتر بتاعك، في {folder}",
   "engineerApprovalRunsOnServer": "هيتنفّذ على سيرفر AURA، مش على الكمبيوتر بتاعك",
   "engineerApproveBlockedOffline": "مينفعش توافق دلوقتي: الكمبيوتر بتاعك مش متصل. لو وافقت هتضيع الموافقة دي قبل ما تتنفّذ.",

@@ -33,7 +33,7 @@ from datetime import datetime, timezone
 from typing import Any, AsyncIterator, Awaitable, Callable, Mapping, Sequence
 
 from ..context.engine import ContextEngine, ContextRequest, AssembledContext
-from ..domain.engineer_output import run_detail
+from ..domain.engineer_output import run_detail, withhold_secret_diffs
 from ..domain.errors import (
     AllProvidersFailedError,
     AuraError,
@@ -2257,6 +2257,9 @@ class AIKernel:
             if report.tool in ("github_create_branch", "git_commit"):
                 match = _SHA_RE.search(text)
                 commit_sha = match.group(1) if match else None
+            # A diff's secret-file hunks are dropped before anything is stored (ENG-B06).
+            if report.tool == "git_diff":
+                text = withhold_secret_diffs(text)
             sandbox_transcript = (
                 text if report.tool in
                 ("write_file", "edit_file", "run_command", "git_diff", "git_commit",

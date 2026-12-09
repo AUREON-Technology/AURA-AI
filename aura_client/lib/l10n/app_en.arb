@@ -9651,6 +9651,8 @@
   "@engineerApprovalExpires": {"description": "Phone Engineer tab (WP-06)", "placeholders": {"when": {"type": "String"}}},
   "engineerApprovalExpired": "This approval has expired. Nothing was run.",
   "@engineerApprovalExpired": {"description": "Phone Engineer tab (WP-06)"},
+  "engineerRejectNotDelivered": "Couldn't tell the server you said no. Until it expires, this action can still be approved from your other devices.",
+  "@engineerRejectNotDelivered": {"description": "Shown when a Deny did not reach the server (audit 2026-12-08, ENG-C05)"},
   "engineerApprovalRunsOnComputer": "Runs on your computer, in {folder}",
   "@engineerApprovalRunsOnComputer": {
     "description": "Phone Engineer tab approval card: where the approved calls run (audit 2026-12-08)",

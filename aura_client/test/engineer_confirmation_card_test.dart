@@ -5,6 +5,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:aura_client/core/design_system/design_system.dart';
 import 'package:aura_client/features/chat/data/chat_repository.dart';
 import 'package:aura_client/features/chat/data/turn_meta.dart';
+import 'package:aura_client/features/chat/presentation/chat_view_model.dart';
 import 'package:aura_client/features/chat/presentation/widgets/engineer_confirmation_card.dart';
 import 'package:aura_client/features/chat/presentation/widgets/github_branch_summary.dart';
 import 'package:aura_client/features/chat/presentation/widgets/sandbox_diff_view.dart';
@@ -54,6 +55,41 @@ Future<void> _pumpWhere(WidgetTester tester, ApprovalRunsOn? runsOn) async {
     ),
   );
   await tester.pumpAndSettle();
+}
+
+class _RejectingViewModel extends ChatViewModel {
+  _RejectingViewModel(this.delivered);
+  final bool delivered;
+  final rejected = <PendingToolCall>[];
+
+  @override
+  Future<bool> rejectTools(List<PendingToolCall> calls) async {
+    rejected.addAll(calls);
+    return delivered;
+  }
+}
+
+Future<_RejectingViewModel> _pumpDeny(WidgetTester tester, {required bool delivered}) async {
+  final vm = _RejectingViewModel(delivered);
+  const call = PendingToolCall(
+    callId: 'step_s1', tool: 'run_command', arguments: {'command': 'rm -r build'}, turnId: 't1',
+    approvalId: 'a1',
+  );
+  await tester.pumpWidget(ProviderScope(
+    overrides: [chatViewModelProvider.overrideWith(() => vm)],
+    child: MaterialApp(
+      theme: AuraThemeV2.dark,
+      home: Scaffold(
+        body: SingleChildScrollView(
+          child: EngineerConfirmationCard(turnId: 't1', calls: const [call], approveDeny: true),
+        ),
+      ),
+    ),
+  ));
+  await tester.pumpAndSettle();
+  await tester.tap(find.text('Deny'));
+  await tester.pumpAndSettle();
+  return vm;
 }
 
 void main() {
@@ -371,5 +407,18 @@ void main() {
     await tester.pump(const Duration(seconds: 3));
 
     expect(find.byKey(const Key('approval-blocked')), findsOneWidget);
+  });
+
+  // ENG-C05 (audit 2026-12-08): a Deny that never reached the server used to look settled.
+  testWidgets('a Deny the server did not take says the action is still approvable elsewhere',
+      (tester) async {
+    final vm = await _pumpDeny(tester, delivered: false);
+    expect(vm.rejected, hasLength(1));
+    expect(find.textContaining("Couldn't tell the server you said no"), findsOneWidget);
+  });
+
+  testWidgets('a Deny the server took shows no warning', (tester) async {
+    await _pumpDeny(tester, delivered: true);
+    expect(find.textContaining("Couldn't tell the server"), findsNothing);
   });
 }

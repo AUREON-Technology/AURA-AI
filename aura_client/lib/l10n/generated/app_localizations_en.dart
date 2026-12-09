@@ -8287,6 +8287,10 @@ class AppLocalizationsEn extends AppLocalizations {
       'This approval has expired. Nothing was run.';
 
   @override
+  String get engineerRejectNotDelivered =>
+      'Couldn\'t tell the server you said no. Until it expires, this action can still be approved from your other devices.';
+
+  @override
   String engineerApprovalRunsOnComputer(String folder) {
     return 'Runs on your computer, in $folder';
   }

@@ -51,6 +51,11 @@ class _FakeTools:
             category=ToolCategory.DEVELOPMENT, sensitivity=ToolSensitivity.CONFIDENTIAL,
             side_effecting=True, required_capability="engineer_agent",
         ),
+        "git_diff": ToolSpec(
+            name="git_diff", description="d",
+            category=ToolCategory.DEVELOPMENT, sensitivity=ToolSensitivity.CONFIDENTIAL,
+            required_capability="engineer_agent",
+        ),
         "calculator": ToolSpec(
             name="calculator", description="d", category=ToolCategory.UTILITY,
         ),
@@ -151,6 +156,31 @@ class TestRecordEngineerRuns:
         runs = await store.list_for_user(UserId("u1"))
         assert runs[0].status == expected
         assert runs[0].blocks[0]["exit_code"] == exit_code
+
+    async def test_a_git_diff_row_never_stores_a_secret_file_s_body(self) -> None:
+        """ENG-B06 (audit 2026-12-08): neither the stored diff, its blocks nor the transcript
+        keeps a ``.env``'s hunks; the other files of the same diff are kept."""
+        store = InMemoryEngineerRunStore()
+        diff = (
+            "diff --git a/app.py b/app.py\n--- a/app.py\n+++ b/app.py\n@@ -1 +1 @@\n-a\n+b\n"
+            "diff --git a/.env b/.env\n--- a/.env\n+++ b/.env\n@@ -1 +1 @@\n"
+            "-TOKEN=old-not-real\n+TOKEN=new-not-real"
+        )
+        step = PlanStep(
+            id=StepId("s1"), kind=StepKind.TOOL, tool="git_diff", description="diff",
+        ).started().succeeded(diff, 5.0)
+        outcome = _outcome((step,), [_ToolReport(call_id="step_s1", tool="git_diff", ok=True)])
+
+        await _kernel(store)._record_engineer_runs(
+            TurnRequest(message="m", user_id=UserId("u1")),
+            TurnId("t1"), CorrelationId("c1"), "engineer", outcome,
+        )
+
+        run = (await store.list_for_user(UserId("u1")))[0]
+        stored = " ".join([run.diff or "", run.sandbox_transcript or ""]
+                          + [str(b.get("diff") or "") for b in run.blocks])
+        assert "new-not-real" not in stored and "old-not-real" not in stored
+        assert "+b" in (run.diff or "")
 
     async def test_a_pending_confirmation_records_as_pending_not_failed(self) -> None:
         store = InMemoryEngineerRunStore()

@@ -13984,6 +13984,12 @@ abstract class AppLocalizations {
   /// **'This approval has expired. Nothing was run.'**
   String get engineerApprovalExpired;
 
+  /// Shown when a Deny did not reach the server (audit 2026-12-08, ENG-C05)
+  ///
+  /// In en, this message translates to:
+  /// **'Couldn\'t tell the server you said no. Until it expires, this action can still be approved from your other devices.'**
+  String get engineerRejectNotDelivered;
+
   /// Phone Engineer tab approval card: where the approved calls run (audit 2026-12-08)
   ///
   /// In en, this message translates to:
