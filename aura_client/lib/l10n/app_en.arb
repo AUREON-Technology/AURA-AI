@@ -2316,7 +2316,7 @@
   "@terminalGrantWorkspace": {
     "description": "IDE terminal: workspace not granted to the daemon"
   },
-  "terminalUntrusted": "Workspace is not trusted. Trust it from the Host panel to use the terminal.",
+  "terminalUntrusted": "Workspace is not trusted. Trust it in the daemon settings to use the terminal.",
   "@terminalUntrusted": {
     "description": "IDE terminal: workspace not trusted"
   },

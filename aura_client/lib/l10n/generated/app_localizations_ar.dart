@@ -1726,7 +1726,7 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String get terminalUntrusted =>
-      'مساحة الشغل دي مش موثوقة. خليها موثوقة من لوحة الـ Host عشان تستخدم التيرمينال.';
+      'مساحة الشغل دي مش موثوقة. خليها موثوقة من إعدادات الـ Daemon عشان تستخدم التيرمينال.';
 
   @override
   String get terminalStarting => 'التيرمينال بيشتغل...';

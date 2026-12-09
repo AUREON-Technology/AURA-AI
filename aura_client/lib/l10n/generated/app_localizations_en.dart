@@ -1729,7 +1729,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get terminalUntrusted =>
-      'Workspace is not trusted. Trust it from the Host panel to use the terminal.';
+      'Workspace is not trusted. Trust it in the daemon settings to use the terminal.';
 
   @override
   String get terminalStarting => 'Starting terminal...';

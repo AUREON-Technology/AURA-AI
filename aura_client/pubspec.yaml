@@ -117,6 +117,11 @@ dev_dependencies:
   flutter_launcher_icons: ^0.13.1
   flutter_test:
     sdk: flutter
+  # Desktop IDE end-to-end tests (integration_test/, scripts/e2e_desktop_ide.ps1). The second
+  # package lets a run send the app's files into a sandbox instead of the person's profile.
+  integration_test:
+    sdk: flutter
+  path_provider_platform_interface: ^2.1.2
 
   # The "flutter_lints" package below contains a set of recommended lints to
   # encourage good coding practices. The lint set provided by the package is

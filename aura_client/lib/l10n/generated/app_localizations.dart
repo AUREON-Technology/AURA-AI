@@ -3191,7 +3191,7 @@ abstract class AppLocalizations {
   /// IDE terminal: workspace not trusted
   ///
   /// In en, this message translates to:
-  /// **'Workspace is not trusted. Trust it from the Host panel to use the terminal.'**
+  /// **'Workspace is not trusted. Trust it in the daemon settings to use the terminal.'**
   String get terminalUntrusted;
 
   /// IDE terminal: session starting

@@ -90,6 +90,9 @@ class SyncEngine extends Notifier<SyncState> {
     state = SyncState.syncing;
     try {
       final result = await ref.read(syncClientProvider).synchronize();
+      // The engine may be gone by now (the app closing, a sign-out rebuilding it): its state is
+      // not ours to set any more, and nobody is awaiting this to hear about it.
+      if (!ref.mounted) return;
       if (result.ok) {
         state = SyncState.synced;
         return;
@@ -104,7 +107,7 @@ class SyncEngine extends Notifier<SyncState> {
           state = SyncState.offline;
       }
     } catch (_) {
-      state = SyncState.error;
+      if (ref.mounted) state = SyncState.error;
     }
   }
 }

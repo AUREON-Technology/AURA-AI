@@ -202,18 +202,30 @@ class _DesktopMenuBarState extends ConsumerState<DesktopMenuBar> {
   /// The last focus outside the menus, which the Edit commands act on.
   FocusNode? _lastOutside;
 
+  /// Changes whenever a font finishes loading, to build the bar afresh. Flutter's text keeps the
+  /// width it reported for the font it had, and the menu bar sizes every item by that width, so a
+  /// font that arrives after the first frame (the app fetches its font on a fresh profile) left
+  /// each label too narrow for its text and wrapped. A new bar measures the new font.
+  int _fontsVersion = 0;
+
   @override
   void initState() {
     super.initState();
     FocusManager.instance.addListener(_trackFocus);
+    PaintingBinding.instance.systemFonts.addListener(_fontsChanged);
     _trackFocus();
   }
 
   @override
   void dispose() {
+    PaintingBinding.instance.systemFonts.removeListener(_fontsChanged);
     FocusManager.instance.removeListener(_trackFocus);
     _menuArea.dispose();
     super.dispose();
+  }
+
+  void _fontsChanged() {
+    if (mounted) setState(() => _fontsVersion++);
   }
 
   void _trackFocus() {
@@ -300,15 +312,18 @@ class _DesktopMenuBarState extends ConsumerState<DesktopMenuBar> {
       includeSemantics: false,
       child: SizedBox(
         height: height,
-        child: MenuBar(
-          style: const MenuStyle(
-            backgroundColor: WidgetStatePropertyAll(Colors.transparent),
-            surfaceTintColor: WidgetStatePropertyAll(Colors.transparent),
-            shadowColor: WidgetStatePropertyAll(Colors.transparent),
-            elevation: WidgetStatePropertyAll(0),
-            padding: WidgetStatePropertyAll(EdgeInsets.zero),
+        child: KeyedSubtree(
+          key: ValueKey(_fontsVersion),
+          child: MenuBar(
+            style: const MenuStyle(
+              backgroundColor: WidgetStatePropertyAll(Colors.transparent),
+              surfaceTintColor: WidgetStatePropertyAll(Colors.transparent),
+              shadowColor: WidgetStatePropertyAll(Colors.transparent),
+              elevation: WidgetStatePropertyAll(0),
+              padding: WidgetStatePropertyAll(EdgeInsets.zero),
+            ),
+            children: children,
           ),
-          children: children,
         ),
       ),
     );

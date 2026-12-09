@@ -159,7 +159,7 @@ class _GitPanelState extends ConsumerState<GitPanel> {
 
   /// The height the git view's fixed rows and a little of the list under them (history and files)
   /// need. Given less, the view scrolls as a whole instead of overflowing.
-  static const _minGitViewHeight = 440.0;
+  static const _minGitViewHeight = 488.0;
   static const _conflictHeaderHeight = 56.0;
   static const _conflictRowHeight = 44.0;
 
@@ -258,36 +258,50 @@ class _GitPanelState extends ConsumerState<GitPanel> {
                 ),
                 Padding(
                   padding: const EdgeInsets.symmetric(horizontal: AuraSpacing.md),
-                  child: Row(
+                  // Two groups that wrap: the sidebar is too narrow for all five on one line
+                  // (F10), where Branch was cut off.
+                  child: Wrap(
+                    alignment: WrapAlignment.spaceBetween,
+                    crossAxisAlignment: WrapCrossAlignment.center,
                     children: [
-                      _SyncButton(
-                        icon: Icons.cloud_download,
-                        tooltip: context.l10n.gitFetchTooltip,
-                        busy: git.busy,
-                        onPressed: () => ref.read(gitNotifierProvider.notifier).fetch(),
+                      Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          _SyncButton(
+                            icon: Icons.cloud_download,
+                            tooltip: context.l10n.gitFetchTooltip,
+                            busy: git.busy,
+                            onPressed: () => ref.read(gitNotifierProvider.notifier).fetch(),
+                          ),
+                          _SyncButton(
+                            icon: Icons.arrow_downward,
+                            tooltip: context.l10n.gitPullTooltip,
+                            busy: git.busy,
+                            onPressed: () => ref.read(gitNotifierProvider.notifier).pull(),
+                          ),
+                          _SyncButton(
+                            icon: Icons.arrow_upward,
+                            tooltip: context.l10n.gitPushTooltip,
+                            busy: git.busy,
+                            onPressed: () => ref.read(gitNotifierProvider.notifier).push(),
+                          ),
+                        ],
                       ),
-                      _SyncButton(
-                        icon: Icons.arrow_downward,
-                        tooltip: context.l10n.gitPullTooltip,
-                        busy: git.busy,
-                        onPressed: () => ref.read(gitNotifierProvider.notifier).pull(),
-                      ),
-                      _SyncButton(
-                        icon: Icons.arrow_upward,
-                        tooltip: context.l10n.gitPushTooltip,
-                        busy: git.busy,
-                        onPressed: () => ref.read(gitNotifierProvider.notifier).push(),
-                      ),
-                      const Spacer(),
-                      TextButton.icon(
-                        icon: const Icon(Icons.call_merge, size: 16),
-                        label: Text(context.l10n.gitMerge),
-                        onPressed: git.busy || git.branches.length < 2 ? null : _showMergeDialog,
-                      ),
-                      TextButton.icon(
-                        icon: const Icon(Icons.add, size: 16),
-                        label: Text(context.l10n.gitBranch),
-                        onPressed: git.busy ? null : _showCreateBranchDialog,
+                      // Wraps too: longer labels (another language, a wider font) would not
+                      // fit side by side either.
+                      Wrap(
+                        children: [
+                          TextButton.icon(
+                            icon: const Icon(Icons.call_merge, size: 16),
+                            label: Text(context.l10n.gitMerge),
+                            onPressed: git.busy || git.branches.length < 2 ? null : _showMergeDialog,
+                          ),
+                          TextButton.icon(
+                            icon: const Icon(Icons.add, size: 16),
+                            label: Text(context.l10n.gitBranch),
+                            onPressed: git.busy ? null : _showCreateBranchDialog,
+                          ),
+                        ],
                       ),
                     ],
                   ),
@@ -328,20 +342,25 @@ class _GitPanelState extends ConsumerState<GitPanel> {
                 ),
                 Padding(
                   padding: const EdgeInsets.all(AuraSpacing.md),
-                  child: AuraButton(
-                    label: git.busy ? context.l10n.gitWorking : context.l10n.gitCommit,
-                    expand: true,
-                    onPressed: staged.isEmpty || git.busy || _messageController.text.trim().isEmpty
-                        ? null
-                        : () async {
-                            final committed =
-                                await ref.read(gitNotifierProvider.notifier).commit(_messageController.text.trim());
-                            if (!committed || !mounted) return;
-                            _messageController.clear();
-                            if (_historyExpanded) {
-                              await ref.read(gitNotifierProvider.notifier).loadLog(all: true);
-                            }
-                          },
+                  // Listens to the message itself: typing repaints nothing else, so the button
+                  // used to stay disabled until something unrelated rebuilt the panel.
+                  child: ValueListenableBuilder<TextEditingValue>(
+                    valueListenable: _messageController,
+                    builder: (context, message, _) => AuraButton(
+                      label: git.busy ? context.l10n.gitWorking : context.l10n.gitCommit,
+                      expand: true,
+                      onPressed: staged.isEmpty || git.busy || message.text.trim().isEmpty
+                          ? null
+                          : () async {
+                              final committed =
+                                  await ref.read(gitNotifierProvider.notifier).commit(_messageController.text.trim());
+                              if (!committed || !mounted) return;
+                              _messageController.clear();
+                              if (_historyExpanded) {
+                                await ref.read(gitNotifierProvider.notifier).loadLog(all: true);
+                              }
+                            },
+                    ),
                   ),
                 ),
                 Expanded(
