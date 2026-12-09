@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart' show DateFormat;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -29,6 +31,26 @@ import 'sandbox_terminal_view.dart';
 /// Confirming sends the selected calls' server-issued approval ids, bound to this card's turn
 /// (F-04). A call without an approval id cannot be confirmed, and Confirm is disabled while
 /// that conversation has a reply streaming -- a send then would be dropped, losing the approval.
+/// Where an approved call will run, shown so a person approving a command knows whose machine it
+/// touches. Pass it only when it is certain: a turn that carries a folder on the person's computer
+/// runs there or is refused when that computer is not connected -- never moved to the server
+/// (audit 2026-12-08, ENG-B05). A turn without a folder can still reach a connected computer, so
+/// [RunsOnServer] is for a caller that knows, such as a server-run cloud session.
+sealed class ApprovalRunsOn {
+  const ApprovalRunsOn();
+}
+
+/// On the person's own computer, in [folder] (its path as the desktop app sent it).
+final class RunsOnComputer extends ApprovalRunsOn {
+  const RunsOnComputer(this.folder);
+  final String folder;
+}
+
+/// On AURA's server (a server workspace, or GitHub through the server), not the person's computer.
+final class RunsOnServer extends ApprovalRunsOn {
+  const RunsOnServer();
+}
+
 class EngineerConfirmationCard extends ConsumerStatefulWidget {
   const EngineerConfirmationCard({
     super.key,
@@ -40,7 +62,11 @@ class EngineerConfirmationCard extends ConsumerStatefulWidget {
     this.approveDeny = false,
     this.expiresAt,
     this.approveBlock,
+    this.runsOn,
   });
+
+  /// Where the approved calls run; null shows nothing (Copilot's card, live voice).
+  final ApprovalRunsOn? runsOn;
 
   /// When the held call stops being approvable (the Engineer tab shows it; Copilot's card passes
   /// none and looks as before). At or past it the card says so and offers no Approve.
@@ -79,8 +105,38 @@ class _EngineerConfirmationCardState extends ConsumerState<EngineerConfirmationC
   bool _giving = false;
   bool _sending = false;
 
+  /// Rebuilds the card the moment its approval expires (audit 2026-12-08, ENG-C04). "Expired" is
+  /// computed in [build], so without this a card left open past its deadline kept an enabled
+  /// Approve, and tapping it only spent a request on an approval the server already refuses.
+  Timer? _expiryTimer;
+
+  @override
+  void initState() {
+    super.initState();
+    _scheduleExpiry();
+  }
+
+  @override
+  void didUpdateWidget(covariant EngineerConfirmationCard oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.expiresAt != widget.expiresAt) _scheduleExpiry();
+  }
+
+  void _scheduleExpiry() {
+    _expiryTimer?.cancel();
+    _expiryTimer = null;
+    final at = widget.expiresAt;
+    if (at == null) return;
+    final wait = at.difference(DateTime.now());
+    if (wait.isNegative) return; // already expired: the next build says so
+    _expiryTimer = Timer(wait + const Duration(milliseconds: 50), () {
+      if (mounted) setState(() {});
+    });
+  }
+
   @override
   void dispose() {
+    _expiryTimer?.cancel();
     _feedback.dispose();
     super.dispose();
   }
@@ -196,6 +252,30 @@ class _EngineerConfirmationCardState extends ConsumerState<EngineerConfirmationC
                     _deselected.add(id);
                   }
                 }),
+              ),
+            ],
+            if (widget.runsOn case final runsOn?) ...[
+              const SizedBox(height: AuraSpacing.sm),
+              Row(
+                key: const Key('approval-runs-on'),
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Icon(
+                    runsOn is RunsOnComputer ? Icons.computer_outlined : Icons.cloud_outlined,
+                    size: 18,
+                    color: AuraPalette.of(context).textSecondary,
+                  ),
+                  const SizedBox(width: AuraSpacing.xs),
+                  Expanded(
+                    child: Text(
+                      switch (runsOn) {
+                        RunsOnComputer(:final folder) => context.l10n.engineerApprovalRunsOnComputer(folder),
+                        RunsOnServer() => context.l10n.engineerApprovalRunsOnServer,
+                      },
+                      style: Theme.of(context).textTheme.bodySmall,
+                    ),
+                  ),
+                ],
               ),
             ],
             if (expiresAt != null && !expired) ...[

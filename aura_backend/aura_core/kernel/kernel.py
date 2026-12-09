@@ -155,6 +155,15 @@ _FAILED_LINE = re.compile(r"^Failed: (.{1,200}?) \(([a-z_]{1,48})\)\s*$", re.M)
 # `github_create_branch`'s result text ends "... (<sha[:7]>)" -- best-effort extraction, not a
 # guarantee every tool's prose embeds a SHA in this exact shape.
 _SHA_RE = re.compile(r"\(([0-9a-f]{7,40})\)\s*$")
+
+
+def _failed_exit(blocks: Sequence[Mapping[str, Any]]) -> bool:
+    """Whether a recorded call's command or test block reports a non-zero exit code. ``None``
+    (no exit code: the result could not be parsed, or the tool has none) is not a failure."""
+    return any(
+        block.get("type") in ("command", "test") and block.get("exit_code") not in (None, 0)
+        for block in blocks
+    )
 #: ADR-030 Phase 4: a session is "clean" while none of its turns was SENSITIVE. Stored as a
 #: positive marker so that losing it (eviction, a Redis restart) fails *closed*: a session whose
 #: marker is missing but which has history is treated as having been sensitive.
@@ -2255,6 +2264,11 @@ class AIKernel:
                 else None
             )
             detail = run_detail(report.tool, report.arguments, text, ok=bool(report.ok))
+            if status is EngineerRunStatus.SUCCEEDED and _failed_exit(detail["blocks"]):
+                # `run_command` reports its exit code in the result text instead of raising, so
+                # the call "succeeds" for any exit (audit 2026-12-08, ENG-B04). The history row
+                # says what the command did: a non-zero exit is a failure, not a green row.
+                status = EngineerRunStatus.FAILED
             rows.append(EngineerRun(
                 id=EngineerRunId.new(),
                 user_id=request.user_id,
@@ -3499,6 +3513,13 @@ class AIKernel:
                     "the custom agent this action was proposed by no longer exists; ask again",
                     details={"reason": "custom_agent_gone"},
                 )
+        # Consent is checked against the held turn's own persona here, before anything is
+        # restored or spent (audit 2026-12-08, ENG-B02). Checked only after the claim, a person
+        # who withdrew consent and then tapped Approve was refused *and* lost the held call: the
+        # one-shot approval was already consumed. The turn re-checks after the claim as well.
+        await self._require_engineer_consent(
+            replace(request, agent=held.agent, custom_agent=custom_agent)
+        )
         holds = self._deps.approval_holds
         if holds is not None:
             # ADR-072 WP-06: restore the saved workspace (or refuse: expired, lost) *before* the

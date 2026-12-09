@@ -206,9 +206,22 @@ class _CloudSessionPageState extends ConsumerState<CloudSessionPage> {
       case 'token':
         final t = frame.data['text'];
         if (t is String && reply != null) reply.text += t;
+      // The output guard runs after the tokens streamed (03-turn-pipeline §3.2). A `revision`
+      // carries the whole corrected answer -- redacted, or with an unbacked claim noted -- and
+      // replaces what was shown, never appends to it, exactly as the chat stream does.
+      case 'revision':
+        final t = frame.data['text'];
+        if (t is String && reply != null) reply.text = t;
       case 'error':
+        if (reply == null) break;
+        // `post_hoc`: the streamed answer was withheld after it was shown. It must not stay on
+        // screen with the error under it; the reply becomes the withheld notice instead.
+        if (frame.data['post_hoc'] == true) {
+          reply.text = context.l10n.chatWithheldNotice;
+          break;
+        }
         final message = frame.data['message'];
-        if (message is String && message.isNotEmpty && reply != null) {
+        if (message is String && message.isNotEmpty) {
           reply.text += reply.text.isEmpty ? message : '\n$message';
         }
       // `step`, `actions`, `citations`, the loop's own frames and any type this app does not know

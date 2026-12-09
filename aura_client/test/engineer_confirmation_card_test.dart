@@ -35,6 +35,27 @@ Future<void> _pump(WidgetTester tester, List<PendingToolCall> pending, {String? 
   await tester.pumpAndSettle();
 }
 
+Future<void> _pumpWhere(WidgetTester tester, ApprovalRunsOn? runsOn) async {
+  const call = PendingToolCall(
+    callId: 'step_s1', tool: 'run_command', arguments: {'command': 'pytest -q'}, turnId: 't1',
+  );
+  await tester.pumpWidget(
+    ProviderScope(
+      child: MaterialApp(
+        theme: AuraThemeV2.dark,
+        home: Scaffold(
+          body: SingleChildScrollView(
+            child: EngineerConfirmationCard(
+              turnId: 't1', calls: const [call], approveDeny: true, runsOn: runsOn,
+            ),
+          ),
+        ),
+      ),
+    ),
+  );
+  await tester.pumpAndSettle();
+}
+
 void main() {
   testWidgets('renders nothing when there are no pending calls', (tester) async {
     await _pump(tester, const []);
@@ -304,5 +325,51 @@ void main() {
     final old = PendingToolCall.fromJson({'call_id': 'c', 'tool': 'x'});
     expect(old.headline, isNull);
     expect(old.riskFlags, isEmpty);
+  });
+
+  // Audit 2026-12-08: a person approving a command must be told whose machine it touches.
+  testWidgets('a held call on the computer says so, with its folder', (tester) async {
+    await _pumpWhere(tester, const RunsOnComputer(r'C:\code\shop'));
+    expect(find.byKey(const Key('approval-runs-on')), findsOneWidget);
+    expect(find.text(r'Runs on your computer, in C:\code\shop'), findsOneWidget);
+  });
+
+  testWidgets('a held call on the server says it is not the computer', (tester) async {
+    await _pumpWhere(tester, const RunsOnServer());
+    expect(find.text("Runs on AURA's server, not on your computer"), findsOneWidget);
+  });
+
+  testWidgets('a card given no location says nothing about one', (tester) async {
+    await _pumpWhere(tester, null);
+    expect(find.byKey(const Key('approval-runs-on')), findsNothing);
+  });
+
+  testWidgets('a card left open past its expiry stops offering Approve without a rebuild from outside',
+      (tester) async {
+    const call = PendingToolCall(
+      callId: 'step_s1', tool: 'run_command', arguments: {'command': 'pytest -q'}, turnId: 't1',
+      approvalId: 'a1',
+    );
+    await tester.pumpWidget(ProviderScope(
+      child: MaterialApp(
+        theme: AuraThemeV2.dark,
+        home: Scaffold(
+          body: SingleChildScrollView(
+            child: EngineerConfirmationCard(
+              turnId: 't1', calls: const [call], approveDeny: true,
+              expiresAt: DateTime.now().add(const Duration(seconds: 2)),
+            ),
+          ),
+        ),
+      ),
+    ));
+    await tester.pump();
+    expect(find.byKey(const Key('approval-blocked')), findsNothing);
+
+    // Real time must pass for DateTime.now(); the card's own timer then rebuilds it.
+    await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 2200)));
+    await tester.pump(const Duration(seconds: 3));
+
+    expect(find.byKey(const Key('approval-blocked')), findsOneWidget);
   });
 }

@@ -5908,6 +5908,10 @@ class AppLocalizationsEn extends AppLocalizations {
       'A browser can\'t run the AURA desktop daemon. Install the desktop app on your computer and pair it there. Once it\'s paired, turn on remote control and the Engineer can use it from here.';
 
   @override
+  String get phoneDaemonUnavailableMessage =>
+      'A phone can\'t run the AURA desktop daemon. Install the desktop app on your computer and pair it there. Once it\'s paired, turn on remote control and the Engineer can use it from here.';
+
+  @override
   String get webGetDesktopApp => 'Get the desktop app';
 
   @override
@@ -8281,6 +8285,15 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get engineerApprovalExpired =>
       'This approval has expired. Nothing was run.';
+
+  @override
+  String engineerApprovalRunsOnComputer(String folder) {
+    return 'Runs on your computer, in $folder';
+  }
+
+  @override
+  String get engineerApprovalRunsOnServer =>
+      'Runs on AURA\'s server, not on your computer';
 
   @override
   String get engineerApproveBlockedOffline =>

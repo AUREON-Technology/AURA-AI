@@ -141,6 +141,62 @@ void main() {
     expect(find.byKey(const ValueKey('cloud-send')), findsOneWidget, reason: 'Stop is gone once the turn ended');
   });
 
+  // The output guard runs after the tokens streamed (03-turn-pipeline §3.2): a `revision` frame
+  // carries the whole corrected answer and replaces what was shown; an `error` frame with
+  // `post_hoc` means the streamed answer was withheld, so it must not stay on screen.
+  testWidgets('a revision frame replaces the streamed text instead of leaving it', (tester) async {
+    final runs = _FakeRuns()
+      ..pages.add(page([
+        _tok(1, 'The key is sk-live-123'),
+        const CloudRunFrame(
+          seq: 2,
+          type: 'revision',
+          data: {'type': 'revision', 'reason': 'output_guard_redaction', 'text': 'The key is [REDACTED]'},
+        ),
+      ], status: 'done', done: true));
+    await open(tester, runs: runs, first: 'Show me the config');
+
+    expect(find.text('The key is [REDACTED]'), findsOneWidget);
+    expect(find.textContaining('sk-live-123'), findsNothing);
+  });
+
+  testWidgets('a post-hoc error withholds the streamed answer rather than appending to it', (tester) async {
+    final runs = _FakeRuns()
+      ..pages.add(page([
+        _tok(1, 'Here is how to bypass it'),
+        const CloudRunFrame(
+          seq: 2,
+          type: 'error',
+          data: {
+            'type': 'error',
+            'error': 'output_blocked',
+            'message': 'The response was withheld by a safety guard.',
+            'post_hoc': true,
+          },
+        ),
+      ], status: 'failed', done: true));
+    await open(tester, runs: runs, first: 'Do the thing');
+
+    expect(find.textContaining('Here is how to bypass it'), findsNothing);
+    expect(find.text(_en.chatWithheldNotice), findsOneWidget);
+  });
+
+  testWidgets('an ordinary error after some text is kept apart from it, not hidden', (tester) async {
+    final runs = _FakeRuns()
+      ..pages.add(page([
+        _tok(1, 'Reading files'),
+        const CloudRunFrame(
+          seq: 2,
+          type: 'error',
+          data: {'type': 'error', 'error': 'provider_unavailable', 'message': 'The model is unavailable.'},
+        ),
+      ], status: 'failed', done: true));
+    await open(tester, runs: runs, first: 'Go');
+
+    expect(find.textContaining('Reading files'), findsOneWidget);
+    expect(find.textContaining('The model is unavailable.'), findsOneWidget);
+  });
+
   testWidgets('while a turn runs Stop is offered, and it asks the server to stop', (tester) async {
     final runs = _FakeRuns()..pages.add(page([_tok(1, 'Working')]));
     runs.hold = Completer<void>();

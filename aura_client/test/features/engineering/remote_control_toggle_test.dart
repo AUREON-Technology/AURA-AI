@@ -73,7 +73,7 @@ void main() {
   bool shown(WidgetTester tester) => tester.widget<Switch>(toggle()).value;
 
   final surfaces = <String, Widget>{
-    'daemon page': const HostDaemonPage(),
+    'daemon page': const HostDaemonPage(platform: TargetPlatform.windows),
     'IDE Host panel': const Scaffold(body: SingleChildScrollView(child: HostPanel())),
     // The desktop app is the IDE only, and the Host panel hides once the daemon is connected:
     // this card is where a paired computer's switch lives (mobile-desktop split).

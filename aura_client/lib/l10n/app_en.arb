@@ -7870,6 +7870,10 @@
   "@webDaemonUnavailableMessage": {
     "description": "Web only: why the daemon page is unavailable and what to do"
   },
+  "phoneDaemonUnavailableMessage": "A phone can't run the AURA desktop daemon. Install the desktop app on your computer and pair it there. Once it's paired, turn on remote control and the Engineer can use it from here.",
+  "@phoneDaemonUnavailableMessage": {
+    "description": "Phone app only: why the Engineer daemon page is unavailable on a phone and what to do"
+  },
   "webGetDesktopApp": "Get the desktop app",
   "@webGetDesktopApp": {
     "description": "Web only: button that opens the desktop installer page"
@@ -9647,6 +9651,13 @@
   "@engineerApprovalExpires": {"description": "Phone Engineer tab (WP-06)", "placeholders": {"when": {"type": "String"}}},
   "engineerApprovalExpired": "This approval has expired. Nothing was run.",
   "@engineerApprovalExpired": {"description": "Phone Engineer tab (WP-06)"},
+  "engineerApprovalRunsOnComputer": "Runs on your computer, in {folder}",
+  "@engineerApprovalRunsOnComputer": {
+    "description": "Phone Engineer tab approval card: where the approved calls run (audit 2026-12-08)",
+    "placeholders": {"folder": {"type": "String"}}
+  },
+  "engineerApprovalRunsOnServer": "Runs on AURA's server, not on your computer",
+  "@engineerApprovalRunsOnServer": {"description": "Phone Engineer tab approval card: the approved calls run server-side (audit 2026-12-08)"},
   "engineerApproveBlockedOffline": "Can't approve now: your computer isn't connected. Approving would use up this approval before it could run.",
   "@engineerApproveBlockedOffline": {"description": "Phone Engineer tab (WP-06)"},
   "engineerApproveBlockedRemoteOff": "Can't approve now: control from the phone is off on your computer. Turn it on in AURA on the computer first.",

@@ -158,6 +158,10 @@ bool _escapesReadOnlyTier(String command, {String? workspaceRoot, String? cwd}) 
     }
     if (candidates.any(_leavesWorkspace)) return true;
   }
+  // A secret file named as an operand of a verb that prints contents (`cat .env`, `head id_rsa`)
+  // leaves the read-only tier for approval, as `read_file` refuses it (audit 2026-12-08,
+  // ENG-D01): the output goes to the backend, and from there into a model's context.
+  if (_readsNamedSecret(command)) return true;
   if (workspaceRoot == null) return false;
   final base = cwd ?? workspaceRoot;
   if (pathOutsideWorkspace(command, workspaceRoot: workspaceRoot, cwd: base) != null) return true;
@@ -269,9 +273,13 @@ bool _mayFollowLinkOutside(String command, String workspaceRoot, String cwd) {
     }
   }
 
+  // A recursive or globbed read by a verb that prints contents also leaves the tier when the
+  // folders it reads hold a secret file (`grep -r KEY .` over a checkout with a `.env`).
+  final secrets = _contentReaders.contains(verb);
   var budget = _maxScannedEntries;
   for (final (folder, deep) in scans) {
-    final (outside, remaining) = _treeReachesOutside(folder, workspaceRoot, deep: deep, budget: budget);
+    final (outside, remaining) =
+        _treeReachesOutside(folder, workspaceRoot, deep: deep, budget: budget, secrets: secrets);
     if (outside) return true;
     budget = remaining;
   }
@@ -365,6 +373,7 @@ List<String> _operands(List<String> args, Set<String> valueOptions) {
   String workspaceRoot, {
   required bool deep,
   required int budget,
+  bool secrets = false,
 }) {
   bool inside(String path) => p.equals(path, workspaceRoot) || p.isWithin(workspaceRoot, path);
   final start = _physicalPath(folder);
@@ -388,6 +397,8 @@ List<String> _operands(List<String> args, Set<String> valueOptions) {
         if (deep && FileSystemEntity.isDirectorySync(target)) pending.add((target, true));
       } else if (deep && entry is Directory) {
         pending.add((entry.path, true));
+      } else if (secrets && entry is File && isSecretFile(entry.path)) {
+        return (true, budget);
       }
     }
   }
@@ -1065,3 +1076,15 @@ bool isSecretFile(String path) {
       normalised.toLowerCase().endsWith('/.docker/config.json');
 }
 
+/// Read-only-tier verbs that print a file's contents. `ls`, `wc` and `file` print names, counts or
+/// a type, never the contents, so a secret file next to them is no reason to ask.
+const Set<String> _contentReaders = {'cat', 'head', 'tail', 'grep', 'egrep', 'fgrep'};
+
+/// Whether [command] is a content-printing verb with a secret file (see [isSecretFile]) among its
+/// non-option words. Errs towards asking: `grep .env README.md` asks too, since `.env` could be
+/// either the pattern or a file.
+bool _readsNamedSecret(String command) {
+  final words = _wordsWithGlobs(command);
+  if (words.isEmpty || !_contentReaders.contains(words.first.word)) return false;
+  return words.skip(1).any((w) => !w.word.startsWith('-') && isSecretFile(w.word));
+}

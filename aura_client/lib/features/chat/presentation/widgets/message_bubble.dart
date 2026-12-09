@@ -130,6 +130,10 @@ class MessageBubble extends ConsumerWidget {
       turnId: turnId,
       conversationId: message.conversationId,
       approveDeny: true,
+      // Said only when certain: a turn carrying a folder on the computer runs there or is refused
+      // (ENG-B05). One without a folder may still reach a connected computer, so the card does
+      // not guess; it would need the server to say where each held call runs.
+      runsOn: turnMeta.workspaceRoot != null ? RunsOnComputer(turnMeta.workspaceRoot!) : null,
       expiresAt: approvalExpiry(
         serverExpiresAt: id == null ? null : serverExpiry?[id],
         raisedAt: message.createdAt,

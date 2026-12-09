@@ -46,6 +46,11 @@ class _FakeTools:
             category=ToolCategory.DEVELOPMENT, sensitivity=ToolSensitivity.CONFIDENTIAL,
             side_effecting=True, required_capability="engineer_agent",
         ),
+        "run_command": ToolSpec(
+            name="run_command", description="d",
+            category=ToolCategory.DEVELOPMENT, sensitivity=ToolSensitivity.CONFIDENTIAL,
+            side_effecting=True, required_capability="engineer_agent",
+        ),
         "calculator": ToolSpec(
             name="calculator", description="d", category=ToolCategory.UTILITY,
         ),
@@ -116,6 +121,36 @@ class TestRecordEngineerRuns:
         runs = await store.list_for_user(UserId("u1"))
         assert runs[0].branch == "feature/x"
         assert runs[0].commit_sha == "abc1234"
+
+    @pytest.mark.parametrize(("exit_code", "expected"), [
+        (0, EngineerRunStatus.SUCCEEDED),
+        (2, EngineerRunStatus.FAILED),
+        (-9, EngineerRunStatus.FAILED),
+    ])
+    async def test_a_command_is_recorded_by_its_exit_code(self, exit_code, expected) -> None:
+        """``run_command`` returns its exit code in the result text rather than raising, so the
+        tool call itself "succeeds" for any exit. The history must still say the command failed
+        (audit 2026-12-08, ENG-B04): a red build shown as a green row is a false success."""
+        store = InMemoryEngineerRunStore()
+        args = {"command": "pytest -q"}
+        step = PlanStep(
+            id=StepId("s1"), kind=StepKind.TOOL, tool="run_command", description="test",
+            arguments=args,
+        ).started().succeeded(
+            f"exit_code={exit_code}\n--- stdout ---\n\n--- stderr ---\nboom", 5.0,
+        )
+        outcome = _outcome(
+            (step,), [_ToolReport(call_id="step_s1", tool="run_command", ok=True, arguments=args)],
+        )
+
+        await _kernel(store)._record_engineer_runs(
+            TurnRequest(message="m", user_id=UserId("u1")),
+            TurnId("t1"), CorrelationId("c1"), "engineer", outcome,
+        )
+
+        runs = await store.list_for_user(UserId("u1"))
+        assert runs[0].status == expected
+        assert runs[0].blocks[0]["exit_code"] == exit_code
 
     async def test_a_pending_confirmation_records_as_pending_not_failed(self) -> None:
         store = InMemoryEngineerRunStore()

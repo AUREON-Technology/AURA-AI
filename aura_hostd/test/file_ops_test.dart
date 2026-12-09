@@ -219,6 +219,35 @@ void main() {
     });
   });
 
+  // Pins that the approval wait re-checks containment (`_awaitWriteApproval`): the audit of
+  // 2026-12-08 suspected a check-then-write race here (ENG-D02) and this showed it is closed.
+  group('write_file in an untrusted workspace (ENG-D02)', () {
+    test('an approved write is refused if its folder became a link out of the root meanwhile',
+        () async {
+      final outside = Directory(p.join(tempDir.path, 'outside'))..createSync();
+      Directory(at('src')).createSync();
+      final future = handler.writeFile({'path': at('src/app.txt'), 'content': 'payload'});
+      final pending = await nextApproval();
+
+      // While the person decides, `src` is replaced by a link to a folder outside the root.
+      Directory(at('src')).deleteSync();
+      Link(at('src')).createSync(outside.path);
+      approvals.respond(pending.id, true);
+
+      await expectLater(future, throwsA(anything));
+      expect(File(p.join(outside.path, 'app.txt')).existsSync(), isFalse);
+    }, skip: _noSymlinks);
+
+    test('an approved write with nothing changed is written', () async {
+      final future = handler.writeFile({'path': at('notes.txt'), 'content': 'hello'});
+      final pending = await nextApproval();
+      approvals.respond(pending.id, true);
+
+      expect(await future, {'bytes_written': 5});
+      expect(file('notes.txt').readAsStringSync(), 'hello');
+    });
+  });
+
   group('rename_file in a trusted workspace', () {
     setUp(() => roots.setTrusted(workspaceDir.path, true));
 

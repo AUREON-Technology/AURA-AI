@@ -9882,6 +9882,12 @@ abstract class AppLocalizations {
   /// **'A browser can\'t run the AURA desktop daemon. Install the desktop app on your computer and pair it there. Once it\'s paired, turn on remote control and the Engineer can use it from here.'**
   String get webDaemonUnavailableMessage;
 
+  /// Phone app only: why the Engineer daemon page is unavailable on a phone and what to do
+  ///
+  /// In en, this message translates to:
+  /// **'A phone can\'t run the AURA desktop daemon. Install the desktop app on your computer and pair it there. Once it\'s paired, turn on remote control and the Engineer can use it from here.'**
+  String get phoneDaemonUnavailableMessage;
+
   /// Web only: button that opens the desktop installer page
   ///
   /// In en, this message translates to:
@@ -13977,6 +13983,18 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'This approval has expired. Nothing was run.'**
   String get engineerApprovalExpired;
+
+  /// Phone Engineer tab approval card: where the approved calls run (audit 2026-12-08)
+  ///
+  /// In en, this message translates to:
+  /// **'Runs on your computer, in {folder}'**
+  String engineerApprovalRunsOnComputer(String folder);
+
+  /// Phone Engineer tab approval card: the approved calls run server-side (audit 2026-12-08)
+  ///
+  /// In en, this message translates to:
+  /// **'Runs on AURA\'s server, not on your computer'**
+  String get engineerApprovalRunsOnServer;
 
   /// Phone Engineer tab (WP-06)
   ///

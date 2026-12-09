@@ -1,0 +1,484 @@
+# Engineer module: audit, remediation and readiness
+
+- **Date:** 2026-12-08
+- **Branch:** `Anas/aura-engineer-module-audit-867966`, from `main` at `1b7a8ac5` (#481). Nothing is committed or pushed.
+- **Method:** the `module-readiness` skill (`~/.claude/skills/module-readiness/SKILL.md`), applied to the whole Engineer module.
+  - The skill defaults to DISCOVER and stops before implementing. The request for this audit explicitly asked for safe in-scope fixes without unnecessary questions, so this run is FULL mode with implementation pre-approved.
+  - Owner-level questions are not asked here. They are listed as open decisions in §13.
+- **Baselines:**
+  - The five diagrams in `docs/architecture/diagrams/` (01–05).
+  - ADR-006, 011, 013, 014 and 016.
+  - The two earlier Engineer readiness runs: `docs/module-readiness/engineer-agent/desktop-github/2026-11-17/` and `.../cloud-sessions/2026-12-06/`.
+  - `docs/status/`.
+- **Machine:** Windows 11, about 0.1 GB free on `C:`, and 0.1 to 3.7 GB of free commit memory during the run. Most of that memory was held by a system `svchost` process.
+  - All test temp files and logs went to `E:\aura_audit_tmp\eng\`.
+  - Suites ran one process at a time. A full backend `pytest` (about 68 minutes here, with Windows-only failures, per earlier runs) was **not** run.
+
+## 1. Executive summary
+
+**Decision: NOT READY.** Two items keep it there:
+- **No runtime proof for the server path (P0).** Server-side workspaces (Path B, Phase J / GAP-025) have no runtime evidence: `deploy/scripts/verify-engineer-workspaces.sh` has never produced a report. It could not run here: Docker Desktop does not start on this machine, and the VPS deploy path was removed on 2026-12-05.
+- **Daemon trust-boundary weaknesses (P1).** Three need owner decisions (§13).
+
+No P0 or P1 defect in code paths that can be exercised locally remains unfixed, apart from the three daemon items. But a release verdict cannot rest on local tests alone.
+
+**What is solid, with evidence:**
+- **Layering holds.** Hexagonal layering and the architecture fitness tests pass (§9).
+- **Approvals are well built.** The confirmation design binds each approval to a call digest, one use, the owner and the session. Resumed calls cannot differ from the approved one (`execution/confirmations.py`, `test_confirmation_binding.py`).
+- **The documented trust-channel gap is already closed.** `03-turn-pipeline.md` still described it as open: the LLM summary rode on SYSTEM and taint was not persisted. The code fixed both under KAN-101 (§7.3), and the doc is now corrected.
+- **The daemon's core containment holds.** Its fixes since 2026-11-17 hold (task-key escape, revocation, Windows backslash, the 2 MiB read cap, the pairing role check). Its suite: **706 passed, 0 failed**.
+
+**What this run fixed** (12 changes, each with a regression test, §11):
+
+| ID | Severity | What was wrong |
+|---|---|---|
+| ENG-B05 | P1 | A desktop-targeted turn could silently run in a server scratch sandbox and "succeed" while the user's files were untouched. |
+| ENG-C01 | P1 | The cloud session page appended guard-withheld answers instead of withholding them. It also ignored redaction revisions. |
+| ENG-C02 | P1 | The approval card never said where a command would run. It now says so for desktop-folder turns, the case that can be told for certain (partial; see §10). |
+| ENG-B01 | P2 | One user's workspace open reported another user's repository name. |
+| ENG-B02 | P2 | Consent was checked after a one-shot approval was spent. |
+| ENG-B03 | P2 | The sandbox handle cache was keyed only by a client-suppliable id. |
+| ENG-D01 | P2 | An untrusted daemon folder printed `.env` and keys without approval. |
+| ENG-C03 | P2 | Phones showed a daemon UI that cannot work there. |
+| ENG-C04 | P2 | An expired approval card kept an enabled Approve. |
+| ENG-B04 | P3 | The run history showed failed commands as succeeded. |
+| ENG-D03 | P3 | A `base_branch` value could inject a git option. |
+| Docs | — | `03-turn-pipeline.md` and `05-engineer-agent.md` corrected. |
+
+**Biggest remaining weaknesses:**
+1. **No live Engineer turn was verified.** Production reports a healthy `claude1` provider, but the routes need a token this audit did not have.
+2. **Phase J has no proof** (above).
+3. **A trusted daemon folder is not a containment boundary.** Combined with the agent being able to read the daemon's control token, an agent in a trusted folder can approve its own queued actions (ENG-D04/D06).
+4. **The operator console has no Engineer page at all** (ENG-A01).
+
+## 2. Architecture assessment
+
+| Rule (from 02-backend-layers) | Evidence | Result |
+|---|---|---|
+| `domain/`, `ports/` are stdlib-only; engines never import adapters; SDKs are imported lazily | `tests/architecture/test_dependency_rules.py` | PASS (§9) |
+| No runtime DDL; Alembic is the only schema authority | `tests/architecture/test_no_runtime_ddl.py` | PASS |
+| No unsanctioned inference vendor | `tests/architecture/test_no_external_inference.py` | PASS |
+| Workspace-local tools are pinned | `tests/architecture/test_workspace_local_tools.py` | PASS |
+| Tools run only through planning and execution (ADR-006) | `kernel.py` comments and `test_agentic_loop.py`; a model's `tool_calls` frames are informational | PASS (code and tests) |
+| The gateway never `docker exec`s; the socket proxy has `EXEC=0` | `tests/unit/test_sandbox_exec_surface.py` | PASS for unit level; live: UNVERIFIABLE |
+
+**Intended versus actual (deviations found):**
+- **`03-turn-pipeline.md` §3.3 was stale.** It drew the summary on SYSTEM. The code puts it on DATA, fenced with a nonce, even inside the system-role history message (`domain/context.py::render`). Fixed in the doc.
+- **`05-engineer-agent.md` implied the server path is chosen only when the desktop route does not apply.** In the code, *any* turn without a connected daemon fell to the server sandbox, including turns about a desktop folder (ENG-B05). The code is fixed and the doc now states the rule.
+- **The ADR-013 host-wide eviction policy predates customers.** It deletes the least recently used workspace *of anyone* on the shared Docker path. Customers can now reach the sandbox per request (ADR-072, `tools/cloud_gate.py`). The per-person path (`_open_for_person`) does not do this, but the shared path does. This is an owner decision (OD-1); only the disclosure was fixed.
+
+## 3. Feature inventory
+
+Status vocabulary:
+- **Complete:** built and covered by passing tests run here.
+- **Partial:** a part is missing.
+- **Unverified:** built, but not exercised beyond units.
+- **Inaccessible:** built, but no user can reach it.
+
+| Feature | Backend | Flutter | Admin | Daemon | API | Status | Tests (run here) | Findings |
+|---|---|---|---|---|---|---|---|---|
+| Persona listing and resolution | `agents/registry.py`, `kernel._resolve_agent` | Engineer tab entry (`persona_picker.dart`), `/engineer-history` | none | — | `GET /agents` | Complete | `test_require_engineer`, `test_engineer_role_grants` | — |
+| Consent (Anthropic) | `kernel._require_engineer_consent`, `adapters/*engineer_consent*` | `engineer_consent_sheet.dart`, `ensureEngineerConsent` | none | — | `GET/POST/DELETE /engineering/consent` | Complete | `test_engineer_consent` (+1 new) | ENG-B02 fixed; consent changes unaudited (ENG-B08) |
+| Role and plan gating | `security/role_capabilities.py`, `v3.admit_turn`, `tools/cloud_gate.py` | locked or unservable states | plan `engineer` flag typed, not shown | — | inside turns | Complete | `test_engineer_for_customers_config`, `integration/test_engineer_for_customers` | — |
+| Agentic loop and budgets | `execution/agentic_loop.py` (tool 216, risk 864, 8 iterations, token budget) | `step_log_panel.dart`, `loop_notes_row.dart` | none | — | `/chat`, `/chat/stream`, `/agents/tasks` | Complete | `test_agentic_loop`, `test_engineer_step_budget`, `test_engineer_tool_deadline` | — |
+| Engineer tools (37 plus analysis and ops) | `tools/coding.py` and others; list in §6.2 | per-tool confirmation sub-cards | none | file and command RPCs | via turns | Complete (units) | `test_engineer_tools` (+1 new), `test_workspace_tools` | ENG-B03 fixed |
+| Confirmation and resume | `execution/confirmations.py`, `kernel._claim_confirmation` | `engineer_confirmation_card.dart`, `chat_repository.confirmPendingCalls` | none (the console's `/approvals` is model promotions) | local approval queue | `/chat*` with `approval_ids`, `/approvals/{id}[/reject]` | Complete | `test_confirmation_binding`, `test_approvals`, `test_self_approval`, card tests (+4 new) | ENG-C02/C04 fixed; ENG-C05 open |
+| Desktop pairing and relay | `api/host_agent.py`, `adapters/host_agent*.py`, `api/v2/auth.py` pair routes | `hostd_pairing_flow.dart`, `host_daemon_page.dart` | none | `pairing_client.dart`, `rpc_client.dart` | WS `/host/agent`, `/host/status`, `/host/folders`, `/runtime/status`, `/auth/desktop/*` | Complete (units); real daemon over prod: Unverified | `test_host_agent` (+1 new), `test_host_agent_relay`, daemon suite | ENG-B05 fixed; ENG-C03 fixed |
+| Routing between desktop and server | `CompositeSandboxRunner` | `approveBlockFor` | none | — | — | Complete after the fix | `test_host_agent` | ENG-B05 |
+| Daemon containment and command policy | — | — | — | `containment.dart`, `command_policy.dart`, `task_handler.dart` | RPC | Complete with design gaps | daemon 706 passed | ENG-D01/D03 fixed; ENG-D04/D05/D06/D07 open |
+| Server workspaces (Docker) | `tools/workspaces.py`, `adapters/docker_sandbox.py`, `host_git.py` | `workspaces_panel.dart`, `/engineer-workspaces` | none | — | `/engineering/workspaces[/{id}/start\|stop\|restart\|stats]` | **Unverified (GAP-025)** | `test_workspace_manager` (+2 new), `test_per_user_workspace`, `integration/test_workspace_isolation`, `security/test_workspace_boundaries` | ENG-B01 fixed; OD-1 |
+| Cloud sessions (Railway broker) | `adapters/railway_sandbox.py`, `api/cloud_sessions.py`, `kernel/turn_runner.py` | `cloud_session_page.dart`, `new_session_sheet.dart` | retention card (`/admin/cloud-retention`) | — | `/cloud/sessions*`, `/chat/runs/{id}/events\|stop` | Partial and off by default; Unverified live | `test_railway_sandbox`, `test_turn_runs_api`, `cloud_session_page_test` (+3 new) | ENG-C01 fixed; see the 2026-12-06 run |
+| Run ledger and history | `adapters/postgres_engineer_runs.py`, `kernel._record_engineer_runs`, `api/agent_runs.py` | `run_history_page.dart`, `/engineer-runs` | none | — | `/engineering/runs*`, `/agents/runs*` | Complete | `test_engineer_runs` (+3 new), `test_agent_run_store` | ENG-B04 fixed; ENG-B06 open |
+| Agent-scoped memory | `memory_scope="engineer"`, `/memory/lessons*` | lessons screens | none | — | `/memory/lessons*` | Unverified | `test_agents` (not run here) | — |
+| Cancellation | `kernel/active_turns.py`, `agent_runs.cancel_run` | Stop buttons | none | process-tree kill | `/agents/runs/{id}/cancel`, `/agents/stop-all`, `/chat/runs/{id}/stop` | Complete (units) | `test_host_tool_cancellation`, `test_turn_runs_stop_all` | — |
+| Trust channels and taint | `context/engine.py`, `memory/session.py`, `tools/policy.py` | — | — | — | — | Complete | `test_history_summary_taint`, `logic_invariants/test_checkpoint_taint`, `security/test_concurrent_taint` | ENG-B07 (P3) open |
+| Operator view of Engineer activity | no admin routes for runs, workspaces or host agents | — | **none** | — | — | **Missing** | — | ENG-A01 |
+
+## 4. Client-by-client assessment
+
+### aura_backend
+
+The backend is architecturally sound and well tested at unit level.
+
+Defects found and fixed: ENG-B01 to B05.
+
+Open:
+- ENG-B06 (P2): `git_diff` output for secret files is stored in the run ledger.
+- ENG-B07 (P3): taint ordering skips host-routed workspace-local tools.
+- ENG-B08 (P3): consent changes are not audited, and `GET /engineering/runs` has no rate limit.
+- ENG-B09 (P3, suspected): a claim key can outlive its record after a failed delete.
+
+### aura_client
+
+**Already correct:**
+- The main chat SSE path replaces text on `revision`.
+- It withholds the answer on `post_hoc` (`chat_repository.dart:1143-1172`).
+- Approval is bound to server ids, one turn and a double-tap guard.
+- Web correctly hides the local daemon.
+- Cloud availability is driven by the server and stated honestly.
+
+**Fixed:** ENG-C01 to C04.
+
+**Open:**
+- **ENG-C05 (P2), reject paths:**
+  - A failed reject only prints to the debug log.
+  - A deselected call is dropped without a server reject.
+- **ENG-C06 (P3), small accessibility items:**
+  - Two refresh buttons are smaller than 48 dp.
+  - The risk chip shows its level by colour only.
+- **ENG-C07 (P3), run history:** it uses a raw `SnackBar` rather than `AuraSnackbar`.
+
+### aura_admin
+
+There is **no Engineer page** (ENG-A01). Its Engineer-adjacent calls do match backend routes and enforce roles on the server:
+- the cloud-retention card (`/admin/cloud-retention`, super-admin);
+- the audit log (`/admin/audit`), which has a free-text filter only.
+
+Operators cannot see Engineer runs, tool calls, workspace states or connected daemons without logs or SQL. Building that needs new `/admin` routes first; the existing Engineer routes are user-scoped. This is a product gap, not a defect, and was not built here.
+
+No console code changed, so its suites were not re-run here (§9).
+
+### aura_hostd
+
+**Sound, verified by reading the code and by the suite:**
+- Transport refuses anything but https/wss, except on loopback.
+- The token is stored `chmod 600` and written atomically.
+- Containment resolves links and junctions and refuses root, drive or UNC roots.
+- The environment is allowlisted and the working directory is pinned.
+- The process tree is killed on timeout or cancel, and output is capped.
+- The untrusted tier blocks shell metacharacters.
+- `git push` is always queued for approval.
+- Approval is re-fingerprinted after the wait.
+- The control server is loopback-only, checks the Host header and compares its token in constant time.
+
+**Fixed:** ENG-D01, ENG-D03. ENG-D02 was suspected but disproved, and is now pinned by a test.
+
+**Open, owner decisions:** ENG-D04, D05, D06 (P1), D07 (P2). See §7.
+
+## 5. Functional assessment (workflows)
+
+| # | Workflow | Result | Evidence and limits |
+|---|---|---|---|
+| 1 | Activation and consent | PASS (local) | Kernel refuses before planning, and the provider is never called (`test_engineer_consent`). Revoke means a re-refusal. The new test proves a refused resume no longer burns the approval. |
+| 2 | Local machine connection | PASS (units); UNVERIFIABLE live | Daemon suite (pairing, 4401 stop, reconnect, revocation re-derived per RPC). No real daemon reached production here. |
+| 3 | Project and repository access | PASS (units) | Containment and boundary suites; ENG-D01 closes secret reads in untrusted folders. |
+| 4 | Planning | PASS (units) | `test_agentic_loop`, budgets. No real model run. |
+| 5 | Tool execution | PASS (units) | §6.2; each tool goes through `ToolRegistry.execute` (schema, then policy, then confirmation). |
+| 6 | File and code operations | PASS (units) | `test_sandbox_file_ops`, daemon `file_ops_test` (+2 new). |
+| 7 | Human approval | PASS (units) | See §6.3. |
+| 8 | Server workspace execution | **UNVERIFIABLE** | Docker unavailable here; no VPS; GAP-025 open. |
+| 9 | Run history and recovery | PASS after ENG-B04 | A non-zero exit is now FAILED; history is owner-scoped. |
+| 10 | End to end | **NOT RUN** | No authenticated live turn, no device. |
+
+### 6.2 Tools
+
+Every Engineer tool is declared in `tools/coding.py` with `required_capability="engineer_agent"`. The tools and their gating:
+
+**Side-effecting and workspace-local.** These run free inside the workspace in a clean turn, and the daemon still applies its own tiers:
+- `write_file`, `write_files`, `edit_file`, `delete_file`, `rename_file`, `undo_file_change`;
+- `run_command`;
+- `git_commit`, `git_checkout_branch`;
+- `open_workspace`, `workspace_snapshot`.
+
+**Side-effecting, always confirmed:**
+- `git_push`, `workspace_restore`, `destroy_workspace`, `clone_repository`;
+- `github_create_branch`, `github_commit_files`, `github_create_draft_pull_request`.
+
+**Read-only:**
+- `git_diff`, `git_status`;
+- `list_workspaces`, `list_workspace_snapshots`;
+- `github_list_*`, `github_get_*`.
+
+**Others held by the persona:**
+- the analysis tools;
+- `open_exec` tools (off by default; confirmed per call);
+- the ops deploy tools (side-effecting).
+
+Schema validation and policy (capability, taint, sensitivity) happen in `ToolRegistry.execute` for every call (`tools/registry.py`). Per-tool success and failure paths are covered at unit level. The live behaviour of the Docker and Railway runners is not.
+
+### 6.3 Confirmation scenarios
+
+| Scenario | Result |
+|---|---|
+| Read-only call | Runs with no confirmation |
+| Write inside the workspace | Free in a clean turn (ADR-014); the daemon queues it in an untrusted folder |
+| Side-effecting call or `git_push` | Held; approval is bound to the call digest |
+| Tainted or quarantined turn | `workspace_local` tools become gated when host-routed (`policy.py`); taint survives into later turns via history (KAN-101) |
+| Expired approval | Server refuses; the client card now flips at expiry (ENG-C04) |
+| Rejected approval | Not executed. Client gap ENG-C05: a failed reject is silent |
+| Repeated approval | One use; a second claim is refused |
+| Approval after consent was withdrawn | Refused **without** spending the approval (ENG-B02) |
+| Resume after reconnect | Approval ids survive; daemon approvals are cancelled when the connection drops |
+
+## 6. UI/UX assessment
+
+**Navigation:**
+- Engineer is reachable from the persona picker, settings and the command palette.
+- The home page has a 14-item overflow menu. That is a lot for one menu, so grouping is recommended (P3, not changed).
+
+**Explaining planning versus doing:**
+- Plans arrive in a review card (approve, revise or reject).
+- Execution shows in the step log, with each step's state.
+- Held calls show a per-tool card with its headline, risk chips and details.
+- **The card now states when the action runs on the user's computer** (ENG-C02): "Runs on your computer, in C:\code\shop".
+  - That is certain only together with ENG-B05: a call with a desktop folder runs there or is refused.
+  - For a turn with no folder the card says nothing. The backend's composite runner still sends such a call to the user's computer whenever any daemon of theirs is connected, so the client cannot tell.
+  - The "Runs on AURA's server" wording is built and tested, ready for when the backend states the location per held call (recommended: a `runs_on` field from `describe_pending_call`).
+
+**Confirmation content:**
+- The card shows the tool, its arguments, a diff or file preview, its risk, its expiry, and now its location.
+- **Not shown: reversibility.** The backend does not say whether a call can be undone. Recommended as a backend `describe_pending_call` field (P3).
+
+**Platform honesty:**
+- Web: the daemon is replaced by a notice.
+- Phones: the same notice is now shown, worded for a phone (ENG-C03, Arabic included).
+- Cloud: the server decides, and the client says "not yet" when the server cannot.
+
+**Accessibility:**
+- All `IconButton`s in the Engineer screens have tooltips.
+- Open issues are ENG-C06.
+- Not checked with a real screen reader (headless host).
+
+**Admin UX:** none for Engineer (ENG-A01).
+
+**Not verified (no device or display used):**
+- rendering on real Android, iOS, macOS or Windows;
+- RTL layout beyond widget tests;
+- performance.
+
+## 7. Security assessment
+
+### 7.1 Threat model, in short
+
+| Actor | Can |
+|---|---|
+| Malicious repository or document | Text in the agent's context |
+| Malicious or compromised backend | Daemon RPCs |
+| Another AURA user | Their own token and any client-supplied headers |
+| Hostile model output | Tool arguments |
+
+The assets are:
+- the user's machine and files;
+- server checkouts;
+- GitHub tokens;
+- the confirmation plane;
+- other users' data.
+
+### 7.2 Findings
+
+| ID | Severity | Finding | Status |
+|---|---|---|---|
+| ENG-B05 | P1 | A desktop-targeted turn silently runs on a server scratch sandbox (wrong place, false success) | **Fixed** |
+| ENG-D04 | P1 | A trusted folder is full code execution as the user. "Outside the folder" approval goes by spelling (`sh -c "…"`, a bare `cd`, `curl … \| bash` are allowed) | Open: OD-3 (document trusted ≠ contained, or treat `sh -c`/`eval`/`-e` as outside) |
+| ENG-D05 | P1 | With remote control on, the backend's `confirmed: true` is trusted. `remote_local_approval` defaults to off, so a compromised backend can write in any granted root, untrusted ones included | Open: OD-4 (default local approval on for untrusted roots) |
+| ENG-D06 | P1 | A trusted-folder command can read `control.json` (port and bearer token) and approve its own queued actions, or grant and trust roots | Open: OD-5 (hand the token to the UI over a pipe, or require a human-only challenge) |
+| ENG-B03 | P2 | Sandbox handle cache keyed by a header-suppliable correlation id (cross-user handle) | **Fixed** |
+| ENG-B01 | P2 | Another user's repository name in eviction notes (HTTP and model output) | **Fixed** (deletion policy: OD-1) |
+| ENG-D01 | P2 | Untrusted folder: `cat .env`, `head id_rsa`, `grep -r KEY .` ran without approval | **Fixed** |
+| ENG-B06 | P2 | `git_diff` of secret files is stored in the run ledger and returned by `/engineering/runs` | Open (needs secret-path filtering of diff hunks) |
+| ENG-D07 | P2 | The root denylist is exact-match. `~/.ssh`, `~/.aws` or the daemon's own config dir can be granted, exposing the device token | Open |
+| ENG-B07 | P3 | Taint ordering treats host-routed workspace-local tools as ungated | Open |
+| ENG-D03 | P3 | `base_branch` was passed positionally to git | **Fixed** |
+| D-P3s | P3 | Token in argv for `auth set-token`; macOS case folding; FIFO read can block; no local unpair command; orphaned commands up to 15 minutes | Open |
+
+### 7.3 Trust-channel issue (required check)
+
+**Verified fixed in code.** The checks, against what each one shows:
+
+| Check | Evidence |
+|---|---|
+| The summary rides on DATA | `context/engine.py:576-592` puts it on `TrustChannel.DATA`, with provenance `episodic_summary` |
+| It is fenced even inside the system-role history message | `domain/context.py::render` fences every non-SYSTEM item with the turn nonce |
+| Taint is stored per message | `memory/session.py` stores `tainted` on each message written by a tainted turn |
+| Taint is sticky in the summary | `SessionState.summary_tainted` stays set once a tainted message is folded in |
+| Loaded taint reaches the next turn | `kernel.py` `load_history()` returns `history_snapshot(...).tainted`, ORed into the turn's taint at `kernel.py:810` and `:1228`, so a later turn's side-effecting tool still needs confirmation |
+| Tests exist and pass | `tests/unit/test_history_summary_taint.py`, `tests/logic_invariants/test_checkpoint_taint.py`, both run here (§9) |
+
+One residual note (P3): if an episodic store had no `history_snapshot`, history would load as untainted. The only implementation (`memory/session.py`) has it, so no production path is affected.
+
+### 7.4 Isolation
+
+**Cross-user isolation on runs, workspaces and approvals.** Every read and claim is owner-scoped, and a stranger gets 404 (`security/test_workspace_boundaries`, `integration/test_workspace_isolation`). The cache key fix closes the one gap found.
+
+**Server workspace network isolation.** Pinned in the compose files and checked by unit parity tests. Not shown live.
+
+## 8. API and integration assessment
+
+**Revision and post_hoc frames.** The kernel's stream frames are recorded verbatim into cloud run logs (`kernel/turn_runner.py`).
+- The main chat consumer was already correct.
+- The cloud consumer was not (ENG-C01). It is now fixed, and three tests pin it.
+
+**The approval contract:**
+- The client sends `approval_ids` on `/chat/stream`.
+- The server answers with `pending_tool_calls[{call_id, tool, arguments, diff_preview, approval_id, headline…}]`.
+- The client models them as `PendingToolCall` (`turn_meta.dart`). The fields match.
+
+**The location shown is derived on the client**, from the held turn's `workspaceRoot`, which the desktop app sent. That is accurate only together with ENG-B05: a call with a desktop folder can no longer run anywhere but that desktop.
+
+**Console.** Every `/admin/*` route it calls exists, and the fields match (agent report, §4).
+
+**Daemon RPCs.** These are `read_file`, `write_file`, `write_files`, `delete_file`, `rename_file`, `init_git`, `list_roots`, `run`, `cancel` and the git verbs. They are dispatched in `rpc_client.dart` and matched by `HostAgentSandboxRunner`.
+
+**Not verified:**
+- compatibility of older installed clients with this change (it is additive);
+- a real WebSocket through Railway.
+
+## 9. Testing results
+
+Every command ran on this Windows host, from this worktree, except where marked.
+
+| Suite | Command | Result |
+|---|---|---|
+| Daemon, analyze | `cd aura_hostd; dart analyze --fatal-infos` | **No issues** (before and after the changes) |
+| Daemon, full | `dart test -j 2` | **706 passed, 0 failed, 0 skipped** (after the changes; includes 7 new tests) |
+| Daemon, changed files | `dart test -j 1 test/command_policy_test.dart test/file_ops_test.dart test/git_service_test.dart` | First run: 1 failure, my own new test's matcher (ENG-D02 was disproved). Fixed and included in the full run above |
+| Client, touched files | `flutter test --concurrency=1` over `cloud_session_page_test`, `web_capabilities_test`, `web_daemon_notice_test`, `host_daemon_trust_label_test`, `remote_control_toggle_test`, `repair_flow_test` | **50 passed, 0 failed** |
+| Client, red before the fix | `flutter test test/features/engineering/cloud_session_page_test.dart` (fix not yet applied) | 2 new tests failed as expected (revision, post_hoc); 11 passed |
+| Client, card and approval tests | `flutter test --concurrency=1` over the six files above + `engineer_confirmation_card_test`, `features/chat/engineer_approval_gate_test` | **88 passed, 0 failed** (after the last edit) |
+| Client, analyze | `flutter analyze` on the 13 changed Dart files | **No issues found** |
+| Backend, changed areas | `pytest` over `test_engineer_consent`, `test_workspace_manager`, `test_engineer_runs`, `test_confirmation_binding`, `test_history_summary_taint`, `logic_invariants/test_checkpoint_taint` | **108 passed, 3 failed** |
+| Backend, the 3 failures on unmodified `HEAD` | same file, in a clean worktree at `1b7a8ac5` | **The same 3 fail**: `os.O_DIRECTORY` and `/proc/meminfo` do not exist on Windows. Pre-existing and Windows-local |
+| Backend, broad Engineer set | `pytest` over 32 Engineer unit files, 3 integration files, `tests/security`, and 4 architecture files (§9.1) | 1719 passed, 33 failed, 58 errors, 10 skipped. **Every failure and error also fails on unmodified `HEAD`** (§9.1) |
+| Backend, new tests red/green | the 9 new or changed tests, on this tree and then on `HEAD` with the same test files | This tree: **9 passed**. `HEAD`: **6 failed** (one per fix), 3 control cases passed |
+| Backend, first baseline attempt | about 75 Engineer files plus `security` and `logic_invariants` | **Stopped at 5%.** About 5 hours projected here, and it starved memory. Replaced by the scoped runs above |
+| Console | not run | No console code changed. Its last recorded CI run was green (Admin CI #3). `tsc`, `lint`, `build` and e2e were not run here because of the memory limit |
+| Live | `GET https://api.aureon-ai.tech/health/ready` | 200, `environment: production`, providers `hosted1`, `claude1`, `hosted2` healthy. `GET /api/v3/agents` gave 401 (no token). **No Engineer turn verified live** |
+| Server workspaces | `deploy/scripts/verify-engineer-workspaces.sh` | **Not run.** No Docker engine here and no VPS (removed 2026-12-05). GAP-025 stays open |
+| Legacy `unittest` | not run | Not affected by these changes; unchanged since the last recorded run |
+
+### 9.1 Backend comparison against `HEAD`
+
+1. **The broad run.** 91 failing ids came out of it.
+2. **The same ids, both trees.** Each id was re-run on a clean worktree at `1b7a8ac5` and on this tree: 32 failed, 1 passed and 58 errors on each. The only differences:
+   - `test_a_pubspec_exists_to_scan` fails only from a checkout under `.claude/` (a known location artefact; it passes from `E:ura_audit_tmpase`);
+   - the rewritten composite test now passes on this tree.
+3. **Root causes, all Windows-only:**
+   - `os.O_DIRECTORY` is missing on Windows (the in-memory and Docker sandbox file operations);
+   - `deploy/sandbox-broker/broker.py` requires a POSIX absolute path (all 58 errors);
+   - a `chmod` permission check;
+   - `/proc/meminfo`.
+
+   Production runs Linux, where these tests are expected to pass. **They have not been run on Linux here.** The first CI run on the PR is the check.
+4. **The touched files.** These are run whole on both trees: the 15 test files touched or closest to the changes.
+   - `HEAD`: 50 failed, 315 passed.
+   - This tree: 49 failed, 324 passed (9 more tests).
+   - **No test fails on this tree that passes on `HEAD`.** The one difference is the composite test this change fixes.
+   - The remaining failures have the Windows-only causes above.
+
+## 10. Issue register
+
+| ID | Sev | Component | Issue | Evidence | Impact | Root cause | Fix | Verification |
+|---|---|---|---|---|---|---|---|---|
+| ENG-B05 | P1 | backend | A desktop-folder turn ran on the server fallback | `adapters/host_agent.py` `CompositeSandboxRunner.create_task` | False success; the user's files are untouched | Fallback checked only "any daemon connected" | Refuse when `workspace_root` or `host_device_id` is set and no daemon is connected | `test_host_agent.py` (pinned test updated + 1 new) |
+| ENG-C01 | P1 | client | The cloud page ignored `revision` and appended `post_hoc` errors | `cloud_session_page.dart::_apply` | A redacted or withheld answer stays visible | Only `token` and `error` were handled | Replace on revision; withheld notice on post_hoc | `cloud_session_page_test.dart`: 3 new, red then green |
+| ENG-C02 | P1 | client | The approval card did not say where it runs | `engineer_confirmation_card.dart` | Users approve without knowing whose machine | Not modelled | **Partial.** `ApprovalRunsOn` is shown when the turn carries a desktop folder. A no-folder turn shows nothing until the backend reports the location | card tests (3 new) |
+| ENG-D04 | P1 | daemon | A trusted folder is not contained; outside-checks go by spelling | agent probe (deleted); `command_policy.dart:434-437,947-971` | Arbitrary code in a trusted folder | Trusted tier only guards destructive verbs and path spellings | OD-3 | — |
+| ENG-D05 | P1 | daemon | Backend-asserted `confirmed` is trusted for remote tasks | `task_handler.dart:233-234,369-376`; `config.dart:26` | A compromised backend can write in untrusted roots | Default `remote_local_approval=false` | OD-4 | — |
+| ENG-D06 | P1 | daemon | The control token is readable by agent commands | `control_server.dart:169-171,580` | Self-approval, root grants | Token in a user-readable file | OD-5 | — |
+| ENG-X01 | P0 (release) | infra | Phase J has no runtime evidence | GAP-025; no report in `docs/reports/` | Path B unproven | No environment | Run the script on a Docker host | — |
+| ENG-X02 | P1 (release) | product | No live Engineer turn verified | live health only | Unknown production behaviour | No token or device here | Owner-run E2E (§12) | — |
+| ENG-B01 | P2 | backend | Eviction note named another user's repository | `tools/workspaces.py` `_make_room_to_*` | Disclosure across users | Notes used `victim.repo` | `_seen_by()` | `test_workspace_manager.py` (2 new) |
+| ENG-B02 | P2 | backend | Consent checked after the approval was spent | `kernel.py` `_run_turn` / `stream` order | Lost held calls | Check placed after `claim` | Check against the held persona before claim | `test_engineer_consent.py` (1 new) |
+| ENG-B03 | P2 | backend | Handle cache keyed by correlation id only | `tools/coding.py::_SandboxSessionCache` | Cross-user handle if the id is known | Key omitted the user | Key `(user, correlation)` | `test_engineer_tools.py` (1 new) |
+| ENG-D01 | P2 | daemon | Untrusted tier printed secret files | `command_policy.dart` allowlist | Secrets to backend and model | `isSecretFile` only in `read_file` | Named and scanned secret check for content readers → approval | `command_policy_test.dart` (4 new) |
+| ENG-C03 | P2 | client | Daemon UI on phones | `web_capabilities.dart` | A non-working UI that looks functional | Gate was web-only | Desktop-platform gate + phone wording | `web_capabilities_test`, `web_daemon_notice_test` |
+| ENG-C04 | P2 | client | Expiry computed once per build | `engineer_confirmation_card.dart:159` | Enabled Approve after expiry | No rebuild | Timer at `expiresAt` | card test (1 new) |
+| ENG-C05 | P2 | client | Silent reject failure; deselected calls dropped | `chat_repository.dart:765,1005` | Calls stay approvable elsewhere | Best-effort reject | Open | — |
+| ENG-B06 | P2 | backend | Secret diffs in the ledger | `domain/engineer_output.py:156-159` | Secret exposure in history | `path=None` for `git_diff` | Open: filter hunks with `is_secret_path` | — |
+| ENG-D07 | P2 | daemon | Root denylist exact-match | `containment.dart:253-261` | Device token exposure if `~/.config` is granted | Exact match | Open: deny overlap with the config and credential dirs | — |
+| ENG-A01 | P2 | admin | No Engineer operator view | agent survey | Ops blind without SQL | No admin routes | Open (product) | — |
+| ENG-B04 | P3 | backend | Failed commands recorded as succeeded | `kernel._record_engineer_runs` | Misleading history | `report.ok` ignores the exit code | `_failed_exit(blocks)` | `test_engineer_runs.py` (3 parametrized) |
+| ENG-D03 | P3 | daemon | `base_branch` option injection | `git_service.dart` `createWorktree` | git option injection | Positional argument | Refuse empty or `-`-prefixed | `git_service_test.dart` (1 new) |
+| ENG-B07 | P3 | backend | Taint ordering skips host-routed workspace-local tools | `execution/engine.py:659-674` | Low | Gate definition | Open | — |
+| ENG-B08 | P3 | backend | Consent changes unaudited; `/engineering/runs` not rate-limited | `v3.py:2775-2802,3297` | Audit gap | — | Open | — |
+| ENG-C06 | P3 | client | Tap targets under 48 dp; colour-only risk | `engineer_session_page.dart:500`, `engineer_desktop_bar.dart:60`, card `_RiskChip` | Accessibility | — | Open | — |
+| ENG-D02 | — | daemon | Suspected write race after approval | — | — | **Disproved**: `_awaitWriteApproval` re-checks containment | none | `file_ops_test.dart` pins it (2 new) |
+| ENG-T01 | — | docs | Trust-channel gap documented as open | `03-turn-pipeline.md` | Misleading doc | Code fixed (KAN-101), doc not | Doc corrected | §7.3 |
+
+## 11. Remediation record
+
+All changes are uncommitted in this worktree.
+
+**Backend:**
+- `aura_core/adapters/host_agent.py`: ENG-B05.
+- `aura_core/kernel/kernel.py`: ENG-B02 (consent before claim) and ENG-B04 (`_failed_exit`).
+- `aura_core/tools/workspaces.py`: ENG-B01 (`_seen_by`, `for_user`).
+- `aura_core/tools/coding.py`: ENG-B03 (cache key).
+- Tests:
+  - `test_host_agent.py`: 1 updated, 1 new.
+  - `test_engineer_consent.py`: +1.
+  - `test_workspace_manager.py`: +2.
+  - `test_engineer_runs.py`: +3, including a `run_command` spec in the fake registry.
+  - `test_engineer_tools.py`: +1.
+
+**Client:**
+- `lib/features/engineering/presentation/cloud_session_page.dart`: ENG-C01.
+- `lib/features/chat/presentation/widgets/engineer_confirmation_card.dart`: ENG-C02 (`ApprovalRunsOn`) and ENG-C04 (expiry timer).
+- `lib/features/chat/presentation/widgets/message_bubble.dart`: passes `runsOn`.
+- ENG-C03:
+  - `lib/core/platform/web_capabilities.dart`;
+  - `.../host_daemon_page.dart` (`platform` parameter);
+  - `.../web_daemon_notice.dart` (`phone`).
+- `lib/l10n/app_en.arb` and `app_ar.arb`: 3 new strings, plus the regenerated `lib/l10n/generated/*`.
+- Tests:
+  - `cloud_session_page_test`: +3.
+  - `engineer_confirmation_card_test`: +4.
+  - `web_capabilities_test`: rewritten for platforms.
+  - `web_daemon_notice_test`: +1.
+  - Three daemon-page tests now pass a desktop platform.
+
+**Daemon:**
+- `lib/src/command_policy.dart`: ENG-D01.
+- `lib/src/git_service.dart`: ENG-D03.
+- Tests:
+  - `command_policy_test.dart`: +4.
+  - `file_ops_test.dart`: +2.
+  - `git_service_test.dart`: +1.
+
+**Docs:**
+- `docs/architecture/diagrams/03-turn-pipeline.md`: §3.3 corrected.
+- `docs/architecture/diagrams/05-engineer-agent.md`: routing rule added.
+- This report.
+
+**No architecture boundary changed.** There is no new dependency, migration or public API removal. The one behaviour change a caller can see is ENG-B05: a desktop-folder turn with no daemon now fails with a clear `SandboxError` instead of running on the server.
+
+## 12. Readiness scorecard
+
+The scores reflect evidence gathered here, not confidence.
+
+| Area | Score | Evidence | Remaining |
+|---|---|---|---|
+| Backend architecture | 85 | Fitness tests (§9), code review | ENG-B07 |
+| Engineer functionality | 55 | Unit and integration tests only | No live turn (X02) |
+| Tool execution | 65 | `ToolRegistry` path, unit tests | Live runners unverified |
+| Local execution | 60 | Daemon 706 passed; routing fixed | D04–D07, no real-device E2E |
+| Server workspaces | 20 | Units only | GAP-025, OD-1 |
+| Security | 55 | Fixes B01–B05, D01, D03 | D04–D06 (P1), B06, D07 |
+| API integration | 70 | Contracts traced; C01 fixed | No live WS/SSE |
+| Flutter UX | 65 | Widget tests | C05, C06; no device run |
+| Admin UX | 15 | Retention card and audit log only | A01 |
+| Host daemon | 70 | Full suite green | D04–D07 |
+| Reliability | 45 | Budgets, cancellation, refusals tested | No fault injection against real infrastructure |
+| Test coverage | 70 | Broad unit coverage, new regression tests | No E2E |
+| Deployment readiness | 30 | Live health 200 | Phase J, CI gaps (CB-44), `main` unprotected |
+
+## 13. Final readiness decision
+
+**NOT READY**, for these blockers:
+
+1. **ENG-X01 (P0):** run `deploy/scripts/verify-engineer-workspaces.sh` on a Docker host and commit its report, or keep `AURA_SANDBOX_ENABLED` off and say the server path is not offered.
+2. **ENG-X02:** one owner-run end-to-end on production with a real account and a paired daemon. It must cover consent, a read, an approved write in an untrusted folder, a rejected `git_push`, daemon disconnect mid-turn, and run history.
+3. **ENG-D04, D05 and D06:** decide them (below). Until then, recommend that users keep folders **untrusted** and leave remote control off.
+
+**Open decisions for the owner** (not decided here):
+- **OD-1:** On the shared Docker path, should hitting the host-wide limit delete *another user's* workspace (ADR-013 today), or refuse?
+- **OD-3:** Should a trusted folder stay "the agent may run anything as you"? If so, document it in the app's trust prompt. Otherwise, treat `sh -c`, `eval` and `-e` interpreters as outside actions.
+- **OD-4:** Default `remote_local_approval` to on for untrusted roots?
+- **OD-5:** Move the daemon control token off disk (pipe or fd to the IDE), or add a human-only challenge for approve, trust and grant?
+
+After the blockers, the remaining non-blocking work, in order:
+- ENG-B06 (secret diffs);
+- ENG-D07 (root denylist);
+- ENG-C05 (reject paths);
+- ENG-A01 (operator view);
+- the P3 items.

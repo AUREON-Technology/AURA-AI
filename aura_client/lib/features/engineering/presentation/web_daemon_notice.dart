@@ -10,7 +10,10 @@ import 'package:aura_client/l10n/l10n.dart';
 /// the daemon is paired instead (the desktop app) and links to the installer and to the list of
 /// paired devices, which works from every platform.
 class WebDaemonNotice extends StatelessWidget {
-  const WebDaemonNotice({super.key});
+  const WebDaemonNotice({super.key, this.phone = false});
+
+  /// Shown in the phone app rather than a browser: the same advice, worded for a phone.
+  final bool phone;
 
   /// The installer page is a sibling of the app on the same host: `/desktop-ide/install` next to
   /// `/app/`. Empty when this build does not know where it is served from.
@@ -33,7 +36,7 @@ class WebDaemonNotice extends StatelessWidget {
           child: AuraEmptyState(
             icon: Icons.computer_outlined,
             title: l10n.webDaemonUnavailableTitle,
-            message: l10n.webDaemonUnavailableMessage,
+            message: phone ? l10n.phoneDaemonUnavailableMessage : l10n.webDaemonUnavailableMessage,
             actionLabel: installer.isEmpty ? l10n.webManageDevices : l10n.webGetDesktopApp,
             onAction: installer.isEmpty
                 ? () => context.push('/desktop-devices')

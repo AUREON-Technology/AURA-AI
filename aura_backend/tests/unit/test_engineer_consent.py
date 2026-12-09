@@ -94,6 +94,43 @@ class TestTheKernelRefuses:
         assert result.error_details == {"current_version": ENGINEER_CONSENT_NOTICE_VERSION}
         assert echo.call_count == 0, "a refused Engineer turn must not reach any provider"
 
+    async def test_a_resume_without_consent_leaves_the_approval_unspent(self, container) -> None:
+        """Consent is checked against the held turn's persona *before* its one-shot approval is
+        consumed (audit 2026-12-08, ENG-B02). Otherwise a person who withdrew consent and then
+        tapped Approve would be refused and lose the held call for good."""
+        from aura_core.domain.errors import ConfirmationInvalidError
+        from aura_core.domain.identifiers import PlanId, StepId
+        from aura_core.domain.planning import Goal, Plan, PlanStep, StepKind
+        from aura_core.execution.confirmations import PendingCall
+
+        await container.startup()
+        held = PlanStep(
+            id=StepId("s1"), kind=StepKind.TOOL, tool="write_file", description="write",
+            arguments={"path": "a.txt", "content": "x"},
+        ).blocked("needs_confirmation")
+        store = container.kernel._confirmations
+        ids = await store.issue(
+            user_id=ENGINEER.value, session_id=None, agent="engineer", message="write it",
+            plan=Plan(id=PlanId.new(), goal=Goal(description="g"), steps=(held,)),
+            tainted=False, turn_id="t-1",
+            calls=[PendingCall("s1", "step_s1", "write_file", {"path": "a.txt", "content": "x"})],
+        )
+        echo = container.router.get("echo")
+
+        # Resumed as a plain chat turn: the held turn's own persona (engineer) is what counts.
+        from aura_core.kernel import TurnRequest
+
+        result = await container.kernel.run(TurnRequest(
+            message="approve", user_id=ENGINEER, capabilities=CAPS, approval_ids=(ids["step_s1"],),
+        ))
+
+        assert result.telemetry.error_kind == "consent_required"
+        assert echo.call_count == 0
+        try:
+            await store.peek([ids["step_s1"]], user_id=ENGINEER.value, session_id=None)
+        except ConfirmationInvalidError:  # pragma: no cover - the failure this test exists for
+            pytest.fail("the refused resume consumed the approval")
+
     async def test_with_consent_it_runs(self, container) -> None:
         await container.startup()
         await container.engineer_consent.accept(ENGINEER, ENGINEER_CONSENT_NOTICE_VERSION, at=T0)

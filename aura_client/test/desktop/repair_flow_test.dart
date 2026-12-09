@@ -190,7 +190,7 @@ void main() {
   });
 
   testWidgets('daemon page: a failed pairing closes the dialog and says why', (tester) async {
-    final hostd = await pump(tester, const HostDaemonPage(), _refused);
+    final hostd = await pump(tester, const HostDaemonPage(platform: TargetPlatform.windows), _refused);
 
     await tester.tap(find.text(_l10n.engineeringPairAgain));
     await settle(tester);

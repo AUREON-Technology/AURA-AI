@@ -649,26 +649,29 @@ class _SandboxSessionCache:
     def __init__(self, runner: Any, *, idle_ttl_s: float = 900.0) -> None:
         self._runner = runner
         self._idle_ttl_s = idle_ttl_s
-        self._handles: dict[str, tuple[Any, float]] = {}
+        self._handles: dict[tuple[str, str], tuple[Any, float]] = {}
         self._lock = asyncio.Lock()
 
     async def get(self, context: ToolContext) -> Any:
-        correlation_id = context.correlation_id
+        # Keyed by the caller as well as the correlation id (audit 2026-12-08, ENG-B03): the id
+        # can come from a request header, so on its own it would let one person who sent another
+        # person's id be handed that person's live sandbox -- for a desktop handle, their computer.
+        key = (str(getattr(context.user_id, "value", context.user_id)), context.correlation_id)
         async with self._lock:
             now = time.monotonic()
             stale = [
-                cid for cid, (_, last) in self._handles.items()
-                if cid != correlation_id and now - last > self._idle_ttl_s
+                k for k, (_, last) in self._handles.items()
+                if k != key and now - last > self._idle_ttl_s
             ]
-            for cid in stale:
-                handle, _ = self._handles.pop(cid)
+            for k in stale:
+                handle, _ = self._handles.pop(k)
                 try:
                     await self._runner.destroy(handle)
                 except Exception:
-                    logger.debug("idle sandbox cleanup failed", extra={"correlation_id": cid})
+                    logger.debug("idle sandbox cleanup failed", extra={"correlation_id": k[1]})
 
-            if correlation_id in self._handles:
-                handle, _ = self._handles[correlation_id]
+            if key in self._handles:
+                handle, _ = self._handles[key]
             else:
                 # `user_id` matters only to a runner that routes per-caller (the desktop
                 # host-agent bridge) -- every other runner accepts and ignores it (ports/coding.py).
@@ -704,7 +707,7 @@ class _SandboxSessionCache:
                     isolate=bool(context.metadata.get("desktop_task_isolation", False)),
                     **extra,
                 )
-            self._handles[correlation_id] = (handle, now)
+            self._handles[key] = (handle, now)
             return handle
 
 
