@@ -55,7 +55,7 @@ No P0 or P1 defect in code paths that can be exercised locally remains unfixed, 
 1. **No live Engineer turn was verified.** Production reports a healthy `claude1` provider, but the routes need a token this audit did not have.
 2. **Phase J has no proof** (above).
 3. **A trusted daemon folder is not a containment boundary.** Combined with the agent being able to read the daemon's control token, an agent in a trusted folder can approve its own queued actions (ENG-D04/D06).
-4. **The operator console has no Engineer page at all** (ENG-A01).
+4. ~~The operator console has no Engineer page at all~~ (ENG-A01): built on 2026-12-09, see §5 aura_admin.
 
 ## 2. Architecture assessment
 
@@ -98,7 +98,7 @@ Status vocabulary:
 | Agent-scoped memory | `memory_scope="engineer"`, `/memory/lessons*` | lessons screens | none | — | `/memory/lessons*` | Unverified | `test_agents` (not run here) | — |
 | Cancellation | `kernel/active_turns.py`, `agent_runs.cancel_run` | Stop buttons | none | process-tree kill | `/agents/runs/{id}/cancel`, `/agents/stop-all`, `/chat/runs/{id}/stop` | Complete (units) | `test_host_tool_cancellation`, `test_turn_runs_stop_all` | — |
 | Trust channels and taint | `context/engine.py`, `memory/session.py`, `tools/policy.py` | — | — | — | — | Complete | `test_history_summary_taint`, `logic_invariants/test_checkpoint_taint`, `security/test_concurrent_taint` | ENG-B07 (P3) open |
-| Operator view of Engineer activity | no admin routes for runs, workspaces or host agents | — | **none** | — | — | **Missing** | — | ENG-A01 |
+| Operator view of Engineer activity | `GET /admin/engineer/activity` (`api/admin_engineer.py`) | `EngineerRunOperatorReads` | `app/(console)/engineer/page.tsx` | — | — | Built, tested (not live) | `test_admin_engineer_activity.py`, `engineer.spec.ts`; Postgres load test written, not run | ENG-A01 |
 
 ## 4. Client-by-client assessment
 
@@ -135,13 +135,23 @@ Also fixed, on 2026-12-09:
 
 ### aura_admin
 
-There is **no Engineer page** (ENG-A01). Its Engineer-adjacent calls do match backend routes and enforce roles on the server:
-- the cloud-retention card (`/admin/cloud-retention`, super-admin);
-- the audit log (`/admin/audit`), which has a free-text filter only.
+**Built on 2026-12-09 (ENG-A01): the Engineer page** (`/engineer`, under Operate; Admin and Super Admin). It shows, for a 24-hour, 7-day or 30-day window:
+- tool calls across all users: totals, people, failed and waiting counts, a by-tool list and the newest 100 rows (time, user id, tool, status);
+- server workspaces (ADR-013): counts by state, and each one's repository, user, state, runner and last use, or a note that `AURA_SANDBOX_ENABLED` is off;
+- desktop apps connected: people and computers, **this server process only** (the page says so; other workers' sessions are not counted).
 
-Operators cannot see Engineer runs, tool calls, workspace states or connected daemons without logs or SQL. Building that needs new `/admin` routes first; the existing Engineer routes are user-scoped. This is a product gap, not a defect, and was not built here.
+What it never shows: the goal, command output, diff, file path, branch, host checkout path or container id. The backend enforces this, not the page: the cross-user read is its own port (`EngineerRunOperatorReads`, kept off the owner-scoped `EngineerRunStore`), returns `EngineerRunMeta`, and the Postgres adapter selects only the metadata columns. Each view writes an `admin.engineer.activity_viewed` audit event.
 
-No console code changed, so its suites were not re-run here (§9).
+Evidence:
+- **Backend:** `test_admin_engineer_activity.py` (7 tests: role gate, audit row, window, order, counts, and a no-leak check against a seeded transcript, diff, path and checkout).
+- **Console:** `engineer.spec.ts` (4 tests); the full console e2e suite passed (207), with `tsc` and `eslint` clean.
+- **Postgres:** `tests/load/test_engineer_operator_read_postgres.py` is written but **not run here** (no Docker on this machine).
+
+Known limits:
+- `aura_engineer_runs` is indexed on `(user_id, created_at)`, so the cross-user window scans and sorts the table. That is fine at today's size; add a `created_at` index if it grows.
+- User ids, not emails, are shown.
+
+Engineer-adjacent calls that were already there: the cloud-retention card (`/admin/cloud-retention`, super-admin) and the audit log (`/admin/audit`).
 
 ### aura_hostd
 
@@ -244,7 +254,7 @@ Schema validation and policy (capability, taint, sensitivity) happen in `ToolReg
 - Open issues are ENG-C06.
 - Not checked with a real screen reader (headless host).
 
-**Admin UX:** none for Engineer (ENG-A01).
+**Admin UX:** the Engineer page (ENG-A01, built 2026-12-09): read-only, metadata only.
 
 **Not verified (no device or display used):**
 - rendering on real Android, iOS, macOS or Windows;
@@ -395,7 +405,7 @@ Every command ran on this Windows host, from this worktree, except where marked.
 | ENG-C05 | P2 | client | Silent reject failure (the "deselected calls dropped" half was a false positive) | `chat_repository.dart` `rejectPendingCalls`, `rejectServerHeld` | Calls stay approvable elsewhere without the person knowing | Failures only reached `debugPrint` | `_refuseOnServer` returns whether it was delivered (404 and 409 count as delivered); the card and the server-approvals banner show an error | `chat_confirmation_binding_test` (3 asserts), card tests (2 new) |
 | ENG-B06 | P2 | backend | Secret diffs in the ledger | `domain/engineer_output.py` `run_detail`, `kernel._record_engineer_runs` | Secret exposure in history | `path=None` for `git_diff`, so the guard never fired | `withhold_secret_diffs()` drops a secret file's hunks per file, keeps its header | `test_engineer_output_secrets.py` (6 new), `test_engineer_runs.py` (1 new; red on `HEAD`) |
 | ENG-D07 | P2 | daemon | Root denylist exact-match | `containment.dart` | Device token exposure if `~/.config` is granted | Exact match | `defaultProtectedTrees()`; refused in `addRoot` and `requireContained` | `containment_test.dart` (5 new) |
-| ENG-A01 | P2 | admin | No Engineer operator view | agent survey | Ops blind without SQL | No admin routes | Open (product) | — |
+| ENG-A01 | P2 | admin | No Engineer operator view | agent survey | Ops blind without SQL | No admin routes | `GET /admin/engineer/activity` + console `/engineer` page, metadata only, audited | `test_admin_engineer_activity.py` (7), `engineer.spec.ts` (4); Postgres load test not run |
 | ENG-B04 | P3 | backend | Failed commands recorded as succeeded | `kernel._record_engineer_runs` | Misleading history | `report.ok` ignores the exit code | `_failed_exit(blocks)` | `test_engineer_runs.py` (3 parametrized) |
 | ENG-D03 | P3 | daemon | `base_branch` option injection | `git_service.dart` `createWorktree` | git option injection | Positional argument | Refuse empty or `-`-prefixed | `git_service_test.dart` (1 new) |
 | ENG-B07 | P3 | backend | Taint ordering skips host-routed workspace-local tools | `execution/engine.py::_taint_ordered` | Low | The engine could not tell host routing | `ToolRegistry.runs_on_user_machine`; the engine treats such writes as gated | `security/test_concurrent_taint.py` (1 new; red on `HEAD`); the pinned server-side test is unchanged |
@@ -467,7 +477,7 @@ The scores reflect evidence gathered here, not confidence.
 | Security | 62 | Fixes B01–B08, D01, D03, D07 | D04–D06 (P1) |
 | API integration | 70 | Contracts traced; C01 fixed | No live WS/SSE |
 | Flutter UX | 72 | Widget tests | No device run or screen reader |
-| Admin UX | 15 | Retention card and audit log only | A01 |
+| Admin UX | 55 | Engineer page with mock-gateway e2e | Not live; Postgres read not run |
 | Host daemon | 72 | Full suite green (711) | D04–D06 |
 | Reliability | 45 | Budgets, cancellation, refusals tested | No fault injection against real infrastructure |
 | Test coverage | 70 | Broad unit coverage, new regression tests | No E2E |
@@ -487,7 +497,4 @@ The scores reflect evidence gathered here, not confidence.
 - **OD-4:** Default `remote_local_approval` to on for untrusted roots?
 - **OD-5:** Move the daemon control token off disk (pipe or fd to the IDE), or add a human-only challenge for approve, trust and grant?
 
-After the blockers, the remaining non-blocking work, in order:
-- ENG-A01 (operator view).
-
-ENG-B09 and ENG-C07 were fixed on 2026-12-09.
+No non-blocking work is left from this audit: ENG-A01, ENG-B09 and ENG-C07 were done on 2026-12-09. ENG-A01 still owes a run of its Postgres load test and a look at the page against the live gateway.

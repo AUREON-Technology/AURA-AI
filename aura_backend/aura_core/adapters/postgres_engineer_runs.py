@@ -26,7 +26,7 @@ from datetime import datetime, timezone
 from typing import Any, Mapping, Sequence
 
 from ..domain.agent_runs import AgentBudget, AgentRun, AgentStep
-from ..domain.engineering import EngineerRun
+from ..domain.engineering import EngineerRun, EngineerRunMeta
 from ..domain.errors import DependencyUnavailableError
 from ..domain.identifiers import AgentRunId, AgentStepId, EngineerRunId, UserId
 from .postgres_store import PostgresPool
@@ -205,6 +205,34 @@ class PostgresEngineerRunStore:
         except Exception as exc:
             raise _unavailable(f"could not list engineer runs: {exc}") from exc
         return [self._run(row) for row in rows]
+
+    async def list_recent_across_users(
+        self, *, since: datetime, limit: int = 200,
+    ) -> Sequence[EngineerRunMeta]:
+        """The operator view's read (ENG-A01). Selects the metadata columns only: the transcript,
+        diff, path and output blocks never leave the database on this path."""
+        pool = await self._pool._get_pool()
+        try:
+            async with pool.acquire() as conn:
+                rows = await conn.fetch(
+                    """
+                    SELECT id, user_id, persona, tool, status, created_at
+                    FROM aura_engineer_runs
+                    WHERE created_at >= $1
+                    ORDER BY created_at DESC, id DESC LIMIT $2
+                    """,
+                    since, max(0, int(limit)),
+                )
+        except Exception as exc:
+            raise _unavailable(f"could not list engineer runs: {exc}") from exc
+        return [
+            EngineerRunMeta(
+                id=EngineerRunId(str(row["id"])), user_id=UserId(str(row["user_id"])),
+                persona=row["persona"], tool=row["tool"], status=row["status"],
+                created_at=_utc(row["created_at"]),
+            )
+            for row in rows
+        ]
 
     # -- agent runs (any persona, GAP-024) -------------------------------------------------
 

@@ -3703,6 +3703,20 @@ def build_router(container: Any, *, authenticator: Any, rate_limiter: Any = None
         Request=Request,
     )
 
+    from .admin_engineer import register_engineer_activity_ops
+
+    register_engineer_activity_ops(
+        router,
+        container,
+        principal=principal,
+        require_admin=require_admin,
+        audit_admin=audit_admin,
+        Depends=Depends,
+        JSONResponse=JSONResponse,
+        Query=Query,
+        Request=Request,
+    )
+
     from .admin_service_keys import register_service_key_ops
 
     register_service_key_ops(

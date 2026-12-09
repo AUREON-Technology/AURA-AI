@@ -1,5 +1,6 @@
 import {
   Boxes,
+  Code2,
   CreditCard,
   LayoutDashboard,
   Library,
@@ -35,6 +36,7 @@ export const NAV_GROUPS: NavGroup[] = [
       { href: "/providers", label: "nav.providers", icon: Server },
       { href: "/models", label: "nav.models", icon: Boxes },
       { href: "/knowledge", label: "nav.knowledge", icon: Library },
+      { href: "/engineer", label: "nav.engineer", icon: Code2 },
     ],
   },
   {
