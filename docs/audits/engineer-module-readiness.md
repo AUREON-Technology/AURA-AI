@@ -148,7 +148,7 @@ Evidence:
 - **Postgres:** `tests/load/test_engineer_operator_read_postgres.py` is written but **not run here** (no Docker on this machine).
 
 Known limits:
-- `aura_engineer_runs` is indexed on `(user_id, created_at)`, so the cross-user window scans and sorts the table. That is fine at today's size; add a `created_at` index if it grows.
+- Migration `0050` adds `ix_aura_engineer_runs_created` on `(created_at, id)` for the cross-user window. Before it, the only index was `(user_id, created_at)` and the window scanned the table. Neither the migration's round trip nor the load test's index check has run on a real Postgres here (no Docker).
 - User ids, not emails, are shown.
 
 Engineer-adjacent calls that were already there: the cloud-retention card (`/admin/cloud-retention`, super-admin) and the audit log (`/admin/audit`).

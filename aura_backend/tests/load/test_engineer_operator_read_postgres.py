@@ -61,3 +61,20 @@ async def test_the_window_order_and_metadata_only(runs) -> None:
 
     limited = await runs.list_recent_across_users(since=T0 - timedelta(hours=1), limit=2)
     assert [r.id.value for r in limited] == ["r3", "r2"]
+
+
+async def test_the_window_can_use_the_created_index(runs) -> None:
+    """0050's index serves the read. Sequential scans are disabled for the check, since a table
+    this small would be scanned whatever indexes exist; what matters is that the planner *can*
+    answer the window and its order from ``ix_aura_engineer_runs_created``."""
+    pool = await runs._pool._get_pool()
+    async with pool.acquire() as conn, conn.transaction():
+        await conn.execute("SET LOCAL enable_seqscan = off")
+        plan = "\n".join(
+            row[0] for row in await conn.fetch(
+                "EXPLAIN SELECT id, user_id, persona, tool, status, created_at FROM aura_engineer_runs "
+                "WHERE created_at >= $1 ORDER BY created_at DESC, id DESC LIMIT 100",
+                T0,
+            )
+        )
+    assert "ix_aura_engineer_runs_created" in plan, plan
