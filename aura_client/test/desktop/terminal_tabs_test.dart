@@ -114,6 +114,15 @@ void main() {
     expect(find.text('Terminal 1'), findsOneWidget);
   });
 
+  testWidgets('the grid is clipped to its own area, so a half-scrolled first line cannot paint over the tabs',
+      (tester) async {
+    await pump(tester);
+
+    final clip = find.byKey(const ValueKey('terminalGridClip'));
+    expect(tester.widget(clip), isA<ClipRect>());
+    expect(find.descendant(of: clip, matching: find.byType(xterm.TerminalView)), findsOneWidget);
+  });
+
   testWidgets('"+" opens another terminal and makes it the active tab', (tester) async {
     final c = await pump(tester);
 

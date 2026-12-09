@@ -17,6 +17,7 @@ import 'package:aura_client/desktop/host/host_access.dart';
 import 'package:aura_client/core/locale/text_direction.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 import 'package:xterm/xterm.dart' as xterm;
 
 import 'package:aura_client/core/design_system/design_system.dart';
@@ -129,7 +130,16 @@ class _TerminalViewState extends ConsumerState<TerminalView> {
         );
       }
       if (!trusted) {
-        return _CenteredMessage(text: context.l10n.terminalUntrusted, palette: palette);
+        // The trust switch is on the daemon's settings page; the Explorer's Host panel is not
+        // shown once the daemon is paired, so the button goes straight there.
+        return _CenteredMessage(
+          text: context.l10n.terminalUntrusted,
+          palette: palette,
+          action: TextButton(
+            onPressed: () => context.push('/engineer-daemon'),
+            child: Text(context.l10n.hostFullSettings),
+          ),
+        );
       }
       if (_starting) return _CenteredMessage(text: context.l10n.terminalStarting, palette: palette);
       // Every terminal was closed on purpose: say so, and let the person open one.
@@ -170,12 +180,17 @@ class _TerminalViewState extends ConsumerState<TerminalView> {
                     // anyway, so excluding the whole grid from the semantics tree removes the churn
                     // at its source instead of just silencing the symptom.
                     child: ExcludeSemantics(
-                      child: xterm.TerminalView(
-                        terminal,
-                        theme: _theme,
-                        textStyle: const xterm.TerminalStyle(fontFamily: 'Courier', fontSize: 12, height: 1.4),
-                        autofocus: true,
-                        padding: const EdgeInsets.all(AuraSpacing.sm),
+                      // Clipped: the grid paints the line it is scrolled half-way through outside
+                      // its own box, over the tab strip's underline.
+                      child: ClipRect(
+                        key: const ValueKey('terminalGridClip'),
+                        child: xterm.TerminalView(
+                          terminal,
+                          theme: _theme,
+                          textStyle: const xterm.TerminalStyle(fontFamily: 'Courier', fontSize: 12, height: 1.4),
+                          autofocus: true,
+                          padding: const EdgeInsets.all(AuraSpacing.sm),
+                        ),
                       ),
                     ),
                   ),
