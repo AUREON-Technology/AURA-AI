@@ -440,6 +440,32 @@ class _EditorAreaState extends State<_EditorArea> {
   /// What had focus when Settings opened.
   FocusNode? _before;
 
+  /// The page the shell is on, to tell whether a dialog or another screen is over it.
+  ModalRoute<Object?>? _route;
+
+  @override
+  void initState() {
+    super.initState();
+    FocusManager.instance.addListener(_reclaimFocus);
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    // Depending on the route also runs this when a dialog over the IDE closes.
+    _route = ModalRoute.of(context);
+    WidgetsBinding.instance.addPostFrameCallback((_) => _reclaimFocus());
+  }
+
+  /// Focus left on the page around the shell is focus no shortcut hears. It gets there when
+  /// what had it goes while a dialog is up -- Open Folder replaces the welcome page behind its
+  /// grant offer, after [_keepFocusInTheShell] has stood aside for the dialog. Closing the
+  /// dialog may or may not move focus, so this runs both on a focus change and on that close.
+  void _reclaimFocus() {
+    if (!mounted || !(_route?.isCurrent ?? false)) return;
+    if (FocusManager.instance.primaryFocus == _focus.enclosingScope) _focus.requestFocus();
+  }
+
   @override
   void didUpdateWidget(_EditorArea oldWidget) {
     super.didUpdateWidget(oldWidget);
@@ -486,6 +512,7 @@ class _EditorAreaState extends State<_EditorArea> {
 
   @override
   void dispose() {
+    FocusManager.instance.removeListener(_reclaimFocus);
     _focus.dispose();
     super.dispose();
   }
