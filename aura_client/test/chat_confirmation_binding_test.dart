@@ -184,7 +184,9 @@ void main() {
   // Audit E2 (2026-11-30): rejecting only resolved the card on this device, so the call stayed
   // approvable elsewhere and the ledger recorded an expiry instead of the person's "no".
   test('rejecting also refuses the held turn on the server', () async {
-    await container.read(chatRepositoryProvider).rejectPendingCalls([_turnOneCall]);
+    final delivered = await container.read(chatRepositoryProvider).rejectPendingCalls([_turnOneCall]);
+
+    expect(delivered, isTrue);
 
     expect(gatewayRequests.map((r) => '${r.method} ${r.url.path}'),
         ['POST /api/v3/approvals/apr.tok1.n1/reject']);
@@ -192,7 +194,9 @@ void main() {
 
   test('a server that already resolved it (409) still leaves the card resolved here', () async {
     gatewayStatus = 409;
-    await container.read(chatRepositoryProvider).rejectPendingCalls([_turnOneCall]);
+    final delivered = await container.read(chatRepositoryProvider).rejectPendingCalls([_turnOneCall]);
+
+    expect(delivered, isTrue, reason: 'nothing is left to refuse, so the "no" is not lost');
 
     expect(gatewayRequests, hasLength(1));
     expect(container.read(pendingConfirmationProvider).map((c) => c.approvalId), ['apr.tok2.n1']);
@@ -213,7 +217,11 @@ void main() {
 
   test('a reject the server cannot take (503) still clears the card here', () async {
     gatewayStatus = 503;
-    await container.read(chatRepositoryProvider).rejectPendingCalls([_turnOneCall]);
+    final delivered = await container.read(chatRepositoryProvider).rejectPendingCalls([_turnOneCall]);
+
+    // ENG-C05 (audit 2026-12-08): the caller learns the refusal did not reach the server, so the
+    // screen can say the call stays approvable elsewhere until it expires.
+    expect(delivered, isFalse);
 
     expect(gatewayRequests, hasLength(1));
     expect(container.read(pendingConfirmationProvider).map((c) => c.approvalId), ['apr.tok2.n1']);

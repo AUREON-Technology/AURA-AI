@@ -37,7 +37,13 @@ class _ServerApprovalsBannerState extends ConsumerState<ServerApprovalsBanner> {
           agentId: widget.agentId,
         );
       } else {
-        await repo.rejectServerHeld(approvals);
+        final messenger = ScaffoldMessenger.maybeOf(context);
+        final palette = AuraPalette.of(context);
+        final message = context.l10n.engineerRejectNotDelivered;
+        if (!await repo.rejectServerHeld(approvals) && messenger != null) {
+          // ENG-C05: the "no" did not reach the server; say so rather than look settled.
+          AuraSnackbar.showOn(messenger, palette: palette, message: message, kind: AuraSnackbarKind.error);
+        }
       }
     } finally {
       if (mounted) setState(() => _busy = false);

@@ -5938,6 +5938,10 @@ class AppLocalizationsAr extends AppLocalizations {
       'المتصفح مش بيقدر يشغّل خدمة AURA بتاعة الكمبيوتر. نزّل تطبيق سطح المكتب على جهازك واربطه من هناك. وبعد ما يتربط، فعّل التحكم عن بُعد وAURA Engineer يقدر يستخدمه من هنا.';
 
   @override
+  String get phoneDaemonUnavailableMessage =>
+      'الموبايل مش بيقدر يشغّل خدمة AURA بتاعة الكمبيوتر. نزّل تطبيق سطح المكتب على جهازك واربطه من هناك. وبعد ما يتربط، فعّل التحكم عن بُعد وAURA Engineer يقدر يستخدمه من هنا.';
+
+  @override
   String get webGetDesktopApp => 'نزّل تطبيق سطح المكتب';
 
   @override
@@ -8280,6 +8284,19 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String get engineerApprovalExpired => 'الموافقة دي انتهت. مفيش حاجة اتنفّذت.';
+
+  @override
+  String get engineerRejectNotDelivered =>
+      'مقدرناش نبلّغ السيرفر إنك رفضت. لحد ما تنتهي صلاحيته، الإجراء ده لسه ممكن يتوافق عليه من أجهزتك التانية.';
+
+  @override
+  String engineerApprovalRunsOnComputer(String folder) {
+    return 'هيتنفّذ على الكمبيوتر بتاعك، في $folder';
+  }
+
+  @override
+  String get engineerApprovalRunsOnServer =>
+      'هيتنفّذ على سيرفر AURA، مش على الكمبيوتر بتاعك';
 
   @override
   String get engineerApproveBlockedOffline =>

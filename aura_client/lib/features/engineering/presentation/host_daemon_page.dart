@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:file_picker/file_picker.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -23,7 +24,11 @@ import 'remote_control_toggle.dart';
 /// grant/trust/revoke workspace roots, and browse them. Everything here talks to the daemon's
 /// local control server (`hostd_control_client.dart`), never to the AURA backend directly.
 class HostDaemonPage extends ConsumerStatefulWidget {
-  const HostDaemonPage({super.key});
+  const HostDaemonPage({super.key, this.platform});
+
+  /// The platform to decide availability for; null is the one this app runs on. Tests pass a
+  /// desktop platform, since a widget test runs as Android by default.
+  final TargetPlatform? platform;
 
   @override
   ConsumerState<HostDaemonPage> createState() => _HostDaemonPageState();
@@ -142,8 +147,8 @@ class _HostDaemonPageState extends ConsumerState<HostDaemonPage> {
 
   @override
   Widget build(BuildContext context) {
-    // A browser cannot start or reach a local daemon; say where to pair one instead.
-    if (!localDaemonAvailable()) return const WebDaemonNotice();
+    // A browser or a phone cannot start or reach a local daemon; say where to pair one instead.
+    if (!localDaemonAvailable(platform: widget.platform)) return WebDaemonNotice(phone: !kIsWeb);
     final palette = AuraPalette.of(context);
     final statusAsync = ref.watch(hostdStatusProvider);
     final supervisor = ref.watch(hostdSupervisorProvider);

@@ -18,7 +18,7 @@ from typing import Any, Mapping
 __all__ = [
     "MAX_RUN_DIFF_CHARS", "STREAM_BLOCK_CHARS", "DIFF_TOOLS", "COMMAND_TOOLS", "count_suffix",
     "diff_counts", "unified_diff", "parse_counts", "parse_command_result", "parse_test_summary",
-    "run_detail", "is_secret_path",
+    "run_detail", "is_secret_path", "withhold_secret_diffs", "SECRET_DIFF_WITHHELD",
 ]
 
 _SECRET_PATH = re.compile(
@@ -154,7 +154,9 @@ def run_detail(
             if test is not None:
                 out["blocks"].append(test)
         elif tool == "git_diff":
-            text, was_cut = _cut(result_text or "", MAX_RUN_DIFF_CHARS)
+            # One diff can span many files: a secret file's hunks are dropped here, per file, since
+            # the record-wide guard below only sees a single `path` (audit 2026-12-08, ENG-B06).
+            text, was_cut = _cut(withhold_secret_diffs(result_text or ""), MAX_RUN_DIFF_CHARS)
             out["diff"] = text
             out["blocks"].append({"type": "diff", "path": None, "added": None, "removed": None,
                                   "diff": text, "truncated": was_cut})
@@ -201,3 +203,61 @@ def _edit_detail(out: dict[str, Any], path: str, find: str, replace: str, result
     out.update(path=path or None, added=counts[0], removed=counts[1], diff=diff or None)
     out["blocks"].append({"type": "diff", "path": path or None, "added": counts[0], "removed": counts[1],
                           "diff": diff, "truncated": len(diff) >= MAX_RUN_DIFF_CHARS})
+
+
+#: What stands in for a secret file's hunks in a stored or streamed diff.
+SECRET_DIFF_WITHHELD = "[changes to a secret file are counted, not shown]"
+
+_FILE_HEADER = re.compile(r"^diff --git a/(.+?) b/(.+)$")
+_PLUS_HEADER = re.compile(r"^\+\+\+ (?:b/)?(.+?)\s*$")
+_MINUS_HEADER = re.compile(r"^--- (?:a/)?(.+?)\s*$")
+
+
+def withhold_secret_diffs(diff_text: str) -> str:
+    """``diff_text`` with every hunk of a secret file (see :func:`is_secret_path`) replaced by one
+    line saying so; every other file is kept as it was.
+
+    Reads ``git diff`` output: a file starts at ``diff --git a/X b/Y``, or, in a plain unified diff,
+    at a ``--- X`` line followed by ``+++ Y``. The file's own header lines stay, so a reader still
+    sees *which* secret file changed. Text that is not a diff comes back unchanged.
+    """
+    if not diff_text:
+        return diff_text
+    lines = diff_text.split("\n")
+    out: list[str] = []
+    hiding = False
+    # Once a `diff --git` header is seen, files start only there: inside a hunk, a removed line
+    # "-- x" and an added "++ y" read as `--- x` / `+++ y` and must not end a secret file early.
+    git_format = any(_FILE_HEADER.match(line) for line in lines)
+    i = 0
+    while i < len(lines):
+        line = lines[i]
+        git = _FILE_HEADER.match(line)
+        plain = (
+            not git_format and _MINUS_HEADER.match(line) and i + 1 < len(lines)
+            and _PLUS_HEADER.match(lines[i + 1])
+        )
+        if git:
+            hiding = is_secret_path(git.group(1)) or is_secret_path(git.group(2))
+            out.append(line)
+            if hiding:
+                # Keep the header lines that name the file, up to the first hunk.
+                i += 1
+                while i < len(lines) and not lines[i].startswith(("@@", "diff --git ", "Binary files")):
+                    out.append(lines[i])
+                    i += 1
+                out.append(SECRET_DIFF_WITHHELD)
+                continue
+        elif plain:
+            a_path = _MINUS_HEADER.match(line).group(1)  # type: ignore[union-attr]
+            b_path = _PLUS_HEADER.match(lines[i + 1]).group(1)  # type: ignore[union-attr]
+            hiding = is_secret_path(a_path) or is_secret_path(b_path)
+            out.extend((line, lines[i + 1]))
+            if hiding:
+                out.append(SECRET_DIFF_WITHHELD)
+            i += 2
+            continue
+        elif not hiding:
+            out.append(line)
+        i += 1
+    return "\n".join(out)

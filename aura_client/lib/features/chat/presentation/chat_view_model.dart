@@ -220,9 +220,10 @@ class ChatViewModel extends Notifier<ChatUiState> {
 
   /// Declines the given pending calls without sending anything to the backend -- their approval
   /// ids are never sent, so they never run, and the held turn expires server-side.
-  void rejectTools(List<PendingToolCall> calls) {
-    unawaited(ref.read(chatRepositoryProvider).rejectPendingCalls(calls));
-  }
+  /// Whether the server took the refusal; false means another device could still approve the
+  /// call until it expires (ENG-C05), which the screen tells the person.
+  Future<bool> rejectTools(List<PendingToolCall> calls) =>
+      ref.read(chatRepositoryProvider).rejectPendingCalls(calls);
 
   void rejectPendingActions({String? conversationId}) {
     final String sessionId = conversationId ?? ref.read(activeConversationIdProvider);

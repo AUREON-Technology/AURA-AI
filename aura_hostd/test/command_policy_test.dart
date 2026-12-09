@@ -214,6 +214,46 @@ void main() {
     });
   });
 
+  group('evaluateCommand: an untrusted folder asks before printing a secret file (ENG-D01)', () {
+    late Directory root;
+    setUp(() {
+      root = Directory.systemTemp.createTempSync('aura-hostd-secret-');
+      File(p.join(root.path, 'README.md')).writeAsStringSync('# readme');
+      File(p.join(root.path, '.env')).writeAsStringSync('API_KEY=not-a-real-key');
+      Directory(p.join(root.path, 'keys')).createSync();
+      File(p.join(root.path, 'keys', 'id_rsa')).writeAsStringSync('not a real key');
+    });
+    tearDown(() => root.deleteSync(recursive: true));
+
+    CommandVerdict judge(String command) =>
+        evaluateCommand(command, workspaceTrusted: false, workspaceRoot: root.path, cwd: root.path);
+
+    test('a named secret file is asked about, never run straight away', () {
+      for (final command in ['cat .env', 'head -n 5 keys/id_rsa', 'tail keys/id_rsa', 'grep KEY .env']) {
+        final verdict = judge(command);
+        expect(verdict.decision, CommandDecision.needsApproval, reason: command);
+      }
+    });
+
+    test('a recursive grep over a tree holding a secret file is asked about', () {
+      expect(judge('grep -r KEY .').decision, CommandDecision.needsApproval);
+    });
+
+    test('with no approval queue it is refused rather than run', () {
+      final verdict = evaluateCommand('cat .env',
+          workspaceTrusted: false, allowApprovalQueue: false, workspaceRoot: root.path, cwd: root.path);
+      expect(verdict.decision, CommandDecision.deny);
+    });
+
+    test('ordinary reads, and names-only verbs next to a secret, still run', () {
+      for (final command in ['cat README.md', 'ls -la', 'wc -l README.md', 'grep readme README.md']) {
+        expect(judge(command).isAllowed, isTrue, reason: command);
+      }
+      expect(judge('cat .env.example').isAllowed, isTrue,
+          reason: 'an example env file is not a secret (isSecretFile)');
+    });
+  });
+
   group('evaluateCommand: trusted workspace', () {
     test('allows arbitrary commands once the workspace is trusted', () {
       final result = evaluateCommand('pytest -q', workspaceTrusted: true);

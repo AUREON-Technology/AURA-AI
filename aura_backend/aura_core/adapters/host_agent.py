@@ -718,6 +718,15 @@ class CompositeSandboxRunner:
             )
             self._handle_runner[handle.task_id] = self._host
             return handle
+        if workspace_root or host_device_id:
+            # The turn names a folder on (or the id of) the person's computer, and no daemon of
+            # theirs is connected. A server sandbox is not a stand-in for it (audit 2026-12-08,
+            # ENG-B05), any more than another of their computers is (audit D1): it never sees that
+            # folder, so its writes would "succeed" while the person's files stay untouched.
+            raise SandboxError(
+                "this turn works on a folder on your computer, but AURA Desktop is not connected "
+                "-- open or reconnect the desktop app and try again; nothing was run"
+            )
         if self._fallback is None:
             raise SandboxError(
                 "no desktop app is connected and no server-side sandbox is configured -- "

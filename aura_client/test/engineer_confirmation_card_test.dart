@@ -5,6 +5,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:aura_client/core/design_system/design_system.dart';
 import 'package:aura_client/features/chat/data/chat_repository.dart';
 import 'package:aura_client/features/chat/data/turn_meta.dart';
+import 'package:aura_client/features/chat/presentation/chat_view_model.dart';
 import 'package:aura_client/features/chat/presentation/widgets/engineer_confirmation_card.dart';
 import 'package:aura_client/features/chat/presentation/widgets/github_branch_summary.dart';
 import 'package:aura_client/features/chat/presentation/widgets/sandbox_diff_view.dart';
@@ -33,6 +34,62 @@ Future<void> _pump(WidgetTester tester, List<PendingToolCall> pending, {String? 
     ),
   );
   await tester.pumpAndSettle();
+}
+
+Future<void> _pumpWhere(WidgetTester tester, ApprovalRunsOn? runsOn) async {
+  const call = PendingToolCall(
+    callId: 'step_s1', tool: 'run_command', arguments: {'command': 'pytest -q'}, turnId: 't1',
+  );
+  await tester.pumpWidget(
+    ProviderScope(
+      child: MaterialApp(
+        theme: AuraThemeV2.dark,
+        home: Scaffold(
+          body: SingleChildScrollView(
+            child: EngineerConfirmationCard(
+              turnId: 't1', calls: const [call], approveDeny: true, runsOn: runsOn,
+            ),
+          ),
+        ),
+      ),
+    ),
+  );
+  await tester.pumpAndSettle();
+}
+
+class _RejectingViewModel extends ChatViewModel {
+  _RejectingViewModel(this.delivered);
+  final bool delivered;
+  final rejected = <PendingToolCall>[];
+
+  @override
+  Future<bool> rejectTools(List<PendingToolCall> calls) async {
+    rejected.addAll(calls);
+    return delivered;
+  }
+}
+
+Future<_RejectingViewModel> _pumpDeny(WidgetTester tester, {required bool delivered}) async {
+  final vm = _RejectingViewModel(delivered);
+  const call = PendingToolCall(
+    callId: 'step_s1', tool: 'run_command', arguments: {'command': 'rm -r build'}, turnId: 't1',
+    approvalId: 'a1',
+  );
+  await tester.pumpWidget(ProviderScope(
+    overrides: [chatViewModelProvider.overrideWith(() => vm)],
+    child: MaterialApp(
+      theme: AuraThemeV2.dark,
+      home: Scaffold(
+        body: SingleChildScrollView(
+          child: EngineerConfirmationCard(turnId: 't1', calls: const [call], approveDeny: true),
+        ),
+      ),
+    ),
+  ));
+  await tester.pumpAndSettle();
+  await tester.tap(find.text('Deny'));
+  await tester.pumpAndSettle();
+  return vm;
 }
 
 void main() {
@@ -304,5 +361,64 @@ void main() {
     final old = PendingToolCall.fromJson({'call_id': 'c', 'tool': 'x'});
     expect(old.headline, isNull);
     expect(old.riskFlags, isEmpty);
+  });
+
+  // Audit 2026-12-08: a person approving a command must be told whose machine it touches.
+  testWidgets('a held call on the computer says so, with its folder', (tester) async {
+    await _pumpWhere(tester, const RunsOnComputer(r'C:\code\shop'));
+    expect(find.byKey(const Key('approval-runs-on')), findsOneWidget);
+    expect(find.text(r'Runs on your computer, in C:\code\shop'), findsOneWidget);
+  });
+
+  testWidgets('a held call on the server says it is not the computer', (tester) async {
+    await _pumpWhere(tester, const RunsOnServer());
+    expect(find.text("Runs on AURA's server, not on your computer"), findsOneWidget);
+  });
+
+  testWidgets('a card given no location says nothing about one', (tester) async {
+    await _pumpWhere(tester, null);
+    expect(find.byKey(const Key('approval-runs-on')), findsNothing);
+  });
+
+  testWidgets('a card left open past its expiry stops offering Approve without a rebuild from outside',
+      (tester) async {
+    const call = PendingToolCall(
+      callId: 'step_s1', tool: 'run_command', arguments: {'command': 'pytest -q'}, turnId: 't1',
+      approvalId: 'a1',
+    );
+    await tester.pumpWidget(ProviderScope(
+      child: MaterialApp(
+        theme: AuraThemeV2.dark,
+        home: Scaffold(
+          body: SingleChildScrollView(
+            child: EngineerConfirmationCard(
+              turnId: 't1', calls: const [call], approveDeny: true,
+              expiresAt: DateTime.now().add(const Duration(seconds: 2)),
+            ),
+          ),
+        ),
+      ),
+    ));
+    await tester.pump();
+    expect(find.byKey(const Key('approval-blocked')), findsNothing);
+
+    // Real time must pass for DateTime.now(); the card's own timer then rebuilds it.
+    await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 2200)));
+    await tester.pump(const Duration(seconds: 3));
+
+    expect(find.byKey(const Key('approval-blocked')), findsOneWidget);
+  });
+
+  // ENG-C05 (audit 2026-12-08): a Deny that never reached the server used to look settled.
+  testWidgets('a Deny the server did not take says the action is still approvable elsewhere',
+      (tester) async {
+    final vm = await _pumpDeny(tester, delivered: false);
+    expect(vm.rejected, hasLength(1));
+    expect(find.textContaining("Couldn't tell the server you said no"), findsOneWidget);
+  });
+
+  testWidgets('a Deny the server took shows no warning', (tester) async {
+    await _pumpDeny(tester, delivered: true);
+    expect(find.textContaining("Couldn't tell the server"), findsNothing);
   });
 }

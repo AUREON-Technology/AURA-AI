@@ -17,6 +17,63 @@ void main() {
     tempDir.deleteSync(recursive: true);
   });
 
+  // ENG-D07 (audit 2026-12-08): credential folders and the daemon's own config are protected as
+  // whole trees, not exact paths. The tests point the protected list at folders under a temp dir
+  // so they never depend on the real home directory.
+  group('protected trees (credential folders, the daemon config)', () {
+    late Directory fakeHome;
+    late Directory ssh;
+    late Directory daemonConfig;
+    late WorkspaceRoots roots;
+
+    setUp(() {
+      fakeHome = Directory(p.join(tempDir.path, 'home'))..createSync();
+      ssh = Directory(p.join(fakeHome.path, '.ssh'))..createSync();
+      File(p.join(ssh.path, 'id_ed25519')).writeAsStringSync('not a real key');
+      daemonConfig = Directory(p.join(fakeHome.path, '.config', 'aura_hostd'))..createSync(recursive: true);
+      File(p.join(daemonConfig.path, 'config.json')).writeAsStringSync('{"token":"not-real"}');
+      roots = WorkspaceRoots(const [], protectedTrees: [ssh.path, daemonConfig.path]);
+    });
+
+    test('a credential folder, or a folder inside it, can never be a root', () {
+      expect(() => roots.addRoot(ssh.path), throwsA(isA<InvalidRootError>()));
+      final inner = Directory(p.join(ssh.path, 'keys'))..createSync();
+      expect(() => roots.addRoot(inner.path), throwsA(isA<InvalidRootError>()));
+    });
+
+    test('a folder that holds the daemon config can never be a root either', () {
+      expect(() => roots.addRoot(p.join(fakeHome.path, '.config')), throwsA(isA<InvalidRootError>()));
+    });
+
+    test('a broad root granted before the rule still cannot reach into a protected tree', () {
+      // Built straight from a stored grant, as WorkspaceStore does, so addRoot never ran.
+      final legacy = WorkspaceRoots(
+        [WorkspaceRoot(canonicalPath: File(fakeHome.path).resolveSymbolicLinksSync(), trusted: false)],
+        protectedTrees: [ssh.path, daemonConfig.path],
+      );
+      final root = legacy.all.single;
+      expect(() => legacy.requireContained(root, p.join('.ssh', 'id_ed25519')),
+          throwsA(isA<ContainmentViolation>()));
+      expect(() => legacy.requireContained(root, p.join('.config', 'aura_hostd', 'config.json')),
+          throwsA(isA<ContainmentViolation>()));
+      expect(legacy.requireContained(root, 'notes.txt'), endsWith('notes.txt'));
+    });
+
+    test('an ordinary project folder next to them is still granted', () {
+      final project = Directory(p.join(fakeHome.path, 'code', 'shop'))..createSync(recursive: true);
+      expect(roots.addRoot(project.path).canonicalPath, isNotEmpty);
+    });
+
+    test('the default list names the credential folders and every config location', () {
+      final trees = defaultProtectedTrees(
+        environment: const {'HOME': '/home/u', 'USERPROFILE': r'C:\Users\u', 'XDG_CONFIG_HOME': '/home/u/.config'},
+      ).map((t) => t.replaceAll(r'\', '/')).toList();
+      expect(trees.any((t) => t.endsWith('/.ssh')), isTrue);
+      expect(trees.any((t) => t.endsWith('/.aws')), isTrue);
+      expect(trees.any((t) => t.endsWith('.config/aura_hostd')), isTrue);
+    });
+  });
+
   group('WorkspaceRoots.addRoot', () {
     test('accepts an existing directory', () {
       final roots = WorkspaceRoots(const []);

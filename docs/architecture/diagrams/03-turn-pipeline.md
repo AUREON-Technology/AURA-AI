@@ -159,7 +159,7 @@ flowchart LR
 
     s1 --> SYS
     s2 --> SYS
-    s3 --> SYS
+    s3 --> DAT
     u1 --> USR
     u2 --> USR
     d1 --> DAT
@@ -168,11 +168,17 @@ flowchart LR
     d4 --> DAT
     d5 --> DAT
     DAT --> gate
+    hist["History written on a<br/>tainted turn (KAN-101)"]:::act
+    hist --> gate
 ```
 
-> **Known gap in the current code.** The running session summary is LLM-written from earlier user
-> and assistant turns, yet `context/engine.py` injects it on `SYSTEM`, and the turn's taint flag is
-> not stored with session history. Content that influenced an answer on a tainted turn can
-> therefore come back later as an instruction. The fix is to carry taint into session history and
-> either summarise only clean turns or place the summary on `DATA`/`USER`. This diagram shows the
-> code as it is, not as it should be.
+> **Session summary and taint (KAN-101, fixed).** An earlier version of this page recorded a gap:
+> the LLM-written running summary was injected on `SYSTEM` and a turn's taint was not stored with
+> session history. Both are fixed. `context/engine.py` now places the summary on `DATA`, fenced
+> with the turn nonce. `memory/session.py` marks each message written by a tainted turn
+> (`tainted` in its metadata), and `SessionState.summary_tainted` is sticky once any tainted
+> message is folded into the summary. On load, `AIKernel` reads `history_snapshot(...).tainted`
+> and ORs it into the new turn's taint, so a later turn that sees that history still needs
+> confirmation for a side-effecting tool. Tests: `tests/unit/test_history_summary_taint.py`,
+> `tests/logic_invariants/test_checkpoint_taint.py`. Checked against the code on 2026-12-08
+> (`docs/audits/engineer-module-readiness.md`).

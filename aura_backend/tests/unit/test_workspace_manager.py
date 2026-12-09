@@ -240,6 +240,36 @@ class TestWorkspaceCeiling:
 
         assert any("removed" in note for note in fourth.evicted)
 
+    async def test_someone_elses_evicted_workspace_is_reported_without_its_repo(
+        self, manager, clock
+    ) -> None:
+        """The limits are host-wide (ADR-013 §2), so Bob's open can pause or remove Alice's
+        workspace. Bob is told that it happened, never which repository Alice works on: the
+        note goes back over HTTP and into the model's tool output (audit 2026-12-08, ENG-B01)."""
+        for repo in ("alice/secret-one", "alice/secret-two"):
+            clock.advance(hours=1)
+            await manager.open(_ALICE, repo)
+        clock.advance(hours=1)
+        await manager.open(_BOB, "bob/one")  # running limit 2: pauses one of Alice's
+        clock.advance(hours=1)
+
+        bobs = await manager.open(_BOB, "bob/two")  # workspace limit 3: removes one of Alice's
+
+        notes = " ".join(bobs.evicted)
+        assert "removed another person's workspace" in notes
+        assert "secret" not in notes
+
+    async def test_your_own_evicted_workspace_is_still_named(self, manager, clock) -> None:
+        for repo in ("a/one", "a/two", "a/three"):
+            clock.advance(hours=1)
+            opened = await manager.open(_ALICE, repo)
+            await manager.pause(opened.record.id)
+        clock.advance(hours=1)
+
+        fourth = await manager.open(_ALICE, "a/four")
+
+        assert "removed a/one (workspace limit reached)" in fourth.evicted
+
 
 class TestAdmissionControl:
     async def test_refuses_when_the_host_is_short_on_memory(self, runner, store, clock) -> None:

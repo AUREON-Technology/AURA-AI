@@ -792,22 +792,39 @@ class ChatRepository {
 
   /// Refuses held calls this device only knows from the server's list (audit E3). One request
   /// per held turn: refusing one call discards the turn server-side.
-  Future<void> rejectServerHeld(List<ServerApproval> approvals) async {
+  /// Returns whether the server took every refusal (see [_refuseOnServer]).
+  Future<bool> rejectServerHeld(List<ServerApproval> approvals) async {
     final perTurn = <String, String>{};
     for (final a in approvals) {
       perTurn.putIfAbsent(a.turnId ?? a.approvalId, () => a.approvalId);
     }
-    for (final approvalId in perTurn.values) {
+    return _refuseOnServer(perTurn.values);
+  }
+
+  /// `POST /approvals/{id}/reject` for each id. Returns false when any could not be delivered
+  /// (offline, a 5xx), so the screen can say the "no" did not reach the server and the call stays
+  /// approvable from another device until it expires (audit 2026-12-08, ENG-C05) -- before, a
+  /// failure only reached the debug log. A 404 or 409 means the server no longer holds the call
+  /// (expired, or resolved elsewhere): nothing is left to refuse, so that counts as delivered.
+  Future<bool> _refuseOnServer(Iterable<String> approvalIds) async {
+    var delivered = true;
+    for (final approvalId in approvalIds) {
       try {
         await _ref.read(auraApiClientProvider).json(
               method: 'POST',
               path: '/api/v3/approvals/${Uri.encodeComponent(approvalId)}/reject',
               timeout: const Duration(seconds: 15),
             );
+      } on AuraApiError catch (e) {
+        if (e.statusCode == 404 || e.statusCode == 409) continue;
+        debugPrint('[Chat] server-side reject of $approvalId failed: $e');
+        delivered = false;
       } catch (e) {
         debugPrint('[Chat] server-side reject of $approvalId failed: $e');
+        delivered = false;
       }
     }
+    return delivered;
   }
 
   /// Whether the server already released [approvalIds] to run (audit E7): an approval resent
@@ -987,7 +1004,10 @@ class ChatRepository {
   /// records "rejected" rather than an expiry (audit E2). Refusing one call discards its whole
   /// held turn on the server, so one request per turn is enough. The server call is best-effort:
   /// offline, or already resolved elsewhere (409), the held turn still expires as before.
-  Future<void> rejectPendingCalls(List<PendingToolCall> calls) async {
+  ///
+  /// Returns whether the server took every refusal; false means the card is resolved here but
+  /// another device could still approve the call until it expires, which the caller says.
+  Future<bool> rejectPendingCalls(List<PendingToolCall> calls) async {
     await _rejectLocally(calls);
     final perTurn = <String, String>{};
     for (final call in calls) {
@@ -995,17 +1015,7 @@ class ChatRepository {
       if (approvalId == null) continue;
       perTurn.putIfAbsent(call.turnId ?? approvalId, () => approvalId);
     }
-    for (final approvalId in perTurn.values) {
-      try {
-        await _ref.read(auraApiClientProvider).json(
-              method: 'POST',
-              path: '/api/v3/approvals/${Uri.encodeComponent(approvalId)}/reject',
-              timeout: const Duration(seconds: 15),
-            );
-      } catch (e) {
-        debugPrint('[Chat] server-side reject of $approvalId failed: $e');
-      }
-    }
+    return _refuseOnServer(perTurn.values);
   }
 
   Future<void> _rejectLocally(List<PendingToolCall> calls) async {

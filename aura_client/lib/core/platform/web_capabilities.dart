@@ -16,6 +16,10 @@ bool voiceNoteAvailable({bool isWeb = kIsWeb}) => !isWeb;
 bool liveVoiceRouteAvailable({bool isWeb = kIsWeb}) => !isWeb;
 
 /// Whether this build can supervise and pair a local `aura_hostd` (ADR-011): it starts a process
-/// and talks to a loopback control server, neither of which a browser can do. A paired computer's
-/// remote control still works from the web through the backend.
-bool localDaemonAvailable({bool isWeb = kIsWeb}) => !isWeb;
+/// and talks to a loopback control server, neither of which a browser can do -- and the daemon is
+/// built for Windows, Linux and macOS only, so a phone cannot either. A paired computer's remote
+/// control still works from the web and from a phone through the backend.
+bool localDaemonAvailable({bool isWeb = kIsWeb, TargetPlatform? platform}) =>
+    !isWeb && _daemonPlatforms.contains(platform ?? defaultTargetPlatform);
+
+const _daemonPlatforms = {TargetPlatform.windows, TargetPlatform.linux, TargetPlatform.macOS};
