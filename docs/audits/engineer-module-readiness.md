@@ -116,8 +116,7 @@ Also fixed, on 2026-12-09:
 - **`is_secret_path`:** now also covers names ending in `.env`, as the daemon's rule does.
 - **The ENG-B06 parser:** hardened after a security review. Quoted or unreadable `diff --git` headers now withhold their hunks.
 
-Open:
-- ENG-B09 (P3, suspected): a claim key can outlive its record after a failed delete.
+- **ENG-B09 (confirmed, then fixed):** the claim key that keeps an approval one-shot lived for the store's default hour, but a background task's hold lives a day or more (ADR-065). If deleting the claimed record failed, the same approval could be claimed again after the hour. Each record now stores its own TTL, and the claim key lives at least that long (`PendingConfirmationStore._take`). A record stored before this change gets the 7-day ceiling. `test_confirmation_binding.py` (3 parametrized; red on `HEAD` for the 1-day and 7-day holds).
 
 ### aura_client
 
@@ -132,8 +131,7 @@ Open:
 
 **Also fixed:** ENG-C06. The refresh buttons use the standard 48 dp target. A risk chip has an icon for medium and high, and a screen reader hears its level in words, once.
 
-**Open:**
-- **ENG-C07 (P3), run history:** it uses a raw `SnackBar` rather than `AuraSnackbar`.
+**Also fixed:** ENG-C07. Run history's eight messages use `AuraSnackbar`, with failures in its error colours (`agent_stop_all_test.dart` pins it).
 
 ### aura_admin
 
@@ -403,6 +401,8 @@ Every command ran on this Windows host, from this worktree, except where marked.
 | ENG-B07 | P3 | backend | Taint ordering skips host-routed workspace-local tools | `execution/engine.py::_taint_ordered` | Low | The engine could not tell host routing | `ToolRegistry.runs_on_user_machine`; the engine treats such writes as gated | `security/test_concurrent_taint.py` (1 new; red on `HEAD`); the pinned server-side test is unchanged |
 | ENG-B08 | P3 | backend | Consent changes unaudited; `/engineering/runs` not rate-limited | `api/v3.py` | Audit gap | — | Audit rows for consent changes; service-key refusal and `read` rate limit on the list | `test_engineer_consent.py` (2 new) |
 | ENG-C06 | P3 | client | Tap targets under 48 dp; colour-only risk | `engineer_session_page.dart`, `engineer_desktop_bar.dart`, card `_RiskChip` | Accessibility | — | Standard density; level icon and spoken level | card test (1 new) |
+| ENG-B09 | P3 | backend | A spent approval could be claimed again after an hour | `execution/confirmations.py::_take` | Replay of an approval, only after a failed cache delete | Claim key TTL was the default hour; background holds last longer | Claim key lives as long as the record's stored TTL | `test_confirmation_binding.py` (3 parametrized) |
+| ENG-C07 | P3 | client | Run history used raw `SnackBar` | `run_history_page.dart` | Consistency; failures not styled as errors | — | `AuraSnackbar.showOn`, error kind for failures | `agent_stop_all_test.dart` (assertions added) |
 | ENG-D02 | — | daemon | Suspected write race after approval | — | — | **Disproved**: `_awaitWriteApproval` re-checks containment | none | `file_ops_test.dart` pins it (2 new) |
 | ENG-T01 | — | docs | Trust-channel gap documented as open | `03-turn-pipeline.md` | Misleading doc | Code fixed (KAN-101), doc not | Doc corrected | §7.3 |
 
@@ -466,7 +466,7 @@ The scores reflect evidence gathered here, not confidence.
 | Server workspaces | 20 | Units only | GAP-025, OD-1 |
 | Security | 62 | Fixes B01–B08, D01, D03, D07 | D04–D06 (P1) |
 | API integration | 70 | Contracts traced; C01 fixed | No live WS/SSE |
-| Flutter UX | 70 | Widget tests | C07; no device run or screen reader |
+| Flutter UX | 72 | Widget tests | No device run or screen reader |
 | Admin UX | 15 | Retention card and audit log only | A01 |
 | Host daemon | 72 | Full suite green (711) | D04–D06 |
 | Reliability | 45 | Budgets, cancellation, refusals tested | No fault injection against real infrastructure |
@@ -488,5 +488,6 @@ The scores reflect evidence gathered here, not confidence.
 - **OD-5:** Move the daemon control token off disk (pipe or fd to the IDE), or add a human-only challenge for approve, trust and grant?
 
 After the blockers, the remaining non-blocking work, in order:
-- ENG-A01 (operator view);
-- ENG-B09 and ENG-C07 (P3).
+- ENG-A01 (operator view).
+
+ENG-B09 and ENG-C07 were fixed on 2026-12-09.

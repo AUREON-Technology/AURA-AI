@@ -70,6 +70,9 @@ _RECORD_KEY = "tool-confirm:pending:v1:{token}"
 _CLAIM_KEY = "tool-confirm:claimed:v1:{token}"
 _ID_PREFIX = "apr"
 _DEFAULT_TTL_S = 3600
+#: The longest any hold can wait (``AGENT_TASKS_APPROVAL_TTL_S``'s ceiling). A record stored
+#: before holds carried their own TTL gets a claim key this long, so it can never outlive one.
+_MAX_HOLD_TTL_S = 7 * 86_400
 
 
 def call_digest(tool: str, arguments: Mapping[str, Any], *, binding: str) -> str:
@@ -247,6 +250,8 @@ class PendingConfirmationStore:
             "workspace_root": workspace_root,
             "host_device_id": host_device_id,
             "custom_agent_id": custom_agent_id,
+            # How long this record lives, so its claim key can be made to outlive it (ENG-B09).
+            "ttl_s": hold_ttl_s,
             "plan": _plan_to_dict(plan),
             "calls": entries,
         }
@@ -411,9 +416,16 @@ class PendingConfirmationStore:
             token, nonces, user_id=user_id, session_id=session_id
         )
         record_key = _RECORD_KEY.format(token=token)
+        # The claim key is what keeps the turn spent if the delete below fails, so it must live
+        # at least as long as the record (ENG-B09): a background hold waits a day or more, and a
+        # claim key that ended after the default hour let the same approval be claimed again.
+        try:
+            record_ttl_s = int(record.get("ttl_s") or _MAX_HOLD_TTL_S)
+        except (TypeError, ValueError):
+            record_ttl_s = _MAX_HOLD_TTL_S
         try:
             claimed = await self._cache.incr(
-                _CLAIM_KEY.format(token=token), ttl_s=self._ttl_s
+                _CLAIM_KEY.format(token=token), ttl_s=max(self._ttl_s, record_ttl_s)
             )
         except Exception as exc:
             raise ConfirmationInvalidError("the confirmation could not be verified") from exc
