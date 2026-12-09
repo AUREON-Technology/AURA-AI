@@ -60,6 +60,35 @@ class TestWithholdSecretDiffs:
         assert "OLDKEY" not in text and "NEWKEY" not in text
         assert "+++ b/certs/server.key" in text
 
+    # Security review of ENG-B06: git C-quotes unusual names. A quoted header must start a new
+    # file, be unquoted before the secret check, and an unreadable one must withhold.
+    def test_a_quoted_secret_header_after_a_normal_file_is_still_withheld(self) -> None:
+        diff = (
+            'diff --git a/app.py b/app.py\n--- a/app.py\n+++ b/app.py\n@@ -1 +1 @@\n-a\n+b\n'
+            'diff --git "a/my \\"prod\\"/.env" "b/my \\"prod\\"/.env"\n'
+            '--- "a/my \\"prod\\"/.env"\n+++ "b/my \\"prod\\"/.env"\n'
+            "@@ -1 +1 @@\n-TOKEN=old-not-real\n+TOKEN=new-not-real"
+        )
+        text = withhold_secret_diffs(diff)
+        assert "new-not-real" not in text and "old-not-real" not in text
+        assert "+b" in text
+
+    def test_a_non_ascii_quoted_secret_path_is_decoded_and_withheld(self) -> None:
+        # git writes "é" as \303\251 when core.quotePath is on (the default).
+        diff = (
+            'diff --git "a/caf\\303\\251/.env" "b/caf\\303\\251/.env"\n'
+            "@@ -1 +1 @@\n+KEY=new-not-real"
+        )
+        assert "new-not-real" not in withhold_secret_diffs(diff)
+
+    def test_a_header_this_parser_cannot_read_withholds_its_hunks(self) -> None:
+        diff = 'diff --git "a/unterminated\n@@ -1 +1 @@\n+KEY=new-not-real'
+        assert "new-not-real" not in withhold_secret_diffs(diff)
+
+    def test_a_quoted_ordinary_path_is_kept(self) -> None:
+        diff = 'diff --git "a/my \\"x\\".py" "b/my \\"x\\".py"\n@@ -1 +1 @@\n+print(1)'
+        assert "+print(1)" in withhold_secret_diffs(diff)
+
     def test_text_that_is_not_a_diff_comes_back_unchanged(self) -> None:
         assert withhold_secret_diffs("nothing changed") == "nothing changed"
         assert withhold_secret_diffs("") == ""
