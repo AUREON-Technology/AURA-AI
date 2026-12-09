@@ -78,6 +78,35 @@ void main() {
     });
   }
 
+  // First on purpose: the app fetches its font on a fresh profile, and once one journey has had
+  // it the rest find it already loaded. The menu is drawn in the fallback font first, then
+  // again when the real one arrives.
+  journey('menu labels stay on one line after the fonts arrive', (ide, workspace) async {
+    final menus = [
+      ide.l10n.ideMenuFile,
+      ide.l10n.ideMenuEdit,
+      ide.l10n.ideMenuSelection,
+      ide.l10n.ideMenuView,
+      ide.l10n.ideMenuGo,
+      ide.l10n.ideMenuRun,
+      ide.l10n.ideMenuTerminal,
+      ide.l10n.ideMenuHelp,
+    ];
+    await ide.waitFor(find.text(menus.first));
+    final support = Directory(p.join(ide.profileDir, 'support'));
+    bool fontsFetched() =>
+        support.existsSync() && support.listSync().any((entry) => entry.path.endsWith('.ttf'));
+    // Offline, no font ever arrives and there is nothing to check.
+    await ide.waitUntil('the fonts to be downloaded', fontsFetched, timeout: const Duration(seconds: 40));
+    await ide.pumpFor(const Duration(seconds: 3));
+    await ide.screenshot('menus_after_fonts');
+
+    for (final label in menus) {
+      final height = ide.tester.getSize(find.text(label)).height;
+      expect(height, lessThan(24), reason: '"$label" is ${height.round()} px tall: it has wrapped');
+    }
+  });
+
   journey('starts on the welcome page', (ide, workspace) async {
     await ide.waitFor(find.text(ide.l10n.appNameIde));
     expect(find.text(ide.l10n.workspaceOpenFolder), findsOneWidget);

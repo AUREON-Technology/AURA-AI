@@ -514,7 +514,7 @@
   "controlCenterMerge": "Merge",
   "terminalOpenWorkspace": "افتح مساحة شغل عشان تستخدم التيرمينال.",
   "terminalGrantWorkspace": "اسمح للـ Host Daemon بمساحة الشغل دي عشان تستخدم التيرمينال.",
-  "terminalUntrusted": "مساحة الشغل دي مش موثوقة. خليها موثوقة من لوحة الـ Host عشان تستخدم التيرمينال.",
+  "terminalUntrusted": "مساحة الشغل دي مش موثوقة. خليها موثوقة من إعدادات الـ Daemon عشان تستخدم التيرمينال.",
   "terminalStarting": "التيرمينال بيشتغل...",
   "terminalSessionEndedWithCode": "الجلسة خلصت (exit code {code}).",
   "terminalSessionEnded": "الجلسة خلصت.",

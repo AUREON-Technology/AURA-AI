@@ -116,9 +116,9 @@ class IdeRobot {
   /// Ends the app without the close hook that flushes unsaved text, as a kill would.
   Future<void> shutDown() async {
     if (_container == null) return;
-    // The sync that signing in starts must finish first. A killed process takes it along, but
-    // here the process lives on, and `SyncEngine.synchronize` sets its state after an await
-    // without checking `ref.mounted`, so disposing under it throws.
+    // The sync that signing in starts finishes first. A killed process takes it along, but here
+    // the process lives on, and closing the database under a query that is still running reports
+    // an error from the database layer after the test is over.
     final giveUp = DateTime.now().add(const Duration(seconds: 30));
     do {
       await pumpFor(const Duration(milliseconds: 500));
