@@ -8396,10 +8396,6 @@ class AppLocalizationsAr extends AppLocalizations {
       'الجلسة دي مستنية موافقة. الموافقة من السحابة لسه مش متاحة، فمش هتكمل.';
 
   @override
-  String get engineerCloudFilesNotYet =>
-      'الملفات المتغيرة والتراجع لسه مش متاحين لجلسات السحابة.';
-
-  @override
   String get engineerCloudMessageHint => 'ابعت رسالة للجلسة دي…';
 
   @override
@@ -8407,6 +8403,10 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String get engineerCloudStop => 'وقّف';
+
+  @override
+  String get engineerCloudStopFailed =>
+      'معرفناش نوقّف الدور. ممكن يكون لسه شغّال — راجع تاني.';
 
   @override
   String get engineerCloudBusy =>

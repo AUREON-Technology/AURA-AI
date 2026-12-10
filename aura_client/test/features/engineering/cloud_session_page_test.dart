@@ -53,8 +53,14 @@ class _FakeSessions implements CloudSessionsClient {
 
 class _FakeRuns implements CloudRunsClient {
   Object? startError;
+  Object? stopError;
+  int startCalls = 0;
+
+  /// Holds `start` open, like a server that has not answered yet.
+  Completer<void>? startHold;
   final started = <String>[];
   final stops = <String>[];
+  final eventRunIds = <String>[];
 
   /// Each events call answers the next entry (an exception is thrown); the last one repeats.
   final pages = <Object>[];
@@ -63,6 +69,8 @@ class _FakeRuns implements CloudRunsClient {
 
   @override
   Future<CloudRun> start({required String sessionId, required String message}) async {
+    startCalls++;
+    await startHold?.future;
     if (startError != null) throw startError!;
     started.add(message);
     return const CloudRun('run1');
@@ -71,6 +79,7 @@ class _FakeRuns implements CloudRunsClient {
   @override
   Future<CloudRunPage> events(String runId, {int after = 0, Duration wait = CloudRunsClient.pollWait}) async {
     eventAfters.add(after);
+    eventRunIds.add(runId);
     await hold?.future;
     final next = pages.length > 1 ? pages.removeAt(0) : pages.first;
     if (next is Exception) throw next;
@@ -80,6 +89,7 @@ class _FakeRuns implements CloudRunsClient {
   @override
   Future<String> stop(String runId) async {
     stops.add(runId);
+    if (stopError != null) throw stopError!;
     return 'stopped';
   }
 }
@@ -295,7 +305,9 @@ void main() {
     expect(find.text(_en.engineerCloudStatusWaitingApproval), findsOneWidget);
     expect(find.byKey(const ValueKey('cloud-approval-not-yet')), findsOneWidget);
     expect(find.text(_en.engineerCloudApprovalNotYet), findsOneWidget);
-    expect(find.text(_en.engineerCloudFilesNotYet), findsOneWidget);
+    // Changed files and undo are built (the menu opens them): no "not available yet" sentence.
+    expect(find.byKey(const ValueKey('cloud-files-not-yet')), findsNothing);
+    expect(find.textContaining("aren't available for cloud sessions"), findsNothing);
     // No Approve / Deny / Undo / changed-files control exists.
     expect(find.text('Approve'), findsNothing);
     expect(find.text('Deny'), findsNothing);
@@ -312,6 +324,119 @@ void main() {
     await open(tester,
         runs: _FakeRuns()..pages.add(page(const [])), sessions: _FakeSessions(error: Exception('boom')));
     expect(find.text(_en.engineerCloudLoadFailed), findsOneWidget);
+  });
+
+  testWidgets('a send that meets a running turn follows that turn instead of only saying it is busy', (tester) async {
+    final runs = _FakeRuns()
+      ..startError = AuraApiError(
+        error: 'turn_in_progress',
+        message: 'busy',
+        retryable: false,
+        statusCode: 409,
+        details: const {'run_id': 'run-busy'},
+      )
+      ..pages.addAll([
+        page([_tok(1, 'Still '), _tok(2, 'working')]),
+        page([_tok(3, '.')], status: 'done', done: true),
+      ]);
+    await open(tester, runs: runs);
+    await tester.enterText(find.byKey(const ValueKey('cloud-message')), 'Also add tests');
+    await tester.pump();
+    await tester.tap(find.byKey(const ValueKey('cloud-send')));
+    await tester.pumpAndSettle();
+
+    expect(runs.eventRunIds, ['run-busy', 'run-busy'], reason: 'the running turn is followed, from its first frame');
+    expect(runs.eventAfters, [0, 2]);
+    expect(find.text('Still working.'), findsOneWidget);
+    expect(find.text('Also add tests'), findsOneWidget, reason: 'the unsent message stays in the box');
+    expect(runs.started, isEmpty, reason: 'the message was not sent');
+    expect(find.text(_en.engineerCloudStatusDone), findsOneWidget);
+    expect(find.text(_en.engineerCloudBusy), findsNothing, reason: 'the busy notice goes when that turn ends');
+  });
+
+  testWidgets('a busy answer without a run id keeps only the notice', (tester) async {
+    final runs = _FakeRuns()
+      ..startError = _refusal('turn_in_progress', 409)
+      ..pages.add(page(const []));
+    await open(tester, runs: runs);
+    await tester.enterText(find.byKey(const ValueKey('cloud-message')), 'More');
+    await tester.pump();
+    await tester.tap(find.byKey(const ValueKey('cloud-send')));
+    await tester.pumpAndSettle();
+    expect(runs.eventRunIds, isEmpty);
+    expect(find.text(_en.engineerCloudBusy), findsOneWidget);
+  });
+
+  testWidgets('two quick taps on Send start one turn, not two', (tester) async {
+    final runs = _FakeRuns()
+      ..startHold = Completer<void>()
+      ..pages.add(page([_tok(1, 'ok')], status: 'done', done: true));
+    await open(tester, runs: runs);
+    await tester.enterText(find.byKey(const ValueKey('cloud-message')), 'Do it once');
+    await tester.pump();
+    final send = find.byKey(const ValueKey('cloud-send'));
+    await tester.tap(send);
+    await tester.tap(send, warnIfMissed: false); // before the first request has answered
+    await tester.pump();
+    expect(runs.startCalls, 1);
+
+    runs.startHold!.complete();
+    await tester.pumpAndSettle();
+    expect(runs.started, ['Do it once']);
+  });
+
+  testWidgets('a start that failed can be sent again', (tester) async {
+    final runs = _FakeRuns()
+      ..startError = _refusal('cloud_unavailable', 503)
+      ..pages.add(page([_tok(1, 'ok')], status: 'done', done: true));
+    await open(tester, runs: runs);
+    await tester.enterText(find.byKey(const ValueKey('cloud-message')), 'Retry me');
+    await tester.pump();
+    await tester.tap(find.byKey(const ValueKey('cloud-send')));
+    await tester.pumpAndSettle();
+    runs.startError = null;
+    await tester.tap(find.byKey(const ValueKey('cloud-send')));
+    await tester.pumpAndSettle();
+    expect(runs.startCalls, 2);
+    expect(runs.started, ['Retry me']);
+  });
+
+  testWidgets('a Stop that fails says so and the turn is still followed', (tester) async {
+    final runs = _FakeRuns()
+      ..stopError = _refusal('boom', 500)
+      ..pages.add(page([_tok(1, 'Working')]));
+    runs.hold = Completer<void>();
+    await open(tester, runs: runs, first: 'Go');
+    await tester.pump();
+    await tester.tap(find.byKey(const ValueKey('cloud-stop')));
+    await tester.pump();
+    expect(runs.stops, ['run1']);
+    expect(find.text(_en.engineerCloudStopFailed), findsOneWidget);
+    expect(find.byKey(const ValueKey('cloud-stop')), findsOneWidget, reason: 'the turn may still be running');
+    expect(find.text(_en.engineerCloudStatusStopped), findsNothing);
+
+    runs.pages
+      ..clear()
+      ..add(page(const [], status: 'done', done: true));
+    runs.hold!.complete();
+    await tester.pumpAndSettle();
+  });
+
+  testWidgets('the saved text stays above the lines of a turn sent from this page', (tester) async {
+    final runs = _FakeRuns()..pages.add(page([_tok(1, 'new answer')], status: 'done', done: true));
+    await open(
+      tester,
+      runs: runs,
+      first: 'a follow-up',
+      sessions: _FakeSessions(
+        session: const CloudSession(sessionId: 's1', repo: 'acme/api', status: 'done', text: 'earlier work'),
+      ),
+    );
+    expect(find.text('earlier work'), findsOneWidget);
+    expect(find.text('a follow-up'), findsOneWidget);
+    expect(find.text('new answer'), findsOneWidget);
+    expect(tester.getTopLeft(find.text('earlier work')).dy, lessThan(tester.getTopLeft(find.text('a follow-up')).dy),
+        reason: 'the saved record comes first, live lines below it');
   });
 
   testWidgets('the saved text of an existing session is shown as the server holds it', (tester) async {
