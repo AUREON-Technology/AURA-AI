@@ -6698,6 +6698,12 @@ abstract class AppLocalizations {
   /// **'Reject'**
   String get chatServerApprovalsReject;
 
+  /// Chat: shown when Approve and run in the server approvals banner did not reach the server (a reply is streaming, or the request failed); nothing ran (audit C12)
+  ///
+  /// In en, this message translates to:
+  /// **'Couldn\'t send your approval. Wait for the current reply to finish or check your connection, then try again.'**
+  String get chatServerApprovalsNotSent;
+
   /// Chat: note when the server left the person's documents, memories and goals out of the turn because no eligible model may receive them (degraded reason private_context_skipped)
   ///
   /// In en, this message translates to:

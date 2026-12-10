@@ -5282,6 +5282,10 @@
   "@chatServerApprovalsReject": {
     "description": "Chat: refuse the held calls listed in the server approvals banner"
   },
+  "chatServerApprovalsNotSent": "Couldn't send your approval. Wait for the current reply to finish or check your connection, then try again.",
+  "@chatServerApprovalsNotSent": {
+    "description": "Chat: shown when Approve and run in the server approvals banner did not reach the server (a reply is streaming, or the request failed); nothing ran (audit C12)"
+  },
   "chatTurnPrivateContextSkipped": "This answer didn't use your documents or memories: this server can't send them to its model yet.",
   "@chatTurnPrivateContextSkipped": {
     "description": "Chat: note when the server left the person's documents, memories and goals out of the turn because no eligible model may receive them (degraded reason private_context_skipped)"

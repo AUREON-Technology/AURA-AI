@@ -3972,6 +3972,10 @@ class AppLocalizationsEn extends AppLocalizations {
   String get chatServerApprovalsReject => 'Reject';
 
   @override
+  String get chatServerApprovalsNotSent =>
+      'Couldn\'t send your approval. Wait for the current reply to finish or check your connection, then try again.';
+
+  @override
   String get chatTurnPrivateContextSkipped =>
       'This answer didn\'t use your documents or memories: this server can\'t send them to its model yet.';
 

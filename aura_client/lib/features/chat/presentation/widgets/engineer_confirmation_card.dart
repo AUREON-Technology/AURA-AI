@@ -1,10 +1,12 @@
 import 'dart:async';
+import 'dart:convert';
 
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart' show DateFormat;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'package:aura_client/core/design_system/design_system.dart';
+import 'package:aura_client/core/locale/text_direction.dart';
 import 'package:aura_client/features/chat/data/approval_gate.dart';
 import 'package:aura_client/features/chat/data/chat_repository.dart';
 import 'package:aura_client/features/chat/data/tool_catalog_repository.dart';
@@ -226,7 +228,8 @@ class _EngineerConfirmationCardState extends ConsumerState<EngineerConfirmationC
     final expiresAt = widget.expiresAt;
     final expired = expiresAt != null && !expiresAt.isAfter(DateTime.now());
     final block = widget.approveBlock;
-    final canPress = toConfirm.isNotEmpty && !streaming && !expired && block == null;
+    // `_sending`: a plan revision is in flight, and an approve now would race it (audit C4).
+    final canPress = toConfirm.isNotEmpty && !streaming && !expired && block == null && !_sending;
     final hideApprove = block == ApproveBlock.terminalNotAllowed;
     final reason = expired
         ? context.l10n.engineerApprovalExpired
@@ -321,7 +324,7 @@ class _EngineerConfirmationCardState extends ConsumerState<EngineerConfirmationC
                     // Each takes half the card: a long label ends in an ellipsis, not an overflow.
                     expand: true,
                     variant: AuraButtonVariant.secondary,
-                    onPressed: widget.onCancel ?? () => _reject(pending),
+                    onPressed: _sending ? null : (widget.onCancel ?? () => _reject(pending)),
                   ),
                 ),
                 if (!hideApprove) const SizedBox(width: AuraSpacing.md),
@@ -608,9 +611,11 @@ class _PendingCallSummary extends ConsumerWidget {
           icon: Icons.call_split,
           title: context.l10n.chatConfirmSwitchBranch,
           children: [
-            Text(
-              '${call.arguments['branch'] ?? '?'}',
-              style: const TextStyle(fontFamily: 'Courier', fontSize: 13),
+            LtrContent(
+              child: Text(
+                '${call.arguments['branch'] ?? '?'}',
+                style: const TextStyle(fontFamily: 'Courier', fontSize: 13),
+              ),
             ),
           ],
         );
@@ -688,9 +693,11 @@ class _DraftPrSummary extends StatelessWidget {
         if (a['branch'] != null && a['base'] != null)
           Padding(
             padding: const EdgeInsets.only(top: 2),
-            child: Text(
-              '${a['branch']} → ${a['base']}',
-              style: TextStyle(fontFamily: 'Courier', fontSize: 12, color: palette.textSecondary),
+            child: LtrContent(
+              child: Text(
+                '${a['branch']} → ${a['base']}',
+                style: TextStyle(fontFamily: 'Courier', fontSize: 12, color: palette.textSecondary),
+              ),
             ),
           ),
         if (a['body'] != null && '${a['body']}'.isNotEmpty)
@@ -784,9 +791,11 @@ class _WriteFilesSummary extends StatelessWidget {
           else ...[
             Padding(
               padding: const EdgeInsets.only(top: 2),
-              child: Text(
-                op['path']?.toString() ?? '?',
-                style: const TextStyle(fontFamily: 'Courier', fontSize: 13),
+              child: LtrContent(
+                child: Text(
+                  op['path']?.toString() ?? '?',
+                  style: const TextStyle(fontFamily: 'Courier', fontSize: 13),
+                ),
               ),
             ),
             SandboxDiffView.fromBeforeAfter(
@@ -834,7 +843,7 @@ class _RunCommandSummary extends StatelessWidget {
       icon: Icons.terminal,
       // Not "in sandbox": a host-routed command runs on the user's own computer (WP8).
       title: context.l10n.chatConfirmRunCommand,
-      children: [SandboxTerminalView(body: command)],
+      children: [SandboxTerminalView(body: command, wrap: true)],
     );
   }
 }
@@ -862,7 +871,7 @@ class _GitCommitSummary extends StatelessWidget {
         for (final path in paths.take(20))
           Padding(
             padding: const EdgeInsets.only(top: 2),
-            child: Text(path, style: const TextStyle(fontFamily: 'Courier', fontSize: 12)),
+            child: LtrContent(child: Text(path, style: const TextStyle(fontFamily: 'Courier', fontSize: 12))),
           ),
         if (paths.length > 20)
           Padding(
@@ -905,12 +914,7 @@ class _GenericToolSummary extends StatelessWidget {
             child: Tooltip(
               // The schema's own description of this argument, when the tool declares one.
               message: info?.parameterDescriptions[entry.key] ?? '',
-              child: Text(
-                '${entry.key}: ${entry.value}',
-                style: textTheme.bodySmall,
-                maxLines: 2,
-                overflow: TextOverflow.ellipsis,
-              ),
+              child: _ArgumentText(text: '${entry.key}: ${_argumentText(entry.value)}', style: textTheme.bodySmall),
             ),
           ),
         if (info != null && info.sideEffecting)
@@ -922,6 +926,63 @@ class _GenericToolSummary extends StatelessWidget {
             ),
           ),
       ],
+    );
+  }
+}
+
+/// An argument's value as the person should read it: strings as they are, structures as indented
+/// JSON, so a nested object or list is not one line of `{a: b, ...}` noise.
+String _argumentText(Object? value) {
+  if (value is Map || value is List) {
+    try {
+      return const JsonEncoder.withIndent('  ').convert(value);
+    } catch (_) {
+      // Not JSON-encodable: fall through to Dart's own text rather than hide it.
+    }
+  }
+  return '$value';
+}
+
+/// One argument of a call the person is asked to approve (audit C6). The whole value is always in
+/// the tree and selectable -- a `git_push` target or an MCP tool's payload must not end in an
+/// ellipsis -- and a long one gets a bounded, scrollable box instead of taking over the card.
+class _ArgumentText extends StatefulWidget {
+  const _ArgumentText({required this.text, this.style});
+
+  final String text;
+  final TextStyle? style;
+
+  /// Past this many characters or lines the value scrolls inside a [_maxHeight] box.
+  static const _longChars = 240;
+  static const _longLines = 6;
+  static const _maxHeight = 140.0;
+
+  @override
+  State<_ArgumentText> createState() => _ArgumentTextState();
+}
+
+class _ArgumentTextState extends State<_ArgumentText> {
+  final _scroll = ScrollController();
+
+  @override
+  void dispose() {
+    _scroll.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final text = SelectableText(widget.text, style: widget.style);
+    final long = widget.text.length > _ArgumentText._longChars ||
+        '\n'.allMatches(widget.text).length >= _ArgumentText._longLines;
+    if (!long) return text;
+    return ConstrainedBox(
+      constraints: const BoxConstraints(maxHeight: _ArgumentText._maxHeight),
+      child: Scrollbar(
+        controller: _scroll,
+        thumbVisibility: true,
+        child: SingleChildScrollView(controller: _scroll, child: text),
+      ),
     );
   }
 }
