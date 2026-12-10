@@ -290,6 +290,10 @@ alone is 510 lines. The design says "every stage is a class behind an interface"
      `goals`, `insights` and `github_identities`.
    - Remove the legacy `config.py`.
 
+   *Slice 1 built 2026-12-10:* `tests/architecture/test_shared_table_access_paths.py` is a ratchet
+   inventory of the 18 non-owner paths (raw SQL and legacy ORM imports) to `users`, `goals`,
+   `insights` and `github_identities`. Moving the legacy services behind ports shrinks it.
+
 ### Later
 
 8. **R8 — Generated contracts.**
@@ -303,6 +307,13 @@ alone is 510 lines. The design says "every stage is a class behind an interface"
     - Fix the ADR table in `00-overview.md`.
     - Refresh `docs/status/` and the gap-register baseline.
     - Make a Railway env-var reference canonical instead of the VPS compose file.
+
+    *Partly built 2026-12-10.* The duplicate ADR numbers (061, 073 and now 074) keep their numbers,
+    because about 85 files cite them, and are disambiguated in `00-overview.md` instead.
+    `tests/architecture/test_adr_numbers.py` blocks new duplicates and mislabelled overview rows.
+    The overview table's seven wrong labels are fixed, and the deploy docs' references to the
+    removed VPS path and the wrong healthcheck path are corrected. Still open: ADR statuses,
+    `docs/status/`, the gap-register baseline, and a Railway env-var reference.
 
 ---
 

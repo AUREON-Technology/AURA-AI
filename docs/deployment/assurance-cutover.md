@@ -30,7 +30,8 @@ Do them in order. Step 6 before steps 1-5 would leave production with no deploy 
 
 - `AURA-Web` (two deploy workflows) and `AURA-Admin` still build per deploy: their URLs and CSP are
   baked in at build time, so one artifact cannot serve staging and production.
-- The VPS stacks build on the host (`vps-update.sh`) and `Deploy VPS` is not gated by this.
+- The VPS deploy path (`vps-update.sh`, `Deploy VPS`) was removed on 2026-12-05; only the QA stack
+  still builds from the compose files.
 - The Hugging Face Space is validated by its own workflow.
 - A manual dispatch of *Deploy Control Plane (Railway)* still bypasses the gate: it is the
   rollback path. Restrict it with the `production` environment's reviewers.
