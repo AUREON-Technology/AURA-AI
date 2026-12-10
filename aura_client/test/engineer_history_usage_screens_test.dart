@@ -424,6 +424,9 @@ void main() {
 
       await tester.tap(find.byKey(const ValueKey('agent-task-cancel-q')));
       await tester.pumpAndSettle();
+      expect(sent, hasLength(1), reason: 'the tile asks first (UX-001); nothing is sent yet');
+      await tester.tap(find.byKey(const ValueKey('agent-task-stop-confirm')));
+      await tester.pumpAndSettle();
       expect(sent.last, startsWith('/api/v3/agents/tasks/q/cancel'));
       await tester.pumpWidget(const SizedBox());
     });

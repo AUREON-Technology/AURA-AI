@@ -415,7 +415,7 @@ class _PendingCallRow extends StatelessWidget {
   Widget build(BuildContext context) {
     final Widget summary = call.headline == null || call.headline!.isEmpty
         ? _PendingCallSummary(call: call)
-        : _HeadlinedCall(call: call);
+        : HeadlinedCall(call: call);
     if (!selectable) return summary;
     return Row(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -430,8 +430,11 @@ class _PendingCallRow extends StatelessWidget {
 /// What the person decides on, phone-sized: the backend's one-line description and its advisory risk
 /// chips lead, and the raw command / arguments / diff sit one tap away under "Details" (open at once
 /// when something is flagged high, so a risky call is never approved without its detail in view).
-class _HeadlinedCall extends StatelessWidget {
-  const _HeadlinedCall({required this.call});
+///
+/// Shared with the held-call card on a task's page (WP-06, G-14), so a call is described the same way
+/// wherever the person is asked to approve it. Needs `call.headline`; callers without one show the raw call.
+class HeadlinedCall extends StatelessWidget {
+  const HeadlinedCall({super.key, required this.call});
 
   final PendingToolCall call;
 

@@ -11316,6 +11316,48 @@ abstract class AppLocalizations {
   /// **'Task stopped.'**
   String get agentTaskStoppedSnack;
 
+  /// Shown when a plan action is refused because the plan was already acted on
+  ///
+  /// In en, this message translates to:
+  /// **'This plan was already approved, revised or rejected. Refresh to see where it went.'**
+  String get agentTaskErrPlanActionTaken;
+
+  /// Shown when Retry is refused for a task that cannot be retried
+  ///
+  /// In en, this message translates to:
+  /// **'This task can\'t be retried. Send it again as a new task.'**
+  String get agentTaskErrNotRetryable;
+
+  /// Shown when an approval is refused because it expired
+  ///
+  /// In en, this message translates to:
+  /// **'This approval expired. Open the task to see what it needs now.'**
+  String get agentTaskErrApprovalExpired;
+
+  /// Shown when the same request is still being accepted
+  ///
+  /// In en, this message translates to:
+  /// **'This is still being sent. Try again in a moment.'**
+  String get agentTaskErrInProgress;
+
+  /// Snackbar when a cancel was accepted but the task has not stopped yet
+  ///
+  /// In en, this message translates to:
+  /// **'Stopping the task. It will stop in a few seconds.'**
+  String get agentTaskStoppingSnack;
+
+  /// Snackbar when cancelling a task that had already finished
+  ///
+  /// In en, this message translates to:
+  /// **'That task had already finished, so nothing changed.'**
+  String get agentTaskAlreadyFinishedSnack;
+
+  /// Under the Tasks list when it may have been cut off at its limit
+  ///
+  /// In en, this message translates to:
+  /// **'Showing your {count} most recent tasks. Older ones are not listed here.'**
+  String agentTasksCutoffNote(int count);
+
   /// Task detail: delivery steps heading
   ///
   /// In en, this message translates to:
