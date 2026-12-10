@@ -62,3 +62,5 @@ The Agents audit's scope also includes recurring runs, triggers and team agents 
 ## Next
 
 Review `05-implementation-plan.md`. Say "implement WP-01" (or another work package) to move to IMPLEMENT. Nothing in the repo's application code was changed.
+
+**Update 2026-12-10:** the work packages were opened as pull requests after this was written. `07-implementation-status.md` says which gaps are closed, which are not proven, and what still waits for the owner. This summary is left as written.
