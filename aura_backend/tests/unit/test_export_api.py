@@ -212,6 +212,10 @@ class TestBundle:
         assert body["version"] == EXPORT_VERSION and body["user_id"] == ALICE and body["scope"] == "personal"
         assert body["exported_at"].endswith("+00:00")
         assert len(body["not_included"]) == 3
+        # R21 / ST-008: synced chat is encrypted server-side with keys the service holds (ADR-032);
+        # telling people it is end-to-end encrypted is false.
+        assert not any("end-to-end" in item.lower() or "end to end" in item.lower()
+                       for item in body["not_included"])
         for name in BUNDLE_SECTIONS:
             assert body[name]["available"] is True, name
         assert body["custom_agents"]["items"] == [] and body["memories"]["items"] == []

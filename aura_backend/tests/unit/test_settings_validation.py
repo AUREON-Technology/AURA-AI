@@ -528,3 +528,43 @@ class TestEmbedderIsRefusedInProduction:
     def test_development_keeps_the_no_model_default(self, env) -> None:
         env.setenv("AURA_ENVIRONMENT", "development")
         AuraSettings.from_env().validate()
+
+
+class TestSharedFilesRootInProduction:
+    """R14 / TL-005 (owner decision 2026-12-10): a shared files root lets every user's turn read every
+    other user's files, so staging and production refuse it unless the operator says it is intended."""
+
+    def _settings(self, env, environment: str, **overrides) -> AuraSettings:
+        env.setenv("AURA_ENVIRONMENT", environment)
+        env.setenv("AURA_TOOLS_FILES_ROOT", "/srv/aura/files")
+        for key, value in overrides.items():
+            env.setenv(key, value)
+        return AuraSettings.from_env()
+
+    @staticmethod
+    def _refused(settings: AuraSettings) -> bool:
+        """Whether validation names the shared root; a configuration it accepts outright counts as not."""
+        try:
+            settings.validate()
+        except ConfigurationError as exc:
+            return any("AURA_TOOLS_FILES_ROOT is one directory shared" in p for p in exc.details["problems"])
+        return False
+
+    @pytest.mark.parametrize("environment", ["production", "staging"])
+    def test_a_shared_root_is_refused(self, env, environment: str) -> None:
+        assert self._refused(self._settings(env, environment))
+
+    def test_per_user_is_accepted(self, env) -> None:
+        assert not self._refused(self._settings(env, "production", AURA_TOOLS_FILES_PER_USER="true"))
+
+    def test_an_explicit_acknowledgement_is_accepted(self, env) -> None:
+        assert not self._refused(
+            self._settings(env, "production", AURA_TOOLS_FILES_SHARED_ACKNOWLEDGED="true"))
+
+    def test_local_development_is_not_refused(self, env) -> None:
+        assert not self._refused(self._settings(env, "local"))
+
+    def test_no_root_means_nothing_to_refuse(self, env) -> None:
+        env.setenv("AURA_ENVIRONMENT", "production")
+        env.delenv("AURA_TOOLS_FILES_ROOT", raising=False)
+        assert not self._refused(AuraSettings.from_env())
