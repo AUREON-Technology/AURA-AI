@@ -3224,6 +3224,12 @@ abstract class AppLocalizations {
   /// **'Session ended.'**
   String get terminalSessionEnded;
 
+  /// IDE terminal: banner under a terminal whose shell never started (daemon unreachable or it refused); not the same as a session that ended
+  ///
+  /// In en, this message translates to:
+  /// **'Couldn\'t start the terminal.'**
+  String get terminalCouldNotStart;
+
   /// IDE terminal: restart the session
   ///
   /// In en, this message translates to:

@@ -186,6 +186,33 @@ void main() {
       expect(events.whereType<TerminalStarted>(), isEmpty);
     });
 
+    test('a start that failed is told apart from a session that ended', () async {
+      nextConnectError = HostdTerminalUnavailable('daemon is not running');
+      final unreachable = await notifier.start(workspaceId: 'ws', rootPath: '/r');
+      expect(sessionOf(notifier, unreachable).startFailed, isTrue);
+
+      final refused = await notifier.start(workspaceId: 'ws', rootPath: '/r');
+      clients.last.fail('workspace is not trusted');
+      await pumpEventQueue();
+      expect(sessionOf(notifier, refused).startFailed, isTrue);
+
+      final ended = await notifier.start(workspaceId: 'ws', rootPath: '/r');
+      clients.last.exitWith(3);
+      await pumpEventQueue();
+      expect(sessionOf(notifier, ended).startFailed, isFalse, reason: 'a shell that ran and exited did start');
+      expect(sessionOf(notifier, ended).exitCode, 3);
+    });
+
+    test('Restart clears the start failure', () async {
+      nextConnectError = HostdTerminalUnavailable('daemon is not running');
+      final id = await notifier.start(workspaceId: 'ws', rootPath: '/r');
+
+      await notifier.restart(id, rootPath: '/r');
+
+      expect(sessionOf(notifier, id).startFailed, isFalse);
+      expect(sessionOf(notifier, id).isRunning, isTrue);
+    });
+
     test('typing in the emulator is sent to the daemon as UTF-8 bytes', () async {
       final id = await notifier.start(workspaceId: 'ws', rootPath: '/r');
       notifier.terminalFor(id)!.textInput('ls م');

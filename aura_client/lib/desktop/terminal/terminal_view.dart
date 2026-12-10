@@ -200,7 +200,9 @@ class _TerminalViewState extends ConsumerState<TerminalView> {
                       child: Row(
                         children: [
                           Text(
-                            session.exitCode != null
+                            session.startFailed
+                                ? context.l10n.terminalCouldNotStart
+                                : session.exitCode != null
                                 ? context.l10n.terminalSessionEndedWithCode(session.exitCode!)
                                 : context.l10n.terminalSessionEnded,
                             style: TextStyle(color: palette.textDisabled, fontSize: 12),

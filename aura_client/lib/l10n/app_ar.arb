@@ -520,6 +520,7 @@
   "terminalStarting": "التيرمينال بيشتغل...",
   "terminalSessionEndedWithCode": "الجلسة خلصت (exit code {code}).",
   "terminalSessionEnded": "الجلسة خلصت.",
+  "terminalCouldNotStart": "مقدرناش نشغّل التيرمينال.",
   "terminalRestart": "إعادة تشغيل",
   "terminalNew": "تيرمينال جديد",
   "terminalClose": "اقفل التيرمينال",

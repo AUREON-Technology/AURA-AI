@@ -2346,6 +2346,10 @@
   "@terminalSessionEnded": {
     "description": "IDE terminal: session ended without an exit code"
   },
+  "terminalCouldNotStart": "Couldn't start the terminal.",
+  "@terminalCouldNotStart": {
+    "description": "IDE terminal: banner under a terminal whose shell never started (daemon unreachable or it refused); not the same as a session that ended"
+  },
   "terminalRestart": "Restart",
   "@terminalRestart": {
     "description": "IDE terminal: restart the session"

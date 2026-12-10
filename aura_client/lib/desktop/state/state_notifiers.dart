@@ -948,7 +948,7 @@ class TerminalNotifier extends StateNotifier<TerminalState> {
       await client.connect(rootPath: rootPath, cols: cols, rows: rows);
       _eventBus.publish(TerminalStarted(sessionId, workspaceId, command: command));
     } catch (error) {
-      _appendOutput(sessionId, '[error] $error\n', exited: true);
+      _appendOutput(sessionId, '[error] $error\n', exited: true, startFailed: true);
     }
     return sessionId;
   }
@@ -963,7 +963,9 @@ class TerminalNotifier extends StateNotifier<TerminalState> {
     _clients[sessionId] = client;
     const Utf8Decoder(allowMalformed: true).bind(client.output).listen((text) => _appendOutput(sessionId, text));
     client.exitCode.listen((code) => _handleExit(sessionId, code));
-    client.errors.listen((message) => _appendOutput(sessionId, '\n[error] $message\n', exited: true));
+    client.errors.listen(
+      (message) => _appendOutput(sessionId, '\n[error] $message\n', exited: true, startFailed: true),
+    );
   }
 
   /// Workspaces whose first shell was already offered this run (see [claimAutoStart]).
@@ -1001,7 +1003,7 @@ class TerminalNotifier extends StateNotifier<TerminalState> {
   Future<void> restart(String sessionId, {required String rootPath}) async {
     final existing = state.sessions.where((s) => s.id == sessionId).firstOrNull;
     if (existing == null || existing.isRunning) return;
-    _updateSession(sessionId, (s) => s.copyWith(isRunning: true, clearExitCode: true));
+    _updateSession(sessionId, (s) => s.copyWith(isRunning: true, clearExitCode: true, startFailed: false));
     // Reuses the existing emulator (created by _loadSession/start) so its scrollback survives
     // the restart rather than starting from a blank screen.
     _terminalFor(sessionId, cols: existing.cols, rows: existing.rows);
@@ -1015,7 +1017,7 @@ class TerminalNotifier extends StateNotifier<TerminalState> {
     try {
       await client.connect(rootPath: rootPath, cols: existing.cols, rows: existing.rows);
     } catch (error) {
-      _appendOutput(sessionId, '[error] $error\n', exited: true);
+      _appendOutput(sessionId, '[error] $error\n', exited: true, startFailed: true);
     }
   }
 
@@ -1040,11 +1042,15 @@ class TerminalNotifier extends StateNotifier<TerminalState> {
     if (workspaceId != null) await _persist(workspaceId);
   }
 
-  void _appendOutput(String sessionId, String text, {bool exited = false}) {
+  void _appendOutput(String sessionId, String text, {bool exited = false, bool startFailed = false}) {
     final session = state.sessions.where((s) => s.id == sessionId).firstOrNull;
     if (session == null) return;
     final combined = capScrollback(session.output + text);
-    _updateSession(sessionId, (s) => s.copyWith(output: combined, isRunning: exited ? false : s.isRunning));
+    _updateSession(
+      sessionId,
+      (s) =>
+          s.copyWith(output: combined, isRunning: exited ? false : s.isRunning, startFailed: startFailed ? true : null),
+    );
     // Feeds the real VT100 emulator so escape sequences (clear, cursor move, color) actually
     // take effect instead of the terminal panel showing them as literal text.
     _terminals[sessionId]?.write(text);

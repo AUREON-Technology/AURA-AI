@@ -1755,6 +1755,9 @@ class AppLocalizationsAr extends AppLocalizations {
   String get terminalSessionEnded => 'الجلسة خلصت.';
 
   @override
+  String get terminalCouldNotStart => 'مقدرناش نشغّل التيرمينال.';
+
+  @override
   String get terminalRestart => 'إعادة تشغيل';
 
   @override

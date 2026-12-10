@@ -1758,6 +1758,9 @@ class AppLocalizationsEn extends AppLocalizations {
   String get terminalSessionEnded => 'Session ended.';
 
   @override
+  String get terminalCouldNotStart => 'Couldn\'t start the terminal.';
+
+  @override
   String get terminalRestart => 'Restart';
 
   @override
