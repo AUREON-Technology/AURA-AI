@@ -272,3 +272,36 @@ class TestBackgroundAgentTasks:
         decision = ToolPolicy().evaluate(
             task_tools["list_agent_tasks"].spec, context=_context(team=False))
         assert decision.reason != "team_scope_private_data"
+
+
+class TestHandoffs:
+    """``list_handoffs`` enumerates every handoff the person made, with each one's goal -- the same
+    exposure as ``list_agent_tasks`` (WP-07, G-15, SEC-006). Reading one by the id this turn was given
+    is not private, so a team turn can still read the handoff of the task it started itself."""
+
+    @pytest.fixture
+    def handoff_tools(self):
+        from aura_core.tools.delegation import _build_handoff_tools
+
+        return {t.spec.name: t for t in _build_handoff_tools(handoffs=None)}
+
+    def test_the_listing_is_a_private_read(self, handoff_tools) -> None:
+        assert PERSONAL_DATA_TAG in handoff_tools["list_handoffs"].spec.tags
+
+    def test_reading_one_by_the_id_this_turn_was_given_is_not(self, handoff_tools) -> None:
+        assert PERSONAL_DATA_TAG not in handoff_tools["get_handoff"].spec.tags
+
+    def test_a_team_turn_may_not_list_them(self, handoff_tools) -> None:
+        decision = ToolPolicy().evaluate(
+            handoff_tools["list_handoffs"].spec, context=_context(team=True))
+        assert decision.allowed is False and decision.reason == "team_scope_private_data"
+
+    def test_a_personal_turn_may(self, handoff_tools) -> None:
+        decision = ToolPolicy().evaluate(
+            handoff_tools["list_handoffs"].spec, context=_context(team=False))
+        assert decision.reason != "team_scope_private_data"
+
+    def test_a_team_turn_may_still_read_one_it_was_given(self, handoff_tools) -> None:
+        decision = ToolPolicy().evaluate(
+            handoff_tools["get_handoff"].spec, context=_context(team=True))
+        assert decision.reason != "team_scope_private_data"
