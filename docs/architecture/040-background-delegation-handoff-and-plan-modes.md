@@ -62,7 +62,7 @@ as an asyncio task owned by `AgentTaskManager` (`agents/tasks.py`).
   (it fails open to the old record count when the cache raises, and a place frees itself 30 s after
   its worker stops refreshing it), `AURA_REASONING_AGENT_TASKS_GLOBAL` (default 16, **the whole
   fleet's** cap since KAN-193: the same atomic lease per place, so four workers no longer run 64;
-  `AURA_REASONING_AGENT_TASKS_GLOBAL_SHARED=false` restores the per-process reading), `AURA_REASONING_AGENT_TASK_DEADLINE_S` (900), `AURA_REASONING_AGENT_TASK_TTL_S` (3600:
+  `AURA_REASONING_AGENT_TASKS_GLOBAL_SHARED=false` restores the per-process reading), `AURA_REASONING_AGENT_TASK_DEADLINE_S` (1080, which must stay at least the Engineer loop deadline plus 60 s), `AURA_REASONING_AGENT_TASK_TTL_S` (3600:
   how long a record stays readable; every write refreshes it).
 * **Owner-scoped.** Keys carry the owner's id; another user's task id is "not found" for get, cancel
   and list alike.
