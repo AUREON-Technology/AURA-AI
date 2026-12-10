@@ -1003,6 +1003,40 @@ class AgentTaskQueue:
         if stopping is not None:
             await asyncio.wait({stopping})
 
+    #: Statuses ``cancel_all`` acts on: everything pending or running (owner decision D-5).
+    #: ``plan_approved`` / ``plan_revised`` / ``plan_rejected`` are already decided and terminal.
+    _CANCEL_ALL_STATUSES = (
+        TaskStatus.QUEUED, TaskStatus.RUNNING, TaskStatus.AWAITING_APPROVAL, TaskStatus.PLAN_READY,
+    )
+
+    async def cancel_all(self, owner: str) -> tuple[dict[str, int], int]:
+        """Cancel every pending or running task of ``owner`` (the stop-all button).
+
+        Returns ``(cancelled_by_prior_status, failed)``. Counts are by the status a task had
+        before, with no zero entries; ``failed`` counts tasks whose cancel raised (logged, and
+        the rest still cancelled). Idempotent: terminal tasks are untouched, so a second press
+        reports ``({}, 0)``. Only the owner's tasks are looked at. The snapshot is taken first
+        so a task that is cancelled does not change what the sweep sees.
+        """
+        # The index window bounds the sweep (newest ~200 tasks), the same bound the list route has.
+        snapshot = [
+            t for t in await self._store.list_tasks(owner, limit=10_000)
+            if t.status in self._CANCEL_ALL_STATUSES
+        ]
+        by_status: dict[str, int] = {}
+        failed = 0
+        for task in snapshot:
+            try:
+                after = await self.cancel(task)
+            except Exception:
+                failed += 1
+                logger.warning("stop-all could not cancel a task", extra={"task": task.id}, exc_info=True)
+                continue
+            # A task that finished on its own between the snapshot and now is not "cancelled".
+            if after.status in (TaskStatus.CANCELLED,) or after.cancel_requested:
+                by_status[task.status] = by_status.get(task.status, 0) + 1
+        return by_status, failed
+
     async def cancel(self, task: AgentTask) -> AgentTask:
         """Cancel ``task`` (already authorised as the caller's). Returns its new state.
 

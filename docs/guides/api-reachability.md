@@ -143,17 +143,17 @@ Every route the production gateway (`aura_service.app`) mounts, and where the Fl
 | PUT | `/api/v3/admin/workspaces/{workspace_id}/plan` | — | `aura_admin/app/(console)/users/page.tsx:164` | — | called |  |
 | GET | `/api/v3/agents` | `aura_client/lib/features/agents/data/custom_agents_repository.dart:75`, `aura_client/lib/features/chat/data/agents_repository.dart:10` (+4) | — | — | called |  |
 | POST | `/api/v3/agents` | `aura_client/lib/features/agents/data/custom_agents_repository.dart:94`, `aura_client/lib/features/chat/data/agents_repository.dart:10` (+3) | — | — | called |  |
-| POST | `/api/v3/agents/pause` | `aura_client/lib/features/engineering/data/run_history_repository.dart:353` | — | — | called |  |
-| POST | `/api/v3/agents/redirect` | `aura_client/lib/features/engineering/data/run_history_repository.dart:367` | — | — | called |  |
-| POST | `/api/v3/agents/resume` | `aura_client/lib/features/engineering/data/run_history_repository.dart:359` | — | — | called |  |
+| POST | `/api/v3/agents/pause` | `aura_client/lib/features/engineering/data/run_history_repository.dart:373` | — | — | called |  |
+| POST | `/api/v3/agents/redirect` | `aura_client/lib/features/engineering/data/run_history_repository.dart:387` | — | — | called |  |
+| POST | `/api/v3/agents/resume` | `aura_client/lib/features/engineering/data/run_history_repository.dart:379` | — | — | called |  |
 | GET | `/api/v3/agents/runs` | — | — | — | none | not needed by the app: its run history reads GET /agents/runs/search, which lists the newest runs when the query is empty; the cursor-paged, filtered GET /agents/runs is for API callers |
-| GET | `/api/v3/agents/runs/search` | `aura_client/lib/features/engineering/data/run_history_repository.dart:9`, `aura_client/lib/features/engineering/data/run_history_repository.dart:380` | — | — | called |  |
-| GET | `/api/v3/agents/runs/timeline` | `aura_client/lib/features/engineering/data/run_history_repository.dart:396` | — | — | called |  |
-| GET | `/api/v3/agents/runs/{run_id}` | `aura_client/lib/features/engineering/data/run_history_repository.dart:9`, `aura_client/lib/features/engineering/data/run_history_repository.dart:380` (+2) | — | — | called |  |
-| POST | `/api/v3/agents/runs/{run_id}/cancel` | `aura_client/lib/features/engineering/data/run_history_repository.dart:425` | — | — | called |  |
-| GET | `/api/v3/agents/runs/{run_id}/logs` | `aura_client/lib/features/engineering/data/run_history_repository.dart:415` | — | — | called |  |
+| GET | `/api/v3/agents/runs/search` | `aura_client/lib/features/engineering/data/run_history_repository.dart:9`, `aura_client/lib/features/engineering/data/run_history_repository.dart:400` | — | — | called |  |
+| GET | `/api/v3/agents/runs/timeline` | `aura_client/lib/features/engineering/data/run_history_repository.dart:416` | — | — | called |  |
+| GET | `/api/v3/agents/runs/{run_id}` | `aura_client/lib/features/engineering/data/run_history_repository.dart:9`, `aura_client/lib/features/engineering/data/run_history_repository.dart:400` (+2) | — | — | called |  |
+| POST | `/api/v3/agents/runs/{run_id}/cancel` | `aura_client/lib/features/engineering/data/run_history_repository.dart:445` | — | — | called |  |
+| GET | `/api/v3/agents/runs/{run_id}/logs` | `aura_client/lib/features/engineering/data/run_history_repository.dart:435` | — | — | called |  |
 | GET | `/api/v3/agents/runs/{run_id}/status` | — | — | — | none | not needed by the app: GET /agents/runs/{id} already carries stop_reason and the budget fields, and /logs carries status and terminal, so a third read would only repeat them |
-| POST | `/api/v3/agents/stop-all` | `aura_client/lib/features/engineering/data/run_history_repository.dart:300`, `aura_client/lib/features/engineering/data/run_history_repository.dart:347` | — | — | called |  |
+| POST | `/api/v3/agents/stop-all` | `aura_client/lib/features/engineering/data/run_history_repository.dart:300`, `aura_client/lib/features/engineering/data/run_history_repository.dart:367` | — | — | called |  |
 | GET | `/api/v3/agents/subtasks` | `aura_client/lib/features/engineering/data/background_subtasks_repository.dart:112` | — | — | called |  |
 | GET | `/api/v3/agents/subtasks/{task_id}` | `aura_client/lib/features/engineering/data/background_subtasks_repository.dart:128` | — | — | called |  |
 | POST | `/api/v3/agents/subtasks/{task_id}/cancel` | `aura_client/lib/features/engineering/data/background_subtasks_repository.dart:145` | — | — | called |  |
