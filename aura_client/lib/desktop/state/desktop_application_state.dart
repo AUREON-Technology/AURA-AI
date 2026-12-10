@@ -134,6 +134,7 @@ class TerminalSessionState {
     this.exitCode,
     this.cols = 80,
     this.rows = 24,
+    this.startFailed = false,
   });
 
   final String id;
@@ -149,6 +150,11 @@ class TerminalSessionState {
   final int cols;
   final int rows;
 
+  /// The shell never started: the daemon could not be reached, or it refused (not trusted, no perl,
+  /// over the cap). Told apart from a shell that ran and exited, so the banner does not say "Session
+  /// ended" about something that never began. Not persisted: a restored tab is simply an ended one.
+  final bool startFailed;
+
   TerminalSessionState copyWith({
     String? command,
     String? output,
@@ -157,6 +163,7 @@ class TerminalSessionState {
     bool clearExitCode = false,
     int? cols,
     int? rows,
+    bool? startFailed,
   }) {
     return TerminalSessionState(
       id: id,
@@ -167,6 +174,7 @@ class TerminalSessionState {
       exitCode: clearExitCode ? null : (exitCode ?? this.exitCode),
       cols: cols ?? this.cols,
       rows: rows ?? this.rows,
+      startFailed: startFailed ?? this.startFailed,
     );
   }
 }

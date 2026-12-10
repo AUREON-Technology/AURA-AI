@@ -57,7 +57,7 @@ class HostdTerminalClient {
   Future<void> connect({required String rootPath, required int cols, required int rows}) async {
     final endpoint = await _discoverEndpoint();
     if (endpoint == null) {
-      throw HostdTerminalUnavailable(currentL10n.coreHostdNotRunning);
+      throw HostdTerminalUnavailable(currentL10n.coreHostdNotRunningTerminal);
     }
     final uri = Uri.parse(
       'ws://127.0.0.1:${endpoint.port}/terminal?root=${Uri.encodeQueryComponent(rootPath)}',

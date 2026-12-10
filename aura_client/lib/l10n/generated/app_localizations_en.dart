@@ -1758,6 +1758,9 @@ class AppLocalizationsEn extends AppLocalizations {
   String get terminalSessionEnded => 'Session ended.';
 
   @override
+  String get terminalCouldNotStart => 'Couldn\'t start the terminal.';
+
+  @override
   String get terminalRestart => 'Restart';
 
   @override
@@ -3695,6 +3698,10 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get coreHostdNotRunning => 'aura_hostd is not running.';
+
+  @override
+  String get coreHostdNotRunningTerminal =>
+      'aura_hostd is not running. Start it from the Host Daemon panel, then press Restart.';
 
   @override
   String coreHostdUnreachable(String error) {

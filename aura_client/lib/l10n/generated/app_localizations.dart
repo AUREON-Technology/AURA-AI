@@ -3224,6 +3224,12 @@ abstract class AppLocalizations {
   /// **'Session ended.'**
   String get terminalSessionEnded;
 
+  /// IDE terminal: banner under a terminal whose shell never started (daemon unreachable or it refused); not the same as a session that ended
+  ///
+  /// In en, this message translates to:
+  /// **'Couldn\'t start the terminal.'**
+  String get terminalCouldNotStart;
+
   /// IDE terminal: restart the session
   ///
   /// In en, this message translates to:
@@ -6313,6 +6319,12 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'aura_hostd is not running.'**
   String get coreHostdNotRunning;
+
+  /// Desktop IDE terminal: the Host Daemon is not running; says where to start it and that Restart retries (the session never started)
+  ///
+  /// In en, this message translates to:
+  /// **'aura_hostd is not running. Start it from the Host Daemon panel, then press Restart.'**
+  String get coreHostdNotRunningTerminal;
 
   /// Desktop IDE: the local Host Daemon did not answer; error = technical cause, left untranslated
   ///

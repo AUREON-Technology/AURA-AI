@@ -22,6 +22,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:xterm/xterm.dart' as xterm;
 
 class _Client extends HostdTerminalClient {
+  _Client({this.connectError});
+  final Object? connectError;
   final _out = StreamController<Uint8List>.broadcast();
   final _exit = StreamController<int>.broadcast();
   final _err = StreamController<String>.broadcast();
@@ -34,7 +36,10 @@ class _Client extends HostdTerminalClient {
   @override
   Stream<String> get errors => _err.stream;
   @override
-  Future<void> connect({required String rootPath, required int cols, required int rows}) async {}
+  Future<void> connect({required String rootPath, required int cols, required int rows}) async {
+    if (connectError != null) throw connectError!;
+  }
+
   @override
   void sendInput(Uint8List bytes) {}
   @override
@@ -54,12 +59,14 @@ void main() {
   late AppDatabase db;
   late IdeEventBus bus;
   late List<_Client> clients;
+  Object? nextConnectError;
 
   setUp(() async {
     await EncryptionService.init();
     db = AppDatabase.forTesting(NativeDatabase.memory());
     bus = IdeEventBus();
     clients = [];
+    nextConnectError = null;
   });
 
   tearDown(() async {
@@ -78,7 +85,7 @@ void main() {
           ideEventBusProvider.overrideWithValue(bus),
           workspaceNotifierProvider.overrideWith((ref) => WorkspaceNotifier(db, bus)),
           terminalNotifierProvider.overrideWith((ref) => TerminalNotifier(db, bus, clientFactory: () {
-                final client = _Client();
+                final client = _Client(connectError: nextConnectError);
                 clients.add(client);
                 return client;
               })),
@@ -183,6 +190,26 @@ void main() {
     await tester.pump();
     await tester.pump();
     expect(sessions(c), hasLength(1));
+  });
+
+  testWidgets('a terminal that never started says so, not "Session ended."', (tester) async {
+    nextConnectError = HostdTerminalUnavailable('daemon is not running');
+    await pump(tester);
+
+    expect(find.text("Couldn't start the terminal."), findsOneWidget);
+    expect(find.text('Session ended.'), findsNothing);
+    expect(find.text('Restart'), findsOneWidget);
+  });
+
+  testWidgets('a shell that ran and exited still says Session ended with its code', (tester) async {
+    final c = await pump(tester);
+    clients.first._exit.add(3);
+    await tester.pump();
+    await tester.pump();
+
+    expect(sessions(c).single.exitCode, 3);
+    expect(find.text('Session ended (exit code 3).'), findsOneWidget);
+    expect(find.text("Couldn't start the terminal."), findsNothing);
   });
 
   testWidgets('the strip follows an Arabic UI (first tab on the right) while the grid stays LTR', (tester) async {
