@@ -164,7 +164,9 @@ def build_delegation_tools(
         description += (
             " With background=true it returns immediately with an agent_task_id; use "
             "get_agent_task to read the result, list_agent_tasks to see running ones and "
-            "cancel_agent_task to stop one."
+            "cancel_agent_task to stop one. A background sub-task is strictly read-only: it can "
+            "search and read but cannot create, change or delete anything, so never background "
+            "work that has to write."
         )
 
     @tool(
@@ -286,6 +288,18 @@ def build_delegation_tools(
             # (tasks/runner.py NOT_CARRIED_FIELDS); a background child gets the same: it acts
             # without those connectors rather than keeping a live sign-in past its request.
             child_request = dataclasses.replace(child_request, connector_tokens={})
+            # WP-03 (G-02, BR-001): nobody is watching a background child, and the record tools
+            # (create_* / update_* / delete_*) are side-effecting yet never ask for confirmation at
+            # PERSONAL sensitivity -- so it is handed only tools that change nothing. A write is not
+            # refused halfway; it is not on offer. Prefix grants (MCP) are dropped: a tool the server
+            # cannot classify is not provably read-only. A kernel that cannot say what is read-only
+            # gets an empty grant: fail closed.
+            lister = getattr(kernel(), "read_only_tool_names", None)
+            readable = lister() if callable(lister) else frozenset()
+            granted = readable if child_request.delegated_tool_grant is None else (
+                readable & child_request.delegated_tool_grant)
+            child_request = dataclasses.replace(
+                child_request, delegated_tool_grant=frozenset(granted), delegated_tool_prefixes=frozenset())
 
         def with_handoff(request: Any, record: Any) -> Any:
             # DATA channel, as context: fenced with the child turn's nonce and put through the
