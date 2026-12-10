@@ -11082,6 +11082,42 @@ abstract class AppLocalizations {
   /// **'Same as {base}'**
   String customAgentRiskSameAs(String base);
 
+  /// No description provided for @customAgentToolsTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Tools ({on} of {total} on)'**
+  String customAgentToolsTitle(int on, int total);
+
+  /// No description provided for @customAgentToolsHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Switch off tools this agent should not use. It can only use tools its base agent has.'**
+  String get customAgentToolsHint;
+
+  /// No description provided for @customAgentToolsAllOn.
+  ///
+  /// In en, this message translates to:
+  /// **'Turn all on'**
+  String get customAgentToolsAllOn;
+
+  /// No description provided for @customAgentToolNotSetUp.
+  ///
+  /// In en, this message translates to:
+  /// **'Not set up on this server'**
+  String get customAgentToolNotSetUp;
+
+  /// No description provided for @customAgentToolNotPermitted.
+  ///
+  /// In en, this message translates to:
+  /// **'Not included in your plan or role'**
+  String get customAgentToolNotPermitted;
+
+  /// No description provided for @customAgentToolsTooMany.
+  ///
+  /// In en, this message translates to:
+  /// **'An agent can keep at most {max} tools. Switch more off.'**
+  String customAgentToolsTooMany(int max);
+
   /// No description provided for @riskCeilingPublic.
   ///
   /// In en, this message translates to:
