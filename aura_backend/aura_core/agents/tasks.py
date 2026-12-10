@@ -93,6 +93,11 @@ class AgentTask:
     cancel_requested: bool = False
     #: ``host:pid`` of the process whose event loop runs it.
     worker: str = ""
+    #: The correlation id of the turn that started this task, and of the child turn that runs it
+    #: (NFR-002): what lets a support question about a background result be traced to the request
+    #: that asked for it. Empty on a record written before they existed.
+    parent_run_id: str = ""
+    run_id: str = ""
 
     @property
     def active(self) -> bool:
@@ -105,7 +110,7 @@ class AgentTask:
             "deadline_at": self.deadline_at, "started_at": self.started_at,
             "finished_at": self.finished_at, "result": self.result, "error": self.error,
             "handoff_id": self.handoff_id, "cancel_requested": self.cancel_requested,
-            "worker": self.worker,
+            "worker": self.worker, "parent_run_id": self.parent_run_id, "run_id": self.run_id,
         }
 
     @classmethod
@@ -117,6 +122,7 @@ class AgentTask:
             started_at=data.get("started_at"), finished_at=data.get("finished_at"),
             result=data.get("result"), error=data.get("error"), handoff_id=data.get("handoff_id"),
             cancel_requested=bool(data.get("cancel_requested", False)), worker=str(data.get("worker", "")),
+            parent_run_id=str(data.get("parent_run_id", "") or ""), run_id=str(data.get("run_id", "") or ""),
         )
 
 
@@ -145,8 +151,10 @@ class AgentTaskManager:
         deadline_s: float = 900.0,
         poll_s: float = 2.0,
         clock: Callable[[], float] = time.time,
+        metrics: Any = None,
     ) -> None:
         self._cache = cache
+        self._metrics = metrics
         self._per_user = max(1, per_user)
         self._global_cap = max(1, global_cap)
         self._global_shared = bool(global_shared)
@@ -162,6 +170,16 @@ class AgentTaskManager:
         self._gslots: dict[str, int] = {}  # task id -> the fleet-wide place it holds (this process)
         self._slots: dict[str, int] = {}  # task id -> the owner place it holds (this process)
         self._closing = False  # set by shutdown(): what is cut off now is "interrupted", not "cancelled"
+
+    def _count(self, event: str) -> None:
+        """One tick of ``agent_background_tasks_total`` (NFR-002). Never raises: a metrics fault must
+        not change what a task does."""
+        if self._metrics is None:
+            return
+        try:
+            self._metrics.agent_background_tasks_total.labels(event=event).inc()
+        except Exception:  # pragma: no cover - defensive
+            logger.debug("background task metrics unavailable", exc_info=True)
 
     # -- keys and records -----------------------------------------------------------------
 
@@ -346,6 +364,8 @@ class AgentTaskManager:
         subtask: str,
         runner: Callable[[], Awaitable[TaskResult]],
         handoff_id: str | None = None,
+        parent_run_id: str = "",
+        run_id: str = "",
     ) -> AgentTask:
         """Start ``runner`` in the background and return its record (status ``running``).
 
@@ -353,12 +373,14 @@ class AgentTaskManager:
         or this process already runs ``global_cap``.
         """
         if len(self._live) >= self._global_cap:
+            self._count("refused_global")
             raise AgentTaskLimitError(
                 f"this server is already running {self._global_cap} background agent tasks; try again shortly",
                 scope="global",
             )
         gslot = await self._claim_global()
         if gslot is None:
+            self._count("refused_global")
             raise AgentTaskLimitError(
                 f"this server is already running {self._global_cap} background agent tasks; try again shortly",
                 scope="global",
@@ -366,6 +388,7 @@ class AgentTaskManager:
         slot = await self._claim_slot(owner_id)
         if slot is None:
             await self._drop_global(gslot)
+            self._count("refused_user")
             raise AgentTaskLimitError(
                 f"you already have {self._per_user} background agent tasks running (limit {self._per_user}); "
                 "wait for one to finish or cancel one",
@@ -376,6 +399,7 @@ class AgentTaskManager:
             if slot >= 0:
                 await self._cache.delete(self._slot_key(owner_id, slot))
             await self._drop_global(gslot)
+            self._count("refused_user")
             raise AgentTaskLimitError(
                 f"you already have {len(active)} background agent tasks running (limit {self._per_user}); "
                 "wait for one to finish or cancel one",
@@ -387,6 +411,7 @@ class AgentTaskManager:
             subtask=" ".join(subtask.split())[:MAX_SUBTASK_CHARS], status="running",
             created_at=now, started_at=now, deadline_at=now + self._deadline_s,
             handoff_id=handoff_id, worker=self._worker,
+            parent_run_id=str(parent_run_id)[:200], run_id=str(run_id)[:200],
         )
         self._slots[task.id] = slot
         self._gslots[task.id] = gslot
@@ -401,6 +426,7 @@ class AgentTaskManager:
         # token budget, its data-classification scope) must not be inherited by work that outlives
         # that turn. ``AIKernel.run`` establishes its own.
         loop = asyncio.get_running_loop()
+        self._count("submitted")
         runner_task = loop.create_task(self._run(task, runner), context=contextvars.Context())
         self._live[task.id] = runner_task
         self._meta[task.id] = task
@@ -548,13 +574,19 @@ class AgentTaskManager:
             await self._cache.delete(self._alive_key(final.owner_id, final.id))
         except Exception:  # pragma: no cover - the lease expires on its own
             pass
+        applied = [False]
+
+        def settle(cur: AgentTask) -> AgentTask | None:
+            applied[0] = cur.active
+            return None if not cur.active else replace(final, finished_at=self._clock(), cancel_requested=False)
+
         try:
-            written = await self._update(
-                final.owner_id, final.id,
-                lambda cur: None if not cur.active
-                else replace(final, finished_at=self._clock(), cancel_requested=False))
+            written = await self._update(final.owner_id, final.id, settle)
             if written is None:  # no record at all (expired): write the final one
                 await self._store(replace(final, finished_at=self._clock(), cancel_requested=False))
+                applied[0] = True
+            if applied[0]:  # counted once, by whichever write settled it: a race that lost counts nothing
+                self._count(final.status)
         except Exception:  # pragma: no cover - the cache port swallows its own errors
             logger.warning("could not write a background task's final record", exc_info=True)
 

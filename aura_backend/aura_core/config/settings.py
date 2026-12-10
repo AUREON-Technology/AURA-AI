@@ -1406,7 +1406,7 @@ class ReasoningSettings:
     #: How long a finished task's status and result stay readable, and the wall-clock limit on one
     #: background sub-turn.
     agent_task_ttl_s: int = 3600
-    agent_task_deadline_s: float = 900.0
+    agent_task_deadline_s: float = 1080.0
     #: ADR-040. A delegated sub-turn receives a structured, fenced DATA-channel handoff (goal,
     #: decisions, completed, blockers, pending, relevant paths) built from the parent session's
     #: checkpoint, and its result is stored back as a structured outcome. Off: the child sees only
@@ -1461,7 +1461,7 @@ class ReasoningSettings:
             agent_tasks_global_shared=_bool("REASONING_AGENT_TASKS_GLOBAL_SHARED", True),
             agent_task_ttl_s=_int("REASONING_AGENT_TASK_TTL_S", 3600, minimum=60, maximum=7 * 86400),
             agent_task_deadline_s=_float(
-                "REASONING_AGENT_TASK_DEADLINE_S", 900.0, minimum=10.0, maximum=7200.0
+                "REASONING_AGENT_TASK_DEADLINE_S", 1080.0, minimum=10.0, maximum=7200.0
             ),
             structured_handoff_enabled=_bool("REASONING_STRUCTURED_HANDOFF", False),
             default_plan_mode=(_env("REASONING_DEFAULT_PLAN_MODE", "") or "").strip().lower(),
@@ -3547,6 +3547,16 @@ class AuraSettings:
             problems.append("AURA_TOOLS_FILES_ROOT must be an absolute path that is not '/' and has no '..'")
         if self.tools.files_per_user and not root:
             problems.append("AURA_TOOLS_FILES_PER_USER needs AURA_TOOLS_FILES_ROOT")
+        if (self.reasoning.background_delegation_enabled
+                and self.reasoning.agent_task_deadline_s < self.reasoning.engineer_loop_deadline_s + 60):
+            # NFR-003 / G-18. Unlike the queue's check below this one refuses: the background manager
+            # cuts a task off at this deadline, the Engineer is a delegation target, and a child cut
+            # off first is lost work rather than a loop that stopped itself. The flag is off by default,
+            # so no existing deployment meets this.
+            problems.append(
+                "AURA_REASONING_AGENT_TASK_DEADLINE_S must be at least AURA_REASONING_ENGINEER_LOOP_DEADLINE_S "
+                f"plus 60 s when background delegation is on ({int(self.reasoning.agent_task_deadline_s)} < "
+                f"{int(self.reasoning.engineer_loop_deadline_s) + 60})")
         if (self.agent_tasks.enabled
                 and self.agent_tasks.task_timeout_s < self.reasoning.engineer_loop_deadline_s + 60):
             # A warning, not a refusal: a deployment may choose short tasks on purpose.

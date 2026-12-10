@@ -898,6 +898,7 @@ class Container:
                 global_shared=reasoning.agent_tasks_global_shared,
                 ttl_s=reasoning.agent_task_ttl_s,
                 deadline_s=reasoning.agent_task_deadline_s,
+                metrics=self.metrics,
             )
             if reasoning.background_delegation_enabled else None
         )
