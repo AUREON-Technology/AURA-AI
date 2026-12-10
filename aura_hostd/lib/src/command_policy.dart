@@ -562,6 +562,8 @@ CommandVerdict evaluateCommand(
         HostdErrorCode.pathOutsideTrustedFolder,
       );
     }
+    final stringCode = shellEscapeRefusal(trimmed);
+    if (stringCode != null) return askOrRefuse(stringCode.reason, stringCode.code);
     return const CommandVerdict(
       CommandDecision.allow,
       'workspace is marked trusted',
@@ -804,6 +806,125 @@ bool retargetsGitRemote(String command) {
     i = j - 1;
   }
   return false;
+}
+
+// --- OD-3 (owner decision 2026-12-10): shell escapes need approval even in a trusted folder ---
+//
+// Audit ENG-D04: the trusted tier's outside-the-folder check goes by how a command is spelled, so
+// `sh -c "cd ~ && ..."`, `eval "$X"`, `python -c "..."` or `curl ... | bash` ran whatever they
+// spelled inside a string the check never looks into. A trusted folder still runs its own tooling
+// freely (`npm test`, `make`, a script file in the folder); only these code-from-a-string forms
+// are held for a person. Like the other checks here, a misreading asks more often, never less.
+
+/// Shells that run a string given with `-c` (or `/c`, `-Command`), or read code from stdin.
+const Set<String> _shellPrograms = {
+  'sh', 'bash', 'zsh', 'dash', 'ksh', 'fish', 'pwsh', 'powershell', 'cmd',
+};
+
+/// Interpreters and the flags that make them run code given on the command line.
+const Map<String, Set<String>> _oneLinerFlags = {
+  'python': {'-c'},
+  'py': {'-c'},
+  'node': {'-e', '--eval', '-p', '--print'},
+  'perl': {'-e', '-E'},
+  'ruby': {'-e'},
+  'php': {'-r'},
+  'bun': {'-e', '--eval'},
+  'deno': {'eval'},
+};
+
+/// Words that run the command after them, so that command is the one judged.
+const Set<String> _commandWrappers = {
+  'env', 'command', 'nohup', 'time', 'xargs', 'exec', 'nice', 'timeout', 'stdbuf',
+};
+
+String _programName(String word) {
+  var name = word.replaceAll(r'\', '/').split('/').last.toLowerCase();
+  if (name.endsWith('.exe')) name = name.substring(0, name.length - 4);
+  // python3, python3.12, perl5.36 -> their family.
+  final family = RegExp(r'^(python|perl|ruby|node)[0-9.]*$').firstMatch(name);
+  return family?.group(1) ?? name;
+}
+
+bool _shellRunsAString(String program, List<String> args) {
+  for (final arg in args) {
+    final lower = arg.toLowerCase();
+    if (program == 'cmd') {
+      if (lower == '/c' || lower == '/k') return true;
+      continue;
+    }
+    if (program == 'pwsh' || program == 'powershell') {
+      // Any unambiguous prefix of -Command / -EncodedCommand, and -c / -e / -ec.
+      if (lower.startsWith('-') && lower.length > 1 &&
+          ('-command'.startsWith(lower) || '-encodedcommand'.startsWith(lower) || lower == '-ec')) {
+        return true;
+      }
+      continue;
+    }
+    // A short option cluster holding `c` (`-c`, `-lc`, `-ec`).
+    if (arg.startsWith('-') && !arg.startsWith('--') && arg.contains('c')) return true;
+  }
+  return false;
+}
+
+/// Why a trusted-folder command must still be approved because it runs code from a string, or
+/// `null` (OD-3). Applied to the command as the agent wrote it -- the outer `sh -c` the backend
+/// wraps every command in is already removed (`_effectiveShellCommand`).
+PolicyRefusal? shellEscapeRefusal(String command) {
+  PolicyRefusal held(String what) => (
+        code: HostdErrorCode.shellEscapeNeedsApproval,
+        reason: 'command $what -- even in a trusted folder that is held for your approval, '
+            'because the check of what it touches cannot see inside the string (OD-3)',
+      );
+
+  final words = _shellWords(command);
+  var atCommandStart = true;
+  var afterPipe = false;
+  var inWrapper = false;
+  for (var i = 0; i < words.length; i++) {
+    final word = words[i];
+    if (_isOperatorWord(word)) {
+      atCommandStart = true;
+      afterPipe = word == '|';
+      inWrapper = false;
+      continue;
+    }
+    if (!atCommandStart) continue;
+    if (RegExp(r'^[A-Za-z_]\w*=').hasMatch(word)) continue; // VAR=value prefix
+    if (inWrapper && (word.startsWith('-') || RegExp(r'^\d+[smhd]?$').hasMatch(word))) continue;
+    final program = _programName(word);
+    if (_commandWrappers.contains(program)) {
+      inWrapper = true;
+      continue;
+    }
+    atCommandStart = false;
+    inWrapper = false;
+    final args = <String>[];
+    for (var j = i + 1; j < words.length && !_isOperatorWord(words[j]); j++) {
+      args.add(words[j]);
+    }
+    final hasScriptFile = args.any((a) => !a.startsWith('-') && !a.startsWith('/'));
+    if (program == 'eval') return held('uses `eval`');
+    if (program == 'source' || program == '.') {
+      if (afterPipe || args.isEmpty) return held('sources code it reads from a pipe');
+      continue;
+    }
+    if (_shellPrograms.contains(program)) {
+      if (_shellRunsAString(program, args)) return held('starts a shell on a string (`$word ${args.first}`)');
+      if (afterPipe && !hasScriptFile) return held('pipes into a shell (`| $word`)');
+      continue;
+    }
+    final flags = _oneLinerFlags[program];
+    if (flags != null) {
+      for (final arg in args) {
+        if (flags.contains(arg) || flags.any((f) => f.length == 2 && arg.length > 2 && arg.startsWith(f))) {
+          return held('runs $program code given on the command line (`$arg`)');
+        }
+      }
+      if (afterPipe && !hasScriptFile) return held('pipes into $program');
+    }
+  }
+  return null;
 }
 
 /// Words of [command] roughly as a POSIX shell would split them: whitespace separates words,

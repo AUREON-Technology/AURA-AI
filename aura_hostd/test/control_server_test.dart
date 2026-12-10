@@ -604,6 +604,8 @@ void main() {
         remoteControlEnabled: configStore.remoteControlEnabled,
       );
       await client.request('POST', '/remote_control', body: {'enabled': true});
+      // Trusted, so the phone's confirmation alone writes (OD-4 asks the computer in untrusted).
+      workspaceStore.save(workspaceStore.load()..setTrusted(workspaceRoot, true));
       final created = await agent.createTask({'origin': 'remote', 'cwd': workspaceRoot});
       await agent.writeFile({
         'task_id': created['task_id'],

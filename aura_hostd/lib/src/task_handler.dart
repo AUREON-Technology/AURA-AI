@@ -177,6 +177,13 @@ class TaskHandler {
   /// Read live on every action; off by default. Adds to, never replaces, `confirmed: true`.
   final bool Function() _remoteLocalApproval;
 
+  /// Whether a remote write or command on [root] must also be approved here. OD-4 (owner decision
+  /// 2026-12-10, audit ENG-D05): in an untrusted folder always, whatever the backend's
+  /// `confirmed` says -- a compromised or confused backend can assert `confirmed: true`, and an
+  /// untrusted folder is exactly where nobody said the agent may act freely. A trusted folder
+  /// keeps the `remote_local_approval` switch (off by default), which still turns it on for all.
+  bool _localApprovalFor(WorkspaceRoot root) => _remoteLocalApproval() || !root.trusted;
+
   /// Task ids created with `origin: "remote"`. Never reaped, like [_activeTaskIds].
   final Set<String> _remoteTasks = {};
 
@@ -457,7 +464,7 @@ class TaskHandler {
     // refused (WP8). A desktop task ignores `confirmed`.
     if (remote) {
       _requireRemoteConfirmation(params, 'write_file');
-      if (_remoteLocalApproval()) {
+      if (_localApprovalFor(root)) {
         await _awaitWriteApproval(
           [WriteOp(path: path, finalContent: content)],
           cwd: root.canonicalPath,
@@ -561,7 +568,7 @@ class TaskHandler {
     final root = sharedRoot!;
     if (remote) {
       _requireRemoteConfirmation(params, 'write_files');
-      if (_remoteLocalApproval()) {
+      if (_localApprovalFor(root)) {
         await _awaitWriteApproval(resolved, cwd: root.canonicalPath, root: root, callId: callId);
       }
     } else if (evaluateWrite(workspaceTrusted: root.trusted).decision ==
@@ -667,7 +674,7 @@ class TaskHandler {
 
     if (remote) {
       _requireRemoteConfirmation(params, 'delete_file');
-      if (_remoteLocalApproval()) {
+      if (_localApprovalFor(root)) {
         await _awaitEntryApproval(
           path: path,
           preview: 'delete $path',
@@ -745,7 +752,7 @@ class TaskHandler {
 
     if (remote) {
       _requireRemoteConfirmation(params, 'rename_file');
-      if (_remoteLocalApproval()) {
+      if (_localApprovalFor(root)) {
         await _awaitEntryApproval(
           path: '$path -> $newPath',
           preview: 'rename $path -> $newPath',
@@ -952,11 +959,13 @@ class TaskHandler {
         throw RpcError(remoteTerminalDisabledMessage, code: HostdErrorCode.remoteTerminalDisabled);
       }
       _requireRemoteConfirmation(params, 'run');
-      if (_remoteLocalApproval()) {
+      if (_localApprovalFor(root)) {
         // D3: also ask on this computer. A "no" or a timeout is a refusal the phone sees.
         final waited = await _awaitApproval(
           commandForPolicy, cwd: cwd, root: root, callId: callId,
-          reason: 'this computer requires approval for each action from the phone',
+          reason: _remoteLocalApproval()
+              ? 'this computer requires approval for each action from the phone'
+              : 'this folder is not trusted, so an action from the phone also needs approval here',
         );
         approvalNote = '[aura_hostd] this command was also approved on the computer after '
             '${waited.inSeconds}s';

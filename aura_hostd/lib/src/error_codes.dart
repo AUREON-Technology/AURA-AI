@@ -68,6 +68,10 @@ abstract final class HostdErrorCode {
   /// A refusal with the same code when there is no approval queue.
   static const pathOutsideTrustedFolder = 'path_outside_trusted_folder';
 
+  /// OD-3: a trusted-folder command that runs code from a string (`sh -c`, `eval`, `python -c`,
+  /// a pipe into a shell) waits for approval, since the outside-path check cannot see inside it.
+  static const shellEscapeNeedsApproval = 'shell_escape_needs_approval';
+
   /// Needs confirmation (WP8, D-10c): a command from a remote task (phone or web) runs only once
   /// the person approved this exact call there.
   static const remoteCommandNeedsConfirmation = 'remote_command_needs_confirmation';
@@ -219,6 +223,7 @@ abstract final class HostdErrorCode {
     protectedGitInternals,
     gitPushNeedsApproval,
     pathOutsideTrustedFolder,
+    shellEscapeNeedsApproval,
     remoteCommandNeedsConfirmation,
     diagnosticsUntrusted,
     invalidRequestBody,

@@ -2795,7 +2795,7 @@
   "@engineeringNoRoots": {
     "description": "Engineer daemon page: empty state for granted folders"
   },
-  "engineeringRootTrusted": "Trusted -- the agent's commands run without asking, as you, and can reach anything your account can. Paths outside this folder and any git push ask first.",
+  "engineeringRootTrusted": "Trusted -- the agent's commands run without asking, as you, and can reach anything your account can. Paths outside this folder, any git push, and code run from a string (sh -c, eval, python -c, piping into a shell) ask first.",
   "@engineeringRootTrusted": {
     "description": "Engineer daemon page: what a trusted granted folder allows. Must not promise confinement (D-06, UX-04)"
   },
@@ -6574,6 +6574,10 @@
   "@hostdCodeGitPushNeedsApproval": {
     "description": "aura_hostd error code git_push_needs_approval (hostd_error_codes.dart)"
   },
+  "hostdCodeShellEscapeNeedsApproval": "This command runs code from a string (like sh -c, eval or python -c), so even in a trusted folder it waits for your approval.",
+  "@hostdCodeShellEscapeNeedsApproval": {
+    "description": "Host Daemon refusal/error shown in the desktop app (daemon code shell_escape_needs_approval)"
+  },
   "hostdCodePathOutsideTrustedFolder": "This command reaches outside this trusted folder, so it waits for your approval.",
   "@hostdCodePathOutsideTrustedFolder": {
     "description": "aura_hostd error code path_outside_trusted_folder (hostd_error_codes.dart)"
@@ -9326,7 +9330,7 @@
   "@ideRemoteTerminalFailed": {"description": "Snackbar when the daemon refused or could not be reached", "placeholders": {"error": {"type": "String"}}},
   "ideRemoteApprovalEachTitle": "Require approval for each action",
   "@ideRemoteApprovalEachTitle": {"description": "Settings > Remote Control: switch, off by default"},
-  "ideRemoteApprovalEachExplanation": "Off by default. When on, every command or file change from a paired phone also waits for your approval here, on top of the approval on the phone. Denying it sends the phone a refusal.",
+  "ideRemoteApprovalEachExplanation": "Off by default. In a folder you have not trusted, every command or file change from a paired phone always waits for your approval here too. When this is on, the same applies in trusted folders, on top of the approval on the phone. Denying it sends the phone a refusal.",
   "@ideRemoteApprovalEachExplanation": {"description": "Settings > Remote Control: what the approval switch does"},
   "ideRemoteKeyLabel": "Pairing key",
   "@ideRemoteKeyLabel": {"description": "Remote Control dialog: key field label"},

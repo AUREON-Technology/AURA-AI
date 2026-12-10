@@ -1662,6 +1662,7 @@ void main() {
       test('is off by default: an approved remote command runs with nothing on the desktop queue', () async {
         setRemoteControl(true);
         setRemoteTerminal(true);
+        setTrusted(true); // OD-4: an untrusted folder is always asked; the switch is about the rest
         expect(config.remoteLocalApprovalRequired(), isFalse);
         final taskId = await remoteTask();
         expect((await handler.run(runParams(taskId, 'mkdir ok')))['exit_code'], 0);
@@ -1773,6 +1774,7 @@ void main() {
       });
 
       test('it does not stop the phone editing files, which keep their own confirmation', () async {
+        setTrusted(true); // the computer's own approval (OD-4) is not what this is about
         setRemoteControl(true);
         setRemoteTerminal(false);
         final taskId = await remoteTask();
@@ -1786,6 +1788,7 @@ void main() {
       });
 
       test('switched on, a command still needs the phone\'s confirmation (no auto-approve)', () async {
+        setTrusted(true);
         setRemoteControl(true);
         setRemoteTerminal(true);
         final taskId = await remoteTask();
@@ -1801,6 +1804,7 @@ void main() {
       });
 
       test('switching it off refuses the very next command of a task already under way', () async {
+        setTrusted(true);
         setRemoteControl(true);
         setRemoteTerminal(true);
         final taskId = await remoteTask();
@@ -1828,6 +1832,7 @@ void main() {
     });
 
     test('turning remote control off refuses the very next call of a remote task', () async {
+      setTrusted(true);
       setRemoteControl(true);
       final taskId = await remoteTask();
       final ran = await handler.run({
@@ -1934,7 +1939,9 @@ void main() {
       expect(approvals.list(), isEmpty);
     });
 
-    for (final trusted in [false, true]) {
+    // OD-4 (owner decision 2026-12-10, audit ENG-D05): only a *trusted* folder takes the phone's
+    // confirmation alone. In an untrusted one the computer is asked too (the next test).
+    for (final trusted in [true]) {
       final folder = trusted ? 'trusted' : 'untrusted';
       test('a confirmed remote command and writes run in an $folder folder without asking the '
           'desktop', () async {
@@ -1969,6 +1976,37 @@ void main() {
         expect(approvals.list(), isEmpty);
       });
     }
+
+    test('in an untrusted folder a confirmed remote command and write are also held on the '
+        'computer, whatever the backend asserts (OD-4)', () async {
+      setTrusted(false);
+      setRemoteControl(true);
+      expect(config.remoteLocalApprovalRequired(), isFalse, reason: 'the switch stays off');
+      final taskId = await remoteTask();
+      Future<void> approveNext() async {
+        for (var i = 0; i < 200 && approvals.list().isEmpty; i++) {
+          await Future<void>.delayed(const Duration(milliseconds: 10));
+        }
+        expect(approvals.list(), hasLength(1));
+        approvals.respond(approvals.list().single.id, true);
+      }
+
+      final running = handler.run({
+        'task_id': taskId,
+        'command': ['sh', '-c', 'mkdir held_dir'],
+        'timeout_s': 5.0,
+        'confirmed': true,
+      });
+      await approveNext();
+      expect((await running)['exit_code'], 0);
+
+      final writing = handler.writeFile(
+          {'task_id': taskId, 'path': 'held.txt', 'content': 'hi', 'confirmed': true});
+      await Future<void>.delayed(const Duration(milliseconds: 50));
+      expect(File(p.join(root, 'held.txt')).existsSync(), isFalse, reason: 'written before approval');
+      await approveNext();
+      expect((await writing)['bytes_written'], 2);
+    });
 
     test('a confirmed remote command still gets the minimal environment (G-06)', () async {
       setRemoteControl(true);

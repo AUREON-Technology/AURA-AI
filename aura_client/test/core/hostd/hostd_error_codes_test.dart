@@ -60,6 +60,8 @@ const _daemonErrorCodes = [
   // Trust tier, remote control and isolated tasks (WP3, WP8).
   'git_push_needs_approval',
   'path_outside_trusted_folder',
+  // OD-3: code run from a string in a trusted folder.
+  'shell_escape_needs_approval',
   'remote_command_needs_confirmation',
   'protected_git_dir_file',
   'protected_git_internals',

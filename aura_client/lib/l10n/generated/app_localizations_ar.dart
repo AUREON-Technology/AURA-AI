@@ -2059,7 +2059,7 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String get engineeringRootTrusted =>
-      'موثوق -- أوامر الـ agent بتشتغل من غير ما تسألك، باسمك، وتقدر توصل لأي حاجة حسابك يقدر يوصلها. المسارات اللي برّه الفولدر ده وأي git push بيسألوك الأول.';
+      'موثوق -- أوامر الـ agent بتشتغل من غير ما تسألك، باسمك، وتقدر توصل لأي حاجة حسابك يقدر يوصلها. المسارات اللي برّه الفولدر ده، وأي git push، وأي كود بيشتغل من نص (sh -c أو eval أو python -c أو تمرير لـ shell) بيسألوك الأول.';
 
   @override
   String get engineeringRootUntrusted =>
@@ -4980,6 +4980,10 @@ class AppLocalizationsAr extends AppLocalizations {
       'الـ agent لما يعمل أي git push بيستنى موافقتك الأول.';
 
   @override
+  String get hostdCodeShellEscapeNeedsApproval =>
+      'الأمر ده بيشغّل كود من نص (زي sh -c أو eval أو python -c)، علشان كده حتى في الفولدر الموثوق مستني موافقتك.';
+
+  @override
   String get hostdCodePathOutsideTrustedFolder =>
       'الأمر ده بيوصل لحاجات برّه الفولدر الموثوق ده، علشان كده مستني موافقتك.';
 
@@ -7729,7 +7733,7 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String get ideRemoteApprovalEachExplanation =>
-      'مقفولة تلقائيًا. لما تفتحها، كل أمر أو تغيير ملف جاي من موبايل مربوط هيستنى موافقتك هنا كمان، فوق الموافقة على الموبايل. لو رفضت، الموبايل بيستلم رفض.';
+      'مقفولة تلقائيًا. في أي فولدر مش موثوق، كل أمر أو تغيير ملف جاي من موبايل مربوط بيستنى موافقتك هنا كمان على طول. لما تفتحها، نفس الكلام بيحصل في الفولدرات الموثوقة كمان، فوق الموافقة على الموبايل. لو رفضت، الموبايل بيستلم رفض.';
 
   @override
   String get ideRemoteKeyLabel => 'مفتاح الإقران';
