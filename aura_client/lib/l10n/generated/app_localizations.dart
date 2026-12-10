@@ -14119,12 +14119,6 @@ abstract class AppLocalizations {
   /// Cloud sessions (ADR-072, WP-09)
   ///
   /// In en, this message translates to:
-  /// **'Changed files and undo aren\'t available for cloud sessions yet.'**
-  String get engineerCloudFilesNotYet;
-
-  /// Cloud sessions (ADR-072, WP-09)
-  ///
-  /// In en, this message translates to:
   /// **'Message this session…'**
   String get engineerCloudMessageHint;
 
@@ -14139,6 +14133,12 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Stop'**
   String get engineerCloudStop;
+
+  /// Cloud sessions: Stop was pressed and the server did not confirm it
+  ///
+  /// In en, this message translates to:
+  /// **'Couldn\'t stop the turn. It may still be running — check again.'**
+  String get engineerCloudStopFailed;
 
   /// Cloud sessions (ADR-072, WP-09)
   ///

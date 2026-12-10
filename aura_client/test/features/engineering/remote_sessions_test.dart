@@ -28,13 +28,26 @@ class _FakeRepo implements RemoteSessionsRepository {
   int stops = 0;
   Object? commandError;
 
+  /// Like the gateway: every event stored so far; a request gets the next 100 after its cursor, and
+  /// `last_seq` is the session's NEWEST seq, not the last one in the page.
+  List<RemoteEvent>? backlog;
+  final afters = <int>[];
+
   @override
   Future<RemoteSession?> session(String id) async => sessionRow;
 
   @override
   Future<RemoteEvents> events(String sessionId, {int after = 0, int waitSeconds = 0}) async {
     eventCalls++;
+    afters.add(after);
     if (eventsError != null) throw eventsError!;
+    final all = backlog;
+    if (all != null) {
+      return RemoteEvents(
+        events: all.where((e) => e.seq > after).take(100).toList(),
+        lastSeq: all.isEmpty ? after : all.last.seq,
+      );
+    }
     if (batches.isNotEmpty) return batches.removeAt(0);
     return RemoteEvents(events: const [], lastSeq: after);
   }
@@ -156,6 +169,48 @@ void main() {
       expect(tester(t, 'remote-status'), _en.engineerRemoteStatusRunning);
       expect(find.text('Reading server.js'), findsOneWidget);
       expect(find.textContaining('+9 −2'), findsOneWidget);
+    });
+
+    // The server's `last_seq` is the session's newest seq and pages hold 100 events, so a cursor
+    // moved to `last_seq` would skip events 101..N for good.
+    testWidgets('a session with more than one page of events is read through to the end, in order', (t) async {
+      final repo = _FakeRepo()
+        ..backlog = [
+          for (var i = 1; i <= 150; i++) RemoteEvent(seq: i, kind: RemoteEventKind.step, text: 'event $i'),
+        ];
+      await pump(t, repo: repo);
+      await t.pump(const Duration(milliseconds: 30));
+      expect(repo.afters.take(3), [0, 100, 150], reason: 'the cursor follows the last event received');
+      expect(find.text('event 150'), findsOneWidget, reason: 'the newest event is in view');
+    });
+
+    testWidgets('new output stays in view while the reader is at the bottom, and not once they scroll up', (t) async {
+      final repo = _FakeRepo()
+        ..batches.add(RemoteEvents(events: [
+          for (var i = 1; i <= 60; i++) RemoteEvent(seq: i, kind: RemoteEventKind.step, text: 'event $i'),
+        ], lastSeq: 60));
+      await pump(t, repo: repo);
+      await t.pump(const Duration(milliseconds: 30));
+      expect(find.text('event 60'), findsOneWidget, reason: 'opened at the newest output');
+
+      repo.batches.add(const RemoteEvents(
+        events: [RemoteEvent(seq: 61, kind: RemoteEventKind.step, text: 'event 61')],
+        lastSeq: 61,
+      ));
+      await t.pump(const Duration(milliseconds: 60));
+      expect(find.text('event 61'), findsOneWidget, reason: 'followed to the new event');
+
+      await t.drag(find.byKey(const Key('remote-events')), const Offset(0, 400));
+      await t.pump();
+      final controller = t.widget<ListView>(find.byKey(const Key('remote-events'))).controller!;
+      final offset = controller.offset;
+      repo.batches.add(const RemoteEvents(
+        events: [RemoteEvent(seq: 62, kind: RemoteEventKind.step, text: 'event 62')],
+        lastSeq: 62,
+      ));
+      await t.pump(const Duration(milliseconds: 60));
+      await t.pump();
+      expect(controller.offset, offset, reason: 'a reader who scrolled up is not pulled back down');
     });
 
     testWidgets('a changed file opens the file view: its diff, then the full file where the IDE sent it', (t) async {

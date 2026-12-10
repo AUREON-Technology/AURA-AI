@@ -8390,10 +8390,6 @@ class AppLocalizationsEn extends AppLocalizations {
       'This session is waiting for an approval. Approving from the cloud isn\'t available yet, so it can\'t continue.';
 
   @override
-  String get engineerCloudFilesNotYet =>
-      'Changed files and undo aren\'t available for cloud sessions yet.';
-
-  @override
   String get engineerCloudMessageHint => 'Message this session…';
 
   @override
@@ -8401,6 +8397,10 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get engineerCloudStop => 'Stop';
+
+  @override
+  String get engineerCloudStopFailed =>
+      'Couldn\'t stop the turn. It may still be running — check again.';
 
   @override
   String get engineerCloudBusy =>
