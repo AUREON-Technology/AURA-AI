@@ -182,3 +182,42 @@ def test_agent_run_history_is_no_longer_listed_as_not_erased() -> None:
     from api.admin_platform import NOT_ERASED
 
     assert "agent run history" not in NOT_ERASED
+
+
+async def test_feedback_keeps_only_the_rating_and_date_and_loses_every_link(container) -> None:
+    """D-3 / ST-003 (owner decision 2026-12-10): erasure used to leave feedback rows -- the verbatim
+    prompt and answer -- untouched. Now the rating and its date stay; the text, the turn link and the
+    owner go, and the owner left behind is the same for every erased person."""
+    import uuid
+
+    from aura_core.learning.curation import FeedbackRecord
+    from aura_core.learning.feedback import ERASED_OWNER
+
+    created = datetime(2026, 12, 1, 9, 30, tzinfo=timezone.utc)
+    for owner in (ALICE, BOB):
+        await container.feedback.put(FeedbackRecord(
+            id=str(uuid.uuid4()), prompt=f"{owner.value} asked about the Cairo office",
+            response="the answer", rating=2, correction="a better answer", created_at=created,
+            metadata={"turn_id": "turn-1", "comment": "too vague"},
+        ), owner_id=owner)
+
+    counts, failed = await _erase_core(container, ALICE.value, set())
+
+    assert failed == [] and counts["feedback_deidentified"] == 1
+    assert await container.feedback.list_for_owner(ALICE) == []
+    erased = await container.feedback.list_for_owner(UserId(ERASED_OWNER))
+    assert len(erased) == 1
+    kept = erased[0]
+    assert (kept.rating, kept.created_at) == (2, created)
+    assert kept.prompt == kept.response == "" and kept.correction is None
+    assert not dict(kept.metadata) and kept.user_ref == ERASED_OWNER
+    assert "alice" not in repr(kept).lower()
+    bob = await container.feedback.list_for_owner(BOB)
+    assert len(bob) == 1 and bob[0].prompt.startswith("bob-sub")
+
+
+def test_feedback_is_described_as_ratings_only_in_not_erased() -> None:
+    from api.admin_platform import NOT_ERASED
+
+    assert "feedback records" not in NOT_ERASED
+    assert any(item.startswith("feedback ratings") for item in NOT_ERASED)

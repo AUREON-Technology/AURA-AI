@@ -321,7 +321,9 @@ def register_export_ops(
             "user_id": str(owner),
             "scope": "personal",
             "not_included": [
-                "synced chat history (end-to-end encrypted; export it from the app)",
+                # R21 / ST-008: not end-to-end. Since ADR-032 the server holds the per-user keys.
+                "synced chat history (encrypted at rest on AURA's servers with a key for your "
+                "account, which the service holds; export it from the app)",
                 "team knowledge, plan and billing (they belong to the team)",
                 "usage (GET /me/usage)",
             ],
