@@ -304,6 +304,12 @@ alone is 510 lines. The design says "every stage is a class behind an interface"
    - Export OpenAPI in CI (not served in production).
    - Replace `JSONResponse` dict routes with response models.
    - Generate Dart and TypeScript types, or at least snapshot-test the schema.
+
+   *Slice 1 built 2026-12-10:* `docs/schemas/api-v3-operations.txt` is a committed one-line-per-
+   operation summary of the 300 operations `build_app` serves, checked by
+   `tests/unit/test_api_contract_snapshot.py`, so a contract change appears in the reviewed diff.
+   A ratchet holds the 185 operations with an untyped success response at or below that number.
+   Still open: response models for those routes, and generated client types.
 9. **R9 — A second sensitive-capable provider** (or a CPU fallback with an explicit quality
    downgrade), so an HF Space outage degrades turns instead of failing them.
 10. **R10 — Governance pass.**
