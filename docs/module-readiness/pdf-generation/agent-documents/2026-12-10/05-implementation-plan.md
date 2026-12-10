@@ -1,0 +1,40 @@
+# Implementation plan (draft, not approved)
+
+File lists are **estimates** until verified in IMPLEMENT. Order matters: backend before client.
+Nothing here starts until the user approves this plan and answers the open decisions in section 02.
+
+## Release blockers (all of it, for D-1 to D-4)
+
+| WP | Scope | Layers | Depends on | Acceptance |
+|---|---|---|---|---|
+| WP0 | Close OD-1 to OD-7. Write an ADR: generated documents, why a table, why not the cache. | docs | none | Decisions recorded; ADR merged |
+| WP1 | Domain entity and `GeneratedDocumentStore` port (every method takes `owner_id`), plus an in-memory adapter that is a real implementation. Wire in `container.py` lazily. | `domain/`, `ports/`, `adapters/`, `container.py` | WP0 | Architecture tests pass; unit tests on in-memory store incl. cross-user |
+| WP2 | Alembic `0051` with `downgrade()`, Postgres adapter, quota and cap enforcement, account-deletion coverage. | `alembic/`, `adapters/` | WP1 | Real-Postgres test through `migrated_database()`; roundtrip test passes; deletion test (OD-4) |
+| WP3 | Renderer engine: structured blocks in, PDF bytes out, off the event loop, deterministic, Arabic shaped, font bundled. **Spike first** on the Arabic fixtures. Candidates: (a) WeasyPrint (HTML/CSS, native Pango/HarfBuzz shaping, needs system libraries in the image); (b) fpdf2 with `uharfbuzz` (pure-Python plus wheels, no apt change; shaping to be proven); (c) ReportLab plus `arabic-reshaper` and `python-bidi` (most manual, most brittle). Recommendation: spike (b) first because it avoids touching the image's system packages, fall back to (a). **Unverified here.** | `aura_core/` engine, `requirements*.lock`, `Dockerfile` | WP0 | Arabic-only, mixed, RTL-table fixtures; text round-trips through `pypdf`; SEC-002 and NFR-001 tests; lock drift clean |
+| WP4 | Tool `create_pdf` (name to confirm): schema, caps, result, grants per persona (OD-5), policy (OD-6). | `tools/`, `agents/registry.py` | WP1, WP3 | Unit tests; taint and policy tests; quarantined-turn behaviour per OD-6 |
+| WP5 | API: list, get metadata, download, delete under `/api/v3/documents`; turn metadata carries document ids; task `delivered` lists documents. Rate limits, owner scoping, sanitised filename. | `api/` | WP2, WP4 | Endpoint tests incl. cross-user 404, hostile titles, rate limit; v3 contract documented |
+| WP6 | Client: model and repository (copy an existing thin `core/*` client), chat download card, "My documents" screen, task-page list, saves via `save_download`, strings in ar and en. | `aura_client/` | WP5 deployed or contract frozen | `flutter analyze` clean; `flutter test`; l10n both languages; visual check of RTL |
+| WP7 | Docs: user guide section, status files, roadmap and gap-register entries, `CLAUDE.md` mention if it changes a rule. | docs | WP6 | Docs match behaviour |
+
+## After launch
+
+- Export buttons on screens, console reports, Track AP documents (the three scopes not chosen first).
+- Tagged/accessible PDF output; page-level styling options.
+
+## Verification plan (WP8, runs inside each package)
+
+1. Backend: default `pytest`, `pytest tests/architecture -q`, legacy `unittest`, and the real-Postgres
+   migration roundtrip. Baseline failures recorded before changes (`TestUploadScannedPdf` is a Tesseract-dependent
+   test that the engineer task-to-delivery audit report records as failing in some environments).
+2. Arabic: fixtures checked by `pypdf` text extraction **and** by a person who reads Arabic looking at a
+   rendered page. Extraction alone cannot prove correct shaping.
+3. Client: Flutter 3.44.6 per `CLAUDE.md`; quote real counts. Headless, so no screen-reader or font-fallback
+   proof on devices.
+4. Deploy: the migration applied on Railway and `/health/ready` showing the new revision; one real
+   create, download, delete round trip on the live target. Without this the verdict cannot be
+   `PRODUCTION-READY`.
+
+## Dependencies and sequencing
+
+WP0 first. WP1 then WP2 and WP3 in parallel. WP4 after both. WP5, then WP6. Backend ships before the
+client that depends on it.
