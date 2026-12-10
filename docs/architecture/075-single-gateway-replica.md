@@ -70,7 +70,10 @@ what existed before.
 All of the following, each with a test that runs two processes against one Redis:
 
 1. LLM admission slots shared through the cache across processes and replicas, not divided
-   statically (`llm/admission.py`; its docstring already names the gap).
+   statically (`llm/admission.py`). **Built (R6), off by default:** with `AURA_LLM_ADMISSION_SHARED=true`
+   and a Redis cache, each group's declared cap becomes fleet-wide slot leases (60 s TTL, a
+   per-process pump, fail-open to the divided share). Tests: `tests/unit/test_llm_admission_shared.py`.
+   Not yet proven: it has not run against a real Redis with several processes.
 2. Agent tasks executed from a durable queue (a Postgres table with `SKIP LOCKED` and leases, the
    outbox's pattern), so a task survives its replica.
 3. The per-user and per-feature caps listed above moved onto the cache port.
@@ -86,4 +89,6 @@ Then supersede this ADR and remove the lease, gauge and alert.
        both rule files. Tests: `tests/unit/test_single_replica.py`.)*
 2. [ ] Owner: confirm the `AURA-AI` service is at one replica, and that Grafana Cloud scrapes it
        every 60 s (otherwise the lease lapses between scrapes).
-3. [ ] Exit criteria 1–5: evaluation R6.
+3. [ ] Exit criteria 1–5: evaluation R6. Criterion 1 is built, behind a flag.
+4. [ ] Owner: set `AURA_LLM_ADMISSION_SHARED=true` on `AURA-AI`, keeping `AURA_LLM_ADMISSION_PROCESSES`
+       as the fallback share, and watch `aura_llm_admission_total{outcome="shared_unavailable"}`.

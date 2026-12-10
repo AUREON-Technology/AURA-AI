@@ -905,6 +905,11 @@ class LLMSettings:
     #: the per-process behaviour. ``AURA_LLM_ADMISSION_PROCESSES`` sets it; unset, it follows
     #: ``AURA_WORKERS`` (the image's uvicorn worker count), so Railway divides too.
     admission_processes: int = 1
+    #: Share each capacity group's slots across every process and replica through the cache
+    #: (evaluation R6, ADR-075 exit criterion 1). On: the declared cap is fleet-wide and not divided
+    #: by ``admission_processes``, which is then only the fallback share while the cache is down.
+    #: Off (the default): the static per-process split above. ``AURA_LLM_ADMISSION_SHARED``.
+    admission_shared: bool = False
     #: Concurrent generations one user may hold across all pools (and queue as many more);
     #: 0 disables the quota.
     user_max_concurrent_generations: int = 0
@@ -988,6 +993,7 @@ class LLMSettings:
             admission_queue_timeout_s=_float("LLM_ADMISSION_QUEUE_TIMEOUT_S", 0.0, minimum=0.0),
             # Unset, the gateway's own worker count: Railway runs the image's
             # `--workers ${AURA_WORKERS:-4}` with no compose file to set the division.
+            admission_shared=_bool("LLM_ADMISSION_SHARED", False),
             admission_processes=_int(
                 "LLM_ADMISSION_PROCESSES", _int("WORKERS", 1, minimum=1), minimum=1, maximum=256
             ),

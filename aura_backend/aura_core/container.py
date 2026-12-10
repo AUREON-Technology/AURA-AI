@@ -257,6 +257,7 @@ class Container:
         self.providers = build_providers(
             settings.llm, model_allowlist=settings.security.model_allowlist
         )
+        shared_admission = self._build_shared_admission()
         self.router = ProviderRouter(
             self.providers,
             default_policy=settings.llm.default_policy,
@@ -270,8 +271,12 @@ class Container:
             metrics=self.metrics,
             event_bus=self.events,
             # Admission control (P2.4): per-capacity-group caps/queues from provider config.
-            group_limits=admission_limits_from_settings(settings.llm),
+            group_limits=admission_limits_from_settings(settings.llm, shared=shared_admission is not None),
             user_max_concurrent=settings.llm.user_max_concurrent_generations,
+            # R6 / ADR-075: fleet-wide slots when AURA_LLM_ADMISSION_SHARED is on and the cache is
+            # shared; the divided per-process share is then only the fallback during a cache outage.
+            admission_shared=shared_admission,
+            admission_fallback_divisor=settings.llm.admission_processes,
             # Quotas (ADR-030 Phase 2): declared per-provider budgets and 429 cooldowns. Daily
             # counters persist through the shared cache so a restart does not forget them.
             quota=QuotaTracker(
@@ -3224,12 +3229,38 @@ class Container:
             await self.kernel.wait_for_post_turn(timeout_s=POST_TURN_DRAIN_S)
         except Exception:  # pragma: no cover - defensive; shutdown never raises
             logger.warning("post-turn drain failed", exc_info=True)
+        # R6: give shared admission slots back while the cache is still open, so other processes
+        # need not wait out the lease TTL. A no-op for the per-process controller.
+        await self._close_quietly("llm admission", self.router.admission.close)
         closers = self._shutdown_closers()
         await asyncio.gather(*(self._close_quietly(name, close) for name, close in closers))
         mark_dead = getattr(self.metrics, "mark_process_dead", None)
         if mark_dead is not None:
             mark_dead()
         logger.info("container shutdown complete", extra={"closed": [name for name, _ in closers]})
+
+    def _build_shared_admission(self) -> Any:
+        """Fleet-wide LLM admission slots (evaluation R6, ADR-075 exit criterion 1), or ``None``.
+
+        Only with ``AURA_LLM_ADMISSION_SHARED`` and a cache every process shares: over an in-memory
+        cache the "shared" slots would be this process's alone, so the per-process split stays."""
+        if not self.settings.llm.admission_shared:
+            return None
+        if not getattr(self.cache_backend, "shared_across_processes", False):
+            logger.warning(
+                "AURA_LLM_ADMISSION_SHARED is on but the cache is not shared across processes; "
+                "LLM admission stays per process"
+            )
+            return None
+        import os
+
+        from .llm.admission import SharedSlots
+
+        return SharedSlots(
+            self.cache_backend,
+            owner=f"{self.settings.release.replica_id}:{os.getpid()}",
+            wall=lambda: self.clock.now().timestamp(),
+        )
 
     def _shutdown_closers(self) -> list[tuple[str, Any]]:
         """``(name, zero-argument coroutine function)`` for each resource to release."""
