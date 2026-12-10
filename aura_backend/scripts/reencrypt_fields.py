@@ -10,9 +10,9 @@ Seals every row the current data key would store differently:
   rows still sealed under an older one. Run this, confirm it reports nothing left, and only then
   drop the old key.
 
-Covers ``aura_memories.content``, ``aura_personal_os_records.fields``, ``aura_cloud_sessions.payload``
-and -- since ADR-032 -- ``aura_user_data_keys.wrapped_key`` (each user's data key, wrapped by these
-same keys), for every owner. The third-party-secret tables rotate under their own key set,
+Covers ``aura_memories.content``, ``aura_personal_os_records.fields``, ``aura_cloud_sessions.payload``,
+``aura_generated_documents.title``/``.content`` (ADR-074) and -- since ADR-032 --
+``aura_user_data_keys.wrapped_key`` (each user's data key, wrapped by these same keys), for every owner. The third-party-secret tables rotate under their own key set,
 ``AURA_SECRETS_ENCRYPTION_KEY`` (comma-separated, newest first): ``aura_connector_credentials`` and the
 GitHub OAuth tokens in ``github_identities``. ``--tables data`` / ``--tables secrets`` run one group. Re-wrapping a data key changes only its wrapping: the ``gcm2`` ciphertext in the synced
 tables is sealed with the data key itself and is untouched. Server-side encryption at rest, not
@@ -294,6 +294,69 @@ async def _reencrypt_cloud_sessions(
     return report
 
 
+async def _reencrypt_generated_documents(
+    pool: Any, cipher: Any, *, batch: int, dry_run: bool
+) -> TableReport:
+    """``aura_generated_documents.title`` and ``.content`` (ADR-074): the agent-written PDFs. A row
+    is rotated when either column is not sealed under the primary key. Documents are up to 10 MB,
+    so a batch here is at most ``_DOCUMENT_BATCH`` rows whatever ``--batch-size`` says."""
+    from aura_core.adapters.field_crypto import ENVELOPE_PREFIX
+    from aura_core.adapters.postgres_generated_documents import encryption_context
+    from aura_core.domain.errors import AuraError
+
+    report = TableReport("aura_generated_documents")
+    current = f"{ENVELOPE_PREFIX}{cipher.primary_key_id}:"
+    current_bytes = current.encode("ascii")
+    limit = max(1, min(batch, _DOCUMENT_BATCH))
+    last = ""
+    async with pool.acquire() as conn:
+        if not await _table_exists(conn, "aura_generated_documents"):
+            return report
+        while True:
+            rows = await conn.fetch(
+                "SELECT id, owner_id, title, content FROM aura_generated_documents "
+                "WHERE id > $1 AND (left(title, $2) <> $3 OR substring(content from 1 for $2) <> $4) "
+                "ORDER BY id LIMIT $5",
+                last, len(current), current, current_bytes, limit,
+            )
+            if not rows:
+                break
+            last = rows[-1]["id"]
+            async with conn.transaction():
+                for row in rows:
+                    report.examined += 1
+                    stored_title, stored_content = row["title"], bytes(row["content"])
+                    try:
+                        title = cipher.decrypt(
+                            stored_title, context=encryption_context(row["owner_id"], row["id"], "title"))
+                        content = cipher.decrypt_bytes(
+                            stored_content, context=encryption_context(row["owner_id"], row["id"], "content"))
+                    except (AuraError, ValueError):
+                        report.failed_ids.append(f"{row['owner_id']}/{row['id']}")
+                        continue
+                    if stored_content.startswith(ENVELOPE_PREFIX.encode("ascii")) or stored_title.startswith(
+                        ENVELOPE_PREFIX
+                    ):
+                        report.rotated += 1
+                    else:
+                        report.plaintext += 1
+                    if dry_run:
+                        continue
+                    status = await conn.execute(
+                        "UPDATE aura_generated_documents SET title = $1, content = $2 "
+                        "WHERE id = $3 AND owner_id = $4 AND title = $5 AND content = $6",
+                        cipher.encrypt(title, context=encryption_context(row["owner_id"], row["id"], "title")),
+                        cipher.encrypt_bytes(
+                            content, context=encryption_context(row["owner_id"], row["id"], "content")),
+                        row["id"], row["owner_id"], stored_title, stored_content,
+                    )
+                    if status.endswith(" 1"):
+                        report.written += 1
+                    else:
+                        report.raced += 1
+    return report
+
+
 async def _reencrypt_connector_credentials(
     pool: Any, cipher: Any, *, batch: int, dry_run: bool
 ) -> TableReport:
@@ -395,7 +458,8 @@ async def _reencrypt_github_tokens(pool: Any, *, batch: int, dry_run: bool) -> T
     return report
 
 
-DATA_TABLES = ("memories", "personal_os", "user_data_keys", "cloud_sessions")
+_DOCUMENT_BATCH = 5
+DATA_TABLES = ("memories", "personal_os", "user_data_keys", "cloud_sessions", "generated_documents")
 SECRETS_TABLES = ("connector_credentials", "github_tokens")
 
 
@@ -446,6 +510,8 @@ async def run(*, dry_run: bool, batch: int, tables: str, database_url: str | Non
             reports.append(await _rewrap_user_data_keys(pg, cipher, batch=batch, dry_run=dry_run))
         if "cloud_sessions" in want_data:
             reports.append(await _reencrypt_cloud_sessions(pg, cipher, batch=batch, dry_run=dry_run))
+        if "generated_documents" in want_data:
+            reports.append(await _reencrypt_generated_documents(pg, cipher, batch=batch, dry_run=dry_run))
         if secrets_cipher is not None:
             if "connector_credentials" in want_secrets:
                 reports.append(await _reencrypt_connector_credentials(pg, secrets_cipher, batch=batch, dry_run=dry_run))
