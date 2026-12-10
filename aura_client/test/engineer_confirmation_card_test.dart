@@ -299,6 +299,28 @@ void main() {
       expect(find.byType(Tooltip), findsWidgets);
     });
 
+    // ENG-C06 (audit 2026-12-08): a risk level is never colour alone.
+    testWidgets('a risk chip says its level in words and marks high risk with an icon', (tester) async {
+      final semantics = tester.ensureSemantics();
+      await _pump(tester, [
+        const PendingToolCall(
+          callId: 'c1',
+          tool: 'run_command',
+          arguments: {'command': 'rm -rf build'},
+          turnId: 't1',
+          headline: 'Run: rm -rf build',
+          riskFlags: [
+            RiskFlag(code: 'command', level: 'low', text: 'uses the network'),
+            RiskFlag(code: 'command', level: 'high', text: 'deletes files recursively or by force'),
+          ],
+        ),
+      ], turnId: 't1');
+      expect(find.bySemanticsLabel('High risk: deletes files recursively or by force'), findsOneWidget);
+      expect(find.bySemanticsLabel('Low risk: uses the network'), findsOneWidget);
+      expect(find.byIcon(Icons.warning_amber_rounded), findsOneWidget);
+      semantics.dispose();
+    });
+
     testWidgets('an older backend (no headline) shows the raw card exactly as before', (tester) async {
       await _pump(tester, [
         const PendingToolCall(

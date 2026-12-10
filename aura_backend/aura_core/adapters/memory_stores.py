@@ -25,7 +25,7 @@ from datetime import datetime, timezone
 from typing import Any, AsyncIterator, Callable, Mapping, Sequence
 
 from ..domain.agent_runs import AgentRun, AgentStep
-from ..domain.engineering import AgentWorkspace, EngineerRun
+from ..domain.engineering import AgentWorkspace, EngineerRun, EngineerRunMeta
 from ..domain.errors import ConflictError, NotFoundError, ValidationError
 from ..domain.github_identity import GitHubIdentity
 from ..domain.goals import GoalSnapshot
@@ -726,6 +726,20 @@ class InMemoryEngineerRunStore:
 
     async def get_for_user(self, user_id: UserId, run_id: str) -> EngineerRun | None:
         return next((r for r in reversed(self._runs) if r.user_id == user_id and r.id.value == run_id), None)
+
+    async def list_recent_across_users(
+        self, *, since: datetime, limit: int = 200,
+    ) -> list[EngineerRunMeta]:
+        """The operator view's read (ENG-A01): metadata only, every user, newest first."""
+        matches = [r for r in self._runs if r.created_at >= since]
+        matches.sort(key=lambda r: (r.created_at, r.id.value), reverse=True)
+        return [
+            EngineerRunMeta(
+                id=r.id, user_id=r.user_id, persona=r.persona, tool=r.tool, status=r.status,
+                created_at=r.created_at,
+            )
+            for r in matches[: max(0, limit)]
+        ]
 
 
 class InMemoryWorkspaceStore:

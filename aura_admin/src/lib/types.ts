@@ -226,6 +226,47 @@ export type AuditEvent = {
   at: string | null;
 };
 
+/** `GET /admin/engineer/activity` (ENG-A01): metadata only, never the user's work. */
+export type EngineerRunRow = {
+  id: string;
+  user_id: string;
+  persona: string;
+  tool: string;
+  status: string;
+  created_at: string;
+};
+
+export type EngineerWorkspaceRow = {
+  id: string;
+  user_id: string;
+  repo: string;
+  status: string;
+  provider: string;
+  last_active_at: string;
+};
+
+export type EngineerActivity = {
+  generated_at: string;
+  window_hours: number;
+  runs: {
+    available: boolean;
+    reason: string | null;
+    total: number;
+    truncated: boolean;
+    people: number;
+    by_status: Record<string, number>;
+    by_tool: Record<string, number>;
+    recent: EngineerRunRow[];
+  };
+  workspaces: {
+    enabled: boolean;
+    available: boolean;
+    by_status: Record<string, number>;
+    items: EngineerWorkspaceRow[];
+  };
+  daemons: { available: boolean; scope: "this_worker"; people: number; computers: number };
+};
+
 export type Operator = {
   email: string;
   auth_subject: string;

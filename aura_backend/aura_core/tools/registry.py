@@ -263,6 +263,17 @@ class ToolRegistry:
 
     # -- budgets -----------------------------------------------------------------------
 
+    async def runs_on_user_machine(self, context: ToolContext) -> bool:
+        """Whether this turn's workspace-local calls would run on the person's own computer
+        through a paired daemon -- the case in which the taint rule gates them (policy). The
+        execution engine asks it to order steps the way policy will judge them (ENG-B07)."""
+        if self._host_routed is None:
+            return False
+        try:
+            return bool(await self._host_routed(context))
+        except Exception:  # pragma: no cover - fail safe: assume it does, so ordering is strict
+            return True
+
     def call_timeout(self, spec: ToolSpec, context: ToolContext, *, host_routed: bool) -> float:
         """Server-side seconds one call of ``spec`` may take for this caller.
 

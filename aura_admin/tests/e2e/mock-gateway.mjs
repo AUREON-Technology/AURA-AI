@@ -785,6 +785,43 @@ function resetOps(area) {
 
 const SUPER_ADMIN_APPROVAL_KINDS = new Set(["connector_registration", "blueprint_deployment"]);
 
+const ENGINEER_ACTIVITY = {
+  generated_at: "2026-12-09T12:00:00+00:00",
+  window_hours: 24,
+  runs: {
+    available: true,
+    reason: null,
+    total: 3,
+    truncated: false,
+    people: 2,
+    by_status: { succeeded: 1, failed: 1, pending: 1 },
+    by_tool: { run_command: 2, edit_file: 1 },
+    recent: [
+      { id: "run-3", user_id: "u-bob", persona: "engineer", tool: "edit_file", status: "pending", created_at: "2026-12-09T11:57:00+00:00" },
+      { id: "run-2", user_id: "u-alice", persona: "engineer", tool: "run_command", status: "failed", created_at: "2026-12-09T11:56:00+00:00" },
+      { id: "run-1", user_id: "u-alice", persona: "engineer", tool: "run_command", status: "succeeded", created_at: "2026-12-09T11:55:00+00:00" },
+    ],
+  },
+  workspaces: {
+    enabled: true,
+    available: true,
+    by_status: { hot: 1, warm: 1 },
+    items: [
+      { id: "ws-1", user_id: "u-alice", repo: "acme/api", status: "hot", provider: "docker", last_active_at: "2026-12-09T11:55:00+00:00" },
+      { id: "ws-2", user_id: "u-bob", repo: "acme/web", status: "warm", provider: "railway", last_active_at: "2026-12-09T10:00:00+00:00" },
+    ],
+  },
+  daemons: { available: true, scope: "this_worker", people: 1, computers: 2 },
+};
+
+const ENGINEER_EMPTY = {
+  ...ENGINEER_ACTIVITY,
+  window_hours: 168,
+  runs: { ...ENGINEER_ACTIVITY.runs, total: 0, people: 0, by_status: {}, by_tool: {}, recent: [] },
+  workspaces: { enabled: false, available: true, by_status: {}, items: [] },
+  daemons: { available: true, scope: "this_worker", people: 0, computers: 0 },
+};
+
 function json(response, status, body) {
   response.writeHead(status, { "content-type": "application/json" });
   response.end(JSON.stringify(body));
@@ -2625,6 +2662,20 @@ const server = http.createServer(async (request, response) => {
     const page = matching.slice(start, start + AUDIT_PAGE);
     const more = start + AUDIT_PAGE < matching.length;
     json(response, 200, { events: page, next_before: more ? page[page.length - 1].at : null });
+    return;
+  }
+
+  // -- Engineer activity (api/admin_engineer.py `GET /admin/engineer/activity`, ENG-A01):
+  // metadata only. The 30-day window stands in for a run store that is down, so the page's
+  // error state can be driven; the 7-day window has no runs and workspaces turned off.
+  if (method === "GET" && path === "/api/v3/admin/engineer/activity") {
+    if (!coreGate(response, who, "Admin")) return;
+    const hours = Number(url.searchParams.get("hours") || "24");
+    if (hours === 720) {
+      auraError(response, 503, "dependency_unavailable", "the run store is unavailable", true);
+      return;
+    }
+    json(response, 200, hours === 168 ? ENGINEER_EMPTY : ENGINEER_ACTIVITY);
     return;
   }
 

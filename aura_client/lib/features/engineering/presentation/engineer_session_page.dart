@@ -497,9 +497,9 @@ class _EngineerSessionPageState extends ConsumerState<EngineerSessionPage> {
                 Icon(Icons.cloud_off_outlined, size: 16, color: palette.danger),
                 const SizedBox(width: AuraSpacing.sm),
                 Expanded(child: Text(problem, style: TextStyle(fontSize: 12, color: palette.danger))),
+                // Standard density: a 48 dp target (audit 2026-12-08, ENG-C06).
                 IconButton(
                   tooltip: l10n.engineerDesktopRefresh,
-                  visualDensity: VisualDensity.compact,
                   icon: Icon(Icons.refresh, size: 18, color: palette.textSecondary),
                   onPressed: () => ref.invalidate(hostFoldersProvider),
                 ),

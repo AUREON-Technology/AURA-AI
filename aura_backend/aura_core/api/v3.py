@@ -2772,9 +2772,23 @@ def build_router(container: Any, *, authenticator: Any, rate_limiter: Any = None
         store = _consent_store_or_refuse(caller)
         return JSONResponse(content=_consent_body(await store.get(caller.user_id)))
 
+    async def _audit_consent(request: Request, caller: Principal, action: str, version: str | None) -> None:
+        """Who agreed to or withdrew the Engineer notice, and when (audit 2026-12-08, ENG-B08):
+        consent is what lets a person's code reach Anthropic, so its changes belong in the audit
+        log. Best-effort: a failed audit write never undoes the person's choice."""
+        try:
+            await container.audit.record(AuditEvent(
+                action=action, actor=caller.email or caller.user_id.value,
+                actor_role=caller.role, resource=f"user:{caller.user_id.value}", outcome="ok",
+                correlation_id=request.headers.get("x-correlation-id") or "",
+                source_ip=client_ip(request), detail={"notice_version": version},
+            ))
+        except Exception:
+            logger.warning("engineer consent audit write failed", exc_info=False)
+
     @router.post("/engineering/consent")
     async def accept_engineer_consent(
-        payload: EngineerConsentRequest, caller: Principal = Depends(principal)
+        request: Request, payload: EngineerConsentRequest, caller: Principal = Depends(principal)
     ) -> JSONResponse:
         """Record agreement to the notice the client showed. Only the current version counts: an
         out-of-date client must not record agreement to text the server no longer presents."""
@@ -2789,16 +2803,22 @@ def build_router(container: Any, *, authenticator: Any, rate_limiter: Any = None
                     "details": {"current_version": ENGINEER_CONSENT_NOTICE_VERSION},
                 },
             )
+        await enforce_rate_limit(request, caller, "read")
         consent = await store.accept(
             caller.user_id, payload.notice_version, at=container.clock.now()
         )
+        await _audit_consent(request, caller, "engineer.consent_accepted", payload.notice_version)
         return JSONResponse(content=_consent_body(consent))
 
     @router.delete("/engineering/consent")
-    async def withdraw_engineer_consent(caller: Principal = Depends(principal)) -> JSONResponse:
+    async def withdraw_engineer_consent(
+        request: Request, caller: Principal = Depends(principal)
+    ) -> JSONResponse:
         """Withdraw agreement. Idempotent; the next Engineer turn is refused until agreed again."""
         store = _consent_store_or_refuse(caller)
+        await enforce_rate_limit(request, caller, "read")
         consent = await store.withdraw(caller.user_id, at=container.clock.now())
+        await _audit_consent(request, caller, "engineer.consent_withdrawn", None)
         return JSONResponse(content=_consent_body(consent))
 
     # -- cloud consent (ADR-072 decision 6, WP-05) ---------------------------------------
@@ -3296,7 +3316,8 @@ def build_router(container: Any, *, authenticator: Any, rate_limiter: Any = None
 
     @router.get("/engineering/runs")
     async def list_engineer_runs(
-        caller: Principal = Depends(principal), since: str | None = Query(default=None),
+        request: Request, caller: Principal = Depends(principal),
+        since: str | None = Query(default=None),
     ) -> JSONResponse:
         """Durable history of engineer-agent tool outcomes for the caller (Engineer Task History).
 
@@ -3304,6 +3325,10 @@ def build_router(container: Any, *, authenticator: Any, rate_limiter: Any = None
         the `UserId` value object's string form, not the v2 relational `users.id` UUID every
         `SYNCABLE_MODELS` table assumes -- see `adapters/postgres_engineer_runs.py`.
         """
+        # As the per-run routes do (`_own_engineer_run`), and rate-limited like every other
+        # read of a person's data (audit 2026-12-08, ENG-B08).
+        _refuse_service_key(caller, "read engineer runs")
+        await enforce_rate_limit(request, caller, "read")
         if container.engineer_runs is None:
             return JSONResponse(content={"runs": []})
         since_dt = None
@@ -3675,6 +3700,20 @@ def build_router(container: Any, *, authenticator: Any, rate_limiter: Any = None
         audit_admin=audit_admin,
         Depends=Depends,
         JSONResponse=JSONResponse,
+        Request=Request,
+    )
+
+    from .admin_engineer import register_engineer_activity_ops
+
+    register_engineer_activity_ops(
+        router,
+        container,
+        principal=principal,
+        require_admin=require_admin,
+        audit_admin=audit_admin,
+        Depends=Depends,
+        JSONResponse=JSONResponse,
+        Query=Query,
         Request=Request,
     )
 

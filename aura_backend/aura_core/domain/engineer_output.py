@@ -26,10 +26,23 @@ _SECRET_PATH = re.compile(
 )
 
 
+#: Env-file names that are shared on purpose and hold no secrets (as the daemon's `isSecretFile`).
+_ENV_EXAMPLE_WORDS = ("example", "sample", "template", "dist")
+
+
 def is_secret_path(path: str | None) -> bool:
     """Whether ``path`` looks like a file of secrets (``.env``, keys, certificates, credentials). Its
-    change is counted but its body is never stored or shown to the phone."""
-    return bool(path) and _SECRET_PATH.search(str(path).replace("\\", "/")) is not None
+    change is counted but its body is never stored or shown to the phone.
+
+    A name *ending* in ``.env`` (``prod.env``, ``local.env``) counts too, as it does in the
+    daemon's ``isSecretFile`` -- unless it is an example such as ``sample.env`` (audit 2026-12-08)."""
+    if not path:
+        return False
+    normalised = str(path).replace("\\", "/")
+    if _SECRET_PATH.search(normalised) is not None:
+        return True
+    name = normalised.rsplit("/", 1)[-1].lower()
+    return name.endswith(".env") and not any(word in name for word in _ENV_EXAMPLE_WORDS)
 
 #: A run's stored diff and the per-stream text of a live step frame are bounded.
 MAX_RUN_DIFF_CHARS = 16 * 1024
@@ -208,9 +221,41 @@ def _edit_detail(out: dict[str, Any], path: str, find: str, replace: str, result
 #: What stands in for a secret file's hunks in a stored or streamed diff.
 SECRET_DIFF_WITHHELD = "[changes to a secret file are counted, not shown]"
 
-_FILE_HEADER = re.compile(r"^diff --git a/(.+?) b/(.+)$")
-_PLUS_HEADER = re.compile(r"^\+\+\+ (?:b/)?(.+?)\s*$")
-_MINUS_HEADER = re.compile(r"^--- (?:a/)?(.+?)\s*$")
+_GIT_HEADER = "diff --git "
+#: Either side of a `diff --git` line: a C-quoted path (git quotes names with `"`, `\`, control or,
+#: by default, non-ASCII characters) or a plain one. Both sides are optional prefixes `a/` `b/`.
+_QUOTED = r'"(?:[^"\\]|\\.)*"'
+_GIT_SIDES = re.compile(rf"^diff --git (?P<a>{_QUOTED}|\S.*?) (?P<b>{_QUOTED}|b/.*|\S+)$")
+_PLUS_HEADER = re.compile(r"^\+\+\+ (.+?)\s*$")
+_MINUS_HEADER = re.compile(r"^--- (.+?)\s*$")
+
+
+def _unquote_path(token: str) -> str | None:
+    """A diff header path as git wrote it, without quotes and without its `a/` `b/` prefix.
+    ``None`` when a quoted path cannot be decoded -- the caller then withholds (fails closed)."""
+    token = token.strip()
+    if token.startswith('"'):
+        if len(token) < 2 or not token.endswith('"'):
+            return None
+        try:
+            raw = token[1:-1].encode("latin-1", "backslashreplace").decode("unicode_escape")
+            token = raw.encode("latin-1").decode("utf-8")
+        except (UnicodeError, ValueError):
+            return None
+    for prefix in ("a/", "b/"):
+        if token.startswith(prefix):
+            return token[len(prefix):]
+    return token
+
+
+def _header_is_secret(*tokens: str) -> bool:
+    """Whether any side of a file header names a secret file -- or cannot be read, which counts
+    as secret: a header this parser does not understand must never let a body through."""
+    for token in tokens:
+        path = _unquote_path(token)
+        if path is None or is_secret_path(path):
+            return True
+    return False
 
 
 def withhold_secret_diffs(diff_text: str) -> str:
@@ -228,17 +273,21 @@ def withhold_secret_diffs(diff_text: str) -> str:
     hiding = False
     # Once a `diff --git` header is seen, files start only there: inside a hunk, a removed line
     # "-- x" and an added "++ y" read as `--- x` / `+++ y` and must not end a secret file early.
-    git_format = any(_FILE_HEADER.match(line) for line in lines)
+    # Every `diff --git ` line starts a file, whether or not its paths parse (security review of
+    # ENG-B06): a quoted header the old pattern missed kept the *previous* file's state, so a
+    # quoted secret's hunks could pass. An unreadable header now withholds (fails closed).
+    git_format = any(line.startswith(_GIT_HEADER) for line in lines)
     i = 0
     while i < len(lines):
         line = lines[i]
-        git = _FILE_HEADER.match(line)
+        git = line.startswith(_GIT_HEADER)
         plain = (
             not git_format and _MINUS_HEADER.match(line) and i + 1 < len(lines)
             and _PLUS_HEADER.match(lines[i + 1])
         )
         if git:
-            hiding = is_secret_path(git.group(1)) or is_secret_path(git.group(2))
+            sides = _GIT_SIDES.match(line)
+            hiding = sides is None or _header_is_secret(sides.group("a"), sides.group("b"))
             out.append(line)
             if hiding:
                 # Keep the header lines that name the file, up to the first hunk.
@@ -251,7 +300,7 @@ def withhold_secret_diffs(diff_text: str) -> str:
         elif plain:
             a_path = _MINUS_HEADER.match(line).group(1)  # type: ignore[union-attr]
             b_path = _PLUS_HEADER.match(lines[i + 1]).group(1)  # type: ignore[union-attr]
-            hiding = is_secret_path(a_path) or is_secret_path(b_path)
+            hiding = _header_is_secret(a_path, b_path)
             out.extend((line, lines[i + 1]))
             if hiding:
                 out.append(SECRET_DIFF_WITHHELD)

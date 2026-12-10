@@ -35,8 +35,9 @@ from aura_core.ports.runtime import ToolContext
 from aura_core.tools import ToolPolicy, ToolRegistry, param, tool
 
 
-def _registry(effects: list[str]) -> ToolRegistry:
-    """Real tools under the real policy; ``effects`` records what actually ran."""
+def _registry(effects: list[str], *, on_user_machine: bool = False) -> ToolRegistry:
+    """Real tools under the real policy; ``effects`` records what actually ran.
+    ``on_user_machine`` makes workspace-local calls host-routed (a paired daemon)."""
 
     @tool(
         "fetch_page", "Fetch a web page.",
@@ -94,7 +95,10 @@ def _registry(effects: list[str]) -> ToolRegistry:
         effects.append(f"scratch_write:{path}")
         return "ok"
 
-    registry = ToolRegistry(policy=ToolPolicy())
+    async def host_routed(_context) -> bool:
+        return on_user_machine
+
+    registry = ToolRegistry(policy=ToolPolicy(), host_routed=host_routed)
     for t in (fetch_page, propose_task, mcp_write, ping, scratch_write):
         registry.register(t)
     return registry
@@ -211,6 +215,22 @@ class TestExecutionEngineBatch:
         assert outcome.succeeded
         # scratch_write does not await; had it been deferred it would have run after the fetch.
         assert effects == ["scratch_write:notes.md", "fetch_page"]
+
+    async def test_on_the_user_s_machine_a_workspace_local_write_waits_for_the_taint(self) -> None:
+        """ENG-B07 (audit 2026-12-08): host-routed, a workspace-local write is taint-gated by
+        policy, so it must not start beside a tainting step against a still-clean context. It runs
+        after the fetch, sees the taint, and is held for confirmation instead of running."""
+        effects: list[str] = []
+        plan = _plan(
+            _tool_step("s_fetch", "fetch_page", url="https://example.com"),
+            _tool_step("s_scratch", "scratch_write", path="notes.md"),
+        )
+        outcome = await ExecutionEngine(
+            tools=_registry(effects, on_user_machine=True), max_parallel=4,
+        ).execute(plan, context=_context())
+
+        assert "scratch_write:notes.md" not in effects
+        assert any(r.tool == "scratch_write" and r.needs_confirmation for r in outcome.tool_reports)
 
     async def test_an_already_tainted_turn_is_not_reordered(self) -> None:
         """Nothing to wait for when the context is tainted up front: the gated call asks for

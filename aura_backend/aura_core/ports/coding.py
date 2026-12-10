@@ -15,7 +15,7 @@ from pathlib import Path
 from typing import Any, AsyncIterator, Mapping, Protocol, Sequence, runtime_checkable
 
 from ..domain.agent_runs import AgentRun, AgentStep
-from ..domain.engineering import AgentWorkspace, EngineerConsent, EngineerRun
+from ..domain.engineering import AgentWorkspace, EngineerConsent, EngineerRun, EngineerRunMeta
 from ..domain.identifiers import AgentRunId, UserId, WorkspaceId
 
 __all__ = [
@@ -39,6 +39,7 @@ __all__ = [
     "CloudSandbox",
     "CloudSandboxStore",
     "EngineerRunStore",
+    "EngineerRunOperatorReads",
     "AgentRunStore",
     "WorkspaceStore",
 ]
@@ -654,6 +655,23 @@ class EngineerRunStore(Protocol):
     async def delete_for_user(self, user_id: UserId) -> int:
         """Account erasure: every engineer-run row, agent run and agent step the person owns.
         Not a client operation (the client never deletes runs). Returns rows removed."""
+        ...
+
+
+@runtime_checkable
+class EngineerRunOperatorReads(Protocol):
+    """The one cross-user read of the run ledger, for the operator console (ENG-A01).
+
+    Kept off :class:`EngineerRunStore` on purpose: every read there is owner-scoped by
+    construction, and a caller holding that port should not find an unscoped method beside the
+    scoped ones. This returns metadata only (:class:`EngineerRunMeta`), never a transcript, diff
+    or path, and only the admin route uses it.
+    """
+
+    async def list_recent_across_users(
+        self, *, since: datetime, limit: int = 200,
+    ) -> Sequence[EngineerRunMeta]:
+        """Runs created at or after ``since``, newest first, at most ``limit``."""
         ...
 
 

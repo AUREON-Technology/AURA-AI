@@ -73,6 +73,7 @@ class _RunHistoryPageState extends ConsumerState<RunHistoryPage> {
   Future<void> _stopAll() async {
     final l10n = context.l10n;
     final messenger = ScaffoldMessenger.of(context);
+    final palette = AuraPalette.of(context);
     final ok = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
@@ -92,15 +93,17 @@ class _RunHistoryPageState extends ConsumerState<RunHistoryPage> {
     try {
       final result = await ref.read(runHistoryRepositoryProvider).stopAll();
       ref.invalidate(_runSearchProvider);
-      messenger.showSnackBar(SnackBar(
-        content: Text(result.stoppedAnything
+      AuraSnackbar.showOn(
+        messenger,
+        palette: palette,
+        message: result.stoppedAnything
             ? l10n.agentStopAllDone(result.turnsStopped, result.desktopSessionsClosed)
             : result.otherWorkersSignalled
                 ? l10n.agentStopAllSignalled
-                : l10n.agentStopAllNothing),
-      ));
+                : l10n.agentStopAllNothing,
+      );
     } catch (err) {
-      messenger.showSnackBar(SnackBar(content: Text(AuraFailure.from(err).message)));
+      AuraSnackbar.showOn(messenger, palette: palette, message: AuraFailure.from(err).message, kind: AuraSnackbarKind.error);
     }
   }
 
@@ -109,11 +112,12 @@ class _RunHistoryPageState extends ConsumerState<RunHistoryPage> {
   Future<void> _control(Future<int> Function(RunHistoryRepository repo) call, String doneText) async {
     final l10n = context.l10n;
     final messenger = ScaffoldMessenger.of(context);
+    final palette = AuraPalette.of(context);
     try {
       final reached = await call(ref.read(runHistoryRepositoryProvider));
-      messenger.showSnackBar(SnackBar(content: Text(reached > 0 ? doneText : l10n.agentControlNothing)));
+      AuraSnackbar.showOn(messenger, palette: palette, message: reached > 0 ? doneText : l10n.agentControlNothing);
     } catch (err) {
-      messenger.showSnackBar(SnackBar(content: Text(AuraFailure.from(err).message)));
+      AuraSnackbar.showOn(messenger, palette: palette, message: AuraFailure.from(err).message, kind: AuraSnackbarKind.error);
     }
   }
 
@@ -686,6 +690,7 @@ class _TimelineBodyState extends ConsumerState<_TimelineBody> {
     if (confirmed != true || !mounted) return;
     setState(() => _cancelling = true);
     final messenger = ScaffoldMessenger.of(context);
+    final palette = AuraPalette.of(context);
     final runId = widget.timeline.run.id;
     try {
       final outcome = await ref.read(runHistoryRepositoryProvider).cancel(runId);
@@ -695,21 +700,23 @@ class _TimelineBodyState extends ConsumerState<_TimelineBody> {
           // The run ends at its next step: keep following so the end shows up when it happens.
           setState(() => _cancelRequested = true);
           if (!_following) _setFollowing(true);
-          messenger.showSnackBar(SnackBar(content: Text(l10n.runCancelRequested)));
+          AuraSnackbar.showOn(messenger, palette: palette, message: l10n.runCancelRequested);
         case RunCancelOutcome.orphaned:
         case RunCancelOutcome.alreadyFinished:
           setState(() => _following = false);
           _timer?.cancel();
           ref.invalidate(agentRunTimelineProvider(runId));
-          messenger.showSnackBar(SnackBar(
-            content: Text(outcome == RunCancelOutcome.orphaned ? l10n.runCancelOrphaned : l10n.runCancelAlreadyFinished),
-          ));
+          AuraSnackbar.showOn(
+            messenger,
+            palette: palette,
+            message: outcome == RunCancelOutcome.orphaned ? l10n.runCancelOrphaned : l10n.runCancelAlreadyFinished,
+          );
         case RunCancelOutcome.unavailable:
-          messenger.showSnackBar(SnackBar(content: Text(l10n.runCancelUnavailable)));
+          AuraSnackbar.showOn(messenger, palette: palette, message: l10n.runCancelUnavailable);
       }
     } catch (err) {
       if (!mounted) return;
-      messenger.showSnackBar(SnackBar(content: Text(AuraFailure.from(err).message)));
+      AuraSnackbar.showOn(messenger, palette: palette, message: AuraFailure.from(err).message, kind: AuraSnackbarKind.error);
     } finally {
       if (mounted) setState(() => _cancelling = false);
     }

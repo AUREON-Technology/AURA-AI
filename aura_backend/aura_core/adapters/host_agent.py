@@ -384,6 +384,14 @@ class HostAgentRegistry:
         async with self._lock:
             return [s.device_id for s in (self._sessions.get(user_id.value) or {}).values()]
 
+    async def local_counts(self) -> tuple[int, int]:
+        """``(people, computers)`` with a daemon connected to *this* worker, for the operator view
+        (ENG-A01). Counts only: which person and which folders stay out of it, and other workers'
+        sessions are not included (the relay names devices per user, not a fleet total)."""
+        async with self._lock:
+            live = {uid: devices for uid, devices in self._sessions.items() if devices}
+            return len(live), sum(len(devices) for devices in live.values())
+
     async def resolve(self, user_id: UserId, device_id: str | None = None) -> Any:
         """The session for ``user_id`` on ``device_id`` -- this worker's, a relay proxy to
         another worker's, or ``None``. Without ``device_id``, the most recently connected

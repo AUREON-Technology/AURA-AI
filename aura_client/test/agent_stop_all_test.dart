@@ -244,6 +244,11 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.byType(SnackBar), findsOneWidget);
       expect(find.text(AppLocalizationsEn().agentStopAllNothing), findsNothing);
+      // ENG-C07: the design system's snackbar, in its error colours, not a bare SnackBar.
+      final context = tester.element(find.byType(RunHistoryPage));
+      final snack = tester.widget<SnackBar>(find.byType(SnackBar));
+      expect(snack.backgroundColor, AuraPalette.of(context).danger);
+      expect(snack.behavior, SnackBarBehavior.floating);
     },
   );
 }

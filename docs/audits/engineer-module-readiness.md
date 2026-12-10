@@ -28,7 +28,7 @@ No P0 or P1 defect in code paths that can be exercised locally remains unfixed, 
 - **The documented trust-channel gap is already closed.** `03-turn-pipeline.md` still described it as open: the LLM summary rode on SYSTEM and taint was not persisted. The code fixed both under KAN-101 (§7.3), and the doc is now corrected.
 - **The daemon's core containment holds.** Its fixes since 2026-11-17 hold (task-key escape, revocation, Windows backslash, the 2 MiB read cap, the pairing role check). Its suite: **706 passed, 0 failed**.
 
-**What this run fixed** (15 changes, each with a regression test, §11; the last three were added on 2026-12-09):
+**What this run fixed** (18 changes, each with a regression test, §11; ENG-B06/D07/C05 and then B07/B08/C06 were added on 2026-12-09):
 
 | ID | Severity | What was wrong |
 |---|---|---|
@@ -45,6 +45,9 @@ No P0 or P1 defect in code paths that can be exercised locally remains unfixed, 
 | ENG-D07 | P2 | The daemon let a credential folder (`~/.ssh`, `~/.aws`, ...) or a folder holding its own config be granted as a root. |
 | ENG-C05 | P2 | A Deny that never reached the server looked settled, while the call stayed approvable from other devices. |
 | ENG-B04 | P3 | The run history showed failed commands as succeeded. |
+| ENG-B07 | P3 | A write bound for the user's computer could start beside a tainting step and pass against a still-clean context. |
+| ENG-B08 | P3 | Consent changes were not audited; the run-history list had no rate limit and served service keys. |
+| ENG-C06 | P3 | Two refresh buttons were smaller than 48 dp; a risk chip's level was colour only. |
 | ENG-D03 | P3 | A `base_branch` value could inject a git option. |
 | Docs | — | `03-turn-pipeline.md` and `05-engineer-agent.md` corrected. |
 
@@ -52,7 +55,7 @@ No P0 or P1 defect in code paths that can be exercised locally remains unfixed, 
 1. **No live Engineer turn was verified.** Production reports a healthy `claude1` provider, but the routes need a token this audit did not have.
 2. **Phase J has no proof** (above).
 3. **A trusted daemon folder is not a containment boundary.** Combined with the agent being able to read the daemon's control token, an agent in a trusted folder can approve its own queued actions (ENG-D04/D06).
-4. **The operator console has no Engineer page at all** (ENG-A01).
+4. ~~The operator console has no Engineer page at all~~ (ENG-A01): built on 2026-12-09, see §5 aura_admin.
 
 ## 2. Architecture assessment
 
@@ -95,7 +98,7 @@ Status vocabulary:
 | Agent-scoped memory | `memory_scope="engineer"`, `/memory/lessons*` | lessons screens | none | — | `/memory/lessons*` | Unverified | `test_agents` (not run here) | — |
 | Cancellation | `kernel/active_turns.py`, `agent_runs.cancel_run` | Stop buttons | none | process-tree kill | `/agents/runs/{id}/cancel`, `/agents/stop-all`, `/chat/runs/{id}/stop` | Complete (units) | `test_host_tool_cancellation`, `test_turn_runs_stop_all` | — |
 | Trust channels and taint | `context/engine.py`, `memory/session.py`, `tools/policy.py` | — | — | — | — | Complete | `test_history_summary_taint`, `logic_invariants/test_checkpoint_taint`, `security/test_concurrent_taint` | ENG-B07 (P3) open |
-| Operator view of Engineer activity | no admin routes for runs, workspaces or host agents | — | **none** | — | — | **Missing** | — | ENG-A01 |
+| Operator view of Engineer activity | `GET /admin/engineer/activity` (`api/admin_engineer.py`) | `EngineerRunOperatorReads` | `app/(console)/engineer/page.tsx` | — | — | Built, tested (not live) | `test_admin_engineer_activity.py`, `engineer.spec.ts`; Postgres load test written, not run | ENG-A01 |
 
 ## 4. Client-by-client assessment
 
@@ -107,10 +110,13 @@ Defects found and fixed: ENG-B01 to B05.
 
 Also fixed: ENG-B06. A secret file's hunks are now dropped per file from `git_diff` text, in both the stored diff and the transcript.
 
-Open:
-- ENG-B07 (P3): taint ordering skips host-routed workspace-local tools.
-- ENG-B08 (P3): consent changes are not audited, and `GET /engineering/runs` has no rate limit.
-- ENG-B09 (P3, suspected): a claim key can outlive its record after a failed delete.
+Also fixed, on 2026-12-09:
+- **ENG-B07:** the engine orders a workspace-local write as taint-gated when the registry says it runs on the user's machine (`ToolRegistry.runs_on_user_machine`). The ADR-014 behaviour on the server is unchanged and still pinned.
+- **ENG-B08:** `engineer.consent_accepted` and `engineer.consent_withdrawn` audit rows. The run-history list refuses service keys and is rate-limited.
+- **`is_secret_path`:** now also covers names ending in `.env`, as the daemon's rule does.
+- **The ENG-B06 parser:** hardened after a security review. Quoted or unreadable `diff --git` headers now withhold their hunks.
+
+- **ENG-B09 (confirmed, then fixed):** the claim key that keeps an approval one-shot lived for the store's default hour, but a background task's hold lives a day or more (ADR-065). If deleting the claimed record failed, the same approval could be claimed again after the hour. Each record now stores its own TTL, and the claim key lives at least that long (`PendingConfirmationStore._take`). A record stored before this change gets the 7-day ceiling. `test_confirmation_binding.py` (3 parametrized; red on `HEAD` for the 1-day and 7-day holds).
 
 ### aura_client
 
@@ -123,21 +129,29 @@ Open:
 
 **Fixed:** ENG-C01 to C05. In ENG-C05, a Deny the server did not take now shows an error saying the call stays approvable elsewhere. Its second half was a false positive: after a partial approve, the server re-holds the deselected calls under fresh ids (`PendingConfirmationStore.claim`), so they are offered again, not lost.
 
-**Open:**
-- **ENG-C06 (P3), small accessibility items:**
-  - Two refresh buttons are smaller than 48 dp.
-  - The risk chip shows its level by colour only.
-- **ENG-C07 (P3), run history:** it uses a raw `SnackBar` rather than `AuraSnackbar`.
+**Also fixed:** ENG-C06. The refresh buttons use the standard 48 dp target. A risk chip has an icon for medium and high, and a screen reader hears its level in words, once.
+
+**Also fixed:** ENG-C07. Run history's eight messages use `AuraSnackbar`, with failures in its error colours (`agent_stop_all_test.dart` pins it).
 
 ### aura_admin
 
-There is **no Engineer page** (ENG-A01). Its Engineer-adjacent calls do match backend routes and enforce roles on the server:
-- the cloud-retention card (`/admin/cloud-retention`, super-admin);
-- the audit log (`/admin/audit`), which has a free-text filter only.
+**Built on 2026-12-09 (ENG-A01): the Engineer page** (`/engineer`, under Operate; Admin and Super Admin). It shows, for a 24-hour, 7-day or 30-day window:
+- tool calls across all users: totals, people, failed and waiting counts, a by-tool list and the newest 100 rows (time, user id, tool, status);
+- server workspaces (ADR-013): counts by state, and each one's repository, user, state, runner and last use, or a note that `AURA_SANDBOX_ENABLED` is off;
+- desktop apps connected: people and computers, **this server process only** (the page says so; other workers' sessions are not counted).
 
-Operators cannot see Engineer runs, tool calls, workspace states or connected daemons without logs or SQL. Building that needs new `/admin` routes first; the existing Engineer routes are user-scoped. This is a product gap, not a defect, and was not built here.
+What it never shows: the goal, command output, diff, file path, branch, host checkout path or container id. The backend enforces this, not the page: the cross-user read is its own port (`EngineerRunOperatorReads`, kept off the owner-scoped `EngineerRunStore`), returns `EngineerRunMeta`, and the Postgres adapter selects only the metadata columns. Each view writes an `admin.engineer.activity_viewed` audit event.
 
-No console code changed, so its suites were not re-run here (§9).
+Evidence:
+- **Backend:** `test_admin_engineer_activity.py` (7 tests: role gate, audit row, window, order, counts, and a no-leak check against a seeded transcript, diff, path and checkout).
+- **Console:** `engineer.spec.ts` (4 tests); the full console e2e suite passed (207), with `tsc` and `eslint` clean.
+- **Postgres:** `tests/load/test_engineer_operator_read_postgres.py` is written but **not run here** (no Docker on this machine).
+
+Known limits:
+- Migration `0050` adds `ix_aura_engineer_runs_created` on `(created_at, id)` for the cross-user window. Before it, the only index was `(user_id, created_at)` and the window scanned the table. Neither the migration's round trip nor the load test's index check has run on a real Postgres here (no Docker).
+- User ids, not emails, are shown.
+
+Engineer-adjacent calls that were already there: the cloud-retention card (`/admin/cloud-retention`, super-admin) and the audit log (`/admin/audit`).
 
 ### aura_hostd
 
@@ -240,7 +254,7 @@ Schema validation and policy (capability, taint, sensitivity) happen in `ToolReg
 - Open issues are ENG-C06.
 - Not checked with a real screen reader (headless host).
 
-**Admin UX:** none for Engineer (ENG-A01).
+**Admin UX:** the Engineer page (ENG-A01, built 2026-12-09): read-only, metadata only.
 
 **Not verified (no device or display used):**
 - rendering on real Android, iOS, macOS or Windows;
@@ -278,7 +292,7 @@ The assets are:
 | ENG-D01 | P2 | Untrusted folder: `cat .env`, `head id_rsa`, `grep -r KEY .` ran without approval | **Fixed** |
 | ENG-B06 | P2 | `git_diff` of secret files is stored in the run ledger and returned by `/engineering/runs` | **Fixed** |
 | ENG-D07 | P2 | The root denylist is exact-match. `~/.ssh`, `~/.aws` or the daemon's own config dir can be granted, exposing the device token | **Fixed**: protected trees are refused as roots (equal, inside or containing), and `requireContained` refuses any path resolving into one, which also covers older stored grants |
-| ENG-B07 | P3 | Taint ordering treats host-routed workspace-local tools as ungated | Open |
+| ENG-B07 | P3 | Taint ordering treats host-routed workspace-local tools as ungated | **Fixed** |
 | ENG-D03 | P3 | `base_branch` was passed positionally to git | **Fixed** |
 | D-P3s | P3 | Token in argv for `auth set-token`; macOS case folding; FIFO read can block; no local unpair command; orphaned commands up to 15 minutes | Open |
 
@@ -337,6 +351,8 @@ Every command ran on this Windows host, from this worktree, except where marked.
 | Client, red before the fix | `flutter test test/features/engineering/cloud_session_page_test.dart` (fix not yet applied) | 2 new tests failed as expected (revision, post_hoc); 11 passed |
 | Client, card and approval tests | `flutter test --concurrency=1` over the six files above + `engineer_confirmation_card_test`, `features/chat/engineer_approval_gate_test` | **88 passed, 0 failed** (after the last edit) |
 | Client, analyze | `flutter analyze` on the 13 changed Dart files, then on the 6 files ENG-C05 touched | **No issues found** (both) |
+| Client, ENG-C06 | `flutter test --concurrency=1` over `engineer_confirmation_card_test`, `engineer_desktop_bar_test`, `engineer_session_page_test`, `engineer_session_notice_test`, `l10n/engineer_arabic_test` | **82 passed, 0 failed** |
+| Backend, ENG-B07/B08 and the secret rule | `pytest` over `security/test_concurrent_taint`, `test_host_routed_policy`, `test_workspace_local_policy`, `test_agentic_loop`, `test_engineer_consent`, `test_usage_and_run_history`, `test_engineer_output_secrets`, `test_engineer_runs` | All pass. `test_cloud_session_files` has the same 8 failures on `HEAD` and here (Windows-only) |
 | Client, ENG-C05 | `flutter test --concurrency=1` over `engineer_confirmation_card_test`, `chat_confirmation_binding_test`, `features/chat/server_approvals_test`, `chat_robustness_test`, `features/chat/engineer_approval_gate_test` | **73 passed, 0 failed** |
 | Backend, ENG-B06 | `pytest` over `test_engineer_output_secrets`, `test_engineer_runs`, `test_remote_control` | All new tests pass. 1 failure, which also fails on `HEAD` (Windows `O_DIRECTORY`). The new ledger test fails on `HEAD` |
 | Backend, changed areas | `pytest` over `test_engineer_consent`, `test_workspace_manager`, `test_engineer_runs`, `test_confirmation_binding`, `test_history_summary_taint`, `logic_invariants/test_checkpoint_taint` | **108 passed, 3 failed** |
@@ -389,12 +405,14 @@ Every command ran on this Windows host, from this worktree, except where marked.
 | ENG-C05 | P2 | client | Silent reject failure (the "deselected calls dropped" half was a false positive) | `chat_repository.dart` `rejectPendingCalls`, `rejectServerHeld` | Calls stay approvable elsewhere without the person knowing | Failures only reached `debugPrint` | `_refuseOnServer` returns whether it was delivered (404 and 409 count as delivered); the card and the server-approvals banner show an error | `chat_confirmation_binding_test` (3 asserts), card tests (2 new) |
 | ENG-B06 | P2 | backend | Secret diffs in the ledger | `domain/engineer_output.py` `run_detail`, `kernel._record_engineer_runs` | Secret exposure in history | `path=None` for `git_diff`, so the guard never fired | `withhold_secret_diffs()` drops a secret file's hunks per file, keeps its header | `test_engineer_output_secrets.py` (6 new), `test_engineer_runs.py` (1 new; red on `HEAD`) |
 | ENG-D07 | P2 | daemon | Root denylist exact-match | `containment.dart` | Device token exposure if `~/.config` is granted | Exact match | `defaultProtectedTrees()`; refused in `addRoot` and `requireContained` | `containment_test.dart` (5 new) |
-| ENG-A01 | P2 | admin | No Engineer operator view | agent survey | Ops blind without SQL | No admin routes | Open (product) | — |
+| ENG-A01 | P2 | admin | No Engineer operator view | agent survey | Ops blind without SQL | No admin routes | `GET /admin/engineer/activity` + console `/engineer` page, metadata only, audited | `test_admin_engineer_activity.py` (7), `engineer.spec.ts` (4); Postgres load test not run |
 | ENG-B04 | P3 | backend | Failed commands recorded as succeeded | `kernel._record_engineer_runs` | Misleading history | `report.ok` ignores the exit code | `_failed_exit(blocks)` | `test_engineer_runs.py` (3 parametrized) |
 | ENG-D03 | P3 | daemon | `base_branch` option injection | `git_service.dart` `createWorktree` | git option injection | Positional argument | Refuse empty or `-`-prefixed | `git_service_test.dart` (1 new) |
-| ENG-B07 | P3 | backend | Taint ordering skips host-routed workspace-local tools | `execution/engine.py:659-674` | Low | Gate definition | Open | — |
-| ENG-B08 | P3 | backend | Consent changes unaudited; `/engineering/runs` not rate-limited | `v3.py:2775-2802,3297` | Audit gap | — | Open | — |
-| ENG-C06 | P3 | client | Tap targets under 48 dp; colour-only risk | `engineer_session_page.dart:500`, `engineer_desktop_bar.dart:60`, card `_RiskChip` | Accessibility | — | Open | — |
+| ENG-B07 | P3 | backend | Taint ordering skips host-routed workspace-local tools | `execution/engine.py::_taint_ordered` | Low | The engine could not tell host routing | `ToolRegistry.runs_on_user_machine`; the engine treats such writes as gated | `security/test_concurrent_taint.py` (1 new; red on `HEAD`); the pinned server-side test is unchanged |
+| ENG-B08 | P3 | backend | Consent changes unaudited; `/engineering/runs` not rate-limited | `api/v3.py` | Audit gap | — | Audit rows for consent changes; service-key refusal and `read` rate limit on the list | `test_engineer_consent.py` (2 new) |
+| ENG-C06 | P3 | client | Tap targets under 48 dp; colour-only risk | `engineer_session_page.dart`, `engineer_desktop_bar.dart`, card `_RiskChip` | Accessibility | — | Standard density; level icon and spoken level | card test (1 new) |
+| ENG-B09 | P3 | backend | A spent approval could be claimed again after an hour | `execution/confirmations.py::_take` | Replay of an approval, only after a failed cache delete | Claim key TTL was the default hour; background holds last longer | Claim key lives as long as the record's stored TTL | `test_confirmation_binding.py` (3 parametrized) |
+| ENG-C07 | P3 | client | Run history used raw `SnackBar` | `run_history_page.dart` | Consistency; failures not styled as errors | — | `AuraSnackbar.showOn`, error kind for failures | `agent_stop_all_test.dart` (assertions added) |
 | ENG-D02 | — | daemon | Suspected write race after approval | — | — | **Disproved**: `_awaitWriteApproval` re-checks containment | none | `file_ops_test.dart` pins it (2 new) |
 | ENG-T01 | — | docs | Trust-channel gap documented as open | `03-turn-pipeline.md` | Misleading doc | Code fixed (KAN-101), doc not | Doc corrected | §7.3 |
 
@@ -456,10 +474,10 @@ The scores reflect evidence gathered here, not confidence.
 | Tool execution | 65 | `ToolRegistry` path, unit tests | Live runners unverified |
 | Local execution | 60 | Daemon 706 passed; routing fixed | D04–D07, no real-device E2E |
 | Server workspaces | 20 | Units only | GAP-025, OD-1 |
-| Security | 60 | Fixes B01–B06, D01, D03, D07 | D04–D06 (P1) |
+| Security | 62 | Fixes B01–B08, D01, D03, D07 | D04–D06 (P1) |
 | API integration | 70 | Contracts traced; C01 fixed | No live WS/SSE |
-| Flutter UX | 67 | Widget tests | C06; no device run |
-| Admin UX | 15 | Retention card and audit log only | A01 |
+| Flutter UX | 72 | Widget tests | No device run or screen reader |
+| Admin UX | 55 | Engineer page with mock-gateway e2e | Not live; Postgres read not run |
 | Host daemon | 72 | Full suite green (711) | D04–D06 |
 | Reliability | 45 | Budgets, cancellation, refusals tested | No fault injection against real infrastructure |
 | Test coverage | 70 | Broad unit coverage, new regression tests | No E2E |
@@ -479,6 +497,4 @@ The scores reflect evidence gathered here, not confidence.
 - **OD-4:** Default `remote_local_approval` to on for untrusted roots?
 - **OD-5:** Move the daemon control token off disk (pipe or fd to the IDE), or add a human-only challenge for approve, trust and grant?
 
-After the blockers, the remaining non-blocking work, in order:
-- ENG-A01 (operator view);
-- the P3 items.
+No non-blocking work is left from this audit: ENG-A01, ENG-B09 and ENG-C07 were done on 2026-12-09. ENG-A01 still owes a run of its Postgres load test and a look at the page against the live gateway.

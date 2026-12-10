@@ -5968,6 +5968,15 @@ class AppLocalizationsAr extends AppLocalizations {
       'فحص تلقائي: غياب التحذير لا يعني إن الإجراء آمن.';
 
   @override
+  String get chatRiskLevelHigh => 'خطورة عالية';
+
+  @override
+  String get chatRiskLevelMedium => 'خطورة متوسطة';
+
+  @override
+  String get chatRiskLevelLow => 'خطورة قليلة';
+
+  @override
   String get chatRiskCommand => 'أمر خطر';
 
   @override
