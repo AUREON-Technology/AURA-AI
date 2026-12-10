@@ -534,6 +534,12 @@ class EventOutbox(Protocol):
         diagnosis) rather than retried forever."""
         ...
 
+    async def erase_owner(self, names: Sequence[str], *, pseudonym: str) -> int:
+        """Account erasure (ST-003): apply :func:`aura_core.domain.outbox.scrub_for_erasure` to every
+        entry, delivered or not, that names the person. Returns how many entries were deleted or
+        rewritten."""
+        ...
+
 
 @runtime_checkable
 class InsightSink(Protocol):

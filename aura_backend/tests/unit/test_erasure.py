@@ -221,3 +221,102 @@ def test_feedback_is_described_as_ratings_only_in_not_erased() -> None:
 
     assert "feedback records" not in NOT_ERASED
     assert any(item.startswith("feedback ratings") for item in NOT_ERASED)
+
+
+# -- ST-003 / ST-022: idempotency keys, undelivered outbox entries, the per-user files folder --------
+
+def _pseudonym(owner: str) -> str:
+    import hashlib
+
+    return "erased:" + hashlib.sha256(owner.encode("utf-8")).hexdigest()[:12]
+
+
+class TestScrubForErasure:
+    """The one rule both outbox adapters apply (``domain.outbox.scrub_for_erasure``)."""
+
+    def test_a_document_event_of_the_person_is_deleted(self) -> None:
+        from aura_core.domain.outbox import scrub_for_erasure
+
+        assert scrub_for_erasure({"owner_id": "alice"}, names=["alice"], pseudonym="p") == ("delete", None)
+
+    def test_a_tool_call_journal_keeps_its_audit_rows_under_the_pseudonym(self) -> None:
+        from aura_core.domain.outbox import scrub_for_erasure
+
+        payload = {"audit": [{"actor": "alice@example.com", "source_ip": "10.0.0.1", "action": "tool.x"},
+                             {"actor": "bob", "source_ip": "10.0.0.2", "action": "tool.y"}],
+                   "invoked": [{"user_id": "alice", "tool": "x"}, {"user_id": "bob", "tool": "y"}]}
+        action, out = scrub_for_erasure(payload, names=["alice", "alice@example.com"], pseudonym="erased:1")
+        assert action == "rewrite"
+        assert out["audit"][0] == {"actor": "erased:1", "source_ip": None, "action": "tool.x"}
+        assert out["audit"][1]["actor"] == "bob" and out["audit"][1]["source_ip"] == "10.0.0.2"
+        assert [r["user_id"] for r in out["invoked"]] == ["erased:1", "bob"]
+
+    def test_nothing_of_the_person_is_kept_as_is(self) -> None:
+        from aura_core.domain.outbox import scrub_for_erasure
+
+        payload = {"owner_id": "bob", "audit": [{"actor": "bob"}]}
+        assert scrub_for_erasure(payload, names=["alice"], pseudonym="p") == ("keep", payload)
+
+
+async def test_idempotency_keys_and_outbox_entries_go_with_the_account(container) -> None:
+    from datetime import timedelta
+
+    from aura_core.domain.events import DocumentIngested, ToolCallsRecorded
+    from aura_core.domain.identifiers import DocumentId
+
+    now = datetime.now(timezone.utc)
+    for owner in (ALICE, BOB):
+        await container.idempotency.claim(user_id=owner, operation="POST /chat", key="k1", request_hash="h",
+                                          now=now, ttl=timedelta(days=1), lease=timedelta(minutes=5))
+    outbox = container.event_outbox
+    await outbox.enqueue(DocumentIngested(document_id=DocumentId("d1"), owner_id=ALICE))
+    await outbox.enqueue(DocumentIngested(document_id=DocumentId("d2"), owner_id=BOB))
+    await outbox.enqueue(ToolCallsRecorded(audit=({"actor": ALICE.value, "source_ip": "1.2.3.4", "action": "t"},),
+                                           invoked=({"user_id": ALICE.value, "tool": "t"},)))
+
+    counts, failed = await _erase_core(container, ALICE.value, set())
+
+    assert failed == []
+    assert counts["idempotency_keys"] == 1
+    assert counts["event_outbox"] == 2
+    left = [entry.payload for entry in await outbox.claim_batch(limit=10)]
+    assert {"owner_id": BOB.value} .items() <= next(p for p in left if p.get("owner_id")).items()
+    journal = next(p for p in left if "audit" in p)
+    assert journal["audit"][0]["actor"] == _pseudonym(ALICE.value) and journal["audit"][0]["source_ip"] is None
+    assert journal["invoked"][0]["user_id"] == _pseudonym(ALICE.value)
+    assert ALICE.value not in repr(left)
+    # Bob's key is untouched: claiming it again is not a fresh claim.
+    from aura_core.domain.idempotency import ClaimOutcome
+
+    again = await container.idempotency.claim(user_id=BOB, operation="POST /chat", key="k1", request_hash="h",
+                                              now=now, ttl=timedelta(days=1), lease=timedelta(minutes=5))
+    assert again.outcome is not ClaimOutcome.CLAIMED
+
+
+async def test_the_per_user_files_folder_goes_and_nothing_outside_it(container, tmp_path, monkeypatch) -> None:
+    from dataclasses import replace
+
+    from aura_core.tools.per_user_workspace import user_directory_name
+
+    root = tmp_path / "files"
+    mine = root / user_directory_name(ALICE.value)
+    theirs = root / user_directory_name(BOB.value)
+    for folder in (mine / "sub", theirs):
+        folder.mkdir(parents=True)
+    (mine / "sub" / "notes.txt").write_text("alice's notes", encoding="utf-8")
+    (theirs / "notes.txt").write_text("bob's notes", encoding="utf-8")
+    settings = container.settings
+    monkeypatch.setattr(container, "settings", replace(
+        settings, tools=replace(settings.tools, files_root=str(root), files_per_user=True)))
+
+    counts, failed = await _erase_core(container, ALICE.value, set())
+
+    assert failed == [] and counts["files_directory"] == 1
+    assert not mine.exists()
+    assert (theirs / "notes.txt").read_text(encoding="utf-8") == "bob's notes"
+
+
+def test_idempotency_keys_are_no_longer_listed_as_not_erased() -> None:
+    from api.admin_platform import NOT_ERASED
+
+    assert not any("idempotency" in item for item in NOT_ERASED)

@@ -78,6 +78,12 @@ class IdempotencyStore(Protocol):
         """Mark the claim failed so a retry with the same request may run again."""
         ...
 
+    async def delete_for_owner(self, user_id: UserId) -> int:
+        """Account erasure (ST-003): delete every record of ``user_id``, whatever its expiry. A
+        record keeps the response body it replays, which can hold the person's data. Returns the
+        number deleted."""
+        ...
+
     async def purge_expired(self, *, now: datetime) -> int:
         """Delete every record whose ``expires_at`` has passed. Returns the number removed."""
         ...

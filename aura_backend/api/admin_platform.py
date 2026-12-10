@@ -463,7 +463,6 @@ NOT_ERASED = (
     "feedback ratings (the rating and its date only; the text and every link to you are removed)",
     "audit log events (kept; the actor is pseudonymised and the source IP dropped)",
     "LLM response cache (expires within an hour)",
-    "idempotency keys (expire within a day)",
     "conversation transcripts never synced to this server (expire after 30 days)",
 )
 
@@ -517,11 +516,32 @@ async def _erase_core(
             await container.episodic.clear(SessionId(session_id), owner_id)
         return len(sessions)
 
+    # One stable pseudonym per subject (audit FSA-016), shared by the audit log and the outbox entries
+    # still waiting to write audit rows, so both name the erased person the same way.
+    pseudonym = "erased:" + hashlib.sha256(owner.encode("utf-8")).hexdigest()[:12]
+    names = list(dict.fromkeys([owner, *sorted(a for a in aliases if a)]))
+
+    def files_directory():
+        # R14 / ST-022: the person's own directory under the per-user files root, with everything in it.
+        import shutil
+        from pathlib import Path
+
+        from aura_core.tools.per_user_workspace import user_directory_name
+
+        tools_settings = container.settings.tools
+        if not (tools_settings.files_root and tools_settings.files_per_user):
+            return 0
+        root = Path(tools_settings.files_root).resolve()
+        directory = (root / user_directory_name(owner)).resolve()
+        if directory.parent != root or not directory.is_dir():
+            return 0
+        shutil.rmtree(directory)
+        return 1
+
     async def audit_actor():
         # The events stay (who did what to the system is a security record); the identity in
         # them goes (audit FSA-016). One stable pseudonym per subject keeps an actor's events
         # correlatable without naming them.
-        pseudonym = "erased:" + hashlib.sha256(owner.encode("utf-8")).hexdigest()[:12]
         return sum([
             await container.audit.pseudonymise_actor(name, pseudonym)
             for name in dict.fromkeys([owner, *sorted(a for a in aliases if a)])
@@ -609,6 +629,20 @@ async def _erase_core(
     if feedback is not None and hasattr(feedback, "deidentify_owner"):
         # D-3 / ST-003: keep the rating and its date, drop the person's words and every link to them.
         await step("feedback_deidentified", lambda: feedback.deidentify_owner(owner_id))
+    idempotency = getattr(container, "idempotency", None)
+    if idempotency is not None and hasattr(idempotency, "delete_for_owner"):
+        # ST-003: a key keeps the response body it replays, which can hold the person's data.
+        await step("idempotency_keys", lambda: idempotency.delete_for_owner(owner_id))
+    outbox = getattr(container, "event_outbox", None)
+    if outbox is not None and hasattr(outbox, "erase_owner"):
+        # ST-003: undelivered events. Theirs go; a tool-call journal that would otherwise write
+        # un-pseudonymised audit rows after this erasure is rewritten with the same pseudonym.
+        await step("event_outbox", lambda: outbox.erase_owner(names, pseudonym=pseudonym))
+    settings = getattr(container, "settings", None)
+    if settings is not None and getattr(settings.tools, "files_per_user", False):
+        import asyncio
+
+        await step("files_directory", lambda: asyncio.to_thread(files_directory))
     await step("audit_events_pseudonymised", audit_actor)
     return counts, failed
 
