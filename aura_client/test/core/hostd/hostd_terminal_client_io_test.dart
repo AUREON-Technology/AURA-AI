@@ -109,6 +109,22 @@ void main() {
     await client.dispose();
   });
 
+  group('daemon not running', () {
+    test('says what to do next: start it, then Restart (not just that it is down)', () async {
+      final client = HostdTerminalClient(discoverEndpoint: () async => null);
+
+      await expectLater(
+        client.connect(rootPath: '/r', cols: 80, rows: 24),
+        throwsA(isA<HostdTerminalUnavailable>().having(
+          (e) => e.message,
+          'message',
+          allOf(contains('not running'), contains('Host Daemon'), contains('Restart')),
+        )),
+      );
+      await client.dispose();
+    });
+  });
+
   group('size handshake (G-06)', () {
     // Records every frame the client sends, in order, and answers `start` like the daemon does.
     Future<(_Recorder, HostdTerminalClient)> connectedTo({required void Function(HostdTerminalClient) before}) async {

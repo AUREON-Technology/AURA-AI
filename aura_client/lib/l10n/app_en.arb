@@ -4930,6 +4930,10 @@
   "@coreHostdNotRunning": {
     "description": "Desktop IDE: the local Host Daemon (aura_hostd) is not running"
   },
+  "coreHostdNotRunningTerminal": "aura_hostd is not running. Start it from the Host Daemon panel, then press Restart.",
+  "@coreHostdNotRunningTerminal": {
+    "description": "Desktop IDE terminal: the Host Daemon is not running; says where to start it and that Restart retries (the session never started)"
+  },
   "coreHostdUnreachable": "Could not reach aura_hostd: {error}",
   "@coreHostdUnreachable": {
     "description": "Desktop IDE: the local Host Daemon did not answer; error = technical cause, left untranslated",

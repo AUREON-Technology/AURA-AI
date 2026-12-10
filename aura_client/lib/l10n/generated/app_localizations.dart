@@ -6314,6 +6314,12 @@ abstract class AppLocalizations {
   /// **'aura_hostd is not running.'**
   String get coreHostdNotRunning;
 
+  /// Desktop IDE terminal: the Host Daemon is not running; says where to start it and that Restart retries (the session never started)
+  ///
+  /// In en, this message translates to:
+  /// **'aura_hostd is not running. Start it from the Host Daemon panel, then press Restart.'**
+  String get coreHostdNotRunningTerminal;
+
   /// Desktop IDE: the local Host Daemon did not answer; error = technical cause, left untranslated
   ///
   /// In en, this message translates to:

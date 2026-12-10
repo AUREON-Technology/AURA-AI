@@ -1037,6 +1037,7 @@
   "coreHostdNotRunning": "aura_hostd مش شغّال.",
   "coreHostdUnreachable": "مقدرناش نوصل لـ aura_hostd: {error}",
   "coreHostdOutOfDate": "الـ aura_hostd اللي على جهازك مش فاهم الطلب ده -- ممكن يكون قديم. اعمل Build تاني لـ aura_hostd وشغّله من الأول، وبعدين جرّب تاني.",
+  "coreHostdNotRunningTerminal": "aura_hostd مش شغّال. شغّله من لوحة الـ Host Daemon وبعدين دوس إعادة تشغيل.",
   "coreHostdNotRunningStartIt": "aura_hostd مش شغّال. شغّله وجرّب تاني.",
   "coreHostdNotOnWeb": "الـ Host Daemon بتاع المهندس مش متاح على الويب.",
   "coreHostdRejectedArguments": "aura_hostd رفض الـ arguments بتاعته (exit 64) -- راجع الملف التنفيذي المتظبط",

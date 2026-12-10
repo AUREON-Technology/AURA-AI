@@ -3697,6 +3697,10 @@ class AppLocalizationsEn extends AppLocalizations {
   String get coreHostdNotRunning => 'aura_hostd is not running.';
 
   @override
+  String get coreHostdNotRunningTerminal =>
+      'aura_hostd is not running. Start it from the Host Daemon panel, then press Restart.';
+
+  @override
   String coreHostdUnreachable(String error) {
     return 'Could not reach aura_hostd: $error';
   }

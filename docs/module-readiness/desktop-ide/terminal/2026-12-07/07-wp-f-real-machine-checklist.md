@@ -163,7 +163,7 @@ Use a machine or container image with no perl (a minimal image), **or** temporar
 (not the generic "Couldn't start the terminal"). Install perl, press Restart: a shell starts.
 
 **16. Daemon not running** (quick look, not a requirement)
-Stop the daemon, open the Terminal. Note what it says and whether Start works. Record only.
+Stop the daemon, open the Terminal. **Expect:** "aura_hostd is not running. Start it from the Host Daemon panel, then press Restart." Start the daemon from the Host panel, press Restart: a shell starts. Note anything else it shows (the tab banner reads "Session ended." although nothing started; known, not fixed).
 
 ## 2. Result file
 

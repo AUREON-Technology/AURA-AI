@@ -3728,6 +3728,10 @@ class AppLocalizationsAr extends AppLocalizations {
   String get coreHostdNotRunning => 'aura_hostd مش شغّال.';
 
   @override
+  String get coreHostdNotRunningTerminal =>
+      'aura_hostd مش شغّال. شغّله من لوحة الـ Host Daemon وبعدين دوس إعادة تشغيل.';
+
+  @override
   String coreHostdUnreachable(String error) {
     return 'مقدرناش نوصل لـ aura_hostd: $error';
   }
