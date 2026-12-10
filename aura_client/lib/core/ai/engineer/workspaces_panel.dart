@@ -179,17 +179,20 @@ class _WorkspaceCard extends ConsumerWidget {
   /// Deleting throws away a checkout including anything uncommitted, and the server will not ask
   /// again -- so the confirmation says what is lost rather than "are you sure?".
   Future<void> _confirmDelete(BuildContext context, WidgetRef ref) async {
-    var confirmed = false;
-    await AuraDialog.show<void>(
+    // Act only on what the dialog returns. AuraDialog never closes itself on confirm, so the
+    // confirm button pops it with `true`; Keep, the barrier and back all return null, and a
+    // side-effect flag set in `onConfirm` would leave the dialog open and let a later dismissal
+    // still run the irreversible `destroy()`.
+    final confirmed = await AuraDialog.show<bool>(
       context: context,
       title: context.l10n.coreEngineerWorkspaceDeleteTitle,
       confirmLabel: context.l10n.commonDelete,
       cancelLabel: context.l10n.coreEngineerWorkspaceKeep,
       confirmDestructive: true,
-      onConfirm: () => confirmed = true,
+      onConfirm: () => Navigator.of(context, rootNavigator: true).pop(true),
       child: Text(context.l10n.coreEngineerWorkspaceDeleteBody(workspace.repo)),
     );
-    if (!confirmed || !context.mounted) return;
+    if (confirmed != true || !context.mounted) return;
 
     final ok = await ref.read(engineerWorkspacesClientProvider).destroy(workspace.id);
     if (!context.mounted) return;

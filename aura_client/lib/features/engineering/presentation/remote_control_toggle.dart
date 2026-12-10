@@ -66,7 +66,7 @@ class _HostdRemoteControlToggleState extends ConsumerState<HostdRemoteControlTog
       child: Text(l10n.hostdRemoteControlConfirmBody),
       confirmLabel: l10n.hostdRemoteControlConfirmAllow,
       cancelLabel: l10n.cancel,
-      onConfirm: () => Navigator.of(context).pop(true),
+      onConfirm: () => Navigator.of(context, rootNavigator: true).pop(true),
     );
     return confirmed == true;
   }

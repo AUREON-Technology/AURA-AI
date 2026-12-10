@@ -133,15 +133,26 @@ class _HostDaemonPageState extends ConsumerState<HostDaemonPage> {
       confirmLabel: context.l10n.engineeringRevoke,
       cancelLabel: context.l10n.cancel,
       confirmDestructive: true,
-      onConfirm: () => Navigator.of(context).pop(true),
+      onConfirm: () => Navigator.of(context, rootNavigator: true).pop(true),
     );
-    if (confirmed != true) return;
-    await ref.read(hostdControlClientProvider).revokeRoot(path);
-    ref.invalidate(hostdStatusProvider);
+    if (confirmed != true || !mounted) return;
+    await _changeRoot(() => ref.read(hostdControlClientProvider).revokeRoot(path));
   }
 
-  Future<void> _setTrusted(String path, bool trusted) async {
-    await ref.read(hostdControlClientProvider).setTrusted(path, trusted);
+  Future<void> _setTrusted(String path, bool trusted) =>
+      _changeRoot(() => ref.read(hostdControlClientProvider).setTrusted(path, trusted));
+
+  /// Runs a root change against the daemon. A daemon that refuses it, or has stopped since the
+  /// page loaded, is said in words (the same `describeHostdError` text the other actions on this
+  /// page show) instead of surfacing as an unhandled async error. The status is refreshed either way.
+  Future<void> _changeRoot(Future<void> Function() change) async {
+    try {
+      await change();
+    } on HostdControlError catch (error) {
+      if (mounted) AuraSnackbar.show(context, message: describeHostdError(error), kind: AuraSnackbarKind.error);
+    } on HostdControlUnavailable catch (error) {
+      if (mounted) AuraSnackbar.show(context, message: describeHostdError(error), kind: AuraSnackbarKind.error);
+    }
     ref.invalidate(hostdStatusProvider);
   }
 
