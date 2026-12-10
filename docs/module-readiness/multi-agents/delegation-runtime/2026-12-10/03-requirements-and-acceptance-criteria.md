@@ -13,9 +13,10 @@ Source tags: **D-xx** user decision (`02-…`), **A-xx** assumption awaiting con
 **BR-002 (D-01, GA).** A synchronous child MUST keep exactly the target persona's grant after intersection with the caller's grant. A tainted turn MUST still refuse side-effecting tools.
 - Acceptance: existing `test_delegation*.py` stay green. A new test asserts a clean sync child may create a record, and a tainted one may not.
 
-**BR-003 (D-02, GA; carve-out unconfirmed, see the conflict note in `02-…` and AG-101).** `POST /agents/stop-all` MUST cancel every task of the caller in `queued` (including `run_at`-scheduled) state, plus all running work. As recorded in D-02 it MUST NOT cancel `awaiting_approval`, `plan_ready`, `plan_approved` or terminal tasks; the Agents audit's D-5 would cancel the first two as well.
+**BR-003 (D-02 as finalised = Agents audit D-5, GA).** `POST /agents/stop-all` MUST cancel everything pending for the caller: running work, and every task in `queued` (including `run_at`-scheduled), `awaiting_approval` or `plan_ready`. It MUST NOT touch terminal, `plan_approved` or `plan_revised` tasks.
 - Acceptance:
-  - Submit one running, two queued (one scheduled 1 h ahead) and one `awaiting_approval` task. After stop-all, the first three read `cancelled` and the last is unchanged.
+  - Submit one running, two queued (one scheduled 1 h ahead), one `awaiting_approval` and one `plan_ready` task. After stop-all, all five read `cancelled`.
+  - Approving the cancelled `awaiting_approval` task answers 409, and approving the cancelled plan answers 409.
   - A second user's tasks are untouched.
   - Replaying stop-all is idempotent.
   - After the call, no cancelled task ever starts.
@@ -23,7 +24,7 @@ Source tags: **D-xx** user decision (`02-…`), **A-xx** assumption awaiting con
 
 ## Functional
 
-**FR-001 (D-02, GA).** The stop-all response MUST report `queued_tasks_cancelled` (additive field). The client confirm dialog MUST state how many queued tasks will be cancelled before the user confirms.
+**FR-001 (D-02, GA).** The stop-all response MUST report the number of tasks cancelled per prior status (`running`, `queued`, `awaiting_approval`, `plan_ready`) as an additive field. The client confirm dialog MUST state how many pending tasks will be cancelled, by kind, before the user confirms.
 - Acceptance: an older client that ignores the new field still works. The Flutter test pins the count in the dialog.
 
 **FR-002 (D-03, GA).** The Windows/Linux desktop IDE MUST provide a Tasks panel reachable from the IDE shell with: list (status, persona, queue position), detail with 5 s polling while live, plan review (approve, feedback, reject), per-call approval of held actions with risk flags, cancel with confirmation, retry, and delivery (PR or ZIP).

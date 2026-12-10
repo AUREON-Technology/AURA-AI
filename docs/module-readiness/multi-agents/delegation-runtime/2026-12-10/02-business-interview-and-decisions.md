@@ -16,9 +16,10 @@ All answers below were given by the repository owner in this session on 2026-12-
 
 ### D-02: kill-switch scope
 - **Found:** Stop all never touches the task queue (`api/v3.py:2974-3050`).
-- **Answer:** Stop all also cancels queued and scheduled tasks. Tasks in `awaiting_approval` and `plan_ready` stay (recommended).
-- **Affects:** BR-003, FR-001, G-01, WP-01, Flutter confirm dialog.
-- **Conflict (found after this answer, on `main` at `87ac03e`):** the Agents audit's earlier decision D-5 cancels *everything pending* on stop-all, including `awaiting_approval` tasks and held plans (AG-101). D-02's "keep tasks waiting on the user" contradicts it. The owner needs to reconcile the two. Until then BR-003's carve-out is **unconfirmed** and AG-101's wider rule applies.
+- **Original answer (superseded):** Stop all also cancels queued and scheduled tasks. Tasks in `awaiting_approval` and `plan_ready` stay.
+- **Conflict found afterwards (on `main` at `87ac03e`):** the Agents audit's earlier decision D-5 cancels *everything pending* on stop-all, including `awaiting_approval` tasks and held plans (AG-101). The two contradicted each other, so the owner was asked to choose.
+- **Final answer (2026-12-10, USER): cancel everything pending.** This is D-5. Stop all cancels running, queued, scheduled (`run_at`), `awaiting_approval` and `plan_ready` tasks. After it, approving a cancelled `awaiting_approval` task or plan answers 409. The response reports counts per prior status. Terminal tasks and `plan_approved` or `plan_revised` tasks are untouched.
+- **Affects:** BR-003, FR-001, SEC-002, G-01, WP-01, Flutter confirm dialog. AG-101 in the Agents audit is the same work item (its F-4 also pauses schedules and triggers, outside this report's scope).
 
 ### D-03: desktop IDE
 - **Found:** The Windows and Linux desktop IDE allow-list excludes all task routes (`router.dart:760-782`).

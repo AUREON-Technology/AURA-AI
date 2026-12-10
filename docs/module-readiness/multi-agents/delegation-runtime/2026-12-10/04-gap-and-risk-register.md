@@ -8,7 +8,8 @@ Severity: P0 critical, P1 high, P2 medium, P3 low. **[V]** = I checked the code 
 - Requirement: BR-003, FR-001. Decision: D-02.
 - Evidence: `api/v3.py:2974-3050` calls `active_turns.stop_user` and `agent_tasks.cancel_all` (system B) only. No `task_queue` reference in stop-all, pause, resume or redirect. A queued or `run_at` task (up to 24 h ahead) starts after Stop.
 - Impact: the user's emergency stop does not stop pending agent work, including Engineer commits and pushes.
-- Fix: cancel the owner's queued and scheduled tasks in the same call, keep tasks waiting on the user, add the count to the response and the confirm dialog.
+- Impact (also): an `awaiting_approval` task and a `plan_ready` plan stay approvable after "stop everything".
+- Fix: cancel everything pending in the same call (running, queued, scheduled, `awaiting_approval`, `plan_ready`) through `task_queue.cancel`, add per-status counts to the response and the confirm dialog. Same work item as AG-101.
 - Verify: BR-003 acceptance, including a two-worker Redis run.
 
 ### G-02: Delegated children can write personal records without confirmation. [V by code reading]

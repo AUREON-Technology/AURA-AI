@@ -6,8 +6,8 @@ Status vocabulary: PASS, GAP, PARTIAL, UNVERIFIABLE, NOT APPLICABLE. No requirem
 |---|---|---|---|---|---|
 | BR-001 | Background children never run side-effecting tools | None. PERSONAL-level writes allowed (`domain/tools.py:253-258`, `tools/records.py:198-205`) | GAP | G-02 | New tests in `test_background_delegation.py` |
 | BR-002 | Sync child keeps persona grant, taint still refuses writes | `test_delegation.py`, `test_delegation_inheritance.py` exist (24 and 11 tests) | PARTIAL | Not run in the locked env. Sync-writes-allowed case not pinned | Add the clean-vs-tainted pair, run locked |
-| BR-003 | Stop all cancels queued and scheduled tasks | `v3.py:2974-3050` has no queue call. `test_task_stop_all.py` covers running only | GAP | G-01 | ASGI test plus two-worker Redis test |
-| FR-001 | Count in the response and the confirm dialog | Neither exists. `agent_stop_all_test.dart` covers the existing dialog | GAP | G-01 | Flutter and backend tests |
+| BR-003 | Stop all cancels everything pending (running, queued, scheduled, awaiting approval, plan ready) | `v3.py:2974-3050` has no queue call. `test_task_stop_all.py` covers running only | GAP | G-01 | ASGI test plus two-worker Redis test |
+| FR-001 | Per-status counts in the response and the confirm dialog | Neither exists. `agent_stop_all_test.dart` covers the existing dialog | GAP | G-01 | Flutter and backend tests |
 | FR-002 | Tasks panel on Windows/Linux | Route excluded (`router.dart:760-782`) | GAP | G-04 | Widget tests, router test, Windows CI, manual desktop run |
 | DATA-001 | No unconfirmed 202, no silent drop | Cache errors swallowed, no read-back, record-missing drop (`queue.py:503-507`) | GAP | G-03 | Fault-injection tests, compose parity, Railway check |
 | DATA-002 | No 24 h stuck idempotency key | Claim released on in-process exception only | GAP (suspected) | G-09 | Kill-between test |

@@ -7,10 +7,10 @@ Tooling per layer: backend `pytest` (default suite, in-memory), `pytest tests/ar
 ## 1. Release blockers (P1)
 
 ### WP-01: Stop all covers the task queue (G-01, BR-003, FR-001)
-- Scope: add an owner-scoped "cancel queued and scheduled" operation to the queue. Call it from `stop_all_agents`. Keep `awaiting_approval` and `plan_ready`. Add `queued_tasks_cancelled` to the response (additive). Update the Flutter confirm dialog and `run_history_repository.dart`.
+- Scope: list the owner's tasks and cancel those in `queued` (including scheduled), `running`, `awaiting_approval` and `plan_ready` through `task_queue.cancel` from `stop_all_agents` (the same correction as AG-101, so coordinate with that work package rather than building it twice). Add per-status counts to the response (additive). Update the Flutter confirm dialog and `run_history_repository.dart`.
 - Likely files: `tasks/queue.py`, `api/v3.py`, `agent_stop_all` client code and tests.
 - Compatibility: an additive field, so older clients keep working.
-- Tests: ASGI test (running, queued, scheduled, awaiting), idempotent replay, cross-user, and an opt-in two-worker Redis test.
+- Tests: ASGI test (running, queued, scheduled, `awaiting_approval`, `plan_ready`; approve and plan-approve then answer 409), idempotent replay, cross-user, and an opt-in two-worker Redis test.
 - Depends on: none. Do first.
 
 ### WP-02: A task store that does not lose work (G-03, G-09, DATA-001, DATA-002)

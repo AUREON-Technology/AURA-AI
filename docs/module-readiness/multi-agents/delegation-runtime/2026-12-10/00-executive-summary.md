@@ -19,7 +19,7 @@ A broader Agents audit was merged on `main` the same day (PR #490, decisions in 
 | **G-04** task UI unreachable on the Windows/Linux desktop IDE | not covered (AG-113 is a different point, kill-switch reach) | **New** |
 | G-07, G-09, G-11..G-16 | not covered | **New** (G-07, G-09, G-14..G-16 are suspected, not confirmed) |
 
-**Decision conflict to resolve:** the Agents audit's D-5 cancels *everything pending* on stop-all, including tasks awaiting approval and held plans (AG-101). This report's D-02 (recorded 2026-12-10 from the same owner) cancels running, queued and scheduled tasks but **keeps** `awaiting_approval` and `plan_ready`. Both cannot be right. Until the owner reconciles them, treat D-5 (the earlier, wider decision) as the one to implement, and treat D-02's carve-out as unconfirmed. The Agents audit's F-4 (stop-all also pauses schedules and triggers) is outside this report's scope.
+**Decision conflict, resolved:** the Agents audit's D-5 cancels *everything pending* on stop-all (AG-101), while this report's first D-02 answer kept `awaiting_approval` and `plan_ready` tasks. The owner chose "cancel everything pending" on 2026-12-10, so D-5 stands and D-02 now says the same. The Agents audit's F-4 (stop-all also pauses schedules and triggers) is outside this report's scope.
 
 The Agents audit's scope also includes recurring runs, triggers and team agents (R9, R13), which this report does not cover.
 
@@ -40,7 +40,7 @@ The Agents audit's scope also includes recurring runs, triggers and team agents 
 | ID | Decision |
 |---|---|
 | D-01 | Background children are read-only. Synchronous children keep the persona's grant. |
-| D-02 | Stop all also cancels queued and scheduled tasks. Tasks waiting on the user are kept. |
+| D-02 | Stop all cancels everything pending: running, queued, scheduled, awaiting-approval and plan-ready tasks, with per-status counts (same as the Agents audit's D-5). |
 | D-03 | Windows/Linux desktop IDE gets a Tasks panel (release blocker). |
 | D-04 | An accepted task is never silently lost. Redis stays, writes are confirmed, failure is visible, keys are eviction-safe. |
 | D-05 | Background delegation and handoff ship OFF at GA. A pilot follows after D-01 is built and the ADR-040 proof exists. |
