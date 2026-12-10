@@ -26,7 +26,7 @@ Future<bool> confirmGitInit(BuildContext context, String path) async {
     child: Text(l10n.gitInitConfirmBody(path)),
     confirmLabel: l10n.gitInitConfirmAction,
     cancelLabel: l10n.cancel,
-    onConfirm: () => Navigator.of(context).pop(true),
+    onConfirm: () => Navigator.of(context, rootNavigator: true).pop(true),
   );
   return confirmed == true;
 }
