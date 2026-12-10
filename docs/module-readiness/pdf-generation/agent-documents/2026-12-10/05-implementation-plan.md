@@ -38,3 +38,12 @@ Nothing here starts until the user approves this plan and answers the open decis
 
 WP0 first. WP1 then WP2 and WP3 in parallel. WP4 after both. WP5, then WP6. Backend ships before the
 client that depends on it.
+
+## Status (2026-12-10)
+
+| WP | State |
+|---|---|
+| WP0 | ADR-074 written, **Proposed**. OD-1 to OD-3 taken as recommended; OD-5 to OD-7 open. |
+| WP1 | Built: domain module, port, in-memory adapter, lazy container wiring. |
+| WP2 | Built: migration `0051`, Postgres adapter, quota under a per-owner advisory lock, sealing. **Not built:** account-erasure wiring (no flow exists), `reencrypt_fields.py` coverage (G-14), `/me/export` (G-15). |
+| WP3 to WP7 | Not started. |

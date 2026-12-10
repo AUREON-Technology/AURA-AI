@@ -1,0 +1,114 @@
+# ADR-074: a durable library for documents the agent writes (PDFs first)
+
+**Status:** Proposed (the store below is built and tested on the in-memory substrate and, locally, on a real
+Postgres; no renderer, tool, API or client exists yet; nothing is deployed, and no CI run has executed it) ·
+**Date:** 2026-12-10 · **Related:** ADR-043 (task records live in the cache, no table), ADR-063 (task ZIP
+delivery), ADR-073 (field encryption), ADR-032 (per-user data keys), ADR-006 (trust channels) ·
+**Readiness record:** `docs/module-readiness/pdf-generation/agent-documents/2026-12-10/`
+
+## Context
+
+AURA reads PDFs everywhere and writes none. The owner chose (decisions D-1 to D-4 in the readiness record)
+that an agent can write a document in a chat turn or in a project task, that Arabic and English are both
+release requirements, and that what it writes is kept in a **durable "my documents" library** until the
+person deletes it.
+
+The one existing delivery path does not fit:
+
+- ADR-063's ZIP lives in the shared cache, one artifact per task, media type fixed to `application/zip`.
+- Production Redis runs `--maxmemory 512mb --maxmemory-policy allkeys-lru`
+  (`deploy/docker-compose.prod.yml:1415-1416`): a cache entry can be evicted before its TTL, so a 7-day ZIP
+  is not guaranteed for 7 days, and a durable library cannot sit there at all.
+- Chat has no file-output channel.
+- There is no object store, no S3 client and no Railway volume. The only durable store is Postgres.
+
+## Decision
+
+### 1. A table, owned by one adapter
+
+`aura_generated_documents` (migration `0051`), one row per document, metadata and bytes together:
+
+| Column | Notes |
+|---|---|
+| `id` TEXT PK | generated server side |
+| `owner_id` TEXT | the person; every port method takes it |
+| `title` TEXT | **sealed** (free text), context-bound to the row |
+| `media_type` TEXT | `application/pdf` today; the column is not PDF-specific |
+| `language` TEXT | `ar` or `en` |
+| `page_count`, `size_bytes` INT | `size_bytes` is the plaintext size, for quotas and display |
+| `source_kind`, `source_id` TEXT | where it came from: `chat` (turn id) or `task` (task id) |
+| `content` BYTEA | **sealed**, context-bound to the row |
+| `created_at` TIMESTAMPTZ | |
+
+An index on `(owner_id, created_at DESC, id DESC)` serves the listing. A listing never reads `content`.
+No SHA-256 of the plaintext is stored: Fernet already authenticates the bytes, and a plaintext hash left
+in the clear would let someone holding a dump confirm a guess at a document.
+
+The Postgres adapter is the only code that names the table. Alembic is the schema authority (CB-20); the
+migration has a working `downgrade()` that drops the table, which restores `0050` exactly.
+
+### 2. Why not the cache, and why not an object store
+
+- **Cache:** evictable (above); ADR-043's "no table" decision was for short-lived task records and says so.
+  Reusing the ZIP store for a library would lose files silently.
+- **Object store or volume:** the right shape for large blobs, but nothing in the repo or on Railway
+  provides one, and adding one is a bigger, separate infrastructure decision. **Postgres `bytea`** with a
+  per-file cap fits what exists. If volume ever outgrows it, the port (`GeneratedDocumentStore`) is the seam:
+  an object-store adapter replaces the Postgres one without touching callers.
+
+This **reverses ADR-043's stance for this feature only**. Task records stay in the cache.
+
+### 3. Sealed at rest
+
+`title` and `content` are sealed with the existing `FieldCipher` (ADR-073 option A), bound to the row id
+so a ciphertext cannot be moved to another row. The cipher gains bytes-safe `encrypt_bytes` /
+`decrypt_bytes` with the same envelope prefix and key rotation (`scripts/reencrypt_fields.py` handles the
+rotation of rows it knows about; teaching it this table is listed under "not done"). Without a key
+(development) values are stored as given; staging and production already refuse to start without one. A
+stored value that fails authentication raises `DataIntegrityError`; it is never returned as the wrong bytes.
+
+The server holds this content in the clear while rendering and serving, as it does for memory: this is
+server-side encryption, not end-to-end. ADR-032's end-to-end rule applies to synced chat rows, which the
+server never reads; a document the agent wrote on the server is by construction readable there.
+
+### 4. Quotas, enforced in the store
+
+`put` takes the per-file cap, the document-count cap and the total-bytes cap and refuses over any of them,
+atomically (the Postgres adapter takes a per-owner advisory lock inside the transaction, so two concurrent
+creates cannot both slip under a limit). **Proposed defaults, the owner's to set**
+(`AURA_GENERATED_DOCUMENTS_*`, added with the service): 10 MB per file, 100 documents, 200 MB total per
+person. Over a limit the store raises `GeneratedDocumentQuotaError` (HTTP 409, `kind =
+"generated_document_quota"`, with the limit named in `details`) and stores nothing.
+
+### 5. Ownership, erasure, sharing
+
+- Every method takes `owner_id`; another person's id is "not found" (404 at the API), never "forbidden".
+- `delete_all_for_owner(owner_id)` exists for account erasure. **No account-erasure orchestrator was found
+  in `aura_core`** (only `KnowledgeEngine.erase_owner`, team deletion and cloud-session retention), and the
+  existing `SharedConversationStore.delete_by_sharer` has no caller either. So this ADR provides the
+  deletion primitive and states plainly that **wiring it into an erasure flow is not done and cannot be
+  verified until that flow exists.**
+- A shared conversation (ADR-034) does not expose its owner's documents. Sharing a document is a separate
+  decision and not part of this one.
+- `GET /me/export` should list the library (title, size, date; not the bytes). Not done.
+
+## What this ADR does not decide
+
+Which personas get the tool, whether a turn with quarantined context may create a document (the working
+assumption is yes: it writes only to the owner's own library, like `package_workspace`), the renderer
+library, the API shape and the client. They are work packages WP3 to WP6 in the plan.
+
+## Consequences
+
+- A new table that grows without expiry. Only the quota bounds it; the figures above are the lever.
+- Rows hold up to roughly 1.4x the plaintext size (Fernet's base64) plus Postgres TOAST overhead.
+- Backups grow with the library. Deleting a document removes the row; backups age out on the host's
+  schedule, which is outside this repository.
+- After the first merge that adds `0051`, check `/health/ready`'s `schema.revision` (Railway runs the
+  dashboard's pre-deploy command, not `railway.json`).
+
+## Not done in this ADR's first slice
+
+- `scripts/reencrypt_fields.py` does not yet re-seal this table on key rotation.
+- No settings keys, service, API, tool, renderer or client.
+- Not run on the VPS or Railway.

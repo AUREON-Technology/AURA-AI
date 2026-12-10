@@ -29,3 +29,16 @@ distinct causes. Severity assumes the capability ships to real users.
 - **Untrusted content in a durable file.** Model output and DATA-channel text land in a file the person may
   forward. The PDF itself is inert (SEC-002), but the content is the model's. Say so in the UI wording.
 - **Storage growth.** A durable library has no expiry; only the quota bounds it.
+
+## Status after WP0 to WP2 (2026-12-10)
+
+| ID | Now |
+|---|---|
+| G-03 | **Built, tested locally** (in-memory and real Postgres 16), not deployed. |
+| G-08 | **ADR-074 written** (Proposed). |
+| G-09 | Stands; ADR-074 records why the cache is not used. |
+| G-10 | **Open, narrower:** the deletion primitive exists; no erasure flow calls it, and none was found to extend. |
+| G-11 | **Built:** sealed at rest. `scripts/reencrypt_fields.py` does not yet know this table, so key rotation would not re-seal it (new gap **G-14, P2**). |
+| G-01, G-02, G-04, G-05, G-06, G-07 | Unchanged: nothing built. |
+
+New: **G-15, P3.** `GET /me/export` does not list the library.
