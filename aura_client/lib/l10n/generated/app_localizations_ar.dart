@@ -6789,6 +6789,33 @@ class AppLocalizationsAr extends AppLocalizations {
   String get agentTaskStoppedSnack => 'المهمة وقفت.';
 
   @override
+  String get agentTaskErrPlanActionTaken =>
+      'الخطة دي اتوافق عليها أو اتعدلت أو اترفضت قبل كده. حدّث الصفحة وشوف حصل فيها إيه.';
+
+  @override
+  String get agentTaskErrNotRetryable =>
+      'المهمة دي مينفعش تتعاد. ابعتها تاني كمهمة جديدة.';
+
+  @override
+  String get agentTaskErrApprovalExpired =>
+      'الموافقة دي انتهت. افتح المهمة وشوف محتاجة إيه دلوقتي.';
+
+  @override
+  String get agentTaskErrInProgress => 'لسه بتتبعت. جرّب تاني بعد لحظة.';
+
+  @override
+  String get agentTaskStoppingSnack => 'بنوقف المهمة. هتقف في ثواني.';
+
+  @override
+  String get agentTaskAlreadyFinishedSnack =>
+      'المهمة دي كانت خلصت أصلاً، فمفيش حاجة اتغيرت.';
+
+  @override
+  String agentTasksCutoffNote(int count) {
+    return 'بنعرض آخر $count مهمة. المهام الأقدم مش ظاهرة هنا.';
+  }
+
+  @override
   String get agentTaskDeliveryHeading => 'التسليم';
 
   @override

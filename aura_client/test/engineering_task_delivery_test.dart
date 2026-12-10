@@ -79,6 +79,17 @@ const _commitCall = {
   'arguments': {'branch': 'aura/e1-todo-api', 'message': 'Add API', 'files': {'app.py': 'x', 'test_app.py': 'y'}},
   'headline': 'Commit 2 files to aura/e1-todo-api',
 };
+// A call the backend flagged (WP-06, G-14): the card shows the flags and keeps the diff one tap away.
+const _riskyCall = {
+  'call_id': 'step_s7', 'tool': 'github_commit_files', 'approval_id': 'apr.3',
+  'arguments': {'branch': 'aura/e1-todo-api', 'message': 'Rotate key', 'files': {'.env': 'KEY=1'}},
+  'headline': 'Commit .env to aura/e1-todo-api',
+  'risk_flags': [
+    {'code': 'sensitive_file', 'level': 'high', 'text': 'touches a secret file'},
+    {'code': 'something_new', 'level': 'medium', 'text': 'changes the schedule'},
+  ],
+  'diff_preview': '--- a/app.py\n+++ b/app.py\n@@ -1 +1 @@\n-old\n+new\n',
+};
 const _prCall = {
   'call_id': 'step_s6', 'tool': 'github_create_draft_pull_request', 'approval_id': 'apr.2',
   'arguments': {'branch': 'aura/e1-todo-api', 'base': 'develop', 'title': 'Todo API', 'body': '...'},
@@ -199,6 +210,22 @@ void main() {
     final sent = jsonDecode(gateway.posts('/approve').single.body) as Map<String, dynamic>;
     expect(sent['approval_ids'], ['apr.1'], reason: 'each call is confirmed on its own (D-7)');
     expect(find.text('Approved. The Engineer continues.'), findsOneWidget);
+  });
+
+  testWidgets('a held call shows its risk flags and its diff, not just a tool name (G-14)', (tester) async {
+    final gateway = _Gateway(_task(status: 'awaiting_approval', pending: [_riskyCall]));
+    await tester.pumpWidget(_app(gateway.client(), _Spy()));
+    await tester.pumpAndSettle();
+    expect(find.text('Commit .env to aura/e1-todo-api'), findsOneWidget);
+    // A code the app knows is worded by the app; one it does not know falls back to the server's text.
+    expect(find.text('changes the schedule'), findsOneWidget);
+    expect(find.bySemanticsLabel(RegExp('touches a secret file')), findsWidgets);
+    // A high flag opens the detail at once, so the diff is in view before the person approves.
+    expect(find.text('+new'), findsOneWidget);
+    // Approving still sends only that call's id.
+    await _tapKey(tester, 'agent-task-approve-apr.3');
+    final sent = jsonDecode(gateway.posts('/approve').single.body) as Map<String, dynamic>;
+    expect(sent['approval_ids'], ['apr.3']);
   });
 
   testWidgets('the steps show push waiting for you and the PR not yet', (tester) async {

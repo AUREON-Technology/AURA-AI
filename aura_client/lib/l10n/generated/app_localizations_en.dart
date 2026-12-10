@@ -6766,6 +6766,35 @@ class AppLocalizationsEn extends AppLocalizations {
   String get agentTaskStoppedSnack => 'Task stopped.';
 
   @override
+  String get agentTaskErrPlanActionTaken =>
+      'This plan was already approved, revised or rejected. Refresh to see where it went.';
+
+  @override
+  String get agentTaskErrNotRetryable =>
+      'This task can\'t be retried. Send it again as a new task.';
+
+  @override
+  String get agentTaskErrApprovalExpired =>
+      'This approval expired. Open the task to see what it needs now.';
+
+  @override
+  String get agentTaskErrInProgress =>
+      'This is still being sent. Try again in a moment.';
+
+  @override
+  String get agentTaskStoppingSnack =>
+      'Stopping the task. It will stop in a few seconds.';
+
+  @override
+  String get agentTaskAlreadyFinishedSnack =>
+      'That task had already finished, so nothing changed.';
+
+  @override
+  String agentTasksCutoffNote(int count) {
+    return 'Showing your $count most recent tasks. Older ones are not listed here.';
+  }
+
+  @override
   String get agentTaskDeliveryHeading => 'Delivery';
 
   @override

@@ -8551,6 +8551,39 @@
   "@agentTaskStoppedSnack": {
     "description": "Snackbar after stopping a task"
   },
+  "agentTaskErrPlanActionTaken": "This plan was already approved, revised or rejected. Refresh to see where it went.",
+  "@agentTaskErrPlanActionTaken": {
+    "description": "Shown when a plan action is refused because the plan was already acted on"
+  },
+  "agentTaskErrNotRetryable": "This task can't be retried. Send it again as a new task.",
+  "@agentTaskErrNotRetryable": {
+    "description": "Shown when Retry is refused for a task that cannot be retried"
+  },
+  "agentTaskErrApprovalExpired": "This approval expired. Open the task to see what it needs now.",
+  "@agentTaskErrApprovalExpired": {
+    "description": "Shown when an approval is refused because it expired"
+  },
+  "agentTaskErrInProgress": "This is still being sent. Try again in a moment.",
+  "@agentTaskErrInProgress": {
+    "description": "Shown when the same request is still being accepted"
+  },
+  "agentTaskStoppingSnack": "Stopping the task. It will stop in a few seconds.",
+  "@agentTaskStoppingSnack": {
+    "description": "Snackbar when a cancel was accepted but the task has not stopped yet"
+  },
+  "agentTaskAlreadyFinishedSnack": "That task had already finished, so nothing changed.",
+  "@agentTaskAlreadyFinishedSnack": {
+    "description": "Snackbar when cancelling a task that had already finished"
+  },
+  "agentTasksCutoffNote": "Showing your {count} most recent tasks. Older ones are not listed here.",
+  "@agentTasksCutoffNote": {
+    "description": "Under the Tasks list when it may have been cut off at its limit",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
   "agentTaskDeliveryHeading": "Delivery",
   "@agentTaskDeliveryHeading": {
     "description": "Task detail: delivery steps heading"

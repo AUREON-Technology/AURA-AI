@@ -14,11 +14,40 @@ import 'package:aura_client/core/network/aura_failure_view.dart';
 import 'package:aura_client/l10n/l10n.dart';
 
 import 'package:aura_client/features/chat/data/turn_meta.dart' show PendingToolCall;
+import 'package:aura_client/features/chat/presentation/widgets/engineer_confirmation_card.dart' show HeadlinedCall;
 
 import '../data/agent_task_repository.dart';
 import 'engineer_consent_sheet.dart';
 import 'engineer_drafts.dart';
 import 'agent_tasks_page.dart' show agentTaskStatusLabel;
+
+/// "Stop this task?", asked before any cancel -- from the task's own page and from its row in the
+/// list alike (UX-001). True only when the person confirmed.
+Future<bool> confirmStopTask(BuildContext context) async {
+  final l10n = context.l10n;
+  final confirmed = await showDialog<bool>(
+    context: context,
+    builder: (dialogContext) => AlertDialog(
+      title: Text(l10n.agentTaskStopConfirmTitle),
+      content: Text(l10n.agentTaskStopConfirmBody),
+      actions: [
+        TextButton(onPressed: () => Navigator.of(dialogContext).pop(false), child: Text(l10n.cancel)),
+        TextButton(
+          key: const ValueKey('agent-task-stop-confirm'),
+          onPressed: () => Navigator.of(dialogContext).pop(true),
+          child: Text(l10n.agentTaskStopTask),
+        ),
+      ],
+    ),
+  );
+  return confirmed == true;
+}
+
+/// What a cancel did, in words: stopped, stopping shortly, or there was nothing to stop (UX-001).
+String stopTaskMessage(AppLocalizations l10n, TaskCancelResult result) {
+  if (!result.accepted) return l10n.agentTaskAlreadyFinishedSnack;
+  return result.stopped ? l10n.agentTaskStoppedSnack : l10n.agentTaskStoppingSnack;
+}
 
 /// One agent task: its status, delivery, and -- for an analyst's project plan -- the plan with
 /// Approve / Request changes / Reject (ADR-061, owner decision D-6).
@@ -104,7 +133,7 @@ class _AgentTaskDetailPageState extends ConsumerState<AgentTaskDetailPage> {
       await action();
     } catch (error) {
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(AuraFailure.from(error).message)));
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(agentActionErrorText(context.l10n, error))));
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -313,29 +342,13 @@ class _AgentTaskDetailPageState extends ConsumerState<AgentTaskDetailPage> {
       });
 
   Future<void> _stop() async {
-    final l10n = context.l10n;
-    final confirmed = await showDialog<bool>(
-      context: context,
-      builder: (dialogContext) => AlertDialog(
-        title: Text(l10n.agentTaskStopConfirmTitle),
-        content: Text(l10n.agentTaskStopConfirmBody),
-        actions: [
-          TextButton(onPressed: () => Navigator.of(dialogContext).pop(false), child: Text(l10n.cancel)),
-          TextButton(
-            key: const ValueKey('agent-task-stop-confirm'),
-            onPressed: () => Navigator.of(dialogContext).pop(true),
-            child: Text(l10n.agentTaskStopTask),
-          ),
-        ],
-      ),
-    );
-    if (confirmed != true) return;
+    if (!await confirmStopTask(context)) return;
     await _run(() async {
-      await ref.read(agentTaskRepositoryProvider).cancel(widget.taskId);
+      final result = await ref.read(agentTaskRepositoryProvider).cancelTask(widget.taskId);
       ref.invalidate(agentTaskProvider(widget.taskId));
       ref.invalidate(agentTasksProvider);
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(context.l10n.agentTaskStoppedSnack)));
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(stopTaskMessage(context.l10n, result))));
       }
     });
   }
@@ -356,9 +369,15 @@ class _AgentTaskDetailPageState extends ConsumerState<AgentTaskDetailPage> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(call.headline ?? call.tool, style: Theme.of(context).textTheme.titleSmall),
-                for (final line in _callFacts(context.l10n, call))
-                  Text(line, style: Theme.of(context).textTheme.bodySmall?.copyWith(color: palette.textSecondary)),
+                // The backend's one-line description, its risk chips and the diff (G-14): the same
+                // card the chat shows, so a risky call is not approved from a bare tool name.
+                if ((call.headline ?? '').isNotEmpty)
+                  HeadlinedCall(call: call)
+                else ...[
+                  Text(call.tool, style: Theme.of(context).textTheme.titleSmall),
+                  for (final line in _callFacts(context.l10n, call))
+                    Text(line, style: Theme.of(context).textTheme.bodySmall?.copyWith(color: palette.textSecondary)),
+                ],
                 const SizedBox(height: AuraSpacing.xs),
                 AuraButton(
                   key: ValueKey('agent-task-approve-${call.approvalId}'),
