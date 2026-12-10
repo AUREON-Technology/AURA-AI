@@ -843,9 +843,14 @@ class Container:
                 self.cache_backend, clock=self.clock.now, cipher=self._field_cipher(),
                 max_frames=srt.max_frames, log_ttl_s=srt.log_ttl_s,
             )
+            session_status = None
+            if self.settings.cloud_sessions.enabled:  # audit S3: a finished turn moves the session off "running"
+                from .tools.cloud_session_turns import CloudSessionTurnStatus
+
+                session_status = CloudSessionTurnStatus(self.cloud_sessions, self.clock.now)
             self.turn_runner = TurnRunner(
                 lambda turn: self.kernel.stream(turn), self.turn_run_log, self.kernel.active_turns, self.run_cancellation, srt,
-                clock=self.clock.now, telemetry=self.cloud_telemetry,
+                clock=self.clock.now, telemetry=self.cloud_telemetry, session_status=session_status,
             )
         # ADR-072 WP-07: retention, deletion-with-records and erasure of cloud sessions.
         self.cloud_retention = self._build_cloud_retention()
