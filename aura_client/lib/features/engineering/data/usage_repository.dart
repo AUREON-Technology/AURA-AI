@@ -167,8 +167,10 @@ typedef UsageQuery = ({String period, String groupBy});
 
 final usageSummaryProvider = FutureProvider.autoDispose.family<UsageSummary, UsageQuery>(
   (ref, q) => ref.read(usageRepositoryProvider).summary(period: q.period, groupBy: q.groupBy),
+  retry: (_, _) => null,
 );
 
 final usageTurnsProvider = FutureProvider.autoDispose<List<UsageTurn>>(
   (ref) => ref.read(usageRepositoryProvider).turns(),
+  retry: (_, _) => null,
 );
