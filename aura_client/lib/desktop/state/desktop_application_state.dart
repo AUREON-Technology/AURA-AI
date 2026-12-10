@@ -521,12 +521,21 @@ class LayoutState {
 class ApprovalState {
   const ApprovalState({
     this.pendingApprovals = const [],
+    this.errors = const {},
   });
 
   final List<PendingApproval> pendingApprovals;
 
-  ApprovalState copyWith({List<PendingApproval>? pendingApprovals}) {
-    return ApprovalState(pendingApprovals: pendingApprovals ?? this.pendingApprovals);
+  /// Why the daemon refused the last answer to an approval, by approval id, in the language on
+  /// screen (audit C3). An entry means the approval is still pending and still needs an answer;
+  /// it goes when the approval does or the next answer is sent.
+  final Map<String, String> errors;
+
+  ApprovalState copyWith({List<PendingApproval>? pendingApprovals, Map<String, String>? errors}) {
+    return ApprovalState(
+      pendingApprovals: pendingApprovals ?? this.pendingApprovals,
+      errors: errors ?? this.errors,
+    );
   }
 }
 

@@ -4025,6 +4025,10 @@ class AppLocalizationsAr extends AppLocalizations {
   String get chatServerApprovalsReject => 'ارفض';
 
   @override
+  String get chatServerApprovalsNotSent =>
+      'الموافقة ما اتبعتتش. استنى لحد ما الرد الحالي يخلص أو اتأكد إنك متصل، وبعدين جرب تاني.';
+
+  @override
   String get chatTurnPrivateContextSkipped =>
       'الإجابة دي مستخدمتش مستنداتك ولا ذكرياتك: السيرفر ده لسه مش بيقدر يبعتهم للنموذج بتاعه.';
 

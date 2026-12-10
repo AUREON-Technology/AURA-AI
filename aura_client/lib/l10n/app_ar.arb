@@ -1099,6 +1099,7 @@
   "chatServerApprovalsBody": "AURA وقف قبل ما يشغّل {tools} في المحادثة دي، على جهاز تاني أو قبل ما الجهاز ده يتجهّز. وافق علشان يشتغل زي ما اتقترح.",
   "chatServerApprovalsApprove": "وافق وشغّل",
   "chatServerApprovalsReject": "ارفض",
+  "chatServerApprovalsNotSent": "الموافقة ما اتبعتتش. استنى لحد ما الرد الحالي يخلص أو اتأكد إنك متصل، وبعدين جرب تاني.",
   "chatTurnPrivateContextSkipped": "الإجابة دي مستخدمتش مستنداتك ولا ذكرياتك: السيرفر ده لسه مش بيقدر يبعتهم للنموذج بتاعه.",
   "chatMoreLines": "… {count, plural, =0{مفيش سطور تانية} =1{سطر كمان} =2{سطرين كمان} few{{count} سطور كمان} many{{count} سطر كمان} other{{count} سطر كمان}}",
   "chatImageReadFailed": "معرفناش نقرا {name}.",
