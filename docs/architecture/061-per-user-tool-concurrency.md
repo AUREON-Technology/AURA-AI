@@ -1,5 +1,9 @@
 # ADR-061 — A per-user share of the shared tool pool
 
+> **Numbering:** two ADRs are numbered 061. This one is the per-user tool concurrency ADR; the other is
+> `061-project-tasks-analyst-handoff.md`. Say which when you cite "ADR-061". Renumbering is the owner's
+> call (links in other documents use both), so neither file has been renamed.
+
 **Status:** Accepted (mechanism); the production value is an open decision · **Date:** 2026-11-30 ·
 **Related:** ADR-058, audit problem 8 of the Execution Lifecycle ticket (KAN-11)
 

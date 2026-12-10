@@ -153,7 +153,17 @@ Owner-scoped, idempotent, audited, and not replayed by the idempotency cache. It
   `services.jwt_auth.revoke_device`, attached to the container by `aura_service` because
   `aura_core` does not import `services`. The desktop *app's* own sign-in is left alone.
 
-It returns what it stopped. It reports its own limits: `scope: "this_process"`.
+- cancels the caller's tasks in the HTTP task queue (ADR-043): `queued` (scheduled ones too), `running`,
+  `awaiting_approval` and `plan_ready`, through the same `cancel` the per-task route uses. Cancelling an
+  `awaiting_approval` task revokes the confirmation it held, so approving it afterwards answers 409. The
+  response gives the counts by prior status (`tasks_cancelled_by_status`) and `tasks_cancel_failed`.
+  Owner decision D-02 of the 2026-12-10 delegation readiness pass: "cancel everything pending";
+- cancels the caller's background delegation sub-tasks (ADR-040), counted as `background_tasks_cancelled`
+  in the audit record.
+
+It returns what it stopped. It reports its own limits: `scope` is `"this_process"`, or `"all_workers"` when a
+shared cache told the other workers' turns too. A confirmation held by an **interactive turn** (not by a
+queued task) is still answerable after a stop-all.
 
 ## Consequences
 
@@ -196,6 +206,8 @@ Built and tested through real objects, but **not proven** until the following ru
 - Client UI for any of it (no caller in `aura_client/` or `aura_hostd/`; the new routes are
   triaged "to wire" in `scripts/api_reachability.py`).
 - A durable store for the review profile.
-- Revoking held confirmations on stop-all (a confirmation is keyed by a random token, not by user).
+- Revoking every held confirmation of the caller on stop-all. Those held by a cancelled queue task are
+  revoked (see §6); those held by an interactive turn are not, because a confirmation is keyed by a random
+  token, not by user.
 - Redaction at ingestion of documents already in the store, and redaction of other places a
   credential can persist (engineer-run transcripts, synced client history).

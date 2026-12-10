@@ -1,5 +1,9 @@
 # ADR-073 — Remote Control pairing: the 12-character key, who redeems it, and what a paired phone may do
 
+> **Numbering:** two ADRs are numbered 073. This one is Remote Control pairing; the other is
+> `073-field-encryption-for-shared-conversations-and-feedback.md`. Say which when you cite "ADR-073".
+> Renumbering is the owner's call, so neither file has been renamed.
+
 **Status:** Proposed 2026-12-06 (OD1 decided as D3 the same day; still Proposed until the owner accepts). **Not Accepted: the owner accepts.** · **Reads with:** ADR-006 (trust channels), ADR-011 (desktop Engineer agent), ADR-072 (cloud sessions) · **Specs:** `docs/superpowers/specs/2026-12-04-aura-desktop-ide-redesign-design.md` (O4, O5, O7, O8, 4.2–4.5, 8), `2026-12-05-ide-remote-shared-contract.md` (A5), `2026-12-05-aura-ide-desktop-design.md` (A6) · **Decision record:** `docs/module-readiness/client-ui/all-clients/2026-12-06/02-business-interview-and-decisions.md` (D2, OD1) · **Requirements:** SEC-001..006 in `03-requirements-and-acceptance-criteria.md`.
 
 Spec 12-04 s.8 requires an ADR before the IDE's Remote Control (phase 4) is called built. This is it. It records what is built on branch `claude/wp02-remote-control-pairing` and the one thing still undecided (SEC-002).

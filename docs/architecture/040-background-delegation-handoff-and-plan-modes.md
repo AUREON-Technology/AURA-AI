@@ -43,9 +43,13 @@ real wiring, and **off or unchanged by default**.
 `delegate_to_agent(..., background=true)` returns `{"agent_task_id": ...}` at once. The sub-turn runs
 as an asyncio task owned by `AgentTaskManager` (`agents/tasks.py`).
 
-* **Same rules, because it is the same request.** `delegate_to_agent` builds one child `TurnRequest`
-  (depth ceiling, target and capability checks, grant intersection, risk ceiling, inherited taint,
-  origin, connector tokens) and either awaits it or submits it. All checks run at submit time, before
+* **Same rules, because it is the same request, with one deliberate difference.** `delegate_to_agent`
+  builds one child `TurnRequest` (depth ceiling, target and capability checks, grant intersection,
+  risk ceiling, inherited taint, origin, connector tokens) and either awaits it or submits it. The
+  difference (owner decision D-01, 2026-12-10): a **background child is read-only**. Nobody is watching
+  it and nested confirmation is not supported, so the kernel refuses every side-effecting tool for it
+  (`AIKernel.read_only_tool_names()`, intersected into the child's grant); a synchronous child still acts
+  as the persona it delegated to. All checks run at submit time, before
   anything is queued; a test compares the two child requests field by field. A child that needs
   confirmation is a `failed` task with the same message the synchronous path raises: delegation still
   does not support nested confirmation.
