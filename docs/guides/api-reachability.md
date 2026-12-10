@@ -200,8 +200,8 @@ Every route the production gateway (`aura_service.app`) mounts, and where the Fl
 | POST | `/api/v3/chat` | — | `aura_admin/app/(console)/settings/service-keys/page.tsx:29`, `aura_admin/app/(console)/settings/service-keys/page.tsx:33` | — | called |  |
 | POST | `/api/v3/chat/plan-feedback` | `aura_client/lib/features/chat/data/chat_repository.dart:74`, `aura_client/lib/features/chat/data/chat_repository.dart:929` (+1) | — | — | called |  |
 | GET | `/api/v3/chat/runs/{run_id}` | — | — | — | none | to wire: server-run turns (ADR-072 WP-02) -- detach, follow, status and stop are backend-only until the cloud-session client work (WP-09); off by default behind AURA_SERVER_RUN_TURNS_ENABLED |
-| GET | `/api/v3/chat/runs/{run_id}/events` | `aura_client/lib/features/engineering/data/cloud_sessions_repository.dart:408` | — | — | called |  |
-| POST | `/api/v3/chat/runs/{run_id}/stop` | `aura_client/lib/features/engineering/data/cloud_sessions_repository.dart:416` | — | — | called |  |
+| GET | `/api/v3/chat/runs/{run_id}/events` | `aura_client/lib/features/engineering/data/cloud_sessions_repository.dart:431` | — | — | called |  |
+| POST | `/api/v3/chat/runs/{run_id}/stop` | `aura_client/lib/features/engineering/data/cloud_sessions_repository.dart:439` | — | — | called |  |
 | POST | `/api/v3/chat/stream` | `aura_client/lib/core/ai/online_agents/llm_timeouts.dart:10`, `aura_client/lib/core/ai/online_agents/sse_agent_client.dart:34` (+5) | — | — | called |  |
 | GET | `/api/v3/chats` | — | — | — | none | to wire: the app lists, pins, archives and renames chats locally (Drift) today; no screen calls the server list or the pin/archive/title routes yet (api/chats.py) |
 | POST | `/api/v3/chats` | — | — | — | none | to wire: the app lists, pins, archives and renames chats locally (Drift) today; no screen calls the server list or the pin/archive/title routes yet (api/chats.py) |
