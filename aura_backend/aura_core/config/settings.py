@@ -26,6 +26,12 @@ from typing import ClassVar, Any, Mapping, Sequence
 from urllib.parse import urlsplit, urlunsplit
 
 from ..domain.errors import ConfigurationError
+from ..domain.generated_documents import (
+    DEFAULT_MAX_DOCUMENT_BYTES,
+    DEFAULT_MAX_DOCUMENTS,
+    DEFAULT_MAX_TOTAL_BYTES,
+    DocumentLimits,
+)
 from ..domain.knowledge import DEFAULT_ALLOWED_LICENSES
 from ..domain.llm import DataClassification, Modality, ModelPool, RoutingPolicy, WorkloadClass
 from .external_inference import (
@@ -65,6 +71,7 @@ __all__ = [
     "McpServerConfig",
     "McpSettings",
     "OpenToolsSettings",
+    "GeneratedDocumentsSettings",
     "ExtractionSettings",
     "ServerRunTurnSettings",
     "AdvisorySettings",
@@ -1496,12 +1503,18 @@ class ObservabilitySettings:
     #: and drops the user's conversations' telemetry regardless of age.
     audit_retention_days: int = 365
     telemetry_retention_days: int = 90
+    #: This deployment runs Celery beat and workers (ADR-074). It changes no behaviour here: it is
+    #: published as ``aura_background_jobs_expected`` so the background alerts (beat absent, a job
+    #: stale) fire only where a plane is supposed to exist. Off until the services are created --
+    #: set it in the same change that creates them, or the missing plane stays silent.
+    background_jobs_expected: bool = False
 
     @classmethod
     def from_env(cls) -> "ObservabilitySettings":
         return cls(
             audit_retention_days=_int("AUDIT_RETENTION_DAYS", 365, minimum=0),
             telemetry_retention_days=_int("TELEMETRY_RETENTION_DAYS", 90, minimum=0),
+            background_jobs_expected=_bool("BACKGROUND_JOBS_EXPECTED", False),
             log_level=(_env("LOG_LEVEL", "INFO") or "INFO").upper(),
             log_format=(_env("LOG_FORMAT", "json") or "json").lower(),
             metrics_enabled=_bool("METRICS_ENABLED", True),
@@ -2037,6 +2050,37 @@ class OpenToolsSettings:
             exec_enabled=_bool("OPEN_EXEC_TOOLS_ENABLED", False),
             desktop_ops_enabled=_bool("DESKTOP_OPS_TOOLS_ENABLED", True),
             pure_enabled=_bool("OPEN_PURE_TOOLS_ENABLED", True),
+        )
+
+
+@dataclass(frozen=True, slots=True)
+class GeneratedDocumentsSettings:
+    """Limits on one person's library of documents the agent wrote (ADR-074, section 4).
+
+    The defaults are the figures the owner approved on 2026-12-10: 10 MB per document, 100
+    documents and 200 MB in total per person. The figures are the plaintext size of the PDFs.
+    Over any of them a create is refused with ``generated_document_quota`` and nothing is stored.
+    """
+
+    max_document_bytes: int = DEFAULT_MAX_DOCUMENT_BYTES
+    max_documents: int = DEFAULT_MAX_DOCUMENTS
+    max_total_bytes: int = DEFAULT_MAX_TOTAL_BYTES
+
+    @classmethod
+    def from_env(cls) -> "GeneratedDocumentsSettings":
+        return cls(
+            max_document_bytes=_int("GENERATED_DOCUMENTS_MAX_DOCUMENT_BYTES", DEFAULT_MAX_DOCUMENT_BYTES,
+                                    minimum=1_000, maximum=100_000_000),
+            max_documents=_int("GENERATED_DOCUMENTS_MAX_DOCUMENTS", DEFAULT_MAX_DOCUMENTS,
+                               minimum=1, maximum=10_000),
+            max_total_bytes=_int("GENERATED_DOCUMENTS_MAX_TOTAL_BYTES", DEFAULT_MAX_TOTAL_BYTES,
+                                 minimum=1_000, maximum=10_000_000_000),
+        )
+
+    def limits(self) -> DocumentLimits:
+        return DocumentLimits(
+            max_document_bytes=self.max_document_bytes, max_documents=self.max_documents,
+            max_total_bytes=self.max_total_bytes,
         )
 
 
@@ -3324,6 +3368,7 @@ class AuraSettings:
     vision: VisionSettings = field(default_factory=VisionSettings)
     mcp: McpSettings = field(default_factory=McpSettings)
     open_tools: OpenToolsSettings = field(default_factory=OpenToolsSettings)
+    generated_documents: GeneratedDocumentsSettings = field(default_factory=GeneratedDocumentsSettings)
     advisories: AdvisorySettings = field(default_factory=AdvisorySettings)
     push: PushSettings = field(default_factory=PushSettings)
     cloud_sessions: CloudSessionSettings = field(default_factory=CloudSessionSettings)
@@ -3376,6 +3421,7 @@ class AuraSettings:
             vision=VisionSettings.from_env(),
             mcp=McpSettings.from_env(),
             open_tools=OpenToolsSettings.from_env(),
+            generated_documents=GeneratedDocumentsSettings.from_env(),
             advisories=AdvisorySettings.from_env(),
             push=PushSettings.from_env(),
             cloud_sessions=CloudSessionSettings.from_env(),
@@ -3457,6 +3503,10 @@ class AuraSettings:
             problems.append(
                 "AURA_TOOLS_USER_MAX_PARALLEL must be <= AURA_TOOLS_MAX_PARALLEL "
                 f"({self.tools.user_max_parallel} > {self.tools.max_parallel})")
+        if self.generated_documents.max_document_bytes > self.generated_documents.max_total_bytes:
+            problems.append(
+                "AURA_GENERATED_DOCUMENTS_MAX_DOCUMENT_BYTES must be <= AURA_GENERATED_DOCUMENTS_MAX_TOTAL_BYTES "
+                f"({self.generated_documents.max_document_bytes} > {self.generated_documents.max_total_bytes})")
         root = self.tools.files_root
         if root and (not root.startswith("/") or root.rstrip("/") == "" or ".." in root.split("/")):
             problems.append("AURA_TOOLS_FILES_ROOT must be an absolute path that is not '/' and has no '..'")

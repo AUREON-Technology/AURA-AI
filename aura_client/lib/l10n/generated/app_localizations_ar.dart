@@ -1755,6 +1755,9 @@ class AppLocalizationsAr extends AppLocalizations {
   String get terminalSessionEnded => 'الجلسة خلصت.';
 
   @override
+  String get terminalCouldNotStart => 'مقدرناش نشغّل التيرمينال.';
+
+  @override
   String get terminalRestart => 'إعادة تشغيل';
 
   @override
@@ -3726,6 +3729,10 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String get coreHostdNotRunning => 'aura_hostd مش شغّال.';
+
+  @override
+  String get coreHostdNotRunningTerminal =>
+      'aura_hostd مش شغّال. شغّله من لوحة الـ Host Daemon وبعدين دوس إعادة تشغيل.';
 
   @override
   String coreHostdUnreachable(String error) {

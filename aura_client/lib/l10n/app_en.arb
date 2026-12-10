@@ -2346,6 +2346,10 @@
   "@terminalSessionEnded": {
     "description": "IDE terminal: session ended without an exit code"
   },
+  "terminalCouldNotStart": "Couldn't start the terminal.",
+  "@terminalCouldNotStart": {
+    "description": "IDE terminal: banner under a terminal whose shell never started (daemon unreachable or it refused); not the same as a session that ended"
+  },
   "terminalRestart": "Restart",
   "@terminalRestart": {
     "description": "IDE terminal: restart the session"
@@ -4929,6 +4933,10 @@
   "coreHostdNotRunning": "aura_hostd is not running.",
   "@coreHostdNotRunning": {
     "description": "Desktop IDE: the local Host Daemon (aura_hostd) is not running"
+  },
+  "coreHostdNotRunningTerminal": "aura_hostd is not running. Start it from the Host Daemon panel, then press Restart.",
+  "@coreHostdNotRunningTerminal": {
+    "description": "Desktop IDE terminal: the Host Daemon is not running; says where to start it and that Restart retries (the session never started)"
   },
   "coreHostdUnreachable": "Could not reach aura_hostd: {error}",
   "@coreHostdUnreachable": {

@@ -246,6 +246,7 @@ class Container:
         self.tenancy.seat_limit = self.plans.seat_limit
         self.tenancy.plan_of = self.plans.plan_id
         self.sharing = self._build_sharing()
+        self.generated_documents = self._build_generated_documents()
         self.email, self.notifier = self._build_email()
         self.tenancy.notifier = self.notifier
         self.billing = self._build_billing()
@@ -2117,6 +2118,19 @@ class Container:
 
             store = InMemorySharedConversationStore()
         return SharingService(store=store, tenancy=self.tenancy, clock=self.clock, audit=self.audit)
+
+    def _build_generated_documents(self) -> Any:
+        """The durable library of documents the agent wrote (ADR-074). Sealed at rest with the
+        shared field cipher; nothing connects until a document is first stored or read."""
+        if self.settings.infrastructure.document_backend == "postgres":
+            from .adapters.postgres_generated_documents import PostgresGeneratedDocumentStore
+
+            return PostgresGeneratedDocumentStore(
+                self.settings.infrastructure.database_url,
+                pool=self._postgres_pool(), cipher=self._field_cipher())
+        from .adapters.generated_documents import InMemoryGeneratedDocumentStore
+
+        return InMemoryGeneratedDocumentStore()
 
     def _build_email(self) -> tuple[Any, Any]:
         """Customer email (SaaS P1-F1). With email off, a sender that only logs, and no

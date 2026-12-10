@@ -1,0 +1,237 @@
+# Tools module: implementation plan (DISCOVER, 2026-12-10)
+
+This is a plan only. Nothing here has been built.
+
+- **Files.** "Likely files" are **estimated** from reading the code. Implementation may touch others.
+- **Paths.** Backend paths are relative to `aura_backend/`, client paths to `aura_client/lib/`.
+- **Requirement IDs** are in `03-requirements-and-acceptance-criteria.md`. **Finding IDs** are in
+  `04-gap-and-risk-register.md`.
+
+**Groups.** Work packages are grouped by when they must land:
+
+| Group | What it contains | Gate effect |
+|---|---|---|
+| Release blockers | P0/P1 items, and the evidence the gate needs | Blocks production |
+| Before GA | P2 items committed by today's decisions | Do not block under the gate, but several must ship in the same change as the feature they protect (noted per package) |
+| After launch | P3 items | None |
+
+**Standard test strategy for every package**
+
+- Unit tests run against the real in-memory adapters through the `container` fixture, with no mocks of internals.
+- `pytest tests/architecture -q` must stay green.
+- The legacy `unittest` suite must stay green.
+- Any package touching storage adds an Alembic migration with a working `downgrade()`, and a real-Postgres test
+  built with `tests/postgres_migrations.py::migrated_database()`.
+- CI is unavailable (CB-44). Until it runs, every package states its local Linux run and its counts.
+
+## Order and dependencies
+
+```
+WP-TL-00 (owner, now) ─► WP-TL-01 ─────────────────────────────► WP-TL-04 (Linux evidence)
+WP-TL-02 (ADR) ─► WP-TL-03 (pre-approval) ─► needs Agents: unattended-run runner (R9)
+                         └─► WP-TL-09 (team scoping) ─► needs Agents: team agents (R13a)
+Plans: PlanLimits fields ─► WP-TL-08 (daily caps) ─► must ship before unattended runs are enabled
+WP-TL-10 (result frame) ─► WP-TL-11 (Settings list may reuse the server listing)
+WP-TL-05, 06, 07, 12, 13 are independent
+```
+
+## Release blockers
+
+### WP-TL-00: Contain TL-001 and capture live tool configuration (owner step)
+
+| Field | Content |
+|---|---|
+| Requirements / findings | NFR-TL-02 / TL-001, TL-005, TL-006 |
+| Work | For each live target: record whether any `AURA_OPS_*`, `AURA_TOOLS_FILES_ROOT`, `AURA_TOOLS_FILES_PER_USER`, `AURA_MCP_*` or `AURA_EXTRACTION_*` variable is set (presence only, never values). If an ops source is set on a multi-user target, unset it until WP-TL-01 is live. Capture `GET /api/v3/tools` with a plain-user token and a staff token |
+| Likely files | New dated evidence file under `docs/status/` (estimated) |
+| Dependencies | Owner access to Railway; Claude cannot read live variables |
+| Risk | Unsetting ops variables disables staff telemetry tools until WP-TL-01 ships. That is acceptable |
+| Acceptance | The evidence file exists and states TL-001 and TL-005 exposure per target |
+| Test strategy | Not code. Re-capture after WP-TL-01 to show a plain user is no longer offered the tools |
+| Blocks production | **Yes.** It decides whether TL-001 is P0 live |
+
+### WP-TL-01: Capability gate on ops read tools
+
+| Field | Content |
+|---|---|
+| Requirements / findings | SEC-TL-01, SEC-TL-02 / TL-001; decision D-2 (and O-3) |
+| Work | Add a capability (for example `ops.read`) to `capabilities_for_role`, granted to `SuperAdmin` and `Developer`. Set `required_capability` on `query_telemetry`, `check_platform_health` and `list_workflow_runs`. Add a settings refusal for an ops source with no staff role holding the capability. Update `docs/deployment/desktop-engineer-customers.md`, which frames the risk as Engineer-only |
+| Likely files (estimated) | `aura_core/security/role_capabilities.py`, `aura_core/tools/ops.py`, `aura_core/tools/ops_deploy.py`, `aura_core/config/settings.py`, `tests/unit/test_ops_tools.py`, new `tests/security/test_ops_tools_capability.py`, `docs/architecture/049-ops-health-telemetry-and-deploy.md` |
+| Dependencies | O-3 answered (is `Developer` staff-only?). No code dependency |
+| Risk | Low. Staff with a role outside SuperAdmin/Developer lose access, which is intended |
+| Acceptance | SEC-TL-01 criteria 1 to 4 and SEC-TL-02 pass. The ops-exposure probe shows `offered: False False` for a plain user |
+| Test strategy | Unit tests through the real registry and `_tool_declarations`, per role. A security test of a direct `registry.execute` call. A settings test |
+| Blocks production | **Yes** |
+
+### WP-TL-02: ADR amending ADR-006 for pre-approved tools on tainted unattended runs
+
+| Field | Content |
+|---|---|
+| Requirements / findings | SEC-TL-07 / TL-011, TL-014; decision R9c-taint |
+| Work | Write the ADR with the next unused number. That is 074 at the time of writing; 073 and 061 are each already used twice. Record: the decision; the accepted-risk owner (product owner); the scope (unattended runs only, named tools per agent); the guardrails (audit row per tainted pre-approved call, run-summary flag); what stays forbidden (recommended: record deletes and CONFIDENTIAL+ side effects are not pre-approvable); and how interactive turns are unaffected. Link it from ADR-006 |
+| Likely files | New `docs/architecture/0NN-pre-approved-tools-on-unattended-runs.md`, plus a one-line link in `docs/architecture/006-safety-pipeline.md` |
+| Dependencies | The owner reviews and accepts the ADR |
+| Risk | If the ADR narrows the exception further than R9c-taint, that conflicts with the decision. Raise any narrowing with the owner rather than writing it silently |
+| Acceptance | ADR status Accepted. Its number is unique |
+| Test strategy | Documentation. WP-TL-03's tests cite it |
+| Blocks production | **Yes**, because unattended runs are in this release (R9) |
+
+### WP-TL-03: Per-agent tool pre-approval with tainted-run guardrails
+
+| Field | Content |
+|---|---|
+| Requirements / findings | SEC-TL-06, FR-TL-03, FR-TL-04, DATA-TL-01, DATA-TL-02, UX-TL-04 / TL-011; decisions R9c, R9c-taint, R13a |
+| Work | (1) A pre-approval domain type and port, with an in-memory adapter and a Postgres adapter, plus an Alembic migration (agent id, tool name, approved by, approved at, revoked at). (2) A `ToolContext` field for the unattended run and its pre-approvals. (3) A policy branch placed before the tainted-side-effect rule: on an unattended run, a pre-approved named tool is allowed even when tainted. Everything else keeps today's order. (4) A registry audit extension (pre-approval id, run id, taint source). (5) Runner handling of `confirmation_required` on unattended runs: pause, push, expire before the next occurrence or after 24 h for triggers. (6) The run summary lists tainted pre-approved calls. (7) API routes to set and revoke pre-approvals, owner-only, or team-admin-only for team agents |
+| Likely files (estimated) | `aura_core/domain/tools.py`, `aura_core/ports/storage.py`, new `aura_core/adapters/*pre_approval*.py`, `alembic/versions/00NN_tool_pre_approvals.py`, `aura_core/tools/policy.py`, `aura_core/tools/registry.py`, `aura_core/execution/confirmations.py`, `aura_core/tasks/runner.py`, `aura_core/api/agent_tasks.py`, `aura_core/container.py`; client agent-setup screen and run summary (UI/UX module) |
+| Dependencies | WP-TL-02 accepted. The Agents module's unattended-run runner (R9, R9a, R9b) exists. The push path exists |
+| Risk | **High.** This is the one place the taint rule is deliberately bypassed. A bug in the branch could admit unlisted tools, or apply to interactive turns. Mitigate with negative tests for each condition |
+| Acceptance | SEC-TL-06 criteria 1 to 5, FR-TL-03, FR-TL-04 and DATA-TL-01 pass. The migration roundtrip passes |
+| Test strategy | Policy unit tests (pre-approved/not, tainted/not, unattended/interactive, revoked, other agent). An architecture test that unattended runs reach tools only via `ExecutionEngine`. A real-Postgres store test. A `FrozenClock` expiry test |
+| Blocks production | **Yes** (TL-011 is P1), unless the owner takes unattended runs out of this release |
+
+### WP-TL-04: Linux evidence for the tool suites
+
+| Field | Content |
+|---|---|
+| Requirements / findings | NFR-TL-04, SEC-TL-09 / TL-007 |
+| Work | Run batches A to C (71 files, listed in the discovery findings, section D) on Linux, in Backend CI or on a Linux host. Record the counts. Investigate any failure that is not host-specific, including the truncated `TestStaleContext` failure and the 4 clock-related timeouts |
+| Likely files | None, unless a real failure appears. Evidence goes in the PR or under `docs/reports/` |
+| Dependencies | CI runners (CB-44) or a Linux machine |
+| Risk | A Linux run may surface real defects that Windows noise hid |
+| Acceptance | Zero failures in those files on Linux, with the run linked |
+| Test strategy | Itself |
+| Blocks production | **Yes, as evidence.** The fixes above cannot be claimed verified without it |
+
+## Before GA
+
+### WP-TL-05: Third-party knowledge results taint the turn
+
+| Field | Content |
+|---|---|
+| Requirements / findings | SEC-TL-03, SEC-TL-04 / TL-004; decision D-8 (and O-1, O-2) |
+| Work | Add `MAY_TAINT_TAG` to `search_knowledge`. Set `context.tainted = True` when any returned chunk's `metadata["source_type"]` is in the third-party set; mirror `records.py:255-264`. If O-2 is answered yes, apply the same rule where the kernel's pre-turn retrieval is guarded (`kernel/kernel.py:3791`) |
+| Likely files (estimated) | `aura_core/tools/builtin.py`, possibly `aura_core/kernel/kernel.py`, new `tests/security/test_third_party_knowledge_taint.py`, `tests/unit/test_tools_review_engine.py` (grant pins) |
+| Dependencies | O-1 answered. Chunk metadata already carries `source_type` (`domain/knowledge.py:570-572`) |
+| Risk | More approval prompts for users with Drive-synced knowledge. That is intended by D-8. Older chunks with no `source_type` must be treated as third-party, so the default fails safe |
+| Acceptance | SEC-TL-03 criteria 1 to 4 and SEC-TL-04 pass |
+| Test strategy | A security test with a poisoned `drive` chunk and no trigger phrases, then `delete_task`, which must be held. An `upload`-only control. A concurrency ordering test |
+| Blocks production | No (P2). Recommended to land with WP-TL-03, because R9a "document added" triggers bring third-party documents into runs |
+
+### WP-TL-06: Per-user files root; refuse a shared root in production
+
+| Field | Content |
+|---|---|
+| Requirements / findings | SEC-TL-05 / TL-005; decision R14 |
+| Work | Settings validation for staging/production: `files_root` set without `files_per_user` and without an acknowledgement flag is a problem. A two-user API test of every file and workspace-reader tool in per-user mode |
+| Likely files (estimated) | `aura_core/config/settings.py`, `tests/unit/test_settings*.py`, new `tests/security/test_files_per_user_isolation.py`, `docs/deployment/` env reference |
+| Dependencies | None. The per-user quota on that directory is the Storage module's (R20) |
+| Risk | An existing deployment with a shared root fails to boot after upgrade. That is intended; release notes must say so |
+| Acceptance | SEC-TL-05 criteria 1 to 3 pass on Linux |
+| Test strategy | Settings unit tests. An API-level two-user test with `..` and symlink attempts |
+| Blocks production | No (P2). It becomes P1 if WP-TL-00 finds a shared root on a multi-user target |
+
+### WP-TL-07: Per-user tool concurrency 2 of 4
+
+| Field | Content |
+|---|---|
+| Requirements / findings | FR-TL-01 / TL-009; decision R15; ADR-061 (tool concurrency) |
+| Work | Set the staging/production default `user_max_parallel=2`, or validate it. Record the decided value in ADR-061 |
+| Likely files (estimated) | `aura_core/config/settings.py`, `deploy/docker-compose.*.yml` env (prod/dev parity), `docs/architecture/061-per-user-tool-concurrency.md`, a settings test |
+| Dependencies | None |
+| Risk | Slightly higher latency for one user's parallel plans |
+| Acceptance | FR-TL-01 criteria pass |
+| Test strategy | The existing `test_per_user_tool_concurrency*` tests, plus a production-profile settings test |
+| Blocks production | No |
+
+### WP-TL-08: Per-plan daily caps on `web_search` and `fetch_url`
+
+| Field | Content |
+|---|---|
+| Requirements / findings | FR-TL-02, DATA-TL-02, UX-TL-05 / TL-012; decisions R15, R13a |
+| Work | Add the daily allowances to `PlanLimits` and the plan catalogue. Add a usage-counter port with an in-memory adapter, a Postgres adapter and a migration, using an atomic increment. Add a registry pre-dispatch check keyed by (workspace for team runs, user, tool, day), applied to every caller path, including `research_topic`'s internal calls and unattended runs. Add a distinct error kind and outcome |
+| Likely files (estimated) | `aura_core/domain/plans.py`, `aura_core/plans/service.py`, `aura_core/tools/registry.py`, `aura_core/tools/builtin.py`, `aura_core/tools/websearch.py`, new adapter files, `alembic/versions/00NN_tool_usage_counters.py`, `aura_core/container.py` |
+| Dependencies | Plan-catalogue values chosen by the owner (numbers per plan are not decided). R13a billing to the team workspace |
+| Risk | A counter outage. Decide fail-open or fail-closed in the ADR or plan doc. Recommendation: fail closed for unattended runs, fail open with a metric for interactive turns |
+| Acceptance | FR-TL-02 criteria 1 to 4 and DATA-TL-02 pass |
+| Test strategy | `FrozenClock` day-boundary tests. A shared-counter test across interactive and unattended. A real-Postgres concurrent increment test |
+| Blocks production | No (P2). It **must ship before unattended runs are enabled on any plan** (R15 "shared with unattended runs") |
+
+### WP-TL-09: Tool scoping for team-owned agents
+
+| Field | Content |
+|---|---|
+| Requirements / findings | SEC-TL-08, DATA-TL-03 / TL-013; decisions R13a, D-4 |
+| Work | Scheduled or triggered team-agent runs build a team-scoped `ToolContext` with no personal owner. Pre-approval writes are team-admin-only. Membership is rechecked before dispatch at start, approve and retry. Team pre-approvals survive their author leaving |
+| Likely files (estimated) | `aura_core/tasks/runner.py`, `aura_core/api/agent_tasks.py`, `aura_core/tools/policy.py` (scope only), the WP-TL-03 store |
+| Dependencies | The Agents module's team agents (R13a). WP-TL-03 |
+| Risk | Medium. A scope error leaks personal data into team runs |
+| Acceptance | SEC-TL-08 criteria 1 to 3 pass |
+| Test strategy | Policy and runner unit tests. An API test for non-admin 403 and member removal |
+| Blocks production | No (P2). It **must ship in the same change that enables team-agent unattended runs** |
+
+### WP-TL-10: Chips from executed calls, with outcome
+
+| Field | Content |
+|---|---|
+| Requirements / findings | UX-TL-01, UX-TL-02 / TL-003; decision R16 |
+| Work | The backend emits a per-call result frame from `ExecutionEngine` (tool, ok, error_kind, needs_confirmation), and the non-stream response gets per-call outcomes. The client builds chips from those frames only, with four states and semantic labels, and stops using `tool_calls` frames for chips |
+| Likely files (estimated) | `aura_core/execution/engine.py`, `aura_core/kernel/kernel.py`, `aura_core/api/v3.py`; `features/chat/data/chat_repository.dart`, `features/chat/data/turn_meta.dart`, `features/chat/presentation/widgets/tool_call_chip.dart`, l10n strings |
+| Dependencies | None |
+| Risk | An API contract change. Older clients must ignore the new frame, so it must be additive |
+| Acceptance | UX-TL-01 criteria 1 to 3 and UX-TL-02 pass |
+| Test strategy | Backend frame tests. Flutter widget tests (`flutter analyze` clean, `flutter test` counts quoted). A manual screen-reader check on a device |
+| Blocks production | No (P2). It is a truthfulness issue, so recommended for release |
+
+### WP-TL-11: Settings lists the user's enabled tools
+
+| Field | Content |
+|---|---|
+| Requirements / findings | UX-TL-03 / TL-008; decision R16 |
+| Work | A server listing that reflects the caller's grants, capabilities, persona availability and plan (extend `GET /api/v3/tools` or add a route). A Settings screen grouped by category, with approval markers |
+| Likely files (estimated) | `aura_core/api/v3.py`, `tests/unit/test_tools_listing_filters.py`, `features/chat/data/tool_catalog_repository.dart`, a new Settings screen under `features/settings/` |
+| Dependencies | WP-TL-01, so that ops tools are correctly hidden |
+| Risk | The listing must not reveal tool names a user is not entitled to |
+| Acceptance | UX-TL-03 criteria 1 and 2 pass |
+| Test strategy | Backend list-by-role tests. A Flutter widget test |
+| Blocks production | No |
+
+### WP-TL-12: Count tool metrics once
+
+| Field | Content |
+|---|---|
+| Requirements / findings | NFR-TL-01 / TL-002 |
+| Work | Remove the turn-level increment, or rename that series. Add a `needs_confirmation` outcome. Check dashboards and alert rules that read these series |
+| Likely files (estimated) | `aura_core/observability/metrics.py`, `aura_core/tools/registry.py`, Grafana dashboard/alert files under `deploy/` |
+| Dependencies | None |
+| Risk | Dashboards change values. Note it in the release |
+| Acceptance | NFR-TL-01 test passes. The metric probe shows `1.0` |
+| Test strategy | Unit test with metrics enabled |
+| Blocks production | No |
+
+### WP-TL-13: Live tool evidence and a readiness block
+
+| Field | Content |
+|---|---|
+| Requirements / findings | NFR-TL-02, NFR-TL-03 / TL-006 |
+| Work | Add a staff-visible readiness block listing registered and unregistered tool groups, with reasons. After WP-TL-01 and WP-TL-06 deploy, re-capture the WP-TL-00 evidence |
+| Likely files (estimated) | `aura_core/container.py`, the health route, `docs/status/` |
+| Dependencies | WP-TL-00, a deploy |
+| Risk | The readiness payload must not list secrets or variable values |
+| Acceptance | The readiness test passes. Dated evidence is committed |
+| Test strategy | Unit test of the payload |
+| Blocks production | No, but VERIFY mode cannot mark live behaviour PASS without it |
+
+## After launch
+
+### WP-TL-14: Portability, hardening, documentation
+
+| Field | Content |
+|---|---|
+| Requirements / findings | NFR-TL-04 (Windows part), UX-TL-06 / TL-007, TL-010, TL-014, TL-008 (console part) |
+| Work | Mark POSIX-only tests, and normalise separators in `test_celery_workers_run_no_user_tools`. Make the `.claude` skip in `test_no_external_inference.py` not hide the worktree's own pubspec. Make `get_weather` taint (or document why not). Move approval reject to a write rate-limit bucket. Fix the "permanently delete" wording, or make delete permanent. Renumber one of the two ADR-061 files. Add a console tools/policy page |
+| Likely files (estimated) | `tests/unit/*`, `tests/architecture/*`, `aura_core/tools/builtin.py`, `aura_core/tools/records.py`, `aura_core/api/approvals.py`, `docs/architecture/061-*.md`, `aura_admin/` |
+| Dependencies | None |
+| Risk | Low |
+| Acceptance | The Windows dev run shows only marked skips. The ADR numbers are unique. UX-TL-06 passes |
+| Test strategy | Existing suites on Windows and Linux |
+| Blocks production | No |
