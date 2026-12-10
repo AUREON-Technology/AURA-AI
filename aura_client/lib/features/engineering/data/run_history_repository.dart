@@ -306,6 +306,9 @@ class StopAllResult {
     required this.desktopSessionsClosed,
     required this.scope,
     this.otherWorkersSignalled = false,
+    this.tasksCancelled = 0,
+    this.tasksCancelledByStatus = const {},
+    this.tasksCancelFailed = 0,
   });
 
   final int turnsStopped;
@@ -316,7 +319,15 @@ class StopAllResult {
   /// stops within about a second even though this process had none.
   final bool otherWorkersSignalled;
 
-  bool get stoppedAnything => turnsStopped > 0 || desktopSessionsClosed > 0;
+  /// Tasks of the person's task queue cancelled by the same press (queued, scheduled, running,
+  /// awaiting approval, plan ready), and how many were in each state beforehand. A task that could
+  /// not be cancelled is counted in [tasksCancelFailed], never silently dropped.
+  final int tasksCancelled;
+  final Map<String, int> tasksCancelledByStatus;
+  final int tasksCancelFailed;
+
+  bool get stoppedAnything =>
+      turnsStopped > 0 || desktopSessionsClosed > 0 || tasksCancelled > 0;
 
   factory StopAllResult.fromJson(Map<String, dynamic> json) => StopAllResult(
         turnsStopped: json['turns_stopped'] is num ? (json['turns_stopped'] as num).toInt() : 0,
@@ -324,7 +335,16 @@ class StopAllResult {
             json['desktop_sessions_closed'] is num ? (json['desktop_sessions_closed'] as num).toInt() : 0,
         scope: json['scope']?.toString() ?? '',
         otherWorkersSignalled: json['other_workers_signalled'] == true,
+        tasksCancelled: _intOf(json['tasks_cancelled']),
+        tasksCancelledByStatus: _countsOf(json['tasks_cancelled_by_status']),
+        tasksCancelFailed: _intOf(json['tasks_cancel_failed']),
       );
+
+  static int _intOf(Object? v) => v is num ? v.toInt() : 0;
+
+  static Map<String, int> _countsOf(Object? v) => v is Map
+      ? {for (final e in v.entries) if (e.value is num) e.key.toString(): (e.value as num).toInt()}
+      : const {};
 }
 
 /// How many turns a pause / resume / redirect reached. The server counts only the turns of the process

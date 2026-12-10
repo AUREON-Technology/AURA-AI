@@ -7962,7 +7962,7 @@
     "description": "Confirmation card: chatRiskLargeChange"
   },
   "agentStopAllTitle": "Stop all agent activity",
-  "agentStopAllMessage": "This stops everything your agent is doing right now, on this server and on your paired computer. An action waiting for your approval stays waiting. Nothing already finished is undone.",
+  "agentStopAllMessage": "This stops everything your agent is doing right now, on this server and on your paired computer. Queued, scheduled and waiting tasks are cancelled too, including ones waiting for your approval. Nothing already finished is undone.",
   "agentStopAllConfirm": "Stop now",
   "agentStopAllDone": "Stopped {turns} running turn(s) and closed {sessions} computer session(s).",
   "@agentStopAllDone": {
@@ -7972,6 +7972,30 @@
         "type": "int"
       },
       "sessions": {
+        "type": "int"
+      }
+    }
+  },
+  "agentStopAllDoneTasks": "Stopped {turns} running turn(s), closed {sessions} computer session(s) and cancelled {tasks} task(s).",
+  "@agentStopAllDoneTasks": {
+    "description": "Snackbar after stop-all when queued or waiting tasks were cancelled too",
+    "placeholders": {
+      "turns": {
+        "type": "int"
+      },
+      "sessions": {
+        "type": "int"
+      },
+      "tasks": {
+        "type": "int"
+      }
+    }
+  },
+  "agentStopAllTasksFailed": "{failed} task(s) could not be cancelled. Open the task list and cancel them one by one.",
+  "@agentStopAllTasksFailed": {
+    "description": "Snackbar after stop-all when some tasks could not be cancelled",
+    "placeholders": {
+      "failed": {
         "type": "int"
       }
     }

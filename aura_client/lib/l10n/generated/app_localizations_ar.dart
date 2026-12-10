@@ -6028,7 +6028,7 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String get agentStopAllMessage =>
-      'ده بيوقّف كل اللي الوكيل بتاعك بيعمله دلوقتي، على السيرفر وعلى جهازك المربوط. أي إجراء مستني موافقتك هيفضل مستني. وأي حاجة خلصت قبل كده مش هتتلغي.';
+      'ده بيوقّف كل اللي الوكيل بتاعك بيعمله دلوقتي، على السيرفر وعلى جهازك المربوط. والمهام اللي في الطابور أو المجدولة أو المستنية موافقتك بتتلغي كمان. وأي حاجة خلصت قبل كده مش هتتلغي.';
 
   @override
   String get agentStopAllConfirm => 'أوقّف دلوقتي';
@@ -6036,6 +6036,16 @@ class AppLocalizationsAr extends AppLocalizations {
   @override
   String agentStopAllDone(int turns, int sessions) {
     return 'اتوقّف $turns تشغيل شغّال واتقفلت $sessions جلسة على الكمبيوتر.';
+  }
+
+  @override
+  String agentStopAllDoneTasks(int turns, int sessions, int tasks) {
+    return 'اتوقّف $turns تشغيل شغّال واتقفلت $sessions جلسة على الكمبيوتر واتلغت $tasks مهمة.';
+  }
+
+  @override
+  String agentStopAllTasksFailed(int failed) {
+    return '$failed مهمة معرفناش نلغيها. افتح قايمة المهام والغيها واحدة واحدة.';
   }
 
   @override

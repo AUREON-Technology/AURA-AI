@@ -154,6 +154,24 @@ void main() {
     },
   );
 
+  test('the task counts of the queue are read, and absent or odd ones read as zero', () {
+    final r = StopAllResult.fromJson({
+      'turns_stopped': 0,
+      'desktop_sessions_closed': 0,
+      'tasks_cancelled': 3,
+      'tasks_cancelled_by_status': {'queued': 2, 'awaiting_approval': 1, 'junk': 'x'},
+      'tasks_cancel_failed': 1,
+    });
+    expect(r.tasksCancelled, 3);
+    expect(r.tasksCancelledByStatus, {'queued': 2, 'awaiting_approval': 1});
+    expect(r.tasksCancelFailed, 1);
+    expect(r.stoppedAnything, isTrue, reason: 'cancelling only tasks is still stopping something');
+    final old = StopAllResult.fromJson({'turns_stopped': 1});
+    expect(old.tasksCancelled, 0);
+    expect(old.tasksCancelledByStatus, isEmpty);
+    expect(old.tasksCancelFailed, 0);
+  });
+
   late _Repo repo;
 
   Future<void> pump(WidgetTester tester, _Gateway gateway) async {
@@ -251,4 +269,33 @@ void main() {
       expect(snack.behavior, SnackBarBehavior.floating);
     },
   );
+
+  testWidgets('cancelled tasks are counted in the message, and a failed cancel is shown', (
+    tester,
+  ) async {
+    final gateway = _Gateway()
+      ..body = {
+        'stopped': true,
+        'turns_stopped': 0,
+        'desktop_sessions_closed': 0,
+        'tasks_cancelled': 2,
+        'tasks_cancelled_by_status': {'queued': 2},
+        'tasks_cancel_failed': 1,
+      };
+    await pump(tester, gateway);
+    await tester.tap(find.byKey(const ValueKey('stop-all-button')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('stop-all-confirm')));
+    await tester.pumpAndSettle();
+    expect(
+      find.text(AppLocalizationsEn().agentStopAllDoneTasks(0, 0, 2)),
+      findsOneWidget,
+    );
+    await tester.pump(const Duration(seconds: 6));
+    await tester.pumpAndSettle();
+    expect(
+      find.text(AppLocalizationsEn().agentStopAllTasksFailed(1)),
+      findsOneWidget,
+    );
+  });
 }

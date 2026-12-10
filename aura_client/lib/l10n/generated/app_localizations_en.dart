@@ -5999,7 +5999,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get agentStopAllMessage =>
-      'This stops everything your agent is doing right now, on this server and on your paired computer. An action waiting for your approval stays waiting. Nothing already finished is undone.';
+      'This stops everything your agent is doing right now, on this server and on your paired computer. Queued, scheduled and waiting tasks are cancelled too, including ones waiting for your approval. Nothing already finished is undone.';
 
   @override
   String get agentStopAllConfirm => 'Stop now';
@@ -6007,6 +6007,16 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String agentStopAllDone(int turns, int sessions) {
     return 'Stopped $turns running turn(s) and closed $sessions computer session(s).';
+  }
+
+  @override
+  String agentStopAllDoneTasks(int turns, int sessions, int tasks) {
+    return 'Stopped $turns running turn(s), closed $sessions computer session(s) and cancelled $tasks task(s).';
+  }
+
+  @override
+  String agentStopAllTasksFailed(int failed) {
+    return '$failed task(s) could not be cancelled. Open the task list and cancel them one by one.';
   }
 
   @override
