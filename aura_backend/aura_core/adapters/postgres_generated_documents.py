@@ -31,7 +31,7 @@ __all__ = ["PostgresGeneratedDocumentStore"]
 _META = "id, owner_id, title, media_type, language, page_count, size_bytes, source_kind, source_id, created_at"
 
 
-def _context(owner_id: str, document_id: str, field: str) -> str:
+def encryption_context(owner_id: str, document_id: str, field: str) -> str:
     return f"gendoc:{owner_id}:{document_id}:{field}"
 
 
@@ -43,7 +43,7 @@ class PostgresGeneratedDocumentStore:
     def _document(self, row: Any) -> GeneratedDocument:
         return GeneratedDocument(
             id=row["id"], owner_id=row["owner_id"],
-            title=self._cipher.decrypt(row["title"], context=_context(row["owner_id"], row["id"], "title")),
+            title=self._cipher.decrypt(row["title"], context=encryption_context(row["owner_id"], row["id"], "title")),
             media_type=row["media_type"], language=row["language"], page_count=row["page_count"],
             size_bytes=row["size_bytes"], source_kind=row["source_kind"], source_id=row["source_id"],
             created_at=row["created_at"],
@@ -53,9 +53,9 @@ class PostgresGeneratedDocumentStore:
         from asyncpg.exceptions import UniqueViolationError
 
         check_content(document, data)
-        title = self._cipher.encrypt(document.title, context=_context(document.owner_id, document.id, "title"))
+        title = self._cipher.encrypt(document.title, context=encryption_context(document.owner_id, document.id, "title"))
         content = self._cipher.encrypt_bytes(
-            bytes(data), context=_context(document.owner_id, document.id, "content"))
+            bytes(data), context=encryption_context(document.owner_id, document.id, "content"))
         pool = await self._pool._get_pool()
         async with pool.acquire() as conn:
             async with conn.transaction():
@@ -99,7 +99,7 @@ class PostgresGeneratedDocumentStore:
         if row is None:
             return None
         data = self._cipher.decrypt_bytes(
-            bytes(row["content"]), context=_context(row["owner_id"], row["id"], "content"))
+            bytes(row["content"]), context=encryption_context(row["owner_id"], row["id"], "content"))
         return self._document(row), data
 
     async def list(

@@ -39,7 +39,7 @@ distinct causes. Severity assumes the capability ships to real users.
 | G-09 | Stands; ADR-074 records why the cache is not used. |
 | G-10 | **Open, narrower (corrected 2026-12-10):** an erasure flow exists (`erase_account`, `api/admin_platform.py`; used by `POST /api/v3/account/delete`). The deletion primitive exists but no step calls it yet. Owner decided (OD-4) that documents are erased with the account. Work: WP2c, now built and tested locally (see 05). |
 | G-16 | **New, P1:** OD-7 (owner decision) lets shared-conversation link viewers download PDFs, which is a non-owner read path to sealed personal content. Needs a design decision (OD-7a), a share-scoped route, tests that a viewer cannot reach any other document or list the library, and that revoking or expiring the share ends access. Also affects the privacy text and the "erased with the account" path (shared access must end with erasure). Not built. |
-| G-11 | **Built:** sealed at rest. `scripts/reencrypt_fields.py` does not yet know this table, so key rotation would not re-seal it (new gap **G-14, P2**). |
+| G-11 | **Built:** sealed at rest. `scripts/reencrypt_fields.py` now re-seals this table (**G-14 closed**, tested on a real Postgres: rotate, drop the old key, read everything, second run finds nothing). |
 | G-01, G-02, G-04, G-05, G-06, G-07 | Unchanged: nothing built. |
 
-New: **G-15, P3.** `GET /me/export` does not list the library.
+**G-15 closed:** `GET /me/export` now has a `generated_documents` section (details, never the bytes; capped and marked `truncated`). Tested locally with the in-memory store.

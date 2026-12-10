@@ -64,7 +64,8 @@ This **reverses ADR-043's stance for this feature only**. Task records stay in t
 `title` and `content` are sealed with the existing `FieldCipher` (ADR-073 option A), bound to the row id
 so a ciphertext cannot be moved to another row. The cipher gains bytes-safe `encrypt_bytes` /
 `decrypt_bytes` with the same envelope prefix and key rotation (`scripts/reencrypt_fields.py` handles the
-rotation of rows it knows about; teaching it this table is listed under "not done"). Without a key
+rotation of rows it knows about, and it re-seals this table: `title` and `content`, a few rows per batch
+because a file can be 10 MB). Without a key
 (development) values are stored as given; staging and production already refuse to start without one. A
 stored value that fails authentication raises `DataIntegrityError`; it is never returned as the wrong bytes.
 
@@ -94,12 +95,13 @@ the total fails `validate()`. Over a limit the store raises `GeneratedDocumentQu
   only `aura_core/` and was wrong.)
 - **Sharing (owner decision 2026-12-10, OD-7): people who open a shared-conversation link can see and
   download the PDFs made in that conversation.** This replaces the earlier text "a shared conversation does
-  not expose its owner's documents". It adds a read path that is not owner-scoped. The mechanism is **not
-  decided or built** (OD-7a: derived from the share, or a separate per-document grant). Whatever it is, the
-  owner-scoped store methods stay owner-only; a shared download must be a separate, narrowly checked route
-  (the document must belong to a turn inside the shared conversation, and revoking the share must end
-  access).
-- `GET /me/export` should list the library (title, size, date; not the bytes). Not done.
+  not expose its owner's documents". It adds a read path that is not owner-scoped. The mechanism is
+  **decided (OD-7a, 2026-12-10): access is derived from the share link itself**, not from a per-document
+  grant. It is **not built**. The owner-scoped store methods stay owner-only; a shared download is a
+  separate, narrowly checked route: the document must belong to a turn inside the shared conversation,
+  there is no listing, and access ends when the share is revoked or expires or the owner's account is erased.
+- `GET /me/export` lists the library (title, type, size, pages, source, date; never the bytes) in a
+  `generated_documents` section, capped at 1000 rows with `truncated` (tested locally).
 
 ## What this ADR does not decide
 
@@ -120,6 +122,5 @@ library, the API shape and the client. They are work packages WP3 to WP6 in the 
 
 ## Not done in this ADR's first slice
 
-- `scripts/reencrypt_fields.py` does not yet re-seal this table on key rotation.
 - No settings keys, service, API, tool, renderer or client.
 - Not run on the VPS or Railway.

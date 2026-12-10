@@ -460,3 +460,53 @@ class TestReencryptionScriptCoversEverySealedColumn:
         assert await script.run(dry_run=False, batch=2, tables="all", database_url=database_url) == 0
         out = capsys.readouterr().out
         assert all(t["written"] == 0 for t in json.loads(out[out.index("{"):])["tables"])
+
+    async def test_generated_documents_rotate_and_a_second_run_finds_nothing(
+        self, database_url, raw, monkeypatch, capsys
+    ) -> None:
+        """ADR-074 (G-14): the agent-written PDFs are sealed at rest, so dropping the old key after a
+        "clean" report must not lock anyone out of their library."""
+        from aura_core.adapters.postgres_generated_documents import PostgresGeneratedDocumentStore
+        from aura_core.domain.generated_documents import DocumentLimits
+        from tests.unit.test_generated_documents_store import doc, pdf
+
+        monkeypatch.setenv("AURA_ENVIRONMENT", "local")
+        script = _load_script()
+        limits = DocumentLimits(max_document_bytes=1_000_000, max_documents=50, max_total_bytes=10_000_000)
+        pool = PostgresPool(database_url, min_size=1, max_size=2)
+        try:
+            old = PostgresGeneratedDocumentStore(database_url, pool=pool, cipher=FieldCipher([KEY_OLD]))
+            made = []
+            for owner, title in (("alice", "تقرير الربع الأول"), ("alice", "Plan"), ("bob", "Bob's report")):
+                record, data = doc(owner, title=title, data=pdf(100))
+                await old.put(record, data, limits)
+                made.append((record, data))
+
+            monkeypatch.setenv("AURA_DATA_ENCRYPTION_KEYS", f"{KEY_NEW},{KEY_OLD}")
+            assert await script.run(dry_run=True, batch=2, tables="generated_documents", database_url=database_url) == 0
+            capsys.readouterr()
+            before = [bytes(r["content"]) for r in await raw.fetch("SELECT content FROM aura_generated_documents ORDER BY id")]
+            assert await script.run(dry_run=False, batch=2, tables="generated_documents", database_url=database_url) == 0
+            out = capsys.readouterr().out
+            report = {t["table"]: t for t in json.loads(out[out.index("{"):])["tables"]}["aura_generated_documents"]
+            assert (report["examined"], report["written"], report["failed"]) == (3, 3, 0)
+            after = [bytes(r["content"]) for r in await raw.fetch("SELECT content FROM aura_generated_documents ORDER BY id")]
+            assert before != after
+            new_prefix = f"{ENVELOPE_PREFIX}{key_id(KEY_NEW)}:".encode()
+            assert all(c.startswith(new_prefix) for c in after)
+            titles = [r["title"] for r in await raw.fetch("SELECT title FROM aura_generated_documents")]
+            assert all(t.startswith(new_prefix.decode()) for t in titles)
+
+            # the OLD key can now be dropped: the adapter, holding only the new key, opens everything
+            only_new = PostgresGeneratedDocumentStore(database_url, pool=pool, cipher=FieldCipher([KEY_NEW]))
+            for record, data in made:
+                got = await only_new.read(record.owner_id, record.id)
+                assert got is not None and got[0].title == record.title and got[1] == data
+
+            # and a second run finds nothing left
+            assert await script.run(dry_run=False, batch=2, tables="generated_documents", database_url=database_url) == 0
+            out = capsys.readouterr().out
+            second = {t["table"]: t for t in json.loads(out[out.index("{"):])["tables"]}["aura_generated_documents"]
+            assert (second["examined"], second["written"]) == (0, 0)
+        finally:
+            await pool.close()

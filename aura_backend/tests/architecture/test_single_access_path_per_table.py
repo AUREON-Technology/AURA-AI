@@ -24,6 +24,7 @@ OWNERS = {
     "aura_memories": "aura_core/adapters/postgres_store.py",
     "aura_personal_os_records": "aura_core/adapters/postgres_personal_os.py",
     "aura_user_data_keys": "aura_core/adapters/postgres_user_data_keys.py",
+    "aura_generated_documents": "aura_core/adapters/postgres_generated_documents.py",
 }
 
 #: (table, file) -> why it may touch the table directly. Reviewed.
@@ -33,6 +34,7 @@ REVIEWED_EXCEPTIONS = {
         "store deliberately never exposes",
     ("aura_personal_os_records", "scripts/reencrypt_fields.py"): "same: ciphertext in place",
     ("aura_user_data_keys", "scripts/reencrypt_fields.py"): "same: wraps/rotates the stored keys",
+    ("aura_generated_documents", "scripts/reencrypt_fields.py"): "same: title and PDF bytes in place (ADR-074)",
     ("aura_personal_os_records", "scripts/move_personal_os_records.py"):
         "one-shot operator move between owners (ADR-032 account merge); an owner-id rewrite the "
         "store's per-owner API cannot express",
