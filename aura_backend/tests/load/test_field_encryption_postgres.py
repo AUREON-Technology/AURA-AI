@@ -102,8 +102,12 @@ class TestMemoryStore:
             assert len(rows) == 5
             for row in rows:
                 assert row["content"].startswith(f"{ENVELOPE_PREFIX}{key_id(KEY_NEW)}:")
-                for word in ("penicillin", "window", "4471", "tea", "expired"):
-                    assert word not in row["content"]
+                # Whole plaintexts, not single words: the envelope is URL-safe base64, which never
+                # contains a space or an apostrophe, so these cannot match by chance. A short word
+                # can: "tea" turned up inside a random Fernet token in CI (PR #513).
+                for plaintext in ("Alice is allergic to penicillin", "Alice prefers window seats",
+                                  "Alice's badge number is 4471", "Bob likes tea", "an expired note"):
+                    assert plaintext not in row["content"]
             # ...while every filter column stays readable.
             assert {r["owner_id"] for r in rows} == {"alice", "bob"}
             assert await raw.fetchval(

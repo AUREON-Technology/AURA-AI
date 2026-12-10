@@ -104,6 +104,11 @@ expose `/v1/chat/completions`, `/v1/models`, refuse to boot without an API key.
 
 ## 5. Relationship to the existing VPS deployment
 
+> **Update 2026-12-05:** the VPS deploy path has been removed: the `Deploy VPS` workflow
+> (`deploy-backend.yml`), `vps-update.sh` and `ci-deploy.sh` are gone. Railway
+> (`control-plane-deploy.yml`) is the only deploy path. The compose files stay for the QA stack.
+> The rest of this section is the history of the migration.
+
 The Contabo VPS + Docker Compose + Ollama topology (`deploy/docker-compose.prod.yml`,
 `.github/workflows/deploy-backend.yml`) is **not removed by this migration**. Cutting production
 traffic over to Railway + a GPU Space is an operational decision (DNS, decommissioning paid
