@@ -42,6 +42,7 @@ from datetime import datetime, timedelta, timezone
 from typing import Any, Awaitable, Callable, Literal, Sequence
 
 from ..domain.errors import (
+    AuthorizationError,
     ConfirmationInvalidError,
     ConflictError,
     DependencyUnavailableError,
@@ -65,6 +66,7 @@ from ..tasks import (
     custom_agent_id_of,
     is_stale,
     spec_to_turn,
+    team_workspaces_of,
     turn_to_spec,
     with_custom_agent,
 )
@@ -338,6 +340,20 @@ def register_agent_task_ops(
                 "the custom agent this task was submitted with no longer exists",
                 details={"agent_id": custom_agent_id_of(spec, task)},
             ) from None
+
+    async def _still_member(task: AgentTask, spec: Any) -> None:
+        """D-4 / AG-102: a task carries the team it was submitted in; approving, retrying or
+        acting on its plan after the owner left that team is refused (403), before anything is
+        rebuilt or queued. ``_regranted`` covers capabilities only; this covers the workspace."""
+        tenancy = getattr(container, "tenancy", None)
+        if tenancy is None or not spec:
+            return
+        for workspace_id in sorted(team_workspaces_of(spec)):
+            if not await tenancy.is_member(task.owner, workspace_id):
+                raise AuthorizationError(
+                    "you are no longer a member of the workspace this task was submitted in",
+                    details={"reason": "membership_ended", "workspace_id": workspace_id},
+                )
 
     def _regranted(turn: Any, caller: Any) -> Any:
         """AG-027: ``turn`` (rebuilt from a stored spec) with only the capabilities its owner holds
@@ -847,6 +863,7 @@ def register_agent_task_ops(
             spec = await store.spec(owner, task.id)
             if spec is None:
                 raise NotFoundError("the task's request is no longer stored; submit it again")
+            await _still_member(task, spec)
             turn = spec_to_turn({**spec, "approval_ids": list(payload.approval_ids)}, task=task)
             turn = await _with_agent(turn, spec, task)
             turn = _regranted(turn, caller)
@@ -930,6 +947,7 @@ def register_agent_task_ops(
             spec = await store.spec(owner, task.id)
             if spec is None:
                 raise NotFoundError("the task's request is no longer stored; submit it again")
+            await _still_member(task, spec)
             turn = spec_to_turn(spec, task=task)
             turn = await _with_agent(turn, spec, task)
             turn = _regranted(turn, caller)
@@ -1042,6 +1060,7 @@ def register_agent_task_ops(
             await _lock_plan(owner, task_id)
             locked = True
             spec = await store.spec(owner, task.id) or {}
+            await _still_member(task, spec)
             if kind == "approved":
                 persona = "engineer"
                 fields: dict[str, Any] = {"use_tools": True}

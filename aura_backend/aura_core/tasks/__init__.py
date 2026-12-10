@@ -10,8 +10,8 @@ from .models import (
 )
 from .queue import AgentTaskQueue, TaskQueueFullError, is_stale
 from .runner import (
-    CustomAgentGone, KernelTaskRunner, custom_agent_id_of, spec_to_turn, turn_to_spec,
-    with_custom_agent,
+    CustomAgentGone, KernelTaskRunner, custom_agent_id_of, spec_to_turn, team_workspaces_of,
+    turn_to_spec, with_custom_agent,
 )
 from .store import AgentTaskStore
 
@@ -19,5 +19,5 @@ __all__ = [
     "AgentTask", "AgentTaskQueue", "AgentTaskStore", "IdempotencyInProgressError",
     "IdempotencyKeyReusedError", "KernelTaskRunner", "TaskOutcome", "TaskPriority",
     "TaskQueueFullError", "TaskStatus", "is_stale", "spec_to_turn", "turn_to_spec",
-    "CustomAgentGone", "custom_agent_id_of", "with_custom_agent",
+    "CustomAgentGone", "custom_agent_id_of", "with_custom_agent", "team_workspaces_of",
 ]

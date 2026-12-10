@@ -1049,6 +1049,27 @@ class AgentTaskQueue:
                 by_status[task.status] = by_status.get(task.status, 0) + 1
         return by_status, failed
 
+    async def cancel_team_tasks(self, owner: str, workspace_id: str) -> int:
+        """Cancel ``owner``'s pending tasks that read or are billed to ``workspace_id`` (a team
+        they just left or were removed from; owner decision D-4, findings AG-102/AG-123). Their
+        personal tasks and tasks of other teams are untouched. Returns how many were cancelled."""
+        from .runner import team_workspaces_of
+
+        cancelled = 0
+        for task in await self._store.list_tasks(owner, limit=10_000):
+            if task.is_terminal:
+                continue
+            spec = await self._store.spec(owner, task.id) or {}
+            if workspace_id not in team_workspaces_of(spec):
+                continue
+            try:
+                await self.cancel(task)
+            except Exception:
+                logger.warning("cancelling a removed member's team task %s failed", task.id, exc_info=True)
+                continue
+            cancelled += 1
+        return cancelled
+
     async def cancel(self, task: AgentTask) -> AgentTask:
         """Cancel ``task`` (already authorised as the caller's). Returns its new state.
 

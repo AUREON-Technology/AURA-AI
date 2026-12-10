@@ -1553,6 +1553,13 @@ class SecuritySettings:
     #: system. Empty by default for the same reason as `engineer_agent_roles`: which staff may
     #: query that system through AURA is a per-deployment decision.
     project_data_roles: tuple[str, ...] = ()
+    #: Roles granted the "ops_read" capability -- the gate on the operator read tools
+    #: (query_telemetry, check_platform_health, list_workflow_runs), which read the operator's own
+    #: logs, metrics and CI with the operator's tokens and so see every tenant's data (TL-001).
+    #: Staff only, and deliberately separate from `engineer_agent_roles`: granting a role the
+    #: Engineer never grants it the operator's telemetry (owner decisions D-2, F-1, 2026-12-10).
+    #: Startup refuses "User" here (``AuraSettings.validate``).
+    ops_read_roles: tuple[str, ...] = ("SuperAdmin", "Developer")
     #: Send the response header floor from the application itself. On by default: the nginx
     #: template is not in the path on every deploy target, and a Railway probe found the gateway
     #: serving no HSTS, XCTO, XFO, Referrer-Policy or Permissions-Policy at all. nginx strips the
@@ -1586,6 +1593,7 @@ class SecuritySettings:
             engineer_agent_roles=_list("ENGINEER_AGENT_ROLES", ()),
             engineer_for_customers=_bool("ENGINEER_FOR_CUSTOMERS", False),
             project_data_roles=_list("PROJECT_DATA_ROLES", ()),
+            ops_read_roles=_list("OPS_READ_ROLES", ("SuperAdmin", "Developer")),
             security_headers_enabled=_bool("SECURITY_HEADERS_ENABLED", True),
             content_security_policy=(_env("CONTENT_SECURITY_POLICY", "") or "").strip(),
             rate_limit_enabled=_bool("RATE_LIMIT_ENABLED", True),
@@ -3456,6 +3464,13 @@ class AuraSettings:
 
         if self.reasoning.default_plan_mode not in ("", "auto", "plan", "fast", "review"):
             problems.append("AURA_REASONING_DEFAULT_PLAN_MODE must be empty, auto, plan, fast or review")
+
+        if "User" in self.security.ops_read_roles:
+            # TL-001: the ops read tools see the operator's logs, metrics and CI, which hold every
+            # tenant's data. Granting them to the ordinary user role hands that to every account.
+            problems.append("AURA_OPS_READ_ROLES cannot contain User: query_telemetry, check_platform_health "
+                            "and list_workflow_runs read the operator's own telemetry, which holds every "
+                            "tenant's data; they are for staff roles only")
 
         if self.security.engineer_for_customers:
             # SaaS P1-E: a customer's Engineer runs on their own computer only. Each of these

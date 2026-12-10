@@ -32,6 +32,7 @@ from ..domain.errors import ToolExecutionError
 from ..domain.tools import NETWORK_TAG, ToolCategory, ToolSensitivity
 from ..ports.runtime import Tool, ToolContext
 from .base import param, tool
+from .ops import OPS_READ_CAPABILITY
 
 __all__ = ["DeployWorkflow", "parse_deploy_workflows", "build_deploy_tools", "DEPLOY_TOOL_NAMES"]
 
@@ -101,6 +102,8 @@ def build_deploy_tools(
         param("limit", "integer", "How many runs (default 5, max 20).", required=False, default=5, minimum=1, maximum=20),
         category=ToolCategory.DEVELOPMENT, sensitivity=ToolSensitivity.PERSONAL, timeout_s=20.0,
         tags=("untrusted_content", NETWORK_TAG),
+        # Reads the operator's CI with the operator's token: staff only (TL-001, D-2, F-1).
+        required_capability=OPS_READ_CAPABILITY,
     )
     async def list_workflow_runs(workflow: str, context: ToolContext, limit: int = 5) -> str:
         pick("list_workflow_runs", workflow)

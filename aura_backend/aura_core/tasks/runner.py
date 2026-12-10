@@ -38,7 +38,7 @@ __all__ = [
     "NOT_CARRIED_FIELDS", "PERSISTED_FIELDS", "REBUILT_FIELDS", "REFUSED_IF_SET_FIELDS",
     "TurnNotQueueableError", "refused_fields",
     "CustomAgentGone", "KernelTaskRunner", "SPEC_VERSION", "custom_agent_id_of", "spec_to_turn",
-    "turn_to_spec", "with_custom_agent",
+    "turn_to_spec", "with_custom_agent", "team_workspaces_of",
 ]
 
 logger = get_logger("tasks.runner")
@@ -265,13 +265,50 @@ async def with_custom_agent(
     return replace(turn, custom_agent=found)
 
 
+_SCOPE_PREFIX = "workspace:"
+
+
+def team_workspaces_of(spec: Mapping[str, Any]) -> frozenset[str]:
+    """The workspace ids a stored request reads or is billed to, besides the person's own data:
+    its shareable-data scope (``knowledge_owner`` = ``workspace:<id>`` inside a team) and the
+    workspace its plan charge meters. A membership in each must still hold when it runs (D-4)."""
+    found: set[str] = set()
+    owner = spec.get("knowledge_owner")
+    if isinstance(owner, str) and owner.startswith(_SCOPE_PREFIX):
+        found.add(owner[len(_SCOPE_PREFIX):])
+    charge = spec.get("plan_charge")
+    if isinstance(charge, Mapping) and isinstance(charge.get("workspace_id"), str) and charge["workspace_id"]:
+        found.add(str(charge["workspace_id"]))
+    return frozenset(found)
+
+
 class KernelTaskRunner:
-    def __init__(self, kernel: Any, custom_agents: Any = None, plans: Any = None) -> None:
+    def __init__(self, kernel: Any, custom_agents: Any = None, plans: Any = None,
+                 membership: Any = None) -> None:
         self._kernel = kernel
         self._custom_agents = custom_agents
         # A callable returning the PlanService (or None), resolved per run: it is built before the
         # queue, but a test or a deployment without plans leaves it unset.
         self._plans = plans
+        #: ``async (user_id, workspace_id) -> bool``: whether the person is still a member (owner
+        #: decision D-4, finding AG-102). A task's team scope is fixed when it is submitted; a
+        #: queued, scheduled or resumed one must not read a team its owner has since left.
+        #: Unset (tests, no tenancy): not checked.
+        self._membership = membership
+
+    async def _left_workspace(self, task: AgentTask, spec: Mapping[str, Any]) -> str | None:
+        """The first workspace this task's request belongs to that its owner is no longer a
+        member of, else ``None``. A check that cannot be made counts as not a member (fail closed)."""
+        if self._membership is None:
+            return None
+        for workspace_id in sorted(team_workspaces_of(spec)):
+            try:
+                if not await self._membership(task.owner, workspace_id):
+                    return workspace_id
+            except Exception:
+                logger.warning("a task's workspace membership could not be checked", exc_info=True)
+                return workspace_id
+        return None
 
     def _charge(self, turn: TurnRequest) -> TurnRequest:
         """``turn`` with its plan callables rebuilt from the stored ``plan_charge`` (KAN-197)."""
@@ -284,6 +321,16 @@ class KernelTaskRunner:
         return replace(turn, on_tokens=on_tokens, admit_child=admit_child)
 
     async def __call__(self, task: AgentTask, spec: Mapping[str, Any]) -> TaskOutcome:
+        left = await self._left_workspace(task, spec)
+        if left is not None:
+            # D-4 / AG-102: checked before anything is rebuilt or retrieved, so a removed member's
+            # queued or scheduled task never reads the team's data.
+            return TaskOutcome(
+                status=TaskStatus.CANCELLED, release_reservation=True,
+                error={"kind": "membership_ended", "retryable": False, "details": {"workspace_id": left},
+                       "message": "you are no longer a member of the workspace this task was "
+                                  "submitted in, so it was not run"},
+            )
         try:
             turn = spec_to_turn(spec, task=task)
             turn = await with_custom_agent(turn, spec, task, self._custom_agents)

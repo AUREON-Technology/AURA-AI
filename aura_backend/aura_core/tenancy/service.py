@@ -41,9 +41,12 @@ from ..domain.tenancy import (
     workspace_scope,
 )
 from ..domain.plans import PlanLimitError
+from ..observability.logging import get_logger
 from ..ports.runtime import AuditEvent
 
 __all__ = ["TenancyService"]
+
+logger = get_logger("tenancy.service")
 
 _NOT_A_MEMBER = "not a member of this workspace"
 _INVALID_INVITE = "this invite is no longer valid"
@@ -72,6 +75,26 @@ class TenancyService:
     #: ``async (workspace_id) -> None``: told before an Owner transfer, so billing stops charging
     #: the outgoing Owner's saved card (``BillingService.forget_card``, F41). Unset: no billing.
     owner_changing: Any = None
+    #: ``async (workspace_id, user_id) -> None``: told after a member leaves or is removed, and for
+    #: every member when the team is deleted, so their pending tasks that read the team are
+    #: cancelled (``AgentTaskQueue.cancel_team_tasks``; owner decision D-4, AG-123). The membership
+    #: change has already happened, so a failure here is logged, never raised: the dispatch-time
+    #: recheck in the task runner still refuses those tasks. Unset: no task queue.
+    member_removed: Any = None
+
+    async def _tell_member_removed(self, workspace_id: str, user_id: str) -> None:
+        if self.member_removed is None:
+            return
+        try:
+            await self.member_removed(workspace_id, user_id)
+        except Exception:
+            logger.warning("cancelling a removed member's team tasks failed", exc_info=True)
+
+    async def is_member(self, user_id: str, workspace_id: str) -> bool:
+        """Whether ``user_id`` belongs to ``workspace_id`` now (no audit, no side effects)."""
+        if not is_workspace_id(workspace_id):
+            return False
+        return await self.store.get_membership(workspace_id, user_id) is not None
 
     async def _no_free_seats(self, workspace_id: str, used: int, allowed: int) -> PlanLimitError:
         plan = await self.plan_of(workspace_id) if self.plan_of is not None else ""
@@ -223,6 +246,7 @@ class TenancyService:
             raise ConflictError("this member's role changed; reload and try again")
         await self._audit("remove_member", actor, mine.role, workspace_id, {"member": user_id})
         await self._revoke_invites_of(workspace_id, user_id, None, actor, mine.role)
+        await self._tell_member_removed(workspace_id, user_id)
 
     async def leave(self, user_id: str, workspace_id: str) -> None:
         _ws, mine = await self._team(user_id, workspace_id)
@@ -232,6 +256,7 @@ class TenancyService:
             raise ConflictError("your role changed; reload and try again")
         await self._audit("leave", user_id, mine.role, workspace_id)
         await self._revoke_invites_of(workspace_id, user_id, None, user_id, mine.role)
+        await self._tell_member_removed(workspace_id, user_id)
 
     async def change_role(self, actor: str, workspace_id: str, user_id: str, role: WorkspaceRole) -> None:
         _ws, mine = await self._team(actor, workspace_id)
@@ -267,8 +292,11 @@ class TenancyService:
             # Before the row goes: once the team is gone nobody can reach -- or delete -- what was
             # shared under its scope. A failure stops the delete, so a retry can finish (F10).
             await self.erase_knowledge(UserId(workspace_scope(workspace_id)))
+        members = [m.user_id for m in await self.store.list_members(workspace_id)]
         await self.store.delete_workspace(workspace_id)
         await self._audit("delete", actor, mine.role, workspace_id)
+        for member in members:
+            await self._tell_member_removed(workspace_id, member)
 
     # -- helpers --------------------------------------------------------------------------
 
