@@ -2031,6 +2031,9 @@ void main() {
     });
 
     test('a confirmed remote command still gets the minimal environment (G-06)', () async {
+      // Trusted, so the phone's confirmation alone runs it: in an untrusted folder OD-4 would
+      // hold it for the computer too, and this test is about the environment, not approval.
+      setTrusted(true);
       setRemoteControl(true);
       handler.parentEnvironment = {...Platform.environment, 'AURA_TEST_PLANTED_SECRET': 'hunter2'};
       final taskId = await remoteTask();
