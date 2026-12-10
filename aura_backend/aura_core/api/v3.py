@@ -3997,6 +3997,9 @@ def build_app(
         # Carried on the readiness payload too, so an operator reading a 503 can tell which
         # build produced it without a second request.
         health["release"] = container.settings.release.to_public_dict()
+        # Informational only: a stopped background plane is an alert (ADR-074), not a reason to take
+        # this gateway out of rotation, so it never touches ``healthy``.
+        health["background"] = await background_readiness(container)
         return JSONResponse(
             status_code=200 if health["healthy"] else 503, content=health
         )
@@ -4072,7 +4075,40 @@ async def refresh_scrape_gauges(container: Any) -> None:
         guarded("outbox", _refresh_outbox_gauges),
         guarded("cloud sandbox", refresh_cloud_gauges),
         guarded("task queue", _refresh_task_queue_gauges),
+        guarded("background plane", _refresh_background_gauges),
     )
+
+
+async def background_readiness(container: Any) -> dict[str, Any]:
+    """Beat, its schedule and each job's last success, from the shared cache (ADR-074).
+
+    Bounded like a scrape read and never raises: readiness must answer while the cache is down, and
+    then says so instead of guessing.
+    """
+    from ..observability.background_jobs import background_status
+
+    expected = bool(container.settings.observability.background_jobs_expected)
+    cache = getattr(container, "cache_backend", None)
+    if cache is None:
+        return {"expected": expected, "error": "no_cache"}
+    try:
+        return await asyncio.wait_for(
+            background_status(cache, now=container.clock.now().timestamp(), expected=expected),
+            timeout=SCRAPE_REFRESH_TIMEOUT_S,
+        )
+    except Exception:
+        logger.warning("background plane status could not be read", exc_info=True)
+        return {"expected": expected, "error": "unavailable"}
+
+
+async def _refresh_background_gauges(container: Any) -> None:
+    status = await background_readiness(container)
+    if "error" in status:
+        # The expectation is set regardless, so an unreadable cache cannot silence the alerts; the
+        # job gauges keep their last reading, and a long outage then shows as staleness.
+        container.metrics.background_jobs_expected.set(1 if status["expected"] else 0)
+        return
+    container.metrics.set_background(status)
 
 
 async def _refresh_gpu_gauges(container: Any) -> None:

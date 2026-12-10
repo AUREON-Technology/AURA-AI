@@ -41,6 +41,15 @@ the gateway must use, KAN-77), `AURA_DATABASE_URL`, `AURA_DATA_ENCRYPTION_KEYS`,
 days. Leave the healthcheck path empty (they serve nothing); set the restart policy to *On
 failure*. Do not set a pre-deploy command on these (only the gateway migrates).
 
+ADR-074 settings (built; see `aura_backend/beat_guard.py` and `aura_core/observability/background_jobs.py`):
+
+| Variable | Set on | Value | Why |
+|---|---|---|---|
+| `AURA_BEAT_QUEUES` | `beat` | `realtime` | Schedule only the queues a worker consumes. Without it, beat also sends `learning` and `training` messages that pile up in Redis unread. An unknown name stops beat at startup. Remove it (or add `learning`) once `worker-ingestion` exists. |
+| `AURA_BACKGROUND_JOBS_EXPECTED` | gateway | `true` | Turns on the `AuraBackgroundBeatAbsent` / `AuraBackgroundJobStale` alerts. Set it **in the same change that creates the services**: before then the alerts would fire for a plane that does not exist; after, leaving it off silences them. |
+| `AURA_BEAT_SINGLETON_GUARD` | `beat` | leave unset (on) | Beat takes the `background:beat:lock` key in Redis at startup and exits non-zero if another beat keeps it. `false` turns the guard off and logs a warning. |
+| `AURA_BEAT_LOCK_TTL_S` | `beat` | leave unset (90) | Lock TTL; beat refreshes every third of it. A redeployed beat waits up to TTL + 30 s for its predecessor's key to lapse. |
+
 `worker-ingestion` (`-Q ingestion,learning`) is a separate decision: it carries the nightly
 knowledge refresh and memory consolidation and needs Qdrant and an embedding provider.
 
@@ -51,7 +60,11 @@ changed `celery_app.py` -- do not edit it in production):
 
 - Beat log shows `Scheduler: Sending due task purge-audit-and-telemetry`;
 - worker log shows `Task tasks.purge_audit_and_telemetry_task[...] succeeded` with a result dict;
-- `run_retention_now.py` now reports `audit_purged: 0` (nothing left for it).
+- `run_retention_now.py` now reports `audit_purged: 0` (nothing left for it);
+- `/health/ready` shows `background.beat.alive: true`, both purges in `background.jobs` with a
+  `last_success_at`, and `background.stale` empty;
+- a second beat started deliberately logs `BeatLockRefused` and exits non-zero after about two
+  minutes (ADR-074 exit criterion 4). Stop it again.
 
 ## Evidence (fill in)
 
