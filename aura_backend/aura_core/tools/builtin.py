@@ -294,7 +294,7 @@ def build_knowledge_tools(knowledge_engine: Any) -> list[Tool]:
                 f"({result.candidates_considered} candidate(s) examined, "
                 f"{len(result.below_threshold)} below threshold)."
             )
-        if any(is_third_party(retrieved.chunk) for retrieved in result.chunks):
+        if any(is_third_party(retrieved.chunk, context.user_id) for retrieved in result.chunks):
             # Text from Drive, the web, a repository, a connector...: a later write in this turn
             # needs the person's confirmation (ADR-006), as for third-party synced records (AG-033).
             context.tainted = True
