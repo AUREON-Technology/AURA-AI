@@ -237,11 +237,15 @@ class GuardedPersistentScheduler(PersistentScheduler):
     """Celery's ``PersistentScheduler`` holding the beat lock from setup to close."""
 
     def __init__(self, *args: Any, guard: BeatGuard | None = None, **kwargs: Any) -> None:
-        # Before super().__init__, which calls setup_schedule.
-        self._guard = guard if guard is not None else guard_from_env()
+        # Set before super().__init__, which calls setup_schedule (unless lazy).
+        self._given_guard = guard
+        self._guard: BeatGuard | None = None
         super().__init__(*args, **kwargs)
 
     def setup_schedule(self) -> None:
+        # Built here, not in __init__: celery builds a throwaway lazy scheduler just to print its
+        # banner, and only the scheduler that actually runs may take the lock.
+        self._guard = self._given_guard if self._given_guard is not None else guard_from_env()
         if self._guard is not None:
             self._guard.start(jobs_from_schedule(self.app.conf.beat_schedule or {}))
         super().setup_schedule()

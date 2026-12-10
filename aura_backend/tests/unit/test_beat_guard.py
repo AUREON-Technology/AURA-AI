@@ -248,7 +248,45 @@ class TestGuardedScheduler:
     def test_the_app_uses_the_guarded_scheduler_by_default(self) -> None:
         from celery_app import celery_app
 
-        assert celery_app.conf.beat_scheduler == "beat_guard:GuardedPersistentScheduler"
+        assert celery_app.conf.beat_scheduler is GuardedPersistentScheduler
+
+    def test_beat_resolves_the_scheduler_after_celery_drops_the_app_directory(self) -> None:
+        # The CLI puts the working directory on sys.path only while it imports the -A app
+        # (celery.app.utils.find_app's cwd_in_path); the scheduler is resolved afterwards. A dotted
+        # "beat_guard:..." string then failed with ModuleNotFoundError and every assurance stack's beat
+        # exited 1 (PR #487). Reproduced here in a clean interpreter.
+        import subprocess
+        import sys
+        from pathlib import Path
+
+        backend = Path(__file__).resolve().parents[2]
+        script = "; ".join([
+            "import sys",
+            "sys.path.insert(0, '.')",
+            "import celery_app",
+            "sys.path.remove('.')",
+            "from kombu.utils.imports import symbol_by_name",
+            # What `celery beat` does with -S's default (celery/bin/beat.py, celery/beat.py get_scheduler).
+            "print(symbol_by_name(celery_app.celery_app.conf.beat_scheduler).__name__)",
+        ])
+        done = subprocess.run(
+            [sys.executable, "-I", "-c", script], cwd=backend, capture_output=True, text=True, timeout=120,
+        )
+        assert done.returncode == 0, done.stderr[-2000:]
+        assert done.stdout.strip().splitlines()[-1] == "GuardedPersistentScheduler"
+
+    def test_the_banners_lazy_scheduler_builds_no_guard(self, tmp_path, monkeypatch) -> None:
+        # Celery builds a throwaway scheduler (lazy=True) just to print its banner; only the real one,
+        # whose setup_schedule runs, may take the lock.
+        import beat_guard
+
+        calls: list[int] = []
+        monkeypatch.setattr(beat_guard, "guard_from_env", lambda: calls.append(1))
+        scheduler = GuardedPersistentScheduler(
+            app=self._app(), schedule_filename=str(tmp_path / "lazy"), lazy=True,
+        )
+        assert calls == []
+        assert scheduler.tick.__func__ is GuardedPersistentScheduler.tick
 
 
 class TestWorkerSuccessRecords:

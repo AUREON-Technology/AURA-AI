@@ -292,6 +292,13 @@ celery_app.conf.beat_schedule = filter_schedule_by_queues(
 )
 
 # ADR-074 decision 1: `celery -A celery_app beat` holds a singleton lock in the broker's Redis and
-# publishes this (filtered) schedule for /health/ready. A string, so importing this module -- every
-# worker and the gateway do -- never imports the scheduler. See beat_guard.py.
-celery_app.conf.beat_scheduler = "beat_guard:GuardedPersistentScheduler"
+# publishes this (filtered) schedule for /health/ready. See beat_guard.py.
+#
+# The class itself, not a "beat_guard:..." string. The celery CLI puts the working directory on
+# sys.path only while it imports the -A app (celery.app.utils.find_app); the scheduler is resolved
+# after that, so a string naming a sibling module failed with ModuleNotFoundError and beat exited 1
+# (assurance stacks, PR #487). Imported here, inside the -A import, it resolves from sys.modules.
+# Constructing the scheduler is what touches Redis, so this import alone connects to nothing.
+from beat_guard import GuardedPersistentScheduler  # noqa: E402
+
+celery_app.conf.beat_scheduler = GuardedPersistentScheduler
