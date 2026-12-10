@@ -86,13 +86,19 @@ the total fails `validate()`. Over a limit the store raises `GeneratedDocumentQu
 ### 5. Ownership, erasure, sharing
 
 - Every method takes `owner_id`; another person's id is "not found" (404 at the API), never "forbidden".
-- `delete_all_for_owner(owner_id)` exists for account erasure. **No account-erasure orchestrator was found
-  in `aura_core`** (only `KnowledgeEngine.erase_owner`, team deletion and cloud-session retention), and the
-  existing `SharedConversationStore.delete_by_sharer` has no caller either. So this ADR provides the
-  deletion primitive and states plainly that **wiring it into an erasure flow is not done and cannot be
-  verified until that flow exists.**
-- A shared conversation (ADR-034) does not expose its owner's documents. Sharing a document is a separate
-  decision and not part of this one.
+- `delete_all_for_owner(owner_id)` exists for account erasure. The erasure flow is
+  `erase_account` in `aura_backend/api/admin_platform.py`, called by `POST /api/v3/account/delete` and
+  the operator route `POST /api/v3/admin/users/{subject}/forget`: one named step per store, and a failed
+  step keeps the account row so the call can be retried. **Owner decision (2026-12-10, OD-4): documents are
+  erased with the account.** The step (`generated_documents`) is added (work package WP2c, tested locally against the in-memory store). (An earlier draft of this ADR said no erasure flow existed. That search covered
+  only `aura_core/` and was wrong.)
+- **Sharing (owner decision 2026-12-10, OD-7): people who open a shared-conversation link can see and
+  download the PDFs made in that conversation.** This replaces the earlier text "a shared conversation does
+  not expose its owner's documents". It adds a read path that is not owner-scoped. The mechanism is **not
+  decided or built** (OD-7a: derived from the share, or a separate per-document grant). Whatever it is, the
+  owner-scoped store methods stay owner-only; a shared download must be a separate, narrowly checked route
+  (the document must belong to a turn inside the shared conversation, and revoking the share must end
+  access).
 - `GET /me/export` should list the library (title, size, date; not the bytes). Not done.
 
 ## What this ADR does not decide
