@@ -6649,6 +6649,29 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
+  String customAgentToolsTitle(int on, int total) {
+    return 'Tools ($on of $total on)';
+  }
+
+  @override
+  String get customAgentToolsHint =>
+      'Switch off tools this agent should not use. It can only use tools its base agent has.';
+
+  @override
+  String get customAgentToolsAllOn => 'Turn all on';
+
+  @override
+  String get customAgentToolNotSetUp => 'Not set up on this server';
+
+  @override
+  String get customAgentToolNotPermitted => 'Not included in your plan or role';
+
+  @override
+  String customAgentToolsTooMany(int max) {
+    return 'An agent can keep at most $max tools. Switch more off.';
+  }
+
+  @override
   String get riskCeilingPublic => 'Public information only';
 
   @override

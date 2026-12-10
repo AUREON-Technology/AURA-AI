@@ -13,6 +13,10 @@ const int maxCustomAgentNameChars = 60;
 const int maxCustomAgentDescriptionChars = 280;
 const int maxCustomAgentInstructionChars = 4000;
 
+/// The most tools a narrowed list may name (`MAX_TOOLS`). "No narrowing" (null) has no limit, so an
+/// agent on a base with more tools than this can only be narrowed to this many.
+const int maxCustomAgentTools = 64;
+
 /// Built-in personas a custom agent may not be built on (`FORBIDDEN_BASE_AGENTS`).
 const Set<String> forbiddenBaseAgents = {'engineer'};
 
@@ -90,6 +94,7 @@ class CustomAgentsRepository {
     String description = '',
     String instruction = '',
     String? riskCeiling,
+    List<String>? allowedTools,
   }) async =>
       CustomAgent.fromJson(await _api.json(method: 'POST', path: '/api/v3/agents', body: {
         'name': name,
@@ -97,21 +102,29 @@ class CustomAgentsRepository {
         'description': description,
         'instruction': instruction,
         'risk_ceiling': ?riskCeiling,
+        'allowed_tools': ?allowedTools,
       }));
 
-  /// `PATCH /agents/{id}` with what the form edits. The risk ceiling is always sent, so clearing
-  /// it back to the base persona's is a change too.
+  /// `PATCH /agents/{id}` with what the form edits. The risk ceiling and the tool list are always
+  /// sent, so clearing either back to the base persona's (null) is a change too.
   Future<CustomAgent> update(
     String id, {
     required String name,
     required String description,
     required String instruction,
     required String? riskCeiling,
+    List<String>? allowedTools,
   }) async =>
       CustomAgent.fromJson(await _api.json(
         method: 'PATCH',
         path: '/api/v3/agents/${Uri.encodeComponent(id)}',
-        body: {'name': name, 'description': description, 'instruction': instruction, 'risk_ceiling': riskCeiling},
+        body: {
+          'name': name,
+          'description': description,
+          'instruction': instruction,
+          'risk_ceiling': riskCeiling,
+          'allowed_tools': allowedTools,
+        },
       ));
 
   /// `POST /agents/{id}/clone`: a copy named "`<name> (copy)`" by the server, or a built-in turned

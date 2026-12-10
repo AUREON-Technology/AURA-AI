@@ -141,8 +141,8 @@ Every route the production gateway (`aura_service.app`) mounts, and where the Fl
 | GET | `/api/v3/admin/users/{user_id}/plans` | — | `aura_admin/app/(console)/users/page.tsx:224`, `aura_admin/src/components/record-payment-panel.tsx:273` | — | called |  |
 | PUT | `/api/v3/admin/users/{user_id}/token-limit` | — | `aura_admin/app/(console)/users/page.tsx:94`, `aura_admin/app/(console)/users/page.tsx:396` | — | called |  |
 | PUT | `/api/v3/admin/workspaces/{workspace_id}/plan` | — | `aura_admin/app/(console)/users/page.tsx:164` | — | called |  |
-| GET | `/api/v3/agents` | `aura_client/lib/features/agents/data/custom_agents_repository.dart:75`, `aura_client/lib/features/chat/data/agents_repository.dart:10` (+4) | — | — | called |  |
-| POST | `/api/v3/agents` | `aura_client/lib/features/agents/data/custom_agents_repository.dart:94`, `aura_client/lib/features/chat/data/agents_repository.dart:10` (+3) | — | — | called |  |
+| GET | `/api/v3/agents` | `aura_client/lib/features/agents/data/custom_agents_repository.dart:79`, `aura_client/lib/features/chat/data/agents_repository.dart:11` (+5) | — | — | called |  |
+| POST | `/api/v3/agents` | `aura_client/lib/features/agents/data/custom_agents_repository.dart:99`, `aura_client/lib/features/chat/data/agents_repository.dart:11` (+4) | — | — | called |  |
 | POST | `/api/v3/agents/pause` | `aura_client/lib/features/engineering/data/run_history_repository.dart:373` | — | — | called |  |
 | POST | `/api/v3/agents/redirect` | `aura_client/lib/features/engineering/data/run_history_repository.dart:387` | — | — | called |  |
 | POST | `/api/v3/agents/resume` | `aura_client/lib/features/engineering/data/run_history_repository.dart:379` | — | — | called |  |
@@ -168,10 +168,10 @@ Every route the production gateway (`aura_service.app`) mounts, and where the Fl
 | POST | `/api/v3/agents/tasks/{task_id}/plan/feedback` | `aura_client/lib/features/engineering/data/agent_task_repository.dart:409` | — | — | called |  |
 | POST | `/api/v3/agents/tasks/{task_id}/plan/reject` | `aura_client/lib/features/engineering/data/agent_task_repository.dart:418` | — | — | called |  |
 | POST | `/api/v3/agents/tasks/{task_id}/retry` | `aura_client/lib/features/engineering/data/agent_task_repository.dart:460` | — | — | called |  |
-| DELETE | `/api/v3/agents/{agent_id}` | `aura_client/lib/features/agents/data/custom_agents_repository.dart:123`, `aura_client/lib/features/engineering/data/agent_task_repository.dart:54` (+6) | — | — | called |  |
-| GET | `/api/v3/agents/{agent_id}` | `aura_client/lib/features/agents/data/custom_agents_repository.dart:85`, `aura_client/lib/features/engineering/data/agent_task_repository.dart:54` (+8) | — | — | called |  |
-| PATCH | `/api/v3/agents/{agent_id}` | `aura_client/lib/features/agents/data/custom_agents_repository.dart:113`, `aura_client/lib/features/engineering/data/agent_task_repository.dart:54` (+5) | — | — | called |  |
-| POST | `/api/v3/agents/{agent_id}/clone` | `aura_client/lib/features/agents/data/custom_agents_repository.dart:120`, `aura_client/lib/features/engineering/data/cloud_sessions_repository.dart:185` | — | — | called |  |
+| DELETE | `/api/v3/agents/{agent_id}` | `aura_client/lib/features/agents/data/custom_agents_repository.dart:136`, `aura_client/lib/features/engineering/data/agent_task_repository.dart:54` (+6) | — | — | called |  |
+| GET | `/api/v3/agents/{agent_id}` | `aura_client/lib/features/agents/data/custom_agents_repository.dart:89`, `aura_client/lib/features/engineering/data/agent_task_repository.dart:54` (+8) | — | — | called |  |
+| PATCH | `/api/v3/agents/{agent_id}` | `aura_client/lib/features/agents/data/custom_agents_repository.dart:120`, `aura_client/lib/features/engineering/data/agent_task_repository.dart:54` (+5) | — | — | called |  |
+| POST | `/api/v3/agents/{agent_id}/clone` | `aura_client/lib/features/agents/data/custom_agents_repository.dart:133`, `aura_client/lib/features/engineering/data/cloud_sessions_repository.dart:185` | — | — | called |  |
 | PUT | `/api/v3/agents/{agent_id}/config` | — | — | — | none | not needed by the app: it edits a custom agent through PATCH /agents/{id}; PUT /config replaces the instruction, tools and risk ceiling in one call, for API users (api/agents.py) |
 | GET | `/api/v3/approvals` | `aura_client/lib/features/approvals/data/approvals_history.dart:1`, `aura_client/lib/features/approvals/data/approvals_history.dart:79` (+2) | — | — | called |  |
 | GET | `/api/v3/approvals/{approval_id}` | `aura_client/lib/features/chat/data/chat_repository.dart:838` | — | — | called |  |

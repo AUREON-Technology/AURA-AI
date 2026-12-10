@@ -6679,6 +6679,29 @@ class AppLocalizationsAr extends AppLocalizations {
   }
 
   @override
+  String customAgentToolsTitle(int on, int total) {
+    return 'الأدوات ($on من $total شغّالة)';
+  }
+
+  @override
+  String get customAgentToolsHint =>
+      'اقفل الأدوات اللي مش عايز الوكيل يستخدمها. ومينفعش يستخدم غير أدوات الوكيل اللي مبني عليه.';
+
+  @override
+  String get customAgentToolsAllOn => 'شغّل الكل';
+
+  @override
+  String get customAgentToolNotSetUp => 'مش متفعّلة على السيرفر ده';
+
+  @override
+  String get customAgentToolNotPermitted => 'مش متاحة في باقتك أو دورك';
+
+  @override
+  String customAgentToolsTooMany(int max) {
+    return 'الوكيل يقدر يحتفظ بـ $max أداة كحد أقصى. اقفل أدوات تانية.';
+  }
+
+  @override
   String get riskCeilingPublic => 'المعلومات العامة فقط';
 
   @override
