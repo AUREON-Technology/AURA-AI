@@ -34,7 +34,8 @@ from ..domain.errors import ToolExecutionError
 from ..domain.memory import SHARED_MEMORY_SCOPE, MemoryKind, MemoryQuery, readable_scopes
 from ..domain.network import is_internal_address
 from ..security.pinned_http import pinned_transport
-from ..domain.tools import NETWORK_TAG, PERSONAL_DATA_TAG, ToolCategory, ToolSensitivity
+from ..domain.knowledge import is_third_party
+from ..domain.tools import MAY_TAINT_TAG, NETWORK_TAG, PERSONAL_DATA_TAG, ToolCategory, ToolSensitivity
 from ..ports.runtime import Tool, ToolContext
 from .fact_grounding import check_fact_support
 from ..domain.safety import GuardAction, GuardStage
@@ -279,6 +280,9 @@ def build_knowledge_tools(knowledge_engine: Any) -> list[Tool]:
         category=ToolCategory.KNOWLEDGE,
         sensitivity=ToolSensitivity.PERSONAL,
         timeout_s=20.0,
+        # Taints the turn when a passage comes from a third-party source (D-8, F-3; TL-004). The tag
+        # makes both schedulers run a write after this call, not beside it.
+        tags=(MAY_TAINT_TAG,),
     )
     async def search_knowledge(query: str, context: ToolContext, limit: int = 5) -> str:
         result = await knowledge_engine.retrieve(
@@ -290,6 +294,10 @@ def build_knowledge_tools(knowledge_engine: Any) -> list[Tool]:
                 f"({result.candidates_considered} candidate(s) examined, "
                 f"{len(result.below_threshold)} below threshold)."
             )
+        if any(is_third_party(retrieved.chunk) for retrieved in result.chunks):
+            # Text from Drive, the web, a repository, a connector...: a later write in this turn
+            # needs the person's confirmation (ADR-006), as for third-party synced records (AG-033).
+            context.tainted = True
         lines = []
         for index, retrieved in enumerate(result.chunks, start=1):
             lines.append(

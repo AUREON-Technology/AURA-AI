@@ -25,8 +25,10 @@ from .identifiers import ChunkId, DocumentId, UserId
 
 __all__ = [
     "DocumentStats",
+    "OWN_SOURCE_TYPES",
     "SourceType",
     "TrustTier",
+    "is_third_party",
     "LicenseStatus",
     "DEFAULT_ALLOWED_LICENSES",
     "DocumentStatus",
@@ -66,6 +68,20 @@ class SourceType(str, enum.Enum):
 
     def __str__(self) -> str:
         return self.value
+
+
+#: Sources whose text the user or AURA itself wrote. Every other source type -- Drive, the web,
+#: RSS, APIs, repositories, connectors, and any type added later -- is third-party text, and a
+#: turn that reads it is tainted (owner decisions D-8, F-3, 2026-12-10; finding TL-004). An
+#: allowlist, so a new source type is untrusted until someone decides otherwise.
+OWN_SOURCE_TYPES: frozenset[str] = frozenset({"upload", "conversation", "internal"})
+
+
+def is_third_party(chunk: "Chunk") -> bool:
+    """Whether ``chunk`` came from a third-party source. Unknown provenance counts as third-party
+    (fail closed): the cost is one extra confirmation, never an unconfirmed write."""
+    source = (chunk.metadata or {}).get("source_type")
+    return str(source) not in OWN_SOURCE_TYPES if source is not None else True
 
 
 class TrustTier(int, enum.Enum):

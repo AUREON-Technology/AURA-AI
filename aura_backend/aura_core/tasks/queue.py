@@ -1003,6 +1003,51 @@ class AgentTaskQueue:
         if stopping is not None:
             await asyncio.wait({stopping})
 
+    async def cancel_all(self, owner: str) -> dict[str, int]:
+        """Cancel everything ``owner`` has pending (stop-all, owner decision D-5 / finding AG-101).
+
+        Running, queued (``run_at``-scheduled included), awaiting-approval and plan-ready tasks are
+        cancelled through :meth:`cancel`, so each status is handled exactly as a single cancel
+        would handle it. Terminal tasks, ``plan_approved`` and ``plan_revised`` are untouched (their
+        work already moved to a new task, which is cancelled in its own right). Returns how many
+        were cancelled (or flagged, when running on another worker) per prior status.
+
+        Bound: the owner index holds their newest ``window`` tasks (200 by default), far above
+        any per-user concurrency or queue limit, so a pending task is never older than that."""
+        counts = {s: 0 for s in (TaskStatus.RUNNING, TaskStatus.QUEUED,
+                                 TaskStatus.AWAITING_APPROVAL, TaskStatus.PLAN_READY)}
+        for task in await self._store.list_tasks(owner, limit=10_000):
+            if task.is_terminal or task.status not in counts:
+                continue
+            try:
+                await self.cancel(task)
+            except Exception:
+                logger.warning("stop-all: cancelling task %s failed", task.id, exc_info=True)
+                continue
+            counts[task.status] += 1
+        return counts
+
+    async def cancel_team_tasks(self, owner: str, workspace_id: str) -> int:
+        """Cancel ``owner``'s pending tasks that read or are billed to ``workspace_id`` (a team
+        they just left or were removed from; owner decision D-4, findings AG-102/AG-123). Their
+        personal tasks and tasks of other teams are untouched. Returns how many were cancelled."""
+        from .runner import team_workspaces_of
+
+        cancelled = 0
+        for task in await self._store.list_tasks(owner, limit=10_000):
+            if task.is_terminal:
+                continue
+            spec = await self._store.spec(owner, task.id) or {}
+            if workspace_id not in team_workspaces_of(spec):
+                continue
+            try:
+                await self.cancel(task)
+            except Exception:
+                logger.warning("cancelling a removed member's team task %s failed", task.id, exc_info=True)
+                continue
+            cancelled += 1
+        return cancelled
+
     async def cancel(self, task: AgentTask) -> AgentTask:
         """Cancel ``task`` (already authorised as the caller's). Returns its new state.
 

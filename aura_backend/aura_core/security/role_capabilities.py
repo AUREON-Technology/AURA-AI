@@ -15,6 +15,13 @@ from typing import Any
 #: Gates the `engineer` persona, every tool in tools/coding.py and the host-agent socket.
 ENGINEER_AGENT = "engineer_agent"
 
+#: Gates the operator read tools (``query_telemetry``, ``check_platform_health``,
+#: ``list_workflow_runs``). They read the operator's own logs, metrics and CI with the operator's
+#: tokens, and those hold every tenant's data, so they are staff-only (owner decisions D-2 and F-1,
+#: 2026-12-10, finding TL-001). The grant comes from its own role list, never from the Engineer's,
+#: so opening the Engineer to a role does not open the operator's telemetry to it.
+OPS_READ = "ops_read"
+
 
 def capabilities_for_role(security: Any, role: str) -> tuple[str, ...]:
     """The capability grants ``role`` carries under ``security`` (``SecuritySettings``)."""
@@ -31,4 +38,8 @@ def capabilities_for_role(security: Any, role: str) -> tuple[str, ...]:
     # default; AURA_PROJECT_DATA_ROLES opts roles in.
     if role in security.project_data_roles:
         capabilities.append("project_data")
+    # AURA_OPS_READ_ROLES, default SuperAdmin and Developer (D-2, F-1). Independent of
+    # engineer_agent_roles on purpose.
+    if role in security.ops_read_roles:
+        capabilities.append(OPS_READ)
     return tuple(capabilities)

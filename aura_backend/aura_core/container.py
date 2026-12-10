@@ -857,13 +857,25 @@ class Container:
                 store=self.agent_task_store,
                 runner=KernelTaskRunner(
                     self.kernel, custom_agents=self.custom_agents,
-                    plans=lambda: getattr(self, "plans", None)),
+                    plans=lambda: getattr(self, "plans", None),
+                    # D-4 / AG-102: a queued, scheduled or resumed task never reads a team its
+                    # owner has left.
+                    membership=self.tenancy.is_member),
                 settings=settings.agent_tasks, clock=self.clock, metrics=self.metrics,
                 on_finished=self._notify_task_update,
                 reservations=_TaskReservations(self),
             )
             if settings.agent_tasks.enabled else None
         )
+        if self.task_queue is not None:
+            queue = self.task_queue
+
+            async def _member_removed(workspace_id: str, user_id: str) -> None:
+                # D-4 / AG-123: removal, leaving and team deletion cancel the person's pending
+                # tasks that read the team, so nothing is left waiting to run or be approved.
+                await queue.cancel_team_tasks(user_id, workspace_id)
+
+            self.tenancy.member_removed = _member_removed
 
         # After kernel exists, same reason as live_voice below: `delegate_to_agent`
         # (tools/delegation.py) recurses into `self.kernel.run()`, so it cannot be built inside

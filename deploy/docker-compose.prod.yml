@@ -834,6 +834,8 @@ services:
       AURA_TOOLS_FILES_PER_USER: ${AURA_TOOLS_FILES_PER_USER:-false}
       AURA_TOOLS_HTTP_ALLOWED_HOSTS: ${AURA_TOOLS_HTTP_ALLOWED_HOSTS:-}
       # Operations tools (ADR-049). All empty by default: an empty value means the tool is not registered.
+      # Roles that may use the read tools (telemetry, platform health, workflow runs): staff only (TL-001).
+      AURA_OPS_READ_ROLES: ${AURA_OPS_READ_ROLES:-SuperAdmin,Developer}
       AURA_OPS_PLATFORM_ORIGINS: ${AURA_OPS_PLATFORM_ORIGINS:-}
       AURA_PUSH_ENABLED: ${AURA_PUSH_ENABLED:-false}
       AURA_PUSH_FCM_CREDENTIALS_FILE: ${AURA_PUSH_FCM_CREDENTIALS_FILE:-}
