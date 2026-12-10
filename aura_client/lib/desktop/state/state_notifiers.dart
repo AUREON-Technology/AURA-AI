@@ -1287,6 +1287,13 @@ class LayoutNotifier extends StateNotifier<LayoutState> {
     unawaited(_persist());
   }
 
+  /// Shows the Tasks panel (the server's agent tasks, WP-04) in the primary sidebar.
+  void showTasksPanel() {
+    state = state.copyWith(showPrimarySidebar: true, primarySidebarPanel: PrimarySidebarPanel.tasks);
+    _publishVisibility('primary', true);
+    unawaited(_persist());
+  }
+
   void toggleSecondarySidebar() {
     state = state.copyWith(showSecondarySidebar: !state.showSecondarySidebar);
     _publishVisibility('secondary', state.showSecondarySidebar);

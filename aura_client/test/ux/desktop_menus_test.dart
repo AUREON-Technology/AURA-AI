@@ -181,7 +181,7 @@ void main() {
       {
         'file.openFolder', 'file.save', 'file.closeTab', 'view.settings', 'app.exit',
         'edit.undo', 'edit.redo', 'edit.cut', 'edit.copy', 'edit.paste', 'edit.selectAll',
-        'view.commandPalette', 'view.explorer', 'view.sourceControl', 'view.controlCenter',
+        'view.commandPalette', 'view.explorer', 'view.sourceControl', 'view.tasks', 'view.controlCenter',
         'aura.toggleAgentPanel', 'view.problems', 'view.output', 'view.debugConsole',
         'view.focusTerminal', 'view.toggleSidebar', 'view.togglePanel', 'file.goToFile',
         // Since the empty editor replaced the welcome page once a folder is open.

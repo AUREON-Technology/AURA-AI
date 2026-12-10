@@ -441,7 +441,7 @@ class HostState {
 /// Which panel occupies the primary sidebar (D5) -- previously `DesktopShell` hardcoded
 /// `ExplorerPanel` there unconditionally, since Explorer was the only panel that had ever
 /// existed.
-enum PrimarySidebarPanel { explorer, sourceControl }
+enum PrimarySidebarPanel { explorer, sourceControl, tasks }
 
 /// The categories of the IDE's Settings view, in the order they are listed. Those with nothing
 /// real behind them yet are drawn greyed.

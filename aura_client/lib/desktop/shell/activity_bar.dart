@@ -1,6 +1,6 @@
 /// Activity bar (the rail) for the Desktop IDE (docs/design/aura-ide/main-window.jpg).
 ///
-/// Explorer and Source Control, then what the design draws but is not built yet (greyed), and
+/// Explorer, Source Control and Tasks, then what the design draws but is not built yet (greyed), and
 /// Settings at the foot. Go to File and the bottom panel are in the menus, on the keyboard and in
 /// the command palette; the chat and the panel also have title bar toggles.
 library;
@@ -12,6 +12,7 @@ import 'package:aura_client/desktop/control_center/control_center_notifier.dart'
 import 'package:aura_client/desktop/events/ide_event.dart';
 import 'package:aura_client/desktop/events/ide_event_bus.dart';
 import 'package:aura_client/desktop/shell/unavailable.dart';
+import 'package:aura_client/desktop/tasks/tasks_panel.dart' show waitingTaskCountProvider;
 import 'package:aura_client/desktop/state/desktop_application_state.dart';
 import 'package:aura_client/desktop/state/state_notifiers.dart';
 import 'package:aura_client/l10n/l10n.dart';
@@ -62,6 +63,7 @@ class ActivityBar extends ConsumerWidget {
     );
     // Agent tasks belong to no particular folder.
     final tasks = ref.watch(controlCenterNotifierProvider.select((s) => s.tasks.length));
+    final waitingTasks = ref.watch(waitingTaskCountProvider);
     final gap = SizedBox(height: ideDensity.spacingScale * AuraSpacing.md);
 
     // Spaced as the live items are (see _ActivityItem).
@@ -121,6 +123,22 @@ class ActivityBar extends ConsumerWidget {
                             PrimarySidebarPanel.sourceControl,
                             notifier.showSourceControlPanel,
                           );
+                        },
+                        density: ideDensity,
+                      ),
+                      _ActivityItem(
+                        icon: Icons.task_alt_outlined,
+                        selectedIcon: Icons.task_alt,
+                        label: l10n.ideActivityTasks,
+                        tooltip: l10n.ideActivityTasks,
+                        // Only what waits for the person: a plan to review or a call to approve.
+                        badgeCount: waitingTasks,
+                        badgeSemanticLabel: l10n.ideActivityTasksBadge,
+                        isSelected: layoutState.showPrimarySidebar &&
+                            layoutState.primarySidebarPanel == PrimarySidebarPanel.tasks,
+                        onTap: () {
+                          final notifier = ref.read(layoutNotifierProvider.notifier);
+                          _openPrimary(notifier, layoutState, PrimarySidebarPanel.tasks, notifier.showTasksPanel);
                         },
                         density: ideDensity,
                       ),

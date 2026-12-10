@@ -3473,6 +3473,56 @@
   "@ideActivityExtensions": {
     "description": "Desktop IDE activity bar: extensions (not available yet)"
   },
+  "ideActivityTasks": "Tasks",
+  "@ideActivityTasks": {
+    "description": "Desktop IDE activity bar: the server's agent tasks (projects the Engineer is working on)"
+  },
+  "ideCmdShowTasks": "Show Tasks",
+  "@ideCmdShowTasks": {
+    "description": "Desktop IDE command palette: opens the Tasks panel"
+  },
+  "ideMenuTasks": "Tasks",
+  "@ideMenuTasks": {
+    "description": "Desktop IDE View menu entry: opens the Tasks panel"
+  },
+  "ideTasksTitle": "Tasks",
+  "@ideTasksTitle": {
+    "description": "Desktop IDE Tasks panel: header"
+  },
+  "ideTasksNew": "New project",
+  "@ideTasksNew": {
+    "description": "Desktop IDE Tasks panel: starts a project"
+  },
+  "ideTasksOpenAll": "Open all tasks",
+  "@ideTasksOpenAll": {
+    "description": "Desktop IDE Tasks panel: opens the full Tasks page"
+  },
+  "ideTasksRefresh": "Refresh tasks",
+  "@ideTasksRefresh": {
+    "description": "Desktop IDE Tasks panel: reloads the list"
+  },
+  "ideTasksEmpty": "No tasks yet. Start one with New project.",
+  "@ideTasksEmpty": {
+    "description": "Desktop IDE Tasks panel: nothing to show"
+  },
+  "ideActivityTasksBadge": "Tasks, {count, plural, =1{1 waiting for you} other{{count} waiting for you}}",
+  "@ideActivityTasksBadge": {
+    "description": "Desktop IDE activity bar: screen-reader label of Tasks when its badge counts the tasks waiting for the person",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "ideTasksUnsent": "{count, plural, =1{1 task is waiting to send.} other{{count} tasks are waiting to send.}} Open all tasks to see them.",
+  "@ideTasksUnsent": {
+    "description": "Desktop IDE Tasks panel: tasks saved on this device that have not been sent yet",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
   "ideActivitySourceControlBadge": "Source Control, {count, plural, =1{1 pending item} other{{count} pending items}}",
   "@ideActivitySourceControlBadge": {
     "description": "Desktop IDE activity bar: screen-reader label of Source Control when its badge counts changed files plus agent tasks",

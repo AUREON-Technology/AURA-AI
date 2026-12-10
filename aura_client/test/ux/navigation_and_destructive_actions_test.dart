@@ -101,6 +101,14 @@ void main() {
       }
     });
 
+    // WP-04 / FR-002: the IDE's Tasks panel opens a task here, and so does a tap on a plan-ready or
+    // approval-needed alert. Without this a task waiting for the person had no screen on Windows or Linux.
+    test('desktop: the Tasks pages the IDE panel and a task alert open', () async {
+      for (final location in ['/engineer-tasks', '/engineer-tasks/t-1', '/engineer-tasks/new']) {
+        expect(await redirect(location, desktop: true), isNull, reason: location);
+      }
+    });
+
     test('desktop: every other screen goes to the IDE', () async {
       for (final location in ['/chat', '/engineer-history', '/life', '/knowledge']) {
         expect(await redirect(location, desktop: true), '/ide', reason: location);
