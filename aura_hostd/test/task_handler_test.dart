@@ -77,6 +77,28 @@ void main() {
       );
     });
 
+    test('a write or multi-file write over a directory is refused the same way, on every platform',
+        () async {
+      // The same check that refuses a pipe; a directory is the non-regular file Windows can make.
+      roots.setTrusted(workspaceDir.path, true);
+      Directory(p.join(workspaceDir.path, 'out')).createSync();
+      await expectLater(
+        handler.writeFile({'path': 'out', 'content': 'x'}),
+        throwsA(isA<RpcError>().having((e) => e.code, 'code', HostdErrorCode.notARegularFile)),
+      );
+      await expectLater(
+        handler.writeFiles({
+          'operations': [
+            {'path': 'fine.txt', 'content': 'a'},
+            {'path': 'out', 'content': 'b'},
+          ],
+        }),
+        throwsA(isA<RpcError>().having((e) => e.code, 'code', HostdErrorCode.notARegularFile)),
+      );
+      expect(File(p.join(workspaceDir.path, 'fine.txt')).existsSync(), isFalse,
+          reason: 'one bad operation writes nothing');
+    });
+
     test('a directory is refused by read_file as not a regular file', () async {
       Directory(p.join(workspaceDir.path, 'src')).createSync();
       await expectLater(

@@ -459,6 +459,7 @@ class TaskHandler {
     final resolved = _roots.requireContained(root, path);
     final protectedWrite = protectedGitWriteRefusal(resolved);
     if (protectedWrite != null) throw RpcError(protectedWrite.reason, code: protectedWrite.code);
+    _refuseUnlessRegularOrAbsent(resolved, path);
 
     // A remote task skips the trust tier and the desktop queue: approved on the remote device, or
     // refused (WP8). A desktop task ignores `confirmed`.
@@ -537,6 +538,7 @@ class TaskHandler {
       final absolute = _roots.requireContained(root, path);
       final protectedWrite = protectedGitWriteRefusal(absolute);
       if (protectedWrite != null) throw RpcError(protectedWrite.reason, code: protectedWrite.code);
+      _refuseUnlessRegularOrAbsent(absolute, path);
 
       final String finalContent;
       if (op.containsKey('content')) {
@@ -1161,6 +1163,15 @@ class TaskHandler {
     final orphaned = _orphaned.toList();
     await Future.wait([for (final tree in orphaned) tree.kill()]);
     return orphaned.length;
+  }
+
+  /// Audit D-P3: a write goes only to a regular file or a new one. In a trusted folder a write
+  /// takes no before-snapshot, so without this a pipe, socket or device at [absolute] was written
+  /// through or replaced (found by Host Daemon CI on Linux; Windows has no mkfifo).
+  void _refuseUnlessRegularOrAbsent(String absolute, String path) {
+    if (fileKind(absolute) == FileKind.other) {
+      throw RpcError(notARegularFileMessage(path), code: HostdErrorCode.notARegularFile);
+    }
   }
 
   /// A file's current text, or '' when there is none -- for a write's before/after snapshots.
