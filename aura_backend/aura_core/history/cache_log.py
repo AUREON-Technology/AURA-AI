@@ -52,12 +52,22 @@ class CacheLog:
     def _slot_key(self, owner: str, number: int) -> str:
         return f"{self._ns}:{owner_digest(owner)}:{number}"
 
-    async def append(self, owner: str, entry: Mapping[str, Any]) -> int:
+    async def append(self, owner: str, entry: Mapping[str, Any], *, strict: bool = False) -> int:
         """Store ``entry`` as this owner's newest and return its number. Raises on a cache
-        failure (the Redis adapter's ``incr`` does) -- callers that must not fail wrap it."""
+        failure (the Redis adapter's ``incr`` does) -- callers that must not fail wrap it.
+
+        ``strict`` also makes the slot write raise: ``set`` swallows a backend failure, so without it
+        the counter can advance over a slot that was never written. Used where a missing entry means
+        a task nobody can find (the task store)."""
         number = await self._cache.incr(self._seq_key(owner), ttl_s=_COUNTER_TTL_S)
         blob = json.dumps(dict(entry), separators=(",", ":"), default=str).encode("utf-8")
-        await self._cache.set(self._slot_key(owner, number), blob, ttl_s=self._ttl_s)
+        slot = self._slot_key(owner, number)
+        if strict:
+            current = await self._cache.get(slot)  # normally absent; an old entry under a reused number
+            if not await self._cache.compare_and_set(slot, current, blob, ttl_s=self._ttl_s):
+                raise RuntimeError("the log slot changed under the write")
+        else:
+            await self._cache.set(slot, blob, ttl_s=self._ttl_s)
         return int(number)
 
     async def recent(self, owner: str, limit: int | None = None) -> list[dict[str, Any]]:

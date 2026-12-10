@@ -374,6 +374,14 @@ class AgentTaskQueue:
         except Exception:  # pragma: no cover - never lets a metric touch a task
             logger.debug("task metrics unavailable", exc_info=True)
 
+    def _observe_lost(self) -> None:
+        if self._metrics is None:
+            return
+        try:
+            self._metrics.agent_tasks_total.labels(status=str(TaskStatus.FAILED), error_kind="lost").inc()
+        except Exception:  # pragma: no cover
+            logger.debug("task metrics unavailable", exc_info=True)
+
     @staticmethod
     def _waiting_since(task: AgentTask) -> datetime:
         """When a queued task became eligible to run: its ``run_at`` (a retry's backoff), else when
@@ -502,7 +510,11 @@ class AgentTaskQueue:
         try:
             task = await self._store.get(entry.owner, entry.task_id)
             if task is None:
-                logger.warning("a queued task's record is gone; dropping it")
+                # Evicted or expired while it waited: the caller was promised this task and there is
+                # no record left to mark failed. Loud and counted (error_kind "lost"), not just a line.
+                logger.error("a queued task's record is gone; dropping it (lost)",
+                             extra={"task": entry.task_id})
+                self._observe_lost()
                 outcome = TaskOutcome(status=TaskStatus.FAILED, release_reservation=True)
                 return
             if task.status != TaskStatus.QUEUED or task.cancel_requested:

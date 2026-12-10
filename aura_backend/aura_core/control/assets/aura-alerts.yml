@@ -528,6 +528,19 @@ groups:
             deploy that restarted workers mid-task; each of these may have taken effect (see
             error.details.outcome_unknown on the task).
 
+      - alert: AuraTasksLost
+        expr: sum(increase(aura_agent_tasks_total{error_kind="lost"}[1h])) > 0
+        for: 0m
+        labels: {severity: critical}
+        annotations:
+          summary: "An accepted agent task disappeared from the store before it ran"
+          description: >
+            A task was accepted (202) and its record was gone when its turn came, so the caller
+            will never see a result. The usual cause is the Redis that holds task records evicting
+            keys under memory pressure (maxmemory-policy allkeys-lru) or restarting without
+            persistence. Check Redis memory and evictions (INFO stats evicted_keys) and the
+            maxmemory-policy before anything else.
+
       - alert: AuraTasksDeadLettered
         expr: sum(increase(aura_agent_tasks_dead_lettered_total[1h])) > 0
         for: 0m
