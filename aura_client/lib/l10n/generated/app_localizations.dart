@@ -7716,6 +7716,12 @@ abstract class AppLocalizations {
   /// **'This file isn\'t text, so it can\'t be shown here.'**
   String get hostdCodeFileNotUtf8;
 
+  /// Host Daemon refusal/error shown in the desktop app (daemon code operator_secret_required)
+  ///
+  /// In en, this message translates to:
+  /// **'Only the AURA app that started the Host Daemon can do this. Stop the daemon and start it from this app (Host panel > Start), then try again.'**
+  String get hostdCodeOperatorSecretRequired;
+
   /// Host Daemon refusal/error shown in the desktop app (daemon code not_a_regular_file)
   ///
   /// In en, this message translates to:

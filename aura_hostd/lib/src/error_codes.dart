@@ -91,6 +91,10 @@ abstract final class HostdErrorCode {
 
   // --- control_server.dart and the session managers behind it -------------------------------
   static const unauthorized = 'unauthorized';
+
+  /// 403 (OD-5): an approval, grant/trust, remote-control switch, pairing or push needs the
+  /// per-launch secret only the app that started the daemon holds; the control token is not enough.
+  static const operatorSecretRequired = 'operator_secret_required';
   /// DNS rebinding (INT-037): the request's Host is not the loopback interface.
   static const hostNotLoopback = 'host_not_loopback';
   static const noSuchEndpoint = 'no_such_endpoint';
@@ -196,6 +200,7 @@ abstract final class HostdErrorCode {
     rootDenylisted,
     outsideWorkspace,
     unauthorized,
+    operatorSecretRequired,
     noSuchEndpoint,
     internalError,
     missingParameter,

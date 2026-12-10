@@ -4592,6 +4592,10 @@ class AppLocalizationsEn extends AppLocalizations {
       'This file isn\'t text, so it can\'t be shown here.';
 
   @override
+  String get hostdCodeOperatorSecretRequired =>
+      'Only the AURA app that started the Host Daemon can do this. Stop the daemon and start it from this app (Host panel > Start), then try again.';
+
+  @override
   String get hostdCodeNotARegularFile =>
       'This isn\'t a regular file (it\'s a folder, pipe or device), so it can\'t be read or written here.';
 

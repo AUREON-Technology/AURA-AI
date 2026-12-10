@@ -31,6 +31,7 @@ String hostdCodeMessage(String? code, String fallback, {String? detail, AppLocal
     'root_denylisted' => t.hostdCodeRootDenylisted,
     'outside_workspace' => t.hostdCodeOutsideWorkspace,
     'unauthorized' => t.hostdCodeUnauthorized,
+    'operator_secret_required' => t.hostdCodeOperatorSecretRequired,
     'no_such_endpoint' => t.coreHostdOutOfDate,
     'internal_error' => t.hostdCodeInternalError(quoted),
     'missing_parameter' => t.hostdCodeMissingParameter,

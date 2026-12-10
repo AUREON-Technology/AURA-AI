@@ -1268,6 +1268,7 @@
   "hostdCodeRootNotGranted": "الفولدر ده مبقاش من مساحات الشغل بتاعتك. ضيفه تاني وجرّب تاني.",
   "hostdCodePathNotFound": "الملف أو الفولدر ده مش موجود.",
   "hostdCodeFileNotUtf8": "الملف ده مش نص، علشان كده مينفعش يتعرض هنا.",
+  "hostdCodeOperatorSecretRequired": "تطبيق AURA اللي شغّل الـ Host Daemon هو بس اللي يقدر يعمل ده. وقّف الـ daemon وشغّله من التطبيق ده (لوحة Host > تشغيل)، وبعدين جرّب تاني.",
   "hostdCodeNotARegularFile": "ده مش ملف عادي (فولدر أو pipe أو جهاز)، علشان كده مينفعش يتقري أو يتكتب هنا.",
   "hostdCodeApprovalNotFound": "الطلب ده اترد عليه قبل كده أو انتهت مدته.",
   "hostdCodeNotAGitRepository": "الفولدر ده مش ريبو Git.",

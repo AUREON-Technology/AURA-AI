@@ -99,6 +99,8 @@ class _Connection {
   }
 }
 
+const _testOperatorSecret = 'test-operator-secret';
+
 class _Control {
   _Control(this.port, this.token);
 
@@ -109,6 +111,7 @@ class _Control {
   Future<(int, Map<String, dynamic>)> request(String method, String path, {Map<String, Object?>? body}) async {
     final request = await _client.openUrl(method, Uri.parse('http://127.0.0.1:$port$path'));
     request.headers.set(HttpHeaders.authorizationHeader, 'Bearer $token');
+    request.headers.set(operatorSecretHeader, _testOperatorSecret); // OD-5
     if (body != null) {
       request.headers.contentType = ContentType.json;
       request.write(jsonEncode(body));
@@ -177,6 +180,7 @@ void main() {
       ),
     );
     controlServer = ControlServer(
+      operatorSecret: _testOperatorSecret,
       workspaceStore: workspaceStore,
       configStore: configStore,
       onPaired: (_) => backend.restart(),

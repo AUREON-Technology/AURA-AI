@@ -4636,6 +4636,10 @@ class AppLocalizationsAr extends AppLocalizations {
       'الملف ده مش نص، علشان كده مينفعش يتعرض هنا.';
 
   @override
+  String get hostdCodeOperatorSecretRequired =>
+      'تطبيق AURA اللي شغّل الـ Host Daemon هو بس اللي يقدر يعمل ده. وقّف الـ daemon وشغّله من التطبيق ده (لوحة Host > تشغيل)، وبعدين جرّب تاني.';
+
+  @override
   String get hostdCodeNotARegularFile =>
       'ده مش ملف عادي (فولدر أو pipe أو جهاز)، علشان كده مينفعش يتقري أو يتكتب هنا.';
 

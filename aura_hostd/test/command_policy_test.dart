@@ -722,6 +722,9 @@ void mainShellEscape() {
       r'C:\Windows\System32\cmd.exe /c dir',
       'pwsh -Command Get-ChildItem',
       'powershell -enc AAAA',
+      // OD-5: the daemon's own CLI (grant, trust, pair) is never run unasked.
+      'aura_hostd trust /',
+      './build/aura_hostd.exe grant ..',
     ]) {
       test('holds `$command`', () {
         final verdict = trusted(command);

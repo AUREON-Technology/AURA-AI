@@ -6146,6 +6146,10 @@
   "@hostdCodeFileNotUtf8": {
     "description": "Host Daemon refusal/error shown in the desktop app (daemon code file_not_utf8)"
   },
+  "hostdCodeOperatorSecretRequired": "Only the AURA app that started the Host Daemon can do this. Stop the daemon and start it from this app (Host panel > Start), then try again.",
+  "@hostdCodeOperatorSecretRequired": {
+    "description": "Host Daemon refusal/error shown in the desktop app (daemon code operator_secret_required)"
+  },
   "hostdCodeNotARegularFile": "This isn't a regular file (it's a folder, pipe or device), so it can't be read or written here.",
   "@hostdCodeNotARegularFile": {
     "description": "Host Daemon refusal/error shown in the desktop app (daemon code not_a_regular_file)"

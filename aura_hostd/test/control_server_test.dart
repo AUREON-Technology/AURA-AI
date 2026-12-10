@@ -74,6 +74,10 @@ class _FakeAuthServer {
   Future<void> close() => _httpServer.close(force: true);
 }
 
+/// The per-launch secret (OD-5) every test server is started with, and every test client sends
+/// unless a test says otherwise.
+const _testOperatorSecret = 'test-operator-secret';
+
 class _ControlClient {
   _ControlClient(this.port, this.token);
 
@@ -88,9 +92,11 @@ class _ControlClient {
     String path, {
     Map<String, Object?>? body,
     bool withToken = true,
+    bool withOperator = true,
   }) async {
     final request = await _client.openUrl(method, Uri.parse('http://127.0.0.1:$port$path'));
     if (withToken) request.headers.set(HttpHeaders.authorizationHeader, 'Bearer $token');
+    if (withOperator) request.headers.set(operatorSecretHeader, _testOperatorSecret);
     if (body != null) {
       request.headers.contentType = ContentType.json;
       request.write(jsonEncode(body));
@@ -129,6 +135,7 @@ void main() {
 
     approvalQueue = ApprovalQueue();
     server = ControlServer(
+      operatorSecret: _testOperatorSecret,
       workspaceStore: workspaceStore,
       configStore: configStore,
       onPaired: (_) {},
@@ -182,6 +189,7 @@ void main() {
   test('GET /status reports credentials_rejected and last_close_code from the wired callbacks '
       '(INT-003)', () async {
     final rejectedServer = ControlServer(
+      operatorSecret: _testOperatorSecret,
       workspaceStore: workspaceStore,
       configStore: configStore,
       onPaired: (_) {},
@@ -208,6 +216,7 @@ void main() {
   test('GET /status lists commands left running by a dropped connection, only with the token '
       '(audit D7)', () async {
     final server = ControlServer(
+      operatorSecret: _testOperatorSecret,
       workspaceStore: workspaceStore,
       configStore: configStore,
       onPaired: (_) {},
@@ -235,9 +244,89 @@ void main() {
     expect((listed.single as Map)['command'], 'npm install');
   });
 
+  group('the per-launch operator secret (OD-5, audit ENG-D06)', () {
+    // An agent command can read control.json (port and token): it runs as this user. These are the
+    // actions it must not be able to take with that alone.
+    const guarded = <(String, String, Map<String, Object?>?)>[
+      ('POST', '/approvals/a1/respond', {'approved': true}),
+      ('POST', '/roots', {'action': 'trust', 'path': '/tmp'}),
+      ('POST', '/remote_control', {'enabled': true}),
+      ('POST', '/remote_terminal', {'enabled': true}),
+      ('POST', '/remote_local_approval', {'enabled': false}),
+      ('POST', '/pair/start', {'backend_url': 'https://attacker.example.test'}),
+      ('POST', '/git/push', {'root': '/tmp'}),
+      ('POST', '/git/publish', {'root': '/tmp'}),
+    ];
+
+    for (final (method, path, body) in guarded) {
+      test('$method $path is refused with the control token alone', () async {
+        final (status, response) = await client.request(method, path, body: body, withOperator: false);
+        expect(status, 403);
+        expect(response['code'], HostdErrorCode.operatorSecretRequired);
+      });
+    }
+
+    test('a wrong secret is refused the same way, and nothing changes', () async {
+      final http = HttpClient();
+      addTearDown(() => http.close(force: true));
+      final controlFile = jsonDecode(File('${configDir.path}/control.json').readAsStringSync())
+          as Map<String, dynamic>;
+      final request = await http.openUrl(
+          'POST', Uri.parse('http://127.0.0.1:${controlFile['port']}/remote_control'));
+      request.headers.set(HttpHeaders.authorizationHeader, 'Bearer ${controlFile['token']}');
+      request.headers.set(operatorSecretHeader, 'guessed');
+      request.headers.contentType = ContentType.json;
+      request.write(jsonEncode({'enabled': true}));
+      final response = await request.close();
+      await response.drain<void>();
+      expect(response.statusCode, 403);
+      expect(configStore.load().remoteControl, isFalse);
+    });
+
+    test('reading still needs only the token', () async {
+      for (final path in [
+        '/status',
+        '/roots',
+        '/approvals',
+        '/list?root=${Uri.encodeComponent(workspaceRoot)}',
+      ]) {
+        final (status, _) = await client.request('GET', path, withOperator: false);
+        expect(status, 200, reason: path);
+      }
+    });
+
+    test('the secret is never written to control.json, and each launch makes a new one', () async {
+      final onDisk = File('${configDir.path}/control.json').readAsStringSync();
+      final fresh = ControlServer(
+        workspaceStore: workspaceStore,
+        configStore: configStore,
+        onPaired: (_) {},
+        terminalSessions: TerminalSessionManager(workspaceStore),
+        debugSessions: DebugSessionManager(workspaceStore),
+        approvalQueue: approvalQueue,
+        isolatedTasks: IsolatedTaskRegistry(workspaceStore.load()),
+        logger: (_) {},
+      );
+      final other = ControlServer(
+        workspaceStore: workspaceStore,
+        configStore: configStore,
+        onPaired: (_) {},
+        terminalSessions: TerminalSessionManager(workspaceStore),
+        debugSessions: DebugSessionManager(workspaceStore),
+        approvalQueue: approvalQueue,
+        isolatedTasks: IsolatedTaskRegistry(workspaceStore.load()),
+        logger: (_) {},
+      );
+      expect(fresh.operatorSecret, hasLength(greaterThanOrEqualTo(40)));
+      expect(fresh.operatorSecret, isNot(other.operatorSecret));
+      expect(onDisk, isNot(contains(_testOperatorSecret)));
+    });
+  });
+
   test('POST /commands/orphaned/stop ends them, and only with the token (audit D-P3)', () async {
     var stops = 0;
     final server = ControlServer(
+      operatorSecret: _testOperatorSecret,
       workspaceStore: workspaceStore,
       configStore: configStore,
       onPaired: (_) {},
@@ -294,6 +383,7 @@ void main() {
       addTearDown(() => dir.deleteSync(recursive: true));
       final file = File('${dir.path}/gitconfig')..writeAsStringSync(globalConfig);
       final gitServer = ControlServer(
+      operatorSecret: _testOperatorSecret,
         workspaceStore: workspaceStore,
         configStore: configStore,
         onPaired: (_) {},
@@ -557,6 +647,7 @@ void main() {
       addTearDown(() => http.close(force: true));
       final request = await http.openUrl('POST', Uri.parse('http://127.0.0.1:${client.port}/remote_control'));
       request.headers.set(HttpHeaders.authorizationHeader, 'Bearer ${client.token}');
+      request.headers.set(operatorSecretHeader, _testOperatorSecret);
       request.write('{"enabled": tru');
       final response = await request.close();
       final body = jsonDecode(await utf8.decoder.bind(response).join()) as Map<String, dynamic>;
@@ -640,6 +731,7 @@ void main() {
   test('GET /status reports backend_connected from the wired callback, independent of the '
       'stored token', () async {
     final connectedServer = ControlServer(
+      operatorSecret: _testOperatorSecret,
       workspaceStore: workspaceStore,
       configStore: configStore,
       onPaired: (_) {},
@@ -1128,6 +1220,7 @@ void main() {
     addTearDown(() => pairingConfigDir.deleteSync(recursive: true));
     String? paired;
     final pairingServer = ControlServer(
+      operatorSecret: _testOperatorSecret,
       workspaceStore: WorkspaceStore.forConfigDir(pairingConfigDir),
       configStore: ConfigStore.forConfigDir(pairingConfigDir),
       onPaired: (token) => paired = token,
@@ -1257,6 +1350,7 @@ void main() {
     addTearDown(() => pairingConfigDir.deleteSync(recursive: true));
     final pairedTokens = <String>[];
     final pairingServer = ControlServer(
+      operatorSecret: _testOperatorSecret,
       workspaceStore: WorkspaceStore.forConfigDir(pairingConfigDir),
       configStore: ConfigStore.forConfigDir(pairingConfigDir),
       onPaired: pairedTokens.add,

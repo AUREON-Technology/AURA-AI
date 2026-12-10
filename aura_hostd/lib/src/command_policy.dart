@@ -905,6 +905,8 @@ PolicyRefusal? shellEscapeRefusal(String command) {
     }
     final hasScriptFile = args.any((a) => !a.startsWith('-') && !a.startsWith('/'));
     if (program == 'eval') return held('uses `eval`');
+    // OD-5: the daemon's own CLI grants, trusts and pairs -- never something to run unasked.
+    if (program == 'aura_hostd') return held('runs aura_hostd, which changes what the agent may do');
     if (program == 'source' || program == '.') {
       if (afterPipe || args.isEmpty) return held('sources code it reads from a pipe');
       continue;

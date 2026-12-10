@@ -79,6 +79,8 @@ const _daemonErrorCodes = [
   'already_a_git_repo',
   'git_init_failed',
   'approval_queue_full',
+  // OD-5: an approval, grant/trust, switch, pairing or push from an app that did not start it.
+  'operator_secret_required',
   // Audit D-P3: a read or write of a pipe, socket, device or folder.
   'not_a_regular_file',
 ];
