@@ -299,6 +299,13 @@ class Metrics:
             "Unix time a scheduled job last ran without reporting a failure; 0 when it never has.",
             ("job",), multiprocess_mode="livemostrecent",
         )
+        # ADR-075: 1 when this gateway found another replica's live lease. livemax: any worker
+        # that saw it says so.
+        self.gateway_replica_conflict = self._gauge(
+            "gateway_replica_conflict",
+            "1 when another gateway replica holds the single-replica lease (ADR-075), else 0.",
+            multiprocess_mode="livemax",
+        )
         self.background_job_stale = self._gauge(
             "background_job_stale",
             "1 when a scheduled job has not succeeded for three of its intervals (or, never having run, "

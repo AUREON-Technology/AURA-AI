@@ -3193,6 +3193,8 @@ class ReleaseSettings:
     app_version: str = "3.0.0"
     #: Contract version the Control Plane requires of an Inference Plane it talks to.
     inference_contract: str = "openai-compatible/v1"
+    #: This process's replica (ADR-075). Deliberately left out of ``to_public_dict``.
+    replica_id: str = ""
 
     #: Commit-SHA variables set by a PaaS build, tried in order when no build arg was passed.
     #: These are read from the bare environment, not through the AURA_ prefix, because the
@@ -3214,6 +3216,13 @@ class ReleaseSettings:
         "VERCEL_GIT_COMMIT_REF",
         "GITHUB_REF",
     )
+    #: Which replica of the service this process belongs to (ADR-075), for the single-replica lease.
+    #: Read bare like the SHA variables above; the host name is the last resort, so it is never empty.
+    PLATFORM_REPLICA_VARS: ClassVar[tuple[str, ...]] = (
+        "RAILWAY_REPLICA_ID",
+        "FLY_MACHINE_ID",
+        "HOSTNAME",
+    )
     PLATFORM_DEPLOY_VARS: ClassVar[tuple[str, ...]] = (
         "RAILWAY_DEPLOYMENT_ID",
         "RENDER_SERVICE_ID",
@@ -3232,6 +3241,12 @@ class ReleaseSettings:
                 return value
         return ""
 
+    @staticmethod
+    def _host_name() -> str:
+        import platform
+
+        return platform.node() or "unknown"
+
     @classmethod
     def from_env(cls) -> "ReleaseSettings":
         return cls(
@@ -3248,6 +3263,11 @@ class ReleaseSettings:
             app_version=_env("APP_VERSION", "3.0.0") or "3.0.0",
             inference_contract=(
                 _env("INFERENCE_CONTRACT", "openai-compatible/v1") or "openai-compatible/v1"
+            ),
+            replica_id=(
+                (_env("REPLICA_ID", "") or "").strip()
+                or cls._first_set(cls.PLATFORM_REPLICA_VARS)
+                or cls._host_name()
             ),
         )
 

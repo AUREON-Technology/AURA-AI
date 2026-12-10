@@ -4023,6 +4023,10 @@ def build_app(
         # Informational only: a stopped background plane is an alert (ADR-074), not a reason to take
         # this gateway out of rotation, so it never touches ``healthy``.
         health["background"] = await background_readiness(container)
+        # ADR-075, informational like the block above. The replica ids stay out of this public
+        # payload; the gauge and the alert carry the fact.
+        replicas = await replica_readiness(container)
+        health["replicas"] = {k: v for k, v in replicas.items() if k in ("single", "other_age_s", "error")}
         return JSONResponse(
             status_code=200 if health["healthy"] else 503, content=health
         )
@@ -4099,7 +4103,33 @@ async def refresh_scrape_gauges(container: Any) -> None:
         guarded("cloud sandbox", refresh_cloud_gauges),
         guarded("task queue", _refresh_task_queue_gauges),
         guarded("background plane", _refresh_background_gauges),
+        guarded("replicas", _refresh_replica_gauges),
     )
+
+
+async def replica_readiness(container: Any) -> dict[str, Any]:
+    """Take or refresh this replica's lease and report a second replica (ADR-075). Never raises."""
+    from ..observability.replicas import check_single_replica
+
+    cache = getattr(container, "cache_backend", None)
+    if cache is None:
+        return {"error": "no_cache"}
+    try:
+        return await asyncio.wait_for(
+            check_single_replica(
+                cache, replica=container.settings.release.replica_id, now=container.clock.now().timestamp(),
+            ),
+            timeout=SCRAPE_REFRESH_TIMEOUT_S,
+        )
+    except Exception:
+        logger.warning("single-replica lease could not be checked", exc_info=True)
+        return {"error": "unavailable"}
+
+
+async def _refresh_replica_gauges(container: Any) -> None:
+    status = await replica_readiness(container)
+    if "error" not in status:
+        container.metrics.gateway_replica_conflict.set(0 if status["single"] else 1)
 
 
 async def background_readiness(container: Any) -> dict[str, Any]:
