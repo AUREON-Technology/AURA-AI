@@ -114,6 +114,20 @@ groups:
             Beat schedules it but no worker has run it to success (or it reports status error every
             time). Check worker-realtime's log for the task, and /health/ready's background block.
 
+      # ADR-075: the gateway keeps per-process state that is not shared across replicas, so it must
+      # run as one replica. A rolling deploy overlaps two for a minute or two; this waits far longer.
+      # max_over_time because a scrape lands on either replica, and only the newer one sees the other.
+      - alert: AuraGatewayMultipleReplicas
+        expr: max(max_over_time(aura_gateway_replica_conflict[5m])) == 1
+        for: 15m
+        labels: {severity: warning}
+        annotations:
+          summary: "More than one gateway replica is running"
+          description: >
+            Agent tasks, LLM admission and several caps are per process (ADR-075), so a second
+            replica multiplies limits and loses tasks on restart. Set the AURA-AI service back to
+            one replica, or finish ADR-075's exit criteria before scaling out.
+
   - name: aura-security
     rules:
       # SEC-05 was invisible partly because nothing reported it. This is the one-line rule
