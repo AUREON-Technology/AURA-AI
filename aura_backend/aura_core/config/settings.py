@@ -145,6 +145,23 @@ def _env(key: str, default: str | None = None) -> str | None:
     return os.environ.get(f"AURA_{key}", default)
 
 
+#: R15 (owner decision 2026-12-10): one user may hold at most 2 of the 4 tool slots in staging and
+#: production, so one user's burst (or a burst of their unattended runs) cannot stall everyone else.
+PRODUCTION_USER_MAX_PARALLEL = 2
+
+
+def _default_user_max_parallel() -> int:
+    """The per-user tool-slot default when ``AURA_TOOLS_USER_MAX_PARALLEL`` is unset: R15's 2 in a
+    staging or production environment, 0 (one shared pool) anywhere else. An unknown
+    ``AURA_ENVIRONMENT`` is left to ``AuraSettings.from_env`` to refuse."""
+    raw = (_env("ENVIRONMENT", "local") or "local").lower()
+    try:
+        production_like = Environment(raw).is_production_like
+    except ValueError:
+        production_like = False
+    return PRODUCTION_USER_MAX_PARALLEL if production_like else 0
+
+
 def _embedding_prefix(kind: str) -> str:
     """``AURA_EMBEDDING_<kind>_PREFIX`` if set (even to empty), else the model family's own:
     ``query: `` / ``passage: `` for E5 models, nothing for anything else."""
@@ -1261,9 +1278,11 @@ class ToolSettings:
     max_parallel: int = 4
     #: Per-user share of ``max_parallel`` (audit problem 8): at most this many of one user's tool
     #: calls run at once in this process; the rest wait, and wait *without* holding a shared slot,
-    #: so one user's burst can no longer fill every slot and starve everyone else. ``0`` (the
-    #: default) keeps the old single shared pool. No value is chosen here: it is a capacity
-    #: decision (see docs/architecture/061-per-user-tool-concurrency.md). Must be <= max_parallel.
+    #: so one user's burst can no longer fill every slot and starve everyone else. ``0`` keeps the
+    #: old single shared pool. Unset, staging and production use 2 of the 4 slots (owner decision
+    #: R15, 2026-12-10; finding TL-009) and every other environment 0; an explicit
+    #: ``AURA_TOOLS_USER_MAX_PARALLEL`` always wins (docs/architecture/061-per-user-tool-concurrency.md).
+    #: Must be <= max_parallel.
     user_max_parallel: int = 0
     require_confirmation_for_side_effects: bool = True
     #: Directory ``list_files`` / ``read_file`` are confined to (``tools/builtin.py::build_file_tools``).
@@ -1322,7 +1341,8 @@ class ToolSettings:
             max_calls_per_turn=_int("TOOLS_MAX_CALLS_PER_TURN", 6, minimum=0, maximum=50),
             default_timeout_s=_float("TOOLS_DEFAULT_TIMEOUT_S", 15.0, minimum=0.5),
             max_parallel=_int("TOOLS_MAX_PARALLEL", 4, minimum=1, maximum=32),
-            user_max_parallel=_int("TOOLS_USER_MAX_PARALLEL", 0, minimum=0, maximum=32),
+            user_max_parallel=_int("TOOLS_USER_MAX_PARALLEL", _default_user_max_parallel(),
+                                   minimum=0, maximum=32),
             require_confirmation_for_side_effects=_bool("TOOLS_REQUIRE_CONFIRMATION", True),
             files_root=(_env("TOOLS_FILES_ROOT", "") or "").strip(),
             files_per_user=_bool("TOOLS_FILES_PER_USER", False),

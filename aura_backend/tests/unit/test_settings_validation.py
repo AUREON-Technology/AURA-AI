@@ -568,3 +568,33 @@ class TestSharedFilesRootInProduction:
         env.setenv("AURA_ENVIRONMENT", "production")
         env.delenv("AURA_TOOLS_FILES_ROOT", raising=False)
         assert not self._refused(AuraSettings.from_env())
+
+
+class TestPerUserToolSlotsDefault:
+    """R15 / TL-009 (owner decision 2026-12-10): in staging and production one user holds at most 2 of
+    the 4 tool slots unless the operator says otherwise; elsewhere the single shared pool stays."""
+
+    @pytest.mark.parametrize("environment,expected", [
+        ("production", 2), ("staging", 2), ("local", 0), ("development", 0),
+    ])
+    def test_the_default_depends_on_the_environment(self, env, environment: str, expected: int) -> None:
+        env.setenv("AURA_ENVIRONMENT", environment)
+        env.delenv("AURA_TOOLS_USER_MAX_PARALLEL", raising=False)
+        assert AuraSettings.from_env().tools.user_max_parallel == expected
+
+    def test_an_explicit_value_always_wins(self, env) -> None:
+        env.setenv("AURA_ENVIRONMENT", "production")
+        env.setenv("AURA_TOOLS_USER_MAX_PARALLEL", "0")
+        assert AuraSettings.from_env().tools.user_max_parallel == 0
+        env.setenv("AURA_TOOLS_USER_MAX_PARALLEL", "3")
+        assert AuraSettings.from_env().tools.user_max_parallel == 3
+
+    def test_the_production_default_fits_inside_the_pool(self, env) -> None:
+        from aura_core.config.settings import PRODUCTION_USER_MAX_PARALLEL
+
+        env.setenv("AURA_ENVIRONMENT", "production")
+        env.delenv("AURA_TOOLS_USER_MAX_PARALLEL", raising=False)
+        env.delenv("AURA_TOOLS_MAX_PARALLEL", raising=False)
+        tools = AuraSettings.from_env().tools
+        assert PRODUCTION_USER_MAX_PARALLEL == 2 and tools.max_parallel == 4
+        assert tools.user_max_parallel <= tools.max_parallel
