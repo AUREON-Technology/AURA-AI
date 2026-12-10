@@ -34,6 +34,13 @@ gains nothing.
    of an older commit, only for a workflow that declared a commit input; otherwise the answer is a revert PR.
    A restart is a redeploy of the same ref. No tool holds a Railway deploy token or an SSH key.
 
+**Who may read (amended 2026-12-10, TL-001; owner decisions D-2, F-1).** `check_platform_health`,
+`query_telemetry` and `list_workflow_runs` require the `ops_read` capability. Only roles listed in
+`AURA_OPS_READ_ROLES` (default `SuperAdmin,Developer`) hold it, and that list is independent of
+`AURA_ENGINEER_AGENT_ROLES`, so opening the Engineer to a role never opens the operator's telemetry to it.
+Before this, the three read tools declared no capability and were offered to every signed-in user wherever an
+`AURA_OPS_*` source was set. Startup refuses `User` in the list. The deploy tools keep `engineer_agent`.
+
 ## Limits
 
 * The agent cannot deploy anything the CI workflow cannot: today `control-plane-deploy.yml` has no inputs (no

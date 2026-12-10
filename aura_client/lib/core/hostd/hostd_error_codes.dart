@@ -31,6 +31,7 @@ String hostdCodeMessage(String? code, String fallback, {String? detail, AppLocal
     'root_denylisted' => t.hostdCodeRootDenylisted,
     'outside_workspace' => t.hostdCodeOutsideWorkspace,
     'unauthorized' => t.hostdCodeUnauthorized,
+    'operator_secret_required' => t.hostdCodeOperatorSecretRequired,
     'no_such_endpoint' => t.coreHostdOutOfDate,
     'internal_error' => t.hostdCodeInternalError(quoted),
     'missing_parameter' => t.hostdCodeMissingParameter,
@@ -57,6 +58,7 @@ String hostdCodeMessage(String? code, String fallback, {String? detail, AppLocal
     // Trust-tier, remote-control and isolation refusals (WP3, WP8; D-06, D-10b, D-10c).
     'git_push_needs_approval' => t.hostdCodeGitPushNeedsApproval,
     'path_outside_trusted_folder' => t.hostdCodePathOutsideTrustedFolder,
+    'shell_escape_needs_approval' => t.hostdCodeShellEscapeNeedsApproval,
     'remote_command_needs_confirmation' => t.hostdCodeRemoteCommandNeedsConfirmation,
     'protected_git_dir_file' => t.hostdCodeProtectedGitDirFile,
     'protected_git_internals' => t.hostdCodeProtectedGitInternals,

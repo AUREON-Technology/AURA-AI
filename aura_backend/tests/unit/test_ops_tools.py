@@ -79,15 +79,19 @@ def backend():
     b.close()
 
 
-def ctx() -> ToolContext:
-    return ToolContext(user_id=UserId("u"), correlation_id="c", deadline_s=60.0, capabilities=("engineer_agent",))
+#: A staff caller: the Engineer grant (deploy tools) plus the operator read grant (TL-001).
+STAFF = ("engineer_agent", "ops_read")
 
 
-async def call(tools, name: str, **args):
+def ctx(capabilities: tuple[str, ...] = STAFF) -> ToolContext:
+    return ToolContext(user_id=UserId("u"), correlation_id="c", deadline_s=60.0, capabilities=capabilities)
+
+
+async def call(tools, name: str, *, capabilities: tuple[str, ...] = STAFF, **args):
     registry = ToolRegistry(policy=ToolPolicy())
     registry.register_all(tools)
     result, _ = await registry.execute(
-        ToolCall(id=ToolCallId("t"), name=name, arguments=args), ctx(), capabilities=("engineer_agent",))
+        ToolCall(id=ToolCallId("t"), name=name, arguments=args), ctx(capabilities), capabilities=capabilities)
     return result
 
 
@@ -671,3 +675,86 @@ def test_requests_carry_an_explicit_user_agent_not_urllibs_default() -> None:
     from aura_core.tools import ops as ops_module
 
     assert ops_module._UA and "urllib" not in ops_module._UA.lower()
+
+
+class TestOperatorReadToolsAreStaffOnly:
+    """TL-001 (owner decisions D-2, F-1, 2026-12-10): the operator read tools see the operator's own
+    logs, metrics and CI, which hold every tenant's data. Only roles in ``AURA_OPS_READ_ROLES``
+    (default SuperAdmin, Developer) get ``ops_read``; nobody else is offered or may run them."""
+
+    READ_TOOLS = ("check_platform_health", "query_telemetry", "list_workflow_runs")
+
+    def every_read_tool(self, backend, github):
+        return [*build_ops_tools(platform_origins=[backend.url], loki_url=backend.url, allow_insecure_http=True),
+                *deploy(github)]
+
+    def test_the_capability_string_matches_the_role_grant(self) -> None:
+        from aura_core.security.role_capabilities import OPS_READ
+        from aura_core.tools.ops import OPS_READ_CAPABILITY
+
+        assert OPS_READ == OPS_READ_CAPABILITY == "ops_read"
+
+    def test_each_read_tool_requires_ops_read(self, backend, github) -> None:
+        specs = {t.spec.name: t.spec for t in self.every_read_tool(backend, github)}
+        for name in self.READ_TOOLS:
+            assert specs[name].required_capability == "ops_read", name
+
+    def test_default_roles_staff_get_it_users_and_admins_do_not(self) -> None:
+        from aura_core.config.settings import SecuritySettings
+        from aura_core.security.role_capabilities import capabilities_for_role
+
+        security = SecuritySettings()
+        assert security.ops_read_roles == ("SuperAdmin", "Developer")
+        assert "ops_read" in capabilities_for_role(security, "SuperAdmin")
+        assert "ops_read" in capabilities_for_role(security, "Developer")
+        for role in ("User", "Admin", ""):
+            assert "ops_read" not in capabilities_for_role(security, role), role
+
+    def test_the_engineer_grant_never_carries_ops_read(self) -> None:
+        """F-1: opening the Engineer to a role (even a customer one) must not open telemetry to it."""
+        from aura_core.config.settings import SecuritySettings
+        from aura_core.security.role_capabilities import capabilities_for_role
+
+        security = SecuritySettings(engineer_agent_roles=("User", "Developer"), ops_read_roles=())
+        for role in ("User", "Developer"):
+            caps = capabilities_for_role(security, role)
+            assert "engineer_agent" in caps and "ops_read" not in caps, role
+
+    def test_the_env_list_overrides_the_default(self, monkeypatch) -> None:
+        from aura_core.config.settings import SecuritySettings
+
+        monkeypatch.setenv("AURA_OPS_READ_ROLES", "SuperAdmin")
+        assert SecuritySettings.from_env().ops_read_roles == ("SuperAdmin",)
+        monkeypatch.delenv("AURA_OPS_READ_ROLES")
+        assert SecuritySettings.from_env().ops_read_roles == ("SuperAdmin", "Developer")
+
+    def test_a_caller_without_ops_read_is_not_offered_the_tools(self, backend, github) -> None:
+        registry = ToolRegistry(policy=ToolPolicy())
+        registry.register_all(self.every_read_tool(backend, github))
+        for caps in ((), ("engineer_agent",), ("admin.act",)):
+            offered = {s.name for s in registry.available(capabilities=caps)}
+            assert not offered & set(self.READ_TOOLS), (caps, offered)
+        staff = {s.name for s in registry.available(capabilities=("ops_read",))}
+        assert set(self.READ_TOOLS) <= staff
+
+    async def test_a_direct_call_without_ops_read_is_refused_and_reaches_nothing(self, backend, github) -> None:
+        tools = self.every_read_tool(backend, github)
+        before = len(backend.requests)
+        for caps in ((), ("engineer_agent",)):
+            telemetry = await call(tools, "query_telemetry", capabilities=caps, source="logs", query='{app="x"}')
+            health = await call(tools, "check_platform_health", capabilities=caps)
+            runs = await call(tools, "list_workflow_runs", capabilities=caps, workflow="deploy-backend.yml")
+            for result in (telemetry, health, runs):
+                assert not result.ok, (caps, result.content)
+        assert len(backend.requests) == before, "a refused call must not touch the operator's backends"
+
+    def test_startup_refuses_user_in_the_ops_read_roles(self) -> None:
+        from dataclasses import replace
+
+        from aura_core.config.settings import AuraSettings
+
+        settings = AuraSettings.from_env()
+        settings = replace(settings, security=replace(settings.security, ops_read_roles=("SuperAdmin", "User")))
+        with pytest.raises(ConfigurationError) as exc:
+            settings.validate()
+        assert any("AURA_OPS_READ_ROLES" in p for p in exc.value.details["problems"])

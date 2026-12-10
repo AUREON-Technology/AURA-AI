@@ -247,9 +247,25 @@ alone is 510 lines. The design says "every stage is a class behind an interface"
    - an allowlist of callers of `ProviderRouter.complete/stream` outside `kernel/`
    - a ban on `httpx`, `requests` and `socket` in engine packages at any scope, providers
      excepted
+
+   *Built 2026-12-10 as ratchets* in `aura_backend/tests/architecture/test_engine_boundaries.py`.
+   Each test lists today's cases with a reason, fails on a new one, and fails on an entry that no
+   longer matches. Today's cases:
+   - one load-time cycle, `evaluation` ↔ `tools`;
+   - one four-package dependency knot, which no further package may join;
+   - 14 router callers outside the kernel, one of them the documented `POST /complete` bypass;
+   - 12 engine modules with network imports (`llm/providers/` excluded).
+
+   Each check was proven to fail on a planted violation.
 4. **R4 — Write the replica constraint down.** Until R6 lands, record "one gateway replica" as an
    explicit constraint (in an ADR and a startup check), so nobody scales it out and silently
    multiplies caps.
+
+   *Built 2026-12-10* as [ADR-075](../architecture/075-single-gateway-replica.md). A second
+   replica is detected through a lease in Redis, not refused, because a rolling deploy runs two
+   briefly. It appears in `/health/ready`'s `replicas` block and in
+   `aura_gateway_replica_conflict`, and `AuraGatewayMultipleReplicas` fires after 15 minutes.
+   ADR-075's exit criteria are R6.
 
 ### Next (one to two months): pay down the hotspots
 

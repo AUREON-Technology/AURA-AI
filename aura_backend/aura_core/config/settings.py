@@ -1553,6 +1553,13 @@ class SecuritySettings:
     #: system. Empty by default for the same reason as `engineer_agent_roles`: which staff may
     #: query that system through AURA is a per-deployment decision.
     project_data_roles: tuple[str, ...] = ()
+    #: Roles granted the "ops_read" capability -- the gate on the operator read tools
+    #: (query_telemetry, check_platform_health, list_workflow_runs), which read the operator's own
+    #: logs, metrics and CI with the operator's tokens and so see every tenant's data (TL-001).
+    #: Staff only, and deliberately separate from `engineer_agent_roles`: granting a role the
+    #: Engineer never grants it the operator's telemetry (owner decisions D-2, F-1, 2026-12-10).
+    #: Startup refuses "User" here (``AuraSettings.validate``).
+    ops_read_roles: tuple[str, ...] = ("SuperAdmin", "Developer")
     #: Send the response header floor from the application itself. On by default: the nginx
     #: template is not in the path on every deploy target, and a Railway probe found the gateway
     #: serving no HSTS, XCTO, XFO, Referrer-Policy or Permissions-Policy at all. nginx strips the
@@ -1586,6 +1593,7 @@ class SecuritySettings:
             engineer_agent_roles=_list("ENGINEER_AGENT_ROLES", ()),
             engineer_for_customers=_bool("ENGINEER_FOR_CUSTOMERS", False),
             project_data_roles=_list("PROJECT_DATA_ROLES", ()),
+            ops_read_roles=_list("OPS_READ_ROLES", ("SuperAdmin", "Developer")),
             security_headers_enabled=_bool("SECURITY_HEADERS_ENABLED", True),
             content_security_policy=(_env("CONTENT_SECURITY_POLICY", "") or "").strip(),
             rate_limit_enabled=_bool("RATE_LIMIT_ENABLED", True),
@@ -3185,6 +3193,8 @@ class ReleaseSettings:
     app_version: str = "3.0.0"
     #: Contract version the Control Plane requires of an Inference Plane it talks to.
     inference_contract: str = "openai-compatible/v1"
+    #: This process's replica (ADR-075). Deliberately left out of ``to_public_dict``.
+    replica_id: str = ""
 
     #: Commit-SHA variables set by a PaaS build, tried in order when no build arg was passed.
     #: These are read from the bare environment, not through the AURA_ prefix, because the
@@ -3206,6 +3216,13 @@ class ReleaseSettings:
         "VERCEL_GIT_COMMIT_REF",
         "GITHUB_REF",
     )
+    #: Which replica of the service this process belongs to (ADR-075), for the single-replica lease.
+    #: Read bare like the SHA variables above; the host name is the last resort, so it is never empty.
+    PLATFORM_REPLICA_VARS: ClassVar[tuple[str, ...]] = (
+        "RAILWAY_REPLICA_ID",
+        "FLY_MACHINE_ID",
+        "HOSTNAME",
+    )
     PLATFORM_DEPLOY_VARS: ClassVar[tuple[str, ...]] = (
         "RAILWAY_DEPLOYMENT_ID",
         "RENDER_SERVICE_ID",
@@ -3224,6 +3241,12 @@ class ReleaseSettings:
                 return value
         return ""
 
+    @staticmethod
+    def _host_name() -> str:
+        import platform
+
+        return platform.node() or "unknown"
+
     @classmethod
     def from_env(cls) -> "ReleaseSettings":
         return cls(
@@ -3240,6 +3263,11 @@ class ReleaseSettings:
             app_version=_env("APP_VERSION", "3.0.0") or "3.0.0",
             inference_contract=(
                 _env("INFERENCE_CONTRACT", "openai-compatible/v1") or "openai-compatible/v1"
+            ),
+            replica_id=(
+                (_env("REPLICA_ID", "") or "").strip()
+                or cls._first_set(cls.PLATFORM_REPLICA_VARS)
+                or cls._host_name()
             ),
         )
 
@@ -3456,6 +3484,13 @@ class AuraSettings:
 
         if self.reasoning.default_plan_mode not in ("", "auto", "plan", "fast", "review"):
             problems.append("AURA_REASONING_DEFAULT_PLAN_MODE must be empty, auto, plan, fast or review")
+
+        if "User" in self.security.ops_read_roles:
+            # TL-001: the ops read tools see the operator's logs, metrics and CI, which hold every
+            # tenant's data. Granting them to the ordinary user role hands that to every account.
+            problems.append("AURA_OPS_READ_ROLES cannot contain User: query_telemetry, check_platform_health "
+                            "and list_workflow_runs read the operator's own telemetry, which holds every "
+                            "tenant's data; they are for staff roles only")
 
         if self.security.engineer_for_customers:
             # SaaS P1-E: a customer's Engineer runs on their own computer only. Each of these

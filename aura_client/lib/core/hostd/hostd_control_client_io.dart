@@ -15,6 +15,7 @@ import 'package:http/http.dart' as http;
 
 import 'hostd_config_paths_io.dart';
 import 'hostd_error_codes.dart';
+import 'hostd_operator_secret.dart';
 
 /// Thrown when `aura_hostd` isn't reachable at all -- no control file, or nothing listening on
 /// the port it names (the daemon crashed or was killed without cleaning up after itself).
@@ -108,8 +109,11 @@ class HostdControlClient {
       throw HostdControlUnavailable(currentL10n.coreHostdNotRunning);
     }
     final uri = Uri.parse('http://127.0.0.1:${endpoint.port}$path');
+    final operatorSecret = HostdOperatorSecret.value;
     final headers = <String, String>{
       if (authorize) 'Authorization': 'Bearer ${endpoint.token}',
+      // OD-5: only set when this app started the daemon; the routes that need it refuse without.
+      if (authorize && operatorSecret != null) hostdOperatorSecretHeader: operatorSecret,
       if (body != null) 'Content-Type': 'application/json',
     };
     final limit = timeout ?? _requestTimeout;

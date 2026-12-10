@@ -448,7 +448,9 @@ void main() {
       expect(file('b.txt').existsSync(), isFalse);
     });
 
-    test('a confirmed rename and delete apply without queueing on the desktop', () async {
+    test('a confirmed rename and delete apply without queueing on the desktop in a trusted folder',
+        () async {
+      store.save(store.load()..setTrusted(workspaceDir.path, true)); // OD-4: untrusted asks here too
       final taskId = await remoteTask();
       file('a.txt', 'a');
 

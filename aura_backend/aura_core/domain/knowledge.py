@@ -25,8 +25,10 @@ from .identifiers import ChunkId, DocumentId, UserId
 
 __all__ = [
     "DocumentStats",
+    "OWN_SOURCE_TYPES",
     "SourceType",
     "TrustTier",
+    "is_third_party",
     "LicenseStatus",
     "DEFAULT_ALLOWED_LICENSES",
     "DocumentStatus",
@@ -66,6 +68,35 @@ class SourceType(str, enum.Enum):
 
     def __str__(self) -> str:
         return self.value
+
+
+#: Sources whose text the user or AURA itself wrote. Every other source type -- Drive, the web,
+#: RSS, APIs, repositories, connectors, and any type added later -- is third-party text, and a
+#: turn that reads it is tainted (owner decisions D-8, F-3, 2026-12-10; finding TL-004). An
+#: allowlist, so a new source type is untrusted until someone decides otherwise.
+OWN_SOURCE_TYPES: frozenset[str] = frozenset({"upload", "conversation", "internal"})
+
+
+#: The operator-curated corpus's owner (``ports.storage.GLOBAL_OWNER``; spelled here because the
+#: domain imports nothing above it, pinned equal by ``tests/security/test_third_party_knowledge_taints.py``).
+_GLOBAL_OWNER = "global"
+
+
+def is_third_party(chunk: "Chunk", reader: object) -> bool:
+    """Whether ``chunk`` is text someone other than ``reader`` (the person whose turn this is)
+    wrote. Own only when both hold: the source type is one of :data:`OWN_SOURCE_TYPES`, and the
+    chunk sits in ``reader``'s personal scope or the operator's global corpus. A chunk under a team
+    scope (``workspace:<id>``) can be a teammate's upload -- chunks do not record the uploader -- so
+    it counts as third-party, as does any other person's. Unknown provenance counts as third-party
+    (fail closed): the cost is one extra confirmation, never an unconfirmed write."""
+    source = (chunk.metadata or {}).get("source_type")
+    if source is None or str(source) not in OWN_SOURCE_TYPES:
+        return True
+    owner = getattr(chunk.owner_id, "value", chunk.owner_id)
+    reader_id = getattr(reader, "value", reader)
+    if owner is None or not reader_id:
+        return True
+    return str(owner) not in (str(reader_id), _GLOBAL_OWNER)
 
 
 class TrustTier(int, enum.Enum):

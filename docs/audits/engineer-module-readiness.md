@@ -73,7 +73,7 @@ No P0 or P1 defect in code paths that can be exercised locally remains unfixed, 
 **Intended versus actual (deviations found):**
 - **`03-turn-pipeline.md` §3.3 was stale.** It drew the summary on SYSTEM. The code puts it on DATA, fenced with a nonce, even inside the system-role history message (`domain/context.py::render`). Fixed in the doc.
 - **`05-engineer-agent.md` implied the server path is chosen only when the desktop route does not apply.** In the code, *any* turn without a connected daemon fell to the server sandbox, including turns about a desktop folder (ENG-B05). The code is fixed and the doc now states the rule.
-- **The ADR-013 host-wide eviction policy predates customers.** It deletes the least recently used workspace *of anyone* on the shared Docker path. Customers can now reach the sandbox per request (ADR-072, `tools/cloud_gate.py`). The per-person path (`_open_for_person`) does not do this, but the shared path does. This is an owner decision (OD-1); only the disclosure was fixed.
+- **The ADR-013 host-wide eviction policy predates customers.** It deletes the least recently used workspace *of anyone* on the shared Docker path. Customers can now reach the sandbox per request (ADR-072, `tools/cloud_gate.py`). The per-person path (`_open_for_person`) does not do this, but the shared path does. This was an owner decision (OD-1). It was decided on 2026-12-10 ("refuse") and then fixed: see §7.2.
 
 ## 3. Feature inventory
 
@@ -170,7 +170,7 @@ Engineer-adjacent calls that were already there: the cloud-retention card (`/adm
 
 **Fixed:** ENG-D01, ENG-D03 and ENG-D07. ENG-D02 was suspected but disproved, and is now pinned by a test.
 
-**Open, owner decisions:** ENG-D04, D05, D06 (P1). See §7.
+**Owner decisions:** ENG-D04, D05 and D06 (P1) were decided on 2026-12-10 (OD-3, OD-4, OD-5) and fixed. See §7.
 
 ## 5. Functional assessment (workflows)
 
@@ -286,11 +286,12 @@ The assets are:
 | ID | Severity | Finding | Status |
 |---|---|---|---|
 | ENG-B05 | P1 | A desktop-targeted turn silently runs on a server scratch sandbox (wrong place, false success) | **Fixed** |
-| ENG-D04 | P1 | A trusted folder is full code execution as the user. "Outside the folder" approval goes by spelling (`sh -c "…"`, a bare `cd`, `curl … \| bash` are allowed) | Open: OD-3 (document trusted ≠ contained, or treat `sh -c`/`eval`/`-e` as outside) |
-| ENG-D05 | P1 | With remote control on, the backend's `confirmed: true` is trusted. `remote_local_approval` defaults to off, so a compromised backend can write in any granted root, untrusted ones included | Open: OD-4 (default local approval on for untrusted roots) |
-| ENG-D06 | P1 | A trusted-folder command can read `control.json` (port and bearer token) and approve its own queued actions, or grant and trust roots | Open: OD-5 (hand the token to the UI over a pipe, or require a human-only challenge) |
+| ENG-D04 | P1 | A trusted folder is full code execution as the user. "Outside the folder" approval goes by spelling (`sh -c "…"`, a bare `cd`, `curl … \| bash` are allowed) | **Fixed** (OD-3, 2026-12-10). In a trusted folder, code run from a string waits for approval: `sh`/`bash -c`, `eval`, interpreter one-liners, `pwsh -Command`, `cmd /c`, a pipe into a shell or interpreter, and `aura_hostd` itself. The trust description says so. A script file in the folder still runs as the user; that is what trusting means |
+| ENG-D05 | P1 | With remote control on, the backend's `confirmed: true` is trusted. `remote_local_approval` defaults to off, so a compromised backend can write in any granted root, untrusted ones included | **Fixed** (OD-4, 2026-12-10). A remote write, edit, delete, rename or command in an untrusted folder is also approved on the computer, whatever the backend asserts. Trusted folders keep the switch |
+| ENG-D06 | P1 | A trusted-folder command can read `control.json` (port and bearer token) and approve its own queued actions, or grant and trust roots | **Fixed** (OD-5, 2026-12-10). A per-launch operator secret, never on disk, goes to the app over the daemon's stdout. Approvals, `/roots`, the remote switches, `/pair/start`, `/git/push` and `/git/publish` require it. **Limits:** a daemon started from a terminal cannot be driven for those actions from the app. Code that can read another same-user process's memory (Windows `ReadProcessMemory`; Linux without Yama ptrace restrictions) can still find it |
 | ENG-B03 | P2 | Sandbox handle cache keyed by a header-suppliable correlation id (cross-user handle) | **Fixed** |
-| ENG-B01 | P2 | Another user's repository name in eviction notes (HTTP and model output) | **Fixed** (deletion policy: OD-1) |
+| ENG-B01 | P2 | Another user's repository name in eviction notes (HTTP and model output) | **Fixed** |
+| OD-1 | P2 | A full shared Docker host deleted the least recently used workspace of *anyone* | **Fixed** (2026-12-10). Only the opener's own oldest workspace may go; with none of theirs, the open is refused. One person keeps at most `max_workspaces − 1` there, so nobody can hold every slot |
 | ENG-D01 | P2 | Untrusted folder: `cat .env`, `head id_rsa`, `grep -r KEY .` ran without approval | **Fixed** |
 | ENG-B06 | P2 | `git_diff` of secret files is stored in the run ledger and returned by `/engineering/runs` | **Fixed** |
 | ENG-D07 | P2 | The root denylist is exact-match. `~/.ssh`, `~/.aws` or the daemon's own config dir can be granted, exposing the device token | **Fixed**: protected trees are refused as roots (equal, inside or containing), and `requireContained` refuses any path resolving into one, which also covers older stored grants |
@@ -495,10 +496,12 @@ The scores reflect evidence gathered here, not confidence.
 2. **ENG-X02:** one owner-run end-to-end on production with a real account and a paired daemon. It must cover consent, a read, an approved write in an untrusted folder, a rejected `git_push`, daemon disconnect mid-turn, and run history.
 3. **ENG-D04, D05 and D06:** decide them (below). Until then, recommend that users keep folders **untrusted** and leave remote control off.
 
-**Open decisions for the owner** (not decided here):
-- **OD-1:** On the shared Docker path, should hitting the host-wide limit delete *another user's* workspace (ADR-013 today), or refuse?
-- **OD-3:** Should a trusted folder stay "the agent may run anything as you"? If so, document it in the app's trust prompt. Otherwise, treat `sh -c`, `eval` and `-e` interpreters as outside actions.
-- **OD-4:** Default `remote_local_approval` to on for untrusted roots?
-- **OD-5:** Move the daemon control token off disk (pipe or fd to the IDE), or add a human-only challenge for approve, trust and grant?
+**Owner decisions** (all decided by the owner on 2026-12-10 and built the same day, PR #486):
+- **OD-1:** Refuse. Another user's workspace is never deleted for space, and one person keeps at most all but one slot.
+- **OD-3:** Hold code run from a string, even in a trusted folder. The trust prompt says a trusted folder runs as you.
+- **OD-4:** Local approval is always on for remote actions in untrusted folders.
+- **OD-5:** A per-launch secret on the daemon's stdout gates approve, grant, trust, the remote switches, pairing and push.
+
+These are built and tested in units only. A run on a real desktop is still owed: the app starting the daemon, approving a held action and trusting a folder. So is a Linux/macOS run of the POSIX-only daemon tests, which Host Daemon CI does.
 
 No non-blocking work is left from this audit: ENG-A01, ENG-B09 and ENG-C07 were done on 2026-12-09. ENG-A01 still owes a run of its Postgres load test and a look at the page against the live gateway.

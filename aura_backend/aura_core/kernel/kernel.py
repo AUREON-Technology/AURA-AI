@@ -61,7 +61,7 @@ from ..domain.context import user_facing_citations
 from ..domain.engineering import ENGINEER_CONSENT_NOTICE_VERSION, EngineerRun, EngineerRunStatus
 from ..domain.custom_agents import CustomAgent
 from ..domain.identifiers import CorrelationId, EngineerRunId, SessionId, TurnId, UserId
-from ..domain.knowledge import RetrievalResult, RetrievedChunk
+from ..domain.knowledge import RetrievalResult, RetrievedChunk, is_third_party
 from ..domain.lessons import LessonStep, LessonTurn
 from ..domain.llm import (
     CompletionRequest,
@@ -3806,7 +3806,8 @@ class AIKernel:
         safety = self._deps.safety
         chunks = tuple(retrieval.chunks) if retrieval is not None else ()
         if safety is None or not (chunks or memories):
-            return retrieval, memories, False, 0
+            # No guards to run, but provenance still decides taint (D-8, F-2).
+            return retrieval, memories, any(is_third_party(c.chunk, request.user_id) for c in chunks), 0
         items = [(f"chunk:{i}:{c.citation()}", c.chunk.content) for i, c in enumerate(chunks)]
         items += [(f"memory:{i}", h.record.content) for i, h in enumerate(memories)]
         accepted, quarantined, tainted = await safety.guard_context_items(
@@ -3833,6 +3834,12 @@ class AIKernel:
                 hit if text == hit.record.content
                 else replace(hit, record=replace(hit.record, content=text))
             )
+
+        # D-8 / F-2 / F-3 (TL-004): third-party passages taint the turn whether the guards caught
+        # anything or not, on this automatic path exactly as through `search_knowledge`, so the
+        # protection does not depend on whether the planner happened to use the tool.
+        if any(is_third_party(c.chunk, request.user_id) for c in kept_chunks):
+            tainted = True
 
         changed = bool(dropped_chunks) or any(a is not b for a, b in zip(kept_chunks, chunks))
         if retrieval is not None and changed:

@@ -2068,7 +2068,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get engineeringRootTrusted =>
-      'Trusted -- the agent\'s commands run without asking, as you, and can reach anything your account can. Paths outside this folder and any git push ask first.';
+      'Trusted -- the agent\'s commands run without asking, as you, and can reach anything your account can. Paths outside this folder, any git push, and code run from a string (sh -c, eval, python -c, piping into a shell) ask first.';
 
   @override
   String get engineeringRootUntrusted =>
@@ -4599,6 +4599,10 @@ class AppLocalizationsEn extends AppLocalizations {
       'This file isn\'t text, so it can\'t be shown here.';
 
   @override
+  String get hostdCodeOperatorSecretRequired =>
+      'Only the AURA app that started the Host Daemon can do this. Stop the daemon and start it from this app (Host panel > Start), then try again.';
+
+  @override
   String get hostdCodeNotARegularFile =>
       'This isn\'t a regular file (it\'s a folder, pipe or device), so it can\'t be read or written here.';
 
@@ -4945,6 +4949,10 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get hostdCodeGitPushNeedsApproval =>
       'Any git push by the agent waits for your approval.';
+
+  @override
+  String get hostdCodeShellEscapeNeedsApproval =>
+      'This command runs code from a string (like sh -c, eval or python -c), so even in a trusted folder it waits for your approval.';
 
   @override
   String get hostdCodePathOutsideTrustedFolder =>
@@ -7733,7 +7741,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get ideRemoteApprovalEachExplanation =>
-      'Off by default. When on, every command or file change from a paired phone also waits for your approval here, on top of the approval on the phone. Denying it sends the phone a refusal.';
+      'Off by default. In a folder you have not trusted, every command or file change from a paired phone always waits for your approval here too. When this is on, the same applies in trusted folders, on top of the approval on the phone. Denying it sends the phone a refusal.';
 
   @override
   String get ideRemoteKeyLabel => 'Pairing key';
