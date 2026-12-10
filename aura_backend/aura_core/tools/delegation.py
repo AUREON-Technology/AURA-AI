@@ -591,6 +591,10 @@ def _build_handoff_tools(handoffs: HandoffStore) -> list[Tool]:
         category=ToolCategory.SYSTEM,
         sensitivity=ToolSensitivity.PERSONAL,
         timeout_s=10.0,
+        # It lists every handoff the person made with each one's goal, which can carry what they said
+        # in a personal conversation: never read in a team turn (ADR-034 §5), as `list_agent_tasks`.
+        # Reading one by the id this turn was given (`get_handoff`) is not tagged.
+        tags=(PERSONAL_DATA_TAG,),
     )
     async def list_handoffs(context: ToolContext, limit: int = 10) -> str:
         found = await handoffs.recent(context.user_id.value, limit=limit)
