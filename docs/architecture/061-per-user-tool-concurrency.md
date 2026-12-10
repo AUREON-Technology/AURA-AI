@@ -4,7 +4,7 @@
 > `061-project-tasks-analyst-handoff.md`. Say which when you cite "ADR-061". Renumbering is the owner's
 > call (links in other documents use both), so neither file has been renamed.
 
-**Status:** Accepted (mechanism); the production value is an open decision · **Date:** 2026-11-30 ·
+**Status:** Accepted (mechanism and production value, R15 2026-12-10) · **Date:** 2026-11-30 ·
 **Related:** ADR-058, audit problem 8 of the Execution Lifecycle ticket (KAN-11)
 
 ## Context
@@ -116,7 +116,11 @@ settle it; it was not run.
 
 ## Open decisions for the owner
 
-1. The production value of `AURA_TOOLS_USER_MAX_PARALLEL` (and whether the VPS and Railway targets
-   differ). Until it is set, behaviour is unchanged.
+1. ~~The production value of `AURA_TOOLS_USER_MAX_PARALLEL`.~~ **Decided 2026-12-10 (owner decision
+   R15, finding TL-009): 2 of the 4 slots per user.** Unset, staging and production now use 2
+   (`config.settings.PRODUCTION_USER_MAX_PARALLEL`); local and development keep 0 (one shared pool);
+   an explicit value on any target still wins. Both deploy targets get the same default. R15 also
+   decided per-plan daily caps on `web_search` and `fetch_url` shared with unattended runs; those are
+   not built yet (WP-TL-08).
 2. Whether a per-user call-count quota (per hour or per day) is wanted at all. If yes: the unit,
    the window and what happens at the limit (refuse, or wait).
