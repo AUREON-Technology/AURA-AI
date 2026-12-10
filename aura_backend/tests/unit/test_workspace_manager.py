@@ -253,11 +253,47 @@ class TestWorkspaceCeiling:
         await manager.open(_BOB, "bob/one")  # running limit 2: pauses one of Alice's
         clock.advance(hours=1)
 
-        bobs = await manager.open(_BOB, "bob/two")  # workspace limit 3: removes one of Alice's
+        bobs = await manager.open(_BOB, "bob/two")  # running limit 2: pauses one more of Alice's
 
         notes = " ".join(bobs.evicted)
-        assert "removed another person's workspace" in notes
+        assert "paused another person's workspace" in notes
         assert "secret" not in notes
+
+    async def test_a_full_host_never_removes_someone_elses_workspace(
+        self, manager, store, clock
+    ) -> None:
+        """OD-1 (owner decision 2026-12-10): reaching the workspace limit may remove the opener's
+        own least-recently-used checkout, never another person's -- with none of theirs to spend,
+        the open is refused and every checkout survives."""
+        for repo in ("alice/one", "alice/two", "alice/three"):
+            clock.advance(hours=1)
+            opened = await manager.open(_ALICE, repo)
+            await manager.pause(opened.record.id)
+        clock.advance(hours=1)
+
+        with pytest.raises(WorkspaceCapacityError) as refused:
+            await manager.open(_BOB, "bob/one")
+
+        assert "other people's workspaces are never removed" in refused.value.public_message
+        assert "alice" not in refused.value.public_message
+        assert {w.repo for w in await store.list_all()} == {"alice/one", "alice/two", "alice/three"}
+
+    async def test_a_full_host_removes_the_openers_own_oldest_first(
+        self, manager, store, clock
+    ) -> None:
+        for repo in ("alice/one", "alice/two"):
+            clock.advance(hours=1)
+            opened = await manager.open(_ALICE, repo)
+            await manager.pause(opened.record.id)
+        clock.advance(hours=1)
+        bobs_first = await manager.open(_BOB, "bob/one")
+        await manager.pause(bobs_first.record.id)
+        clock.advance(hours=1)
+
+        bobs_second = await manager.open(_BOB, "bob/two")
+
+        assert "removed bob/one (workspace limit reached)" in bobs_second.evicted
+        assert {w.repo for w in await store.list_all()} == {"alice/one", "alice/two", "bob/two"}
 
     async def test_your_own_evicted_workspace_is_still_named(self, manager, clock) -> None:
         for repo in ("a/one", "a/two", "a/three"):

@@ -502,7 +502,24 @@ class WorkspaceManager:
             everything = list(await self._store.list_all())
             if len(everything) < self._max_workspaces or not everything:
                 return evicted
-            victim = everything[-1]
+            # OD-1 (owner decision 2026-12-10): a full host never deletes *another person's*
+            # checkout -- their unpushed branch is not this caller's to spend. Only the caller's
+            # own least-recently-used workspace may go; with none of theirs left, refuse.
+            # Pausing someone else's (`_make_room_to_run`) keeps their files and stays as is.
+            mine = [w for w in everything if for_user is None or w.user_id == for_user]
+            if not mine:
+                refusal = WorkspaceCapacityError(
+                    "the workspace limit is reached and every workspace on this host belongs to "
+                    "someone else; none was removed",
+                    tool="open_workspace",
+                )
+                refusal.public_message = (
+                    "the server has no room for another workspace right now, and other people's "
+                    "workspaces are never removed to make room. Nothing was started; remove one "
+                    "of yours or try again later."
+                )
+                raise refusal
+            victim = mine[-1]
             await self.destroy(victim)
             evicted.append(f"removed {_seen_by(victim, for_user)} (workspace limit reached)")
             if len(evicted) > self._max_workspaces + 1:
