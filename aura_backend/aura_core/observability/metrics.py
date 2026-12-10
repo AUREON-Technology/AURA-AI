@@ -281,6 +281,31 @@ class Metrics:
             multiprocess_mode="livemax",
         )
 
+        # -- background execution plane (ADR-074) -------------------------------------------
+        # Read from the shared cache at scrape time: beat and the workers are other processes.
+        # ``job`` is a beat entry name, bounded by the schedule celery_app.py defines.
+        self.background_jobs_expected = self._gauge(
+            "background_jobs_expected",
+            "1 when AURA_BACKGROUND_JOBS_EXPECTED says this deployment runs beat and workers; gates the "
+            "background alerts.",
+            multiprocess_mode="livemostrecent",
+        )
+        self.background_beat_alive = self._gauge(
+            "background_beat_alive", "1 while a beat holds the singleton lock, else 0.",
+            multiprocess_mode="livemostrecent",
+        )
+        self.background_job_last_success = self._gauge(
+            "background_job_last_success_timestamp_seconds",
+            "Unix time a scheduled job last ran without reporting a failure; 0 when it never has.",
+            ("job",), multiprocess_mode="livemostrecent",
+        )
+        self.background_job_stale = self._gauge(
+            "background_job_stale",
+            "1 when a scheduled job has not succeeded for three of its intervals (or, never having run, "
+            "for three intervals since beat started).",
+            ("job",), multiprocess_mode="livemostrecent",
+        )
+
         # -- cloud sessions (ADR-072, WP-11, NFR-004) ---------------------------------------
         # Every label is a bounded enum (see ``observability/cloud.py``: anything outside the
         # enum is folded into ``other``). No person, repository, session, run or sandbox id is
@@ -975,6 +1000,18 @@ class Metrics:
         self.billing_cycle_last_run.set(last_run)
         self.billing_cycle_last_errors.set(errors)
         self.billing_cycle_last_email_failures.set(email_failures)
+
+    def set_background(self, status: Mapping[str, Any]) -> None:
+        """Mirror ``background_status`` (ADR-074) into gauges, one series per scheduled job."""
+        self.background_jobs_expected.set(1 if status.get("expected") else 0)
+        beat = status.get("beat") or {}
+        self.background_beat_alive.set(1 if beat.get("alive") else 0)
+        for job in status.get("jobs") or ():
+            at = job.get("last_success_ts")
+            self.background_job_last_success.labels(job=job["job"]).set(
+                float(at) if isinstance(at, (int, float)) else 0
+            )
+            self.background_job_stale.labels(job=job["job"]).set(1 if job.get("stale") else 0)
 
     def set_outbox(self, *, pending: int, dead_lettered: int, oldest_age_s: float) -> None:
         self.outbox_pending.set(pending)

@@ -29,7 +29,7 @@ import re
 import secrets
 import time
 from dataclasses import dataclass
-from typing import Any, Sequence
+from typing import Any, Callable, Sequence
 
 from ..domain.llm import CompletionRequest, CompletionResponse, FinishReason, TokenUsage
 from ..domain.messages import Role
@@ -71,9 +71,15 @@ class InMemoryCache:
     codebase has a maximum size and a TTL.
     """
 
-    def __init__(self, *, max_entries: int = 2048, default_ttl_s: int = 3600) -> None:
+    def __init__(
+        self, *, max_entries: int = 2048, default_ttl_s: int = 3600,
+        time_source: Callable[[], float] | None = None,
+    ) -> None:
         self._max = max_entries
         self._default_ttl = default_ttl_s
+        #: Wall-clock seconds for expiry. Injectable so a test can expire a TTL with a ``FrozenClock``
+        #: instead of sleeping through it (ADR-074's beat lock is timed entirely this way).
+        self._time = time_source or time.time
         self._data: dict[str, tuple[float, bytes]] = {}
         self._lists: dict[str, tuple[float, list[bytes]]] = {}
 
@@ -88,7 +94,7 @@ class InMemoryCache:
         if entry is None:
             return None
         expires_at, value = entry
-        if expires_at and expires_at < time.time():
+        if expires_at and expires_at < self._time():
             self._data.pop(key, None)
             return None
         # Refresh recency.
@@ -99,7 +105,7 @@ class InMemoryCache:
     async def set(self, key: str, value: bytes, *, ttl_s: int | None = None) -> None:
         ttl = self._default_ttl if ttl_s is None else ttl_s
         self._data.pop(key, None)
-        self._data[key] = (time.time() + ttl if ttl else 0.0, value)
+        self._data[key] = (self._time() + ttl if ttl else 0.0, value)
         self._evict_if_needed()
 
     async def delete(self, key: str) -> None:
@@ -116,13 +122,13 @@ class InMemoryCache:
         # ``get`` and ``set`` here never yield to the loop, so the check and the write are one step.
         entry = self._data.get(key)
         current = None
-        if entry is not None and not (entry[0] and entry[0] < time.time()):
+        if entry is not None and not (entry[0] and entry[0] < self._time()):
             current = entry[1]
         if current != expected:
             return False
         ttl = self._default_ttl if ttl_s is None else ttl_s
         self._data.pop(key, None)  # written here, not through ``set``: a subclass's ``set`` may yield
-        self._data[key] = (time.time() + ttl if ttl else 0.0, value)
+        self._data[key] = (self._time() + ttl if ttl else 0.0, value)
         self._evict_if_needed()
         return True
 
@@ -131,10 +137,10 @@ class InMemoryCache:
         # the same guarantee Redis' RPUSH + LTRIM transaction gives across processes.
         ttl = self._default_ttl if ttl_s is None else ttl_s
         expires_at, items = self._lists.pop(key, (0.0, []))
-        if expires_at and expires_at < time.time():
+        if expires_at and expires_at < self._time():
             items = []
         items = [*items, value][-max(1, int(max_len)):]
-        self._lists[key] = (time.time() + ttl if ttl else 0.0, items)
+        self._lists[key] = (self._time() + ttl if ttl else 0.0, items)
         while len(self._lists) > self._max:
             self._lists.pop(next(iter(self._lists)))
         return len(items)
@@ -144,7 +150,7 @@ class InMemoryCache:
         if entry is None:
             return []
         expires_at, items = entry
-        if expires_at and expires_at < time.time():
+        if expires_at and expires_at < self._time():
             self._lists.pop(key, None)
             return []
         return list(items)

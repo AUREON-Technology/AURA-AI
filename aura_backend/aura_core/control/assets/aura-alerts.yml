@@ -85,6 +85,35 @@ groups:
           summary: "Durable events exhausted their delivery attempts"
           description: "SELECT id, event_name, last_error FROM aura_event_outbox WHERE dead_lettered;"
 
+      # ADR-074: the background execution plane. Both rules are conjoined with
+      # aura_background_jobs_expected == 1 (AURA_BACKGROUND_JOBS_EXPECTED), so a deployment that runs
+      # no beat never pages; one that should, pages when it stops. The gateway reads beat's lock and
+      # the workers' success records from the shared cache at scrape time.
+      - alert: AuraBackgroundBeatAbsent
+        expr: |
+          max(aura_background_beat_alive) == 0
+          and on() max(aura_background_jobs_expected) == 1
+        for: 10m
+        labels: {severity: critical}
+        annotations:
+          summary: "No Celery beat holds the singleton lock"
+          description: >
+            Nothing is scheduling the outbox drain, the retention purges or any other periodic job.
+            Check the beat service (one replica, start command in docs/deployment/railway-retention-and-beat.md)
+            and its log for BeatLockRefused or BeatLockLost.
+
+      - alert: AuraBackgroundJobStale
+        expr: |
+          max by (job) (aura_background_job_stale{job=~"drain-event-outbox|purge-audit-and-telemetry|purge-idempotency-keys"}) == 1
+          and on() max(aura_background_jobs_expected) == 1
+        for: 15m
+        labels: {severity: warning}
+        annotations:
+          summary: "Background job {{ $labels.job }} has not succeeded for three of its intervals"
+          description: >
+            Beat schedules it but no worker has run it to success (or it reports status error every
+            time). Check worker-realtime's log for the task, and /health/ready's background block.
+
   - name: aura-security
     rules:
       # SEC-05 was invisible partly because nothing reported it. This is the one-line rule

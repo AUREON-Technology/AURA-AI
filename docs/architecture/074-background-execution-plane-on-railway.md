@@ -1,6 +1,6 @@
 # ADR-074 — Background execution plane on Railway
 
-**Status:** Proposed 2026-12-10 (**nothing is built or run**; the code exists, the services do not) · **Amends:** nothing · **Reads with:** ADR-008 (02:00 knowledge refresh), ADR-013 (workspace reaper), ADR-072 (cloud janitor and cloud-session retention), `docs/deployment/railway-retention-and-beat.md` (KAN-83 runbook), `docs/deployment/railway-sandboxes.md` · **Source:** `docs/reports/AURA_ARCHITECTURE_EVALUATION_2026-12-10.md` §4.1, §7.
+**Status:** Proposed 2026-12-10. Action items 1-3 **built and TESTED locally** (not CI-run, not deployed); the services do not exist, so nothing here is proven · **Amends:** nothing · **Reads with:** ADR-008 (02:00 knowledge refresh), ADR-013 (workspace reaper), ADR-072 (cloud janitor and cloud-session retention), `docs/deployment/railway-retention-and-beat.md` (KAN-83 runbook), `docs/deployment/railway-sandboxes.md` · **Source:** `docs/reports/AURA_ARCHITECTURE_EVALUATION_2026-12-10.md` §4.1, §7.
 
 ## Problem
 
@@ -175,12 +175,22 @@ shows.
 
 ## Action items
 
-1. [ ] Add `AURA_BEAT_QUEUES` filtering to `celery_app.py`, plus a test that `learning` entries
-       drop out when it is `realtime`.
-2. [ ] Add the beat singleton heartbeat (`SET NX` with TTL) and its refusal path, with a
-       `FrozenClock` test.
-3. [ ] Record `last_success_at` per task and add the `background` block to `/health/ready`, plus
-       alert rules for outbox age and stale purges in the Grafana rule file.
+1. [x] Add `AURA_BEAT_QUEUES` filtering to `celery_app.py`, plus a test that `learning` entries
+       drop out when it is `realtime`. *(Built: `celery_app.filter_schedule_by_queues`; an unknown
+       queue name raises. Tests: `tests/unit/test_beat_schedule.py::TestBeatQueueFilter`.)*
+2. [x] Add the beat singleton heartbeat (`SET NX` with TTL) and its refusal path, with a
+       `FrozenClock` test. *(Built: `aura_core/observability/background_jobs.BeatLock` over the
+       cache port's `compare_and_set`, driven by `beat_guard.GuardedPersistentScheduler`, which
+       `celery_app` sets as `beat_scheduler`. Refusal and loss raise `RuntimeError` subclasses,
+       because Celery's beat service swallows `SystemExit`. Tests: `tests/unit/test_background_jobs.py`,
+       `tests/unit/test_beat_guard.py`.)*
+3. [x] Record `last_success_at` per task and add the `background` block to `/health/ready`, plus
+       alert rules for outbox age and stale purges in the Grafana rule file. *(Built: the worker's
+       `task_success` hook records a task only when its own result is not `status: error`; the gateway
+       reads lock, manifest and records into `/health/ready` and four `aura_background_*` gauges;
+       `AuraBackgroundBeatAbsent` and `AuraBackgroundJobStale` in both rule files, gated on the new
+       `AURA_BACKGROUND_JOBS_EXPECTED`. The outbox-age rule, `AuraOutboxBacklog`, already existed.
+       Tests: `tests/unit/test_background_readiness.py`.)*
 4. [ ] Owner: create the `beat` and `worker-realtime` services (runbook section 2), and the two
        ADR-072 cron services.
 5. [ ] Run the exit criteria and commit the report. Then update

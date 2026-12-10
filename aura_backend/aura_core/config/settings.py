@@ -1496,12 +1496,18 @@ class ObservabilitySettings:
     #: and drops the user's conversations' telemetry regardless of age.
     audit_retention_days: int = 365
     telemetry_retention_days: int = 90
+    #: This deployment runs Celery beat and workers (ADR-074). It changes no behaviour here: it is
+    #: published as ``aura_background_jobs_expected`` so the background alerts (beat absent, a job
+    #: stale) fire only where a plane is supposed to exist. Off until the services are created --
+    #: set it in the same change that creates them, or the missing plane stays silent.
+    background_jobs_expected: bool = False
 
     @classmethod
     def from_env(cls) -> "ObservabilitySettings":
         return cls(
             audit_retention_days=_int("AUDIT_RETENTION_DAYS", 365, minimum=0),
             telemetry_retention_days=_int("TELEMETRY_RETENTION_DAYS", 90, minimum=0),
+            background_jobs_expected=_bool("BACKGROUND_JOBS_EXPECTED", False),
             log_level=(_env("LOG_LEVEL", "INFO") or "INFO").upper(),
             log_format=(_env("LOG_FORMAT", "json") or "json").lower(),
             metrics_enabled=_bool("METRICS_ENABLED", True),
