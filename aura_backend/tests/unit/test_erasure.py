@@ -147,6 +147,37 @@ async def test_owner_keyed_tables_without_a_users_fk_are_erased(container) -> No
     assert await _owner_keyed_state(container, BOB) == {"push": 1, "links": 1, "keys": 1, "runs": 1, "limit": 1}
 
 
+async def test_generated_documents_are_erased_with_the_account_and_only_that_account(container) -> None:
+    """OD-4 (owner decision, 2026-12-10): the PDFs an agent wrote go with the account (ADR-074)."""
+    from tests.unit.test_generated_documents_store import BIG, doc
+
+    store = container.generated_documents
+    for owner in (ALICE, BOB):
+        for n in range(2):
+            record, data = doc(owner.value, title=f"Report {n}")
+            await store.put(record, data, BIG)
+    assert (await store.usage(ALICE.value)).documents == 2
+
+    counts, failed = await _erase_core(container, ALICE.value, set())
+
+    assert failed == []
+    assert counts["generated_documents"] == 2
+    assert await store.list(ALICE.value, limit=10) == []
+    assert (await store.usage(ALICE.value)).documents == 0
+    assert (await store.usage(BOB.value)).documents == 2
+
+
+async def test_a_failing_document_store_is_reported_so_the_account_row_is_kept(container, monkeypatch) -> None:
+    async def broken(owner_id):
+        raise RuntimeError("store down")
+
+    monkeypatch.setattr(container.generated_documents, "delete_all_for_owner", broken)
+
+    _counts, failed = await _erase_core(container, ALICE.value, set())
+
+    assert failed == ["generated_documents"]
+
+
 def test_agent_run_history_is_no_longer_listed_as_not_erased() -> None:
     from api.admin_platform import NOT_ERASED
 

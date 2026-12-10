@@ -57,3 +57,13 @@ list the library.
 **2026-12-10, later:** the owner accepted ADR-074 ("accepted", in reply to a request to accept, amend or reject it). That closes OD-1 and OD-3. OD-2 (quota figures) is still unanswered, and OD-4 to OD-7 are unchanged.
 
 **2026-12-10, later:** OD-2 approved as proposed. OD-5 decided: all personas. OD-4 (erasure), OD-6 (quarantined-context turns) and OD-7 (sharing) were not answered and remain open.
+
+**2026-12-10, later still (owner answers, one question at a time):**
+
+| ID | Decision |
+|---|---|
+| OD-4 | **Decided: yes, a person's documents are erased with their account.** Correction of the earlier note: an erasure flow **does** exist (`POST /api/v3/account/delete` and the operator route `POST /api/v3/admin/users/{subject}/forget`, both calling `erase_account` in `aura_backend/api/admin_platform.py`, one named step per store, `forgotten: false` and the row kept if any step fails). The earlier search covered only `aura_core/`. Work: add a `generated_documents` step (WP2c) with a test. |
+| OD-6 | **Decided: allowed in quarantined-context turns, `side_effecting=False`** (writes only to the owner's own library, like `package_workspace`). Recommendation accepted. |
+| OD-7 | **Decided: people who open a shared-conversation link CAN see and download PDFs made in that conversation.** This is **not** my recommendation (I recommended owner-only). Consequence: a new read path that is not owner-scoped, so the ADR-074 line "a shared conversation does not expose its owner's documents" is withdrawn and the mechanism needs a design decision before WP5 (see OD-7a). |
+
+**OD-7a (open, to ask next):** how the link grants access: derived from the share itself (anyone holding the link may download PDFs from turns inside the shared range; ends when the link is revoked or expires) or a separate per-document grant. My working recommendation is "derived from the share", with a per-share-token download route that never reveals the owner's library, a document-id check against the shared turns, and no listing of other documents. Not decided; not built.

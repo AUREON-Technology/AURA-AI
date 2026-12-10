@@ -43,8 +43,11 @@ client that depends on it.
 
 | WP | State |
 |---|---|
-| WP0 | ADR-074 **Accepted** (2026-12-10). OD-1 and OD-3 closed; OD-2 (figures) approved; OD-5 (all personas) decided; OD-4, OD-6, OD-7 open. |
+| WP0 | ADR-074 **Accepted** (2026-12-10). OD-1 and OD-3 closed; OD-2 (figures) approved; OD-5 (all personas), OD-4 (erase with account), OD-6 (allowed in quarantined turns) and OD-7 (shared-link viewers can download) decided. **OD-7a** (how the share grants access) open. |
+| WP2c | **Built, TESTED locally** (2026-12-10): `generated_documents` step in `_erase_core` (`api/admin_platform.py`), two tests in `tests/unit/test_erasure.py` (erases only the person's own documents; a failing store is reported so the account row is kept). The test first failed because the step passed a `UserId` object where the store expects the plain string; fixed. Not run on Postgres through the account route; not CI-run yet. |
+| WP5b | **New, not built, blocked on OD-7a:** share-scoped download route for shared conversations (G-16, SEC-006). ADR-074 needs an amendment first. |
+| WP3 | Spike result in `06-arabic-renderer-spike.md`: fpdf2 + HarfBuzz + Cairo renders shaped, RTL, mixed and table fixtures in a scratch environment. **Not verified by a person who reads Arabic;** nothing added to the locked requirements. |
 | WP1 | Built: domain module, port, in-memory adapter, lazy container wiring. |
-| WP2 | Built: migration `0051`, Postgres adapter, quota under a per-owner advisory lock, sealing. **Not built:** account-erasure wiring (no flow exists), `reencrypt_fields.py` coverage (G-14), `/me/export` (G-15). |
+| WP2 | Built: migration `0051`, Postgres adapter, quota under a per-owner advisory lock, sealing. **Not built:** `reencrypt_fields.py` coverage (G-14), `/me/export` (G-15). |
 | WP2b | Built: limits read from `GeneratedDocumentsSettings` (approved figures; env override; `validate()` check). |
 | WP3 to WP7 | Not started. The tool (WP4) is granted to every persona. |
