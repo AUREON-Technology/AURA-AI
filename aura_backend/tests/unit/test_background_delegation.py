@@ -165,10 +165,14 @@ class TestBackgroundRun:
         await manager.drain()
 
         a, b = sync_kernel.requests[0], bg_kernel.requests[0]
-        ignored = {"correlation_id"}  # fresh per call by design
+        # Fresh per call by design; and the one deliberate difference (WP-03, BR-001): a background child
+        # is read-only, so its grant is a subset of the synchronous one (tests/unit/test_background_read_only.py).
+        ignored = {"correlation_id", "delegated_tool_grant", "delegated_tool_prefixes"}
         for field in dataclasses.fields(a):
             if field.name not in ignored:
                 assert getattr(a, field.name) == getattr(b, field.name), field.name
+        assert b.delegated_tool_grant <= a.delegated_tool_grant
+        assert b.delegated_tool_prefixes <= a.delegated_tool_prefixes
         assert b.inherited_taint is True and b.delegation_depth == 1 and "propose_health_log" not in b.delegated_tool_grant
 
     async def test_the_depth_ceiling_target_and_capability_checks_run_at_submit(self, cache) -> None:
