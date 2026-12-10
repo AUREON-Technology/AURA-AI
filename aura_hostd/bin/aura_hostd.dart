@@ -3,8 +3,9 @@
 /// `aura_hostd/README.md` for usage.
 ///
 /// Subcommands:
-///   aura_hostd auth set-token &lt;token&gt; [--backend-url &lt;url&gt;]
+///   aura_hostd auth set-token [&lt;token&gt; | -] [--backend-url &lt;url&gt;]   # `-` or none: read stdin
 ///   aura_hostd auth pair [--backend-url &lt;url&gt;]
+///   aura_hostd auth unpair
 ///   aura_hostd grant &lt;path&gt; [--trust]
 ///   aura_hostd revoke &lt;path&gt;
 ///   aura_hostd trust &lt;path&gt;
@@ -23,6 +24,7 @@ import 'dart:io';
 
 import 'package:aura_hostd/src/approval_queue.dart';
 import 'package:aura_hostd/src/backend_connection.dart';
+import 'package:aura_hostd/src/cli_auth.dart';
 import 'package:aura_hostd/src/config.dart';
 import 'package:aura_hostd/src/containment.dart';
 import 'package:aura_hostd/src/control_server.dart';
@@ -44,7 +46,20 @@ Future<void> main(List<String> args) async {
 
   switch (args.first) {
     case 'auth':
-      _requireArgs(args, 2, 'auth set-token <token> [--backend-url <url>] | auth pair [--backend-url <url>]');
+      _requireArgs(args, 2, 'auth set-token [<token> | -] [--backend-url <url>] | auth pair [--backend-url <url>] | auth unpair');
+      if (args[1] == 'unpair') {
+        // Audit D-P3: there was no way to forget this computer's pairing locally short of
+        // deleting config.json. Clears the device token and keeps every other setting; the
+        // server still lists the device until it is removed in the app's device list.
+        final current = configStore.load();
+        configStore.saveCredentials(backendUrl: current.backendUrl, authToken: null);
+        stdout.writeln(
+          'Removed the saved token: this computer is no longer paired here. Restart a running '
+          'daemon to disconnect it, and remove this computer from the device list in the AURA '
+          'app to revoke the token on the server too.',
+        );
+        break;
+      }
       var backendUrl = configStore.load().backendUrl;
       final flagIndex = args.indexOf('--backend-url');
       if (flagIndex >= 0 && flagIndex + 1 < args.length) {
@@ -58,8 +73,13 @@ Future<void> main(List<String> args) async {
         exit(64);
       }
       if (args[1] == 'set-token') {
-        _requireArgs(args, 3, 'auth set-token <token> [--backend-url <url>]');
-        configStore.saveCredentials(backendUrl: backendUrl, authToken: args[2]);
+        final input = readSetTokenInput(args, stdin.readLineSync);
+        if (input.token == null) {
+          stderr.writeln('No token given. Usage: aura_hostd auth set-token - < token.txt');
+          exit(64);
+        }
+        if (input.fromArgv) stderr.writeln(argvTokenWarning);
+        configStore.saveCredentials(backendUrl: backendUrl, authToken: input.token);
         stdout.writeln('Saved auth token for $backendUrl');
       } else if (args[1] == 'pair') {
         await _pair(configStore, backendUrl);
@@ -199,6 +219,7 @@ Future<void> _runDaemon(ConfigStore configStore, WorkspaceStore workspaceStore) 
     isCredentialsRejected: () => backend.credentialsRejected,
     lastCloseCode: () => backend.lastCloseCode,
     orphanedCommands: () => backend.orphanedCommands,
+    stopOrphanedCommands: backend.stopOrphanedCommands,
     onShutdown: () async {
       backend.stop();
       await backend.stopRunningCommands();
@@ -248,8 +269,9 @@ void _printUsage() {
 aura_hostd -- local daemon for AURA's desktop Engineer agent
 
 Usage:
-  aura_hostd auth set-token <token> [--backend-url <url>]
+  aura_hostd auth set-token [<token> | -] [--backend-url <url>]   (- or none: token from stdin)
   aura_hostd auth pair [--backend-url <url>]
+  aura_hostd auth unpair
   aura_hostd grant <path> [--trust]
   aura_hostd revoke <path>
   aura_hostd trust <path>

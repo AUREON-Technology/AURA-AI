@@ -96,6 +96,10 @@ abstract final class HostdErrorCode {
   static const rootNotGranted = 'root_not_granted';
   static const pathNotFound = 'path_not_found';
   static const fileNotUtf8 = 'file_not_utf8';
+
+  /// A read or write named a pipe, socket, device or directory, not a regular file. Reading a
+  /// FIFO with no writer never returns, so it is refused before any read (audit D-P3).
+  static const notARegularFile = 'not_a_regular_file';
   static const approvalNotFound = 'approval_not_found';
   static const notAGitRepository = 'not_a_git_repository';
   static const gitOutputNotUtf8 = 'git_output_not_utf8';
@@ -195,6 +199,7 @@ abstract final class HostdErrorCode {
     rootNotGranted,
     pathNotFound,
     fileNotUtf8,
+    notARegularFile,
     approvalNotFound,
     notAGitRepository,
     gitOutputNotUtf8,

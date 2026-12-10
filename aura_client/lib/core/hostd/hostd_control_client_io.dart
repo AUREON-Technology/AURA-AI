@@ -348,5 +348,11 @@ class HostdControlClient {
 
   Future<void> shutdown() => _request('POST', '/shutdown');
 
+  /// Ends the commands still running from a dropped connection (audit D-P3); returns how many.
+  Future<int> stopOrphanedCommands() async {
+    final result = await _request('POST', '/commands/orphaned/stop');
+    return (result['stopped'] as num?)?.toInt() ?? 0;
+  }
+
   void close() => _http.close();
 }

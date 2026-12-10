@@ -49,6 +49,43 @@ void main() {
     });
   });
 
+  // Audit D-P3 (2026-12-10): `File.existsSync` is true for a FIFO, and a synchronous read of one
+  // with no writer never returns -- the whole daemon stalled. POSIX only (mkfifo). Without the fix
+  // these hang rather than fail, which is why each read also carries a timeout.
+  group('only regular files are read or written', () {
+    late String pipe;
+    setUp(() {
+      pipe = p.join(workspaceDir.path, 'pipe');
+      if (!Platform.isWindows) Process.runSync('mkfifo', [pipe]);
+    });
+
+    test('read_file refuses a named pipe instead of blocking on it', () async {
+      if (Platform.isWindows) return;
+      expect(FileSystemEntity.typeSync(pipe), FileSystemEntityType.pipe);
+      await expectLater(
+        handler.readFile({'path': 'pipe'}).timeout(const Duration(seconds: 5)),
+        throwsA(isA<RpcError>().having((e) => e.code, 'code', HostdErrorCode.notARegularFile)),
+      );
+    });
+
+    test('a write over a named pipe is refused before it reads the pipe for its diff', () async {
+      if (Platform.isWindows) return;
+      roots.setTrusted(workspaceDir.path, true);
+      await expectLater(
+        handler.writeFile({'path': 'pipe', 'content': 'x'}).timeout(const Duration(seconds: 5)),
+        throwsA(isA<RpcError>().having((e) => e.code, 'code', HostdErrorCode.notARegularFile)),
+      );
+    });
+
+    test('a directory is refused by read_file as not a regular file', () async {
+      Directory(p.join(workspaceDir.path, 'src')).createSync();
+      await expectLater(
+        handler.readFile({'path': 'src'}),
+        throwsA(isA<RpcError>().having((e) => e.code, 'code', HostdErrorCode.notARegularFile)),
+      );
+    });
+  });
+
   test('createTask returns a fresh, non-empty task_id each time', () async {
     final a = await handler.createTask(const {});
     final b = await handler.createTask(const {});
@@ -367,6 +404,24 @@ void main() {
       gate.writeAsStringSync('');
       final result = await running.timeout(const Duration(seconds: 10));
       expect(result['exit_code'], 0, reason: 'the command was left running, not killed');
+      expect(handler.orphanedCommands(), isEmpty);
+    });
+
+    test('the Host panel can stop commands from a dropped connection, and only those (audit D-P3)',
+        () async {
+      if (Platform.isWindows) return; // sh.
+      roots.setTrusted(workspaceDir.path, true);
+      final running = handler.run({
+        'command': ['sh', '-c', 'sleep 30'],
+        'timeout_s': 60,
+      });
+      await Future<void>.delayed(const Duration(milliseconds: 200));
+      expect(await handler.stopOrphanedCommands(), 0, reason: 'a command on the live connection was stopped');
+
+      handler.markRunningOrphaned();
+      expect(await handler.stopOrphanedCommands(), 1);
+      final result = await running.timeout(const Duration(seconds: 10));
+      expect(result['exit_code'], isNot(0), reason: 'the command ran to its end instead of being stopped');
       expect(handler.orphanedCommands(), isEmpty);
     });
 

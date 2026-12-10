@@ -1510,6 +1510,21 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
+  String get hostStopOrphanedCommands => 'Stop them';
+
+  @override
+  String hostOrphanedCommandsStopped(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'Stopped $count commands.',
+      one: 'Stopped 1 command.',
+      zero: 'No commands were still running.',
+    );
+    return '$_temp0';
+  }
+
+  @override
   String hostOtherServerNotice(String url) {
     return 'This app is signed in to $url. Pair again to move the daemon there.';
   }
@@ -4575,6 +4590,10 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get hostdCodeFileNotUtf8 =>
       'This file isn\'t text, so it can\'t be shown here.';
+
+  @override
+  String get hostdCodeNotARegularFile =>
+      'This isn\'t a regular file (it\'s a folder, pipe or device), so it can\'t be read or written here.';
 
   @override
   String get hostdCodeApprovalNotFound =>

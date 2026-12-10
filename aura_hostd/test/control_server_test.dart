@@ -235,6 +235,38 @@ void main() {
     expect((listed.single as Map)['command'], 'npm install');
   });
 
+  test('POST /commands/orphaned/stop ends them, and only with the token (audit D-P3)', () async {
+    var stops = 0;
+    final server = ControlServer(
+      workspaceStore: workspaceStore,
+      configStore: configStore,
+      onPaired: (_) {},
+      terminalSessions: TerminalSessionManager(workspaceStore),
+      debugSessions: DebugSessionManager(workspaceStore),
+      approvalQueue: approvalQueue,
+      isolatedTasks: IsolatedTaskRegistry(workspaceStore.load()),
+      stopOrphanedCommands: () async {
+        stops++;
+        return 2;
+      },
+      logger: (_) {},
+    );
+    await server.start(configDir);
+    addTearDown(server.stop);
+    final controlFile = jsonDecode(File('${configDir.path}/control.json').readAsStringSync())
+        as Map<String, dynamic>;
+    final c = _ControlClient(controlFile['port'] as int, controlFile['token'] as String);
+    addTearDown(c.close);
+
+    final (refused, _) = await c.request('POST', '/commands/orphaned/stop', withToken: false);
+    expect(refused, 401);
+    expect(stops, 0);
+    final (status, body) = await c.request('POST', '/commands/orphaned/stop');
+    expect(status, 200);
+    expect(body['stopped'], 2);
+    expect(stops, 1);
+  });
+
   test('a request whose Host is not loopback is refused, token or not (DNS rebinding, INT-037)',
       () async {
     final http = HttpClient();
@@ -700,6 +732,16 @@ void main() {
     expect(status, 200);
     expect(body['content'], 'hello world');
     expect(body['truncated'], false);
+  });
+
+  test('GET /read refuses a directory or pipe as not a regular file (audit D-P3)', () async {
+    Directory('$workspaceRoot${Platform.pathSeparator}src').createSync();
+    final (status, body) = await client.request(
+      'GET',
+      '/read?root=${Uri.encodeComponent(workspaceRoot)}&path=src',
+    );
+    expect(status, 415);
+    expect(body['code'], HostdErrorCode.notARegularFile);
   });
 
   test('GET /read refuses a path outside the granted root', () async {

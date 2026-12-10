@@ -2810,6 +2810,18 @@ abstract class AppLocalizations {
   /// **'{count, plural, =1{A command from a dropped connection is still running on this computer. Its output will not reach the Engineer.} other{{count} commands from a dropped connection are still running on this computer. Their output will not reach the Engineer.}}'**
   String hostOrphanedCommandsNotice(int count);
 
+  /// Host panel button that ends the commands still running from a dropped connection
+  ///
+  /// In en, this message translates to:
+  /// **'Stop them'**
+  String get hostStopOrphanedCommands;
+
+  /// Snackbar after the Host panel's Stop button ended the orphaned commands
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =0{No commands were still running.} =1{Stopped 1 command.} other{Stopped {count} commands.}}'**
+  String hostOrphanedCommandsStopped(int count);
+
   /// IDE Host panel: daemon paired to another server
   ///
   /// In en, this message translates to:
@@ -7703,6 +7715,12 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'This file isn\'t text, so it can\'t be shown here.'**
   String get hostdCodeFileNotUtf8;
+
+  /// Host Daemon refusal/error shown in the desktop app (daemon code not_a_regular_file)
+  ///
+  /// In en, this message translates to:
+  /// **'This isn\'t a regular file (it\'s a folder, pipe or device), so it can\'t be read or written here.'**
+  String get hostdCodeNotARegularFile;
 
   /// Host Daemon refusal/error shown in the desktop app (daemon code approval_not_found)
   ///

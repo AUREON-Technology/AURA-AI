@@ -59,6 +59,23 @@ void main() {
       expect(legacy.requireContained(root, 'notes.txt'), endsWith('notes.txt'));
     });
 
+    test('a protected folder spelled in another case is refused too (audit D-P3, macOS)', () {
+      // A default macOS volume ignores case and resolving symlinks keeps the case you typed, so
+      // `~/.SSH` *is* `~/.ssh` there. On Linux this makes a separate folder, which is exactly the
+      // case-sensitive comparison macOS used to get: it must still be refused.
+      final shouty = Directory(p.join(fakeHome.path, '.SSH'));
+      if (!shouty.existsSync()) shouty.createSync();
+      File(p.join(shouty.path, 'id_ed25519')).writeAsStringSync('not a real key');
+      expect(() => roots.addRoot(shouty.path), throwsA(isA<InvalidRootError>()));
+
+      final legacy = WorkspaceRoots(
+        [WorkspaceRoot(canonicalPath: File(fakeHome.path).resolveSymbolicLinksSync(), trusted: false)],
+        protectedTrees: [ssh.path, daemonConfig.path],
+      );
+      expect(() => legacy.requireContained(legacy.all.single, p.join('.SSH', 'id_ed25519')),
+          throwsA(isA<ContainmentViolation>()));
+    });
+
     test('an ordinary project folder next to them is still granted', () {
       final project = Directory(p.join(fakeHome.path, 'code', 'shop'))..createSync(recursive: true);
       expect(roots.addRoot(project.path).canonicalPath, isNotEmpty);
