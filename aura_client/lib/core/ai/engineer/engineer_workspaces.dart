@@ -245,4 +245,4 @@ final engineerWorkspacesClientProvider = Provider<EngineerWorkspacesClient>((ref
 /// or the reaper runs, neither of which is frequent enough to justify polling a phone's radio.
 final engineerWorkspacesProvider = FutureProvider<EngineerWorkspaceList>((ref) async {
   return ref.read(engineerWorkspacesClientProvider).list();
-});
+}, retry: (_, _) => null);

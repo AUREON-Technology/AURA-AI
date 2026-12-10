@@ -229,6 +229,13 @@ class _AgentTaskDetailPageState extends ConsumerState<AgentTaskDetailPage> {
         title: Text(l10n.agentTaskDetailTitle),
       ),
       body: taskAsync.when(
+        // The poll re-reads the task: keep the page (an awaiting-approval task's held-call cards
+        // included) on screen while it loads, and when a tick fails for a passing reason. A
+        // definite answer (the task is gone, or no longer yours) still replaces it; so does a
+        // first load that fails, which is the one the error and Retry below are for.
+        skipLoadingOnReload: true,
+        skipError: !(taskAsync.error is AuraApiError &&
+            const {403, 404}.contains((taskAsync.error as AuraApiError).statusCode)),
         data: (task) => _body(context, task),
         loading: () => const Center(child: CircularProgressIndicator()),
         error: (error, _) => error is AuraApiError && error.statusCode == 404
