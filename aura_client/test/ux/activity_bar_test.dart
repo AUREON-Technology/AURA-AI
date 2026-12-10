@@ -1,6 +1,6 @@
 /// The IDE's rail (redesign phase 1, design: docs/design/aura-ide/main-window.jpg).
 ///
-/// Explorer and Source Control are live; Connectors, Test & Debug, Search, Remote Explorer and
+/// Explorer, Source Control and Tasks are live; Connectors, Test & Debug, Search, Remote Explorer and
 /// Extensions are drawn but unavailable; Settings is at the foot. Source Control carries the count
 /// of changed files plus agent tasks. Go to File and the bottom panel left the rail, so their
 /// commands are checked here: removing the item must not remove the way there.
@@ -25,6 +25,7 @@ import 'package:aura_client/desktop/shell/unavailable.dart';
 import 'package:aura_client/desktop/state/desktop_application_state.dart';
 import 'package:aura_client/desktop/state/git_notifier.dart';
 import 'package:aura_client/desktop/state/state_notifiers.dart';
+import 'package:aura_client/desktop/tasks/tasks_panel.dart' show waitingTaskCountProvider;
 import 'package:aura_client/l10n/l10n.dart';
 import 'package:drift/native.dart';
 import 'package:flutter/material.dart';
@@ -33,6 +34,7 @@ import 'package:flutter_test/flutter_test.dart';
 
 const _explorer = 'Explorer (Ctrl+B)';
 const _sourceControl = 'Source Control';
+const _tasks = 'Tasks';
 const _settings = 'Settings and sign out';
 const _unavailable = ['Connectors', 'Test & Debug', 'Search', 'Remote Explorer', 'Extensions'];
 
@@ -89,6 +91,7 @@ void main() {
     double height = 720,
     int changed = 0,
     int tasks = 0,
+    int waiting = 0,
     String gitWorkspace = 'ws-1',
     bool openFolder = true,
   }) async {
@@ -102,6 +105,8 @@ void main() {
           layoutNotifierProvider.overrideWith((ref) => LayoutNotifier(db, bus)),
           gitNotifierProvider.overrideWith((ref) => _Git(bus, workspaceId: gitWorkspace, changed: changed)),
           controlCenterNotifierProvider.overrideWith((ref) => _Tasks(tasks)),
+          // The server's tasks that wait for the person; the real provider reads the network.
+          waitingTaskCountProvider.overrideWith((ref) => waiting),
         ],
         child: MaterialApp(
           theme: AuraThemeV2.engineerDark,
@@ -149,11 +154,12 @@ void main() {
     final tops = [
       tester.getTopLeft(find.byTooltip(_explorer)).dy,
       tester.getTopLeft(find.byTooltip(_sourceControl)).dy,
+      tester.getTopLeft(find.byTooltip(_tasks)).dy,
       for (final label in _unavailable) tester.getTopLeft(unavailable(label)).dy,
       tester.getTopLeft(find.byTooltip(_settings)).dy,
     ];
     expect(tops, [...tops]..sort(), reason: 'rail items out of order');
-    expect(tops.toSet(), hasLength(8));
+    expect(tops.toSet(), hasLength(9));
     // At the foot, not under the last item.
     final foot = tester.getBottomLeft(find.byType(ActivityBar)).dy;
     expect(tester.getBottomLeft(find.byTooltip(_settings)).dy, greaterThan(foot - 24));
@@ -211,6 +217,33 @@ void main() {
     await tester.tap(find.byTooltip(_settings));
     await tester.pumpAndSettle();
     expect(published.whereType<ShowSettingsRequested>(), hasLength(1));
+  });
+
+  testWidgets('Tasks opens its panel, and a second click closes it (WP-04)', (tester) async {
+    final container = await pumpBar(tester);
+    LayoutState layout() => container.read(layoutNotifierProvider);
+
+    await tester.tap(find.byTooltip(_tasks));
+    await tester.pumpAndSettle();
+    expect(layout().primarySidebarPanel, PrimarySidebarPanel.tasks);
+    expect(layout().showPrimarySidebar, isTrue);
+    expect(semanticsOf(tester, _tasks).properties.selected, isTrue);
+
+    await tester.tap(find.byTooltip(_tasks));
+    await tester.pumpAndSettle();
+    expect(layout().showPrimarySidebar, isFalse);
+  });
+
+  testWidgets('Tasks badges only what waits for the person, and says so aloud', (tester) async {
+    await pumpBar(tester, waiting: 2);
+    expect(find.descendant(of: find.byTooltip(_tasks), matching: find.text('2')), findsOneWidget);
+    expect(semanticsOf(tester, _tasks).properties.label, 'Tasks, 2 waiting for you');
+  });
+
+  testWidgets('with nothing waiting the Tasks item has no badge', (tester) async {
+    await pumpBar(tester);
+    expect(find.descendant(of: find.byTooltip(_tasks), matching: find.byType(Text)), findsNothing);
+    expect(semanticsOf(tester, _tasks).properties.label, 'Tasks');
   });
 
   testWidgets('the gear shows selected while Settings is open, and keeps its category', (tester) async {
@@ -308,6 +341,15 @@ void main() {
     command('file.goToFile').onInvoke!();
     await tester.pump();
     expect(published.whereType<ShowQuickOpenRequested>(), hasLength(1));
+  });
+
+  testWidgets('View > Tasks shows the Tasks panel (WP-04)', (tester) async {
+    final container = await pumpBar(tester);
+    command('view.tasks').onInvoke!();
+    await tester.pumpAndSettle();
+    final layout = container.read(layoutNotifierProvider);
+    expect(layout.primarySidebarPanel, PrimarySidebarPanel.tasks);
+    expect(layout.showPrimarySidebar, isTrue);
   });
 
   testWidgets('the bottom panel is still toggled by its command', (tester) async {

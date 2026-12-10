@@ -107,6 +107,7 @@ List<DesktopMenu> buildDesktopMenus(AppLocalizations l10n, {required String mod}
       MenuCommand('view.explorer', label: l10n.ideMenuExplorer),
       later(l10n.ideMenuSearch, '$mod+Shift+F'),
       MenuCommand('view.sourceControl', label: l10n.ideMenuSourceControl),
+      MenuCommand('view.tasks', label: l10n.ideMenuTasks),
       MenuCommand('view.controlCenter', label: l10n.ideMenuAgentTasks),
       MenuCommand('aura.toggleAgentPanel', label: l10n.ideMenuChat),
       later(l10n.ideMenuRun, '$mod+Shift+D'),

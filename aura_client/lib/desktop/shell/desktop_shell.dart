@@ -23,6 +23,7 @@ import 'package:aura_client/desktop/control_center/control_center_notifier.dart'
 import 'package:aura_client/desktop/editor/editor_empty_state.dart';
 import 'package:aura_client/desktop/explorer/explorer_panel.dart';
 import 'package:aura_client/desktop/git/git_panel.dart';
+import 'package:aura_client/desktop/tasks/tasks_panel.dart';
 import 'package:aura_client/desktop/editor/editor_tab_bar.dart';
 import 'package:aura_client/desktop/editor/code_editor_view.dart';
 import 'package:aura_client/desktop/editor/quick_open_dialog.dart';
@@ -265,6 +266,7 @@ class _ShellBody extends ConsumerWidget {
         child: switch (panel) {
           PrimarySidebarPanel.explorer => const ExplorerPanel(),
           PrimarySidebarPanel.sourceControl => const GitPanel(),
+          PrimarySidebarPanel.tasks => const TasksPanel(),
         },
       );
 

@@ -766,6 +766,10 @@ const _desktopScreens = [
   '/engineer-daemon',
   // Account screens of the customer workspace (SaaS P1-F2).
   '/workspaces', '/plan', '/sign-in-methods', '/two-step', '/invite', '/team-chats', '/approvals',
+  // The agent tasks (WP-04, FR-002): the IDE's Tasks panel opens a task here, and so does a tap on
+  // a "plan ready" or "approval needed" alert -- without this a task the server holds for the
+  // person had no way to be seen or approved on Windows or Linux.
+  '/engineer-tasks',
 ];
 
 /// Whether a signed-in build shows this screen. The mobile app has Chat and

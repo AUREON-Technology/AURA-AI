@@ -2549,6 +2549,58 @@ class AppLocalizationsAr extends AppLocalizations {
   String get ideActivityExtensions => 'الإضافات';
 
   @override
+  String get ideActivityTasks => 'المهام';
+
+  @override
+  String get ideCmdShowTasks => 'إظهار المهام';
+
+  @override
+  String get ideMenuTasks => 'المهام';
+
+  @override
+  String get ideTasksTitle => 'المهام';
+
+  @override
+  String get ideTasksNew => 'مشروع جديد';
+
+  @override
+  String get ideTasksOpenAll => 'افتح كل المهام';
+
+  @override
+  String get ideTasksRefresh => 'حدّث المهام';
+
+  @override
+  String get ideTasksEmpty => 'مفيش مهام لسه. ابدأ واحدة من «مشروع جديد».';
+
+  @override
+  String ideActivityTasksBadge(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count مهمة مستنياك',
+      many: '$count مهمة مستنياك',
+      few: '$count مهام مستنياك',
+      two: 'مهمتين مستنيينك',
+      one: 'مهمة واحدة مستنياك',
+    );
+    return 'المهام، $_temp0';
+  }
+
+  @override
+  String ideTasksUnsent(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count مهمة مستنية تتبعت.',
+      many: '$count مهمة مستنية تتبعت.',
+      few: '$count مهام مستنية تتبعت.',
+      two: 'مهمتين مستنيين يتبعتوا.',
+      one: 'مهمة واحدة مستنية تتبعت.',
+    );
+    return '$_temp0 افتح كل المهام عشان تشوفها.';
+  }
+
+  @override
   String ideActivitySourceControlBadge(int count) {
     String _temp0 = intl.Intl.pluralLogic(
       count,

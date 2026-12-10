@@ -4574,6 +4574,66 @@ abstract class AppLocalizations {
   /// **'Extensions'**
   String get ideActivityExtensions;
 
+  /// Desktop IDE activity bar: the server's agent tasks (projects the Engineer is working on)
+  ///
+  /// In en, this message translates to:
+  /// **'Tasks'**
+  String get ideActivityTasks;
+
+  /// Desktop IDE command palette: opens the Tasks panel
+  ///
+  /// In en, this message translates to:
+  /// **'Show Tasks'**
+  String get ideCmdShowTasks;
+
+  /// Desktop IDE View menu entry: opens the Tasks panel
+  ///
+  /// In en, this message translates to:
+  /// **'Tasks'**
+  String get ideMenuTasks;
+
+  /// Desktop IDE Tasks panel: header
+  ///
+  /// In en, this message translates to:
+  /// **'Tasks'**
+  String get ideTasksTitle;
+
+  /// Desktop IDE Tasks panel: starts a project
+  ///
+  /// In en, this message translates to:
+  /// **'New project'**
+  String get ideTasksNew;
+
+  /// Desktop IDE Tasks panel: opens the full Tasks page
+  ///
+  /// In en, this message translates to:
+  /// **'Open all tasks'**
+  String get ideTasksOpenAll;
+
+  /// Desktop IDE Tasks panel: reloads the list
+  ///
+  /// In en, this message translates to:
+  /// **'Refresh tasks'**
+  String get ideTasksRefresh;
+
+  /// Desktop IDE Tasks panel: nothing to show
+  ///
+  /// In en, this message translates to:
+  /// **'No tasks yet. Start one with New project.'**
+  String get ideTasksEmpty;
+
+  /// Desktop IDE activity bar: screen-reader label of Tasks when its badge counts the tasks waiting for the person
+  ///
+  /// In en, this message translates to:
+  /// **'Tasks, {count, plural, =1{1 waiting for you} other{{count} waiting for you}}'**
+  String ideActivityTasksBadge(int count);
+
+  /// Desktop IDE Tasks panel: tasks saved on this device that have not been sent yet
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{1 task is waiting to send.} other{{count} tasks are waiting to send.}} Open all tasks to see them.'**
+  String ideTasksUnsent(int count);
+
   /// Desktop IDE activity bar: screen-reader label of Source Control when its badge counts changed files plus agent tasks
   ///
   /// In en, this message translates to:

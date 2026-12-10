@@ -230,6 +230,13 @@ List<AuraCommandItem> buildDesktopCommands(
       onInvoke: layoutNotifier.showSourceControlPanel,
     ),
     AuraCommandItem(
+      id: 'view.tasks',
+      group: groupView,
+      title: l10n.ideCmdShowTasks,
+      icon: Icons.task_alt_outlined,
+      onInvoke: layoutNotifier.showTasksPanel,
+    ),
+    AuraCommandItem(
       // The id predates the move into Source Control and stays, so nothing keyed on it breaks.
       id: 'view.controlCenter',
       group: groupView,
