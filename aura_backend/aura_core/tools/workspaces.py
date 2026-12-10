@@ -498,6 +498,16 @@ class WorkspaceManager:
                 tool="open_workspace",
             )
         evicted: list[str] = []
+        # Since nobody's checkout is taken for someone else (OD-1), one person could otherwise
+        # fill every slot and lock everyone else out until the TTL reaper. On the shared host a
+        # person keeps at most all but one slot; past that their own oldest goes first.
+        per_person = max(1, self._max_workspaces - 1)
+        if for_user is not None:
+            own = [w for w in await self._store.list_all() if w.user_id == for_user]
+            while len(own) >= per_person:
+                victim = own.pop()
+                await self.destroy(victim)
+                evicted.append(f"removed {victim.repo} (your workspace limit reached)")
         while True:
             everything = list(await self._store.list_all())
             if len(everything) < self._max_workspaces or not everything:

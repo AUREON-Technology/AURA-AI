@@ -31,6 +31,7 @@ from aura_core.tools.workspaces import (
 
 _ALICE = UserId("alice")
 _BOB = UserId("bob")
+_CAROL = UserId("carol")
 
 
 class _Clock:
@@ -170,7 +171,8 @@ class TestRunningCeiling:
         second = await manager.open(_ALICE, "a/two")
         clock.advance(minutes=1)
 
-        await manager.open(_ALICE, "a/three")
+        # Another person's third, so the per-person workspace ceiling (OD-1) is not what acts here.
+        await manager.open(_BOB, "b/three")
 
         assert (await store.get_by_id(first.record.id)).status == WorkspaceStatus.WARM
         assert (await store.get_by_id(second.record.id)).status == WorkspaceStatus.HOT
@@ -265,18 +267,32 @@ class TestWorkspaceCeiling:
         """OD-1 (owner decision 2026-12-10): reaching the workspace limit may remove the opener's
         own least-recently-used checkout, never another person's -- with none of theirs to spend,
         the open is refused and every checkout survives."""
-        for repo in ("alice/one", "alice/two", "alice/three"):
+        for user, repo in ((_ALICE, "alice/one"), (_ALICE, "alice/two"), (_BOB, "bob/one")):
             clock.advance(hours=1)
-            opened = await manager.open(_ALICE, repo)
+            opened = await manager.open(user, repo)
             await manager.pause(opened.record.id)
         clock.advance(hours=1)
 
         with pytest.raises(WorkspaceCapacityError) as refused:
-            await manager.open(_BOB, "bob/one")
+            await manager.open(_CAROL, "carol/one")
 
         assert "other people's workspaces are never removed" in refused.value.public_message
         assert "alice" not in refused.value.public_message
-        assert {w.repo for w in await store.list_all()} == {"alice/one", "alice/two", "alice/three"}
+        assert {w.repo for w in await store.list_all()} == {"alice/one", "alice/two", "bob/one"}
+
+    async def test_one_person_cannot_hold_every_slot(self, manager, store, clock) -> None:
+        """Without a per-person ceiling, OD-1 would let one person fill the shared host and lock
+        everybody else out. A person keeps all but one slot; past that, their own oldest goes."""
+        for repo in ("alice/one", "alice/two", "alice/three"):
+            clock.advance(hours=1)
+            opened = await manager.open(_ALICE, repo)
+            await manager.pause(opened.record.id)
+
+        assert "removed alice/one (your workspace limit reached)" in opened.evicted
+        clock.advance(hours=1)
+        bobs = await manager.open(_BOB, "bob/one")
+        assert not any("removed" in note for note in bobs.evicted)
+        assert {w.repo for w in await store.list_all()} == {"alice/two", "alice/three", "bob/one"}
 
     async def test_a_full_host_removes_the_openers_own_oldest_first(
         self, manager, store, clock
@@ -304,7 +320,8 @@ class TestWorkspaceCeiling:
 
         fourth = await manager.open(_ALICE, "a/four")
 
-        assert "removed a/one (workspace limit reached)" in fourth.evicted
+        # Three slots, so one person keeps two: each new one removes their own oldest by name.
+        assert "removed a/two (your workspace limit reached)" in fourth.evicted
 
 
 class TestAdmissionControl:
