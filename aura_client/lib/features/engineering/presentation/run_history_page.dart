@@ -96,12 +96,24 @@ class _RunHistoryPageState extends ConsumerState<RunHistoryPage> {
       AuraSnackbar.showOn(
         messenger,
         palette: palette,
-        message: result.stoppedAnything
-            ? l10n.agentStopAllDone(result.turnsStopped, result.desktopSessionsClosed)
-            : result.otherWorkersSignalled
-                ? l10n.agentStopAllSignalled
-                : l10n.agentStopAllNothing,
+        message: result.tasksCancelled > 0
+            ? l10n.agentStopAllDoneTasks(
+                result.turnsStopped, result.desktopSessionsClosed, result.tasksCancelled)
+            : result.stoppedAnything
+                ? l10n.agentStopAllDone(result.turnsStopped, result.desktopSessionsClosed)
+                : result.otherWorkersSignalled
+                    ? l10n.agentStopAllSignalled
+                    : l10n.agentStopAllNothing,
       );
+      // A task that would not cancel must not hide behind the success line.
+      if (result.tasksCancelFailed > 0) {
+        AuraSnackbar.showOn(
+          messenger,
+          palette: palette,
+          message: l10n.agentStopAllTasksFailed(result.tasksCancelFailed),
+          kind: AuraSnackbarKind.error,
+        );
+      }
     } catch (err) {
       AuraSnackbar.showOn(messenger, palette: palette, message: AuraFailure.from(err).message, kind: AuraSnackbarKind.error);
     }

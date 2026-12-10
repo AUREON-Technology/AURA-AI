@@ -597,6 +597,12 @@ async def _erase_core(
     token_limits = getattr(getattr(container, "plans", None), "token_limits", None)
     if token_limits is not None:
         await step("token_limits", lambda: token_limits.delete(owner))
+    documents = getattr(container, "generated_documents", None)
+    if documents is not None:
+        # The PDFs an agent wrote for the person (ADR-074, migration 0051). The owner decided
+        # they go with the account; the table keys on a plain text owner with no FK to users, so
+        # the account-row cascade never reaches it.
+        await step("generated_documents", lambda: documents.delete_all_for_owner(owner))
     await step("audit_events_pseudonymised", audit_actor)
     return counts, failed
 

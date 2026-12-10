@@ -374,6 +374,14 @@ class AgentTaskQueue:
         except Exception:  # pragma: no cover - never lets a metric touch a task
             logger.debug("task metrics unavailable", exc_info=True)
 
+    def _observe_lost(self) -> None:
+        if self._metrics is None:
+            return
+        try:
+            self._metrics.agent_tasks_total.labels(status=str(TaskStatus.FAILED), error_kind="lost").inc()
+        except Exception:  # pragma: no cover
+            logger.debug("task metrics unavailable", exc_info=True)
+
     @staticmethod
     def _waiting_since(task: AgentTask) -> datetime:
         """When a queued task became eligible to run: its ``run_at`` (a retry's backoff), else when
@@ -502,7 +510,11 @@ class AgentTaskQueue:
         try:
             task = await self._store.get(entry.owner, entry.task_id)
             if task is None:
-                logger.warning("a queued task's record is gone; dropping it")
+                # Evicted or expired while it waited: the caller was promised this task and there is
+                # no record left to mark failed. Loud and counted (error_kind "lost"), not just a line.
+                logger.error("a queued task's record is gone; dropping it (lost)",
+                             extra={"task": entry.task_id})
+                self._observe_lost()
                 outcome = TaskOutcome(status=TaskStatus.FAILED, release_reservation=True)
                 return
             if task.status != TaskStatus.QUEUED or task.cancel_requested:
@@ -1003,29 +1015,39 @@ class AgentTaskQueue:
         if stopping is not None:
             await asyncio.wait({stopping})
 
-    async def cancel_all(self, owner: str) -> dict[str, int]:
-        """Cancel everything ``owner`` has pending (stop-all, owner decision D-5 / finding AG-101).
+    #: Statuses ``cancel_all`` acts on: everything pending or running (owner decision D-5).
+    #: ``plan_approved`` / ``plan_revised`` / ``plan_rejected`` are already decided and terminal.
+    _CANCEL_ALL_STATUSES = (
+        TaskStatus.QUEUED, TaskStatus.RUNNING, TaskStatus.AWAITING_APPROVAL, TaskStatus.PLAN_READY,
+    )
 
-        Running, queued (``run_at``-scheduled included), awaiting-approval and plan-ready tasks are
-        cancelled through :meth:`cancel`, so each status is handled exactly as a single cancel
-        would handle it. Terminal tasks, ``plan_approved`` and ``plan_revised`` are untouched (their
-        work already moved to a new task, which is cancelled in its own right). Returns how many
-        were cancelled (or flagged, when running on another worker) per prior status.
+    async def cancel_all(self, owner: str) -> tuple[dict[str, int], int]:
+        """Cancel every pending or running task of ``owner`` (the stop-all button).
 
-        Bound: the owner index holds their newest ``window`` tasks (200 by default), far above
-        any per-user concurrency or queue limit, so a pending task is never older than that."""
-        counts = {s: 0 for s in (TaskStatus.RUNNING, TaskStatus.QUEUED,
-                                 TaskStatus.AWAITING_APPROVAL, TaskStatus.PLAN_READY)}
-        for task in await self._store.list_tasks(owner, limit=10_000):
-            if task.is_terminal or task.status not in counts:
-                continue
+        Returns ``(cancelled_by_prior_status, failed)``. Counts are by the status a task had
+        before, with no zero entries; ``failed`` counts tasks whose cancel raised (logged, and
+        the rest still cancelled). Idempotent: terminal tasks are untouched, so a second press
+        reports ``({}, 0)``. Only the owner's tasks are looked at. The snapshot is taken first
+        so a task that is cancelled does not change what the sweep sees.
+        """
+        # The index window bounds the sweep (newest ~200 tasks), the same bound the list route has.
+        snapshot = [
+            t for t in await self._store.list_tasks(owner, limit=10_000)
+            if t.status in self._CANCEL_ALL_STATUSES
+        ]
+        by_status: dict[str, int] = {}
+        failed = 0
+        for task in snapshot:
             try:
-                await self.cancel(task)
+                after = await self.cancel(task)
             except Exception:
-                logger.warning("stop-all: cancelling task %s failed", task.id, exc_info=True)
+                failed += 1
+                logger.warning("stop-all could not cancel a task", extra={"task": task.id}, exc_info=True)
                 continue
-            counts[task.status] += 1
-        return counts
+            # A task that finished on its own between the snapshot and now is not "cancelled".
+            if after.status in (TaskStatus.CANCELLED,) or after.cancel_requested:
+                by_status[task.status] = by_status.get(task.status, 0) + 1
+        return by_status, failed
 
     async def cancel_team_tasks(self, owner: str, workspace_id: str) -> int:
         """Cancel ``owner``'s pending tasks that read or are billed to ``workspace_id`` (a team

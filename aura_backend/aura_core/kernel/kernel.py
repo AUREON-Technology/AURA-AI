@@ -2873,6 +2873,22 @@ class AIKernel:
             return False  # unknown here: the registry refuses it at dispatch
         return bool(required) and required in withheld
 
+    def read_only_tool_names(self) -> frozenset[str]:
+        """Every registered tool that changes nothing (not ``side_effecting``). What a background
+        delegation is allowed to use: nobody is watching it, so it may look but not touch (WP-03).
+        Empty when there is no registry -- the safe answer for a caller asking "what may I offer"."""
+        tools = self._deps.tools
+        if tools is None:
+            return frozenset()
+        names: set[str] = set()
+        for name in tools.names():
+            try:
+                if not tools.spec(name).side_effecting:
+                    names.add(name)
+            except Exception:  # a tool that cannot say what it does is not offered
+                continue
+        return frozenset(names)
+
     def _tool_is_side_effecting(self, name: str) -> bool:
         """Whether tool ``name`` changes state outside AURA; ``True`` when that is unknown."""
         tools = self._deps.tools

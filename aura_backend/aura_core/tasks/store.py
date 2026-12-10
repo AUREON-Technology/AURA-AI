@@ -23,6 +23,7 @@ import random
 from datetime import datetime
 from typing import Any, Callable, Mapping
 
+from ..domain.errors import ConflictError, DependencyUnavailableError
 from ..history.cache_log import CacheLog, owner_digest
 from ..observability.logging import get_logger
 from .models import AgentTask, TaskStatus
@@ -30,13 +31,32 @@ from .models import AgentTask, TaskStatus
 #: The one owner key of the all-owners index (it names nobody; ``CacheLog`` digests it).
 _ALL = "*"
 
-__all__ = ["AgentTaskStore", "TaskRecordContended"]
+__all__ = ["AgentTaskStore", "TaskRecordContended", "TaskStoreUnavailableError"]
 
 
 class TaskRecordContended(RuntimeError):
     """A record changed under every attempt to update it."""
 
 logger = get_logger("tasks.store")
+
+#: How long an idempotency *claim* lasts. The claim only says "a request with this key is being
+#: accepted right now"; once it has produced a task the stored value (a day) is what answers repeats.
+#: Short on purpose: if the request dies and the release cannot be written (the cache is down), the
+#: key frees itself instead of locking the caller out for the full day (G-09).
+_CLAIM_LEASE_S = 120
+
+
+class TaskStoreUnavailableError(DependencyUnavailableError):
+    """The task could not be stored, so it was **not** accepted. 503 with ``Retry-After``; sending the
+    same request again (same ``client_request_id``) is safe -- nothing was left behind (G-03)."""
+
+    kind = "task_store_unavailable"
+
+    def __init__(self, message: str = "the task could not be stored; nothing was accepted, try again shortly",
+                 *, retry_after: int = 5, **kwargs: Any) -> None:
+        super().__init__(message, dependency="task_store", **kwargs)
+        self.retry_after = retry_after
+        self.details.setdefault("retry_after", retry_after)
 
 
 class AgentTaskStore:
@@ -70,13 +90,35 @@ class AgentTaskStore:
     # -- records -------------------------------------------------------------------------
 
     async def create(self, task: AgentTask, spec: Mapping[str, Any]) -> None:
-        await self._write(task)
-        await self._cache.set(
-            self._spec_key(task.owner, task.id), json.dumps(dict(spec)).encode("utf-8"),
-            ttl_s=self._ttl,
-        )
-        await self._index.append(task.owner, {"id": task.id})
-        await self._all.append(_ALL, {"id": task.id, "owner": task.owner})
+        """Store a new task, or raise: :class:`TaskStoreUnavailableError` when the cache could not take
+        the write, ``ConflictError`` when the id is already taken. Strict: it uses the cache's
+        operations that raise on a backend failure (``compare_and_set``, ``incr``), never the
+        best-effort ``set`` that reports a lost write as success. If it fails part way, what it already
+        wrote is taken back, so a task is either fully stored (record, spec, both listings) or absent."""
+        record_key = self._record_key(task.owner, task.id)
+        spec_key = self._spec_key(task.owner, task.id)
+        try:
+            if not await self._cache.compare_and_set(
+                record_key, None, self._encode(task), ttl_s=self._ttl,
+            ):
+                raise ConflictError("a task with this id already exists")
+            if not await self._cache.compare_and_set(
+                spec_key, None, json.dumps(dict(spec)).encode("utf-8"), ttl_s=self._ttl,
+            ):
+                raise ConflictError("a task with this id already exists")
+            await self._index.append(task.owner, {"id": task.id}, strict=True)
+            await self._all.append(_ALL, {"id": task.id, "owner": task.owner}, strict=True)
+        except ConflictError:
+            raise
+        except Exception as exc:
+            logger.warning("could not store a task", extra={"error": type(exc).__name__})
+            for key in (record_key, spec_key):
+                await self._cache.delete(key)
+            raise TaskStoreUnavailableError() from exc
+
+    @staticmethod
+    def _encode(task: AgentTask) -> bytes:
+        return json.dumps(task.to_record(), separators=(",", ":")).encode("utf-8")
 
     async def _write(self, task: AgentTask) -> None:
         await self._cache.set(
@@ -281,7 +323,14 @@ class AgentTaskStore:
         """``True`` for the one caller that first presents this ``(owner, scope, key)`` in the
         TTL window. Atomic: it is an ``incr``, which is atomic across gateway workers on Redis
         (a get-then-set could let two retries both win)."""
-        n = await self._cache.incr(self._idem_key(owner, scope, key) + ":claim", ttl_s=self._idem_ttl)
+        try:
+            n = await self._cache.incr(
+                self._idem_key(owner, scope, key) + ":claim", ttl_s=min(self._idem_ttl, _CLAIM_LEASE_S))
+        except Exception as exc:
+            # Cannot tell whether this is the first request with the key: refuse rather than guess,
+            # and say so as the same retryable 503 a failed store write is.
+            logger.warning("could not claim an idempotency key", extra={"error": type(exc).__name__})
+            raise TaskStoreUnavailableError() from exc
         return int(n) == 1
 
     async def store_idempotency(

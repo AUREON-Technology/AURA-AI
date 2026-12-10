@@ -116,6 +116,29 @@ class TestOutcomes:
         assert await h.queue.recover() == 1
         assert sample(h.metrics, "agent_tasks_total", status="failed", error_kind="interrupted") == 1
 
+    async def test_a_queued_task_whose_record_vanished_is_counted_as_lost(self) -> None:
+        """An evicted or expired record leaves nothing to mark failed. It used to leave one log line;
+        it is now a counter an alert reads (WP-02, G-03): work the caller was promised, gone."""
+        h = Harness(_ok, max_concurrent=1, max_concurrent_per_user=1)
+        await h.queue.start()
+        try:
+            gate = asyncio.Event()
+
+            async def hold(task, spec):
+                await gate.wait()
+                return await _ok(task, spec)
+
+            h.queue._runner = hold
+            await h.submit()  # takes the only place
+            lost = await h.submit()  # waits behind it
+            await h.settle()
+            await h.store._cache.delete(h.store._record_key("u", lost.id))  # evicted
+            gate.set()
+            await h.settle(rounds=30)
+            assert sample(h.metrics, "agent_tasks_total", status="failed", error_kind="lost") == 1
+        finally:
+            await h.queue.stop()
+
     async def test_a_dead_letter_is_counted(self) -> None:
         async def fail(task, spec):
             return TaskOutcome(status=TaskStatus.FAILED, error={

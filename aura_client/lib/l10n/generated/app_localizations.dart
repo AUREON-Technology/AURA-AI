@@ -10035,7 +10035,7 @@ abstract class AppLocalizations {
   /// No description provided for @agentStopAllMessage.
   ///
   /// In en, this message translates to:
-  /// **'This stops everything your agent is doing right now, on this server and on your paired computer. An action waiting for your approval stays waiting. Nothing already finished is undone.'**
+  /// **'This stops everything your agent is doing right now, on this server and on your paired computer. Queued, scheduled and waiting tasks are cancelled too, including ones waiting for your approval. Nothing already finished is undone.'**
   String get agentStopAllMessage;
 
   /// No description provided for @agentStopAllConfirm.
@@ -10049,6 +10049,18 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Stopped {turns} running turn(s) and closed {sessions} computer session(s).'**
   String agentStopAllDone(int turns, int sessions);
+
+  /// Snackbar after stop-all when queued or waiting tasks were cancelled too
+  ///
+  /// In en, this message translates to:
+  /// **'Stopped {turns} running turn(s), closed {sessions} computer session(s) and cancelled {tasks} task(s).'**
+  String agentStopAllDoneTasks(int turns, int sessions, int tasks);
+
+  /// Snackbar after stop-all when some tasks could not be cancelled
+  ///
+  /// In en, this message translates to:
+  /// **'{failed} task(s) could not be cancelled. Open the task list and cancel them one by one.'**
+  String agentStopAllTasksFailed(int failed);
 
   /// No description provided for @agentStopAllNothing.
   ///

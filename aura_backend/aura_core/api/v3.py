@@ -2981,20 +2981,35 @@ def build_router(container: Any, *, authenticator: Any, rate_limiter: Any = None
         Cancels every turn of the caller running on this server (the cancellation reaches a
         running tool, and a host-routed call sends its ``cancel`` frame to the desktop), closes
         the caller's paired-desktop connection, and -- with ``revoke_devices`` -- revokes their
-        paired desktop devices so the daemon cannot reconnect. Idempotent: with nothing running it
+        paired desktop devices so the daemon cannot reconnect. It also cancels every pending task
+        in the caller's task queue (ADR-043): queued, scheduled, running, awaiting approval and
+        plan ready, reported per prior status in ``tasks_cancelled_by_status``; a task whose
+        cancel failed is counted in ``tasks_cancel_failed``. Idempotent: with nothing running it
         answers with zeros. Owner-scoped: it acts only on the caller's own turns, sessions and
         devices. Audited. Not replayed by the idempotency cache: a second press must act again.
 
         Limits, reported rather than hidden: turns held in another gateway worker are not seen
         (``scope: "this_process"``) unless the deployment shares a Redis cache across workers, in which
         case they are told too and ``scope`` is ``"all_workers"`` (the count is of this process's
-        turns only). Queued tasks (ADR-042) are cancelled whatever their state -- running, queued
-        or scheduled, awaiting approval, or a plan awaiting review (owner decision D-5) -- with
-        counts per prior status in ``tasks_cancelled``; approving one afterwards is refused.
+        turns only). A held confirmation stays answerable.
         """
         _refuse_service_key(caller, "stop a person's agent")
         revoke = bool(payload.revoke_devices) if payload is not None else False
         user_id = caller.user_id
+
+        # The HTTP task queue (ADR-043) is a separate system: its queued, scheduled, waiting and
+        # running tasks of this person all end up cancelled (owner decision D-5). Swept first, so a
+        # running task is counted as running and not as whatever the turn stop leaves behind.
+        queue = getattr(container, "task_queue", None)
+        tasks_by_status: dict[str, int] = {}
+        tasks_failed = 0
+        if queue is not None:
+            try:
+                tasks_by_status, tasks_failed = await queue.cancel_all(user_id.value)
+            except Exception:
+                tasks_failed = 1
+                logger.warning("cancelling queued agent tasks failed", exc_info=True)
+        tasks_cancelled = sum(tasks_by_status.values())
 
         stopped = container.kernel.active_turns.stop_user(user_id.value)
         # With a shared cache the other workers' turns of this person are told too (ADR-059).
@@ -3008,18 +3023,6 @@ def build_router(container: Any, *, authenticator: Any, rate_limiter: Any = None
                 subtasks_cancelled = await subtasks.cancel_all(user_id.value)
             except Exception:
                 logger.warning("cancelling background sub-tasks failed", exc_info=True)
-
-        # The task queue (ADR-042): everything pending, not only what runs now (owner decision
-        # D-5, finding AG-101). Before this, a scheduled task still started after "stop
-        # everything", a queued one ran when a slot freed, and a held approval stayed approvable.
-        queue = getattr(container, "task_queue", None)
-        tasks_cancelled: dict[str, int] = {}
-        if queue is not None:
-            try:
-                tasks_cancelled = await queue.cancel_all(user_id.value)
-            except Exception:
-                logger.warning("cancelling queued tasks failed", exc_info=True)
-        queued_tasks_cancelled = sum(tasks_cancelled.values())
 
         registry = getattr(container, "host_agent_registry", None)
         sessions_closed = 0
@@ -3050,6 +3053,8 @@ def build_router(container: Any, *, authenticator: Any, rate_limiter: Any = None
                 detail={
                     "turns_stopped": len(stopped), "background_tasks_cancelled": subtasks_cancelled,
                     "tasks_cancelled": tasks_cancelled,
+                    "tasks_cancelled_by_status": tasks_by_status,
+                    "tasks_cancel_failed": tasks_failed,
                     "desktop_sessions_closed": sessions_closed,
                     "revoke_devices": revoke,
                     "devices_revoked": len(devices.get("revoked", [])),
@@ -3067,9 +3072,9 @@ def build_router(container: Any, *, authenticator: Any, rate_limiter: Any = None
             ],
             "turns_stopped": len(stopped),
             "background_tasks_cancelled": subtasks_cancelled,
-            # Additive (D-5): queue tasks cancelled, by the status each had before.
             "tasks_cancelled": tasks_cancelled,
-            "queued_tasks_cancelled": queued_tasks_cancelled,
+            "tasks_cancelled_by_status": tasks_by_status,
+            "tasks_cancel_failed": tasks_failed,
             "desktop_sessions_closed": sessions_closed,
             "devices": devices,
         })
