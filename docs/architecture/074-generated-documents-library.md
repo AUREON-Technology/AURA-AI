@@ -2,7 +2,7 @@
 
 **Status:** Accepted by the owner on 2026-12-10 (in the build session; OD-1 storage and OD-3 sealing included). The store is built and
 tested on the in-memory substrate, on a real Postgres and in CI; no renderer, tool, API or client exists yet, and nothing is deployed.
-**Not accepted yet:** the quota figures in section 4 are still placeholders ·
+**Quota figures** approved by the owner on 2026-12-10 (section 4) ·
 **Date:** 2026-12-10 · **Related:** ADR-043 (task records live in the cache, no table), ADR-063 (task ZIP
 delivery), ADR-073 (field encryption), ADR-032 (per-user data keys), ADR-006 (trust channels) ·
 **Readiness record:** `docs/module-readiness/pdf-generation/agent-documents/2026-12-10/`
@@ -76,9 +76,11 @@ server never reads; a document the agent wrote on the server is by construction 
 
 `put` takes the per-file cap, the document-count cap and the total-bytes cap and refuses over any of them,
 atomically (the Postgres adapter takes a per-owner advisory lock inside the transaction, so two concurrent
-creates cannot both slip under a limit). **Proposed defaults, the owner's to set**
-(`AURA_GENERATED_DOCUMENTS_*`, added with the service): 10 MB per file, 100 documents, 200 MB total per
-person. Over a limit the store raises `GeneratedDocumentQuotaError` (HTTP 409, `kind =
+creates cannot both slip under a limit). **Approved by the owner on 2026-12-10**
+and read from settings (`GeneratedDocumentsSettings`; `AURA_GENERATED_DOCUMENTS_MAX_DOCUMENT_BYTES`,
+`AURA_GENERATED_DOCUMENTS_MAX_DOCUMENTS`, `AURA_GENERATED_DOCUMENTS_MAX_TOTAL_BYTES`): 10 MB per file, 100
+documents, 200 MB total per person. A value outside its bounds refuses to start, and a per-file limit above
+the total fails `validate()`. Over a limit the store raises `GeneratedDocumentQuotaError` (HTTP 409, `kind =
 "generated_document_quota"`, with the limit named in `details`) and stores nothing.
 
 ### 5. Ownership, erasure, sharing
@@ -95,7 +97,9 @@ person. Over a limit the store raises `GeneratedDocumentQuotaError` (HTTP 409, `
 
 ## What this ADR does not decide
 
-Which personas get the tool, whether a turn with quarantined context may create a document (the working
+The tool is granted to **every persona** (owner decision, 2026-12-10); the grant is built with the tool.
+
+Whether a turn with quarantined context may create a document (the working
 assumption is yes: it writes only to the owner's own library, like `package_workspace`), the renderer
 library, the API shape and the client. They are work packages WP3 to WP6 in the plan.
 
