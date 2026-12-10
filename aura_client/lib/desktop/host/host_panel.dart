@@ -182,6 +182,15 @@ class _HostPanelState extends ConsumerState<HostPanel> {
               overflow: TextOverflow.ellipsis,
               style: TextStyle(fontSize: 10, fontFamily: 'monospace', color: palette.textSecondary),
             ),
+          // Audit D-P3: before this, the only way to end them was to stop the whole daemon.
+          const SizedBox(height: AuraSpacing.xs),
+          _SmallAuraButton(
+            key: const Key('host-stop-orphaned-commands'),
+            label: context.l10n.hostStopOrphanedCommands,
+            icon: Icons.stop_circle_outlined,
+            variant: AuraButtonVariant.secondary,
+            onPressed: () => _stopOrphanedCommands(context, ref),
+          ),
         ],
         const SizedBox(height: AuraSpacing.sm),
         Wrap(
@@ -296,6 +305,22 @@ class _HostPanelState extends ConsumerState<HostPanel> {
     ref.invalidate(hostdStatusProvider);
   }
 
+  Future<void> _stopOrphanedCommands(BuildContext context, WidgetRef ref) async {
+    final int stopped;
+    try {
+      stopped = await ref.read(hostdControlClientProvider).stopOrphanedCommands();
+    } catch (error) {
+      if (context.mounted) {
+        AuraSnackbar.show(context, message: context.l10n.hostCouldNotStop(describeHostdError(error)), kind: AuraSnackbarKind.error);
+      }
+      return;
+    }
+    if (context.mounted) {
+      AuraSnackbar.show(context, message: context.l10n.hostOrphanedCommandsStopped(stopped));
+    }
+    ref.invalidate(hostdStatusProvider);
+  }
+
   Future<void> _pairDevice(BuildContext context, WidgetRef ref) async {
     setState(() => _pairing = true);
     try {
@@ -309,6 +334,7 @@ class _HostPanelState extends ConsumerState<HostPanel> {
 /// Small button variant for compact spaces (like host panel).
 class _SmallAuraButton extends StatelessWidget {
   const _SmallAuraButton({
+    super.key,
     required this.label,
     required this.onPressed,
     this.icon,

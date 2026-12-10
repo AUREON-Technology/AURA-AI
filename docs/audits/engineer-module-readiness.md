@@ -49,6 +49,8 @@ No P0 or P1 defect in code paths that can be exercised locally remains unfixed, 
 | ENG-B08 | P3 | Consent changes were not audited; the run-history list had no rate limit and served service keys. |
 | ENG-C06 | P3 | Two refresh buttons were smaller than 48 dp; a risk chip's level was colour only. |
 | ENG-D03 | P3 | A `base_branch` value could inject a git option. |
+| ENG-B10 | P3 | History from a store with no `history_snapshot` loaded as untainted (added 2026-12-10). |
+| D-P3s | P3 | Daemon: token in argv, case-sensitive refusal checks on macOS, a blocking FIFO read, no local unpair, no way to stop orphaned commands (added 2026-12-10). |
 | Docs | — | `03-turn-pipeline.md` and `05-engineer-agent.md` corrected. |
 
 **Biggest remaining weaknesses:**
@@ -294,7 +296,8 @@ The assets are:
 | ENG-D07 | P2 | The root denylist is exact-match. `~/.ssh`, `~/.aws` or the daemon's own config dir can be granted, exposing the device token | **Fixed**: protected trees are refused as roots (equal, inside or containing), and `requireContained` refuses any path resolving into one, which also covers older stored grants |
 | ENG-B07 | P3 | Taint ordering treats host-routed workspace-local tools as ungated | **Fixed** |
 | ENG-D03 | P3 | `base_branch` was passed positionally to git | **Fixed** |
-| D-P3s | P3 | Token in argv for `auth set-token`; macOS case folding; FIFO read can block; no local unpair command; orphaned commands up to 15 minutes | Open |
+| D-P3s | P3 | Token in argv for `auth set-token`; macOS case folding; FIFO read can block; no local unpair command; orphaned commands up to 15 minutes | **Fixed** 2026-12-10. `set-token -` (or no token) reads stdin, and argv still works with a warning. Denylist and credential-tree checks fold case, which can only refuse more. Containment stays exact. Reads and write snapshots refuse anything but a regular file (`not_a_regular_file`). `auth unpair` clears the local token (server revoke stays in the app's device list). Orphaned commands still run on purpose (decision of 2026-12-01), and the Host panel now has a Stop button (`POST /commands/orphaned/stop`). The POSIX-only tests (mkfifo, `sh`) ran only in Host Daemon CI, not on the Windows machine this was written on |
+| ENG-B10 | P3 | History from an episodic store without `history_snapshot` loaded as untainted | **Fixed** (fails closed when non-empty) |
 
 ### 7.3 Trust-channel issue (required check)
 
@@ -309,7 +312,7 @@ The assets are:
 | Loaded taint reaches the next turn | `kernel.py` `load_history()` returns `history_snapshot(...).tainted`, ORed into the turn's taint at `kernel.py:810` and `:1228`, so a later turn's side-effecting tool still needs confirmation |
 | Tests exist and pass | `tests/unit/test_history_summary_taint.py`, `tests/logic_invariants/test_checkpoint_taint.py`, both run here (§9) |
 
-One residual note (P3): if an episodic store had no `history_snapshot`, history would load as untainted. The only implementation (`memory/session.py`) has it, so no production path is affected.
+**ENG-B10 (P3, fixed 2026-12-10).** If an episodic store had no `history_snapshot`, history loaded as untainted. The only implementation (`memory/session.py`) has it, so no production path was affected. The kernel now treats non-empty history from such a store as tainted. Empty history stays clean. `test_history_summary_taint.py::TestUnknownProvenance` (2 tests; the fail-closed one is red on `HEAD`).
 
 ### 7.4 Isolation
 
@@ -411,6 +414,7 @@ Every command ran on this Windows host, from this worktree, except where marked.
 | ENG-B07 | P3 | backend | Taint ordering skips host-routed workspace-local tools | `execution/engine.py::_taint_ordered` | Low | The engine could not tell host routing | `ToolRegistry.runs_on_user_machine`; the engine treats such writes as gated | `security/test_concurrent_taint.py` (1 new; red on `HEAD`); the pinned server-side test is unchanged |
 | ENG-B08 | P3 | backend | Consent changes unaudited; `/engineering/runs` not rate-limited | `api/v3.py` | Audit gap | — | Audit rows for consent changes; service-key refusal and `read` rate limit on the list | `test_engineer_consent.py` (2 new) |
 | ENG-C06 | P3 | client | Tap targets under 48 dp; colour-only risk | `engineer_session_page.dart`, `engineer_desktop_bar.dart`, card `_RiskChip` | Accessibility | — | Standard density; level icon and spoken level | card test (1 new) |
+| ENG-B10 | P3 | backend | History of unknown provenance loaded as clean | `kernel.py` `load_history` | A store without taint reporting could carry an injection past ADR-006 | The fallback returned `tainted=False` | Non-empty history from such a store is tainted | `test_history_summary_taint.py` (2 new) |
 | ENG-B09 | P3 | backend | A spent approval could be claimed again after an hour | `execution/confirmations.py::_take` | Replay of an approval, only after a failed cache delete | Claim key TTL was the default hour; background holds last longer | Claim key lives as long as the record's stored TTL | `test_confirmation_binding.py` (3 parametrized) |
 | ENG-C07 | P3 | client | Run history used raw `SnackBar` | `run_history_page.dart` | Consistency; failures not styled as errors | — | `AuraSnackbar.showOn`, error kind for failures | `agent_stop_all_test.dart` (assertions added) |
 | ENG-D02 | — | daemon | Suspected write race after approval | — | — | **Disproved**: `_awaitWriteApproval` re-checks containment | none | `file_ops_test.dart` pins it (2 new) |

@@ -34,12 +34,14 @@ a hard command denylist, a trust-based command policy, and streamed `run_command
 dart pub get
 
 # One-time setup
-dart run bin/aura_hostd.dart auth set-token <token> --backend-url https://your-aura-backend
+# The token is read from stdin, so it never shows in the process list or shell history.
+dart run bin/aura_hostd.dart auth set-token - --backend-url https://your-aura-backend < token.txt
 dart run bin/aura_hostd.dart grant /path/to/a/project        # untrusted: read-only commands only
 dart run bin/aura_hostd.dart trust /path/to/a/project         # allow commands beyond the allowlist
 
 dart run bin/aura_hostd.dart roots                            # list granted workspace roots
 dart run bin/aura_hostd.dart run                               # connect and serve until killed
+dart run bin/aura_hostd.dart auth unpair                       # forget this computer's token here
 ```
 
 Config and granted roots persist under the platform's usual per-user config directory (see

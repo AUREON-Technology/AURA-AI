@@ -50,6 +50,7 @@ import 'git_service.dart';
 import 'isolated_task_registry.dart';
 import 'process_env.dart';
 import 'process_tree.dart';
+import 'regular_file.dart';
 import 'workspace_store.dart';
 
 class RpcError implements Exception {
@@ -536,8 +537,12 @@ class TaskHandler {
       } else if (op.containsKey('find') && op.containsKey('replace')) {
         final find = _requireString(op, 'find');
         final replace = _requireString(op, 'replace');
-        if (!File(absolute).existsSync()) {
-          throw RpcError('"$path" does not exist');
+        switch (fileKind(absolute)) {
+          case FileKind.absent:
+            throw RpcError('"$path" does not exist');
+          case FileKind.other:
+            throw RpcError(notARegularFileMessage(path), code: HostdErrorCode.notARegularFile);
+          case FileKind.regular:
         }
         final current = File(absolute).readAsStringSync();
         final occurrences = _countOccurrences(current, find);
@@ -864,8 +869,12 @@ class TaskHandler {
       resolved = _roots.requireContained(current, path);
     }
     final file = File(resolved);
-    if (!file.existsSync()) {
-      throw RpcError('$path does not exist');
+    switch (fileKind(resolved)) {
+      case FileKind.absent:
+        throw RpcError('$path does not exist');
+      case FileKind.other:
+        throw RpcError(notARegularFileMessage(path), code: HostdErrorCode.notARegularFile);
+      case FileKind.regular:
     }
     final size = file.lengthSync();
     if (size > maxReadFileBytes) {
@@ -1135,6 +1144,24 @@ class TaskHandler {
           if (_commandInfo[tree] != null) Map.of(_commandInfo[tree]!),
       ]..sort((a, b) => '${a['started_at']}'.compareTo('${b['started_at']}'));
 
+  /// Ends every command from a dropped connection (audit D-P3, 2026-12-10). They are kept
+  /// running on purpose after a drop (decided 2026-12-01), which left the person no way to end
+  /// one short of stopping the whole daemon; the Host panel's Stop button calls this. Commands
+  /// started on the live connection are not touched. Returns how many were stopped.
+  Future<int> stopOrphanedCommands() async {
+    final orphaned = _orphaned.toList();
+    await Future.wait([for (final tree in orphaned) tree.kill()]);
+    return orphaned.length;
+  }
+
+  /// A file's current text, or '' when there is none -- for a write's before/after snapshots.
+  /// Anything but a regular file is refused: reading a FIFO with no writer never returns.
+  String _existingContent(String absolute, String path) => switch (fileKind(absolute)) {
+        FileKind.absent => '',
+        FileKind.regular => File(absolute).readAsStringSync(),
+        FileKind.other => throw RpcError(notARegularFileMessage(path), code: HostdErrorCode.notARegularFile),
+      };
+
   Future<void> stopRunningCommands() async {
     await Future.wait([for (final tree in _runningTrees.toList()) tree.kill()]);
   }
@@ -1244,7 +1271,7 @@ class TaskHandler {
     final diffParts = <String>[];
     for (final op in operations) {
       final absolute = _roots.requireContained(root, op.path);
-      final before = File(absolute).existsSync() ? File(absolute).readAsStringSync() : '';
+      final before = _existingContent(absolute, op.path);
       beforeSnapshots[op.path] = before;
       diffParts.add(unifiedDiff(path: op.path, before: before, after: op.finalContent));
     }
@@ -1272,7 +1299,7 @@ class TaskHandler {
     }
     for (final op in operations) {
       final absolute = _roots.requireContained(currentRoot, op.path);
-      final current = File(absolute).existsSync() ? File(absolute).readAsStringSync() : '';
+      final current = _existingContent(absolute, op.path);
       if (current != beforeSnapshots[op.path]) {
         throw RpcError(
           'file "${op.path}" changed on disk since this write was approved -- the approved diff '

@@ -77,6 +77,8 @@ const _daemonErrorCodes = [
   'already_a_git_repo',
   'git_init_failed',
   'approval_queue_full',
+  // Audit D-P3: a read or write of a pipe, socket, device or folder.
+  'not_a_regular_file',
 ];
 
 void main() {

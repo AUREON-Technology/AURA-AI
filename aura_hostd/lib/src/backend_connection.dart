@@ -66,6 +66,9 @@ class BackendConnection {
   /// Commands from a dropped connection that are still running (audit D7).
   List<Map<String, Object?>> get orphanedCommands => _client?.taskHandler.orphanedCommands() ?? const [];
 
+  /// Ends those commands (the Host panel's Stop button); returns how many.
+  Future<int> stopOrphanedCommands() async => await _client?.taskHandler.stopOrphanedCommands() ?? 0;
+
   /// Starts the connection if a token is stored and no live client is running. A client that
   /// has finished -- the server rejected its token -- does not count as running, so a re-pair
   /// after a 4401 connects again instead of being ignored (INT-003).

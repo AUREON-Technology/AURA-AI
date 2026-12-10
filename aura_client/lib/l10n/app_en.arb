@@ -2008,6 +2008,15 @@
     }
   },
   "hostOrphanedCommandsNotice": "{count, plural, =1{A command from a dropped connection is still running on this computer. Its output will not reach the Engineer.} other{{count} commands from a dropped connection are still running on this computer. Their output will not reach the Engineer.}}",
+  "hostStopOrphanedCommands": "Stop them",
+  "@hostStopOrphanedCommands": {
+    "description": "Host panel button that ends the commands still running from a dropped connection"
+  },
+  "hostOrphanedCommandsStopped": "{count, plural, =0{No commands were still running.} =1{Stopped 1 command.} other{Stopped {count} commands.}}",
+  "@hostOrphanedCommandsStopped": {
+    "description": "Snackbar after the Host panel's Stop button ended the orphaned commands",
+    "placeholders": {"count": {"type": "int"}}
+  },
   "@hostOrphanedCommandsNotice": {
     "description": "IDE Host panel: commands still running after the connection to the server dropped (audit D7)",
     "placeholders": {
@@ -6136,6 +6145,10 @@
   "hostdCodeFileNotUtf8": "This file isn't text, so it can't be shown here.",
   "@hostdCodeFileNotUtf8": {
     "description": "Host Daemon refusal/error shown in the desktop app (daemon code file_not_utf8)"
+  },
+  "hostdCodeNotARegularFile": "This isn't a regular file (it's a folder, pipe or device), so it can't be read or written here.",
+  "@hostdCodeNotARegularFile": {
+    "description": "Host Daemon refusal/error shown in the desktop app (daemon code not_a_regular_file)"
   },
   "hostdCodeApprovalNotFound": "This request was already answered or has expired.",
   "@hostdCodeApprovalNotFound": {

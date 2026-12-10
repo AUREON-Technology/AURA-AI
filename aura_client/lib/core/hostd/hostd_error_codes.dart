@@ -38,6 +38,7 @@ String hostdCodeMessage(String? code, String fallback, {String? detail, AppLocal
     'root_not_granted' => t.hostdCodeRootNotGranted,
     'path_not_found' => t.hostdCodePathNotFound,
     'file_not_utf8' => t.hostdCodeFileNotUtf8,
+    'not_a_regular_file' => t.hostdCodeNotARegularFile,
     'approval_not_found' => t.hostdCodeApprovalNotFound,
     'not_a_git_repository' => t.hostdCodeNotAGitRepository,
     'git_output_not_utf8' => t.hostdCodeGitOutputNotUtf8,

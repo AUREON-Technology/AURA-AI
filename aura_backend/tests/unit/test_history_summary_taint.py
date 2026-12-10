@@ -329,3 +329,43 @@ class TestSessionMemory:
         state = SessionState.from_json(legacy)
         assert state is not None and not state.summary_tainted
         assert not any(is_tainted(m) for m in state.messages)
+
+
+class _NoProvenanceStore:
+    """An episodic store with no ``history_snapshot``: it can return history but cannot say
+    whether a tainted turn wrote it. Everything else is the real session memory."""
+
+    def __init__(self, inner: EpisodicMemory) -> None:
+        self._inner = inner
+
+    def __getattr__(self, name: str):
+        if name == "history_snapshot":
+            raise AttributeError(name)
+        return getattr(self._inner, name)
+
+
+class TestUnknownProvenance:
+    """ENG-B10: history from a store that cannot report taint used to load as clean."""
+
+    async def test_non_empty_history_without_provenance_fails_closed(self, container) -> None:
+        await container.startup()
+        episodic = _install(container, Summariser(), window=12, summarise_after=20)
+        # A clean first turn: the real store would say "untainted". A store that cannot say
+        # anything must not be trusted the same way.
+        await container.kernel.run(_first_turn(tainted=False))
+        container.kernel._deps.episodic = _NoProvenanceStore(episodic)
+
+        container.router.get("echo").queue(_plan(PROPOSE))
+        later = await container.kernel.run(_follow_up())
+        assert later.telemetry.tainted, "history of unknown provenance loaded as clean"
+        assert "propose_task" in later.needs_confirmation
+
+    async def test_an_empty_history_without_provenance_stays_clean(self, container) -> None:
+        await container.startup()
+        episodic = _install(container, Summariser(), window=12, summarise_after=20)
+        container.kernel._deps.episodic = _NoProvenanceStore(episodic)
+
+        container.router.get("echo").queue(_plan(PROPOSE))
+        later = await container.kernel.run(_follow_up())
+        assert not later.telemetry.tainted
+        assert "propose_task" in later.tool_calls

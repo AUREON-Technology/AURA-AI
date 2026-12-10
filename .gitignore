@@ -161,3 +161,22 @@ qa/reports/
 # AURA Logic Auditor: local venv and run output
 qa/logic_audit/.venv/
 qa/logic_audit/runs/
+
+# ==========================================
+# Generated on every build, never edited by hand
+# ==========================================
+# Flutter rewrites these desktop plugin registrants on `flutter pub get` and every build (each CI
+# build job runs `pub get` first), and on Windows checkouts they show as modified from line endings
+# alone. android/ and ios/ already ignore their own registrants.
+aura_client/linux/flutter/generated_plugin_registrant.cc
+aura_client/linux/flutter/generated_plugin_registrant.h
+aura_client/linux/flutter/generated_plugins.cmake
+aura_client/macos/Flutter/GeneratedPluginRegistrant.swift
+aura_client/windows/flutter/generated_plugin_registrant.cc
+aura_client/windows/flutter/generated_plugin_registrant.h
+aura_client/windows/flutter/generated_plugins.cmake
+# Next rewrites this on `next dev`/`next build`; `tsc --noEmit` passes without it (checked 2026-12-10).
+aura_admin/next-env.d.ts
+
+# A local agent skill, not shared (the other skills under .agents/ stay tracked).
+.agents/skills/aura-logic-auditor/

@@ -1506,6 +1506,21 @@ class AppLocalizationsAr extends AppLocalizations {
   }
 
   @override
+  String get hostStopOrphanedCommands => 'وقّفها';
+
+  @override
+  String hostOrphanedCommandsStopped(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'اتوقفت $count أوامر.',
+      one: 'اتوقف أمر واحد.',
+      zero: 'مفيش أوامر كانت لسه شغالة.',
+    );
+    return '$_temp0';
+  }
+
+  @override
   String hostOtherServerNotice(String url) {
     return 'التطبيق ده مسجّل دخول على $url. اربطه تاني عشان تنقل الـ daemon هناك.';
   }
@@ -4619,6 +4634,10 @@ class AppLocalizationsAr extends AppLocalizations {
   @override
   String get hostdCodeFileNotUtf8 =>
       'الملف ده مش نص، علشان كده مينفعش يتعرض هنا.';
+
+  @override
+  String get hostdCodeNotARegularFile =>
+      'ده مش ملف عادي (فولدر أو pipe أو جهاز)، علشان كده مينفعش يتقري أو يتكتب هنا.';
 
   @override
   String get hostdCodeApprovalNotFound =>

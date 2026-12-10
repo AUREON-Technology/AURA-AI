@@ -1803,7 +1803,12 @@ class AIKernel:
                         request.session_id, request.user_id
                     )
                     conversation, summary = self._redact_loaded_history(conversation, summary)
-                    return conversation, summary, False
+                    # ENG-B10: a store that cannot report provenance cannot vouch that no
+                    # tainted turn wrote this history, so non-empty history fails closed (a
+                    # later side-effecting tool still needs confirmation, ADR-006). An empty
+                    # history has nothing in it to carry an injection.
+                    unknown_provenance = bool(conversation.messages or summary)
+                    return conversation, summary, unknown_provenance
                 loaded = await snapshot(request.session_id, request.user_id)
                 # KAN-101: history written by a tainted turn -- verbatim, or folded into the
                 # summary -- taints this one, as retrieved content that was quarantined does.

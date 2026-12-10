@@ -36,6 +36,7 @@ import 'git_init.dart';
 import 'git_service.dart';
 import 'isolated_task_registry.dart';
 import 'pairing_client.dart';
+import 'regular_file.dart';
 import 'terminal_session_manager.dart';
 import 'workspace_store.dart';
 
@@ -58,6 +59,7 @@ class ControlServer {
     bool Function()? isCredentialsRejected,
     int? Function()? lastCloseCode,
     List<Map<String, Object?>> Function()? orphanedCommands,
+    Future<int> Function()? stopOrphanedCommands,
     Duration minPairingPollInterval = const Duration(seconds: 1),
     GitService? gitService,
     DiagnosticsService? diagnosticsService,
@@ -67,6 +69,7 @@ class ControlServer {
         isCredentialsRejected = isCredentialsRejected ?? (() => false),
         lastCloseCode = lastCloseCode ?? (() => null),
         orphanedCommands = orphanedCommands ?? (() => const []),
+        stopOrphanedCommands = stopOrphanedCommands ?? (() async => 0),
         _minPairingPollInterval = minPairingPollInterval,
         // F45: the repository's own hooks and fsmonitor run only in a folder the person trusts.
         gitService = gitService ??
@@ -133,6 +136,9 @@ class ControlServer {
 
   /// Commands still running from a connection that dropped (audit D7), reported with the token.
   final List<Map<String, Object?>> Function() orphanedCommands;
+
+  /// Ends every command in [orphanedCommands] and says how many (audit D-P3, 2026-12-10).
+  final Future<int> Function() stopOrphanedCommands;
 
   /// The floor under the backend's advised poll interval for the daemon's own background
   /// pairing poll (INT-038). Injected so a test need not wait a second per poll.
@@ -210,6 +216,9 @@ class ControlServer {
           await _handleStatus(request);
         case 'GET /roots':
           await _handleListRoots(request);
+        case 'POST /commands/orphaned/stop':
+          // Token-guarded like every route but /status: only the desktop UI may end them.
+          await _respond(request, 200, {'stopped': await stopOrphanedCommands()});
         case 'POST /roots':
           await _handleRootAction(request);
         case 'POST /remote_control':
@@ -509,9 +518,15 @@ class ControlServer {
       );
       final resolved = roots.requireContained(root, relative);
       final file = File(resolved);
-      if (!file.existsSync()) {
-        await _fail(request, 404, HostdErrorCode.pathNotFound, '$relative does not exist');
-        return;
+      switch (fileKind(resolved)) {
+        case FileKind.absent:
+          await _fail(request, 404, HostdErrorCode.pathNotFound, '$relative does not exist');
+          return;
+        case FileKind.other:
+          // A FIFO with no writer would block this read forever (audit D-P3).
+          await _fail(request, 415, HostdErrorCode.notARegularFile, notARegularFileMessage(relative));
+          return;
+        case FileKind.regular:
       }
       final size = file.lengthSync();
       final bytes = size > _maxReadBytes

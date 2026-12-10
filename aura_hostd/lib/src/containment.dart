@@ -85,7 +85,7 @@ List<String> _buildRootDenylist() {
     // folder *inside* home is fine and is exactly the common case.
     entries.add(home);
   }
-  return entries.map(_normalizeForCompare).toList(growable: false);
+  return entries.map(_foldForRefusal).toList(growable: false);
 }
 
 /// Whether [path] is a filesystem root itself rather than something inside one: `/` on POSIX; on
@@ -123,6 +123,18 @@ String _normalizeForCompare(String path) {
   final normalized = p.normalize(path);
   return Platform.isWindows ? normalized.toLowerCase() : normalized;
 }
+
+/// The form a path is compared in when the question is "must this be refused?" -- the denylist
+/// and the protected credential trees -- as opposed to "is this inside the root?".
+///
+/// Audit D-P3 (2026-12-10): on macOS the default volume is case-insensitive, and resolving
+/// symlinks does not restore a path's on-disk case, so `~/.SSH` or `/USR` named the same folder as
+/// `~/.ssh` and `/usr` but passed a case-sensitive refusal check. Folding case here on every
+/// platform can only refuse more: on a case-sensitive volume it refuses a folder that differs from
+/// a protected one by case alone, which no real project is. Containment itself is not folded,
+/// because there folding would *allow* more (`/proj/X` inside a root `/proj/x` that is a different
+/// folder on a case-sensitive volume).
+String _foldForRefusal(String path) => p.normalize(path).toLowerCase();
 
 class ContainmentViolation implements Exception {
   ContainmentViolation(this.message);
@@ -230,7 +242,7 @@ class WorkspaceRoots {
       : _roots = List.of(initial),
         _protected = [
           for (final tree in protectedTrees ?? defaultProtectedTrees())
-            _normalizeForCompare(_canonicalIfExists(tree)),
+            _foldForRefusal(_canonicalIfExists(tree)),
         ];
 
   final List<WorkspaceRoot> _roots;
@@ -301,7 +313,7 @@ class WorkspaceRoots {
         code: HostdErrorCode.rootIsFilesystemRoot,
       );
     }
-    final normalized = _normalizeForCompare(canonical);
+    final normalized = _foldForRefusal(canonical);
     for (final tree in _protected) {
       if (_within(normalized, tree) || _within(tree, normalized)) {
         throw InvalidRootError(
@@ -371,7 +383,7 @@ class WorkspaceRoots {
         '${root.canonicalPath} -- grant that path as its own root to use it',
       );
     }
-    final protectedTree = _protectedTreeHolding(normalizedResolved);
+    final protectedTree = _protectedTreeHolding(_foldForRefusal(resolved));
     if (protectedTree != null) {
       throw ContainmentViolation(
         "$rawPath resolves into $protectedTree, a credential folder or this daemon's own config, "
