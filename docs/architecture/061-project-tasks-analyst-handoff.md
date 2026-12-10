@@ -1,5 +1,9 @@
 # ADR-061: project tasks — the analyst plans, the person approves, the Engineer builds
 
+> **Numbering:** two ADRs are numbered 061. This one is the project-tasks / analyst ADR; the other is
+> `061-per-user-tool-concurrency.md`. Say which when you cite "ADR-061". Renumbering is the owner's
+> call, so neither file has been renamed.
+
 Status: Proposed (server side built and tested on the in-memory substrate; **no real model has
 written a plan**, nothing is deployed, and no CI run has executed it)
 

@@ -35,7 +35,7 @@ flowchart LR
     subgraph comm["Agents communication system"]
         direction TB
         user["User / client<br/>picks a persona"]:::client
-        reg["AgentRegistry<br/>8 personas + generated bp_* agents"]:::agent
+        reg["AgentRegistry<br/>9 personas + generated bp_* agents"]:::agent
         orch["Orchestrator<br/>the only agent that can delegate"]:::agent
         spec["Specialist personas<br/>task · finance · health · research ·<br/>coding · decision · engineer"]:::agent
         user -- "agent id" --> reg
@@ -381,9 +381,11 @@ request. An unknown frame type is ignored, so a newer daemon does not break an o
 
 ## 5. Agents currently used
 
-Eight personas are registered on `origin/main`. Seven are listed as "named personas" in
-`agents/registry.py`; the orchestrator is the unrestricted default and the fallback for any unknown
-or under-privileged agent id.
+Nine personas are registered by `build_default_agent_registry()` (counted in code, 2026-12-10).
+Eight are listed as "named personas" in `agents/registry.py`; the orchestrator is the unrestricted
+default and the fallback for any unknown or under-privileged agent id. (The count was eight before the
+`analyst` persona of ADR-061, project tasks, was added; a custom agent is resolved per turn and is not
+in this registry.)
 
 | Agent | Role | Tools granted → live (default) | Risk ceiling | Memory scope | Needs capability | Replans |
 | --- | --- | --- | --- | --- | --- | --- |
@@ -394,6 +396,7 @@ or under-privileged agent id.
 | `research_agent` | Research over the user's knowledge | 8 → **7** | CONFIDENTIAL | shared | none | 1 |
 | `coding_agent` | Code and data analysis (no file or command tools) | 21 → 21 | PERSONAL | shared | none | 1 |
 | `decision_agent` | Read-only decision support | 4 → 4 | PERSONAL | shared | none | 1 |
+| `analyst` | Plans a project task for the person to approve (ADR-061, project tasks) | 27 granted; live count not recomputed | PERSONAL | shared | none | not read |
 | `engineer` | Acts on code, in a sandbox or on the user's desktop | 46 + `mcp_` prefix → **32** | SYSTEM | `engineer` | `engineer_agent` | 8 (tool budget 216, risk 864) |
 
 **Generated agents.** With Track AP on, a deployed blueprint adds `bp_*` agents to the registry
