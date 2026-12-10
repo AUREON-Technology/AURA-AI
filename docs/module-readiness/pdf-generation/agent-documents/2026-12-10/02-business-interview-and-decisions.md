@@ -43,12 +43,14 @@ stays reversible until the owner accepts the ADR.
 
 | ID | Where it stands |
 |---|---|
-| OD-1 | **Built as recommended, awaiting the owner's acceptance of ADR-074.** Postgres `bytea` (migration `0051`); per-file cap enforced in the store. |
+| OD-1 | **Accepted (ADR-074 accepted by the owner, 2026-12-10).** Postgres `bytea` (migration `0051`); per-file cap enforced in the store. |
 | OD-2 | **Placeholders, not approved.** 10 MB per file, 100 documents, 200 MB per person (`domain/generated_documents.py`). Not yet read from settings (no service exists). |
-| OD-3 | **Built as recommended.** `title` and `content` sealed with `FieldCipher`, bound to `owner:id` (new `encrypt_bytes`/`decrypt_bytes`). |
+| OD-3 | **Accepted with ADR-074.** `title` and `content` sealed with `FieldCipher`, bound to `owner:id` (new `encrypt_bytes`/`decrypt_bytes`). |
 | OD-4 | **Primitive built, wiring unverified.** `delete_all_for_owner` exists. No account-erasure orchestrator was found in `aura_core`, and `SharedConversationStore.delete_by_sharer` has no caller either, so nothing calls it. |
 | OD-5, OD-6, OD-7 | Open. Not touched. |
 
 New facts found while building: ADR-073 (field encryption) is itself still Proposed; production Redis evicts
 (`allkeys-lru`), so the ADR-063 ZIP is not guaranteed for its 7 days; `/me/export` exists and does not yet
 list the library.
+
+**2026-12-10, later:** the owner accepted ADR-074 ("accepted", in reply to a request to accept, amend or reject it). That closes OD-1 and OD-3. OD-2 (quota figures) is still unanswered, and OD-4 to OD-7 are unchanged.

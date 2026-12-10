@@ -1,7 +1,8 @@
 # ADR-074: a durable library for documents the agent writes (PDFs first)
 
-**Status:** Proposed (the store below is built and tested on the in-memory substrate and, locally, on a real
-Postgres; no renderer, tool, API or client exists yet; nothing is deployed, and no CI run has executed it) ·
+**Status:** Accepted by the owner on 2026-12-10 (in the build session; OD-1 storage and OD-3 sealing included). The store is built and
+tested on the in-memory substrate, on a real Postgres and in CI; no renderer, tool, API or client exists yet, and nothing is deployed.
+**Not accepted yet:** the quota figures in section 4 are still placeholders ·
 **Date:** 2026-12-10 · **Related:** ADR-043 (task records live in the cache, no table), ADR-063 (task ZIP
 delivery), ADR-073 (field encryption), ADR-032 (per-user data keys), ADR-006 (trust channels) ·
 **Readiness record:** `docs/module-readiness/pdf-generation/agent-documents/2026-12-10/`

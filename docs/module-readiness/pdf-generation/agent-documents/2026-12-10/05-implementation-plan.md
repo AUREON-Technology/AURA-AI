@@ -43,7 +43,7 @@ client that depends on it.
 
 | WP | State |
 |---|---|
-| WP0 | ADR-074 written, **Proposed**. OD-1 to OD-3 taken as recommended; OD-5 to OD-7 open. |
+| WP0 | ADR-074 **Accepted** (2026-12-10). OD-1 and OD-3 closed; OD-2 (quota figures) and OD-4 to OD-7 open. |
 | WP1 | Built: domain module, port, in-memory adapter, lazy container wiring. |
 | WP2 | Built: migration `0051`, Postgres adapter, quota under a per-owner advisory lock, sealing. **Not built:** account-erasure wiring (no flow exists), `reencrypt_fields.py` coverage (G-14), `/me/export` (G-15). |
 | WP3 to WP7 | Not started. |
