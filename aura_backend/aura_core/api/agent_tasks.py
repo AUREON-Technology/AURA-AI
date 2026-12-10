@@ -56,6 +56,8 @@ from ..domain.identifiers import CorrelationId
 from ..domain.untrusted import MAX_UNTRUSTED_CHARS
 from ..history.run_search import parse_bound
 from ..observability.logging import get_logger
+from ..ports.runtime import AuditEvent
+from ..security.rate_limit import extract_client_ip
 from ..tasks import (
     AgentTask,
     CustomAgentGone,
@@ -365,6 +367,23 @@ def register_agent_task_ops(
             return turn
         now = set(current_capabilities(caller))
         return replace(turn, capabilities=tuple(c for c in turn.capabilities if c in now))
+
+    async def _audit(request: Any, caller: Any, action: str, task: AgentTask, **detail: Any) -> None:
+        """Write the audit record of a task action that happened (SEC-003): who, which task, what. The
+        goal text and the result are never in it; the task id is how to find them. A failure to write
+        is logged and never undoes or blocks the action, as for every other audited route."""
+        try:
+            await container.audit.record(AuditEvent(
+                action=f"agent_task.{action}", actor=caller.email or caller.user_id.value,
+                actor_role=getattr(caller, "role", ""), resource=f"agent_task:{task.id}", outcome="ok",
+                correlation_id=request.headers.get("x-correlation-id") or "",
+                source_ip=extract_client_ip(
+                    request.headers, peer=request.client.host if request.client else None,
+                    trusted_proxies=container.settings.security.trusted_proxy_count),
+                detail={"task_id": task.id, "persona": task.persona, "status": task.status, **detail},
+            ))
+        except Exception:
+            logger.warning("task audit write failed", exc_info=False)
 
     def _view(task: AgentTask, *, with_queue: bool = False, replay: bool | None = None) -> dict[str, Any]:
         body: dict[str, Any] = {"task": task.public()}
@@ -698,6 +717,7 @@ def register_agent_task_ops(
             raise
         if key:
             await store.store_idempotency(owner, "create", key, {"fp": fingerprint, "task_id": task.id})
+        await _audit(request, caller, "submit", task, scheduled=task.run_at is not None)
         return JSONResponse(status_code=202, content=_view(task, with_queue=True, replay=False))
 
     # -- read ----------------------------------------------------------------------------
@@ -808,6 +828,7 @@ def register_agent_task_ops(
             return JSONResponse(content={**_view(task), "cancel": {
                 "accepted": False, "note": f"the task already {task.status}"}})
         updated = await queue.cancel(task)
+        await _audit(request, caller, "cancel", updated, prior_status=task.status)
         return JSONResponse(content={**_view(updated), "cancel": {
             "accepted": True,
             "note": ("cancelled" if updated.status == TaskStatus.CANCELLED
@@ -888,6 +909,7 @@ def register_agent_task_ops(
             raise
         if key:
             await store.store_idempotency(owner, scope, key, {"fp": fingerprint, "task_id": task.id})
+        await _audit(request, caller, "approve", queued, approvals=len(payload.approval_ids))
         return JSONResponse(status_code=202, content=_view(queued, with_queue=True, replay=False))
 
     @router.post("/agents/tasks/{task_id}/retry")
@@ -973,6 +995,7 @@ def register_agent_task_ops(
             raise
         if key:
             await store.store_idempotency(owner, scope, key, {"fp": fingerprint, "task_id": task.id})
+        await _audit(request, caller, "retry", queued, attempt=queued.attempts)
         return JSONResponse(status_code=202, content=_view(queued, with_queue=True, replay=False))
 
     # -- plan review (owner decision D-6) --------------------------------------------------
@@ -1111,6 +1134,8 @@ def register_agent_task_ops(
             raise
         if key:
             await store.store_idempotency(owner, scope, key, {"fp": fingerprint, "task_id": new.id})
+        await _audit(request, caller, "plan_approve" if kind == "approved" else "plan_feedback",
+                     done, new_task_id=new.id)
         return _plan_response(new, done, replay=False)
 
     @router.post("/agents/tasks/{task_id}/plan/approve")
@@ -1153,4 +1178,5 @@ def register_agent_task_ops(
         except BaseException:
             await _unlock_plan(owner, task_id)
             raise
+        await _audit(request, caller, "plan_reject", rejected)
         return JSONResponse(content=_view(rejected))

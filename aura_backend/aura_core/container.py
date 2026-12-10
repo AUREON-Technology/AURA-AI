@@ -864,6 +864,7 @@ class Container:
                 settings=settings.agent_tasks, clock=self.clock, metrics=self.metrics,
                 on_finished=self._notify_task_update,
                 reservations=_TaskReservations(self),
+                revoke_holds=self._revoke_task_holds,
             )
             if settings.agent_tasks.enabled else None
         )
@@ -2883,6 +2884,38 @@ class Container:
         return GitHubClient(
             token=self.settings.github.token, allowed_repos=self.settings.github.allowed_repos
         )
+
+    async def _revoke_task_holds(self, task: Any) -> None:
+        """Refuse the held confirmation of a task that is being cancelled (SEC-002).
+
+        A held turn is one record: rejecting any one of its calls discards the turn, so none of them can be
+        approved afterwards, through ``/chat`` or ``/approvals``. Same checks as ``POST /approvals/{id}/reject``
+        (owner, conversation); a hold that is already gone is exactly the state wanted.
+        """
+        from .domain.errors import ConfirmationInvalidError
+        from .domain.identifiers import UserId
+
+        confirmations = getattr(self, "tool_confirmations", None)
+        if confirmations is None:
+            return
+        pending = [
+            str(p["approval_id"]) for p in ((task.result or {}).get("pending_tool_calls") or [])
+            if isinstance(p, dict) and p.get("approval_id")
+        ]
+        if not pending:
+            return
+        ledger = getattr(self, "approval_ledger", None)
+        row = None
+        if ledger is not None:
+            try:
+                row = await ledger.get(UserId(task.owner), pending[0])
+            except Exception:
+                row = None
+        session_id = row.session_id if row is not None else task.session_id
+        try:
+            await confirmations.reject(pending[0], user_id=task.owner, session_id=session_id)
+        except ConfirmationInvalidError:
+            return
 
     async def _notify_task_update(self, task: Any) -> None:
         """ADR-065: tell the person a project's plan waits for them, or its Engineer task ended --
