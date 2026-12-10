@@ -568,6 +568,8 @@ class ProviderRouter:
         default_queue_timeout_s: float = 0.0,
         group_limits: Mapping[str, PoolLimits] | None = None,
         user_max_concurrent: int = 0,
+        admission_shared: Any = None,
+        admission_fallback_divisor: int = 1,
         quota: QuotaTracker | None = None,
         audit: Any = None,
         default_timeout_s: float = 60.0,
@@ -634,6 +636,9 @@ class ProviderRouter:
                 user_max_concurrent=user_max_concurrent,
                 clock=self._clock,
                 metrics=metrics,
+                # R6: fleet-wide slots in the shared cache; None keeps the per-process controller.
+                shared=admission_shared,
+                fallback_divisor=admission_fallback_divisor,
             )
         self._admission = admission
         self._quota = quota or QuotaTracker(metrics=metrics)

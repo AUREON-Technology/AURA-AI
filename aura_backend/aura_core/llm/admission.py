@@ -24,11 +24,25 @@ measured:
   cancelled in the instant between being granted a slot and resuming gives the slot back. Every
   granted ticket is released exactly once (``release`` is idempotent).
 
-Limits are **per process**. The gateway runs ``AURA_WORKERS`` uvicorn workers and each Celery
-worker builds its own container, so the effective cap on a model server is this cap times the
-number of processes that call it. A cross-process (Redis-backed) controller would close that gap;
-it is not built. Until it is, size the per-process cap as ``server_parallelism / processes``
-where that is >= 1, and accept that the model server's own queue absorbs the remainder.
+Limits are **per process** unless slots are shared. The gateway runs ``AURA_WORKERS`` uvicorn
+workers, and ``admission_limits_from_settings`` divides each group's cap among them (audit FSA-025).
+That keeps the sum right, but strands slots: a busy worker queues while an idle one holds its share.
+It also over-books a cap smaller than the worker count, and it cannot see other replicas.
+
+**Shared slots** (``AURA_LLM_ADMISSION_SHARED``, evaluation R6, ADR-075 exit criterion 1) make the
+whole cap fleet-wide instead:
+
+* **Slots are leases.** Each slot is a lease in the shared cache (:class:`SharedSlots`), taken by
+  compare-and-set, with a TTL, refreshed every third of it.
+* **The sync core is unchanged.** The priority queue, timeouts and cancellation work as before. A
+  process's local capacity is the number of slots it currently holds.
+* **A pump moves slots.** A small per-process pump (:meth:`AdmissionController.sync_shared`) takes
+  slots when demand exceeds what it holds and gives the surplus back.
+* **Priority is local.** Priority holds within a process; across processes a free slot goes to
+  whichever pump asks first.
+* **A crash releases slots.** A crashed process's slots lapse within one TTL.
+* **Fail-open.** A cache that cannot be reached degrades to the divided per-process share, not to
+  refusing work.
 
 Timing uses an injected monotonic clock for everything it *measures* and for
 :meth:`AdmissionController.expire_overdue`, so tests drive queue timeouts with a ``FrozenClock``
@@ -39,15 +53,20 @@ enforces each waiter's deadline as well.
 from __future__ import annotations
 
 import asyncio
+import json
+import logging
 import math
 import time
+from contextlib import suppress
 from dataclasses import dataclass, field
 from typing import Any, Callable, Mapping
 
 from ..domain.errors import OverloadedError, UserConcurrencyLimitError, ValidationError
 from .circuit import LatencyTracker
 
-__all__ = ["AdmissionController", "AdmissionTicket", "PoolLimits"]
+__all__ = ["AdmissionController", "AdmissionTicket", "PoolLimits", "SharedSlots"]
+
+logger = logging.getLogger(__name__)
 
 #: Retry-After bounds, seconds. The floor keeps clients from hammering; the ceiling keeps a
 #: stale latency estimate from telling a client to go away for an hour.
@@ -112,6 +131,93 @@ class _Group:
     inflight: int = 0
     waiters: list[_Waiter] = field(default_factory=list)
     service: LatencyTracker = field(default_factory=LatencyTracker)
+    #: Shared mode only: when this process last refreshed its slot leases, and whether the cache
+    #: failed on the last sync (then the divided per-process share applies).
+    last_refresh: float = 0.0
+    degraded: bool = False
+
+
+class SharedSlots:
+    """A capacity group's slots as leases in the shared cache, so every process sees one cap.
+
+    Slot ``i`` of group ``g`` is the key ``llm:admission:g:slot:i``. It holds ``{"owner", "at"}``
+    with a TTL. It is taken with ``compare_and_set(None -> ours)``, refreshed with
+    ``compare_and_set(ours -> ours')``, and given back by deleting it only while it still holds our
+    value. The cache port's ``compare_and_set`` raises on a backend failure, so a refusal always
+    means another process holds the slot; the controller treats a raise as an outage, not as "full".
+    """
+
+    def __init__(
+        self,
+        cache: Any,
+        *,
+        owner: str,
+        wall: Callable[[], float] | None = None,
+        lease_ttl_s: int = 60,
+        key_prefix: str = "llm:admission",
+    ) -> None:
+        if lease_ttl_s < 3:
+            raise ValidationError("lease_ttl_s must be at least 3 seconds")
+        self._cache = cache
+        self._owner = owner
+        self._wall = wall or time.time
+        self._ttl = int(lease_ttl_s)
+        self._prefix = key_prefix
+        self._held: dict[str, dict[int, bytes]] = {}
+
+    @property
+    def refresh_every_s(self) -> float:
+        """A third of the TTL: two refreshes can fail before a lease lapses."""
+        return self._ttl / 3.0
+
+    def held(self, group: str) -> int:
+        return len(self._held.get(group, ()))
+
+    def _key(self, group: str, index: int) -> str:
+        return f"{self._prefix}:{group}:slot:{index}"
+
+    def _value(self) -> bytes:
+        return json.dumps({"owner": self._owner, "at": self._wall()}).encode()
+
+    async def take(self, group: str, *, capacity: int, want: int) -> int:
+        """Take up to ``want`` free slots of ``capacity``; how many were taken."""
+        held = self._held.setdefault(group, {})
+        keys = [self._key(group, i) for i in range(capacity)]
+        current = await self._cache.get_many(keys)
+        taken = 0
+        for index, key in enumerate(keys):
+            if taken >= want:
+                break
+            if index in held or key in current:
+                continue
+            raw = self._value()
+            if await self._cache.compare_and_set(key, None, raw, ttl_s=self._ttl):
+                held[index] = raw
+                taken += 1
+        return taken
+
+    async def refresh(self, group: str) -> int:
+        """Extend every lease this process holds; drop any another process took. How many remain."""
+        held = self._held.get(group, {})
+        for index, raw in list(held.items()):
+            fresh = self._value()
+            if await self._cache.compare_and_set(self._key(group, index), raw, fresh, ttl_s=self._ttl):
+                held[index] = fresh
+            else:
+                del held[index]  # it lapsed and another process took it
+        return len(held)
+
+    async def give_back(self, group: str, count: int) -> None:
+        held = self._held.get(group, {})
+        for index in list(held)[: max(0, count)]:
+            raw = held.pop(index)
+            key = self._key(group, index)
+            if await self._cache.get(key) == raw:
+                await self._cache.delete(key)
+
+    async def release_all(self) -> None:
+        for group in list(self._held):
+            await self.give_back(group, self.held(group))
 
 
 class AdmissionController:
@@ -125,11 +231,25 @@ class AdmissionController:
         user_max_concurrent: int = 0,
         clock: Callable[[], float] | None = None,
         metrics: Any = None,
+        shared: SharedSlots | None = None,
+        fallback_divisor: int = 1,
+        start_pump: bool = True,
+        pump_poll_s: float = 0.25,
     ) -> None:
+        """``shared`` makes each group's cap fleet-wide (see the module docstring);
+        ``fallback_divisor`` is the per-process share used while the cache is unreachable (the
+        process count the cap would otherwise be divided by). ``start_pump=False`` leaves the pump
+        to the caller (tests drive :meth:`sync_shared` by hand)."""
         if user_max_concurrent < 0:
             raise ValidationError("user_max_concurrent cannot be negative")
         self._clock = clock or time.monotonic
         self._metrics = metrics
+        self._shared = shared
+        self._fallback_divisor = max(1, int(fallback_divisor))
+        self._start_pump = start_pump
+        self._pump_poll_s = pump_poll_s
+        self._pump_task: asyncio.Task | None = None
+        self._wake_event: asyncio.Event | None = None
         # Unknown groups get a generous default rather than an error: a provider added at runtime
         # must not be unroutable because nobody declared its limits.
         self._default_limits = default_limits or PoolLimits(max_concurrent=64)
@@ -161,6 +281,13 @@ class AdmissionController:
     def user_max_concurrent(self) -> int:
         return self._user_limit
 
+    def shared_held(self, group: str) -> int:
+        """Slots of ``group`` this process holds in the shared cache (0 when not shared)."""
+        return self._shared.held(group) if self._shared is not None else 0
+
+    def shared_degraded(self, group: str) -> bool:
+        return self._group(group).degraded
+
     def snapshot(self) -> dict[str, dict[str, Any]]:
         out: dict[str, dict[str, Any]] = {}
         for name, g in self._groups.items():
@@ -176,6 +303,9 @@ class AdmissionController:
                 "queue_timeout_s": g.limits.queue_timeout_s,
                 "service_ms": round(g.service.value_ms, 1) if g.service.value_ms else None,
             }
+            if self._shared is not None:
+                out[name]["shared_held"] = self._shared.held(name)
+                out[name]["shared_degraded"] = g.degraded
         return out
 
     # -- admission ---------------------------------------------------------------------
@@ -188,7 +318,7 @@ class AdmissionController:
         g = self._group(group)
         now = self._clock()
 
-        if g.inflight < g.limits.max_concurrent and self._user_ok(user_key):
+        if g.inflight < self._cap(g) and self._user_ok(user_key):
             # Any waiter still queued while a slot is free is blocked on its own user's quota
             # (dispatch runs on every release), so admitting this request jumps nobody.
             ticket = self._grant(g, priority=priority, user_key=user_key, wait_ms=0.0)
@@ -236,6 +366,7 @@ class AdmissionController:
             )
         g.waiters.append(waiter)
         self._publish_depth(g)
+        self._wake()  # shared mode: ask the pump for a slot
 
         try:
             return await waiter.future
@@ -266,6 +397,7 @@ class AdmissionController:
                 self._dispatch(other)
         else:
             self._dispatch(g)
+        self._wake()  # shared mode: a slot this process no longer needs goes back to the fleet
 
     def expire_overdue(self) -> int:
         """Refuse every waiter whose deadline (by the injected clock) has passed.
@@ -280,6 +412,90 @@ class AdmissionController:
                 self._evict(g, waiter, reason="queue_timeout")
                 expired += 1
         return expired
+
+    # -- shared slots (R6) --------------------------------------------------------------
+
+    def _cap(self, g: _Group) -> int:
+        """How many slots of ``g`` this process may fill now."""
+        if self._shared is None:
+            return g.limits.max_concurrent
+        if g.degraded:
+            return max(1, g.limits.max_concurrent // self._fallback_divisor)
+        return min(g.limits.max_concurrent, self._shared.held(g.name))
+
+    async def sync_shared(self) -> None:
+        """One pump pass: refresh leases when due, take slots for unmet demand, give surplus back,
+        then admit whoever the slots now allow. A cache failure degrades the group to the divided
+        per-process share until a later pass succeeds."""
+        if self._shared is None:
+            return
+        for g in list(self._groups.values()):
+            now = self._clock()
+            live = sum(1 for w in g.waiters if not w.future.done())
+            demand = g.inflight + live
+            try:
+                held = self._shared.held(g.name)
+                if held and now - g.last_refresh >= self._shared.refresh_every_s:
+                    held = await self._shared.refresh(g.name)
+                    g.last_refresh = now
+                if demand > held:
+                    taken = await self._shared.take(g.name, capacity=g.limits.max_concurrent, want=demand - held)
+                    if taken and not held:
+                        g.last_refresh = now
+                elif held > demand:
+                    await self._shared.give_back(g.name, held - demand)
+                if g.degraded:
+                    logger.info("shared admission for %r recovered", g.name)
+                g.degraded = False
+            except Exception:  # noqa: BLE001 -- an outage of the shared cache: fail open
+                if not g.degraded:
+                    logger.warning(
+                        "shared admission for %r unavailable; falling back to the per-process share "
+                        "(cap %d / %d processes)", g.name, g.limits.max_concurrent, self._fallback_divisor,
+                        exc_info=True,
+                    )
+                g.degraded = True
+                self._count(g, "shared_unavailable", 0)
+            self._dispatch(g)
+
+    def _wake(self) -> None:
+        if self._shared is None:
+            return
+        if self._wake_event is None:
+            self._wake_event = asyncio.Event()
+        self._wake_event.set()
+        if self._start_pump and (self._pump_task is None or self._pump_task.done()):
+            try:
+                loop = asyncio.get_running_loop()
+            except RuntimeError:
+                return
+            self._pump_task = loop.create_task(self._pump())
+
+    async def _pump(self) -> None:
+        assert self._wake_event is not None and self._shared is not None
+        while True:
+            waiting = any(not w.future.done() for g in self._groups.values() for w in g.waiters)
+            timeout = self._pump_poll_s if waiting else self._shared.refresh_every_s
+            with suppress(asyncio.TimeoutError):
+                await asyncio.wait_for(self._wake_event.wait(), timeout=timeout)
+            self._wake_event.clear()
+            try:
+                await self.sync_shared()
+            except Exception:  # noqa: BLE001 -- the pump must outlive any one pass
+                logger.warning("shared admission pump pass failed", exc_info=True)
+
+    async def close(self) -> None:
+        """Stop the pump and give every held slot back, so other processes need not wait a TTL."""
+        task, self._pump_task = self._pump_task, None
+        if task is not None:
+            task.cancel()
+            with suppress(asyncio.CancelledError, Exception):
+                await task
+        if self._shared is not None:
+            try:
+                await self._shared.release_all()
+            except Exception:  # noqa: BLE001 -- leases lapse on their own within one TTL
+                logger.warning("could not give shared admission slots back", exc_info=True)
 
     # -- internals ---------------------------------------------------------------------
 
@@ -318,7 +534,7 @@ class AdmissionController:
     def _dispatch(self, g: _Group) -> None:
         """Hand free slots to the most urgent eligible waiters."""
         changed = False
-        while g.inflight < g.limits.max_concurrent:
+        while g.inflight < self._cap(g):
             best: _Waiter | None = None
             for w in list(g.waiters):
                 if w.future.done():

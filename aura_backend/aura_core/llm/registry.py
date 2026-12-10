@@ -97,7 +97,9 @@ def quota_limits_from_settings(settings: LLMSettings) -> dict[str, QuotaLimits]:
     return limits
 
 
-def admission_limits_from_settings(settings: LLMSettings) -> dict[str, PoolLimits]:
+def admission_limits_from_settings(
+    settings: LLMSettings, *, shared: bool | None = None
+) -> dict[str, PoolLimits]:
     """Per-capacity-group admission limits (P2.4) from provider declarations.
 
     A group's slot count is the smallest ``max_concurrency`` among its providers (they share one
@@ -122,8 +124,11 @@ def admission_limits_from_settings(settings: LLMSettings) -> dict[str, PoolLimit
             else settings.admission_queue_timeout_s
         )
         limits[group] = PoolLimits(max_concurrent=cap, max_queue=max_queue, queue_timeout_s=timeout)
+    if shared is None:
+        shared = settings.admission_shared
     processes = max(1, settings.admission_processes)
-    if processes > 1:
+    # Shared slots (R6) make the declared cap fleet-wide, so dividing it would shrink it twice.
+    if processes > 1 and not shared:
         # Audit FSA-025: the cap is per process, and the gateway runs several. Divide it so the
         # processes together hold what the model server was declared to bear; a cap smaller than
         # the process count cannot be divided and keeps one slot per process, said out loud.
