@@ -221,7 +221,7 @@ class TestDeleteAll:
     def test_it_stops_at_its_cap_and_says_how_many_remain(self, container, monkeypatch) -> None:
         from fastapi.testclient import TestClient
 
-        monkeypatch.setattr("aura_core.api.v3.BULK_DELETE_LIMIT", 3)
+        monkeypatch.setattr("aura_core.api.knowledge.BULK_DELETE_LIMIT", 3)
         with TestClient(_app(container)) as client:
             for i in range(5):
                 _ingest(client, "alice", f"doc{i}", f"distinct body number {i} " * 6)
