@@ -231,6 +231,14 @@ void main() {
       expect(routeForPush(const PushOpen(type: 'something_new')), isNull);
     });
 
+    // WP-06 / INT-001: a held task names itself, so the tap opens the task that needs the answer.
+    test('an approval alert for a task opens that task, not the chat session', () {
+      expect(routeForPush(const PushOpen(type: 'approval_needed', sessionId: 's1', taskId: 't 9')),
+          '/engineer-tasks/t%209');
+      // A held chat turn has no task id and still opens its session.
+      expect(routeForPush(const PushOpen(type: 'approval_needed', sessionId: 's1')), '/engineer-session/s1');
+    });
+
     // FR-004 / UI-003: every session alert type x every session family.
     group('routeForPush by session family', () {
       const sessionTypes = ['session_finished', 'session_failed', 'chat_reply', 'approval_needed'];

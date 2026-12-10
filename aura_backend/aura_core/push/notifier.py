@@ -82,7 +82,7 @@ class PushNotifier:
             return True
 
     async def notify_approval_needed(self, user_id: str, *, headline: str = "", turn_id: str = "",
-                                     session_id: str = "") -> int:
+                                     session_id: str = "", task_id: str = "") -> int:
         """Push "something is waiting for you" to the user's devices; how many accepted it. Never
         raises: a push is a nicety and must not break the turn that triggered it."""
         if self._sender is None:
@@ -98,10 +98,10 @@ class PushNotifier:
             for key in sorted(self._last, key=self._last.get)[:2500]:
                 self._last.pop(key, None)
         body = " ".join(headline.split())[:100] if (self._detail and headline.strip()) else "A step is waiting for your approval."
-        message = PushMessage(
-            title="AURA needs you", body=body, collapse_key="approval",
-            data={"type": "approval_needed", "turn_id": turn_id, "session_id": session_id},
-        )
+        data = {"type": "approval_needed", "turn_id": turn_id, "session_id": session_id}
+        if task_id:  # a held task: the tap opens that task, not a chat session (WP-06, INT-001)
+            data["task_id"] = task_id
+        message = PushMessage(title="AURA needs you", body=body, collapse_key="approval", data=data)
         return await self._deliver(user_id, message)
 
     async def notify_task_update(self, user_id: str, *, kind: str, task_id: str) -> int:

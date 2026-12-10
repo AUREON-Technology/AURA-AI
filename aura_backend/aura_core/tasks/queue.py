@@ -110,8 +110,13 @@ class AgentTaskQueue:
     def __init__(
         self, *, store: Any, runner: Runner, settings: Any, clock: Any = None,
         on_finished: Any = None, reservations: Any = None, metrics: Any = None,
+        revoke_holds: Any = None,
     ) -> None:
         self._store = store
+        #: ``async revoke_holds(task)``: makes the confirmations a parked task is waiting on unanswerable
+        #: (SEC-002), so cancelling the task also ends what could still approve its calls. A failure in
+        #: it is logged and never stops the cancel. ``None``: tasks hold no revocable confirmations.
+        self._revoke_holds = revoke_holds
         #: The ``Metrics`` object (KAN-198), or ``None``. Duck-typed: this layer does not import the
         #: observability package, and a series that is missing is skipped, never raised.
         self._metrics = metrics
@@ -507,8 +512,11 @@ class AgentTaskQueue:
     async def _execute(self, entry: _Entry) -> None:
         outcome: TaskOutcome | None = None
         task: AgentTask | None = None
+        #: The task is not this worker's to run or to write (finished, running elsewhere, or taken
+        #: first): give back what this entry reserved and leave the record exactly as it is.
+        yielded = False
         try:
-            task = await self._store.get(entry.owner, entry.task_id)
+            task, version = await self._store.get_versioned(entry.owner, entry.task_id)
             if task is None:
                 # Evicted or expired while it waited: the caller was promised this task and there is
                 # no record left to mark failed. Loud and counted (error_kind "lost"), not just a line.
@@ -518,14 +526,18 @@ class AgentTaskQueue:
                 outcome = TaskOutcome(status=TaskStatus.FAILED, release_reservation=True)
                 return
             if task.status != TaskStatus.QUEUED or task.cancel_requested:
-                # Cancelled (or otherwise settled) through another worker while it waited.
-                if not task.is_terminal:
+                # Settled through another worker while it waited. A task that is already finished, or
+                # that another worker is running right now, is not this worker's to touch: it used to be
+                # written ``cancelled`` here, which erased a run in progress (NFR-004). Only a task
+                # someone asked to cancel is settled, and only if the record has not moved since it was
+                # read -- whoever moved it owns the outcome.
+                if not task.is_terminal and (task.cancel_requested or task.status != TaskStatus.RUNNING):
                     settled = task.with_(
                         status=TaskStatus.CANCELLED, finished_at=self._now(), updated_at=self._now(),
                     )
-                    await self._store.save(settled)
-                    self._observe_final(settled)
-                outcome = TaskOutcome(status=TaskStatus.CANCELLED, release_reservation=True)
+                    if await self._store.save_if(settled, version):
+                        self._observe_final(settled)
+                yielded = True
                 task = None
                 return
             spec = await self._store.spec(entry.owner, entry.task_id)
@@ -544,9 +556,18 @@ class AgentTaskQueue:
             else:
                 now = self._now()
                 self._observe_wait(task, now)
-                task = task.with_(status=TaskStatus.RUNNING, started_at=now, updated_at=now,
-                                  heartbeat_at=now)
-                await self._store.save(task)
+                running = task.with_(status=TaskStatus.RUNNING, started_at=now, updated_at=now,
+                                     heartbeat_at=now)
+                # Compare-and-set (NFR-004): the record must still be exactly what was read as queued.
+                # Two workers can both pick up one task (a recovery requeue plus a worker that had only
+                # stalled); exactly one of them wins this write and runs it.
+                if not await self._store.save_if(running, version):
+                    await self._free_slot(entry)
+                    logger.info("another worker took the task first", extra={"task": entry.task_id})
+                    yielded = True
+                    task = None
+                    return
+                task = running
                 entry.progress = StepProgress()
                 entry.effects = SideEffectLog(on_first=lambda e=entry: self._persist_side_effects(e))
                 with progress_scope(entry.progress.note), side_effect_scope(entry.effects), \
@@ -593,6 +614,9 @@ class AgentTaskQueue:
             self._wake.set()
             if outcome is not None:
                 await self._finish(entry, task, outcome)
+            elif yielded:
+                entry.finished = True
+                await self._give_back(entry)
 
     # -- per-user cap across workers (KAN-195) ----------------------------------------------
 
@@ -1049,6 +1073,16 @@ class AgentTaskQueue:
                 by_status[task.status] = by_status.get(task.status, 0) + 1
         return by_status, failed
 
+    async def _revoke(self, task: AgentTask) -> None:
+        if self._revoke_holds is None:
+            return
+        try:
+            await self._revoke_holds(task)
+        except Exception:
+            # Loud: a hold that stays answerable after its task was cancelled is the exposure SEC-002 closes.
+            logger.error("could not revoke the held approvals of a cancelled task",
+                         extra={"task": task.id}, exc_info=True)
+
     async def cancel_team_tasks(self, owner: str, workspace_id: str) -> int:
         """Cancel ``owner``'s pending tasks that read or are billed to ``workspace_id`` (a team
         they just left or were removed from; owner decision D-4, findings AG-102/AG-123). Their
@@ -1088,6 +1122,8 @@ class AgentTaskQueue:
         if pending is not None or task.status in (
             TaskStatus.QUEUED, TaskStatus.AWAITING_APPROVAL, TaskStatus.PLAN_READY,
         ):
+            if task.status == TaskStatus.AWAITING_APPROVAL:
+                await self._revoke(task)
             cancelled = await self._store.update(
                 task.owner, task.id,
                 lambda t: t if t.is_terminal else t.with_(

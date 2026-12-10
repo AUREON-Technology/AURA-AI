@@ -1263,15 +1263,20 @@ class ToolSettings:
     #: Directory ``list_files`` / ``read_file`` are confined to (``tools/builtin.py::build_file_tools``).
     #: Empty (the default) registers neither tool: a file tool with no root would be advertised and
     #: then refuse every call. Must be an absolute path that is not ``/``; it is created if missing.
-    #: One directory for every user: nothing here partitions it by caller, so on a multi-user
-    #: install any user's turn can list and read what another user's files sit under it. Point it at
-    #: a directory that is meant to be shared (backlog item 12); per-user roots are not built.
+    #: Without ``files_per_user`` it is one directory for every user: any user's turn can list and
+    #: read what another user's files sit under it. Staging and production refuse that unless
+    #: ``files_shared_acknowledged`` says the directory is meant to be shared (owner decision R14,
+    #: 2026-12-10; finding TL-005).
     files_root: str = ""
     #: Give each user their own directory under ``files_root`` (``tools/per_user_workspace.py``)
     #: instead of one directory every user's turn can read. Off by default: turning it on makes
     #: files already sitting in the root invisible to the tools until they are moved into a user's
-    #: directory.
+    #: directory. The production mode (R14).
     files_per_user: bool = False
+    #: The operator's explicit statement that a shared ``files_root`` (``files_per_user`` off) is
+    #: intended on a staging or production deployment, e.g. a single-user install. Without it such
+    #: a deployment refuses to start (R14).
+    files_shared_acknowledged: bool = False
     #: Hosts ``fetch_url`` may reach (``build_http_tool``); subdomains are not implied. Empty (the
     #: default) registers no ``fetch_url``. Private/loopback addresses are refused regardless.
     http_allowed_hosts: tuple[str, ...] = ()
@@ -1315,6 +1320,7 @@ class ToolSettings:
             require_confirmation_for_side_effects=_bool("TOOLS_REQUIRE_CONFIRMATION", True),
             files_root=(_env("TOOLS_FILES_ROOT", "") or "").strip(),
             files_per_user=_bool("TOOLS_FILES_PER_USER", False),
+            files_shared_acknowledged=_bool("TOOLS_FILES_SHARED_ACKNOWLEDGED", False),
             http_allowed_hosts=_list("TOOLS_HTTP_ALLOWED_HOSTS"),
             weather_enabled=_bool("TOOLS_WEATHER_ENABLED", False),
             web_search_url=(_env("WEB_SEARCH_URL", "") or "").strip(),
@@ -1406,7 +1412,7 @@ class ReasoningSettings:
     #: How long a finished task's status and result stay readable, and the wall-clock limit on one
     #: background sub-turn.
     agent_task_ttl_s: int = 3600
-    agent_task_deadline_s: float = 900.0
+    agent_task_deadline_s: float = 1080.0
     #: ADR-040. A delegated sub-turn receives a structured, fenced DATA-channel handoff (goal,
     #: decisions, completed, blockers, pending, relevant paths) built from the parent session's
     #: checkpoint, and its result is stored back as a structured outcome. Off: the child sees only
@@ -1461,7 +1467,7 @@ class ReasoningSettings:
             agent_tasks_global_shared=_bool("REASONING_AGENT_TASKS_GLOBAL_SHARED", True),
             agent_task_ttl_s=_int("REASONING_AGENT_TASK_TTL_S", 3600, minimum=60, maximum=7 * 86400),
             agent_task_deadline_s=_float(
-                "REASONING_AGENT_TASK_DEADLINE_S", 900.0, minimum=10.0, maximum=7200.0
+                "REASONING_AGENT_TASK_DEADLINE_S", 1080.0, minimum=10.0, maximum=7200.0
             ),
             structured_handoff_enabled=_bool("REASONING_STRUCTURED_HANDOFF", False),
             default_plan_mode=(_env("REASONING_DEFAULT_PLAN_MODE", "") or "").strip().lower(),
@@ -3547,6 +3553,16 @@ class AuraSettings:
             problems.append("AURA_TOOLS_FILES_ROOT must be an absolute path that is not '/' and has no '..'")
         if self.tools.files_per_user and not root:
             problems.append("AURA_TOOLS_FILES_PER_USER needs AURA_TOOLS_FILES_ROOT")
+        if (self.reasoning.background_delegation_enabled
+                and self.reasoning.agent_task_deadline_s < self.reasoning.engineer_loop_deadline_s + 60):
+            # NFR-003 / G-18. Unlike the queue's check below this one refuses: the background manager
+            # cuts a task off at this deadline, the Engineer is a delegation target, and a child cut
+            # off first is lost work rather than a loop that stopped itself. The flag is off by default,
+            # so no existing deployment meets this.
+            problems.append(
+                "AURA_REASONING_AGENT_TASK_DEADLINE_S must be at least AURA_REASONING_ENGINEER_LOOP_DEADLINE_S "
+                f"plus 60 s when background delegation is on ({int(self.reasoning.agent_task_deadline_s)} < "
+                f"{int(self.reasoning.engineer_loop_deadline_s) + 60})")
         if (self.agent_tasks.enabled
                 and self.agent_tasks.task_timeout_s < self.reasoning.engineer_loop_deadline_s + 60):
             # A warning, not a refusal: a deployment may choose short tasks on purpose.
@@ -3601,6 +3617,13 @@ class AuraSettings:
             )
 
         if self.environment.is_production_like:
+            # R14 / TL-005: a shared files root lets every user's turn read every other user's files.
+            if (self.tools.files_root and not self.tools.files_per_user
+                    and not self.tools.files_shared_acknowledged):
+                problems.append(
+                    "AURA_TOOLS_FILES_ROOT is one directory shared by every user: set "
+                    "AURA_TOOLS_FILES_PER_USER=true (each user gets their own directory), or set "
+                    "AURA_TOOLS_FILES_SHARED_ACKNOWLEDGED=true if sharing it is intended")
             # SEC-05: a single debug flag currently turns every endpoint into an
             # unauthenticated one operating as a fixed mock user.
             if self.debug:

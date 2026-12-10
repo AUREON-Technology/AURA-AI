@@ -7,6 +7,7 @@ import 'package:aura_client/core/auth/token_manager.dart';
 import 'package:aura_client/core/config/backend_url_provider.dart';
 import 'package:aura_client/core/network/aura_api_client.dart';
 import 'package:aura_client/core/network/aura_api_error.dart';
+import 'package:aura_client/core/network/aura_failure.dart';
 import 'package:aura_client/core/security/device_validation_service.dart';
 import 'package:aura_client/core/workspaces/active_workspace.dart';
 import 'package:aura_client/l10n/l10n.dart';
@@ -463,13 +464,22 @@ class AgentTaskRepository {
   }
 
   /// `POST /agents/tasks/{id}/cancel`: stops the task; nothing held runs.
-  Future<AgentTask> cancel(String id) async {
+  Future<AgentTask> cancel(String id) async => (await cancelTask(id)).task;
+
+  /// [cancel], with what the server said about it (UX-001): it stopped now, it will stop shortly
+  /// (a task running on another server is flagged and stops within seconds), or the task had
+  /// already finished and nothing changed.
+  Future<TaskCancelResult> cancelTask(String id) async {
     final decoded = await _api.json(
       method: 'POST',
       path: '/api/v3/agents/tasks/${Uri.encodeComponent(id)}/cancel',
       body: const {},
     );
-    return AgentTask.fromJson(_asMap(decoded['task']));
+    final task = AgentTask.fromJson(_asMap(decoded['task']));
+    final cancel = decoded['cancel'];
+    // An older server sends no `cancel` block: it only ever answered after stopping the task.
+    final accepted = cancel is Map ? cancel['accepted'] != false : true;
+    return TaskCancelResult(task: task, accepted: accepted, stopped: task.status == 'cancelled');
   }
 
   /// `GET /agents/tasks/{id}/artifact`: the project's ZIP (ADR-063). Throws [ArtifactExpired] when
@@ -492,11 +502,25 @@ class AgentTaskRepository {
   }
 
   /// `GET /agents/tasks`: the caller's own tasks, newest first.
-  Future<List<AgentTask>> list({int limit = 20}) async {
+  Future<List<AgentTask>> list({int limit = kAgentTaskListLimit}) async {
     final decoded = await _api.json(method: 'GET', path: '/api/v3/agents/tasks?limit=$limit');
     final rows = decoded['tasks'];
     return (rows is List ? rows : const []).whereType<Map>().map((r) => AgentTask.fromJson(_asMap(r))).toList();
   }
+}
+
+/// How many tasks the list asks for. The server has no cursor, so a list this long may be cut off,
+/// and the page says so rather than hiding the older ones (UX-002).
+const kAgentTaskListLimit = 20;
+
+/// What a cancel did. [accepted] is false when the task had already finished (nothing changed);
+/// [stopped] is false while a running task on another server is still being told to stop.
+class TaskCancelResult {
+  const TaskCancelResult({required this.task, required this.accepted, required this.stopped});
+
+  final AgentTask task;
+  final bool accepted;
+  final bool stopped;
 }
 
 final agentTaskRepositoryProvider = Provider<AgentTaskRepository>(
@@ -560,6 +584,25 @@ String? agentTaskErrorText(AppLocalizations l10n, AgentTask task) {
   if (kind == 'user_quota_exhausted') return l10n.agentTaskAllowanceSpent;
   if (kind == 'all_providers_failed' || kind == 'capability_unavailable') return l10n.agentTaskModelUnavailable;
   return task.errorMessage;
+}
+
+/// The words for a refused task action, in the app's language. The server names the reason with a
+/// stable code; the four a person can actually meet get a sentence that says what to do (UX-001).
+/// Anything else is the generic failure text.
+String agentActionErrorText(AppLocalizations l10n, Object? error) {
+  if (error is AuraApiError) {
+    switch (error.error) {
+      case 'plan_action_taken':
+        return l10n.agentTaskErrPlanActionTaken;
+      case 'task_not_retryable':
+        return l10n.agentTaskErrNotRetryable;
+      case 'approval_expired':
+        return l10n.agentTaskErrApprovalExpired;
+      case 'idempotency_in_progress':
+        return l10n.agentTaskErrInProgress;
+    }
+  }
+  return AuraFailure.from(error).message;
 }
 
 /// Recent tasks the server holds for this person; `autoDispose` so the screen always reads fresh.

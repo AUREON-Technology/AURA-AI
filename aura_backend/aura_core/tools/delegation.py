@@ -283,7 +283,7 @@ def build_delegation_tools(
         )
 
         if background:
-            # AG-029: a background child can run for up to 900 s, long after the request that carried
+            # AG-029: a background child can run for up to the task deadline (1080 s by default), long after the request that carried
             # the person's delegated-connector sign-ins has ended. A queued task never stores them
             # (tasks/runner.py NOT_CARRIED_FIELDS); a background child gets the same: it acts
             # without those connectors rather than keeping a live sign-in past its request.
@@ -404,6 +404,8 @@ def build_delegation_tools(
                 task = await tasks.submit(
                     owner_id=owner, agent_id=target_spec.id, subtask=subtask, runner=charged,
                     handoff_id=preassigned,
+                    parent_run_id=str(context.correlation_id),
+                    run_id=str(child_request.correlation_id),
                 )
             except AgentTaskLimitError as exc:
                 if give_back is not None:
@@ -591,6 +593,10 @@ def _build_handoff_tools(handoffs: HandoffStore) -> list[Tool]:
         category=ToolCategory.SYSTEM,
         sensitivity=ToolSensitivity.PERSONAL,
         timeout_s=10.0,
+        # It lists every handoff the person made with each one's goal, which can carry what they said
+        # in a personal conversation: never read in a team turn (ADR-034 §5), as `list_agent_tasks`.
+        # Reading one by the id this turn was given (`get_handoff`) is not tagged.
+        tags=(PERSONAL_DATA_TAG,),
     )
     async def list_handoffs(context: ToolContext, limit: int = 10) -> str:
         found = await handoffs.recent(context.user_id.value, limit=limit)

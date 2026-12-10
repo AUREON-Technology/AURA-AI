@@ -87,11 +87,15 @@ final pushRegistrarProvider = Provider<PushRegistrar>(
 /// family is treated as a local chat (the only one a bare id has ever meant); no id opens Engineer
 /// home.
 String? routeForPush(PushOpen open) => switch (open.type) {
+      // A held task names itself: the tap opens the task that needs the answer, not the chat
+      // session it ran in. A held chat turn carries no task id and still opens its session.
+      'approval_needed' when open.taskId.isNotEmpty => _taskRoute(open),
       'session_finished' || 'session_failed' || 'chat_reply' || 'approval_needed' => _sessionRoute(open),
-      'plan_ready' || 'task_finished' =>
-        open.taskId.isEmpty ? '/engineer-tasks' : '/engineer-tasks/${Uri.encodeComponent(open.taskId)}',
+      'plan_ready' || 'task_finished' => open.taskId.isEmpty ? '/engineer-tasks' : _taskRoute(open),
       _ => null,
     };
+
+String _taskRoute(PushOpen open) => '/engineer-tasks/${Uri.encodeComponent(open.taskId)}';
 
 String _sessionRoute(PushOpen open) {
   if (open.sessionId.isEmpty) return '/engineer-history';

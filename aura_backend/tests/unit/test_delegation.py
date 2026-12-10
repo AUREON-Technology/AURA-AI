@@ -340,10 +340,98 @@ class TestNestedConfirmation:
             SimpleNamespace(text="", needs_confirmation=("propose_expense",), pending_tool_calls=())
         )
         delegate, _ = _delegate_tool(fake_kernel)
-        with pytest.raises(ToolExecutionError):
+        with pytest.raises(ToolExecutionError) as caught:
             await delegate.execute(
                 {"target_agent_id": "finance_advisor", "subtask": "log $10 for lunch"}, _context(),
             )
+        # G-23: the refusal names what was held and says why, so the model can tell the person it
+        # needs their own confirmation instead of reporting a bare failure.
+        message = str(caught.value)
+        assert "propose_expense" in message
+        assert "nested confirmation" in message
+        assert caught.value.tool == "delegate_to_agent"
+        # The child did run (it is what reported the held action); nothing was returned as an answer.
+        assert fake_kernel.received_request is not None
+
+
+class TestDepthLimits:
+    """BR-004 / G-24: delegation depth stays at one hop. The ceiling is a number checked against the
+    caller's own depth, so these pin it from both sides and at the edges. There is no cycle detection:
+    a cycle (A -> B -> A) is bounded only by this ceiling, which the last test shows."""
+
+    async def test_a_depth_above_the_ceiling_is_refused_before_anything_runs(self) -> None:
+        fake_kernel = _FakeKernel(_ok_result())
+        delegate, _ = _delegate_tool(fake_kernel, max_depth=1)
+        with pytest.raises(ToolExecutionError, match="depth exceeded"):
+            await delegate.execute(
+                {"target_agent_id": "finance_advisor", "subtask": "x"}, _context(delegation_depth=2),
+            )
+        assert fake_kernel.received_request is None
+
+    async def test_a_ceiling_of_zero_refuses_even_the_first_hop(self) -> None:
+        fake_kernel = _FakeKernel(_ok_result())
+        delegate, _ = _delegate_tool(fake_kernel, max_depth=0)
+        with pytest.raises(ToolExecutionError, match="depth exceeded"):
+            await delegate.execute(
+                {"target_agent_id": "finance_advisor", "subtask": "x"}, _context(delegation_depth=0),
+            )
+        assert fake_kernel.received_request is None
+
+    async def test_the_default_ceiling_is_one_hop(self) -> None:
+        from aura_core.config import load_settings
+
+        assert load_settings(refresh=True, validate=False).reasoning.max_delegation_depth == 1
+
+    async def test_a_cycle_stops_at_the_ceiling(self) -> None:
+        """A kernel whose child turn delegates straight back to the persona that called it. Every
+        hop stamps depth + 1, so the loop ends at ``max_depth`` hops and not before or after."""
+        agents = build_default_agent_registry()
+        hops: list[str] = []
+
+        class Cycling:
+            def __init__(self) -> None:
+                self.delegate = None
+
+            async def run(self, request):
+                hops.append(request.agent)
+                other = "research_agent" if request.agent == "finance_advisor" else "finance_advisor"
+                try:
+                    inner = await self.delegate.execute(
+                        {"target_agent_id": other, "subtask": "bounce"},
+                        _context(delegation_depth=request.delegation_depth, agent_id=request.agent),
+                    )
+                except ToolExecutionError as exc:
+                    inner = f"stopped: {exc}"
+                return SimpleNamespace(text=inner, needs_confirmation=(), pending_tool_calls=())
+
+        kernel = Cycling()
+        tools = build_delegation_tools(agents=agents, kernel=lambda: kernel, max_depth=3)
+        kernel.delegate = next(t for t in tools if t.spec.name == "delegate_to_agent")
+        text = await kernel.delegate.execute(
+            {"target_agent_id": "finance_advisor", "subtask": "start"}, _context(delegation_depth=0),
+        )
+        assert hops == ["finance_advisor", "research_agent", "finance_advisor"], hops
+        assert "depth exceeded (max 3)" in text
+
+
+class TestTargets:
+    """BR-004: custom agents are not delegation targets, and neither is the orchestrator."""
+
+    async def test_a_custom_agent_id_is_an_unknown_target(self) -> None:
+        fake_kernel = _FakeKernel(_ok_result())
+        delegate, _ = _delegate_tool(fake_kernel)
+        with pytest.raises(ToolExecutionError, match="unknown agent"):
+            await delegate.execute(
+                {"target_agent_id": "custom:someone-elses-agent", "subtask": "x"}, _context(),
+            )
+        assert fake_kernel.received_request is None
+
+    async def test_no_custom_id_is_offered_and_the_orchestrator_is_not_a_target(self) -> None:
+        delegate, agents = _delegate_tool(_FakeKernel(_ok_result()))
+        enum = next(p for p in delegate.spec.parameters if p.name == "target_agent_id").enum
+        assert "orchestrator" not in enum
+        assert not [t for t in enum if str(t).startswith("custom:")]
+        assert set(enum) == {spec.id for spec in agents if spec.id != "orchestrator"}
 
 
 class TestEndToEndDelegation:

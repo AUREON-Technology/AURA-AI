@@ -4574,6 +4574,66 @@ abstract class AppLocalizations {
   /// **'Extensions'**
   String get ideActivityExtensions;
 
+  /// Desktop IDE activity bar: the server's agent tasks (projects the Engineer is working on)
+  ///
+  /// In en, this message translates to:
+  /// **'Tasks'**
+  String get ideActivityTasks;
+
+  /// Desktop IDE command palette: opens the Tasks panel
+  ///
+  /// In en, this message translates to:
+  /// **'Show Tasks'**
+  String get ideCmdShowTasks;
+
+  /// Desktop IDE View menu entry: opens the Tasks panel
+  ///
+  /// In en, this message translates to:
+  /// **'Tasks'**
+  String get ideMenuTasks;
+
+  /// Desktop IDE Tasks panel: header
+  ///
+  /// In en, this message translates to:
+  /// **'Tasks'**
+  String get ideTasksTitle;
+
+  /// Desktop IDE Tasks panel: starts a project
+  ///
+  /// In en, this message translates to:
+  /// **'New project'**
+  String get ideTasksNew;
+
+  /// Desktop IDE Tasks panel: opens the full Tasks page
+  ///
+  /// In en, this message translates to:
+  /// **'Open all tasks'**
+  String get ideTasksOpenAll;
+
+  /// Desktop IDE Tasks panel: reloads the list
+  ///
+  /// In en, this message translates to:
+  /// **'Refresh tasks'**
+  String get ideTasksRefresh;
+
+  /// Desktop IDE Tasks panel: nothing to show
+  ///
+  /// In en, this message translates to:
+  /// **'No tasks yet. Start one with New project.'**
+  String get ideTasksEmpty;
+
+  /// Desktop IDE activity bar: screen-reader label of Tasks when its badge counts the tasks waiting for the person
+  ///
+  /// In en, this message translates to:
+  /// **'Tasks, {count, plural, =1{1 waiting for you} other{{count} waiting for you}}'**
+  String ideActivityTasksBadge(int count);
+
+  /// Desktop IDE Tasks panel: tasks saved on this device that have not been sent yet
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{1 task is waiting to send.} other{{count} tasks are waiting to send.}} Open all tasks to see them.'**
+  String ideTasksUnsent(int count);
+
   /// Desktop IDE activity bar: screen-reader label of Source Control when its badge counts changed files plus agent tasks
   ///
   /// In en, this message translates to:
@@ -11315,6 +11375,48 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Task stopped.'**
   String get agentTaskStoppedSnack;
+
+  /// Shown when a plan action is refused because the plan was already acted on
+  ///
+  /// In en, this message translates to:
+  /// **'This plan was already approved, revised or rejected. Refresh to see where it went.'**
+  String get agentTaskErrPlanActionTaken;
+
+  /// Shown when Retry is refused for a task that cannot be retried
+  ///
+  /// In en, this message translates to:
+  /// **'This task can\'t be retried. Send it again as a new task.'**
+  String get agentTaskErrNotRetryable;
+
+  /// Shown when an approval is refused because it expired
+  ///
+  /// In en, this message translates to:
+  /// **'This approval expired. Open the task to see what it needs now.'**
+  String get agentTaskErrApprovalExpired;
+
+  /// Shown when the same request is still being accepted
+  ///
+  /// In en, this message translates to:
+  /// **'This is still being sent. Try again in a moment.'**
+  String get agentTaskErrInProgress;
+
+  /// Snackbar when a cancel was accepted but the task has not stopped yet
+  ///
+  /// In en, this message translates to:
+  /// **'Stopping the task. It will stop in a few seconds.'**
+  String get agentTaskStoppingSnack;
+
+  /// Snackbar when cancelling a task that had already finished
+  ///
+  /// In en, this message translates to:
+  /// **'That task had already finished, so nothing changed.'**
+  String get agentTaskAlreadyFinishedSnack;
+
+  /// Under the Tasks list when it may have been cut off at its limit
+  ///
+  /// In en, this message translates to:
+  /// **'Showing your {count} most recent tasks. Older ones are not listed here.'**
+  String agentTasksCutoffNote(int count);
 
   /// Task detail: delivery steps heading
   ///

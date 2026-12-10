@@ -43,9 +43,13 @@ real wiring, and **off or unchanged by default**.
 `delegate_to_agent(..., background=true)` returns `{"agent_task_id": ...}` at once. The sub-turn runs
 as an asyncio task owned by `AgentTaskManager` (`agents/tasks.py`).
 
-* **Same rules, because it is the same request.** `delegate_to_agent` builds one child `TurnRequest`
-  (depth ceiling, target and capability checks, grant intersection, risk ceiling, inherited taint,
-  origin, connector tokens) and either awaits it or submits it. All checks run at submit time, before
+* **Same rules, because it is the same request, with one deliberate difference.** `delegate_to_agent`
+  builds one child `TurnRequest` (depth ceiling, target and capability checks, grant intersection,
+  risk ceiling, inherited taint, origin, connector tokens) and either awaits it or submits it. The
+  difference (owner decision D-01, 2026-12-10): a **background child is read-only**. Nobody is watching
+  it and nested confirmation is not supported, so the kernel refuses every side-effecting tool for it
+  (`AIKernel.read_only_tool_names()`, intersected into the child's grant); a synchronous child still acts
+  as the persona it delegated to. All checks run at submit time, before
   anything is queued; a test compares the two child requests field by field. A child that needs
   confirmation is a `failed` task with the same message the synchronous path raises: delegation still
   does not support nested confirmation.
@@ -62,7 +66,7 @@ as an asyncio task owned by `AgentTaskManager` (`agents/tasks.py`).
   (it fails open to the old record count when the cache raises, and a place frees itself 30 s after
   its worker stops refreshing it), `AURA_REASONING_AGENT_TASKS_GLOBAL` (default 16, **the whole
   fleet's** cap since KAN-193: the same atomic lease per place, so four workers no longer run 64;
-  `AURA_REASONING_AGENT_TASKS_GLOBAL_SHARED=false` restores the per-process reading), `AURA_REASONING_AGENT_TASK_DEADLINE_S` (900), `AURA_REASONING_AGENT_TASK_TTL_S` (3600:
+  `AURA_REASONING_AGENT_TASKS_GLOBAL_SHARED=false` restores the per-process reading), `AURA_REASONING_AGENT_TASK_DEADLINE_S` (1080, which must stay at least the Engineer loop deadline plus 60 s), `AURA_REASONING_AGENT_TASK_TTL_S` (3600:
   how long a record stays readable; every write refreshes it).
 * **Owner-scoped.** Keys carry the owner's id; another user's task id is "not found" for get, cancel
   and list alike.

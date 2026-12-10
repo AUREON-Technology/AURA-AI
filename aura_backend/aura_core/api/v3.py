@@ -2418,7 +2418,8 @@ def build_router(container: Any, *, authenticator: Any, rate_limiter: Any = None
         Limits, reported rather than hidden: turns held in another gateway worker are not seen
         (``scope: "this_process"``) unless the deployment shares a Redis cache across workers, in which
         case they are told too and ``scope`` is ``"all_workers"`` (the count is of this process's
-        turns only). A held confirmation stays answerable.
+        turns only). A confirmation held by an interactive turn stays answerable; one held by a queued
+        task is revoked when that task is cancelled.
         """
         _refuse_service_key(caller, "stop a person's agent")
         revoke = bool(payload.revoke_devices) if payload is not None else False

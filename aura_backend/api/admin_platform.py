@@ -458,7 +458,9 @@ async def revoke_sessions(
 
 #: What erasure does not reach yet, reported with every result rather than claimed as done.
 NOT_ERASED = (
-    "feedback records",
+    # D-3 (owner decision 2026-12-10): the bare rating and its date stay, under an owner shared by
+    # every erased person; the prompt, response, correction, comment and turn link are removed.
+    "feedback ratings (the rating and its date only; the text and every link to you are removed)",
     "audit log events (kept; the actor is pseudonymised and the source IP dropped)",
     "LLM response cache (expires within an hour)",
     "idempotency keys (expire within a day)",
@@ -603,6 +605,10 @@ async def _erase_core(
         # they go with the account; the table keys on a plain text owner with no FK to users, so
         # the account-row cascade never reaches it.
         await step("generated_documents", lambda: documents.delete_all_for_owner(owner))
+    feedback = getattr(container, "feedback", None)
+    if feedback is not None and hasattr(feedback, "deidentify_owner"):
+        # D-3 / ST-003: keep the rating and its date, drop the person's words and every link to them.
+        await step("feedback_deidentified", lambda: feedback.deidentify_owner(owner_id))
     await step("audit_events_pseudonymised", audit_actor)
     return counts, failed
 

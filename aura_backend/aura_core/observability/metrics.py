@@ -764,6 +764,14 @@ class Metrics:
             "agent_tasks_total", "Agent tasks by terminal status and error kind.",
             ("status", "error_kind"),
         )
+        # -- background delegation (ADR-040, NFR-002) ----------------------------------
+        # ``event`` is one of submitted, succeeded, failed, cancelled, interrupted, refused_user,
+        # refused_global (agents/tasks.py): a fixed set, so the label stays bounded.
+        self.agent_background_tasks_total = self._counter(
+            "agent_background_tasks_total",
+            "Background delegation tasks by lifecycle event (submitted, terminal status, or cap refusal).",
+            ("event",),
+        )
         self.agent_task_queue_wait_seconds = self._histogram(
             "agent_task_queue_wait_seconds", "Seconds a task waited in the queue before it started.",
             (), _TURN_BUCKETS,

@@ -2558,6 +2558,52 @@ class AppLocalizationsEn extends AppLocalizations {
   String get ideActivityExtensions => 'Extensions';
 
   @override
+  String get ideActivityTasks => 'Tasks';
+
+  @override
+  String get ideCmdShowTasks => 'Show Tasks';
+
+  @override
+  String get ideMenuTasks => 'Tasks';
+
+  @override
+  String get ideTasksTitle => 'Tasks';
+
+  @override
+  String get ideTasksNew => 'New project';
+
+  @override
+  String get ideTasksOpenAll => 'Open all tasks';
+
+  @override
+  String get ideTasksRefresh => 'Refresh tasks';
+
+  @override
+  String get ideTasksEmpty => 'No tasks yet. Start one with New project.';
+
+  @override
+  String ideActivityTasksBadge(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count waiting for you',
+      one: '1 waiting for you',
+    );
+    return 'Tasks, $_temp0';
+  }
+
+  @override
+  String ideTasksUnsent(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count tasks are waiting to send.',
+      one: '1 task is waiting to send.',
+    );
+    return '$_temp0 Open all tasks to see them.';
+  }
+
+  @override
   String ideActivitySourceControlBadge(int count) {
     String _temp0 = intl.Intl.pluralLogic(
       count,
@@ -6764,6 +6810,35 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get agentTaskStoppedSnack => 'Task stopped.';
+
+  @override
+  String get agentTaskErrPlanActionTaken =>
+      'This plan was already approved, revised or rejected. Refresh to see where it went.';
+
+  @override
+  String get agentTaskErrNotRetryable =>
+      'This task can\'t be retried. Send it again as a new task.';
+
+  @override
+  String get agentTaskErrApprovalExpired =>
+      'This approval expired. Open the task to see what it needs now.';
+
+  @override
+  String get agentTaskErrInProgress =>
+      'This is still being sent. Try again in a moment.';
+
+  @override
+  String get agentTaskStoppingSnack =>
+      'Stopping the task. It will stop in a few seconds.';
+
+  @override
+  String get agentTaskAlreadyFinishedSnack =>
+      'That task had already finished, so nothing changed.';
+
+  @override
+  String agentTasksCutoffNote(int count) {
+    return 'Showing your $count most recent tasks. Older ones are not listed here.';
+  }
 
   @override
   String get agentTaskDeliveryHeading => 'Delivery';
