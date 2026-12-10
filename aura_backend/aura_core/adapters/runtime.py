@@ -116,6 +116,22 @@ class InMemoryEventOutbox:
             }
         return entry_id
 
+    async def erase_owner(self, names: Sequence[str], *, pseudonym: str) -> int:
+        from ..domain.outbox import scrub_for_erasure
+
+        touched = 0
+        async with self._lock:
+            for entry_id in list(self._entries):
+                row = self._entries[entry_id]
+                action, payload = scrub_for_erasure(row["payload"], names=names, pseudonym=pseudonym)
+                if action == "delete":
+                    del self._entries[entry_id]
+                    touched += 1
+                elif action == "rewrite":
+                    row["payload"] = payload
+                    touched += 1
+        return touched
+
     async def claim_batch(self, *, limit: int = 50) -> Sequence[OutboxEntry]:
         async with self._lock:
             claimable = [

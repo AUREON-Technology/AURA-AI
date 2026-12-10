@@ -238,6 +238,17 @@ class PostgresIdempotencyStore:
             raise _unavailable(f"could not release idempotency key: {exc}") from exc
         return _affected(status) == 1
 
+    async def delete_for_owner(self, user_id: UserId) -> int:
+        pool = await self._pool._get_pool()
+        try:
+            async with pool.acquire() as conn:
+                status = await conn.execute(
+                    "DELETE FROM aura_idempotency_keys WHERE user_id = $1", user_id.value
+                )
+        except Exception as exc:
+            raise _unavailable(f"could not delete idempotency keys: {exc}") from exc
+        return _affected(status)
+
     async def purge_expired(self, *, now: datetime) -> int:
         pool = await self._pool._get_pool()
         try:
