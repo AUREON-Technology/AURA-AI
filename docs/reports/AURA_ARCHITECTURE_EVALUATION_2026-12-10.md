@@ -21,7 +21,8 @@ in documents. **What is wrong is around the core and in its accretion:**
    compose. On Railway nothing drains the outbox, runs the retention and idempotency purges,
    consolidates memory, refreshes knowledge or reaps workspaces, and nothing alerts on it.
 2. **The system is single-replica by construction, but nothing says so.** Task execution, LLM
-   admission, sub-tasks, the BM25 index and the legacy auth throttles all live per process.
+   admission, the BM25 index and the legacy auth throttles all live per process. (Corrected
+   2026-12-10: the LLM cap is divided across workers, and the sub-task cap is fleet-wide; see §4.2.)
    The gateway runs 4 workers, and each one loads its own ML models.
 3. **The three central files are a god kernel, a god router and a god container.** Each is
    3.5–4.5k lines, and they are the three most-changed files in the repo.
@@ -117,16 +118,19 @@ Ordered by consequence. File paths are relative to `aura_backend/` unless stated
 
 | Per-process only | Where |
 | --- | --- |
-| ADR-043 agent task execution (records are in Redis, execution is not) | `tasks/queue.py:22` |
-| ADR-040 background sub-tasks | `agents/tasks.py:15-21` |
-| LLM admission control ("Redis-backed controller is not built") | `llm/admission.py:27-31` |
+| ADR-043 agent task *execution* (records are in Redis, execution is not). The queue's fleet limits are shared only with `AURA_AGENT_TASKS_SHARED_LIMITS` (KAN-195, default off) | `tasks/queue.py:22` |
+| ADR-040 background sub-task execution (their global cap is fleet-wide by default, KAN-193 `agent_tasks_global_shared`) | `agents/tasks.py:15-21` |
+| LLM admission queueing. The cap itself is divided by `AURA_LLM_ADMISSION_PROCESSES` (default `AURA_WORKERS`, audit FSA-025), so one replica's workers sum to the declared cap. The static split strands slots on idle workers, over-books when the cap is below the worker count, and does not count replicas | `llm/admission.py:27-31`; `llm/registry.py:125` |
 | Per-user tool share, extraction daily cap, sandbox test slots, dev-server ports, sandbox boot lock | ADR-061; `tools/extract.py:72`; `tools/open_exec.py:64`; `adapters/railway_sandbox.py:349` |
 | BM25 lexical index, rebuilt per worker at boot | `knowledge/engine.py:237,990`; `container.py:3049` |
 | Ingest dedup locks | `knowledge/engine.py:253` |
 | Legacy auth throttles (no Redis path at all) | `api/v2/auth.py:339` ("Per worker"), `api/me.py:71` |
 
-The gateway already runs **4 workers**, so these caps are effectively multiplied by 4 today, and
-any task is lost when its worker restarts. Each worker also loads Whisper, the embedder and the
+The gateway runs **4 workers**. The caps that are neither divided nor shared (per-user tool share,
+extraction cap, sandbox slots, legacy throttles) are effectively multiplied by 4 today, and a running
+task is lost when its worker restarts. *Correction (2026-12-10):* an earlier version of this table
+also listed the LLM admission cap and the sub-task cap as multiplied. They are not: FSA-025 divides
+the first across workers, and KAN-193 makes the second fleet-wide. Each worker also loads Whisper, the embedder and the
 reranker. Some state is shared correctly (rate limiter, host-agent relay, stop-all events,
 session lease, control-reconciler lease), so the pattern exists but has not been applied
 everywhere.
