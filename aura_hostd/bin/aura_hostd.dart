@@ -226,6 +226,9 @@ Future<void> _runDaemon(ConfigStore configStore, WorkspaceStore workspaceStore) 
     },
   );
   await controlServer.start(resolveConfigDir());
+  // OD-5: the one place the per-launch secret leaves the daemon. The desktop app reads it from
+  // this pipe and hides it from its log; in a terminal it is shown to the person who started it.
+  stdout.writeln('$operatorSecretLinePrefix${controlServer.operatorSecret}');
 
   backend.startIfAuthenticated();
   if (configStore.load().authToken == null) {

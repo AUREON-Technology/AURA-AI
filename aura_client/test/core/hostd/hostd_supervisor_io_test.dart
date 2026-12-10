@@ -10,6 +10,7 @@ library;
 import 'dart:async';
 import 'dart:io';
 
+import 'package:aura_client/core/hostd/hostd_operator_secret.dart';
 import 'package:aura_client/core/hostd/hostd_supervisor_io.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -41,6 +42,8 @@ class _FakeProcess implements Process {
     killedWith = signal;
     return true;
   }
+
+  void say(String line) => _stdout.add('$line\n'.codeUnits);
 
   void exit(int code) {
     _exit.complete(code);
@@ -116,6 +119,45 @@ class _Harness {
 }
 
 void main() {
+  // OD-5 (owner decision 2026-12-10): the daemon's per-launch operator secret comes only through
+  // the stdout pipe of the process this app started, and is never shown in the log.
+  group('the operator secret', () {
+    tearDown(() => HostdOperatorSecret.set(null));
+
+    test('is taken from stdout, kept out of the log, and forgotten when the process ends', () async {
+      final h = _Harness();
+      final lines = <String>[];
+      h.supervisor.output.listen(lines.add);
+      await h.supervisor.start('/opt/aura/aura_hostd');
+
+      h.current.say('control server listening on 127.0.0.1:4242');
+      h.current.say('${hostdOperatorSecretLinePrefix}s3cr3t-value');
+      await pumpEventQueue();
+
+      expect(HostdOperatorSecret.value, 's3cr3t-value');
+      expect(lines, contains('control server listening on 127.0.0.1:4242'));
+      expect(lines.any((l) => l.contains('s3cr3t-value')), isFalse, reason: 'secret reached the log');
+
+      await h.crash(1);
+      expect(HostdOperatorSecret.value, isNull);
+    });
+
+    test('a restart takes the secret of the new process, and stop forgets it', () async {
+      final h = _Harness();
+      await h.supervisor.start('/opt/aura/aura_hostd');
+      h.current.say('${hostdOperatorSecretLinePrefix}first');
+      await pumpEventQueue();
+      await h.crash(1);
+      await h.fireRestart();
+      h.current.say('${hostdOperatorSecretLinePrefix}second');
+      await pumpEventQueue();
+      expect(HostdOperatorSecret.value, 'second');
+
+      h.supervisor.stop();
+      expect(HostdOperatorSecret.value, isNull);
+    });
+  });
+
   group('starting', () {
     test('runs `<path> run` and reports running', () async {
       final h = _Harness();

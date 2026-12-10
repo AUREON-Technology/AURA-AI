@@ -88,6 +88,9 @@ void main() {
     expect(en['chatConfirmRunCommand'], 'Run a command');
     expect(en['engineeringRootTrusted'], contains('anything your account can'));
     expect(en['engineeringRootTrusted'], isNot(contains('confined')));
+    // OD-3: the trust description names what still asks first in a trusted folder.
+    expect(en['engineeringRootTrusted'], contains('sh -c'));
+    expect(ar['engineeringRootTrusted'], contains('sh -c'));
     expect(en['engineeringRootUntrusted'], contains('anything else asks you first'));
     expect(ar['engineeringRootTrusted'], isNot(contains('جوّه الفولدر ده بس')));
   });

@@ -140,6 +140,13 @@ jobs:
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
 
+      # subosito/flutter-action unpacks the Windows SDK with `unzip` from Git Bash, and the
+      # windows-2025-vs2026 runner image no longer has it ("unzip: command not found", exit 127,
+      # 2026-12-10). Chocolatey is on every GitHub Windows image and its shim dir is on PATH.
+      - name: Make sure unzip is available for flutter-action
+        shell: bash
+        run: command -v unzip || choco install unzip -y --no-progress
+
       # See analyze-and-test's own comment: 3.44.6 ships Dart 3.12.2, satisfying pubspec.yaml's
       # `sdk: ^3.11.4`; the previous 3.38.0 pin did not and failed `flutter pub get` on every run.
       - uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2.23.0

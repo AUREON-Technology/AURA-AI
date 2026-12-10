@@ -60,6 +60,8 @@ const _daemonErrorCodes = [
   // Trust tier, remote control and isolated tasks (WP3, WP8).
   'git_push_needs_approval',
   'path_outside_trusted_folder',
+  // OD-3: code run from a string in a trusted folder.
+  'shell_escape_needs_approval',
   'remote_command_needs_confirmation',
   'protected_git_dir_file',
   'protected_git_internals',
@@ -77,6 +79,8 @@ const _daemonErrorCodes = [
   'already_a_git_repo',
   'git_init_failed',
   'approval_queue_full',
+  // OD-5: an approval, grant/trust, switch, pairing or push from an app that did not start it.
+  'operator_secret_required',
   // Audit D-P3: a read or write of a pipe, socket, device or folder.
   'not_a_regular_file',
 ];

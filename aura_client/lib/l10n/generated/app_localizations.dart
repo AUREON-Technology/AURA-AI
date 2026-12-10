@@ -3731,7 +3731,7 @@ abstract class AppLocalizations {
   /// Engineer daemon page: what a trusted granted folder allows. Must not promise confinement (D-06, UX-04)
   ///
   /// In en, this message translates to:
-  /// **'Trusted -- the agent\'s commands run without asking, as you, and can reach anything your account can. Paths outside this folder and any git push ask first.'**
+  /// **'Trusted -- the agent\'s commands run without asking, as you, and can reach anything your account can. Paths outside this folder, any git push, and code run from a string (sh -c, eval, python -c, piping into a shell) ask first.'**
   String get engineeringRootTrusted;
 
   /// Engineer daemon page: what an untrusted granted folder allows; other commands are queued for approval, not dropped
@@ -7728,6 +7728,12 @@ abstract class AppLocalizations {
   /// **'This file isn\'t text, so it can\'t be shown here.'**
   String get hostdCodeFileNotUtf8;
 
+  /// Host Daemon refusal/error shown in the desktop app (daemon code operator_secret_required)
+  ///
+  /// In en, this message translates to:
+  /// **'Only the AURA app that started the Host Daemon can do this. Stop the daemon and start it from this app (Host panel > Start), then try again.'**
+  String get hostdCodeOperatorSecretRequired;
+
   /// Host Daemon refusal/error shown in the desktop app (daemon code not_a_regular_file)
   ///
   /// In en, this message translates to:
@@ -8225,6 +8231,12 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Any git push by the agent waits for your approval.'**
   String get hostdCodeGitPushNeedsApproval;
+
+  /// Host Daemon refusal/error shown in the desktop app (daemon code shell_escape_needs_approval)
+  ///
+  /// In en, this message translates to:
+  /// **'This command runs code from a string (like sh -c, eval or python -c), so even in a trusted folder it waits for your approval.'**
+  String get hostdCodeShellEscapeNeedsApproval;
 
   /// aura_hostd error code path_outside_trusted_folder (hostd_error_codes.dart)
   ///
@@ -13033,7 +13045,7 @@ abstract class AppLocalizations {
   /// Settings > Remote Control: what the approval switch does
   ///
   /// In en, this message translates to:
-  /// **'Off by default. When on, every command or file change from a paired phone also waits for your approval here, on top of the approval on the phone. Denying it sends the phone a refusal.'**
+  /// **'Off by default. In a folder you have not trusted, every command or file change from a paired phone always waits for your approval here too. When this is on, the same applies in trusted folders, on top of the approval on the phone. Denying it sends the phone a refusal.'**
   String get ideRemoteApprovalEachExplanation;
 
   /// Remote Control dialog: key field label

@@ -2062,7 +2062,7 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String get engineeringRootTrusted =>
-      'موثوق -- أوامر الـ agent بتشتغل من غير ما تسألك، باسمك، وتقدر توصل لأي حاجة حسابك يقدر يوصلها. المسارات اللي برّه الفولدر ده وأي git push بيسألوك الأول.';
+      'موثوق -- أوامر الـ agent بتشتغل من غير ما تسألك، باسمك، وتقدر توصل لأي حاجة حسابك يقدر يوصلها. المسارات اللي برّه الفولدر ده، وأي git push، وأي كود بيشتغل من نص (sh -c أو eval أو python -c أو تمرير لـ shell) بيسألوك الأول.';
 
   @override
   String get engineeringRootUntrusted =>
@@ -4643,6 +4643,10 @@ class AppLocalizationsAr extends AppLocalizations {
       'الملف ده مش نص، علشان كده مينفعش يتعرض هنا.';
 
   @override
+  String get hostdCodeOperatorSecretRequired =>
+      'تطبيق AURA اللي شغّل الـ Host Daemon هو بس اللي يقدر يعمل ده. وقّف الـ daemon وشغّله من التطبيق ده (لوحة Host > تشغيل)، وبعدين جرّب تاني.';
+
+  @override
   String get hostdCodeNotARegularFile =>
       'ده مش ملف عادي (فولدر أو pipe أو جهاز)، علشان كده مينفعش يتقري أو يتكتب هنا.';
 
@@ -4985,6 +4989,10 @@ class AppLocalizationsAr extends AppLocalizations {
   @override
   String get hostdCodeGitPushNeedsApproval =>
       'الـ agent لما يعمل أي git push بيستنى موافقتك الأول.';
+
+  @override
+  String get hostdCodeShellEscapeNeedsApproval =>
+      'الأمر ده بيشغّل كود من نص (زي sh -c أو eval أو python -c)، علشان كده حتى في الفولدر الموثوق مستني موافقتك.';
 
   @override
   String get hostdCodePathOutsideTrustedFolder =>
@@ -7746,7 +7754,7 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String get ideRemoteApprovalEachExplanation =>
-      'مقفولة تلقائيًا. لما تفتحها، كل أمر أو تغيير ملف جاي من موبايل مربوط هيستنى موافقتك هنا كمان، فوق الموافقة على الموبايل. لو رفضت، الموبايل بيستلم رفض.';
+      'مقفولة تلقائيًا. في أي فولدر مش موثوق، كل أمر أو تغيير ملف جاي من موبايل مربوط بيستنى موافقتك هنا كمان على طول. لما تفتحها، نفس الكلام بيحصل في الفولدرات الموثوقة كمان، فوق الموافقة على الموبايل. لو رفضت، الموبايل بيستلم رفض.';
 
   @override
   String get ideRemoteKeyLabel => 'مفتاح الإقران';
