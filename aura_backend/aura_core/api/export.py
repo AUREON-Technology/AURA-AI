@@ -13,8 +13,9 @@ the client's job, from its own decrypted database.
 
 **The bundle is the caller's personal scope, in plain text, and nothing else**: custom agents, model
 and notification settings, the notification inbox, the tool-approval ledger (kinds and digests, no
-arguments: ``execution/confirmations.py``), long-term memories and the *list* of personal knowledge
-documents (title, version, status -- not their text, which is the document store's to serve). A
+arguments: ``execution/confirmations.py``), long-term memories, the *list* of personal knowledge
+documents (title, version, status -- not their text, which is the document store's to serve) and the *list* of
+PDFs an agent wrote for the person (ADR-074: title, size, pages, source, date -- never the file). A
 team's knowledge, plan and billing belong to the team, not to a person's download, and a person's
 account is not a place to read them from. Usage has its own route (``/me/usage``). No credentials,
 tokens or keys are ever in it: no store the bundle reads holds one.
@@ -52,11 +53,13 @@ BUNDLE_SECTIONS = (
     "approvals",
     "memories",
     "knowledge_documents",
+    "generated_documents",
 )
 
 #: Rows per list. Generous for a person; a cap all the same, because the response is built in memory.
 MAX_MEMORIES = 1000
 MAX_DOCUMENTS = 1000
+MAX_GENERATED_DOCUMENTS = 1000
 MAX_APPROVALS = 500
 _PAGE = 100
 
@@ -263,6 +266,38 @@ def register_export_ops(
             "note": "titles and status only; document text is served by /knowledge/documents/{id}",
         }
 
+    async def generated_documents(owner: Any) -> dict[str, Any]:
+        """The library of agent-written PDFs (ADR-074): what each is, never its bytes. The store pages
+        by keyset cursor, not offset, so this does not use ``collect``."""
+        store = getattr(container, "generated_documents", None)
+        if store is None:
+            return {"available": False}
+        rows: list[Any] = []
+        before = None
+        while len(rows) <= MAX_GENERATED_DOCUMENTS:
+            wanted = min(_PAGE, MAX_GENERATED_DOCUMENTS + 1 - len(rows))
+            page = list(await store.list(owner.value, wanted, before))
+            rows += page
+            if len(page) < wanted:
+                break
+            before = (page[-1].created_at, page[-1].id)
+        truncated = len(rows) > MAX_GENERATED_DOCUMENTS
+        items = [
+            {
+                "document_id": d.id,
+                "title": d.title,
+                "media_type": d.media_type,
+                "language": d.language,
+                "page_count": d.page_count,
+                "size_bytes": d.size_bytes,
+                "source_kind": d.source_kind,
+                "source_id": d.source_id,
+                "created_at": d.created_at.isoformat(),
+            }
+            for d in rows[:MAX_GENERATED_DOCUMENTS]
+        ]
+        return {"items": items, "truncated": truncated, "note": "details only; the PDF files are not in this bundle"}
+
     @router.get("/me/export")
     async def export_my_data(request: Request, caller: Any = Depends(principal)) -> Any:
         await enforce_rate_limit(request, caller, "read")
@@ -276,6 +311,7 @@ def register_export_ops(
             "approvals": approvals,
             "memories": memories,
             "knowledge_documents": documents,
+            "generated_documents": generated_documents,
         }
         assert tuple(readers) == BUNDLE_SECTIONS
         at = now()

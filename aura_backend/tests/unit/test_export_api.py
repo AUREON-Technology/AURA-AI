@@ -198,6 +198,10 @@ async def _seed(container, user: str, tag: str) -> None:
     await container.memory.remember(owner_id=owner, content=f"memory-{tag}", subject=f"subject-{tag}",
                                     source="test")
     await container.knowledge.ingest(content=f"content-{tag}", title=f"doc-{tag}", owner_id=owner)
+    from tests.unit.test_generated_documents_store import BIG, doc as generated_doc, pdf
+
+    record, data = generated_doc(user, title=f"pdf-{tag}", data=pdf(50))
+    await container.generated_documents.put(record, data, BIG)
 
 
 class TestBundle:
@@ -236,6 +240,9 @@ class TestBundle:
         assert [(x["approval_id"], x["tool"]) for x in a["approvals"]["items"]] == [("appr-A", "tool-A")]
         assert [(m["content"], m["subject"]) for m in a["memories"]["items"]] == [("memory-A", "subject-A")]
         assert [d["title"] for d in a["knowledge_documents"]["items"]] == ["doc-A"]
+        library = a["generated_documents"]["items"]
+        assert [(d["title"], d["media_type"], d["page_count"], d["source_kind"]) for d in library] == [
+            ("pdf-A", "application/pdf", 1, "chat")]
 
         # Nothing of Bob's in Alice's download, and the other way round.
         assert "-B" not in alice.text and "plan-B" not in alice.text
@@ -248,6 +255,33 @@ class TestBundle:
             text = client.get("/api/v3/me/export", headers=_as(ALICE)).text
         assert "content-A" not in text, "document text is served by its own route, not copied into the bundle"
         assert "call-A" in text and "digest" not in text and "arguments" not in text
+
+    def test_the_library_is_listed_without_the_pdf_bytes(self, container) -> None:
+        asyncio.run(_seed(container, ALICE, "A"))
+        with _client(container) as client:
+            body = client.get("/api/v3/me/export", headers=_as(ALICE)).json()
+        item = body["generated_documents"]["items"][0]
+        assert set(item) == {"document_id", "title", "media_type", "language", "page_count", "size_bytes",
+                             "source_kind", "source_id", "created_at"}
+        assert "%PDF" not in str(body) and "content" not in item
+
+    def test_more_documents_than_the_cap_are_cut_and_said_so(self, container, monkeypatch) -> None:
+        from aura_core.api import export as export_module
+        from tests.unit.test_generated_documents_store import BIG, doc as generated_doc
+
+        monkeypatch.setattr(export_module, "MAX_GENERATED_DOCUMENTS", 2)
+        monkeypatch.setattr(export_module, "_PAGE", 2)
+        base = datetime(2026, 11, 20, 12, tzinfo=timezone.utc)
+
+        async def seed() -> None:
+            for n in range(3):
+                record, data = generated_doc(ALICE, title=f"pdf-{n}", at=base.replace(minute=n))
+                await container.generated_documents.put(record, data, BIG)
+
+        asyncio.run(seed())
+        with _client(container) as client:
+            section = client.get("/api/v3/me/export", headers=_as(ALICE)).json()["generated_documents"]
+        assert [d["title"] for d in section["items"]] == ["pdf-2", "pdf-1"] and section["truncated"] is True
 
     def test_one_store_that_will_not_answer_takes_down_only_its_own_section(self, container) -> None:
         asyncio.run(_seed(container, ALICE, "A"))
