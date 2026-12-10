@@ -43,7 +43,11 @@ jobs:
   # it. Each shard records its own coverage; `coverage` below merges them and applies the floor.
   test:
     name: test (shard ${{ matrix.shard }})
-    runs-on: ubuntu-latest
+    # Pinned, not ubuntu-latest: this job apt-installs espeak-ng and tesseract-ocr, and on the
+    # ubuntu-26.04 image ubuntu-latest is rolling out to, `apt-get update` refreshed no Ubuntu
+    # archive, so both were "Unable to locate package" (exit 100, PR #492, 2026-12-10). Move
+    # to the next image once that install is shown to work there.
+    runs-on: ubuntu-24.04
     timeout-minutes: 45
     strategy:
       fail-fast: false
@@ -154,7 +158,11 @@ jobs:
   legacy:
     # The architecture fitness functions and the legacy unittest tree, on their own runner so they
     # overlap the sharded suite instead of following it.
-    runs-on: ubuntu-latest
+    # Pinned, not ubuntu-latest: this job apt-installs espeak-ng and tesseract-ocr, and on the
+    # ubuntu-26.04 image ubuntu-latest is rolling out to, `apt-get update` refreshed no Ubuntu
+    # archive, so both were "Unable to locate package" (exit 100, PR #492, 2026-12-10). Move
+    # to the next image once that install is shown to work there.
+    runs-on: ubuntu-24.04
     timeout-minutes: 30
     defaults:
       run:
