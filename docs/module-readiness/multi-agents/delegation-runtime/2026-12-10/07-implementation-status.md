@@ -35,7 +35,7 @@ No requirement is marked PASS here either. `06` keeps its own vocabulary and was
 | G-18 900 s deadline below the Engineer loop | WP-09 | #507 | MERGED | The default is now 1080 s and settings refuse a shorter one when the flag is on. This refuses at boot where the queue's equivalent check only warns. |
 | G-19 cancel UI always says "stopped" | WP-06 | #500 | MERGED (partly) | Cancel says "stopping" or "already finished", and the four action errors are localized. Other hard-coded English strings and size units were not audited again. |
 | G-20 docs drift | WP-10 | #508 | MERGED (partly) | ADR-041, ADR-040, the agents diagram and the stop-all docstring are corrected. The duplicate ADR-061 and ADR-073 numbers are cross-referenced, **not renumbered**. Dated audit reports still say "8 personas" by design. |
-| G-21 no client consumer for `unavailable_tools` | WP-10 | #510 | OPEN | Not merged when this was written; the pull request has its current state. Uses `PATCH`, so `PUT /agents/{id}/config` still has no client caller. |
+| G-21 no client consumer for `unavailable_tools` | WP-10 | #510 | MERGED (partly) | Merged with CI green. Only the custom-agent editor reads `unavailable_tools`; the chat persona picker does not. Not run on a real device or with a screen reader. Uses `PATCH`, so `PUT /agents/{id}/config` still has no client caller. |
 | G-22 no admin console surface | none | none | DEFERRED | OD-02. |
 | G-23 test with no assertions | WP-10 | #508 | MERGED | |
 | G-24 depth, cycle, custom-target tests missing | WP-10 | #508 | MERGED | There is still no cycle detection in code. The depth ceiling is what bounds a cycle, and a test now pins that. |
