@@ -15573,6 +15573,162 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Couldn\'t start copying the repository.'**
   String get cloudCloneStartFailed;
+
+  /// Chat list: header over chats waiting on the person's approval
+  ///
+  /// In en, this message translates to:
+  /// **'NEEDS ATTENTION'**
+  String get chatNeedsAttentionHeader;
+
+  /// Chat list: header over chats with a reply in progress
+  ///
+  /// In en, this message translates to:
+  /// **'WORKING'**
+  String get chatWorkingHeader;
+
+  /// Chat list: header over chats whose last reply failed or was cut off
+  ///
+  /// In en, this message translates to:
+  /// **'FAILED OR STOPPED'**
+  String get chatFailedOrStoppedHeader;
+
+  /// Chat status badge: a reply is streaming
+  ///
+  /// In en, this message translates to:
+  /// **'Working'**
+  String get chatStatusWorking;
+
+  /// Chat status badge: a held tool call waits on the person
+  ///
+  /// In en, this message translates to:
+  /// **'Needs approval'**
+  String get chatStatusNeedsApproval;
+
+  /// Chat status badge: the last reply failed or was refused
+  ///
+  /// In en, this message translates to:
+  /// **'Failed'**
+  String get chatStatusFailed;
+
+  /// Chat status badge: the last reply was cut off before it finished
+  ///
+  /// In en, this message translates to:
+  /// **'Stopped'**
+  String get chatStatusStopped;
+
+  /// Chat status: the last reply finished
+  ///
+  /// In en, this message translates to:
+  /// **'Completed'**
+  String get chatStatusCompleted;
+
+  /// Chat header: tooltip of the button that opens the session details panel
+  ///
+  /// In en, this message translates to:
+  /// **'Show session details'**
+  String get chatInspectorShow;
+
+  /// Chat header: tooltip of the button that closes the session details panel
+  ///
+  /// In en, this message translates to:
+  /// **'Hide session details'**
+  String get chatInspectorHide;
+
+  /// Session details: section title
+  ///
+  /// In en, this message translates to:
+  /// **'Overview'**
+  String get chatInspectorOverview;
+
+  /// Session details: label of the chat's status
+  ///
+  /// In en, this message translates to:
+  /// **'Status'**
+  String get chatInspectorStatus;
+
+  /// Session details: label of the persona that answered the last reply
+  ///
+  /// In en, this message translates to:
+  /// **'Answered by'**
+  String get chatInspectorPersona;
+
+  /// Session details: label of when the last reply was written
+  ///
+  /// In en, this message translates to:
+  /// **'Last reply'**
+  String get chatInspectorLastReply;
+
+  /// Session details: section title for token use and cost
+  ///
+  /// In en, this message translates to:
+  /// **'Last reply\'s usage'**
+  String get chatInspectorUsage;
+
+  /// Session details: tokens sent to the model
+  ///
+  /// In en, this message translates to:
+  /// **'Prompt tokens'**
+  String get chatInspectorPromptTokens;
+
+  /// Session details: tokens the model wrote
+  ///
+  /// In en, this message translates to:
+  /// **'Reply tokens'**
+  String get chatInspectorCompletionTokens;
+
+  /// Session details: all tokens of the turn
+  ///
+  /// In en, this message translates to:
+  /// **'Total tokens'**
+  String get chatInspectorTotalTokens;
+
+  /// Session details: cost of the turn in US dollars
+  ///
+  /// In en, this message translates to:
+  /// **'Cost'**
+  String get chatInspectorCost;
+
+  /// Session details: shown when the server's token counts are estimates
+  ///
+  /// In en, this message translates to:
+  /// **'The server estimated these counts.'**
+  String get chatInspectorEstimated;
+
+  /// Session details: the last reply came with no usage block
+  ///
+  /// In en, this message translates to:
+  /// **'The server reported no usage for the last reply.'**
+  String get chatInspectorNoUsage;
+
+  /// Session details: section title for the steps the last reply ran
+  ///
+  /// In en, this message translates to:
+  /// **'Last reply\'s steps'**
+  String get chatInspectorSteps;
+
+  /// Session details: the last reply recorded no steps
+  ///
+  /// In en, this message translates to:
+  /// **'The last reply ran no tools or plan steps.'**
+  String get chatInspectorNoSteps;
+
+  /// Session details: the chat has no assistant reply
+  ///
+  /// In en, this message translates to:
+  /// **'This chat has no reply yet.'**
+  String get chatInspectorNoReply;
+
+  /// Session details: footnote saying turn details are not synced between devices
+  ///
+  /// In en, this message translates to:
+  /// **'Read from this device\'s copy of the last reply. A reply written on another device shows its text only, so its details are not here.'**
+  String get chatInspectorDeviceNote;
+
+  /// Chat status: the person archived the chat
+  ///
+  /// In en, this message translates to:
+  /// **'Archived'**
+  String get chatStatusArchived;
 }
 
 class _AppLocalizationsDelegate

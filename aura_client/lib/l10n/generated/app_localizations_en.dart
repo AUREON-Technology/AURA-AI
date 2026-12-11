@@ -9227,4 +9227,85 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get cloudCloneStartFailed => 'Couldn\'t start copying the repository.';
+
+  @override
+  String get chatNeedsAttentionHeader => 'NEEDS ATTENTION';
+
+  @override
+  String get chatWorkingHeader => 'WORKING';
+
+  @override
+  String get chatFailedOrStoppedHeader => 'FAILED OR STOPPED';
+
+  @override
+  String get chatStatusWorking => 'Working';
+
+  @override
+  String get chatStatusNeedsApproval => 'Needs approval';
+
+  @override
+  String get chatStatusFailed => 'Failed';
+
+  @override
+  String get chatStatusStopped => 'Stopped';
+
+  @override
+  String get chatStatusCompleted => 'Completed';
+
+  @override
+  String get chatInspectorShow => 'Show session details';
+
+  @override
+  String get chatInspectorHide => 'Hide session details';
+
+  @override
+  String get chatInspectorOverview => 'Overview';
+
+  @override
+  String get chatInspectorStatus => 'Status';
+
+  @override
+  String get chatInspectorPersona => 'Answered by';
+
+  @override
+  String get chatInspectorLastReply => 'Last reply';
+
+  @override
+  String get chatInspectorUsage => 'Last reply\'s usage';
+
+  @override
+  String get chatInspectorPromptTokens => 'Prompt tokens';
+
+  @override
+  String get chatInspectorCompletionTokens => 'Reply tokens';
+
+  @override
+  String get chatInspectorTotalTokens => 'Total tokens';
+
+  @override
+  String get chatInspectorCost => 'Cost';
+
+  @override
+  String get chatInspectorEstimated => 'The server estimated these counts.';
+
+  @override
+  String get chatInspectorNoUsage =>
+      'The server reported no usage for the last reply.';
+
+  @override
+  String get chatInspectorSteps => 'Last reply\'s steps';
+
+  @override
+  String get chatInspectorNoSteps =>
+      'The last reply ran no tools or plan steps.';
+
+  @override
+  String get chatInspectorNoReply => 'This chat has no reply yet.';
+
+  @override
+  String get chatInspectorDeviceNote =>
+      'Read from this device\'s copy of the last reply. A reply written on another device shows its text only, so its details are not here.';
+
+  @override
+  String get chatStatusArchived => 'Archived';
 }

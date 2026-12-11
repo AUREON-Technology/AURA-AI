@@ -1,31 +1,35 @@
 import 'package:flutter/material.dart';
 
+import 'generated/aura_design_tokens.dart';
+
+/// Values come from design/tokens/aura.tokens.json (see generated/aura_design_tokens.dart).
+///
 /// Spacing scale — always use these instead of ad hoc SizedBox/padding
 /// values, so rhythm stays consistent across every screen.
 class AuraSpacing {
   const AuraSpacing._();
 
-  static const double xs = 4;
-  static const double sm = 8;
-  static const double md = 12;
-  static const double lg = 16;
-  static const double xl = 24;
-  static const double xxl = 32;
-  static const double xxxl = 48;
+  static const double xs = AuraTokenSpacing.xs;
+  static const double sm = AuraTokenSpacing.sm;
+  static const double md = AuraTokenSpacing.md;
+  static const double lg = AuraTokenSpacing.lg;
+  static const double xl = AuraTokenSpacing.xl;
+  static const double xxl = AuraTokenSpacing.xxl;
+  static const double xxxl = AuraTokenSpacing.xxxl;
 
   /// Largest step on the scale. Reserved for the vertical rhythm of
   /// full-page empty states and onboarding, where 48 reads as cramped
   /// against a whole viewport of nothing.
-  static const double xxxxl = 64;
+  static const double xxxxl = AuraTokenSpacing.xxxxl;
 }
 
 class AuraRadius {
   AuraRadius._();
-  static const double sm = 8;
-  static const double md = 12;
-  static const double lg = 16;
-  static const double xl = 24;
-  static const double pill = 999;
+  static const double sm = AuraTokenRadius.sm;
+  static const double md = AuraTokenRadius.md;
+  static const double lg = AuraTokenRadius.lg;
+  static const double xl = AuraTokenRadius.xl;
+  static const double pill = AuraTokenRadius.pill;
 
   /// Semantic aliases. A dialog and a bottom sheet should not have to
   /// remember *which* numeric step they agreed on — naming the surface is
@@ -36,10 +40,10 @@ class AuraRadius {
 
 class AuraElevation {
   AuraElevation._();
-  static const double none = 0;
-  static const double low = 2;
-  static const double medium = 6;
-  static const double high = 12;
+  static const double none = AuraTokenElevation.none;
+  static const double low = AuraTokenElevation.low;
+  static const double medium = AuraTokenElevation.medium;
+  static const double high = AuraTokenElevation.high;
 
   /// Semantic names for the same four steps, describing what the surface
   /// *is* rather than how much shadow it has: content sitting flat on the
@@ -56,9 +60,9 @@ class AuraElevation {
 /// site must check [AuraMotion.reduced] before playing non-essential motion.
 class AuraMotion {
   AuraMotion._();
-  static const Duration fast = Duration(milliseconds: 120);
-  static const Duration standard = Duration(milliseconds: 200);
-  static const Duration emphasized = Duration(milliseconds: 400);
+  static const Duration fast = Duration(milliseconds: AuraTokenMotion.fastMs);
+  static const Duration standard = Duration(milliseconds: AuraTokenMotion.standardMs);
+  static const Duration emphasized = Duration(milliseconds: AuraTokenMotion.emphasizedMs);
 
   static const Curve standardCurve = Curves.easeOutCubic;
   static const Curve emphasizedCurve = Curves.easeInOutCubic;

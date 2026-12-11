@@ -9221,4 +9221,83 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String get cloudCloneStartFailed => 'تعذّر بدء نسخ المستودع.';
+
+  @override
+  String get chatNeedsAttentionHeader => 'محتاجة انتباهك';
+
+  @override
+  String get chatWorkingHeader => 'شغالة دلوقتي';
+
+  @override
+  String get chatFailedOrStoppedHeader => 'فشلت أو اتوقفت';
+
+  @override
+  String get chatStatusWorking => 'شغالة';
+
+  @override
+  String get chatStatusNeedsApproval => 'محتاجة موافقتك';
+
+  @override
+  String get chatStatusFailed => 'فشلت';
+
+  @override
+  String get chatStatusStopped => 'اتوقفت';
+
+  @override
+  String get chatStatusCompleted => 'خلصت';
+
+  @override
+  String get chatInspectorShow => 'اعرض تفاصيل الجلسة';
+
+  @override
+  String get chatInspectorHide => 'اخفي تفاصيل الجلسة';
+
+  @override
+  String get chatInspectorOverview => 'نظرة عامة';
+
+  @override
+  String get chatInspectorStatus => 'الحالة';
+
+  @override
+  String get chatInspectorPersona => 'رد عليك';
+
+  @override
+  String get chatInspectorLastReply => 'آخر رد';
+
+  @override
+  String get chatInspectorUsage => 'استخدام آخر رد';
+
+  @override
+  String get chatInspectorPromptTokens => 'توكنز الطلب';
+
+  @override
+  String get chatInspectorCompletionTokens => 'توكنز الرد';
+
+  @override
+  String get chatInspectorTotalTokens => 'إجمالي التوكنز';
+
+  @override
+  String get chatInspectorCost => 'التكلفة';
+
+  @override
+  String get chatInspectorEstimated => 'السيرفر قدّر الأرقام دي تقدير.';
+
+  @override
+  String get chatInspectorNoUsage => 'السيرفر ما بعتش استخدام لآخر رد.';
+
+  @override
+  String get chatInspectorSteps => 'خطوات آخر رد';
+
+  @override
+  String get chatInspectorNoSteps => 'آخر رد ما شغّلش أدوات ولا خطوات.';
+
+  @override
+  String get chatInspectorNoReply => 'الشات ده لسه ما فيهوش رد.';
+
+  @override
+  String get chatInspectorDeviceNote =>
+      'مقروءة من نسخة الجهاز ده لآخر رد. الرد اللي اتكتب على جهاز تاني بيظهر نصه بس، فتفاصيله مش هنا.';
+
+  @override
+  String get chatStatusArchived => 'متأرشفة';
 }

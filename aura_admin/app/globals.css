@@ -3,38 +3,37 @@
 /*
  * AURA Console design tokens.
  *
- * These mirror the Flutter client's `AuraPalette` (aura_client/lib/core/design_system/
- * aura_palette.dart) so the operator console and the app read as one product. Change a brand or
- * status colour there and here in the same commit.
+ * The colour values are generated from design/tokens/aura.tokens.json, the same file the Flutter
+ * client's `AuraPalette` is built from, so the console and the app read as one product. Edit the
+ * JSON, run `node design/tokens/build.mjs` and commit both; `--check` fails when they differ.
+ * tests/unit/pill-contrast.spec.ts measures the pill pairs in the generated block below.
  *
  * The raw values live on :root (dark is the default, light follows prefers-color-scheme); the
  * `@theme inline` block below exposes them to Tailwind as utilities (bg-surface, text-muted,
  * border-line, shadow-card, rounded-md, animate-fade-up, …), so a theme switch is only a
  * variable swap and no component needs a `dark:` variant.
  */
+/* BEGIN GENERATED TOKENS: design/tokens/build.mjs. Do not edit by hand. */
 :root {
   color-scheme: dark;
   --bg: #0f0c1b;
-  --bg-elev: #17162b; /* surface */
-  --bg-soft: #221f3b; /* surfaceVariant */
-  --bg-hover: #2a2748;
-  --line: rgba(148, 163, 184, 0.14);
-  --line-strong: rgba(148, 163, 184, 0.26);
+  --bg-elev: #17162b;
+  --bg-soft: #221f3b;
+  --line: rgba(148, 163, 184, 0.122);
   --text: #f8fafc;
   --muted: #94a3b8;
-  --faint: #7c8ba1; /* textDisabled: 5.1:1 on --bg-elev, 4.6:1 on --bg-soft (#64748b was 3.7 / 3.3) */
+  --faint: #7c8ba1;
   --brand: #6366f1;
-  --brand-2: #8b5cf6;
-  --accent: #818cf8; /* brandOnSurfaceText: AA on dark surfaces */
-  --brand-gradient: linear-gradient(135deg, #6366f1 0%, #8b5cf6 100%);
+  --accent: #818cf8;
   --ok: #10b981;
   --warn: #f59e0b;
   --bad: #f87171;
   --info: #38bdf8;
   --super: #c4b5fd;
-  /* Text on a status pill (12 px, so 4.5:1 on the soft tint over every surface, tests/unit/
-     pill-contrast.spec.ts). Dark: ok and warn are the status colours themselves; bad is one step
-     lighter because #f87171 was 4.17:1 on a hovered row. */
+  --brand-2: #8b5cf6;
+  --brand-gradient: linear-gradient(135deg, #6366f1 0%, #8b5cf6 100%);
+  --bg-hover: #2a2748;
+  --line-strong: rgba(148, 163, 184, 0.26);
   --ok-text: #10b981;
   --warn-text: #f59e0b;
   --bad-text: #fca5a5;
@@ -55,21 +54,21 @@
     --bg: #f8fafc;
     --bg-elev: #ffffff;
     --bg-soft: #f1f5f9;
-    --bg-hover: #e8edf5;
-    --line: rgba(15, 23, 42, 0.08);
-    --line-strong: rgba(15, 23, 42, 0.16);
+    --line: rgba(0, 0, 0, 0.078);
     --text: #0f172a;
-    --muted: #475569;
-    --faint: #5b6b82; /* textDisabled: 5.4:1 on white, 4.9:1 on --bg-soft (#64748b was 4.3) */
+    --muted: #334155;
+    --faint: #5b6b82;
+    --brand: #6366f1;
     --accent: #4f46e5;
     --ok: #047857;
     --warn: #b45309;
     --bad: #dc2626;
     --info: #0369a1;
     --super: #6d28d9;
-    /* Light: the status colours are for icons and large marks; on a tinted 12 px pill they were
-       4.76 / 4.38 / 4.27:1 on a card and 4.09 / 3.76 / 3.65 on a hovered row. One step darker
-       (emerald-800, amber-800, red-700) clears 4.5:1 on card, hover, surface-variant and page. */
+    --brand-2: #8b5cf6;
+    --brand-gradient: linear-gradient(135deg, #6366f1 0%, #8b5cf6 100%);
+    --bg-hover: #e8edf5;
+    --line-strong: rgba(15, 23, 42, 0.16);
     --ok-text: #065f46;
     --warn-text: #92400e;
     --bad-text: #b91c1c;
@@ -84,6 +83,7 @@
     --shimmer: rgba(15, 23, 42, 0.05);
   }
 }
+/* END GENERATED TOKENS */
 
 @theme inline {
   --color-bg: var(--bg);
@@ -123,9 +123,11 @@
   --font-sans: Inter, var(--font-cairo), "SF Pro Text", "Segoe UI Variable", "Segoe UI", system-ui, -apple-system, sans-serif;
   --font-mono: "JetBrains Mono", "SF Mono", ui-monospace, Menlo, Consolas, monospace;
 
+  /* BEGIN GENERATED RADIUS: design/tokens/build.mjs */
   --radius-sm: 8px;
   --radius-md: 12px;
   --radius-lg: 16px;
+  /* END GENERATED RADIUS */
 
   /* Below this the sidebar collapses into a wrapping top bar (`max-desk:` / `desk:`). */
   --breakpoint-desk: 860px;
