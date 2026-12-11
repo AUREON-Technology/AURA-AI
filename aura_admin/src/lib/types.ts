@@ -323,6 +323,75 @@ export type SellablePlan = {
 
 export type CustomersPage = { customers: Customer[]; next: string | null; plans: SellablePlan[] };
 
+/** How a payment's amount was made (WP-17 PriceQuote.as_dict, plus the proration of a mid-period change). */
+export type PaymentPricing = {
+  plan: string;
+  seats: number;
+  list_net_piastres: number;
+  discount_percent: number;
+  /** `sale:<id>`, `workspace` or empty. */
+  discount_source: string;
+  net_piastres: number;
+  vat_rate_bp: number;
+  vat_piastres: number;
+  gross_piastres: number;
+  proration_piastres?: number | null;
+};
+
+/** One payment (aura_core/billing/service.py BillingService._payment_view). */
+export type PaymentRow = {
+  id: string;
+  workspace_id: string | null;
+  plan: string;
+  seats: number;
+  amount_piastres: number;
+  /** `PAYATFAWRY`, `CARD`, a store, or `OFFLINE:<kind>` for a payment recorded by hand. */
+  method: string;
+  /** `initial` or `renewal`. */
+  purpose: string;
+  status: string;
+  /** Status `mismatch`: the money is held, activating nothing, until a person acts. */
+  held: boolean;
+  /** Fawry's reference code, or the receipt / transfer number of an offline payment. */
+  reference: string | null;
+  created_at: string;
+  expires_at: string | null;
+  paid_at: string | null;
+  pricing: PaymentPricing | null;
+};
+
+/** GET /admin/customers/{workspace_id}/payments (WP-11): newest first; `next` is the `before` cursor. */
+export type PaymentHistory = {
+  workspace_id: string;
+  workspace_name: string | null;
+  payments: PaymentRow[];
+  next: string | null;
+};
+
+/** One entry of GET /admin/billing/held (WP-11), from the audit event that held or credited it. */
+export type HeldPayment = {
+  kind: "mismatch" | "needs_review" | "credited";
+  at: string;
+  workspace_id: string | null;
+  workspace_name: string | null;
+  payment_id: string | null;
+  detail: {
+    reason?: string;
+    expected?: number;
+    paid?: number;
+    amount_piastres?: number;
+    days?: number;
+    bought_plan?: string;
+    bought_seats?: number;
+    plan?: string;
+    seats?: number;
+    period_end?: string;
+  };
+  payment: PaymentRow | null;
+};
+
+export type HeldPayments = { held: HeldPayment[]; next: string | null };
+
 // WP-17 (owner decisions D-BILL-18..25): GET /admin/pricing and every pricing write answer this.
 export type PricingPlan = {
   plan: string;

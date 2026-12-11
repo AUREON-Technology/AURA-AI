@@ -139,7 +139,9 @@ Ingest, upload, delete and pin/unpin require `manage_knowledge` (Owner or Admin)
 
 - **Binding.** A store purchase reaches a workspace only through a token AURA issued to that
   workspace's Owner before the purchase (`aura_store_bindings`, migration `0026`). The app passes
-  it as Apple's `appAccountToken` or Google's `obfuscatedExternalAccountId`. Only personal
+  it as Apple's `appAccountToken`, or to Play Billing as `obfuscatedAccountId`, which the Play
+  Developer API reports back as `externalAccountIdentifiers.obfuscatedExternalAccountId` (the
+  field AURA reads, `adapters/google_play.py`). Only personal
   workspaces can buy in the apps; Team is sold on the web.
 - **Trust.** Apple's notifications are trusted only under the pinned Apple Root CA - G3. A Google
   push must carry Google's OIDC token for our audience and push service account, and it only names

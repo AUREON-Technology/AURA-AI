@@ -52,7 +52,7 @@ same checks were clean and Playwright gave 95 passed, 32 of them in `control-cen
 
 ## Summary
 
-The console is built: 10 pages (11 with the unmerged Customers page, PR #246), Google sign-in for Developer+ roles, and a same-origin proxy that
+The console is built: 10 pages (11 with the Customers page, merged with PR #246 on 2026-11-18), Google sign-in for Developer+ roles, and a same-origin proxy that
 turns a cookie into a Bearer token against `/api/v3/admin/*`. It is wired into both compose files
 and both nginx server blocks. None of it is proven:
 - It is **not served anywhere reachable today**: `aureon-ai.tech/console/login` returns 404 on
@@ -76,7 +76,7 @@ and both nginx server blocks. None of it is proven:
 | Providers: ADR-030 ceiling, `third_party`, `may_train_on_prompts` | OPEN | `router.stats()` emits them, but `src/lib/types.ts` `ProviderRow` lacks the fields |
 | Prompts (pin version) | BUILT; e2e spec | `prompts/page.tsx` |
 | Approvals (any kind, including `blueprint_deployment`) | BUILT; e2e spec | `approvals/page.tsx`; `admin.py` |
-| Customers (SaaS P1-F3: subscribed workspaces, plan, status, last payment; SuperAdmin-only "Extend grace" for Fawry subscriptions behind on payment) | BUILT; TESTED locally 2026-11-18 (lint, build, e2e 40 passed incl. 5 in `customers.spec.ts`), not CI-run, branch `claude/saas-production-readiness-f5i61d` (PR #246), unmerged | `customers/page.tsx`; `aura_core/api/billing.py` `/admin/customers`, `/admin/customers/{id}/extend-grace`. Not proven against a real gateway: the mock enforces the same gates and refusals as `BillingService.extend_grace` |
+| Customers (SaaS P1-F3: subscribed workspaces, plan, status, last payment; SuperAdmin-only "Extend grace" for Fawry subscriptions behind on payment) | BUILT; TESTED locally 2026-11-18 (lint, build, e2e 40 passed incl. 5 in `customers.spec.ts`), not CI-run, merged with PR #246 on 2026-11-18. Payment history per workspace and the held-payments queue (WP-11, FR-052) added on branch `Anas/billing-wp11-12-payments` | `customers/page.tsx`, `customers/payments/page.tsx`, `customers/held/page.tsx`; `aura_core/api/billing.py` `/admin/customers`, `/admin/customers/{id}/extend-grace`. Not proven against a real gateway: the mock enforces the same gates and refusals as `BillingService.extend_grace` |
 | Customers: add customer and record an offline payment, Users directory, sign-in invitation (SaaS P1-G) | BUILT; TESTED locally 2026-12-04 (type check, lint, Playwright 140 passed on the mock gateway incl. 6 in `offline-payments.spec.ts`; 2026-12-05 "Void payment" added, suite 139 passed after rebasing on `main`, 7 in that spec), not CI-run, not deployed, not tried against a real gateway or real Google step-up | `record-payment-panel.tsx`, `invite-to-sign-in.tsx`, `customers/page.tsx`, `users/page.tsx` |
 | Access (operators, roles, session revoke, GDPR forget, last-SuperAdmin guard) | BUILT; e2e spec; backend TESTED at `dc87beb` | `access/page.tsx`; `tests/unit/test_admin_platform.py`. #188 (`3e4e0f5`, `0e27c51`): grant/remove roles, shows who granted each, and assignments now take effect in role resolution — needs migration `0015`, which production lacks (CB-43); not CI-run (CB-44) |
 | Knowledge, Models, Learning, Audit | BUILT; no spec | `knowledge/`, `models/`, `learning/`, `audit/` pages |

@@ -59,6 +59,17 @@ BILLING_HEARTBEAT_KEY = "billing:cycle:heartbeat"
 #: Kept a week: long enough that "stale" is read from its age, not from a vanished key.
 HEARTBEAT_TTL_S = 7 * 24 * 3600
 FREE_PLAN = "free"
+#: The audit events that mean money a person must look at (WP-11, FR-052), and what the console
+#: calls each: an amount that did not match, a payment held instead of applied, and a payment that
+#: arrived late and was turned into extra days.
+HELD_EVENTS = {
+    "billing.mismatch": "mismatch",
+    "billing.needs_review": "needs_review",
+    "billing.late_payment_credited": "credited",
+}
+#: Detail keys of those events the console may show. Anything else in an event stays in the audit log.
+_HELD_DETAIL = ("reason", "expected", "paid", "amount_piastres", "days", "bought_plan", "bought_seats",
+                "plan", "seats", "period_end")
 
 
 def _plausible_address(value: str) -> bool:
@@ -247,6 +258,76 @@ class BillingService:
                 },
             })
         return {"customers": rows, "next": page[-1].workspace_id if len(page) == limit else None}
+
+    @staticmethod
+    def _payment_view(p: Payment) -> dict:
+        return {
+            "id": p.id, "workspace_id": p.workspace_id, "plan": p.plan_id, "seats": p.seats,
+            "amount_piastres": p.amount_piastres, "method": p.method, "purpose": p.purpose,
+            "status": p.status.value, "held": p.status is PaymentStatus.MISMATCH,
+            # Fawry's reference code, or the receipt / transfer number of a payment recorded offline.
+            "reference": p.reference_number,
+            "created_at": p.created_at.isoformat(),
+            "expires_at": p.expires_at.isoformat() if p.expires_at else None,
+            "paid_at": p.paid_at.isoformat() if p.paid_at else None,
+            "pricing": None if p.pricing is None else dict(p.pricing),
+        }
+
+    async def payment_history(self, workspace_id: str, limit: int, before: str | None) -> dict:
+        """Read-only (WP-11): one workspace's payments, newest first, every status. ``before`` is
+        the id of the last payment of the page the caller holds; an id from another workspace is
+        refused rather than paging somebody else's history."""
+        cursor = None
+        if before:
+            cursor = await self.payments.get(before)
+            if cursor is None or cursor.workspace_id != workspace_id:
+                raise ValidationError("before must name a payment of this workspace")
+        rows = await self.payments.for_workspace(workspace_id, limit=limit, before=cursor)
+        workspace = await self.tenancy.store.get_workspace(workspace_id)
+        return {
+            "workspace_id": workspace_id,
+            "workspace_name": workspace.name if workspace else None,
+            "payments": [self._payment_view(p) for p in rows],
+            "next": rows[-1].id if len(rows) == limit else None,
+        }
+
+    async def held_payments(self, limit: int, before: datetime | None) -> dict:
+        """Read-only (WP-11): payments a person must look at, newest first, across workspaces --
+        from the audit events that hold or credit them (``HELD_EVENTS``), each with the payment as
+        it stands now. Pages back by time: ``next`` is the oldest event's time, passed as ``before``.
+
+        Read from the audit log, so it reaches back as far as audit retention does; a held
+        payment's own row (status ``mismatch``) stays in its workspace's history regardless."""
+        events, maybe_more = [], False
+        for action in HELD_EVENTS:
+            page = await self.audit.query(action=action, before=before, limit=limit)
+            maybe_more = maybe_more or len(page) >= limit
+            events.extend(e for e in page if e.action == action and e.at is not None)
+        events.sort(key=lambda e: e.at, reverse=True)
+        page = events[:limit]
+        if len(events) > limit and page and events[limit].at == page[-1].at:
+            # ``before`` is exclusive: end the page before a tie that would otherwise be skipped.
+            trimmed = [e for e in page if e.at > page[-1].at]
+            page = trimmed or page
+        names: dict[str, str | None] = {}
+        rows = []
+        for event in page:
+            workspace_id = event.resource[len("workspace:"):] if event.resource.startswith("workspace:") else None
+            if workspace_id and workspace_id not in names:
+                workspace = await self.tenancy.store.get_workspace(workspace_id)
+                names[workspace_id] = workspace.name if workspace else None
+            detail = event.detail or {}
+            payment_id = detail.get("payment_id")
+            payment = await self.payments.get(payment_id) if isinstance(payment_id, str) else None
+            rows.append({
+                "kind": HELD_EVENTS[event.action], "at": event.at.isoformat(),
+                "workspace_id": workspace_id, "workspace_name": names.get(workspace_id) if workspace_id else None,
+                "payment_id": payment_id if isinstance(payment_id, str) else None,
+                "detail": {key: detail[key] for key in _HELD_DETAIL if key in detail},
+                "payment": None if payment is None else self._payment_view(payment),
+            })
+        more = maybe_more or len(events) > len(page)
+        return {"held": rows, "next": page[-1].at.isoformat() if page and more else None}
 
     async def extend_grace(self, actor: str, workspace_id: str, days: int) -> dict:
         """More grace for a Fawry or recorded-offline subscription that is behind on payment -- or
