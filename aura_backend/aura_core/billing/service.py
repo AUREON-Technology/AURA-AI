@@ -171,6 +171,10 @@ class BillingService:
             now = self.clock.now()
             if sub is None or sub.status is not SubscriptionStatus.CANCELED or sub.period_end <= now:
                 raise ConflictError("there is no canceled subscription to resume; buy a plan instead")
+            if sub.provider != "fawry":
+                # A store's cancel is its own: marking it active here would promise renewals the
+                # store will not make (the same gate as cancel).
+                raise ConflictError("this subscription is managed in the App Store or Google Play; resume it there")
             await self.subscriptions.put(replace(sub, status=SubscriptionStatus.ACTIVE, updated_at=now))
         finally:
             await lock.release()
@@ -475,10 +479,19 @@ class BillingService:
                 return "duplicate"
             # On a replay too (the mark is already there): a refund whose downgrade failed
             # half-way is finished by the provider's retry, not left on the paid plan (F8).
-            await self._end_refunded(await self.subscriptions.get(payment.workspace_id), payment.id, now)
+            sub = await self.subscriptions.get(payment.workspace_id)
+            await self._end_refunded(sub, payment.id, now)
             if refunded is None:
                 return "duplicate"
             await self._audit("billing.refund", "provider", payment.workspace_id, {"payment_id": payment.id})
+            if sub is not None and sub.last_payment_id != payment.id and payment.status is PaymentStatus.PAID:
+                # The refund leaves the current period standing: the payment was credited as extra
+                # days, or bought a period a later payment has replaced. Whatever it added to the
+                # period is still there, so a person decides whether to take it back.
+                await self._audit("billing.needs_review", "provider", payment.workspace_id, {
+                    "payment_id": payment.id, "reason": "refund of a payment that does not hold the current period",
+                    "period_end": sub.period_end.isoformat(),
+                })
             return "refunded"
         if status in (PaymentStatus.EXPIRED, PaymentStatus.FAILED):
             marked = await self.payments.mark(payment.id, status, provider_ref=provider_ref, paid_at=None)
@@ -543,7 +556,8 @@ class BillingService:
         live = sub is not None and (sub.status in running or (sub.status is SubscriptionStatus.CANCELED and sub.period_end > now))
         if not live:
             return "apply", superseded  # nothing running: the money buys what it was for (D-BILL-2)
-        if sub.provider in ("apple", "google") or credit_days(self.prices, sub, payment.amount_piastres) <= 0:
+        start = sub.period_end if sub.period_end > now else now
+        if sub.provider in ("apple", "google") or credit_days(self.prices, sub, payment.amount_piastres, start) <= 0:
             return "hold", superseded
         return "credit", superseded
 
@@ -574,8 +588,8 @@ class BillingService:
         """
         now = self.clock.now()
         sub = await self.subscriptions.get(payment.workspace_id)
-        days = credit_days(self.prices, sub, payment.amount_piastres)
         start = sub.period_end if sub.period_end > now else now
+        days = credit_days(self.prices, sub, payment.amount_piastres, start)
         status = SubscriptionStatus.CANCELED if sub.status is SubscriptionStatus.CANCELED else SubscriptionStatus.ACTIVE
         credited = replace(sub, status=status, period_end=start + timedelta(days=days), grace_until=None, updated_at=now)
         if card_token:

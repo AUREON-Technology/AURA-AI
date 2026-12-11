@@ -1,4 +1,4 @@
-"""Billing readiness, Group 1 (docs/module-readiness/billing/payments-and-subscriptions/2026-12-11).
+﻿"""Billing readiness, Group 1 (docs/module-readiness/billing/payments-and-subscriptions/2026-12-11).
 
 * BR-001/BR-003 (F-01, F-02): one payable checkout per workspace, even under concurrent requests.
 * BR-002 (owner decisions D-BILL-1, D-BILL-2): a superseded reference paid anyway never changes the
@@ -60,14 +60,14 @@ def _sub(clock, plan="team", seats=5, days=31) -> Subscription:
 
 def test_credit_days_is_value_equivalent_and_rounds_down(clock) -> None:
     sub = _sub(clock)
-    assert credit_days(DEFAULT_PRICES, sub, 36000) == 18     # 36000 / 60000 x 31 = 18.6
-    assert credit_days(DEFAULT_PRICES, sub, 15000) == 7      # a Pro reference on Team x5: 7.75
-    assert credit_days(DEFAULT_PRICES, sub, 60000) == 31     # a full price buys the full period
-    assert credit_days(DEFAULT_PRICES, sub, 1) == 0
+    assert credit_days(DEFAULT_PRICES, sub, 36000, sub.period_start) == 18     # 36000 / 60000 x 31 = 18.6
+    assert credit_days(DEFAULT_PRICES, sub, 15000, sub.period_start) == 7      # a Pro reference on Team x5: 7.75
+    assert credit_days(DEFAULT_PRICES, sub, 60000, sub.period_start) == 31     # a full price buys the full period
+    assert credit_days(DEFAULT_PRICES, sub, 1, sub.period_start) == 0
 
 
 def test_credit_days_is_zero_for_a_plan_without_a_price(clock) -> None:
-    assert credit_days(DEFAULT_PRICES, _sub(clock, plan="enterprise", seats=1, days=30), 15000) == 0
+    assert credit_days(DEFAULT_PRICES, _sub(clock, plan="enterprise", seats=1, days=30), 15000, clock.now()) == 0
 
 
 # -- BR-001 / BR-003: one payable checkout -----------------------------------------------------
@@ -115,12 +115,12 @@ async def test_a_stale_reference_paid_after_an_upgrade_buys_days_not_a_downgrade
 
     after = await billing.subscriptions.get(team)
     assert (after.plan_id, after.seats, after.status) == ("team", 5, SubscriptionStatus.ACTIVE)
-    assert after.period_end == before.period_end + timedelta(days=18)
+    assert after.period_end == before.period_end + timedelta(days=16)   # 0.6 of February's 28 days
     assert after.last_payment_id == before.last_payment_id      # the period still belongs to its payment
     assert (await container.plans.entitlement(team))[0].id == "team"
     assert (await billing.payments.get(stale["payment_id"])).status is PaymentStatus.PAID
     credited = await container.audit.query(action="billing.late_payment_credited")
-    assert credited and credited[0].detail["days"] == 18 and credited[0].detail["payment_id"] == stale["payment_id"]
+    assert credited and credited[0].detail["days"] == 16 and credited[0].detail["payment_id"] == stale["payment_id"]
 
 
 async def test_a_credited_payment_is_credited_once(billing, provider, container) -> None:
@@ -168,7 +168,7 @@ async def test_credit_in_grace_brings_the_subscription_back_to_active(billing, p
 
     after = await billing.subscriptions.get(team)
     assert after.status is SubscriptionStatus.ACTIVE and after.grace_until is None
-    assert after.period_end == container.clock.now() + timedelta(days=18)   # from now, not the lapsed end
+    assert after.period_end == container.clock.now() + timedelta(days=16)   # from now, not the lapsed end
 
 
 async def test_a_stale_reference_paid_over_a_store_subscription_is_held(billing, provider, container) -> None:
@@ -239,7 +239,7 @@ async def test_a_renewal_paid_after_cancel_extends_but_stays_canceled(billing, p
 
     after = await billing.subscriptions.get(ws)
     assert after.status is SubscriptionStatus.CANCELED
-    assert after.period_end == end + timedelta(days=31)   # the full price of a 31-day period
+    assert after.period_end == end + timedelta(days=28)   # a full price buys the month from Feb 1
 
 
 async def test_a_card_renewal_in_flight_at_cancel_does_not_reactivate(billing, provider, container) -> None:
@@ -308,6 +308,43 @@ async def test_only_the_owner_resumes(billing, provider, container) -> None:
                                                         joined_at=container.clock.now()))
     with pytest.raises(AuthorizationError):
         await billing.resume("adm", team)
+
+
+# -- security review of the first commit --------------------------------------------------------
+
+
+def test_a_stretched_period_does_not_make_credit_worth_more(clock) -> None:
+    """An earlier credit lengthens the stored period; the next credit must not be priced over it."""
+    stretched = _sub(clock, days=59)                       # Jan 1 -> Mar 1 after a 28-day credit
+    assert credit_days(DEFAULT_PRICES, stretched, 60000, stretched.period_end) == 31   # March, not 59
+
+
+async def test_resume_refuses_a_subscription_the_store_canceled(billing, container) -> None:
+    ws = (await container.tenancy.ensure_personal("sam")).id
+    now = container.clock.now()
+    await billing.subscriptions.put(Subscription(
+        workspace_id=ws, plan_id="pro", seats=1, status=SubscriptionStatus.CANCELED, provider="apple",
+        period_start=now, period_end=now + timedelta(days=30), updated_at=now))
+    with pytest.raises(ConflictError):
+        await billing.resume("sam", ws)
+    assert (await billing.subscriptions.get(ws)).status is SubscriptionStatus.CANCELED
+
+
+async def test_refunding_a_credited_payment_is_flagged_for_review(billing, provider, container) -> None:
+    """The refund leaves the credited days in place, so a person must decide; it used to pass silently."""
+    team = await _team(container)
+    stale = await billing.checkout("own", team, "team", 3, email=None)
+    upgrade = await billing.checkout("own", team, "team", 5, email=None)
+    await _pay(billing, provider, upgrade["payment_id"], 60000)
+    await _pay(billing, provider, stale["payment_id"], 36000)
+    end = (await billing.subscriptions.get(team)).period_end
+
+    assert await billing.handle_notification(provider.notification(stale["payment_id"], "refunded", 36000)) == "refunded"
+
+    after = await billing.subscriptions.get(team)
+    assert after.status is SubscriptionStatus.ACTIVE and after.period_end == end   # the paid period stands
+    held = await container.audit.query(action="billing.needs_review")
+    assert held and held[-1].detail["payment_id"] == stale["payment_id"]
 
 
 # -- SEC-001: never the sandbox by accident in production ---------------------------------------

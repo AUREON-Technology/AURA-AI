@@ -155,19 +155,22 @@ def proration_for(prices: Mapping[str, int], sub: Subscription | None, plan_id: 
     return -(-difference * left // total)
 
 
-def credit_days(prices: Mapping[str, int], sub: Subscription, amount_piastres: int) -> int:
-    """Whole days of ``sub``'s current plan that ``amount_piastres`` buys (owner decision D-BILL-2).
+def credit_days(prices: Mapping[str, int], sub: Subscription, amount_piastres: int, start: datetime) -> int:
+    """Whole days of ``sub``'s current plan that ``amount_piastres`` buys from ``start`` (owner
+    decision D-BILL-2).
 
     A payment that was superseded before it was paid -- an older reference a newer checkout voided,
     a renewal paid after a cancel -- must not change the plan (D-BILL-1). Its value is turned into
-    time at the *current* plan's price over the current period's length, rounded down: integer
-    arithmetic only, so 36000 piastres on a 60000-a-month plan over 31 days is 18 days, not 18.6.
+    time at the *current* plan's monthly price over the calendar month that begins at ``start``,
+    rounded down: integer arithmetic only, so 36000 piastres on a 60000-a-month plan over a 31-day
+    month is 18 days, not 18.6. The month is measured from ``start``, never from the stored period,
+    which an earlier credit may have stretched: otherwise each credit would buy more than the last.
     Zero when the plan has no price to compare against or the amount buys less than a day.
     """
     if sub.plan_id not in prices or amount_piastres <= 0:
         return 0
     price = price_for(prices, sub.plan_id, sub.seats)
-    period = (sub.period_end - sub.period_start) // timedelta(microseconds=1)
+    period = (add_month(start) - start) // timedelta(microseconds=1)
     if price <= 0 or period <= 0:
         return 0
     return (amount_piastres * period // price) // (timedelta(days=1) // timedelta(microseconds=1))
