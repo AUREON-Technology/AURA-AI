@@ -98,6 +98,21 @@ async def test_play_client_calls_subscriptionsv2_with_a_bearer() -> None:
     assert sub.state == "active" and sub.product_id == "aura.pro" and sub.acknowledged
     assert sub.expires_at == datetime(2026, 12, 17, 12, 0, 0, 123000, tzinfo=timezone.utc)
     assert sub.external_account_id == "7d1f-token" and sub.linked_purchase_token == "old-token"
+    assert sub.latest_order_ids == ()
+
+
+async def test_play_client_reads_the_latest_orders() -> None:
+    """INT-050: the order(s) paying for the current period, so a void of an older one is stale."""
+    def handler(request: httpx.Request) -> httpx.Response:
+        return httpx.Response(200, json={
+            "subscriptionState": "SUBSCRIPTION_STATE_ACTIVE",
+            "lineItems": [{"productId": "aura.pro", "expiryTime": "2026-12-17T12:00:00Z",
+                           "latestSuccessfulOrderId": "GPA.1..2"}],
+            "latestOrderId": "GPA.1..2",
+        })
+
+    sub = await _client(handler).subscription("t")
+    assert sub.latest_order_ids == ("GPA.1..2",)
 
 
 @pytest.mark.parametrize("state,expected", [

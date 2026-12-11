@@ -11,7 +11,7 @@ Seals every row the current data key would store differently:
   drop the old key.
 
 Covers ``aura_memories.content``, ``aura_personal_os_records.fields``, ``aura_cloud_sessions.payload``,
-``aura_generated_documents.title``/``.content`` (ADR-074) and -- since ADR-032 --
+``aura_generated_documents.title``/``.content`` (ADR-074), ``aura_subscriptions.card_token``/``.customer_profile_id`` (SEC-002) and -- since ADR-032 --
 ``aura_user_data_keys.wrapped_key`` (each user's data key, wrapped by these same keys), for every owner. The third-party-secret tables rotate under their own key set,
 ``AURA_SECRETS_ENCRYPTION_KEY`` (comma-separated, newest first): ``aura_connector_credentials`` and the
 GitHub OAuth tokens in ``github_identities``. ``--tables data`` / ``--tables secrets`` run one group. Re-wrapping a data key changes only its wrapping: the ``gcm2`` ciphertext in the synced
@@ -357,6 +357,68 @@ async def _reencrypt_generated_documents(
     return report
 
 
+async def _reencrypt_subscriptions(
+    pool: Any, cipher: Any, *, batch: int, dry_run: bool
+) -> TableReport:
+    """``aura_subscriptions.card_token`` and ``.customer_profile_id`` (SEC-002, revision 0053): the
+    Fawry card on file, each bound to ``subscription:<workspace>:<column>``. A row is rewritten when
+    either column is set and not sealed under the primary key."""
+    from aura_core.adapters.field_crypto import ENVELOPE_PREFIX
+    from aura_core.adapters.postgres_billing import SEALED_SUBSCRIPTION_COLUMNS, subscription_encryption_context
+    from aura_core.domain.errors import AuraError
+
+    report = TableReport("aura_subscriptions")
+    current = f"{ENVELOPE_PREFIX}{cipher.primary_key_id}:%"
+    card, profile = SEALED_SUBSCRIPTION_COLUMNS
+    last = ""
+    async with pool.acquire() as conn:
+        if not await _table_exists(conn, "aura_subscriptions"):
+            return report
+        while True:
+            rows = await conn.fetch(
+                f"SELECT workspace_id, {card}, {profile} FROM aura_subscriptions "
+                f"WHERE workspace_id > $1 AND ({card} NOT LIKE $2 OR {profile} NOT LIKE $2) "
+                "ORDER BY workspace_id LIMIT $3",
+                last, current, batch,
+            )
+            if not rows:
+                break
+            last = rows[-1]["workspace_id"]
+            async with conn.transaction():
+                for row in rows:
+                    report.examined += 1
+                    ws = row["workspace_id"]
+                    stored = {c: row[c] for c in SEALED_SUBSCRIPTION_COLUMNS}
+                    try:
+                        opened = {
+                            c: None if v is None else cipher.decrypt(v, context=subscription_encryption_context(ws, c))
+                            for c, v in stored.items()
+                        }
+                    except AuraError:
+                        report.failed_ids.append(ws)
+                        continue
+                    if any(cipher.is_encrypted(v) for v in stored.values()):
+                        report.rotated += 1
+                    else:
+                        report.plaintext += 1
+                    if dry_run:
+                        continue
+                    sealed = {
+                        c: None if v is None else cipher.encrypt(v, context=subscription_encryption_context(ws, c))
+                        for c, v in opened.items()
+                    }
+                    status = await conn.execute(
+                        f"UPDATE aura_subscriptions SET {card} = $1, {profile} = $2 WHERE workspace_id = $3 "
+                        f"AND {card} IS NOT DISTINCT FROM $4 AND {profile} IS NOT DISTINCT FROM $5",
+                        sealed[card], sealed[profile], ws, stored[card], stored[profile],
+                    )
+                    if status.endswith(" 1"):
+                        report.written += 1
+                    else:
+                        report.raced += 1
+    return report
+
+
 async def _reencrypt_connector_credentials(
     pool: Any, cipher: Any, *, batch: int, dry_run: bool
 ) -> TableReport:
@@ -459,7 +521,7 @@ async def _reencrypt_github_tokens(pool: Any, *, batch: int, dry_run: bool) -> T
 
 
 _DOCUMENT_BATCH = 5
-DATA_TABLES = ("memories", "personal_os", "user_data_keys", "cloud_sessions", "generated_documents")
+DATA_TABLES = ("memories", "personal_os", "user_data_keys", "cloud_sessions", "generated_documents", "subscriptions")
 SECRETS_TABLES = ("connector_credentials", "github_tokens")
 
 
@@ -512,6 +574,8 @@ async def run(*, dry_run: bool, batch: int, tables: str, database_url: str | Non
             reports.append(await _reencrypt_cloud_sessions(pg, cipher, batch=batch, dry_run=dry_run))
         if "generated_documents" in want_data:
             reports.append(await _reencrypt_generated_documents(pg, cipher, batch=batch, dry_run=dry_run))
+        if "subscriptions" in want_data:
+            reports.append(await _reencrypt_subscriptions(pg, cipher, batch=batch, dry_run=dry_run))
         if secrets_cipher is not None:
             if "connector_credentials" in want_secrets:
                 reports.append(await _reencrypt_connector_credentials(pg, secrets_cipher, batch=batch, dry_run=dry_run))

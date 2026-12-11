@@ -3,6 +3,11 @@
 ``PaymentStore.mark`` is ``UPDATE ... WHERE id = $1 AND status = 'pending' RETURNING``: a payment
 leaves pending exactly once across every worker, which is what makes a duplicate or concurrent
 provider notification a no-op.
+
+``aura_subscriptions.card_token`` and ``.customer_profile_id`` (the Fawry card on file) are sealed
+with the shared ``FieldCipher`` (ADR-073's envelope, revision 0053, SEC-002) and bound to
+``subscription:<workspace>:<column>``, so a value copied into another workspace's row fails
+authentication. A value written before 0053 that is still plaintext is read as it is.
 """
 
 from __future__ import annotations
@@ -15,10 +20,20 @@ from ..domain.billing import Payment, PaymentStatus, StoreBinding, Subscription,
 from ..domain.errors import DependencyUnavailableError
 from .postgres_store import PostgresPool
 
-__all__ = ["PostgresBillingLocks", "PostgresSubscriptionStore", "PostgresPaymentStore", "PostgresStoreBindingStore", "PostgresStoreEventLog"]
+__all__ = ["PostgresBillingLocks", "PostgresSubscriptionStore", "PostgresPaymentStore", "PostgresStoreBindingStore",
+           "PostgresStoreEventLog", "SEALED_SUBSCRIPTION_COLUMNS", "subscription_encryption_context"]
+
+#: The ``aura_subscriptions`` columns sealed at rest (SEC-002). Migration 0053 and
+#: ``scripts/reencrypt_fields.py`` read this list, so the three cannot drift apart.
+SEALED_SUBSCRIPTION_COLUMNS = ("card_token", "customer_profile_id")
+
+
+def subscription_encryption_context(workspace_id: str, column: str) -> str:
+    """What binds a sealed card value to its row and column (migration 0053 uses it too)."""
+    return f"subscription:{workspace_id}:{column}"
 
 _SUB = ("workspace_id, plan_id, seats, status, provider, period_start, period_end, grace_until, "
-        "card_token, customer_profile_id, updated_at, last_payment_id")
+        "card_token, customer_profile_id, updated_at, last_payment_id, store_purchase_ref")
 _PAY = ("id, workspace_id, plan_id, seats, amount_piastres, method, purpose, status, provider_ref, "
         "reference_number, created_at, expires_at, paid_at, pricing")
 
@@ -36,14 +51,20 @@ def _utc(value: datetime | None) -> datetime | None:
     return value.replace(tzinfo=timezone.utc) if value.tzinfo is None else value.astimezone(timezone.utc)
 
 
-def _sub(row: Mapping[str, Any]) -> Subscription:
+def _sub(row: Mapping[str, Any], cipher: Any) -> Subscription:
+    def opened(column: str) -> str | None:
+        value = row[column]
+        if value is None:
+            return None
+        return cipher.decrypt(value, context=subscription_encryption_context(row["workspace_id"], column))
+
     return Subscription(
         workspace_id=row["workspace_id"], plan_id=row["plan_id"], seats=int(row["seats"]),
         status=SubscriptionStatus(row["status"]), provider=row["provider"],
         period_start=_utc(row["period_start"]), period_end=_utc(row["period_end"]),
         updated_at=_utc(row["updated_at"]), grace_until=_utc(row["grace_until"]),
-        card_token=row["card_token"], customer_profile_id=row["customer_profile_id"],
-        last_payment_id=row["last_payment_id"],
+        card_token=opened("card_token"), customer_profile_id=opened("customer_profile_id"),
+        last_payment_id=row["last_payment_id"], store_purchase_ref=row["store_purchase_ref"],
     )
 
 
@@ -58,27 +79,40 @@ def _pay(row: Mapping[str, Any]) -> Payment:
 
 
 class PostgresSubscriptionStore:
-    def __init__(self, url: str, *, pool: PostgresPool | None = None) -> None:
+    def __init__(self, url: str, *, pool: PostgresPool | None = None, cipher: Any = None) -> None:
         self._pool = pool or PostgresPool(url)
+        if cipher is None:
+            from .field_crypto import FieldCipher
+
+            cipher = FieldCipher.disabled()
+        self._cipher = cipher
+
+    def _seal(self, workspace_id: str, column: str, value: str | None) -> str | None:
+        if value is None:
+            return None
+        return self._cipher.encrypt(value, context=subscription_encryption_context(workspace_id, column))
 
     async def get(self, workspace_id: str) -> Subscription | None:
         pool = await self._pool._get_pool()
         async with pool.acquire() as conn:
             row = await conn.fetchrow(f"SELECT {_SUB} FROM aura_subscriptions WHERE workspace_id = $1", workspace_id)
-        return _sub(row) if row else None
+        return _sub(row, self._cipher) if row else None
 
     async def put(self, s: Subscription) -> None:
         pool = await self._pool._get_pool()
         async with pool.acquire() as conn:
             await conn.execute(
-                f"INSERT INTO aura_subscriptions ({_SUB}) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12) "
+                f"INSERT INTO aura_subscriptions ({_SUB}) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13) "
                 "ON CONFLICT (workspace_id) DO UPDATE SET plan_id = EXCLUDED.plan_id, seats = EXCLUDED.seats, "
                 "status = EXCLUDED.status, provider = EXCLUDED.provider, period_start = EXCLUDED.period_start, "
                 "period_end = EXCLUDED.period_end, grace_until = EXCLUDED.grace_until, "
                 "card_token = EXCLUDED.card_token, customer_profile_id = EXCLUDED.customer_profile_id, "
-                "updated_at = EXCLUDED.updated_at, last_payment_id = EXCLUDED.last_payment_id",
+                "updated_at = EXCLUDED.updated_at, last_payment_id = EXCLUDED.last_payment_id, "
+                "store_purchase_ref = EXCLUDED.store_purchase_ref",
                 s.workspace_id, s.plan_id, s.seats, s.status.value, s.provider, s.period_start, s.period_end,
-                s.grace_until, s.card_token, s.customer_profile_id, s.updated_at, s.last_payment_id,
+                s.grace_until, self._seal(s.workspace_id, "card_token", s.card_token),
+                self._seal(s.workspace_id, "customer_profile_id", s.customer_profile_id), s.updated_at, s.last_payment_id,
+                s.store_purchase_ref,
             )
 
     async def due(self, before: datetime) -> list[Subscription]:
@@ -89,7 +123,7 @@ class PostgresSubscriptionStore:
                 "AND LEAST(period_end, COALESCE(grace_until, period_end)) < $1 ORDER BY period_end, workspace_id",
                 before,
             )
-        return [_sub(r) for r in rows]
+        return [_sub(r, self._cipher) for r in rows]
 
     async def list_page(self, limit: int, after: str | None) -> list[Subscription]:
         pool = await self._pool._get_pool()
@@ -99,7 +133,7 @@ class PostgresSubscriptionStore:
                 "ORDER BY workspace_id LIMIT $2",
                 after, limit,
             )
-        return [_sub(r) for r in rows]
+        return [_sub(r, self._cipher) for r in rows]
 
 
 class PostgresPaymentStore:
