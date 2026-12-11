@@ -2091,7 +2091,8 @@ class Container:
             )
 
             url = self.settings.infrastructure.database_url
-            subscriptions: Any = PostgresSubscriptionStore(url, pool=self._postgres_pool())
+            # The card on file is sealed at rest with the shared field cipher (SEC-002, 0053).
+            subscriptions: Any = PostgresSubscriptionStore(url, pool=self._postgres_pool(), cipher=self._field_cipher())
             payments: Any = PostgresPaymentStore(url, pool=self._postgres_pool())
             # Advisory locks: one settle per workspace and one cycle at a time across every
             # gateway worker and the cron process (review D1#2/#6).

@@ -76,6 +76,10 @@ class Subscription:
     #: Fawry card token for renewals, when the payer saved a card. Never returned by any route.
     card_token: str | None = None
     customer_profile_id: str | None = None
+    #: Google Play only: SHA-256 (hex) of the purchase token that holds the current period. Only an
+    #: event about that purchase can end, suspend or cancel it; one about an older or replaced
+    #: purchase is stale (INT-050). ``None`` for other providers and rows from before revision 0054.
+    store_purchase_ref: str | None = None
 
 
 class PaymentStatus(str, Enum):

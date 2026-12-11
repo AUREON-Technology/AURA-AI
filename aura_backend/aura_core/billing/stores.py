@@ -10,8 +10,10 @@ Rules this module keeps:
   Google push only names a purchase, whose state is then read from the Play API.
 * **Applied once.** Under the workspace lock: an event already recorded is a ``duplicate``; it is
   recorded only *after* it was applied, so a crash in between is retried by the store, not lost.
-* **The period never moves backwards** (``max`` of expiries), and a stale Apple event -- one about
-  a transaction that expired before the current period ends -- changes nothing.
+* **The period never moves backwards** (``max`` of expiries), and a stale event changes nothing:
+  for Apple, one about a transaction that expired before the current period ends; for Google, one
+  about any purchase other than the one that holds the period (``Subscription.store_purchase_ref``,
+  INT-050) -- an older order, or a purchase a newer one replaced (``linkedPurchaseToken``).
 * **Refund or revoke: Free at once**, whatever the expiry says.
 * **One active provider:** a store event for a workspace on another provider is ignored unless it
   activates, and an activation over a live Fawry subscription is audited as a provider switch.
@@ -20,6 +22,7 @@ Rules this module keeps:
 
 from __future__ import annotations
 
+import hashlib
 import logging
 import uuid
 from dataclasses import dataclass, replace
@@ -65,6 +68,17 @@ class _Change:
     #: Apple only: when Apple signed it. An activation signed before the subscription last ended
     #: (a redelivered DID_RENEW after a REFUND) is stale (D2 review #3).
     signed_at: datetime | None = None
+    #: Google only: :func:`_purchase_ref` of the purchase the event is about, and of the purchase it
+    #: replaced (``linkedPurchaseToken``), for the INT-050 staleness rule.
+    purchase_ref: str | None = None
+    linked_ref: str | None = None
+    #: Google only: the event voids an order other than the purchase's latest successful one.
+    older_order: bool = False
+
+
+def _purchase_ref(token: str | None) -> str | None:
+    """What identifies a Play purchase in storage: a hash, since the token is a Play API credential."""
+    return hashlib.sha256(token.encode("utf-8")).hexdigest() if token else None
 
 
 @dataclass
@@ -156,8 +170,14 @@ class StoreBillingService:
         action = REVOKE if push.voided else _GOOGLE.get(state.state)
         if action is None:
             return "ignored"
+        latest = getattr(state, "latest_order_ids", ())
         result = await self._apply(_Change(
             "google", push.message_id, state.external_account_id, state.product_id, action, state.expires_at,
+            purchase_ref=_purchase_ref(push.purchase_token),
+            linked_ref=_purchase_ref(getattr(state, "linked_purchase_token", None)),
+            # A refund of an older renewal of this purchase: the order paying for the current
+            # period stands, as for Apple (D2 review #6, INT-050).
+            older_order=bool(push.voided and push.order_id and latest and push.order_id not in latest),
         ))
         if result in ("applied", "duplicate") and action == ACTIVATE and not state.acknowledged and state.product_id:
             # A failure propagates (503), so Pub/Sub redelivers and the duplicate acknowledges again:
@@ -211,12 +231,14 @@ class StoreBillingService:
                 await self._audit("billing.provider_switch", change.provider, ws, {"from": sub.provider})
             keep = sub is not None and sub.status is not SubscriptionStatus.EXPIRED
             period_end = max(change.expires_at, sub.period_end) if keep else change.expires_at
+            holder = self._holder(sub, change, keep)
             await self.subscriptions.put(Subscription(
                 workspace_id=ws, plan_id=plan_id, seats=1, status=SubscriptionStatus.ACTIVE,
                 provider=change.provider,
                 period_start=sub.period_start if keep and sub.provider == change.provider else now,
                 period_end=period_end, updated_at=now, grace_until=None,
                 last_payment_id=sub.last_payment_id if sub is not None else None,
+                store_purchase_ref=holder,
             ))
             await self.plans.set_entitlement("billing", ws, plan_id, 1, source="subscription")
             await self._audit("billing.store_active", change.provider, ws,
@@ -226,6 +248,11 @@ class StoreBillingService:
             return "ignored"  # this store does not own the workspace's subscription
         if change.stale_check and change.expires_at is not None and change.expires_at < sub.period_end:
             return "stale"  # about a transaction that ended before the period we already hold
+        if change.older_order:
+            return "stale"  # a refund of an older renewal of the purchase (INT-050)
+        if (change.provider == "google" and sub.store_purchase_ref is not None
+                and change.purchase_ref != sub.store_purchase_ref):
+            return "stale"  # about a purchase that does not hold the period: older, or replaced (INT-050)
         if change.action == REVOKE:
             # Free before the status throughout: the event is recorded only once this returns, so
             # a failure half-way is retried by the store and finished, never skipped (F8).
@@ -259,6 +286,21 @@ class StoreBillingService:
                 await self.subscriptions.put(replace(sub, status=SubscriptionStatus.ACTIVE, updated_at=now))
         await self._audit(f"billing.store_{change.action}", change.provider, ws, {})
         return "applied"
+
+    @staticmethod
+    def _holder(sub: Subscription | None, change: _Change, keep: bool) -> str | None:
+        """Which Google purchase holds the period after an activation (INT-050). The activating
+        purchase does when it starts a period, replaces the holder (its ``linkedPurchaseToken`` is
+        the holder's token), or reaches at least as far; otherwise the holder stays."""
+        if change.provider != "google":
+            return None
+        if not keep or sub is None or sub.provider != "google" or sub.store_purchase_ref is None:
+            return change.purchase_ref
+        if change.purchase_ref == sub.store_purchase_ref or change.linked_ref == sub.store_purchase_ref:
+            return change.purchase_ref
+        if change.expires_at is not None and change.expires_at >= sub.period_end:
+            return change.purchase_ref
+        return sub.store_purchase_ref
 
     async def _downgrade(self, workspace_id: str) -> None:
         """Free, unless an operator set the plan by hand. Idempotent: already Free is left alone."""
