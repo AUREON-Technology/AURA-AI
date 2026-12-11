@@ -35,6 +35,10 @@ class WorkspacesClient {
 
   Future<void> deleteTeam(String id) => _call('DELETE', _ws(id));
 
+  /// Read before the delete confirmation: whether a store subscription keeps charging (FR-030).
+  Future<DeletionCheck> deletionCheck(String id) async =>
+      DeletionCheck.fromJson(await _call('GET', '${_ws(id)}/deletion-check'));
+
   // -- members ------------------------------------------------------------------------------
 
   Future<List<Member>> members(String id) async =>

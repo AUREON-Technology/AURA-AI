@@ -154,6 +154,7 @@ GET /api/v3/usage/summary  query=group_by,period  body=-  ok=200=untyped
 GET /api/v3/usage/turns  query=limit  body=-  ok=200=untyped
 GET /api/v3/workspaces  query=-  body=-  ok=200=untyped
 GET /api/v3/workspaces/{workspace_id}/billing  query=-  body=-  ok=200=untyped
+GET /api/v3/workspaces/{workspace_id}/deletion-check  query=-  body=-  ok=200=DeletionCheck
 GET /api/v3/workspaces/{workspace_id}/invites  query=-  body=-  ok=200=untyped
 GET /api/v3/workspaces/{workspace_id}/members  query=-  body=-  ok=200=untyped
 GET /api/v3/workspaces/{workspace_id}/plan  query=-  body=-  ok=200=untyped

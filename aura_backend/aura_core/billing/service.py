@@ -59,6 +59,9 @@ BILLING_HEARTBEAT_KEY = "billing:cycle:heartbeat"
 #: Kept a week: long enough that "stale" is read from its age, not from a vanished key.
 HEARTBEAT_TTL_S = 7 * 24 * 3600
 FREE_PLAN = "free"
+#: Subscriptions only the store can stop, and the states in which it is still renewing them.
+STORE_PROVIDERS = ("apple", "google")
+LIVE_STATUSES = (SubscriptionStatus.ACTIVE, SubscriptionStatus.PAST_DUE, SubscriptionStatus.GRACE)
 
 
 def _plausible_address(value: str) -> bool:
@@ -199,6 +202,28 @@ class BillingService:
         finally:
             await lock.release()
         await self._audit("billing.card_forgotten", "billing", workspace_id, {"reason": "owner_transfer"})
+
+    async def live_store_subscription(self, workspace_id: str) -> str | None:
+        """``"apple"`` or ``"google"`` when the workspace has a store subscription the store is still
+        renewing (active, past_due or grace), else None. AURA cannot stop those renewals, so deleting
+        the workspace warns first (D-BILL-3, FR-030)."""
+        sub = await self.subscriptions.get(workspace_id)
+        if sub is None or sub.provider not in STORE_PROVIDERS or sub.status not in LIVE_STATUSES:
+            return None
+        return sub.provider
+
+    async def workspace_deleting(self, workspace_id: str) -> dict:
+        """The workspace is about to be deleted (wired as ``TenancyService.deleting``). With a live
+        store subscription the billing contact is told the store keeps charging and where to cancel
+        -- now, while ``aura_billing_contacts`` still has the row the delete cascades away (FR-031).
+        Returns the delete's audit detail. A failure reading the subscription raises, which stops
+        the delete; the email itself never raises."""
+        store = await self.live_store_subscription(workspace_id)
+        if store is None:
+            return {"store_subscription_live": False}
+        emailed = await self._email(workspace_id, lambda to, name: self.notifier.store_subscription_on_delete(
+            to, name, store))
+        return {"store_subscription_live": True, "store": store, "warning_emailed": emailed}
 
     async def status(self, workspace_id: str) -> dict:
         sub = await self.subscriptions.get(workspace_id)
@@ -888,14 +913,15 @@ class BillingService:
         await self.payments.put(payment)
         return payment
 
-    async def _email(self, workspace_id: str, send) -> None:
-        """Send one customer email to the workspace's billing contact. Never raises."""
+    async def _email(self, workspace_id: str, send) -> bool:
+        """Send one customer email to the workspace's billing contact. Never raises. True when it
+        was handed to the notifier (which logs and audits its own send failures)."""
         if self.notifier is None or self.contacts is None:
-            return
+            return False
         try:
             contact = await self.contacts.get(workspace_id)
             if not contact:
-                return
+                return False
             to, set_by = contact
             workspace = await self.tenancy.store.get_workspace(workspace_id)
             if set_by:
@@ -903,10 +929,12 @@ class BillingService:
                 # transfer, no billing email rather than the former Owner's (review F1#4).
                 membership = await self.tenancy.store.get_membership(workspace_id, set_by)
                 if membership is None or membership.role.value != "owner":
-                    return
+                    return False
             await send(to, workspace.name if workspace is not None else "your workspace")
+            return True
         except Exception:
             logger.warning("billing email could not be prepared", exc_info=True)
+            return False
 
     async def _inbox(self, workspace_id: str, kind: str, params: dict, dedupe_key: str) -> None:
         """Tell the workspace's owners in their in-app inbox. Never raises."""

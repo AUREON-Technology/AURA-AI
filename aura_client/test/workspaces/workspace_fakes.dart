@@ -65,6 +65,15 @@ class FakeWorkspaces extends WorkspacesClient {
   Future<WorkspaceSummary> createTeam(String name) => _answer('create:$name', WorkspaceSummary(id: 'ws-new', kind: 'team', name: name, role: 'owner'));
   @override
   Future<void> deleteTeam(String id) => _answer('delete:$id', null);
+  DeletionCheck deletion = const DeletionCheck();
+  Object? deletionFailure;
+  @override
+  Future<DeletionCheck> deletionCheck(String id) async {
+    calls.add('deletion-check:$id');
+    final error = deletionFailure;
+    if (error != null) throw error;
+    return deletion;
+  }
   @override
   Future<List<Member>> members(String id) async => memberList;
   @override

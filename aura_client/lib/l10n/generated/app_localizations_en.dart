@@ -5306,6 +5306,14 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
+  String get teamDeleteStoreWarningApple =>
+      'This team\'s subscription was bought in the App Store. Deleting the team does not cancel it: Apple keeps charging you until you cancel it there. On your iPhone or iPad, open Settings, tap your name, then Subscriptions, and cancel AURA. We\'ll also email this to the team\'s billing address.';
+
+  @override
+  String get teamDeleteStoreWarningGoogle =>
+      'This team\'s subscription was bought on Google Play. Deleting the team does not cancel it: Google keeps charging you until you cancel it there. In the Google Play app, tap your profile picture, then Payments & subscriptions, then Subscriptions, and cancel AURA. We\'ll also email this to the team\'s billing address.';
+
+  @override
   String get teamReadOnlyNote =>
       'Only the owner and admins can invite or change members.';
 

@@ -5350,6 +5350,14 @@ class AppLocalizationsAr extends AppLocalizations {
   }
 
   @override
+  String get teamDeleteStoreWarningApple =>
+      'اشتراك الفريق ده اتعمل من App Store. مسح الفريق مش هيلغي الاشتراك: Apple هتفضل تخصم منك لحد ما تلغيه من هناك. على الآيفون أو الآيباد افتح الإعدادات، دوس على اسمك، وبعدين الاشتراكات، والغي AURA. هنبعت الكلام ده كمان على إيميل الفواتير بتاع الفريق.';
+
+  @override
+  String get teamDeleteStoreWarningGoogle =>
+      'اشتراك الفريق ده اتعمل من Google Play. مسح الفريق مش هيلغي الاشتراك: Google هتفضل تخصم منك لحد ما تلغيه من هناك. في تطبيق Google Play دوس على صورة حسابك، وبعدين المدفوعات والاشتراكات، وبعدين الاشتراكات، والغي AURA. هنبعت الكلام ده كمان على إيميل الفواتير بتاع الفريق.';
+
+  @override
   String get teamReadOnlyNote =>
       'المالك والأدمن بس يقدروا يدعوا أو يغيّروا الأعضاء.';
 

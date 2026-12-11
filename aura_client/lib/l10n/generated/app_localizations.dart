@@ -8820,6 +8820,18 @@ abstract class AppLocalizations {
   /// **'Delete {name} for everyone? Its shared documents and chats are removed. This can\'t be undone.'**
   String teamDeleteConfirm(String name);
 
+  /// Shown when deleting a team whose App Store subscription is still renewing (D-BILL-3)
+  ///
+  /// In en, this message translates to:
+  /// **'This team\'s subscription was bought in the App Store. Deleting the team does not cancel it: Apple keeps charging you until you cancel it there. On your iPhone or iPad, open Settings, tap your name, then Subscriptions, and cancel AURA. We\'ll also email this to the team\'s billing address.'**
+  String get teamDeleteStoreWarningApple;
+
+  /// Shown when deleting a team whose Google Play subscription is still renewing (D-BILL-3)
+  ///
+  /// In en, this message translates to:
+  /// **'This team\'s subscription was bought on Google Play. Deleting the team does not cancel it: Google keeps charging you until you cancel it there. In the Google Play app, tap your profile picture, then Payments & subscriptions, then Subscriptions, and cancel AURA. We\'ll also email this to the team\'s billing address.'**
+  String get teamDeleteStoreWarningGoogle;
+
   /// Shown to members in team settings
   ///
   /// In en, this message translates to:

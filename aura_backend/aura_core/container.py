@@ -252,6 +252,9 @@ class Container:
         self.billing = self._build_billing()
         # F41: an owner transfer forgets the old owner's saved card before ownership moves.
         self.tenancy.owner_changing = self.billing.forget_card
+        # D-BILL-3: deleting a team with a live store subscription warns first and emails the contact.
+        self.tenancy.store_subscription = self.billing.live_store_subscription
+        self.tenancy.deleting = self.billing.workspace_deleting
         self.store_billing = self._build_store_billing()
 
         self.providers = build_providers(
@@ -2110,7 +2113,8 @@ class Container:
             from .adapters.pricing import InMemoryPricingStore
 
             subscriptions, payments, locks = InMemorySubscriptionStore(), InMemoryPaymentStore(), InMemoryBillingLocks()
-            contacts = InMemoryBillingContactStore()
+            # Mirrors 0027's ON DELETE CASCADE: a deleted workspace has no billing contact.
+            contacts = InMemoryBillingContactStore(workspace_exists=self.tenancy.store.get_workspace)
             pricing_store = InMemoryPricingStore()
         if billing.fawry_configured:
             from .adapters.fawry import FawryPaymentProvider

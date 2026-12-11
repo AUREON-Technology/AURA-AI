@@ -10,6 +10,7 @@ import json
 import secrets
 from dataclasses import replace
 from datetime import datetime
+from typing import Any
 
 from ..domain.billing import Payment, PaymentStatus, StoreBinding, Subscription, SubscriptionStatus
 from ..domain.errors import AuthenticationError, ValidationError
@@ -134,13 +135,20 @@ class FakePaymentProvider:
 
 
 class InMemoryBillingContactStore:
-    def __init__(self) -> None:
+    """``workspace_exists``: ``async (workspace_id) -> object | None``, the tenancy store's lookup. Set,
+    a row whose workspace is gone is dropped, as Postgres's ``ON DELETE CASCADE`` (0027) drops it."""
+
+    def __init__(self, workspace_exists: Any = None) -> None:
         self._rows: dict[str, tuple[str, str]] = {}
+        self._workspace_exists = workspace_exists
 
     async def put(self, workspace_id: str, email: str, at: datetime, set_by: str = "") -> None:
         self._rows[workspace_id] = (email, set_by)
 
     async def get(self, workspace_id: str) -> tuple[str, str] | None:
+        if (workspace_id in self._rows and self._workspace_exists is not None
+                and await self._workspace_exists(workspace_id) is None):
+            del self._rows[workspace_id]
         return self._rows.get(workspace_id)
 
 
