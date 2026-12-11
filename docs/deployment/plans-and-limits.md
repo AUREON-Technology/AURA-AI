@@ -80,6 +80,10 @@ curl -X PUT https://api.aureon-ai.tech/api/v3/admin/workspaces/<workspace_id>/pl
   - A turn is refused once the member has reached the allowance; what a turn used is added when it
     finishes, so a member can go over by at most the turn that crossed the line. A delegated
     sub-turn counts against the same member. A turn refused on tokens uses no message.
+  - **The token limit is soft** (owner decision D-BILL-8): a turn that starts under it finishes, so
+    several turns started together can each finish above it. The message limit is exact.
+  - **Replanning** (`/chat/plan-feedback`) counts its tokens and is refused like a turn, but takes no
+    message: it continues one request (D-BILL-7).
   - Counted on every plan, limited or not. `GET /workspaces/<id>/plan` returns `tokens`: every
     member's line to owners and admins, only their own to anyone else. `GET /me/usage` returns
     `plan_tokens` for the personal workspace.
@@ -89,8 +93,27 @@ curl -X PUT https://api.aureon-ai.tech/api/v3/admin/workspaces/<workspace_id>/pl
     Deleting a document gives its bytes back.
   - Not monthly; the count only changes when documents are added or deleted.
 - **Seats.** Members plus pending invites. Lowering seats below the current member count keeps
-  everyone, but refuses new invites.
+  everyone, but refuses new invites, and the workspace becomes read-only (below).
 - **Unmetered.** Operators (platform role Developer or above) and service keys.
+
+## Read-only: over the plan's seats or storage
+
+Owner decisions D-BILL-5 and D-BILL-6. A workspace whose **members** exceed its seat limit, **or** whose
+**stored bytes** exceed its storage limit, is read-only. Typically a Team or Pro plan lapsed to Free;
+nothing is deleted.
+
+- **Still allowed for everyone:** reading conversations, documents and history.
+- **Refused for everyone, the Owner included:** chat and agent turns, replanning, uploads, and
+  pairing the desktop Engineer.
+- **Always allowed for the Owner:** paying or renewing, removing members, revoking invites and
+  deleting documents. Each of these ends the state at once.
+
+The state is not stored. It is worked out from the member count and the storage counter on every
+request. `GET /workspaces/<id>/plan` returns `over_limits`:
+
+- `{}` means the workspace is within its limits;
+- otherwise it says which limit is exceeded and by how much, so the app can show a banner with the
+  Owner's next step.
 
 ## What a refusal looks like
 
@@ -101,5 +124,7 @@ The status is HTTP **402**:
  "details": {"limit": "messages", "plan": "free", "used": 50, "allowed": 50, "resets_at": "2026-12-01T00:00:00+00:00"}}
 ```
 
-`limit` is one of `messages`, `tokens`, `engineer`, `storage` or `seats`. The app words each one: when it
-resets, which plans include it, how to make room.
+`limit` is one of `messages`, `tokens`, `engineer`, `storage`, `seats`, `over_seats` or
+`over_storage`. The app words each one: when it resets, which plans include it, and how to make room.
+
+The last two are the read-only state: `used` and `allowed` are members or bytes.
