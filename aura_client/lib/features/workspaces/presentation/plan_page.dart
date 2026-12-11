@@ -14,6 +14,7 @@ import '../../../l10n/l10n.dart';
 import '../data/store_gateway.dart';
 import '../data/workspace_models.dart';
 import '../data/workspaces_client.dart';
+import 'over_limit_banner.dart';
 import 'store_purchase.dart';
 import 'workspace_providers.dart';
 
@@ -54,12 +55,18 @@ final billingStatusProvider = FutureProvider.autoDispose.family<BillingStatus?, 
 String _date(BuildContext context, DateTime? at) =>
     at == null ? '-' : DateFormat.yMMMd(Localizations.localeOf(context).toString()).format(at.toLocal());
 
-String _bytes(int n) {
-  if (n >= 1024 * 1024 * 1024) return '${(n / (1024 * 1024 * 1024)).toStringAsFixed(1)} GB';
-  if (n >= 1024 * 1024) return '${(n / (1024 * 1024)).toStringAsFixed(1)} MB';
-  if (n >= 1024) return '${(n / 1024).toStringAsFixed(0)} KB';
-  return '$n B';
-}
+String _bytes(int n) => formatByteSize(n);
+
+/// The plan catalogue with prices (FR-040), from `GET /api/v3/plans`.
+final planCatalogueProvider = FutureProvider.autoDispose<List<PlanOffer>>(
+  (ref) => ref.read(workspacesClientProvider).plans(),
+);
+
+/// This build takes Fawry payments: no app store, and allowed to sell here. Only such a build may
+/// show a Fawry reference or a web sale (D-BILL-24, E-6).
+final fawryBuildProvider = Provider<bool>(
+  (ref) => ref.watch(storeGatewayProvider).kind == null && ref.watch(canCheckoutHereProvider),
+);
 
 class PlanPage extends ConsumerWidget {
   const PlanPage({super.key});
@@ -91,6 +98,10 @@ class _PlanBody extends ConsumerWidget {
     return ListView(padding: const EdgeInsets.all(AuraSpacing.lg), children: [
       Text(workspaceName(context, workspace), style: Theme.of(context).textTheme.headlineSmall),
       const SizedBox(height: AuraSpacing.md),
+      if (usage.value?.overLimits case final over? when over.isNotEmpty) ...[
+        OverLimitBanner(workspace: workspace, overLimits: over, onPlanPage: true),
+        const SizedBox(height: AuraSpacing.md),
+      ],
       usage.when(
         loading: () => const Center(child: CircularProgressIndicator()),
         error: (error, _) => AuraFailureView(failure: AuraFailure.from(error), compact: true,
@@ -143,6 +154,25 @@ class _BillingSection extends ConsumerWidget {
         ]),
       ));
     }
+    // A Fawry reference not yet paid stays findable until it is paid or expires (UX-030, F-07). Only
+    // on a Fawry build: a store build never shows another way to pay.
+    if (ref.watch(fawryBuildProvider)) {
+      final now = DateTime.now().toUtc();
+      final pending = [
+        for (final p in status?.payments ?? const <PaymentView>[])
+          if (p.status == 'pending' && p.referenceNumber != null && (p.expiresAt == null || p.expiresAt!.isAfter(now))) p,
+      ];
+      if (pending.isNotEmpty) {
+        children.add(AuraSectionHeader(title: l10n.planPendingSection));
+        for (final p in pending) {
+          children.add(AuraCard(
+            key: Key('plan-pending-${p.id}'),
+            child: _ReferenceDetails(reference: p.referenceNumber!, amountPiastres: p.amountPiastres, expiresAt: p.expiresAt),
+          ));
+          children.add(const SizedBox(height: AuraSpacing.sm));
+        }
+      }
+    }
     final paid = [for (final p in status?.payments ?? const <PaymentView>[]) if (p.status == 'paid') p];
     if (paid.isNotEmpty) {
       children.add(AuraSectionHeader(title: l10n.planPaymentsSection));
@@ -163,7 +193,8 @@ class _BillingSection extends ConsumerWidget {
     } else if (ref.watch(storeGatewayProvider).kind != null) {
       children.add(_storeArea(context, status!));
     } else if (!ref.watch(canCheckoutHereProvider)) {
-      children.add(Text(l10n.planBillingOff, key: const Key('plan-mobile')));
+      // Neither a store nor Fawry in this build (the Mac App Store, phase 1): say so, point nowhere.
+      children.add(Text(l10n.planUnavailableHere, key: const Key('plan-mobile')));
     } else if (sub != null && sub.fromStore && sub.live) {
       // Bought in a store: only the store can change or cancel it, and a Fawry purchase on top
       // would charge twice.
@@ -217,18 +248,28 @@ class _Upgrade extends ConsumerStatefulWidget {
 }
 
 class _UpgradeState extends ConsumerState<_Upgrade> {
-  late final _seats = TextEditingController(text: '${widget.current?.seats ?? 2}');
-  bool _busy = false;
+  late final _seats = TextEditingController(text: '${widget.current?.seats ?? 2}')..addListener(_seatsChanged);
+
+  /// The plan whose checkout is running, for its button's spinner.
+  String? _busy;
 
   /// Set when the seat count typed is not a whole number of at least one. It used to become one
   /// seat without a word (F55); the server still enforces the plan's own range.
   bool _seatsInvalid = false;
 
-  void _buyTeam() {
-    final seats = int.tryParse(_seats.text.trim());
+  void _seatsChanged() => setState(() {});
+
+  int? get _typedSeats => int.tryParse(_seats.text.trim());
+
+  void _buy(PlanOffer offer) {
+    if (!offer.pricePerSeat) {
+      _checkout(offer.id, 1);
+      return;
+    }
+    final seats = _typedSeats;
     final valid = seats != null && seats >= 1;
     setState(() => _seatsInvalid = !valid);
-    if (valid) _checkout('team', seats);
+    if (valid) _checkout(offer.id, seats);
   }
 
   @override
@@ -238,7 +279,7 @@ class _UpgradeState extends ConsumerState<_Upgrade> {
   }
 
   Future<void> _checkout(String plan, int seats) async {
-    setState(() => _busy = true);
+    setState(() => _busy = plan);
     Checkout? result;
     try {
       result = await ref.read(workspacesClientProvider).checkout(widget.workspace.id, plan, seats);
@@ -247,7 +288,7 @@ class _UpgradeState extends ConsumerState<_Upgrade> {
     } finally {
       // Stop the spinner before the result opens: the reference stays on screen as long as the
       // person needs it.
-      if (mounted) setState(() => _busy = false);
+      if (mounted) setState(() => _busy = null);
     }
     if (result == null || !mounted) return;
     ref.invalidate(billingStatusProvider(widget.workspace.id));
@@ -271,28 +312,104 @@ class _UpgradeState extends ConsumerState<_Upgrade> {
   Widget build(BuildContext context) {
     final l10n = context.l10n;
     final live = widget.current != null && const {'active', 'past_due', 'grace'}.contains(widget.current!.status);
-    return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-      if (widget.workspace.isTeam) ...[
-        AuraTextField(
-          key: const Key('plan-seats'),
-          controller: _seats,
-          label: l10n.planSeatsLabel,
-          keyboardType: TextInputType.number,
-          errorText: _seatsInvalid ? l10n.planSeatsInvalid : null,
-        ),
-        const SizedBox(height: AuraSpacing.sm),
-        AuraButton(
-          key: const Key('plan-buy'),
-          label: l10n.planUpgradeTeam,
-          loading: _busy,
-          onPressed: _buyTeam,
-        ),
-      ] else
-        AuraButton(key: const Key('plan-buy'), label: l10n.planUpgradePro, loading: _busy, onPressed: () => _checkout('pro', 1)),
+    final catalogue = ref.watch(planCatalogueProvider);
+    final cancel = [
       if (live) ...[
         const SizedBox(height: AuraSpacing.sm),
         AuraButton(key: const Key('plan-cancel'), label: l10n.planCancel, variant: AuraButtonVariant.ghost, onPressed: _cancel),
       ],
+    ];
+    return catalogue.when(
+      loading: () => const Center(child: CircularProgressIndicator()),
+      // No price, no checkout (FR-040): the price must be on screen before anyone pays.
+      error: (error, _) => Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        AuraFailureView(failure: AuraFailure.from(error), compact: true,
+            onRetry: () => ref.invalidate(planCatalogueProvider)),
+        ...cancel,
+      ]),
+      data: (plans) {
+        final offers = [
+          for (final o in plans)
+            if (o.forSale && o.workspaceKinds.contains(widget.workspace.kind)) o,
+        ];
+        return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+          if (offers.isEmpty) Text(l10n.planNothingToBuy, key: const Key('plan-nothing-to-buy')),
+          for (final offer in offers) ...[
+            _offerCard(context, offer),
+            const SizedBox(height: AuraSpacing.sm),
+          ],
+          ...cancel,
+        ]);
+      },
+    );
+  }
+
+  /// One plan: its name, its VAT-inclusive price, any running sale (this widget only exists on a
+  /// Fawry build), and its checkout button.
+  Widget _offerCard(BuildContext context, PlanOffer offer) {
+    final l10n = context.l10n;
+    final price = formatEgp(offer.pricePiastres!);
+    final seats = _typedSeats;
+    final sale = offer.salePercent;
+    return AuraCard(
+      key: Key('plan-offer-${offer.id}'),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        Text(planLabel(context, offer.id), style: Theme.of(context).textTheme.titleMedium),
+        const SizedBox(height: AuraSpacing.xs),
+        Text(offer.pricePerSeat ? l10n.planPricePerSeat(price) : l10n.planPriceMonthly(price),
+            key: Key('plan-price-${offer.id}')),
+        if (sale != null && sale > 0 && ref.watch(fawryBuildProvider))
+          Text(l10n.planSaleBadge(sale),
+              key: Key('plan-sale-${offer.id}'),
+              style: TextStyle(color: AuraPalette.of(context).brand, fontWeight: FontWeight.w600)),
+        if (offer.pricePerSeat) ...[
+          const SizedBox(height: AuraSpacing.sm),
+          AuraTextField(
+            key: const Key('plan-seats'),
+            controller: _seats,
+            label: l10n.planSeatsLabel,
+            keyboardType: TextInputType.number,
+            errorText: _seatsInvalid ? l10n.planSeatsInvalid : null,
+          ),
+          if (seats != null && seats >= 1)
+            Text(l10n.planPriceTotal(formatEgp(offer.pricePiastres! * seats), seats),
+                key: Key('plan-total-${offer.id}')),
+        ],
+        const SizedBox(height: AuraSpacing.sm),
+        AuraButton(
+          key: Key('plan-buy-${offer.id}'),
+          label: l10n.planBuyNamed(planLabel(context, offer.id)),
+          loading: _busy == offer.id,
+          onPressed: _busy == null ? () => _buy(offer) : null,
+        ),
+      ]),
+    );
+  }
+}
+
+/// A Fawry reference: the number (selectable, with a copy button), the amount and the deadline.
+class _ReferenceDetails extends StatelessWidget {
+  const _ReferenceDetails({required this.reference, required this.amountPiastres, this.expiresAt});
+
+  final String reference;
+  final int amountPiastres;
+  final DateTime? expiresAt;
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = context.l10n;
+    return Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+      Row(children: [
+        Expanded(child: SelectableText(l10n.checkoutReference(reference), key: const Key('checkout-reference'))),
+        IconButton(
+          key: const Key('copy-reference'),
+          icon: const Icon(Icons.copy),
+          tooltip: MaterialLocalizations.of(context).copyButtonLabel,
+          onPressed: () => Clipboard.setData(ClipboardData(text: reference)),
+        ),
+      ]),
+      Text(l10n.checkoutAmount(formatEgp(amountPiastres))),
+      if (expiresAt != null) Text(l10n.checkoutExpires(_date(context, expiresAt))),
     ]);
   }
 }
@@ -330,8 +447,16 @@ Future<void> _openPaymentPage(BuildContext context, Future<bool> Function(Uri) o
   }
 }
 
-/// What to do next with a checkout: open Paymob's payment page, or pay the Fawry reference (its
-/// amount and deadline, and how to pay it).
+/// `1400` basis points as `14`, `1250` as `12.5`.
+String _percent(int basisPoints) {
+  final whole = basisPoints ~/ 100;
+  final rest = basisPoints % 100;
+  return rest == 0 ? '$whole' : '$whole.${rest.toString().padLeft(2, '0').replaceFirst(RegExp(r'0$'), '')}';
+}
+
+/// What to do next with a checkout: open Paymob's payment page, or pay the Fawry reference: its
+/// amount and deadline, what the amount is made of (the month, any discount, the VAT in it, and an
+/// upgrade's proration), and how to pay it.
 Future<void> showCheckoutResult(BuildContext context, Checkout checkout) {
   final url = checkout.checkoutUrl;
   if (url != null) return _showPaymentPage(context, checkout, url);
@@ -344,21 +469,38 @@ Future<void> showCheckoutResult(BuildContext context, Checkout checkout) {
       cancelLabel: MaterialLocalizations.of(dialogContext).closeButtonLabel,
       child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
         if (reference != null)
-          Row(children: [
-            Expanded(child: SelectableText(l10n.checkoutReference(reference), key: const Key('checkout-reference'))),
-            IconButton(
-              icon: const Icon(Icons.copy),
-              tooltip: MaterialLocalizations.of(dialogContext).copyButtonLabel,
-              onPressed: () => Clipboard.setData(ClipboardData(text: reference)),
-            ),
-          ]),
-        Text(l10n.checkoutAmount(formatEgp(checkout.amountPiastres))),
-        if (checkout.expiresAt != null) Text(l10n.checkoutExpires(_date(dialogContext, checkout.expiresAt))),
+          _ReferenceDetails(reference: reference, amountPiastres: checkout.amountPiastres, expiresAt: checkout.expiresAt)
+        else ...[
+          Text(l10n.checkoutAmount(formatEgp(checkout.amountPiastres))),
+          if (checkout.expiresAt != null) Text(l10n.checkoutExpires(_date(dialogContext, checkout.expiresAt))),
+        ],
+        ..._priceLines(dialogContext, checkout),
         const SizedBox(height: AuraSpacing.sm),
         Text(l10n.checkoutHowTo),
       ]),
     ),
   );
+}
+
+/// What a checkout's amount is made of: the month, any discount, the VAT in it, and an upgrade's
+/// proration. Nothing when the server sent no breakdown.
+List<Widget> _priceLines(BuildContext context, Checkout checkout) {
+  final l10n = context.l10n;
+  final pricing = checkout.pricing;
+  final proration = checkout.prorationPiastres;
+  if (pricing == null && proration <= 0) return const [];
+  return [
+    const SizedBox(height: AuraSpacing.sm),
+    if (pricing != null) ...[
+      Text(l10n.checkoutMonthPrice(formatEgp(pricing.grossPiastres)), key: const Key('checkout-month')),
+      if (pricing.discountPercent > 0)
+        Text(l10n.checkoutDiscount(pricing.discountPercent), key: const Key('checkout-discount')),
+      if (pricing.vatPiastres > 0)
+        Text(l10n.checkoutVat(_percent(pricing.vatRateBp), formatEgp(pricing.vatPiastres)),
+            key: const Key('checkout-vat')),
+    ],
+    if (proration > 0) Text(l10n.checkoutProration(formatEgp(proration)), key: const Key('checkout-proration')),
+  ];
 }
 
 Future<void> _showPaymentPage(BuildContext context, Checkout checkout, String url) {
@@ -372,6 +514,7 @@ Future<void> _showPaymentPage(BuildContext context, Checkout checkout, String ur
       child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
         Text(l10n.checkoutAmount(formatEgp(checkout.amountPiastres))),
         if (checkout.expiresAt != null) Text(l10n.checkoutExpires(_date(dialogContext, checkout.expiresAt))),
+        ..._priceLines(dialogContext, checkout),
         const SizedBox(height: AuraSpacing.sm),
         Text(l10n.checkoutCardHowTo),
         const SizedBox(height: AuraSpacing.md),

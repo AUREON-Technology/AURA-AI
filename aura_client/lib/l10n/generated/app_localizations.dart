@@ -15603,6 +15603,294 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Couldn\'t start copying the repository.'**
   String get cloudCloneStartFailed;
+
+  /// 402 plan_limit with a limit the app does not know
+  ///
+  /// In en, this message translates to:
+  /// **'This isn\'t included in your plan'**
+  String get failurePlanLimitTitle;
+
+  /// 402 plan_limit: the generic way out
+  ///
+  /// In en, this message translates to:
+  /// **'Upgrade the plan to raise the limit.'**
+  String get failurePlanLimitUpgrade;
+
+  /// When used messages/tokens come back, if the server gave no date: 'They come back next month.'
+  ///
+  /// In en, this message translates to:
+  /// **'next month'**
+  String get failurePlanLimitNextMonth;
+
+  /// When used messages/tokens come back: 'They come back on December 1.'
+  ///
+  /// In en, this message translates to:
+  /// **'on {date}'**
+  String failurePlanLimitOnDate(String date);
+
+  /// 402 plan_limit, messages
+  ///
+  /// In en, this message translates to:
+  /// **'You\'ve used this month\'s messages'**
+  String get failureMessagesTitle;
+
+  /// 402 plan_limit, messages; {when} is failurePlanLimitOnDate or failurePlanLimitNextMonth
+  ///
+  /// In en, this message translates to:
+  /// **'This workspace has sent all the messages its plan includes. They come back {when}. Upgrade the plan to raise the limit.'**
+  String failureMessagesMessage(String when);
+
+  /// 402 plan_limit, tokens (per member)
+  ///
+  /// In en, this message translates to:
+  /// **'You\'ve used this month\'s tokens'**
+  String get failureTokensTitle;
+
+  /// 402 plan_limit, tokens
+  ///
+  /// In en, this message translates to:
+  /// **'You have used all the tokens this plan gives each member for the month. They come back {when}. Upgrade the plan to raise the limit.'**
+  String failureTokensMessage(String when);
+
+  /// 402 plan_limit, engineer
+  ///
+  /// In en, this message translates to:
+  /// **'The Engineer agent is on Pro and Team plans'**
+  String get failureEngineerTitle;
+
+  /// 402 plan_limit, engineer
+  ///
+  /// In en, this message translates to:
+  /// **'This workspace\'s plan doesn\'t include it. Everything else keeps working. Upgrade the plan to raise the limit.'**
+  String get failureEngineerMessage;
+
+  /// 402 plan_limit, storage (an upload that does not fit)
+  ///
+  /// In en, this message translates to:
+  /// **'Knowledge storage is full'**
+  String get failureStorageTitle;
+
+  /// 402 plan_limit, storage
+  ///
+  /// In en, this message translates to:
+  /// **'Delete documents you no longer need to make room, or upgrade the plan for more storage.'**
+  String get failureStorageMessage;
+
+  /// 402 plan_limit, seats (an invite that does not fit)
+  ///
+  /// In en, this message translates to:
+  /// **'This team has no free seats'**
+  String get failureSeatsTitle;
+
+  /// 402 plan_limit, seats
+  ///
+  /// In en, this message translates to:
+  /// **'Remove a member or a pending invite, or add seats to the plan.'**
+  String get failureSeatsMessage;
+
+  /// 402 plan_limit, over_seats: the workspace is read-only (D-BILL-5)
+  ///
+  /// In en, this message translates to:
+  /// **'This workspace has more members than its plan allows'**
+  String get failureOverSeatsTitle;
+
+  /// 402 plan_limit, over_seats
+  ///
+  /// In en, this message translates to:
+  /// **'It has {used} members and its plan allows {allowed}, so it is read-only. The owner can upgrade the plan or remove {over, plural, =1{1 member} other{{over} members}}.'**
+  String failureOverSeatsMessage(int used, int allowed, int over);
+
+  /// 402 plan_limit, over_storage: the workspace is read-only (D-BILL-6)
+  ///
+  /// In en, this message translates to:
+  /// **'This workspace stores more than its plan allows'**
+  String get failureOverStorageTitle;
+
+  /// 402 plan_limit, over_storage; sizes like '30.0 MB'
+  ///
+  /// In en, this message translates to:
+  /// **'It stores {used} and its plan allows {allowed}, so it is read-only. The owner can upgrade the plan or delete {over} of documents.'**
+  String failureOverStorageMessage(String used, String allowed, String over);
+
+  /// Banner on the plan page and in chat while a workspace is over its seats or storage
+  ///
+  /// In en, this message translates to:
+  /// **'This workspace is read-only'**
+  String get overLimitTitle;
+
+  /// Over-limit banner, seats
+  ///
+  /// In en, this message translates to:
+  /// **'It has {used} members and its plan allows {allowed} ({over} over).'**
+  String overLimitSeats(int used, int allowed, int over);
+
+  /// Over-limit banner, storage; sizes like '30.0 MB'
+  ///
+  /// In en, this message translates to:
+  /// **'It stores {used} and its plan allows {allowed} ({over} over).'**
+  String overLimitStorage(String used, String allowed, String over);
+
+  /// Over-limit banner, the owner's next step for seats
+  ///
+  /// In en, this message translates to:
+  /// **'Upgrade the plan or remove {over, plural, =1{1 member} other{{over} members}} to use it again.'**
+  String overLimitOwnerSeats(int over);
+
+  /// Over-limit banner, the owner's next step for storage
+  ///
+  /// In en, this message translates to:
+  /// **'Upgrade the plan or delete {over} of documents to use it again.'**
+  String overLimitOwnerStorage(String over);
+
+  /// Over-limit banner, shown to anyone but the owner
+  ///
+  /// In en, this message translates to:
+  /// **'Only the workspace owner can fix this. Until then you can read, but not send messages or upload.'**
+  String get overLimitMember;
+
+  /// Over-limit banner button: open the team's members
+  ///
+  /// In en, this message translates to:
+  /// **'Manage members'**
+  String get overLimitManageMembers;
+
+  /// A plan's price before checkout (FR-040)
+  ///
+  /// In en, this message translates to:
+  /// **'{price} a month, VAT included'**
+  String planPriceMonthly(String price);
+
+  /// A per-seat plan's price before checkout
+  ///
+  /// In en, this message translates to:
+  /// **'{price} per seat a month, VAT included'**
+  String planPricePerSeat(String price);
+
+  /// A per-seat plan's monthly total for the seats typed
+  ///
+  /// In en, this message translates to:
+  /// **'{total} a month for {seats, plural, =1{1 seat} other{{seats} seats}}'**
+  String planPriceTotal(String total, int seats);
+
+  /// A running sale on web and desktop only (never in store builds, D-BILL-24)
+  ///
+  /// In en, this message translates to:
+  /// **'{percent}% off at checkout'**
+  String planSaleBadge(int percent);
+
+  /// Checkout button for a plan from the catalogue
+  ///
+  /// In en, this message translates to:
+  /// **'Get {plan}'**
+  String planBuyNamed(String plan);
+
+  /// The catalogue lists no plan for sale for this workspace
+  ///
+  /// In en, this message translates to:
+  /// **'There is no plan to upgrade to from here.'**
+  String get planNothingToBuy;
+
+  /// A build with neither an app store nor web payment (Mac App Store, phase 1). Must not point elsewhere.
+  ///
+  /// In en, this message translates to:
+  /// **'Plans can\'t be bought in this version of the app.'**
+  String get planUnavailableHere;
+
+  /// A Fawry reference not paid yet (UX-030)
+  ///
+  /// In en, this message translates to:
+  /// **'Awaiting payment'**
+  String get planPendingSection;
+
+  /// Checkout: a month of the plan
+  ///
+  /// In en, this message translates to:
+  /// **'One month: {amount}'**
+  String checkoutMonthPrice(String amount);
+
+  /// Checkout: what an upgrade owes now for the current period (F42)
+  ///
+  /// In en, this message translates to:
+  /// **'Rest of your current period: {amount}'**
+  String checkoutProration(String amount);
+
+  /// Checkout: a sale or the customer's discount
+  ///
+  /// In en, this message translates to:
+  /// **'Discount: {percent}%'**
+  String checkoutDiscount(int percent);
+
+  /// Checkout: the VAT in the month's price
+  ///
+  /// In en, this message translates to:
+  /// **'Includes VAT ({rate}%): {amount}'**
+  String checkoutVat(String rate, String amount);
+
+  /// iOS and Android: ask the store for this account's purchases again (UX-031)
+  ///
+  /// In en, this message translates to:
+  /// **'Restore purchases'**
+  String get planStoreRestore;
+
+  /// Restore purchases in progress
+  ///
+  /// In en, this message translates to:
+  /// **'Looking for your purchases…'**
+  String get planStoreRestoring;
+
+  /// Restore purchases found nothing active
+  ///
+  /// In en, this message translates to:
+  /// **'No purchase was found to restore. If you just bought Pro, it can take a few minutes to appear.'**
+  String get planStoreRestoreNone;
+
+  /// A store purchase still pending: look again now
+  ///
+  /// In en, this message translates to:
+  /// **'Check again'**
+  String get planStoreCheckAgain;
+
+  /// The server lists no store product for this store
+  ///
+  /// In en, this message translates to:
+  /// **'Pro isn\'t on sale in this app yet.'**
+  String get planStoreNotConfigured;
+
+  /// The store does not know the product the server lists
+  ///
+  /// In en, this message translates to:
+  /// **'Pro isn\'t available in the store yet.'**
+  String get planStoreProductMissing;
+
+  /// StoreKit or Play Billing reports itself unavailable
+  ///
+  /// In en, this message translates to:
+  /// **'The store isn\'t available on this device right now. Check that you\'re signed in to it, then try again.'**
+  String get planStoreUnavailable;
+
+  /// Loading the store product failed
+  ///
+  /// In en, this message translates to:
+  /// **'Couldn\'t reach the store.'**
+  String get planStoreLoadFailed;
+
+  /// In-app notification price_change (D-BILL-21)
+  ///
+  /// In en, this message translates to:
+  /// **'Your plan\'s price is changing'**
+  String get notifPriceChangeTitle;
+
+  /// In-app notification price_change
+  ///
+  /// In en, this message translates to:
+  /// **'From {date}, each renewal will cost {amount}, VAT included.'**
+  String notifPriceChangeMessage(String date, String amount);
+
+  /// price_change without its amount or date
+  ///
+  /// In en, this message translates to:
+  /// **'A new price applies to your next renewals. See the plan page for details.'**
+  String get notifPriceChangeMessageNoDetails;
 }
 
 class _AppLocalizationsDelegate

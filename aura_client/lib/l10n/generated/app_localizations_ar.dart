@@ -9240,4 +9240,220 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String get cloudCloneStartFailed => 'تعذّر بدء نسخ المستودع.';
+
+  @override
+  String get failurePlanLimitTitle => 'ده مش ضمن باقتك';
+
+  @override
+  String get failurePlanLimitUpgrade => 'رقّي الباقة علشان تزوّد الحد.';
+
+  @override
+  String get failurePlanLimitNextMonth => 'الشهر الجاي';
+
+  @override
+  String failurePlanLimitOnDate(String date) {
+    return 'يوم $date';
+  }
+
+  @override
+  String get failureMessagesTitle => 'خلّصت رسايل الشهر ده';
+
+  @override
+  String failureMessagesMessage(String when) {
+    return 'مساحة الشغل دي بعتت كل الرسايل اللي في باقتها. هترجع $when. رقّي الباقة علشان تزوّد الحد.';
+  }
+
+  @override
+  String get failureTokensTitle => 'خلّصت توكنز الشهر ده';
+
+  @override
+  String failureTokensMessage(String when) {
+    return 'استخدمت كل التوكنز اللي الباقة بتديها لكل عضو في الشهر. هترجع $when. رقّي الباقة علشان تزوّد الحد.';
+  }
+
+  @override
+  String get failureEngineerTitle => 'وكيل Engineer موجود في باقتي Pro وTeam';
+
+  @override
+  String get failureEngineerMessage =>
+      'باقة مساحة الشغل دي مش فيها الوكيل ده. كل حاجة تانية شغّالة عادي. رقّي الباقة علشان تزوّد الحد.';
+
+  @override
+  String get failureStorageTitle => 'مساحة تخزين المعرفة اتملت';
+
+  @override
+  String get failureStorageMessage =>
+      'امسح المستندات اللي مش محتاجها علشان تفضّي مكان، أو رقّي الباقة علشان مساحة أكبر.';
+
+  @override
+  String get failureSeatsTitle => 'التيم ده مفيهوش مقاعد فاضية';
+
+  @override
+  String get failureSeatsMessage =>
+      'شيل عضو أو دعوة لسه مستنية، أو زوّد المقاعد في الباقة.';
+
+  @override
+  String get failureOverSeatsTitle =>
+      'مساحة الشغل دي فيها أعضاء أكتر من اللي باقتها بتسمح بيه';
+
+  @override
+  String failureOverSeatsMessage(int used, int allowed, int over) {
+    String _temp0 = intl.Intl.pluralLogic(
+      over,
+      locale: localeName,
+      other: '$over عضو',
+      few: '$over أعضاء',
+      two: 'عضوين',
+      one: 'عضو واحد',
+    );
+    return 'فيها $used عضو وباقتها بتسمح بـ $allowed، فبقت للقراءة بس. المالك يقدر يرقّي الباقة أو يشيل $_temp0.';
+  }
+
+  @override
+  String get failureOverStorageTitle =>
+      'مساحة الشغل دي مخزّنة أكتر من اللي باقتها بتسمح بيه';
+
+  @override
+  String failureOverStorageMessage(String used, String allowed, String over) {
+    return 'مخزّن فيها $used وباقتها بتسمح بـ $allowed، فبقت للقراءة بس. المالك يقدر يرقّي الباقة أو يمسح $over من المستندات.';
+  }
+
+  @override
+  String get overLimitTitle => 'مساحة الشغل دي للقراءة بس';
+
+  @override
+  String overLimitSeats(int used, int allowed, int over) {
+    return 'فيها $used عضو وباقتها بتسمح بـ $allowed (زيادة $over).';
+  }
+
+  @override
+  String overLimitStorage(String used, String allowed, String over) {
+    return 'مخزّن فيها $used وباقتها بتسمح بـ $allowed (زيادة $over).';
+  }
+
+  @override
+  String overLimitOwnerSeats(int over) {
+    String _temp0 = intl.Intl.pluralLogic(
+      over,
+      locale: localeName,
+      other: '$over عضو',
+      few: '$over أعضاء',
+      two: 'عضوين',
+      one: 'عضو واحد',
+    );
+    return 'رقّي الباقة أو شيل $_temp0 علشان ترجع تستخدمها.';
+  }
+
+  @override
+  String overLimitOwnerStorage(String over) {
+    return 'رقّي الباقة أو امسح $over من المستندات علشان ترجع تستخدمها.';
+  }
+
+  @override
+  String get overLimitMember =>
+      'مالك مساحة الشغل بس يقدر يصلّح ده. لحد ما يحصل، تقدر تقرا بس مش هتقدر تبعت رسايل أو ترفع ملفات.';
+
+  @override
+  String get overLimitManageMembers => 'إدارة الأعضاء';
+
+  @override
+  String planPriceMonthly(String price) {
+    return '$price في الشهر، شامل الضريبة';
+  }
+
+  @override
+  String planPricePerSeat(String price) {
+    return '$price للمقعد في الشهر، شامل الضريبة';
+  }
+
+  @override
+  String planPriceTotal(String total, int seats) {
+    String _temp0 = intl.Intl.pluralLogic(
+      seats,
+      locale: localeName,
+      other: '$seats مقعد',
+      few: '$seats مقاعد',
+      two: 'مقعدين',
+      one: 'مقعد واحد',
+    );
+    return '$total في الشهر لـ $_temp0';
+  }
+
+  @override
+  String planSaleBadge(int percent) {
+    return 'خصم $percent% عند الدفع';
+  }
+
+  @override
+  String planBuyNamed(String plan) {
+    return 'اشترك في $plan';
+  }
+
+  @override
+  String get planNothingToBuy => 'مفيش باقة تترقّى لها من هنا.';
+
+  @override
+  String get planUnavailableHere =>
+      'الباقات مش متاحة للشرا في النسخة دي من التطبيق.';
+
+  @override
+  String get planPendingSection => 'مستني الدفع';
+
+  @override
+  String checkoutMonthPrice(String amount) {
+    return 'شهر واحد: $amount';
+  }
+
+  @override
+  String checkoutProration(String amount) {
+    return 'باقي المدة الحالية: $amount';
+  }
+
+  @override
+  String checkoutDiscount(int percent) {
+    return 'الخصم: $percent%';
+  }
+
+  @override
+  String checkoutVat(String rate, String amount) {
+    return 'شامل ضريبة القيمة المضافة ($rate%): $amount';
+  }
+
+  @override
+  String get planStoreRestore => 'استرجاع المشتريات';
+
+  @override
+  String get planStoreRestoring => 'بندوّر على مشترياتك…';
+
+  @override
+  String get planStoreRestoreNone =>
+      'ملقيناش مشتريات نسترجعها. لو لسه شاري Pro، ممكن ياخد كام دقيقة لحد ما يظهر.';
+
+  @override
+  String get planStoreCheckAgain => 'اتأكد تاني';
+
+  @override
+  String get planStoreNotConfigured => 'Pro لسه مش متاح للشرا في التطبيق ده.';
+
+  @override
+  String get planStoreProductMissing => 'Pro لسه مش متاح في المتجر.';
+
+  @override
+  String get planStoreUnavailable =>
+      'المتجر مش متاح على الجهاز ده دلوقتي. اتأكد إنك داخل بحسابك فيه، وبعدين جرّب تاني.';
+
+  @override
+  String get planStoreLoadFailed => 'مقدرناش نوصل للمتجر.';
+
+  @override
+  String get notifPriceChangeTitle => 'سعر باقتك هيتغيّر';
+
+  @override
+  String notifPriceChangeMessage(String date, String amount) {
+    return 'من $date، كل تجديد هيكلّف $amount شامل الضريبة.';
+  }
+
+  @override
+  String get notifPriceChangeMessageNoDetails =>
+      'فيه سعر جديد هيتطبّق على التجديدات الجاية. شوف صفحة الباقة للتفاصيل.';
 }
