@@ -184,7 +184,12 @@ def register_billing_ops(
             return JSONResponse(status_code=400, content={"error": "malformed_notification"})
         return JSONResponse(content={"ok": True, "result": result})
 
-    @router.post("/billing/paymob/notify")
+    class NotificationAck(BaseModel):
+        ok: bool
+        #: What the callback did: e.g. ``applied``, ``duplicate``, ``ignored``.
+        result: str
+
+    @router.post("/billing/paymob/notify", response_model=NotificationAck)
     @counted("paymob")
     async def paymob_notify(request: Request) -> JSONResponse:
         """Paymob's transaction-processed and card-token callbacks (``docs/deployment/billing-paymob.md``)."""
