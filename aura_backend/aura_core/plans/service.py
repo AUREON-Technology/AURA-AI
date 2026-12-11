@@ -92,6 +92,43 @@ class PlanService:
             return workspace.workspace_id
         return (await self.tenancy.ensure_personal(str(caller.user_id))).id
 
+    async def over_limits(self, workspace_id: str) -> dict:
+        """Which of the plan's standing limits the workspace is over right now (owner decisions
+        D-BILL-5/6): ``{"seats": (members, limit)}`` and/or ``{"storage": (bytes, limit)}``. Empty
+        when within both. Derived from the members and the storage counter on every call, never
+        stored, so paying, removing someone or deleting a document ends it at once."""
+        plan, _ = await self.entitlement(workspace_id)
+        over: dict = {}
+        members = len(await self.tenancy.store.list_members(workspace_id))
+        seat_limit = await self.seat_limit(workspace_id)
+        if members > seat_limit:
+            over["seats"] = (members, seat_limit)
+        stored = await self.meter.get(workspace_id, STORAGE, STORAGE_PERIOD)
+        if stored > plan.storage_bytes:
+            over["storage"] = (stored, plan.storage_bytes)
+        return over
+
+    async def require_within_limits(self, workspace_id: str) -> None:
+        """The read-only state (D-BILL-5/6): a workspace over its seats or its storage may be read,
+        but runs no turn, takes no upload and pairs no Engineer until the Owner pays, removes
+        members or deletes documents -- which never pass through here, so the way out stays open.
+        Raises PlanLimitError (402) with ``limit`` ``over_seats`` or ``over_storage``."""
+        over = await self.over_limits(workspace_id)
+        if not over:
+            return
+        plan, _ = await self.entitlement(workspace_id)
+        if "seats" in over:
+            used, allowed = over["seats"]
+            raise PlanLimitError(
+                "this workspace has more members than its plan allows; it is read-only until the owner "
+                "upgrades or removes members", limit="over_seats", plan=plan.id, used=used, allowed=allowed,
+            )
+        used, allowed = over["storage"]
+        raise PlanLimitError(
+            "this workspace stores more than its plan allows; it is read-only until the owner upgrades "
+            "or deletes documents", limit="over_storage", plan=plan.id, used=used, allowed=allowed,
+        )
+
     async def admit_message(self, workspace_id: str) -> Reservation:
         plan, seats = await self.entitlement(workspace_id)
         period = period_for(self.clock.now())
@@ -182,6 +219,7 @@ class PlanService:
             """KAN-193: a background child outlives its turn, so it is one more message of the same
             plan (refused to a person already over their tokens), reserved when it starts."""
             try:
+                await self.require_within_limits(workspace_id)
                 await self.admit_tokens(workspace_id, user_id)
                 child = await self.admit_message(workspace_id)
             except PlanLimitError as exc:
@@ -219,7 +257,8 @@ class PlanService:
         found = []
         for workspace, membership in await self.tenancy.list_for(subject):
             plan, _seats = await self.entitlement(workspace.id)
-            if plan.engineer:
+            # A read-only workspace pairs no Engineer either (D-BILL-5/6).
+            if plan.engineer and not await self.over_limits(workspace.id):
                 found.append((workspace, membership))
         return found
 
@@ -234,6 +273,7 @@ class PlanService:
     async def admit_storage(self, workspace_id: str, nbytes: int) -> None:
         if nbytes <= 0:
             return
+        await self.require_within_limits(workspace_id)
         plan, _ = await self.entitlement(workspace_id)
         admitted, used = await self.meter.try_consume(workspace_id, STORAGE, STORAGE_PERIOD, nbytes, plan.storage_bytes)
         if not admitted:
@@ -262,6 +302,8 @@ class PlanService:
             "seat_limit": await self.seat_limit(workspace_id),
             # Per member, never pooled; 0 means this plan sets no token limit.
             "tokens_per_user_allowed": plan.tokens_per_user_per_month,
+            # D-BILL-5/6: non-empty means read-only; the client's banner names which and by how much.
+            "over_limits": {k: {"used": u, "allowed": a} for k, (u, a) in (await self.over_limits(workspace_id)).items()},
         }
 
     async def set_plan(self, actor: str, workspace_id: str, plan_id: str, seats: int) -> Entitlement:
