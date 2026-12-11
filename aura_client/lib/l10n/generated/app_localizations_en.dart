@@ -9726,4 +9726,37 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get shortcutsIdeSuggest => 'Suggest code here';
+
+  @override
+  String chatComposerQueueHint(String persona) {
+    return 'Type your next message. It sends after $persona finishes';
+  }
+
+  @override
+  String get chatQueueButton => 'Queue this message';
+
+  @override
+  String get chatQueuedFieldHint => 'Your next message is queued';
+
+  @override
+  String get chatQueuedWaiting => 'Queued. It sends when this reply finishes.';
+
+  @override
+  String get chatQueuedHeld =>
+      'Not sent. The last reply didn\'t finish, so this is waiting for you.';
+
+  @override
+  String get chatQueuedNotSent => 'Queued and not sent yet.';
+
+  @override
+  String get chatQueuedSendNow => 'Send now';
+
+  @override
+  String get chatQueuedEdit => 'Edit';
+
+  @override
+  String get chatQueuedRemove => 'Remove';
+
+  @override
+  String get chatSlashMenuLabel => 'Commands';
 }

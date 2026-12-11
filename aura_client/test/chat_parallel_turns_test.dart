@@ -269,6 +269,8 @@ void main() {
     scope.read(streamingMessagesProvider.notifier).start('b', 'reply-b');
     await tester.pump();
     expect(find.byKey(const ValueKey('chat-stop-button')), findsOneWidget);
-    expect(tester.widget<TextField>(find.byType(TextField)).enabled, isFalse);
+    // Its own reply streaming: the field stays open, for a next message that is queued (UX-11).
+    expect(tester.widget<TextField>(find.byType(TextField)).enabled, isTrue);
+    expect(find.byIcon(Icons.send), findsNothing);
   });
 }

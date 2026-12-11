@@ -9719,4 +9719,36 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String get shortcutsIdeSuggest => 'اقترح كود هنا';
+
+  @override
+  String chatComposerQueueHint(String persona) {
+    return 'اكتب رسالتك الجاية. هتتبعت بعد ما $persona يخلّص';
+  }
+
+  @override
+  String get chatQueueButton => 'حط الرسالة دي في الدور';
+
+  @override
+  String get chatQueuedFieldHint => 'رسالتك الجاية في الدور';
+
+  @override
+  String get chatQueuedWaiting => 'في الدور. هتتبعت لما الرد ده يخلص.';
+
+  @override
+  String get chatQueuedHeld => 'متبعتتش. الرد اللي فات مخلصش، فهي مستنياك.';
+
+  @override
+  String get chatQueuedNotSent => 'في الدور ولسه متبعتتش.';
+
+  @override
+  String get chatQueuedSendNow => 'ابعتها دلوقتي';
+
+  @override
+  String get chatQueuedEdit => 'عدّلها';
+
+  @override
+  String get chatQueuedRemove => 'شيلها';
+
+  @override
+  String get chatSlashMenuLabel => 'الأوامر';
 }

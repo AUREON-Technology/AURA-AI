@@ -92,7 +92,7 @@ class _CitationCard extends StatelessWidget {
                   borderRadius: BorderRadius.circular(AuraRadius.pill),
                   border: Border.all(color: palette.border),
                 ),
-                child: Text('$index', style: TextStyle(fontSize: 11, color: palette.textSecondary)),
+                child: Text(index.toString(), style: TextStyle(fontSize: 11, color: palette.textSecondary)),
               ),
               const SizedBox(width: AuraSpacing.sm),
               Icon(Icons.description_outlined, size: 14, color: palette.textSecondary),

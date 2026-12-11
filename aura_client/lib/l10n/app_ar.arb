@@ -2714,5 +2714,15 @@
   "shortcutsIdeBottomPanel": "اظهر أو اخفي اللوحة اللي تحت",
   "shortcutsIdeTerminal": "افتح الـ terminal",
   "shortcutsIdeSettings": "الإعدادات",
-  "shortcutsIdeSuggest": "اقترح كود هنا"
+  "shortcutsIdeSuggest": "اقترح كود هنا",
+  "chatComposerQueueHint": "اكتب رسالتك الجاية. هتتبعت بعد ما {persona} يخلّص",
+  "chatQueueButton": "حط الرسالة دي في الدور",
+  "chatQueuedFieldHint": "رسالتك الجاية في الدور",
+  "chatQueuedWaiting": "في الدور. هتتبعت لما الرد ده يخلص.",
+  "chatQueuedHeld": "متبعتتش. الرد اللي فات مخلصش، فهي مستنياك.",
+  "chatQueuedNotSent": "في الدور ولسه متبعتتش.",
+  "chatQueuedSendNow": "ابعتها دلوقتي",
+  "chatQueuedEdit": "عدّلها",
+  "chatQueuedRemove": "شيلها",
+  "chatSlashMenuLabel": "الأوامر"
 }

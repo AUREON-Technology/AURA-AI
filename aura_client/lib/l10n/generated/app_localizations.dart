@@ -16383,6 +16383,66 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Suggest code here'**
   String get shortcutsIdeSuggest;
+
+  /// Composer hint while a reply streams: what is typed now is queued
+  ///
+  /// In en, this message translates to:
+  /// **'Type your next message. It sends after {persona} finishes'**
+  String chatComposerQueueHint(String persona);
+
+  /// Tooltip of the button that queues the typed message while a reply streams
+  ///
+  /// In en, this message translates to:
+  /// **'Queue this message'**
+  String get chatQueueButton;
+
+  /// Composer hint while one message is queued
+  ///
+  /// In en, this message translates to:
+  /// **'Your next message is queued'**
+  String get chatQueuedFieldHint;
+
+  /// Status of a queued message while the reply it waits for is still arriving
+  ///
+  /// In en, this message translates to:
+  /// **'Queued. It sends when this reply finishes.'**
+  String get chatQueuedWaiting;
+
+  /// Status of a queued message held back because the reply it waited for was stopped, failed or needs an approval
+  ///
+  /// In en, this message translates to:
+  /// **'Not sent. The last reply didn\'t finish, so this is waiting for you.'**
+  String get chatQueuedHeld;
+
+  /// Status of a queued message when no reply is running and it has not been sent
+  ///
+  /// In en, this message translates to:
+  /// **'Queued and not sent yet.'**
+  String get chatQueuedNotSent;
+
+  /// Button that sends the queued message
+  ///
+  /// In en, this message translates to:
+  /// **'Send now'**
+  String get chatQueuedSendNow;
+
+  /// Button that moves the queued message back into the field
+  ///
+  /// In en, this message translates to:
+  /// **'Edit'**
+  String get chatQueuedEdit;
+
+  /// Button that removes the queued message without sending it
+  ///
+  /// In en, this message translates to:
+  /// **'Remove'**
+  String get chatQueuedRemove;
+
+  /// Screen reader label of the composer's slash command menu
+  ///
+  /// In en, this message translates to:
+  /// **'Commands'**
+  String get chatSlashMenuLabel;
 }
 
 class _AppLocalizationsDelegate

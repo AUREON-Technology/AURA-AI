@@ -1,5 +1,3 @@
-import 'dart:ui' show Brightness;
-
 import 'package:aura_client/core/design_system/design_system.dart';
 import 'package:aura_client/core/markdown/code_highlight.dart';
 import 'package:aura_client/core/markdown/gated_markdown_link.dart';
