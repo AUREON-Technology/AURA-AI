@@ -8,6 +8,7 @@ export 'engineer_theme.dart';
 export 'tokens.dart';
 export 'typography.dart';
 export 'contrast.dart';
+export 'syntax_colors.dart';
 export 'aura_ide_density.dart';
 export 'components/aura_banner.dart';
 export 'components/aura_card.dart';

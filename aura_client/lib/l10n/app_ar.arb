@@ -2686,5 +2686,11 @@
   "modelsChecking": "بنشوف لو AURA متاحة",
   "modelsReachable": "AURA متاحة",
   "modelsUnreachable": "مش قادرين نوصل لـ AURA دلوقتي",
-  "modelsUnreachableHelp": "اتأكد من الاتصال، وبعدين جرّب تاني."
+  "modelsUnreachableHelp": "اتأكد من الاتصال، وبعدين جرّب تاني.",
+  "markdownLinkTitle": "تفتح اللينك ده؟",
+  "markdownLinkBody": "اللينك ده جاي من رد. اتأكد هو رايح فين قبل ما تفتحه.",
+  "markdownLinkOpen": "افتح",
+  "markdownLinkCopy": "انسخ اللينك",
+  "markdownLinkOpenFailed": "مش قادر أفتح اللينك ده على الجهاز ده.",
+  "markdownLinkNotOpenable": "اللينكات اللي زي دي مش بتتفتح من رد."
 }

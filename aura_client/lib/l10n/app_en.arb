@@ -10498,5 +10498,17 @@
   "modelsUnreachable": "AURA can't be reached right now",
   "@modelsUnreachable": {"description": "Engine status: the last check failed"},
   "modelsUnreachableHelp": "Check your connection, then check again.",
-  "@modelsUnreachableHelp": {"description": "Engine status: what to do when unreachable"}
+  "@modelsUnreachableHelp": {"description": "Engine status: what to do when unreachable"},
+  "markdownLinkTitle": "Open this link?",
+  "@markdownLinkTitle": {"description": "Chat markdown: title of the dialog shown before a link in an answer is opened"},
+  "markdownLinkBody": "This link came from an answer. Check where it goes before you open it.",
+  "@markdownLinkBody": {"description": "Chat markdown: explains why the full address is shown before opening"},
+  "markdownLinkOpen": "Open",
+  "@markdownLinkOpen": {"description": "Chat markdown link dialog: opens the link in the browser"},
+  "markdownLinkCopy": "Copy link",
+  "@markdownLinkCopy": {"description": "Chat markdown link dialog: copies the address"},
+  "markdownLinkOpenFailed": "This link could not be opened on this device.",
+  "@markdownLinkOpenFailed": {"description": "Chat markdown: shown when launching the link failed"},
+  "markdownLinkNotOpenable": "Links like this are not opened from an answer.",
+  "@markdownLinkNotOpenable": {"description": "Chat markdown: shown when a link uses a scheme other than http, https or mailto"}
 }

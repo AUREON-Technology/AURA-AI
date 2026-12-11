@@ -11,7 +11,9 @@ import 'package:intl/intl.dart';
 import 'package:aura_client/core/ai/vision/chat_images.dart';
 import 'package:aura_client/core/database/database.dart';
 import 'package:aura_client/core/design_system/design_system.dart';
+import 'package:aura_client/core/markdown/code_highlight.dart';
 import 'package:aura_client/core/markdown/gated_markdown_image.dart';
+import 'package:aura_client/core/markdown/gated_markdown_link.dart';
 
 import 'package:aura_client/core/ai/engineer/host_folders_client.dart';
 import '../../data/step_view_mode.dart';
@@ -574,13 +576,13 @@ class _MarkdownWithLtrCode extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final matches = _fence.allMatches(data).toList();
-    if (matches.isEmpty) return MarkdownBody(data: data, styleSheet: styleSheet, sizedImageBuilder: gatedMarkdownImage);
+    if (matches.isEmpty) return MarkdownBody(data: data, styleSheet: styleSheet, sizedImageBuilder: gatedMarkdownImage, onTapLink: (text, href, _) => openGatedMarkdownLink(context, text, href));
 
     final children = <Widget>[];
     var cursor = 0;
     void prose(String text) {
       if (text.trim().isEmpty) return;
-      children.add(MarkdownBody(data: text, styleSheet: styleSheet, sizedImageBuilder: gatedMarkdownImage));
+      children.add(MarkdownBody(data: text, styleSheet: styleSheet, sizedImageBuilder: gatedMarkdownImage, onTapLink: (text, href, _) => openGatedMarkdownLink(context, text, href)));
     }
 
     for (final match in matches) {
@@ -668,7 +670,18 @@ class ChatCodeBlock extends StatelessWidget {
           SingleChildScrollView(
             scrollDirection: Axis.horizontal,
             padding: const EdgeInsets.all(AuraSpacing.sm),
-            child: Text(code, style: style),
+            child: Builder(builder: (context) {
+              final spans = highlightCode(
+                code,
+                language,
+                chatSyntaxColors(palette, Theme.of(context).brightness),
+              );
+              if (spans == null) return Text(code, style: style);
+              return Text.rich(
+                key: const ValueKey('chat-code-highlighted'),
+                TextSpan(style: style, children: spans),
+              );
+            }),
           ),
         ],
       ),

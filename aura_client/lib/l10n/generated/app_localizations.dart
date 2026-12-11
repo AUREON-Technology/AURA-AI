@@ -16215,6 +16215,42 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Check your connection, then check again.'**
   String get modelsUnreachableHelp;
+
+  /// Chat markdown: title of the dialog shown before a link in an answer is opened
+  ///
+  /// In en, this message translates to:
+  /// **'Open this link?'**
+  String get markdownLinkTitle;
+
+  /// Chat markdown: explains why the full address is shown before opening
+  ///
+  /// In en, this message translates to:
+  /// **'This link came from an answer. Check where it goes before you open it.'**
+  String get markdownLinkBody;
+
+  /// Chat markdown link dialog: opens the link in the browser
+  ///
+  /// In en, this message translates to:
+  /// **'Open'**
+  String get markdownLinkOpen;
+
+  /// Chat markdown link dialog: copies the address
+  ///
+  /// In en, this message translates to:
+  /// **'Copy link'**
+  String get markdownLinkCopy;
+
+  /// Chat markdown: shown when launching the link failed
+  ///
+  /// In en, this message translates to:
+  /// **'This link could not be opened on this device.'**
+  String get markdownLinkOpenFailed;
+
+  /// Chat markdown: shown when a link uses a scheme other than http, https or mailto
+  ///
+  /// In en, this message translates to:
+  /// **'Links like this are not opened from an answer.'**
+  String get markdownLinkNotOpenable;
 }
 
 class _AppLocalizationsDelegate

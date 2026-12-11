@@ -9637,4 +9637,25 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get modelsUnreachableHelp =>
       'Check your connection, then check again.';
+
+  @override
+  String get markdownLinkTitle => 'Open this link?';
+
+  @override
+  String get markdownLinkBody =>
+      'This link came from an answer. Check where it goes before you open it.';
+
+  @override
+  String get markdownLinkOpen => 'Open';
+
+  @override
+  String get markdownLinkCopy => 'Copy link';
+
+  @override
+  String get markdownLinkOpenFailed =>
+      'This link could not be opened on this device.';
+
+  @override
+  String get markdownLinkNotOpenable =>
+      'Links like this are not opened from an answer.';
 }

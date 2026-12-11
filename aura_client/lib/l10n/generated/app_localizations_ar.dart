@@ -9632,4 +9632,23 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String get modelsUnreachableHelp => 'اتأكد من الاتصال، وبعدين جرّب تاني.';
+
+  @override
+  String get markdownLinkTitle => 'تفتح اللينك ده؟';
+
+  @override
+  String get markdownLinkBody =>
+      'اللينك ده جاي من رد. اتأكد هو رايح فين قبل ما تفتحه.';
+
+  @override
+  String get markdownLinkOpen => 'افتح';
+
+  @override
+  String get markdownLinkCopy => 'انسخ اللينك';
+
+  @override
+  String get markdownLinkOpenFailed => 'مش قادر أفتح اللينك ده على الجهاز ده.';
+
+  @override
+  String get markdownLinkNotOpenable => 'اللينكات اللي زي دي مش بتتفتح من رد.';
 }
