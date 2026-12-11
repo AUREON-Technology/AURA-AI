@@ -3972,6 +3972,10 @@ class AppLocalizationsEn extends AppLocalizations {
   String get chatServerApprovalsReject => 'Reject';
 
   @override
+  String get chatServerApprovalsNotSent =>
+      'Couldn\'t send your approval. Wait for the current reply to finish or check your connection, then try again.';
+
+  @override
   String get chatTurnPrivateContextSkipped =>
       'This answer didn\'t use your documents or memories: this server can\'t send them to its model yet.';
 
@@ -8390,10 +8394,6 @@ class AppLocalizationsEn extends AppLocalizations {
       'This session is waiting for an approval. Approving from the cloud isn\'t available yet, so it can\'t continue.';
 
   @override
-  String get engineerCloudFilesNotYet =>
-      'Changed files and undo aren\'t available for cloud sessions yet.';
-
-  @override
   String get engineerCloudMessageHint => 'Message this session…';
 
   @override
@@ -8401,6 +8401,10 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get engineerCloudStop => 'Stop';
+
+  @override
+  String get engineerCloudStopFailed =>
+      'Couldn\'t stop the turn. It may still be running — check again.';
 
   @override
   String get engineerCloudBusy =>

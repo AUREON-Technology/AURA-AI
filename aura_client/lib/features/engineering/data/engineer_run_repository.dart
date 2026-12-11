@@ -166,7 +166,7 @@ final engineerRunsProvider = FutureProvider.autoDispose<List<EngineerRun>>((ref)
       .whereType<Map>()
       .map((r) => EngineerRun.fromJson(r.map((k, v) => MapEntry(k.toString(), v))))
       .toList();
-});
+}, retry: (_, _) => null);
 
 
 /// One recorded file change as a small unified diff (`GET /engineering/runs/{id}/file`). It is built
@@ -191,4 +191,4 @@ final engineerRunDiffProvider = FutureProvider.autoDispose.family<RunDiff, Strin
     diff: decoded['diff']?.toString() ?? '',
     truncated: decoded['truncated'] == true,
   );
-});
+}, retry: (_, _) => null);

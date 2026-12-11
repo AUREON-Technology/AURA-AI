@@ -6698,6 +6698,12 @@ abstract class AppLocalizations {
   /// **'Reject'**
   String get chatServerApprovalsReject;
 
+  /// Chat: shown when Approve and run in the server approvals banner did not reach the server (a reply is streaming, or the request failed); nothing ran (audit C12)
+  ///
+  /// In en, this message translates to:
+  /// **'Couldn\'t send your approval. Wait for the current reply to finish or check your connection, then try again.'**
+  String get chatServerApprovalsNotSent;
+
   /// Chat: note when the server left the person's documents, memories and goals out of the turn because no eligible model may receive them (degraded reason private_context_skipped)
   ///
   /// In en, this message translates to:
@@ -14119,12 +14125,6 @@ abstract class AppLocalizations {
   /// Cloud sessions (ADR-072, WP-09)
   ///
   /// In en, this message translates to:
-  /// **'Changed files and undo aren\'t available for cloud sessions yet.'**
-  String get engineerCloudFilesNotYet;
-
-  /// Cloud sessions (ADR-072, WP-09)
-  ///
-  /// In en, this message translates to:
   /// **'Message this session…'**
   String get engineerCloudMessageHint;
 
@@ -14139,6 +14139,12 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Stop'**
   String get engineerCloudStop;
+
+  /// Cloud sessions: Stop was pressed and the server did not confirm it
+  ///
+  /// In en, this message translates to:
+  /// **'Couldn\'t stop the turn. It may still be running — check again.'**
+  String get engineerCloudStopFailed;
 
   /// Cloud sessions (ADR-072, WP-09)
   ///

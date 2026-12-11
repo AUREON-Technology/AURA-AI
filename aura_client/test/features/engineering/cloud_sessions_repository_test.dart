@@ -204,6 +204,18 @@ void main() {
       }
     });
 
+    test('a busy turn (409) hands the run that holds the session to the caller in details', () async {
+      // The gateway's body: run_id sits beside `error`, not under `details`.
+      final container = containerWith((_) async => http.Response(
+          jsonEncode({'error': 'turn_in_progress', 'message': 'busy', 'run_id': 'run-busy'}), 409));
+      await expectLater(
+        container.read(cloudRunsClientProvider).start(sessionId: 'abc', message: 'x'),
+        throwsA(isA<AuraApiError>()
+            .having((e) => e.error, 'error', 'turn_in_progress')
+            .having((e) => e.details['run_id'], 'run_id', 'run-busy')),
+      );
+    });
+
     test('events asks for frames after a sequence number and parses the page', () async {
       final container = containerWith((_) async => http.Response(
           jsonEncode({

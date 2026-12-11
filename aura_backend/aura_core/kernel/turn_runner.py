@@ -62,6 +62,7 @@ class TurnRunner:
         *,
         clock: Callable[[], datetime] = _utcnow,
         telemetry: Any = None,
+        session_status: Any = None,
     ) -> None:
         self._stream = kernel_stream
         self._log = log
@@ -71,6 +72,9 @@ class TurnRunner:
         self._clock = clock
         #: ``CloudTelemetry`` (WP-11) or ``None``. Observation only: it never decides anything.
         self._telemetry = telemetry
+        #: ``CloudSessionTurnStatus`` or ``None``: moves a cloud session's status when a turn starts
+        #: and when it ends (``turn_started`` / ``turn_finished``). Bookkeeping only; never raises.
+        self._session_status = session_status
         self._tasks: set[asyncio.Task] = set()
 
     # -- starting ------------------------------------------------------------------------------
@@ -102,6 +106,7 @@ class TurnRunner:
                 await self._log.release_session(session_key, run_id)
             raise
         self._observe("turn_started", run_id=run_id, owner_id=owner_id, session_key=session_key)
+        await self._session_hook("turn_started", owner_id, session_key)
         task = asyncio.get_running_loop().create_task(
             self._run(turn, run_id, owner_id, session_key, on_counted, on_failed_uncounted),
             name=f"turn-run-{run_id}",
@@ -187,6 +192,7 @@ class TurnRunner:
                 self._observe(
                     "turn_finished", run_id=run_id, owner_id=owner_id, session_key=session_key,
                     outcome=final, seconds=time.monotonic() - began)
+                await self._session_hook("turn_finished", owner_id, session_key, final)
             if not counted:
                 await self._safe(on_failed_uncounted)
 
@@ -213,6 +219,14 @@ class TurnRunner:
             getattr(self._telemetry, method)(**fields)
         except Exception:  # pragma: no cover - observation never fails a run
             logger.debug("turn telemetry failed", exc_info=True)
+
+    async def _session_hook(self, method: str, *args: Any) -> None:
+        if self._session_status is None:
+            return
+        try:
+            await getattr(self._session_status, method)(*args)
+        except Exception:  # pragma: no cover - bookkeeping never fails a run
+            logger.debug("cloud session status update failed", exc_info=True)
 
     @staticmethod
     async def _safe(fn: Callable[[], Awaitable[Any]]) -> None:
@@ -268,4 +282,5 @@ class TurnRunner:
         self._observe(
             "turn_finished", run_id=meta.run_id, owner_id=meta.owner_id, session_key=meta.session_key,
             outcome="interrupted", seconds=(self._clock() - meta.created_at).total_seconds(), reconciled=True)
+        await self._session_hook("turn_finished", meta.owner_id, meta.session_key, "interrupted")
         return ended

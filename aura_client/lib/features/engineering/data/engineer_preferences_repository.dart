@@ -89,9 +89,12 @@ final engineerPreferencesRepositoryProvider = Provider<EngineerPreferencesReposi
   (ref) => EngineerPreferencesRepository(ref.read(auraApiClientProvider)),
 );
 
-final reviewProfileProvider =
-    FutureProvider.autoDispose<ReviewProfile>((ref) => ref.read(engineerPreferencesRepositoryProvider).reviewProfile());
+final reviewProfileProvider = FutureProvider.autoDispose<ReviewProfile>(
+  (ref) => ref.read(engineerPreferencesRepositoryProvider).reviewProfile(),
+  retry: (_, _) => null,
+);
 
 final pendingLessonsProvider = FutureProvider.autoDispose<List<PendingLesson>>(
   (ref) => ref.read(engineerPreferencesRepositoryProvider).pendingLessons(),
+  retry: (_, _) => null,
 );

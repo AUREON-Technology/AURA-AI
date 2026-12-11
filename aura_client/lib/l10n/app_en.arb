@@ -5282,6 +5282,10 @@
   "@chatServerApprovalsReject": {
     "description": "Chat: refuse the held calls listed in the server approvals banner"
   },
+  "chatServerApprovalsNotSent": "Couldn't send your approval. Wait for the current reply to finish or check your connection, then try again.",
+  "@chatServerApprovalsNotSent": {
+    "description": "Chat: shown when Approve and run in the server approvals banner did not reach the server (a reply is streaming, or the request failed); nothing ran (audit C12)"
+  },
   "chatTurnPrivateContextSkipped": "This answer didn't use your documents or memories: this server can't send them to its model yet.",
   "@chatTurnPrivateContextSkipped": {
     "description": "Chat: note when the server left the person's documents, memories and goals out of the turn because no eligible model may receive them (degraded reason private_context_skipped)"
@@ -9775,14 +9779,14 @@
   "@engineerCloudStatusExpired": {"description": "Cloud sessions (ADR-072, WP-09)"},
   "engineerCloudApprovalNotYet": "This session is waiting for an approval. Approving from the cloud isn't available yet, so it can't continue.",
   "@engineerCloudApprovalNotYet": {"description": "Cloud sessions (ADR-072, WP-09)"},
-  "engineerCloudFilesNotYet": "Changed files and undo aren't available for cloud sessions yet.",
-  "@engineerCloudFilesNotYet": {"description": "Cloud sessions (ADR-072, WP-09)"},
   "engineerCloudMessageHint": "Message this session…",
   "@engineerCloudMessageHint": {"description": "Cloud sessions (ADR-072, WP-09)"},
   "engineerCloudSend": "Send",
   "@engineerCloudSend": {"description": "Cloud sessions (ADR-072, WP-09)"},
   "engineerCloudStop": "Stop",
   "@engineerCloudStop": {"description": "Cloud sessions (ADR-072, WP-09)"},
+  "engineerCloudStopFailed": "Couldn't stop the turn. It may still be running — check again.",
+  "@engineerCloudStopFailed": {"description": "Cloud sessions: Stop was pressed and the server did not confirm it"},
   "engineerCloudBusy": "A turn is already running. Your message is kept — send it when the turn ends.",
   "@engineerCloudBusy": {"description": "Cloud sessions (ADR-072, WP-09)"},
   "engineerCloudServerRunOff": "This server can't run turns in the background yet, so this session can't take a message.",

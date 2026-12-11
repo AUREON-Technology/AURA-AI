@@ -540,7 +540,11 @@ void _showApprovalsDialog(BuildContext context, WidgetRef ref) {
     context: context,
     builder: (dialogContext) => Consumer(
       builder: (context, dialogRef, _) {
-        final approvals = dialogRef.watch(approvalNotifierProvider).pendingApprovals;
+        final approvalState = dialogRef.watch(approvalNotifierProvider);
+        final approvals = approvalState.pendingApprovals;
+        // Audit C3: why the daemon refused an answer (or could not list the approvals at all)
+        // is shown, not swallowed, so the person is not left with an agent that stays blocked.
+        final fetchError = dialogRef.watch(approvalsFetchErrorProvider);
         final palette = AuraPalette.of(context);
         if (approvals.isEmpty) Navigator.of(dialogContext).pop();
         return AlertDialog(
@@ -552,10 +556,17 @@ void _showApprovalsDialog(BuildContext context, WidgetRef ref) {
               constraints: const BoxConstraints(maxHeight: 400),
               child: ListView.separated(
                 shrinkWrap: true,
-                itemCount: approvals.length,
+                itemCount: approvals.length + (fetchError == null ? 0 : 1),
                 separatorBuilder: (_, _) => const Divider(height: AuraSpacing.lg),
                 itemBuilder: (context, index) {
-                  final approval = approvals[index];
+                  if (fetchError != null && index == 0) {
+                    return Text(
+                      fetchError,
+                      key: const ValueKey('approvals-fetch-error'),
+                      style: TextStyle(fontSize: 12, color: palette.danger),
+                    );
+                  }
+                  final approval = approvals[index - (fetchError == null ? 0 : 1)];
                   final root = approval.arguments['root'] as String?;
                   // D6: a write-kind approval (queued by aura_hostd's write-gating retrofit, C.3)
                   // carries a diff instead of a command string -- render it with the same
@@ -586,6 +597,15 @@ void _showApprovalsDialog(BuildContext context, WidgetRef ref) {
                             child: Text(root, style: TextStyle(fontSize: 11, color: palette.textSecondary)),
                           ),
                       ],
+                      if (approvalState.errors[approval.id] case final error?)
+                        Padding(
+                          padding: const EdgeInsets.only(top: AuraSpacing.xs),
+                          child: Text(
+                            error,
+                            key: ValueKey('approval-error-${approval.id}'),
+                            style: TextStyle(fontSize: 12, color: palette.danger),
+                          ),
+                        ),
                       const SizedBox(height: AuraSpacing.sm),
                       Row(
                         children: [

@@ -10,6 +10,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'package:aura_client/core/design_system/design_system.dart';
 import 'package:aura_client/core/network/aura_failure.dart';
+import 'package:aura_client/features/chat/presentation/chat_scroll.dart';
 import 'package:aura_client/features/chat/data/server_approvals.dart';
 import 'package:aura_client/features/chat/presentation/widgets/server_approvals_banner.dart';
 import 'package:aura_client/features/engineering/data/engineer_file_repository.dart'
@@ -49,6 +50,8 @@ class EngineerRemoteSessionPage extends ConsumerStatefulWidget {
 class _EngineerRemoteSessionPageState extends ConsumerState<EngineerRemoteSessionPage>
     with WidgetsBindingObserver {
   final _controller = TextEditingController();
+  // Follows the newest event while the reader is at the bottom; stops once they scroll up.
+  final _scroll = StickyBottomController();
   final _events = <RemoteEvent>[];
   RemoteSession? _session;
   int _last = 0;
@@ -76,6 +79,7 @@ class _EngineerRemoteSessionPageState extends ConsumerState<EngineerRemoteSessio
     _sleeper?.cancel();
     WidgetsBinding.instance.removeObserver(this);
     _controller.dispose();
+    _scroll.dispose();
     super.dispose();
   }
 
@@ -122,9 +126,16 @@ class _EngineerRemoteSessionPageState extends ConsumerState<EngineerRemoteSessio
             final sawStatus = batch.events.any((e) => e.kind == RemoteEventKind.status);
             setState(() {
               _events.addAll(batch.events);
-              _last = batch.lastSeq > _last ? batch.lastSeq : batch.events.last.seq;
+              // The cursor moves to the last event actually received, never to the session's
+              // newest seq (`batch.lastSeq`): pages are capped, and jumping ahead would skip every
+              // event between this page and the newest, or one stored between the two queries. The
+              // next request, with events still waiting, is answered at once, so a long backlog
+              // drains without pausing.
+              final newest = batch.events.last.seq;
+              if (newest > _last) _last = newest;
               _lost = false;
             });
+            _scroll.followIfPinned();
             if (sawStatus) unawaited(_refreshSession());
           } else {
             if (widget.waitSeconds == 0) await _sleep(widget.retryDelay);
@@ -348,6 +359,7 @@ class _EngineerRemoteSessionPageState extends ConsumerState<EngineerRemoteSessio
                       ? Center(child: Text(l10n.engineerRemoteNoEvents, style: TextStyle(color: palette.textSecondary)))
                       : ListView.builder(
                           key: const Key('remote-events'),
+                          controller: _scroll,
                           padding: const EdgeInsets.all(AuraSpacing.md),
                           itemCount: _events.length,
                           itemBuilder: (context, i) => _eventTile(_events[i], palette),
