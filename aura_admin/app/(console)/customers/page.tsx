@@ -3,6 +3,7 @@
 import { useEffect, useId, useMemo, useState } from "react";
 
 import { ConfirmDialog } from "@/components/confirm-dialog";
+import { DiscountAction } from "@/components/discount-action";
 import { Alert } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -313,6 +314,14 @@ export default function CustomersPage() {
                       row.last_payment.status === "paid" &&
                       row.last_payment.method.startsWith("OFFLINE:") ? (
                         <VoidAction row={row} stepUp={stepUp} onDone={() => paymentVoided(row.workspace_id)} />
+                      ) : null}
+                      {row.provider !== "apple" && row.provider !== "google" ? (
+                        // WP-17: a store prices its own subscriptions; a discount reduces Fawry payments only.
+                        <DiscountAction
+                          workspaceId={row.workspace_id}
+                          name={row.workspace_name || row.workspace_id}
+                          onDone={() => undefined}
+                        />
                       ) : null}
                       {stepUp && row.provider !== "apple" && row.provider !== "google" ? (
                         <Button

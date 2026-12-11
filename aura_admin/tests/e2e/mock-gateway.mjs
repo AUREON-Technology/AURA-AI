@@ -1134,6 +1134,13 @@ const server = http.createServer(async (request, response) => {
     json(response, 200, { writes: state.users.writes });
     return;
   }
+  // WP-17: pricing.spec.ts resets only its own state, so it never pulls customers out from under
+  // customers.spec.ts or offline-payments.spec.ts running in another worker.
+  if (method === "POST" && path === "/__test/reset-pricing") {
+    state.pricing = undefined; // rebuilt with the starting prices on the next pricing call
+    json(response, 200, { ok: true });
+    return;
+  }
   if (method === "POST" && path === "/__test/reset-customers") {
     state.customers = JSON.parse(CUSTOMERS_AT_START);
     state.recordKeys = [];
@@ -2338,6 +2345,105 @@ const server = http.createServer(async (request, response) => {
     state.ops.billing.cycles.push({ idempotency_key: request.headers["idempotency-key"] ?? null });
     json(response, 200, { renewals: 2, advanced: 1, expired: 1, reconciled: 0, errors: 0 });
     return;
+  }
+
+  // aura_core/api/admin_pricing.py (WP-17): SuperAdmin-only, answers the whole Pricing view. The
+  // same bounds as the gateway: 1-90% discounts, VAT 0-10000 bp, a sale ending after it starts.
+  // An increase for existing subscribers waits 30 days; this mock reports one subscriber told.
+  if (path.startsWith("/api/v3/admin/pricing") || /^\/api\/v3\/admin\/workspaces\/[^/]+\/discount$/.test(path)) {
+    if (!coreGate(response, who, "SuperAdmin")) return;
+    state.pricing ??= {
+      plans: { pro: { net: 15000, existingNet: 15000, existingFrom: null, source: "setting" },
+               team: { net: 12000, existingNet: 12000, existingFrom: null, source: "setting" } },
+      vat: { rate: 1400, existing: 1400, existingFrom: null },
+      sales: [], discounts: {}, history: [], keys: [],
+    };
+    const p = state.pricing;
+    const view = (change = null) => ({
+      plans: Object.entries(p.plans).map(([plan, v]) => ({
+        plan, per_seat: plan === "team", net_piastres: v.net, existing_net_piastres: v.existingNet,
+        existing_from: v.existingFrom, source: v.source,
+      })),
+      vat: { rate_bp: p.vat.rate, existing_rate_bp: p.vat.existing, existing_from: p.vat.existingFrom },
+      sales: p.sales, discounts: Object.values(p.discounts), history: [...p.history].reverse(),
+      store_reminder: "App Store and Google Play prices are set in their own consoles.", change,
+    });
+    const now = new Date();
+    const later = new Date(now.getTime() + 30 * 86400000).toISOString();
+    if (method !== "GET") p.keys.push(request.headers["idempotency-key"] ?? null);
+    if (method === "GET" && path === "/api/v3/admin/pricing") return json(response, 200, view());
+    const planMatch = path.match(/^\/api\/v3\/admin\/pricing\/plans\/([^/]+)$/);
+    if (method === "PUT" && planMatch) {
+      const plan = p.plans[decodeURIComponent(planMatch[1])];
+      const body = await readBody(request);
+      if (!plan) return auraError(response, 422, "validation_error", "that plan is not a paid plan", false);
+      if (!Number.isInteger(body.net_piastres) || body.net_piastres < 1) {
+        return auraError(response, 422, "validation_error", "a price is a whole number of piastres", false);
+      }
+      const increase = body.net_piastres > plan.existingNet;
+      plan.net = body.net_piastres;
+      plan.source = "console";
+      if (increase) plan.existingFrom = later;
+      else { plan.existingNet = body.net_piastres; plan.existingFrom = null; }
+      p.history.push({ kind: "plan", plan: decodeURIComponent(planMatch[1]), value: body.net_piastres,
+                       created_at: now.toISOString(), created_by: who.email, existing_from: increase ? later : now.toISOString() });
+      return json(response, 200, view({ existing_from: increase ? later : now.toISOString(), subscribers_told: increase ? 1 : 0 }));
+    }
+    if (method === "PUT" && path === "/api/v3/admin/pricing/vat") {
+      const body = await readBody(request);
+      if (!Number.isInteger(body.rate_bp) || body.rate_bp < 0 || body.rate_bp > 10000) {
+        return auraError(response, 422, "validation_error", "the VAT rate is in basis points", false);
+      }
+      const increase = body.rate_bp > p.vat.existing;
+      p.vat.rate = body.rate_bp;
+      if (increase) p.vat.existingFrom = later;
+      else { p.vat.existing = body.rate_bp; p.vat.existingFrom = null; }
+      p.history.push({ kind: "vat", plan: null, value: body.rate_bp, created_at: now.toISOString(),
+                       created_by: who.email, existing_from: increase ? later : now.toISOString() });
+      return json(response, 200, view({ existing_from: increase ? later : now.toISOString(), subscribers_told: increase ? 1 : 0 }));
+    }
+    if (method === "POST" && path === "/api/v3/admin/pricing/sales") {
+      const body = await readBody(request);
+      if (!Number.isInteger(body.percent) || body.percent < 1 || body.percent > 90) {
+        return auraError(response, 422, "validation_error", "a discount is 1 to 90 percent", false);
+      }
+      if (!(new Date(body.ends_at) > new Date(body.starts_at))) {
+        return auraError(response, 422, "validation_error", "a sale must end after it starts", false);
+      }
+      const running = new Date(body.starts_at) <= now && now < new Date(body.ends_at);
+      p.sales.unshift({ id: `sale-${p.sales.length + 1}`, plan: body.plan ?? null, percent: body.percent,
+                        starts_at: body.starts_at, ends_at: body.ends_at, state: running ? "running" : "scheduled",
+                        created_by: who.email, canceled_at: null });
+      return json(response, 200, view());
+    }
+    const cancel = path.match(/^\/api\/v3\/admin\/pricing\/sales\/([^/]+)\/cancel$/);
+    if (method === "POST" && cancel) {
+      const sale = p.sales.find((s) => s.id === decodeURIComponent(cancel[1]));
+      if (!sale) return auraError(response, 404, "not_found", "no such sale", false);
+      if (sale.state === "canceled") return auraError(response, 409, "conflict", "this sale is already canceled", false);
+      sale.state = "canceled";
+      sale.canceled_at = now.toISOString();
+      return json(response, 200, view());
+    }
+    const discount = path.match(/^\/api\/v3\/admin\/workspaces\/([^/]+)\/discount$/);
+    if (discount) {
+      const workspaceId = decodeURIComponent(discount[1]);
+      if (method === "PUT") {
+        const body = await readBody(request);
+        if (!Number.isInteger(body.percent) || body.percent < 1 || body.percent > 90) {
+          return auraError(response, 422, "validation_error", "a discount is 1 to 90 percent", false);
+        }
+        p.discounts[workspaceId] = { workspace_id: workspaceId, percent: body.percent, set_at: now.toISOString(),
+                                     set_by: who.email, note: body.note ?? "" };
+        return json(response, 200, view());
+      }
+      if (method === "DELETE") {
+        if (!p.discounts[workspaceId]) return auraError(response, 404, "not_found", "this workspace has no discount", false);
+        delete p.discounts[workspaceId];
+        return json(response, 200, view());
+      }
+    }
+    return auraError(response, 405, "method_not_allowed", "not supported", false);
   }
 
   // aura_core/api/billing.py: both SuperAdmin-only (SaaS P1-F1).

@@ -257,6 +257,8 @@ COVERED = {
         "TestWorkspaces::test_bob_cannot_buy_for_alices_team",
     ("POST", "/api/v3/workspaces/{workspace_id}/billing/cancel"):
         "TestWorkspaces::test_bob_cannot_cancel_alices_billing",
+    ("POST", "/api/v3/workspaces/{workspace_id}/billing/resume"):
+        "TestWorkspaces::test_bob_cannot_resume_alices_billing",
     ("POST", "/api/v3/workspaces/{workspace_id}/shared-conversations"):
         "TestWorkspaces::test_bob_cannot_share_into_alices_team",
     ("GET", "/api/v3/workspaces/{workspace_id}/shared-conversations"):
@@ -1260,6 +1262,9 @@ class TestWorkspaces:
 
     def test_bob_cannot_cancel_alices_billing(self, client, team, billing_on) -> None:
         self._refused(client.post(f"/api/v3/workspaces/{team[0]}/billing/cancel", headers=AUTH_B))
+
+    def test_bob_cannot_resume_alices_billing(self, client, team, billing_on) -> None:
+        self._refused(client.post(f"/api/v3/workspaces/{team[0]}/billing/resume", headers=AUTH_B))
 
     def _shared(self, client, team) -> str:
         created = client.post(f"/api/v3/workspaces/{team[0]}/shared-conversations", headers=AUTH_A,

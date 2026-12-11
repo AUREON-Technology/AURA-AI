@@ -14,7 +14,11 @@ Money rules this module keeps (several were review findings, D1#1-#8):
   no-op via ``last_payment_id``), then ``paid``. A crash in between is re-driven by the cycle. A PAID
   for a reference that had expired is applied and audited; a PAID for a voided renewal is recorded
   for a person to review; a refund of the payment that bought the current period ends it.
-* **Checkout voids pending reference-code renewals**, so an old renewal can't roll an upgrade back.
+* **One payable checkout per workspace.** A checkout voids every earlier reference (renewals and
+  older checkouts) and issues its own inside the workspace lock (F-01/F-02). A superseded reference
+  paid anyway never changes the plan: it buys value-equivalent days on the current one, or its own
+  plan when nothing is running (owner decisions D-BILL-1/2). A renewal paid after a cancel is credit
+  too, so it never undoes the cancel (F-10).
 * **Expiry leaves an operator's later hand-set plan alone.**
 """
 
@@ -37,6 +41,7 @@ from ..domain.billing import (
     SubscriptionStatus,
     advance,
     apply_payment,
+    credit_days,
     is_offline,
     price_for,
     proration_for,
@@ -88,6 +93,9 @@ class BillingService:
     #: heartbeat goes to ``BILLING_HEARTBEAT_KEY`` for the gateway's scrape gauges (SaaS P1-H):
     #: the cycle is a cron process nothing scrapes.
     heartbeat: Any = None
+    #: Editable prices, VAT and discounts (WP-17). ``None``: the fixed ``prices`` are the gross amount
+    #: charged, as before -- the in-memory unit tests build the service that way.
+    pricing: Any = None
 
     # -- buying ---------------------------------------------------------------------------
 
@@ -96,7 +104,7 @@ class BillingService:
         if membership.role is not WorkspaceRole.OWNER:
             raise AuthorizationError("only the workspace owner can buy a plan")
         await self.plans.validate_plan(workspace_id, plan_id, seats)
-        price = price_for(self.prices, plan_id, seats)
+        price, priced = await self._charge(workspace_id, plan_id, seats, existing=False)
         if email and self.contacts is not None:
             await self.contacts.put(workspace_id, email, self.clock.now(), set_by=actor)
         lock = await self.locks.lock_workspace(workspace_id)
@@ -111,11 +119,16 @@ class BillingService:
                 raise ConflictError("cancel the subscription in the app store before paying here")
             # The new plan applies as soon as this is paid, the month it buys after the current one:
             # the rest of the current period at the higher price is owed now (F42).
-            proration = proration_for(self.prices, current, plan_id, seats, self.clock.now())
-            await self._void_pending_renewals(workspace_id)
+            proration = proration_for(await self._table(existing=False), current, plan_id, seats, self.clock.now())
+            # One payable checkout per workspace (BR-001/BR-003, F-01/F-02): every earlier reference
+            # is voided, and the new one is issued *inside* the lock, so two concurrent checkouts
+            # cannot both leave a reference behind. One paid anyway becomes credit (D-BILL-1).
+            await self._void_pending(workspace_id, include_initial=True)
+            snapshot = None if priced is None else {**priced.as_dict(), "proration_piastres": proration}
+            payment = await self._issue(workspace_id, plan_id, seats, price + proration, "initial",
+                                        email=email, card_token=None, pricing=snapshot)
         finally:
             await lock.release()
-        payment = await self._issue(workspace_id, plan_id, seats, price + proration, "initial", email=email, card_token=None)
         await self._audit("billing.checkout", actor, workspace_id,
                           {"payment_id": payment.id, "plan": plan_id, "seats": seats, "proration_piastres": proration})
         return {
@@ -124,6 +137,7 @@ class BillingService:
             "amount_piastres": payment.amount_piastres,
             "proration_piastres": proration,
             "expires_at": payment.expires_at.isoformat() if payment.expires_at else None,
+            "pricing": payment.pricing,
         }
 
     async def cancel(self, actor: str, workspace_id: str) -> None:
@@ -139,10 +153,37 @@ class BillingService:
                 # Only the store can stop its own renewals: marking it canceled here would leave
                 # the person charged while AURA said otherwise (SaaS P1-F2b).
                 raise ConflictError("this subscription is managed in the App Store or Google Play; cancel it there")
+            # A renewal reference still out there would otherwise reactivate it when paid (F-10). A
+            # card renewal in flight may already have moved money, so it stays; if it lands it is
+            # credit on the canceled period, never a reactivation (FR-001). The card itself is kept
+            # until the period ends, so the Owner can resume (D-BILL-4).
+            await self._void_pending(workspace_id, include_initial=False)
             await self.subscriptions.put(replace(sub, status=SubscriptionStatus.CANCELED, updated_at=self.clock.now()))
         finally:
             await lock.release()
         await self._audit("billing.cancel", actor, workspace_id, {})
+
+    async def resume(self, actor: str, workspace_id: str) -> None:
+        """Undo a cancel before the paid period ends (D-BILL-4, FR-003): back to active, and renewals
+        charge the kept card (or issue a reference) as before. After the period ended there is
+        nothing to resume -- the Owner buys again."""
+        _ws, membership = await self.tenancy.resolve(actor, workspace_id)
+        if membership.role is not WorkspaceRole.OWNER:
+            raise AuthorizationError("only the workspace owner can resume the plan")
+        lock = await self.locks.lock_workspace(workspace_id)
+        try:
+            sub = await self.subscriptions.get(workspace_id)
+            now = self.clock.now()
+            if sub is None or sub.status is not SubscriptionStatus.CANCELED or sub.period_end <= now:
+                raise ConflictError("there is no canceled subscription to resume; buy a plan instead")
+            if sub.provider != "fawry":
+                # A store's cancel is its own: marking it active here would promise renewals the
+                # store will not make (the same gate as cancel).
+                raise ConflictError("this subscription is managed in the App Store or Google Play; resume it there")
+            await self.subscriptions.put(replace(sub, status=SubscriptionStatus.ACTIVE, updated_at=now))
+        finally:
+            await lock.release()
+        await self._audit("billing.resume", actor, workspace_id, {"period_end": sub.period_end.isoformat()})
 
     async def forget_card(self, workspace_id: str) -> None:
         """The workspace's Owner is about to change: stop charging the saved card, which is the
@@ -303,7 +344,7 @@ class BillingService:
         if paid_on < today - timedelta(days=OFFLINE_MAX_BACKDATE_DAYS):
             raise ValidationError(f"the payment date cannot be more than {OFFLINE_MAX_BACKDATE_DAYS} days ago")
         await self.plans.validate_plan(workspace_id, plan_id, seats)
-        list_price = price_for(self.prices, plan_id, seats)
+        list_price = price_for(await self._table(existing=False), plan_id, seats)
         owner = next((m for m in await self.tenancy.store.list_members(workspace_id) if m.role is WorkspaceRole.OWNER), None)
         if email is not None and self.contacts is not None:
             await self.contacts.put(workspace_id, email, now, set_by=owner.user_id if owner is not None else None)
@@ -313,8 +354,9 @@ class BillingService:
             if current is not None and current.provider in ("apple", "google") and current.status in (
                     SubscriptionStatus.ACTIVE, SubscriptionStatus.PAST_DUE, SubscriptionStatus.GRACE):
                 raise ConflictError("this workspace is subscribed through an app store; cancel it there first")
-            # They paid us directly, so a Fawry reference still waiting must not be paid twice.
-            await self._void_pending_renewals(workspace_id)
+            # They paid us directly, so a Fawry reference still waiting must not be paid twice; one
+            # paid anyway becomes credit (D-BILL-1).
+            await self._void_pending(workspace_id, include_initial=True)
             running = current is not None and current.status in (
                 SubscriptionStatus.ACTIVE, SubscriptionStatus.PAST_DUE, SubscriptionStatus.GRACE, SubscriptionStatus.CANCELED)
             paid_at = min(datetime.combine(paid_on, time(12), tzinfo=timezone.utc), now)
@@ -405,27 +447,35 @@ class BillingService:
                     await self._audit("billing.mismatch", "provider", payment.workspace_id,
                                       {"payment_id": payment.id, "expected": payment.amount_piastres, "paid": amount})
                 return "mismatch" if marked is not None else "duplicate"
+            if payment.status in (PaymentStatus.PAID, PaymentStatus.MISMATCH, PaymentStatus.REFUNDED):
+                return "duplicate"
+            route, superseded = await self._route(payment, now)
+            if route == "hold":
+                return await self._hold(payment, provider_ref, now)
+            if (route == "apply" and not superseded and payment.status is PaymentStatus.FAILED
+                    and payment.purpose == "renewal"):
+                # A renewal the provider refused outright, paid anyway with nothing newer to explain
+                # it: money a person must look at.
+                await self._audit("billing.needs_review", "provider", payment.workspace_id,
+                                  {"payment_id": payment.id, "reason": "refused renewal paid"})
+                return "needs_review"
             received = await self.payments.mark(payment.id, PaymentStatus.RECEIVED, provider_ref=provider_ref, paid_at=now)
             if received is None:
                 if payment.status is PaymentStatus.RECEIVED:
                     received = payment  # a retry of an application that did not finish
-                elif payment.status is PaymentStatus.EXPIRED or (
-                        payment.status is PaymentStatus.FAILED and payment.purpose == "initial"):
+                elif payment.status in (PaymentStatus.EXPIRED, PaymentStatus.FAILED):
                     received = await self.payments.mark(
                         payment.id, PaymentStatus.RECEIVED, provider_ref=provider_ref, paid_at=now,
                         expected=(PaymentStatus.EXPIRED, PaymentStatus.FAILED),
                     )
                     await self._audit("billing.late_payment", "provider", payment.workspace_id,
                                       {"payment_id": payment.id, "was": payment.status.value})
-                elif payment.status is PaymentStatus.FAILED:
-                    # A renewal voided by a newer checkout, paid anyway: money a person must look at.
-                    await self._audit("billing.needs_review", "provider", payment.workspace_id,
-                                      {"payment_id": payment.id, "reason": "voided renewal paid"})
-                    return "needs_review"
                 else:
                     return "duplicate"
                 if received is None:
                     return "duplicate"
+            if route == "credit":
+                return await self._credit(received, card_token)
             return await self._apply(received, card_token)
         if status is PaymentStatus.REFUNDED:
             refunded = await self.payments.mark(payment.id, PaymentStatus.REFUNDED, provider_ref=provider_ref,
@@ -434,10 +484,19 @@ class BillingService:
                 return "duplicate"
             # On a replay too (the mark is already there): a refund whose downgrade failed
             # half-way is finished by the provider's retry, not left on the paid plan (F8).
-            await self._end_refunded(await self.subscriptions.get(payment.workspace_id), payment.id, now)
+            sub = await self.subscriptions.get(payment.workspace_id)
+            await self._end_refunded(sub, payment.id, now)
             if refunded is None:
                 return "duplicate"
             await self._audit("billing.refund", "provider", payment.workspace_id, {"payment_id": payment.id})
+            if sub is not None and sub.last_payment_id != payment.id and payment.status is PaymentStatus.PAID:
+                # The refund leaves the current period standing: the payment was credited as extra
+                # days, or bought a period a later payment has replaced. Whatever it added to the
+                # period is still there, so a person decides whether to take it back.
+                await self._audit("billing.needs_review", "provider", payment.workspace_id, {
+                    "payment_id": payment.id, "reason": "refund of a payment that does not hold the current period",
+                    "period_end": sub.period_end.isoformat(),
+                })
             return "refunded"
         if status in (PaymentStatus.EXPIRED, PaymentStatus.FAILED):
             marked = await self.payments.mark(payment.id, status, provider_ref=provider_ref, paid_at=None)
@@ -467,13 +526,131 @@ class BillingService:
                                  expected=(PaymentStatus.RECEIVED,))
         await self._audit("billing.paid", "provider", payment.workspace_id,
                           {"payment_id": payment.id, "period_end": sub.period_end.isoformat()})
+        tax = payment.pricing or {}
         await self._email(payment.workspace_id, lambda to, name: self.notifier.receipt(
-            to, name, payment.plan_id, payment.amount_piastres, now, sub.period_end, payment.id))
+            to, name, payment.plan_id, payment.amount_piastres, now, sub.period_end, payment.id,
+            vat_rate_bp=tax.get("vat_rate_bp"), discount_percent=tax.get("discount_percent", 0)))
         await self._inbox(payment.workspace_id, "payment_received", {
             "workspace_id": payment.workspace_id, "plan_id": payment.plan_id,
             "amount_piastres": payment.amount_piastres, "period_end": sub.period_end.isoformat(),
         }, f"payment:{payment.id}")
         return "applied"
+
+    async def _route(self, payment: Payment, now) -> tuple[str, bool]:
+        """Where a paid payment goes: ``apply`` (activate or extend with its own plan), ``credit``
+        (extra days on the current plan, which it must not change) or ``hold`` (a person decides).
+        Also returns whether a newer payment superseded it. Caller holds the workspace lock.
+
+        A payment is *superseded* when the workspace has a newer one: the customer moved on (a newer
+        checkout voided it, or a renewal was reissued), so applying it would roll the plan back to
+        what it was bought for (F-01). A renewal landing on a canceled subscription is credit too,
+        so paying it never undoes the cancel (F-10). Owner decisions D-BILL-1, D-BILL-2.
+        """
+        # Newest first: any payment newer than this one is enough, so a short page always holds one
+        # if it exists. A tie on ``created_at`` (a coarse clock, two quick checkouts) is resolved by
+        # state: a voided or expired payment is the older one, a live one is not superseded by a tie.
+        recent = await self.payments.for_workspace(payment.workspace_id, limit=20)
+        voided = payment.status in (PaymentStatus.FAILED, PaymentStatus.EXPIRED)
+        superseded = any(
+            q.id != payment.id and (q.created_at > payment.created_at or (voided and q.created_at == payment.created_at))
+            for q in recent
+        )
+        sub = await self.subscriptions.get(payment.workspace_id)
+        on_canceled = payment.purpose == "renewal" and sub is not None and sub.status is SubscriptionStatus.CANCELED
+        if not (superseded or on_canceled):
+            return "apply", superseded
+        running = (SubscriptionStatus.ACTIVE, SubscriptionStatus.PAST_DUE, SubscriptionStatus.GRACE)
+        live = sub is not None and (sub.status in running or (sub.status is SubscriptionStatus.CANCELED and sub.period_end > now))
+        if not live:
+            return "apply", superseded  # nothing running: the money buys what it was for (D-BILL-2)
+        start = sub.period_end if sub.period_end > now else now
+        if sub.provider in ("apple", "google") or credit_days(
+                await self._table(existing=True), sub, payment.amount_piastres, start) <= 0:
+            return "hold", superseded
+        return "credit", superseded
+
+    async def _hold(self, payment: Payment, provider_ref: str | None, now) -> str:
+        """Money that can be neither applied nor credited -- paid over a store's period, or too small
+        to buy a day: kept as ``mismatch`` (held, activates nothing) for a person to refund or apply."""
+        sub = await self.subscriptions.get(payment.workspace_id)
+        reason = ("paid while an app store subscription runs" if sub is not None and sub.provider in ("apple", "google")
+                  else "too small to credit a day")
+        marked = await self.payments.mark(
+            payment.id, PaymentStatus.MISMATCH, provider_ref=provider_ref, paid_at=now,
+            expected=(PaymentStatus.PENDING, PaymentStatus.EXPIRED, PaymentStatus.FAILED, PaymentStatus.RECEIVED),
+        )
+        if marked is None:
+            return "duplicate"
+        await self._audit("billing.needs_review", "provider", payment.workspace_id,
+                          {"payment_id": payment.id, "reason": reason, "amount_piastres": payment.amount_piastres})
+        return "needs_review"
+
+    async def _credit(self, payment: Payment, card_token: str | None) -> str:
+        """Turn a superseded payment into extra days on the current plan (D-BILL-2). The plan, the
+        seats and ``last_payment_id`` stay: the period still belongs to the payment that bought it,
+        so its refund still ends it. A lapsed period (past due, grace) restarts from now; a canceled
+        one stays canceled. Caller holds the workspace lock and has marked the payment ``received``.
+
+        Not idempotent across a crash between the subscription write and ``paid``: a re-drive would
+        credit again. That errs towards the customer, and both credits are audited.
+        """
+        now = self.clock.now()
+        sub = await self.subscriptions.get(payment.workspace_id)
+        start = sub.period_end if sub.period_end > now else now
+        days = credit_days(await self._table(existing=True), sub, payment.amount_piastres, start)
+        status = SubscriptionStatus.CANCELED if sub.status is SubscriptionStatus.CANCELED else SubscriptionStatus.ACTIVE
+        credited = replace(sub, status=status, period_end=start + timedelta(days=days), grace_until=None, updated_at=now)
+        if card_token:
+            credited = replace(credited, card_token=card_token, customer_profile_id=payment.workspace_id)
+        await self.subscriptions.put(credited)
+        await self.payments.mark(payment.id, PaymentStatus.PAID, provider_ref=None, paid_at=None,
+                                 expected=(PaymentStatus.RECEIVED,))
+        await self._audit("billing.late_payment_credited", "provider", payment.workspace_id, {
+            "payment_id": payment.id, "days": days, "amount_piastres": payment.amount_piastres,
+            "bought_plan": payment.plan_id, "bought_seats": payment.seats,
+            "plan": sub.plan_id, "seats": sub.seats, "period_end": credited.period_end.isoformat(),
+        })
+        await self._email(payment.workspace_id, lambda to, name: self.notifier.receipt(
+            to, name, sub.plan_id, payment.amount_piastres, now, credited.period_end, payment.id, credit_days=days,
+            vat_rate_bp=(payment.pricing or {}).get("vat_rate_bp")))
+        await self._inbox(payment.workspace_id, "payment_received", {
+            "workspace_id": payment.workspace_id, "plan_id": sub.plan_id,
+            "amount_piastres": payment.amount_piastres, "period_end": credited.period_end.isoformat(),
+        }, f"payment:{payment.id}")
+        return "credited"
+
+    async def notify_price_change(self, plan_id: str | None, effective_from) -> int:
+        """Tell each Owner whose renewal an increase reaches (D-BILL-21/22): every live Fawry or
+        manual subscription on ``plan_id`` (every plan, for a VAT change). The stores price their own
+        subscriptions. Returns how many were told. Never raises for one workspace."""
+        if self.pricing is None:
+            return 0
+        running = (SubscriptionStatus.ACTIVE, SubscriptionStatus.PAST_DUE, SubscriptionStatus.GRACE)
+        told, after = 0, None
+        while True:
+            page = await self.subscriptions.list_page(200, after)
+            for sub in page:
+                if sub.status not in running or sub.provider in ("apple", "google"):
+                    continue
+                if plan_id is not None and sub.plan_id != plan_id:
+                    continue
+                try:
+                    priced = await self.pricing.quote(sub.plan_id, sub.seats, workspace_id=sub.workspace_id,
+                                                      existing=True, at=effective_from)
+                except Exception:
+                    logger.warning("price change could not be quoted", exc_info=True,
+                                   extra={"workspace_id": sub.workspace_id})
+                    continue
+                await self._email(sub.workspace_id, lambda to, name, s=sub, p=priced: self.notifier.price_change(
+                    to, name, s.plan_id, p.gross, effective_from))
+                await self._inbox(sub.workspace_id, "price_change", {
+                    "workspace_id": sub.workspace_id, "plan_id": sub.plan_id, "amount_piastres": priced.gross,
+                    "effective_from": effective_from.isoformat(),
+                }, f"price_change:{sub.workspace_id}:{effective_from.isoformat()}")
+                told += 1
+            if len(page) < 200:
+                return told
+            after = page[-1].workspace_id
 
     # -- the scheduled cycle --------------------------------------------------------------
 
@@ -585,9 +762,12 @@ class BillingService:
                 and sub.period_end - lead <= now and sub.provider not in ("apple", "google", MANUAL_PROVIDER)
                 and not await self._renewal_pending(workspace_id, now)):
             try:
-                amount = price_for(self.prices, sub.plan_id, sub.seats)
+                # An existing subscriber: an increase applies only after its notice (D-BILL-21/22);
+                # a running sale or the workspace's discount still applies (D-BILL-19).
+                amount, priced = await self._charge(workspace_id, sub.plan_id, sub.seats, existing=True)
                 renewal = await self._issue(workspace_id, sub.plan_id, sub.seats, amount, "renewal",
-                                            email=None, card_token=sub.card_token)
+                                            email=None, card_token=sub.card_token,
+                                            pricing=None if priced is None else priced.as_dict())
                 counts["renewals"] += 1
                 if renewal.method == "PAYATFAWRY":  # a card renewal needs nothing from the payer
                     await self._email(workspace_id, lambda to, name: self.notifier.renewal_due(
@@ -606,12 +786,19 @@ class BillingService:
             if step is moved:
                 break
             moved = step
+        forgot_card = False
         if moved is not sub:
             if moved.status is SubscriptionStatus.EXPIRED:
                 # Free before the status: if this fails the subscription is still live, so the
                 # next cycle repeats the step instead of skipping an expired one (F8).
                 await self._downgrade(workspace_id)
+                if sub.status is SubscriptionStatus.CANCELED and moved.card_token is not None:
+                    # Kept through the paid period so the Owner could resume; no longer (D-BILL-4).
+                    moved = replace(moved, card_token=None)
+                    forgot_card = True
             await self.subscriptions.put(moved)
+            if forgot_card:
+                await self._audit("billing.card_forgotten", "billing", workspace_id, {"reason": "canceled_expired"})
             counts["advanced"] += 1
             unpaid = (SubscriptionStatus.PAST_DUE, SubscriptionStatus.GRACE)
             if moved.status in unpaid and sub.status not in unpaid and sub.provider not in ("apple", "google"):
@@ -645,16 +832,36 @@ class BillingService:
             for p in await self.payments.pending(before=None)
         )
 
-    async def _void_pending_renewals(self, workspace_id: str) -> None:
-        """A checkout supersedes pending reference-code renewals (review D1#7). A card renewal in
-        flight is left alone: it may already have moved money."""
+    async def _void_pending(self, workspace_id: str, *, include_initial: bool) -> None:
+        """Void the workspace's payable references (review D1#7; BR-001 / FR-001). A checkout or an
+        offline payment voids every one, earlier checkouts included; a cancel voids renewals only. A
+        card charge in flight is left alone: it may already have moved money. Voided means
+        ``failed``; one paid anyway is routed by ``_route`` (credit, never a plan change)."""
         for p in await self.payments.pending(before=None):
-            if p.workspace_id == workspace_id and p.purpose == "renewal" and p.method == "PAYATFAWRY":
+            if p.workspace_id != workspace_id or p.method != "PAYATFAWRY":
+                continue
+            if p.purpose == "renewal" or (include_initial and p.purpose == "initial"):
                 if await self.payments.mark(p.id, PaymentStatus.FAILED, provider_ref=None, paid_at=None) is not None:
-                    await self._audit("billing.renewal_voided", "billing", workspace_id, {"payment_id": p.id})
+                    await self._audit("billing.payment_voided", "billing", workspace_id,
+                                      {"payment_id": p.id, "purpose": p.purpose})
+
+    async def _charge(self, workspace_id: str, plan_id: str, seats: int, *, existing: bool):
+        """The amount one Fawry payment charges, and how it was made (WP-17): the editable price,
+        less the larger of the sale and the workspace's discount, plus VAT. Without a pricing
+        service, the fixed ``prices`` (no VAT, no discount) -- as before WP-17."""
+        if self.pricing is None:
+            return price_for(self.prices, plan_id, seats), None
+        priced = await self.pricing.quote(plan_id, seats, workspace_id=workspace_id, existing=existing)
+        return priced.gross, priced
+
+    async def _table(self, *, existing: bool) -> Mapping[str, int]:
+        """Undiscounted gross price per plan, for proration and late-payment credit."""
+        if self.pricing is None:
+            return self.prices
+        return await self.pricing.gross_table(existing=existing)
 
     async def _issue(self, workspace_id: str, plan_id: str, seats: int, amount: int, purpose: str, *,
-                     email: str | None, card_token: str | None) -> Payment:
+                     email: str | None, card_token: str | None, pricing: Mapping | None = None) -> Payment:
         now = self.clock.now()
         method = "CARD" if card_token else "PAYATFAWRY"
         payment = Payment(
@@ -662,6 +869,7 @@ class BillingService:
             amount_piastres=amount, method=method, purpose=purpose, status=PaymentStatus.PENDING,
             provider_ref=None, reference_number=None, created_at=now,
             expires_at=None if card_token else now + timedelta(hours=self.settings.reference_expiry_hours),
+            pricing=pricing,
         )
         # Recorded *before* the provider is asked (review D1#1): if the answer never arrives, the
         # payment stays pending and reconcile asks the provider about it -- a card is never charged

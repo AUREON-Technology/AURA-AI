@@ -2097,6 +2097,9 @@ class Container:
             # gateway worker and the cron process (review D1#2/#6).
             locks: Any = PostgresBillingLocks(url, pool=self._postgres_pool())
             contacts: Any = PostgresBillingContactStore(url, pool=self._postgres_pool())
+            from .adapters.postgres_pricing import PostgresPricingStore
+
+            pricing_store: Any = PostgresPricingStore(url, pool=self._postgres_pool())
         else:
             from .adapters.billing import (
                 InMemoryBillingContactStore,
@@ -2104,9 +2107,11 @@ class Container:
                 InMemoryPaymentStore,
                 InMemorySubscriptionStore,
             )
+            from .adapters.pricing import InMemoryPricingStore
 
             subscriptions, payments, locks = InMemorySubscriptionStore(), InMemoryPaymentStore(), InMemoryBillingLocks()
             contacts = InMemoryBillingContactStore()
+            pricing_store = InMemoryPricingStore()
         if billing.fawry_configured:
             from .adapters.fawry import FawryPaymentProvider
 
@@ -2121,11 +2126,16 @@ class Container:
                 # developer's machine (review D1, minor).
                 raise ConfigurationError("billing is enabled with no Fawry credentials outside a local run")
             provider = FakePaymentProvider()
+        from .billing.pricing import PricingService
+
+        prices = load_prices(billing.prices_json)
+        # Editable prices, VAT and discounts (WP-17). AURA_PLAN_PRICES is the net fallback.
+        pricing = PricingService(store=pricing_store, clock=self.clock, audit=self.audit, fallback_prices=prices)
         return BillingService(
             subscriptions=subscriptions, payments=payments, provider=provider, plans=self.plans,
             tenancy=self.tenancy, clock=self.clock, audit=self.audit, settings=billing,
-            prices=load_prices(billing.prices_json), locks=locks, contacts=contacts, notifier=self.notifier,
-            heartbeat=self.cache_backend, inbox=self.inbox,
+            prices=prices, locks=locks, contacts=contacts, notifier=self.notifier,
+            heartbeat=self.cache_backend, inbox=self.inbox, pricing=pricing,
         )
 
     def _build_sharing(self) -> Any:

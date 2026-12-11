@@ -323,7 +323,47 @@ export type SellablePlan = {
 
 export type CustomersPage = { customers: Customer[]; next: string | null; plans: SellablePlan[] };
 
-export const OFFLINE_METHODS = ["cash", "bank_transfer", "instapay", "vodafone_cash", "other"] as const;
+// WP-17 (owner decisions D-BILL-18..25): GET /admin/pricing and every pricing write answer this.
+export type PricingPlan = {
+  plan: string;
+  per_seat: boolean;
+  /** Net (before VAT) per month that new checkouts pay, per seat for per-seat plans. */
+  net_piastres: number | null;
+  /** What existing subscribers pay now: an increase reaches them only after 30 days. */
+  existing_net_piastres: number | null;
+  existing_from: string | null;
+  source: "console" | "setting";
+};
+export type PricingSale = {
+  id: string;
+  plan: string | null;
+  percent: number;
+  starts_at: string;
+  ends_at: string;
+  state: "scheduled" | "running" | "ended" | "canceled";
+  created_by: string;
+  canceled_at: string | null;
+};
+export type PricingDiscount = { workspace_id: string; percent: number; set_at: string; set_by: string; note: string };
+export type PricingVersion = {
+  kind: "plan" | "vat";
+  plan: string | null;
+  value: number;
+  created_at: string;
+  created_by: string;
+  existing_from: string;
+};
+export type PricingView = {
+  plans: PricingPlan[];
+  vat: { rate_bp: number; existing_rate_bp: number; existing_from: string | null };
+  sales: PricingSale[];
+  discounts: PricingDiscount[];
+  history: PricingVersion[];
+  store_reminder: string;
+  change?: { existing_from: string; subscribers_told: number } | null;
+};
+
+export const OFFLINE_METHODS =["cash", "bank_transfer", "instapay", "vodafone_cash", "other"] as const;
 export type OfflineMethod = (typeof OFFLINE_METHODS)[number];
 
 /** POST /admin/customers/{workspace_id}/record-payment */

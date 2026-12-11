@@ -169,9 +169,28 @@ def register_usage_ops(
         await enforce_rate_limit(request, caller, "read")
         plans = getattr(container, "plans", None)
         catalogue = plans.catalogue if plans is not None else {}
+        # WP-17 (FR-040): the price before checkout, VAT included, per seat for per-seat plans --
+        # only while billing is on. ``sale_percent`` is a running sale; it reduces web and desktop
+        # (Fawry) payments only, so store builds must not show it (D-BILL-24, E-6).
+        from ..domain.pricing import PER_SEAT_PLANS
+
+        prices: dict = {}
+        sales: dict = {}
+        billing = getattr(container, "billing", None)
+        pricing = getattr(billing, "pricing", None) if billing is not None and billing.settings.enabled else None
+        if pricing is not None:
+            prices = await pricing.gross_table(existing=False)
+            now = pricing.clock.now()
+            for sale in await pricing.store.sales(since=now):
+                if sale.runs_at(now):
+                    for plan_id in ([sale.plan_id] if sale.plan_id else list(prices)):
+                        sales[plan_id] = max(sales.get(plan_id, 0), sale.percent)
         return JSONResponse(content={"plans": [
             {
                 "id": p.id,
+                "price_piastres": prices.get(p.id),
+                "price_per_seat": p.id in PER_SEAT_PLANS,
+                "sale_percent": sales.get(p.id),
                 "messages_per_month": p.messages_per_month,
                 "messages_pooled_per_seat": p.messages_pooled_per_seat,
                 "engineer": p.engineer,

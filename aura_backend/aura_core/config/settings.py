@@ -3066,6 +3066,9 @@ class BillingSettings:
 
     enabled: bool = False
     fawry_base_url: str = FAWRY_SANDBOX_URL
+    #: ``AURA_FAWRY_ALLOW_SANDBOX``: production refuses Fawry's sandbox -- the default when
+    #: ``AURA_FAWRY_BASE_URL`` is unset -- unless this says it is meant (SEC-001, F-03).
+    fawry_allow_sandbox: bool = False
     fawry_merchant_code: str = ""
     fawry_secure_key_env: str = "AURA_FAWRY_SECURE_KEY"
     #: ``AURA_PLAN_PRICES``: JSON plan -> piastres per month (per seat for team).
@@ -3119,6 +3122,7 @@ class BillingSettings:
         return cls(
             enabled=_bool("BILLING_ENABLED", False),
             fawry_base_url=(_env("FAWRY_BASE_URL", "") or "").strip() or FAWRY_SANDBOX_URL,
+            fawry_allow_sandbox=_bool("FAWRY_ALLOW_SANDBOX", False),
             fawry_merchant_code=(_env("FAWRY_MERCHANT_CODE", "") or "").strip(),
             prices_json=(_env("PLAN_PRICES", "") or "").strip(),
             renewal_lead_days=_int("BILLING_RENEWAL_LEAD_DAYS", 3, minimum=1, maximum=14),
@@ -3695,6 +3699,13 @@ class AuraSettings:
                 # SaaS P1-D1: billing on with no merchant credentials would answer every checkout
                 # with the in-memory fake provider -- payments nobody can actually make.
                 problems.append("billing.enabled needs AURA_FAWRY_MERCHANT_CODE and AURA_FAWRY_SECURE_KEY")
+            if (self.environment is Environment.PRODUCTION and self.billing.enabled
+                    and "fawrystaging" in self.billing.fawry_base_url.lower() and not self.billing.fawry_allow_sandbox):
+                # SEC-001 (F-03): an unset AURA_FAWRY_BASE_URL falls back to Fawry's sandbox, where
+                # live credentials fail every checkout and sandbox ones grant plans for fake money.
+                # Staging is meant to use the sandbox, so only production refuses it.
+                problems.append("billing in production points at Fawry's sandbox; set AURA_FAWRY_BASE_URL to "
+                                "Fawry's live address, or AURA_FAWRY_ALLOW_SANDBOX=true if that is intended")
             if not self.security.rate_limit_enabled:
                 problems.append("security.rate_limit_enabled must be true in staging/production")
             if not self.security.audit_enabled:

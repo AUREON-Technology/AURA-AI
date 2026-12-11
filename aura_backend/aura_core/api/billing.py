@@ -145,6 +145,16 @@ def register_billing_ops(
         await billing.cancel(str(caller.user_id), workspace_id)
         return Response(status_code=204)
 
+    @router.post("/workspaces/{workspace_id}/billing/resume", status_code=204, response_class=Response)
+    async def billing_resume(workspace_id: str, caller=Depends(principal)) -> Response:
+        """Undo a cancel before the paid period ends (D-BILL-4). 409 when there is nothing to resume."""
+        require_enabled()
+        decision = await limiter.check_limit(key=str(caller.user_id), scope="billing_resume", limit=CANCELS_PER_MINUTE)
+        if not decision.allowed:
+            raise RateLimitedError("too many resume requests", retry_after=decision.retry_after_s)
+        await billing.resume(str(caller.user_id), workspace_id)
+        return Response(status_code=204)
+
     @router.post("/billing/fawry/notify")
     @counted("fawry")
     async def fawry_notify(request: Request) -> JSONResponse:

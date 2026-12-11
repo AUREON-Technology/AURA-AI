@@ -35,6 +35,7 @@ __all__ = [
     "load_prices",
     "price_for",
     "proration_for",
+    "credit_days",
     "add_month",
     "apply_payment",
     "advance",
@@ -107,6 +108,10 @@ class Payment:
     created_at: datetime
     expires_at: datetime | None
     paid_at: datetime | None = None
+    #: How the amount was made (WP-17, D-BILL-19): list net, discount and its source, net, VAT rate,
+    #: VAT, gross, and any proration. ``None`` for payments made before pricing was editable, or
+    #: recorded offline. Kept with the payment, so a receipt or a refund is exact whatever changes.
+    pricing: Mapping | None = None
 
 
 def load_prices(raw_json: str) -> Mapping[str, int]:
@@ -152,6 +157,27 @@ def proration_for(prices: Mapping[str, int], sub: Subscription | None, plan_id: 
         return 0
     left = (sub.period_end - max(now, sub.period_start)) // timedelta(microseconds=1)
     return -(-difference * left // total)
+
+
+def credit_days(prices: Mapping[str, int], sub: Subscription, amount_piastres: int, start: datetime) -> int:
+    """Whole days of ``sub``'s current plan that ``amount_piastres`` buys from ``start`` (owner
+    decision D-BILL-2).
+
+    A payment that was superseded before it was paid -- an older reference a newer checkout voided,
+    a renewal paid after a cancel -- must not change the plan (D-BILL-1). Its value is turned into
+    time at the *current* plan's monthly price over the calendar month that begins at ``start``,
+    rounded down: integer arithmetic only, so 36000 piastres on a 60000-a-month plan over a 31-day
+    month is 18 days, not 18.6. The month is measured from ``start``, never from the stored period,
+    which an earlier credit may have stretched: otherwise each credit would buy more than the last.
+    Zero when the plan has no price to compare against or the amount buys less than a day.
+    """
+    if sub.plan_id not in prices or amount_piastres <= 0:
+        return 0
+    price = price_for(prices, sub.plan_id, sub.seats)
+    period = (add_month(start) - start) // timedelta(microseconds=1)
+    if price <= 0 or period <= 0:
+        return 0
+    return (amount_piastres * period // price) // (timedelta(days=1) // timedelta(microseconds=1))
 
 
 def add_month(at: datetime) -> datetime:

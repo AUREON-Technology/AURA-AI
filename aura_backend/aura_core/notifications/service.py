@@ -67,12 +67,37 @@ class Notifier:
         ))
 
     async def receipt(self, to: str, workspace_name: str, plan_id: str, amount_piastres: int,
-                      paid_at: datetime | None, period_end: datetime | None, payment_id: str) -> None:
+                      paid_at: datetime | None, period_end: datetime | None, payment_id: str,
+                      *, credit_days: int | None = None, vat_rate_bp: int | None = None,
+                      discount_percent: int = 0) -> None:
+        """``credit_days``: the payment was for a reference a newer one replaced, so it did not
+        change the plan; it was applied as that many extra days (owner decision D-BILL-2).
+        ``vat_rate_bp``: the VAT the amount includes (WP-17, BR-040). The split is worked out from the
+        amount paid, so net + VAT is always exactly that amount."""
         name = _one_line(workspace_name, 60)
+        applied = (f"Applied as: {credit_days} extra day{'s' if credit_days != 1 else ''} on your current plan "
+                   "(this reference had been replaced by a newer one)\n") if credit_days is not None else ""
+        tax = ""
+        if vat_rate_bp:
+            net = (amount_piastres * 10_000 * 2 + (10_000 + vat_rate_bp)) // (2 * (10_000 + vat_rate_bp))
+            rate = f"{vat_rate_bp / 100:g}%"
+            tax = f"Net: {_egp(net)}\nVAT {rate}: {_egp(amount_piastres - net)}\n"
+        discount = f"Discount: {discount_percent}%\n" if discount_percent else ""
         await self._send(to, f"Your AURA receipt: {_egp(amount_piastres)}", "receipt", (
             f"Thank you. We received your payment for {name}.\n\n"
-            f"Plan: {_one_line(plan_id, 20)}\nAmount: {_egp(amount_piastres)}\n"
+            f"Plan: {_one_line(plan_id, 20)}\n{discount}{tax}Amount: {_egp(amount_piastres)}\n{applied}"
             f"Paid: {_date(paid_at)}\nPaid through: {_date(period_end)}\nReference: {payment_id}\n"
+        ))
+
+    async def price_change(self, to: str, workspace_name: str, plan_id: str, new_amount_piastres: int,
+                           effective_from: datetime) -> None:
+        """An increase existing subscribers pay from ``effective_from``, at least 30 days away (D-BILL-21)."""
+        name = _one_line(workspace_name, 60)
+        await self._send(to, f"A price change for {name} on AURA", "price_change", (
+            f"The price of your AURA {_one_line(plan_id, 20)} plan for {name} is changing.\n\n"
+            f"From your first renewal on or after {_date(effective_from)}, it will be "
+            f"{_egp(new_amount_piastres)} a month, VAT included. Until then nothing changes.\n"
+            "You can cancel at any time before that renewal and keep access to the end of your paid period.\n"
         ))
 
     async def renewal_due(self, to: str, workspace_name: str, amount_piastres: int,
