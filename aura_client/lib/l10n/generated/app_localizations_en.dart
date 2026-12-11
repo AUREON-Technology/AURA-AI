@@ -9227,4 +9227,216 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get cloudCloneStartFailed => 'Couldn\'t start copying the repository.';
+
+  @override
+  String get failurePlanLimitTitle => 'This isn\'t included in your plan';
+
+  @override
+  String get failurePlanLimitUpgrade => 'Upgrade the plan to raise the limit.';
+
+  @override
+  String get failurePlanLimitNextMonth => 'next month';
+
+  @override
+  String failurePlanLimitOnDate(String date) {
+    return 'on $date';
+  }
+
+  @override
+  String get failureMessagesTitle => 'You\'ve used this month\'s messages';
+
+  @override
+  String failureMessagesMessage(String when) {
+    return 'This workspace has sent all the messages its plan includes. They come back $when. Upgrade the plan to raise the limit.';
+  }
+
+  @override
+  String get failureTokensTitle => 'You\'ve used this month\'s tokens';
+
+  @override
+  String failureTokensMessage(String when) {
+    return 'You have used all the tokens this plan gives each member for the month. They come back $when. Upgrade the plan to raise the limit.';
+  }
+
+  @override
+  String get failureEngineerTitle =>
+      'The Engineer agent is on Pro and Team plans';
+
+  @override
+  String get failureEngineerMessage =>
+      'This workspace\'s plan doesn\'t include it. Everything else keeps working. Upgrade the plan to raise the limit.';
+
+  @override
+  String get failureStorageTitle => 'Knowledge storage is full';
+
+  @override
+  String get failureStorageMessage =>
+      'Delete documents you no longer need to make room, or upgrade the plan for more storage.';
+
+  @override
+  String get failureSeatsTitle => 'This team has no free seats';
+
+  @override
+  String get failureSeatsMessage =>
+      'Remove a member or a pending invite, or add seats to the plan.';
+
+  @override
+  String get failureOverSeatsTitle =>
+      'This workspace has more members than its plan allows';
+
+  @override
+  String failureOverSeatsMessage(int used, int allowed, int over) {
+    String _temp0 = intl.Intl.pluralLogic(
+      over,
+      locale: localeName,
+      other: '$over members',
+      one: '1 member',
+    );
+    return 'It has $used members and its plan allows $allowed, so it is read-only. The owner can upgrade the plan or remove $_temp0.';
+  }
+
+  @override
+  String get failureOverStorageTitle =>
+      'This workspace stores more than its plan allows';
+
+  @override
+  String failureOverStorageMessage(String used, String allowed, String over) {
+    return 'It stores $used and its plan allows $allowed, so it is read-only. The owner can upgrade the plan or delete $over of documents.';
+  }
+
+  @override
+  String get overLimitTitle => 'This workspace is read-only';
+
+  @override
+  String overLimitSeats(int used, int allowed, int over) {
+    return 'It has $used members and its plan allows $allowed ($over over).';
+  }
+
+  @override
+  String overLimitStorage(String used, String allowed, String over) {
+    return 'It stores $used and its plan allows $allowed ($over over).';
+  }
+
+  @override
+  String overLimitOwnerSeats(int over) {
+    String _temp0 = intl.Intl.pluralLogic(
+      over,
+      locale: localeName,
+      other: '$over members',
+      one: '1 member',
+    );
+    return 'Upgrade the plan or remove $_temp0 to use it again.';
+  }
+
+  @override
+  String overLimitOwnerStorage(String over) {
+    return 'Upgrade the plan or delete $over of documents to use it again.';
+  }
+
+  @override
+  String get overLimitMember =>
+      'Only the workspace owner can fix this. Until then you can read, but not send messages or upload.';
+
+  @override
+  String get overLimitManageMembers => 'Manage members';
+
+  @override
+  String planPriceMonthly(String price) {
+    return '$price a month, VAT included';
+  }
+
+  @override
+  String planPricePerSeat(String price) {
+    return '$price per seat a month, VAT included';
+  }
+
+  @override
+  String planPriceTotal(String total, int seats) {
+    String _temp0 = intl.Intl.pluralLogic(
+      seats,
+      locale: localeName,
+      other: '$seats seats',
+      one: '1 seat',
+    );
+    return '$total a month for $_temp0';
+  }
+
+  @override
+  String planSaleBadge(int percent) {
+    return '$percent% off at checkout';
+  }
+
+  @override
+  String planBuyNamed(String plan) {
+    return 'Get $plan';
+  }
+
+  @override
+  String get planNothingToBuy => 'There is no plan to upgrade to from here.';
+
+  @override
+  String get planUnavailableHere =>
+      'Plans can\'t be bought in this version of the app.';
+
+  @override
+  String get planPendingSection => 'Awaiting payment';
+
+  @override
+  String checkoutMonthPrice(String amount) {
+    return 'One month: $amount';
+  }
+
+  @override
+  String checkoutProration(String amount) {
+    return 'Rest of your current period: $amount';
+  }
+
+  @override
+  String checkoutDiscount(int percent) {
+    return 'Discount: $percent%';
+  }
+
+  @override
+  String checkoutVat(String rate, String amount) {
+    return 'Includes VAT ($rate%): $amount';
+  }
+
+  @override
+  String get planStoreRestore => 'Restore purchases';
+
+  @override
+  String get planStoreRestoring => 'Looking for your purchases…';
+
+  @override
+  String get planStoreRestoreNone =>
+      'No purchase was found to restore. If you just bought Pro, it can take a few minutes to appear.';
+
+  @override
+  String get planStoreCheckAgain => 'Check again';
+
+  @override
+  String get planStoreNotConfigured => 'Pro isn\'t on sale in this app yet.';
+
+  @override
+  String get planStoreProductMissing =>
+      'Pro isn\'t available in the store yet.';
+
+  @override
+  String get planStoreUnavailable =>
+      'The store isn\'t available on this device right now. Check that you\'re signed in to it, then try again.';
+
+  @override
+  String get planStoreLoadFailed => 'Couldn\'t reach the store.';
+
+  @override
+  String get notifPriceChangeTitle => 'Your plan\'s price is changing';
+
+  @override
+  String notifPriceChangeMessage(String date, String amount) {
+    return 'From $date, each renewal will cost $amount, VAT included.';
+  }
+
+  @override
+  String get notifPriceChangeMessageNoDetails =>
+      'A new price applies to your next renewals. See the plan page for details.';
 }
