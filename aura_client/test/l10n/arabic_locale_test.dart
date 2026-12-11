@@ -33,6 +33,7 @@ const _identicalOnPurpose = <String>{
   'planStepWithStatus', // placeholders only
   'chatDocumentResult', // placeholders only: "{name}: {message}"
   'newProjectCounter', // placeholders only: "{count} / {max}"
+  'agentActivityChip', // placeholders only: "{label} {count}"
   // Git and debugger vocabulary Egyptian developers use as-is (decision 6).
   'gitCommit', 'gitBranch', 'gitStage', 'gitUnstage', 'gitMerge', 'gitDetachedHead',
   'controlCenterMerge', 'controlCenterSquashMerge', 'coreEngineerWorkspaceBranch',
