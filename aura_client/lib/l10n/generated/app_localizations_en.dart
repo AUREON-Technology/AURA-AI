@@ -9541,4 +9541,60 @@ class AppLocalizationsEn extends AppLocalizations {
   String approvalCenterUntil(String time) {
     return 'Can be approved until $time';
   }
+
+  @override
+  String get chatStepViewTooltip => 'How much of the steps to show';
+
+  @override
+  String get chatStepViewSummary => 'Summary';
+
+  @override
+  String get chatStepViewNormal => 'Normal';
+
+  @override
+  String get chatStepViewDetailed => 'Detailed';
+
+  @override
+  String chatStepsDoneCount(int done, int total) {
+    return '$done of $total steps done';
+  }
+
+  @override
+  String chatStepsFailedCount(int count) {
+    return '$count failed';
+  }
+
+  @override
+  String chatStepsTotalTime(String seconds) {
+    return '$seconds s in all';
+  }
+
+  @override
+  String chatStepElapsed(String seconds) {
+    return '$seconds s';
+  }
+
+  @override
+  String get chatStepStatusRunning => 'Running';
+
+  @override
+  String get chatStepStatusNotFinished => 'Not finished';
+
+  @override
+  String get chatStepStatusDone => 'Done';
+
+  @override
+  String get chatStepStatusPartly => 'Partly done';
+
+  @override
+  String get chatStepStatusFailed => 'Failed';
+
+  @override
+  String get chatStepStatusSkipped => 'Skipped';
+
+  @override
+  String get chatStepStatusBlocked => 'Blocked';
+
+  @override
+  String get chatStepStatusWaiting => 'Waiting';
 }

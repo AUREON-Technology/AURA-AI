@@ -14,6 +14,7 @@ import 'package:aura_client/core/design_system/design_system.dart';
 import 'package:aura_client/core/markdown/gated_markdown_image.dart';
 
 import 'package:aura_client/core/ai/engineer/host_folders_client.dart';
+import '../../data/step_view_mode.dart';
 import '../../data/agents_repository.dart';
 import '../../data/approval_gate.dart';
 import '../../data/server_approvals.dart';
@@ -397,7 +398,12 @@ class MessageBubble extends ConsumerWidget {
                     ],
                     if (turnMeta.steps.isNotEmpty) ...[
                       const SizedBox(height: AuraSpacing.sm),
-                      StepLogPanel(steps: turnMeta.steps, live: isStreaming),
+                      StepLogPanel(
+                        steps: turnMeta.steps,
+                        live: isStreaming,
+                        mode: ref.watch(stepViewModeProvider),
+                        onModeChanged: ref.read(stepViewModeProvider.notifier).choose,
+                      ),
                     ],
                     // Only once the turn has finished: mid-stream, a step that
                     // has not completed yet is simply a step in progress.

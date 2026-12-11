@@ -16053,6 +16053,102 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Can be approved until {time}'**
   String approvalCenterUntil(String time);
+
+  /// Step list: menu choosing the view
+  ///
+  /// In en, this message translates to:
+  /// **'How much of the steps to show'**
+  String get chatStepViewTooltip;
+
+  /// Step list view: one line of counts
+  ///
+  /// In en, this message translates to:
+  /// **'Summary'**
+  String get chatStepViewSummary;
+
+  /// Step list view: the list of steps
+  ///
+  /// In en, this message translates to:
+  /// **'Normal'**
+  String get chatStepViewNormal;
+
+  /// Step list view: every step with status, kind and time
+  ///
+  /// In en, this message translates to:
+  /// **'Detailed'**
+  String get chatStepViewDetailed;
+
+  /// Step list summary line
+  ///
+  /// In en, this message translates to:
+  /// **'{done} of {total} steps done'**
+  String chatStepsDoneCount(int done, int total);
+
+  /// Step list summary: failed steps
+  ///
+  /// In en, this message translates to:
+  /// **'{count} failed'**
+  String chatStepsFailedCount(int count);
+
+  /// Step list detailed: total time of the steps
+  ///
+  /// In en, this message translates to:
+  /// **'{seconds} s in all'**
+  String chatStepsTotalTime(String seconds);
+
+  /// Step list detailed: one step's time
+  ///
+  /// In en, this message translates to:
+  /// **'{seconds} s'**
+  String chatStepElapsed(String seconds);
+
+  /// Step status
+  ///
+  /// In en, this message translates to:
+  /// **'Running'**
+  String get chatStepStatusRunning;
+
+  /// Step status: stored as running in a turn that ended
+  ///
+  /// In en, this message translates to:
+  /// **'Not finished'**
+  String get chatStepStatusNotFinished;
+
+  /// Step status
+  ///
+  /// In en, this message translates to:
+  /// **'Done'**
+  String get chatStepStatusDone;
+
+  /// Step status: degraded
+  ///
+  /// In en, this message translates to:
+  /// **'Partly done'**
+  String get chatStepStatusPartly;
+
+  /// Step status
+  ///
+  /// In en, this message translates to:
+  /// **'Failed'**
+  String get chatStepStatusFailed;
+
+  /// Step status
+  ///
+  /// In en, this message translates to:
+  /// **'Skipped'**
+  String get chatStepStatusSkipped;
+
+  /// Step status: a step it depended on failed
+  ///
+  /// In en, this message translates to:
+  /// **'Blocked'**
+  String get chatStepStatusBlocked;
+
+  /// Step status: not started
+  ///
+  /// In en, this message translates to:
+  /// **'Waiting'**
+  String get chatStepStatusWaiting;
 }
 
 class _AppLocalizationsDelegate

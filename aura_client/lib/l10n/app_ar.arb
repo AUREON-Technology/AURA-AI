@@ -2659,5 +2659,21 @@
   "approvalCenterOtherDevice": "اتطلبت من جهاز تاني",
   "approvalCenterUnknownChat": "محادثة لسه مش على الجهاز ده",
   "approvalCenterOpen": "افتح المحادثة",
-  "approvalCenterUntil": "ممكن توافق عليها لحد {time}"
+  "approvalCenterUntil": "ممكن توافق عليها لحد {time}",
+  "chatStepViewTooltip": "قد إيه من الخطوات يظهر",
+  "chatStepViewSummary": "ملخّص",
+  "chatStepViewNormal": "عادي",
+  "chatStepViewDetailed": "بالتفصيل",
+  "chatStepsDoneCount": "{done} من {total} خطوات خلصت",
+  "chatStepsFailedCount": "{count} فشلت",
+  "chatStepsTotalTime": "{seconds} ث في المجموع",
+  "chatStepElapsed": "{seconds} ث",
+  "chatStepStatusRunning": "شغّالة",
+  "chatStepStatusNotFinished": "ماخلصتش",
+  "chatStepStatusDone": "خلصت",
+  "chatStepStatusPartly": "خلصت جزئيًا",
+  "chatStepStatusFailed": "فشلت",
+  "chatStepStatusSkipped": "اتعدّت",
+  "chatStepStatusBlocked": "متوقفة",
+  "chatStepStatusWaiting": "مستنية"
 }

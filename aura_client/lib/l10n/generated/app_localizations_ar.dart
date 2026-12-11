@@ -9537,4 +9537,60 @@ class AppLocalizationsAr extends AppLocalizations {
   String approvalCenterUntil(String time) {
     return 'ممكن توافق عليها لحد $time';
   }
+
+  @override
+  String get chatStepViewTooltip => 'قد إيه من الخطوات يظهر';
+
+  @override
+  String get chatStepViewSummary => 'ملخّص';
+
+  @override
+  String get chatStepViewNormal => 'عادي';
+
+  @override
+  String get chatStepViewDetailed => 'بالتفصيل';
+
+  @override
+  String chatStepsDoneCount(int done, int total) {
+    return '$done من $total خطوات خلصت';
+  }
+
+  @override
+  String chatStepsFailedCount(int count) {
+    return '$count فشلت';
+  }
+
+  @override
+  String chatStepsTotalTime(String seconds) {
+    return '$seconds ث في المجموع';
+  }
+
+  @override
+  String chatStepElapsed(String seconds) {
+    return '$seconds ث';
+  }
+
+  @override
+  String get chatStepStatusRunning => 'شغّالة';
+
+  @override
+  String get chatStepStatusNotFinished => 'ماخلصتش';
+
+  @override
+  String get chatStepStatusDone => 'خلصت';
+
+  @override
+  String get chatStepStatusPartly => 'خلصت جزئيًا';
+
+  @override
+  String get chatStepStatusFailed => 'فشلت';
+
+  @override
+  String get chatStepStatusSkipped => 'اتعدّت';
+
+  @override
+  String get chatStepStatusBlocked => 'متوقفة';
+
+  @override
+  String get chatStepStatusWaiting => 'مستنية';
 }

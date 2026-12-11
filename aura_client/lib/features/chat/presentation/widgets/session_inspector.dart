@@ -8,6 +8,7 @@ import 'package:aura_client/l10n/l10n.dart';
 import '../../data/agents_repository.dart';
 import '../../data/chat_repository.dart';
 import '../../data/chat_session_status.dart';
+import '../../data/step_view_mode.dart';
 import '../../data/turn_meta.dart';
 import 'step_log_panel.dart';
 import 'turn_status_row.dart';
@@ -78,12 +79,12 @@ class SessionInspector extends ConsumerWidget {
             ],
           ),
         ),
-        if (reply != null) ..._details(context, reply, streaming, note),
+        if (reply != null) ..._details(context, ref, reply, streaming, note),
       ],
     );
   }
 
-  List<Widget> _details(BuildContext context, Message reply, bool streaming, TextStyle note) {
+  List<Widget> _details(BuildContext context, WidgetRef ref, Message reply, bool streaming, TextStyle note) {
     final l10n = context.l10n;
     final meta = TurnMeta.decode(reply.turnMetaJson);
     final usage = meta.usage;
@@ -125,7 +126,12 @@ class SessionInspector extends ConsumerWidget {
             if (StepLogPanel.dedupe(meta.steps).isEmpty)
               Text(l10n.chatInspectorNoSteps, style: note)
             else
-              StepLogPanel(steps: meta.steps, live: streaming),
+              StepLogPanel(
+                steps: meta.steps,
+                live: streaming,
+                mode: ref.watch(stepViewModeProvider),
+                onModeChanged: ref.read(stepViewModeProvider.notifier).choose,
+              ),
           ],
         ),
       ),
