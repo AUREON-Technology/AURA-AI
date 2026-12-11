@@ -18,6 +18,7 @@
 library;
 
 import 'package:aura_client/l10n/l10n.dart';
+import 'package:intl/intl.dart';
 
 import '../auth/desktop_oauth_client.dart' show DesktopOAuthCancelledException;
 import '../auth/sign_in_refused.dart';
@@ -30,6 +31,24 @@ import 'aura_api_error.dart';
 /// language on screen ([currentL10n]) at the moment it is built.
 String get kFeatureUnavailableTitle => currentL10n.failureFeatureUnavailableTitle;
 String get kFeatureUnavailableMessage => currentL10n.failureFeatureUnavailableMessage;
+
+/// [at] in [locale]'s own words, or the default locale's when that locale's date data is not
+/// loaded (code with no widget tree, such as a failure built before the first frame).
+String localizedDate(DateFormat Function([String? locale]) pattern, String locale, DateTime at) {
+  try {
+    return pattern(locale).format(at);
+  } on Exception {
+    return pattern().format(at);
+  }
+}
+
+/// A byte count as people read it: `30.0 MB`. Used by plan limits and the plan page.
+String formatByteSize(int n) {
+  if (n >= 1024 * 1024 * 1024) return '${(n / (1024 * 1024 * 1024)).toStringAsFixed(1)} GB';
+  if (n >= 1024 * 1024) return '${(n / (1024 * 1024)).toStringAsFixed(1)} MB';
+  if (n >= 1024) return '${(n / 1024).toStringAsFixed(0)} KB';
+  return '$n B';
+}
 
 /// The kinds of failure that deserve different words and different buttons.
 ///
@@ -160,69 +179,46 @@ class AuraFailure {
     );
   }
 
-  static const _months = [
-    'January', 'February', 'March', 'April', 'May', 'June',
-    'July', 'August', 'September', 'October', 'November', 'December',
-  ];
+  /// When used messages or tokens come back: "on December 1" in the language on screen (F-18).
+  static String _whenBack(Object? resetsAt) {
+    final l10n = currentL10n;
+    final resets = DateTime.tryParse('$resetsAt')?.toUtc();
+    if (resets == null) return l10n.failurePlanLimitNextMonth;
+    return l10n.failurePlanLimitOnDate(localizedDate(DateFormat.MMMMd, l10n.localeName, resets));
+  }
+
+  static int _count(Object? value) => value is num ? value.toInt() : int.tryParse('$value') ?? 0;
 
   static AuraFailure _planLimit(Map<String, dynamic> details, String? detail) {
-    final upgrade = 'Upgrade the plan to raise the limit.';
+    final l10n = currentL10n;
+    AuraFailure limit(String title, String message) =>
+        AuraFailure(kind: AuraFailureKind.planLimit, title: title, message: message, canRetry: false, detail: detail);
     switch (details['limit']) {
       case 'messages':
-        final resets = DateTime.tryParse('${details['resets_at']}')?.toUtc();
-        final when = resets == null ? 'next month' : 'on ${_months[resets.month - 1]} ${resets.day}';
-        return AuraFailure(
-          kind: AuraFailureKind.planLimit,
-          title: "You've used this month's messages",
-          message: 'This workspace has sent all the messages its plan includes. They come back '
-              '$when. $upgrade',
-          canRetry: false,
-          detail: detail,
-        );
+        return limit(l10n.failureMessagesTitle, l10n.failureMessagesMessage(_whenBack(details['resets_at'])));
       case 'tokens':
         // Per member, not the workspace's: a teammate may still have theirs.
-        final resets = DateTime.tryParse('${details['resets_at']}')?.toUtc();
-        final when = resets == null ? 'next month' : 'on ${_months[resets.month - 1]} ${resets.day}';
-        return AuraFailure(
-          kind: AuraFailureKind.planLimit,
-          title: "You've used this month's tokens",
-          message: 'You have used all the tokens this plan gives each member for the month. They come '
-              'back $when. $upgrade',
-          canRetry: false,
-          detail: detail,
-        );
+        return limit(l10n.failureTokensTitle, l10n.failureTokensMessage(_whenBack(details['resets_at'])));
       case 'engineer':
-        return AuraFailure(
-          kind: AuraFailureKind.planLimit,
-          title: 'The Engineer agent is on Pro and Team plans',
-          message: "This workspace's plan doesn't include it. Everything else keeps working. $upgrade",
-          canRetry: false,
-          detail: detail,
-        );
+        return limit(l10n.failureEngineerTitle, l10n.failureEngineerMessage);
       case 'storage':
-        return AuraFailure(
-          kind: AuraFailureKind.planLimit,
-          title: 'Knowledge storage is full',
-          message: 'Delete documents you no longer need to make room, or upgrade the plan for more storage.',
-          canRetry: false,
-          detail: detail,
-        );
+        return limit(l10n.failureStorageTitle, l10n.failureStorageMessage);
       case 'seats':
-        return AuraFailure(
-          kind: AuraFailureKind.planLimit,
-          title: 'This team has no free seats',
-          message: 'Remove a member or a pending invite, or add seats to the plan.',
-          canRetry: false,
-          detail: detail,
-        );
+        return limit(l10n.failureSeatsTitle, l10n.failureSeatsMessage);
+      case 'over_seats':
+        // The workspace has more members than its plan allows and is read-only until the Owner acts
+        // (D-BILL-5). Said to whoever hit it, so it names the Owner rather than "you".
+        final used = _count(details['used']);
+        final allowed = _count(details['allowed']);
+        return limit(l10n.failureOverSeatsTitle,
+            l10n.failureOverSeatsMessage(used, allowed, used > allowed ? used - allowed : 0));
+      case 'over_storage':
+        final used = _count(details['used']);
+        final allowed = _count(details['allowed']);
+        return limit(l10n.failureOverStorageTitle, l10n.failureOverStorageMessage(
+            formatByteSize(used), formatByteSize(allowed), formatByteSize(used > allowed ? used - allowed : 0)));
     }
-    return AuraFailure(
-      kind: AuraFailureKind.planLimit,
-      title: "This isn't included in your plan",
-      message: upgrade,
-      canRetry: false,
-      detail: detail,
-    );
+    return limit(l10n.failurePlanLimitTitle, l10n.failurePlanLimitUpgrade);
   }
 
   static AuraFailure _fromApiError(AuraApiError error) {

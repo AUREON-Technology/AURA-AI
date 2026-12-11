@@ -26,6 +26,7 @@ import 'widgets/session_inspector.dart';
 import 'package:aura_client/core/network/aura_failure.dart';
 import 'package:aura_client/core/network/aura_failure_view.dart';
 import 'package:aura_client/l10n/l10n.dart';
+import '../../workspaces/presentation/over_limit_banner.dart';
 import 'widgets/chat_model_chip.dart';
 
 /// "Copilot" -- chat, rebuilt on the V2 design system.
@@ -295,6 +296,9 @@ class _ChatPageState extends ConsumerState<ChatPage> {
                     AuraReadableWidth(
                       child: ServerApprovalsBanner(conversationId: activeSessionId, agentId: agentId),
                     ),
+                    // WP-6 (UX-020): a workspace over its seats or storage is read-only; say so
+                    // before a send is refused.
+                    const AuraReadableWidth(child: OverLimitChatBanner()),
                     // WP8: which folder on the user's computer an Engineer turn works in.
                     if (isEngineer) const EngineerDesktopBar(),
                     AuraReadableWidth(

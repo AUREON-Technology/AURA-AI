@@ -140,7 +140,7 @@ void main() {
   testWidgets('a store subscription on the web offers no Fawry buy or cancel', (tester) async {
     await pumpPlan(tester, web: true, billing: BillingStatus(subscription: _sub('google', 'active'), storeProducts: _apple));
     expect(find.byKey(const Key('plan-store-elsewhere')), findsOneWidget);
-    expect(find.byKey(const Key('plan-buy')), findsNothing);
+    expect(anyBuyButton, findsNothing);
     expect(find.byKey(const Key('plan-cancel')), findsNothing);
   });
 
@@ -153,9 +153,9 @@ void main() {
 
   testWidgets('no store product configured, or unknown to the store: no purchase', (tester) async {
     await pumpPlan(tester, billing: const BillingStatus());
-    expect(find.byKey(const Key('plan-billing-off')), findsOneWidget);
+    expect(find.byKey(const Key('plan-store-not-configured')), findsOneWidget);
     await pumpPlan(tester, using: FakeStore(known: false));
-    expect(find.byKey(const Key('plan-billing-off')), findsOneWidget);
+    expect(find.byKey(const Key('plan-store-product-missing')), findsOneWidget);
     expect(find.byKey(const Key('plan-store-buy')), findsNothing);
   });
 
