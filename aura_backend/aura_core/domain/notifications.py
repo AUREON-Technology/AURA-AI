@@ -41,6 +41,9 @@ class NotificationKind:
     RENEWAL_DUE = "renewal_due"
     #: A payment was missed. params: workspace_id, grace_until.
     PAYMENT_PAST_DUE = "payment_past_due"
+    #: A price or VAT increase reaches this subscription's renewals (WP-17, D-BILL-21).
+    #: params: workspace_id, plan_id, amount_piastres, effective_from.
+    PRICE_CHANGE = "price_change"
     #: The plan's message or storage allowance is used up. params: limit, plan, resets_at.
     USAGE_LIMIT_REACHED = "usage_limit_reached"
     #: An analyst's project plan waits for the person's review (ADR-065). params: task_id.
@@ -58,7 +61,8 @@ class NotificationKind:
 #: Every kind a notification may have; the settings route accepts only these.
 KINDS = (
     NotificationKind.APPROVAL_PENDING, NotificationKind.RUN_FAILED, NotificationKind.PAYMENT_RECEIVED,
-    NotificationKind.RENEWAL_DUE, NotificationKind.PAYMENT_PAST_DUE, NotificationKind.USAGE_LIMIT_REACHED,
+    NotificationKind.RENEWAL_DUE, NotificationKind.PAYMENT_PAST_DUE, NotificationKind.PRICE_CHANGE,
+    NotificationKind.USAGE_LIMIT_REACHED,
     NotificationKind.PLAN_READY, NotificationKind.TASK_FINISHED, NotificationKind.CHAT_REPLY,
     NotificationKind.SESSION_FINISHED, NotificationKind.SESSION_FAILED,
 )

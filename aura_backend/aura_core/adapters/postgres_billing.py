@@ -7,6 +7,7 @@ provider notification a no-op.
 
 from __future__ import annotations
 
+import json
 from datetime import datetime, timezone
 from typing import Any, Mapping
 
@@ -19,7 +20,14 @@ __all__ = ["PostgresBillingLocks", "PostgresSubscriptionStore", "PostgresPayment
 _SUB = ("workspace_id, plan_id, seats, status, provider, period_start, period_end, grace_until, "
         "card_token, customer_profile_id, updated_at, last_payment_id")
 _PAY = ("id, workspace_id, plan_id, seats, amount_piastres, method, purpose, status, provider_ref, "
-        "reference_number, created_at, expires_at, paid_at")
+        "reference_number, created_at, expires_at, paid_at, pricing")
+
+
+def _pricing(value: Any) -> Mapping | None:
+    """``aura_payments.pricing`` (revision 0052) comes back as JSON text unless a codec is set."""
+    if value is None:
+        return None
+    return json.loads(value) if isinstance(value, (str, bytes)) else dict(value)
 
 
 def _utc(value: datetime | None) -> datetime | None:
@@ -45,7 +53,7 @@ def _pay(row: Mapping[str, Any]) -> Payment:
         amount_piastres=int(row["amount_piastres"]), method=row["method"], purpose=row["purpose"],
         status=PaymentStatus(row["status"]), provider_ref=row["provider_ref"],
         reference_number=row["reference_number"], created_at=_utc(row["created_at"]),
-        expires_at=_utc(row["expires_at"]), paid_at=_utc(row["paid_at"]),
+        expires_at=_utc(row["expires_at"]), paid_at=_utc(row["paid_at"]), pricing=_pricing(row["pricing"]),
     )
 
 
@@ -102,11 +110,12 @@ class PostgresPaymentStore:
         pool = await self._pool._get_pool()
         async with pool.acquire() as conn:
             await conn.execute(
-                f"INSERT INTO aura_payments ({_PAY}) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13) "
+                f"INSERT INTO aura_payments ({_PAY}) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14::jsonb) "
                 "ON CONFLICT (id) DO UPDATE SET reference_number = EXCLUDED.reference_number, "
                 "provider_ref = EXCLUDED.provider_ref",
                 p.id, p.workspace_id, p.plan_id, p.seats, p.amount_piastres, p.method, p.purpose, p.status.value,
                 p.provider_ref, p.reference_number, p.created_at, p.expires_at, p.paid_at,
+                None if p.pricing is None else json.dumps(dict(p.pricing), sort_keys=True),
             )
 
     async def get(self, payment_id: str) -> Payment | None:

@@ -108,6 +108,10 @@ class Payment:
     created_at: datetime
     expires_at: datetime | None
     paid_at: datetime | None = None
+    #: How the amount was made (WP-17, D-BILL-19): list net, discount and its source, net, VAT rate,
+    #: VAT, gross, and any proration. ``None`` for payments made before pricing was editable, or
+    #: recorded offline. Kept with the payment, so a receipt or a refund is exact whatever changes.
+    pricing: Mapping | None = None
 
 
 def load_prices(raw_json: str) -> Mapping[str, int]:

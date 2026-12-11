@@ -3049,6 +3049,19 @@ def build_router(container: Any, *, authenticator: Any, rate_limiter: Any = None
         JSONResponse=JSONResponse,
     )
 
+    from .admin_pricing import register_pricing_ops
+
+    # WP-17: prices, VAT, sales and workspace discounts, edited from the console (D-BILL-18..25).
+    register_pricing_ops(
+        router,
+        container,
+        principal=principal,
+        require_super_admin=require_super_admin,
+        idempotent=idempotent,
+        Depends=Depends,
+        JSONResponse=JSONResponse,
+    )
+
     from .shared_conversations import register_sharing_ops
 
     register_sharing_ops(router, container, principal=principal, Depends=Depends,

@@ -326,8 +326,10 @@ class TestPlans:
         by_id = {p["id"]: p for p in body["plans"]}
         assert {"free", "pro", "team"} <= set(by_id)
         for plan in by_id.values():
+            # WP-17 added the price before checkout (null while billing is off) and any running sale.
             assert set(plan) == {"id", "messages_per_month", "messages_pooled_per_seat", "engineer", "storage_bytes",
-                                 "tokens_per_user_per_month", "min_seats", "max_seats", "workspace_kinds"}
+                                 "tokens_per_user_per_month", "min_seats", "max_seats", "workspace_kinds",
+                                 "price_piastres", "price_per_seat", "sale_percent"}
             assert isinstance(plan["tokens_per_user_per_month"], int)
         assert by_id["free"]["tokens_per_user_per_month"] > 0
         assert by_id["free"]["engineer"] is False and by_id["pro"]["messages_per_month"] > by_id["free"]["messages_per_month"]
