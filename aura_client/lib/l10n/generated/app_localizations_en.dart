@@ -9520,4 +9520,25 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get notifPriceChangeMessageNoDetails =>
       'A new price applies to your next renewals. See the plan page for details.';
+
+  @override
+  String get approvalCenterHeader => 'Waiting for your answer';
+
+  @override
+  String get approvalCenterNote =>
+      'None of these has run. Open the chat to approve or refuse each one there.';
+
+  @override
+  String get approvalCenterOtherDevice => 'Raised on another device';
+
+  @override
+  String get approvalCenterUnknownChat => 'A chat not on this device yet';
+
+  @override
+  String get approvalCenterOpen => 'Open chat';
+
+  @override
+  String approvalCenterUntil(String time) {
+    return 'Can be approved until $time';
+  }
 }

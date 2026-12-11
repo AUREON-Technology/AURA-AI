@@ -10417,5 +10417,17 @@
   "notifPriceChangeMessage": "From {date}, each renewal will cost {amount}, VAT included.",
   "@notifPriceChangeMessage": {"description": "In-app notification price_change", "placeholders": {"date": {"type": "String"}, "amount": {"type": "String"}}},
   "notifPriceChangeMessageNoDetails": "A new price applies to your next renewals. See the plan page for details.",
-  "@notifPriceChangeMessageNoDetails": {"description": "price_change without its amount or date"}
+  "@notifPriceChangeMessageNoDetails": {"description": "price_change without its amount or date"},
+  "approvalCenterHeader": "Waiting for your answer",
+  "@approvalCenterHeader": {"description": "Approval center: section of held calls across chats"},
+  "approvalCenterNote": "None of these has run. Open the chat to approve or refuse each one there.",
+  "@approvalCenterNote": {"description": "Approval center: says the held calls have not run and where to answer them"},
+  "approvalCenterOtherDevice": "Raised on another device",
+  "@approvalCenterOtherDevice": {"description": "Approval center: the call is held by the server, not on this device"},
+  "approvalCenterUnknownChat": "A chat not on this device yet",
+  "@approvalCenterUnknownChat": {"description": "Approval center: title when this device has no messages for the chat"},
+  "approvalCenterOpen": "Open chat",
+  "@approvalCenterOpen": {"description": "Approval center: button that opens the chat holding the call"},
+  "approvalCenterUntil": "Can be approved until {time}",
+  "@approvalCenterUntil": {"description": "Approval center: when the held call stops being approvable", "placeholders": {"time": {"type": "String"}}}
 }

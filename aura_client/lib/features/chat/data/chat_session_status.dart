@@ -57,7 +57,7 @@ ChatSessionStatus chatSessionStatusFrom({
   final reply = latestAssistant;
   if (reply == null) return ChatSessionStatus.completed;
   final meta = TurnMeta.decode(reply.turnMetaJson);
-  if (_heldHere(reply, meta, now)) return ChatSessionStatus.needsAttention;
+  if (heldOnThisDevice(reply, meta, now)) return ChatSessionStatus.needsAttention;
   if (isChatConnectionErrorText(reply.content) || isChatRefusedText(reply.content)) {
     return ChatSessionStatus.failed;
   }
@@ -65,7 +65,9 @@ ChatSessionStatus chatSessionStatusFrom({
   return ChatSessionStatus.completed;
 }
 
-bool _heldHere(Message reply, TurnMeta meta, DateTime now) =>
+/// Whether [reply] holds calls this device can still answer: raised, not yet decided, and inside
+/// the server's window ([kHeldTurnTtl]).
+bool heldOnThisDevice(Message reply, TurnMeta meta, DateTime now) =>
     meta.pendingToolCalls.isNotEmpty &&
     !meta.confirmationResolved &&
     reply.createdAt.isAfter(now.subtract(kHeldTurnTtl));

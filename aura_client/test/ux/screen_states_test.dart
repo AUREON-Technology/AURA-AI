@@ -14,6 +14,7 @@ import 'package:aura_client/core/database/database_provider.dart';
 import 'package:aura_client/core/design_system/design_system.dart';
 import 'package:aura_client/core/network/aura_failure_view.dart';
 import 'package:aura_client/core/security/encryption_service.dart';
+import 'package:aura_client/features/approvals/data/held_approvals.dart';
 import 'package:aura_client/features/approvals/data/approvals_history.dart';
 import 'package:aura_client/features/approvals/presentation/approvals_page.dart';
 import 'package:aura_client/features/chat/data/active_agent.dart';
@@ -268,6 +269,7 @@ void main() {
         ProviderScope(
           overrides: [
             approvalsHistoryClientProvider.overrideWithValue(_EmptyHistory()),
+            heldApprovalsProvider.overrideWithValue(const []),
           ],
           child: _app(const ApprovalsPage()),
         ),

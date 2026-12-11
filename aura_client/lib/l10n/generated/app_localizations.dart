@@ -16017,6 +16017,42 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'A new price applies to your next renewals. See the plan page for details.'**
   String get notifPriceChangeMessageNoDetails;
+
+  /// Approval center: section of held calls across chats
+  ///
+  /// In en, this message translates to:
+  /// **'Waiting for your answer'**
+  String get approvalCenterHeader;
+
+  /// Approval center: says the held calls have not run and where to answer them
+  ///
+  /// In en, this message translates to:
+  /// **'None of these has run. Open the chat to approve or refuse each one there.'**
+  String get approvalCenterNote;
+
+  /// Approval center: the call is held by the server, not on this device
+  ///
+  /// In en, this message translates to:
+  /// **'Raised on another device'**
+  String get approvalCenterOtherDevice;
+
+  /// Approval center: title when this device has no messages for the chat
+  ///
+  /// In en, this message translates to:
+  /// **'A chat not on this device yet'**
+  String get approvalCenterUnknownChat;
+
+  /// Approval center: button that opens the chat holding the call
+  ///
+  /// In en, this message translates to:
+  /// **'Open chat'**
+  String get approvalCenterOpen;
+
+  /// Approval center: when the held call stops being approvable
+  ///
+  /// In en, this message translates to:
+  /// **'Can be approved until {time}'**
+  String approvalCenterUntil(String time);
 }
 
 class _AppLocalizationsDelegate

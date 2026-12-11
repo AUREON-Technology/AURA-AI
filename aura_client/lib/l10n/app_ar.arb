@@ -2653,5 +2653,11 @@
   "planStoreLoadFailed": "مقدرناش نوصل للمتجر.",
   "notifPriceChangeTitle": "سعر باقتك هيتغيّر",
   "notifPriceChangeMessage": "من {date}، كل تجديد هيكلّف {amount} شامل الضريبة.",
-  "notifPriceChangeMessageNoDetails": "فيه سعر جديد هيتطبّق على التجديدات الجاية. شوف صفحة الباقة للتفاصيل."
+  "notifPriceChangeMessageNoDetails": "فيه سعر جديد هيتطبّق على التجديدات الجاية. شوف صفحة الباقة للتفاصيل.",
+  "approvalCenterHeader": "مستنية ردّك",
+  "approvalCenterNote": "ولا واحدة من دول اتنفّذت. افتح المحادثة عشان توافق أو ترفض كل واحدة هناك.",
+  "approvalCenterOtherDevice": "اتطلبت من جهاز تاني",
+  "approvalCenterUnknownChat": "محادثة لسه مش على الجهاز ده",
+  "approvalCenterOpen": "افتح المحادثة",
+  "approvalCenterUntil": "ممكن توافق عليها لحد {time}"
 }

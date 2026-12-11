@@ -9516,4 +9516,25 @@ class AppLocalizationsAr extends AppLocalizations {
   @override
   String get notifPriceChangeMessageNoDetails =>
       'فيه سعر جديد هيتطبّق على التجديدات الجاية. شوف صفحة الباقة للتفاصيل.';
+
+  @override
+  String get approvalCenterHeader => 'مستنية ردّك';
+
+  @override
+  String get approvalCenterNote =>
+      'ولا واحدة من دول اتنفّذت. افتح المحادثة عشان توافق أو ترفض كل واحدة هناك.';
+
+  @override
+  String get approvalCenterOtherDevice => 'اتطلبت من جهاز تاني';
+
+  @override
+  String get approvalCenterUnknownChat => 'محادثة لسه مش على الجهاز ده';
+
+  @override
+  String get approvalCenterOpen => 'افتح المحادثة';
+
+  @override
+  String approvalCenterUntil(String time) {
+    return 'ممكن توافق عليها لحد $time';
+  }
 }
