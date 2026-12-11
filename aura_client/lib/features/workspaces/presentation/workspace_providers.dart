@@ -88,7 +88,9 @@ void showFailure(BuildContext context, Object error) {
   AuraSnackbar.show(context, message: failureText(error), kind: AuraSnackbarKind.error);
 }
 
-Future<bool> confirm(BuildContext context, {required String title, required String body, required String action, bool destructive = false}) async {
+/// [warning]: shown under [body], set apart, for what the person must act on elsewhere.
+Future<bool> confirm(BuildContext context,
+    {required String title, required String body, required String action, bool destructive = false, String? warning}) async {
   final answer = await showDialog<bool>(
     context: context,
     builder: (dialogContext) => AuraDialog(
@@ -97,7 +99,15 @@ Future<bool> confirm(BuildContext context, {required String title, required Stri
       cancelLabel: context.l10n.cancel,
       confirmDestructive: destructive,
       onConfirm: () => Navigator.of(dialogContext).pop(true),
-      child: Text(body),
+      child: warning == null
+          ? Text(body)
+          : Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Text(body),
+              const SizedBox(height: AuraSpacing.md),
+              Text(warning,
+                  key: const Key('confirm-warning'),
+                  style: TextStyle(color: Theme.of(context).colorScheme.error, fontWeight: FontWeight.w600)),
+            ]),
     ),
   );
   return answer == true;

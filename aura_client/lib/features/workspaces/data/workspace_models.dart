@@ -230,6 +230,22 @@ class BillingStatus {
       );
 }
 
+/// What the delete confirmation must say (FR-030, D-BILL-3): an App Store / Google Play
+/// subscription the store keeps charging after the team is gone, and which store cancels it.
+@immutable
+class DeletionCheck {
+  const DeletionCheck({this.storeSubscriptionLive = false, this.store});
+  final bool storeSubscriptionLive;
+
+  /// `apple` or `google` while [storeSubscriptionLive].
+  final String? store;
+
+  factory DeletionCheck.fromJson(Map<String, dynamic> json) => DeletionCheck(
+        storeSubscriptionLive: json['store_subscription_live'] == true,
+        store: json['store'] as String?,
+      );
+}
+
 @immutable
 class Checkout {
   const Checkout({required this.paymentId, required this.amountPiastres, this.referenceNumber, this.expiresAt});

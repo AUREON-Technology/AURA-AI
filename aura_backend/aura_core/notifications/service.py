@@ -24,6 +24,14 @@ logger = logging.getLogger("aura.notifications")
 #: An email is sent from inside billing locks: a slow or silent SMTP host must not hold them
 #: (review F1#3). The thread finishes on its own; nobody waits for it.
 SEND_TIMEOUT_S = 10.0
+#: Where a store subscription is cancelled (D-BILL-3): the store, never AURA, stops its renewals.
+STORE_NAMES = {"apple": "the App Store", "google": "Google Play"}
+STORE_CANCEL_STEPS = {
+    "apple": "on your iPhone or iPad open Settings, tap your name, then Subscriptions, choose AURA "
+             "and tap Cancel Subscription.",
+    "google": "open the Google Play app, tap your profile picture, then Payments & subscriptions, "
+              "Subscriptions, choose AURA and tap Cancel subscription.",
+}
 
 
 def _egp(piastres: int) -> str:
@@ -125,6 +133,20 @@ class Notifier:
             f"{_date(grace_until)}; after that the workspace returns to the Free plan. Nothing is "
             "deleted.\n\nTo keep your plan, pay the way you did before and send the receipt to AURA "
             "support, who will record it.\n"
+        ))
+
+    async def store_subscription_on_delete(self, to: str, workspace_name: str, store: str) -> None:
+        """The workspace is being deleted while an App Store / Google Play subscription still runs
+        (owner decision D-BILL-3, FR-031): the store keeps charging until it is cancelled there."""
+        name = _one_line(workspace_name, 60)
+        store_name = STORE_NAMES.get(store, "your app store")
+        where = STORE_CANCEL_STEPS.get(store, "cancel it in the store where you bought it.")
+        await self._send(to, f"Cancel your subscription for {name} in {store_name}", "store_sub_on_delete", (
+            f"The team \"{name}\" is being deleted on AURA, but its subscription was bought through "
+            f"{store_name}. Deleting the team does not cancel it: the store keeps charging you until "
+            "you cancel it there.\n\n"
+            f"To cancel: {where}\n\n"
+            "Refunds for charges made by the store go through the store's own process.\n"
         ))
 
     async def sign_in_invite(self, to: str, inviter_email: str | None) -> None:
