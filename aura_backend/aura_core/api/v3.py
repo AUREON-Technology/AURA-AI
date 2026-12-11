@@ -520,7 +520,9 @@ def build_router(container: Any, *, authenticator: Any, rate_limiter: Any = None
                 turn = replace(turn, capabilities=tuple(
                     c for c in turn.capabilities if c not in ("engineer_agent", ENGINEER_VIA_PLAN)))
         try:
-            # Tokens first: a person over their monthly tokens must not use up a message too.
+            # A workspace over its seats or storage is read-only (D-BILL-5/6). Then tokens: a person
+            # over their monthly tokens must not use up a message too.
+            await plans.require_within_limits(workspace_id)
             user = caller.user_id.value
             period = await plans.admit_tokens(workspace_id, user)
             reservation = await plans.admit_message(workspace_id)
@@ -1095,6 +1097,19 @@ def build_router(container: Any, *, authenticator: Any, rate_limiter: Any = None
                         approval_ids=payload.approval_ids),
             caller, request,
         )
+        # D-BILL-7: replanning is model work, so its tokens count against the person's monthly
+        # allowance and a read-only or over-token workspace is refused (402) -- but it continues
+        # one request, so it takes no message unit.
+        workspace_id = await plans.metered_workspace(caller) if plans is not None else None
+        if workspace_id is not None:
+            try:
+                await plans.require_within_limits(workspace_id)
+                period = await plans.admit_tokens(workspace_id, caller.user_id.value)
+            except PlanLimitError as exc:
+                await notify_plan_limit(caller, exc)
+                raise
+            count_tokens, _admit_child = plans.charge_hooks(workspace_id, caller.user_id.value, period)
+            turn = replace(turn, on_tokens=count_tokens)
         result = await container.kernel.revise_held_plan(turn)
         body = result.as_dict()
         if "approval_ids" in result.extra:

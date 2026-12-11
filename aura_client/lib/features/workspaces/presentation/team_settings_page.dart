@@ -149,8 +149,24 @@ class _TeamBody extends ConsumerWidget {
             label: l10n.teamDelete,
             variant: AuraButtonVariant.destructive,
             onPressed: () async {
+              // An App Store / Google Play subscription outlives the team and keeps charging until
+              // it is cancelled in the store: the server says whether there is one, and the
+              // confirmation says so and where to cancel (D-BILL-3). Without that answer, no delete.
+              final DeletionCheck check;
+              try {
+                check = await client.deletionCheck(workspace.id);
+              } catch (error) {
+                if (context.mounted) showFailure(context, error);
+                return;
+              }
+              if (!context.mounted) return;
+              final warning = !check.storeSubscriptionLive
+                  ? null
+                  : check.store == 'apple'
+                      ? l10n.teamDeleteStoreWarningApple
+                      : l10n.teamDeleteStoreWarningGoogle;
               if (!await confirm(context, title: l10n.teamDelete, body: l10n.teamDeleteConfirm(workspace.name),
-                  action: l10n.teamDelete, destructive: true)) {
+                  action: l10n.teamDelete, destructive: true, warning: warning)) {
                 return;
               }
               await endMembership(() => client.deleteTeam(workspace.id));

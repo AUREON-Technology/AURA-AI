@@ -10,17 +10,21 @@
   without Apple's pinned signature or Google's push token (403), a malformed body is 400, and a
   store that is not configured is 503 -- never a 500 or a state change.
 * SuperAdmin: run the renewal / grace / reconciliation cycle (the Railway cron runs
-  ``scripts/run_billing_cycle.py`` instead).
+  ``scripts/run_billing_cycle.py`` instead); the Customers page, extend grace, offline payments,
+  and (WP-11) one workspace's payment history and the payments held for review.
 
-Every route answers 503 ``billing_unavailable`` until ``AURA_BILLING_ENABLED`` is set.
+Every route answers 503 ``billing_unavailable`` until ``AURA_BILLING_ENABLED`` is set -- the
+SuperAdmin routes too, after their role check (WP-12): with billing off the cycle does not run
+(``scripts/run_billing_cycle.py`` skips), so a payment recorded or a grace extended then would never
+be renewed or expired. A plain user still gets 403, never a hint of it.
 """
 
 # No `from __future__ import annotations`: request models are defined inside the register
 # function, and FastAPI must resolve their annotations at decoration time (as in v3.py).
-from datetime import date
+from datetime import date, datetime
 from typing import Any, Callable
 
-from ..domain.billing import PER_SEAT_PLANS, BillingUnavailableError, PaymentStatus
+from ..domain.billing import PER_SEAT_PLANS, BillingUnavailableError
 from ..domain.errors import (
     AuthenticationError,
     AuthorizationError,
@@ -185,12 +189,9 @@ def register_billing_ops(
             raise AuthorizationError("only the workspace owner can buy a plan")
         # A Fawry reference that can still be paid would, once paid, turn the store subscription
         # into a Fawry one while the store kept charging (SaaS P1-F2b review #2).
-        now = billing.clock.now()
-        for payment in await billing.payments.for_workspace(workspace_id, limit=10):
-            waiting = payment.status is PaymentStatus.RECEIVED or (
-                payment.status is PaymentStatus.PENDING and (payment.expires_at is None or payment.expires_at > now))
-            if waiting:
-                raise ConflictError("a payment is waiting for this workspace; try again once it is paid or has expired")
+        # Every one, not the newest few: an older reference outlives later ones that expired (F-21).
+        if await billing.payments.payable(workspace_id, now=billing.clock.now()):
+            raise ConflictError("a payment is waiting for this workspace; try again once it is paid or has expired")
         token = await stores.issue_token(str(caller.user_id), workspace_id)
         if caller.email and billing.contacts is not None:
             await billing.contacts.put(workspace_id, caller.email, billing.clock.now(), set_by=str(caller.user_id))
@@ -272,6 +273,7 @@ def register_billing_ops(
     async def list_customers(limit: int = 50, after: str | None = None, caller=Depends(principal)) -> JSONResponse:
         """The console's read-only Customers page (SaaS P1-F1)."""
         require_super_admin(caller)
+        require_enabled()
         body = await billing.customers(max(1, min(limit, 200)), after)
         # What an operator can sell, with its list price, so "record a payment" can offer the plans
         # that fit a workspace and prefill the amount (even before there is a first customer).
@@ -285,17 +287,83 @@ def register_billing_ops(
         ]
         return JSONResponse(content=body)
 
+    class PaymentView(BaseModel):
+        """One payment as the console shows it (``BillingService._payment_view``)."""
+
+        id: str
+        workspace_id: str | None
+        plan: str
+        seats: int
+        amount_piastres: int
+        #: ``PAYATFAWRY``, ``CARD``, a store, or ``OFFLINE:<kind>`` for a payment recorded by hand.
+        method: str
+        #: ``initial`` or ``renewal``.
+        purpose: str
+        status: str
+        #: Status ``mismatch``: the money is held, activating nothing, until a person acts.
+        held: bool
+        #: Fawry's reference code, or the receipt / transfer number of an offline payment.
+        reference: str | None
+        created_at: str
+        expires_at: str | None
+        paid_at: str | None
+        #: How the amount was made (WP-17); absent for older and offline payments.
+        pricing: dict | None
+
+    class PaymentHistory(BaseModel):
+        workspace_id: str
+        workspace_name: str | None
+        payments: list[PaymentView]
+        #: The id to pass as ``before`` for the next page; null on the last one.
+        next: str | None
+
+    class HeldPayment(BaseModel):
+        #: ``mismatch`` (amount differed), ``needs_review`` (held for a person) or ``credited``
+        #: (arrived late, turned into extra days on the current plan).
+        kind: str
+        at: str
+        workspace_id: str | None
+        workspace_name: str | None
+        payment_id: str | None
+        #: Why, from the audit event: reason, amounts, days credited, plans.
+        detail: dict
+        payment: PaymentView | None
+
+    class HeldPayments(BaseModel):
+        held: list[HeldPayment]
+        #: The time to pass as ``before`` for the next page; null on the last one.
+        next: str | None
+
+    @router.get("/admin/customers/{workspace_id}/payments", response_model=PaymentHistory)
+    async def customer_payments(workspace_id: str, limit: int = 50, before: str | None = None,
+                                caller=Depends(principal)) -> JSONResponse:
+        """WP-11 (FR-052): one workspace's payment history, newest first. Read-only."""
+        require_super_admin(caller)
+        require_enabled()
+        if before is not None and not 1 <= len(before) <= 80:
+            raise ValidationError("before must name a payment")
+        return JSONResponse(content=await billing.payment_history(workspace_id, max(1, min(limit, 200)), before))
+
+    @router.get("/admin/billing/held", response_model=HeldPayments)
+    async def held_payments(limit: int = 50, before: datetime | None = None, caller=Depends(principal)) -> JSONResponse:
+        """WP-11 (FR-052): payments held or credited for a person to look at, across workspaces."""
+        require_super_admin(caller)
+        require_enabled()
+        return JSONResponse(content=await billing.held_payments(max(1, min(limit, 200)), before))
+
     # Keyed (audit AUD-12): extending grace moves `grace_until` forward from `max(grace_until, now)`
     # on every call, so a resend after a lost answer would extend it twice.
     @router.post("/admin/customers/{workspace_id}/extend-grace", dependencies=idempotent)
     async def extend_grace(workspace_id: str, payload: GraceRequest, caller=Depends(principal)) -> JSONResponse:
         require_super_admin(caller)
+        require_enabled()
         return JSONResponse(content=await billing.extend_grace(str(caller.user_id), workspace_id, payload.days))
 
     @router.post("/admin/customers/{workspace_id}/record-payment", dependencies=[Depends(require_step_up), *idempotent])
     async def record_offline_payment(workspace_id: str, payload: OfflinePaymentRequest, caller=Depends(principal)) -> JSONResponse:
         """SaaS P1-G: the operator records a payment received outside the system. Audited."""
         require_super_admin(caller)
+        require_enabled()
         return JSONResponse(content=await billing.record_offline_payment(
             caller.email or str(caller.user_id), workspace_id, plan_id=payload.plan, seats=payload.seats,
             amount_piastres=payload.amount_piastres, method=payload.method, reference=payload.reference,
@@ -306,6 +374,7 @@ def register_billing_ops(
     async def void_offline_payment(workspace_id: str, payload: VoidPaymentRequest, caller=Depends(principal)) -> JSONResponse:
         """SaaS P1-G: undo an offline payment entered by mistake. Audited; the plan returns to Free."""
         require_super_admin(caller)
+        require_enabled()
         return JSONResponse(content=await billing.void_offline_payment(
             caller.email or str(caller.user_id), workspace_id, payload.payment_id, payload.reason))
 

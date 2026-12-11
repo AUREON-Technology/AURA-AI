@@ -235,6 +235,8 @@ COVERED = {
         "TestApprovals::test_bob_cannot_reject_alices_approval",
     ("DELETE", "/api/v3/workspaces/{workspace_id}"):
         "TestWorkspaces::test_bob_cannot_delete_alices_team",
+    ("GET", "/api/v3/workspaces/{workspace_id}/deletion-check"):
+        "TestWorkspaces::test_bob_cannot_read_alices_deletion_check",
     ("GET", "/api/v3/workspaces/{workspace_id}/members"):
         "TestWorkspaces::test_bob_cannot_list_alices_members",
     ("PATCH", "/api/v3/workspaces/{workspace_id}/members/{user_id}"):
@@ -1215,6 +1217,11 @@ class TestWorkspaces:
     def test_bob_cannot_delete_alices_team(self, client, team) -> None:
         self._refused(client.delete(f"/api/v3/workspaces/{team[0]}", headers=AUTH_B))
         assert self._unchanged(client, team[0])
+
+    def test_bob_cannot_read_alices_deletion_check(self, client, team) -> None:
+        response = client.get(f"/api/v3/workspaces/{team[0]}/deletion-check", headers=AUTH_B)
+        self._refused(response)
+        assert "store_subscription_live" not in response.text
 
     def test_bob_cannot_list_alices_members(self, client, team) -> None:
         response = client.get(f"/api/v3/workspaces/{team[0]}/members", headers=AUTH_B)

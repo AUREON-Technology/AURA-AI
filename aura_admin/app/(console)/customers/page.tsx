@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useEffect, useId, useMemo, useState } from "react";
 
 import { ConfirmDialog } from "@/components/confirm-dialog";
@@ -13,6 +14,7 @@ import { PageHeader } from "@/components/ui/page-header";
 import { Table, TableBody, TableCell, TableEmpty, TableHead, TableHeader, TableRow, TableSkeleton } from "@/components/ui/table";
 import { api, fetchMe } from "@/lib/api";
 import { StepUp } from "@/lib/control";
+import { paymentsHref } from "@/lib/payments";
 import { useI18n } from "@/lib/i18n/context";
 import type { MessageKey } from "@/lib/i18n";
 import type { BillingCycleResult, Customer, CustomersPage, Me, SellablePlan } from "@/lib/types";
@@ -26,7 +28,7 @@ const GRACE_PROVIDERS = new Set(["fawry", "manual"]);
 const BEHIND = new Set(["past_due", "grace", "expired"]);
 
 function statusTone(status: string) {
-  if (status === "active" || status === "trialing") return "ok" as const;
+  if (status === "active") return "ok" as const;
   if (status === "past_due" || status === "grace") return "warn" as const;
   if (status === "expired" || status === "canceled") return "bad" as const;
   return "neutral" as const;
@@ -193,6 +195,10 @@ export default function CustomersPage() {
         actions={
           allowed ? (
             <>
+              {/* WP-11: payments held for a person, across workspaces (GET /admin/billing/held). */}
+              <Link href="/customers/held" className="self-center text-[13px] underline">
+                {t("customers.heldLink")}
+              </Link>
               {/* POST /admin/billing/run-cycle: the scheduled renewal pass, on demand. Super Admin;
                   the gateway answers 503 when billing is off on this deployment, shown in the dialog. */}
               <ConfirmDialog
@@ -304,7 +310,15 @@ export default function CustomersPage() {
                     )}
                   </TableCell>
                   <TableCell>
-                    <div className="flex justify-end gap-2">
+                    <div className="flex items-center justify-end gap-2">
+                      {/* WP-11: this workspace's payment history. A link, not a button: it changes nothing. */}
+                      <Link
+                        href={paymentsHref(row.workspace_id)}
+                        aria-label={t("customers.paymentsFor", { name: row.workspace_name || row.workspace_id })}
+                        className="text-[13px] underline"
+                      >
+                        {t("customers.payments")}
+                      </Link>
                       {GRACE_PROVIDERS.has(row.provider) && BEHIND.has(row.status) ? (
                         <GraceAction row={row} onDone={(until) => graceExtended(row.workspace_id, until)} />
                       ) : null}

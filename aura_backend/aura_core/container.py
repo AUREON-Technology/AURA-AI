@@ -252,6 +252,9 @@ class Container:
         self.billing = self._build_billing()
         # F41: an owner transfer forgets the old owner's saved card before ownership moves.
         self.tenancy.owner_changing = self.billing.forget_card
+        # D-BILL-3: deleting a team with a live store subscription warns first and emails the contact.
+        self.tenancy.store_subscription = self.billing.live_store_subscription
+        self.tenancy.deleting = self.billing.workspace_deleting
         self.store_billing = self._build_store_billing()
 
         self.providers = build_providers(
@@ -2091,7 +2094,8 @@ class Container:
             )
 
             url = self.settings.infrastructure.database_url
-            subscriptions: Any = PostgresSubscriptionStore(url, pool=self._postgres_pool())
+            # The card on file is sealed at rest with the shared field cipher (SEC-002, 0053).
+            subscriptions: Any = PostgresSubscriptionStore(url, pool=self._postgres_pool(), cipher=self._field_cipher())
             payments: Any = PostgresPaymentStore(url, pool=self._postgres_pool())
             # Advisory locks: one settle per workspace and one cycle at a time across every
             # gateway worker and the cron process (review D1#2/#6).
@@ -2110,7 +2114,8 @@ class Container:
             from .adapters.pricing import InMemoryPricingStore
 
             subscriptions, payments, locks = InMemorySubscriptionStore(), InMemoryPaymentStore(), InMemoryBillingLocks()
-            contacts = InMemoryBillingContactStore()
+            # Mirrors 0027's ON DELETE CASCADE: a deleted workspace has no billing contact.
+            contacts = InMemoryBillingContactStore(workspace_exists=self.tenancy.store.get_workspace)
             pricing_store = InMemoryPricingStore()
         if billing.fawry_configured:
             from .adapters.fawry import FawryPaymentProvider

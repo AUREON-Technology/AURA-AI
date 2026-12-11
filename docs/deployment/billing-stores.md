@@ -109,7 +109,9 @@ You → Plan, on iOS and Android, for the Owner of a **personal** workspace:
 2. **Upgrade to Pro · <store price>** asks AURA for a binding token, then opens the store's sheet
    with it, passed through `in_app_purchase` 3.3.1:
    - on iOS, StoreKit 2 `appAccountToken`;
-   - on Android, `obfuscatedAccountId`.
+   - on Android, `obfuscatedAccountId`. The Play Developer API returns it as
+     `externalAccountIdentifiers.obfuscatedExternalAccountId`, which is what the backend reads
+     (ADR-034 §9).
 3. When the store confirms, the app finishes the transaction and checks `GET …/billing` every
    3 s, for one minute, until the subscription's `provider` is that store and it is `active`.
    If the notification is slower than that, the page says the plan will update in a few minutes;

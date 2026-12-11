@@ -126,6 +126,41 @@ async def test_pending_and_recent(stores) -> None:
         [p.id for p in await payments.for_workspace(ws, limit=2)] == ["done", "new"]
 
 
+async def test_history_pages_back_past_a_payment_even_on_a_tie(stores) -> None:
+    """WP-11: ``before`` pages by (created_at, id), so two payments made in the same instant are
+    neither skipped nor repeated; another workspace's payments never appear."""
+    _s, payments, (ws, other) = stores
+    for pid, at in (("a", T0 - timedelta(hours=2)), ("b", T0), ("c", T0), ("d", T0 + timedelta(hours=1))):
+        await payments.put(_payment(ws, pid, created_at=at))
+    await payments.put(_payment(other, "x", created_at=T0))
+    seen, cursor = [], None
+    while True:
+        page = await payments.for_workspace(ws, limit=2, before=cursor)
+        seen += [p.id for p in page]
+        if len(page) < 2:
+            break
+        cursor = page[-1]
+    assert seen == ["d", "c", "b", "a"]
+
+
+async def test_payable_is_received_or_unexpired_pending(stores) -> None:
+    """WP-12 (F-21): every payment that can still become money, however old, and nothing else."""
+    _s, payments, (ws, other) = stores
+    now = T0 + timedelta(days=1)
+    rows = {
+        "pending-live": dict(expires_at=now + timedelta(seconds=1), created_at=T0 - timedelta(days=9)),
+        "pending-no-expiry": dict(expires_at=None),
+        "pending-lapsed": dict(expires_at=now),
+        "received": dict(status=PaymentStatus.RECEIVED, expires_at=now - timedelta(days=1)),
+        "paid": dict(status=PaymentStatus.PAID),
+        "failed": dict(status=PaymentStatus.FAILED, expires_at=now + timedelta(days=1)),
+    }
+    for pid, fields in rows.items():
+        await payments.put(_payment(ws, pid, **fields))
+    await payments.put(_payment(other, "elsewhere", expires_at=None))
+    assert {p.id for p in await payments.payable(ws, now=now)} == {"pending-live", "pending-no-expiry", "received"}
+
+
 async def test_mark_from_an_expected_status_keeps_paid_at(stores) -> None:
     """Review D1#3/#4: pending -> received -> paid; a late payment from expired; paid_at survives."""
     _s, payments, (ws, _) = stores
