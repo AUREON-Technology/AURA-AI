@@ -9841,4 +9841,18 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String get ideTasksActivity => 'كل نشاط الوكلا';
+
+  @override
+  String get coreUnreachableBanner =>
+      'مش قادرين نوصل لـ AURA دلوقتي. تعديلاتك محفوظة على الجهاز وهتتبعت أول ما يرجع.';
+
+  @override
+  String get coreUnreachableBannerSemantic =>
+      'تنبيه اتصال. مش قادرين نوصل لـ AURA دلوقتي. التعديلات محفوظة على الجهاز.';
+
+  @override
+  String get coreUnreachableRetry => 'جرّب تاني';
+
+  @override
+  String get coreUnreachableChecking => 'بنشوف…';
 }

@@ -16581,6 +16581,30 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'All agent activity'**
   String get ideTasksActivity;
+
+  /// App-wide banner shown when requests to the AURA server fail to reach it at all (no answer, refused, DNS).
+  ///
+  /// In en, this message translates to:
+  /// **'AURA can\'t be reached right now. Your changes stay on this device and go out when it\'s back.'**
+  String get coreUnreachableBanner;
+
+  /// Screen reader label for the unreachable-server banner.
+  ///
+  /// In en, this message translates to:
+  /// **'Connection warning. AURA can\'t be reached right now. Changes are kept on this device.'**
+  String get coreUnreachableBannerSemantic;
+
+  /// Button on the unreachable-server banner that checks the server once.
+  ///
+  /// In en, this message translates to:
+  /// **'Try again'**
+  String get coreUnreachableRetry;
+
+  /// Label on the unreachable-server banner button while a check runs.
+  ///
+  /// In en, this message translates to:
+  /// **'Checking…'**
+  String get coreUnreachableChecking;
 }
 
 class _AppLocalizationsDelegate

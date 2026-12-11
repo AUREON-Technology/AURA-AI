@@ -2747,5 +2747,9 @@
   "agentActivityRunsFailed": "معرفتش أحمّل التشغيلات.",
   "agentActivitySubtasksFailed": "معرفتش أحمّل الشغل اللي في الخلفية.",
   "agentActivityRanFor": "خد {duration}",
-  "ideTasksActivity": "كل نشاط الوكلا"
+  "ideTasksActivity": "كل نشاط الوكلا",
+  "coreUnreachableBanner": "مش قادرين نوصل لـ AURA دلوقتي. تعديلاتك محفوظة على الجهاز وهتتبعت أول ما يرجع.",
+  "coreUnreachableBannerSemantic": "تنبيه اتصال. مش قادرين نوصل لـ AURA دلوقتي. التعديلات محفوظة على الجهاز.",
+  "coreUnreachableRetry": "جرّب تاني",
+  "coreUnreachableChecking": "بنشوف…"
 }

@@ -17,6 +17,7 @@ import '../../features/command_palette/command_palette.dart';
 import '../shortcuts/shortcut_reference.dart';
 import '../platform/browser_address.dart';
 import '../sync/sync_alert_banner.dart';
+import '../network/backend_reachability_banner.dart';
 import '../../features/engineering/presentation/agent_task_detail_page.dart';
 import '../../features/engineering/presentation/agent_tasks_page.dart';
 import '../../features/engineering/presentation/new_project_page.dart';
@@ -226,6 +227,7 @@ class ShellLayout extends ConsumerWidget {
             body: SafeArea(
               child: Column(
                 children: [
+                  const BackendReachabilityBanner(),
                   const SyncAlertBanner(),
                   Expanded(child: child),
                 ],
@@ -286,6 +288,7 @@ class ShellLayout extends ConsumerWidget {
               Expanded(
                 child: Column(
                   children: [
+                    const BackendReachabilityBanner(),
                     const SyncAlertBanner(),
                     Expanded(
                       child: _WebContentFrame(

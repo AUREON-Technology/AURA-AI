@@ -9844,4 +9844,18 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get ideTasksActivity => 'All agent activity';
+
+  @override
+  String get coreUnreachableBanner =>
+      'AURA can\'t be reached right now. Your changes stay on this device and go out when it\'s back.';
+
+  @override
+  String get coreUnreachableBannerSemantic =>
+      'Connection warning. AURA can\'t be reached right now. Changes are kept on this device.';
+
+  @override
+  String get coreUnreachableRetry => 'Try again';
+
+  @override
+  String get coreUnreachableChecking => 'Checking…';
 }

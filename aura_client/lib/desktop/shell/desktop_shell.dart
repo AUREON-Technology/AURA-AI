@@ -33,6 +33,7 @@ import 'package:aura_client/desktop/settings/ide_settings_view.dart';
 import 'package:aura_client/desktop/state/desktop_application_state.dart';
 import 'package:aura_client/desktop/state/state_notifiers.dart';
 import 'package:aura_client/l10n/l10n.dart';
+import '../../core/network/backend_reachability_banner.dart';
 
 /// [child] is the currently routed `/ide/*` page (welcome or workspace
 /// manager) — shown in the main content area only while no folder and no file
@@ -224,6 +225,9 @@ class _DesktopShellState extends ConsumerState<DesktopShell> {
                     agentPanelFloating: regions.secondaryFloating,
                     sidebarFloating: regions.primaryFloating,
                   ),
+                  // The status bar already shows the server state in a word; this is the
+                  // sentence that says what it means for the user's work (UX-16).
+                  const BackendReachabilityBanner(),
                   Expanded(child: _ShellBody(regions: regions, child: widget.child)),
                 ],
               ),

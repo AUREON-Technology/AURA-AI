@@ -10620,5 +10620,13 @@
   "agentActivityRanFor": "Took {duration}",
   "@agentActivityRanFor": {"description": "How long a finished run took, from its recorded elapsed time.", "placeholders": {"duration": {"type": "String"}}},
   "ideTasksActivity": "All agent activity",
-  "@ideTasksActivity": {"description": "Tooltip of the IDE tasks panel button that opens the agent activity page."}
+  "@ideTasksActivity": {"description": "Tooltip of the IDE tasks panel button that opens the agent activity page."},
+  "coreUnreachableBanner": "AURA can't be reached right now. Your changes stay on this device and go out when it's back.",
+  "@coreUnreachableBanner": {"description": "App-wide banner shown when requests to the AURA server fail to reach it at all (no answer, refused, DNS)."},
+  "coreUnreachableBannerSemantic": "Connection warning. AURA can't be reached right now. Changes are kept on this device.",
+  "@coreUnreachableBannerSemantic": {"description": "Screen reader label for the unreachable-server banner."},
+  "coreUnreachableRetry": "Try again",
+  "@coreUnreachableRetry": {"description": "Button on the unreachable-server banner that checks the server once."},
+  "coreUnreachableChecking": "Checking…",
+  "@coreUnreachableChecking": {"description": "Label on the unreachable-server banner button while a check runs."}
 }
