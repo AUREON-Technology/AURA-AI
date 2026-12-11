@@ -72,6 +72,7 @@ __all__ = [
     "McpSettings",
     "OpenToolsSettings",
     "GeneratedDocumentsSettings",
+    "PdfSettings",
     "ExtractionSettings",
     "ServerRunTurnSettings",
     "AdvisorySettings",
@@ -2125,6 +2126,30 @@ class GeneratedDocumentsSettings:
 
 
 @dataclass(frozen=True, slots=True)
+class PdfSettings:
+    """The ``create_pdf`` tool (ADR-074): what one render may cost.
+
+    ``enabled`` is a kill switch; with it off the tool is never registered. The three figures bound a
+    render so no input, however hostile, holds a worker: the Markdown length is checked before any
+    work is done, the page count while pages are added, and the time at every block.
+    """
+
+    enabled: bool = True
+    max_content_chars: int = 200_000
+    max_pages: int = 100
+    render_timeout_s: float = 45.0
+
+    @classmethod
+    def from_env(cls) -> "PdfSettings":
+        return cls(
+            enabled=_bool("PDF_TOOL_ENABLED", True),
+            max_content_chars=_int("PDF_MAX_CONTENT_CHARS", 200_000, minimum=1_000, maximum=2_000_000),
+            max_pages=_int("PDF_MAX_PAGES", 100, minimum=1, maximum=500),
+            render_timeout_s=_float("PDF_RENDER_TIMEOUT_S", 45.0, minimum=5.0, maximum=120.0),
+        )
+
+
+@dataclass(frozen=True, slots=True)
 class ExtractionSettings:
     """The ``extract_structured`` tool (ADR-038): typed fields from user-supplied text, through
     Cloudflare's ``clairic``.
@@ -3429,6 +3454,7 @@ class AuraSettings:
     mcp: McpSettings = field(default_factory=McpSettings)
     open_tools: OpenToolsSettings = field(default_factory=OpenToolsSettings)
     generated_documents: GeneratedDocumentsSettings = field(default_factory=GeneratedDocumentsSettings)
+    pdf: PdfSettings = field(default_factory=PdfSettings)
     advisories: AdvisorySettings = field(default_factory=AdvisorySettings)
     push: PushSettings = field(default_factory=PushSettings)
     cloud_sessions: CloudSessionSettings = field(default_factory=CloudSessionSettings)
@@ -3482,6 +3508,7 @@ class AuraSettings:
             mcp=McpSettings.from_env(),
             open_tools=OpenToolsSettings.from_env(),
             generated_documents=GeneratedDocumentsSettings.from_env(),
+            pdf=PdfSettings.from_env(),
             advisories=AdvisorySettings.from_env(),
             push=PushSettings.from_env(),
             cloud_sessions=CloudSessionSettings.from_env(),

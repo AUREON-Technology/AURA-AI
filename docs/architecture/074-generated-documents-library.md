@@ -1,7 +1,7 @@
 # ADR-074: a durable library for documents the agent writes (PDFs first)
 
 **Status:** Accepted by the owner on 2026-12-10 (in the build session; OD-1 storage and OD-3 sealing included). The store is built and
-tested on the in-memory substrate, on a real Postgres and in CI; no renderer, tool, API or client exists yet, and nothing is deployed.
+tested on the in-memory substrate, on a real Postgres and in CI. The renderer and the `create_pdf` tool were built on 2026-12-11 (section "As built" below); no API or client exists yet, and nothing is deployed.
 **Quota figures** approved by the owner on 2026-12-10 (section 4) ·
 **Date:** 2026-12-10 · **Related:** ADR-043 (task records live in the cache, no table), ADR-063 (task ZIP
 delivery), ADR-073 (field encryption), ADR-032 (per-user data keys), ADR-006 (trust channels) ·
@@ -105,7 +105,7 @@ the total fails `validate()`. Over a limit the store raises `GeneratedDocumentQu
 
 ## What this ADR does not decide
 
-The tool is granted to **every persona** (owner decision, 2026-12-10); the grant is built with the tool.
+The tool is granted to **every persona** (owner decision, 2026-12-10); the grant is built with the tool (below).
 
 Whether a turn with quarantined context may create a document (the working
 assumption is yes: it writes only to the owner's own library, like `package_workspace`), the renderer
@@ -120,7 +120,28 @@ library, the API shape and the client. They are work packages WP3 to WP6 in the 
 - After the first merge that adds `0051`, check `/health/ready`'s `schema.revision` (Railway runs the
   dashboard's pre-deploy command, not `railway.json`).
 
+## As built: the renderer and `create_pdf` (2026-12-11)
+
+Tested locally on the locked environment, **not deployed and not proven**. Full account, including what differs from the
+specification: `docs/module-readiness/pdf-generation/agent-documents/2026-12-10/07-create-pdf-tool-spec.md`, section 12.
+
+- **Renderer:** fpdf2 with HarfBuzz shaping (`uharfbuzz`), behind the async port `ports/document_rendering.py`; the only module
+  that names `fpdf` is `adapters/pdf_renderer.py`, importing it lazily. Cairo Regular and Bold (SIL OFL) are bundled in
+  `adapters/fonts/` with their licence. One house style: A4, no page settings for the agent.
+- **Input:** a small Markdown subset parsed by our own code (`text/markdown_blocks.py`). HTML and images are refused; links are
+  written out as text and never clickable; the PDF carries no script, launch, URI or embedded-file action (tested).
+- **Tool:** `create_pdf(title, content, language)` in `tools/documents.py`. Not `side_effecting` (it writes only to the caller's
+  own library), so no confirmation, including in a quarantined turn (OD-6). Owner is always the caller. Granted to every
+  persona (OD-5); `decision_agent` and `analyst` hold it although they are otherwise read-only, because it is not a side effect
+  on anything but the person's own library.
+- **Bounds:** 200 000 characters in, 100 pages, 45 s deadline (all `AURA_PDF_*`, none yet approved by the owner), plus this
+  ADR's three storage limits. Kill switch `AURA_PDF_TOOL_ENABLED`.
+- **Known limits:** Cairo has no italic (drawn upright); characters it lacks print as `?` and are counted; shaping runs with the
+  font's `rlig` feature off because with it on, Chrome's and poppler's copy and search return wrong letters for some Arabic pairs.
+- **Not solved:** a long body cannot reach the tool through the planner (capped output, no authoring step for it); a service-key
+  caller is not refused; a person who reads Arabic has not looked at a rendered page.
+
 ## Not done in this ADR's first slice
 
-- No settings keys, service, API, tool, renderer or client.
+- (First slice, superseded above for the renderer and tool.) No API or client.
 - Not run on the VPS or Railway.

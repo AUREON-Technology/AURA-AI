@@ -154,6 +154,7 @@ def tool(
     workspace_local: bool = False,
     preview: Callable[[Mapping[str, Any], ToolContext], Awaitable[str | None]] | None = None,
     audit_target: tuple[str, ...] = (),
+    max_concurrency: int | None = None,
 ) -> Callable[[Handler], FunctionTool]:
     """Decorator form.
 
@@ -191,6 +192,8 @@ def tool(
             workspace_local=workspace_local,
             preview=preview,
             audit_target=audit_target,
+            # None keeps ToolSpec's own default, so every existing tool is unchanged.
+            **({} if max_concurrency is None else {"max_concurrency": max_concurrency}),
         )
         return FunctionTool(spec, handler)
 
