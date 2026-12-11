@@ -16443,6 +16443,30 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Commands'**
   String get chatSlashMenuLabel;
+
+  /// How many changed files a session or folder holds
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{1 file} other{{count} files}}'**
+  String engineerChangedFilesCount(int count);
+
+  /// Said under the changed-files totals when the server truncated the list
+  ///
+  /// In en, this message translates to:
+  /// **'The list was cut short. Some changed files aren\'t shown.'**
+  String get engineerChangedFilesCut;
+
+  /// Diff layout choice: one column with removed and added lines
+  ///
+  /// In en, this message translates to:
+  /// **'Unified'**
+  String get diffLayoutUnified;
+
+  /// Diff layout choice: old on the left, new on the right
+  ///
+  /// In en, this message translates to:
+  /// **'Side by side'**
+  String get diffLayoutSideBySide;
 }
 
 class _AppLocalizationsDelegate

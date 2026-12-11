@@ -2724,5 +2724,9 @@
   "chatQueuedSendNow": "ابعتها دلوقتي",
   "chatQueuedEdit": "عدّلها",
   "chatQueuedRemove": "شيلها",
-  "chatSlashMenuLabel": "الأوامر"
+  "chatSlashMenuLabel": "الأوامر",
+  "engineerChangedFilesCount": "{count, plural, =0{مفيش ملفات} =1{ملف واحد} =2{ملفين} few{{count} ملفات} many{{count} ملف} other{{count} ملف}}",
+  "engineerChangedFilesCut": "القايمة اتقطعت. في ملفات اتغيرت مش ظاهرة.",
+  "diffLayoutUnified": "موحّد",
+  "diffLayoutSideBySide": "جنب بعض"
 }

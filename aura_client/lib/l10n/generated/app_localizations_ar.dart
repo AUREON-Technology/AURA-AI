@@ -9751,4 +9751,29 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String get chatSlashMenuLabel => 'الأوامر';
+
+  @override
+  String engineerChangedFilesCount(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count ملف',
+      many: '$count ملف',
+      few: '$count ملفات',
+      two: 'ملفين',
+      one: 'ملف واحد',
+      zero: 'مفيش ملفات',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get engineerChangedFilesCut =>
+      'القايمة اتقطعت. في ملفات اتغيرت مش ظاهرة.';
+
+  @override
+  String get diffLayoutUnified => 'موحّد';
+
+  @override
+  String get diffLayoutSideBySide => 'جنب بعض';
 }

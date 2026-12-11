@@ -344,8 +344,11 @@ void main() {
       await t.pump(const Duration(milliseconds: 30));
       await t.tap(find.byKey(const Key('remote-files')));
       await t.pumpAndSettle();
-      expect(find.text('lib/a.py'), findsOneWidget);
-      expect(find.text(_en.engineerChangeCounts(3, 1)), findsOneWidget);
+      // Grouped by folder: `lib` is a row of its own and the file row shows its name.
+      expect(find.byKey(const Key('changed-folder-lib')), findsOneWidget);
+      expect(find.text('a.py'), findsOneWidget);
+      // Once on the file row and once in the totals line above the tree.
+      expect(find.text(_en.engineerChangeCounts(3, 1)), findsNWidgets(2));
       await t.tap(find.byKey(const Key('remote-file-lib/a.py')));
       await t.pumpAndSettle();
       expect(find.byKey(const Key('engineer-file-name')), findsOneWidget);

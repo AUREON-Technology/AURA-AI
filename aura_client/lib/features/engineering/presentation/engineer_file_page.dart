@@ -14,6 +14,7 @@ import 'package:aura_client/l10n/l10n.dart';
 
 import '../data/engineer_file_repository.dart';
 import '../data/engineer_run_repository.dart' show RunDiff;
+import 'changed_file_tree.dart';
 import 'cloud_session_page.dart' show CloudSessionStart;
 import 'engineer_changes_view.dart';
 
@@ -278,30 +279,21 @@ class EngineerChangedFilesPage extends ConsumerWidget {
             key: const Key('changed-files'),
             padding: const EdgeInsets.all(AuraSpacing.md),
             children: [
-              for (final f in list.files)
-                ListTile(
-                  key: Key('changed-file-${f.path}'),
-                  leading: const Icon(Icons.edit_note),
-                  title: Directionality(
-                    textDirection: TextDirection.ltr,
-                    child: Text(f.path, style: AuraTypography.code(palette, fontSize: 13)),
-                  ),
-                  subtitle: switch (f.state) {
-                    'pushed' => Text(l10n.engineerFileStatePushed),
-                    'committed' => Text(l10n.engineerFileStateCommitted),
-                    'uncommitted' => Text(l10n.engineerFileStateUncommitted),
-                    _ => null,
-                  },
-                  trailing: f.added == null
-                      ? null
-                      : Text(f.removed == null
-                          ? l10n.engineerChangeCountsUnknown(f.added!)
-                          : l10n.engineerChangeCounts(f.added!, f.removed!)),
-                  onTap: () => unawaited(context.push(
-                    '/engineer-file',
-                    extra: EngineerFileTarget.cloud(sessionId, path: f.path, added: f.added, removed: f.removed),
-                  )),
-                ),
+              ChangedFileTree(
+                files: list.files,
+                truncated: list.truncated,
+                fileKey: (f) => Key('changed-file-${f.path}'),
+                subtitle: (f) => switch (f.state) {
+                  'pushed' => l10n.engineerFileStatePushed,
+                  'committed' => l10n.engineerFileStateCommitted,
+                  'uncommitted' => l10n.engineerFileStateUncommitted,
+                  _ => null,
+                },
+                onOpen: (f) => unawaited(context.push(
+                  '/engineer-file',
+                  extra: EngineerFileTarget.cloud(sessionId, path: f.path, added: f.added, removed: f.removed),
+                )),
+              ),
             ],
           );
         },

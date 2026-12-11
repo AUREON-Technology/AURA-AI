@@ -10574,5 +10574,13 @@
   "chatQueuedRemove": "Remove",
   "@chatQueuedRemove": {"description": "Button that removes the queued message without sending it"},
   "chatSlashMenuLabel": "Commands",
-  "@chatSlashMenuLabel": {"description": "Screen reader label of the composer's slash command menu"}
+  "@chatSlashMenuLabel": {"description": "Screen reader label of the composer's slash command menu"},
+  "engineerChangedFilesCount": "{count, plural, =1{1 file} other{{count} files}}",
+  "@engineerChangedFilesCount": {"description": "How many changed files a session or folder holds", "placeholders": {"count": {"type": "int"}}},
+  "engineerChangedFilesCut": "The list was cut short. Some changed files aren't shown.",
+  "@engineerChangedFilesCut": {"description": "Said under the changed-files totals when the server truncated the list"},
+  "diffLayoutUnified": "Unified",
+  "@diffLayoutUnified": {"description": "Diff layout choice: one column with removed and added lines"},
+  "diffLayoutSideBySide": "Side by side",
+  "@diffLayoutSideBySide": {"description": "Diff layout choice: old on the left, new on the right"}
 }

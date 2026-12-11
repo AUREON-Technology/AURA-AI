@@ -8,6 +8,7 @@ import 'package:aura_client/core/network/aura_api_error.dart';
 import 'package:aura_client/core/network/aura_failure.dart';
 import 'package:aura_client/core/network/aura_failure_view.dart';
 import 'package:aura_client/features/chat/presentation/widgets/sandbox_diff_view.dart';
+import 'package:aura_client/features/chat/presentation/widgets/side_by_side_diff_view.dart';
 import 'package:aura_client/features/engineering/data/engineer_run_repository.dart';
 import 'package:aura_client/l10n/l10n.dart';
 
@@ -24,6 +25,16 @@ String changeCounts(BuildContext context, EngineerRun run) {
 /// Whether the server refused to show this file because it holds secrets.
 bool isSecretFileRefusal(Object error) =>
     error is AuraApiError && error.statusCode == 403 && error.details['reason'] == 'secret_file';
+
+/// How a diff is laid out: the unified view, or old and new side by side (UX-12).
+enum DiffLayout { unified, sideBySide }
+
+/// The layout last chosen, for every diff opened after it in this run of the app. Side by side is
+/// offered only where two columns of code fit ([kSideBySideMinWidth]).
+final diffLayoutChoice = ValueNotifier<DiffLayout>(DiffLayout.unified);
+
+/// The narrowest width side by side is offered at: below it each column is too narrow to read.
+const double kSideBySideMinWidth = 720;
 
 /// One recorded run's change: reads its diff from the run record.
 class EngineerChangesView extends ConsumerWidget {
@@ -94,7 +105,40 @@ class EngineerChangesBody extends StatelessWidget {
               : Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    SandboxDiffView(diffText: diff.diff),
+                    LayoutBuilder(
+                      builder: (context, constraints) => ValueListenableBuilder<DiffLayout>(
+                        valueListenable: diffLayoutChoice,
+                        builder: (context, layout, _) {
+                          final roomy = constraints.maxWidth >= kSideBySideMinWidth;
+                          final sideBySide = roomy && layout == DiffLayout.sideBySide;
+                          return Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              if (roomy)
+                                SegmentedButton<DiffLayout>(
+                                  key: const Key('diff-layout'),
+                                  showSelectedIcon: false,
+                                  segments: [
+                                    ButtonSegment(
+                                      value: DiffLayout.unified,
+                                      icon: const Icon(Icons.view_agenda_outlined, size: 16),
+                                      label: Text(l10n.diffLayoutUnified),
+                                    ),
+                                    ButtonSegment(
+                                      value: DiffLayout.sideBySide,
+                                      icon: const Icon(Icons.vertical_split_outlined, size: 16),
+                                      label: Text(l10n.diffLayoutSideBySide),
+                                    ),
+                                  ],
+                                  selected: {layout},
+                                  onSelectionChanged: (s) => diffLayoutChoice.value = s.first,
+                                ),
+                              sideBySide ? SideBySideDiffView(diffText: diff.diff) : SandboxDiffView(diffText: diff.diff),
+                            ],
+                          );
+                        },
+                      ),
+                    ),
                     const SizedBox(height: AuraSpacing.xs),
                     if (diff.truncated)
                       Text(l10n.engineerChangesCut, key: const Key('changes-cut'), style: TextStyle(fontSize: 12, color: palette.warning)),

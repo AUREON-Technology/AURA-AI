@@ -395,7 +395,7 @@ void main() {
       );
       expect(find.text(_l('en').engineerFileStateUncommitted), findsOneWidget);
       expect(find.text(_l('en').engineerFileStatePushed), findsOneWidget);
-      await tester.tap(find.text('src/a.js'));
+      await tester.tap(find.byKey(const Key('changed-file-src/a.js')));
       await tester.pumpAndSettle();
       expect(opened.single, const EngineerFileTarget.cloud('s1', path: 'src/a.js'));
     });
