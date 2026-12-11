@@ -1,4 +1,4 @@
-﻿"""Billing readiness, Group 1 (docs/module-readiness/billing/payments-and-subscriptions/2026-12-11).
+"""Billing readiness, Group 1 (docs/module-readiness/billing/payments-and-subscriptions/2026-12-11).
 
 * BR-001/BR-003 (F-01, F-02): one payable checkout per workspace, even under concurrent requests.
 * BR-002 (owner decisions D-BILL-1, D-BILL-2): a superseded reference paid anyway never changes the
