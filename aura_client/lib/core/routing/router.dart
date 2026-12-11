@@ -36,6 +36,7 @@ import '../../features/engineering/presentation/engineer_preferences_page.dart';
 import '../../features/agents/presentation/custom_agents_page.dart';
 import '../../features/engineering/presentation/run_history_page.dart';
 import '../../features/engineering/presentation/background_subtasks_page.dart';
+import '../../features/engineering/presentation/agent_activity_center_page.dart';
 import '../../features/engineering/presentation/describe_task_page.dart';
 import '../../features/engineering/presentation/usage_page.dart';
 import '../../features/engineering/presentation/github_connection_page.dart';
@@ -136,6 +137,7 @@ class ShellLayout extends ConsumerWidget {
       path.startsWith('/engineer-tasks') ||
       path.startsWith('/engineer-runs') ||
       path.startsWith('/engineer-subtasks') ||
+      path.startsWith(kAgentActivityPath) ||
       path.startsWith('/usage') ||
       path.startsWith('/github-connect') ||
       path.startsWith('/engineer-daemon');
@@ -774,6 +776,8 @@ const _desktopScreens = [
   // a "plan ready" or "approval needed" alert -- without this a task the server holds for the
   // person had no way to be seen or approved on Windows or Linux.
   '/engineer-tasks',
+  // Tasks, runs and background work in one list (UX-09); the IDE's Tasks panel opens it.
+  kAgentActivityPath,
 ];
 
 /// Whether a signed-in build shows this screen. The mobile app has Chat and
@@ -1065,6 +1069,10 @@ final routerProvider = Provider<GoRouter>((ref) {
           EngineerRoute(
             path: '/engineer-subtasks',
             page: (context, state) => const BackgroundSubtasksPage(),
+          ),
+          EngineerRoute(
+            path: kAgentActivityPath,
+            page: (context, state) => const AgentActivityCenterPage(),
           ),
           EngineerRoute(
             path: '/usage',

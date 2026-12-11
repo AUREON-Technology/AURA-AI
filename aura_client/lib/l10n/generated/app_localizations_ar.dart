@@ -9776,4 +9776,69 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String get diffLayoutSideBySide => 'جنب بعض';
+
+  @override
+  String get agentActivityTitle => 'نشاط الوكلا';
+
+  @override
+  String get agentActivityIntro =>
+      'المهام والتشغيلات والشغل اللي في الخلفية في قايمة واحدة، زي ما السيرفر سجلها.';
+
+  @override
+  String get agentActivityLive =>
+      'بتتحدث كل كام ثانية طول ما فيه حاجة شغالة أو مستنياك.';
+
+  @override
+  String get agentActivityAll => 'الكل';
+
+  @override
+  String get agentActivityWorking => 'شغال';
+
+  @override
+  String get agentActivityNeedsYou => 'مستنيك';
+
+  @override
+  String get agentActivityDone => 'خلص';
+
+  @override
+  String get agentActivityFailed => 'فشل أو اتوقف';
+
+  @override
+  String agentActivityChip(String label, int count) {
+    return '$label $count';
+  }
+
+  @override
+  String get agentActivityKindTask => 'مهمة';
+
+  @override
+  String get agentActivityKindRun => 'تشغيلة';
+
+  @override
+  String get agentActivityKindSubtask => 'شغل في الخلفية';
+
+  @override
+  String get agentActivityEmpty =>
+      'لسه مفيش حاجة. المهام اللي بتبدأها والتشغيلات اللي الوكلا بيسجلوها هتظهر هنا.';
+
+  @override
+  String get agentActivityEmptyGroup => 'مفيش حاجة في المجموعة دي دلوقتي.';
+
+  @override
+  String get agentActivityTasksFailed => 'معرفتش أحمّل المهام.';
+
+  @override
+  String get agentActivityRunsFailed => 'معرفتش أحمّل التشغيلات.';
+
+  @override
+  String get agentActivitySubtasksFailed =>
+      'معرفتش أحمّل الشغل اللي في الخلفية.';
+
+  @override
+  String agentActivityRanFor(String duration) {
+    return 'خد $duration';
+  }
+
+  @override
+  String get ideTasksActivity => 'كل نشاط الوكلا';
 }

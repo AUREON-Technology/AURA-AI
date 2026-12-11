@@ -23,6 +23,7 @@ import 'agent_tasks_page.dart' show agentTaskStatusLabel;
 import 'cloud_refusal.dart';
 import 'cloud_session_page.dart' show CloudSessionStart;
 import 'engineer_projects_page.dart' show EngineerProjectsList;
+import 'agent_activity_center_page.dart' show kAgentActivityPath;
 import 'engineer_session_page.dart';
 import 'engineer_session_status.dart';
 import 'new_session_sheet.dart';
@@ -236,6 +237,7 @@ class _EngineerHomePageState extends ConsumerState<EngineerHomePage> {
         entry('new-build', l10n.newProjectTitle, '/engineer-tasks/new'),
         entry('describe-task', l10n.voiceTaskTitle, '/engineer-tasks/describe'),
         entry('builds', l10n.agentTasksTitle, '/engineer-tasks'),
+        entry('agent-activity', l10n.agentActivityTitle, kAgentActivityPath),
         entry('activity', l10n.engineerActivityTitle, '/engineer-activity'),
         entry('run-history', l10n.engineerMenuRunHistory, '/engineer-runs'),
         entry('background-tasks', l10n.engineerMenuBackgroundTasks, '/engineer-subtasks'),

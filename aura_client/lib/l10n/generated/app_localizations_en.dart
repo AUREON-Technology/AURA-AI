@@ -9780,4 +9780,68 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get diffLayoutSideBySide => 'Side by side';
+
+  @override
+  String get agentActivityTitle => 'Agent activity';
+
+  @override
+  String get agentActivityIntro =>
+      'Tasks, runs and background work in one list, as the server recorded them.';
+
+  @override
+  String get agentActivityLive =>
+      'Updates every few seconds while something is working or waiting on you.';
+
+  @override
+  String get agentActivityAll => 'All';
+
+  @override
+  String get agentActivityWorking => 'Working';
+
+  @override
+  String get agentActivityNeedsYou => 'Needs you';
+
+  @override
+  String get agentActivityDone => 'Done';
+
+  @override
+  String get agentActivityFailed => 'Failed or stopped';
+
+  @override
+  String agentActivityChip(String label, int count) {
+    return '$label $count';
+  }
+
+  @override
+  String get agentActivityKindTask => 'Task';
+
+  @override
+  String get agentActivityKindRun => 'Run';
+
+  @override
+  String get agentActivityKindSubtask => 'Background work';
+
+  @override
+  String get agentActivityEmpty =>
+      'Nothing yet. Tasks you start and runs the agents record show up here.';
+
+  @override
+  String get agentActivityEmptyGroup => 'Nothing in this group right now.';
+
+  @override
+  String get agentActivityTasksFailed => 'Couldn\'t load tasks.';
+
+  @override
+  String get agentActivityRunsFailed => 'Couldn\'t load runs.';
+
+  @override
+  String get agentActivitySubtasksFailed => 'Couldn\'t load background work.';
+
+  @override
+  String agentActivityRanFor(String duration) {
+    return 'Took $duration';
+  }
+
+  @override
+  String get ideTasksActivity => 'All agent activity';
 }

@@ -16467,6 +16467,120 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Side by side'**
   String get diffLayoutSideBySide;
+
+  /// Title of the page that joins agent tasks, runs and background work (UX-09).
+  ///
+  /// In en, this message translates to:
+  /// **'Agent activity'**
+  String get agentActivityTitle;
+
+  /// One line under the agent activity title.
+  ///
+  /// In en, this message translates to:
+  /// **'Tasks, runs and background work in one list, as the server recorded them.'**
+  String get agentActivityIntro;
+
+  /// Shown while the agent activity page polls.
+  ///
+  /// In en, this message translates to:
+  /// **'Updates every few seconds while something is working or waiting on you.'**
+  String get agentActivityLive;
+
+  /// Filter chip: every item.
+  ///
+  /// In en, this message translates to:
+  /// **'All'**
+  String get agentActivityAll;
+
+  /// Group and filter: queued or running.
+  ///
+  /// In en, this message translates to:
+  /// **'Working'**
+  String get agentActivityWorking;
+
+  /// Group and filter: waiting for the person's approval or plan decision.
+  ///
+  /// In en, this message translates to:
+  /// **'Needs you'**
+  String get agentActivityNeedsYou;
+
+  /// Group and filter: finished as asked.
+  ///
+  /// In en, this message translates to:
+  /// **'Done'**
+  String get agentActivityDone;
+
+  /// Group and filter: failed, cancelled, interrupted or ran out of budget.
+  ///
+  /// In en, this message translates to:
+  /// **'Failed or stopped'**
+  String get agentActivityFailed;
+
+  /// A filter chip: its group name and how many items are in it.
+  ///
+  /// In en, this message translates to:
+  /// **'{label} {count}'**
+  String agentActivityChip(String label, int count);
+
+  /// Kind of an item: an agent task.
+  ///
+  /// In en, this message translates to:
+  /// **'Task'**
+  String get agentActivityKindTask;
+
+  /// Kind of an item: an agent run.
+  ///
+  /// In en, this message translates to:
+  /// **'Run'**
+  String get agentActivityKindRun;
+
+  /// Kind of an item: a background subtask.
+  ///
+  /// In en, this message translates to:
+  /// **'Background work'**
+  String get agentActivityKindSubtask;
+
+  /// Empty state of the agent activity page.
+  ///
+  /// In en, this message translates to:
+  /// **'Nothing yet. Tasks you start and runs the agents record show up here.'**
+  String get agentActivityEmpty;
+
+  /// Empty state when a filter matches nothing.
+  ///
+  /// In en, this message translates to:
+  /// **'Nothing in this group right now.'**
+  String get agentActivityEmptyGroup;
+
+  /// One source of the agent activity page failed.
+  ///
+  /// In en, this message translates to:
+  /// **'Couldn\'t load tasks.'**
+  String get agentActivityTasksFailed;
+
+  /// One source of the agent activity page failed.
+  ///
+  /// In en, this message translates to:
+  /// **'Couldn\'t load runs.'**
+  String get agentActivityRunsFailed;
+
+  /// One source of the agent activity page failed.
+  ///
+  /// In en, this message translates to:
+  /// **'Couldn\'t load background work.'**
+  String get agentActivitySubtasksFailed;
+
+  /// How long a finished run took, from its recorded elapsed time.
+  ///
+  /// In en, this message translates to:
+  /// **'Took {duration}'**
+  String agentActivityRanFor(String duration);
+
+  /// Tooltip of the IDE tasks panel button that opens the agent activity page.
+  ///
+  /// In en, this message translates to:
+  /// **'All agent activity'**
+  String get ideTasksActivity;
 }
 
 class _AppLocalizationsDelegate
