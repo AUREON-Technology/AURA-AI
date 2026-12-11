@@ -7,6 +7,7 @@ import 'package:aura_client/core/platform/aura_platform.dart';
 import 'package:aura_client/core/routing/router.dart' show ShellLayout, isReachableRoute;
 import 'package:aura_client/features/auth/presentation/delete_account_confirmation.dart';
 import 'package:aura_client/features/engineering/presentation/engineer_consent_tile.dart';
+import 'package:aura_client/features/notifications/notification_center.dart' show NotificationBellIcon;
 import 'package:aura_client/features/workspaces/presentation/workspace_tile.dart';
 import 'package:aura_client/l10n/l10n.dart';
 
@@ -68,6 +69,12 @@ class SettingsPage extends ConsumerWidget {
           l10n.youTitle,
           style: Theme.of(context).textTheme.headlineMedium,
         ),
+        // The notification bell had lived only on the old home page, which no route shows
+        // any more (UX-15); You is the one screen every build of the app opens.
+        actions: const [
+          NotificationBellIcon(),
+          SizedBox(width: AuraSpacing.sm),
+        ],
       ),
       body: Align(
         alignment: Alignment.topCenter,
@@ -182,6 +189,25 @@ class SettingsPage extends ConsumerWidget {
                       subtitle: l10n.settingsAutomationsSubtitle,
                       selected: _isOpen(context, '/automations'),
                       onTap: () => _open(context, '/automations'),
+                    ),
+                  // Projects and Goals had no way in once the Life tab left the app (UX-15).
+                  if (_routed('/projects'))
+                    AuraListTile(
+                      key: const Key('projects-tile'),
+                      icon: Icons.folder_outlined,
+                      title: l10n.projectsTitle,
+                      subtitle: l10n.projectsSubtitle,
+                      selected: _isOpen(context, '/projects'),
+                      onTap: () => _open(context, '/projects'),
+                    ),
+                  if (_routed('/goals'))
+                    AuraListTile(
+                      key: const Key('goals-tile'),
+                      icon: Icons.flag_outlined,
+                      title: l10n.goalsPageTitle,
+                      subtitle: l10n.goalsPageSubtitle,
+                      selected: _isOpen(context, '/goals'),
+                      onTap: () => _open(context, '/goals'),
                     ),
                   if (_routed('/custom-agents'))
                     AuraListTile(

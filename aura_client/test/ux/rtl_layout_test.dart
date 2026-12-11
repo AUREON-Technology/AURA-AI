@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:aura_client/features/notifications/notification_center.dart' show unreadNotificationCountProvider;
 import 'package:aura_client/core/database/database.dart';
 import 'package:aura_client/core/database/database_provider.dart';
 import 'package:aura_client/core/design_system/design_system.dart';
@@ -167,7 +168,7 @@ void main() {
 
     testWidgets('the You screen renders without overflow', (tester) async {
       await _setPhoneSize(tester);
-      await tester.pumpWidget(ProviderScope(child: _rtlApp(const SettingsPage())));
+      await tester.pumpWidget(ProviderScope(overrides: [unreadNotificationCountProvider.overrideWithValue(0)], child: _rtlApp(const SettingsPage())));
       await tester.pump();
 
       expect(tester.takeException(), isNull);
