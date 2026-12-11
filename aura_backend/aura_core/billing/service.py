@@ -32,6 +32,8 @@ from datetime import date, datetime, time, timedelta, timezone
 from typing import Any, Mapping
 
 from ..domain.billing import (
+    DIRECT_PROVIDERS,
+    LINK_METHODS,
     MANUAL_PROVIDER,
     OFFLINE_MAX_BACKDATE_DAYS,
     OFFLINE_METHODS,
@@ -147,7 +149,10 @@ class BillingService:
                           {"payment_id": payment.id, "plan": plan_id, "seats": seats, "proration_piastres": proration})
         return {
             "payment_id": payment.id,
-            "reference_number": payment.reference_number,
+            "provider": self._direct,
+            # A Fawry reference code to pay at an outlet, or a link to Paymob's hosted checkout.
+            "reference_number": None if payment.method == "PAYMOB" else payment.reference_number,
+            "checkout_url": payment.reference_number if payment.method == "PAYMOB" else None,
             "amount_piastres": payment.amount_piastres,
             "proration_piastres": proration,
             "expires_at": payment.expires_at.isoformat() if payment.expires_at else None,
@@ -163,7 +168,7 @@ class BillingService:
             sub = await self.subscriptions.get(workspace_id)
             if sub is None or sub.status in (SubscriptionStatus.EXPIRED, SubscriptionStatus.CANCELED):
                 raise ConflictError("there is no subscription to cancel")
-            if sub.provider not in ("fawry", MANUAL_PROVIDER):
+            if sub.provider not in (*DIRECT_PROVIDERS, MANUAL_PROVIDER):
                 # Only the store can stop its own renewals: marking it canceled here would leave
                 # the person charged while AURA said otherwise (SaaS P1-F2b).
                 raise ConflictError("this subscription is managed in the App Store or Google Play; cancel it there")
@@ -190,7 +195,7 @@ class BillingService:
             now = self.clock.now()
             if sub is None or sub.status is not SubscriptionStatus.CANCELED or sub.period_end <= now:
                 raise ConflictError("there is no canceled subscription to resume; buy a plan instead")
-            if sub.provider != "fawry":
+            if sub.provider not in DIRECT_PROVIDERS:
                 # A store's cancel is its own: marking it active here would promise renewals the
                 # store will not make (the same gate as cancel).
                 raise ConflictError("this subscription is managed in the App Store or Google Play; resume it there")
@@ -249,7 +254,10 @@ class BillingService:
             },
             "payments": [{
                 "id": p.id, "plan": p.plan_id, "seats": p.seats, "amount_piastres": p.amount_piastres,
-                "purpose": p.purpose, "status": p.status.value, "reference_number": p.reference_number,
+                "purpose": p.purpose, "status": p.status.value,
+                "reference_number": None if p.method == "PAYMOB" else p.reference_number,
+                # A Paymob checkout still open for this payment: the Owner can go back to it.
+                "checkout_url": p.reference_number if p.method == "PAYMOB" and p.status is PaymentStatus.PENDING else None,
                 "created_at": p.created_at.isoformat(),
                 "expires_at": p.expires_at.isoformat() if p.expires_at else None,
                 "paid_at": p.paid_at.isoformat() if p.paid_at else None,
@@ -291,7 +299,8 @@ class BillingService:
             "amount_piastres": p.amount_piastres, "method": p.method, "purpose": p.purpose,
             "status": p.status.value, "held": p.status is PaymentStatus.MISMATCH,
             # Fawry's reference code, or the receipt / transfer number of a payment recorded offline.
-            "reference": p.reference_number,
+            # A Paymob checkout link is the payer's to open, not a reference: not shown.
+            "reference": None if p.method == "PAYMOB" else p.reference_number,
             "created_at": p.created_at.isoformat(),
             "expires_at": p.expires_at.isoformat() if p.expires_at else None,
             "paid_at": p.paid_at.isoformat() if p.paid_at else None,
@@ -364,8 +373,8 @@ class BillingService:
         try:
             sub = await self.subscriptions.get(workspace_id)
             behind = (SubscriptionStatus.PAST_DUE, SubscriptionStatus.GRACE, SubscriptionStatus.EXPIRED)
-            if sub is None or sub.provider not in ("fawry", MANUAL_PROVIDER) or sub.status not in behind:
-                raise ConflictError("only a Fawry or offline subscription that is past due, in grace or expired can get more grace")
+            if sub is None or sub.provider not in (*DIRECT_PROVIDERS, MANUAL_PROVIDER) or sub.status not in behind:
+                raise ConflictError("only a Fawry, Paymob or offline subscription that is past due, in grace or expired can get more grace")
             last = await self.payments.get(sub.last_payment_id) if sub.last_payment_id else None
             if last is not None and last.status is PaymentStatus.REFUNDED:
                 raise ConflictError("this subscription's last payment was refunded")
@@ -494,8 +503,13 @@ class BillingService:
 
     # -- the provider's answer ------------------------------------------------------------
 
-    async def handle_notification(self, body: bytes) -> str:
-        note = await self.provider.parse_notification(body)
+    async def handle_notification(self, body: bytes, *, signature: str | None = None) -> str:
+        """``signature``: for a provider that signs outside the body (Paymob's ``hmac`` query
+        parameter). Fawry signs inside it."""
+        if signature is None:
+            note = await self.provider.parse_notification(body)
+        else:
+            note = await self.provider.parse_notification(body, signature=signature)
         payment = await self.payments.get(note.payment_id)
         if payment is None:
             logger.warning("payment notification for an unknown payment", extra={"payment_id": note.payment_id[:64]})
@@ -511,9 +525,30 @@ class BillingService:
         card_token = await self._confirmed_card(payment.workspace_id, note.card_token)
         lock = await self.locks.lock_workspace(payment.workspace_id)
         try:
-            return await self._settle(payment.id, note.status, note.amount_piastres, note.provider_ref, card_token)
+            outcome = await self._settle(payment.id, note.status, note.amount_piastres, note.provider_ref, card_token)
+            if outcome == "duplicate" and card_token:
+                # Paymob sends the saved card in its own callback, which can come after the payment
+                # was already applied: the card still belongs with the period it paid for.
+                await self._attach_card(payment.id, payment.workspace_id, card_token)
+            return outcome
         finally:
             await lock.release()
+
+    async def _attach_card(self, payment_id: str, workspace_id: str, card_token: str) -> None:
+        """Caller holds the workspace lock. Only to the subscription that payment bought, only while it
+        is still this provider's and live, and never over a canceled one (it is not renewing)."""
+        sub = await self.subscriptions.get(workspace_id)
+        if (sub is None or sub.last_payment_id != payment_id or sub.provider != self._direct
+                or sub.status not in LIVE_STATUSES or sub.card_token == card_token):
+            return
+        await self.subscriptions.put(replace(sub, card_token=card_token, customer_profile_id=workspace_id,
+                                             updated_at=self.clock.now()))
+        await self._audit("billing.card_saved", "provider", workspace_id, {"payment_id": payment_id})
+
+    @property
+    def _direct(self) -> str:
+        """The provider a subscription paid through this service records (``fawry`` or ``paymob``)."""
+        return getattr(self.provider, "subscription_provider", "fawry")
 
     async def _confirmed_card(self, workspace_id: str, card_token: str | None) -> str | None:
         """A card token is kept only if the provider vouches for it (F58). Fawry's notification
@@ -613,7 +648,7 @@ class BillingService:
         """End the period a refunded payment bought, if it still holds it. Idempotent: Free first,
         then the status, so a failure in between leaves nothing a retry cannot finish (F8). A
         store that took the workspace over since keeps it."""
-        if sub is None or sub.last_payment_id != payment_id or sub.provider != "fawry":
+        if sub is None or sub.last_payment_id != payment_id or sub.provider not in DIRECT_PROVIDERS:
             return
         await self._downgrade(sub.workspace_id)
         if sub.status is not SubscriptionStatus.EXPIRED:
@@ -623,8 +658,8 @@ class BillingService:
         """Apply received money to the subscription, then mark it paid. Re-applying the same
         payment is a no-op (``last_payment_id``), so a retry after a crash extends once."""
         now = self.clock.now()
-        sub = apply_payment(await self.subscriptions.get(payment.workspace_id), payment, now)
-        if card_token:
+        sub = apply_payment(await self.subscriptions.get(payment.workspace_id), payment, now, provider=self._direct)
+        if card_token and sub.provider == self._direct:
             sub = replace(sub, card_token=card_token, customer_profile_id=payment.workspace_id)
         await self.subscriptions.put(sub)
         await self.plans.set_entitlement("billing", payment.workspace_id, payment.plan_id, payment.seats, source="subscription")
@@ -706,7 +741,7 @@ class BillingService:
         days = credit_days(await self._table(existing=True), sub, payment.amount_piastres, start)
         status = SubscriptionStatus.CANCELED if sub.status is SubscriptionStatus.CANCELED else SubscriptionStatus.ACTIVE
         credited = replace(sub, status=status, period_end=start + timedelta(days=days), grace_until=None, updated_at=now)
-        if card_token:
+        if card_token and sub.provider == self._direct:
             credited = replace(credited, card_token=card_token, customer_profile_id=payment.workspace_id)
         await self.subscriptions.put(credited)
         await self.payments.mark(payment.id, PaymentStatus.PAID, provider_ref=None, paid_at=None,
@@ -837,8 +872,16 @@ class BillingService:
                 counts["errors"] += 1
                 logger.warning("workspace billing lock not taken", exc_info=True, extra={"payment_id": payment.id})
                 continue
+            status = answer.status
+            if (status is PaymentStatus.PENDING and getattr(self.provider, "expires_links_locally", False)
+                    and payment.method in LINK_METHODS and payment.expires_at is not None
+                    and payment.expires_at + RECONCILE_AFTER < now):
+                # A Paymob link past its expiry can no longer be paid, but Paymob keeps answering
+                # "nothing yet": expire it here, or it would be asked about every hour for ever.
+                # One paid in the last moments still lands later as a late payment.
+                status = PaymentStatus.EXPIRED
             try:
-                outcome = await self._settle(payment.id, answer.status, answer.amount_piastres, answer.provider_ref, None)
+                outcome = await self._settle(payment.id, status, answer.amount_piastres, answer.provider_ref, None)
             except Exception:
                 # One payment that cannot be settled must not stop the rest of the cycle (review H#4).
                 counts["errors"] += 1
@@ -855,7 +898,7 @@ class BillingService:
         sub = await self.subscriptions.get(workspace_id)
         if sub is None:
             return
-        if sub.provider == "fawry" and sub.last_payment_id and sub.status is not SubscriptionStatus.EXPIRED:
+        if sub.provider in DIRECT_PROVIDERS and sub.last_payment_id and sub.status is not SubscriptionStatus.EXPIRED:
             # A refund whose ending failed and was never replayed: finish it, renew nothing (F8).
             last = await self.payments.get(sub.last_payment_id)
             if last is not None and last.status is PaymentStatus.REFUNDED:
@@ -871,13 +914,21 @@ class BillingService:
                 # An existing subscriber: an increase applies only after its notice (D-BILL-21/22);
                 # a running sale or the workspace's discount still applies (D-BILL-19).
                 amount, priced = await self._charge(workspace_id, sub.plan_id, sub.seats, existing=True)
+                # A card saved with another provider (billing moved from Fawry to Paymob, say)
+                # cannot be charged here: that renewal is a link the payer completes instead.
+                card = sub.card_token if sub.provider == self._direct else None
                 renewal = await self._issue(workspace_id, sub.plan_id, sub.seats, amount, "renewal",
-                                            email=None, card_token=sub.card_token,
+                                            email=await self._contact_address(workspace_id) if card is None else None,
+                                            card_token=card,
                                             pricing=None if priced is None else priced.as_dict())
                 counts["renewals"] += 1
+                if renewal.method == "PAYMOB":
+                    await self._email(workspace_id, lambda to, name: self.notifier.renewal_due_link(
+                        to, name, renewal.amount_piastres, renewal.reference_number, renewal.expires_at))
                 if renewal.method == "PAYATFAWRY":  # a card renewal needs nothing from the payer
                     await self._email(workspace_id, lambda to, name: self.notifier.renewal_due(
                         to, name, renewal.amount_piastres, renewal.reference_number, renewal.expires_at))
+                if renewal.method in LINK_METHODS:
                     await self._inbox(workspace_id, "renewal_due", {
                         "workspace_id": workspace_id, "amount_piastres": renewal.amount_piastres,
                         "expires_at": renewal.expires_at.isoformat() if renewal.expires_at else None,
@@ -944,7 +995,7 @@ class BillingService:
         card charge in flight is left alone: it may already have moved money. Voided means
         ``failed``; one paid anyway is routed by ``_route`` (credit, never a plan change)."""
         for p in await self.payments.pending(before=None):
-            if p.workspace_id != workspace_id or p.method != "PAYATFAWRY":
+            if p.workspace_id != workspace_id or p.method not in LINK_METHODS:
                 continue
             if p.purpose == "renewal" or (include_initial and p.purpose == "initial"):
                 if await self.payments.mark(p.id, PaymentStatus.FAILED, provider_ref=None, paid_at=None) is not None:
@@ -969,7 +1020,7 @@ class BillingService:
     async def _issue(self, workspace_id: str, plan_id: str, seats: int, amount: int, purpose: str, *,
                      email: str | None, card_token: str | None, pricing: Mapping | None = None) -> Payment:
         now = self.clock.now()
-        method = "CARD" if card_token else "PAYATFAWRY"
+        method = "CARD" if card_token else getattr(self.provider, "reference_method", "PAYATFAWRY")
         payment = Payment(
             id=secrets.token_hex(12), workspace_id=workspace_id, plan_id=plan_id, seats=seats,
             amount_piastres=amount, method=method, purpose=purpose, status=PaymentStatus.PENDING,
@@ -1016,6 +1067,25 @@ class BillingService:
         except Exception:
             logger.warning("billing email could not be prepared", exc_info=True)
             return False
+
+    async def _contact_address(self, workspace_id: str) -> str | None:
+        """The billing contact's address while whoever gave it still owns the workspace (the same
+        rule as ``_email``), for a renewal link the provider files under the payer. Never raises."""
+        if self.contacts is None or self._direct != "paymob":
+            return None
+        try:
+            contact = await self.contacts.get(workspace_id)
+            if not contact:
+                return None
+            to, set_by = contact
+            if set_by:
+                membership = await self.tenancy.store.get_membership(workspace_id, set_by)
+                if membership is None or membership.role.value != "owner":
+                    return None
+            return to
+        except Exception:
+            logger.warning("billing contact could not be read", exc_info=True)
+            return None
 
     async def _inbox(self, workspace_id: str, kind: str, params: dict, dedupe_key: str) -> None:
         """Tell the workspace's owners in their in-app inbox. Never raises."""

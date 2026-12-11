@@ -5522,6 +5522,25 @@ class AppLocalizationsAr extends AppLocalizations {
       'ادفع من أي منفذ فوري، أو من محفظة الموبايل، أو من تطبيق myFawry بالرقم المرجعي ده. باقتك هتبدأ أول ما الفلوس توصل.';
 
   @override
+  String get checkoutCardTitle => 'ادفع بالكارت أو المحفظة';
+
+  @override
+  String get checkoutCardHowTo =>
+      'افتح صفحة الدفع الآمنة من Paymob وادفع بكارت البنك أو محفظة الموبايل. باقتك هتبدأ أول ما الفلوس توصل.';
+
+  @override
+  String get checkoutOpenPage => 'افتح صفحة الدفع';
+
+  @override
+  String get checkoutOpenFailed =>
+      'مقدرناش نفتح صفحة الدفع. راجع المتصفح وجرب تاني.';
+
+  @override
+  String planPaymentWaiting(String amount) {
+    return 'فيه دفعة بقيمة $amount مستنية تكملها.';
+  }
+
+  @override
   String get seePlans => 'شوف الباقات';
 
   @override

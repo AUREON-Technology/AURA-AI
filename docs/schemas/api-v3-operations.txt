@@ -255,6 +255,7 @@ POST /api/v3/approvals/{approval_id}/reject  query=-  body=-  ok=200=object
 POST /api/v3/billing/apple/notify  query=-  body=-  ok=200=untyped
 POST /api/v3/billing/fawry/notify  query=-  body=-  ok=200=untyped
 POST /api/v3/billing/google/notify  query=-  body=-  ok=200=untyped
+POST /api/v3/billing/paymob/notify  query=-  body=-  ok=200=NotificationAck
 POST /api/v3/chat  query=-  body=ChatRequest  ok=200=untyped
 POST /api/v3/chat/plan-feedback  query=-  body=aura_core__api__v3__build_router___locals___PlanFeedbackRequest  ok=200=untyped
 POST /api/v3/chat/runs/{run_id}/stop  query=-  body=-  ok=200=object

@@ -9102,6 +9102,36 @@ abstract class AppLocalizations {
   /// **'Pay at any Fawry outlet, from your mobile wallet, or in the myFawry app using this reference number. Your plan starts as soon as the payment arrives.'**
   String get checkoutHowTo;
 
+  /// Checkout result title when the payment is made on Paymob's hosted payment page
+  ///
+  /// In en, this message translates to:
+  /// **'Pay by card or wallet'**
+  String get checkoutCardTitle;
+
+  /// How to pay on Paymob's hosted payment page
+  ///
+  /// In en, this message translates to:
+  /// **'Open the secure payment page from Paymob to pay by bank card or mobile wallet. Your plan starts as soon as the payment arrives.'**
+  String get checkoutCardHowTo;
+
+  /// Button that opens Paymob's hosted payment page in the browser
+  ///
+  /// In en, this message translates to:
+  /// **'Open payment page'**
+  String get checkoutOpenPage;
+
+  /// Shown when the browser could not open the payment page
+  ///
+  /// In en, this message translates to:
+  /// **'The payment page could not be opened. Check your browser and try again.'**
+  String get checkoutOpenFailed;
+
+  /// Plan page: a Paymob checkout was started and not finished
+  ///
+  /// In en, this message translates to:
+  /// **'A payment of {amount} is waiting to be completed.'**
+  String planPaymentWaiting(String amount);
+
   /// Action on a plan-limit message
   ///
   /// In en, this message translates to:

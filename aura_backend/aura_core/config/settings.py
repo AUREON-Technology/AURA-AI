@@ -259,6 +259,21 @@ def _list(key: str, default: Sequence[str] = ()) -> tuple[str, ...]:
     return tuple(item.strip() for item in raw.split(",") if item.strip())
 
 
+def _int_list(key: str) -> tuple[int, ...]:
+    """``AURA_{key}`` as comma-separated positive integers (Paymob's integration ids)."""
+    values = []
+    for item in _list(key):
+        try:
+            value = int(item)
+        except ValueError as exc:
+            raise ConfigurationError(f"AURA_{key} must be comma-separated integers",
+                                     details={"value": item}) from exc
+        if value <= 0:
+            raise ConfigurationError(f"AURA_{key} must be positive integers", details={"value": value})
+        values.append(value)
+    return tuple(values)
+
+
 def _host_list(key: str) -> tuple[str, ...]:
     """Like :func:`_list`, but whitespace and newlines separate entries too -- the same split
     ``deploy/scripts/render-sandbox-filter.sh`` applies to the same variable."""
@@ -3053,6 +3068,10 @@ class TenancySettings:
 
 
 FAWRY_SANDBOX_URL = "https://atfawry.fawrystaging.com/ECommerceWeb/Fawry/"
+#: Who collects AURA's own payments (``AURA_PAYMENT_PROVIDER``).
+PAYMENT_PROVIDERS = ("fawry", "paymob")
+PAYMOB_BASE_URL = "https://accept.paymob.com/"
+PAYMOB_CHECKOUT_URL = "https://accept.paymob.com/unifiedcheckout/"
 
 
 @dataclass(frozen=True, slots=True)
@@ -3065,12 +3084,36 @@ class BillingSettings:
     ``/admin/status``) can never walk into it."""
 
     enabled: bool = False
+    #: ``AURA_PAYMENT_PROVIDER``: ``fawry`` (default) or ``paymob``. One at a time; the other's
+    #: notification route answers 404.
+    payment_provider: str = "fawry"
     fawry_base_url: str = FAWRY_SANDBOX_URL
     #: ``AURA_FAWRY_ALLOW_SANDBOX``: production refuses Fawry's sandbox -- the default when
     #: ``AURA_FAWRY_BASE_URL`` is unset -- unless this says it is meant (SEC-001, F-03).
     fawry_allow_sandbox: bool = False
     fawry_merchant_code: str = ""
     fawry_secure_key_env: str = "AURA_FAWRY_SECURE_KEY"
+    #: Paymob (Accept, Egypt). The public key is not a secret (it is in every checkout link); the
+    #: secret key, API key and HMAC secret are read from the environment through properties, never
+    #: fields, so ``as_dict`` cannot walk into them.
+    paymob_public_key: str = ""
+    paymob_secret_key_env: str = "AURA_PAYMOB_SECRET_KEY"
+    paymob_api_key_env: str = "AURA_PAYMOB_API_KEY"
+    paymob_hmac_secret_env: str = "AURA_PAYMOB_HMAC_SECRET"
+    #: ``AURA_PAYMOB_INTEGRATION_IDS``: the integrations the hosted checkout offers (card, wallet),
+    #: comma-separated. Test integrations with test keys, live with live.
+    paymob_integration_ids: tuple[int, ...] = ()
+    #: ``AURA_PAYMOB_MOTO_INTEGRATION_ID``: charges a saved card for a renewal. Unset: no card is
+    #: kept, and every renewal is a checkout link.
+    paymob_moto_integration_id: int | None = None
+    paymob_base_url: str = PAYMOB_BASE_URL
+    paymob_checkout_url: str = PAYMOB_CHECKOUT_URL
+    #: Sent with each payment so Paymob calls it back (otherwise the integration's own callback
+    #: URL in Paymob's dashboard is used); and where the payer's browser returns afterwards.
+    paymob_notification_url: str = ""
+    paymob_redirection_url: str = ""
+    #: ``AURA_PAYMOB_ALLOW_TEST``: production refuses Paymob test keys unless this says it is meant.
+    paymob_allow_test: bool = False
     #: ``AURA_PLAN_PRICES``: JSON plan -> piastres per month (per seat for team).
     prices_json: str = ""
     renewal_lead_days: int = 3
@@ -3117,10 +3160,46 @@ class BillingSettings:
     def fawry_configured(self) -> bool:
         return bool(self.fawry_merchant_code and self.fawry_secure_key)
 
+    @property
+    def paymob_secret_key(self) -> str:
+        return (os.environ.get(self.paymob_secret_key_env, "") or "").strip()
+
+    @property
+    def paymob_api_key(self) -> str:
+        return (os.environ.get(self.paymob_api_key_env, "") or "").strip()
+
+    @property
+    def paymob_hmac_secret(self) -> str:
+        return (os.environ.get(self.paymob_hmac_secret_env, "") or "").strip()
+
+    @property
+    def paymob_configured(self) -> bool:
+        return bool(self.paymob_public_key and self.paymob_secret_key and self.paymob_api_key
+                    and self.paymob_hmac_secret and self.paymob_integration_ids)
+
+    @property
+    def paymob_test_mode(self) -> bool:
+        """Paymob's test keys carry ``_test_`` (``egy_sk_test_...``, ``egy_pk_test_...``)."""
+        return "_test_" in self.paymob_secret_key.lower() or "_test_" in self.paymob_public_key.lower()
+
+    @property
+    def provider_configured(self) -> bool:
+        """Whether the chosen payment provider has its credentials."""
+        return self.paymob_configured if self.payment_provider == "paymob" else self.fawry_configured
+
     @classmethod
     def from_env(cls) -> "BillingSettings":
         return cls(
             enabled=_bool("BILLING_ENABLED", False),
+            payment_provider=_choice("PAYMENT_PROVIDER", "fawry", PAYMENT_PROVIDERS),
+            paymob_public_key=(_env("PAYMOB_PUBLIC_KEY", "") or "").strip(),
+            paymob_integration_ids=_int_list("PAYMOB_INTEGRATION_IDS"),
+            paymob_moto_integration_id=(_int_list("PAYMOB_MOTO_INTEGRATION_ID") or (None,))[0],
+            paymob_base_url=(_env("PAYMOB_BASE_URL", "") or "").strip() or PAYMOB_BASE_URL,
+            paymob_checkout_url=(_env("PAYMOB_CHECKOUT_URL", "") or "").strip() or PAYMOB_CHECKOUT_URL,
+            paymob_notification_url=(_env("PAYMOB_NOTIFICATION_URL", "") or "").strip(),
+            paymob_redirection_url=(_env("PAYMOB_REDIRECTION_URL", "") or "").strip(),
+            paymob_allow_test=_bool("PAYMOB_ALLOW_TEST", False),
             fawry_base_url=(_env("FAWRY_BASE_URL", "") or "").strip() or FAWRY_SANDBOX_URL,
             fawry_allow_sandbox=_bool("FAWRY_ALLOW_SANDBOX", False),
             fawry_merchant_code=(_env("FAWRY_MERCHANT_CODE", "") or "").strip(),
@@ -3695,11 +3774,21 @@ class AuraSettings:
                 )
             if not self.safety.enabled:
                 problems.append("safety.enabled must be true in staging/production")
-            if self.billing.enabled and not self.billing.fawry_configured:
+            paymob = self.billing.payment_provider == "paymob"
+            if self.billing.enabled and paymob and not self.billing.paymob_configured:
+                problems.append("billing.enabled with AURA_PAYMENT_PROVIDER=paymob needs AURA_PAYMOB_PUBLIC_KEY, "
+                                "AURA_PAYMOB_SECRET_KEY, AURA_PAYMOB_API_KEY, AURA_PAYMOB_HMAC_SECRET and "
+                                "AURA_PAYMOB_INTEGRATION_IDS")
+            if (self.environment is Environment.PRODUCTION and self.billing.enabled and paymob
+                    and self.billing.paymob_test_mode and not self.billing.paymob_allow_test):
+                # As Fawry's sandbox below: test keys grant plans for test cards nobody pays for.
+                problems.append("billing in production uses Paymob test keys; set live keys, or "
+                                "AURA_PAYMOB_ALLOW_TEST=true if that is intended")
+            if self.billing.enabled and not paymob and not self.billing.fawry_configured:
                 # SaaS P1-D1: billing on with no merchant credentials would answer every checkout
                 # with the in-memory fake provider -- payments nobody can actually make.
                 problems.append("billing.enabled needs AURA_FAWRY_MERCHANT_CODE and AURA_FAWRY_SECURE_KEY")
-            if (self.environment is Environment.PRODUCTION and self.billing.enabled
+            if (self.environment is Environment.PRODUCTION and self.billing.enabled and not paymob
                     and "fawrystaging" in self.billing.fawry_base_url.lower() and not self.billing.fawry_allow_sandbox):
                 # SEC-001 (F-03): an unset AURA_FAWRY_BASE_URL falls back to Fawry's sandbox, where
                 # live credentials fail every checkout and sandbox ones grant plans for fake money.
