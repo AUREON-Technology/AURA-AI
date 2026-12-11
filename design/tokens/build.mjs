@@ -156,6 +156,8 @@ const BEGIN = "/* BEGIN GENERATED TOKENS: design/tokens/build.mjs. Do not edit b
 const END = "/* END GENERATED TOKENS */";
 const BEGIN_RADIUS = "/* BEGIN GENERATED RADIUS: design/tokens/build.mjs */";
 const END_RADIUS = "/* END GENERATED RADIUS */";
+const BEGIN_CHOICE = "/* BEGIN GENERATED THEME CHOICE: design/tokens/build.mjs */";
+const END_CHOICE = "/* END GENERATED THEME CHOICE */";
 
 function rootRegion() {
   const out = [BEGIN];
@@ -171,6 +173,22 @@ function rootRegion() {
   out.push("  }");
   out.push("}");
   out.push(END);
+  return out.join("\n");
+}
+
+// The console's theme switch (UX-17) sets <html data-theme="light|dark">; with no attribute the
+// OS preference above decides. `:root[data-theme]` outranks `:root` inside the media query, so a
+// chosen theme wins on either OS setting. This region sits after `@theme inline` on purpose: the
+// unit specs slice the media block up to that line and must not see these copies.
+function choiceRegion() {
+  const out = [BEGIN_CHOICE];
+  for (const mode of ["dark", "light"]) {
+    out.push(`:root[data-theme="${mode}"] {`);
+    out.push(`  color-scheme: ${mode};`);
+    for (const l of consoleVars(mode)) out.push(`  ${l}`);
+    out.push("}");
+  }
+  out.push(END_CHOICE);
   return out.join("\n");
 }
 
@@ -191,6 +209,7 @@ function replaceRegion(text, begin, end, body, file) {
 function buildCss(current) {
   let css = replaceRegion(current, BEGIN, END, rootRegion(), "globals.css");
   css = replaceRegion(css, BEGIN_RADIUS, END_RADIUS, radiusRegion(), "globals.css");
+  css = replaceRegion(css, BEGIN_CHOICE, END_CHOICE, choiceRegion(), "globals.css");
   return css;
 }
 

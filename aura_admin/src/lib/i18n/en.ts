@@ -14,6 +14,9 @@ export const en = {
   "shell.openPalette": "Open command palette",
   "shell.jumpTo": "Jump to…",
   "lang.switch": "Switch the console to Arabic",
+  "theme.system": "Theme: follows your device. Switch to light",
+  "theme.light": "Theme: light. Switch to dark",
+  "theme.dark": "Theme: dark. Switch to follow your device",
 
   // Navigation (sidebar, command palette, page headings)
   "nav.group.operate": "Operate",
@@ -124,6 +127,12 @@ export const en = {
   "common.digest": "Digest",
   "common.artefact": "Artefact",
   "common.active": "Active",
+  "common.loading": "Loading",
+  "route.errorTitle": "This page stopped working",
+  "route.errorBody": "Something on this page failed while it was showing. If you had just saved a change, check whether it went through before you make it again.",
+  "route.errorRef": "Reference for a report: {digest}",
+  "route.retry": "Try again",
+  "route.home": "Go to the overview",
   "confirm.mismatch": "Type {text} to confirm. This writes an audit event.",
   "confirm.auditNote": "This writes an audit event.",
   "confirm.typeLabel": "Type {text}",

@@ -236,3 +236,73 @@
     scroll-behavior: auto !important;
   }
 }
+
+/* A theme the operator picked in the header (UX-17); none means follow the OS. */
+/* BEGIN GENERATED THEME CHOICE: design/tokens/build.mjs */
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --bg: #0f0c1b;
+  --bg-elev: #17162b;
+  --bg-soft: #221f3b;
+  --line: rgba(148, 163, 184, 0.122);
+  --text: #f8fafc;
+  --muted: #94a3b8;
+  --faint: #7c8ba1;
+  --brand: #6366f1;
+  --accent: #818cf8;
+  --ok: #10b981;
+  --warn: #f59e0b;
+  --bad: #f87171;
+  --info: #38bdf8;
+  --super: #c4b5fd;
+  --brand-2: #8b5cf6;
+  --brand-gradient: linear-gradient(135deg, #6366f1 0%, #8b5cf6 100%);
+  --bg-hover: #2a2748;
+  --line-strong: rgba(148, 163, 184, 0.26);
+  --ok-text: #10b981;
+  --warn-text: #f59e0b;
+  --bad-text: #fca5a5;
+  --ok-soft: rgba(16, 185, 129, 0.14);
+  --warn-soft: rgba(245, 158, 11, 0.14);
+  --bad-soft: rgba(248, 113, 113, 0.14);
+  --brand-soft: rgba(99, 102, 241, 0.16);
+  --overlay: rgba(8, 6, 18, 0.55);
+  --shadow: 0 1px 2px rgba(0, 0, 0, 0.3), 0 8px 24px rgba(0, 0, 0, 0.18);
+  --shadow-lg: 0 24px 64px rgba(0, 0, 0, 0.5);
+  --glow: 0 6px 18px rgba(99, 102, 241, 0.45);
+  --shimmer: rgba(255, 255, 255, 0.06);
+}
+:root[data-theme="light"] {
+  color-scheme: light;
+  --bg: #f8fafc;
+  --bg-elev: #ffffff;
+  --bg-soft: #f1f5f9;
+  --line: rgba(0, 0, 0, 0.078);
+  --text: #0f172a;
+  --muted: #334155;
+  --faint: #5b6b82;
+  --brand: #6366f1;
+  --accent: #4f46e5;
+  --ok: #047857;
+  --warn: #b45309;
+  --bad: #dc2626;
+  --info: #0369a1;
+  --super: #6d28d9;
+  --brand-2: #8b5cf6;
+  --brand-gradient: linear-gradient(135deg, #6366f1 0%, #8b5cf6 100%);
+  --bg-hover: #e8edf5;
+  --line-strong: rgba(15, 23, 42, 0.16);
+  --ok-text: #065f46;
+  --warn-text: #92400e;
+  --bad-text: #b91c1c;
+  --ok-soft: rgba(4, 120, 87, 0.1);
+  --warn-soft: rgba(180, 83, 9, 0.1);
+  --bad-soft: rgba(220, 38, 38, 0.08);
+  --brand-soft: rgba(99, 102, 241, 0.1);
+  --overlay: rgba(15, 23, 42, 0.32);
+  --shadow: 0 1px 2px rgba(15, 23, 42, 0.05), 0 8px 24px rgba(15, 23, 42, 0.05);
+  --shadow-lg: 0 24px 64px rgba(15, 23, 42, 0.18);
+  --glow: 0 6px 18px rgba(99, 102, 241, 0.3);
+  --shimmer: rgba(15, 23, 42, 0.05);
+}
+/* END GENERATED THEME CHOICE */

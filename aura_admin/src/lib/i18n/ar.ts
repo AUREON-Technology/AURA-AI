@@ -16,6 +16,9 @@ export const ar: Dictionary = {
   "shell.openPalette": "افتح قايمة الأوامر",
   "shell.jumpTo": "روح لـ…",
   "lang.switch": "حوّل الكونسول للإنجليزي",
+  "theme.system": "الثيم: زي الجهاز. حوّل للفاتح",
+  "theme.light": "الثيم: فاتح. حوّل للغامق",
+  "theme.dark": "الثيم: غامق. حوّل لثيم الجهاز",
 
   // Navigation
   "nav.group.operate": "التشغيل",
@@ -126,6 +129,12 @@ export const ar: Dictionary = {
   "common.digest": "الـ Digest",
   "common.artefact": "الـ Artefact",
   "common.active": "النشط",
+  "common.loading": "بيحمّل",
+  "route.errorTitle": "الصفحة دي وقفت",
+  "route.errorBody": "حاجة في الصفحة دي فشلت وهي بتتعرض. لو كنت لسه حافظ تعديل، اتأكد إنه اتسجّل قبل ما تعمله تاني.",
+  "route.errorRef": "رقم للبلاغ: {digest}",
+  "route.retry": "جرّب تاني",
+  "route.home": "روح للنظرة العامة",
   "confirm.mismatch": "اكتب {text} علشان تأكد. ده هيتسجّل في سجل المراجعة.",
   "confirm.auditNote": "ده هيتسجّل في سجل المراجعة.",
   "confirm.typeLabel": "اكتب {text}",
