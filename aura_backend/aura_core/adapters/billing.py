@@ -60,9 +60,16 @@ class InMemoryPaymentStore:
                 and p.workspace_id is not None and (before is None or p.created_at < before)]
         return sorted(rows, key=lambda p: (p.created_at, p.id))
 
-    async def for_workspace(self, workspace_id: str, *, limit: int) -> list[Payment]:
-        rows = [p for p in self._rows.values() if p.workspace_id == workspace_id]
+    async def for_workspace(self, workspace_id: str, *, limit: int, before: Payment | None = None) -> list[Payment]:
+        rows = [p for p in self._rows.values() if p.workspace_id == workspace_id
+                and (before is None or (p.created_at, p.id) < (before.created_at, before.id))]
         return sorted(rows, key=lambda p: (p.created_at, p.id), reverse=True)[:limit]
+
+    async def payable(self, workspace_id: str, *, now: datetime) -> list[Payment]:
+        rows = [p for p in self._rows.values() if p.workspace_id == workspace_id and (
+            p.status is PaymentStatus.RECEIVED
+            or (p.status is PaymentStatus.PENDING and (p.expires_at is None or p.expires_at > now)))]
+        return sorted(rows, key=lambda p: (p.created_at, p.id), reverse=True)
 
     async def mark(self, payment_id, status, *, provider_ref, paid_at, expected=(PaymentStatus.PENDING,)) -> Payment | None:
         async with self._lock:

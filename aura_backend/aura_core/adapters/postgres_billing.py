@@ -168,12 +168,26 @@ class PostgresPaymentStore:
             )
         return [_pay(r) for r in rows]
 
-    async def for_workspace(self, workspace_id: str, *, limit: int) -> list[Payment]:
+    async def for_workspace(self, workspace_id: str, *, limit: int, before: Payment | None = None) -> list[Payment]:
         pool = await self._pool._get_pool()
         async with pool.acquire() as conn:
             rows = await conn.fetch(
-                f"SELECT {_PAY} FROM aura_payments WHERE workspace_id = $1 ORDER BY created_at DESC, id DESC LIMIT $2",
+                f"SELECT {_PAY} FROM aura_payments WHERE workspace_id = $1 "
+                "AND ($3::timestamptz IS NULL OR (created_at, id) < ($3::timestamptz, $4::text)) "
+                "ORDER BY created_at DESC, id DESC LIMIT $2",
                 workspace_id, limit,
+                None if before is None else before.created_at, None if before is None else before.id,
+            )
+        return [_pay(r) for r in rows]
+
+    async def payable(self, workspace_id: str, *, now: datetime) -> list[Payment]:
+        pool = await self._pool._get_pool()
+        async with pool.acquire() as conn:
+            rows = await conn.fetch(
+                f"SELECT {_PAY} FROM aura_payments WHERE workspace_id = $1 AND (status = 'received' "
+                "OR (status = 'pending' AND (expires_at IS NULL OR expires_at > $2))) "
+                "ORDER BY created_at DESC, id DESC",
+                workspace_id, now,
             )
         return [_pay(r) for r in rows]
 

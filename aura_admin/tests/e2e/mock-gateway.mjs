@@ -656,6 +656,47 @@ const state = {
 };
 
 const CUSTOMERS_AT_START = JSON.stringify(state.customers);
+
+// WP-11: payment history per workspace and the held-payments queue (aura_core/billing/service.py
+// BillingService.payment_history / held_payments). Its own state and its own reset
+// (/__test/reset-payments), so payments.spec.ts never disturbs customers.spec.ts in another worker.
+const PAYMENT_PRICING = {
+  plan: "pro", seats: 1, list_net_piastres: 25000, discount_percent: 20, discount_source: "workspace",
+  net_piastres: 20000, vat_rate_bp: 1400, vat_piastres: 2800, gross_piastres: 22800, proration_piastres: 0,
+};
+function mockPayment(id, workspaceId, fields) {
+  return {
+    id, workspace_id: workspaceId, plan: "pro", seats: 1, amount_piastres: 22800, method: "PAYATFAWRY",
+    purpose: "renewal", status: "paid", held: false, reference: `REF-${id}`, created_at: "2026-11-01T10:00:00+00:00",
+    expires_at: null, paid_at: null, pricing: null, ...fields,
+  };
+}
+const PAYMENTS_AT_START = JSON.stringify({
+  billingOff: false,
+  // Newest first, as the gateway answers.
+  byWorkspace: {
+    "ws-ali": [
+      mockPayment("pay-ali-3", "ws-ali", { status: "mismatch", held: true, amount_piastres: 22800,
+        created_at: "2026-11-10T00:05:00+00:00", expires_at: "2026-11-13T00:05:00+00:00", paid_at: "2026-11-11T08:00:00+00:00",
+        pricing: PAYMENT_PRICING }),
+      mockPayment("pay-ali-2", "ws-ali", { status: "failed", created_at: "2026-10-10T00:05:00+00:00",
+        expires_at: "2026-10-13T00:05:00+00:00" }),
+      mockPayment("pay-ali-1", "ws-ali", { purpose: "initial", method: "OFFLINE:vodafone_cash", reference: "VC-778812",
+        amount_piastres: 25000, created_at: "2026-09-10T00:05:00+00:00", paid_at: "2026-09-10T00:05:00+00:00" }),
+    ],
+  },
+  held: [
+    { kind: "credited", at: "2026-11-12T09:00:00+00:00", workspace_id: "ws-team", workspace_name: "Nile Labs",
+      payment_id: "pay-team-9", detail: { days: 6, amount_piastres: 30000, plan: "team", seats: 5 },
+      payment: mockPayment("pay-team-9", "ws-team", { plan: "team", seats: 5, amount_piastres: 30000 }) },
+    { kind: "mismatch", at: "2026-11-11T08:00:00+00:00", workspace_id: "ws-ali", workspace_name: "Ali",
+      payment_id: "pay-ali-3", detail: { expected: 22800, paid: 20000 },
+      payment: mockPayment("pay-ali-3", "ws-ali", { status: "mismatch", held: true }) },
+    { kind: "needs_review", at: "2026-11-09T07:00:00+00:00", workspace_id: null, workspace_name: null,
+      payment_id: "pay-gone-1", detail: { reason: "workspace erased" }, payment: null },
+  ],
+});
+let payments = JSON.parse(PAYMENTS_AT_START);
 // aura_core/api/billing.py: the plans with a list price (free is not for sale).
 const SELLABLE_PLANS = [
   { id: "pro", workspace_kinds: ["personal"], min_seats: 1, max_seats: 1, price_piastres: 15000, per_seat: false },
@@ -1138,6 +1179,17 @@ const server = http.createServer(async (request, response) => {
   // customers.spec.ts or offline-payments.spec.ts running in another worker.
   if (method === "POST" && path === "/__test/reset-pricing") {
     state.pricing = undefined; // rebuilt with the starting prices on the next pricing call
+    json(response, 200, { ok: true });
+    return;
+  }
+  if (method === "POST" && path === "/__test/reset-payments") {
+    payments = JSON.parse(PAYMENTS_AT_START);
+    json(response, 200, { reset: true });
+    return;
+  }
+  // payments.spec.ts: AURA_BILLING_ENABLED off, for the payment routes only.
+  if (method === "POST" && path === "/__test/payments-billing-off") {
+    payments.billingOff = true;
     json(response, 200, { ok: true });
     return;
   }
@@ -2462,6 +2514,39 @@ const server = http.createServer(async (request, response) => {
       plans: SELLABLE_PLANS,
     });
     return;
+  }
+
+  // aura_core/api/billing.py (WP-11): SuperAdmin first, then the kill switch (WP-12), as the gateway.
+  // MOCK_PAYMENT_PAGE caps both pages at 2 so "Load more" is exercised.
+  const paymentsMatch = path.match(/^\/api\/v3\/admin\/customers\/([^/]+)\/payments$/);
+  if (method === "GET" && (paymentsMatch || path === "/api/v3/admin/billing/held")) {
+    if (!coreGate(response, who, "SuperAdmin")) return;
+    if (payments.billingOff) {
+      return auraError(response, 503, "billing_unavailable", "billing is not enabled on this deployment", true);
+    }
+    const cap = Number(process.env.MOCK_PAYMENT_PAGE || 2);
+    const limit = Math.max(1, Math.min(Number(url.searchParams.get("limit") || 50), 200, cap));
+    const before = url.searchParams.get("before");
+    if (paymentsMatch) {
+      const workspaceId = decodeURIComponent(paymentsMatch[1]);
+      const all = payments.byWorkspace[workspaceId] ?? [];
+      let start = 0;
+      if (before) {
+        start = all.findIndex((p) => p.id === before) + 1;
+        if (start === 0) return auraError(response, 422, "validation_error", "before must name a payment of this workspace");
+      }
+      const page = all.slice(start, start + limit);
+      const customer = state.customers.find((row) => row.workspace_id === workspaceId);
+      return json(response, 200, {
+        workspace_id: workspaceId,
+        workspace_name: customer ? customer.workspace_name : null,
+        payments: page,
+        next: page.length === limit ? page[page.length - 1].id : null,
+      });
+    }
+    const page = payments.held.filter((row) => !before || row.at < before).slice(0, limit);
+    const more = payments.held.filter((row) => !before || row.at < before).length > page.length;
+    return json(response, 200, { held: page, next: more ? page[page.length - 1].at : null });
   }
 
   // aura_core/api/billing.py record_offline_payment (SaaS P1-G): SuperAdmin, a step-up grant, and

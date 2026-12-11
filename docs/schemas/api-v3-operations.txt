@@ -29,6 +29,7 @@ DELETE /api/v3/workspaces/{workspace_id}/members/{user_id}  query=-  body=-  ok=
 DELETE /api/v3/workspaces/{workspace_id}/shared-conversations/{conversation_id}  query=-  body=-  ok=200=object
 GET /api/v3/admin/approvals  query=kind,status  body=-  ok=200=untyped
 GET /api/v3/admin/audit  query=action,actor,before,limit  body=-  ok=200=untyped
+GET /api/v3/admin/billing/held  query=before,limit  body=-  ok=200=HeldPayments
 GET /api/v3/admin/blueprints  query=limit  body=-  ok=200=untyped
 GET /api/v3/admin/blueprints/active  query=-  body=-  ok=200=untyped
 GET /api/v3/admin/blueprints/{version}  query=-  body=-  ok=200=untyped
@@ -57,6 +58,7 @@ GET /api/v3/admin/control/space/variables  query=-  body=-  ok=200=object
 GET /api/v3/admin/control/vector  query=-  body=-  ok=200=object
 GET /api/v3/admin/control/vector/collections/{collection}/snapshots  query=-  body=-  ok=200=object
 GET /api/v3/admin/customers  query=after,limit  body=-  ok=200=untyped
+GET /api/v3/admin/customers/{workspace_id}/payments  query=before,limit  body=-  ok=200=PaymentHistory
 GET /api/v3/admin/engineer/activity  query=hours,limit  body=-  ok=200=untyped
 GET /api/v3/admin/indexes  query=-  body=-  ok=200=untyped
 GET /api/v3/admin/learning/datasets/{digest}  query=format  body=-  ok=200=untyped

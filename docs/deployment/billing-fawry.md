@@ -10,7 +10,9 @@ AURA keeps each workspace's subscription itself; Fawry only collects payments.
 4. **Missed payment.** An unpaid subscription has **7 days of grace with full access**, then the
    workspace returns to Free. Nothing is deleted.
 
-Billing is **off** until step 5 below. Every billing route answers 503 until then.
+Billing is **off** until step 5 below. Every billing route answers 503 until then, the console's
+SuperAdmin Customers routes included (list, payment history, held payments, extend grace, offline
+payments; WP-12). A plain user still gets 403 from those.
 
 ## 1. Fawry onboarding: confirm these with Fawry before going live
 
@@ -111,4 +113,8 @@ deploy refuses to start with billing on and no credentials.
 
 - Apple and Google in-app purchase are built separately: `docs/deployment/billing-stores.md` (Plan D2).
 - Fawry's hosted first-time card page (see section 1).
-- The app's upgrade screens (Plan F). Until then an Owner can only check out through the API.
+
+Built since this section was first written: the app's Plan page checks out and cancels
+(`aura_client/lib/features/workspaces/presentation/plan_page.dart`; the app has no button for
+`billing/resume` yet), and the console's Customers page shows each workspace's payment history and
+the payments held for review (`GET /api/v3/admin/customers/{id}/payments`, `GET /api/v3/admin/billing/held`, WP-11).
