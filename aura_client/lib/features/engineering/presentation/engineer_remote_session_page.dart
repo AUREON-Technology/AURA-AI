@@ -15,6 +15,7 @@ import 'package:aura_client/features/chat/data/server_approvals.dart';
 import 'package:aura_client/features/chat/presentation/widgets/server_approvals_banner.dart';
 import 'package:aura_client/features/engineering/data/engineer_file_repository.dart'
     show EngineerFileTarget, ideChangedFilesProvider;
+import 'package:aura_client/features/engineering/presentation/changed_file_tree.dart';
 import 'package:aura_client/features/engineering/data/host_devices_repository.dart';
 import 'package:aura_client/features/engineering/data/remote_sessions_repository.dart';
 import 'package:aura_client/features/engineering/data/engineer_session_notice.dart';
@@ -230,7 +231,6 @@ class _EngineerRemoteSessionPageState extends ConsumerState<EngineerRemoteSessio
       isScrollControlled: true,
       builder: (sheetContext) => Consumer(builder: (ctx, ref, _) {
         final l10n = ctx.l10n;
-        final palette = AuraPalette.of(ctx);
         final async = ref.watch(ideChangedFilesProvider(widget.sessionId));
         return SafeArea(
           child: ConstrainedBox(
@@ -252,32 +252,20 @@ class _EngineerRemoteSessionPageState extends ConsumerState<EngineerRemoteSessio
                       padding: const EdgeInsets.all(AuraSpacing.xl),
                       child: Text(l10n.engineerChangedFilesNone, key: const Key('remote-files-none')),
                     )
-                  : ListView(
+                  : SingleChildScrollView(
                       key: const Key('remote-files-list'),
-                      shrinkWrap: true,
-                      children: [
-                        for (final f in list.files)
-                          ListTile(
-                            key: Key('remote-file-${f.path}'),
-                            leading: const Icon(Icons.edit_note),
-                            title: Directionality(
-                              textDirection: TextDirection.ltr,
-                              child: Text(f.path, style: AuraTypography.code(palette, fontSize: 13)),
-                            ),
-                            trailing: f.added == null
-                                ? null
-                                : Text(f.removed == null
-                                    ? l10n.engineerChangeCountsUnknown(f.added!)
-                                    : l10n.engineerChangeCounts(f.added!, f.removed!)),
-                            onTap: () {
-                              Navigator.of(sheetContext).pop();
-                              unawaited(context.push(
-                                '/engineer-file',
-                                extra: EngineerFileTarget.ide(widget.sessionId, path: f.path, added: f.added, removed: f.removed),
-                              ));
-                            },
-                          ),
-                      ],
+                      child: ChangedFileTree(
+                        files: list.files,
+                        truncated: list.truncated,
+                        fileKey: (f) => Key('remote-file-${f.path}'),
+                        onOpen: (f) {
+                          Navigator.of(sheetContext).pop();
+                          unawaited(context.push(
+                            '/engineer-file',
+                            extra: EngineerFileTarget.ide(widget.sessionId, path: f.path, added: f.added, removed: f.removed),
+                          ));
+                        },
+                      ),
                     ),
             ),
           ),

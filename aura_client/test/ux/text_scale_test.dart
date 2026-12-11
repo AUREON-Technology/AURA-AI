@@ -9,6 +9,7 @@ library;
 
 import 'dart:async';
 
+import 'package:aura_client/features/notifications/notification_center.dart' show unreadNotificationCountProvider;
 import 'package:aura_client/core/database/database.dart';
 import 'package:aura_client/core/database/database_provider.dart';
 import 'package:aura_client/core/design_system/design_system.dart';
@@ -86,7 +87,7 @@ void main() {
 
       testWidgets('You hub', (tester) async {
         _narrow(tester);
-        await tester.pumpWidget(ProviderScope(child: _app(locale, const SettingsPage())));
+        await tester.pumpWidget(ProviderScope(overrides: [unreadNotificationCountProvider.overrideWithValue(0)], child: _app(locale, const SettingsPage())));
         await tester.pump();
         expect(_exceptions(tester), isEmpty);
       });

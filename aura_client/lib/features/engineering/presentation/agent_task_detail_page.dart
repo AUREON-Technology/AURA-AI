@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_markdown/flutter_markdown.dart';
 import 'package:aura_client/core/markdown/gated_markdown_image.dart';
+import 'package:aura_client/core/markdown/gated_markdown_link.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
@@ -303,6 +304,7 @@ class _AgentTaskDetailPageState extends ConsumerState<AgentTaskDetailPage> {
                 data: task.resultMessage!,
                 selectable: true,
                 sizedImageBuilder: gatedMarkdownImage,
+                onTapLink: (text, href, _) => openGatedMarkdownLink(context, text, href),
               ),
             ),
           ],

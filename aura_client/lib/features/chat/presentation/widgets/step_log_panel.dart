@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:aura_client/core/design_system/design_system.dart';
 import 'package:aura_client/l10n/l10n.dart';
 
+import '../../data/step_view_mode.dart';
 import '../../data/turn_meta.dart';
 
 /// Live progress for a turn's plan/tool steps (`TurnMeta.steps`).
@@ -12,10 +13,25 @@ import '../../data/turn_meta.dart';
 /// any turn with steps, not just Engineer-agent ones: the data is the same shape for every
 /// plan-executing turn, and there is no client-visible "which agent answered this" signal to
 /// gate on that would be worth the extra plumbing.
+///
+/// [mode] picks how much is shown (UX-06). Summary is one line of counts, and still lists every
+/// step that failed, was blocked or only partly worked, and the one running now: a short view
+/// never hides trouble. Detailed adds each step's status, kind and time, and its detail whatever
+/// its status. With [onModeChanged] the panel offers the choice itself.
 class StepLogPanel extends StatelessWidget {
-  const StepLogPanel({super.key, required this.steps, this.live = false});
+  const StepLogPanel({
+    super.key,
+    required this.steps,
+    this.live = false,
+    this.mode = StepViewMode.normal,
+    this.onModeChanged,
+  });
 
   final List<TurnStep> steps;
+
+  final StepViewMode mode;
+
+  final ValueChanged<StepViewMode>? onModeChanged;
 
   /// Whether the turn is still streaming. Only then can a step be running: in a finished turn a
   /// step stored as `running` never got its final status, and spinning forever would claim
@@ -32,13 +48,24 @@ class StepLogPanel extends StatelessWidget {
     return rows;
   }
 
+  static bool _isDone(TurnStep s) => s.status == 'succeeded' || s.status == 'done' || s.status == 'degraded';
+
+  /// The steps Summary still shows: anything that went wrong, and the step running now.
+  static bool _needsShowing(TurnStep s, bool live) =>
+      s.status == 'failed' || s.status == 'blocked' || s.status == 'degraded' || (live && s.status == 'running');
+
   @override
   Widget build(BuildContext context) {
     final steps = dedupe(this.steps);
     if (steps.isEmpty) return const SizedBox.shrink();
     final palette = AuraPalette.of(context);
+    final l10n = context.l10n;
+    final shown = mode == StepViewMode.summary ? steps.where((s) => _needsShowing(s, live)).toList() : steps;
+    final failed = steps.where((s) => s.status == 'failed').length;
+    final note = TextStyle(fontSize: 12, color: palette.textSecondary);
 
     return AuraCard(
+      key: const Key('step-log-panel'),
       padding: const EdgeInsets.symmetric(
         horizontal: AuraSpacing.md,
         vertical: AuraSpacing.sm,
@@ -47,22 +74,89 @@ class StepLogPanel extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.start,
         mainAxisSize: MainAxisSize.min,
         children: [
-          for (var i = 0; i < steps.length; i++) ...[
-            if (i > 0) const SizedBox(height: AuraSpacing.xs),
-            _StepRow(step: steps[i], palette: palette, live: live),
+          if (mode == StepViewMode.summary || onModeChanged != null)
+            Row(
+              children: [
+                Expanded(
+                  child: mode == StepViewMode.summary
+                      ? Text(
+                          [
+                            l10n.chatStepsDoneCount(steps.where(_isDone).length, steps.length),
+                            if (failed > 0) l10n.chatStepsFailedCount(failed),
+                          ].join(' · '),
+                          key: const Key('step-log-summary'),
+                          style: TextStyle(fontSize: 13, color: palette.textPrimary),
+                        )
+                      : const SizedBox.shrink(),
+                ),
+                if (onModeChanged != null) _modeMenu(context),
+              ],
+            ),
+          for (var i = 0; i < shown.length; i++) ...[
+            if (i > 0 || mode == StepViewMode.summary || onModeChanged != null) const SizedBox(height: AuraSpacing.xs),
+            _StepRow(step: shown[i], palette: palette, live: live, detailed: mode == StepViewMode.detailed),
+          ],
+          if (mode == StepViewMode.detailed && steps.any((s) => s.elapsedMs != null)) ...[
+            const SizedBox(height: AuraSpacing.xs),
+            Text(l10n.chatStepsTotalTime(_seconds(steps.fold<double>(0, (t, s) => t + (s.elapsedMs ?? 0)))), style: note),
           ],
         ],
       ),
     );
   }
+
+  Widget _modeMenu(BuildContext context) {
+    final l10n = context.l10n;
+    return PopupMenuButton<StepViewMode>(
+      key: const Key('step-view-mode'),
+      tooltip: l10n.chatStepViewTooltip,
+      icon: const Icon(Icons.tune, size: 16),
+      padding: EdgeInsets.zero,
+      constraints: const BoxConstraints(),
+      iconSize: 16,
+      onSelected: onModeChanged,
+      itemBuilder: (_) => [
+        for (final option in StepViewMode.values)
+          CheckedPopupMenuItem<StepViewMode>(
+            key: Key('step-view-${option.name}'),
+            value: option,
+            checked: option == mode,
+            child: Text(switch (option) {
+              StepViewMode.summary => l10n.chatStepViewSummary,
+              StepViewMode.normal => l10n.chatStepViewNormal,
+              StepViewMode.detailed => l10n.chatStepViewDetailed,
+            }),
+          ),
+      ],
+    );
+  }
 }
 
+/// Milliseconds as seconds with one decimal place, for the Detailed view.
+String _seconds(double ms) => (ms / 1000).toStringAsFixed(1);
+
 class _StepRow extends StatelessWidget {
-  const _StepRow({required this.step, required this.palette, required this.live});
+  const _StepRow({required this.step, required this.palette, required this.live, this.detailed = false});
 
   final TurnStep step;
   final AuraPalette palette;
   final bool live;
+  final bool detailed;
+
+  /// The status in words. A step stored as running in a finished turn never got its final status,
+  /// so it reads "Not finished", never "Running" (G-14d).
+  String _statusWord(BuildContext context) {
+    final l10n = context.l10n;
+    return switch (step.status) {
+      'running' => live ? l10n.chatStepStatusRunning : l10n.chatStepStatusNotFinished,
+      'succeeded' || 'done' => l10n.chatStepStatusDone,
+      'degraded' => l10n.chatStepStatusPartly,
+      'failed' => l10n.chatStepStatusFailed,
+      'skipped' => l10n.chatStepStatusSkipped,
+      'blocked' => l10n.chatStepStatusBlocked,
+      _ => l10n.chatStepStatusWaiting,
+    };
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -83,7 +177,20 @@ class _StepRow extends StatelessWidget {
                 step.label ?? step.kind ?? context.l10n.chatStepFallback,
                 style: TextStyle(fontSize: 13, color: palette.textPrimary),
               ),
-              if ((step.status == 'failed' || step.status == 'blocked') &&
+              if (detailed)
+                Padding(
+                  padding: const EdgeInsets.only(top: 2),
+                  child: Text(
+                    [
+                      _statusWord(context),
+                      if (step.kind != null && step.kind!.isNotEmpty && step.label != null) step.kind!,
+                      if (step.elapsedMs != null) context.l10n.chatStepElapsed(_seconds(step.elapsedMs!)),
+                    ].join(' · '),
+                    key: Key('step-detail-${step.stepId ?? step.kind ?? ''}'),
+                    style: TextStyle(fontSize: 12, color: palette.textSecondary),
+                  ),
+                ),
+              if ((step.status == 'failed' || step.status == 'blocked' || step.status == 'degraded' || detailed) &&
                   step.detail != null &&
                   step.detail!.isNotEmpty)
                 Padding(
@@ -97,9 +204,11 @@ class _StepRow extends StatelessWidget {
                         : step.detail!,
                     style: TextStyle(
                       fontSize: 12,
-                      color: step.status == 'blocked'
-                          ? palette.warning
-                          : palette.danger,
+                      color: switch (step.status) {
+                        'blocked' || 'degraded' => palette.warning,
+                        'failed' => palette.danger,
+                        _ => palette.textSecondary,
+                      },
                     ),
                   ),
                 ),

@@ -1,25 +1,29 @@
 import 'package:aura_client/core/locale/text_direction.dart';
 import 'package:flutter/foundation.dart' show kIsWeb, visibleForTesting;
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'package:aura_client/core/ai/chat_plan_choice.dart';
 import 'package:aura_client/core/ai/vision/chat_images.dart';
 import 'package:aura_client/core/design_system/design_system.dart';
 import 'package:aura_client/core/platform/web_capabilities.dart';
+import 'package:aura_client/core/shortcuts/shortcut_reference.dart';
 
 import '../../data/agents_repository.dart';
 import '../../data/chat_repository.dart';
+import '../chat_message_queue.dart';
 import '../chat_view_model.dart';
 import 'enter_to_send.dart';
 import 'chat_document_upload.dart';
 import 'chat_image_attachments.dart';
 import 'chat_model_chip.dart';
 import 'chat_plan_sheet.dart';
+import 'chat_slash_menu.dart';
 import 'voice_recorder_button.dart';
 import 'package:aura_client/l10n/l10n.dart';
 
-class ChatComposer extends ConsumerWidget {
+class ChatComposer extends ConsumerStatefulWidget {
   final TextEditingController controller;
   final bool isMobile;
   final VoidCallback onSend;
@@ -47,86 +51,386 @@ class ChatComposer extends ConsumerWidget {
   final bool enabled;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<ChatComposer> createState() => _ChatComposerState();
+}
+
+/// UX-11 adds three things to the field, all on this device and all through the ordinary send:
+///
+/// * Up in an empty field recalls this chat's earlier prompts, newest first; Down goes back.
+/// * While a reply streams the field stays open, and Enter (or the queue button) holds what was
+///   typed as one queued message. It is sent when that reply finishes on its own, through
+///   [ChatComposer.onSend], so consent and every other check still apply. A reply that is
+///   stopped, fails or waits on an approval leaves it unsent for the person to decide.
+/// * A slash at the start opens a menu of what the composer already offers (plan, image,
+///   document, shortcuts). Nothing typed after a slash is sent as a command.
+class _ChatComposerState extends ConsumerState<ChatComposer> {
+  final _documentButton = GlobalKey<AttachDocumentButtonState>();
+
+  /// The reply whose end a queued message waits for.
+  String? _replyId;
+
+  /// Prompt history: loaded on the first Up, dropped after each send.
+  List<String>? _history;
+  int _historyIndex = -1;
+  String _draft = '';
+  String? _shown;
+
+  int _slashSelected = 0;
+
+  /// The text Escape closed the slash menu on; it stays closed until the text changes.
+  String? _slashDismissedFor;
+
+  @override
+  void initState() {
+    super.initState();
+    widget.controller.addListener(_onTextChanged);
+  }
+
+  @override
+  void didUpdateWidget(covariant ChatComposer oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.controller != widget.controller) {
+      oldWidget.controller.removeListener(_onTextChanged);
+      widget.controller.addListener(_onTextChanged);
+    }
+    if (oldWidget.conversationId != widget.conversationId) {
+      _replyId = null;
+      _forgetHistory();
+    }
+  }
+
+  @override
+  void dispose() {
+    widget.controller.removeListener(_onTextChanged);
+    super.dispose();
+  }
+
+  void _forgetHistory() {
+    _history = null;
+    _historyIndex = -1;
+    _shown = null;
+  }
+
+  void _onTextChanged() {
+    // Typing over a recalled prompt makes it the draft: Up starts from the newest again.
+    if (_historyIndex >= 0 && widget.controller.text != _shown) {
+      _historyIndex = -1;
+      _shown = null;
+    }
+    if (_slashDismissedFor != null && widget.controller.text != _slashDismissedFor) _slashDismissedFor = null;
+  }
+
+  void _setText(String text) {
+    widget.controller.value = TextEditingValue(text: text, selection: TextSelection.collapsed(offset: text.length));
+  }
+
+  // ---------------------------------------------------------------------------------------------
+  // Slash menu
+
+  List<ChatSlashCommand> _commands() {
+    final l10n = context.l10n;
+    final id = widget.conversationId;
+    final vision = ref.read(visionCapabilitiesProvider).value;
+    final imagesFull =
+        vision != null && ref.read(pendingChatImagesProvider(id)).length >= vision.maxImages;
+    return [
+      ChatSlashCommand(
+        keyword: 'plan',
+        label: l10n.chatPlanMenuItem,
+        icon: Icons.checklist,
+        run: () => showChatPlanSheet(context, id),
+      ),
+      if (vision != null && vision.canAttach && !imagesFull)
+        ChatSlashCommand(
+          keyword: 'image',
+          label: l10n.chatAttachImage,
+          icon: Icons.image_outlined,
+          run: () => attachChatImages(context, ref, id, vision, pickFiles: AttachImageButton.platformPick),
+        ),
+      ChatSlashCommand(
+        keyword: 'document',
+        label: l10n.chatAttachDocument,
+        icon: Icons.note_add_outlined,
+        run: () => _documentButton.currentState?.attach(),
+      ),
+      ChatSlashCommand(
+        keyword: 'shortcuts',
+        label: l10n.shortcutsTitle,
+        icon: Icons.keyboard_outlined,
+        run: () => showShortcutReference(context),
+      ),
+    ];
+  }
+
+  /// The commands the field asks for now, or none when the menu is closed.
+  List<ChatSlashCommand> _slashMatches({required bool fieldEnabled, required bool isStreaming}) {
+    final text = widget.controller.text;
+    if (!fieldEnabled || isStreaming || text == _slashDismissedFor) return const [];
+    return matchSlashCommands(text, _commands());
+  }
+
+  void _runCommand(ChatSlashCommand command) {
+    widget.controller.clear();
+    _slashSelected = 0;
+    command.run();
+  }
+
+  // ---------------------------------------------------------------------------------------------
+  // Prompt history
+
+  Future<void> _recall(int step) async {
+    final id = widget.conversationId;
+    final history = _history ??= await ref.read(chatRepositoryProvider).recentUserPrompts(id);
+    if (!mounted || id != widget.conversationId || history.isEmpty) return;
+    final next = (_historyIndex + step).clamp(-1, history.length - 1);
+    if (next == _historyIndex) return;
+    if (_historyIndex == -1) _draft = widget.controller.text;
+    _historyIndex = next;
+    _shown = next == -1 ? null : history[next];
+    _setText(next == -1 ? _draft : history[next]);
+  }
+
+  KeyEventResult _onKey(KeyEvent event, {required bool fieldEnabled, required bool isStreaming}) {
+    if (!fieldEnabled || event is KeyUpEvent) return KeyEventResult.ignored;
+    final value = widget.controller.value;
+    if (value.composing.isValid && !value.composing.isCollapsed) return KeyEventResult.ignored;
+    if (HardwareKeyboard.instance.isShiftPressed ||
+        HardwareKeyboard.instance.isControlPressed ||
+        HardwareKeyboard.instance.isAltPressed ||
+        HardwareKeyboard.instance.isMetaPressed) {
+      return KeyEventResult.ignored;
+    }
+    final key = event.logicalKey;
+    final up = key == LogicalKeyboardKey.arrowUp;
+    final down = key == LogicalKeyboardKey.arrowDown;
+
+    final matches = _slashMatches(fieldEnabled: fieldEnabled, isStreaming: isStreaming);
+    if (matches.isNotEmpty) {
+      final selected = _slashSelected.clamp(0, matches.length - 1);
+      if (up || down) {
+        setState(() => _slashSelected = (selected + (down ? 1 : -1)) % matches.length);
+        return KeyEventResult.handled;
+      }
+      if (event is KeyDownEvent &&
+          (key == LogicalKeyboardKey.enter || key == LogicalKeyboardKey.numpadEnter || key == LogicalKeyboardKey.tab)) {
+        _runCommand(matches[selected]);
+        return KeyEventResult.handled;
+      }
+      if (event is KeyDownEvent && key == LogicalKeyboardKey.escape) {
+        setState(() => _slashDismissedFor = value.text);
+        return KeyEventResult.handled;
+      }
+      return KeyEventResult.ignored;
+    }
+
+    if (!value.selection.isCollapsed) return KeyEventResult.ignored;
+    if (up && (value.text.isEmpty || _historyIndex >= 0)) {
+      _recall(1);
+      return KeyEventResult.handled;
+    }
+    if (down && _historyIndex >= 0) {
+      _recall(-1);
+      return KeyEventResult.handled;
+    }
+    return KeyEventResult.ignored;
+  }
+
+  // ---------------------------------------------------------------------------------------------
+  // Sending and the queue
+
+  /// Enter or Send: runs a slash command, queues while a reply streams, or sends.
+  void _submit({required bool isStreaming, required bool fieldEnabled}) {
+    final matches = _slashMatches(fieldEnabled: fieldEnabled, isStreaming: isStreaming);
+    if (matches.isNotEmpty) {
+      _runCommand(matches[_slashSelected.clamp(0, matches.length - 1)]);
+      return;
+    }
+    if (ref.read(chatComposerBusyProvider(widget.conversationId))) {
+      _queue();
+      return;
+    }
+    widget.onSend();
+  }
+
+  void _queue() {
+    final text = widget.controller.text;
+    if (text.trim().isEmpty) return;
+    ref.read(chatMessageQueueProvider(widget.conversationId).notifier).queue(text);
+    widget.controller.clear();
+    _forgetHistory();
+  }
+
+  /// The reply the queue waited for has ended: send the queued message only if that reply
+  /// finished on its own and the field is still empty; otherwise keep it for the person.
+  Future<void> _onTurnEnded() async {
+    final id = widget.conversationId;
+    final queue = ref.read(chatMessageQueueProvider(id).notifier);
+    final queued = ref.read(chatMessageQueueProvider(id));
+    final replyId = _replyId;
+    _replyId = null;
+    if (queued == null || queued.held) return;
+    final reply = replyId == null ? null : await ref.read(chatRepositoryProvider).messageById(replyId);
+    if (!mounted || id != widget.conversationId) return;
+    if (!identical(ref.read(chatMessageQueueProvider(id)), queued)) return;
+    if (ref.read(chatComposerBusyProvider(id))) return;
+    if (!widget.enabled || !replyFinishedCleanly(reply, DateTime.now()) || widget.controller.text.trim().isNotEmpty) {
+      queue.hold();
+      return;
+    }
+    _sendQueued(queued);
+  }
+
+  void _sendQueued(QueuedChatMessage queued) {
+    if (widget.controller.text.trim().isNotEmpty) return;
+    final taken = ref.read(chatMessageQueueProvider(widget.conversationId).notifier).take(queued);
+    if (taken == null) return;
+    // Through the screen's own send, which reads the field: if it declines (consent not given),
+    // the text stays in the field rather than being lost.
+    _setText(taken.text);
+    widget.onSend();
+  }
+
+  void _editQueued(QueuedChatMessage queued) {
+    final taken = ref.read(chatMessageQueueProvider(widget.conversationId).notifier).take(queued);
+    if (taken == null) return;
+    final existing = widget.controller.text;
+    _setText(existing.trim().isEmpty ? taken.text : '$existing\n${taken.text}');
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final id = widget.conversationId;
     final chat = ref.watch(chatViewModelProvider);
-    final isStreaming = ref.watch(streamingMessageIdProvider(conversationId)) != null;
-    final locked = !enabled || chat.composerLocked(conversationId, isStreaming: isStreaming);
-    final (personaLabel, _) = personaDisplay(agentId);
+    final streamingId = ref.watch(streamingMessageIdProvider(id));
+    final isStreaming = streamingId != null;
+    if (streamingId != null) _replyId = streamingId;
+    final locked = !widget.enabled || chat.composerLocked(id, isStreaming: isStreaming);
+    final queued = ref.watch(chatMessageQueueProvider(id));
+    final busy = ref.watch(chatComposerBusyProvider(id));
+    ref.listen<bool>(chatComposerBusyProvider(id), (previous, next) {
+      if (next) {
+        _forgetHistory();
+      } else if (previous == true) {
+        _onTurnEnded();
+      }
+    });
+    final (personaLabel, _) = personaDisplay(widget.agentId);
     if (kIsWeb) InputModeTracker.instance.ensureStarted();
 
     // Rebuilds when the input mode flips (a finger after a mouse, or a physical key seen), since
     // Enter's meaning, the hint under it and the keyboard's action key all follow it.
     return ListenableBuilder(
       listenable: InputModeTracker.instance,
-      builder: (context, _) =>
-          _buildComposer(context, ref, locked: locked, isStreaming: isStreaming, personaLabel: personaLabel),
+      builder: (context, _) => _buildComposer(
+        context,
+        locked: locked,
+        isStreaming: isStreaming,
+        busy: busy,
+        queued: queued,
+        personaLabel: personaLabel,
+      ),
     );
   }
 
   Widget _buildComposer(
-    BuildContext context,
-    WidgetRef ref, {
+    BuildContext context, {
     required bool locked,
     required bool isStreaming,
+    required bool busy,
+    required QueuedChatMessage? queued,
     required String personaLabel,
   }) {
     final palette = AuraPalette.of(context);
     final l10n = context.l10n;
-    final enterSends = enterSendsMessage(width: MediaQuery.of(context).size.width, isWeb: isWeb);
+    final id = widget.conversationId;
+    final enterSends = enterSendsMessage(width: MediaQuery.of(context).size.width, isWeb: widget.isWeb);
+    // While a reply streams the field stays open for the next message, which is queued; one
+    // queued message at a time, so a second waits until the first is sent, edited or removed.
+    final fieldEnabled = widget.enabled && queued == null && (!locked || isStreaming);
+
+    final String hint;
+    if (queued != null) {
+      hint = l10n.chatQueuedFieldHint;
+    } else if (isStreaming && widget.enabled) {
+      hint = l10n.chatComposerQueueHint(personaLabel);
+    } else if (locked && widget.enabled) {
+      // "Waiting" only while a reply is on the way, not when sending is off.
+      hint = l10n.chatComposerWaiting(personaLabel);
+    } else {
+      hint = enterSends ? l10n.chatComposerHint(personaLabel) : l10n.chatComposerHintShort(personaLabel);
+    }
 
     return Container(
       // Phones give the conversation the room.
-      padding: EdgeInsets.all(isMobile ? AuraSpacing.md : AuraSpacing.xl),
+      padding: EdgeInsets.all(widget.isMobile ? AuraSpacing.md : AuraSpacing.xl),
       decoration: BoxDecoration(border: Border(top: BorderSide(color: palette.border, width: 1))),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          PendingImagesStrip(conversationId: conversationId, enabled: !locked),
-          if (ref.watch(pendingChatImagesProvider(conversationId)).isNotEmpty)
-            const SizedBox(height: AuraSpacing.sm),
+          if (queued != null)
+            _QueuedMessageBar(
+              queued: queued,
+              waiting: busy,
+              onSendNow: widget.enabled && !busy ? () => _sendQueued(queued) : null,
+              onEdit: () => _editQueued(queued),
+              onRemove: () => ref.read(chatMessageQueueProvider(id).notifier).clear(),
+            ),
+          ValueListenableBuilder<TextEditingValue>(
+            valueListenable: widget.controller,
+            builder: (context, _, _) {
+              final matches = _slashMatches(fieldEnabled: fieldEnabled, isStreaming: isStreaming);
+              if (matches.isEmpty) return const SizedBox.shrink();
+              return ChatSlashMenu(
+                commands: matches,
+                selected: _slashSelected.clamp(0, matches.length - 1),
+                onRun: _runCommand,
+              );
+            },
+          ),
+          PendingImagesStrip(conversationId: id, enabled: !locked),
+          if (ref.watch(pendingChatImagesProvider(id)).isNotEmpty) const SizedBox(height: AuraSpacing.sm),
           Row(
             // Send stays at the bottom edge as the field grows to several lines.
             crossAxisAlignment: CrossAxisAlignment.end,
             children: [
-              ContextOptionsButton(enabled: !locked, conversationId: conversationId),
+              ContextOptionsButton(enabled: !locked, conversationId: id),
               LayoutBuilder(
                 builder: (context, c) => ChatModelChip(
-                  conversationId: conversationId,
+                  conversationId: id,
                   enabled: !locked,
-                  compact: isMobile || c.maxWidth < 560,
+                  compact: widget.isMobile || c.maxWidth < 560,
                 ),
               ),
-              AttachImageButton(conversationId: conversationId, enabled: !locked),
-              AttachDocumentButton(enabled: !locked),
+              AttachImageButton(conversationId: id, enabled: !locked),
+              AttachDocumentButton(key: _documentButton, enabled: !locked),
               Expanded(
                 // Arabic typed into an English app reads right-to-left, and English or code typed
                 // into an Arabic app left-to-right: the field follows its own first strong letter.
                 child: ValueListenableBuilder<TextEditingValue>(
-                  valueListenable: controller,
+                  valueListenable: widget.controller,
                   builder: (context, value, _) => EnterToSend(
-                    controller: controller,
-                    enabled: !locked && enterSends,
-                    onSend: onSend,
-                    child: TextField(
-                      controller: controller,
-                      textDirection: directionOfText(value.text) ?? Directionality.of(context),
-                      enabled: !locked,
-                      // A prompt can run to several paragraphs (pasted code, a spec): the field
-                      // grows to six lines and then scrolls. Where Enter sends, Shift+Enter
-                      // breaks the line; elsewhere Enter breaks it and Send sends.
-                      minLines: 1,
-                      maxLines: 6,
-                      keyboardType: TextInputType.multiline,
-                      textInputAction: enterSends ? TextInputAction.send : TextInputAction.newline,
-                      decoration: InputDecoration(
-                        // "Waiting" only while a reply is on the way, not when sending is off.
-                        hintText: locked && enabled
-                            ? l10n.chatComposerWaiting(personaLabel)
-                            : (enterSends
-                                ? l10n.chatComposerHint(personaLabel)
-                                : l10n.chatComposerHintShort(personaLabel)),
+                    controller: widget.controller,
+                    enabled: fieldEnabled && enterSends,
+                    onSend: () => _submit(isStreaming: isStreaming, fieldEnabled: fieldEnabled),
+                    child: Focus(
+                      canRequestFocus: false,
+                      skipTraversal: true,
+                      onKeyEvent: (_, event) => _onKey(event, fieldEnabled: fieldEnabled, isStreaming: isStreaming),
+                      child: TextField(
+                        key: const ValueKey('chat-composer-field'),
+                        controller: widget.controller,
+                        textDirection: directionOfText(value.text) ?? Directionality.of(context),
+                        enabled: fieldEnabled,
+                        // A prompt can run to several paragraphs (pasted code, a spec): the field
+                        // grows to six lines and then scrolls. Where Enter sends, Shift+Enter
+                        // breaks the line; elsewhere Enter breaks it and Send sends.
+                        minLines: 1,
+                        maxLines: 6,
+                        keyboardType: TextInputType.multiline,
+                        textInputAction: enterSends ? TextInputAction.send : TextInputAction.newline,
+                        decoration: InputDecoration(hintText: hint),
+                        style: TextStyle(color: palette.textPrimary),
                       ),
-                      style: TextStyle(color: palette.textPrimary),
                     ),
                   ),
                 ),
@@ -135,10 +439,23 @@ class ChatComposer extends ConsumerWidget {
                 VoiceRecorderButton(
                   enabled: !locked,
                   onTranscribed: (text) {
-                    final existing = controller.text;
-                    controller.text = existing.isEmpty ? text : '$existing $text';
-                    controller.selection = TextSelection.collapsed(offset: controller.text.length);
+                    final existing = widget.controller.text;
+                    _setText(existing.isEmpty ? text : '$existing $text');
                   },
+                ),
+              // Queuing from a phone, where Enter breaks the line: shown only while a reply
+              // streams and something is typed.
+              if (isStreaming && fieldEnabled)
+                ValueListenableBuilder<TextEditingValue>(
+                  valueListenable: widget.controller,
+                  builder: (context, value, _) => value.text.trim().isEmpty
+                      ? const SizedBox.shrink()
+                      : IconButton(
+                          key: const ValueKey('chat-queue-button'),
+                          tooltip: l10n.chatQueueButton,
+                          icon: Icon(Icons.schedule_send_outlined, color: palette.textSecondary),
+                          onPressed: _queue,
+                        ),
                 ),
               const SizedBox(width: AuraSpacing.lg),
               Container(
@@ -150,13 +467,99 @@ class ChatComposer extends ConsumerWidget {
                         key: const ValueKey('chat-stop-button'),
                         tooltip: l10n.chatStopGenerating,
                         icon: Icon(Icons.stop_rounded, color: palette.onBrand),
-                        onPressed: () => ref.read(chatRepositoryProvider).stopStreaming(conversationId),
+                        onPressed: () => ref.read(chatRepositoryProvider).stopStreaming(id),
                       )
                     : IconButton(
                         tooltip: l10n.chatSend,
                         icon: Icon(Icons.send, color: palette.onBrand),
-                        onPressed: locked ? null : onSend,
+                        onPressed: locked || queued != null
+                            ? null
+                            : () => _submit(isStreaming: false, fieldEnabled: fieldEnabled),
                       ),
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// The queued message above the field: what it is, whether it is still waiting for the reply or
+/// was held back, and Send now, Edit and Remove. It never says the message was sent.
+class _QueuedMessageBar extends StatelessWidget {
+  const _QueuedMessageBar({
+    required this.queued,
+    required this.waiting,
+    required this.onSendNow,
+    required this.onEdit,
+    required this.onRemove,
+  });
+
+  final QueuedChatMessage queued;
+  final bool waiting;
+  final VoidCallback? onSendNow;
+  final VoidCallback onEdit;
+  final VoidCallback onRemove;
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = AuraPalette.of(context);
+    final l10n = context.l10n;
+    final status = waiting
+        ? l10n.chatQueuedWaiting
+        : (queued.held ? l10n.chatQueuedHeld : l10n.chatQueuedNotSent);
+    return Container(
+      key: const ValueKey('chat-queued-message'),
+      margin: const EdgeInsets.only(bottom: AuraSpacing.sm),
+      padding: const EdgeInsets.symmetric(horizontal: AuraSpacing.md, vertical: AuraSpacing.sm),
+      decoration: BoxDecoration(
+        color: palette.surfaceVariant,
+        border: Border.all(color: queued.held ? palette.warning : palette.border),
+        borderRadius: BorderRadius.circular(AuraRadius.md),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Icon(
+                queued.held ? Icons.pause_circle_outline : Icons.schedule_send_outlined,
+                size: 18,
+                color: queued.held ? palette.warning : palette.textSecondary,
+              ),
+              const SizedBox(width: AuraSpacing.sm),
+              Expanded(
+                child: Text(
+                  status,
+                  key: const ValueKey('chat-queued-status'),
+                  style: TextStyle(color: palette.textSecondary, fontSize: 13),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: AuraSpacing.xs),
+          Text(
+            queued.text,
+            maxLines: 2,
+            overflow: TextOverflow.ellipsis,
+            textDirection: directionOfText(queued.text) ?? Directionality.of(context),
+            style: TextStyle(color: palette.textPrimary),
+          ),
+          Wrap(
+            spacing: AuraSpacing.sm,
+            children: [
+              if (!waiting)
+                TextButton(
+                  key: const ValueKey('chat-queued-send-now'),
+                  onPressed: onSendNow,
+                  child: Text(l10n.chatQueuedSendNow),
+                ),
+              TextButton(key: const ValueKey('chat-queued-edit'), onPressed: onEdit, child: Text(l10n.chatQueuedEdit)),
+              TextButton(
+                key: const ValueKey('chat-queued-remove'),
+                onPressed: onRemove,
+                child: Text(l10n.chatQueuedRemove),
               ),
             ],
           ),

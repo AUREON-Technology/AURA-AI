@@ -25,6 +25,7 @@ import 'package:aura_client/core/network/aura_failure_view.dart';
 import 'package:aura_client/features/auth/presentation/auth_provider.dart';
 import 'package:aura_client/features/engineering/data/agent_task_outbox.dart';
 import 'package:aura_client/features/engineering/data/agent_task_repository.dart';
+import 'package:aura_client/features/engineering/presentation/agent_activity_center_page.dart' show kAgentActivityPath;
 import 'package:aura_client/features/engineering/presentation/agent_task_detail_page.dart';
 import 'package:aura_client/features/engineering/presentation/agent_tasks_page.dart' show agentTaskStatusLabel;
 import 'package:aura_client/l10n/l10n.dart';
@@ -124,6 +125,12 @@ class _TasksPanelState extends ConsumerState<TasksPanel> {
                   tooltip: l10n.ideTasksRefresh,
                   icon: const Icon(Icons.refresh, size: 18),
                   onPressed: () => ref.invalidate(agentTasksProvider),
+                ),
+                IconButton(
+                  key: const ValueKey('ide-tasks-activity'),
+                  tooltip: l10n.ideTasksActivity,
+                  icon: const Icon(Icons.dashboard_outlined, size: 18),
+                  onPressed: () => context.push(kAgentActivityPath),
                 ),
                 IconButton(
                   key: const ValueKey('ide-tasks-open-all'),

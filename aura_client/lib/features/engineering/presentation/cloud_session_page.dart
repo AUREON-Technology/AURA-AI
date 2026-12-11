@@ -47,6 +47,10 @@ class _Line {
 
   final bool mine;
   String text;
+
+  /// What the server said went wrong with this reply, kept apart from [text]: an ordinary `error`
+  /// frame is not part of the answer, so it is never written into it (audit UX-05).
+  String? error;
 }
 
 class CloudSessionPage extends ConsumerStatefulWidget {
@@ -255,9 +259,7 @@ class _CloudSessionPageState extends ConsumerState<CloudSessionPage> {
           break;
         }
         final message = frame.data['message'];
-        if (message is String && message.isNotEmpty) {
-          reply.text += reply.text.isEmpty ? message : '\n$message';
-        }
+        if (message is String && message.isNotEmpty) reply.error = message;
       // `step`, `actions`, `citations`, the loop's own frames and any type this app does not know
       // are ignored rather than guessed at: nothing is shown that the server did not say in text.
       default:
@@ -515,10 +517,35 @@ class _CloudSessionPageState extends ConsumerState<CloudSessionPage> {
                           padding: const EdgeInsets.only(bottom: AuraSpacing.md),
                           child: Align(
                             alignment: line.mine ? AlignmentDirectional.centerEnd : AlignmentDirectional.centerStart,
-                            child: Text(
-                              line.text,
-                              textDirection: directionOfText(line.text),
-                              style: TextStyle(color: line.mine ? palette.brand : palette.textPrimary),
+                            child: Column(
+                              crossAxisAlignment: line.mine ? CrossAxisAlignment.end : CrossAxisAlignment.start,
+                              children: [
+                                if (line.text.isNotEmpty || line.error == null)
+                                  Text(
+                                    line.text,
+                                    textDirection: directionOfText(line.text),
+                                    style: TextStyle(color: line.mine ? palette.brand : palette.textPrimary),
+                                  ),
+                                if (line.error != null)
+                                  Padding(
+                                    padding: EdgeInsets.only(top: line.text.isEmpty ? 0 : AuraSpacing.xs),
+                                    child: Row(
+                                      key: const ValueKey('cloud-reply-error'),
+                                      mainAxisSize: MainAxisSize.min,
+                                      children: [
+                                        Icon(Icons.error_outline, size: 16, color: palette.danger),
+                                        const SizedBox(width: AuraSpacing.xs),
+                                        Flexible(
+                                          child: Text(
+                                            line.error!,
+                                            textDirection: directionOfText(line.error!),
+                                            style: TextStyle(color: palette.danger),
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                              ],
                             ),
                           ),
                         ),

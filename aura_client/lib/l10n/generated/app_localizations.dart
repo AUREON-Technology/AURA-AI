@@ -15604,6 +15604,162 @@ abstract class AppLocalizations {
   /// **'Couldn\'t start copying the repository.'**
   String get cloudCloneStartFailed;
 
+  /// Chat list: header over chats waiting on the person's approval
+  ///
+  /// In en, this message translates to:
+  /// **'NEEDS ATTENTION'**
+  String get chatNeedsAttentionHeader;
+
+  /// Chat list: header over chats with a reply in progress
+  ///
+  /// In en, this message translates to:
+  /// **'WORKING'**
+  String get chatWorkingHeader;
+
+  /// Chat list: header over chats whose last reply failed or was cut off
+  ///
+  /// In en, this message translates to:
+  /// **'FAILED OR STOPPED'**
+  String get chatFailedOrStoppedHeader;
+
+  /// Chat status badge: a reply is streaming
+  ///
+  /// In en, this message translates to:
+  /// **'Working'**
+  String get chatStatusWorking;
+
+  /// Chat status badge: a held tool call waits on the person
+  ///
+  /// In en, this message translates to:
+  /// **'Needs approval'**
+  String get chatStatusNeedsApproval;
+
+  /// Chat status badge: the last reply failed or was refused
+  ///
+  /// In en, this message translates to:
+  /// **'Failed'**
+  String get chatStatusFailed;
+
+  /// Chat status badge: the last reply was cut off before it finished
+  ///
+  /// In en, this message translates to:
+  /// **'Stopped'**
+  String get chatStatusStopped;
+
+  /// Chat status: the last reply finished
+  ///
+  /// In en, this message translates to:
+  /// **'Completed'**
+  String get chatStatusCompleted;
+
+  /// Chat header: tooltip of the button that opens the session details panel
+  ///
+  /// In en, this message translates to:
+  /// **'Show session details'**
+  String get chatInspectorShow;
+
+  /// Chat header: tooltip of the button that closes the session details panel
+  ///
+  /// In en, this message translates to:
+  /// **'Hide session details'**
+  String get chatInspectorHide;
+
+  /// Session details: section title
+  ///
+  /// In en, this message translates to:
+  /// **'Overview'**
+  String get chatInspectorOverview;
+
+  /// Session details: label of the chat's status
+  ///
+  /// In en, this message translates to:
+  /// **'Status'**
+  String get chatInspectorStatus;
+
+  /// Session details: label of the persona that answered the last reply
+  ///
+  /// In en, this message translates to:
+  /// **'Answered by'**
+  String get chatInspectorPersona;
+
+  /// Session details: label of when the last reply was written
+  ///
+  /// In en, this message translates to:
+  /// **'Last reply'**
+  String get chatInspectorLastReply;
+
+  /// Session details: section title for token use and cost
+  ///
+  /// In en, this message translates to:
+  /// **'Last reply\'s usage'**
+  String get chatInspectorUsage;
+
+  /// Session details: tokens sent to the model
+  ///
+  /// In en, this message translates to:
+  /// **'Prompt tokens'**
+  String get chatInspectorPromptTokens;
+
+  /// Session details: tokens the model wrote
+  ///
+  /// In en, this message translates to:
+  /// **'Reply tokens'**
+  String get chatInspectorCompletionTokens;
+
+  /// Session details: all tokens of the turn
+  ///
+  /// In en, this message translates to:
+  /// **'Total tokens'**
+  String get chatInspectorTotalTokens;
+
+  /// Session details: cost of the turn in US dollars
+  ///
+  /// In en, this message translates to:
+  /// **'Cost'**
+  String get chatInspectorCost;
+
+  /// Session details: shown when the server's token counts are estimates
+  ///
+  /// In en, this message translates to:
+  /// **'The server estimated these counts.'**
+  String get chatInspectorEstimated;
+
+  /// Session details: the last reply came with no usage block
+  ///
+  /// In en, this message translates to:
+  /// **'The server reported no usage for the last reply.'**
+  String get chatInspectorNoUsage;
+
+  /// Session details: section title for the steps the last reply ran
+  ///
+  /// In en, this message translates to:
+  /// **'Last reply\'s steps'**
+  String get chatInspectorSteps;
+
+  /// Session details: the last reply recorded no steps
+  ///
+  /// In en, this message translates to:
+  /// **'The last reply ran no tools or plan steps.'**
+  String get chatInspectorNoSteps;
+
+  /// Session details: the chat has no assistant reply
+  ///
+  /// In en, this message translates to:
+  /// **'This chat has no reply yet.'**
+  String get chatInspectorNoReply;
+
+  /// Session details: footnote saying turn details are not synced between devices
+  ///
+  /// In en, this message translates to:
+  /// **'Read from this device\'s copy of the last reply. A reply written on another device shows its text only, so its details are not here.'**
+  String get chatInspectorDeviceNote;
+
+  /// Chat status: the person archived the chat
+  ///
+  /// In en, this message translates to:
+  /// **'Archived'**
+  String get chatStatusArchived;
+
   /// 402 plan_limit with a limit the app does not know
   ///
   /// In en, this message translates to:
@@ -15891,6 +16047,564 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'A new price applies to your next renewals. See the plan page for details.'**
   String get notifPriceChangeMessageNoDetails;
+
+  /// Approval center: section of held calls across chats
+  ///
+  /// In en, this message translates to:
+  /// **'Waiting for your answer'**
+  String get approvalCenterHeader;
+
+  /// Approval center: says the held calls have not run and where to answer them
+  ///
+  /// In en, this message translates to:
+  /// **'None of these has run. Open the chat to approve or refuse each one there.'**
+  String get approvalCenterNote;
+
+  /// Approval center: the call is held by the server, not on this device
+  ///
+  /// In en, this message translates to:
+  /// **'Raised on another device'**
+  String get approvalCenterOtherDevice;
+
+  /// Approval center: title when this device has no messages for the chat
+  ///
+  /// In en, this message translates to:
+  /// **'A chat not on this device yet'**
+  String get approvalCenterUnknownChat;
+
+  /// Approval center: button that opens the chat holding the call
+  ///
+  /// In en, this message translates to:
+  /// **'Open chat'**
+  String get approvalCenterOpen;
+
+  /// Approval center: when the held call stops being approvable
+  ///
+  /// In en, this message translates to:
+  /// **'Can be approved until {time}'**
+  String approvalCenterUntil(String time);
+
+  /// Step list: menu choosing the view
+  ///
+  /// In en, this message translates to:
+  /// **'How much of the steps to show'**
+  String get chatStepViewTooltip;
+
+  /// Step list view: one line of counts
+  ///
+  /// In en, this message translates to:
+  /// **'Summary'**
+  String get chatStepViewSummary;
+
+  /// Step list view: the list of steps
+  ///
+  /// In en, this message translates to:
+  /// **'Normal'**
+  String get chatStepViewNormal;
+
+  /// Step list view: every step with status, kind and time
+  ///
+  /// In en, this message translates to:
+  /// **'Detailed'**
+  String get chatStepViewDetailed;
+
+  /// Step list summary line
+  ///
+  /// In en, this message translates to:
+  /// **'{done} of {total} steps done'**
+  String chatStepsDoneCount(int done, int total);
+
+  /// Step list summary: failed steps
+  ///
+  /// In en, this message translates to:
+  /// **'{count} failed'**
+  String chatStepsFailedCount(int count);
+
+  /// Step list detailed: total time of the steps
+  ///
+  /// In en, this message translates to:
+  /// **'{seconds} s in all'**
+  String chatStepsTotalTime(String seconds);
+
+  /// Step list detailed: one step's time
+  ///
+  /// In en, this message translates to:
+  /// **'{seconds} s'**
+  String chatStepElapsed(String seconds);
+
+  /// Step status
+  ///
+  /// In en, this message translates to:
+  /// **'Running'**
+  String get chatStepStatusRunning;
+
+  /// Step status: stored as running in a turn that ended
+  ///
+  /// In en, this message translates to:
+  /// **'Not finished'**
+  String get chatStepStatusNotFinished;
+
+  /// Step status
+  ///
+  /// In en, this message translates to:
+  /// **'Done'**
+  String get chatStepStatusDone;
+
+  /// Step status: degraded
+  ///
+  /// In en, this message translates to:
+  /// **'Partly done'**
+  String get chatStepStatusPartly;
+
+  /// Step status
+  ///
+  /// In en, this message translates to:
+  /// **'Failed'**
+  String get chatStepStatusFailed;
+
+  /// Step status
+  ///
+  /// In en, this message translates to:
+  /// **'Skipped'**
+  String get chatStepStatusSkipped;
+
+  /// Step status: a step it depended on failed
+  ///
+  /// In en, this message translates to:
+  /// **'Blocked'**
+  String get chatStepStatusBlocked;
+
+  /// Step status: not started
+  ///
+  /// In en, this message translates to:
+  /// **'Waiting'**
+  String get chatStepStatusWaiting;
+
+  /// Host file browser: a file could not be read
+  ///
+  /// In en, this message translates to:
+  /// **'Could not open this file: {error}'**
+  String engineeringReadFileFailed(String error);
+
+  /// Host file browser: go to the parent folder
+  ///
+  /// In en, this message translates to:
+  /// **'Up one folder'**
+  String get engineeringFolderUp;
+
+  /// Engine status: a reachability check is running or has not answered yet
+  ///
+  /// In en, this message translates to:
+  /// **'Checking whether AURA can be reached'**
+  String get modelsChecking;
+
+  /// Engine status: the last check answered
+  ///
+  /// In en, this message translates to:
+  /// **'AURA can be reached'**
+  String get modelsReachable;
+
+  /// Engine status: the last check failed
+  ///
+  /// In en, this message translates to:
+  /// **'AURA can\'t be reached right now'**
+  String get modelsUnreachable;
+
+  /// Engine status: what to do when unreachable
+  ///
+  /// In en, this message translates to:
+  /// **'Check your connection, then check again.'**
+  String get modelsUnreachableHelp;
+
+  /// Chat markdown: title of the dialog shown before a link in an answer is opened
+  ///
+  /// In en, this message translates to:
+  /// **'Open this link?'**
+  String get markdownLinkTitle;
+
+  /// Chat markdown: explains why the full address is shown before opening
+  ///
+  /// In en, this message translates to:
+  /// **'This link came from an answer. Check where it goes before you open it.'**
+  String get markdownLinkBody;
+
+  /// Chat markdown link dialog: opens the link in the browser
+  ///
+  /// In en, this message translates to:
+  /// **'Open'**
+  String get markdownLinkOpen;
+
+  /// Chat markdown link dialog: copies the address
+  ///
+  /// In en, this message translates to:
+  /// **'Copy link'**
+  String get markdownLinkCopy;
+
+  /// Chat markdown: shown when launching the link failed
+  ///
+  /// In en, this message translates to:
+  /// **'This link could not be opened on this device.'**
+  String get markdownLinkOpenFailed;
+
+  /// Chat markdown: shown when a link uses a scheme other than http, https or mailto
+  ///
+  /// In en, this message translates to:
+  /// **'Links like this are not opened from an answer.'**
+  String get markdownLinkNotOpenable;
+
+  /// Title of the keyboard shortcut reference and its palette and IDE commands
+  ///
+  /// In en, this message translates to:
+  /// **'Keyboard shortcuts'**
+  String get shortcutsTitle;
+
+  /// Shortcut reference: section for app-wide keys
+  ///
+  /// In en, this message translates to:
+  /// **'Anywhere in the app'**
+  String get shortcutsSectionApp;
+
+  /// Shortcut reference: section for the composer's keys
+  ///
+  /// In en, this message translates to:
+  /// **'Writing a message'**
+  String get shortcutsSectionChat;
+
+  /// Shortcut reference: section for the desktop IDE's keys
+  ///
+  /// In en, this message translates to:
+  /// **'Desktop IDE'**
+  String get shortcutsSectionIde;
+
+  /// Shortcut reference: opens the app's command palette
+  ///
+  /// In en, this message translates to:
+  /// **'Search and go anywhere'**
+  String get shortcutsCommandPalette;
+
+  /// Shortcut reference: opens this list
+  ///
+  /// In en, this message translates to:
+  /// **'Show these shortcuts'**
+  String get shortcutsReference;
+
+  /// Shortcut reference: switches to the numbered tab
+  ///
+  /// In en, this message translates to:
+  /// **'Open tab {index}'**
+  String shortcutsTab(int index);
+
+  /// Shortcut reference: Enter sends the message
+  ///
+  /// In en, this message translates to:
+  /// **'Send'**
+  String get shortcutsSend;
+
+  /// Shortcut reference: Shift+Enter adds a line break
+  ///
+  /// In en, this message translates to:
+  /// **'New line'**
+  String get shortcutsNewLine;
+
+  /// Shortcut reference: the IDE's command palette
+  ///
+  /// In en, this message translates to:
+  /// **'Command palette'**
+  String get shortcutsIdeCommandPalette;
+
+  /// Shortcut reference: IDE quick open
+  ///
+  /// In en, this message translates to:
+  /// **'Go to file'**
+  String get shortcutsIdeQuickOpen;
+
+  /// Shortcut reference: IDE save
+  ///
+  /// In en, this message translates to:
+  /// **'Save the file'**
+  String get shortcutsIdeSave;
+
+  /// Shortcut reference: IDE close tab
+  ///
+  /// In en, this message translates to:
+  /// **'Close the file'**
+  String get shortcutsIdeCloseTab;
+
+  /// Shortcut reference: IDE next tab
+  ///
+  /// In en, this message translates to:
+  /// **'Next open file'**
+  String get shortcutsIdeNextTab;
+
+  /// Shortcut reference: IDE previous tab
+  ///
+  /// In en, this message translates to:
+  /// **'Previous open file'**
+  String get shortcutsIdePreviousTab;
+
+  /// Shortcut reference: IDE primary sidebar
+  ///
+  /// In en, this message translates to:
+  /// **'Show or hide the side bar'**
+  String get shortcutsIdeSidebar;
+
+  /// Shortcut reference: IDE open chat
+  ///
+  /// In en, this message translates to:
+  /// **'Open the chat'**
+  String get shortcutsIdeChat;
+
+  /// Shortcut reference: IDE secondary sidebar
+  ///
+  /// In en, this message translates to:
+  /// **'Show or hide the agent panel'**
+  String get shortcutsIdeAgentPanel;
+
+  /// Shortcut reference: IDE bottom panel
+  ///
+  /// In en, this message translates to:
+  /// **'Show or hide the bottom panel'**
+  String get shortcutsIdeBottomPanel;
+
+  /// Shortcut reference: IDE focus terminal
+  ///
+  /// In en, this message translates to:
+  /// **'Open the terminal'**
+  String get shortcutsIdeTerminal;
+
+  /// Shortcut reference: IDE settings
+  ///
+  /// In en, this message translates to:
+  /// **'Settings'**
+  String get shortcutsIdeSettings;
+
+  /// Shortcut reference: IDE inline completion
+  ///
+  /// In en, this message translates to:
+  /// **'Suggest code here'**
+  String get shortcutsIdeSuggest;
+
+  /// Composer hint while a reply streams: what is typed now is queued
+  ///
+  /// In en, this message translates to:
+  /// **'Type your next message. It sends after {persona} finishes'**
+  String chatComposerQueueHint(String persona);
+
+  /// Tooltip of the button that queues the typed message while a reply streams
+  ///
+  /// In en, this message translates to:
+  /// **'Queue this message'**
+  String get chatQueueButton;
+
+  /// Composer hint while one message is queued
+  ///
+  /// In en, this message translates to:
+  /// **'Your next message is queued'**
+  String get chatQueuedFieldHint;
+
+  /// Status of a queued message while the reply it waits for is still arriving
+  ///
+  /// In en, this message translates to:
+  /// **'Queued. It sends when this reply finishes.'**
+  String get chatQueuedWaiting;
+
+  /// Status of a queued message held back because the reply it waited for was stopped, failed or needs an approval
+  ///
+  /// In en, this message translates to:
+  /// **'Not sent. The last reply didn\'t finish, so this is waiting for you.'**
+  String get chatQueuedHeld;
+
+  /// Status of a queued message when no reply is running and it has not been sent
+  ///
+  /// In en, this message translates to:
+  /// **'Queued and not sent yet.'**
+  String get chatQueuedNotSent;
+
+  /// Button that sends the queued message
+  ///
+  /// In en, this message translates to:
+  /// **'Send now'**
+  String get chatQueuedSendNow;
+
+  /// Button that moves the queued message back into the field
+  ///
+  /// In en, this message translates to:
+  /// **'Edit'**
+  String get chatQueuedEdit;
+
+  /// Button that removes the queued message without sending it
+  ///
+  /// In en, this message translates to:
+  /// **'Remove'**
+  String get chatQueuedRemove;
+
+  /// Screen reader label of the composer's slash command menu
+  ///
+  /// In en, this message translates to:
+  /// **'Commands'**
+  String get chatSlashMenuLabel;
+
+  /// How many changed files a session or folder holds
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{1 file} other{{count} files}}'**
+  String engineerChangedFilesCount(int count);
+
+  /// Said under the changed-files totals when the server truncated the list
+  ///
+  /// In en, this message translates to:
+  /// **'The list was cut short. Some changed files aren\'t shown.'**
+  String get engineerChangedFilesCut;
+
+  /// Diff layout choice: one column with removed and added lines
+  ///
+  /// In en, this message translates to:
+  /// **'Unified'**
+  String get diffLayoutUnified;
+
+  /// Diff layout choice: old on the left, new on the right
+  ///
+  /// In en, this message translates to:
+  /// **'Side by side'**
+  String get diffLayoutSideBySide;
+
+  /// Title of the page that joins agent tasks, runs and background work (UX-09).
+  ///
+  /// In en, this message translates to:
+  /// **'Agent activity'**
+  String get agentActivityTitle;
+
+  /// One line under the agent activity title.
+  ///
+  /// In en, this message translates to:
+  /// **'Tasks, runs and background work in one list, as the server recorded them.'**
+  String get agentActivityIntro;
+
+  /// Shown while the agent activity page polls.
+  ///
+  /// In en, this message translates to:
+  /// **'Updates every few seconds while something is working or waiting on you.'**
+  String get agentActivityLive;
+
+  /// Filter chip: every item.
+  ///
+  /// In en, this message translates to:
+  /// **'All'**
+  String get agentActivityAll;
+
+  /// Group and filter: queued or running.
+  ///
+  /// In en, this message translates to:
+  /// **'Working'**
+  String get agentActivityWorking;
+
+  /// Group and filter: waiting for the person's approval or plan decision.
+  ///
+  /// In en, this message translates to:
+  /// **'Needs you'**
+  String get agentActivityNeedsYou;
+
+  /// Group and filter: finished as asked.
+  ///
+  /// In en, this message translates to:
+  /// **'Done'**
+  String get agentActivityDone;
+
+  /// Group and filter: failed, cancelled, interrupted or ran out of budget.
+  ///
+  /// In en, this message translates to:
+  /// **'Failed or stopped'**
+  String get agentActivityFailed;
+
+  /// A filter chip: its group name and how many items are in it.
+  ///
+  /// In en, this message translates to:
+  /// **'{label} {count}'**
+  String agentActivityChip(String label, int count);
+
+  /// Kind of an item: an agent task.
+  ///
+  /// In en, this message translates to:
+  /// **'Task'**
+  String get agentActivityKindTask;
+
+  /// Kind of an item: an agent run.
+  ///
+  /// In en, this message translates to:
+  /// **'Run'**
+  String get agentActivityKindRun;
+
+  /// Kind of an item: a background subtask.
+  ///
+  /// In en, this message translates to:
+  /// **'Background work'**
+  String get agentActivityKindSubtask;
+
+  /// Empty state of the agent activity page.
+  ///
+  /// In en, this message translates to:
+  /// **'Nothing yet. Tasks you start and runs the agents record show up here.'**
+  String get agentActivityEmpty;
+
+  /// Empty state when a filter matches nothing.
+  ///
+  /// In en, this message translates to:
+  /// **'Nothing in this group right now.'**
+  String get agentActivityEmptyGroup;
+
+  /// One source of the agent activity page failed.
+  ///
+  /// In en, this message translates to:
+  /// **'Couldn\'t load tasks.'**
+  String get agentActivityTasksFailed;
+
+  /// One source of the agent activity page failed.
+  ///
+  /// In en, this message translates to:
+  /// **'Couldn\'t load runs.'**
+  String get agentActivityRunsFailed;
+
+  /// One source of the agent activity page failed.
+  ///
+  /// In en, this message translates to:
+  /// **'Couldn\'t load background work.'**
+  String get agentActivitySubtasksFailed;
+
+  /// How long a finished run took, from its recorded elapsed time.
+  ///
+  /// In en, this message translates to:
+  /// **'Took {duration}'**
+  String agentActivityRanFor(String duration);
+
+  /// Tooltip of the IDE tasks panel button that opens the agent activity page.
+  ///
+  /// In en, this message translates to:
+  /// **'All agent activity'**
+  String get ideTasksActivity;
+
+  /// App-wide banner shown when requests to the AURA server fail to reach it at all (no answer, refused, DNS).
+  ///
+  /// In en, this message translates to:
+  /// **'AURA can\'t be reached right now. Your changes stay on this device and go out when it\'s back.'**
+  String get coreUnreachableBanner;
+
+  /// Screen reader label for the unreachable-server banner.
+  ///
+  /// In en, this message translates to:
+  /// **'Connection warning. AURA can\'t be reached right now. Changes are kept on this device.'**
+  String get coreUnreachableBannerSemantic;
+
+  /// Button on the unreachable-server banner that checks the server once.
+  ///
+  /// In en, this message translates to:
+  /// **'Try again'**
+  String get coreUnreachableRetry;
+
+  /// Label on the unreachable-server banner button while a check runs.
+  ///
+  /// In en, this message translates to:
+  /// **'Checking…'**
+  String get coreUnreachableChecking;
 }
 
 class _AppLocalizationsDelegate

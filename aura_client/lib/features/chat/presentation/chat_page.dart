@@ -22,6 +22,7 @@ import 'widgets/engineer_desktop_bar.dart';
 import 'widgets/message_bubble.dart';
 import 'widgets/pending_actions_card.dart';
 import 'widgets/server_approvals_banner.dart';
+import 'widgets/session_inspector.dart';
 import 'package:aura_client/core/network/aura_failure.dart';
 import 'package:aura_client/core/network/aura_failure_view.dart';
 import 'package:aura_client/l10n/l10n.dart';
@@ -47,6 +48,26 @@ class _ChatPageState extends ConsumerState<ChatPage> {
   final _messageController = TextEditingController();
   final _scrollController = StickyBottomController();
   final _scaffoldKey = GlobalKey<ScaffoldState>();
+
+  /// Whether the session details panel is open beside the conversation (wide windows only).
+  bool _inspectorOpen = false;
+
+  /// Phones keep the drawer and the conversation alone; wider windows get the list beside it, and
+  /// at [AuraWorkspaceShell.minWidthForInspector] the session details when they are open.
+  Widget _workspace({
+    required bool isMobile,
+    required Widget sidebar,
+    required Widget inspector,
+    required Widget center,
+  }) {
+    if (isMobile) return center;
+    return AuraWorkspaceShell(
+      sidebar: sidebar,
+      center: center,
+      inspector: inspector,
+      inspectorOpen: _inspectorOpen,
+    );
+  }
 
   @override
   void initState() {
@@ -176,16 +197,15 @@ class _ChatPageState extends ConsumerState<ChatPage> {
                 ),
               )
             : null,
-        body: Row(
-          children: [
-            if (!isMobile)
-              ChatSidebar(
-                activeSessionId: activeSessionId,
-                sessionsAsync: sessionsAsync,
-                isMobile: false,
-              ),
-            Expanded(
-              child: Container(
+        body: _workspace(
+          isMobile: isMobile,
+          sidebar: ChatSidebar(
+            activeSessionId: activeSessionId,
+            sessionsAsync: sessionsAsync,
+            isMobile: false,
+          ),
+          inspector: SessionInspector(conversationId: activeSessionId),
+          center: Container(
                 decoration: BoxDecoration(
                   gradient: RadialGradient(
                     center: const Alignment(-0.6, -0.6),
@@ -198,6 +218,10 @@ class _ChatPageState extends ConsumerState<ChatPage> {
                     ChatHeader(
                       isMobile: isMobile,
                       onOpenDrawer: () => _scaffoldKey.currentState?.openDrawer(),
+                      inspectorOpen: _inspectorOpen,
+                      onToggleInspector: isMobile || !AuraWorkspaceShell.fitsInspector(MediaQuery.sizeOf(context).width)
+                          ? null
+                          : () => setState(() => _inspectorOpen = !_inspectorOpen),
                     ),
                     Expanded(
                       // Web: a readable column in the middle of a wide window. A no-op elsewhere.
@@ -289,8 +313,6 @@ class _ChatPageState extends ConsumerState<ChatPage> {
                   ],
                 ),
               ),
-            ),
-          ],
         ),
       )),
     );

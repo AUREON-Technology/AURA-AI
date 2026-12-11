@@ -67,6 +67,15 @@ void main() {
     expect(find.textContaining('Verify your email address first'), findsOneWidget);
   });
 
+  testWidgets('a failure that Join can be tried again after stays on the page (UX-08)', (tester) async {
+    await pumpScreen(tester, const InviteAcceptPage(token: 'auraiv_tok'),
+        setup: (f) => f.failWith = apiError(503, 'service_unavailable', 'try later'));
+    await tester.tap(find.byKey(const Key('invite-join')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('invite-failed')), findsOneWidget);
+    expect(find.byKey(const Key('invite-join')), findsOneWidget);
+  });
+
   testWidgets('no token says the invite is not valid', (tester) async {
     await pumpScreen(tester, const InviteAcceptPage());
     expect(find.byKey(const Key('invite-problem')), findsOneWidget);

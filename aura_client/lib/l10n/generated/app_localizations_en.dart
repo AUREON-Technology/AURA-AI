@@ -9248,6 +9248,87 @@ class AppLocalizationsEn extends AppLocalizations {
   String get cloudCloneStartFailed => 'Couldn\'t start copying the repository.';
 
   @override
+  String get chatNeedsAttentionHeader => 'NEEDS ATTENTION';
+
+  @override
+  String get chatWorkingHeader => 'WORKING';
+
+  @override
+  String get chatFailedOrStoppedHeader => 'FAILED OR STOPPED';
+
+  @override
+  String get chatStatusWorking => 'Working';
+
+  @override
+  String get chatStatusNeedsApproval => 'Needs approval';
+
+  @override
+  String get chatStatusFailed => 'Failed';
+
+  @override
+  String get chatStatusStopped => 'Stopped';
+
+  @override
+  String get chatStatusCompleted => 'Completed';
+
+  @override
+  String get chatInspectorShow => 'Show session details';
+
+  @override
+  String get chatInspectorHide => 'Hide session details';
+
+  @override
+  String get chatInspectorOverview => 'Overview';
+
+  @override
+  String get chatInspectorStatus => 'Status';
+
+  @override
+  String get chatInspectorPersona => 'Answered by';
+
+  @override
+  String get chatInspectorLastReply => 'Last reply';
+
+  @override
+  String get chatInspectorUsage => 'Last reply\'s usage';
+
+  @override
+  String get chatInspectorPromptTokens => 'Prompt tokens';
+
+  @override
+  String get chatInspectorCompletionTokens => 'Reply tokens';
+
+  @override
+  String get chatInspectorTotalTokens => 'Total tokens';
+
+  @override
+  String get chatInspectorCost => 'Cost';
+
+  @override
+  String get chatInspectorEstimated => 'The server estimated these counts.';
+
+  @override
+  String get chatInspectorNoUsage =>
+      'The server reported no usage for the last reply.';
+
+  @override
+  String get chatInspectorSteps => 'Last reply\'s steps';
+
+  @override
+  String get chatInspectorNoSteps =>
+      'The last reply ran no tools or plan steps.';
+
+  @override
+  String get chatInspectorNoReply => 'This chat has no reply yet.';
+
+  @override
+  String get chatInspectorDeviceNote =>
+      'Read from this device\'s copy of the last reply. A reply written on another device shows its text only, so its details are not here.';
+
+  @override
+  String get chatStatusArchived => 'Archived';
+
+  @override
   String get failurePlanLimitTitle => 'This isn\'t included in your plan';
 
   @override
@@ -9458,4 +9539,323 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get notifPriceChangeMessageNoDetails =>
       'A new price applies to your next renewals. See the plan page for details.';
+
+  @override
+  String get approvalCenterHeader => 'Waiting for your answer';
+
+  @override
+  String get approvalCenterNote =>
+      'None of these has run. Open the chat to approve or refuse each one there.';
+
+  @override
+  String get approvalCenterOtherDevice => 'Raised on another device';
+
+  @override
+  String get approvalCenterUnknownChat => 'A chat not on this device yet';
+
+  @override
+  String get approvalCenterOpen => 'Open chat';
+
+  @override
+  String approvalCenterUntil(String time) {
+    return 'Can be approved until $time';
+  }
+
+  @override
+  String get chatStepViewTooltip => 'How much of the steps to show';
+
+  @override
+  String get chatStepViewSummary => 'Summary';
+
+  @override
+  String get chatStepViewNormal => 'Normal';
+
+  @override
+  String get chatStepViewDetailed => 'Detailed';
+
+  @override
+  String chatStepsDoneCount(int done, int total) {
+    return '$done of $total steps done';
+  }
+
+  @override
+  String chatStepsFailedCount(int count) {
+    return '$count failed';
+  }
+
+  @override
+  String chatStepsTotalTime(String seconds) {
+    return '$seconds s in all';
+  }
+
+  @override
+  String chatStepElapsed(String seconds) {
+    return '$seconds s';
+  }
+
+  @override
+  String get chatStepStatusRunning => 'Running';
+
+  @override
+  String get chatStepStatusNotFinished => 'Not finished';
+
+  @override
+  String get chatStepStatusDone => 'Done';
+
+  @override
+  String get chatStepStatusPartly => 'Partly done';
+
+  @override
+  String get chatStepStatusFailed => 'Failed';
+
+  @override
+  String get chatStepStatusSkipped => 'Skipped';
+
+  @override
+  String get chatStepStatusBlocked => 'Blocked';
+
+  @override
+  String get chatStepStatusWaiting => 'Waiting';
+
+  @override
+  String engineeringReadFileFailed(String error) {
+    return 'Could not open this file: $error';
+  }
+
+  @override
+  String get engineeringFolderUp => 'Up one folder';
+
+  @override
+  String get modelsChecking => 'Checking whether AURA can be reached';
+
+  @override
+  String get modelsReachable => 'AURA can be reached';
+
+  @override
+  String get modelsUnreachable => 'AURA can\'t be reached right now';
+
+  @override
+  String get modelsUnreachableHelp =>
+      'Check your connection, then check again.';
+
+  @override
+  String get markdownLinkTitle => 'Open this link?';
+
+  @override
+  String get markdownLinkBody =>
+      'This link came from an answer. Check where it goes before you open it.';
+
+  @override
+  String get markdownLinkOpen => 'Open';
+
+  @override
+  String get markdownLinkCopy => 'Copy link';
+
+  @override
+  String get markdownLinkOpenFailed =>
+      'This link could not be opened on this device.';
+
+  @override
+  String get markdownLinkNotOpenable =>
+      'Links like this are not opened from an answer.';
+
+  @override
+  String get shortcutsTitle => 'Keyboard shortcuts';
+
+  @override
+  String get shortcutsSectionApp => 'Anywhere in the app';
+
+  @override
+  String get shortcutsSectionChat => 'Writing a message';
+
+  @override
+  String get shortcutsSectionIde => 'Desktop IDE';
+
+  @override
+  String get shortcutsCommandPalette => 'Search and go anywhere';
+
+  @override
+  String get shortcutsReference => 'Show these shortcuts';
+
+  @override
+  String shortcutsTab(int index) {
+    return 'Open tab $index';
+  }
+
+  @override
+  String get shortcutsSend => 'Send';
+
+  @override
+  String get shortcutsNewLine => 'New line';
+
+  @override
+  String get shortcutsIdeCommandPalette => 'Command palette';
+
+  @override
+  String get shortcutsIdeQuickOpen => 'Go to file';
+
+  @override
+  String get shortcutsIdeSave => 'Save the file';
+
+  @override
+  String get shortcutsIdeCloseTab => 'Close the file';
+
+  @override
+  String get shortcutsIdeNextTab => 'Next open file';
+
+  @override
+  String get shortcutsIdePreviousTab => 'Previous open file';
+
+  @override
+  String get shortcutsIdeSidebar => 'Show or hide the side bar';
+
+  @override
+  String get shortcutsIdeChat => 'Open the chat';
+
+  @override
+  String get shortcutsIdeAgentPanel => 'Show or hide the agent panel';
+
+  @override
+  String get shortcutsIdeBottomPanel => 'Show or hide the bottom panel';
+
+  @override
+  String get shortcutsIdeTerminal => 'Open the terminal';
+
+  @override
+  String get shortcutsIdeSettings => 'Settings';
+
+  @override
+  String get shortcutsIdeSuggest => 'Suggest code here';
+
+  @override
+  String chatComposerQueueHint(String persona) {
+    return 'Type your next message. It sends after $persona finishes';
+  }
+
+  @override
+  String get chatQueueButton => 'Queue this message';
+
+  @override
+  String get chatQueuedFieldHint => 'Your next message is queued';
+
+  @override
+  String get chatQueuedWaiting => 'Queued. It sends when this reply finishes.';
+
+  @override
+  String get chatQueuedHeld =>
+      'Not sent. The last reply didn\'t finish, so this is waiting for you.';
+
+  @override
+  String get chatQueuedNotSent => 'Queued and not sent yet.';
+
+  @override
+  String get chatQueuedSendNow => 'Send now';
+
+  @override
+  String get chatQueuedEdit => 'Edit';
+
+  @override
+  String get chatQueuedRemove => 'Remove';
+
+  @override
+  String get chatSlashMenuLabel => 'Commands';
+
+  @override
+  String engineerChangedFilesCount(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count files',
+      one: '1 file',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get engineerChangedFilesCut =>
+      'The list was cut short. Some changed files aren\'t shown.';
+
+  @override
+  String get diffLayoutUnified => 'Unified';
+
+  @override
+  String get diffLayoutSideBySide => 'Side by side';
+
+  @override
+  String get agentActivityTitle => 'Agent activity';
+
+  @override
+  String get agentActivityIntro =>
+      'Tasks, runs and background work in one list, as the server recorded them.';
+
+  @override
+  String get agentActivityLive =>
+      'Updates every few seconds while something is working or waiting on you.';
+
+  @override
+  String get agentActivityAll => 'All';
+
+  @override
+  String get agentActivityWorking => 'Working';
+
+  @override
+  String get agentActivityNeedsYou => 'Needs you';
+
+  @override
+  String get agentActivityDone => 'Done';
+
+  @override
+  String get agentActivityFailed => 'Failed or stopped';
+
+  @override
+  String agentActivityChip(String label, int count) {
+    return '$label $count';
+  }
+
+  @override
+  String get agentActivityKindTask => 'Task';
+
+  @override
+  String get agentActivityKindRun => 'Run';
+
+  @override
+  String get agentActivityKindSubtask => 'Background work';
+
+  @override
+  String get agentActivityEmpty =>
+      'Nothing yet. Tasks you start and runs the agents record show up here.';
+
+  @override
+  String get agentActivityEmptyGroup => 'Nothing in this group right now.';
+
+  @override
+  String get agentActivityTasksFailed => 'Couldn\'t load tasks.';
+
+  @override
+  String get agentActivityRunsFailed => 'Couldn\'t load runs.';
+
+  @override
+  String get agentActivitySubtasksFailed => 'Couldn\'t load background work.';
+
+  @override
+  String agentActivityRanFor(String duration) {
+    return 'Took $duration';
+  }
+
+  @override
+  String get ideTasksActivity => 'All agent activity';
+
+  @override
+  String get coreUnreachableBanner =>
+      'AURA can\'t be reached right now. Your changes stay on this device and go out when it\'s back.';
+
+  @override
+  String get coreUnreachableBannerSemantic =>
+      'Connection warning. AURA can\'t be reached right now. Changes are kept on this device.';
+
+  @override
+  String get coreUnreachableRetry => 'Try again';
+
+  @override
+  String get coreUnreachableChecking => 'Checking…';
 }

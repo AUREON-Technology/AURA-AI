@@ -9242,6 +9242,85 @@ class AppLocalizationsAr extends AppLocalizations {
   String get cloudCloneStartFailed => 'تعذّر بدء نسخ المستودع.';
 
   @override
+  String get chatNeedsAttentionHeader => 'محتاجة انتباهك';
+
+  @override
+  String get chatWorkingHeader => 'شغالة دلوقتي';
+
+  @override
+  String get chatFailedOrStoppedHeader => 'فشلت أو اتوقفت';
+
+  @override
+  String get chatStatusWorking => 'شغالة';
+
+  @override
+  String get chatStatusNeedsApproval => 'محتاجة موافقتك';
+
+  @override
+  String get chatStatusFailed => 'فشلت';
+
+  @override
+  String get chatStatusStopped => 'اتوقفت';
+
+  @override
+  String get chatStatusCompleted => 'خلصت';
+
+  @override
+  String get chatInspectorShow => 'اعرض تفاصيل الجلسة';
+
+  @override
+  String get chatInspectorHide => 'اخفي تفاصيل الجلسة';
+
+  @override
+  String get chatInspectorOverview => 'نظرة عامة';
+
+  @override
+  String get chatInspectorStatus => 'الحالة';
+
+  @override
+  String get chatInspectorPersona => 'رد عليك';
+
+  @override
+  String get chatInspectorLastReply => 'آخر رد';
+
+  @override
+  String get chatInspectorUsage => 'استخدام آخر رد';
+
+  @override
+  String get chatInspectorPromptTokens => 'توكنز الطلب';
+
+  @override
+  String get chatInspectorCompletionTokens => 'توكنز الرد';
+
+  @override
+  String get chatInspectorTotalTokens => 'إجمالي التوكنز';
+
+  @override
+  String get chatInspectorCost => 'التكلفة';
+
+  @override
+  String get chatInspectorEstimated => 'السيرفر قدّر الأرقام دي تقدير.';
+
+  @override
+  String get chatInspectorNoUsage => 'السيرفر ما بعتش استخدام لآخر رد.';
+
+  @override
+  String get chatInspectorSteps => 'خطوات آخر رد';
+
+  @override
+  String get chatInspectorNoSteps => 'آخر رد ما شغّلش أدوات ولا خطوات.';
+
+  @override
+  String get chatInspectorNoReply => 'الشات ده لسه ما فيهوش رد.';
+
+  @override
+  String get chatInspectorDeviceNote =>
+      'مقروءة من نسخة الجهاز ده لآخر رد. الرد اللي اتكتب على جهاز تاني بيظهر نصه بس، فتفاصيله مش هنا.';
+
+  @override
+  String get chatStatusArchived => 'متأرشفة';
+
+  @override
   String get failurePlanLimitTitle => 'ده مش ضمن باقتك';
 
   @override
@@ -9456,4 +9535,324 @@ class AppLocalizationsAr extends AppLocalizations {
   @override
   String get notifPriceChangeMessageNoDetails =>
       'فيه سعر جديد هيتطبّق على التجديدات الجاية. شوف صفحة الباقة للتفاصيل.';
+
+  @override
+  String get approvalCenterHeader => 'مستنية ردّك';
+
+  @override
+  String get approvalCenterNote =>
+      'ولا واحدة من دول اتنفّذت. افتح المحادثة عشان توافق أو ترفض كل واحدة هناك.';
+
+  @override
+  String get approvalCenterOtherDevice => 'اتطلبت من جهاز تاني';
+
+  @override
+  String get approvalCenterUnknownChat => 'محادثة لسه مش على الجهاز ده';
+
+  @override
+  String get approvalCenterOpen => 'افتح المحادثة';
+
+  @override
+  String approvalCenterUntil(String time) {
+    return 'ممكن توافق عليها لحد $time';
+  }
+
+  @override
+  String get chatStepViewTooltip => 'قد إيه من الخطوات يظهر';
+
+  @override
+  String get chatStepViewSummary => 'ملخّص';
+
+  @override
+  String get chatStepViewNormal => 'عادي';
+
+  @override
+  String get chatStepViewDetailed => 'بالتفصيل';
+
+  @override
+  String chatStepsDoneCount(int done, int total) {
+    return '$done من $total خطوات خلصت';
+  }
+
+  @override
+  String chatStepsFailedCount(int count) {
+    return '$count فشلت';
+  }
+
+  @override
+  String chatStepsTotalTime(String seconds) {
+    return '$seconds ث في المجموع';
+  }
+
+  @override
+  String chatStepElapsed(String seconds) {
+    return '$seconds ث';
+  }
+
+  @override
+  String get chatStepStatusRunning => 'شغّالة';
+
+  @override
+  String get chatStepStatusNotFinished => 'ماخلصتش';
+
+  @override
+  String get chatStepStatusDone => 'خلصت';
+
+  @override
+  String get chatStepStatusPartly => 'خلصت جزئيًا';
+
+  @override
+  String get chatStepStatusFailed => 'فشلت';
+
+  @override
+  String get chatStepStatusSkipped => 'اتعدّت';
+
+  @override
+  String get chatStepStatusBlocked => 'متوقفة';
+
+  @override
+  String get chatStepStatusWaiting => 'مستنية';
+
+  @override
+  String engineeringReadFileFailed(String error) {
+    return 'مش قادر أفتح الملف ده: $error';
+  }
+
+  @override
+  String get engineeringFolderUp => 'فولدر لفوق';
+
+  @override
+  String get modelsChecking => 'بنشوف لو AURA متاحة';
+
+  @override
+  String get modelsReachable => 'AURA متاحة';
+
+  @override
+  String get modelsUnreachable => 'مش قادرين نوصل لـ AURA دلوقتي';
+
+  @override
+  String get modelsUnreachableHelp => 'اتأكد من الاتصال، وبعدين جرّب تاني.';
+
+  @override
+  String get markdownLinkTitle => 'تفتح اللينك ده؟';
+
+  @override
+  String get markdownLinkBody =>
+      'اللينك ده جاي من رد. اتأكد هو رايح فين قبل ما تفتحه.';
+
+  @override
+  String get markdownLinkOpen => 'افتح';
+
+  @override
+  String get markdownLinkCopy => 'انسخ اللينك';
+
+  @override
+  String get markdownLinkOpenFailed => 'مش قادر أفتح اللينك ده على الجهاز ده.';
+
+  @override
+  String get markdownLinkNotOpenable => 'اللينكات اللي زي دي مش بتتفتح من رد.';
+
+  @override
+  String get shortcutsTitle => 'اختصارات الكيبورد';
+
+  @override
+  String get shortcutsSectionApp => 'في أي مكان في التطبيق';
+
+  @override
+  String get shortcutsSectionChat => 'وأنت بتكتب رسالة';
+
+  @override
+  String get shortcutsSectionIde => 'الـ IDE على الكمبيوتر';
+
+  @override
+  String get shortcutsCommandPalette => 'ابحث وروح لأي مكان';
+
+  @override
+  String get shortcutsReference => 'اعرض الاختصارات دي';
+
+  @override
+  String shortcutsTab(int index) {
+    return 'افتح التاب رقم $index';
+  }
+
+  @override
+  String get shortcutsSend => 'ابعت';
+
+  @override
+  String get shortcutsNewLine => 'سطر جديد';
+
+  @override
+  String get shortcutsIdeCommandPalette => 'لوحة الأوامر';
+
+  @override
+  String get shortcutsIdeQuickOpen => 'روح لملف';
+
+  @override
+  String get shortcutsIdeSave => 'احفظ الملف';
+
+  @override
+  String get shortcutsIdeCloseTab => 'اقفل الملف';
+
+  @override
+  String get shortcutsIdeNextTab => 'الملف المفتوح اللي بعده';
+
+  @override
+  String get shortcutsIdePreviousTab => 'الملف المفتوح اللي قبله';
+
+  @override
+  String get shortcutsIdeSidebar => 'اظهر أو اخفي الشريط الجانبي';
+
+  @override
+  String get shortcutsIdeChat => 'افتح الشات';
+
+  @override
+  String get shortcutsIdeAgentPanel => 'اظهر أو اخفي لوحة الـ agent';
+
+  @override
+  String get shortcutsIdeBottomPanel => 'اظهر أو اخفي اللوحة اللي تحت';
+
+  @override
+  String get shortcutsIdeTerminal => 'افتح الـ terminal';
+
+  @override
+  String get shortcutsIdeSettings => 'الإعدادات';
+
+  @override
+  String get shortcutsIdeSuggest => 'اقترح كود هنا';
+
+  @override
+  String chatComposerQueueHint(String persona) {
+    return 'اكتب رسالتك الجاية. هتتبعت بعد ما $persona يخلّص';
+  }
+
+  @override
+  String get chatQueueButton => 'حط الرسالة دي في الدور';
+
+  @override
+  String get chatQueuedFieldHint => 'رسالتك الجاية في الدور';
+
+  @override
+  String get chatQueuedWaiting => 'في الدور. هتتبعت لما الرد ده يخلص.';
+
+  @override
+  String get chatQueuedHeld => 'متبعتتش. الرد اللي فات مخلصش، فهي مستنياك.';
+
+  @override
+  String get chatQueuedNotSent => 'في الدور ولسه متبعتتش.';
+
+  @override
+  String get chatQueuedSendNow => 'ابعتها دلوقتي';
+
+  @override
+  String get chatQueuedEdit => 'عدّلها';
+
+  @override
+  String get chatQueuedRemove => 'شيلها';
+
+  @override
+  String get chatSlashMenuLabel => 'الأوامر';
+
+  @override
+  String engineerChangedFilesCount(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count ملف',
+      many: '$count ملف',
+      few: '$count ملفات',
+      two: 'ملفين',
+      one: 'ملف واحد',
+      zero: 'مفيش ملفات',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get engineerChangedFilesCut =>
+      'القايمة اتقطعت. في ملفات اتغيرت مش ظاهرة.';
+
+  @override
+  String get diffLayoutUnified => 'موحّد';
+
+  @override
+  String get diffLayoutSideBySide => 'جنب بعض';
+
+  @override
+  String get agentActivityTitle => 'نشاط الوكلا';
+
+  @override
+  String get agentActivityIntro =>
+      'المهام والتشغيلات والشغل اللي في الخلفية في قايمة واحدة، زي ما السيرفر سجلها.';
+
+  @override
+  String get agentActivityLive =>
+      'بتتحدث كل كام ثانية طول ما فيه حاجة شغالة أو مستنياك.';
+
+  @override
+  String get agentActivityAll => 'الكل';
+
+  @override
+  String get agentActivityWorking => 'شغال';
+
+  @override
+  String get agentActivityNeedsYou => 'مستنيك';
+
+  @override
+  String get agentActivityDone => 'خلص';
+
+  @override
+  String get agentActivityFailed => 'فشل أو اتوقف';
+
+  @override
+  String agentActivityChip(String label, int count) {
+    return '$label $count';
+  }
+
+  @override
+  String get agentActivityKindTask => 'مهمة';
+
+  @override
+  String get agentActivityKindRun => 'تشغيلة';
+
+  @override
+  String get agentActivityKindSubtask => 'شغل في الخلفية';
+
+  @override
+  String get agentActivityEmpty =>
+      'لسه مفيش حاجة. المهام اللي بتبدأها والتشغيلات اللي الوكلا بيسجلوها هتظهر هنا.';
+
+  @override
+  String get agentActivityEmptyGroup => 'مفيش حاجة في المجموعة دي دلوقتي.';
+
+  @override
+  String get agentActivityTasksFailed => 'معرفتش أحمّل المهام.';
+
+  @override
+  String get agentActivityRunsFailed => 'معرفتش أحمّل التشغيلات.';
+
+  @override
+  String get agentActivitySubtasksFailed =>
+      'معرفتش أحمّل الشغل اللي في الخلفية.';
+
+  @override
+  String agentActivityRanFor(String duration) {
+    return 'خد $duration';
+  }
+
+  @override
+  String get ideTasksActivity => 'كل نشاط الوكلا';
+
+  @override
+  String get coreUnreachableBanner =>
+      'مش قادرين نوصل لـ AURA دلوقتي. تعديلاتك محفوظة على الجهاز وهتتبعت أول ما يرجع.';
+
+  @override
+  String get coreUnreachableBannerSemantic =>
+      'تنبيه اتصال. مش قادرين نوصل لـ AURA دلوقتي. التعديلات محفوظة على الجهاز.';
+
+  @override
+  String get coreUnreachableRetry => 'جرّب تاني';
+
+  @override
+  String get coreUnreachableChecking => 'بنشوف…';
 }

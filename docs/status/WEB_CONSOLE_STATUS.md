@@ -42,6 +42,7 @@ design: [ADR-037](../architecture/037-console-control-center.md); gap: GAP-067. 
 | Vector DB tab (stage 5): health, collections, snapshots, restore that keeps the replaced state | TESTED locally 2026-11-22, mock gateway only, not CI-run | `settings/vector/page.tsx`; 4 stage-5 tests in `tests/e2e/control-center.spec.ts` |
 | Cloudflare tab, Usage and R2 views (stage 6, C3): today's Workers AI requests and neurons against the 10,000-neuron free-plan allowance (a bar, with "not for billing" and the plan caveat), requests only when Cloudflare names no neuron field; the R2 buckets with lock rules where known; a clear state for no permission, Cloudflare unreachable and "R2 is not enabled on this account" | BUILT, TESTED locally 2026-11-23, mock gateway only, not CI-run, **not proven** | `src/components/cloudflare/{usage,r2}-panel.tsx`; 6 tests at the end of `tests/e2e/control-center.spec.ts` (usage ok, no permission, no neuron figure and outage, R2 not enabled, R2 list, Arabic right to left). Nothing has run against real Cloudflare; the neuron field name is unconfirmed |
 | Live: Super Admin opens Settings, Admin refused; a real step-up; a token saved and verified; one change rolled back automatically after a forced unhealthy deploy | OPEN | GAP-067 exit condition |
+| Route-level error page for every console page, a loading state on `/users`, and a light / dark / device theme switch in the header (UX-17) | BUILT 2026-12-11, not run: no `npm ci` in the environment it was written in, so `tsc`, lint and Playwright were not run locally | `app/(console)/error.tsx` (a route-level `loading.tsx` was tried and removed: it delayed each page's first data fetch, so a sign-out in the live suite raced the page's own redirect to `/login`), `src/components/theme-toggle.tsx`, `src/lib/theme.ts`, the generated theme-choice block in `app/globals.css` (`design/tokens/build.mjs --check` clean); `tests/e2e/theme.spec.ts` |
 
 Local checks: on 2026-11-21 (stage 1), `tsc --noEmit`, `npm run lint` and `npm run build` were clean
 and Playwright gave 72 passed. On 2026-11-22 (stage 2), the same checks were clean and Playwright
@@ -52,7 +53,7 @@ same checks were clean and Playwright gave 95 passed, 32 of them in `control-cen
 
 ## Summary
 
-The console is built: 10 pages (11 with the Customers page, merged with PR #246 on 2026-11-18), Google sign-in for Developer+ roles, and a same-origin proxy that
+The console is built: 10 pages (11 with the Customers page, merged with PR #246 on 2026-11-18; 27 `page.tsx` routes counting each Settings tab, the Customers sub-pages, `/login` and `/step-up/callback`, as of 2026-12-11), Google sign-in for Developer+ roles, and a same-origin proxy that
 turns a cookie into a Bearer token against `/api/v3/admin/*`. It is wired into both compose files
 and both nginx server blocks. None of it is proven:
 - It is **not served anywhere reachable today**: `aureon-ai.tech/console/login` returns 404 on

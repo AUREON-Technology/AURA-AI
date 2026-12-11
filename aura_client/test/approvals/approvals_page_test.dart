@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import 'package:aura_client/features/approvals/data/held_approvals.dart';
 import 'package:aura_client/features/approvals/data/approvals_history.dart';
 import 'package:aura_client/features/approvals/presentation/approvals_page.dart';
 import 'package:aura_client/l10n/generated/app_localizations.dart';
@@ -35,7 +36,7 @@ ApprovalsPageResult pageOf(List<Map<String, dynamic>> rows, {String? next}) =>
 
 Future<void> pump(WidgetTester tester, FakeHistory fake) async {
   await tester.pumpWidget(ProviderScope(
-    overrides: [approvalsHistoryClientProvider.overrideWithValue(fake)],
+    overrides: [approvalsHistoryClientProvider.overrideWithValue(fake), heldApprovalsProvider.overrideWithValue(const [])],
     child: const MaterialApp(
       localizationsDelegates: AppLocalizations.localizationsDelegates,
       supportedLocales: AppLocalizations.supportedLocales,

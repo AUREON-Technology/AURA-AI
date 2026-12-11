@@ -177,7 +177,7 @@ class NotificationBellIcon extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final palette = AuraPalette.of(context);
     final unread = ref.watch(unreadNotificationCountProvider);
-    final l10n = AppLocalizations.of(context)!;
+    final l10n = context.l10n;
 
     return Semantics(
       label: unread > 0

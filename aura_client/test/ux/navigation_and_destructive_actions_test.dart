@@ -8,6 +8,7 @@
 ///   was one tap with no confirmation.
 library;
 
+import 'package:aura_client/features/notifications/notification_center.dart' show unreadNotificationCountProvider;
 import 'package:aura_client/core/database/database.dart';
 import 'package:aura_client/core/database/database_provider.dart';
 import 'package:aura_client/core/design_system/design_system.dart';
@@ -168,6 +169,8 @@ void main() {
     );
     await tester.pumpWidget(
       ProviderScope(
+        // The You screen's notification bell reads the device database (UX-15).
+        overrides: [unreadNotificationCountProvider.overrideWithValue(0)],
         child: MaterialApp.router(theme: AuraThemeV2.light, routerConfig: router),
       ),
     );

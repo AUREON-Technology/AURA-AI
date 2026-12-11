@@ -3,6 +3,7 @@ import 'package:aura_client/core/routing/router.dart';
 import 'package:aura_client/core/sync/sync_client.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
@@ -107,5 +108,27 @@ void main() {
     final barBox = tester.getRect(find.byType(NavigationBar));
     expect(iconCenter.dx, greaterThan(barBox.left));
     expect(iconCenter.dx, lessThan(barBox.right));
+  });
+
+  testWidgets('Ctrl+2 opens the second tab and Ctrl+/ shows the shortcut reference', (tester) async {
+    tester.view.physicalSize = const Size(1200, 800);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+
+    await tester.pumpWidget(_app(_shellRouter('/chat')));
+    await tester.pumpAndSettle();
+    expect(find.text('Chat body'), findsOneWidget);
+
+    await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
+    await tester.sendKeyEvent(LogicalKeyboardKey.digit2);
+    await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
+    await tester.pumpAndSettle();
+    expect(find.text('Engineer body'), findsOneWidget);
+
+    await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
+    await tester.sendKeyEvent(LogicalKeyboardKey.slash);
+    await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('shortcut-reference')), findsOneWidget);
   });
 }
