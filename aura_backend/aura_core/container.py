@@ -2504,6 +2504,24 @@ class Container:
             from .tools.drift import build_drift_tools
 
             registry.register_all(build_drift_tools(self.cache_backend))
+        if self.settings.pdf.enabled:
+            # ADR-074. Built here, not in ``default_tools``: it needs the document store and the
+            # clock, which no other tool builder takes. The renderer imports fpdf2 on first use.
+            from .adapters.pdf_renderer import FpdfDocumentRenderer
+            from .domain.documents import RenderLimits
+            from .tools.documents import build_document_tools
+
+            pdf = self.settings.pdf
+            registry.register_all(
+                build_document_tools(
+                    store=self.generated_documents,
+                    renderer=FpdfDocumentRenderer(),
+                    clock=self.clock,
+                    limits=self.settings.generated_documents.limits(),
+                    max_content_chars=pdf.max_content_chars,
+                    render_limits=RenderLimits(max_pages=pdf.max_pages, timeout_s=pdf.render_timeout_s),
+                )
+            )
         if self.structured_extractor is not None:
             # ADR-038. Built here, not in ``default_tools``: it needs the audit sink and the clock,
             # and like every other opt-in resource it exists only when its adapter does.

@@ -1,7 +1,9 @@
 # 07 — `create_pdf`: the agent tool, specified in full
 
-Date: 2026-12-10. **Status: specification only. Nothing in this file is built.** It describes the tool the
-owner's decisions call for (WP4), so it can be reviewed before any code is written.
+Date: 2026-12-10. **Status (2026-12-11): built and tested locally, not deployed, not proven.** The tool, the renderer and the
+grants are in the tree (section 12 lists what was built and where it departs from this text). Nothing has run on Railway, no
+person who reads Arabic has looked at a page, and the client has no way to show the result yet (WP5).
+The sections below are the specification as it was reviewed.
 
 How to read it: **[D]** is a decision the owner has made (see `02-business-interview-and-decisions.md`).
 **[V]** is a fact verified in the code today, with the place. **[P]** is my proposal, not yet approved.
@@ -265,3 +267,58 @@ it, and confirm `/health/ready` shows migration `0051` **[?]** not yet verified.
 5. Page cap, character cap and render timeout figures (all [P], none approved).
 6. Retry de-duplication (section 7).
 7. Wording shown to an owner about sharing (section 9).
+
+---
+
+## 12. As built (2026-12-11)
+
+Built: `aura_core/tools/documents.py` (the tool), `aura_core/text/markdown_blocks.py` (the Markdown subset, our own
+parser), `aura_core/domain/documents.py` (blocks), `aura_core/ports/document_rendering.py` (the renderer port, async),
+`aura_core/adapters/pdf_renderer.py` (fpdf2 + HarfBuzz) and the bundled Cairo Regular and Bold with its OFL licence in
+`aura_core/adapters/fonts/`; `PdfSettings` (`AURA_PDF_TOOL_ENABLED`, `AURA_PDF_MAX_CONTENT_CHARS` 200 000,
+`AURA_PDF_MAX_PAGES` 100, `AURA_PDF_RENDER_TIMEOUT_S` 45); registration in the container; the grant to every persona.
+`fpdf2`, `uharfbuzz` and `fonttools` are in both lockfile inputs (`requirements.txt`, `requirements.lock`; no other pin moved).
+Tests: `test_markdown_blocks.py`, `test_pdf_renderer.py`, `test_create_pdf_tool.py`.
+
+How each open question was settled (all **proposals taken as built**, not owner decisions; reverse any of them):
+
+| Question | As built |
+|---|---|
+| 1 name | `create_pdf` |
+| 2 Markdown | the subset in section 5, parsed by our own code. HTML and images are refused with the section 7 message; a stray `<` in a sentence is text |
+| 3 italic and fallback font | **Cairo has no italic: italic is drawn upright.** A character Cairo cannot draw becomes `?` and the result tells the agent how many. Inline code is drawn in the body font; only fenced code is monospaced (Courier when the text fits Latin-1, otherwise Cairo unshaped) |
+| 4 `source_id` and service keys | chat `source_id` is the correlation id. **A service-key caller is not refused**: `ToolContext` does not say who the caller is, so the tool cannot tell. Its document is filed under the service principal's id, where no person-facing route reads it. Needs a field on the context before it can be refused |
+| 5 figures | 200 000 characters, 100 pages, 45 s render deadline, tool `timeout_s` 60, concurrency left at the default. None approved by the owner |
+| 6 retries | a repeat of the same title and body in the same turn is refused with the first document's id. Memory only (512 entries), never stored or logged |
+| 7 sharing wording | not done; belongs with the client work |
+
+Departures from the text above:
+
+* **The model-facing description is shortened** (about 780 characters instead of 1 325, from section 3; the "short, specific title" line moved to the `title` parameter): `tests/unit/test_tool_surface.py` caps every tool description at 800 characters because the planner lists every granted tool. All the guidance is kept; the wording is tighter.
+* **No structured metadata is returned** (section 4 step 9). A tool returns a string in this codebase; the sentence carries
+  the id, page count, size and language. The client card (WP5) will read the library, not the tool result.
+* **`required_capability` is none** and was left so: the existing capability checks apply to every persona unchanged.
+* `max_concurrency` is 2, as specified (the `tool()` decorator gained an optional `max_concurrency`; every other tool is unchanged).
+* **The renderer is behind an async port** (every port method must be, by an architecture test); the thread hop is in the adapter.
+
+### Findings from building it
+
+1. **Copy and search were wrong in Chrome's and poppler's reader until `rlig` was turned off.** Cairo draws some Arabic pairs
+   as one glyph (feature `rlig`). fpdf2 writes that glyph's text as two characters, and pdfium and poppler read them back in
+   the wrong order: "المشروع" came out as "المرشوع", "تجريبي" as "تجرييب", "على" as "عىل". `pypdf` reads them right, which is why the
+   spike's extraction looked fine. With `rlig` off, every word extracted correctly in all three and the page looked the same
+   to me. This is pinned in `_SHAPING_FEATURES` and checked by a test that runs when `pypdfium2` is installed (it is not in the
+   locked environment, so CI skips it). **A person who reads Arabic must still confirm the pages look right.**
+2. **Two regexes in the first parser were quadratic** on hostile input (a line of `[`, or `[a](` repeated: 20 to 70 seconds
+   for 100 000 characters). Found by the hostile-input test; replaced by a bounded scanner (every case now under 0.1 s).
+3. **Long documents are limited by how a tool call is made, not by this tool.** Only the planner's tool calls run (ADR-006),
+   and the planner's output is capped (700 tokens, `planning/engine.py`). The only route for a long body is the `generate`
+   authoring step (ADR-062), which is Engineer-only and writes files. So today `create_pdf` content is whatever fits in a plan's
+   arguments, or `${sN.output}` from an earlier step. A request to "write a 10-page report" will not work through the planner
+   until authoring is extended to this tool. **This is the main risk to the feature and is not fixed.**
+4. **The planner reads only the first 100 characters of a tool's description** (`planning/engine.py`, `_TOOL_DESC_MAX_CHARS`).
+   The Arabic guidance in section 3 reaches a native tool-calling model but not the planner.
+5. **Prompt guidance (section 8) is only partly added.** Prompt text is reserved before packing and competes with context, so
+   the shared prompts are untouched. The success sentence tells the agent to give the title, say it is in My documents and not
+   paste a link. "Also write the answer in the reply", "one document per request" and "not from untrusted text unasked" are
+   not stated anywhere the planner reads.

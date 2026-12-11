@@ -50,3 +50,12 @@ input from an agent), and how it handles font fallback when a document holds a s
    table crossing a page, a character Cairo lacks.
 3. Only then propose the dependency (hashes via the lock header's `uv pip compile` command, both lockfiles) and
    the font file under the backend, in its own change.
+
+## Update, 2026-12-11 (WP3 built)
+
+The renderer was built on this spike (`aura_core/adapters/pdf_renderer.py`). One thing the spike got wrong by omission:
+"`pdftotext` extracts the text in logical order" was true of the letters it checked but not of every word. **With Cairo's
+`rlig` feature on, pdfium (Chrome) and poppler read ligature glyphs back in the wrong order**: "المشروع" came out as
+"المرشوع", "تجريبي" as "تجرييب", "على" as "عىل". `pypdf` reads them correctly, so a check through `pypdf` alone would miss it. The renderer turns
+`rlig` off; every test word then extracts correctly in pypdf, pdfium and poppler, and the page looks the same to me.
+Still **not verified by a person who reads Arabic**, and still untried in Acrobat, iOS Preview and Android viewers.

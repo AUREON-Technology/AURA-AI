@@ -230,6 +230,13 @@ class AgentRegistry:
 # intersects an agent's declarations against what is actually registered.
 _READ_TOOLS = frozenset({"current_datetime", "search_knowledge", "recall_memory"})
 
+# `create_pdf` (`tools/documents.py`, ADR-074) is granted to every persona with an explicit set,
+# `decision_agent` and `analyst` included (owner decisions OD-5 and OD-6, 2026-12-10). Those two are
+# otherwise read-only on purpose; the tool writes only to the caller's own "My documents" library,
+# which the person sees and can empty, so it is not `side_effecting` and is not what their
+# read-only rule is about. The orchestrator holds it through `allowed_tools=None`.
+_DOCUMENT_TOOLS = frozenset({"create_pdf"})
+
 # `remember_fact` writes a durable memory record (tools/builtin.py) -- a side effect, not a read.
 # It used to sit in _READ_TOOLS, which handed it to every persona including the deliberately
 # read-only `decision_agent` (audit FSA-017). Granted explicitly below to the personas that act
@@ -357,7 +364,7 @@ def build_default_agent_registry(
                 # propose_* for a client-confirmed write, create_*/list_* (Phase C2) for one this
                 # persona is trusted to make directly -- both reach real storage, the difference
                 # is only whether a human approves first.
-                allowed_tools=_READ_TOOLS | _MEMORY_WRITE_TOOLS | {
+                allowed_tools=_READ_TOOLS | _DOCUMENT_TOOLS | _MEMORY_WRITE_TOOLS | {
                     "propose_task", "propose_event",
                     "create_task", "list_tasks", "update_task", "delete_task",
                     "create_calendar_event", "list_calendar_events",
@@ -369,7 +376,7 @@ def build_default_agent_registry(
             AgentSpec(
                 id="finance_advisor", name="Finance Advisor",
                 prompt_template_id=AGENT_PROMPT_IDS["finance_advisor"],
-                allowed_tools=_READ_TOOLS | _MEMORY_WRITE_TOOLS | {
+                allowed_tools=_READ_TOOLS | _DOCUMENT_TOOLS | _MEMORY_WRITE_TOOLS | {
                     "calculator", "propose_expense", "propose_income",
                     "create_finance_record", "list_finance_records",
                     "update_finance_record", "delete_finance_record",
@@ -379,7 +386,7 @@ def build_default_agent_registry(
             AgentSpec(
                 id="health_companion", name="Health Companion",
                 prompt_template_id=AGENT_PROMPT_IDS["health_companion"],
-                allowed_tools=_READ_TOOLS | _MEMORY_WRITE_TOOLS | {
+                allowed_tools=_READ_TOOLS | _DOCUMENT_TOOLS | _MEMORY_WRITE_TOOLS | {
                     "propose_health_log", "create_health_record", "list_health_records",
                     "update_health_record", "delete_health_record",
                 },
@@ -393,7 +400,7 @@ def build_default_agent_registry(
                 # them. Every tool below is PERSONAL or lower, so PERSONAL is the ceiling: the
                 # earlier CONFIDENTIAL rested on a wrong note that fetch_url was CONFIDENTIAL, and
                 # left headroom for a CONFIDENTIAL tool added later to be granted unnoticed.
-                allowed_tools=_READ_TOOLS | _MEMORY_WRITE_TOOLS | {"calculator", "fetch_url", "web_search"} | {
+                allowed_tools=_READ_TOOLS | _DOCUMENT_TOOLS | _MEMORY_WRITE_TOOLS | {"calculator", "fetch_url", "web_search"} | {
                     "synthesize_research", "validate_data_records",
                 } | _DOCUMENT_READING_TOOLS | {"transcribe_audio"} | _OPEN_PURE_RESEARCH_TOOLS | _RESEARCH_TOOLS | _GRAPH_READ_TOOLS,
                 risk_ceiling=ToolSensitivity.PERSONAL, memory_scope="shared",
@@ -402,7 +409,7 @@ def build_default_agent_registry(
                 id="coding_agent", name="Coding Agent",
                 prompt_template_id=AGENT_PROMPT_IDS["coding_agent"],
                 allowed_tools=(
-                    _READ_TOOLS | _MEMORY_WRITE_TOOLS | {"calculator"}
+                    _READ_TOOLS | _DOCUMENT_TOOLS | _MEMORY_WRITE_TOOLS | {"calculator"}
                     | _CODE_ANALYSIS_TOOLS | _DATA_ANALYSIS_TOOLS | _OPEN_PURE_CODE_TOOLS
                 ),
                 risk_ceiling=ToolSensitivity.PERSONAL, memory_scope="shared",
@@ -414,7 +421,7 @@ def build_default_agent_registry(
                 # side-effecting propose_* call is a persona that can act on its own advice
                 # before a human has weighed in. That includes `remember_fact`: a durable write
                 # is a side effect, however small (audit FSA-017).
-                allowed_tools=_READ_TOOLS | {"calculator"},
+                allowed_tools=_READ_TOOLS | _DOCUMENT_TOOLS | {"calculator"},
                 risk_ceiling=ToolSensitivity.PERSONAL, memory_scope="shared",
             ),
             AgentSpec(
@@ -425,7 +432,7 @@ def build_default_agent_registry(
                 # tools only -- no side-effecting tool, `remember_fact` included (FSA-017) -- so
                 # nothing changes before the user has approved anything.
                 allowed_tools=(
-                    _READ_TOOLS | _OPEN_PURE_PLANNING_TOOLS | _OPEN_PURE_RESEARCH_TOOLS
+                    _READ_TOOLS | _DOCUMENT_TOOLS | _OPEN_PURE_PLANNING_TOOLS | _OPEN_PURE_RESEARCH_TOOLS
                     | _CODE_ANALYSIS_TOOLS
                 ),
                 risk_ceiling=ToolSensitivity.PERSONAL, memory_scope="shared",
@@ -438,7 +445,7 @@ def build_default_agent_registry(
                 # below: they are registered at container startup as `mcp_{server}_{tool}`, so no
                 # exact name can be written here, and the exact-name set alone left the Engineer
                 # unable to use any of them (audit T-03).
-                allowed_tools=_READ_TOOLS | _MEMORY_WRITE_TOOLS | {
+                allowed_tools=_READ_TOOLS | _DOCUMENT_TOOLS | _MEMORY_WRITE_TOOLS | {
                     "calculator",
                     # `write_files` is D6's atomic multi-file edit; it was registered under the
                     # engineer_agent capability but missing here, so the persona could never use
@@ -464,7 +471,7 @@ def build_default_agent_registry(
                     "github_create_draft_pull_request",
                 } | _CODE_ANALYSIS_TOOLS | _DATA_ANALYSIS_TOOLS | _ENGINEER_OPEN_TOOLS | _ENGINEER_DEVTOOLS
                 | _ENGINEER_READING_TOOLS | _SESSION_TOOLS | _OPEN_PURE_CODE_TOOLS | _OPEN_PURE_PLANNING_TOOLS
-                | _ENGINEER_WORKSPACE_TOOLS | _ENGINEER_RELEASE_TOOLS | _ENGINEER_OPS_TOOLS | _ENGINEER_MODEL_MONITOR_TOOLS | _EVAL_SCORING_TOOLS | _GRAPH_READ_TOOLS | _RESEARCH_TOOLS,
+                | _ENGINEER_WORKSPACE_TOOLS | _ENGINEER_RELEASE_TOOLS | _ENGINEER_OPS_TOOLS | _ENGINEER_MODEL_MONITOR_TOOLS | _EVAL_SCORING_TOOLS | _GRAPH_READ_TOOLS | _DOCUMENT_TOOLS | _RESEARCH_TOOLS,
                 # Every tool the MCP bridge registers (`build_mcp_bridge_tools`). The prefix only
                 # decides *who* may ask: each such tool still needs the `engineer_agent`
                 # capability, and an unreviewed one stays CONFIDENTIAL + side-effecting, hence

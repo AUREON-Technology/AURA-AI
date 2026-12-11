@@ -51,5 +51,6 @@ client that depends on it.
 | WP2 | Built: migration `0051`, Postgres adapter, quota under a per-owner advisory lock, sealing. Key rotation coverage (G-14) and the `/me/export` section (G-15) are built, see WP2d. |
 | WP2d | **Built, TESTED locally** (2026-12-10): `scripts/reencrypt_fields.py` re-seals `aura_generated_documents` (real-Postgres test in `tests/load/test_field_encryption_postgres.py`); `/me/export` lists the library (`tests/unit/test_export_api.py`); the table is registered in the single-access-path architecture guard. Not CI-run yet. |
 | WP2b | Built: limits read from `GeneratedDocumentsSettings` (approved figures; env override; `validate()` check). |
-| WP4 | **Specified, not built:** `07-create-pdf-tool-spec.md` (declaration, model-facing description, parameters, steps, content rules, errors, security properties, tests, open questions). |
-| WP3 (rest), WP5 to WP7 | Not started. The tool (WP4) is granted to every persona. |
+| WP4 | **Built, TESTED locally** (2026-12-11): `create_pdf` in `aura_core/tools/documents.py`, granted to every persona, wired in the container, 3 test files. Not deployed. Open: long documents cannot reach it through the planner, service keys are not refused (`07-create-pdf-tool-spec.md` section 12). |
+| WP3 (rest) | Built, TESTED locally: the renderer (fpdf2 + HarfBuzz + bundled Cairo) behind a port, the Markdown parser, `fpdf2`/`uharfbuzz`/`fonttools` in `requirements.lock` (no other pin moved). **Still owed: a person who reads Arabic must look at rendered pages.** |
+| WP5 to WP7 | Not started. |
