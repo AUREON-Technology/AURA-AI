@@ -1,6 +1,5 @@
 import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import '../../features/analytics/presentation/analytics_page.dart';
@@ -15,6 +14,7 @@ import '../../features/chat/presentation/chat_page.dart';
 import '../../features/chat/presentation/chat_route_extra.dart';
 import '../../features/chat/presentation/widgets/capture_sheet.dart';
 import '../../features/command_palette/command_palette.dart';
+import '../shortcuts/shortcut_reference.dart';
 import '../platform/browser_address.dart';
 import '../sync/sync_alert_banner.dart';
 import '../../features/engineering/presentation/agent_task_detail_page.dart';
@@ -191,11 +191,15 @@ class ShellLayout extends ConsumerWidget {
     final palette = AuraPalette.of(context);
     final l10n = context.l10n;
 
+    // Each bound for Control and Command, from the list the shortcut reference shows.
+    final tabCount = _tabs(l10n).length;
     final shortcuts = <ShortcutActivator, VoidCallback>{
-      const SingleActivator(LogicalKeyboardKey.keyK, control: true): () =>
-          showCommandPalette(context, ref),
-      const SingleActivator(LogicalKeyboardKey.keyK, meta: true): () =>
-          showCommandPalette(context, ref),
+      for (final key in bothModifiers(AppShortcutKeys.palette)) key: () => showCommandPalette(context, ref),
+      for (final key in bothModifiers(AppShortcutKeys.reference))
+        key: () => showShortcutReference(context, tabCount: tabCount, web: isWeb),
+      if (!isWeb)
+        for (final (index, tabKey) in appTabKeys.take(tabCount).indexed)
+          for (final key in bothModifiers(tabKey)) key: () => _onDestinationSelected(context, index),
     };
 
     final fab = _showCaptureFab(context)

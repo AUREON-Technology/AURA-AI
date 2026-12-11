@@ -9651,4 +9651,72 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String get markdownLinkNotOpenable => 'اللينكات اللي زي دي مش بتتفتح من رد.';
+
+  @override
+  String get shortcutsTitle => 'اختصارات الكيبورد';
+
+  @override
+  String get shortcutsSectionApp => 'في أي مكان في التطبيق';
+
+  @override
+  String get shortcutsSectionChat => 'وأنت بتكتب رسالة';
+
+  @override
+  String get shortcutsSectionIde => 'الـ IDE على الكمبيوتر';
+
+  @override
+  String get shortcutsCommandPalette => 'ابحث وروح لأي مكان';
+
+  @override
+  String get shortcutsReference => 'اعرض الاختصارات دي';
+
+  @override
+  String shortcutsTab(int index) {
+    return 'افتح التاب رقم $index';
+  }
+
+  @override
+  String get shortcutsSend => 'ابعت';
+
+  @override
+  String get shortcutsNewLine => 'سطر جديد';
+
+  @override
+  String get shortcutsIdeCommandPalette => 'لوحة الأوامر';
+
+  @override
+  String get shortcutsIdeQuickOpen => 'روح لملف';
+
+  @override
+  String get shortcutsIdeSave => 'احفظ الملف';
+
+  @override
+  String get shortcutsIdeCloseTab => 'اقفل الملف';
+
+  @override
+  String get shortcutsIdeNextTab => 'الملف المفتوح اللي بعده';
+
+  @override
+  String get shortcutsIdePreviousTab => 'الملف المفتوح اللي قبله';
+
+  @override
+  String get shortcutsIdeSidebar => 'اظهر أو اخفي الشريط الجانبي';
+
+  @override
+  String get shortcutsIdeChat => 'افتح الشات';
+
+  @override
+  String get shortcutsIdeAgentPanel => 'اظهر أو اخفي لوحة الـ agent';
+
+  @override
+  String get shortcutsIdeBottomPanel => 'اظهر أو اخفي اللوحة اللي تحت';
+
+  @override
+  String get shortcutsIdeTerminal => 'افتح الـ terminal';
+
+  @override
+  String get shortcutsIdeSettings => 'الإعدادات';
+
+  @override
+  String get shortcutsIdeSuggest => 'اقترح كود هنا';
 }

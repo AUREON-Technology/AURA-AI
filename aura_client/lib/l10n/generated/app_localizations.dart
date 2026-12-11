@@ -16251,6 +16251,138 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Links like this are not opened from an answer.'**
   String get markdownLinkNotOpenable;
+
+  /// Title of the keyboard shortcut reference and its palette and IDE commands
+  ///
+  /// In en, this message translates to:
+  /// **'Keyboard shortcuts'**
+  String get shortcutsTitle;
+
+  /// Shortcut reference: section for app-wide keys
+  ///
+  /// In en, this message translates to:
+  /// **'Anywhere in the app'**
+  String get shortcutsSectionApp;
+
+  /// Shortcut reference: section for the composer's keys
+  ///
+  /// In en, this message translates to:
+  /// **'Writing a message'**
+  String get shortcutsSectionChat;
+
+  /// Shortcut reference: section for the desktop IDE's keys
+  ///
+  /// In en, this message translates to:
+  /// **'Desktop IDE'**
+  String get shortcutsSectionIde;
+
+  /// Shortcut reference: opens the app's command palette
+  ///
+  /// In en, this message translates to:
+  /// **'Search and go anywhere'**
+  String get shortcutsCommandPalette;
+
+  /// Shortcut reference: opens this list
+  ///
+  /// In en, this message translates to:
+  /// **'Show these shortcuts'**
+  String get shortcutsReference;
+
+  /// Shortcut reference: switches to the numbered tab
+  ///
+  /// In en, this message translates to:
+  /// **'Open tab {index}'**
+  String shortcutsTab(int index);
+
+  /// Shortcut reference: Enter sends the message
+  ///
+  /// In en, this message translates to:
+  /// **'Send'**
+  String get shortcutsSend;
+
+  /// Shortcut reference: Shift+Enter adds a line break
+  ///
+  /// In en, this message translates to:
+  /// **'New line'**
+  String get shortcutsNewLine;
+
+  /// Shortcut reference: the IDE's command palette
+  ///
+  /// In en, this message translates to:
+  /// **'Command palette'**
+  String get shortcutsIdeCommandPalette;
+
+  /// Shortcut reference: IDE quick open
+  ///
+  /// In en, this message translates to:
+  /// **'Go to file'**
+  String get shortcutsIdeQuickOpen;
+
+  /// Shortcut reference: IDE save
+  ///
+  /// In en, this message translates to:
+  /// **'Save the file'**
+  String get shortcutsIdeSave;
+
+  /// Shortcut reference: IDE close tab
+  ///
+  /// In en, this message translates to:
+  /// **'Close the file'**
+  String get shortcutsIdeCloseTab;
+
+  /// Shortcut reference: IDE next tab
+  ///
+  /// In en, this message translates to:
+  /// **'Next open file'**
+  String get shortcutsIdeNextTab;
+
+  /// Shortcut reference: IDE previous tab
+  ///
+  /// In en, this message translates to:
+  /// **'Previous open file'**
+  String get shortcutsIdePreviousTab;
+
+  /// Shortcut reference: IDE primary sidebar
+  ///
+  /// In en, this message translates to:
+  /// **'Show or hide the side bar'**
+  String get shortcutsIdeSidebar;
+
+  /// Shortcut reference: IDE open chat
+  ///
+  /// In en, this message translates to:
+  /// **'Open the chat'**
+  String get shortcutsIdeChat;
+
+  /// Shortcut reference: IDE secondary sidebar
+  ///
+  /// In en, this message translates to:
+  /// **'Show or hide the agent panel'**
+  String get shortcutsIdeAgentPanel;
+
+  /// Shortcut reference: IDE bottom panel
+  ///
+  /// In en, this message translates to:
+  /// **'Show or hide the bottom panel'**
+  String get shortcutsIdeBottomPanel;
+
+  /// Shortcut reference: IDE focus terminal
+  ///
+  /// In en, this message translates to:
+  /// **'Open the terminal'**
+  String get shortcutsIdeTerminal;
+
+  /// Shortcut reference: IDE settings
+  ///
+  /// In en, this message translates to:
+  /// **'Settings'**
+  String get shortcutsIdeSettings;
+
+  /// Shortcut reference: IDE inline completion
+  ///
+  /// In en, this message translates to:
+  /// **'Suggest code here'**
+  String get shortcutsIdeSuggest;
 }
 
 class _AppLocalizationsDelegate

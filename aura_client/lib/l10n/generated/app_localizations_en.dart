@@ -9658,4 +9658,72 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get markdownLinkNotOpenable =>
       'Links like this are not opened from an answer.';
+
+  @override
+  String get shortcutsTitle => 'Keyboard shortcuts';
+
+  @override
+  String get shortcutsSectionApp => 'Anywhere in the app';
+
+  @override
+  String get shortcutsSectionChat => 'Writing a message';
+
+  @override
+  String get shortcutsSectionIde => 'Desktop IDE';
+
+  @override
+  String get shortcutsCommandPalette => 'Search and go anywhere';
+
+  @override
+  String get shortcutsReference => 'Show these shortcuts';
+
+  @override
+  String shortcutsTab(int index) {
+    return 'Open tab $index';
+  }
+
+  @override
+  String get shortcutsSend => 'Send';
+
+  @override
+  String get shortcutsNewLine => 'New line';
+
+  @override
+  String get shortcutsIdeCommandPalette => 'Command palette';
+
+  @override
+  String get shortcutsIdeQuickOpen => 'Go to file';
+
+  @override
+  String get shortcutsIdeSave => 'Save the file';
+
+  @override
+  String get shortcutsIdeCloseTab => 'Close the file';
+
+  @override
+  String get shortcutsIdeNextTab => 'Next open file';
+
+  @override
+  String get shortcutsIdePreviousTab => 'Previous open file';
+
+  @override
+  String get shortcutsIdeSidebar => 'Show or hide the side bar';
+
+  @override
+  String get shortcutsIdeChat => 'Open the chat';
+
+  @override
+  String get shortcutsIdeAgentPanel => 'Show or hide the agent panel';
+
+  @override
+  String get shortcutsIdeBottomPanel => 'Show or hide the bottom panel';
+
+  @override
+  String get shortcutsIdeTerminal => 'Open the terminal';
+
+  @override
+  String get shortcutsIdeSettings => 'Settings';
+
+  @override
+  String get shortcutsIdeSuggest => 'Suggest code here';
 }
