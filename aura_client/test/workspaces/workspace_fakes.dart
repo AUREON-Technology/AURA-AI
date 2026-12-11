@@ -49,6 +49,8 @@ class FakeWorkspaces extends WorkspacesClient {
     storageAllowed: 10 * 1024 * 1024, engineer: false,
   );
   BillingStatus billingStatus = const BillingStatus();
+  /// What checkout answers; null is a Fawry reference.
+  Checkout? checkoutResult;
   Object? billingFailure;
   List<SharedChatSummary> sharedList = const [];
 
@@ -98,7 +100,8 @@ class FakeWorkspaces extends WorkspacesClient {
   }
   @override
   Future<Checkout> checkout(String id, String plan, int seats) => _answer('checkout:$plan:$seats',
-      Checkout(paymentId: 'p1', amountPiastres: 15000, referenceNumber: '912345678', expiresAt: DateTime.utc(2026, 11, 21)));
+      checkoutResult ??
+          Checkout(paymentId: 'p1', amountPiastres: 15000, referenceNumber: '912345678', expiresAt: DateTime.utc(2026, 11, 21)));
   @override
   Future<void> cancel(String id) => _answer('cancel:$id', null);
   @override

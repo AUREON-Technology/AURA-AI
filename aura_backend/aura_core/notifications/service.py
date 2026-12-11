@@ -117,6 +117,16 @@ class Notifier:
             f"outlet, from a wallet, or in myFawry before {_date(expires_at)}.\n"
         ))
 
+    async def renewal_due_link(self, to: str, workspace_name: str, amount_piastres: int,
+                               checkout_url: str | None, expires_at: datetime | None) -> None:
+        """A renewal paid on Paymob's hosted checkout: the link to pay it."""
+        name = _one_line(workspace_name, 60)
+        await self._send(to, f"Renew {name} on AURA", "renewal_due", (
+            f"Your AURA plan for {name} renews soon.\n\n"
+            f"Pay {_egp(amount_piastres)} by card or wallet before {_date(expires_at)}:\n"
+            f"{checkout_url or '-'}\n"
+        ))
+
     async def past_due(self, to: str, workspace_name: str, grace_until: datetime | None) -> None:
         name = _one_line(workspace_name, 60)
         await self._send(to, f"Payment needed for {name} on AURA", "past_due", (

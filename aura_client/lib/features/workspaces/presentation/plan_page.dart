@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 import '../../../core/design_system/design_system.dart';
 import '../../../core/network/aura_api_error.dart';
@@ -19,7 +20,13 @@ import 'workspace_providers.dart';
 /// A macOS build distributed outside the Mac App Store (`--dart-define=DIRECT_DISTRIBUTION=true`).
 const _directDistribution = bool.fromEnvironment('DIRECT_DISTRIBUTION');
 
-/// Whether this build may sell a plan with Fawry: the web, Windows and Linux builds, and a macOS
+/// Opens a payment provider's hosted checkout (Paymob) in the browser. A provider so a test can
+/// see what would open without leaving the app.
+final paymentPageLauncherProvider = Provider<Future<bool> Function(Uri)>(
+  (ref) => (uri) => launchUrl(uri, mode: LaunchMode.externalApplication),
+);
+
+/// Whether this build may sell a plan with Fawry or Paymob: the web, Windows and Linux builds, and a macOS
 /// build only when distributed directly. App-store builds (iOS, Android, Mac App Store) may not
 /// steer to outside payment: iOS and Android sell through their store instead (F2b), and the Mac
 /// App Store build sells nothing in phase 1.
@@ -162,6 +169,12 @@ class _BillingSection extends ConsumerWidget {
       // would charge twice.
       children.add(Text(l10n.planStoreElsewhere, key: const Key('plan-store-elsewhere')));
     } else {
+      // A Paymob checkout started earlier and not finished: the Owner can go back to it.
+      final open = status!.payments.where((p) => p.status == 'pending' && p.checkoutUrl != null).firstOrNull;
+      if (open != null) {
+        children.add(_ContinuePayment(payment: open));
+        children.add(const SizedBox(height: AuraSpacing.sm));
+      }
       children.add(_Upgrade(workspace: workspace, current: sub));
     }
     return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: children);
@@ -185,7 +198,8 @@ class _BillingSection extends ConsumerWidget {
     final payable = status.payments.any((p) =>
         p.status == 'received' ||
         (p.status == 'pending' && (p.expiresAt == null || p.expiresAt!.isAfter(now))));
-    if (payable || (sub != null && sub.provider == 'fawry' && const {'active', 'past_due', 'grace'}.contains(sub.status))) {
+    if (payable ||
+        (sub != null && const {'fawry', 'paymob'}.contains(sub.provider) && const {'active', 'past_due', 'grace'}.contains(sub.status))) {
       return Text(l10n.planFawryActive, key: const Key('plan-fawry-active'));
     }
     return StoreUpgrade(workspace: workspace);
@@ -283,8 +297,44 @@ class _UpgradeState extends ConsumerState<_Upgrade> {
   }
 }
 
-/// The Fawry reference to pay, its amount and deadline, and how to pay it.
+class _ContinuePayment extends ConsumerWidget {
+  const _ContinuePayment({required this.payment});
+
+  final PaymentView payment;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final l10n = context.l10n;
+    return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+      Text(l10n.planPaymentWaiting(formatEgp(payment.amountPiastres)), key: const Key('plan-payment-waiting')),
+      const SizedBox(height: AuraSpacing.xs),
+      AuraButton(
+        key: const Key('plan-continue-payment'),
+        label: l10n.checkoutOpenPage,
+        variant: AuraButtonVariant.secondary,
+        onPressed: () => _openPaymentPage(context, ref.read(paymentPageLauncherProvider), payment.checkoutUrl!),
+      ),
+    ]);
+  }
+}
+
+Future<void> _openPaymentPage(BuildContext context, Future<bool> Function(Uri) open, String url) async {
+  var opened = false;
+  try {
+    opened = await open(Uri.parse(url));
+  } catch (_) {
+    opened = false;
+  }
+  if (!opened && context.mounted) {
+    AuraSnackbar.show(context, message: context.l10n.checkoutOpenFailed, kind: AuraSnackbarKind.error);
+  }
+}
+
+/// What to do next with a checkout: open Paymob's payment page, or pay the Fawry reference (its
+/// amount and deadline, and how to pay it).
 Future<void> showCheckoutResult(BuildContext context, Checkout checkout) {
+  final url = checkout.checkoutUrl;
+  if (url != null) return _showPaymentPage(context, checkout, url);
   final l10n = context.l10n;
   final reference = checkout.referenceNumber;
   return showDialog<void>(
@@ -306,6 +356,30 @@ Future<void> showCheckoutResult(BuildContext context, Checkout checkout) {
         if (checkout.expiresAt != null) Text(l10n.checkoutExpires(_date(dialogContext, checkout.expiresAt))),
         const SizedBox(height: AuraSpacing.sm),
         Text(l10n.checkoutHowTo),
+      ]),
+    ),
+  );
+}
+
+Future<void> _showPaymentPage(BuildContext context, Checkout checkout, String url) {
+  final l10n = context.l10n;
+  final open = ProviderScope.containerOf(context, listen: false).read(paymentPageLauncherProvider);
+  return showDialog<void>(
+    context: context,
+    builder: (dialogContext) => AuraDialog(
+      title: l10n.checkoutCardTitle,
+      cancelLabel: MaterialLocalizations.of(dialogContext).closeButtonLabel,
+      child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        Text(l10n.checkoutAmount(formatEgp(checkout.amountPiastres))),
+        if (checkout.expiresAt != null) Text(l10n.checkoutExpires(_date(dialogContext, checkout.expiresAt))),
+        const SizedBox(height: AuraSpacing.sm),
+        Text(l10n.checkoutCardHowTo),
+        const SizedBox(height: AuraSpacing.md),
+        AuraButton(
+          key: const Key('checkout-open-page'),
+          label: l10n.checkoutOpenPage,
+          onPressed: () => _openPaymentPage(dialogContext, open, url),
+        ),
       ]),
     ),
   );

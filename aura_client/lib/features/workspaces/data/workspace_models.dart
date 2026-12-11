@@ -180,6 +180,7 @@ class PaymentView {
     required this.amountPiastres,
     required this.status,
     this.referenceNumber,
+    this.checkoutUrl,
     this.createdAt,
     this.expiresAt,
     this.paidAt,
@@ -189,6 +190,9 @@ class PaymentView {
   final int amountPiastres;
   final String status;
   final String? referenceNumber;
+
+  /// Paymob's hosted checkout, while the payment can still be completed there.
+  final String? checkoutUrl;
   final DateTime? createdAt;
   final DateTime? expiresAt;
   final DateTime? paidAt;
@@ -199,6 +203,7 @@ class PaymentView {
         amountPiastres: _int(json['amount_piastres']),
         status: '${json['status']}',
         referenceNumber: json['reference_number'] as String?,
+        checkoutUrl: _httpsUrl(json['checkout_url']),
         createdAt: _time(json['created_at']),
         expiresAt: _time(json['expires_at']),
         paidAt: _time(json['paid_at']),
@@ -248,18 +253,42 @@ class DeletionCheck {
 
 @immutable
 class Checkout {
-  const Checkout({required this.paymentId, required this.amountPiastres, this.referenceNumber, this.expiresAt});
+  const Checkout({
+    required this.paymentId,
+    required this.amountPiastres,
+    this.referenceNumber,
+    this.checkoutUrl,
+    this.provider = 'fawry',
+    this.expiresAt,
+  });
   final String paymentId;
   final int amountPiastres;
+
+  /// Fawry: the reference code to pay at an outlet, a wallet or myFawry.
   final String? referenceNumber;
+
+  /// Paymob: the hosted checkout page to open, where the payer pays by card or wallet.
+  final String? checkoutUrl;
+
+  /// `fawry` or `paymob` (the server's `AURA_PAYMENT_PROVIDER`).
+  final String provider;
   final DateTime? expiresAt;
 
   factory Checkout.fromJson(Map<String, dynamic> json) => Checkout(
         paymentId: '${json['payment_id']}',
         amountPiastres: _int(json['amount_piastres']),
         referenceNumber: json['reference_number'] as String?,
+        checkoutUrl: _httpsUrl(json['checkout_url']),
+        provider: (json['provider'] as String?) ?? 'fawry',
         expiresAt: _time(json['expires_at']),
       );
+}
+
+/// Only an https link is ever opened: anything else from the server is dropped.
+String? _httpsUrl(Object? value) {
+  if (value is! String) return null;
+  final uri = Uri.tryParse(value);
+  return uri != null && uri.scheme == 'https' && uri.host.isNotEmpty ? value : null;
 }
 
 @immutable

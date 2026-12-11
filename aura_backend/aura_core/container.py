@@ -2117,10 +2117,22 @@ class Container:
             # Mirrors 0027's ON DELETE CASCADE: a deleted workspace has no billing contact.
             contacts = InMemoryBillingContactStore(workspace_exists=self.tenancy.store.get_workspace)
             pricing_store = InMemoryPricingStore()
-        if billing.fawry_configured:
+        if billing.payment_provider == "paymob" and billing.paymob_configured:
+            from .adapters.paymob import PaymobPaymentProvider
+
+            provider: Any = PaymobPaymentProvider(
+                secret_key=billing.paymob_secret_key, public_key=billing.paymob_public_key,
+                api_key=billing.paymob_api_key, hmac_secret=billing.paymob_hmac_secret,
+                integration_ids=billing.paymob_integration_ids,
+                moto_integration_id=billing.paymob_moto_integration_id,
+                base_url=billing.paymob_base_url, checkout_url=billing.paymob_checkout_url,
+                notification_url=billing.paymob_notification_url,
+                redirection_url=billing.paymob_redirection_url, clock=self.clock,
+            )
+        elif billing.payment_provider != "paymob" and billing.fawry_configured:
             from .adapters.fawry import FawryPaymentProvider
 
-            provider: Any = FawryPaymentProvider(billing.fawry_base_url, billing.fawry_merchant_code, billing.fawry_secure_key)
+            provider = FawryPaymentProvider(billing.fawry_base_url, billing.fawry_merchant_code, billing.fawry_secure_key)
         else:
             from .adapters.billing import FakePaymentProvider
             from .config.settings import Environment
@@ -2129,7 +2141,7 @@ class Container:
             if billing.enabled and self.settings.environment is not Environment.LOCAL:
                 # The fake settles anything signed with its own key: never a payment path outside a
                 # developer's machine (review D1, minor).
-                raise ConfigurationError("billing is enabled with no Fawry credentials outside a local run")
+                raise ConfigurationError("billing is enabled with no payment provider credentials outside a local run")
             provider = FakePaymentProvider()
         from .billing.pricing import PricingService
 

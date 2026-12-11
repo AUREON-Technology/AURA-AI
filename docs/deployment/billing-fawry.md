@@ -1,5 +1,8 @@
 # Billing with Fawry: setup and operations (SaaS P1-D1)
 
+> Paymob is the other provider (`AURA_PAYMENT_PROVIDER=paymob`); see `billing-paymob.md`. Fawry stays
+> the default, and everything below applies only while it is the provider.
+
 AURA keeps each workspace's subscription itself; Fawry only collects payments.
 
 1. **Checkout.** A workspace Owner chooses Pro or Team and gets a **Fawry reference code**. It can

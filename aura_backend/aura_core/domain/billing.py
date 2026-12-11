@@ -73,7 +73,8 @@ class Subscription:
     #: The payment applied last: re-applying it is a no-op, so a payment whose application was
     #: interrupted can be safely re-driven (review D1#4).
     last_payment_id: str | None = None
-    #: Fawry card token for renewals, when the payer saved a card. Never returned by any route.
+    #: The provider's card token for renewals (Fawry or Paymob), when the payer saved a card. Never
+    #: returned by any route.
     card_token: str | None = None
     customer_profile_id: str | None = None
     #: Google Play only: SHA-256 (hex) of the purchase token that holds the current period. Only an
@@ -96,7 +97,8 @@ class PaymentStatus(str, Enum):
 
 @dataclass(frozen=True, slots=True)
 class Payment:
-    #: Our id; sent to Fawry as ``merchantRefNum``, the idempotency key for its notifications.
+    #: Our id; sent to Fawry as ``merchantRefNum`` and to Paymob as ``special_reference``: the
+    #: idempotency key for their notifications.
     id: str
     #: ``None`` once the workspace was erased: the ledger row outlives it (revision 0030, F34).
     workspace_id: str | None
@@ -202,12 +204,25 @@ def is_offline(payment: Payment) -> bool:
     return payment.method.startswith(OFFLINE_PREFIX)
 
 
-def apply_payment(sub: Subscription | None, payment: Payment, now: datetime) -> Subscription:
+#: Providers AURA charges itself (it issues the payment and renews it), as opposed to the app
+#: stores, which renew their own, and ``manual`` payments an operator records.
+DIRECT_PROVIDERS = ("fawry", "paymob")
+#: ``Payment.method`` of a payment the payer still has to complete themselves: a Fawry reference
+#: code, or a Paymob hosted-checkout link. Card charges (``CARD``) need nothing from the payer.
+LINK_METHODS = ("PAYATFAWRY", "PAYMOB")
+
+
+def _switched(old: str, new: str) -> bool:
+    return old in DIRECT_PROVIDERS and new in DIRECT_PROVIDERS and old != new
+
+
+def apply_payment(sub: Subscription | None, payment: Payment, now: datetime, provider: str = "fawry") -> Subscription:
     """A paid payment: activate, or extend. Paid early, the new period follows the current one;
     paid after the period ended (past due or in grace), it starts now. The caller applies each
     payment once (``PaymentStore.mark`` from pending is the lock)."""
     if sub is not None and sub.last_payment_id == payment.id:
         return sub
+    new_provider = MANUAL_PROVIDER if is_offline(payment) else provider
     if sub is None or sub.status in (SubscriptionStatus.EXPIRED, SubscriptionStatus.PENDING) or sub.period_end <= now:
         start = now
     else:
@@ -217,16 +232,17 @@ def apply_payment(sub: Subscription | None, payment: Payment, now: datetime) -> 
         plan_id=payment.plan_id,
         seats=payment.seats,
         status=SubscriptionStatus.ACTIVE,
-        # A Fawry payment makes this a Fawry subscription, even one that was a store's: otherwise
-        # the cycle would never issue its renewals (it skips store-renewed subscriptions). One an
-        # operator recorded makes it a ``manual`` one, which the cycle never bills.
-        provider=MANUAL_PROVIDER if is_offline(payment) else "fawry",
+        # A Fawry (or Paymob) payment makes this that provider's subscription, even one that was a
+        # store's: otherwise the cycle would never issue its renewals (it skips store-renewed
+        # subscriptions). One an operator recorded makes it a ``manual`` one, which the cycle never bills.
+        provider=new_provider,
         period_start=start,
         period_end=add_month(start),
         updated_at=now,
         grace_until=None,
         last_payment_id=payment.id,
-        card_token=sub.card_token if sub is not None else None,
+        # A card saved with one provider cannot be charged through the other.
+        card_token=None if sub is None or _switched(sub.provider, new_provider) else sub.card_token,
         customer_profile_id=sub.customer_profile_id if sub is not None else None,
     )
 

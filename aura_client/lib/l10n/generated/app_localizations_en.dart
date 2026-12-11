@@ -5479,6 +5479,25 @@ class AppLocalizationsEn extends AppLocalizations {
       'Pay at any Fawry outlet, from your mobile wallet, or in the myFawry app using this reference number. Your plan starts as soon as the payment arrives.';
 
   @override
+  String get checkoutCardTitle => 'Pay by card or wallet';
+
+  @override
+  String get checkoutCardHowTo =>
+      'Open the secure payment page from Paymob to pay by bank card or mobile wallet. Your plan starts as soon as the payment arrives.';
+
+  @override
+  String get checkoutOpenPage => 'Open payment page';
+
+  @override
+  String get checkoutOpenFailed =>
+      'The payment page could not be opened. Check your browser and try again.';
+
+  @override
+  String planPaymentWaiting(String amount) {
+    return 'A payment of $amount is waiting to be completed.';
+  }
+
+  @override
   String get seePlans => 'See plans';
 
   @override

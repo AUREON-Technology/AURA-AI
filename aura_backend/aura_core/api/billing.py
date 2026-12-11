@@ -1,9 +1,14 @@
 """Billing routes (SaaS P1-D1, spec 5.4).
 
-* Owner: buy a plan (``checkout``, a Fawry reference code to pay), see the subscription, cancel.
+* Owner: buy a plan (``checkout``: a Fawry reference code to pay, or a Paymob checkout link to
+  open), see the subscription, cancel.
 * Fawry: ``POST /billing/fawry/notify`` -- public, but nothing happens without a valid
   ``messageSignature`` (403 otherwise, 400 for a malformed body, never a 500 or a state change).
   Acknowledged with 200 when handled *or* ignored, so Fawry stops retrying.
+* Paymob: ``POST /billing/paymob/notify`` -- the same contract, with Paymob's HMAC-SHA512 in the
+  ``hmac`` query parameter; 503 when Paymob cannot be asked which payment the callback is about,
+  so it is delivered again. Only the configured provider's route is served (``AURA_PAYMENT_PROVIDER``);
+  the other answers 404.
 * In-app (SaaS P1-D2): the Owner of a personal workspace gets a binding token to hand to StoreKit
   / Play Billing (``store-token``). ``/billing/apple/notify`` (App Store Server Notifications V2)
   and ``/billing/google/notify`` (Pub/Sub push of Play RTDN) are public, but nothing happens
@@ -159,10 +164,15 @@ def register_billing_ops(
         await billing.resume(str(caller.user_id), workspace_id)
         return Response(status_code=204)
 
+    def _direct_provider() -> str:
+        return getattr(billing.provider, "subscription_provider", "fawry")
+
     @router.post("/billing/fawry/notify")
     @counted("fawry")
     async def fawry_notify(request: Request) -> JSONResponse:
         require_enabled()
+        if _direct_provider() != "fawry":
+            return JSONResponse(status_code=404, content={"error": "not_found"})
         body = await request.body()
         if len(body) > MAX_NOTIFICATION_BYTES:
             return JSONResponse(status_code=413, content={"error": "payload_too_large"})
@@ -172,6 +182,28 @@ def register_billing_ops(
             return JSONResponse(status_code=403, content={"error": "invalid_signature"})
         except ValidationError:
             return JSONResponse(status_code=400, content={"error": "malformed_notification"})
+        return JSONResponse(content={"ok": True, "result": result})
+
+    @router.post("/billing/paymob/notify")
+    @counted("paymob")
+    async def paymob_notify(request: Request) -> JSONResponse:
+        """Paymob's transaction-processed and card-token callbacks (``docs/deployment/billing-paymob.md``)."""
+        require_enabled()
+        if _direct_provider() != "paymob":
+            return JSONResponse(status_code=404, content={"error": "not_found"})
+        body = await request.body()
+        if len(body) > MAX_NOTIFICATION_BYTES:
+            return JSONResponse(status_code=413, content={"error": "payload_too_large"})
+        signature = request.query_params.get("hmac") or ""
+        try:
+            result = await billing.handle_notification(body, signature=signature)
+        except AuthenticationError:
+            return JSONResponse(status_code=403, content={"error": "invalid_signature"})
+        except ValidationError:
+            return JSONResponse(status_code=400, content={"error": "malformed_notification"})
+        except DependencyUnavailableError:
+            # Paymob could not be asked which payment this is: not handled, so let it come again.
+            return JSONResponse(status_code=503, content={"error": "provider_unavailable"})
         return JSONResponse(content={"ok": True, "result": result})
 
     @router.post("/workspaces/{workspace_id}/billing/store-token")
