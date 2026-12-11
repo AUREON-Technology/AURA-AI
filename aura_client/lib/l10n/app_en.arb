@@ -7282,6 +7282,31 @@
   "@checkoutHowTo": {
     "description": "How to pay"
   },
+  "checkoutCardTitle": "Pay by card or wallet",
+  "@checkoutCardTitle": {
+    "description": "Checkout result title when the payment is made on Paymob's hosted payment page"
+  },
+  "checkoutCardHowTo": "Open the secure payment page from Paymob to pay by bank card or mobile wallet. Your plan starts as soon as the payment arrives.",
+  "@checkoutCardHowTo": {
+    "description": "How to pay on Paymob's hosted payment page"
+  },
+  "checkoutOpenPage": "Open payment page",
+  "@checkoutOpenPage": {
+    "description": "Button that opens Paymob's hosted payment page in the browser"
+  },
+  "checkoutOpenFailed": "The payment page could not be opened. Check your browser and try again.",
+  "@checkoutOpenFailed": {
+    "description": "Shown when the browser could not open the payment page"
+  },
+  "planPaymentWaiting": "A payment of {amount} is waiting to be completed.",
+  "@planPaymentWaiting": {
+    "description": "Plan page: a Paymob checkout was started and not finished",
+    "placeholders": {
+      "amount": {
+        "type": "String"
+      }
+    }
+  },
   "seePlans": "See plans",
   "@seePlans": {
     "description": "Action on a plan-limit message"

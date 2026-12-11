@@ -231,13 +231,13 @@ class Metrics:
         # No label carries a workspace, person, amount or reference.
         self.billing_notifications_total = self._counter(
             "billing_notifications_total",
-            "Payment notifications by source (fawry/apple/google) and outcome.",
+            "Payment notifications by source (fawry/paymob/apple/google) and outcome.",
             ("source", "result"),
         )
         # increase() cannot see a series' first sample, so every series an alert watches exists
         # at 0 from the start; otherwise the first crash on a customer's payment would not page.
         if self.enabled:
-            for source in ("fawry", "apple", "google"):
+            for source in ("fawry", "paymob", "apple", "google"):
                 for result in ("error", "invalid_signature", "malformed", "too_large", "store_unavailable"):
                     self.billing_notifications_total.labels(source=source, result=result)
         self.email_sends_total = self._counter(
