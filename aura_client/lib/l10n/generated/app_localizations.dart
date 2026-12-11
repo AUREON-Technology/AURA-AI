@@ -16149,6 +16149,42 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Waiting'**
   String get chatStepStatusWaiting;
+
+  /// Host file browser: a file could not be read
+  ///
+  /// In en, this message translates to:
+  /// **'Could not open this file: {error}'**
+  String engineeringReadFileFailed(String error);
+
+  /// Host file browser: go to the parent folder
+  ///
+  /// In en, this message translates to:
+  /// **'Up one folder'**
+  String get engineeringFolderUp;
+
+  /// Engine status: a reachability check is running or has not answered yet
+  ///
+  /// In en, this message translates to:
+  /// **'Checking whether AURA can be reached'**
+  String get modelsChecking;
+
+  /// Engine status: the last check answered
+  ///
+  /// In en, this message translates to:
+  /// **'AURA can be reached'**
+  String get modelsReachable;
+
+  /// Engine status: the last check failed
+  ///
+  /// In en, this message translates to:
+  /// **'AURA can\'t be reached right now'**
+  String get modelsUnreachable;
+
+  /// Engine status: what to do when unreachable
+  ///
+  /// In en, this message translates to:
+  /// **'Check your connection, then check again.'**
+  String get modelsUnreachableHelp;
 }
 
 class _AppLocalizationsDelegate

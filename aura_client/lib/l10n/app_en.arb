@@ -10461,5 +10461,17 @@
   "chatStepStatusBlocked": "Blocked",
   "@chatStepStatusBlocked": {"description": "Step status: a step it depended on failed"},
   "chatStepStatusWaiting": "Waiting",
-  "@chatStepStatusWaiting": {"description": "Step status: not started"}
+  "@chatStepStatusWaiting": {"description": "Step status: not started"},
+  "engineeringReadFileFailed": "Could not open this file: {error}",
+  "@engineeringReadFileFailed": {"description": "Host file browser: a file could not be read", "placeholders": {"error": {"type": "String"}}},
+  "engineeringFolderUp": "Up one folder",
+  "@engineeringFolderUp": {"description": "Host file browser: go to the parent folder"},
+  "modelsChecking": "Checking whether AURA can be reached",
+  "@modelsChecking": {"description": "Engine status: a reachability check is running or has not answered yet"},
+  "modelsReachable": "AURA can be reached",
+  "@modelsReachable": {"description": "Engine status: the last check answered"},
+  "modelsUnreachable": "AURA can't be reached right now",
+  "@modelsUnreachable": {"description": "Engine status: the last check failed"},
+  "modelsUnreachableHelp": "Check your connection, then check again.",
+  "@modelsUnreachableHelp": {"description": "Engine status: what to do when unreachable"}
 }

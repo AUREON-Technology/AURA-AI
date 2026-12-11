@@ -9593,4 +9593,24 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String get chatStepStatusWaiting => 'مستنية';
+
+  @override
+  String engineeringReadFileFailed(String error) {
+    return 'مش قادر أفتح الملف ده: $error';
+  }
+
+  @override
+  String get engineeringFolderUp => 'فولدر لفوق';
+
+  @override
+  String get modelsChecking => 'بنشوف لو AURA متاحة';
+
+  @override
+  String get modelsReachable => 'AURA متاحة';
+
+  @override
+  String get modelsUnreachable => 'مش قادرين نوصل لـ AURA دلوقتي';
+
+  @override
+  String get modelsUnreachableHelp => 'اتأكد من الاتصال، وبعدين جرّب تاني.';
 }

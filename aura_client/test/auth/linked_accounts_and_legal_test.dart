@@ -31,7 +31,7 @@ class _Identity implements IdentityService {
   _Identity(this.linked);
 
   List<String> linked;
-  IdentityError? failWith;
+  Object? failWith;
   final calls = <String>[];
 
   @override
@@ -93,6 +93,16 @@ void main() {
     await tester.tap(find.descendant(of: find.byKey(const Key('provider-apple.com')), matching: find.text('Connect')));
     await tester.pumpAndSettle();
     expect(find.text('That sign-in already belongs to another AURA account.'), findsOneWidget);
+  });
+
+  testWidgets('any other failure is said, not swallowed (UX-08)', (tester) async {
+    final identity = _Identity(['password'])..failWith = Exception('plugin missing');
+    await tester.pumpWidget(_app(const LinkedAccountsPage(), [identityServiceProvider.overrideWithValue(identity)]));
+    await tester.pumpAndSettle();
+    await tester.tap(find.descendant(of: find.byKey(const Key('provider-google.com')), matching: find.text('Connect')));
+    await tester.pumpAndSettle();
+    expect(find.text('AURA hit an error it could not classify. Your work is unaffected.'), findsOneWidget);
+    expect(find.text('Sign-in method connected'), findsNothing);
   });
 
   test('credential-already-in-use maps to its own kind', () {

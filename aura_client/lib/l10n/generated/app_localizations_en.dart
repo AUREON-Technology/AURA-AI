@@ -9597,4 +9597,25 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get chatStepStatusWaiting => 'Waiting';
+
+  @override
+  String engineeringReadFileFailed(String error) {
+    return 'Could not open this file: $error';
+  }
+
+  @override
+  String get engineeringFolderUp => 'Up one folder';
+
+  @override
+  String get modelsChecking => 'Checking whether AURA can be reached';
+
+  @override
+  String get modelsReachable => 'AURA can be reached';
+
+  @override
+  String get modelsUnreachable => 'AURA can\'t be reached right now';
+
+  @override
+  String get modelsUnreachableHelp =>
+      'Check your connection, then check again.';
 }

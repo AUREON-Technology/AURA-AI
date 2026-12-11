@@ -16,12 +16,20 @@ class _Identity implements IdentityService {
   final calls = <String>[];
   IdentityError? failWith;
 
+  /// Thrown by the next [secondFactors] call, once.
+  Object? failLoad;
+
   @override
   IdentityUser? get current => IdentityUser(
       uid: 'u1', email: 'ann@example.com', displayName: 'Ann', emailVerified: verified, provider: 'password');
 
   @override
-  Future<List<SecondFactor>> secondFactors() async => List.of(factors);
+  Future<List<SecondFactor>> secondFactors() async {
+    final fail = failLoad;
+    failLoad = null;
+    if (fail != null) throw fail;
+    return List.of(factors);
+  }
 
   @override
   Future<TotpEnrollment> startTotpEnrollment() async {
@@ -130,5 +138,20 @@ void main() {
     await tester.tap(find.byKey(const Key('two-step-setup')));
     await tester.pumpAndSettle();
     expect(find.text('For your security, sign out and sign in again, then try once more.'), findsOneWidget);
+  });
+
+  testWidgets('a list that could not be read says so with Retry, instead of spinning (UX-08)', (tester) async {
+    final identity = _Identity()..failLoad = Exception('offline');
+    await _pump(tester, identity);
+    expect(find.byKey(const Key('two-step-loading')), findsNothing);
+    expect(find.byKey(const Key('two-step-retry')), findsOneWidget);
+    expect(find.byKey(const Key('two-step-page-error')), findsOneWidget);
+    expect(find.byKey(const Key('two-step-setup')), findsNothing);
+
+    await tester.tap(find.byKey(const Key('two-step-retry')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('two-step-retry')), findsNothing);
+    expect(find.byKey(const Key('two-step-page-error')), findsNothing);
+    expect(find.byKey(const Key('two-step-setup')), findsOneWidget);
   });
 }

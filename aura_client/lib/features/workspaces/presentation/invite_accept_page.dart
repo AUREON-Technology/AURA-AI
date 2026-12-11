@@ -46,12 +46,17 @@ class _InviteAcceptPageState extends ConsumerState<InviteAcceptPage> {
   }
   String? _problem;
 
+  /// A failure Join can be tried again after (no network, the server busy): said on the page,
+  /// not only in a snackbar that disappears (audit UX-08).
+  String? _failed;
+
   Future<void> _accept() async {
     final token = _token;
     if (token == null) return;
     setState(() {
       _busy = true;
       _problem = null;
+      _failed = null;
     });
     final l10n = context.l10n;
     try {
@@ -67,9 +72,9 @@ class _InviteAcceptPageState extends ConsumerState<InviteAcceptPage> {
             403 => l10n.inviteNeedsVerifiedEmail,
             _ => null,
           });
-      if (_problem == null && mounted) showFailure(context, e);
+      if (_problem == null && mounted) setState(() => _failed = failureText(e));
     } catch (e) {
-      if (mounted) showFailure(context, e);
+      if (mounted) setState(() => _failed = failureText(e));
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -93,6 +98,15 @@ class _InviteAcceptPageState extends ConsumerState<InviteAcceptPage> {
                 Text(problem, key: const Key('invite-problem'), textAlign: TextAlign.center)
               else
                 AuraButton(key: const Key('invite-join'), label: l10n.inviteAcceptAction, loading: _busy, onPressed: _accept),
+              if (problem == null && _failed != null) ...[
+                const SizedBox(height: AuraSpacing.md),
+                Text(
+                  _failed!,
+                  key: const Key('invite-failed'),
+                  textAlign: TextAlign.center,
+                  style: TextStyle(color: AuraPalette.of(context).danger),
+                ),
+              ],
             ]),
           ),
         ),

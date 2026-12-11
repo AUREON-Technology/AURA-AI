@@ -2675,5 +2675,11 @@
   "chatStepStatusFailed": "فشلت",
   "chatStepStatusSkipped": "اتعدّت",
   "chatStepStatusBlocked": "متوقفة",
-  "chatStepStatusWaiting": "مستنية"
+  "chatStepStatusWaiting": "مستنية",
+  "engineeringReadFileFailed": "مش قادر أفتح الملف ده: {error}",
+  "engineeringFolderUp": "فولدر لفوق",
+  "modelsChecking": "بنشوف لو AURA متاحة",
+  "modelsReachable": "AURA متاحة",
+  "modelsUnreachable": "مش قادرين نوصل لـ AURA دلوقتي",
+  "modelsUnreachableHelp": "اتأكد من الاتصال، وبعدين جرّب تاني."
 }
