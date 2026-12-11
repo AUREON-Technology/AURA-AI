@@ -13,6 +13,7 @@ import '../../core/network/aura_failure_view.dart';
 import '../../core/platform/aura_platform.dart';
 import '../../l10n/l10n.dart';
 import '../chat/data/chat_repository.dart';
+import '../workspaces/data/workspace_models.dart' show formatEgp;
 import 'notifications_client.dart';
 
 /// Notification Center (Doc/V2_BLUEPRINT.md §3/§13 Phase 2) — surfaces
@@ -71,6 +72,7 @@ class AppNotification {
       'payment_past_due' => (l10n.notifPaymentPastDueTitle, l10n.notifPaymentPastDueMessage, true),
       'usage_limit_reached' => (l10n.notifUsageLimitReachedTitle, l10n.notifUsageLimitReachedMessage, true),
       'plan_ready' => (l10n.notifPlanReadyTitle, l10n.notifPlanReadyMessage, false),
+      'price_change' => (l10n.notifPriceChangeTitle, _priceChangeMessage(n.params), false),
       'task_finished' when n.params['status'] == 'succeeded' =>
         (l10n.notifTaskFinishedTitle, l10n.notifTaskFinishedMessage, false),
       'task_finished' => (l10n.notifTaskStoppedTitle, l10n.notifTaskStoppedMessage, true),
@@ -86,10 +88,25 @@ class AppNotification {
       serverRead: n.read,
       route: const {'plan_ready', 'task_finished'}.contains(n.kind) && n.params['task_id'] != null
           ? '/engineer-tasks/${Uri.encodeComponent(n.params['task_id'].toString())}'
-          : null,
+          : n.kind == 'price_change'
+              ? '/plan'
+              : null,
       conversationId: n.kind == 'approval_pending' && n.params['session_id'] is String
           ? n.params['session_id'] as String
           : null,
+    );
+  }
+
+  /// `price_change` (D-BILL-21/22): the Owner's next renewal price, VAT included, and from when.
+  /// Without either, a line that still says what happened.
+  static String _priceChangeMessage(Map<String, dynamic> params) {
+    final l10n = currentL10n;
+    final amount = params['amount_piastres'];
+    final from = DateTime.tryParse('${params['effective_from']}');
+    if (amount is! num || from == null) return l10n.notifPriceChangeMessageNoDetails;
+    return l10n.notifPriceChangeMessage(
+      localizedDate(DateFormat.yMMMd, l10n.localeName, from.toLocal()),
+      formatEgp(amount.toInt()),
     );
   }
 

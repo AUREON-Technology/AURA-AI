@@ -80,6 +80,10 @@ class WorkspacesClient {
 
   Future<PlanUsage> plan(String id) async => PlanUsage.fromJson(await _call('GET', '${_ws(id)}/plan'));
 
+  /// The plan catalogue with prices (FR-040): VAT-inclusive, per seat for per-seat plans.
+  Future<List<PlanOffer>> plans() async =>
+      _items(await _call('GET', '/api/v3/plans'), 'plans').map(PlanOffer.fromJson).toList();
+
   Future<BillingStatus> billing(String id) async => BillingStatus.fromJson(await _call('GET', '${_ws(id)}/billing'));
 
   Future<Checkout> checkout(String id, String plan, int seats) async =>
