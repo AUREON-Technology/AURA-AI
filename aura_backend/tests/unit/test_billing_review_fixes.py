@@ -180,7 +180,9 @@ async def test_checkout_voids_a_pending_renewal(billing, provider, container) ->
     upgrade = await billing.checkout("own", team.id, "team", 10, email=None)
     assert (await billing.payments.get(stale.id)).status is PaymentStatus.FAILED
     await billing.handle_notification(provider.notification(upgrade["payment_id"], "paid", upgrade["amount_piastres"]))
-    assert await billing.handle_notification(provider.notification(stale.id, "paid", 36000)) == "needs_review"
+    # Paid anyway: extra days on the upgraded plan, never a rollback (owner decisions D-BILL-1/2;
+    # it used to be held for review).
+    assert await billing.handle_notification(provider.notification(stale.id, "paid", 36000)) == "credited"
     assert (await billing.subscriptions.get(team.id)).seats == 10
 
 

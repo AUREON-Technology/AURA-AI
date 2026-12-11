@@ -289,6 +289,7 @@ POST /api/v3/workspaces  query=-  body=aura_core__api__workspaces__register_work
 POST /api/v3/workspaces/invites/accept  query=-  body=aura_core__api__workspaces__register_workspace_ops___locals___AcceptRequest  ok=200=untyped
 POST /api/v3/workspaces/{workspace_id}/billing/cancel  query=-  body=-  ok=200=untyped
 POST /api/v3/workspaces/{workspace_id}/billing/checkout  query=-  body=CheckoutRequest  ok=200=untyped
+POST /api/v3/workspaces/{workspace_id}/billing/resume  query=-  body=-  ok=204=empty
 POST /api/v3/workspaces/{workspace_id}/billing/store-token  query=-  body=-  ok=200=untyped
 POST /api/v3/workspaces/{workspace_id}/invites  query=-  body=InviteRequest  ok=200=untyped
 POST /api/v3/workspaces/{workspace_id}/shared-conversations  query=-  body=ShareRequest  ok=200=untyped

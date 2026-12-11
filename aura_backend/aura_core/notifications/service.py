@@ -67,11 +67,16 @@ class Notifier:
         ))
 
     async def receipt(self, to: str, workspace_name: str, plan_id: str, amount_piastres: int,
-                      paid_at: datetime | None, period_end: datetime | None, payment_id: str) -> None:
+                      paid_at: datetime | None, period_end: datetime | None, payment_id: str,
+                      *, credit_days: int | None = None) -> None:
+        """``credit_days``: the payment was for a reference a newer one replaced, so it did not
+        change the plan; it was applied as that many extra days (owner decision D-BILL-2)."""
         name = _one_line(workspace_name, 60)
+        applied = (f"Applied as: {credit_days} extra day{'s' if credit_days != 1 else ''} on your current plan "
+                   "(this reference had been replaced by a newer one)\n") if credit_days is not None else ""
         await self._send(to, f"Your AURA receipt: {_egp(amount_piastres)}", "receipt", (
             f"Thank you. We received your payment for {name}.\n\n"
-            f"Plan: {_one_line(plan_id, 20)}\nAmount: {_egp(amount_piastres)}\n"
+            f"Plan: {_one_line(plan_id, 20)}\nAmount: {_egp(amount_piastres)}\n{applied}"
             f"Paid: {_date(paid_at)}\nPaid through: {_date(period_end)}\nReference: {payment_id}\n"
         ))
 
