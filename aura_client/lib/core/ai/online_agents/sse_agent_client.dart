@@ -131,18 +131,29 @@ class SseChatEvent {
 
 /// Parses a `text/event-stream` body delivered as arbitrary chunks into
 /// complete [SseChatEvent]s.
+///
+/// Follows the event-stream rules a proxy or another server may rely on, not only the shape this
+/// backend writes today: lines may end in `\r\n`, `\r` or `\n`; a field's colon may or may not
+/// be followed by one space; and a frame may carry several `data:` lines, which are joined with
+/// `\n` (audit UX-05: only the last one used to be kept, and `\r\n` frames never ended).
 class SseFrameParser {
   final StringBuffer _buffer = StringBuffer();
 
   List<SseChatEvent> feed(String chunk) {
     _buffer.write(chunk);
-    final text = _buffer.toString();
+    var text = _buffer.toString();
+    // A `\r` at the very end may be the first half of a `\r\n` split across chunks: keep it
+    // back until the next chunk says which it was.
+    final heldCr = text.endsWith('\r');
+    if (heldCr) text = text.substring(0, text.length - 1);
+    text = text.replaceAll('\r\n', '\n').replaceAll('\r', '\n');
     final frames = text.split('\n\n');
 
     final complete = frames.sublist(0, frames.length - 1);
     _buffer
       ..clear()
       ..write(frames.last);
+    if (heldCr) _buffer.write('\r');
 
     final events = <SseChatEvent>[];
     for (final frame in complete) {
@@ -154,22 +165,26 @@ class SseFrameParser {
 
   SseChatEvent? _parseFrame(String frame) {
     String? eventType;
-    String? dataLine;
+    final data = <String>[];
     for (final line in frame.split('\n')) {
       // An SSE comment, e.g. the server's `: keepalive` heartbeat. It exists only to keep bytes
       // flowing (and so the client's idle timeout from firing); it carries no event.
-      if (line.startsWith(':')) continue;
-      if (line.startsWith('event: ')) eventType = line.substring(7).trim();
-      if (line.startsWith('data: ')) dataLine = line.substring(6);
+      if (line.isEmpty || line.startsWith(':')) continue;
+      final colon = line.indexOf(':');
+      final field = colon < 0 ? line : line.substring(0, colon);
+      var value = colon < 0 ? '' : line.substring(colon + 1);
+      if (value.startsWith(' ')) value = value.substring(1);
+      if (field == 'event') eventType = value.trim();
+      if (field == 'data') data.add(value);
     }
-    if (eventType == null || dataLine == null) return null;
+    if (eventType == null || data.isEmpty) return null;
 
-    Map<String, dynamic> data = const {};
+    Map<String, dynamic> decoded = const {};
     try {
-      final decoded = jsonDecode(dataLine);
-      if (decoded is Map<String, dynamic>) data = decoded;
+      final value = jsonDecode(data.join('\n'));
+      if (value is Map<String, dynamic>) decoded = value;
     } catch (_) {}
-    return SseChatEvent.fromWire(eventType, data);
+    return SseChatEvent.fromWire(eventType, decoded);
   }
 }
 

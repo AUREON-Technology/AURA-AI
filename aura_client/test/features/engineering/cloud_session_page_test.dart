@@ -203,8 +203,13 @@ void main() {
       ], status: 'failed', done: true));
     await open(tester, runs: runs, first: 'Go');
 
-    expect(find.textContaining('Reading files'), findsOneWidget);
-    expect(find.textContaining('The model is unavailable.'), findsOneWidget);
+    expect(find.text('Reading files'), findsOneWidget);
+    // Said under the reply, as an error, never written into the reply's own text.
+    expect(find.text('The model is unavailable.'), findsOneWidget);
+    expect(
+      find.descendant(of: find.byKey(const ValueKey('cloud-reply-error')), matching: find.text('The model is unavailable.')),
+      findsOneWidget,
+    );
   });
 
   testWidgets('while a turn runs Stop is offered, and it asks the server to stop', (tester) async {
