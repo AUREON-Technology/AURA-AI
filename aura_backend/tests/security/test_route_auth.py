@@ -46,6 +46,9 @@ PUBLIC = {
     ("GET", "/docs/oauth2-redirect"): "schema UI, no data; development only",
     ("GET", "/redoc"): "schema UI, no data; development only",
     ("POST", "/api/v3/auth/nonce"): "attestation nonce, issued before a session can exist",
+    ("GET", "/api/v3/public/plans"): "the website's plans and prices page (web.aureon-ai.tech/plans): "
+        "the plan catalogue and what a new checkout pays, nobody's data; limited per address "
+        "(tests/unit/test_usage_api.py::TestPublicPlans)",
     ("POST", "/api/v3/auth/refresh"): "authenticated by the refresh token in the body",
     ("POST", "/api/v3/auth/revoke"): "authenticated by the refresh token in the body",
     ("POST", "/api/v3/auth/desktop/pair/start"): "RFC 8628 device flow: daemon has no identity yet",

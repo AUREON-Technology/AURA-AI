@@ -636,6 +636,19 @@ def build_router(container: Any, *, authenticator: Any, rate_limiter: Any = None
                 headers={"Retry-After": str(decision.retry_after_s)},
             )
 
+    async def enforce_anonymous_rate_limit(request: Request, route_class: str) -> None:
+        """The per-IP layer alone, for the few routes that answer without a session (the public
+        plan list): there is no caller to key on, so the address is the only bucket."""
+        if rate_limiter is None or not settings.security.rate_limit_enabled:
+            return
+        decision = await rate_limiter.check_all(user_key=None, ip_key=client_ip(request), route_class=route_class)
+        if not decision.allowed:
+            raise HTTPException(
+                status_code=429,
+                detail=RateLimitedError("rate limit exceeded", retry_after=decision.retry_after_s).to_dict(),
+                headers={"Retry-After": str(decision.retry_after_s)},
+            )
+
     def require_admin(caller: Principal) -> None:
         if not caller.is_admin:
             raise HTTPException(
@@ -3167,6 +3180,7 @@ def build_router(container: Any, *, authenticator: Any, rate_limiter: Any = None
     register_usage_ops(
         router, container, principal=principal, idempotent=idempotent, Depends=Depends,
         JSONResponse=JSONResponse, enforce_rate_limit=enforce_rate_limit, Request=Request,
+        enforce_anonymous_rate_limit=enforce_anonymous_rate_limit,
     )
 
     from .models import register_model_ops

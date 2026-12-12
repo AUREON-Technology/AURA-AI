@@ -53,6 +53,7 @@ TRIAGE = (
     ("/api/v3/billing/paymob/notify", "server-only: Paymob's server callback"),
     ("/api/v3/billing/apple/notify", "server-only: App Store Server Notifications V2 (SaaS P1-D2)"),
     ("/api/v3/billing/google/notify", "server-only: Play RTDN via Pub/Sub push (SaaS P1-D2)"),
+    ("/api/v3/public/plans$", "website-only: the public plans and prices page (aura_web/site/plans/assets/plans.js) reads it without a session; the app reads GET /plans"),
     ("/api/v3/chat$", "server-to-server: the non-streaming turn is for integrating systems (ADR-029 service keys, AR-6 structured output); the app streams via /chat/stream"),
     ("/api/v3/chat/plan-feedback", "to wire: free-text feedback on a plan held by plan_mode review (ADR-047, row 51); the client's review screen only approves or walks away so far"),
     ("/api/v3/chat/runs", "to wire: server-run turns (ADR-072 WP-02) -- detach, follow, status and stop are backend-only until the cloud-session client work (WP-09); off by default behind AURA_SERVER_RUN_TURNS_ENABLED"),

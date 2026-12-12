@@ -337,3 +337,57 @@ class TestPlans:
         assert "personal" in by_id["free"]["workspace_kinds"]
         # Per member, never pooled; the upgrade screen shows it next to the message limit.
         assert by_id["pro"]["tokens_per_user_per_month"] > by_id["free"]["tokens_per_user_per_month"] > 0
+
+
+# ---------------------------------------------------------------------------------------------
+# GET /public/plans: the website's plans and prices page reads it without a session
+# ---------------------------------------------------------------------------------------------
+
+
+class TestPublicPlans:
+    async def test_it_answers_without_a_session_with_the_same_list_as_plans(self, app_container) -> None:
+        from fastapi.testclient import TestClient
+
+        with TestClient(_app(app_container)) as client:
+            public = client.get("/api/v3/public/plans")
+            signed_in = client.get("/api/v3/plans", headers=_as("alice")).json()
+        assert public.status_code == 200
+        assert public.json() == signed_in
+        assert {"free", "pro", "team"} <= {p["id"] for p in public.json()["plans"]}
+        # Short-lived, so a price change shows on the page within a minute.
+        assert public.headers["cache-control"] == "public, max-age=60"
+
+    async def test_prices_are_what_a_new_checkout_is_charged_vat_included(self, app_container) -> None:
+        from fastapi.testclient import TestClient
+
+        billing = app_container.billing
+        billing.settings = replace(billing.settings, enabled=True)
+        await billing.pricing.set_price("sa", "pro", 20_000)
+        await billing.pricing.set_vat("sa", 1400)
+        with TestClient(_app(app_container)) as client:
+            by_id = {p["id"]: p for p in client.get("/api/v3/public/plans").json()["plans"]}
+        pro = await billing.pricing.quote("pro", 1, workspace_id=None, existing=False)
+        team = await billing.pricing.quote("team", 1, workspace_id=None, existing=False)
+        # 200.00 EGP net plus 14% VAT: 228.00 EGP, the gross a checkout asks for.
+        assert by_id["pro"]["price_piastres"] == pro.gross == 22_800
+        assert by_id["team"]["price_piastres"] == team.gross and by_id["team"]["price_per_seat"] is True
+        assert by_id["free"]["price_piastres"] is None
+
+    async def test_no_prices_while_billing_is_off(self, app_container) -> None:
+        from fastapi.testclient import TestClient
+
+        app_container.billing.settings = replace(app_container.billing.settings, enabled=False)
+        with TestClient(_app(app_container)) as client:
+            plans = client.get("/api/v3/public/plans").json()["plans"]
+        assert plans and all(p["price_piastres"] is None and p["sale_percent"] is None for p in plans)
+
+    async def test_it_carries_nobody_s_data(self, app_container) -> None:
+        from fastapi.testclient import TestClient
+
+        with TestClient(_app(app_container)) as client:
+            body = client.get("/api/v3/public/plans").json()
+        assert set(body) == {"plans"}
+        for plan in body["plans"]:
+            assert set(plan) == {"id", "messages_per_month", "messages_pooled_per_seat", "engineer", "storage_bytes",
+                                 "tokens_per_user_per_month", "min_seats", "max_seats", "workspace_kinds",
+                                 "price_piastres", "price_per_seat", "sale_percent"}
