@@ -2751,5 +2751,8 @@
   "coreUnreachableBanner": "مش قادرين نوصل لـ AURA دلوقتي. تعديلاتك محفوظة على الجهاز وهتتبعت أول ما يرجع.",
   "coreUnreachableBannerSemantic": "تنبيه اتصال. مش قادرين نوصل لـ AURA دلوقتي. التعديلات محفوظة على الجهاز.",
   "coreUnreachableRetry": "جرّب تاني",
-  "coreUnreachableChecking": "بنشوف…"
+  "coreUnreachableChecking": "بنشوف…",
+  "chatServerApprovalsPreviewFailed": "مش قادرين نعرض الإجراء ده هيعمل إيه دلوقتي، فمينفعش توافق عليه من هنا. تقدر ترفضه.",
+  "agentTaskDeclinedByYou": "انت رفضت الإجراءات الموقوفة، فالمهمة اتوقفت.",
+  "agentTaskDeniedSnack": "اترفض. المهمة اتوقفت."
 }

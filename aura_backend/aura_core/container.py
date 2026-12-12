@@ -2959,6 +2959,15 @@ class Container:
             if isinstance(p, dict) and p.get("approval_id")
         ]
         if not pending:
+            # AP-04: an approved task waiting in the queue has no ``pending_tool_calls`` any more
+            # (approving cleared them) but its stored request still carries the approved ids, which
+            # nothing has claimed yet. Cancelling it must end those holds too.
+            try:
+                spec = await self.agent_task_store.spec(task.owner, task.id)
+            except Exception:
+                spec = None
+            pending = [str(i) for i in ((spec or {}).get("approval_ids") or []) if isinstance(i, str)]
+        if not pending:
             return
         ledger = getattr(self, "approval_ledger", None)
         row = None

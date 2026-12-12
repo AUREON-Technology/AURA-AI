@@ -10628,5 +10628,11 @@
   "coreUnreachableRetry": "Try again",
   "@coreUnreachableRetry": {"description": "Button on the unreachable-server banner that checks the server once."},
   "coreUnreachableChecking": "Checking…",
-  "@coreUnreachableChecking": {"description": "Label on the unreachable-server banner button while a check runs."}
+  "@coreUnreachableChecking": {"description": "Label on the unreachable-server banner button while a check runs."},
+  "chatServerApprovalsPreviewFailed": "AURA can't show what this would do right now, so it can't be approved from here. You can still decline it.",
+  "@chatServerApprovalsPreviewFailed": {"description": "Server-held approvals banner (AP-03): the preview of the held calls could not be loaded; Approve stays off."},
+  "agentTaskDeclinedByYou": "You declined the held actions, so the task was stopped.",
+  "@agentTaskDeclinedByYou": {"description": "Task detail (AP-05): reason shown on a task whose held call the person refused."},
+  "agentTaskDeniedSnack": "Declined. The task was stopped.",
+  "@agentTaskDeniedSnack": {"description": "Task detail (AP-06): snackbar after Deny on a held call."}
 }

@@ -77,6 +77,11 @@ class _ServerApprovalsBannerState extends ConsumerState<ServerApprovalsBanner> {
     final turn = approvals.first.turnId;
     final group = approvals.where((a) => a.turnId == turn).toList();
     final tools = {for (final a in group) a.tool}.join(', ');
+    // AP-03: the ledger carries no arguments, so ask the server what the turn would do and show it
+    // before Approve exists. Rejecting never needs it.
+    final preview = ref.watch(serverApprovalPreviewProvider(group.first.approvalId));
+    final previewed = preview.value ?? const <HeldCallPreview>[];
+    final canApprove = previewed.isNotEmpty;
     return Semantics(
       container: true,
       label: l10n.chatServerApprovalsTitle,
@@ -95,8 +100,23 @@ class _ServerApprovalsBannerState extends ConsumerState<ServerApprovalsBanner> {
             Text(l10n.chatServerApprovalsTitle, style: const TextStyle(fontWeight: FontWeight.w600)),
             const SizedBox(height: AuraSpacing.xs),
             Text(l10n.chatServerApprovalsBody(tools), style: TextStyle(fontSize: 13, color: palette.textSecondary)),
-            // The server's list names the tool only: there is nothing to preview here.
-            Text(l10n.engineerDetailsNotOnPhone, style: TextStyle(fontSize: 12, color: palette.textSecondary)),
+            if (canApprove)
+              for (final call in previewed)
+                Padding(
+                  padding: const EdgeInsets.only(top: AuraSpacing.xs),
+                  child: Text(call.headline, key: ValueKey('server-approvals-call-${call.approvalId}')),
+                )
+            else if (preview.hasError)
+              Text(
+                l10n.chatServerApprovalsPreviewFailed,
+                key: const ValueKey('server-approvals-preview-failed'),
+                style: TextStyle(fontSize: 12, color: palette.textSecondary),
+              )
+            else
+              const Padding(
+                padding: EdgeInsets.only(top: AuraSpacing.xs),
+                child: LinearProgressIndicator(key: ValueKey('server-approvals-preview-loading')),
+              ),
             const SizedBox(height: AuraSpacing.sm),
             Wrap(
               spacing: AuraSpacing.sm,
@@ -104,7 +124,7 @@ class _ServerApprovalsBannerState extends ConsumerState<ServerApprovalsBanner> {
                 AuraButton(
                   key: const ValueKey('server-approvals-approve'),
                   label: l10n.chatServerApprovalsApprove,
-                  onPressed: _busy ? null : () => _decide(group, approve: true),
+                  onPressed: _busy || !canApprove ? null : () => _decide(group, approve: true),
                 ),
                 AuraButton(
                   key: const ValueKey('server-approvals-reject'),

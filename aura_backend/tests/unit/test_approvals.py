@@ -23,6 +23,7 @@ from aura_core.domain.identifiers import PlanId, StepId, UserId
 from aura_core.domain.planning import Goal, Plan, PlanStep, StepKind, StepStatus
 from aura_core.execution.confirmations import PendingCall, PendingConfirmationStore
 from aura_core.llm.cache import InMemoryCache
+from aura_core.tools.confirmation_summary import describe_pending_call
 
 ALICE, BOB = UserId("alice"), UserId("bob")
 T0 = datetime(2026, 11, 23, 9, 0, tzinfo=timezone.utc)
@@ -206,6 +207,24 @@ class TestApproving:
         assert {r.status for r in await ledger.list(ALICE, now=T0)} == {ApprovalStatus.PENDING}
 
 
+class TestDescribing:
+    async def test_it_describes_every_named_call_without_consuming_the_turn(self, store) -> None:
+        ids = await _hold(store)
+        out = await store.describe(list(ids.values()), user_id=ALICE.value, session_id="s-1",
+                                  summarize=describe_pending_call)
+        assert [c["tool"] for c in out] == ["delete_record", "send_message"]
+        assert all(c["headline"] for c in out) and all("arguments" not in c for c in out)
+        # Read-only: the turn is still approvable afterwards.
+        await store.claim([ids["step_s1"]], user_id=ALICE.value, session_id="s-1")
+
+    async def test_a_stranger_or_another_conversation_learns_nothing(self, store) -> None:
+        ids = await _hold(store)
+        with pytest.raises(ConfirmationInvalidError):
+            await store.describe([ids["step_s1"]], user_id=BOB.value, session_id="s-1", summarize=describe_pending_call)
+        with pytest.raises(ConfirmationInvalidError):
+            await store.describe([ids["step_s1"]], user_id=ALICE.value, session_id="other", summarize=describe_pending_call)
+
+
 class TestRejecting:
     async def test_it_discards_the_whole_turn_and_records_every_call_rejected(self, store, ledger, clock) -> None:
         ids = await _hold(store)
@@ -359,6 +378,27 @@ class TestRoutes:
         )
         assert one.json() == row
         assert "SECRET-TARGET" not in listing.text and "SECRET-TARGET" not in one.text
+        assert ran.targets == []
+
+    def test_a_pending_approval_can_be_previewed_in_words_but_not_by_a_stranger(self, container) -> None:
+        from fastapi.testclient import TestClient
+
+        ran = _Ran()
+        turn = _hold_turn(container, ran)
+        with TestClient(_app(container)) as client:
+            held = client.post("/api/v3/chat", json=turn, headers=_as("alice"))
+            (pending,) = held.json()["pending_tool_calls"]
+            url = f"/api/v3/approvals/{pending['approval_id']}/preview"
+            mine = client.get(url, headers=_as("alice"))
+            theirs = client.get(url, headers=_as("bob"))
+            client.post(f"/api/v3/approvals/{pending['approval_id']}/reject", headers=_as("alice"))
+            after = client.get(url, headers=_as("alice"))
+
+        assert mine.status_code == 200
+        (call,) = mine.json()["calls"]
+        assert call["tool"] == "delete_record" and call["headline"] and "arguments" not in call
+        assert theirs.status_code == 404
+        assert after.status_code == 409 and after.json()["details"]["reason"] == "not_pending"
         assert ran.targets == []
 
     def test_approving_through_chat_moves_the_row_to_approved_and_it_stays_in_the_history(self, container) -> None:
