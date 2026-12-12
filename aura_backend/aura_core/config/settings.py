@@ -1284,6 +1284,29 @@ class SafetySettings:
         )
 
 
+#: Calendar, money and health have had no screen since Life Hub was hidden (2026-11-17).
+DEFAULT_PERSONAL_OS_HIDDEN_KINDS: tuple[str, ...] = ("calendar_event", "finance_record", "health_record")
+_PERSONAL_OS_RECORD_KINDS = frozenset({"task", "calendar_event", "finance_record", "health_record"})
+
+
+def _hidden_record_kinds() -> tuple[str, ...]:
+    """``AURA_PERSONAL_OS_HIDDEN_KINDS``: unset keeps the default, ``none`` (or empty) hides
+    nothing, and an unknown kind stops start-up rather than silently hiding nothing."""
+    raw = _env("PERSONAL_OS_HIDDEN_KINDS")
+    if raw is None:
+        return DEFAULT_PERSONAL_OS_HIDDEN_KINDS
+    kinds = tuple(k.strip().lower() for k in raw.split(",") if k.strip())
+    if kinds in ((), ("none",)):
+        return ()
+    unknown = sorted(set(kinds) - _PERSONAL_OS_RECORD_KINDS)
+    if unknown:
+        raise ValueError(
+            f"AURA_PERSONAL_OS_HIDDEN_KINDS has unknown kinds {unknown}; "
+            f"use any of {sorted(_PERSONAL_OS_RECORD_KINDS)} or 'none'"
+        )
+    return kinds
+
+
 @dataclass(frozen=True, slots=True)
 class ToolSettings:
     enabled: bool = True
@@ -1347,6 +1370,13 @@ class ToolSettings:
     #: ``strict`` (an operator who wants every side effect confirmed by default). ``autonomous``
     #: cannot be a default -- it is something a person opts into.
     autonomy_default: str = "standard"
+    #: Personal-OS record kinds whose screen the app hides: Copilot is not given the tools that
+    #: create them (``tools/personal_os.CREATION_TOOLS_BY_KIND``), so nothing is saved where the
+    #: person cannot see it. Listing, updating and deleting stay, and no saved record is touched.
+    #: Life Hub (calendar, money, health) was hidden on 2026-11-17; tasks get their screen back
+    #: (owner decision F-8, 2026-12-10), so they are not listed. ``AURA_PERSONAL_OS_HIDDEN_KINDS``
+    #: is a comma-separated list; ``none`` hides nothing (for when those screens come back).
+    personal_os_hidden_kinds: tuple[str, ...] = DEFAULT_PERSONAL_OS_HIDDEN_KINDS
 
     @classmethod
     def from_env(cls) -> "ToolSettings":
@@ -1372,6 +1402,7 @@ class ToolSettings:
             policy_file=(_env("TOOL_POLICY_FILE", "") or "").strip(),
             allow_autonomous_profile=_bool("AUTONOMY_ALLOW_AUTONOMOUS", False),
             autonomy_default=(_env("AUTONOMY_DEFAULT", "standard") or "standard").strip().lower(),
+            personal_os_hidden_kinds=_hidden_record_kinds(),
         )
 
 

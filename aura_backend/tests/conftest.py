@@ -11,6 +11,8 @@ tests assert behaviour.
 
 from __future__ import annotations
 
+import dataclasses
+
 import os
 import sys
 from pathlib import Path
@@ -262,6 +264,18 @@ def container() -> Container:
     the model, which is why an assertion here covers the same code path production runs.
     """
     return Container(load_settings(refresh=True, validate=False))
+
+
+@pytest.fixture
+def container_with_every_record_kind() -> Container:
+    """The same container with no record kind hidden (``AURA_PERSONAL_OS_HIDDEN_KINDS=none``).
+
+    A default deployment withholds the tools that create calendar, money and health records,
+    because the app has no screen for them; tests of those tools themselves use this one.
+    """
+    settings = load_settings(refresh=True, validate=False)
+    tools = dataclasses.replace(settings.tools, personal_os_hidden_kinds=())
+    return Container(dataclasses.replace(settings, tools=tools))
 
 
 HANDBOOK = """# Employee Handbook

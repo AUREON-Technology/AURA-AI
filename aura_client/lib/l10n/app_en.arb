@@ -860,28 +860,28 @@
   "@chatSuggestExplainPrompt": {
     "description": "Prompt sent when the suggestion is tapped"
   },
-  "chatSuggestHealthTitle": "Log Health",
-  "@chatSuggestHealthTitle": {
+  "chatSuggestTaskTitle": "Add a Task",
+  "@chatSuggestTaskTitle": {
     "description": "Empty chat suggestion title"
   },
-  "chatSuggestHealthSubtitle": "Log water intake and exercise duration for today",
-  "@chatSuggestHealthSubtitle": {
+  "chatSuggestTaskSubtitle": "Note something to do and when it is due",
+  "@chatSuggestTaskSubtitle": {
     "description": "Empty chat suggestion subtitle"
   },
-  "chatSuggestHealthPrompt": "Log 500ml of water and 30 minutes of exercise",
-  "@chatSuggestHealthPrompt": {
+  "chatSuggestTaskPrompt": "Remind me to call the bank on Thursday",
+  "@chatSuggestTaskPrompt": {
     "description": "Prompt sent when the suggestion is tapped"
   },
-  "chatSuggestFinanceTitle": "Financial Health",
-  "@chatSuggestFinanceTitle": {
+  "chatSuggestWriteTitle": "Draft a Message",
+  "@chatSuggestWriteTitle": {
     "description": "Empty chat suggestion title"
   },
-  "chatSuggestFinanceSubtitle": "Show my current balance and expense distribution",
-  "@chatSuggestFinanceSubtitle": {
+  "chatSuggestWriteSubtitle": "Get a short, polite email or reply written for you",
+  "@chatSuggestWriteSubtitle": {
     "description": "Empty chat suggestion subtitle"
   },
-  "chatSuggestFinancePrompt": "How are my expenses this month?",
-  "@chatSuggestFinancePrompt": {
+  "chatSuggestWritePrompt": "Help me write a short email asking to move tomorrow's meeting",
+  "@chatSuggestWritePrompt": {
     "description": "Prompt sent when the suggestion is tapped"
   },
   "chatSuggestMemoryTitle": "Agent Memory",
@@ -3087,23 +3087,6 @@
   "automationsGmailImportedTask": "Imported task: {title}",
   "@automationsGmailImportedTask": {
     "description": "Automations Gmail tab: snackbar after importing a task",
-    "placeholders": {
-      "title": {
-        "type": "String"
-      }
-    }
-  },
-  "automationsGmailSuggestedEvent": "Suggested Calendar Event",
-  "@automationsGmailSuggestedEvent": {
-    "description": "Automations Gmail tab: heading over a suggested calendar event"
-  },
-  "automationsGmailScheduleEvent": "Schedule Event",
-  "@automationsGmailScheduleEvent": {
-    "description": "Automations Gmail tab: tooltip to add the suggested event to the calendar"
-  },
-  "automationsGmailScheduledEvent": "Scheduled event: {title}",
-  "@automationsGmailScheduledEvent": {
-    "description": "Automations Gmail tab: snackbar after adding the event",
     "placeholders": {
       "title": {
         "type": "String"

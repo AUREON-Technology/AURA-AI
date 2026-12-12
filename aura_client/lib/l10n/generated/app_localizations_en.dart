@@ -648,25 +648,25 @@ class AppLocalizationsEn extends AppLocalizations {
       'Explain how dependency injection works';
 
   @override
-  String get chatSuggestHealthTitle => 'Log Health';
+  String get chatSuggestTaskTitle => 'Add a Task';
 
   @override
-  String get chatSuggestHealthSubtitle =>
-      'Log water intake and exercise duration for today';
+  String get chatSuggestTaskSubtitle =>
+      'Note something to do and when it is due';
 
   @override
-  String get chatSuggestHealthPrompt =>
-      'Log 500ml of water and 30 minutes of exercise';
+  String get chatSuggestTaskPrompt => 'Remind me to call the bank on Thursday';
 
   @override
-  String get chatSuggestFinanceTitle => 'Financial Health';
+  String get chatSuggestWriteTitle => 'Draft a Message';
 
   @override
-  String get chatSuggestFinanceSubtitle =>
-      'Show my current balance and expense distribution';
+  String get chatSuggestWriteSubtitle =>
+      'Get a short, polite email or reply written for you';
 
   @override
-  String get chatSuggestFinancePrompt => 'How are my expenses this month?';
+  String get chatSuggestWritePrompt =>
+      'Help me write a short email asking to move tomorrow\'s meeting';
 
   @override
   String get chatSuggestMemoryTitle => 'Agent Memory';
@@ -2279,17 +2279,6 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String automationsGmailImportedTask(String title) {
     return 'Imported task: $title';
-  }
-
-  @override
-  String get automationsGmailSuggestedEvent => 'Suggested Calendar Event';
-
-  @override
-  String get automationsGmailScheduleEvent => 'Schedule Event';
-
-  @override
-  String automationsGmailScheduledEvent(String title) {
-    return 'Scheduled event: $title';
   }
 
   @override

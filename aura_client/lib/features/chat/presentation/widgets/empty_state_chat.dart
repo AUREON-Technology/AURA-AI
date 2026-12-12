@@ -26,17 +26,19 @@ class EmptyStateChat extends StatelessWidget {
         l10n.chatSuggestExplainSubtitle,
         l10n.chatSuggestExplainPrompt,
       ),
+      // No suggestion leads to calendar, finance or health: the app has no screen for them, so a
+      // first-run user would save something they can never find (design review MOB-1).
       (
-        Icons.favorite_outline,
-        l10n.chatSuggestHealthTitle,
-        l10n.chatSuggestHealthSubtitle,
-        l10n.chatSuggestHealthPrompt,
+        Icons.check_circle_outline,
+        l10n.chatSuggestTaskTitle,
+        l10n.chatSuggestTaskSubtitle,
+        l10n.chatSuggestTaskPrompt,
       ),
       (
-        Icons.account_balance_wallet_outlined,
-        l10n.chatSuggestFinanceTitle,
-        l10n.chatSuggestFinanceSubtitle,
-        l10n.chatSuggestFinancePrompt,
+        Icons.edit_note_outlined,
+        l10n.chatSuggestWriteTitle,
+        l10n.chatSuggestWriteSubtitle,
+        l10n.chatSuggestWritePrompt,
       ),
       (
         Icons.psychology_outlined,

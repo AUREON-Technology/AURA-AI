@@ -8,6 +8,8 @@ purpose, arguments, return value, and when *not* to use the tool.
 
 from __future__ import annotations
 
+import dataclasses
+
 import re
 
 import pytest
@@ -56,8 +58,13 @@ def _engineer_tools() -> list:
 @pytest.fixture(scope="module")
 def specs() -> dict[str, ToolSpec]:
     """Every tool the default container registers, plus the GitHub tools it only registers when a
-    token is configured."""
-    container = Container(load_settings(refresh=True, validate=False))
+    token is configured, and the record-creating tools it withholds while their screens are hidden
+    (``AURA_PERSONAL_OS_HIDDEN_KINDS``)."""
+    settings = load_settings(refresh=True, validate=False)
+    settings = dataclasses.replace(
+        settings, tools=dataclasses.replace(settings.tools, personal_os_hidden_kinds=())
+    )
+    container = Container(settings)
     found = {name: container.tools.get(name).spec for name in container.tools.names()}
     for tool in _engineer_tools():
         found.setdefault(tool.spec.name, tool.spec)

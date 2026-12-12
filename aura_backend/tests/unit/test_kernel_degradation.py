@@ -806,12 +806,13 @@ class TestTaintCrossesDelegation:
         assert result.telemetry.tainted is True
 
     async def test_a_delegated_side_effect_under_a_tainted_parent_is_held(
-        self, container
+        self, container_with_every_record_kind
     ) -> None:
         """A tainted orchestrator delegates to finance_advisor; the child's own inputs are
         clean (no retrieval, no caller context), so only inheritance can taint it. Its
         side-effecting `propose_expense` must then need confirmation -- which the delegation
         tool refuses rather than drops -- and nothing may run."""
+        container = container_with_every_record_kind
         from aura_core.domain.caller_context import CallerContext
 
         await container.startup()
