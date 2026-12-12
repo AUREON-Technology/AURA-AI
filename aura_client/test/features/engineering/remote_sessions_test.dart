@@ -168,7 +168,10 @@ void main() {
       expect(find.text('Add pagination'), findsWidgets);
       expect(tester(t, 'remote-status'), _en.engineerRemoteStatusRunning);
       expect(find.text('Reading server.js'), findsOneWidget);
-      expect(find.textContaining('+9 −2'), findsOneWidget);
+      // The file row: verb, file chip, and the counts at its end.
+      expect(find.byKey(const Key('engineer-tool-added')), findsOneWidget);
+      expect(find.text('+9'), findsOneWidget);
+      expect(find.text('−2'), findsOneWidget);
     });
 
     // The server's `last_seq` is the session's newest seq and pages hold 100 events, so a cursor

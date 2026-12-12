@@ -21,6 +21,10 @@ import 'package:aura_client/features/engineering/data/remote_sessions_repository
 import 'package:aura_client/features/engineering/data/engineer_session_notice.dart';
 import 'package:aura_client/features/engineering/presentation/engineer_session_notice_bar.dart';
 import 'package:aura_client/features/engineering/presentation/output_blocks_view.dart';
+import 'package:aura_client/features/engineering/presentation/engineer_composer.dart';
+import 'package:aura_client/features/engineering/presentation/engineer_session_header.dart';
+import 'package:aura_client/features/engineering/presentation/engineer_tool_row.dart';
+import 'package:aura_client/core/locale/text_direction.dart';
 import 'package:go_router/go_router.dart';
 import 'package:aura_client/l10n/l10n.dart';
 
@@ -284,6 +288,13 @@ class _EngineerRemoteSessionPageState extends ConsumerState<EngineerRemoteSessio
     };
   }
 
+  static Color _statusColor(AuraPalette palette, RemoteSessionStatus s) => switch (s) {
+        RemoteSessionStatus.running => palette.brandOnSurfaceText,
+        RemoteSessionStatus.waitingApproval => palette.warning,
+        RemoteSessionStatus.done => palette.success,
+        RemoteSessionStatus.failed => palette.danger,
+      };
+
   @override
   Widget build(BuildContext context) {
     final l10n = context.l10n;
@@ -306,13 +317,12 @@ class _EngineerRemoteSessionPageState extends ConsumerState<EngineerRemoteSessio
       backgroundColor: palette.background,
       appBar: AppBar(
         backgroundColor: palette.background,
-        title: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(session?.title.isNotEmpty == true ? session!.title : l10n.engineerRemoteSession, overflow: TextOverflow.ellipsis),
-            if (session != null)
-              Text(_statusWord(session.status), key: const Key('remote-status'), style: Theme.of(context).textTheme.labelMedium),
-          ],
+        centerTitle: true,
+        title: EngineerSessionTitle(
+          title: session?.title.isNotEmpty == true ? session!.title : l10n.engineerRemoteSession,
+          status: session == null ? null : _statusWord(session.status),
+          statusColor: session == null ? null : _statusColor(palette, session.status),
+          statusKey: const Key('remote-status'),
         ),
         actions: [
           IconButton(
@@ -388,46 +398,48 @@ class _EngineerRemoteSessionPageState extends ConsumerState<EngineerRemoteSessio
     );
   }
 
-  Widget _composer(AppLocalizations l10n, {bool readOnly = false}) => SafeArea(
-        child: Padding(
-          padding: const EdgeInsets.all(AuraSpacing.sm),
-          child: Row(children: [
-            Expanded(
-              child: TextField(
-                key: const Key('remote-input'),
-                enabled: !readOnly,
-                controller: _controller,
-                minLines: 1,
-                maxLines: 4,
-                textInputAction: TextInputAction.send,
-                onSubmitted: (_) => _send(),
-                decoration: InputDecoration(hintText: l10n.engineerRemoteMessageHint),
-              ),
-            ),
-            IconButton(
-              key: const Key('remote-send'),
-              tooltip: l10n.chatSend,
-              onPressed: _sending || readOnly ? null : _send,
-              icon: const Icon(Icons.arrow_upward),
-            ),
-          ]),
-        ),
+  Widget _composer(AppLocalizations l10n, {bool readOnly = false}) => EngineerComposer(
+        controller: _controller,
+        hintText: l10n.engineerRemoteMessageHint,
+        fieldKey: const Key('remote-input'),
+        sendKey: const Key('remote-send'),
+        enabled: !readOnly,
+        maxLines: 4,
+        textInputAction: TextInputAction.send,
+        onSubmitted: (_) => _send(),
+        onSend: _sending || readOnly ? null : _send,
+        footer: l10n.codeRunningOnDesktop,
       );
 
   Widget _eventTile(RemoteEvent e, AuraPalette palette) {
     switch (e.kind) {
       case RemoteEventKind.message:
         final mine = e.role == 'user';
-        return Align(
-          alignment: mine ? AlignmentDirectional.centerEnd : AlignmentDirectional.centerStart,
-          child: Container(
-            margin: const EdgeInsets.symmetric(vertical: AuraSpacing.xs),
-            padding: const EdgeInsets.all(AuraSpacing.md),
-            decoration: BoxDecoration(
-              color: mine ? palette.brand.withValues(alpha: 0.16) : palette.surface,
-              borderRadius: BorderRadius.circular(AuraRadius.lg),
+        // The person's message is a flat rounded bubble; the Engineer's reply is plain text.
+        if (!mine) {
+          return Padding(
+            padding: const EdgeInsets.symmetric(vertical: AuraSpacing.sm),
+            child: SelectableText(
+              e.text,
+              textDirection: directionOfText(e.text),
+              style: Theme.of(context).textTheme.bodyLarge,
             ),
-            child: SelectableText(e.text),
+          );
+        }
+        return Align(
+          alignment: AlignmentDirectional.centerEnd,
+          child: Container(
+            margin: const EdgeInsetsDirectional.only(top: AuraSpacing.xs, bottom: AuraSpacing.xs, start: AuraSpacing.xxl),
+            padding: const EdgeInsets.symmetric(horizontal: AuraSpacing.lg, vertical: AuraSpacing.md),
+            decoration: BoxDecoration(
+              gradient: palette.userBubbleGradient,
+              borderRadius: BorderRadius.circular(AuraRadius.xl),
+            ),
+            child: SelectableText(
+              e.text,
+              textDirection: directionOfText(e.text),
+              style: Theme.of(context).textTheme.bodyLarge?.copyWith(color: palette.onUserBubble),
+            ),
           ),
         );
       case RemoteEventKind.step:
@@ -438,26 +450,20 @@ class _EngineerRemoteSessionPageState extends ConsumerState<EngineerRemoteSessio
       case RemoteEventKind.output:
         return OutputBlocksView(blocks: e.blocks);
       case RemoteEventKind.fileChange:
-        final counts = e.added == null
-            ? ''
-            : e.removed == null
-                ? context.l10n.engineerChangeCountsUnknown(e.added!)
-                : context.l10n.engineerChangeCounts(e.added!, e.removed!);
-        return ListTile(
+        return EngineerToolRow(
           key: Key('file-${e.seq}'),
-          dense: true,
-          contentPadding: EdgeInsets.zero,
-          leading: const Icon(Icons.edit_note),
-          title: Text(e.filePath ?? '', style: AuraTypography.code(palette, fontSize: 13)),
-          trailing: Text(counts),
-          onTap: () => _openFile(e),
+          kind: EngineerToolKind.edited,
+          path: e.filePath ?? '',
+          added: e.added,
+          removed: e.added == null ? null : e.removed,
+          onTap: e.filePath == null ? null : () => _openFile(e),
         );
       case RemoteEventKind.status:
         return Padding(
           padding: const EdgeInsets.symmetric(vertical: 2),
           child: Text(
             e.text,
-            style: TextStyle(fontSize: 12, color: palette.textSecondary),
+            style: Theme.of(context).textTheme.bodySmall?.copyWith(color: palette.textSecondary),
           ),
         );
     }

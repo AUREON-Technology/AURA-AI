@@ -9858,4 +9858,81 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get coreUnreachableChecking => 'Checking…';
+
+  @override
+  String get codeRunningOnDesktop => 'Running on your desktop';
+
+  @override
+  String get codeToolRead => 'Read';
+
+  @override
+  String get codeToolEdited => 'Edited';
+
+  @override
+  String get codeToolCreated => 'Created';
+
+  @override
+  String get codeToolRan => 'Ran';
+
+  @override
+  String get codeToolListed => 'Listed';
+
+  @override
+  String get codeToolSearched => 'Searched';
+
+  @override
+  String codeToolCountsLabel(int added, int removed) {
+    return '$added lines added, $removed removed';
+  }
+
+  @override
+  String codeToolAddedLabel(int added) {
+    return '$added lines added';
+  }
+
+  @override
+  String get codeNeedsApproval => 'Needs your approval';
+
+  @override
+  String codeApprovalRunCommand(String command) {
+    return 'Aura wants to run $command.';
+  }
+
+  @override
+  String codeApprovalRunCommandDesktop(String command) {
+    return 'Aura wants to run $command on your desktop.';
+  }
+
+  @override
+  String get codeNoProjectsMatch => 'No projects match';
+
+  @override
+  String codeProjectUpdated(String when) {
+    return 'Updated $when';
+  }
+
+  @override
+  String get codeSearchProjects => 'Search projects';
+
+  @override
+  String get codeApprovalsSection => 'Approvals';
+
+  @override
+  String get codeAskBeforeCommands => 'Ask before running commands';
+
+  @override
+  String get codePairNewDesktop => 'Pair a new desktop';
+
+  @override
+  String get codePairRefused =>
+      'The server did not accept this pairing code. Start pairing again to get a new one.';
+
+  @override
+  String get codeNotifSessionsSection => 'Code sessions';
+
+  @override
+  String get codeQuietMute => 'Mute alerts during these hours';
+
+  @override
+  String get codeQuietSchedule => 'Schedule';
 }

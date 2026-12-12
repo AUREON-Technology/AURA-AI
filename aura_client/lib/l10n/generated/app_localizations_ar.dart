@@ -9855,4 +9855,81 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String get coreUnreachableChecking => 'بنشوف…';
+
+  @override
+  String get codeRunningOnDesktop => 'شغالة على الكمبيوتر بتاعك';
+
+  @override
+  String get codeToolRead => 'قرأ';
+
+  @override
+  String get codeToolEdited => 'عدّل';
+
+  @override
+  String get codeToolCreated => 'عمل';
+
+  @override
+  String get codeToolRan => 'شغّل';
+
+  @override
+  String get codeToolListed => 'عرض';
+
+  @override
+  String get codeToolSearched => 'دوّر في';
+
+  @override
+  String codeToolCountsLabel(int added, int removed) {
+    return '$added سطر اتضاف و$removed اتشال';
+  }
+
+  @override
+  String codeToolAddedLabel(int added) {
+    return '$added سطر اتضاف';
+  }
+
+  @override
+  String get codeNeedsApproval => 'محتاجة موافقتك';
+
+  @override
+  String codeApprovalRunCommand(String command) {
+    return 'Aura عايز يشغّل $command.';
+  }
+
+  @override
+  String codeApprovalRunCommandDesktop(String command) {
+    return 'Aura عايز يشغّل $command على الكمبيوتر بتاعك.';
+  }
+
+  @override
+  String get codeNoProjectsMatch => 'مفيش مشاريع مطابقة';
+
+  @override
+  String codeProjectUpdated(String when) {
+    return 'اتحدّث $when';
+  }
+
+  @override
+  String get codeSearchProjects => 'دوّر في المشاريع';
+
+  @override
+  String get codeApprovalsSection => 'الموافقات';
+
+  @override
+  String get codeAskBeforeCommands => 'اسأل قبل تشغيل الأوامر';
+
+  @override
+  String get codePairNewDesktop => 'اربط كمبيوتر جديد';
+
+  @override
+  String get codePairRefused =>
+      'السيرفر مقبلش كود الربط ده. ابدأ الربط من الأول علشان تاخد كود جديد.';
+
+  @override
+  String get codeNotifSessionsSection => 'جلسات الكود';
+
+  @override
+  String get codeQuietMute => 'اكتم التنبيهات في المواعيد دي';
+
+  @override
+  String get codeQuietSchedule => 'المواعيد';
 }

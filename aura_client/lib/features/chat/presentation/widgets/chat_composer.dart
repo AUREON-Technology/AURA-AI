@@ -9,6 +9,7 @@ import 'package:aura_client/core/ai/vision/chat_images.dart';
 import 'package:aura_client/core/design_system/design_system.dart';
 import 'package:aura_client/core/platform/web_capabilities.dart';
 import 'package:aura_client/core/shortcuts/shortcut_reference.dart';
+import 'package:aura_client/features/engineering/presentation/engineer_composer.dart';
 
 import '../../data/agents_repository.dart';
 import '../../data/chat_repository.dart';
@@ -41,8 +42,17 @@ class ChatComposer extends ConsumerStatefulWidget {
     required this.conversationId,
     required this.agentId,
     this.enabled = true,
+    this.engineerStyle = false,
+    this.footer,
     @visibleForTesting this.isWeb = kIsWeb,
   });
+
+  /// The Code screens' look (navy design): the field and its controls inside one pill with a
+  /// round send button, drawn by [EngineerComposer]. Behaviour is the same either way.
+  final bool engineerStyle;
+
+  /// A small line under the box, in the Code look only.
+  final String? footer;
 
   /// Whether this is the browser build, where Enter's meaning follows the input mode.
   final bool isWeb;
@@ -360,6 +370,19 @@ class _ChatComposerState extends ConsumerState<ChatComposer> {
       hint = enterSends ? l10n.chatComposerHint(personaLabel) : l10n.chatComposerHintShort(personaLabel);
     }
 
+    if (widget.engineerStyle) {
+      return _engineerComposer(
+        context,
+        hint: hint,
+        locked: locked,
+        isStreaming: isStreaming,
+        busy: busy,
+        queued: queued,
+        fieldEnabled: fieldEnabled,
+        enterSends: enterSends,
+      );
+    }
+
     return Container(
       // Phones give the conversation the room.
       padding: EdgeInsets.all(widget.isMobile ? AuraSpacing.md : AuraSpacing.xl),
@@ -481,6 +504,101 @@ class _ChatComposerState extends ConsumerState<ChatComposer> {
           ),
         ],
       ),
+    );
+  }
+}
+
+extension on _ChatComposerState {
+  /// The same composer in the Code look: everything above the field stays above it, and the
+  /// field, its controls and Send/Stop sit in [EngineerComposer]'s pill.
+  Widget _engineerComposer(
+    BuildContext context, {
+    required String hint,
+    required bool locked,
+    required bool isStreaming,
+    required bool busy,
+    required QueuedChatMessage? queued,
+    required bool fieldEnabled,
+    required bool enterSends,
+  }) {
+    final palette = AuraPalette.of(context);
+    final l10n = context.l10n;
+    final id = widget.conversationId;
+    return EngineerComposer(
+      controller: widget.controller,
+      hintText: hint,
+      enabled: fieldEnabled,
+      fieldKey: const ValueKey('chat-composer-field'),
+      textInputAction: enterSends ? TextInputAction.send : TextInputAction.newline,
+      footer: widget.footer,
+      safeArea: false,
+      above: [
+        if (queued != null)
+          _QueuedMessageBar(
+            queued: queued,
+            waiting: busy,
+            onSendNow: widget.enabled && !busy ? () => _sendQueued(queued) : null,
+            onEdit: () => _editQueued(queued),
+            onRemove: () => ref.read(chatMessageQueueProvider(id).notifier).clear(),
+          ),
+        ValueListenableBuilder<TextEditingValue>(
+          valueListenable: widget.controller,
+          builder: (context, _, _) {
+            final matches = _slashMatches(fieldEnabled: fieldEnabled, isStreaming: isStreaming);
+            if (matches.isEmpty) return const SizedBox.shrink();
+            return ChatSlashMenu(
+              commands: matches,
+              selected: _slashSelected.clamp(0, matches.length - 1),
+              onRun: _runCommand,
+            );
+          },
+        ),
+        PendingImagesStrip(conversationId: id, enabled: !locked),
+        if (ref.watch(pendingChatImagesProvider(id)).isNotEmpty) const SizedBox(height: AuraSpacing.sm),
+      ],
+      leading: [
+        ContextOptionsButton(enabled: !locked, conversationId: id),
+        ChatModelChip(conversationId: id, enabled: !locked, compact: true),
+        AttachImageButton(conversationId: id, enabled: !locked),
+        AttachDocumentButton(key: _documentButton, enabled: !locked),
+      ],
+      fieldWrapper: (field) => EnterToSend(
+        controller: widget.controller,
+        enabled: fieldEnabled && enterSends,
+        onSend: () => _submit(isStreaming: isStreaming, fieldEnabled: fieldEnabled),
+        child: Focus(
+          canRequestFocus: false,
+          skipTraversal: true,
+          onKeyEvent: (_, event) => _onKey(event, fieldEnabled: fieldEnabled, isStreaming: isStreaming),
+          child: field,
+        ),
+      ),
+      trailing: [
+        if (voiceNoteAvailable())
+          VoiceRecorderButton(
+            enabled: !locked,
+            onTranscribed: (text) {
+              final existing = widget.controller.text;
+              _setText(existing.isEmpty ? text : '$existing $text');
+            },
+          ),
+        if (isStreaming && fieldEnabled)
+          ValueListenableBuilder<TextEditingValue>(
+            valueListenable: widget.controller,
+            builder: (context, value, _) => value.text.trim().isEmpty
+                ? const SizedBox.shrink()
+                : IconButton(
+                    key: const ValueKey('chat-queue-button'),
+                    tooltip: l10n.chatQueueButton,
+                    icon: Icon(Icons.schedule_send_outlined, color: palette.textSecondary),
+                    onPressed: _queue,
+                  ),
+          ),
+      ],
+      // While a response streams, Send becomes Stop (F-31), as in the chat look.
+      onStop: isStreaming ? () => ref.read(chatRepositoryProvider).stopStreaming(id) : null,
+      stopKey: const ValueKey('chat-stop-button'),
+      onSend: locked || queued != null ? null : () => _submit(isStreaming: false, fieldEnabled: fieldEnabled),
     );
   }
 }
