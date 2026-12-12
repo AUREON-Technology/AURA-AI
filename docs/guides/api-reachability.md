@@ -319,7 +319,7 @@ Every route the production gateway (`aura_service.app`) mounts, and where the Fl
 | DELETE | `/api/v3/push/devices/{device_id}` | `aura_client/lib/core/notifications/push_registration.dart:49` | — | — | called |  |
 | GET | `/api/v3/remote/desktops` | `aura_client/lib/features/engineering/data/host_devices_repository.dart:1`, `aura_client/lib/features/engineering/data/host_devices_repository.dart:91` | — | — | called |  |
 | DELETE | `/api/v3/remote/desktops/{link_id}` | `aura_client/lib/features/engineering/data/host_devices_repository.dart:106` | — | — | called |  |
-| POST | `/api/v3/remote/desktops/{link_id}/reconnect` | `aura_client/lib/features/engineering/data/host_devices_repository.dart:110`, `aura_client/lib/features/engineering/data/remote_sessions_repository.dart:253` | — | — | called |  |
+| POST | `/api/v3/remote/desktops/{link_id}/reconnect` | `aura_client/lib/features/engineering/data/host_devices_repository.dart:110`, `aura_client/lib/features/engineering/data/remote_sessions_repository.dart:262` | — | — | called |  |
 | PATCH | `/api/v3/remote/links/{link_id}` | `aura_client/lib/desktop/remote/remote_control_client.dart:145` | — | — | called |  |
 | POST | `/api/v3/remote/links/{link_id}/heartbeat` | `aura_client/lib/desktop/remote/remote_control_client.dart:135` | — | — | called |  |
 | PUT | `/api/v3/remote/links/{link_id}/projects/{project_id}` | `aura_client/lib/desktop/remote/remote_control_client.dart:160` | — | — | called |  |
@@ -331,12 +331,12 @@ Every route the production gateway (`aura_service.app`) mounts, and where the Fl
 | GET | `/api/v3/remote/pair/keys/{pairing_id}` | `aura_client/lib/features/engineering/data/host_devices_repository.dart:123` | — | — | called |  |
 | GET | `/api/v3/remote/phones` | `aura_client/lib/desktop/remote/remote_control_client.dart:121` | — | — | called |  |
 | DELETE | `/api/v3/remote/phones/{link_id}` | `aura_client/lib/desktop/remote/remote_control_client.dart:223` | — | — | called |  |
-| GET | `/api/v3/remote/projects` | `aura_client/lib/features/engineering/data/remote_sessions_repository.dart:186` | — | — | called |  |
-| GET | `/api/v3/remote/projects/{link_id}/{project_id}/sessions` | `aura_client/lib/features/engineering/data/remote_sessions_repository.dart:209` | — | — | called |  |
-| GET | `/api/v3/remote/sessions` | `aura_client/lib/features/engineering/data/remote_sessions_repository.dart:199` | — | — | called |  |
-| GET | `/api/v3/remote/sessions/{session_id}` | `aura_client/lib/features/engineering/data/remote_sessions_repository.dart:215` | — | — | called |  |
-| POST | `/api/v3/remote/sessions/{session_id}/commands` | `aura_client/lib/features/engineering/data/remote_sessions_repository.dart:239` | — | — | called |  |
-| GET | `/api/v3/remote/sessions/{session_id}/events` | `aura_client/lib/features/engineering/data/remote_sessions_repository.dart:223` | — | — | called |  |
+| GET | `/api/v3/remote/projects` | `aura_client/lib/features/engineering/data/remote_sessions_repository.dart:195` | — | — | called |  |
+| GET | `/api/v3/remote/projects/{link_id}/{project_id}/sessions` | `aura_client/lib/features/engineering/data/remote_sessions_repository.dart:218` | — | — | called |  |
+| GET | `/api/v3/remote/sessions` | `aura_client/lib/features/engineering/data/remote_sessions_repository.dart:208` | — | — | called |  |
+| GET | `/api/v3/remote/sessions/{session_id}` | `aura_client/lib/features/engineering/data/remote_sessions_repository.dart:224` | — | — | called |  |
+| POST | `/api/v3/remote/sessions/{session_id}/commands` | `aura_client/lib/features/engineering/data/remote_sessions_repository.dart:248` | — | — | called |  |
+| GET | `/api/v3/remote/sessions/{session_id}/events` | `aura_client/lib/features/engineering/data/remote_sessions_repository.dart:232` | — | — | called |  |
 | GET | `/api/v3/remote/sessions/{session_id}/files` | `aura_client/lib/features/engineering/data/engineer_file_repository.dart:212` | — | — | called |  |
 | GET | `/api/v3/remote/sessions/{session_id}/files/content` | `aura_client/lib/features/engineering/data/engineer_file_repository.dart:184` | — | — | called |  |
 | GET | `/api/v3/runtime/status` | `aura_client/lib/features/engineering/data/agent_task_repository.dart:42`, `aura_client/lib/features/engineering/data/agent_task_repository.dart:46` | — | — | called |  |
