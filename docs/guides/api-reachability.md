@@ -183,8 +183,8 @@ Every route the production gateway (`aura_service.app`) mounts, and where the Fl
 | POST | `/api/v3/agents/{agent_id}/clone` | `aura_client/lib/features/agents/data/custom_agents_repository.dart:133`, `aura_client/lib/features/engineering/data/cloud_sessions_repository.dart:185` | — | — | called |  |
 | PUT | `/api/v3/agents/{agent_id}/config` | — | — | — | none | not needed by the app: it edits a custom agent through PATCH /agents/{id}; PUT /config replaces the instruction, tools and risk ceiling in one call, for API users (api/agents.py) |
 | GET | `/api/v3/approvals` | `aura_client/lib/features/approvals/data/approvals_history.dart:1`, `aura_client/lib/features/approvals/data/approvals_history.dart:79` (+2) | — | — | called |  |
-| GET | `/api/v3/approvals/{approval_id}` | `aura_client/lib/features/chat/data/chat_repository.dart:863` | — | — | called |  |
-| POST | `/api/v3/approvals/{approval_id}/reject` | `aura_client/lib/features/chat/data/chat_repository.dart:840` | — | — | called |  |
+| GET | `/api/v3/approvals/{approval_id}` | `aura_client/lib/features/chat/data/chat_repository.dart:870` | — | — | called |  |
+| POST | `/api/v3/approvals/{approval_id}/reject` | `aura_client/lib/features/chat/data/chat_repository.dart:847` | — | — | called |  |
 | POST | `/api/v3/auth/consumer/token` | `aura_client/lib/core/auth/token_manager.dart:114`, `aura_client/lib/core/auth/token_manager.dart:697` | — | — | called |  |
 | GET | `/api/v3/auth/desktop/devices` | `aura_client/lib/core/auth/desktop_devices_client.dart:41` | — | — | called |  |
 | POST | `/api/v3/auth/desktop/devices/revoke` | `aura_client/lib/core/auth/desktop_devices_client.dart:41` | — | — | called |  |
@@ -208,11 +208,11 @@ Every route the production gateway (`aura_service.app`) mounts, and where the Fl
 | POST | `/api/v3/billing/paymob/notify` | — | — | — | none | server-only: Paymob's server callback |
 | GET | `/api/v3/capabilities` | `aura_client/lib/core/ai/knowledge/knowledge_center.dart:46`, `aura_client/lib/core/ai/knowledge/knowledge_center.dart:78` (+6) | — | — | called |  |
 | POST | `/api/v3/chat` | — | `aura_admin/app/(console)/settings/service-keys/page.tsx:29`, `aura_admin/app/(console)/settings/service-keys/page.tsx:33` | — | called |  |
-| POST | `/api/v3/chat/plan-feedback` | `aura_client/lib/features/chat/data/chat_repository.dart:74`, `aura_client/lib/features/chat/data/chat_repository.dart:954` (+1) | — | — | called |  |
+| POST | `/api/v3/chat/plan-feedback` | `aura_client/lib/features/chat/data/chat_repository.dart:75`, `aura_client/lib/features/chat/data/chat_repository.dart:961` (+1) | — | — | called |  |
 | GET | `/api/v3/chat/runs/{run_id}` | — | — | — | none | to wire: server-run turns (ADR-072 WP-02) -- detach, follow, status and stop are backend-only until the cloud-session client work (WP-09); off by default behind AURA_SERVER_RUN_TURNS_ENABLED |
 | GET | `/api/v3/chat/runs/{run_id}/events` | `aura_client/lib/features/engineering/data/cloud_sessions_repository.dart:431` | — | — | called |  |
 | POST | `/api/v3/chat/runs/{run_id}/stop` | `aura_client/lib/features/engineering/data/cloud_sessions_repository.dart:439` | — | — | called |  |
-| POST | `/api/v3/chat/stream` | `aura_client/lib/core/ai/online_agents/llm_timeouts.dart:10`, `aura_client/lib/core/ai/online_agents/sse_agent_client.dart:34` (+5) | — | — | called |  |
+| POST | `/api/v3/chat/stream` | `aura_client/lib/core/ai/online_agents/llm_timeouts.dart:10`, `aura_client/lib/core/ai/online_agents/sse_agent_client.dart:35` (+5) | — | — | called |  |
 | GET | `/api/v3/chats` | — | — | — | none | to wire: the app lists, pins, archives and renames chats locally (Drift) today; no screen calls the server list or the pin/archive/title routes yet (api/chats.py) |
 | POST | `/api/v3/chats` | — | — | — | none | to wire: the app lists, pins, archives and renames chats locally (Drift) today; no screen calls the server list or the pin/archive/title routes yet (api/chats.py) |
 | DELETE | `/api/v3/chats/{chat_id}` | — | — | — | none | to wire: the app lists, pins, archives and renames chats locally (Drift) today; no screen calls the server list or the pin/archive/title routes yet (api/chats.py) |
@@ -319,18 +319,18 @@ Every route the production gateway (`aura_service.app`) mounts, and where the Fl
 | DELETE | `/api/v3/push/devices/{device_id}` | `aura_client/lib/core/notifications/push_registration.dart:49` | — | — | called |  |
 | GET | `/api/v3/remote/desktops` | `aura_client/lib/features/engineering/data/host_devices_repository.dart:1`, `aura_client/lib/features/engineering/data/host_devices_repository.dart:91` | — | — | called |  |
 | DELETE | `/api/v3/remote/desktops/{link_id}` | `aura_client/lib/features/engineering/data/host_devices_repository.dart:106` | — | — | called |  |
-| POST | `/api/v3/remote/desktops/{link_id}/reconnect` | `aura_client/lib/features/engineering/data/host_devices_repository.dart:110`, `aura_client/lib/features/engineering/data/remote_sessions_repository.dart:253` | — | — | called |  |
-| PATCH | `/api/v3/remote/links/{link_id}` | `aura_client/lib/desktop/remote/remote_control_client.dart:145` | — | — | called |  |
-| POST | `/api/v3/remote/links/{link_id}/heartbeat` | `aura_client/lib/desktop/remote/remote_control_client.dart:135` | — | — | called |  |
-| PUT | `/api/v3/remote/links/{link_id}/projects/{project_id}` | `aura_client/lib/desktop/remote/remote_control_client.dart:160` | — | — | called |  |
-| PUT | `/api/v3/remote/links/{link_id}/sessions/{session_id}` | `aura_client/lib/desktop/remote/remote_control_client.dart:175` | — | — | called |  |
+| POST | `/api/v3/remote/desktops/{link_id}/reconnect` | `aura_client/lib/features/engineering/data/host_devices_repository.dart:110`, `aura_client/lib/features/engineering/data/remote_sessions_repository.dart:258` | — | — | called |  |
+| PATCH | `/api/v3/remote/links/{link_id}` | `aura_client/lib/desktop/remote/remote_control_client.dart:157` | — | — | called |  |
+| POST | `/api/v3/remote/links/{link_id}/heartbeat` | `aura_client/lib/desktop/remote/remote_control_client.dart:147` | — | — | called |  |
+| PUT | `/api/v3/remote/links/{link_id}/projects/{project_id}` | `aura_client/lib/desktop/remote/remote_control_client.dart:172` | — | — | called |  |
+| PUT | `/api/v3/remote/links/{link_id}/sessions/{session_id}` | `aura_client/lib/desktop/remote/remote_control_client.dart:187` | — | — | called |  |
 | GET | `/api/v3/remote/links/{link_id}/sessions/{session_id}/commands` | — | — | — | none | to wire: the phone Engineer tab's Connected desktops screen (phone track of the IDE work; docs/superpowers/specs/2026-12-05-ide-remote-shared-contract.md). The desktop IDE calls accept/phones; the phone calls keys/desktops |
-| POST | `/api/v3/remote/links/{link_id}/sessions/{session_id}/events` | `aura_client/lib/desktop/remote/remote_control_client.dart:189` | — | — | called |  |
-| POST | `/api/v3/remote/pair/accept` | `aura_client/lib/desktop/remote/remote_control_client.dart:4`, `aura_client/lib/desktop/remote/remote_control_client.dart:107` | — | — | called |  |
+| POST | `/api/v3/remote/links/{link_id}/sessions/{session_id}/events` | `aura_client/lib/desktop/remote/remote_control_client.dart:201` | — | — | called |  |
+| POST | `/api/v3/remote/pair/accept` | `aura_client/lib/desktop/remote/remote_control_client.dart:4`, `aura_client/lib/desktop/remote/remote_control_client.dart:119` | — | — | called |  |
 | POST | `/api/v3/remote/pair/keys` | `aura_client/lib/features/engineering/data/host_devices_repository.dart:113` | — | — | called |  |
 | GET | `/api/v3/remote/pair/keys/{pairing_id}` | `aura_client/lib/features/engineering/data/host_devices_repository.dart:123` | — | — | called |  |
-| GET | `/api/v3/remote/phones` | `aura_client/lib/desktop/remote/remote_control_client.dart:121` | — | — | called |  |
-| DELETE | `/api/v3/remote/phones/{link_id}` | `aura_client/lib/desktop/remote/remote_control_client.dart:223` | — | — | called |  |
+| GET | `/api/v3/remote/phones` | `aura_client/lib/desktop/remote/remote_control_client.dart:133` | — | — | called |  |
+| DELETE | `/api/v3/remote/phones/{link_id}` | `aura_client/lib/desktop/remote/remote_control_client.dart:235` | — | — | called |  |
 | GET | `/api/v3/remote/projects` | `aura_client/lib/features/engineering/data/remote_sessions_repository.dart:186` | — | — | called |  |
 | GET | `/api/v3/remote/projects/{link_id}/{project_id}/sessions` | `aura_client/lib/features/engineering/data/remote_sessions_repository.dart:209` | — | — | called |  |
 | GET | `/api/v3/remote/sessions` | `aura_client/lib/features/engineering/data/remote_sessions_repository.dart:199` | — | — | called |  |
