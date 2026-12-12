@@ -134,8 +134,14 @@ Event = { "kind": "message" | "step" | "output" | "file_change" | "status",
           "role": "user"|"assistant"|null,   // message only
           "text": "...",                      // message / step; <= 8000 chars
           "blocks": [OutputBlock],            // output, see section 5
-          "file": FileChange | null }         // file_change
+          "file": FileChange | null,          // file_change
+          "step_id": "..." | null,            // step only, optional: same id = same step, updated in place
+          "status": "running"|"succeeded"|"failed"|"skipped"|"blocked"|null }  // step only, optional
 ```
+
+A `step` event's `step_id` and `status` are stored as one `{"type": "step_state", ...}` block (any
+other blocks sent with a step are dropped), and the phone's event feed returns them at the top level.
+A step sent without them is shown as a plain line, as before (added 2026-12-12).
 
 `GET /remote/sessions/{session_id}` -> one `Session`.
 `GET /remote/sessions/{session_id}/events?after=<seq>&limit=100&wait_s=0..25` -> `{ events: [{ seq, at, ...Event }], last_seq }`.
