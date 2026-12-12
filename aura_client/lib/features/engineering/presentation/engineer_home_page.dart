@@ -331,9 +331,9 @@ class _EngineerHomePageState extends ConsumerState<EngineerHomePage> {
                 child: Text(l10n.engineerNoSessionsMatch, style: TextStyle(color: palette.textSecondary)),
               ),
             ),
-          if (active.isNotEmpty) ...[AuraSectionHeader(title: l10n.engineerSectionActive), ...active],
+          if (active.isNotEmpty) ...[AuraSectionHeader(title: l10n.engineerSectionActive, overline: true), ...active],
           if (earlier.isNotEmpty) ...[
-            AuraSectionHeader(title: l10n.engineerSectionEarlier),
+            AuraSectionHeader(title: l10n.engineerSectionEarlier, overline: true),
             for (final s in earlier) _sessionCard(s),
           ],
           if (all.any((s) => s.archived)) ...[
@@ -446,6 +446,7 @@ class _EngineerHomePageState extends ConsumerState<EngineerHomePage> {
     final l10n = context.l10n;
     final text = Theme.of(context).textTheme;
     final folder = session.workspaceRoot;
+    final meta = [session.project, session.branch, session.computerName].whereType<String>().where((p) => p.isNotEmpty).join(' · ');
     return Padding(
       key: ValueKey('engineer-session-card-${session.id}'),
       padding: const EdgeInsets.only(bottom: AuraSpacing.sm),
@@ -474,25 +475,31 @@ class _EngineerHomePageState extends ConsumerState<EngineerHomePage> {
                 session.title ?? l10n.engineerUntitledSession,
                 maxLines: 2,
                 overflow: TextOverflow.ellipsis,
-                style: text.bodyMedium?.copyWith(fontWeight: FontWeight.w600),
+                style: text.titleMedium,
               ),
-              if (session.origin != EngineerSessionOrigin.local) ...[
-                Row(children: [
-                  _OriginBadge(session.origin),
-                  if ([session.project, session.branch, session.computerName].whereType<String>().isNotEmpty) ...[
-                    const SizedBox(width: AuraSpacing.sm),
-                    Expanded(
-                      child: Text(
-                        [session.project, session.branch, session.computerName].whereType<String>().join(' · '),
-                        key: ValueKey('engineer-session-meta-${session.id}'),
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: text.bodySmall?.copyWith(color: palette.textSecondary),
+              // "project · branch" (and the computer, for an IDE session) under the title for
+              // every session that has them; the Cloud / IDE badge only where it is not a chat
+              // on this device.
+              if (session.origin != EngineerSessionOrigin.local || meta.isNotEmpty)
+                Padding(
+                  padding: const EdgeInsets.only(top: 2),
+                  child: Row(children: [
+                    if (session.origin != EngineerSessionOrigin.local) ...[
+                      _OriginBadge(session.origin),
+                      if (meta.isNotEmpty) const SizedBox(width: AuraSpacing.sm),
+                    ],
+                    if (meta.isNotEmpty)
+                      Expanded(
+                        child: Text(
+                          meta,
+                          key: ValueKey('engineer-session-meta-${session.id}'),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: text.bodyMedium?.copyWith(color: palette.textSecondary),
+                        ),
                       ),
-                    ),
-                  ],
-                ]),
-              ],
+                  ]),
+                ),
               if (folder != null)
                 Text(
                   l10n.engineerOnComputer(_folderName(folder)),
