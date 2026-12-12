@@ -4,6 +4,9 @@
 
 import 'package:aura_client/core/design_system/design_system.dart';
 import 'package:aura_client/core/routing/router.dart';
+import 'package:aura_client/core/routing/side_menu.dart';
+import 'package:aura_client/core/database/database.dart' show ChatConversation;
+import 'package:aura_client/features/chat/data/chat_repository.dart';
 import 'package:aura_client/core/sync/sync_client.dart';
 import 'package:aura_client/features/auth/presentation/auth_provider.dart';
 import 'package:aura_client/l10n/generated/app_localizations.dart';
@@ -33,14 +36,21 @@ Widget _shell(String start) {
         routes: [
           for (final path in ['/engineer-history', '/engineer-activity', '/usage', '/engineer-session/:id'])
             EngineerRoute(path: path, page: (_, _) => const Text('Engineer body')),
-          GoRoute(path: '/you', builder: (_, _) => const Text('You body')),
+          GoRoute(path: '/settings', builder: (_, _) => const Text('You body')),
           GoRoute(path: '/chat', builder: (_, _) => const Text('Chat body')),
         ],
       ),
     ],
   );
   return ProviderScope(
-    overrides: [parkedOutboxCountProvider.overrideWith((ref) => Stream.value(0))],
+    overrides: [
+      parkedOutboxCountProvider.overrideWith((ref) => Stream.value(0)),
+      // What the phone side menu reads.
+      conversationsStreamProvider.overrideWith((ref) => Stream.value(const <String>[])),
+      conversationTitlesProvider.overrideWith((ref) => Stream.value(const <String, String?>{})),
+      conversationSettingsProvider.overrideWith((ref) => Stream.value(const <String, ChatConversation>{})),
+      authProvider.overrideWith(_SignedOut.new),
+    ],
     child: MaterialApp.router(
       theme: AuraThemeV2.light,
       darkTheme: AuraThemeV2.dark,
@@ -50,6 +60,11 @@ Widget _shell(String start) {
       routerConfig: router,
     ),
   );
+}
+
+Future<void> _openSideMenu(WidgetTester tester) async {
+  tester.state<ScaffoldState>(find.byType(Scaffold).first).openDrawer();
+  await tester.pumpAndSettle();
 }
 
 void _phone(WidgetTester tester) {
@@ -121,18 +136,19 @@ void main() {
     );
   });
 
-  testWidgets('the shell and the Code tab share the navy palette', (tester) async {
+  testWidgets('the side menu and the Code tab share the navy palette', (tester) async {
     _phone(tester);
     await tester.pumpWidget(_shell('/engineer-history'));
     await tester.pumpAndSettle();
+    await _openSideMenu(tester);
 
     expect(_paletteAt(tester, find.text('Engineer body')), same(AuraPalette.light));
-    expect(_paletteAt(tester, find.byType(NavigationBar)), same(AuraPalette.light));
+    expect(_paletteAt(tester, find.byKey(const ValueKey('side-menu'))), same(AuraPalette.light));
   });
 
   testWidgets('Copilot and You use the navy palette', (tester) async {
     _phone(tester);
-    for (final (path, body) in [('/you', 'You body'), ('/chat', 'Chat body')]) {
+    for (final (path, body) in [('/settings', 'You body'), ('/chat', 'Chat body')]) {
       await tester.pumpWidget(_shell(path));
       await tester.pumpAndSettle();
       expect(_paletteAt(tester, find.text(body)), same(AuraPalette.light), reason: path);
@@ -147,10 +163,12 @@ void main() {
       await tester.pumpWidget(_shell(path));
       await tester.pumpAndSettle();
       expect(find.byTooltip(_en.coreAskCopilotTooltip), findsNothing, reason: path);
-      expect(tester.widget<NavigationBar>(find.byType(NavigationBar)).selectedIndex, 1, reason: path);
+      // The page belongs to Code, which the side menu marks.
+      await _openSideMenu(tester);
+      expect(tester.widget<SideMenuItem>(find.byKey(const ValueKey('side-menu-code'))).selected, isTrue, reason: path);
       await tester.pumpWidget(const SizedBox());
     }
-    await tester.pumpWidget(_shell('/you'));
+    await tester.pumpWidget(_shell('/settings'));
     await tester.pumpAndSettle();
     expect(find.byTooltip(_en.coreAskCopilotTooltip), findsOneWidget);
   });

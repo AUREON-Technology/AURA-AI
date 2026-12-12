@@ -5,13 +5,14 @@ import 'package:aura_client/core/config/backend_url_settings.dart';
 import 'package:aura_client/core/design_system/design_system.dart';
 import 'package:aura_client/core/platform/aura_platform.dart';
 import 'package:aura_client/core/routing/router.dart' show ShellLayout, isReachableRoute;
+import 'package:aura_client/core/routing/side_menu_scope.dart';
 import 'package:aura_client/features/auth/presentation/delete_account_confirmation.dart';
 import 'package:aura_client/features/engineering/presentation/engineer_consent_tile.dart';
 import 'package:aura_client/features/notifications/notification_center.dart' show NotificationBellIcon;
 import 'package:aura_client/features/workspaces/presentation/workspace_tile.dart';
 import 'package:aura_client/l10n/l10n.dart';
 
-/// Opens one of You's pages. Beside a detail pane (the web layout) it replaces what the pane
+/// Opens one of Settings' pages. Beside a detail pane (the web layout) it replaces what the pane
 /// shows; everywhere else it stacks the page on top, as the mobile app always did.
 ///
 /// [inPane] marks an Engineer page (remote control, GitHub, preferences): it opens in the pane
@@ -20,7 +21,7 @@ import 'package:aura_client/l10n/l10n.dart';
 void _open(BuildContext context, String path, {bool inPane = false}) => openFromList(
       context,
       path,
-      paneQuery: inPane ? const {ShellLayout.fromYouParam: ShellLayout.fromYouValue} : null,
+      paneQuery: inPane ? const {ShellLayout.fromSettingsParam: ShellLayout.fromSettingsValue} : null,
     );
 
 bool _isOpen(BuildContext context, String path) =>
@@ -49,9 +50,10 @@ List<Widget> _section(String title, List<Widget> rows) => [
   ],
 ];
 
-/// "You" — grouped as Account, (Desktop,) Your AURA, Engineer, System and
-/// About, so each of its pages is found under the heading it belongs to rather
-/// than in one long mixed list.
+/// Settings (called "You" before the navy redesign, and still on the desktop app's tab): grouped
+/// as Account, Your AURA, Code, System and About, so each of its pages is found under the heading
+/// it belongs to rather than in one long mixed list. Every page You had is still here
+/// (`test/ux/settings_page_test.dart` checks by route).
 class SettingsPage extends ConsumerWidget {
   const SettingsPage({super.key});
 
@@ -65,8 +67,10 @@ class SettingsPage extends ConsumerWidget {
       appBar: AppBar(
         backgroundColor: Colors.transparent,
         elevation: 0,
+        leading: sideMenuLeading(context),
         title: Text(
-          l10n.youTitle,
+          // The desktop app's tab still says You, so its page keeps that name there.
+          isDesktopIde ? l10n.youTitle : l10n.settingsPageTitle,
           style: Theme.of(context).textTheme.headlineMedium,
         ),
         // The notification bell had lived only on the old home page, which no route shows
@@ -227,11 +231,13 @@ class SettingsPage extends ConsumerWidget {
                       onTap: () => _open(context, '/feedback'),
                     ),
                 ]),
-                ..._section(l10n.settingsSectionEngineer, [
+                // Code on the phone and web app (Engineer before the navy redesign); the desktop
+                // app keeps the old name.
+                ..._section(isDesktopIde ? l10n.settingsSectionEngineer : l10n.sideMenuCode, [
                   if (_routed('/engineer-history'))
                     AuraListTile(
                       icon: Icons.code_outlined,
-                      title: l10n.settingsEngineerTitle,
+                      title: l10n.sideMenuCode,
                       subtitle: l10n.settingsEngineerSubtitle,
                       selected: _isOpen(context, '/engineer-history'),
                       onTap: () => _open(context, '/engineer-history'),

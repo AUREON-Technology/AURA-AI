@@ -5,6 +5,7 @@ import 'package:go_router/go_router.dart';
 import 'package:aura_client/features/workspaces/presentation/share_with_team_button.dart';
 import 'package:aura_client/core/ai/ai_router/aura_ai_router.dart';
 import 'package:aura_client/core/design_system/design_system.dart';
+import 'package:aura_client/core/routing/side_menu_scope.dart';
 
 import 'chat_header_action_button.dart';
 import 'chat_header_overflow_menu.dart';
@@ -44,8 +45,11 @@ class ChatHeader extends ConsumerWidget {
       child: Row(
         children: [
           if (isMobile) ...[
+            // The app's side menu, on a phone (it renders nothing elsewhere); the conversation
+            // list, with search, pins and the archive, keeps its own button beside it.
+            const SideMenuButton(),
             ChatHeaderActionButton(
-              icon: Icons.menu,
+              icon: SideMenuScope.maybeOf(context) == null ? Icons.menu : Icons.forum_outlined,
               color: palette.textPrimary,
               tooltip: context.l10n.chatOpenSessions,
               onPressed: onOpenDrawer,

@@ -9,6 +9,7 @@ import 'package:aura_client/core/design_system/components/aura_refresh_action.da
 import 'package:aura_client/core/design_system/design_system.dart';
 import 'package:aura_client/core/network/aura_failure.dart';
 import 'package:aura_client/core/network/aura_failure_view.dart';
+import 'package:aura_client/core/routing/side_menu_scope.dart';
 import 'package:aura_client/features/engineering/data/remote_sessions_repository.dart';
 import 'package:aura_client/l10n/l10n.dart';
 
@@ -37,6 +38,7 @@ class _EngineerProjectsPageState extends ConsumerState<EngineerProjectsPage> {
       backgroundColor: palette.background,
       appBar: AppBar(
         backgroundColor: palette.background,
+        leading: sideMenuLeading(context),
         title: Text(l10n.engineerProjectsTitle),
         actions: [AuraRefreshAction(onRefresh: () => ref.refresh(remoteProjectsProvider.future))],
       ),
