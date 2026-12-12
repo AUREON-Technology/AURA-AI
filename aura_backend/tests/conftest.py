@@ -97,6 +97,9 @@ os.environ.setdefault("AURA_ENVIRONMENT", "local")
 os.environ.setdefault("AURA_LOG_LEVEL", "WARNING")
 os.environ.setdefault("AURA_LOG_FORMAT", "text")
 os.environ.setdefault("AURA_METRICS_ENABLED", "false")
+# ADR-076: the skill matcher makes one extra model call per turn, which would take scripted echo
+# turns meant for the answer. Off for the suite; the skill tests turn it on themselves.
+os.environ.setdefault("AURA_SKILL_MATCH", "off")
 
 from aura_core.adapters import (  # noqa: E402
     InMemoryAuditSink,

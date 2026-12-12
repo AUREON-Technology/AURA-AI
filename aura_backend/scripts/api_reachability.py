@@ -57,6 +57,7 @@ TRIAGE = (
     ("/api/v3/chat$", "server-to-server: the non-streaming turn is for integrating systems (ADR-029 service keys, AR-6 structured output); the app streams via /chat/stream"),
     ("/api/v3/chat/plan-feedback", "to wire: free-text feedback on a plan held by plan_mode review (ADR-047, row 51); the client's review screen only approves or walks away so far"),
     ("/api/v3/chat/runs", "to wire: server-run turns (ADR-072 WP-02) -- detach, follow, status and stop are backend-only until the cloud-session client work (WP-09); off by default behind AURA_SERVER_RUN_TURNS_ENABLED"),
+    ("/api/v3/skills", "to wire: the skill approval card and Settings > Skills (ADR-076) come in the app change that follows this server change"),
     ("/api/v3/auth/desktop/", "to wire: desktop pairing flow (ADR-011), no caller in client or hostd yet"),
 
     ("/api/v3/agents/runs/{run_id}/status$", "not needed by the app: GET /agents/runs/{id} already carries stop_reason and the budget fields, and /logs carries status and terminal, so a third read would only repeat them"),

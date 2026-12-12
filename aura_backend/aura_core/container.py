@@ -202,6 +202,8 @@ class Container:
         # Module readiness D-03 (WP1): who agreed to the Engineer sending code to Anthropic.
         self.engineer_consent = self._build_engineer_consent_store()
         self.custom_agents = self._build_custom_agent_store()
+        # ADR-076: the skills a person approved and the ones found online waiting for approval.
+        self.skills_store = self._build_skills_store()
         # Durable, content-free record of held tool calls and how each was decided
         # (``domain/approvals.py``); the pending turn itself stays in the cache.
         self.approval_ledger = self._build_approval_ledger()
@@ -783,6 +785,9 @@ class Container:
             preview_ttl_s=usage.runs_preview_ttl_s, scan=usage.runs_search_scan,
         )
 
+        # ADR-076: which skill fits each turn. Built after the router, which the matcher calls.
+        self.skills = self._build_skill_service()
+
         self.kernel = AIKernel(
             KernelDependencies(
                 router=self.router,
@@ -826,6 +831,7 @@ class Container:
                 usage_ledger=self.usage_ledger,
                 run_index=self.run_index,
                 audit=self.audit,
+                skills=self.skills,
             )
         )
         # ADR-059: with a cache every worker shares (Redis), stop / pause / redirect reach a turn another
@@ -1671,6 +1677,60 @@ class Container:
         from .adapters.custom_agents import InMemoryCustomAgentStore
 
         return InMemoryCustomAgentStore()
+
+    def _build_skills_store(self) -> Any:
+        """Approved skills and pending proposals (ADR-076), with the other per-user stores."""
+        backend = self.settings.infrastructure.memory_backend
+        if backend == "postgres":
+            from .adapters.postgres_skills import PostgresSkillStore
+
+            return PostgresSkillStore(self.settings.infrastructure.database_url, pool=self._postgres_pool())
+        if backend != "memory":
+            raise ConfigurationError(f"unknown memory backend {backend!r}")
+        from .adapters.skills import InMemorySkillStore
+
+        return InMemorySkillStore()
+
+    def _build_skill_service(self) -> Any:
+        """The per-turn skill decision (ADR-076). ``AURA_SKILL_MATCH=off`` leaves it unwired, and no
+        turn gains a skill step. The online search exists only when ``AURA_SKILL_SOURCES`` lists
+        sources; each entry is checked here, so a typo fails at start-up, not on a turn."""
+        cfg = self.settings.skills
+        if cfg.match == "off":
+            return None
+        from pathlib import Path as _Path
+
+        from .skills import SkillMatcher, SkillService, load_library
+
+        source = None
+        if cfg.sources:
+            from .adapters.github_skill_source import GitHubSkillSource, parse_skill_sources
+
+            try:
+                parsed = parse_skill_sources(cfg.sources)
+            except ValueError as exc:
+                raise ConfigurationError(f"AURA_SKILL_SOURCES: {exc}") from exc
+            # Public sources, read without a token: the index is cached for an hour.
+            source = GitHubSkillSource(parsed)
+
+        files_root = self.settings.tools.files_root or None
+        project_root_for = None
+        if files_root:
+            root = _Path(files_root)
+            if self.settings.tools.files_per_user:
+                from .tools.per_user_workspace import user_directory_name
+
+                def project_root_for(user_id: str) -> Any:
+                    return root / user_directory_name(user_id)
+            else:
+                def project_root_for(user_id: str) -> Any:
+                    return root
+
+        return SkillService(
+            library=load_library(), store=self.skills_store,
+            matcher=SkillMatcher(self.router, mode=cfg.match, timeout_s=cfg.match_timeout_s),
+            source=source, project_root_for=project_root_for, clock=self.clock.now,
+        )
 
     def _build_cloud_clone(self) -> Any:
         """The async clone service for cloud sessions (ADR-072 WP-10). ``None`` unless cloud sessions are

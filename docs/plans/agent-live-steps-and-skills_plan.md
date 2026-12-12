@@ -1,6 +1,6 @@
 # Plan: live agent steps and prompt-to-skill matching
 
-Status: **proposed, waiting for the owner's approval** (2026-12-12). No code written yet.
+Status: **approved by the owner 2026-12-12 and built** in three draft PRs. Changes made while building are noted inline as "Built:".
 Base: `main` @ `9a5bbd3`.
 
 ## Goal
@@ -32,9 +32,9 @@ Base: `main` @ `9a5bbd3`.
 - `api/remote_control.py` `EventsRequest`: optional `step_id` and `status`
   (`running|succeeded|failed|skipped|blocked`) on `step` events. Additive: an event without them is
   accepted as today.
-- Migration `0055_remote_event_step_state`: nullable `step_id TEXT`, `status TEXT` on
-  `aura_remote_events`; `downgrade()` drops them. Postgres and in-memory stores carry the fields;
-  the long-poll returns them.
+- Built: no migration. `step_id` and `status` ride in the event's existing `blocks` JSON as a
+  `step_state` block, and `as_dict` returns them as top-level fields, so PR 1 and PR 2 do not race
+  for migration numbers.
 - Tests: `tests/unit/test_remote_control.py` (step fields accepted, validated, returned; old shape
   still works).
 
@@ -42,7 +42,7 @@ Base: `main` @ `9a5bbd3`.
 - **Domain** `domain/skills.py`: `Skill` (id, name, description, body, origin
   `library|project|approved`, source), `SkillMatch`, `SkillProposal` (pending/approved/dismissed).
 - **Ports** `ports/skills.py`: `SkillStore` (a user's approved skills and proposals).
-  In-memory adapter + Postgres adapter; migration `0056_user_skills` (two tables,
+  In-memory adapter + Postgres adapter; migration `0055_user_skills` (built) (two tables,
   `aura_user_skills`, `aura_skill_proposals`, owner-scoped; `downgrade()` drops them).
 - **Library** `aura_core/skills/library/<name>/SKILL.md`, read with the existing frontmatter parser
   (`tools/open/skills_rules_workflows_loader.py`). Seed set (reviewed in the PR like any code):
@@ -71,8 +71,9 @@ Base: `main` @ `9a5bbd3`.
   - `AURA_SKILL_SOURCES`: comma-separated GitHub `owner/repo[/path]` entries. Nothing else is
     searched. Empty (the default) = no online search.
   - The server lists `SKILL.md` files under each path through the GitHub API (public repos, read
-    only), caches the index for an hour, and shortlists by name and description with the same
-    matcher.
+    only), caches the index for an hour, and shortlists with the same matcher. Built: by folder
+    name only, since a file's description is unknown until it is fetched; the code is
+    `adapters/github_skill_source.py`.
   - It fetches **only** the chosen `SKILL.md`, capped at 64 KB. Scripts, other files and links inside
     it are never fetched or run. No install, no package, no command.
   - The proposal is stored as pending; nothing is used until the user approves it.
@@ -96,7 +97,9 @@ Base: `main` @ `9a5bbd3`.
 - `cloud_session_page.dart` `_apply`: handle `step` frames with the same `upsertStep` logic as chat
   and show them with `StepLogPanel(live: true)` under the reply.
 - `desktop/remote/remote_session_publisher.dart`: `publishStep(sessionId, step)` sends a `step` event
-  with `step_id` and `status` on each change; the IDE agent panel calls it as step frames arrive.
+  with `step_id` and `status` on each change. Built: the bridge's 3-second poll feeds it from each
+  reply's stored steps, so the agent panel needed no change; step ids are prefixed with the reply's
+  id because they repeat across turns.
 - `engineer_remote_session_page.dart` `_eventTile`: a step row with the status icon (spinner while
   running), one row per `step_id`, updated in place.
 - Tests: `cloud_session_page_test.dart`, `remote_session_publisher_test.dart`,
