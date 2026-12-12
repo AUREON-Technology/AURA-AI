@@ -231,6 +231,8 @@ COVERED = {
         "TestNotifications::test_bob_cannot_read_mark_or_delete_alices_notifications",
     ("GET", "/api/v3/approvals/{approval_id}"):
         "TestApprovals::test_bob_cannot_read_or_list_alices_approval",
+    ("GET", "/api/v3/approvals/{approval_id}/preview"):
+        "TestApprovals::test_bob_cannot_preview_alices_approval",
     ("POST", "/api/v3/approvals/{approval_id}/reject"):
         "TestApprovals::test_bob_cannot_reject_alices_approval",
     ("DELETE", "/api/v3/workspaces/{workspace_id}"):
@@ -863,6 +865,19 @@ class TestApprovals:
         assert theirs.status_code == gone.status_code == 404 and theirs.json()["error"] == gone.json()["error"]
         assert listing.json()["approvals"] == [] and "delete_record" not in listing.text
         assert mine.status_code == 200 and mine.json()["tool"] == "delete_record"
+
+    def test_bob_cannot_preview_alices_approval(self, container) -> None:
+        """The preview describes what Alice's held call would do: Bob must learn nothing, not even that it exists."""
+        from fastapi.testclient import TestClient
+
+        approval_id, _ = self._alice_hold(container)
+        with TestClient(_app(container)) as client:
+            theirs = client.get(f"/api/v3/approvals/{approval_id}/preview", headers=AUTH_B)
+            gone = client.get("/api/v3/approvals/apr.no.such/preview", headers=AUTH_B)
+            mine = client.get(f"/api/v3/approvals/{approval_id}/preview", headers=AUTH_A)
+        assert theirs.status_code == gone.status_code == 404 and theirs.json()["error"] == gone.json()["error"]
+        assert "PELICAN-7731" not in theirs.text and "delete_record" not in theirs.text
+        assert mine.status_code == 200 and mine.json()["calls"][0]["tool"] == "delete_record"
 
     def test_bob_cannot_reject_alices_approval(self, container) -> None:
         """A reject discards the held turn: it must neither do that for Bob nor tell him it exists."""
