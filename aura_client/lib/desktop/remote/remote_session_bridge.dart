@@ -19,6 +19,7 @@ import 'package:aura_client/desktop/remote/remote_session_publisher.dart';
 import 'package:aura_client/desktop/state/state_notifiers.dart';
 import 'package:aura_client/features/chat/data/active_agent.dart';
 import 'package:aura_client/features/chat/data/chat_repository.dart';
+import 'package:aura_client/features/chat/data/turn_meta.dart';
 import 'package:aura_client/features/chat/presentation/chat_view_model.dart';
 
 final remoteSessionPublisherProvider = Provider<RemoteSessionPublisher>((ref) {
@@ -134,6 +135,10 @@ class _RemoteSessionBridgeState extends ConsumerState<RemoteSessionBridge> {
     final messages =
         ref.read(chatMessagesStreamProvider(conversationId)).value ?? const [];
     final streaming = ref.read(streamingMessageIdProvider(conversationId));
+    // Steps of the reply being written and of the newest reply: older turns' steps are history
+    // the phone does not need, and the newest one's final statuses land with its reply.
+    final replies = messages.where((m) => m.role == 'assistant').toList();
+    final stepTurns = {?streaming, if (replies.isNotEmpty) replies.last.id};
     await publisher.publishSession(
       sessionId: conversationId,
       projectId: remoteProjectId(root),
@@ -145,7 +150,35 @@ class _RemoteSessionBridgeState extends ConsumerState<RemoteSessionBridge> {
           if ((m.role == 'user' || m.role == 'assistant') && m.id != streaming)
             PublishedMessage(id: m.id, role: m.role, text: m.content),
       ],
+      steps: [
+        for (final m in messages)
+          if (stepTurns.contains(m.id))
+            PublishedTurnSteps(
+              messageId: m.id,
+              steps: [
+                for (final s in _latestSteps(
+                  TurnMeta.decode(m.turnMetaJson).steps,
+                ))
+                  if (s.stepId != null)
+                    PublishedStep(
+                      stepId: s.stepId!,
+                      status: s.status,
+                      label: s.label ?? s.kind ?? '',
+                    ),
+              ],
+            ),
+      ],
     );
+  }
+
+  /// One entry per step id with its latest status (rows stored before steps were updated in place
+  /// hold one entry per status frame).
+  static List<TurnStep> _latestSteps(List<TurnStep> steps) {
+    final rows = <TurnStep>[];
+    for (final step in steps) {
+      upsertStep(rows, step);
+    }
+    return rows;
   }
 
   Future<void> _onCommand(RemoteCommand command) async {

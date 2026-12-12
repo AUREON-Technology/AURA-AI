@@ -109,11 +109,29 @@ void main() {
         'seq': 4, 'kind': 'file_change', 'file': {'path': 'a.py', 'added': 3, 'removed': 1},
       })!;
       expect((e.filePath, e.added, e.removed), ('a.py', 3, 1));
+      final step = RemoteEvent.tryParse({'seq': 5, 'kind': 'step', 'step_id': 'r:s1', 'status': 'running', 'text': 'Reading'})!;
+      expect((step.stepId, step.status), ('r:s1', 'running'));
+      expect(RemoteEvent.tryParse({'seq': 6, 'kind': 'message', 'step_id': 'x'})!.stepId, isNull);
       expect(RemoteSession.tryParse({'session_id': ''}), isNull);
       expect(RemoteSession.tryParse({'session_id': 's', 'status': 'waiting_approval'})!.status, RemoteSessionStatus.waitingApproval);
       expect(RemoteProject.tryParse({'project_id': 'p'}), isNull);
       expect(RemoteProject.tryParse({'project_id': 'p', 'link_id': 'l', 'file_count': 9})!.fileCount, 9);
     });
+  });
+
+  test('display items: steps group between other events and update in place', () {
+    const events = [
+      RemoteEvent(seq: 1, kind: RemoteEventKind.step, stepId: 'a', status: 'running', text: 'A'),
+      RemoteEvent(seq: 2, kind: RemoteEventKind.step, stepId: 'b', status: 'running', text: 'B'),
+      RemoteEvent(seq: 3, kind: RemoteEventKind.message, role: 'assistant', text: 'Done'),
+      RemoteEvent(seq: 4, kind: RemoteEventKind.step, stepId: 'a', status: 'succeeded', text: 'A'),
+      RemoteEvent(seq: 5, kind: RemoteEventKind.step, text: 'An older IDE\'s line'),
+    ];
+    final items = remoteDisplayItems(events);
+    expect(items, hasLength(3));
+    final steps = items.first as List;
+    expect(steps.map((s) => (s.stepId, s.status)), [('a', 'succeeded'), ('b', 'running')]);
+    expect((items[2] as RemoteEvent).text, 'An older IDE\'s line');
   });
 
   group('joined session page', () {
@@ -169,6 +187,21 @@ void main() {
       expect(tester(t, 'remote-status'), _en.engineerRemoteStatusRunning);
       expect(find.text('Reading server.js'), findsOneWidget);
       expect(find.textContaining('+9 −2'), findsOneWidget);
+    });
+
+    testWidgets('a step\'s later event updates its row in place, and a run of steps is one list', (t) async {
+      final repo = _FakeRepo()
+        ..batches.add(RemoteEvents(events: [
+          _msg(1, 'user', 'Add pagination'),
+          const RemoteEvent(seq: 2, kind: RemoteEventKind.step, stepId: 'r:s1', status: 'running', text: 'Reading server.js'),
+          const RemoteEvent(seq: 3, kind: RemoteEventKind.step, stepId: 'r:s2', status: 'running', text: 'Running the tests'),
+          const RemoteEvent(seq: 4, kind: RemoteEventKind.step, stepId: 'r:s1', status: 'succeeded', text: 'Reading server.js'),
+        ], lastSeq: 4));
+      await pump(t, repo: repo);
+      await t.pump(const Duration(milliseconds: 30));
+      expect(find.byKey(const Key('step-log-panel')), findsOneWidget);
+      expect(find.text('Reading server.js'), findsOneWidget, reason: 'one row per step');
+      expect(find.text('Running the tests'), findsOneWidget);
     });
 
     // The server's `last_seq` is the session's newest seq and pages hold 100 events, so a cursor

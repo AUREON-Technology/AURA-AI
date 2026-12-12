@@ -11,6 +11,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:aura_client/core/design_system/design_system.dart';
 import 'package:aura_client/core/network/aura_failure.dart';
 import 'package:aura_client/features/chat/presentation/chat_scroll.dart';
+import 'package:aura_client/features/chat/data/turn_meta.dart';
+import 'package:aura_client/features/chat/presentation/widgets/step_log_panel.dart';
 import 'package:aura_client/features/chat/data/server_approvals.dart';
 import 'package:aura_client/features/chat/presentation/widgets/server_approvals_banner.dart';
 import 'package:aura_client/features/engineering/data/engineer_file_repository.dart'
@@ -23,6 +25,33 @@ import 'package:aura_client/features/engineering/presentation/engineer_session_n
 import 'package:aura_client/features/engineering/presentation/output_blocks_view.dart';
 import 'package:go_router/go_router.dart';
 import 'package:aura_client/l10n/l10n.dart';
+
+/// The events as the page shows them: each run of steps becomes one step list, and a step's later
+/// event updates its row in place wherever that row is. A step with no id (an older IDE) is a
+/// plain line, as before.
+List<Object> remoteDisplayItems(List<RemoteEvent> events) {
+  final items = <Object>[];
+  final groupOf = <String, List<TurnStep>>{};
+  for (final e in events) {
+    final id = e.stepId;
+    if (e.kind != RemoteEventKind.step || id == null) {
+      items.add(e);
+      continue;
+    }
+    final step = TurnStep(stepId: id, status: e.status, label: e.text);
+    final known = groupOf[id];
+    if (known != null) {
+      upsertStep(known, step);
+      continue;
+    }
+    final last = items.isEmpty ? null : items.last;
+    final group = last is List<TurnStep> ? last : <TurnStep>[];
+    if (!identical(group, last)) items.add(group);
+    group.add(step);
+    groupOf[id] = group;
+  }
+  return items;
+}
 
 class EngineerRemoteSessionPage extends ConsumerStatefulWidget {
   const EngineerRemoteSessionPage({
@@ -289,6 +318,7 @@ class _EngineerRemoteSessionPageState extends ConsumerState<EngineerRemoteSessio
     final l10n = context.l10n;
     final palette = AuraPalette.of(context);
     final session = _session;
+    final items = remoteDisplayItems(_events);
     // This session's computer among the paired ones, and what that says (phone spec 6.3).
     final paired = ref.watch(pairedComputersProvider).value;
     final mine = paired?.computers.where((c) => c.linkId == session?.linkId).firstOrNull;
@@ -349,8 +379,19 @@ class _EngineerRemoteSessionPageState extends ConsumerState<EngineerRemoteSessio
                           key: const Key('remote-events'),
                           controller: _scroll,
                           padding: const EdgeInsets.all(AuraSpacing.md),
-                          itemCount: _events.length,
-                          itemBuilder: (context, i) => _eventTile(_events[i], palette),
+                          itemCount: items.length,
+                          itemBuilder: (context, i) => switch (items[i]) {
+                            final RemoteEvent e => _eventTile(e, palette),
+                            final List<TurnStep> steps => Padding(
+                                padding: const EdgeInsets.symmetric(vertical: AuraSpacing.xs),
+                                child: StepLogPanel(
+                                  key: ValueKey('remote-steps-$i'),
+                                  steps: steps,
+                                  live: i == items.length - 1 && session?.status == RemoteSessionStatus.running,
+                                ),
+                              ),
+                            _ => const SizedBox.shrink(),
+                          },
                         ),
                 ),
                 if (notice != null)
