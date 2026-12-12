@@ -60,7 +60,7 @@ Future<void> pairHostDaemon(BuildContext context, WidgetRef ref, {http.Client? h
               userCode,
               textAlign: TextAlign.center,
               textDirection: TextDirection.ltr,
-              style: const TextStyle(fontFamily: 'Courier', fontSize: 22, fontWeight: FontWeight.bold),
+              style: AuraTypography.code(AuraPalette.of(context), fontSize: 22).copyWith(fontWeight: FontWeight.bold),
             ),
             const SizedBox(height: AuraSpacing.lg),
             const Center(child: CircularProgressIndicator()),

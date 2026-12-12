@@ -69,12 +69,7 @@ class SandboxDiffView extends StatelessWidget {
                 for (final line in visible)
                   Text(
                     line,
-                    style: TextStyle(
-                      fontFamily: 'Courier',
-                      fontSize: 12,
-                      color: _lineColor(line, palette),
-                      height: 1.4,
-                    ),
+                    style: AuraTypography.code(palette, fontSize: 12, color: _lineColor(line, palette)).copyWith(height: 1.4),
                   ),
               if (truncated)
                 Padding(
