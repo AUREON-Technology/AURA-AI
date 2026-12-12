@@ -586,6 +586,11 @@ class ChatRepository {
     EngineerConsentPrompt? consentPrompt;
     ChatModelPrompt? modelPrompt;
     var answered = true;
+    // AP-02: the refusals below are raised before the server consumes a held turn (plan admission,
+    // consent, model choice, quota), so an approval resend that ends in one still holds its
+    // approval. Only `confirmation_invalid` and a finished turn mean it is spent or gone; for
+    // the others the card must stay, as it does for a connection failure.
+    var approvalUnspent = false;
     try {
       if (onAccepted != null) {
         try {
@@ -611,6 +616,17 @@ class ChatRepository {
         desktopTaskIsolation: effectiveIsolation,
       );
 
+      if (approvalIds.isNotEmpty) {
+        approvalUnspent = switch (sseOutcome.outcome) {
+          _SseSendOutcome.planLimit ||
+          _SseSendOutcome.consentRequired ||
+          _SseSendOutcome.quotaExhausted ||
+          _SseSendOutcome.modelOverrideRequired ||
+          _SseSendOutcome.modelUnavailable =>
+            true,
+          _ => false,
+        };
+      }
       if (sseOutcome.outcome == _SseSendOutcome.interrupted) {
         // Partial text, already saved and marked by `_sendViaSse`.
       } else if (sseOutcome.outcome == _SseSendOutcome.withheld) {
@@ -681,7 +697,8 @@ class ChatRepository {
     if (modelPrompt != null) {
       _ref.read(chatModelPromptProvider.notifier).request(modelPrompt);
     }
-    return answered;
+    // False for an approval resend whose approval is still unspent: callers keep the card.
+    return answered && !approvalUnspent;
   }
 
   /// Re-sends the turn of the assistant message [errorMessageId] -- a connection-error bubble,
