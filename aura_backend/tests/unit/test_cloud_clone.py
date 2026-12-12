@@ -227,6 +227,46 @@ class TestLimits:
         sid = await _session(rig.store)
         assert (await _run(rig.build(CloneLimits(max_repo_bytes=size - 1)), sid)).reason_code == "clone_repo_too_large"
 
+    def test_a_tree_git_is_still_writing_is_not_counted_twice(self, tmp_path) -> None:
+        """The in-flight check samples the tree mid-clone. git hard-links ``tmp_pack_*`` to
+        ``pack-<hash>.pack`` before removing the temporary name, and keeps ``config.lock`` beside
+        ``config`` while rewriting it; a sample in either moment counted bytes twice and refused,
+        at the boundary, a repository that fits (the release gate saw it on 2026-12-11)."""
+        from aura_core.tools.cloud_clone import tree_stats
+
+        finished = tmp_path / "finished"
+        pack_dir = finished / ".git" / "objects" / "pack"
+        pack_dir.mkdir(parents=True)
+        (pack_dir / "pack-1.pack").write_bytes(b"p" * 4000)
+        (finished / ".git" / "config").write_text("[core]\n")
+        (finished / "README.md").write_text("# Widgets\n")
+        done = tree_stats(finished)
+
+        writing = tmp_path / "writing"
+        pack_dir = writing / ".git" / "objects" / "pack"
+        pack_dir.mkdir(parents=True)
+        (pack_dir / "tmp_pack_abc").write_bytes(b"p" * 4000)
+        os.link(pack_dir / "tmp_pack_abc", pack_dir / "pack-1.pack")  # both names, one file
+        (pack_dir / "pack-1.keep").write_text("fetch-pack 123 on host\n")
+        (writing / ".git" / "config").write_text("[core]\n")
+        (writing / ".git" / "config.lock").write_text("[core]\n")
+        (writing / "README.md").write_text("# Widgets\n")
+        assert tree_stats(writing) == done
+
+    def test_what_still_counts_while_git_writes(self, tmp_path) -> None:
+        """Only git's own lock and marker files are left out: the pack being downloaded is the
+        thing the in-flight check exists to stop, a ``*.lock`` file a repository ships is content,
+        and every name of a hard-linked working-tree file counts toward the file limit."""
+        from aura_core.tools.cloud_clone import tree_stats
+
+        pack_dir = tmp_path / ".git" / "objects" / "pack"
+        pack_dir.mkdir(parents=True)
+        (pack_dir / "tmp_pack_abc").write_bytes(b"p" * 4000)
+        (tmp_path / "yarn.lock").write_bytes(b"y" * 300)
+        (tmp_path / "a.txt").write_bytes(b"a" * 20)
+        os.link(tmp_path / "a.txt", tmp_path / "b.txt")
+        assert tree_stats(tmp_path) == (4000 + 300 + 20, 3)
+
     async def test_a_timeout_fails_with_its_code_and_cleans_up(self, rig) -> None:
         sid = await _session(rig.store)
 
