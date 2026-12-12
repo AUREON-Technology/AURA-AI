@@ -2751,5 +2751,19 @@
   "coreUnreachableBanner": "مش قادرين نوصل لـ AURA دلوقتي. تعديلاتك محفوظة على الجهاز وهتتبعت أول ما يرجع.",
   "coreUnreachableBannerSemantic": "تنبيه اتصال. مش قادرين نوصل لـ AURA دلوقتي. التعديلات محفوظة على الجهاز.",
   "coreUnreachableRetry": "جرّب تاني",
-  "coreUnreachableChecking": "بنشوف…"
+  "coreUnreachableChecking": "بنشوف…",
+  "sideMenuChats": "المحادثات",
+  "sideMenuProjects": "المشاريع",
+  "sideMenuCode": "الكود",
+  "sideMenuSettings": "الإعدادات",
+  "sideMenuNewChat": "محادثة جديدة",
+  "sideMenuRecents": "الأخيرة",
+  "sideMenuNoRecents": "مفيش محادثات لسه",
+  "sideMenuRecentsUnavailable": "مقدرناش نحمّل المحادثات الأخيرة",
+  "sideMenuOpen": "افتح القايمة",
+  "sideMenuSearch": "ابحث",
+  "sideMenuOpenSettings": "افتح الإعدادات",
+  "settingsPageTitle": "الإعدادات",
+  "settingsEditProfile": "عدّل الملف الشخصي",
+  "settingsSectionAppearanceTheme": "الألوان"
 }

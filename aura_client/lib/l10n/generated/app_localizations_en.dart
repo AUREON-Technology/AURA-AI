@@ -9858,4 +9858,46 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get coreUnreachableChecking => 'Checking…';
+
+  @override
+  String get sideMenuChats => 'Chats';
+
+  @override
+  String get sideMenuProjects => 'Projects';
+
+  @override
+  String get sideMenuCode => 'Code';
+
+  @override
+  String get sideMenuSettings => 'Settings';
+
+  @override
+  String get sideMenuNewChat => 'New chat';
+
+  @override
+  String get sideMenuRecents => 'Recents';
+
+  @override
+  String get sideMenuNoRecents => 'No chats yet';
+
+  @override
+  String get sideMenuRecentsUnavailable => 'Recent chats could not be loaded';
+
+  @override
+  String get sideMenuOpen => 'Open menu';
+
+  @override
+  String get sideMenuSearch => 'Search';
+
+  @override
+  String get sideMenuOpenSettings => 'Open settings';
+
+  @override
+  String get settingsPageTitle => 'Settings';
+
+  @override
+  String get settingsEditProfile => 'Edit profile';
+
+  @override
+  String get settingsSectionAppearanceTheme => 'Theme';
 }
