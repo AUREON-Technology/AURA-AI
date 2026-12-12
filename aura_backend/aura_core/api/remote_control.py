@@ -178,7 +178,11 @@ def register_remote_ops(
             result = await session.call("list_roots", {}, timeout_s=3.0)
         except Exception:  # noqa: BLE001 -- an older daemon, or one that went away mid-call
             return None
-        return bool(result.get("remote_control", False)) if isinstance(result, dict) else None
+        if not isinstance(result, dict):
+            return None
+        value = result.get("remote_control", False)
+        # Only a real boolean counts: "yes" or 1 is a switch we can't read, so it fails closed.
+        return value if isinstance(value, bool) else None
 
     async def link_view(link: DeviceLink, *, probe_daemon: bool = True) -> dict[str, Any]:
         at = now()
