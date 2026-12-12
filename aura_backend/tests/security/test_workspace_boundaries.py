@@ -22,6 +22,7 @@ contacting github.com); the checkout, the default-branch lookup and the tool are
 from __future__ import annotations
 
 import os
+import tempfile
 from pathlib import Path
 
 import pytest
@@ -42,10 +43,18 @@ ESCAPES = ["../escaped.txt", "nested/../../escaped.txt", "a/b/../../../escaped.t
 
 
 @pytest.fixture(params=["docker", "in_memory"])
-def runner(request, tmp_path):
+def runner(request, tmp_path, monkeypatch):
     if request.param == "docker":
         return DockerSandboxRunner(image="python:3.12-slim", network="",
                                    host_root=str(tmp_path / "sandboxes"))
+    # The fake makes its scratch with tempfile.mkdtemp(), so by default the scratch's parent is the
+    # system temp directory. Several tests here compare that parent's listing before and after an
+    # escape attempt, and other tests (or other pytest workers) also create files there, which made
+    # them fail now and then on an unrelated new entry such as `aura-git-askpass-*`. A private temp
+    # directory makes the parent this test's alone, so the full "nothing new outside" check stands.
+    private_tmp = tmp_path / "tmp"
+    private_tmp.mkdir()
+    monkeypatch.setattr(tempfile, "tempdir", str(private_tmp))
     return InMemorySandboxRunner()
 
 
