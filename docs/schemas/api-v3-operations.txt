@@ -136,6 +136,7 @@ GET /api/v3/models/{model_id}  query=-  body=-  ok=200=object
 GET /api/v3/notifications  query=cursor,kind,limit,unread  body=-  ok=200=object
 GET /api/v3/notifications/unread-count  query=-  body=-  ok=200=object
 GET /api/v3/plans  query=-  body=-  ok=200=object
+GET /api/v3/public/plans  query=-  body=-  ok=200=object
 GET /api/v3/remote/desktops  query=-  body=-  ok=200=object
 GET /api/v3/remote/links/{link_id}/sessions/{session_id}/commands  query=after,limit,wait_s  body=-  ok=200=object
 GET /api/v3/remote/pair/keys/{pairing_id}  query=-  body=-  ok=200=object
