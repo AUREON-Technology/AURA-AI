@@ -9676,6 +9676,8 @@
   "@engineerRemoteIdle": {"description": "Phone Engineer tab"},
   "engineerRemoteOffline": "That computer is offline. Nothing was sent.",
   "@engineerRemoteOffline": {"description": "Phone Engineer tab"},
+  "engineerRemoteControlOff": "Remote control is off on that computer. Nothing was sent. Turn on \"Allow control from my phone and the web\" on the computer.",
+  "@engineerRemoteControlOff": {"description": "Phone Engineer tab: the computer's own Remote Control switch is off, so the phone's message was refused"},
   "engineerRemoteGone": "This session is no longer available.",
   "@engineerRemoteGone": {"description": "Phone Engineer tab"},
   "engineerRemoteLost": "Lost the connection to this session.",

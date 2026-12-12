@@ -69,6 +69,12 @@ class DesktopOfflineError(ConflictError):
     kind = "desktop_offline"
 
 
+class RemoteControlDisabledError(ConflictError):
+    """That computer's "allow control from my phone and the web" switch is off, or could not be read."""
+
+    kind = "remote_control_disabled"
+
+
 def register_remote_ops(
     router: Any,
     container: Any,
@@ -166,16 +172,18 @@ def register_remote_ops(
         except Exception:  # noqa: BLE001 -- "unknown" must read as "not connected", never as a 500
             return None
 
+    async def remote_control_of(session: Any) -> bool | None:
+        """The daemon's own "allow control from my phone and the web" switch: ``None`` when it can't be read."""
+        try:
+            result = await session.call("list_roots", {}, timeout_s=3.0)
+        except Exception:  # noqa: BLE001 -- an older daemon, or one that went away mid-call
+            return None
+        return bool(result.get("remote_control", False)) if isinstance(result, dict) else None
+
     async def link_view(link: DeviceLink, *, probe_daemon: bool = True) -> dict[str, Any]:
         at = now()
         session = await daemon_session(link)
-        remote_control = None
-        if session is not None and probe_daemon:
-            try:
-                result = await session.call("list_roots", {}, timeout_s=3.0)
-                remote_control = bool(result.get("remote_control", False)) if isinstance(result, dict) else None
-            except Exception:  # noqa: BLE001 -- an older daemon, or one that went away mid-call
-                remote_control = None
+        remote_control = await remote_control_of(session) if session is not None and probe_daemon else None
         return {
             "link_id": link.link_id,
             "device_name": link.device_name,
@@ -591,8 +599,9 @@ def register_remote_ops(
     async def send_command(
         request: Request, session_id: str, payload: CommandRequest, caller: Any = Depends(principal),
     ) -> Any:
-        """The phone's message or stop request, queued for the IDE. Refused when the link is idle or the
-        desktop is offline. Approving is not a command: use ``/approvals`` and ``POST /chat``."""
+        """The phone's message or stop request, queued for the IDE. Refused when the link is idle, the
+        desktop is offline, or (for a message) that computer's Remote Control switch is not on. Approving
+        is not a command: use ``/approvals`` and ``POST /chat``."""
         await enforce_rate_limit(request, caller, "read")
         owner = owner_of(caller)
         if payload.kind not in COMMAND_KINDS:
@@ -605,6 +614,15 @@ def register_remote_ops(
         await require_phone_active(link)
         if not await desktop_is_online(link):
             raise DesktopOfflineError("the desktop is not online", details={"link_id": link.link_id})
+        if payload.kind == "message":
+            # A message makes that computer act, so it needs the computer's own Remote Control switch
+            # on. Fail closed: a switch that is off, or that can't be read, refuses it. A stop only ends
+            # work and is always allowed.
+            session_live = await daemon_session(link)
+            if session_live is None or await remote_control_of(session_live) is not True:
+                raise RemoteControlDisabledError(
+                    "remote control is off on that computer", details={"link_id": link.link_id},
+                )
         await touch(link, side="phone", force=True)
         command = await store().add_command(owner, session_id, uuid.uuid4().hex, payload.kind, text, now())
         return JSONResponse(status_code=201, content={"command_id": command.command_id, "seq": command.seq})

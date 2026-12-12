@@ -178,6 +178,8 @@ void main() {
     await Future<void>.delayed(Duration.zero);
     await sub.cancel();
     expect(got.map((c) => c.kind), ['message', 'stop']);
+    // Each command says which link it came over, so a relayed message runs as the phone's.
+    expect(got.map((c) => c.linkId), ['l1', 'l1']);
     expect(fake.cursorsAsked, [0, 4]);
   });
 

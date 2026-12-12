@@ -281,6 +281,17 @@ void main() {
       expect(find.byKey(const Key('remote-reconnect')), findsNothing);
     });
 
+    testWidgets("a computer whose Remote Control switch is off says so and offers no Reconnect", (t) async {
+      final repo = _FakeRepo()..commandError = const RemoteCommandRefused(RemoteCommandRefusal.remoteControlOff);
+      await pump(t, repo: repo);
+      await t.enterText(find.byKey(const Key('remote-input')), 'hi');
+      await t.tap(find.byKey(const Key('remote-send')));
+      await t.pump();
+      expect(find.text(_en.engineerRemoteControlOff), findsOneWidget);
+      expect(t.widget<TextField>(find.byKey(const Key('remote-input'))).controller!.text, 'hi');
+      expect(find.byKey(const Key('remote-reconnect')), findsNothing);
+    });
+
     // Phone spec 6.3 (WP-06): the states an IDE session shows in words.
     testWidgets("a computer this phone isn't paired with: read-only and \"Pair to control\"", (t) async {
       await pump(t, paired: const PairedComputers(computers: [PairedComputer(linkId: 'OTHER', name: 'x', online: true)]));

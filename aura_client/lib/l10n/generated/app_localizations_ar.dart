@@ -8197,6 +8197,10 @@ class AppLocalizationsAr extends AppLocalizations {
   String get engineerRemoteOffline => 'الكمبيوتر ده مش متصل. مفيش حاجة اتبعتت.';
 
   @override
+  String get engineerRemoteControlOff =>
+      'التحكم عن بُعد مقفول على الكمبيوتر ده. مفيش حاجة اتبعتت. شغّل «اسمح بالتحكم من موبايلي ومن الويب» على الكمبيوتر.';
+
+  @override
   String get engineerRemoteGone => 'الجلسة دي مبقتش متاحة.';
 
   @override

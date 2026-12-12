@@ -3072,6 +3072,12 @@ class AIKernel:
         ttl = int(getattr(tasks, "approval_ttl_s", 0) or 0)
         return {"ttl_s": ttl} if ttl > 0 else {}
 
+    def _hold_origin(self, request: TurnRequest) -> dict[str, Any]:
+        """The held turn's origin, stored so its resume keeps it (a phone-started call approved at
+        the desk still runs under the phone's rules). A store without the argument (an older
+        double) is called as before."""
+        return {"origin": request.origin} if _accepts(self._confirmations.issue, "origin") else {}
+
     def _engineer_hold_ttl(self, request: TurnRequest) -> int | None:
         """An Engineer session's hold waits 24 h (ADR-072 decision 3); Copilot's stays an hour, and a
         background task keeps its own window. ``None`` unless the hold coordinator is on."""
@@ -3462,6 +3468,7 @@ class AIKernel:
             workspace_root=request.workspace_root,
             host_device_id=request.host_device_id,
             custom_agent_id=request.custom_agent.id if request.custom_agent is not None else None,
+            **self._hold_origin(request),
         )
         await self._note_hold(request, approval_ids, correlation)
         summary = tuple(
@@ -3570,7 +3577,7 @@ class AIKernel:
 
     @staticmethod
     def _resumed_request(request: TurnRequest, resume: ResumedTurn) -> TurnRequest:
-        """The held turn's own message, persona and workspace root, not whatever the resuming
+        """The held turn's own message, persona, workspace root and (when remote) origin, not whatever the resuming
         request carried: the plan, its grants and the answer all belong to the turn the user
         approved, and so does the place its commands run (FSA-006) -- the client may have opened
         another workspace since the hold, and an approved `git reset --hard` must not follow it."""
@@ -3583,6 +3590,9 @@ class AIKernel:
             # The held turn's own custom agent -- or none, when it ran as a built-in persona: the
             # resuming request does not get to add, drop or swap it (AG-022).
             custom_agent=resume.custom_agent,
+            # Remote if either side is: a call the phone started stays under the phone's rules
+            # when the desk approves it, and a phone approving a desk call is remote too.
+            origin="remote" if "remote" in (resume.origin, request.origin) else request.origin,
         )
 
     async def _hold_for_confirmation(
@@ -3614,6 +3624,7 @@ class AIKernel:
                     **self._hold_window(request),
                     host_device_id=request.host_device_id,
                     custom_agent_id=request.custom_agent.id if request.custom_agent is not None else None,
+                    **self._hold_origin(request),
                 )
                 await self._note_hold(request, approval_ids, correlation)
             except Exception:

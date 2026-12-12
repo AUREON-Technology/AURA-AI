@@ -13774,6 +13774,12 @@ abstract class AppLocalizations {
   /// **'That computer is offline. Nothing was sent.'**
   String get engineerRemoteOffline;
 
+  /// Phone Engineer tab: the computer's own Remote Control switch is off, so the phone's message was refused
+  ///
+  /// In en, this message translates to:
+  /// **'Remote control is off on that computer. Nothing was sent. Turn on \"Allow control from my phone and the web\" on the computer.'**
+  String get engineerRemoteControlOff;
+
   /// Phone Engineer tab
   ///
   /// In en, this message translates to:

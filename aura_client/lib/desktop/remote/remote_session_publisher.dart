@@ -273,7 +273,7 @@ class RemoteSessionPublisher {
               : _commandCursor[key]!;
           if (c.kind == 'message' && (c.text ?? '').trim().isNotEmpty ||
               c.kind == 'stop') {
-            _commands.add(c);
+            _commands.add(c.withLink(id));
           }
         }
       } on Object {

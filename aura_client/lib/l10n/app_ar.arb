@@ -2278,6 +2278,7 @@
   "engineerRemoteStop": "إيقاف",
   "engineerRemoteIdle": "الكمبيوتر ده اتفصل بسبب عدم النشاط. أعد الاتصال وبعدين ابعت تاني.",
   "engineerRemoteOffline": "الكمبيوتر ده مش متصل. مفيش حاجة اتبعتت.",
+  "engineerRemoteControlOff": "التحكم عن بُعد مقفول على الكمبيوتر ده. مفيش حاجة اتبعتت. شغّل «اسمح بالتحكم من موبايلي ومن الويب» على الكمبيوتر.",
   "engineerRemoteGone": "الجلسة دي مبقتش متاحة.",
   "engineerRemoteLost": "فقدنا الاتصال بالجلسة دي.",
   "engineerRemoteRetry": "جرّب تاني",

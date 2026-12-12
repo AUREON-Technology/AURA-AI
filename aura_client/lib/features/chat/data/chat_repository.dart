@@ -4,6 +4,7 @@ import 'package:drift/drift.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:uuid/uuid.dart';
+import 'package:aura_client/core/ai/chat_remote_relay.dart';
 import 'package:aura_client/core/database/database.dart';
 import 'package:aura_client/core/database/database_provider.dart';
 import 'package:aura_client/core/ai/online_agents/sse_agent_client.dart';
@@ -503,6 +504,10 @@ class ChatRepository {
     // The person confirmed sending this chat's content to the model they chose although its data
     // ceiling is below it (answer to a `model_override_required` prompt). One send only.
     bool confirmModelOverride = false,
+    // Remote Control: the link this message came over from the phone, when the IDE relays it.
+    // The server then runs the turn under the phone's rules. One send only; a retry from the
+    // desk is the desk's own turn.
+    String? remoteLinkId,
     Future<void> Function()? onAccepted,
   }) async {
     if (_claimingSend.contains(conversationId) || _isStreaming(conversationId)) {
@@ -597,6 +602,7 @@ class ChatRepository {
       // The person's confirmation covers this one send: the stream client consumes it when it
       // builds the request, and it is cleared below whether or not it was.
       if (confirmModelOverride) _ref.read(chatModelConfirmationsProvider.notifier).add(conversationId);
+      if (remoteLinkId != null) _ref.read(chatRemoteRelaysProvider.notifier).set(conversationId, remoteLinkId);
       final sseOutcome = await _sendViaSse(
         message: userContent,
         sessionId: conversationId,
@@ -670,6 +676,7 @@ class ChatRepository {
     } finally {
       await _settleTurn(assistantMsgId);
       _ref.read(chatModelConfirmationsProvider.notifier).consume(conversationId);
+      _ref.read(chatRemoteRelaysProvider.notifier).consume(conversationId);
       _stoppedMessageIds.remove(assistantMsgId);
       _ref.read(streamingMessagesProvider.notifier).finish(conversationId, assistantMsgId);
     }

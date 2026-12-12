@@ -8186,6 +8186,10 @@ class AppLocalizationsEn extends AppLocalizations {
       'That computer is offline. Nothing was sent.';
 
   @override
+  String get engineerRemoteControlOff =>
+      'Remote control is off on that computer. Nothing was sent. Turn on \"Allow control from my phone and the web\" on the computer.';
+
+  @override
   String get engineerRemoteGone => 'This session is no longer available.';
 
   @override

@@ -4,8 +4,15 @@
 ///
 /// Mounted once in the shell. Best effort and silent: with no phone linked it does one cheap
 /// `GET /remote/phones` a minute and nothing else; a failure anywhere is swallowed so the chat is
-/// never affected. A phone `message` is sent as plain text into the same chat the person types
-/// in, so a call it provokes is held and approved exactly like one typed here (phase 2 spec, P1).
+/// never affected.
+///
+/// A phone `message` goes into the same chat the person types in, but never as if it were typed
+/// here. It is relayed only while this computer's own "allow control from my phone and the web"
+/// switch is on (read from the daemon at that moment; anything else drops it, and the server
+/// refuses such a message too), and it names the link it came over. The server then runs the turn
+/// with the remote origin: each change it makes on this computer is held for approval, and the
+/// daemon applies its Remote Control and terminal switches and its approvals, as it does for any
+/// turn started from the phone. A `stop` only ends work and is always honoured.
 library;
 
 import 'dart:async';
@@ -13,6 +20,7 @@ import 'dart:async';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:aura_client/core/ai/engineer/engineer_consent_repository.dart';
+import 'package:aura_client/core/hostd/hostd_providers.dart';
 import 'package:aura_client/desktop/remote/remote_control_client.dart';
 import 'package:aura_client/desktop/remote/remote_project.dart';
 import 'package:aura_client/desktop/remote/remote_session_publisher.dart';
@@ -20,6 +28,23 @@ import 'package:aura_client/desktop/state/state_notifiers.dart';
 import 'package:aura_client/features/chat/data/active_agent.dart';
 import 'package:aura_client/features/chat/data/chat_repository.dart';
 import 'package:aura_client/features/chat/presentation/chat_view_model.dart';
+
+/// The link a phone `message` may be relayed under, or null to drop it. Fail closed: a message
+/// that can't say which link it came over is dropped, and so is one that arrives while this
+/// computer's Remote Control switch is off, unreadable, or the check fails.
+Future<String?> relayLinkFor(
+  RemoteCommand command,
+  Future<bool> Function() remoteControlOn,
+) async {
+  if (command.kind != 'message' || (command.text ?? '').trim().isEmpty) return null;
+  final linkId = command.linkId;
+  if (linkId == null || linkId.isEmpty) return null;
+  try {
+    return await remoteControlOn() ? linkId : null;
+  } on Object {
+    return null;
+  }
+}
 
 final remoteSessionPublisherProvider = Provider<RemoteSessionPublisher>((ref) {
   final publisher = RemoteSessionPublisher(
@@ -161,6 +186,8 @@ class _RemoteSessionBridgeState extends ConsumerState<RemoteSessionBridge> {
       final consent = ref.read(engineerConsentProvider).value;
       if (consent == null || !consent.isCurrent) return;
       if (ref.read(streamingMessageIdProvider(conversationId)) != null) return;
+      final linkId = await relayLinkFor(command, ref.read(hostdRemoteControlCheckProvider));
+      if (linkId == null || !mounted) return;
       final root = ref
           .read(workspaceNotifierProvider)
           .activeWorkspace
@@ -173,6 +200,7 @@ class _RemoteSessionBridgeState extends ConsumerState<RemoteSessionBridge> {
             agentId: ref.read(activeAgentIdProvider),
             workspaceRoot: root,
             desktopTaskIsolation: true,
+            remoteLinkId: linkId,
           );
     } on Object {
       // The phone sees the message missing from the session; nothing here is worth a dialog.
