@@ -266,6 +266,30 @@ void main() {
     expect(find.byKey(const ValueKey('cloud-lost')), findsNothing);
   });
 
+  testWidgets('a run\'s steps show under the reply, one row per step updated in place', (tester) async {
+    CloudRunFrame step(int seq, String id, String status, String description) => CloudRunFrame(
+          seq: seq,
+          type: 'step',
+          data: {'type': 'step', 'step_id': id, 'kind': 'tool', 'status': status, 'description': description},
+        );
+    final runs = _FakeRuns()
+      ..pages.addAll([
+        page([step(1, 's1', 'running', 'Read server.js'), _tok(2, 'Working')]),
+        page(
+          [step(3, 's1', 'succeeded', 'Read server.js'), step(4, 's2', 'running', 'Run tests'), step(5, 's2', 'failed', 'Run tests')],
+          status: 'done',
+          done: true,
+        ),
+      ]);
+    await open(tester, runs: runs, first: 'Go');
+    expect(find.byKey(const ValueKey('cloud-reply-steps')), findsOneWidget);
+    expect(find.text('Read server.js'), findsOneWidget, reason: 'the same step_id is one row, not two');
+    expect(find.text('Run tests'), findsOneWidget);
+    expect(find.text('Working'), findsOneWidget);
+    // a finished run spins nothing
+    expect(find.byType(CircularProgressIndicator), findsNothing);
+  });
+
   testWidgets('a gap in the retained frames is said, not hidden', (tester) async {
     final runs = _FakeRuns()..pages.add(page([_tok(9, 'tail')], status: 'done', done: true, gap: true));
     await open(tester, runs: runs, first: 'Go');
