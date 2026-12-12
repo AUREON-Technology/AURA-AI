@@ -183,8 +183,8 @@ Every route the production gateway (`aura_service.app`) mounts, and where the Fl
 | POST | `/api/v3/agents/{agent_id}/clone` | `aura_client/lib/features/agents/data/custom_agents_repository.dart:133`, `aura_client/lib/features/engineering/data/cloud_sessions_repository.dart:185` | — | — | called |  |
 | PUT | `/api/v3/agents/{agent_id}/config` | — | — | — | none | not needed by the app: it edits a custom agent through PATCH /agents/{id}; PUT /config replaces the instruction, tools and risk ceiling in one call, for API users (api/agents.py) |
 | GET | `/api/v3/approvals` | `aura_client/lib/features/approvals/data/approvals_history.dart:1`, `aura_client/lib/features/approvals/data/approvals_history.dart:79` (+2) | — | — | called |  |
-| GET | `/api/v3/approvals/{approval_id}` | `aura_client/lib/features/chat/data/chat_repository.dart:863` | — | — | called |  |
-| POST | `/api/v3/approvals/{approval_id}/reject` | `aura_client/lib/features/chat/data/chat_repository.dart:840` | — | — | called |  |
+| GET | `/api/v3/approvals/{approval_id}` | `aura_client/lib/features/chat/data/chat_repository.dart:867` | — | — | called |  |
+| POST | `/api/v3/approvals/{approval_id}/reject` | `aura_client/lib/features/chat/data/chat_repository.dart:844` | — | — | called |  |
 | POST | `/api/v3/auth/consumer/token` | `aura_client/lib/core/auth/token_manager.dart:114`, `aura_client/lib/core/auth/token_manager.dart:697` | — | — | called |  |
 | GET | `/api/v3/auth/desktop/devices` | `aura_client/lib/core/auth/desktop_devices_client.dart:41` | — | — | called |  |
 | POST | `/api/v3/auth/desktop/devices/revoke` | `aura_client/lib/core/auth/desktop_devices_client.dart:41` | — | — | called |  |
@@ -208,7 +208,7 @@ Every route the production gateway (`aura_service.app`) mounts, and where the Fl
 | POST | `/api/v3/billing/paymob/notify` | — | — | — | none | server-only: Paymob's server callback |
 | GET | `/api/v3/capabilities` | `aura_client/lib/core/ai/knowledge/knowledge_center.dart:46`, `aura_client/lib/core/ai/knowledge/knowledge_center.dart:78` (+6) | — | — | called |  |
 | POST | `/api/v3/chat` | — | `aura_admin/app/(console)/settings/service-keys/page.tsx:29`, `aura_admin/app/(console)/settings/service-keys/page.tsx:33` | — | called |  |
-| POST | `/api/v3/chat/plan-feedback` | `aura_client/lib/features/chat/data/chat_repository.dart:74`, `aura_client/lib/features/chat/data/chat_repository.dart:954` (+1) | — | — | called |  |
+| POST | `/api/v3/chat/plan-feedback` | `aura_client/lib/features/chat/data/chat_repository.dart:75`, `aura_client/lib/features/chat/data/chat_repository.dart:958` (+1) | — | — | called |  |
 | GET | `/api/v3/chat/runs/{run_id}` | — | — | — | none | to wire: server-run turns (ADR-072 WP-02) -- detach, follow, status and stop are backend-only until the cloud-session client work (WP-09); off by default behind AURA_SERVER_RUN_TURNS_ENABLED |
 | GET | `/api/v3/chat/runs/{run_id}/events` | `aura_client/lib/features/engineering/data/cloud_sessions_repository.dart:431` | — | — | called |  |
 | POST | `/api/v3/chat/runs/{run_id}/stop` | `aura_client/lib/features/engineering/data/cloud_sessions_repository.dart:439` | — | — | called |  |
