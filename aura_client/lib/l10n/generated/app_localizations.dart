@@ -8229,7 +8229,7 @@ abstract class AppLocalizations {
   /// One-line explanation under the remote-control toggle
   ///
   /// In en, this message translates to:
-  /// **'When on, the Engineer can work on this computer\'s granted folders from your phone or the web. Every change and command is approved on that device first. Turn it off here any time.'**
+  /// **'When on, the Engineer can work on this computer\'s granted folders from your phone or the web. Every change and command waits for your approval first, on that device or here. Turn it off here any time.'**
   String get hostdRemoteControlExplanation;
 
   /// Confirmation dialog title before remote control is turned on
@@ -8241,7 +8241,7 @@ abstract class AppLocalizations {
   /// Confirmation dialog body before remote control is turned on
   ///
   /// In en, this message translates to:
-  /// **'Anyone signed in to your AURA account on a phone or in a browser will be able to ask the Engineer to read, change and run commands in this computer\'s granted folders. Each change and command still waits for approval on that device. You can turn this off here at any time.'**
+  /// **'Anyone signed in to your AURA account on a phone or in a browser will be able to ask the Engineer to read, change and run commands in this computer\'s granted folders. Each change and command still waits for your approval, on that device or here. You can turn this off here at any time.'**
   String get hostdRemoteControlConfirmBody;
 
   /// Confirm button that turns remote control on
@@ -13201,7 +13201,7 @@ abstract class AppLocalizations {
   /// Settings > Remote Control: what the terminal switch does
   ///
   /// In en, this message translates to:
-  /// **'Off by default. When on, a command you approve on a paired phone can run in this computer\'s terminal. File edits are separate, and every command is still approved on the phone first.'**
+  /// **'Off by default. When on, a command a paired phone asks for can run in this computer\'s terminal once you approve it. File edits are separate, and every command is still approved first, on the phone or here.'**
   String get ideRemoteTerminalExplanation;
 
   /// Confirmation before turning the terminal switch on
@@ -13213,7 +13213,7 @@ abstract class AppLocalizations {
   /// Confirmation before turning the terminal switch on
   ///
   /// In en, this message translates to:
-  /// **'A paired phone will be able to ask the Engineer to run commands in this computer\'s granted folders. Each command is still approved on the phone first. You can turn this off here at any time.'**
+  /// **'A paired phone will be able to ask the Engineer to run commands in this computer\'s granted folders. Each command still waits for your approval, on the phone or here. You can turn this off here at any time.'**
   String get ideRemoteTerminalConfirmBody;
 
   /// Snackbar when the daemon refused or could not be reached
@@ -13231,7 +13231,7 @@ abstract class AppLocalizations {
   /// Settings > Remote Control: what the approval switch does
   ///
   /// In en, this message translates to:
-  /// **'Off by default. In a folder you have not trusted, every command or file change from a paired phone always waits for your approval here too. When this is on, the same applies in trusted folders, on top of the approval on the phone. Denying it sends the phone a refusal.'**
+  /// **'Off by default. In a folder you have not trusted, every command or file change from a paired phone always waits for your approval here too. When this is on, the same applies in trusted folders, on top of the first approval on the phone or here. Denying it sends the phone a refusal.'**
   String get ideRemoteApprovalEachExplanation;
 
   /// Remote Control dialog: key field label
@@ -13303,7 +13303,7 @@ abstract class AppLocalizations {
   /// Remote Control dialog: what pairing does not grant
   ///
   /// In en, this message translates to:
-  /// **'Every command or file change started from the phone is approved on the phone first. This computer\'s own \"allow control from other devices\" switch still applies.'**
+  /// **'Every command or file change started from the phone waits for your approval first, on the phone or here at the computer. This computer\'s own \"allow control from other devices\" switch still applies.'**
   String get ideRemoteApprovalNote;
 
   /// Phone Engineer tab
