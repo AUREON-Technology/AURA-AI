@@ -16605,6 +16605,42 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Checking…'**
   String get coreUnreachableChecking;
+
+  /// Heading of the chats list (the conversation list beside or in the drawer of Copilot).
+  ///
+  /// In en, this message translates to:
+  /// **'Chats'**
+  String get chatsListTitle;
+
+  /// Section header in the chats list over chats whose newest message is from today (local date). Upper case in English.
+  ///
+  /// In en, this message translates to:
+  /// **'TODAY'**
+  String get chatsListToday;
+
+  /// Section header in the chats list over chats whose newest message is from yesterday (local date). Upper case in English.
+  ///
+  /// In en, this message translates to:
+  /// **'YESTERDAY'**
+  String get chatsListYesterday;
+
+  /// Section header in the chats list over chats whose newest message is older than yesterday. Upper case in English.
+  ///
+  /// In en, this message translates to:
+  /// **'EARLIER'**
+  String get chatsListEarlier;
+
+  /// Pill button at the bottom of the chats list that starts a new conversation.
+  ///
+  /// In en, this message translates to:
+  /// **'New chat'**
+  String get chatsListNewChat;
+
+  /// Small line under the message box on the empty chat (Home) screen.
+  ///
+  /// In en, this message translates to:
+  /// **'AURA can make mistakes. Check important answers.'**
+  String get homeDisclaimer;
 }
 
 class _AppLocalizationsDelegate

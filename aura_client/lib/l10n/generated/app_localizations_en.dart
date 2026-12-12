@@ -9858,4 +9858,23 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get coreUnreachableChecking => 'Checking…';
+
+  @override
+  String get chatsListTitle => 'Chats';
+
+  @override
+  String get chatsListToday => 'TODAY';
+
+  @override
+  String get chatsListYesterday => 'YESTERDAY';
+
+  @override
+  String get chatsListEarlier => 'EARLIER';
+
+  @override
+  String get chatsListNewChat => 'New chat';
+
+  @override
+  String get homeDisclaimer =>
+      'AURA can make mistakes. Check important answers.';
 }
