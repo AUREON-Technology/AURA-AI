@@ -185,12 +185,13 @@ setting above.
 
 Readiness does not call the providers itself. Each gateway worker probes every active provider
 in the background, first at startup and then every `AURA_READINESS_PROVIDER_REFRESH_S` (default
-60), and `/health/ready` answers from the newest report; it probes on its own only when the report
+300), and `/health/ready` answers from the newest report; it probes on its own only when the report
 is older than three intervals. Before this, every readiness call probed each provider live, and
 after a deploy the first call per worker also opened each connection: the check took 2.5-3.0 s and
 the 3 s synthetic timeout failed about once or twice a day (Dec 2026). The background probe costs
-one health request per provider per worker per interval (about 5,760 a day each with 4 workers at
-60 s) against Groq's and Cloudflare's daily limits, and it also calls the vision Space, which is
+one health request per provider per worker per interval against Groq's and Cloudflare's daily
+limits: about 1,150 a day each with 4 workers at 300 s, which is why the default is 300 s and not
+60 s (about 5,760). It also calls the vision Space, which is
 always on in production (`inference-plane.md`). A Space that is set to sleep needs the passive
 health setting described there, or this probe keeps its GPU awake. `0` restores the live probe.
 

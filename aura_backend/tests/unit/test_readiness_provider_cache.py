@@ -233,8 +233,11 @@ class TestTheBackgroundRefresher:
 
 
 class TestTheSetting:
-    def test_the_default_is_a_minute(self) -> None:
-        assert ObservabilitySettings().readiness_provider_refresh_s == 60.0
+    def test_the_default_is_five_minutes(self, monkeypatch) -> None:
+        """Five minutes keeps the background probe within the providers' daily request limits."""
+        monkeypatch.delenv("AURA_READINESS_PROVIDER_REFRESH_S", raising=False)
+        assert ObservabilitySettings().readiness_provider_refresh_s == 300.0
+        assert ObservabilitySettings.from_env().readiness_provider_refresh_s == 300.0
 
     def test_it_is_read_from_the_environment(self, monkeypatch) -> None:
         monkeypatch.setenv("AURA_READINESS_PROVIDER_REFRESH_S", "120")
@@ -280,7 +283,7 @@ class TestTheGatewayWiring:
         assert container._provider_health_max_age_s() is None
 
     def test_readiness_accepts_three_intervals(self, container) -> None:
-        assert _with_refresh(container, 60)._provider_health_max_age_s() == 180
+        assert _with_refresh(container, 300)._provider_health_max_age_s() == 900
 
     def test_the_gateway_starts_it_at_startup(self, container) -> None:
         from fastapi.testclient import TestClient

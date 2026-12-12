@@ -1550,8 +1550,9 @@ class ObservabilitySettings:
     #: traffic arrives. Readiness probes on its own only when the report is older than three
     #: intervals (a stalled refresher). ``0`` restores a live probe on every readiness call.
     #: Measured on Railway (Dec 2026): the live probe took readiness to 2.5-3.0 s after deploys,
-    #: past the 3 s synthetic check.
-    readiness_provider_refresh_s: float = 60.0
+    #: past the 3 s synthetic check. Five minutes, not one, because each probe is one health request
+    #: per provider per worker against Groq's and Cloudflare's daily limits (owner's choice, Dec 2026).
+    readiness_provider_refresh_s: float = 300.0
     #: How long audit events and turn telemetry are kept (audit FSA-016). Both hold personal
     #: data (the audit actor is an email or subject, with a source IP; telemetry names a user's
     #: conversations) and were kept forever. ``0`` keeps rows indefinitely. The daily
@@ -1584,7 +1585,7 @@ class ObservabilitySettings:
             metrics_challenge=_bool("METRICS_CHALLENGE", False),
             metrics_provider_probe_interval_s=_float("METRICS_PROVIDER_PROBE_INTERVAL_S", 60.0, minimum=0.0),
             readiness_provider_refresh_s=_float(
-                "READINESS_PROVIDER_REFRESH_S", 60.0, minimum=0.0, maximum=3600.0
+                "READINESS_PROVIDER_REFRESH_S", 300.0, minimum=0.0, maximum=3600.0
             ),
         )
 
