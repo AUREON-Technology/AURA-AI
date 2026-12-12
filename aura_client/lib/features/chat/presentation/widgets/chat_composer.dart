@@ -41,8 +41,14 @@ class ChatComposer extends ConsumerStatefulWidget {
     required this.conversationId,
     required this.agentId,
     this.enabled = true,
+    this.pill = false,
     @visibleForTesting this.isWeb = kIsWeb,
   });
+
+  /// Draws the composer as Home's rounded box (an empty chat, navy redesign): the field and its
+  /// buttons on one surface with a border, and a round Send. Only the look changes; every button,
+  /// key and action is the same as in the ordinary composer.
+  final bool pill;
 
   /// Whether this is the browser build, where Enter's meaning follows the input mode.
   final bool isWeb;
@@ -360,10 +366,19 @@ class _ChatComposerState extends ConsumerState<ChatComposer> {
       hint = enterSends ? l10n.chatComposerHint(personaLabel) : l10n.chatComposerHintShort(personaLabel);
     }
 
+    final pill = widget.pill;
+    final noBorder = pill ? InputBorder.none : null;
     return Container(
       // Phones give the conversation the room.
-      padding: EdgeInsets.all(widget.isMobile ? AuraSpacing.md : AuraSpacing.xl),
-      decoration: BoxDecoration(border: Border(top: BorderSide(color: palette.border, width: 1))),
+      padding: pill
+          ? EdgeInsets.symmetric(
+              horizontal: widget.isMobile ? AuraSpacing.md : AuraSpacing.xl,
+              vertical: AuraSpacing.sm,
+            )
+          : EdgeInsets.all(widget.isMobile ? AuraSpacing.md : AuraSpacing.xl),
+      decoration: pill
+          ? null
+          : BoxDecoration(border: Border(top: BorderSide(color: palette.border, width: 1))),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -389,98 +404,136 @@ class _ChatComposerState extends ConsumerState<ChatComposer> {
           ),
           PendingImagesStrip(conversationId: id, enabled: !locked),
           if (ref.watch(pendingChatImagesProvider(id)).isNotEmpty) const SizedBox(height: AuraSpacing.sm),
-          Row(
-            // Send stays at the bottom edge as the field grows to several lines.
-            crossAxisAlignment: CrossAxisAlignment.end,
-            children: [
-              ContextOptionsButton(enabled: !locked, conversationId: id),
-              LayoutBuilder(
-                builder: (context, c) => ChatModelChip(
-                  conversationId: id,
-                  enabled: !locked,
-                  compact: widget.isMobile || c.maxWidth < 560,
+          _PillFrame(
+            enabled: pill,
+            child: Row(
+              // Send stays at the bottom edge as the field grows to several lines.
+              crossAxisAlignment: CrossAxisAlignment.end,
+              children: [
+                ContextOptionsButton(enabled: !locked, conversationId: id),
+                LayoutBuilder(
+                  builder: (context, c) =>
+                      ChatModelChip(conversationId: id, enabled: !locked, compact: widget.isMobile || c.maxWidth < 560),
                 ),
-              ),
-              AttachImageButton(conversationId: id, enabled: !locked),
-              AttachDocumentButton(key: _documentButton, enabled: !locked),
-              Expanded(
-                // Arabic typed into an English app reads right-to-left, and English or code typed
-                // into an Arabic app left-to-right: the field follows its own first strong letter.
-                child: ValueListenableBuilder<TextEditingValue>(
-                  valueListenable: widget.controller,
-                  builder: (context, value, _) => EnterToSend(
-                    controller: widget.controller,
-                    enabled: fieldEnabled && enterSends,
-                    onSend: () => _submit(isStreaming: isStreaming, fieldEnabled: fieldEnabled),
-                    child: Focus(
-                      canRequestFocus: false,
-                      skipTraversal: true,
-                      onKeyEvent: (_, event) => _onKey(event, fieldEnabled: fieldEnabled, isStreaming: isStreaming),
-                      child: TextField(
-                        key: const ValueKey('chat-composer-field'),
-                        controller: widget.controller,
-                        textDirection: directionOfText(value.text) ?? Directionality.of(context),
-                        enabled: fieldEnabled,
-                        // A prompt can run to several paragraphs (pasted code, a spec): the field
-                        // grows to six lines and then scrolls. Where Enter sends, Shift+Enter
-                        // breaks the line; elsewhere Enter breaks it and Send sends.
-                        minLines: 1,
-                        maxLines: 6,
-                        keyboardType: TextInputType.multiline,
-                        textInputAction: enterSends ? TextInputAction.send : TextInputAction.newline,
-                        decoration: InputDecoration(hintText: hint),
-                        style: TextStyle(color: palette.textPrimary),
+                AttachImageButton(conversationId: id, enabled: !locked),
+                AttachDocumentButton(key: _documentButton, enabled: !locked),
+                Expanded(
+                  // Arabic typed into an English app reads right-to-left, and English or code typed
+                  // into an Arabic app left-to-right: the field follows its own first strong letter.
+                  child: ValueListenableBuilder<TextEditingValue>(
+                    valueListenable: widget.controller,
+                    builder: (context, value, _) => EnterToSend(
+                      controller: widget.controller,
+                      enabled: fieldEnabled && enterSends,
+                      onSend: () => _submit(isStreaming: isStreaming, fieldEnabled: fieldEnabled),
+                      child: Focus(
+                        canRequestFocus: false,
+                        skipTraversal: true,
+                        onKeyEvent: (_, event) => _onKey(event, fieldEnabled: fieldEnabled, isStreaming: isStreaming),
+                        child: TextField(
+                          key: const ValueKey('chat-composer-field'),
+                          controller: widget.controller,
+                          textDirection: directionOfText(value.text) ?? Directionality.of(context),
+                          enabled: fieldEnabled,
+                          // A prompt can run to several paragraphs (pasted code, a spec): the field
+                          // grows to six lines and then scrolls. Where Enter sends, Shift+Enter
+                          // breaks the line; elsewhere Enter breaks it and Send sends.
+                          minLines: 1,
+                          maxLines: 6,
+                          keyboardType: TextInputType.multiline,
+                          textInputAction: enterSends ? TextInputAction.send : TextInputAction.newline,
+                          decoration: InputDecoration(
+                            hintText: hint,
+                            // Inside Home's box the box is the border.
+                            border: noBorder,
+                            enabledBorder: noBorder,
+                            focusedBorder: noBorder,
+                            disabledBorder: noBorder,
+                            filled: pill ? false : null,
+                          ),
+                          style: TextStyle(color: palette.textPrimary),
+                        ),
                       ),
                     ),
                   ),
                 ),
-              ),
-              if (voiceNoteAvailable())
-                VoiceRecorderButton(
-                  enabled: !locked,
-                  onTranscribed: (text) {
-                    final existing = widget.controller.text;
-                    _setText(existing.isEmpty ? text : '$existing $text');
-                  },
-                ),
-              // Queuing from a phone, where Enter breaks the line: shown only while a reply
-              // streams and something is typed.
-              if (isStreaming && fieldEnabled)
-                ValueListenableBuilder<TextEditingValue>(
-                  valueListenable: widget.controller,
-                  builder: (context, value, _) => value.text.trim().isEmpty
-                      ? const SizedBox.shrink()
+                if (voiceNoteAvailable())
+                  VoiceRecorderButton(
+                    enabled: !locked,
+                    onTranscribed: (text) {
+                      final existing = widget.controller.text;
+                      _setText(existing.isEmpty ? text : '$existing $text');
+                    },
+                  ),
+                // Queuing from a phone, where Enter breaks the line: shown only while a reply
+                // streams and something is typed.
+                if (isStreaming && fieldEnabled)
+                  ValueListenableBuilder<TextEditingValue>(
+                    valueListenable: widget.controller,
+                    builder: (context, value, _) => value.text.trim().isEmpty
+                        ? const SizedBox.shrink()
+                        : IconButton(
+                            key: const ValueKey('chat-queue-button'),
+                            tooltip: l10n.chatQueueButton,
+                            icon: Icon(Icons.schedule_send_outlined, color: palette.textSecondary),
+                            onPressed: _queue,
+                          ),
+                  ),
+                SizedBox(width: pill ? AuraSpacing.sm : AuraSpacing.lg),
+                Container(
+                  // Home's box has a round Send in the accent; elsewhere the gradient tile.
+                  decoration: pill
+                      ? BoxDecoration(color: palette.brand, shape: BoxShape.circle)
+                      : BoxDecoration(
+                          gradient: palette.brandGradient,
+                          borderRadius: BorderRadius.circular(AuraRadius.md),
+                        ),
+                  // While a response streams, Send becomes Stop: it unlocks the chat at once and
+                  // keeps whatever text already arrived (F-31).
+                  child: isStreaming
+                      ? IconButton(
+                          key: const ValueKey('chat-stop-button'),
+                          tooltip: l10n.chatStopGenerating,
+                          icon: Icon(Icons.stop_rounded, color: palette.onBrand),
+                          onPressed: () => ref.read(chatRepositoryProvider).stopStreaming(id),
+                        )
                       : IconButton(
-                          key: const ValueKey('chat-queue-button'),
-                          tooltip: l10n.chatQueueButton,
-                          icon: Icon(Icons.schedule_send_outlined, color: palette.textSecondary),
-                          onPressed: _queue,
+                          tooltip: l10n.chatSend,
+                          icon: Icon(pill ? Icons.arrow_upward : Icons.send, color: palette.onBrand),
+                          onPressed: locked || queued != null
+                              ? null
+                              : () => _submit(isStreaming: false, fieldEnabled: fieldEnabled),
                         ),
                 ),
-              const SizedBox(width: AuraSpacing.lg),
-              Container(
-                decoration: BoxDecoration(gradient: palette.brandGradient, borderRadius: BorderRadius.circular(AuraRadius.md)),
-                // While a response streams, Send becomes Stop: it unlocks the chat at once and
-                // keeps whatever text already arrived (F-31).
-                child: isStreaming
-                    ? IconButton(
-                        key: const ValueKey('chat-stop-button'),
-                        tooltip: l10n.chatStopGenerating,
-                        icon: Icon(Icons.stop_rounded, color: palette.onBrand),
-                        onPressed: () => ref.read(chatRepositoryProvider).stopStreaming(id),
-                      )
-                    : IconButton(
-                        tooltip: l10n.chatSend,
-                        icon: Icon(Icons.send, color: palette.onBrand),
-                        onPressed: locked || queued != null
-                            ? null
-                            : () => _submit(isStreaming: false, fieldEnabled: fieldEnabled),
-                      ),
-              ),
-            ],
+              ],
+            ),
           ),
         ],
       ),
+    );
+  }
+}
+
+/// Home's rounded box around the composer's row (see [ChatComposer.pill]); just [child] otherwise.
+class _PillFrame extends StatelessWidget {
+  const _PillFrame({required this.enabled, required this.child});
+
+  final bool enabled;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    if (!enabled) return child;
+    final palette = AuraPalette.of(context);
+    return Container(
+      key: const ValueKey('chat-composer-pill'),
+      padding: const EdgeInsets.all(AuraSpacing.sm),
+      decoration: BoxDecoration(
+        color: palette.surface,
+        border: Border.all(color: palette.border),
+        borderRadius: BorderRadius.circular(AuraRadius.xl),
+      ),
+      child: child,
     );
   }
 }

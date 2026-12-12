@@ -159,6 +159,9 @@ class _ChatPageState extends ConsumerState<ChatPage> {
     final isMobile = MediaQuery.of(context).size.width < 768;
     final agentId = ref.watch(activeAgentIdProvider);
     final isEngineer = agentId == kEngineerAgentId;
+    // An empty conversation is Home: the composer is drawn as its rounded box, with the disclaimer
+    // under it (navy redesign). Not while the messages are still loading.
+    final isHome = messagesAsync.asData?.value.isEmpty ?? false;
 
     ref.listen<AsyncValue<List<Message>>>(
       chatMessagesStreamProvider(activeSessionId),
@@ -308,8 +311,10 @@ class _ChatPageState extends ConsumerState<ChatPage> {
                         onSend: _sendMessage,
                         conversationId: activeSessionId,
                         agentId: agentId,
+                        pill: isHome,
                       ),
                     ),
+                    if (isHome) const AuraReadableWidth(child: HomeDisclaimer()),
                   ],
                 ),
               ),
