@@ -41,6 +41,8 @@ _EXPLICIT: Mapping[str, str] = {
     "llm.embedding_document_prefix": "AURA_EMBEDDING_DOCUMENT_PREFIX",
     # Read through ``_host_list``, which the AST walk above does not recognise as a reader.
     "sandbox.allowed_egress_hosts": "AURA_SANDBOX_ALLOWED_EGRESS_HOSTS",
+    # Read through ``_hidden_record_kinds``, which validates the kinds and maps "none" to empty.
+    "tools.personal_os_hidden_kinds": "AURA_PERSONAL_OS_HIDDEN_KINDS",
 }
 
 #: Sections that are not settings an operator sets (computed at build time, or per provider).
