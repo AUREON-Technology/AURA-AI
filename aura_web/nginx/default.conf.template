@@ -132,6 +132,22 @@ server {
         try_files $uri =404;
     }
 
+    # ---- Plans and prices (/plans): each plan, its monthly price (VAT included) and its limits. The
+    # numbers are not in the page: plans.js reads the API's public plan list, the same prices a
+    # checkout charges, so the page needs a connection to the API (security-headers-plans.conf).
+    location = /plans/ { return 301 /plans; }
+    location = /plans {
+        default_type text/html;
+        include /etc/nginx/snippets/security-headers-plans.conf;
+        add_header Cache-Control "no-cache" always;
+        try_files /plans/index.html =404;
+    }
+    location /plans/assets/ {
+        include /etc/nginx/snippets/security-headers-plans.conf;
+        add_header Cache-Control "no-cache" always;
+        try_files $uri =404;
+    }
+
     # ---- Downloads. Exactly three names are served; everything else under /download/ is a 404. ----
     # The installer and its manifest are copied into the image at build time (aura_web/build-assets,
     # filled by .github/workflows/desktop-main-channel.yml), so they always belong together: one
