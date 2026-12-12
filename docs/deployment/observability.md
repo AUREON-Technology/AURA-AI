@@ -183,10 +183,16 @@ here), **not** to Pushover (§2). On 2026-12-03 the one in place, `ProbeFailedEx
 had been emailing since 2026-11-24 and fired on a **single** failed run, which is noisier than the
 setting above.
 
-Readiness is probed less often on purpose. Every call checks each active provider's health
-endpoint, so it costs a request against Groq's and Cloudflare's daily limits. It also calls the
-vision Space, which is always on in production (`inference-plane.md`). A Space that is set to
-sleep needs the passive health setting described there, or this check keeps its GPU awake.
+Readiness does not call the providers itself. Each gateway worker probes every active provider
+in the background, first at startup and then every `AURA_READINESS_PROVIDER_REFRESH_S` (default
+60), and `/health/ready` answers from the newest report; it probes on its own only when the report
+is older than three intervals. Before this, every readiness call probed each provider live, and
+after a deploy the first call per worker also opened each connection: the check took 2.5-3.0 s and
+the 3 s synthetic timeout failed about once or twice a day (Dec 2026). The background probe costs
+one health request per provider per worker per interval (about 5,760 a day each with 4 workers at
+60 s) against Groq's and Cloudflare's daily limits, and it also calls the vision Space, which is
+always on in production (`inference-plane.md`). A Space that is set to sleep needs the passive
+health setting described there, or this probe keeps its GPU awake. `0` restores the live probe.
 
 ## 6. Backups
 
