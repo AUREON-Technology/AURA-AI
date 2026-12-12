@@ -153,6 +153,14 @@ class ShellLayout extends ConsumerWidget {
   static bool isOpenedFromYou(Uri uri) =>
       isEngineerPath(uri.path) && uri.queryParameters[fromYouParam] == fromYouValue;
 
+  /// Pages with a floating button of their own, which the Ask Copilot button would cover
+  /// (plan decision 12): Memory's Add, Custom agents' New agent, Life hub's add.
+  static const ownFloatingButtonPaths = ['/memory', '/custom-agents', '/life'];
+
+  /// Whether the page at [path] has its own floating button.
+  static bool hasOwnFloatingButton(String path) =>
+      ownFloatingButtonPaths.any((root) => path == root || path.startsWith('$root/'));
+
   int _calculateSelectedIndex(BuildContext context) {
     final uri = GoRouterState.of(context).uri;
     final path = uri.path;
@@ -181,8 +189,12 @@ class ShellLayout extends ConsumerWidget {
   bool _showCaptureFab(BuildContext context) {
     final path = GoRouterState.of(context).uri.path;
     // It asks Copilot, so a build without Copilot (the desktop app) has no button. On the
-    // Engineer screens it would cover the composer.
-    return !path.startsWith('/chat') && !isEngineerPath(path) && isReachableRoute('/chat', desktop: isDesktopIde);
+    // Engineer screens it would cover the composer, and on a page with its own floating button it
+    // would cover that one.
+    return !path.startsWith('/chat') &&
+        !isEngineerPath(path) &&
+        !hasOwnFloatingButton(path) &&
+        isReachableRoute('/chat', desktop: isDesktopIde);
   }
 
   @override
