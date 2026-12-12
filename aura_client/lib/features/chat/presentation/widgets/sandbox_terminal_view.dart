@@ -16,7 +16,12 @@ class SandboxTerminalView extends StatelessWidget {
     this.commandLabel,
     this.maxLines = 200,
     this.wrap = false,
+    this.bare = false,
   });
+
+  /// Drawn without its own margin, border and rounding, for a block that already frames it (the
+  /// command block's body under its header).
+  final bool bare;
 
   /// The command about to run, or the full transcript (command + stdout/stderr) already run.
   final String body;
@@ -35,6 +40,7 @@ class SandboxTerminalView extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final palette = AuraPalette.of(context);
     final lines = body.split('\n');
     final truncated = lines.length > maxLines;
     final visible = truncated ? lines.take(maxLines).toList() : lines;
@@ -43,14 +49,15 @@ class SandboxTerminalView extends StatelessWidget {
     // reorder `./run.sh --force;` into something that is not the command (audit C1).
     return LtrContent(
       child: Container(
-        margin: const EdgeInsets.only(top: AuraSpacing.xs),
+        margin: bare ? EdgeInsets.zero : const EdgeInsets.only(top: AuraSpacing.xs),
         width: double.infinity,
+        // The palette's deepest step, so output sits below the card it is in, in light and dark.
         decoration: BoxDecoration(
-          color: const Color(0xFF14161B),
-          borderRadius: BorderRadius.circular(AuraRadius.sm),
-          border: Border.all(color: Colors.white.withValues(alpha: 0.08)),
+          color: palette.background,
+          borderRadius: bare ? null : BorderRadius.circular(AuraRadius.sm),
+          border: bare ? null : Border.all(color: palette.border),
         ),
-        padding: const EdgeInsets.all(AuraSpacing.sm),
+        padding: EdgeInsets.all(bare ? AuraSpacing.md : AuraSpacing.sm),
         child: LayoutBuilder(
           builder: (context, constraints) {
             final column = Column(
@@ -60,29 +67,20 @@ class SandboxTerminalView extends StatelessWidget {
                 if (commandLabel != null)
                   Text(
                     '\$ $commandLabel',
-                    style: const TextStyle(
-                      fontFamily: 'Courier',
-                      fontSize: 12,
-                      color: Color(0xFF9CDCFE),
-                      fontWeight: FontWeight.w600,
-                    ),
+                    style: AuraTypography.code(palette, color: palette.brandOnSurfaceText)
+                        .copyWith(fontWeight: FontWeight.w600),
                   ),
                 for (final line in visible)
                   Text(
                     line,
-                    style: const TextStyle(
-                      fontFamily: 'Courier',
-                      fontSize: 12,
-                      color: Color(0xFFD4D4D4),
-                      height: 1.4,
-                    ),
+                    style: AuraTypography.code(palette, color: palette.textSecondary),
                   ),
                 if (truncated)
                   Padding(
                     padding: const EdgeInsets.only(top: AuraSpacing.xs),
                     child: Text(
                       context.l10n.chatMoreLines(lines.length - maxLines),
-                      style: const TextStyle(fontSize: 11, color: Color(0xFF808080)),
+                      style: Theme.of(context).textTheme.labelSmall?.copyWith(color: palette.textDisabled),
                     ),
                   ),
               ],
