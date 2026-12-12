@@ -108,7 +108,8 @@ Base: `main` @ `9a5bbd3`.
 - `SkillProposalCard` under the reply when `done.skill_proposal` is present: name, source, short
   description, the full text behind "Show skill", and **Approve and run again** / **Dismiss**.
   Approve calls the API, then resends the same message, so the request is retried with the skill.
-- You → Skills: a list of the skills you approved, each with Remove. Library skills are listed
+- Settings → Skills (the design overhaul replaces the You tab with Settings; follow that work's
+  Settings screen): a list of the skills you approved, each with Remove. Library skills are listed
   read-only.
 - New API client `core/ai/skills_client.dart` (same auth headers as the others).
 - Strings in `app_en.arb` and `app_ar.arb`, generated l10n re-run; RTL checked. Hardcoded-text
