@@ -106,12 +106,16 @@ server {
     proxy_hide_header Referrer-Policy;
     proxy_hide_header Permissions-Policy;
     proxy_hide_header Strict-Transport-Security;
+    proxy_hide_header Cross-Origin-Resource-Policy;
 
     add_header Strict-Transport-Security "max-age=63072000; includeSubDomains" always;
     add_header X-Content-Type-Options "nosniff" always;
     add_header X-Frame-Options "DENY" always;
     add_header Referrer-Policy "strict-origin-when-cross-origin" always;
     add_header Permissions-Policy "geolocation=(), microphone=(), camera=()" always;
+    # Other sites may not embed API responses (<img>, <script>, no-cors fetch); every AURA
+    # front end (web app, console) is a subdomain of the same site, so they still can.
+    add_header Cross-Origin-Resource-Policy "same-site" always;
     # The API serves JSON and SSE only; a default-deny CSP costs nothing and blocks a whole
     # class of mistakes if an HTML error page is ever introduced.
     add_header Content-Security-Policy "default-src 'none'; frame-ancestors 'none'" always;
