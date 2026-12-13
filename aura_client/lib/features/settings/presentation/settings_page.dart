@@ -218,6 +218,15 @@ class SettingsPage extends ConsumerWidget {
                       selected: _isOpen(context, '/custom-agents'),
                       onTap: () => _open(context, '/custom-agents'),
                     ),
+                  if (_routed('/skills'))
+                    AuraListTile(
+                      key: const Key('skills-tile'),
+                      icon: Icons.auto_awesome_outlined,
+                      title: l10n.skillsTitle,
+                      subtitle: l10n.settingsSkillsSubtitle,
+                      selected: _isOpen(context, '/skills'),
+                      onTap: () => _open(context, '/skills'),
+                    ),
                   if (_routed('/feedback'))
                     AuraListTile(
                       icon: Icons.rate_review_outlined,

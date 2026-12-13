@@ -223,6 +223,9 @@ class _StepRow extends StatelessWidget {
     switch (step.status) {
       case 'running' when live:
         return CircularProgressIndicator(strokeWidth: 2, color: palette.brand);
+      // The skill step (ADR-076): a skill was picked for this request, or one was found online.
+      case 'succeeded' when step.kind == 'skill':
+        return Icon(Icons.auto_awesome, size: 16, color: palette.success);
       // `done` is what the vision step sends on success (ADR-031); plan steps send `succeeded`.
       case 'succeeded':
       case 'done':

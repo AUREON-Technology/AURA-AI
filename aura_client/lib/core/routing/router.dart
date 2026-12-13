@@ -35,6 +35,7 @@ import '../../features/engineering/presentation/new_session_sheet.dart';
 import '../../features/engineering/presentation/engineer_workspaces_page.dart';
 import '../../features/engineering/presentation/engineer_preferences_page.dart';
 import '../../features/agents/presentation/custom_agents_page.dart';
+import '../../features/skills/presentation/skills_page.dart';
 import '../../features/engineering/presentation/run_history_page.dart';
 import '../../features/engineering/presentation/background_subtasks_page.dart';
 import '../../features/engineering/presentation/agent_activity_center_page.dart';
@@ -976,6 +977,10 @@ final routerProvider = Provider<GoRouter>((ref) {
           GoRoute(
             path: '/custom-agents',
             builder: (context, state) => const CustomAgentsPage(),
+          ),
+          GoRoute(
+            path: '/skills',
+            builder: (context, state) => const SkillsPage(),
           ),
           EngineerRoute(
             path: '/engineer-history',
