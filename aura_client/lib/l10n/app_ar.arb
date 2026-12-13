@@ -2827,5 +2827,6 @@
   "tasksViewTasks": "اعرض المهام",
   "settingsTasksSubtitle": "الحاجات اللي عليك تعملها، ومعاها اللي Copilot بيحفظه",
   "settingsSectionLegal": "الشروط والسياسات",
-  "legalLinkOpenFailed": "مقدرناش نفتح الصفحة. راجع المتصفح وجرب تاني."
+  "legalLinkOpenFailed": "مقدرناش نفتح الصفحة. راجع المتصفح وجرب تاني.",
+  "loginFirebaseUnavailable": "تسجيل الدخول مش متاح في النسخة دي. حدّث التطبيق أو جرّب نسخة الويب."
 }

@@ -10108,4 +10108,8 @@ class AppLocalizationsAr extends AppLocalizations {
   @override
   String get legalLinkOpenFailed =>
       'مقدرناش نفتح الصفحة. راجع المتصفح وجرب تاني.';
+
+  @override
+  String get loginFirebaseUnavailable =>
+      'تسجيل الدخول مش متاح في النسخة دي. حدّث التطبيق أو جرّب نسخة الويب.';
 }

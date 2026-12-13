@@ -6,6 +6,7 @@ import 'dart:async';
 
 import 'package:aura_client/core/auth/identity_service.dart';
 import 'package:aura_client/core/config/config.dart';
+import 'package:aura_client/core/config/firebase_startup.dart';
 import 'package:aura_client/core/design_system/design_system.dart';
 import 'package:aura_client/features/auth/presentation/auth_provider.dart';
 import 'package:aura_client/features/auth/presentation/login_page.dart';
@@ -91,13 +92,14 @@ SecondFactorRequired _challenge() => SecondFactorRequired(
           code == '123456' ? _ann : throw const IdentityError(IdentityErrorKind.wrongCode, 'no'),
     );
 
-Future<_RecordingAuth> _open(WidgetTester tester) async {
+Future<_RecordingAuth> _open(WidgetTester tester, {FirebaseStartup firebase = FirebaseStartup.ready}) async {
   final auth = _RecordingAuth();
   await tester.pumpWidget(
     ProviderScope(
       overrides: [
         authProvider.overrideWith(() => auth),
         localAuthenticationProvider.overrideWithValue(_NoBiometrics()),
+        firebaseStartupProvider.overrideWithValue(firebase),
       ],
       child: MaterialApp(
         theme: AuraThemeV2.light,
@@ -303,5 +305,34 @@ void main() {
       expect(auth.calls.last, 'cancel-second-factor');
       expect(auth.calls.where((c) => c.startsWith('complete:')), isEmpty);
     });
+  });
+
+  group('Firebase did not start', () {
+    test('only builds that sign in through Firebase are blocked', () {
+      expect(firebaseSignInUnavailable(FirebaseStartup.ready, nativeSignIn: true), isFalse);
+      expect(firebaseSignInUnavailable(FirebaseStartup.failed, nativeSignIn: true), isTrue);
+      expect(firebaseSignInUnavailable(FirebaseStartup.notConfigured, nativeSignIn: true), isTrue);
+      // Linux and Windows sign in through the browser and skip Firebase on purpose.
+      expect(firebaseSignInUnavailable(FirebaseStartup.failed, nativeSignIn: false), isFalse);
+    });
+
+    testWidgets('the page says sign-in is unavailable instead of offering buttons that fail', (tester) async {
+      final auth = await _open(tester, firebase: FirebaseStartup.failed);
+      expect(find.byKey(const Key('login-firebase-unavailable')), findsOneWidget);
+      expect(
+        find.text("Sign-in isn't available on this build. Please update the app or try the web app."),
+        findsOneWidget,
+      );
+      expect(find.text('Sign in with Google'), findsNothing);
+      expect(find.text('Continue with email'), findsNothing);
+      expect(find.text('Continue with Apple'), findsNothing);
+      expect(auth.calls, isEmpty);
+    }, variant: const TargetPlatformVariant({TargetPlatform.android, TargetPlatform.iOS}));
+
+    testWidgets('a desktop app that skipped Firebase still signs in through the browser', (tester) async {
+      await _open(tester, firebase: FirebaseStartup.failed);
+      expect(find.byKey(const Key('login-firebase-unavailable')), findsNothing);
+      expect(find.text('Sign in with Google (browser)'), findsOneWidget);
+    }, variant: const TargetPlatformVariant({TargetPlatform.windows, TargetPlatform.linux}));
   });
 }

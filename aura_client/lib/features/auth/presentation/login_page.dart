@@ -10,6 +10,7 @@ import 'package:aura_client/core/auth/identity_service.dart';
 import 'package:aura_client/core/auth/platform_login_support.dart';
 import 'package:aura_client/core/config/app_links.dart';
 import 'package:aura_client/core/config/config.dart';
+import 'package:aura_client/core/config/firebase_startup.dart';
 import 'package:aura_client/core/design_system/design_system.dart';
 import 'package:aura_client/core/network/aura_failure.dart';
 import 'package:aura_client/core/platform/aura_platform.dart';
@@ -201,6 +202,12 @@ class _LoginPageState extends ConsumerState<LoginPage> {
     final palette = AuraPalette.of(context);
     final authState = ref.watch(authProvider);
     final l10n = context.l10n;
+    // Firebase did not start on a build that signs in through it: say so once, up front, and
+    // offer none of the buttons that could only fail.
+    final firebaseDown = firebaseSignInUnavailable(
+      ref.watch(firebaseStartupProvider),
+      nativeSignIn: supportsNativeGoogleSignIn(),
+    );
 
     return Scaffold(
       body: DecoratedBox(
@@ -319,6 +326,15 @@ class _LoginPageState extends ConsumerState<LoginPage> {
                                   message: l10n.loginSignOutWipeFailed,
                                 ),
                               ],
+                              if (firebaseDown) ...[
+                                const SizedBox(height: AuraSpacing.lg),
+                                AuraBanner(
+                                  key: const Key('login-firebase-unavailable'),
+                                  icon: Icons.error_outline,
+                                  tone: AuraStateTone.error,
+                                  message: l10n.loginFirebaseUnavailable,
+                                ),
+                              ],
                               const SizedBox(height: AuraSpacing.xxl),
                               if (authState.isLoading)
                                 Center(
@@ -327,13 +343,14 @@ class _LoginPageState extends ConsumerState<LoginPage> {
                                   ),
                                 )
                               else ...[
-                                if (supportsNativeGoogleSignIn())
-                                  _GoogleSignInButton(
-                                    onPressed: () => ref
-                                        .read(authProvider.notifier)
-                                        .signInWithGoogle(),
-                                  )
-                                else
+                                if (supportsNativeGoogleSignIn()) ...[
+                                  if (!firebaseDown)
+                                    _GoogleSignInButton(
+                                      onPressed: () => ref
+                                          .read(authProvider.notifier)
+                                          .signInWithGoogle(),
+                                    ),
+                                ] else
                                   AuraButton(
                                     label: l10n.loginGoogleBrowser,
                                     icon: Icons.open_in_browser,
@@ -358,7 +375,7 @@ class _LoginPageState extends ConsumerState<LoginPage> {
                                         .signInWithDesktopBrowser(),
                                   ),
                                 ],
-                                if (supportsNativeGoogleSignIn()) ...[
+                                if (supportsNativeGoogleSignIn() && !firebaseDown) ...[
                                   if (appleSignInOffered(
                                     platform: defaultTargetPlatform,
                                     isWeb: kIsWeb,

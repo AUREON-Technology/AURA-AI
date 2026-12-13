@@ -17061,6 +17061,12 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'The page could not be opened. Check your browser and try again.'**
   String get legalLinkOpenFailed;
+
+  /// Login page banner shown when Firebase did not start, so Google, Apple and email sign-in cannot work
+  ///
+  /// In en, this message translates to:
+  /// **'Sign-in isn\'t available on this build. Please update the app or try the web app.'**
+  String get loginFirebaseUnavailable;
 }
 
 class _AppLocalizationsDelegate

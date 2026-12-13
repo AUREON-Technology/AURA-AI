@@ -10114,4 +10114,8 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get legalLinkOpenFailed =>
       'The page could not be opened. Check your browser and try again.';
+
+  @override
+  String get loginFirebaseUnavailable =>
+      'Sign-in isn\'t available on this build. Please update the app or try the web app.';
 }
