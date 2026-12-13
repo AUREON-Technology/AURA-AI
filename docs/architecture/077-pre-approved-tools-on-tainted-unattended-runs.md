@@ -9,7 +9,7 @@ policy, autonomy profiles), ADR-041, ADR-034 (team scopes), ADR-074 (background 
 **Readiness record:** `docs/module-readiness/tools/full-audit/2026-12-10/` (TL-011, SEC-TL-06, SEC-TL-07, WP-TL-02,
 WP-TL-03) and `docs/module-readiness/four-module-audit/2026-12-10/02-business-interview-and-decisions.md` (R9, R9b,
 R9c, R9c-taint).
-**Numbering:** 077. It was first written as 076, which `main` took for prompt-skill matching while this was in review. 073 and 074 are each already used twice (TL-014); this ADR adds no pair.
+**Numbering:** written as 076, renumbered to 077 on 2026-12-13 because ADR-076 (prompt-to-skill matching) reached main first. 073 and 074 are each already used twice (TL-014); this ADR does not add to that.
 
 ## Context
 
