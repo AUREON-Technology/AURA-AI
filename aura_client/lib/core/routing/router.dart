@@ -53,6 +53,7 @@ import '../../features/onboarding/presentation/onboarding_gate.dart';
 import '../../features/onboarding/presentation/onboarding_page.dart';
 import '../../features/projects/presentation/projects_page.dart';
 import '../../features/goals/presentation/goals_page.dart';
+import '../../features/tasks/presentation/tasks_page.dart';
 import '../../features/settings/presentation/backend_environment_page.dart';
 import '../../features/settings/presentation/appearance_page.dart';
 import '../../features/settings/presentation/desktop_devices_page.dart';
@@ -695,6 +696,7 @@ class _RailShortcuts extends StatelessWidget {
         '/knowledge',
       ),
       (Icons.psychology_outlined, l10n.memoryTitle, '/memory'),
+      (Icons.task_alt, l10n.sideMenuTasks, '/tasks'),
       (
         Icons.bolt_outlined,
         l10n.settingsAutomationsTitle,
@@ -999,7 +1001,6 @@ final routerProvider = Provider<GoRouter>((ref) {
       // home screen (Copilot on mobile, the IDE on Windows).
       GoRoute(path: '/today', redirect: (context, state) => appLandingRoute),
       GoRoute(path: '/life', redirect: (context, state) => appLandingRoute),
-      GoRoute(path: '/tasks', redirect: (context, state) => '/life?type=tasks'),
       GoRoute(
         path: '/calendar',
         redirect: (context, state) => '/life?type=calendar',
@@ -1229,6 +1230,14 @@ final routerProvider = Provider<GoRouter>((ref) {
           GoRoute(
             path: '/goals',
             builder: (context, state) => const GoalsPage(),
+          ),
+          // Tasks came back for this release (owner decision F-8, 2026-12-10): Copilot's add_task
+          // still runs, and a task it saves has to be somewhere the person can see, tick and delete.
+          // A Settings page on the wide layout, like Projects and Goals, and an item of the phone
+          // side menu. It has no floating button of its own, so Ask Copilot shows, as on Knowledge.
+          GoRoute(
+            path: '/tasks',
+            builder: (context, state) => const TasksPage(),
           ),
         ],
       ),

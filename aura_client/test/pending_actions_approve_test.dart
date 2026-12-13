@@ -14,6 +14,7 @@ import 'package:drift/native.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:go_router/go_router.dart';
 
 const _actions = [
   {
@@ -84,5 +85,44 @@ void main() {
     await tester.pump();
 
     expect(await tester.runAsync(() => db.select(db.tasks).get()), hasLength(1));
+  });
+
+  // F-8: Tasks are back, so a saved task says where it went and the snackbar opens the Tasks page.
+  testWidgets('approving a task offers View tasks, which opens /tasks', (tester) async {
+    final c = scope();
+    final router = GoRouter(
+      routes: [
+        GoRoute(
+          path: '/',
+          builder: (context, state) =>
+              const Scaffold(body: PendingActionsCard(conversationId: 'default_session')),
+        ),
+        GoRoute(path: '/tasks', builder: (context, state) => const Scaffold(body: SizedBox())),
+      ],
+    );
+    addTearDown(router.dispose);
+    await tester.pumpWidget(UncontrolledProviderScope(
+      container: c,
+      child: MaterialApp.router(
+        localizationsDelegates: AppLocalizations.localizationsDelegates,
+        supportedLocales: AppLocalizations.supportedLocales,
+        routerConfig: router,
+      ),
+    ));
+    await tester.pump();
+
+    await tester.tap(find.text('Approve Actions'));
+    await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 200)));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 750));
+
+    final viewTasks = find.byKey(const Key('pending-actions-view-tasks'));
+    expect(viewTasks, findsOneWidget);
+    expect(find.text('View tasks'), findsOneWidget);
+    await tester.tap(viewTasks);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 500));
+
+    expect(router.routerDelegate.currentConfiguration.last.matchedLocation, '/tasks');
   });
 }

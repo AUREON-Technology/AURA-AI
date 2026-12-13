@@ -10731,5 +10731,11 @@
   "settingsEditProfile": "Edit profile",
   "@settingsEditProfile": {"description": "Settings: line under the name in the profile header"},
   "settingsSectionAppearanceTheme": "Theme",
-  "@settingsSectionAppearanceTheme": {"description": "Appearance page: heading over the light, dark and system choices"}
+  "@settingsSectionAppearanceTheme": {"description": "Appearance page: heading over the light, dark and system choices"},
+  "sideMenuTasks": "Tasks",
+  "@sideMenuTasks": {"description": "Side menu, the wide-window rail's shortcuts, Settings and the command palette: the Tasks page (tasks Copilot saved, owner decision F-8)"},
+  "tasksViewTasks": "View tasks",
+  "@tasksViewTasks": {"description": "Snackbar action after a task was saved (a Copilot suggestion or a GitHub import): opens the Tasks page"},
+  "settingsTasksSubtitle": "Your to-dos, including the ones Copilot saves",
+  "@settingsTasksSubtitle": {"description": "Settings: subtitle of the Tasks row"}
 }

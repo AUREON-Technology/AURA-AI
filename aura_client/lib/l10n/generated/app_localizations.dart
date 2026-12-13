@@ -17031,6 +17031,24 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Theme'**
   String get settingsSectionAppearanceTheme;
+
+  /// Side menu, the wide-window rail's shortcuts, Settings and the command palette: the Tasks page (tasks Copilot saved, owner decision F-8)
+  ///
+  /// In en, this message translates to:
+  /// **'Tasks'**
+  String get sideMenuTasks;
+
+  /// Snackbar action after a task was saved (a Copilot suggestion or a GitHub import): opens the Tasks page
+  ///
+  /// In en, this message translates to:
+  /// **'View tasks'**
+  String get tasksViewTasks;
+
+  /// Settings: subtitle of the Tasks row
+  ///
+  /// In en, this message translates to:
+  /// **'Your to-dos, including the ones Copilot saves'**
+  String get settingsTasksSubtitle;
 }
 
 class _AppLocalizationsDelegate

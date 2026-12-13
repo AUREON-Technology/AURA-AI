@@ -2822,5 +2822,8 @@
   "sideMenuOpenSettings": "افتح الإعدادات",
   "settingsPageTitle": "الإعدادات",
   "settingsEditProfile": "عدّل الملف الشخصي",
-  "settingsSectionAppearanceTheme": "الألوان"
+  "settingsSectionAppearanceTheme": "الألوان",
+  "sideMenuTasks": "المهام",
+  "tasksViewTasks": "اعرض المهام",
+  "settingsTasksSubtitle": "الحاجات اللي عليك تعملها، ومعاها اللي Copilot بيحفظه"
 }

@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 
 import 'package:aura_client/core/design_system/design_system.dart';
 import '../../data/automation_repository.dart';
@@ -253,8 +254,15 @@ class GitHubAnalysisPanel extends ConsumerWidget {
                     onPressed: () async {
                       final messenger = ScaffoldMessenger.of(context);
                       final l10n = context.l10n;
+                      final router = GoRouter.maybeOf(context);
                       await vm.importSubtask(issue, analysis, task);
-                      messenger.showSnackBar(SnackBar(content: Text(l10n.automationsGithubImported)));
+                      // The imported task is on the Tasks page (owner decision F-8).
+                      messenger.showSnackBar(SnackBar(
+                        content: Text(l10n.automationsGithubImported),
+                        action: router == null
+                            ? null
+                            : SnackBarAction(label: l10n.tasksViewTasks, onPressed: () => router.go('/tasks')),
+                      ));
                     },
                   ),
                 ],

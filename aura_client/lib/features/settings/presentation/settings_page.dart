@@ -208,6 +208,17 @@ class SettingsPage extends ConsumerWidget {
                       selected: _isOpen(context, '/automations'),
                       onTap: () => _open(context, '/automations'),
                     ),
+                  // The tasks Copilot saves (owner decision F-8). On the wide layout this row is
+                  // the page's way in beside the rail's shortcut; on a phone the side menu has one.
+                  if (_routed('/tasks'))
+                    AuraListTile(
+                      key: const Key('tasks-tile'),
+                      icon: Icons.task_alt,
+                      title: l10n.sideMenuTasks,
+                      subtitle: l10n.settingsTasksSubtitle,
+                      selected: _isOpen(context, '/tasks'),
+                      onTap: () => _open(context, '/tasks'),
+                    ),
                   // Projects and Goals had no way in once the Life tab left the app (UX-15).
                   if (_routed('/projects'))
                     AuraListTile(

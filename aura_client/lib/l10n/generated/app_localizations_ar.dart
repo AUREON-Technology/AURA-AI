@@ -10091,4 +10091,14 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String get settingsSectionAppearanceTheme => 'الألوان';
+
+  @override
+  String get sideMenuTasks => 'المهام';
+
+  @override
+  String get tasksViewTasks => 'اعرض المهام';
+
+  @override
+  String get settingsTasksSubtitle =>
+      'الحاجات اللي عليك تعملها، ومعاها اللي Copilot بيحفظه';
 }

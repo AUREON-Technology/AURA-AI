@@ -10097,4 +10097,14 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get settingsSectionAppearanceTheme => 'Theme';
+
+  @override
+  String get sideMenuTasks => 'Tasks';
+
+  @override
+  String get tasksViewTasks => 'View tasks';
+
+  @override
+  String get settingsTasksSubtitle =>
+      'Your to-dos, including the ones Copilot saves';
 }

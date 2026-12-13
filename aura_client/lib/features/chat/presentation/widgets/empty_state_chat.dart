@@ -32,7 +32,9 @@ class EmptyStateChat extends StatelessWidget {
         l10n.chatSuggestExplainPrompt,
       ),
       // No suggestion leads to calendar, finance or health: the app has no screen for them, so a
-      // first-run user would save something they can never find (design review MOB-1).
+      // first-run user would save something they can never find (design review MOB-1). A task
+      // has one again (owner decision F-8): the Tasks page, from the side menu or Settings, and
+      // the "saved" snackbar's View tasks.
       (
         Icons.check_circle_outline,
         l10n.chatSuggestTaskTitle,
