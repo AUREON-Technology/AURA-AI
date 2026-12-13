@@ -10268,4 +10268,140 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String get toolCategoryOther => 'أدوات تانية';
+
+  @override
+  String get sideMenuInbox => 'الوارد';
+
+  @override
+  String get sideMenuPlan => 'الخطة';
+
+  @override
+  String get sideMenuPlanHint => 'المهام · الأهداف';
+
+  @override
+  String get sideMenuLibrary => 'المكتبة';
+
+  @override
+  String get sideMenuLibraryHint => 'الذاكرة · المهارات';
+
+  @override
+  String inboxBadgeLabel(int count) {
+    return '$count مستنيين منك رد';
+  }
+
+  @override
+  String inboxNeedsYou(int count) {
+    return 'مستنيك · $count';
+  }
+
+  @override
+  String get inboxNothingNeedsYou => 'مفيش حاجة مستنياك دلوقتي.';
+
+  @override
+  String get inboxUpdates => 'التحديثات';
+
+  @override
+  String get inboxNoUpdates => 'مفيش تحديثات لسه.';
+
+  @override
+  String get inboxKindChat => 'محادثة';
+
+  @override
+  String get inboxKindCode => 'جلسة كود';
+
+  @override
+  String get inboxKindBuild => 'بناء';
+
+  @override
+  String get inboxDecideWhereAsked => 'وافق أو ارفض كل واحدة من الكارت بتاعها، في المكان اللي اتطلبت فيه.';
+
+  @override
+  String get inboxOpen => 'افتح';
+
+  @override
+  String get inboxApprovalHistory => 'سجل الموافقات';
+
+  @override
+  String get inboxApprovalHistorySubtitle => 'اللي AURA طلبت تعمله واللي اتقرر فيه';
+
+  @override
+  String get inboxMarkAllRead => 'علّم الكل كمقروء';
+
+  @override
+  String get inboxNotificationSettings => 'إعدادات الإشعارات';
+
+  @override
+  String get libraryTabAgents => 'الوكلاء';
+
+  @override
+  String get codeNew => 'جديد';
+
+  @override
+  String get codeNewSheetTitle => 'ابدأ حاجة جديدة';
+
+  @override
+  String get codeNewSession => 'جلسة';
+
+  @override
+  String get codeNewSessionHint => 'على الكمبيوتر بتاعك أو على السحابة';
+
+  @override
+  String get codeNewBuild => 'بناء';
+
+  @override
+  String get codeNewBuildHint => 'سلّم الشغلانة كلها للوكيل';
+
+  @override
+  String get codeNewVoice => 'اوصفها بصوتك';
+
+  @override
+  String get codeNewVoiceHint => 'قول عايز تبني إيه';
+
+  @override
+  String get codeTabActivity => 'النشاط';
+
+  @override
+  String get codeActivityRunning => 'شغال';
+
+  @override
+  String get codeActivityBuilds => 'البناء';
+
+  @override
+  String get codeActivityChanges => 'التغييرات';
+
+  @override
+  String get codeActivityBackground => 'في الخلفية';
+
+  @override
+  String get settingsAccountSubtitle => 'الملف الشخصي، تسجيل الدخول، حذف الحساب';
+
+  @override
+  String get settingsGroupWorkspace => 'مساحة العمل والباقة';
+
+  @override
+  String get settingsGroupWorkspaceSubtitle => 'الفريق، محادثات الفريق، الباقة، الاستهلاك';
+
+  @override
+  String get settingsGroupConnections => 'الاتصالات';
+
+  @override
+  String get settingsGroupConnectionsSubtitle => 'الكمبيوترات، GitHub، Gmail، Drive، السيرفر';
+
+  @override
+  String get settingsGroupCodeSubtitle => 'إعدادات المهندس، مواعيد الإشعارات';
+
+  @override
+  String get settingsGroupAppearanceSubtitle => 'الألوان واللغة';
+
+  @override
+  String get settingsGroupHelp => 'المساعدة والشروط';
+
+  @override
+  String get settingsGroupHelpSubtitle => 'رأيك، حالة AURA، الشروط، الخصوصية';
+
+  @override
+  String get settingsCodeNotifications => 'الإشعارات وساعات الهدوء';
+
+  @override
+  String get settingsCodeUsageTitle => 'استهلاك الكود';
 }

@@ -10273,4 +10273,140 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get toolCategoryOther => 'Other';
+
+  @override
+  String get sideMenuInbox => 'Inbox';
+
+  @override
+  String get sideMenuPlan => 'Plan';
+
+  @override
+  String get sideMenuPlanHint => 'Tasks · Goals';
+
+  @override
+  String get sideMenuLibrary => 'Library';
+
+  @override
+  String get sideMenuLibraryHint => 'Memory · Skills';
+
+  @override
+  String inboxBadgeLabel(int count) {
+    return '$count waiting on you';
+  }
+
+  @override
+  String inboxNeedsYou(int count) {
+    return 'Needs you · $count';
+  }
+
+  @override
+  String get inboxNothingNeedsYou => 'Nothing is waiting on you.';
+
+  @override
+  String get inboxUpdates => 'Updates';
+
+  @override
+  String get inboxNoUpdates => 'No updates yet.';
+
+  @override
+  String get inboxKindChat => 'Chat';
+
+  @override
+  String get inboxKindCode => 'Code session';
+
+  @override
+  String get inboxKindBuild => 'Build';
+
+  @override
+  String get inboxDecideWhereAsked => 'Approve or deny each one on its card, where it was asked.';
+
+  @override
+  String get inboxOpen => 'Open';
+
+  @override
+  String get inboxApprovalHistory => 'Approval history';
+
+  @override
+  String get inboxApprovalHistorySubtitle => 'What AURA asked to do and what was decided';
+
+  @override
+  String get inboxMarkAllRead => 'Mark all as read';
+
+  @override
+  String get inboxNotificationSettings => 'Notification settings';
+
+  @override
+  String get libraryTabAgents => 'Agents';
+
+  @override
+  String get codeNew => 'New';
+
+  @override
+  String get codeNewSheetTitle => 'Start something new';
+
+  @override
+  String get codeNewSession => 'Session';
+
+  @override
+  String get codeNewSessionHint => 'On your computer or in the cloud';
+
+  @override
+  String get codeNewBuild => 'Build';
+
+  @override
+  String get codeNewBuildHint => 'Hand a whole job to the agent';
+
+  @override
+  String get codeNewVoice => 'Describe by voice';
+
+  @override
+  String get codeNewVoiceHint => 'Say what you want built';
+
+  @override
+  String get codeTabActivity => 'Activity';
+
+  @override
+  String get codeActivityRunning => 'Running';
+
+  @override
+  String get codeActivityBuilds => 'Builds';
+
+  @override
+  String get codeActivityChanges => 'Changes';
+
+  @override
+  String get codeActivityBackground => 'Background';
+
+  @override
+  String get settingsAccountSubtitle => 'Profile, sign-in, delete account';
+
+  @override
+  String get settingsGroupWorkspace => 'Workspace and plan';
+
+  @override
+  String get settingsGroupWorkspaceSubtitle => 'Team, team chats, plan, usage';
+
+  @override
+  String get settingsGroupConnections => 'Connections';
+
+  @override
+  String get settingsGroupConnectionsSubtitle => 'Computers, GitHub, Gmail, Drive, server';
+
+  @override
+  String get settingsGroupCodeSubtitle => 'Engineer preferences, notification hours';
+
+  @override
+  String get settingsGroupAppearanceSubtitle => 'Theme and language';
+
+  @override
+  String get settingsGroupHelp => 'Help and legal';
+
+  @override
+  String get settingsGroupHelpSubtitle => 'Feedback, AURA status, terms, privacy';
+
+  @override
+  String get settingsCodeNotifications => 'Notifications and quiet hours';
+
+  @override
+  String get settingsCodeUsageTitle => 'Code usage';
 }

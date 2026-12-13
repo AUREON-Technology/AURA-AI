@@ -17331,6 +17331,270 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Other'**
   String get toolCategoryOther;
+
+  /// Side menu and rail: everything waiting on the person (approvals and updates)
+  ///
+  /// In en, this message translates to:
+  /// **'Inbox'**
+  String get sideMenuInbox;
+
+  /// Side menu and rail: Tasks, Goals and Projects in one place (not the subscription plan)
+  ///
+  /// In en, this message translates to:
+  /// **'Plan'**
+  String get sideMenuPlan;
+
+  /// Side menu: quiet hint after Plan, naming what it holds
+  ///
+  /// In en, this message translates to:
+  /// **'Tasks · Goals'**
+  String get sideMenuPlanHint;
+
+  /// Side menu and rail: Memory, Knowledge, Skills, Agents and Tools in one place
+  ///
+  /// In en, this message translates to:
+  /// **'Library'**
+  String get sideMenuLibrary;
+
+  /// Side menu: quiet hint after Library, naming what it holds
+  ///
+  /// In en, this message translates to:
+  /// **'Memory · Skills'**
+  String get sideMenuLibraryHint;
+
+  /// Screen reader label of the Inbox count in the side menu and rail
+  ///
+  /// In en, this message translates to:
+  /// **'{count} waiting on you'**
+  String inboxBadgeLabel(int count);
+
+  /// Inbox: heading over what waits on the person, with how many
+  ///
+  /// In en, this message translates to:
+  /// **'Needs you · {count}'**
+  String inboxNeedsYou(int count);
+
+  /// Inbox: nothing waits on the person
+  ///
+  /// In en, this message translates to:
+  /// **'Nothing is waiting on you.'**
+  String get inboxNothingNeedsYou;
+
+  /// Inbox: heading over notifications (finished builds, decided approvals, alerts)
+  ///
+  /// In en, this message translates to:
+  /// **'Updates'**
+  String get inboxUpdates;
+
+  /// Inbox: no notifications
+  ///
+  /// In en, this message translates to:
+  /// **'No updates yet.'**
+  String get inboxNoUpdates;
+
+  /// Inbox: an approval asked in a chat
+  ///
+  /// In en, this message translates to:
+  /// **'Chat'**
+  String get inboxKindChat;
+
+  /// Inbox: an approval asked in a code session
+  ///
+  /// In en, this message translates to:
+  /// **'Code session'**
+  String get inboxKindCode;
+
+  /// Inbox: a build that waits on the person
+  ///
+  /// In en, this message translates to:
+  /// **'Build'**
+  String get inboxKindBuild;
+
+  /// Inbox: approvals are decided on their own card in the chat or session, not here
+  ///
+  /// In en, this message translates to:
+  /// **'Approve or deny each one on its card, where it was asked.'**
+  String get inboxDecideWhereAsked;
+
+  /// Inbox: button that opens the chat, session or build an item is about
+  ///
+  /// In en, this message translates to:
+  /// **'Open'**
+  String get inboxOpen;
+
+  /// Inbox: row that opens the record of past approvals
+  ///
+  /// In en, this message translates to:
+  /// **'Approval history'**
+  String get inboxApprovalHistory;
+
+  /// Inbox: subtitle of the approval history row
+  ///
+  /// In en, this message translates to:
+  /// **'What AURA asked to do and what was decided'**
+  String get inboxApprovalHistorySubtitle;
+
+  /// Inbox: app bar action that marks every update read
+  ///
+  /// In en, this message translates to:
+  /// **'Mark all as read'**
+  String get inboxMarkAllRead;
+
+  /// Inbox: app bar action that opens the notification switches and quiet hours
+  ///
+  /// In en, this message translates to:
+  /// **'Notification settings'**
+  String get inboxNotificationSettings;
+
+  /// Library: tab with the person's custom agents
+  ///
+  /// In en, this message translates to:
+  /// **'Agents'**
+  String get libraryTabAgents;
+
+  /// Code: button that offers a new session, a new build or describing a task by voice
+  ///
+  /// In en, this message translates to:
+  /// **'New'**
+  String get codeNew;
+
+  /// Code: title of the sheet the New button opens
+  ///
+  /// In en, this message translates to:
+  /// **'Start something new'**
+  String get codeNewSheetTitle;
+
+  /// Code New sheet: start a code session
+  ///
+  /// In en, this message translates to:
+  /// **'Session'**
+  String get codeNewSession;
+
+  /// Code New sheet: where a session runs
+  ///
+  /// In en, this message translates to:
+  /// **'On your computer or in the cloud'**
+  String get codeNewSessionHint;
+
+  /// Code New sheet: hand a whole job to the agent
+  ///
+  /// In en, this message translates to:
+  /// **'Build'**
+  String get codeNewBuild;
+
+  /// Code New sheet: what a build is
+  ///
+  /// In en, this message translates to:
+  /// **'Hand a whole job to the agent'**
+  String get codeNewBuildHint;
+
+  /// Code New sheet: describe a task by voice
+  ///
+  /// In en, this message translates to:
+  /// **'Describe by voice'**
+  String get codeNewVoice;
+
+  /// Code New sheet: what describing by voice does
+  ///
+  /// In en, this message translates to:
+  /// **'Say what you want built'**
+  String get codeNewVoiceHint;
+
+  /// Code: tab with builds, agent runs, changes and background work
+  ///
+  /// In en, this message translates to:
+  /// **'Activity'**
+  String get codeTabActivity;
+
+  /// Code Activity filter: what is working or waiting on the person
+  ///
+  /// In en, this message translates to:
+  /// **'Running'**
+  String get codeActivityRunning;
+
+  /// Code Activity filter: builds (agent tasks)
+  ///
+  /// In en, this message translates to:
+  /// **'Builds'**
+  String get codeActivityBuilds;
+
+  /// Code Activity filter: pull requests, branches, commits and commands the Engineer made
+  ///
+  /// In en, this message translates to:
+  /// **'Changes'**
+  String get codeActivityChanges;
+
+  /// Code Activity filter: background subtasks
+  ///
+  /// In en, this message translates to:
+  /// **'Background'**
+  String get codeActivityBackground;
+
+  /// Settings: what the Account group holds
+  ///
+  /// In en, this message translates to:
+  /// **'Profile, sign-in, delete account'**
+  String get settingsAccountSubtitle;
+
+  /// Settings group: workspace, team, plan and usage
+  ///
+  /// In en, this message translates to:
+  /// **'Workspace and plan'**
+  String get settingsGroupWorkspace;
+
+  /// Settings: what the Workspace and plan group holds
+  ///
+  /// In en, this message translates to:
+  /// **'Team, team chats, plan, usage'**
+  String get settingsGroupWorkspaceSubtitle;
+
+  /// Settings group: computers, GitHub, automations and the server
+  ///
+  /// In en, this message translates to:
+  /// **'Connections'**
+  String get settingsGroupConnections;
+
+  /// Settings: what the Connections group holds
+  ///
+  /// In en, this message translates to:
+  /// **'Computers, GitHub, Gmail, Drive, server'**
+  String get settingsGroupConnectionsSubtitle;
+
+  /// Settings: what the Code group holds
+  ///
+  /// In en, this message translates to:
+  /// **'Engineer preferences, notification hours'**
+  String get settingsGroupCodeSubtitle;
+
+  /// Settings: what Appearance holds
+  ///
+  /// In en, this message translates to:
+  /// **'Theme and language'**
+  String get settingsGroupAppearanceSubtitle;
+
+  /// Settings group: feedback, AURA status and the legal pages
+  ///
+  /// In en, this message translates to:
+  /// **'Help and legal'**
+  String get settingsGroupHelp;
+
+  /// Settings: what the Help and legal group holds
+  ///
+  /// In en, this message translates to:
+  /// **'Feedback, AURA status, terms, privacy'**
+  String get settingsGroupHelpSubtitle;
+
+  /// Settings Code group: the Code alerts and their quiet hours
+  ///
+  /// In en, this message translates to:
+  /// **'Notifications and quiet hours'**
+  String get settingsCodeNotifications;
+
+  /// Settings Workspace and plan group: what Code used this period
+  ///
+  /// In en, this message translates to:
+  /// **'Code usage'**
+  String get settingsCodeUsageTitle;
 }
 
 class _AppLocalizationsDelegate
