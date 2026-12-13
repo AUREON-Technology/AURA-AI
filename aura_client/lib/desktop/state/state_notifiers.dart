@@ -1127,6 +1127,27 @@ class TerminalNotifier extends StateNotifier<TerminalState> {
   }
 }
 
+/// IDE-8: the least height the editor keeps above the bottom panel. The panel's own bounds were
+/// fixed (120 to 640 px) and knew nothing of the window, so on a short window, or after one was
+/// made shorter, the panel could take the whole column and leave the editor nothing.
+const double kMinEditorHeight = 120.0;
+
+/// [height] clamped to the bottom panel's bounds, and, when the shell has reported the room it has
+/// ([availableHeight]: the column the editor and the panel share, without the resize handle), to
+/// whatever leaves the editor [kMinEditorHeight]. On a window too short for both minimums the
+/// editor keeps its share and the panel gets the rest, down to nothing.
+double clampBottomPanelHeight(double height, {double? availableHeight}) {
+  var max = LayoutNotifier.maxBottomPanelHeight;
+  var min = LayoutNotifier.minBottomPanelHeight;
+  if (availableHeight != null && availableHeight.isFinite) {
+    final room = availableHeight - kMinEditorHeight;
+    final fit = room < 0 ? 0.0 : room;
+    if (fit < max) max = fit;
+    if (min > max) min = max;
+  }
+  return height.clamp(min, max).toDouble();
+}
+
 /// Layout state notifier. Persists per-workspace panel widths/heights,
 /// visibility, and the active primary-sidebar panel to `desktopLayoutState`
 /// (mirroring [EditorNotifier]/[TerminalNotifier]'s own WorkspaceOpened-driven
@@ -1145,12 +1166,28 @@ class LayoutNotifier extends StateNotifier<LayoutState> {
 
   static const _minSidebarWidth = 180.0;
   static const _maxSidebarWidth = 640.0;
-  static const _minBottomPanelHeight = 120.0;
-  static const _maxBottomPanelHeight = 640.0;
+  static const minBottomPanelHeight = 120.0;
+  static const maxBottomPanelHeight = 640.0;
+
+  /// The height the editor and the bottom panel share, as the shell last laid it out; null until
+  /// it has (and in tests that never build one), when only the fixed bounds apply.
+  double? _bottomPanelAvailableHeight;
+  double? get bottomPanelAvailableHeight => _bottomPanelAvailableHeight;
 
   static double _clampWidth(double value) => value.clamp(_minSidebarWidth, _maxSidebarWidth).toDouble();
-  static double _clampHeight(double value) =>
-      value.clamp(_minBottomPanelHeight, _maxBottomPanelHeight).toDouble();
+  double _clampHeight(double value) =>
+      clampBottomPanelHeight(value, availableHeight: _bottomPanelAvailableHeight);
+
+  /// IDE-8: the shell reports the room the editor and the bottom panel share whenever it is laid
+  /// out, so a window made shorter shrinks a panel that no longer fits (in memory only: the saved
+  /// height changes with the next drag, not with every resize) and drags stop where the editor
+  /// would drop below [kMinEditorHeight].
+  void setBottomPanelAvailableHeight(double availableHeight) {
+    if (!availableHeight.isFinite || availableHeight == _bottomPanelAvailableHeight) return;
+    _bottomPanelAvailableHeight = availableHeight;
+    final clamped = _clampHeight(state.bottomPanelHeight);
+    if (clamped != state.bottomPanelHeight) state = state.copyWith(bottomPanelHeight: clamped);
+  }
 
   void _subscribeToEvents() {
     _eventSub = _eventBus.stream.listen((event) {
@@ -1186,7 +1223,8 @@ class LayoutNotifier extends StateNotifier<LayoutState> {
             (geometry['primarySidebarWidth'] as num?)?.toDouble() ?? defaults.primarySidebarWidth,
         secondarySidebarWidth:
             (geometry['secondarySidebarWidth'] as num?)?.toDouble() ?? defaults.secondarySidebarWidth,
-        bottomPanelHeight: (geometry['bottomPanelHeight'] as num?)?.toDouble() ?? defaults.bottomPanelHeight,
+        bottomPanelHeight:
+            _clampHeight((geometry['bottomPanelHeight'] as num?)?.toDouble() ?? defaults.bottomPanelHeight),
         showPrimarySidebar: visibility['showPrimarySidebar'] as bool? ?? defaults.showPrimarySidebar,
         showSecondarySidebar: visibility['showSecondarySidebar'] as bool? ?? defaults.showSecondarySidebar,
         showBottomPanel: visibility['showBottomPanel'] as bool? ?? defaults.showBottomPanel,

@@ -17115,6 +17115,60 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Check your connection and try again.'**
   String get automationsErrorTryAgain;
+
+  /// IDE quick open: label beside the search field naming the shortcut that opens it (Ctrl+P, or Cmd+P on macOS)
+  ///
+  /// In en, this message translates to:
+  /// **'Quick open ({shortcut})'**
+  String editorQuickOpenShortcut(String shortcut);
+
+  /// IDE Remote Control dialog: a request failed because the session expired (HTTP 401)
+  ///
+  /// In en, this message translates to:
+  /// **'You are signed out of AURA. Sign in again, then try once more.'**
+  String get ideRemoteSignedOut;
+
+  /// IDE Remote Control dialog: the server refused the request for this account (HTTP 403)
+  ///
+  /// In en, this message translates to:
+  /// **'This account is not allowed to use Remote Control.'**
+  String get ideRemoteForbidden;
+
+  /// IDE Remote Control dialog: the phone's link no longer exists on the server (HTTP 404 naming the link)
+  ///
+  /// In en, this message translates to:
+  /// **'That phone is no longer linked. The list has been refreshed.'**
+  String get ideRemoteLinkGone;
+
+  /// IDE Remote Control dialog: the server has no Remote Control (HTTP 404 without a link)
+  ///
+  /// In en, this message translates to:
+  /// **'Remote Control is not available on this AURA server.'**
+  String get ideRemoteUnavailable;
+
+  /// IDE Remote Control dialog: pairing refused because the account reached its linked-device limit (HTTP 409 too_many_links)
+  ///
+  /// In en, this message translates to:
+  /// **'This account already has as many linked devices as it can. Unlink one, then try again.'**
+  String get ideRemoteTooManyLinks;
+
+  /// IDE Remote Control dialog: any other failure (server error, unexpected answer)
+  ///
+  /// In en, this message translates to:
+  /// **'Remote Control could not do that. Try again.'**
+  String get ideRemoteError;
+
+  /// IDE Remote Control dialog: title of the confirmation shown before unlinking a phone
+  ///
+  /// In en, this message translates to:
+  /// **'Unlink {phone}?'**
+  String ideRemoteUnlinkTitle(String phone);
+
+  /// IDE Remote Control dialog: body of the confirmation shown before unlinking a phone
+  ///
+  /// In en, this message translates to:
+  /// **'{phone} will no longer reach this computer, and what this IDE shared with it is removed. To link it again, pair with a new key from the phone.'**
+  String ideRemoteUnlinkBody(String phone);
 }
 
 class _AppLocalizationsDelegate

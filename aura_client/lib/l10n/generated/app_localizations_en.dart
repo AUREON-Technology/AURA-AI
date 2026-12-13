@@ -10148,4 +10148,42 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get automationsErrorTryAgain => 'Check your connection and try again.';
+
+  @override
+  String editorQuickOpenShortcut(String shortcut) {
+    return 'Quick open ($shortcut)';
+  }
+
+  @override
+  String get ideRemoteSignedOut =>
+      'You are signed out of AURA. Sign in again, then try once more.';
+
+  @override
+  String get ideRemoteForbidden =>
+      'This account is not allowed to use Remote Control.';
+
+  @override
+  String get ideRemoteLinkGone =>
+      'That phone is no longer linked. The list has been refreshed.';
+
+  @override
+  String get ideRemoteUnavailable =>
+      'Remote Control is not available on this AURA server.';
+
+  @override
+  String get ideRemoteTooManyLinks =>
+      'This account already has as many linked devices as it can. Unlink one, then try again.';
+
+  @override
+  String get ideRemoteError => 'Remote Control could not do that. Try again.';
+
+  @override
+  String ideRemoteUnlinkTitle(String phone) {
+    return 'Unlink $phone?';
+  }
+
+  @override
+  String ideRemoteUnlinkBody(String phone) {
+    return '$phone will no longer reach this computer, and what this IDE shared with it is removed. To link it again, pair with a new key from the phone.';
+  }
 }

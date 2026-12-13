@@ -127,7 +127,7 @@ class _ProblemsPanelState extends ConsumerState<ProblemsPanel> {
                                   const SizedBox(width: AuraSpacing.xs),
                                   Text(
                                     '${diagnostic.range.startLine}:${diagnostic.range.startColumn}',
-                                    style: TextStyle(fontSize: 11, color: palette.textDisabled, fontFamily: 'Courier'),
+                                    style: TextStyle(fontSize: 11, color: palette.textDisabled, fontFamily: AuraTypography.monoFamily, fontFamilyFallback: AuraTypography.monoFallback),
                                   ),
                                 ],
                               ),

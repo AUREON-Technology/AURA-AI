@@ -566,7 +566,7 @@ class _ConflictBanner extends StatelessWidget {
                       child: Text(
                         path,
                         overflow: TextOverflow.ellipsis,
-                        style: TextStyle(color: palette.textPrimary, fontSize: 12, fontFamily: 'Courier'),
+                        style: TextStyle(color: palette.textPrimary, fontSize: 12, fontFamily: AuraTypography.monoFamily, fontFamilyFallback: AuraTypography.monoFallback),
                       ),
                     ),
                   ),
