@@ -19,6 +19,8 @@ import '../data/engineer_run_repository.dart' show RunDiff;
 import 'changed_file_tree.dart';
 import 'cloud_session_page.dart' show CloudSessionStart;
 import 'engineer_changes_view.dart';
+import 'engineer_composer.dart';
+import 'engineer_remote_session_page.dart' show RemoteSessionStart;
 
 String _baseName(String path) {
   final parts = path.split(RegExp(r'[\\/]+')).where((p) => p.isNotEmpty).toList();
@@ -67,6 +69,53 @@ class _SegmentedTabs extends StatelessWidget {
         unselectedLabelStyle: text,
         splashBorderRadius: BorderRadius.circular(AuraRadius.sm),
         tabs: [for (final l in labels) Tab(height: 36, text: l)],
+      ),
+    );
+  }
+}
+
+/// "Ask Aura about this change…": the session's pill message box at the foot of the file view. An
+/// empty box sends nothing; a sent question leaves the box empty.
+class _AskAuraComposer extends StatefulWidget {
+  const _AskAuraComposer({required this.onAsk});
+
+  final ValueChanged<String> onAsk;
+
+  @override
+  State<_AskAuraComposer> createState() => _AskAuraComposerState();
+}
+
+class _AskAuraComposerState extends State<_AskAuraComposer> {
+  final _controller = TextEditingController();
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  void _send() {
+    final question = _controller.text.trim();
+    if (question.isEmpty) return;
+    _controller.clear();
+    widget.onAsk(question);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return ValueListenableBuilder<TextEditingValue>(
+      valueListenable: _controller,
+      builder: (context, value, _) => EngineerComposer(
+        key: const Key('engineer-file-ask'),
+        controller: _controller,
+        hintText: context.l10n.engineerFileAsk,
+        fieldKey: const Key('engineer-file-ask-field'),
+        sendKey: const Key('engineer-file-ask-send'),
+        maxLines: 4,
+        textInputAction: TextInputAction.send,
+        onSubmitted: (_) => _send(),
+        onSend: value.text.trim().isEmpty ? null : _send,
+        safeArea: false,
       ),
     );
   }
@@ -261,24 +310,14 @@ class EngineerFilePage extends ConsumerWidget {
     if (session == null && !canUndo) return const SizedBox.shrink();
     return SafeArea(
       top: false,
-      child: Padding(
-        padding: const EdgeInsets.all(AuraSpacing.md),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            if (session != null)
-              AuraButton(
-                key: const Key('engineer-file-ask'),
-                label: l10n.engineerFileAsk,
-                icon: Icons.chat_bubble_outline,
-                expand: true,
-                variant: AuraButtonVariant.secondary,
-                onPressed: () => _ask(context, session),
-              ),
-            if (canUndo) ...[
-              const SizedBox(height: AuraSpacing.sm),
-              AuraButton(
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          if (canUndo)
+            Padding(
+              padding: const EdgeInsetsDirectional.fromSTEB(AuraSpacing.md, AuraSpacing.sm, AuraSpacing.md, 0),
+              child: AuraButton(
                 key: const Key('engineer-file-undo'),
                 label: l10n.engineerFileUndoAction,
                 icon: Icons.undo,
@@ -286,21 +325,26 @@ class EngineerFilePage extends ConsumerWidget {
                 variant: AuraButtonVariant.destructive,
                 onPressed: () => unawaited(_undo(context, ref, session!)),
               ),
-            ],
-          ],
-        ),
+            ),
+          if (session != null)
+            _AskAuraComposer(onAsk: (question) => _ask(context, session, question))
+          else
+            const SizedBox(height: AuraSpacing.md),
+        ],
       ),
     );
   }
 
-  /// Back to the session with the file named in the message box, for the person to finish and send.
-  void _ask(BuildContext context, String session) {
-    final message = context.l10n.engineerFileAskMessage(target.path);
+  /// Back to the session, sending the question there with the file named, through the session
+  /// page's own send path (a refusal there leaves the question in its message box).
+  void _ask(BuildContext context, String session, String question) {
+    final message = '${context.l10n.engineerFileAskMessage(target.path)}$question';
     if (target.source == EngineerFileSource.cloud) {
       unawaited(context.push('/engineer-cloud-session/${Uri.encodeComponent(session)}',
-          extra: CloudSessionStart(message: message, send: false)));
+          extra: CloudSessionStart(message: message, send: true)));
     } else {
-      unawaited(context.push('/engineer-remote-session/${Uri.encodeComponent(session)}', extra: message));
+      unawaited(context.push('/engineer-remote-session/${Uri.encodeComponent(session)}',
+          extra: RemoteSessionStart(message: message, send: true)));
     }
   }
 

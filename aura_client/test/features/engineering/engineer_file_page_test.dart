@@ -8,6 +8,7 @@ import 'package:aura_client/core/network/aura_api_client.dart';
 import 'package:aura_client/features/engineering/data/engineer_file_repository.dart';
 import 'package:aura_client/features/engineering/presentation/cloud_session_page.dart' show CloudSessionStart;
 import 'package:aura_client/features/engineering/presentation/engineer_file_page.dart';
+import 'package:aura_client/features/engineering/presentation/engineer_remote_session_page.dart' show RemoteSessionStart;
 import 'package:aura_client/l10n/generated/app_localizations.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -199,7 +200,8 @@ void main() {
         GoRoute(
           path: '/engineer-remote-session/:id',
           builder: (_, state) {
-            pushed.add('ide ${state.pathParameters['id']} ${state.extra}');
+            final start = state.extra as RemoteSessionStart;
+            pushed.add('ide ${state.pathParameters['id']} send=${start.send} ${start.message}');
             return const Scaffold(body: Text('ide session'));
           },
         ),
@@ -317,23 +319,52 @@ void main() {
       expect(find.byKey(const Key('engineer-file-ask')), findsOneWidget);
     });
 
-    testWidgets('Ask Aura opens the cloud session with the file named in the box, not sent', (tester) async {
+    testWidgets('Ask Aura is a pill message box at the foot of the page, with the design\'s hint', (tester) async {
+      await pumpPage(tester, _Repo(cloudFile()), target);
+      final composer = find.byKey(const Key('engineer-file-ask'));
+      expect(composer, findsOneWidget);
+      expect(find.descendant(of: composer, matching: find.text(_l('en').engineerFileAsk)), findsOneWidget);
+      expect(find.widgetWithText(AuraButton, _l('en').engineerFileAsk), findsNothing, reason: 'no longer a full-width button');
+      final pill = tester.widget<Container>(find.byKey(const Key('engineer-composer')));
+      expect((pill.decoration! as BoxDecoration).borderRadius, BorderRadius.circular(AuraRadius.pill));
+      expect(
+        tester.getBottomLeft(composer).dy,
+        greaterThan(tester.getBottomLeft(find.byKey(const Key('engineer-file-undo'))).dy),
+        reason: 'the box is the last thing on the page',
+      );
+    });
+
+    testWidgets('an empty box sends nothing', (tester) async {
       final pushed = await pumpPage(tester, _Repo(cloudFile()), target);
-      await tester.tap(find.byKey(const Key('engineer-file-ask')));
+      expect(tester.widget<IconButton>(find.byKey(const Key('engineer-file-ask-send'))).onPressed, isNull);
+      await tester.enterText(find.byKey(const Key('engineer-file-ask-field')), '   ');
+      await tester.pump();
+      expect(tester.widget<IconButton>(find.byKey(const Key('engineer-file-ask-send'))).onPressed, isNull);
+      await tester.testTextInput.receiveAction(TextInputAction.send);
       await tester.pumpAndSettle();
-      expect(pushed.single, 'cloud s1 send=false ${_l('en').engineerFileAskMessage('src/a.js')}');
+      expect(pushed, isEmpty);
+    });
+
+    testWidgets('Ask Aura goes back to the cloud session and sends the question with the file named', (tester) async {
+      final pushed = await pumpPage(tester, _Repo(cloudFile()), target);
+      await tester.enterText(find.byKey(const Key('engineer-file-ask-field')), ' Why this limit? ');
+      await tester.pump();
+      await tester.tap(find.byKey(const Key('engineer-file-ask-send')));
+      await tester.pumpAndSettle();
+      expect(pushed.single, 'cloud s1 send=true ${_l('en').engineerFileAskMessage('src/a.js')}Why this limit?');
     });
   });
 
   group('an IDE session\'s file', () {
     const target = EngineerFileTarget.ide('i1', path: 'a.py', added: 1, removed: 0);
 
-    testWidgets('never offers Undo (the route is the cloud\'s); Ask goes to the IDE session', (tester) async {
+    testWidgets('never offers Undo (the route is the cloud\'s); Ask sends to the IDE session', (tester) async {
       final pushed = await pumpPage(tester, _Repo(const EngineerFile(path: 'a.py', diff: _diff, undoable: true)), target);
       expect(find.byKey(const Key('engineer-file-undo')), findsNothing);
-      await tester.tap(find.byKey(const Key('engineer-file-ask')));
+      await tester.enterText(find.byKey(const Key('engineer-file-ask-field')), 'Is this safe?');
+      await tester.testTextInput.receiveAction(TextInputAction.send);
       await tester.pumpAndSettle();
-      expect(pushed.single, 'ide i1 ${_l('en').engineerFileAskMessage('a.py')}');
+      expect(pushed.single, 'ide i1 send=true ${_l('en').engineerFileAskMessage('a.py')}Is this safe?');
     });
   });
 
