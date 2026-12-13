@@ -5,6 +5,7 @@ import 'package:aura_client/core/sync/sync_client.dart';
 import 'package:aura_client/core/database/database.dart' show ChatConversation;
 import 'package:aura_client/features/auth/presentation/auth_provider.dart';
 import 'package:aura_client/features/chat/data/chat_repository.dart';
+import 'package:aura_client/features/inbox/data/inbox_items.dart';
 import 'package:aura_client/l10n/generated/app_localizations.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
@@ -32,7 +33,7 @@ GoRouter _shellRouter(String initialLocation) => GoRouter(
       ],
     );
 
-Widget _app(GoRouter router) => ProviderScope(
+Widget _app(GoRouter router, {int waiting = 0}) => ProviderScope(
       // ShellLayout now carries SyncAlertBanner, which reads the parked
       // outbox count from the database. Left to the real provider that opens
       // sqlite and leaves a pending timer behind, which fails this test at
@@ -45,6 +46,8 @@ Widget _app(GoRouter router) => ProviderScope(
         conversationTitlesProvider.overrideWith((ref) => Stream.value(const {'s1': 'First chat'})),
         conversationSettingsProvider.overrideWith((ref) => Stream.value(const <String, ChatConversation>{})),
         authProvider.overrideWith(_SignedIn.new),
+        // The Inbox count on the menu reads the held approvals (chats and the server); none here.
+        inboxBadgeCountProvider.overrideWithValue(waiting),
       ],
       child: MaterialApp.router(
         theme: AuraThemeV2.light,
@@ -70,7 +73,7 @@ Future<void> _openSideMenu(WidgetTester tester) async {
 }
 
 void main() {
-  testWidgets('mobile shell: the side menu offers Chats, Projects and Code, not Today or Life Hub',
+  testWidgets('mobile shell: the side menu offers Inbox, Chats, Code, Plan and Library, not Today or Life Hub',
       (tester) async {
     tester.view.physicalSize = const Size(400, 800);
     tester.view.devicePixelRatio = 1;
@@ -83,9 +86,12 @@ void main() {
     expect(find.byType(NavigationRail), findsNothing);
 
     await _openSideMenu(tester);
-    expect(find.text('Chats'), findsOneWidget);
-    expect(find.text('Projects'), findsOneWidget);
-    expect(find.text('Code'), findsOneWidget);
+    for (final label in ['Inbox', 'Chats', 'Code', 'Plan', 'Library']) {
+      expect(find.text(label), findsOneWidget, reason: label);
+    }
+    // Projects and Tasks are tabs of Code and Plan now (simpler app layout).
+    expect(find.text('Projects'), findsNothing);
+    expect(find.text('Tasks'), findsNothing);
     expect(find.text('Copilot'), findsNothing);
     expect(find.text('Engineer'), findsNothing);
     expect(find.text('Today'), findsNothing);
@@ -136,7 +142,7 @@ void main() {
     final rect = tester.getRect(menu);
     expect(rect.left, 0);
     expect(rect.right, lessThan(360));
-    for (final name in ['new-chat', 'chats', 'projects', 'code', 'profile']) {
+    for (final name in ['new-chat', 'inbox', 'chats', 'code', 'plan', 'library', 'profile']) {
       final item = tester.getRect(find.byKey(ValueKey('side-menu-$name')));
       expect(item.left, greaterThanOrEqualTo(rect.left), reason: name);
       expect(item.right, lessThanOrEqualTo(rect.right), reason: name);
@@ -146,7 +152,7 @@ void main() {
     expect(tester.widget<SideMenuItem>(find.byKey(const ValueKey('side-menu-code'))).selected, isFalse);
   });
 
-  testWidgets('a wide window keeps the rail, renamed Chats, Code and Settings', (tester) async {
+  testWidgets('a wide window keeps the rail: Inbox, Chats, Code, Plan, Library and Settings', (tester) async {
     tester.view.physicalSize = const Size(1200, 800);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.resetPhysicalSize);
@@ -157,15 +163,23 @@ void main() {
     expect(find.byType(NavigationRail), findsOneWidget);
     expect(find.byType(Drawer), findsNothing);
     final rail = find.byType(NavigationRail);
-    for (final label in [_en.sideMenuChats, _en.sideMenuCode, _en.sideMenuSettings]) {
+    for (final label in [
+      _en.sideMenuInbox,
+      _en.sideMenuChats,
+      _en.sideMenuCode,
+      _en.sideMenuPlan,
+      _en.sideMenuLibrary,
+      _en.sideMenuSettings,
+    ]) {
       expect(find.descendant(of: rail, matching: find.text(label)), findsOneWidget, reason: label);
     }
     expect(find.descendant(of: rail, matching: find.text('Copilot')), findsNothing);
     expect(find.descendant(of: rail, matching: find.text('You')), findsNothing);
-    expect(tester.widget<NavigationRail>(rail).selectedIndex, 2);
+    expect(tester.widget<NavigationRail>(rail).destinations, hasLength(6));
+    expect(tester.widget<NavigationRail>(rail).selectedIndex, 5);
   });
 
-  testWidgets('Ctrl+2 opens the second tab and Ctrl+/ shows the shortcut reference', (tester) async {
+  testWidgets('Ctrl+2 still opens Code and Ctrl+/ shows the shortcut reference', (tester) async {
     tester.view.physicalSize = const Size(1200, 800);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.resetPhysicalSize);
@@ -185,5 +199,34 @@ void main() {
     await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
     await tester.pumpAndSettle();
     expect(find.byKey(const ValueKey('shortcut-reference')), findsOneWidget);
+  });
+
+  testWidgets('the Inbox item counts what waits, on the rail and in the side menu', (tester) async {
+    tester.view.physicalSize = const Size(1200, 800);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+
+    await tester.pumpWidget(_app(_shellRouter('/chat'), waiting: 3));
+    await tester.pumpAndSettle();
+    final badge = find.byKey(const ValueKey('rail-inbox-count'));
+    expect(badge, findsOneWidget);
+    expect(find.descendant(of: badge, matching: find.text('3')), findsOneWidget);
+
+    tester.view.physicalSize = const Size(400, 800);
+    await tester.pumpAndSettle();
+    await _openSideMenu(tester);
+    final pill = find.byKey(const ValueKey('side-menu-inbox-count'));
+    expect(pill, findsOneWidget);
+    expect(find.descendant(of: pill, matching: find.text('3')), findsOneWidget);
+  });
+
+  testWidgets('nothing waiting: no count on the Inbox item', (tester) async {
+    tester.view.physicalSize = const Size(1200, 800);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+
+    await tester.pumpWidget(_app(_shellRouter('/chat')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('rail-inbox-count')), findsNothing);
   });
 }

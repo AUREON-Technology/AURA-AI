@@ -8,6 +8,7 @@ import 'package:aura_client/core/routing/router.dart';
 import 'package:aura_client/core/sync/sync_client.dart';
 import 'package:aura_client/features/chat/data/chat_repository.dart';
 import 'package:aura_client/l10n/generated/app_localizations.dart';
+import 'package:aura_client/features/inbox/data/inbox_items.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -18,6 +19,7 @@ final _en = lookupAppLocalizations(const Locale('en'));
 Widget _app(String start) => ProviderScope(
       overrides: [
         parkedOutboxCountProvider.overrideWith((ref) => Stream.value(0)),
+        inboxBadgeCountProvider.overrideWithValue(0),
         conversationsStreamProvider.overrideWith((ref) => Stream.value(const <String>[])),
         conversationTitlesProvider.overrideWith((ref) => Stream.value(const <String, String?>{})),
         conversationSettingsProvider.overrideWith((ref) => Stream.value(const <String, ChatConversation>{})),
@@ -53,11 +55,12 @@ Widget _app(String start) => ProviderScope(
 
 void main() {
   test('the pages with a floating button of their own are listed by route', () {
-    expect(ShellLayout.ownFloatingButtonPaths, ['/memory', '/custom-agents', '/life']);
-    for (final path in ['/memory', '/custom-agents', '/life', '/life/tasks']) {
+    // Library's tabs are Memory and Custom agents among others, so it counts as one of them.
+    expect(ShellLayout.ownFloatingButtonPaths, ['/memory', '/custom-agents', '/life', '/library']);
+    for (final path in ['/memory', '/custom-agents', '/life', '/life/tasks', '/library']) {
       expect(ShellLayout.hasOwnFloatingButton(path), isTrue, reason: path);
     }
-    for (final path in ['/settings', '/knowledge', '/memory-graph', '/chat']) {
+    for (final path in ['/settings', '/knowledge', '/memory-graph', '/chat', '/inbox', '/planner']) {
       expect(ShellLayout.hasOwnFloatingButton(path), isFalse, reason: path);
     }
   });
