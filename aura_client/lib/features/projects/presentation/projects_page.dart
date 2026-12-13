@@ -3,8 +3,6 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'package:aura_client/core/database/database.dart';
 import 'package:aura_client/core/design_system/design_system.dart';
-import '../../auth/presentation/auth_provider.dart';
-import '../../auth/presentation/sign_out_confirmation.dart';
 import '../data/project_providers.dart';
 import 'projects_view_model.dart';
 import 'package:aura_client/core/network/aura_failure.dart';
@@ -16,16 +14,21 @@ class ProjectsPage extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final authState = ref.watch(authProvider);
     final projectsAsync = ref.watch(projectsStreamProvider);
     ref.watch(projectCategoryFilterProvider);
     ref.watch(projectsViewModelProvider);
     final vm = ref.read(projectsViewModelProvider.notifier);
-    final user = authState.value;
     final palette = AuraPalette.of(context);
 
+    // MOB-12: an ordinary app bar with the page title, like Memory and Knowledge. The navigator
+    // gives it the back button when the page is pushed from Settings. Signing out and the
+    // greeting live in Settings and on Home, not on this page.
     return Scaffold(
       backgroundColor: palette.background,
+      appBar: AppBar(
+        backgroundColor: palette.background,
+        title: Text(context.l10n.projectsTitle),
+      ),
       body: Container(
         decoration: BoxDecoration(
           gradient: RadialGradient(
@@ -38,75 +41,23 @@ class ProjectsPage extends ConsumerWidget {
           ),
         ),
         child: SafeArea(
+          top: false,
           child: Padding(
-            padding: const EdgeInsets.all(24.0),
+            padding: const EdgeInsets.fromLTRB(24, 8, 24, 24),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Row(
-                  children: [
-                    if (user?.photoUrl != null)
-                      CircleAvatar(
-                        radius: 24,
-                        backgroundImage: NetworkImage(user!.photoUrl!),
-                      )
-                    else
-                      CircleAvatar(
-                        radius: 24,
-                        backgroundColor: palette.brand.withValues(alpha: 0.2),
-                        child: Icon(Icons.person, color: palette.brandOnSurfaceText),
-                      ),
-                    const SizedBox(width: 16),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            context.l10n.projectsWelcomeBack,
-                            style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                                  color: palette.textSecondary,
-                                ),
-                          ),
-                          Text(
-                            user?.displayName ?? context.l10n.projectsDefaultUserName,
-                            style: Theme.of(context).textTheme.titleLarge?.copyWith(
-                                  fontWeight: FontWeight.bold,
-                                ),
-                          ),
-                        ],
-                      ),
-                    ),
-                    IconButton(
-                      icon: Icon(Icons.logout, color: palette.danger),
-                      tooltip: context.l10n.signOut,
-                      onPressed: () => confirmAndSignOut(context, ref),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 32),
                 Wrap(
                   spacing: 12,
                   runSpacing: 12,
                   crossAxisAlignment: WrapCrossAlignment.center,
                   alignment: WrapAlignment.spaceBetween,
                   children: [
-                    Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          context.l10n.projectsTitle,
-                          style: Theme.of(context).textTheme.displayLarge?.copyWith(
-                                fontSize: 28,
-                                fontWeight: FontWeight.w900,
-                              ),
-                        ),
-                        Text(
-                          context.l10n.projectsSubtitle,
-                          style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                                color: palette.textSecondary,
-                              ),
-                        ),
-                      ],
+                    Text(
+                      context.l10n.projectsSubtitle,
+                      style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                            color: palette.textSecondary,
+                          ),
                     ),
                     FilledButton.icon(
                       onPressed: () => _showAddProjectDialog(context, ref, vm),
