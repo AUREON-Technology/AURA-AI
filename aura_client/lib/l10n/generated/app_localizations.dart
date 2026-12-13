@@ -17031,6 +17031,168 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Theme'**
   String get settingsSectionAppearanceTheme;
+
+  /// Tool chip: the call is running now
+  ///
+  /// In en, this message translates to:
+  /// **'Running'**
+  String get toolStateRunning;
+
+  /// Tool chip: the reply ended before the call's result arrived
+  ///
+  /// In en, this message translates to:
+  /// **'Not finished'**
+  String get toolStateNotFinished;
+
+  /// Tool chip: the call succeeded
+  ///
+  /// In en, this message translates to:
+  /// **'Done'**
+  String get toolStateDone;
+
+  /// Tool chip: the call ran and failed
+  ///
+  /// In en, this message translates to:
+  /// **'Failed'**
+  String get toolStateFailed;
+
+  /// Tool chip: the server did not allow the call
+  ///
+  /// In en, this message translates to:
+  /// **'Refused'**
+  String get toolStateRefused;
+
+  /// Tool chip: the call is held until the person approves it
+  ///
+  /// In en, this message translates to:
+  /// **'Awaiting approval'**
+  String get toolStateAwaitingApproval;
+
+  /// What a screen reader says for a tool chip
+  ///
+  /// In en, this message translates to:
+  /// **'{tool}, {state}'**
+  String toolStateSemantics(String tool, String state);
+
+  /// Why a tool call was refused: policy
+  ///
+  /// In en, this message translates to:
+  /// **'Not allowed for your account'**
+  String get toolRefusedPolicy;
+
+  /// Why a tool call was refused: the daily limit; localTime is the same moment on this device's clock
+  ///
+  /// In en, this message translates to:
+  /// **'Daily limit reached. Resets at 00:00 UTC ({localTime} your time)'**
+  String toolRefusedDailyCap(String localTime);
+
+  /// Settings row and page title: the tools AURA can use
+  ///
+  /// In en, this message translates to:
+  /// **'Tools'**
+  String get toolsTitle;
+
+  /// Subtitle of the Settings Tools row
+  ///
+  /// In en, this message translates to:
+  /// **'What AURA can use for you here'**
+  String get settingsToolsSubtitle;
+
+  /// Tools page: nothing is available
+  ///
+  /// In en, this message translates to:
+  /// **'No tools here yet'**
+  String get toolsEmptyTitle;
+
+  /// Tools page: nothing is available
+  ///
+  /// In en, this message translates to:
+  /// **'AURA has no tools it can use for you here right now.'**
+  String get toolsEmptyMessage;
+
+  /// Tools page: the list failed to load
+  ///
+  /// In en, this message translates to:
+  /// **'Could not load the tools'**
+  String get toolsLoadFailed;
+
+  /// Tools page: retry button
+  ///
+  /// In en, this message translates to:
+  /// **'Try again'**
+  String get toolsRetry;
+
+  /// Tools page: this tool always asks for approval
+  ///
+  /// In en, this message translates to:
+  /// **'Asks before it runs'**
+  String get toolsAsksBeforeRunning;
+
+  /// Tools page: approval only after third-party content was read
+  ///
+  /// In en, this message translates to:
+  /// **'Asks when the chat used outside content'**
+  String get toolsAsksOnOutsideContent;
+
+  /// Tool category heading
+  ///
+  /// In en, this message translates to:
+  /// **'Utilities'**
+  String get toolCategoryUtility;
+
+  /// Tool category heading
+  ///
+  /// In en, this message translates to:
+  /// **'Knowledge'**
+  String get toolCategoryKnowledge;
+
+  /// Tool category heading
+  ///
+  /// In en, this message translates to:
+  /// **'Memory'**
+  String get toolCategoryMemory;
+
+  /// Tool category heading
+  ///
+  /// In en, this message translates to:
+  /// **'Productivity'**
+  String get toolCategoryProductivity;
+
+  /// Tool category heading
+  ///
+  /// In en, this message translates to:
+  /// **'Communication'**
+  String get toolCategoryCommunication;
+
+  /// Tool category heading
+  ///
+  /// In en, this message translates to:
+  /// **'Development'**
+  String get toolCategoryDevelopment;
+
+  /// Tool category heading
+  ///
+  /// In en, this message translates to:
+  /// **'Data'**
+  String get toolCategoryData;
+
+  /// Tool category heading
+  ///
+  /// In en, this message translates to:
+  /// **'Media'**
+  String get toolCategoryMedia;
+
+  /// Tool category heading
+  ///
+  /// In en, this message translates to:
+  /// **'System'**
+  String get toolCategorySystem;
+
+  /// Tool category heading for a category this app version does not know
+  ///
+  /// In en, this message translates to:
+  /// **'Other'**
+  String get toolCategoryOther;
 }
 
 class _AppLocalizationsDelegate

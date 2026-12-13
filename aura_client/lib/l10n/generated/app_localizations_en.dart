@@ -10097,4 +10097,91 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get settingsSectionAppearanceTheme => 'Theme';
+
+  @override
+  String get toolStateRunning => 'Running';
+
+  @override
+  String get toolStateNotFinished => 'Not finished';
+
+  @override
+  String get toolStateDone => 'Done';
+
+  @override
+  String get toolStateFailed => 'Failed';
+
+  @override
+  String get toolStateRefused => 'Refused';
+
+  @override
+  String get toolStateAwaitingApproval => 'Awaiting approval';
+
+  @override
+  String toolStateSemantics(String tool, String state) {
+    return '$tool, $state';
+  }
+
+  @override
+  String get toolRefusedPolicy => 'Not allowed for your account';
+
+  @override
+  String toolRefusedDailyCap(String localTime) {
+    return 'Daily limit reached. Resets at 00:00 UTC ($localTime your time)';
+  }
+
+  @override
+  String get toolsTitle => 'Tools';
+
+  @override
+  String get settingsToolsSubtitle => 'What AURA can use for you here';
+
+  @override
+  String get toolsEmptyTitle => 'No tools here yet';
+
+  @override
+  String get toolsEmptyMessage =>
+      'AURA has no tools it can use for you here right now.';
+
+  @override
+  String get toolsLoadFailed => 'Could not load the tools';
+
+  @override
+  String get toolsRetry => 'Try again';
+
+  @override
+  String get toolsAsksBeforeRunning => 'Asks before it runs';
+
+  @override
+  String get toolsAsksOnOutsideContent =>
+      'Asks when the chat used outside content';
+
+  @override
+  String get toolCategoryUtility => 'Utilities';
+
+  @override
+  String get toolCategoryKnowledge => 'Knowledge';
+
+  @override
+  String get toolCategoryMemory => 'Memory';
+
+  @override
+  String get toolCategoryProductivity => 'Productivity';
+
+  @override
+  String get toolCategoryCommunication => 'Communication';
+
+  @override
+  String get toolCategoryDevelopment => 'Development';
+
+  @override
+  String get toolCategoryData => 'Data';
+
+  @override
+  String get toolCategoryMedia => 'Media';
+
+  @override
+  String get toolCategorySystem => 'System';
+
+  @override
+  String get toolCategoryOther => 'Other';
 }

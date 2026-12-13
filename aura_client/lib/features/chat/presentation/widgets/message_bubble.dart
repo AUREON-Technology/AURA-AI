@@ -419,6 +419,7 @@ class MessageBubble extends ConsumerWidget {
                         toolCalls: toolCalls,
                         catalog: ref.watch(toolCatalogProvider).value ?? ToolCatalog.empty,
                         engineerRows: engineerLayout,
+                        live: isStreaming,
                       ),
                     ],
                     if (turnMeta.steps.isNotEmpty) ...[
