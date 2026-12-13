@@ -29,6 +29,7 @@ import 'empty_answer_retry_card.dart';
 import 'engineer_confirmation_card.dart';
 import 'feedback_sheet.dart';
 import 'persona_badge.dart';
+import 'skill_proposal_card.dart';
 import 'incomplete_plan_notice.dart';
 import 'loop_notes_row.dart';
 import 'step_log_panel.dart';
@@ -51,10 +52,16 @@ class MessageBubble extends ConsumerWidget {
     required this.isUser,
     this.userPrompt,
     this.engineerApproval = false,
+    this.engineerLayout = false,
   });
 
   /// Whether this bubble's approval card uses the Engineer tab's wording.
   final bool engineerApproval;
+
+  /// The Code screens' look (navy design): the reply as plain text on the page rather than in a
+  /// card, its tool calls as rows, and the person's message as a flat rounded bubble. Copilot keeps
+  /// the chat look.
+  final bool engineerLayout;
 
   List<String> _decodeCitations() {
     final raw = message.citationsJson;
@@ -149,6 +156,15 @@ class MessageBubble extends ConsumerWidget {
       ),
     );
   }
+
+  /// A reply sits in a card in the chat look, and straight on the page in the Code look.
+  Widget _replyFrame({required Widget child}) => engineerLayout
+      ? Padding(
+          key: const ValueKey('engineer-reply'),
+          padding: const EdgeInsets.symmetric(vertical: AuraSpacing.xs),
+          child: child,
+        )
+      : AuraCard(child: child);
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -276,12 +292,13 @@ class MessageBubble extends ConsumerWidget {
 
     return Align(
       alignment: isUser ? AlignmentDirectional.centerEnd : AlignmentDirectional.centerStart,
-      child: Container(
-        margin: const EdgeInsets.only(bottom: AuraSpacing.lg),
+      child: Padding(
+        padding: const EdgeInsets.only(bottom: AuraSpacing.lg),
+        child: ConstrainedBox(
         constraints: BoxConstraints(
           maxWidth:
               MediaQuery.of(context).size.width *
-              (isUser ? 0.75 : maxWidthFraction),
+              (isUser ? 0.75 : (engineerLayout ? 1.0 : maxWidthFraction)),
         ),
         child: isUser
             ? Container(
@@ -289,13 +306,16 @@ class MessageBubble extends ConsumerWidget {
                 decoration: BoxDecoration(
                   // Not brandGradient: that one is decorative and too light for body text (AA).
                   gradient: palette.userBubbleGradient,
-                  // The square "tail" corner sits on the side the bubble is aligned to (end).
-                  borderRadius: const BorderRadiusDirectional.only(
-                    topStart: Radius.circular(AuraRadius.lg),
-                    topEnd: Radius.circular(AuraRadius.lg),
-                    bottomStart: Radius.circular(AuraRadius.lg),
-                    bottomEnd: Radius.circular(0),
-                  ),
+                  // The square "tail" corner sits on the side the bubble is aligned to (end). The
+                  // Code look is a flat bubble, rounded all round.
+                  borderRadius: engineerLayout
+                      ? BorderRadius.circular(AuraRadius.xl)
+                      : const BorderRadiusDirectional.only(
+                          topStart: Radius.circular(AuraRadius.lg),
+                          topEnd: Radius.circular(AuraRadius.lg),
+                          bottomStart: Radius.circular(AuraRadius.lg),
+                          bottomEnd: Radius.circular(0),
+                        ),
                 ),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
@@ -304,37 +324,39 @@ class MessageBubble extends ConsumerWidget {
                       SentImagesView(
                         messageId: message.id,
                         imageCount: userImages.imageCount,
-                        foreground: palette.onBrand,
+                        foreground: palette.onUserBubble,
                       ),
                       const SizedBox(height: AuraSpacing.sm),
                     ],
                     Text(
                       userImages.text,
                       style: TextStyle(
-                        color: palette.onBrand,
+                        color: palette.onUserBubble,
                         fontSize: 15,
                         height: 1.4,
                       ),
                     ),
-                    const SizedBox(height: AuraSpacing.sm),
-                    Align(
-                      alignment: AlignmentDirectional.bottomEnd,
-                      child: Text(
-                        formattedTime,
-                        style: TextStyle(
-                          fontSize: 10,
-                          color: palette.onBrand.withValues(alpha: 0.85),
+                    if (!engineerLayout) ...[
+                      const SizedBox(height: AuraSpacing.sm),
+                      Align(
+                        alignment: AlignmentDirectional.bottomEnd,
+                        child: Text(
+                          formattedTime,
+                          style: TextStyle(
+                            fontSize: 10,
+                            color: palette.onUserBubble.withValues(alpha: 0.85),
+                          ),
                         ),
                       ),
-                    ),
+                    ],
                   ],
                 ),
               )
-            : AuraCard(
+            : _replyFrame(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    if (personaInfo != null) ...[
+                    if (personaInfo != null && !engineerLayout) ...[
                       PersonaBadge(label: personaInfo.$1, icon: personaInfo.$2),
                       const SizedBox(height: AuraSpacing.sm),
                     ],
@@ -396,6 +418,7 @@ class MessageBubble extends ConsumerWidget {
                       ToolCallChips(
                         toolCalls: toolCalls,
                         catalog: ref.watch(toolCatalogProvider).value ?? ToolCatalog.empty,
+                        engineerRows: engineerLayout,
                       ),
                     ],
                     if (turnMeta.steps.isNotEmpty) ...[
@@ -414,6 +437,20 @@ class MessageBubble extends ConsumerWidget {
                     if (!isStreaming) ...[
                       const SizedBox(height: AuraSpacing.sm),
                       _engineerApprovalCard(context, ref, turnMeta),
+                    ],
+                    // A skill found online for this request, waiting for the person's approval
+                    // (ADR-076). Approve on the newest reply runs the request again with it.
+                    if (!isStreaming && turnMeta.offersSkillProposal) ...[
+                      const SizedBox(height: AuraSpacing.sm),
+                      SkillProposalCard(
+                        proposal: turnMeta.skillProposal!,
+                        onResolved: () =>
+                            ref.read(chatRepositoryProvider).markSkillProposalResolved(message.id),
+                        onRunAgain: _isLatestTurn(ref) &&
+                                ref.watch(streamingMessageIdProvider(message.conversationId)) == null
+                            ? () => _retry(ref)
+                            : null,
+                      ),
                     ],
                     if (citations.isNotEmpty) ...[
                       const SizedBox(height: AuraSpacing.sm),
@@ -487,6 +524,7 @@ class MessageBubble extends ConsumerWidget {
                   ],
                 ),
               ),
+        ),
       ),
     );
   }

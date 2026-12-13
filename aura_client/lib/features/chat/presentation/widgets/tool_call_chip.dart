@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import '../../../../core/design_system/design_system.dart';
 import '../../../../l10n/l10n.dart';
 import '../../data/tool_catalog_repository.dart';
+import 'package:aura_client/features/engineering/presentation/engineer_tool_row.dart';
 
 const Map<String, IconData> _toolIcons = {
   'calculator': Icons.calculate_outlined,
@@ -31,7 +32,11 @@ class ToolCallChips extends StatelessWidget {
   final List<Map<String, dynamic>> toolCalls;
   final ToolCatalog catalog;
 
-  const ToolCallChips({super.key, required this.toolCalls, this.catalog = ToolCatalog.empty});
+  const ToolCallChips({super.key, required this.toolCalls, this.catalog = ToolCatalog.empty, this.engineerRows = false});
+
+  /// The Code screens' look: one [EngineerToolRow] per call (icon, verb, file chip, counts)
+  /// instead of a wrap of chips.
+  final bool engineerRows;
 
   @override
   Widget build(BuildContext context) {
@@ -44,6 +49,20 @@ class ToolCallChips extends StatelessWidget {
         ? toolCalls
         : toolCalls.where((c) => catalog[(c['name'] as String?) ?? 'tool'] != null).toList();
     if (shown.isEmpty) return const SizedBox.shrink();
+
+    if (engineerRows) {
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          for (final call in shown)
+            EngineerToolRow.fromToolCall(
+              call,
+              key: ValueKey('${call['name']}_${call.hashCode}'),
+              label: prettyToolName((call['name'] as String?) ?? 'tool'),
+            ),
+        ],
+      );
+    }
 
     return Wrap(
       spacing: AuraSpacing.sm,

@@ -43,6 +43,25 @@ class ServerApproval {
   }
 }
 
+/// One held call as `GET /approvals/{id}/preview` describes it: the tool and its one-line
+/// headline, never the arguments (AP-03).
+class HeldCallPreview {
+  const HeldCallPreview({required this.approvalId, required this.tool, required this.headline});
+
+  final String approvalId;
+  final String tool;
+  final String headline;
+
+  static HeldCallPreview? fromJson(Object? raw) {
+    if (raw is! Map) return null;
+    final id = raw['approval_id']?.toString();
+    if (id == null || id.isEmpty) return null;
+    final tool = raw['tool']?.toString() ?? '';
+    final headline = raw['headline']?.toString().trim() ?? '';
+    return HeldCallPreview(approvalId: id, tool: tool, headline: headline.isEmpty ? tool : headline);
+  }
+}
+
 class ServerApprovalsClient {
   ServerApprovalsClient(this._api);
 
@@ -53,6 +72,7 @@ class ServerApprovalsClient {
     final rows = body['approvals'];
     return (rows is List ? rows : const []).map(ServerApproval.fromJson).whereType<ServerApproval>().toList();
   }
+
 }
 
 final serverApprovalsClientProvider =
@@ -84,3 +104,19 @@ final serverApprovalExpiriesProvider = FutureProvider.autoDispose<Map<String, Da
     return const {};
   }
 }, retry: (_, _) => null);
+
+/// What a server-held turn would do, by the id of any of its calls (AP-03). Errors surface to the
+/// caller: a banner that cannot say what it is asking about must not offer Approve.
+final serverApprovalPreviewProvider =
+    FutureProvider.autoDispose.family<List<HeldCallPreview>, String>(
+  (ref, approvalId) async {
+    // Not on [ServerApprovalsClient]: several screens fake that interface and need no preview.
+    final body = await ref.read(auraApiClientProvider).json(
+          method: 'GET',
+          path: '/api/v3/approvals/${Uri.encodeComponent(approvalId)}/preview',
+        );
+    final rows = body['calls'];
+    return (rows is List ? rows : const []).map(HeldCallPreview.fromJson).whereType<HeldCallPreview>().toList();
+  },
+  retry: (_, _) => null,
+);

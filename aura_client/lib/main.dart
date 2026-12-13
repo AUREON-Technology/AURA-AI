@@ -104,7 +104,7 @@ void _warnIfAndroidDebugUsesLoopback() {
 }
 
 /// The light and dark themes and the product name of this build: the desktop IDE is
-/// "AURA AI IDE" in the grey-and-blue Engineer themes; phone and web are "AURA AI" in indigo.
+/// "AURA AI IDE" in the grey-and-blue Engineer themes; phone and web are "AURA AI" in navy.
 ({ThemeData light, ThemeData dark, String title}) appThemes({required bool desktopIde}) => desktopIde
     ? (light: AuraThemeV2.engineerLight, dark: AuraThemeV2.engineerDark, title: 'AURA AI IDE')
     : (light: AuraThemeV2.light, dark: AuraThemeV2.dark, title: 'AURA AI');

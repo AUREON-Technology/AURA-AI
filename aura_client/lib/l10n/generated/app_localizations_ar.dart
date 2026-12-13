@@ -646,23 +646,23 @@ class AppLocalizationsAr extends AppLocalizations {
       'اشرحلي الـ dependency injection بيشتغل إزاي';
 
   @override
-  String get chatSuggestHealthTitle => 'سجّل صحتك';
+  String get chatSuggestTaskTitle => 'ضيف مهمة';
 
   @override
-  String get chatSuggestHealthSubtitle =>
-      'سجّل المية اللي شربتها ومدة التمرين النهارده';
+  String get chatSuggestTaskSubtitle => 'دوّن حاجة محتاج تعملها وميعادها';
 
   @override
-  String get chatSuggestHealthPrompt => 'سجّل 500ml مية و30 دقيقة تمرين';
+  String get chatSuggestTaskPrompt => 'ذكّرني أكلم البنك يوم الخميس';
 
   @override
-  String get chatSuggestFinanceTitle => 'وضعك المالي';
+  String get chatSuggestWriteTitle => 'اكتب رسالة';
 
   @override
-  String get chatSuggestFinanceSubtitle => 'اعرض رصيدي الحالي وتوزيع مصاريفي';
+  String get chatSuggestWriteSubtitle => 'خلّيني أكتبلك إيميل أو رد قصير ومؤدب';
 
   @override
-  String get chatSuggestFinancePrompt => 'مصاريفي عاملة إيه الشهر ده؟';
+  String get chatSuggestWritePrompt =>
+      'ساعدني أكتب إيميل قصير أطلب فيه تأجيل اجتماع بكرة';
 
   @override
   String get chatSuggestMemoryTitle => 'ذاكرة الـ Agent';
@@ -1958,11 +1958,6 @@ class AppLocalizationsAr extends AppLocalizations {
       'سجّل دخولك في AURA الأول -- الربط محتاج جلسة شغّالة عشان يوافق بيها.';
 
   @override
-  String engineeringPairApprovalRejected(int status, String body) {
-    return 'الموافقة اترفضت: HTTP $status $body';
-  }
-
-  @override
   String get engineeringPaired => 'اتربط.';
 
   @override
@@ -2272,17 +2267,6 @@ class AppLocalizationsAr extends AppLocalizations {
   @override
   String automationsGmailImportedTask(String title) {
     return 'اتضافت المهمة: $title';
-  }
-
-  @override
-  String get automationsGmailSuggestedEvent => 'ميعاد مقترح للتقويم';
-
-  @override
-  String get automationsGmailScheduleEvent => 'ضيف الميعاد';
-
-  @override
-  String automationsGmailScheduledEvent(String title) {
-    return 'اتضاف الميعاد: $title';
   }
 
   @override
@@ -5004,7 +4988,7 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String get hostdRemoteControlExplanation =>
-      'لما تكون شغّالة، المهندس يقدر يشتغل على الفولدرات المسموح بيها على الكمبيوتر ده من موبايلك أو من الويب. كل تغيير وكل أمر لازم توافق عليه من الموبايل أو الويب الأول. تقدر تقفلها من هنا في أي وقت.';
+      'لما تكون شغّالة، المهندس يقدر يشتغل على الفولدرات المسموح بيها على الكمبيوتر ده من موبايلك أو من الويب. كل تغيير وكل أمر لازم توافق عليه الأول، من الموبايل أو الويب أو من هنا. تقدر تقفلها من هنا في أي وقت.';
 
   @override
   String get hostdRemoteControlConfirmTitle =>
@@ -5012,7 +4996,7 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String get hostdRemoteControlConfirmBody =>
-      'أي حد مسجّل دخول على حساب AURA بتاعك من موبايل أو من متصفح هيقدر يطلب من المهندس يقرا ويغيّر ويشغّل أوامر في الفولدرات المسموح بيها على الكمبيوتر ده. كل تغيير وكل أمر برضه هيستنى الموافقة على الجهاز اللي الطلب جاي منه. تقدر تقفل الخاصية دي من هنا في أي وقت.';
+      'أي حد مسجّل دخول على حساب AURA بتاعك من موبايل أو من متصفح هيقدر يطلب من المهندس يقرا ويغيّر ويشغّل أوامر في الفولدرات المسموح بيها على الكمبيوتر ده. كل تغيير وكل أمر برضه هيستنى موافقتك، على الجهاز اللي الطلب جاي منه أو من هنا. تقدر تقفل الخاصية دي من هنا في أي وقت.';
 
   @override
   String get hostdRemoteControlConfirmAllow => 'اسمح';
@@ -7867,7 +7851,7 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String get ideRemoteTerminalExplanation =>
-      'مقفولة تلقائيًا. لما تفتحها، أمر وافقت عليه من موبايل مربوط ممكن يشتغل في الترمنال على الكمبيوتر ده. تعديل الملفات حاجة منفصلة، وكل أمر لسه لازم توافق عليه من الموبايل الأول.';
+      'مقفولة تلقائيًا. لما تفتحها، أمر طلبه موبايل مربوط ممكن يشتغل في الترمنال على الكمبيوتر ده بعد ما توافق عليه. تعديل الملفات حاجة منفصلة، وكل أمر لسه لازم توافق عليه الأول، من الموبايل أو من هنا.';
 
   @override
   String get ideRemoteTerminalConfirmTitle =>
@@ -7875,7 +7859,7 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String get ideRemoteTerminalConfirmBody =>
-      'الموبايل المربوط هيقدر يطلب من المهندس يشغّل أوامر في الفولدرات المسموح بيها على الكمبيوتر ده. كل أمر لسه هيستنى موافقتك على الموبايل. تقدر تقفلها من هنا في أي وقت.';
+      'الموبايل المربوط هيقدر يطلب من المهندس يشغّل أوامر في الفولدرات المسموح بيها على الكمبيوتر ده. كل أمر لسه هيستنى موافقتك، من الموبايل أو من هنا. تقدر تقفلها من هنا في أي وقت.';
 
   @override
   String ideRemoteTerminalFailed(String error) {
@@ -7887,7 +7871,7 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String get ideRemoteApprovalEachExplanation =>
-      'مقفولة تلقائيًا. في أي فولدر مش موثوق، كل أمر أو تغيير ملف جاي من موبايل مربوط بيستنى موافقتك هنا كمان على طول. لما تفتحها، نفس الكلام بيحصل في الفولدرات الموثوقة كمان، فوق الموافقة على الموبايل. لو رفضت، الموبايل بيستلم رفض.';
+      'مقفولة تلقائيًا. في أي فولدر مش موثوق، كل أمر أو تغيير ملف جاي من موبايل مربوط بيستنى موافقتك هنا كمان على طول. لما تفتحها، نفس الكلام بيحصل في الفولدرات الموثوقة كمان، فوق الموافقة الأولى من الموبايل أو من هنا. لو رفضت، الموبايل بيستلم رفض.';
 
   @override
   String get ideRemoteKeyLabel => 'مفتاح الإقران';
@@ -7926,7 +7910,7 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String get ideRemoteApprovalNote =>
-      'كل أمر أو تعديل ملف يبدأ من الهاتف تتم الموافقة عليه على الهاتف أولًا. ويظل مفتاح \"السماح بالتحكم من أجهزة أخرى\" في هذا الكمبيوتر ساريًا.';
+      'كل أمر أو تعديل ملف يبدأ من الهاتف ينتظر موافقتك أولًا، على الهاتف أو هنا على الكمبيوتر. ويظل مفتاح \"السماح بالتحكم من أجهزة أخرى\" في هذا الكمبيوتر ساريًا.';
 
   @override
   String get engineerNotifTitle => 'الإشعارات';
@@ -8195,6 +8179,10 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String get engineerRemoteOffline => 'الكمبيوتر ده مش متصل. مفيش حاجة اتبعتت.';
+
+  @override
+  String get engineerRemoteControlOff =>
+      'التحكم عن بُعد مقفول على الكمبيوتر ده. مفيش حاجة اتبعتت. شغّل «اسمح بالتحكم من موبايلي ومن الويب» على الكمبيوتر.';
 
   @override
   String get engineerRemoteGone => 'الجلسة دي مبقتش متاحة.';
@@ -9855,4 +9843,252 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String get coreUnreachableChecking => 'بنشوف…';
+
+  @override
+  String get chatServerApprovalsPreviewFailed =>
+      'مش قادرين نعرض الإجراء ده هيعمل إيه دلوقتي، فمينفعش توافق عليه من هنا. تقدر ترفضه.';
+
+  @override
+  String get agentTaskDeclinedByYou =>
+      'انت رفضت الإجراءات الموقوفة، فالمهمة اتوقفت.';
+
+  @override
+  String get agentTaskDeniedSnack => 'اترفض. المهمة اتوقفت.';
+
+  @override
+  String skillProposalTitle(String name) {
+    return 'لقينا مهارة للطلب ده: $name';
+  }
+
+  @override
+  String skillProposalSource(String source) {
+    return 'من $source';
+  }
+
+  @override
+  String get skillProposalSafety =>
+      'بتتحفظ كنص بس، ومفيش حاجة فيها بتتشغّل أبدًا، وAURA مش هتستخدمها غير بعد ما توافق عليها.';
+
+  @override
+  String get skillProposalApproveAndRun => 'وافق وشغّل تاني';
+
+  @override
+  String get skillProposalApprove => 'وافق';
+
+  @override
+  String get skillProposalShow => 'اعرض المهارة';
+
+  @override
+  String get skillProposalDismiss => 'تجاهل';
+
+  @override
+  String get skillApprovedForNextTime =>
+      'تمت الموافقة. AURA هتستخدمها أول ما يجي طلب يناسبها.';
+
+  @override
+  String get skillsTitle => 'المهارات';
+
+  @override
+  String get settingsSkillsSubtitle => 'إزاي AURA بتتعامل مع كل نوع طلب';
+
+  @override
+  String get skillsExplainer =>
+      'AURA بتطابق كل طلب مع مهارة وبتوريك المهارة اللي استخدمتها كخطوة. مهارات AURA نفسها موجودة دايمًا. أي مهارة تتلاقى أونلاين مش بتتضاف غير بعد ما توافق عليها.';
+
+  @override
+  String get skillsOnlineSearchOn =>
+      'لما مفيش مهارة تناسب، AURA بتدوّر في المصادر اللي صاحب السيرفر حددها.';
+
+  @override
+  String get skillsMatchingOff => 'مطابقة المهارات مقفولة على السيرفر ده.';
+
+  @override
+  String get skillsPendingHeading => 'مستنية موافقتك';
+
+  @override
+  String get skillsApprovedHeading => 'المهارات اللي وافقت عليها';
+
+  @override
+  String get skillsApprovedEmpty => 'لسه موافقتش على أي مهارة.';
+
+  @override
+  String get skillsLibraryHeading => 'مهارات AURA';
+
+  @override
+  String get skillsRemove => 'شيل';
+
+  @override
+  String skillsRemoveTitle(String name) {
+    return 'تشيل $name؟';
+  }
+
+  @override
+  String get skillsRemoveBody =>
+      'AURA هتبطل تستخدمها. ولو اتلقت تاني، هنسألك تاني.';
+
+  @override
+  String get skillsRemoved => 'اتشالت المهارة.';
+
+  @override
+  String get codeRunningOnDesktop => 'شغالة على الكمبيوتر بتاعك';
+
+  @override
+  String get codeToolRead => 'قرأ';
+
+  @override
+  String get codeToolEdited => 'عدّل';
+
+  @override
+  String get codeToolCreated => 'عمل';
+
+  @override
+  String get codeToolRan => 'شغّل';
+
+  @override
+  String get codeToolListed => 'عرض';
+
+  @override
+  String get codeToolSearched => 'دوّر في';
+
+  @override
+  String codeToolCountsLabel(int added, int removed) {
+    return '$added سطر اتضاف و$removed اتشال';
+  }
+
+  @override
+  String codeToolAddedLabel(int added) {
+    return '$added سطر اتضاف';
+  }
+
+  @override
+  String get codeNeedsApproval => 'محتاجة موافقتك';
+
+  @override
+  String codeApprovalRunCommand(String command) {
+    return 'Aura عايز يشغّل $command.';
+  }
+
+  @override
+  String codeApprovalRunCommandDesktop(String command) {
+    return 'Aura عايز يشغّل $command على الكمبيوتر بتاعك.';
+  }
+
+  @override
+  String get codeNoProjectsMatch => 'مفيش مشاريع مطابقة';
+
+  @override
+  String codeProjectUpdated(String when) {
+    return 'اتحدّث $when';
+  }
+
+  @override
+  String get codeSearchProjects => 'دوّر في المشاريع';
+
+  @override
+  String get codeApprovalsSection => 'الموافقات';
+
+  @override
+  String get codeAskBeforeCommands => 'اسأل قبل تشغيل الأوامر';
+
+  @override
+  String get codePairNewDesktop => 'اربط كمبيوتر جديد';
+
+  @override
+  String get codePairRefused =>
+      'السيرفر مقبلش كود الربط ده. ابدأ الربط من الأول علشان تاخد كود جديد.';
+
+  @override
+  String get codeNotifSessionsSection => 'جلسات الكود';
+
+  @override
+  String get codeQuietMute => 'اكتم التنبيهات في المواعيد دي';
+
+  @override
+  String get codeQuietSchedule => 'المواعيد';
+
+  @override
+  String get codePairSignInAgain =>
+      'انتهت صلاحية تسجيل الدخول. سجّل الدخول مرة أخرى، ثم اربط هذا الكمبيوتر.';
+
+  @override
+  String get codePairServerProblem =>
+      'تعذّر على الخادم الموافقة على هذا الكمبيوتر الآن. حاول مرة أخرى بعد قليل.';
+
+  @override
+  String get codeAutoApproveBody => 'يعدّل Aura الملفات دون أن يسألك.';
+
+  @override
+  String get codeCopyPairCode => 'انسخ الرمز';
+
+  @override
+  String get codeGetPairCode => 'احصل على رمز ربط';
+
+  @override
+  String get codeProjectUpdatedJustNow => 'تم التحديث الآن';
+
+  @override
+  String get codeProjectUpdatedYesterday => 'تم التحديث أمس';
+
+  @override
+  String get codeNoProjectsMatchHint => 'جرّب اسمًا آخر، أو امسح البحث.';
+
+  @override
+  String get chatsListTitle => 'المحادثات';
+
+  @override
+  String get chatsListToday => 'النهارده';
+
+  @override
+  String get chatsListYesterday => 'إمبارح';
+
+  @override
+  String get chatsListEarlier => 'قبل كده';
+
+  @override
+  String get chatsListNewChat => 'محادثة جديدة';
+
+  @override
+  String get homeDisclaimer => 'AURA ممكن يغلط، فراجع الإجابات المهمة.';
+
+  @override
+  String get sideMenuChats => 'المحادثات';
+
+  @override
+  String get sideMenuProjects => 'المشاريع';
+
+  @override
+  String get sideMenuCode => 'الكود';
+
+  @override
+  String get sideMenuSettings => 'الإعدادات';
+
+  @override
+  String get sideMenuNewChat => 'محادثة جديدة';
+
+  @override
+  String get sideMenuRecents => 'الأخيرة';
+
+  @override
+  String get sideMenuNoRecents => 'مفيش محادثات لسه';
+
+  @override
+  String get sideMenuRecentsUnavailable => 'مقدرناش نحمّل المحادثات الأخيرة';
+
+  @override
+  String get sideMenuOpen => 'افتح القايمة';
+
+  @override
+  String get sideMenuSearch => 'ابحث';
+
+  @override
+  String get sideMenuOpenSettings => 'افتح الإعدادات';
+
+  @override
+  String get settingsPageTitle => 'الإعدادات';
+
+  @override
+  String get settingsEditProfile => 'عدّل الملف الشخصي';
+
+  @override
+  String get settingsSectionAppearanceTheme => 'الألوان';
 }

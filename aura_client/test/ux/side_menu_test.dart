@@ -1,0 +1,228 @@
+/// The phone side menu (navy redesign, PR 4; docs/plans/client-navy-redesign_plan.md decision 2):
+/// on a phone it replaces the bottom bar. These drive the app's real router on Android at phone
+/// width, so a destination that is not routed, or a page with no way back to the menu, shows up as
+/// what a person would see.
+library;
+
+import 'package:aura_client/core/database/database.dart' show ChatConversation;
+import 'package:aura_client/core/routing/router.dart';
+import 'package:aura_client/core/routing/side_menu.dart';
+import 'package:aura_client/core/routing/side_menu_scope.dart';
+import 'package:aura_client/features/chat/data/chat_repository.dart';
+import 'package:aura_client/features/settings/presentation/settings_page.dart';
+import 'package:aura_client/l10n/l10n.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:go_router/go_router.dart';
+
+import '../desktop/ide_app_harness.dart';
+
+const _phone = Size(400, 860);
+
+final _en = lookupAppLocalizations(const Locale('en'));
+final _ar = lookupAppLocalizations(const Locale('ar'));
+
+/// Twelve conversations, newest first; the third is archived.
+final _sessions = [for (var i = 1; i <= 12; i++) 'session_$i'];
+final _recentsOverrides = [
+  conversationsStreamProvider.overrideWith((ref) => Stream.value(_sessions)),
+  conversationTitlesProvider.overrideWith(
+    (ref) => Stream.value({for (final s in _sessions) s: 'Title of $s'}),
+  ),
+  conversationSettingsProvider.overrideWith(
+    (ref) => Stream.value({
+      'session_3': const ChatConversation(id: 'c3', conversationId: 'session_3', pinned: false, archived: true),
+    }),
+  ),
+];
+
+String _uri(GoRouter router) => router.routerDelegate.currentConfiguration.uri.toString();
+
+Finder _item(String name) => find.byKey(ValueKey('side-menu-$name'));
+
+bool _selected(WidgetTester tester, String name) => tester.widget<SideMenuItem>(_item(name)).selected;
+
+Future<void> _openMenu(WidgetTester tester) async {
+  await tester.tap(find.byKey(SideMenuButton.buttonKey).first);
+  await settle(tester);
+  expect(find.byKey(const ValueKey('side-menu')), findsOneWidget);
+}
+
+void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+  final app = IdeAppHarness()..register();
+
+  testWidgets('a phone has no bottom bar and no rail; the menu button opens the side menu', (tester) async {
+    await app.withApp(tester, TargetPlatform.android, size: _phone, (router, container) async {
+      expect(location(router), '/chat');
+      expect(find.byType(NavigationBar), findsNothing);
+      expect(find.byType(NavigationRail), findsNothing);
+
+      await _openMenu(tester);
+      for (final label in [_en.sideMenuNewChat, _en.sideMenuChats, _en.sideMenuProjects, _en.sideMenuCode]) {
+        expect(find.text(label), findsOneWidget, reason: label);
+      }
+      expect(find.text(_en.sideMenuRecents.toUpperCase()), findsOneWidget);
+      // The profile row: the signed-in person's initial and name.
+      expect(find.descendant(of: _item('profile'), matching: find.text('A')), findsWidgets);
+      expect(_selected(tester, 'chats'), isTrue);
+      expect(tester.takeException(), isNull);
+    });
+  });
+
+  testWidgets('each item opens its page and marks itself; the profile row opens Settings', (tester) async {
+    await app.withApp(tester, TargetPlatform.android, size: _phone, (router, container) async {
+      for (final (name, path) in [
+        ('projects', '/engineer-projects'),
+        ('code', '/engineer-history'),
+        ('chats', '/chat'),
+      ]) {
+        await _openMenu(tester);
+        await tester.tap(_item(name));
+        await settle(tester);
+        expect(location(router), path, reason: name);
+        // The menu closed, and the page has the button to open it again.
+        expect(find.byKey(const ValueKey('side-menu')), findsNothing, reason: name);
+        await _openMenu(tester);
+        expect(_selected(tester, name), isTrue, reason: name);
+        for (final other in {'chats', 'projects', 'code'}.difference({name})) {
+          expect(_selected(tester, other), isFalse, reason: '$name: $other');
+        }
+        Scaffold.of(tester.element(_item(name))).closeDrawer();
+        await settle(tester);
+      }
+
+      await _openMenu(tester);
+      await tester.tap(_item('profile'));
+      await settle(tester);
+      expect(location(router), '/settings');
+      expect(find.byType(SettingsPage), findsOneWidget);
+      expect(find.text(_en.settingsPageTitle), findsOneWidget);
+      // Settings is a destination too: its own AppBar carries the menu button, no extra bar.
+      expect(find.byKey(SideMenuButton.buttonKey), findsOneWidget);
+      expect(find.byKey(const ValueKey('side-menu-fallback-bar')), findsNothing);
+      tester.takeException();
+    });
+  });
+
+  testWidgets('Recents lists the newest unarchived chats, capped, and a tap opens one', (tester) async {
+    await app.withApp(tester, TargetPlatform.android, size: _phone, overrides: _recentsOverrides,
+        (router, container) async {
+      await _openMenu(tester);
+      final shown = [
+        for (final s in _sessions)
+          if (find.byKey(ValueKey('side-menu-recent-$s')).evaluate().isNotEmpty) s,
+      ];
+      expect(shown.length, kSideMenuRecentsLimit);
+      expect(shown, isNot(contains('session_3')), reason: 'archived');
+      expect(shown.first, 'session_1');
+      expect(find.text('Title of session_1'), findsOneWidget);
+
+      await tester.tap(find.byKey(const ValueKey('side-menu-recent-session_2')));
+      await settle(tester);
+      expect(location(router), '/chat');
+      expect(container.read(activeConversationIdProvider), 'session_2');
+    });
+  });
+
+  testWidgets('New chat starts a fresh conversation on the Chats page', (tester) async {
+    await app.withApp(tester, TargetPlatform.android, size: _phone, (router, container) async {
+      router.go('/engineer-history');
+      await settle(tester);
+      final before = container.read(activeConversationIdProvider);
+
+      await _openMenu(tester);
+      await tester.tap(_item('new-chat'));
+      await settle(tester);
+      expect(location(router), '/chat');
+      expect(container.read(activeConversationIdProvider), isNot(before));
+    });
+  });
+
+  testWidgets('a page reached with go gets a bar with the menu button; a pushed page keeps its back arrow',
+      (tester) async {
+    await app.withApp(tester, TargetPlatform.android, size: _phone, (router, container) async {
+      // Chats' Memory button and the command palette open pages this way.
+      router.go('/appearance');
+      await settle(tester);
+      expect(find.byKey(const ValueKey('side-menu-fallback-bar')), findsOneWidget);
+      await _openMenu(tester);
+      expect(_selected(tester, 'chats'), isFalse);
+
+      Scaffold.of(tester.element(_item('chats'))).closeDrawer();
+      await settle(tester);
+      router.go('/settings');
+      await settle(tester);
+      await tester.tap(find.text(_en.appearanceTitle).first);
+      await settle(tester);
+      expect(location(router), '/appearance');
+      expect(find.byType(BackButton), findsOneWidget);
+      expect(find.byKey(SideMenuButton.buttonKey), findsNothing);
+      expect(find.byKey(const ValueKey('side-menu-fallback-bar')), findsNothing);
+
+      await tester.tap(find.byType(BackButton));
+      await settle(tester);
+      expect(location(router), '/settings');
+    });
+  });
+
+  testWidgets('/you, the old address of Settings, opens /settings with its query', (tester) async {
+    await app.withApp(tester, TargetPlatform.android, size: _phone, (router, container) async {
+      router.go('/you');
+      await settle(tester);
+      expect(_uri(router), '/settings');
+      expect(find.byType(SettingsPage), findsOneWidget);
+
+      router.go('/you?from=you');
+      await settle(tester);
+      expect(_uri(router), '/settings?from=you');
+      tester.takeException();
+    });
+  });
+
+  test('youRedirect keeps the query and nothing else', () {
+    expect(youRedirect(Uri.parse('/you')), '/settings');
+    expect(youRedirect(Uri.parse('/you?from=you&tab=2')), '/settings?from=you&tab=2');
+  });
+
+  testWidgets('Ctrl+1, Ctrl+2 and Ctrl+3 still open Chats, Code and Settings on a phone', (tester) async {
+    await app.withApp(tester, TargetPlatform.android, size: _phone, (router, container) async {
+      for (final (key, path) in [
+        (LogicalKeyboardKey.digit2, '/engineer-history'),
+        (LogicalKeyboardKey.digit3, '/settings'),
+        (LogicalKeyboardKey.digit1, '/chat'),
+      ]) {
+        await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
+        await tester.sendKeyEvent(key);
+        await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
+        await settle(tester);
+        expect(location(router), path);
+      }
+      tester.takeException();
+    });
+  });
+
+  testWidgets('Arabic: the side menu opens from the right, in Arabic', (tester) async {
+    await app.withApp(tester, TargetPlatform.android, size: _phone, locale: const Locale('ar'),
+        (router, container) async {
+      await _openMenu(tester);
+      final menu = tester.getRect(find.byKey(const ValueKey('side-menu')));
+      expect(menu.right, _phone.width);
+      expect(menu.left, greaterThan(0));
+      expect(Directionality.of(tester.element(_item('chats'))), TextDirection.rtl);
+      for (final label in [_ar.sideMenuNewChat, _ar.sideMenuChats, _ar.sideMenuProjects, _ar.sideMenuCode]) {
+        expect(find.text(label), findsOneWidget, reason: label);
+      }
+      // Each item's icon is on its right, before its label in reading order.
+      final icon = tester.getCenter(find.descendant(of: _item('code'), matching: find.byIcon(Icons.code)));
+      final label = tester.getCenter(find.text(_ar.sideMenuCode));
+      expect(icon.dx, greaterThan(label.dx));
+
+      await tester.tap(_item('code'));
+      await settle(tester);
+      expect(location(router), '/engineer-history');
+      expect(tester.takeException(), isNull);
+    });
+  });
+}

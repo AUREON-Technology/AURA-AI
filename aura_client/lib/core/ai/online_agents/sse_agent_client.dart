@@ -12,6 +12,7 @@ import '../../network/aura_api_error.dart';
 import '../../security/device_validation_service.dart';
 import '../chat_model_choice.dart';
 import '../chat_plan_choice.dart';
+import '../chat_remote_relay.dart';
 import '../vision/chat_images.dart';
 import '../../../features/chat/data/turn_meta.dart';
 import 'llm_timeouts.dart';
@@ -207,6 +208,7 @@ Map<String, dynamic> chatStreamBody({
   String? workspaceRoot,
   bool desktopTaskIsolation = false,
   String? hostDeviceId,
+  String? remoteLinkId,
   Map<String, dynamic> modelFields = const {},
   bool confirmModelOverride = false,
   Map<String, dynamic> planFields = const {},
@@ -238,6 +240,9 @@ Map<String, dynamic> chatStreamBody({
     // Audit D1: the paired computer this desktop app runs on, so the Engineer acts here and on
     // no other computer the person paired. Omitted when unknown (phone, web, older daemons).
     "host_device_id": ?hostDeviceId,
+    // Remote Control: this turn relays a message the phone sent over that link, so the server runs
+    // it under the phone's rules (held side effects, the daemon's switches). Omitted otherwise.
+    "remote_link_id": ?remoteLinkId,
   };
 }
 
@@ -351,6 +356,8 @@ class SseAgentClient {
       final choice = await _ref.read(chatModelChoiceStoreProvider).load(sessionId);
       final confirmModelOverride = _ref.read(chatModelConfirmationsProvider.notifier).consume(sessionId);
       final planChoice = await _ref.read(chatPlanChoiceStoreProvider).load(sessionId);
+      // A phone message the IDE relays (Remote Control): consumed by exactly this send.
+      final remoteLinkId = _ref.read(chatRemoteRelaysProvider.notifier).consume(sessionId);
       final request = http.Request('POST', Uri.parse(_url));
       Future<void> applyAuth(http.Request req) async {
         req.headers['Content-Type'] = 'application/json';
@@ -379,6 +386,7 @@ class SseAgentClient {
         workspaceRoot: workspaceRoot,
         desktopTaskIsolation: desktopTaskIsolation,
         hostDeviceId: isDesktopApp ? localHostDeviceId(_ref, appBackendUrl: _backendUrl) : null,
+        remoteLinkId: remoteLinkId,
         modelFields: choice.toRequestFields(),
         confirmModelOverride: confirmModelOverride,
         planFields: planChoice.toRequestFields(),

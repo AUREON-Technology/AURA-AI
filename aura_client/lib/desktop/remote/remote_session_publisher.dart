@@ -36,6 +36,48 @@ class PublishedMessage {
   final String text;
 }
 
+/// One step of an agent's turn, as the IDE's chat shows it (`TurnStep`).
+class PublishedStep {
+  const PublishedStep({required this.stepId, this.status, this.label = ''});
+
+  /// The server's id for the step, unique within its turn only.
+  final String stepId;
+
+  /// The chat's status word; only the contract's five are sent, anything else as none.
+  final String? status;
+  final String label;
+}
+
+/// The steps of one turn, keyed by that turn's message id so ids from two turns never meet.
+class PublishedTurnSteps {
+  const PublishedTurnSteps({required this.messageId, required this.steps});
+
+  final String messageId;
+  final List<PublishedStep> steps;
+}
+
+const _stepStatuses = {'running', 'succeeded', 'failed', 'skipped', 'blocked'};
+
+/// The contract's step status for the chat's word: `done` is `succeeded`, a word it has no
+/// match for (`degraded`, an unknown one) is sent as none rather than guessed.
+String? remoteStepStatus(String? status) => switch (status) {
+  'done' => 'succeeded',
+  final s? when _stepStatuses.contains(s) => s,
+  _ => null,
+};
+
+final _notIdChar = RegExp(r'[^A-Za-z0-9._:-]');
+
+/// A `step_id` the server accepts (`[A-Za-z0-9._:-]{1,64}`) that is unique across turns: the
+/// turn's message id (shortened) and the step's own id.
+String remoteStepId(String messageId, String stepId) {
+  final turn = messageId.replaceAll(_notIdChar, '');
+  final step = stepId.replaceAll(_notIdChar, '');
+  final id =
+      '${turn.length > 16 ? turn.substring(0, 16) : turn}:${step.isEmpty ? 'step' : step}';
+  return id.length > 64 ? id.substring(0, 64) : id;
+}
+
 enum LinkHealth { active, idle }
 
 class LinkState {
@@ -65,6 +107,9 @@ class RemoteSessionPublisher {
   final Map<String, LinkState> _links = {};
   final Map<String, Set<String>> _sentMessages =
       {}; // "$link|$session" -> message ids
+  // "$link|$session" -> step_id -> "status|label" last sent, so a step goes again only when it
+  // changes.
+  final Map<String, Map<String, String>> _sentSteps = {};
   final Map<String, int> _commandCursor = {}; // "$link|$session" -> last seq
   // "$link|$session" pairs whose cursor was seeded past the server's backlog (see pollCommands).
   final Set<String> _cursorSeeded = {};
@@ -84,6 +129,7 @@ class RemoteSessionPublisher {
   void _drop(String linkId) {
     if (_links.remove(linkId) != null) {
       _sentMessages.removeWhere((k, _) => k.startsWith('$linkId|'));
+      _sentSteps.removeWhere((k, _) => k.startsWith('$linkId|'));
       _commandCursor.removeWhere((k, _) => k.startsWith('$linkId|'));
       _cursorSeeded.removeWhere((k) => k.startsWith('$linkId|'));
       _changed.add(null);
@@ -182,12 +228,17 @@ class RemoteSessionPublisher {
 
   /// Upserts the session, then sends the messages not yet sent for it, oldest first, at most
   /// [maxEventsPerCall] per call. A failed call leaves those messages unsent for next time.
+  ///
+  /// [steps] are the live steps of the turns worth showing (the one running and the newest
+  /// reply). A step is sent when it is new or its status or text changed, before its turn's
+  /// reply, so the phone shows the work and then its summary, as the IDE does.
   Future<void> publishSession({
     required String sessionId,
     required String projectId,
     required String title,
     required String status,
     required List<PublishedMessage> messages,
+    List<PublishedTurnSteps> steps = const [],
   }) async {
     for (final id in _activeLinkIds.toList()) {
       final key = '$id|$sessionId';
@@ -200,23 +251,56 @@ class RemoteSessionPublisher {
           title: title,
           status: status,
         );
-        final fresh = [
-          for (final m in messages)
-            if (!sent.contains(m.id) && m.text.trim().isNotEmpty) m,
-        ];
-        for (var i = 0; i < fresh.length; i += maxEventsPerCall) {
-          final batch = fresh.skip(i).take(maxEventsPerCall).toList();
-          await _client.postEvents(id, sessionId, [
-            for (final m in batch)
+        final sentSteps = _sentSteps.putIfAbsent(key, () => <String, String>{});
+        // Each pending event with what marks it sent once its call succeeds.
+        final pending = <(Map<String, dynamic>, void Function())>[];
+        final stepsByTurn = {for (final t in steps) t.messageId: t};
+        void addSteps(PublishedTurnSteps turn) {
+          for (final step in turn.steps) {
+            final stepId = remoteStepId(turn.messageId, step.stepId);
+            final status = remoteStepStatus(step.status);
+            final text = step.label.length > maxEventTextChars
+                ? step.label.substring(0, maxEventTextChars)
+                : step.label;
+            final mark = '${status ?? ''}|$text';
+            if (sentSteps[stepId] == mark) continue;
+            pending.add((
               {
-                'kind': 'message',
-                'role': m.role,
-                'text': m.text.length > maxEventTextChars
-                    ? m.text.substring(0, maxEventTextChars)
-                    : m.text,
+                'kind': 'step',
+                'step_id': stepId,
+                'status': ?status,
+                'text': text,
               },
+              () => sentSteps[stepId] = mark,
+            ));
+          }
+        }
+
+        for (final m in messages) {
+          if (sent.contains(m.id) || m.text.trim().isEmpty) continue;
+          final turn = stepsByTurn.remove(m.id);
+          if (turn != null) addSteps(turn);
+          pending.add((
+            {
+              'kind': 'message',
+              'role': m.role,
+              'text': m.text.length > maxEventTextChars
+                  ? m.text.substring(0, maxEventTextChars)
+                  : m.text,
+            },
+            () => sent.add(m.id),
+          ));
+        }
+        // A turn still running has no reply yet: its steps go on their own.
+        stepsByTurn.values.forEach(addSteps);
+        for (var i = 0; i < pending.length; i += maxEventsPerCall) {
+          final batch = pending.skip(i).take(maxEventsPerCall).toList();
+          await _client.postEvents(id, sessionId, [
+            for (final (e, _) in batch) e,
           ]);
-          sent.addAll(batch.map((m) => m.id));
+          for (final (_, markSent) in batch) {
+            markSent();
+          }
         }
       } on Object {
         // Unsent ids stay out of `sent`, so they go next time.
@@ -273,7 +357,7 @@ class RemoteSessionPublisher {
               : _commandCursor[key]!;
           if (c.kind == 'message' && (c.text ?? '').trim().isNotEmpty ||
               c.kind == 'stop') {
-            _commands.add(c);
+            _commands.add(c.withLink(id));
           }
         }
       } on Object {

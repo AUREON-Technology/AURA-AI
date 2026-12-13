@@ -36,7 +36,7 @@ import json
 import secrets
 from dataclasses import dataclass, replace
 from datetime import datetime, timedelta, timezone
-from typing import Any, Mapping, Sequence
+from typing import Any, Callable, Mapping, Sequence
 
 from ..domain.approvals import ApprovalStatus, ToolApproval
 from ..domain.errors import ConfirmationInvalidError
@@ -159,6 +159,10 @@ class ResumedTurn:
     #: The custom agent the turn was held under (AG-022). It only ever narrows its base persona, so
     #: the resume re-applies it rather than trust the resuming request to name it again.
     custom_agent_id: str | None = None
+    #: Where the held turn came from (WP8): ``"remote"`` when it was started from the phone, the
+    #: web, or a phone message the IDE relayed. Re-applied on resume, so approving a phone-started
+    #: call at the desk still runs it under the phone's rules (the daemon's switches and approvals).
+    origin: str | None = None
     #: That agent as the kernel reloaded it, owner-scoped, just before the claim; ``None`` for a
     #: built-in persona. Set by the kernel, never read from the stored record.
     custom_agent: Any = None
@@ -176,6 +180,7 @@ class HeldTurn:
     workspace_root: str | None = None
     host_device_id: str | None = None
     custom_agent_id: str | None = None
+    origin: str | None = None
 
 
 class PendingConfirmationStore:
@@ -216,6 +221,7 @@ class PendingConfirmationStore:
         ttl_s: int | None = None,
         host_device_id: str | None = None,
         custom_agent_id: str | None = None,
+        origin: str | None = None,
     ) -> dict[str, str]:
         """Store the pending turn; return ``{call_id: approval_id}`` for each held call.
 
@@ -250,6 +256,7 @@ class PendingConfirmationStore:
             "workspace_root": workspace_root,
             "host_device_id": host_device_id,
             "custom_agent_id": custom_agent_id,
+            "origin": origin,
             # How long this record lives, so its claim key can be made to outlive it (ENG-B09).
             "ttl_s": hold_ttl_s,
             "plan": _plan_to_dict(plan),
@@ -349,7 +356,35 @@ class PendingConfirmationStore:
             workspace_root=record.get("workspace_root") or None,
             host_device_id=record.get("host_device_id") or None,
             custom_agent_id=record.get("custom_agent_id") or None,
+            origin=record.get("origin") or None,
         )
+
+    async def describe(
+        self, approval_ids: Sequence[str], *, user_id: str, session_id: str | None,
+        summarize: Callable[[str, Mapping[str, Any]], Mapping[str, Any]],
+    ) -> list[dict[str, Any]]:
+        """What each named held call would do, for a device that never received the turn (AP-03).
+
+        Read-only, with :meth:`peek`'s owner and session checks. Returns one entry per id --
+        ``{approval_id, tool, **summarize(tool, arguments)}`` -- ``summarize`` is the caller's
+        one-line description (``tools.confirmation_summary.describe_pending_call``, passed in so this
+        engine does not depend on ``tools``), never the raw arguments. Nothing is consumed or
+        executable from here.
+        """
+        token, nonces, record, by_nonce = await self._load(
+            approval_ids, user_id=user_id, session_id=session_id
+        )
+        steps = {s.id.value: s for s in _plan_from_dict(record["plan"]).steps}
+        out: list[dict[str, Any]] = []
+        for nonce in nonces:
+            entry = by_nonce[nonce]
+            step = steps.get(str(entry.get("step_id")))
+            out.append({
+                "approval_id": f"{_ID_PREFIX}.{token}.{nonce}",
+                "tool": entry["tool"],
+                **summarize(entry["tool"], dict(step.arguments) if step else {}),
+            })
+        return out
 
     async def claim(
         self,
@@ -389,6 +424,7 @@ class PendingConfirmationStore:
             workspace_root=record.get("workspace_root") or None,
             host_device_id=record.get("host_device_id") or None,
             custom_agent_id=record.get("custom_agent_id") or None,
+            origin=record.get("origin") or None,
         )
 
     # -- reject --------------------------------------------------------------------------

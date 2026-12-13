@@ -297,3 +297,30 @@ async def test_the_utterance_buffer_is_capped_in_bytes_not_only_in_frames() -> N
     events = await asyncio.wait_for(_until_speech_ended(), timeout=5.0)
     assert any(isinstance(e, dict) and e.get("type") == "speech_ended" for e in events)
     await session.close()
+
+
+@pytest.mark.anyio
+async def test_voice_reject_revokes_the_held_call_on_the_server() -> None:
+    """AP-01: a spoken "no" must refuse the hold, not only clear this session's copy."""
+    refused: list[tuple[str, ...]] = []
+
+    async def refuse(ids: Any) -> None:
+        refused.append(tuple(ids))
+
+    session = LiveVoiceSession(
+        stt=InMemoryStt(default="do it"), tts=InMemoryTts(), turn_streamer=_RecordingStreamer(),
+        user_id=UserId("u1"), session_id=SessionId("s1"),
+        nlp=NlpEngine(extract_entities=False), config=LiveVoiceConfig(hold_tts_until_done=True),
+        refuse=refuse,
+    )
+    await session.start()
+    await session._run_kernel_turn(message="create a task")
+    await session.reject()
+    assert refused == [("apr.tok.n1",)]
+    assert session._pending_approval_ids == ()
+
+    # Nothing held any more: a second "no" revokes nothing.
+    session.state = type(session.state).AWAITING_CONFIRMATION
+    await session.reject()
+    assert len(refused) == 1
+    await session.close()

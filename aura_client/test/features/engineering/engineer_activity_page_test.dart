@@ -5,6 +5,11 @@ import 'package:aura_client/core/ai/engineer/engineer_workspaces.dart';
 import 'package:aura_client/core/ai/engineer/workspaces_panel.dart';
 import 'package:aura_client/core/design_system/design_system.dart';
 import 'package:aura_client/core/routing/router.dart';
+import 'package:aura_client/core/routing/side_menu.dart';
+import 'package:aura_client/core/routing/side_menu_scope.dart';
+import 'package:aura_client/core/database/database.dart' show ChatConversation;
+import 'package:aura_client/features/auth/presentation/auth_provider.dart';
+import 'package:aura_client/features/chat/data/chat_repository.dart';
 import 'package:aura_client/core/sync/sync_client.dart';
 import 'package:aura_client/features/engineering/data/engineer_run_repository.dart';
 import 'package:aura_client/features/engineering/presentation/engineer_activity_page.dart';
@@ -15,6 +20,11 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_riverpod/misc.dart' show Override;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
+
+class _NoProfile extends AuthNotifier {
+  @override
+  Future<UserProfile?> build() async => null;
+}
 
 final AppLocalizations _en = lookupAppLocalizations(const Locale('en'));
 
@@ -209,12 +219,27 @@ void main() {
         ],
       );
       await tester.pumpWidget(ProviderScope(
-        overrides: [parkedOutboxCountProvider.overrideWith((ref) => Stream.value(0))],
-        child: MaterialApp.router(theme: AuraThemeV2.light, routerConfig: router),
+        overrides: [
+          parkedOutboxCountProvider.overrideWith((ref) => Stream.value(0)),
+          // What the phone side menu reads.
+          conversationsStreamProvider.overrideWith((ref) => Stream.value(const <String>[])),
+          conversationTitlesProvider.overrideWith((ref) => Stream.value(const <String, String?>{})),
+          conversationSettingsProvider.overrideWith((ref) => Stream.value(const <String, ChatConversation>{})),
+          authProvider.overrideWith(_NoProfile.new),
+        ],
+        child: MaterialApp.router(
+          theme: AuraThemeV2.light,
+          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          supportedLocales: AppLocalizations.supportedLocales,
+          routerConfig: router,
+        ),
       ));
       await tester.pumpAndSettle();
 
-      expect(tester.widget<NavigationBar>(find.byType(NavigationBar)).selectedIndex, 1);
+      // A page reached with go: the shell's bar carries the menu button, and the menu marks Code.
+      await tester.tap(find.byKey(SideMenuButton.buttonKey));
+      await tester.pumpAndSettle();
+      expect(tester.widget<SideMenuItem>(find.byKey(const ValueKey('side-menu-code'))).selected, isTrue);
     });
   }
 

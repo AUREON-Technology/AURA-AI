@@ -128,7 +128,7 @@ class _FolderPicker extends ConsumerWidget {
           value: selected,
           hint: Text(label),
           dropdownColor: palette.surface,
-          style: TextStyle(fontSize: 12, color: palette.textPrimary, fontFamily: 'Courier'),
+          style: AuraTypography.code(palette, fontSize: 12, color: palette.textPrimary),
           items: [
             for (final root in folders.roots)
               DropdownMenuItem(

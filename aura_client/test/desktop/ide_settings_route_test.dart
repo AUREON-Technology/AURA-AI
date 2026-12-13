@@ -85,7 +85,7 @@ void main() {
         await openAccount(tester);
         await tester.tap(settingsRow(l10n.ideSettingsAllAccount));
         await settle(tester);
-        expect(location(router), '/you');
+        expect(location(router), '/settings');
         expect(find.byType(SettingsPage), findsOneWidget);
 
         await tester.tap(find.text(l10n.settingsDesktopIdeTitle));

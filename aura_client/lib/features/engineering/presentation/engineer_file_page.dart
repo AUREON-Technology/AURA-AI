@@ -3,10 +3,12 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import 'package:aura_client/core/design_system/design_system.dart';
+import 'package:aura_client/core/locale/text_direction.dart';
 import 'package:aura_client/core/network/aura_failure.dart';
 import 'package:aura_client/core/network/aura_failure_view.dart';
 import 'package:aura_client/features/chat/presentation/widgets/sandbox_file_view.dart';
@@ -21,6 +23,53 @@ import 'engineer_changes_view.dart';
 String _baseName(String path) {
   final parts = path.split(RegExp(r'[\\/]+')).where((p) => p.isNotEmpty).toList();
   return parts.isEmpty ? path : parts.last;
+}
+
+/// Between the folder and the counts under the file name: punctuation, not words.
+const _separator = ' · ';
+
+/// The folder the file is in, with a trailing slash (`src/api/`), or empty at the top level.
+String _folderOf(String path) {
+  final parts = path.split(RegExp(r'[\\/]+')).where((p) => p.isNotEmpty).toList();
+  if (parts.length < 2) return '';
+  return '${parts.sublist(0, parts.length - 1).join('/')}/';
+}
+
+/// Changes and Full file as two segments in a rounded track, the open one filled.
+class _SegmentedTabs extends StatelessWidget {
+  const _SegmentedTabs({required this.labels});
+
+  final List<String> labels;
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = AuraPalette.of(context);
+    final text = Theme.of(context).textTheme.labelLarge;
+    return Container(
+      height: 44,
+      padding: const EdgeInsets.all(AuraSpacing.xs),
+      decoration: BoxDecoration(
+        color: palette.surface,
+        borderRadius: BorderRadius.circular(AuraRadius.md),
+        border: Border.all(color: palette.border),
+      ),
+      child: TabBar(
+        key: const Key('engineer-file-tabs'),
+        dividerColor: Colors.transparent,
+        indicatorSize: TabBarIndicatorSize.tab,
+        indicator: BoxDecoration(
+          color: palette.brandFill.withValues(alpha: 0.22),
+          borderRadius: BorderRadius.circular(AuraRadius.sm),
+        ),
+        labelColor: palette.textPrimary,
+        unselectedLabelColor: palette.textSecondary,
+        labelStyle: text?.copyWith(fontWeight: FontWeight.w600),
+        unselectedLabelStyle: text,
+        splashBorderRadius: BorderRadius.circular(AuraRadius.sm),
+        tabs: [for (final l in labels) Tab(height: 36, text: l)],
+      ),
+    );
+  }
 }
 
 class EngineerFilePage extends ConsumerWidget {
@@ -42,32 +91,83 @@ class EngineerFilePage extends ConsumerWidget {
             ? l10n.engineerChangeCountsUnknown(added)
             : l10n.engineerChangeCounts(added, removed);
 
+    final name = _baseName(target.path);
+    final folder = _folderOf(target.path);
+    final subtitleStyle = Theme.of(context).textTheme.bodySmall?.copyWith(color: palette.textSecondary);
+
     return DefaultTabController(
       length: 2,
       child: Scaffold(
         backgroundColor: palette.background,
         appBar: AppBar(
           backgroundColor: palette.background,
+          centerTitle: true,
           title: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
+            mainAxisSize: MainAxisSize.min,
             children: [
-              Text(_baseName(target.path), maxLines: 1, overflow: TextOverflow.ellipsis, key: const Key('engineer-file-name')),
-              if (target.path != _baseName(target.path))
-                Directionality(
-                  // A path reads left to right whatever the app language.
-                  textDirection: TextDirection.ltr,
-                  child: Text(
-                    target.path,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: AuraTypography.code(palette, color: palette.textSecondary, fontSize: 11),
-                  ),
+              Text(
+                name,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                key: const Key('engineer-file-name'),
+                style: AuraTypography.code(palette, fontSize: 15).copyWith(fontWeight: FontWeight.w600),
+              ),
+              if (folder.isNotEmpty || counts.isNotEmpty)
+                Row(
+                  key: const Key('engineer-file-subtitle'),
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    if (folder.isNotEmpty)
+                      Flexible(
+                        // A path reads left to right whatever the app language.
+                        child: LtrContent(
+                          child: Text(
+                            folder,
+                            key: const Key('engineer-file-folder'),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: subtitleStyle,
+                          ),
+                        ),
+                      ),
+                    if (folder.isNotEmpty && counts.isNotEmpty) Text(_separator, style: subtitleStyle),
+                    if (counts.isNotEmpty)
+                      Flexible(
+                        child: Text(
+                          counts,
+                          key: const Key('change-counts'),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: subtitleStyle,
+                        ),
+                      ),
+                  ],
                 ),
             ],
           ),
-          bottom: TabBar(
-            key: const Key('engineer-file-tabs'),
-            tabs: [Tab(text: l10n.engineerFileTabChanges), Tab(text: l10n.engineerFileTabFull)],
+          actions: [
+            Builder(
+              // Copies what the open tab shows: the diff, or the whole file where there is one.
+              builder: (context) => IconButton(
+                key: const Key('copy-diff'),
+                tooltip: l10n.engineerChangesCopy,
+                icon: const Icon(Icons.copy_outlined, size: 20),
+                onPressed: file == null
+                    ? null
+                    : () {
+                        final full = DefaultTabController.of(context).index == 1 && file.content != null;
+                        unawaited(Clipboard.setData(ClipboardData(text: full ? file.content! : file.diff)));
+                        AuraSnackbar.show(context, message: l10n.commonCopied, kind: AuraSnackbarKind.success);
+                      },
+              ),
+            ),
+          ],
+          bottom: PreferredSize(
+            preferredSize: const Size.fromHeight(52),
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(AuraSpacing.lg, 0, AuraSpacing.lg, AuraSpacing.sm),
+              child: _SegmentedTabs(labels: [l10n.engineerFileTabChanges, l10n.engineerFileTabFull]),
+            ),
           ),
         ),
         body: Column(
@@ -78,9 +178,10 @@ class EngineerFilePage extends ConsumerWidget {
                   children: [
                     ListView(
                       key: const Key('engineer-file-changes-tab'),
-                      padding: const EdgeInsets.all(AuraSpacing.lg),
+                      padding: const EdgeInsets.symmetric(vertical: AuraSpacing.md),
                       children: [
                         EngineerChangesBody(
+                          fileView: true,
                           counts: counts,
                           diff: async.whenData((f) => RunDiff(path: f.path, diff: f.diff, truncated: f.truncated)),
                           onRetry: () => ref.invalidate(engineerFileProvider(target)),
@@ -128,7 +229,7 @@ class EngineerFilePage extends ConsumerWidget {
               if (file.truncated)
                 Padding(
                   padding: const EdgeInsets.only(top: AuraSpacing.xs),
-                  child: Text(l10n.engineerFileFullCut, key: const Key('full-cut'), style: TextStyle(fontSize: 12, color: palette.warning)),
+                  child: Text(l10n.engineerFileFullCut, key: const Key('full-cut'), style: Theme.of(context).textTheme.bodySmall?.copyWith(color: palette.warning)),
                 ),
             ],
           );

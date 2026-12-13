@@ -26,7 +26,7 @@ import socket
 from collections import OrderedDict
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
-from typing import Any, Callable, Sequence
+from typing import Any, Callable, Collection, Sequence
 from urllib.parse import urlparse
 from zoneinfo import ZoneInfo
 
@@ -50,7 +50,7 @@ from .open._input import SourceRead, SourceReadError, is_pdf_bytes, read_source_
 from .media import build_media_tools
 from .open_exec import build_open_exec_tools
 from .open_workspace import FileReadLedger, build_open_workspace_tools, note_file_read as _note_read
-from .personal_os import personal_os_tools
+from .personal_os import creation_tools_for, personal_os_tools
 from .planning import find_calendar_slots, prioritize_tasks
 from .records import build_personal_os_crud_tools
 from .websearch import build_web_search_tool
@@ -1039,6 +1039,7 @@ def default_tools(
     advisory_max_age_days: int = 3,
     ops: Any = None,
     graph_store: Any = None,
+    hidden_record_kinds: Collection[str] = (),
 ) -> list[Tool]:
     """Assemble the tool set for a deployment.
 
@@ -1058,10 +1059,16 @@ def default_tools(
     container-wiring decision the tools themselves don't need to know about. MCP-bridged tools
     are *not* assembled here: discovering them is an async I/O call (``build_mcp_bridge_tools``),
     so ``Container.startup()`` registers them separately once the event loop is running.
+
+    ``hidden_record_kinds`` names personal-OS record kinds whose screen the app hides: the tools
+    that *create* such records (``propose_*`` and ``create_*``) are left out, so Copilot cannot
+    save what the person cannot see. Their list/update/delete tools stay. Empty (the default)
+    keeps every tool; the container passes ``ToolSettings.personal_os_hidden_kinds``.
     """
+    withheld = creation_tools_for(hidden_record_kinds)
     tools: list[Tool] = [
         calculator, current_datetime, prioritize_tasks, find_calendar_slots,
-        *personal_os_tools(),
+        *(t for t in personal_os_tools() if t.spec.name not in withheld),
     ]
     if knowledge_engine is not None:
         tools += build_knowledge_tools(knowledge_engine)
@@ -1073,7 +1080,9 @@ def default_tools(
 
         tools += build_session_tools(episodic_memory)
     if personal_os_store is not None:
-        tools += build_personal_os_crud_tools(personal_os_store)
+        tools += [
+            t for t in build_personal_os_crud_tools(personal_os_store) if t.spec.name not in withheld
+        ]
     # ADR-045: one ledger of what the agent last read or wrote, shared by read_file, the Engineer's
     # write_file/edit_file and check_file_staleness (in memory; a restart only loses baselines).
     read_ledger = read_ledger if read_ledger is not None else FileReadLedger()

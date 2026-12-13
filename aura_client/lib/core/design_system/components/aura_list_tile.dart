@@ -2,6 +2,22 @@ import 'package:flutter/material.dart';
 import '../aura_palette.dart';
 import '../tokens.dart';
 
+/// How the [AuraListTile]s under it draw their icon. The navy Settings and Appearance pages show
+/// a bare icon in the accent, as the design does; every other list keeps the icon in a tinted
+/// circle. An inherited style rather than a flag on each tile, so the tiles other widgets build
+/// inside those lists (the workspace row, the consent row) match their neighbours.
+class AuraListTileStyle extends InheritedWidget {
+  const AuraListTileStyle({super.key, this.bareIcon = true, required super.child});
+
+  final bool bareIcon;
+
+  static bool bareIconOf(BuildContext context) =>
+      context.dependOnInheritedWidgetOfExactType<AuraListTileStyle>()?.bareIcon ?? false;
+
+  @override
+  bool updateShouldNotify(AuraListTileStyle oldWidget) => oldWidget.bareIcon != bareIcon;
+}
+
 class AuraListTile extends StatelessWidget {
   final IconData icon;
   final Color? iconColor;
@@ -43,11 +59,14 @@ class AuraListTile extends StatelessWidget {
             ),
             child: Row(
               children: [
-                CircleAvatar(
-                  backgroundColor: color.withValues(alpha: 0.12),
-                  radius: 18,
-                  child: Icon(icon, color: color, size: 18),
-                ),
+                if (AuraListTileStyle.bareIconOf(context))
+                  SizedBox(width: 36, child: Icon(icon, color: color, size: 22))
+                else
+                  CircleAvatar(
+                    backgroundColor: color.withValues(alpha: 0.12),
+                    radius: 18,
+                    child: Icon(icon, color: color, size: 18),
+                  ),
                 const SizedBox(width: AuraSpacing.md),
                 Expanded(
                   child: Column(

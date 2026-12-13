@@ -60,6 +60,7 @@ class EngineerChangesBody extends StatelessWidget {
     required this.diff,
     required this.onRetry,
     this.showBasis = true,
+    this.fileView = false,
   });
 
   /// `+9 −2`, or empty when not known.
@@ -71,16 +72,23 @@ class EngineerChangesBody extends StatelessWidget {
   /// or the IDE reads the file itself.
   final bool showBasis;
 
+  /// The file view's look: no title row (the file view's app bar has the name, counts and Copy),
+  /// the diff edge to edge with a line-number gutter and tinted rows, and the words around it inset.
+  final bool fileView;
+
   @override
   Widget build(BuildContext context) {
     final l10n = context.l10n;
     final palette = AuraPalette.of(context);
     final async = diff;
+    // In the file view the diff runs edge to edge; everything around it keeps the page's margin.
+    Widget inset(Widget child) =>
+        fileView ? Padding(padding: const EdgeInsets.symmetric(horizontal: AuraSpacing.lg), child: child) : child;
     return Column(
       key: const Key('engineer-changes'),
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Row(
+        if (!fileView) Row(
           children: [
             Expanded(
               child: Text(l10n.engineerChangesTitle, style: Theme.of(context).textTheme.bodySmall?.copyWith(fontWeight: FontWeight.w600)),
@@ -96,12 +104,14 @@ class EngineerChangesBody extends StatelessWidget {
           ],
         ),
         async.when(
-          loading: () => const Padding(padding: EdgeInsets.all(AuraSpacing.md), child: LinearProgressIndicator()),
-          error: (e, _) => isSecretFileRefusal(e)
+          loading: () => fileView
+              ? const _DiffSkeleton()
+              : const Padding(padding: EdgeInsets.all(AuraSpacing.md), child: LinearProgressIndicator()),
+          error: (e, _) => inset(isSecretFileRefusal(e)
               ? Text(l10n.engineerChangesSecret, key: const Key('changes-secret'), style: TextStyle(color: palette.textSecondary))
-              : AuraFailureView(failure: AuraFailure.from(e), compact: true, onRetry: onRetry),
+              : AuraFailureView(failure: AuraFailure.from(e), compact: true, onRetry: onRetry)),
           data: (diff) => diff.diff.trim().isEmpty
-              ? Text(l10n.engineerChangesNone, key: const Key('changes-none'))
+              ? inset(Text(l10n.engineerChangesNone, key: const Key('changes-none')))
               : Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
@@ -115,7 +125,7 @@ class EngineerChangesBody extends StatelessWidget {
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
                               if (roomy)
-                                SegmentedButton<DiffLayout>(
+                                inset(SegmentedButton<DiffLayout>(
                                   key: const Key('diff-layout'),
                                   showSelectedIcon: false,
                                   segments: [
@@ -132,8 +142,10 @@ class EngineerChangesBody extends StatelessWidget {
                                   ],
                                   selected: {layout},
                                   onSelectionChanged: (s) => diffLayoutChoice.value = s.first,
-                                ),
-                              sideBySide ? SideBySideDiffView(diffText: diff.diff) : SandboxDiffView(diffText: diff.diff),
+                                )),
+                              sideBySide
+                                  ? inset(SideBySideDiffView(diffText: diff.diff))
+                                  : SandboxDiffView(diffText: diff.diff, lineNumbers: fileView),
                             ],
                           );
                         },
@@ -141,13 +153,45 @@ class EngineerChangesBody extends StatelessWidget {
                     ),
                     const SizedBox(height: AuraSpacing.xs),
                     if (diff.truncated)
-                      Text(l10n.engineerChangesCut, key: const Key('changes-cut'), style: TextStyle(fontSize: 12, color: palette.warning)),
+                      inset(Text(l10n.engineerChangesCut, key: const Key('changes-cut'), style: TextStyle(fontSize: 12, color: palette.warning))),
                     if (showBasis)
-                      Text(l10n.engineerChangesBasis, style: TextStyle(fontSize: 12, color: palette.textSecondary)),
+                      inset(Text(l10n.engineerChangesBasis, style: TextStyle(fontSize: 12, color: palette.textSecondary))),
                   ],
                 ),
         ),
       ],
     );
   }
+}
+
+/// Rows shaped like a diff while it loads: a short gutter and lines of varied length.
+class _DiffSkeleton extends StatelessWidget {
+  const _DiffSkeleton();
+
+  @override
+  Widget build(BuildContext context) => Padding(
+        key: const Key('changes-loading'),
+        padding: const EdgeInsets.symmetric(horizontal: AuraSpacing.lg, vertical: AuraSpacing.sm),
+        child: Column(
+          children: [
+            for (final f in const [0.6, 0.8, 0.45, 0.7, 0.55, 0.75])
+              Padding(
+                padding: const EdgeInsets.only(bottom: AuraSpacing.sm),
+                child: Row(
+                  children: [
+                    const AuraSkeleton(height: 12, width: 24),
+                    const SizedBox(width: AuraSpacing.md),
+                    Expanded(
+                      child: FractionallySizedBox(
+                        alignment: AlignmentDirectional.centerStart,
+                        widthFactor: f,
+                        child: const AuraSkeleton(height: 12),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+          ],
+        ),
+      );
 }

@@ -4,6 +4,7 @@ import 'package:drift/drift.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:uuid/uuid.dart';
+import 'package:aura_client/core/ai/chat_remote_relay.dart';
 import 'package:aura_client/core/database/database.dart';
 import 'package:aura_client/core/database/database_provider.dart';
 import 'package:aura_client/core/ai/online_agents/sse_agent_client.dart';
@@ -17,6 +18,7 @@ import 'package:aura_client/core/ai/engineer/engineer_consent_repository.dart';
 import 'package:aura_client/core/platform/page_lifecycle.dart';
 import 'active_agent.dart';
 import 'chat_connection_error.dart';
+import 'pending_action_types.dart';
 import 'server_approvals.dart';
 import 'turn_meta.dart';
 import '../../../core/ai/chat_model_choice.dart';
@@ -115,7 +117,10 @@ class PendingActions extends Notifier<List<dynamic>> {
   @override
   List<dynamic> build() => [];
   
-  void setActions(List<dynamic> actions) => state = actions;
+  /// Keeps only the actions the app has a screen for ([actionsWithScreen]): an older server, the
+  /// live voice session or a stored turn can still suggest a calendar, finance or health entry,
+  /// which would be saved where nobody can see it.
+  void setActions(List<dynamic> actions) => state = actionsWithScreen(actions);
   void clear() => state = [];
 }
 
@@ -503,6 +508,10 @@ class ChatRepository {
     // The person confirmed sending this chat's content to the model they chose although its data
     // ceiling is below it (answer to a `model_override_required` prompt). One send only.
     bool confirmModelOverride = false,
+    // Remote Control: the link this message came over from the phone, when the IDE relays it.
+    // The server then runs the turn under the phone's rules. One send only; a retry from the
+    // desk is the desk's own turn.
+    String? remoteLinkId,
     Future<void> Function()? onAccepted,
   }) async {
     if (_claimingSend.contains(conversationId) || _isStreaming(conversationId)) {
@@ -586,6 +595,11 @@ class ChatRepository {
     EngineerConsentPrompt? consentPrompt;
     ChatModelPrompt? modelPrompt;
     var answered = true;
+    // AP-02: the refusals below are raised before the server consumes a held turn (plan admission,
+    // consent, model choice, quota), so an approval resend that ends in one still holds its
+    // approval. Only `confirmation_invalid` and a finished turn mean it is spent or gone; for
+    // the others the card must stay, as it does for a connection failure.
+    var approvalUnspent = false;
     try {
       if (onAccepted != null) {
         try {
@@ -597,6 +611,7 @@ class ChatRepository {
       // The person's confirmation covers this one send: the stream client consumes it when it
       // builds the request, and it is cleared below whether or not it was.
       if (confirmModelOverride) _ref.read(chatModelConfirmationsProvider.notifier).add(conversationId);
+      if (remoteLinkId != null) _ref.read(chatRemoteRelaysProvider.notifier).set(conversationId, remoteLinkId);
       final sseOutcome = await _sendViaSse(
         message: userContent,
         sessionId: conversationId,
@@ -611,6 +626,17 @@ class ChatRepository {
         desktopTaskIsolation: effectiveIsolation,
       );
 
+      if (approvalIds.isNotEmpty) {
+        approvalUnspent = switch (sseOutcome.outcome) {
+          _SseSendOutcome.planLimit ||
+          _SseSendOutcome.consentRequired ||
+          _SseSendOutcome.quotaExhausted ||
+          _SseSendOutcome.modelOverrideRequired ||
+          _SseSendOutcome.modelUnavailable =>
+            true,
+          _ => false,
+        };
+      }
       if (sseOutcome.outcome == _SseSendOutcome.interrupted) {
         // Partial text, already saved and marked by `_sendViaSse`.
       } else if (sseOutcome.outcome == _SseSendOutcome.withheld) {
@@ -670,6 +696,7 @@ class ChatRepository {
     } finally {
       await _settleTurn(assistantMsgId);
       _ref.read(chatModelConfirmationsProvider.notifier).consume(conversationId);
+      _ref.read(chatRemoteRelaysProvider.notifier).consume(conversationId);
       _stoppedMessageIds.remove(assistantMsgId);
       _ref.read(streamingMessagesProvider.notifier).finish(conversationId, assistantMsgId);
     }
@@ -681,7 +708,8 @@ class ChatRepository {
     if (modelPrompt != null) {
       _ref.read(chatModelPromptProvider.notifier).request(modelPrompt);
     }
-    return answered;
+    // False for an approval resend whose approval is still unspent: callers keep the card.
+    return answered && !approvalUnspent;
   }
 
   /// Re-sends the turn of the assistant message [errorMessageId] -- a connection-error bubble,
@@ -1502,6 +1530,16 @@ class ChatRepository {
   // (so a chip appears while the turn is still streaming) and once more on `done` to flip
   // every call's `settled` flag -- there is no per-tool completion signal to key off of, so
   // "settled" means "the turn finished", not "this specific call finished".
+  /// Persists that the person answered [messageId]'s found skill (approved or dismissed), so the
+  /// reply no longer offers it, here or after a restart (ADR-076).
+  Future<void> markSkillProposalResolved(String messageId) async {
+    final row = await (_db.select(_db.messages)..where((m) => m.id.equals(messageId))).getSingleOrNull();
+    if (row == null) return;
+    final meta = TurnMeta.decode(row.turnMetaJson);
+    if (meta.skillProposal == null || meta.skillProposalResolved) return;
+    await _updateMessageTurnMeta(messageId, meta.copyWith(skillProposalResolved: true));
+  }
+
   Future<void> _updateMessageTurnMeta(String messageId, TurnMeta meta) async {
     await (_db.update(_db.messages)..where((m) => m.id.equals(messageId))).write(
       MessagesCompanion(

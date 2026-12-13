@@ -1293,6 +1293,29 @@ class SafetySettings:
         )
 
 
+#: Calendar, money and health have had no screen since Life Hub was hidden (2026-11-17).
+DEFAULT_PERSONAL_OS_HIDDEN_KINDS: tuple[str, ...] = ("calendar_event", "finance_record", "health_record")
+_PERSONAL_OS_RECORD_KINDS = frozenset({"task", "calendar_event", "finance_record", "health_record"})
+
+
+def _hidden_record_kinds() -> tuple[str, ...]:
+    """``AURA_PERSONAL_OS_HIDDEN_KINDS``: unset keeps the default, ``none`` (or empty) hides
+    nothing, and an unknown kind stops start-up rather than silently hiding nothing."""
+    raw = _env("PERSONAL_OS_HIDDEN_KINDS")
+    if raw is None:
+        return DEFAULT_PERSONAL_OS_HIDDEN_KINDS
+    kinds = tuple(k.strip().lower() for k in raw.split(",") if k.strip())
+    if kinds in ((), ("none",)):
+        return ()
+    unknown = sorted(set(kinds) - _PERSONAL_OS_RECORD_KINDS)
+    if unknown:
+        raise ValueError(
+            f"AURA_PERSONAL_OS_HIDDEN_KINDS has unknown kinds {unknown}; "
+            f"use any of {sorted(_PERSONAL_OS_RECORD_KINDS)} or 'none'"
+        )
+    return kinds
+
+
 @dataclass(frozen=True, slots=True)
 class ToolSettings:
     enabled: bool = True
@@ -1362,6 +1385,13 @@ class ToolSettings:
     #: ``strict`` (an operator who wants every side effect confirmed by default). ``autonomous``
     #: cannot be a default -- it is something a person opts into.
     autonomy_default: str = "standard"
+    #: Personal-OS record kinds whose screen the app hides: Copilot is not given the tools that
+    #: create them (``tools/personal_os.CREATION_TOOLS_BY_KIND``), so nothing is saved where the
+    #: person cannot see it. Listing, updating and deleting stay, and no saved record is touched.
+    #: Life Hub (calendar, money, health) was hidden on 2026-11-17; tasks get their screen back
+    #: (owner decision F-8, 2026-12-10), so they are not listed. ``AURA_PERSONAL_OS_HIDDEN_KINDS``
+    #: is a comma-separated list; ``none`` hides nothing (for when those screens come back).
+    personal_os_hidden_kinds: tuple[str, ...] = DEFAULT_PERSONAL_OS_HIDDEN_KINDS
 
     @classmethod
     def from_env(cls) -> "ToolSettings":
@@ -1388,6 +1418,7 @@ class ToolSettings:
             policy_file=(_env("TOOL_POLICY_FILE", "") or "").strip(),
             allow_autonomous_profile=_bool("AUTONOMY_ALLOW_AUTONOMOUS", False),
             autonomy_default=(_env("AUTONOMY_DEFAULT", "standard") or "standard").strip().lower(),
+            personal_os_hidden_kinds=_hidden_record_kinds(),
         )
 
 
@@ -1560,6 +1591,15 @@ class ObservabilitySettings:
     #: on user traffic or on someone calling readiness. One probe per interval across workers
     #: (shared cache); each costs one health request per provider. ``0`` turns probing off.
     metrics_provider_probe_interval_s: float = 60.0
+    #: How often each gateway worker probes every active provider in the background, so
+    #: ``/health/ready`` answers from that report instead of calling every provider itself. The
+    #: first probe runs at worker startup, which also opens each provider's connection before
+    #: traffic arrives. Readiness probes on its own only when the report is older than three
+    #: intervals (a stalled refresher). ``0`` restores a live probe on every readiness call.
+    #: Measured on Railway (Dec 2026): the live probe took readiness to 2.5-3.0 s after deploys,
+    #: past the 3 s synthetic check. Five minutes, not one, because each probe is one health request
+    #: per provider per worker against Groq's and Cloudflare's daily limits (owner's choice, Dec 2026).
+    readiness_provider_refresh_s: float = 300.0
     #: How long audit events and turn telemetry are kept (audit FSA-016). Both hold personal
     #: data (the audit actor is an email or subject, with a source IP; telemetry names a user's
     #: conversations) and were kept forever. ``0`` keeps rows indefinitely. The daily
@@ -1591,6 +1631,9 @@ class ObservabilitySettings:
             metrics_token=(_env("METRICS_TOKEN", "") or "").strip(),
             metrics_challenge=_bool("METRICS_CHALLENGE", False),
             metrics_provider_probe_interval_s=_float("METRICS_PROVIDER_PROBE_INTERVAL_S", 60.0, minimum=0.0),
+            readiness_provider_refresh_s=_float(
+                "READINESS_PROVIDER_REFRESH_S", 300.0, minimum=0.0, maximum=3600.0
+            ),
         )
 
 
@@ -2311,6 +2354,31 @@ class PushSettings:
             enabled=_bool("PUSH_ENABLED", False),
             fcm_credentials_file=_env("PUSH_FCM_CREDENTIALS_FILE", "") or "",
             include_detail=_bool("PUSH_INCLUDE_DETAIL", False),
+        )
+
+
+@dataclass(frozen=True, slots=True)
+class SkillSettings:
+    """Prompt-to-skill matching (ADR-076).
+
+    ``match`` is how a turn picks a skill: ``model`` (a short model call over a word-match
+    shortlist, the default), ``words`` (word overlap only, no call) or ``off``. ``sources`` are the
+    GitHub folders searched when nothing matches, as ``owner/repo`` or ``owner/repo/path``; empty
+    (the default) means no online search. What is found there waits for the person's approval and is
+    stored as text only.
+    """
+
+    match: str = "model"
+    match_timeout_s: float = 6.0
+    sources: tuple[str, ...] = ()
+
+    @classmethod
+    def from_env(cls) -> "SkillSettings":
+        d = cls()
+        return cls(
+            match=_choice("SKILL_MATCH", d.match, ("model", "words", "off")),
+            match_timeout_s=_float("SKILL_MATCH_TIMEOUT_S", d.match_timeout_s, minimum=0.5, maximum=60.0),
+            sources=_list("SKILL_SOURCES"),
         )
 
 
@@ -3562,6 +3630,7 @@ class AuraSettings:
     advisories: AdvisorySettings = field(default_factory=AdvisorySettings)
     push: PushSettings = field(default_factory=PushSettings)
     cloud_sessions: CloudSessionSettings = field(default_factory=CloudSessionSettings)
+    skills: SkillSettings = field(default_factory=SkillSettings)
     cloud_clone: CloudCloneSettings = field(default_factory=CloudCloneSettings)
     cloud_retention: CloudRetentionSettings = field(default_factory=CloudRetentionSettings)
     ops: OpsSettings = field(default_factory=OpsSettings)
@@ -3616,6 +3685,7 @@ class AuraSettings:
             advisories=AdvisorySettings.from_env(),
             push=PushSettings.from_env(),
             cloud_sessions=CloudSessionSettings.from_env(),
+            skills=SkillSettings.from_env(),
             cloud_clone=CloudCloneSettings.from_env(),
             cloud_retention=CloudRetentionSettings.from_env(),
             ops=OpsSettings.from_env(),

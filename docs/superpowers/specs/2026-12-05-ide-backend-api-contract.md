@@ -134,8 +134,14 @@ Event = { "kind": "message" | "step" | "output" | "file_change" | "status",
           "role": "user"|"assistant"|null,   // message only
           "text": "...",                      // message / step; <= 8000 chars
           "blocks": [OutputBlock],            // output, see section 5
-          "file": FileChange | null }         // file_change
+          "file": FileChange | null,          // file_change
+          "step_id": "..." | null,            // step only, optional: same id = same step, updated in place
+          "status": "running"|"succeeded"|"failed"|"skipped"|"blocked"|null }  // step only, optional
 ```
+
+A `step` event's `step_id` and `status` are stored as one `{"type": "step_state", ...}` block (any
+other blocks sent with a step are dropped), and the phone's event feed returns them at the top level.
+A step sent without them is shown as a plain line, as before (added 2026-12-12).
 
 `GET /remote/sessions/{session_id}` -> one `Session`.
 `GET /remote/sessions/{session_id}/events?after=<seq>&limit=100&wait_s=0..25` -> `{ events: [{ seq, at, ...Event }], last_seq }`.
@@ -143,7 +149,12 @@ Event = { "kind": "message" | "step" | "output" | "file_change" | "status",
 
 Phone -> IDE commands. `POST /remote/sessions/{session_id}/commands` body
 `{ kind: "message"|"stop", text?: string }` -> `201 { command_id, seq }` (refused `409 link_idle`;
-`409 desktop_offline` when the desktop is not online). The IDE reads
+`409 desktop_offline` when the desktop is not online; a `message`, never a `stop`, is refused
+`409 remote_control_disabled` unless that computer's daemon reports its Remote Control switch on,
+which fails closed when there is no daemon or its switch can't be read). The IDE relays a message
+as `POST /chat` with `remote_link_id: <link_id>`, which gives the turn the remote origin (the
+phone's policy hold, the daemon's Remote Control and terminal switches and its approvals); it
+also re-checks the daemon's switch itself and drops the message when it is off. The IDE reads
 `GET /remote/links/{link_id}/sessions/{session_id}/commands?after=<seq>&wait_s=0..25` ->
 `{ commands: [{ seq, command_id, kind, text, at }] }` and acknowledges nothing: it advances `after`.
 A phone `message` is shown in the IDE as a user message. **Approving is not a command**: it goes

@@ -48,7 +48,7 @@ class GithubBranchSummary extends StatelessWidget {
           const SizedBox(height: AuraSpacing.xs),
           Text(
             '$fromRef → $branch',
-            style: TextStyle(fontFamily: 'Courier', fontSize: 13, color: palette.textPrimary),
+            style: AuraTypography.code(palette, fontSize: 13, color: palette.textPrimary),
           ),
         ],
       ),

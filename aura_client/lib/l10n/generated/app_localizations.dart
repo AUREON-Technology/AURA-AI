@@ -1271,38 +1271,38 @@ abstract class AppLocalizations {
   /// Empty chat suggestion title
   ///
   /// In en, this message translates to:
-  /// **'Log Health'**
-  String get chatSuggestHealthTitle;
+  /// **'Add a Task'**
+  String get chatSuggestTaskTitle;
 
   /// Empty chat suggestion subtitle
   ///
   /// In en, this message translates to:
-  /// **'Log water intake and exercise duration for today'**
-  String get chatSuggestHealthSubtitle;
+  /// **'Note something to do and when it is due'**
+  String get chatSuggestTaskSubtitle;
 
   /// Prompt sent when the suggestion is tapped
   ///
   /// In en, this message translates to:
-  /// **'Log 500ml of water and 30 minutes of exercise'**
-  String get chatSuggestHealthPrompt;
+  /// **'Remind me to call the bank on Thursday'**
+  String get chatSuggestTaskPrompt;
 
   /// Empty chat suggestion title
   ///
   /// In en, this message translates to:
-  /// **'Financial Health'**
-  String get chatSuggestFinanceTitle;
+  /// **'Draft a Message'**
+  String get chatSuggestWriteTitle;
 
   /// Empty chat suggestion subtitle
   ///
   /// In en, this message translates to:
-  /// **'Show my current balance and expense distribution'**
-  String get chatSuggestFinanceSubtitle;
+  /// **'Get a short, polite email or reply written for you'**
+  String get chatSuggestWriteSubtitle;
 
   /// Prompt sent when the suggestion is tapped
   ///
   /// In en, this message translates to:
-  /// **'How are my expenses this month?'**
-  String get chatSuggestFinancePrompt;
+  /// **'Help me write a short email asking to move tomorrow\'s meeting'**
+  String get chatSuggestWritePrompt;
 
   /// Empty chat suggestion title
   ///
@@ -3566,12 +3566,6 @@ abstract class AppLocalizations {
   /// **'Sign in to AURA first -- pairing needs a valid session to approve with.'**
   String get engineeringPairSignInFirst;
 
-  /// Engineer daemon page: pairing error when the server rejected the approval; status is the HTTP code, body the raw server response
-  ///
-  /// In en, this message translates to:
-  /// **'Approval rejected: HTTP {status} {body}'**
-  String engineeringPairApprovalRejected(int status, String body);
-
   /// Engineer daemon page: snackbar after a successful pairing (device name unknown)
   ///
   /// In en, this message translates to:
@@ -4093,24 +4087,6 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Imported task: {title}'**
   String automationsGmailImportedTask(String title);
-
-  /// Automations Gmail tab: heading over a suggested calendar event
-  ///
-  /// In en, this message translates to:
-  /// **'Suggested Calendar Event'**
-  String get automationsGmailSuggestedEvent;
-
-  /// Automations Gmail tab: tooltip to add the suggested event to the calendar
-  ///
-  /// In en, this message translates to:
-  /// **'Schedule Event'**
-  String get automationsGmailScheduleEvent;
-
-  /// Automations Gmail tab: snackbar after adding the event
-  ///
-  /// In en, this message translates to:
-  /// **'Scheduled event: {title}'**
-  String automationsGmailScheduledEvent(String title);
 
   /// Automations Gmail tab: snackbar when fetching emails failed
   ///
@@ -8229,7 +8205,7 @@ abstract class AppLocalizations {
   /// One-line explanation under the remote-control toggle
   ///
   /// In en, this message translates to:
-  /// **'When on, the Engineer can work on this computer\'s granted folders from your phone or the web. Every change and command is approved on that device first. Turn it off here any time.'**
+  /// **'When on, the Engineer can work on this computer\'s granted folders from your phone or the web. Every change and command waits for your approval first, on that device or here. Turn it off here any time.'**
   String get hostdRemoteControlExplanation;
 
   /// Confirmation dialog title before remote control is turned on
@@ -8241,7 +8217,7 @@ abstract class AppLocalizations {
   /// Confirmation dialog body before remote control is turned on
   ///
   /// In en, this message translates to:
-  /// **'Anyone signed in to your AURA account on a phone or in a browser will be able to ask the Engineer to read, change and run commands in this computer\'s granted folders. Each change and command still waits for approval on that device. You can turn this off here at any time.'**
+  /// **'Anyone signed in to your AURA account on a phone or in a browser will be able to ask the Engineer to read, change and run commands in this computer\'s granted folders. Each change and command still waits for your approval, on that device or here. You can turn this off here at any time.'**
   String get hostdRemoteControlConfirmBody;
 
   /// Confirm button that turns remote control on
@@ -13201,7 +13177,7 @@ abstract class AppLocalizations {
   /// Settings > Remote Control: what the terminal switch does
   ///
   /// In en, this message translates to:
-  /// **'Off by default. When on, a command you approve on a paired phone can run in this computer\'s terminal. File edits are separate, and every command is still approved on the phone first.'**
+  /// **'Off by default. When on, a command a paired phone asks for can run in this computer\'s terminal once you approve it. File edits are separate, and every command is still approved first, on the phone or here.'**
   String get ideRemoteTerminalExplanation;
 
   /// Confirmation before turning the terminal switch on
@@ -13213,7 +13189,7 @@ abstract class AppLocalizations {
   /// Confirmation before turning the terminal switch on
   ///
   /// In en, this message translates to:
-  /// **'A paired phone will be able to ask the Engineer to run commands in this computer\'s granted folders. Each command is still approved on the phone first. You can turn this off here at any time.'**
+  /// **'A paired phone will be able to ask the Engineer to run commands in this computer\'s granted folders. Each command still waits for your approval, on the phone or here. You can turn this off here at any time.'**
   String get ideRemoteTerminalConfirmBody;
 
   /// Snackbar when the daemon refused or could not be reached
@@ -13231,7 +13207,7 @@ abstract class AppLocalizations {
   /// Settings > Remote Control: what the approval switch does
   ///
   /// In en, this message translates to:
-  /// **'Off by default. In a folder you have not trusted, every command or file change from a paired phone always waits for your approval here too. When this is on, the same applies in trusted folders, on top of the approval on the phone. Denying it sends the phone a refusal.'**
+  /// **'Off by default. In a folder you have not trusted, every command or file change from a paired phone always waits for your approval here too. When this is on, the same applies in trusted folders, on top of the first approval on the phone or here. Denying it sends the phone a refusal.'**
   String get ideRemoteApprovalEachExplanation;
 
   /// Remote Control dialog: key field label
@@ -13303,7 +13279,7 @@ abstract class AppLocalizations {
   /// Remote Control dialog: what pairing does not grant
   ///
   /// In en, this message translates to:
-  /// **'Every command or file change started from the phone is approved on the phone first. This computer\'s own \"allow control from other devices\" switch still applies.'**
+  /// **'Every command or file change started from the phone waits for your approval first, on the phone or here at the computer. This computer\'s own \"allow control from other devices\" switch still applies.'**
   String get ideRemoteApprovalNote;
 
   /// Phone Engineer tab
@@ -13773,6 +13749,12 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'That computer is offline. Nothing was sent.'**
   String get engineerRemoteOffline;
+
+  /// Phone Engineer tab: the computer's own Remote Control switch is off, so the phone's message was refused
+  ///
+  /// In en, this message translates to:
+  /// **'Remote control is off on that computer. Nothing was sent. Turn on \"Allow control from my phone and the web\" on the computer.'**
+  String get engineerRemoteControlOff;
 
   /// Phone Engineer tab
   ///
@@ -16605,6 +16587,450 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Checking…'**
   String get coreUnreachableChecking;
+
+  /// Server-held approvals banner (AP-03): the preview of the held calls could not be loaded; Approve stays off.
+  ///
+  /// In en, this message translates to:
+  /// **'AURA can\'t show what this would do right now, so it can\'t be approved from here. You can still decline it.'**
+  String get chatServerApprovalsPreviewFailed;
+
+  /// Task detail (AP-05): reason shown on a task whose held call the person refused.
+  ///
+  /// In en, this message translates to:
+  /// **'You declined the held actions, so the task was stopped.'**
+  String get agentTaskDeclinedByYou;
+
+  /// Task detail (AP-06): snackbar after Deny on a held call.
+  ///
+  /// In en, this message translates to:
+  /// **'Declined. The task was stopped.'**
+  String get agentTaskDeniedSnack;
+
+  /// No description provided for @skillProposalTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Found a skill for this: {name}'**
+  String skillProposalTitle(String name);
+
+  /// No description provided for @skillProposalSource.
+  ///
+  /// In en, this message translates to:
+  /// **'From {source}'**
+  String skillProposalSource(String source);
+
+  /// No description provided for @skillProposalSafety.
+  ///
+  /// In en, this message translates to:
+  /// **'It\'s kept as text only, nothing in it is ever run, and AURA uses it only after you approve it.'**
+  String get skillProposalSafety;
+
+  /// No description provided for @skillProposalApproveAndRun.
+  ///
+  /// In en, this message translates to:
+  /// **'Approve and run again'**
+  String get skillProposalApproveAndRun;
+
+  /// No description provided for @skillProposalApprove.
+  ///
+  /// In en, this message translates to:
+  /// **'Approve'**
+  String get skillProposalApprove;
+
+  /// No description provided for @skillProposalShow.
+  ///
+  /// In en, this message translates to:
+  /// **'Show skill'**
+  String get skillProposalShow;
+
+  /// No description provided for @skillProposalDismiss.
+  ///
+  /// In en, this message translates to:
+  /// **'Dismiss'**
+  String get skillProposalDismiss;
+
+  /// No description provided for @skillApprovedForNextTime.
+  ///
+  /// In en, this message translates to:
+  /// **'Approved. AURA will use it the next time a request fits.'**
+  String get skillApprovedForNextTime;
+
+  /// No description provided for @skillsTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Skills'**
+  String get skillsTitle;
+
+  /// No description provided for @settingsSkillsSubtitle.
+  ///
+  /// In en, this message translates to:
+  /// **'How AURA handles each kind of request'**
+  String get settingsSkillsSubtitle;
+
+  /// No description provided for @skillsExplainer.
+  ///
+  /// In en, this message translates to:
+  /// **'AURA matches each request to a skill and shows the one it used as a step. AURA\'s own skills are always there. A skill found online is added only after you approve it.'**
+  String get skillsExplainer;
+
+  /// No description provided for @skillsOnlineSearchOn.
+  ///
+  /// In en, this message translates to:
+  /// **'When no skill fits, AURA looks in the sources your server\'s owner listed.'**
+  String get skillsOnlineSearchOn;
+
+  /// No description provided for @skillsMatchingOff.
+  ///
+  /// In en, this message translates to:
+  /// **'Skill matching is turned off on this server.'**
+  String get skillsMatchingOff;
+
+  /// No description provided for @skillsPendingHeading.
+  ///
+  /// In en, this message translates to:
+  /// **'Waiting for your approval'**
+  String get skillsPendingHeading;
+
+  /// No description provided for @skillsApprovedHeading.
+  ///
+  /// In en, this message translates to:
+  /// **'Skills you approved'**
+  String get skillsApprovedHeading;
+
+  /// No description provided for @skillsApprovedEmpty.
+  ///
+  /// In en, this message translates to:
+  /// **'You haven\'t approved any skills yet.'**
+  String get skillsApprovedEmpty;
+
+  /// No description provided for @skillsLibraryHeading.
+  ///
+  /// In en, this message translates to:
+  /// **'AURA\'s skills'**
+  String get skillsLibraryHeading;
+
+  /// No description provided for @skillsRemove.
+  ///
+  /// In en, this message translates to:
+  /// **'Remove'**
+  String get skillsRemove;
+
+  /// No description provided for @skillsRemoveTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Remove {name}?'**
+  String skillsRemoveTitle(String name);
+
+  /// No description provided for @skillsRemoveBody.
+  ///
+  /// In en, this message translates to:
+  /// **'AURA stops using it. If it\'s found again, you\'ll be asked again.'**
+  String get skillsRemoveBody;
+
+  /// No description provided for @skillsRemoved.
+  ///
+  /// In en, this message translates to:
+  /// **'Skill removed.'**
+  String get skillsRemoved;
+
+  /// Phone Code screens (navy redesign)
+  ///
+  /// In en, this message translates to:
+  /// **'Running on your desktop'**
+  String get codeRunningOnDesktop;
+
+  /// Phone Code screens (navy redesign)
+  ///
+  /// In en, this message translates to:
+  /// **'Read'**
+  String get codeToolRead;
+
+  /// Phone Code screens (navy redesign)
+  ///
+  /// In en, this message translates to:
+  /// **'Edited'**
+  String get codeToolEdited;
+
+  /// Phone Code screens (navy redesign)
+  ///
+  /// In en, this message translates to:
+  /// **'Created'**
+  String get codeToolCreated;
+
+  /// Phone Code screens (navy redesign)
+  ///
+  /// In en, this message translates to:
+  /// **'Ran'**
+  String get codeToolRan;
+
+  /// Phone Code screens (navy redesign)
+  ///
+  /// In en, this message translates to:
+  /// **'Listed'**
+  String get codeToolListed;
+
+  /// Phone Code screens (navy redesign)
+  ///
+  /// In en, this message translates to:
+  /// **'Searched'**
+  String get codeToolSearched;
+
+  /// Phone Code screens (navy redesign)
+  ///
+  /// In en, this message translates to:
+  /// **'{added} lines added, {removed} removed'**
+  String codeToolCountsLabel(int added, int removed);
+
+  /// Phone Code screens (navy redesign)
+  ///
+  /// In en, this message translates to:
+  /// **'{added} lines added'**
+  String codeToolAddedLabel(int added);
+
+  /// Phone Code screens (navy redesign)
+  ///
+  /// In en, this message translates to:
+  /// **'Needs your approval'**
+  String get codeNeedsApproval;
+
+  /// Phone Code screens (navy redesign)
+  ///
+  /// In en, this message translates to:
+  /// **'Aura wants to run {command}.'**
+  String codeApprovalRunCommand(String command);
+
+  /// Phone Code screens (navy redesign)
+  ///
+  /// In en, this message translates to:
+  /// **'Aura wants to run {command} on your desktop.'**
+  String codeApprovalRunCommandDesktop(String command);
+
+  /// Phone Code screens (navy redesign)
+  ///
+  /// In en, this message translates to:
+  /// **'No projects match'**
+  String get codeNoProjectsMatch;
+
+  /// Phone Code screens (navy redesign)
+  ///
+  /// In en, this message translates to:
+  /// **'Updated {when}'**
+  String codeProjectUpdated(String when);
+
+  /// Phone Code screens (navy redesign)
+  ///
+  /// In en, this message translates to:
+  /// **'Search projects'**
+  String get codeSearchProjects;
+
+  /// Phone Code screens (navy redesign)
+  ///
+  /// In en, this message translates to:
+  /// **'Approvals'**
+  String get codeApprovalsSection;
+
+  /// Phone Code screens (navy redesign)
+  ///
+  /// In en, this message translates to:
+  /// **'Ask before running commands'**
+  String get codeAskBeforeCommands;
+
+  /// Phone Code screens (navy redesign)
+  ///
+  /// In en, this message translates to:
+  /// **'Pair a new desktop'**
+  String get codePairNewDesktop;
+
+  /// Phone Code screens (navy redesign)
+  ///
+  /// In en, this message translates to:
+  /// **'The server did not accept this pairing code. Start pairing again to get a new one.'**
+  String get codePairRefused;
+
+  /// Phone Code screens (navy redesign)
+  ///
+  /// In en, this message translates to:
+  /// **'Code sessions'**
+  String get codeNotifSessionsSection;
+
+  /// Phone Code screens (navy redesign)
+  ///
+  /// In en, this message translates to:
+  /// **'Mute alerts during these hours'**
+  String get codeQuietMute;
+
+  /// Phone Code screens (navy redesign)
+  ///
+  /// In en, this message translates to:
+  /// **'Schedule'**
+  String get codeQuietSchedule;
+
+  /// Phone Code screens (navy redesign)
+  ///
+  /// In en, this message translates to:
+  /// **'Your sign-in has run out. Sign in again, then pair this computer.'**
+  String get codePairSignInAgain;
+
+  /// Phone Code screens (navy redesign)
+  ///
+  /// In en, this message translates to:
+  /// **'The server could not approve this computer right now. Try again in a moment.'**
+  String get codePairServerProblem;
+
+  /// Phone Code screens (navy redesign)
+  ///
+  /// In en, this message translates to:
+  /// **'Aura edits files without asking.'**
+  String get codeAutoApproveBody;
+
+  /// Phone Code screens (navy redesign)
+  ///
+  /// In en, this message translates to:
+  /// **'Copy code'**
+  String get codeCopyPairCode;
+
+  /// Phone Code screens (navy redesign)
+  ///
+  /// In en, this message translates to:
+  /// **'Get a pairing code'**
+  String get codeGetPairCode;
+
+  /// Phone Code screens (navy redesign)
+  ///
+  /// In en, this message translates to:
+  /// **'Updated just now'**
+  String get codeProjectUpdatedJustNow;
+
+  /// Phone Code screens (navy redesign)
+  ///
+  /// In en, this message translates to:
+  /// **'Updated yesterday'**
+  String get codeProjectUpdatedYesterday;
+
+  /// Phone Code screens (navy redesign)
+  ///
+  /// In en, this message translates to:
+  /// **'Try another name, or clear the search.'**
+  String get codeNoProjectsMatchHint;
+
+  /// Heading of the chats list (the conversation list beside or in the drawer of Copilot).
+  ///
+  /// In en, this message translates to:
+  /// **'Chats'**
+  String get chatsListTitle;
+
+  /// Section header in the chats list over chats whose newest message is from today (local date). Upper case in English.
+  ///
+  /// In en, this message translates to:
+  /// **'TODAY'**
+  String get chatsListToday;
+
+  /// Section header in the chats list over chats whose newest message is from yesterday (local date). Upper case in English.
+  ///
+  /// In en, this message translates to:
+  /// **'YESTERDAY'**
+  String get chatsListYesterday;
+
+  /// Section header in the chats list over chats whose newest message is older than yesterday. Upper case in English.
+  ///
+  /// In en, this message translates to:
+  /// **'EARLIER'**
+  String get chatsListEarlier;
+
+  /// Pill button at the bottom of the chats list that starts a new conversation.
+  ///
+  /// In en, this message translates to:
+  /// **'New chat'**
+  String get chatsListNewChat;
+
+  /// Small line under the message box on the empty chat (Home) screen.
+  ///
+  /// In en, this message translates to:
+  /// **'AURA can make mistakes. Check important answers.'**
+  String get homeDisclaimer;
+
+  /// Side menu and wide-window rail: the chats destination (was Copilot)
+  ///
+  /// In en, this message translates to:
+  /// **'Chats'**
+  String get sideMenuChats;
+
+  /// Side menu: the read-only Code projects page
+  ///
+  /// In en, this message translates to:
+  /// **'Projects'**
+  String get sideMenuProjects;
+
+  /// Side menu and wide-window rail: the Code destination (was Engineer)
+  ///
+  /// In en, this message translates to:
+  /// **'Code'**
+  String get sideMenuCode;
+
+  /// Side menu and wide-window rail: the Settings destination (was You)
+  ///
+  /// In en, this message translates to:
+  /// **'Settings'**
+  String get sideMenuSettings;
+
+  /// Side menu: button that starts a new chat
+  ///
+  /// In en, this message translates to:
+  /// **'New chat'**
+  String get sideMenuNewChat;
+
+  /// Side menu: heading over the most recent conversations
+  ///
+  /// In en, this message translates to:
+  /// **'Recents'**
+  String get sideMenuRecents;
+
+  /// Side menu: shown under Recents when there are no conversations
+  ///
+  /// In en, this message translates to:
+  /// **'No chats yet'**
+  String get sideMenuNoRecents;
+
+  /// Side menu: shown under Recents when the conversation list failed to load
+  ///
+  /// In en, this message translates to:
+  /// **'Recent chats could not be loaded'**
+  String get sideMenuRecentsUnavailable;
+
+  /// Tooltip of the button that opens the phone side menu
+  ///
+  /// In en, this message translates to:
+  /// **'Open menu'**
+  String get sideMenuOpen;
+
+  /// Tooltip of the side menu's search button, which opens the command palette
+  ///
+  /// In en, this message translates to:
+  /// **'Search'**
+  String get sideMenuSearch;
+
+  /// Accessibility hint of the profile row at the bottom of the side menu
+  ///
+  /// In en, this message translates to:
+  /// **'Open settings'**
+  String get sideMenuOpenSettings;
+
+  /// Title of the Settings page (formerly You)
+  ///
+  /// In en, this message translates to:
+  /// **'Settings'**
+  String get settingsPageTitle;
+
+  /// Settings: line under the name in the profile header
+  ///
+  /// In en, this message translates to:
+  /// **'Edit profile'**
+  String get settingsEditProfile;
+
+  /// Appearance page: heading over the light, dark and system choices
+  ///
+  /// In en, this message translates to:
+  /// **'Theme'**
+  String get settingsSectionAppearanceTheme;
 }
 
 class _AppLocalizationsDelegate

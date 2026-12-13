@@ -102,6 +102,9 @@ class EngineerConfirmationCard extends ConsumerStatefulWidget {
 }
 
 class _EngineerConfirmationCardState extends ConsumerState<EngineerConfirmationCard> {
+  /// The longest command that still reads as part of the approval sentence.
+  static const _headlineCommandMax = 60;
+
   final Set<String> _deselected = {};
   final _feedback = TextEditingController();
   bool _giving = false;
@@ -240,17 +243,48 @@ class _EngineerConfirmationCardState extends ConsumerState<EngineerConfirmationC
             null => null,
           };
 
-    return Padding(
-      padding: const EdgeInsets.symmetric(vertical: AuraSpacing.sm),
-      child: AuraCard(
-        child: Column(
+    final palette = AuraPalette.of(context);
+    final codeLook = widget.approveDeny;
+    // Only a short one-line command goes in the sentence; a long or multi-line one keeps its own
+    // wrapping block below, so it is always shown whole.
+    final rawCommand = pending.length == 1 && pending.single.tool == 'run_command'
+        ? (pending.single.arguments['command'] as Object?)?.toString().trim()
+        : null;
+    final command = codeLook &&
+            rawCommand != null &&
+            rawCommand.isNotEmpty &&
+            rawCommand.length <= _headlineCommandMax &&
+            !rawCommand.contains('\n')
+        ? rawCommand
+        : null;
+    // The sentence says all the plain run-command row would, so that row is left out; a call the
+    // server described (headline and risk chips) keeps its row.
+    final rowInHeadline = command != null && (pending.single.headline ?? '').isEmpty;
+    final body = Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Text(
-              pending.length > 1 ? context.l10n.chatConfirmActions : context.l10n.chatConfirmAction,
-              style: Theme.of(context).textTheme.titleSmall,
-            ),
+            if (codeLook) ...[
+              // The Code screens' look: a warning-coloured overline, then the request in one
+              // sentence with the command in an inline code chip.
+              Text(
+                context.l10n.codeNeedsApproval.toUpperCase(),
+                key: const Key('approval-overline'),
+                style: AuraSectionHeader.overlineStyle(context)?.copyWith(color: palette.warning),
+              ),
+              if (command != null) ...[
+                const SizedBox(height: AuraSpacing.sm),
+                _CommandHeadline(
+                  command: command,
+                  onComputer: widget.runsOn is RunsOnComputer,
+                ),
+              ],
+            ] else
+              Text(
+                pending.length > 1 ? context.l10n.chatConfirmActions : context.l10n.chatConfirmAction,
+                style: Theme.of(context).textTheme.titleSmall,
+              ),
             const SizedBox(height: AuraSpacing.sm),
+            if (!rowInHeadline)
             for (var i = 0; i < pending.length; i++) ...[
               if (i > 0) const SizedBox(height: AuraSpacing.md),
               _PendingCallRow(
@@ -395,7 +429,66 @@ class _EngineerConfirmationCardState extends ConsumerState<EngineerConfirmationC
               ],
             ],
           ],
+        );
+
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: AuraSpacing.sm),
+      child: codeLook
+          ? Container(
+              key: const Key('approval-card'),
+              padding: const EdgeInsets.all(AuraSpacing.lg),
+              decoration: BoxDecoration(
+                color: palette.surface,
+                borderRadius: BorderRadius.circular(AuraRadius.lg),
+                border: Border.all(color: palette.warning.withValues(alpha: 0.55)),
+              ),
+              child: body,
+            )
+          : AuraCard(child: body),
+    );
+  }
+}
+
+/// "Aura wants to run `npm install zod` on your desktop.", with the command in an inline code chip
+/// that reads left to right whatever the app language.
+class _CommandHeadline extends StatelessWidget {
+  const _CommandHeadline({required this.command, required this.onComputer});
+
+  final String command;
+  final bool onComputer;
+
+  /// Stands in for the command while the sentence is split around it; never shown.
+  static const _slot = '\u0000';
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = AuraPalette.of(context);
+    final l10n = context.l10n;
+    final sentence = onComputer ? l10n.codeApprovalRunCommandDesktop(_slot) : l10n.codeApprovalRunCommand(_slot);
+    final parts = sentence.split(_slot);
+    final chip = Container(
+      padding: const EdgeInsets.symmetric(horizontal: AuraSpacing.sm, vertical: 2),
+      decoration: BoxDecoration(
+        color: palette.background,
+        borderRadius: BorderRadius.circular(AuraRadius.sm),
+      ),
+      child: LtrContent(
+        child: Text(
+          command,
+          key: const Key('approval-command'),
+          style: AuraTypography.code(palette, fontSize: 14),
         ),
+      ),
+    );
+    return Text.rich(
+      key: const Key('approval-headline'),
+      TextSpan(
+        style: Theme.of(context).textTheme.bodyLarge,
+        children: [
+          TextSpan(text: parts.first),
+          WidgetSpan(alignment: PlaceholderAlignment.middle, child: chip),
+          if (parts.length > 1) TextSpan(text: parts.sublist(1).join()),
+        ],
       ),
     );
   }
@@ -614,7 +707,7 @@ class _PendingCallSummary extends ConsumerWidget {
             LtrContent(
               child: Text(
                 '${call.arguments['branch'] ?? '?'}',
-                style: const TextStyle(fontFamily: 'Courier', fontSize: 13),
+                style: AuraTypography.code(AuraPalette.of(context), fontSize: 13),
               ),
             ),
           ],
@@ -696,7 +789,7 @@ class _DraftPrSummary extends StatelessWidget {
             child: LtrContent(
               child: Text(
                 '${a['branch']} → ${a['base']}',
-                style: TextStyle(fontFamily: 'Courier', fontSize: 12, color: palette.textSecondary),
+                style: AuraTypography.code(palette, fontSize: 12, color: palette.textSecondary),
               ),
             ),
           ),
@@ -794,7 +887,7 @@ class _WriteFilesSummary extends StatelessWidget {
               child: LtrContent(
                 child: Text(
                   op['path']?.toString() ?? '?',
-                  style: const TextStyle(fontFamily: 'Courier', fontSize: 13),
+                  style: AuraTypography.code(AuraPalette.of(context), fontSize: 13),
                 ),
               ),
             ),
@@ -871,7 +964,7 @@ class _GitCommitSummary extends StatelessWidget {
         for (final path in paths.take(20))
           Padding(
             padding: const EdgeInsets.only(top: 2),
-            child: LtrContent(child: Text(path, style: const TextStyle(fontFamily: 'Courier', fontSize: 12))),
+            child: LtrContent(child: Text(path, style: AuraTypography.code(AuraPalette.of(context), fontSize: 12))),
           ),
         if (paths.length > 20)
           Padding(
