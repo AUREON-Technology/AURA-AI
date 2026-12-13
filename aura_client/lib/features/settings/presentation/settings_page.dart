@@ -66,8 +66,9 @@ class SettingsPage extends ConsumerWidget {
     final palette = AuraPalette.of(context);
     final l10n = context.l10n;
 
-    // The tiles draw a bare accent icon here, as the navy design does.
-    return AuraListTileStyle(child: Scaffold(
+    // The tiles draw a bare accent icon here, as the navy design does. The desktop app's You keeps
+    // its own look (plan decision 10), so its rows keep the tinted circle.
+    return AuraListTileStyle(bareIcon: !isDesktopIde, child: Scaffold(
       backgroundColor: palette.background,
       appBar: AppBar(
         backgroundColor: Colors.transparent,
@@ -96,11 +97,14 @@ class SettingsPage extends ConsumerWidget {
             // Each heading and its card arrive in turn, top to bottom.
             children: [
               for (final (i, item) in <Widget>[
-                _ProfileHeader(
-                  selected: _isOpen(context, '/profile'),
-                  onTap: () => _open(context, '/profile'),
-                ),
-                const SizedBox(height: AuraSpacing.lg),
+                // The navy design's profile header; the desktop app's You has the Profile row only.
+                if (!isDesktopIde) ...[
+                  _ProfileHeader(
+                    selected: _isOpen(context, '/profile'),
+                    onTap: () => _open(context, '/profile'),
+                  ),
+                  const SizedBox(height: AuraSpacing.lg),
+                ],
                 AuraSectionLabel(l10n.settingsSectionAccount),
                 AuraCard(
                   padding: EdgeInsets.zero,

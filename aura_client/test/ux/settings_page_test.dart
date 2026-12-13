@@ -177,6 +177,16 @@ void main() {
     expect(_path(router), '/login');
   });
 
+  testWidgets('the desktop app keeps You as it was: no profile header, no Sign out, tinted icons',
+      (tester) async {
+    await _pump(tester, _router(const []));
+    expect(find.text(_en.youTitle), findsOneWidget);
+    expect(find.byKey(const ValueKey('settings-profile-header')), findsNothing);
+    expect(find.byKey(const ValueKey('settings-sign-out')), findsNothing);
+    final appearance = find.widgetWithText(AuraListTile, _en.appearanceTitle);
+    expect(find.descendant(of: appearance, matching: find.byType(CircleAvatar)), findsOneWidget);
+  }, variant: TargetPlatformVariant.only(TargetPlatform.windows));
+
   testWidgets('Arabic: Settings reads right to left, in Arabic', (tester) async {
     await _pump(tester, _router(const []), locale: const Locale('ar'));
     expect(find.text(_ar.settingsPageTitle), findsOneWidget);
