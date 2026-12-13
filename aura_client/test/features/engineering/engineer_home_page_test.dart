@@ -202,10 +202,10 @@ void main() {
     ]) {
       expect(find.text(word), findsOneWidget, reason: word);
     }
-    expect(top(tester, _en.engineerSectionActive), lessThan(top(tester, 'Session held')));
+    expect(top(tester, _en.engineerSectionActive.toUpperCase()), lessThan(top(tester, 'Session held')));
     expect(top(tester, 'Session held'), lessThan(top(tester, 'Session run')));
-    expect(top(tester, 'Session run'), lessThan(top(tester, _en.engineerSectionEarlier)));
-    expect(top(tester, _en.engineerSectionEarlier), lessThan(top(tester, 'Session ok')));
+    expect(top(tester, 'Session run'), lessThan(top(tester, _en.engineerSectionEarlier.toUpperCase())));
+    expect(top(tester, _en.engineerSectionEarlier.toUpperCase()), lessThan(top(tester, 'Session ok')));
     expect(find.textContaining('npm install zod'), findsOneWidget);
     expect(find.text(_en.engineerOnComputer('api')), findsOneWidget);
 
@@ -217,7 +217,7 @@ void main() {
   testWidgets('a build in progress is under Active and opens its latest task', (tester) async {
     await pump(tester, app(builds: [_build('todo', 'running'), _build('old', 'succeeded')]));
 
-    expect(find.text(_en.engineerSectionActive), findsOneWidget);
+    expect(find.text(_en.engineerSectionActive.toUpperCase()), findsOneWidget);
     expect(find.text('Build the todo service'), findsOneWidget);
     expect(find.text('Build the old service'), findsNothing, reason: 'finished builds are under Builds');
     await tester.tap(find.text('Build the todo service'));

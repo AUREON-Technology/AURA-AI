@@ -25,6 +25,8 @@ import 'package:aura_client/features/engineering/data/cloud_sessions_repository.
 import 'package:aura_client/l10n/l10n.dart';
 
 import 'cloud_refusal.dart';
+import 'engineer_composer.dart';
+import 'engineer_session_header.dart';
 
 /// What opening a cloud session carries as the route's `extra`.
 class CloudSessionStart {
@@ -450,6 +452,16 @@ class _CloudSessionPageState extends ConsumerState<CloudSessionPage> {
     };
   }
 
+  /// The status colour: done green, running the accent, waiting amber, anything else that is not a
+  /// clean end red. The word beside it carries the meaning.
+  static Color _statusColor(AuraPalette palette, String status) => switch (status) {
+        'done' => palette.success,
+        'running' => palette.brandOnSurfaceText,
+        'waiting_approval' => palette.warning,
+        'stopped' || 'expired' => palette.textSecondary,
+        _ => palette.danger,
+      };
+
   @override
   Widget build(BuildContext context) {
     final l10n = context.l10n;
@@ -468,7 +480,17 @@ class _CloudSessionPageState extends ConsumerState<CloudSessionPage> {
       backgroundColor: palette.background,
       appBar: AppBar(
         backgroundColor: palette.background,
-        title: Text(title, textDirection: TextDirection.ltr),
+        // Centred, with "● status · repository" under the name (the navy design's session header).
+        // A repository name reads left to right whatever the app language.
+        centerTitle: true,
+        title: EngineerSessionTitle(
+          title: title,
+          titleDirection: record?.title.isNotEmpty == true ? null : TextDirection.ltr,
+          status: status == null ? null : _statusText(status),
+          statusColor: status == null ? null : _statusColor(palette, status),
+          statusKey: const ValueKey('cloud-status'),
+          project: record?.title.isNotEmpty == true ? record!.repo : null,
+        ),
         actions: [
           if (record != null)
             PopupMenuButton<String>(
@@ -499,17 +521,6 @@ class _CloudSessionPageState extends ConsumerState<CloudSessionPage> {
           ? _loadFailed(session.error!)
           : Column(
               children: [
-                if (status != null)
-                  Padding(
-                    padding: const EdgeInsets.symmetric(horizontal: AuraSpacing.lg, vertical: AuraSpacing.sm),
-                    child: Align(
-                      alignment: AlignmentDirectional.centerStart,
-                      // A word as well as a colour: status is never colour alone (UX-001).
-                      child: Text(_statusText(status),
-                          key: const ValueKey('cloud-status'),
-                          style: TextStyle(fontWeight: FontWeight.w600, color: palette.textSecondary)),
-                    ),
-                  ),
                 Expanded(
                   child: ListView(
                     padding: const EdgeInsets.all(AuraSpacing.lg),
@@ -529,11 +540,26 @@ class _CloudSessionPageState extends ConsumerState<CloudSessionPage> {
                             child: Column(
                               crossAxisAlignment: line.mine ? CrossAxisAlignment.end : CrossAxisAlignment.start,
                               children: [
-                                if (line.text.isNotEmpty || line.error == null)
+                                // The person's message is a flat rounded bubble; the reply is plain text.
+                                if (line.mine)
+                                  Container(
+                                    margin: const EdgeInsetsDirectional.only(start: AuraSpacing.xxl),
+                                    padding: const EdgeInsets.symmetric(horizontal: AuraSpacing.lg, vertical: AuraSpacing.md),
+                                    decoration: BoxDecoration(
+                                      gradient: palette.userBubbleGradient,
+                                      borderRadius: BorderRadius.circular(AuraRadius.xl),
+                                    ),
+                                    child: Text(
+                                      line.text,
+                                      textDirection: directionOfText(line.text),
+                                      style: Theme.of(context).textTheme.bodyLarge?.copyWith(color: palette.onUserBubble),
+                                    ),
+                                  )
+                                else if (line.text.isNotEmpty || line.error == null)
                                   Text(
                                     line.text,
                                     textDirection: directionOfText(line.text),
-                                    style: TextStyle(color: line.mine ? palette.brand : palette.textPrimary),
+                                    style: Theme.of(context).textTheme.bodyLarge,
                                   ),
                                 if (line.steps.isNotEmpty)
                                   StepLogPanel(
@@ -597,7 +623,7 @@ class _CloudSessionPageState extends ConsumerState<CloudSessionPage> {
 
   Widget _note(String text, Key key) => Padding(
         padding: const EdgeInsets.only(top: AuraSpacing.sm),
-        child: Text(text, key: key, style: TextStyle(fontSize: 12, color: AuraPalette.of(context).textSecondary)),
+        child: Text(text, key: key, style: Theme.of(context).textTheme.bodySmall),
       );
 
   Widget _loadFailed(Object error) {
@@ -619,36 +645,18 @@ class _CloudSessionPageState extends ConsumerState<CloudSessionPage> {
     );
   }
 
-  Widget _composer(AppLocalizations l10n) => SafeArea(
-        child: Padding(
-          padding: const EdgeInsets.all(AuraSpacing.md),
-          child: Row(children: [
-            Expanded(
-              child: TextField(
-                key: const ValueKey('cloud-message'),
-                controller: _controller,
-                minLines: 1,
-                maxLines: 5,
-                textDirection: directionOfText(_controller.text) ?? Directionality.of(context),
-                onChanged: (_) => setState(() {}),
-                decoration: InputDecoration(hintText: l10n.engineerCloudMessageHint),
-              ),
-            ),
-            const SizedBox(width: AuraSpacing.sm),
-            if (_running)
-              AuraButton(
-                key: const ValueKey('cloud-stop'),
-                label: l10n.engineerCloudStop,
-                variant: AuraButtonVariant.secondary,
-                onPressed: _stop,
-              )
-            else
-              AuraButton(
-                key: const ValueKey('cloud-send'),
-                label: l10n.engineerCloudSend,
-                onPressed: _controller.text.trim().isEmpty || _starting ? null : _send,
-              ),
-          ]),
-        ),
+  Widget _composer(AppLocalizations l10n) => EngineerComposer(
+        controller: _controller,
+        hintText: l10n.engineerCloudMessageHint,
+        fieldKey: const ValueKey('cloud-message'),
+        sendKey: const ValueKey('cloud-send'),
+        sendTooltip: l10n.engineerCloudSend,
+        maxLines: 5,
+        onChanged: (_) => setState(() {}),
+        onSend: _controller.text.trim().isEmpty || _starting ? null : _send,
+        // While a turn runs, the round button is Stop: an explicit request to the server.
+        onStop: _running ? _stop : null,
+        stopKey: const ValueKey('cloud-stop'),
+        stopTooltip: l10n.engineerCloudStop,
       );
 }

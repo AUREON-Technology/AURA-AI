@@ -346,7 +346,7 @@ class _HostDaemonPageState extends ConsumerState<HostDaemonPage> {
             ListTile(
               contentPadding: EdgeInsets.zero,
               leading: const Icon(Icons.folder_outlined),
-              title: Text(root.path, style: const TextStyle(fontFamily: 'Courier', fontSize: 13)),
+              title: Text(root.path, style: AuraTypography.code(palette, fontSize: 13)),
               subtitle: Text(
                 root.trusted
                     ? context.l10n.engineeringRootTrusted
@@ -388,7 +388,8 @@ class _HostDaemonPageState extends ConsumerState<HostDaemonPage> {
             width: double.infinity,
             padding: const EdgeInsets.all(AuraSpacing.sm),
             decoration: BoxDecoration(
-              color: Colors.black,
+              color: palette.background,
+              border: Border.all(color: palette.border),
               borderRadius: BorderRadius.circular(AuraRadius.sm),
             ),
             child: ListView.builder(
@@ -398,7 +399,7 @@ class _HostDaemonPageState extends ConsumerState<HostDaemonPage> {
                 final line = lines[lines.length - 1 - index];
                 return Text(
                   line,
-                  style: const TextStyle(fontFamily: 'Courier', fontSize: 11, color: Colors.white),
+                  style: AuraTypography.terminal(palette, fontSize: 11),
                 );
               },
             ),

@@ -2640,18 +2640,6 @@
   "@engineeringPairSignInFirst": {
     "description": "Engineer daemon page: pairing error when the app has no valid session"
   },
-  "engineeringPairApprovalRejected": "Approval rejected: HTTP {status} {body}",
-  "@engineeringPairApprovalRejected": {
-    "description": "Engineer daemon page: pairing error when the server rejected the approval; status is the HTTP code, body the raw server response",
-    "placeholders": {
-      "status": {
-        "type": "int"
-      },
-      "body": {
-        "type": "String"
-      }
-    }
-  },
   "engineeringPaired": "Paired.",
   "@engineeringPaired": {
     "description": "Engineer daemon page: snackbar after a successful pairing (device name unknown)"
@@ -10643,5 +10631,65 @@
   "skillsRemoveTitle": "Remove {name}?",
   "@skillsRemoveTitle": {"placeholders": {"name": {"type": "String"}}},
   "skillsRemoveBody": "AURA stops using it. If it's found again, you'll be asked again.",
-  "skillsRemoved": "Skill removed."
+  "skillsRemoved": "Skill removed.",
+  "codeRunningOnDesktop": "Running on your desktop",
+  "@codeRunningOnDesktop": {"description": "Phone Code screens (navy redesign)"},
+  "codeToolRead": "Read",
+  "@codeToolRead": {"description": "Phone Code screens (navy redesign)"},
+  "codeToolEdited": "Edited",
+  "@codeToolEdited": {"description": "Phone Code screens (navy redesign)"},
+  "codeToolCreated": "Created",
+  "@codeToolCreated": {"description": "Phone Code screens (navy redesign)"},
+  "codeToolRan": "Ran",
+  "@codeToolRan": {"description": "Phone Code screens (navy redesign)"},
+  "codeToolListed": "Listed",
+  "@codeToolListed": {"description": "Phone Code screens (navy redesign)"},
+  "codeToolSearched": "Searched",
+  "@codeToolSearched": {"description": "Phone Code screens (navy redesign)"},
+  "codeToolCountsLabel": "{added} lines added, {removed} removed",
+  "@codeToolCountsLabel": {"description": "Phone Code screens (navy redesign)", "placeholders": {"added": {"type": "int"}, "removed": {"type": "int"}}},
+  "codeToolAddedLabel": "{added} lines added",
+  "@codeToolAddedLabel": {"description": "Phone Code screens (navy redesign)", "placeholders": {"added": {"type": "int"}}},
+  "codeNeedsApproval": "Needs your approval",
+  "@codeNeedsApproval": {"description": "Phone Code screens (navy redesign)"},
+  "codeApprovalRunCommand": "Aura wants to run {command}.",
+  "@codeApprovalRunCommand": {"description": "Phone Code screens (navy redesign)", "placeholders": {"command": {"type": "String"}}},
+  "codeApprovalRunCommandDesktop": "Aura wants to run {command} on your desktop.",
+  "@codeApprovalRunCommandDesktop": {"description": "Phone Code screens (navy redesign)", "placeholders": {"command": {"type": "String"}}},
+  "codeNoProjectsMatch": "No projects match",
+  "@codeNoProjectsMatch": {"description": "Phone Code screens (navy redesign)"},
+  "codeProjectUpdated": "Updated {when}",
+  "@codeProjectUpdated": {"description": "Phone Code screens (navy redesign)", "placeholders": {"when": {"type": "String"}}},
+  "codeSearchProjects": "Search projects",
+  "@codeSearchProjects": {"description": "Phone Code screens (navy redesign)"},
+  "codeApprovalsSection": "Approvals",
+  "@codeApprovalsSection": {"description": "Phone Code screens (navy redesign)"},
+  "codeAskBeforeCommands": "Ask before running commands",
+  "@codeAskBeforeCommands": {"description": "Phone Code screens (navy redesign)"},
+  "codePairNewDesktop": "Pair a new desktop",
+  "@codePairNewDesktop": {"description": "Phone Code screens (navy redesign)"},
+  "codePairRefused": "The server did not accept this pairing code. Start pairing again to get a new one.",
+  "@codePairRefused": {"description": "Phone Code screens (navy redesign)"},
+  "codeNotifSessionsSection": "Code sessions",
+  "@codeNotifSessionsSection": {"description": "Phone Code screens (navy redesign)"},
+  "codeQuietMute": "Mute alerts during these hours",
+  "@codeQuietMute": {"description": "Phone Code screens (navy redesign)"},
+  "codeQuietSchedule": "Schedule",
+  "@codeQuietSchedule": {"description": "Phone Code screens (navy redesign)"},
+  "codePairSignInAgain": "Your sign-in has run out. Sign in again, then pair this computer.",
+  "@codePairSignInAgain": {"description": "Phone Code screens (navy redesign)"},
+  "codePairServerProblem": "The server could not approve this computer right now. Try again in a moment.",
+  "@codePairServerProblem": {"description": "Phone Code screens (navy redesign)"},
+  "codeAutoApproveBody": "Aura edits files without asking.",
+  "@codeAutoApproveBody": {"description": "Phone Code screens (navy redesign)"},
+  "codeCopyPairCode": "Copy code",
+  "@codeCopyPairCode": {"description": "Phone Code screens (navy redesign)"},
+  "codeGetPairCode": "Get a pairing code",
+  "@codeGetPairCode": {"description": "Phone Code screens (navy redesign)"},
+  "codeProjectUpdatedJustNow": "Updated just now",
+  "@codeProjectUpdatedJustNow": {"description": "Phone Code screens (navy redesign)"},
+  "codeProjectUpdatedYesterday": "Updated yesterday",
+  "@codeProjectUpdatedYesterday": {"description": "Phone Code screens (navy redesign)"},
+  "codeNoProjectsMatchHint": "Try another name, or clear the search.",
+  "@codeNoProjectsMatchHint": {"description": "Phone Code screens (navy redesign)"}
 }

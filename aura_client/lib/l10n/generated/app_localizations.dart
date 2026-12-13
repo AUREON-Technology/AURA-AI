@@ -3566,12 +3566,6 @@ abstract class AppLocalizations {
   /// **'Sign in to AURA first -- pairing needs a valid session to approve with.'**
   String get engineeringPairSignInFirst;
 
-  /// Engineer daemon page: pairing error when the server rejected the approval; status is the HTTP code, body the raw server response
-  ///
-  /// In en, this message translates to:
-  /// **'Approval rejected: HTTP {status} {body}'**
-  String engineeringPairApprovalRejected(int status, String body);
-
   /// Engineer daemon page: snackbar after a successful pairing (device name unknown)
   ///
   /// In en, this message translates to:
@@ -16737,6 +16731,186 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Skill removed.'**
   String get skillsRemoved;
+
+  /// Phone Code screens (navy redesign)
+  ///
+  /// In en, this message translates to:
+  /// **'Running on your desktop'**
+  String get codeRunningOnDesktop;
+
+  /// Phone Code screens (navy redesign)
+  ///
+  /// In en, this message translates to:
+  /// **'Read'**
+  String get codeToolRead;
+
+  /// Phone Code screens (navy redesign)
+  ///
+  /// In en, this message translates to:
+  /// **'Edited'**
+  String get codeToolEdited;
+
+  /// Phone Code screens (navy redesign)
+  ///
+  /// In en, this message translates to:
+  /// **'Created'**
+  String get codeToolCreated;
+
+  /// Phone Code screens (navy redesign)
+  ///
+  /// In en, this message translates to:
+  /// **'Ran'**
+  String get codeToolRan;
+
+  /// Phone Code screens (navy redesign)
+  ///
+  /// In en, this message translates to:
+  /// **'Listed'**
+  String get codeToolListed;
+
+  /// Phone Code screens (navy redesign)
+  ///
+  /// In en, this message translates to:
+  /// **'Searched'**
+  String get codeToolSearched;
+
+  /// Phone Code screens (navy redesign)
+  ///
+  /// In en, this message translates to:
+  /// **'{added} lines added, {removed} removed'**
+  String codeToolCountsLabel(int added, int removed);
+
+  /// Phone Code screens (navy redesign)
+  ///
+  /// In en, this message translates to:
+  /// **'{added} lines added'**
+  String codeToolAddedLabel(int added);
+
+  /// Phone Code screens (navy redesign)
+  ///
+  /// In en, this message translates to:
+  /// **'Needs your approval'**
+  String get codeNeedsApproval;
+
+  /// Phone Code screens (navy redesign)
+  ///
+  /// In en, this message translates to:
+  /// **'Aura wants to run {command}.'**
+  String codeApprovalRunCommand(String command);
+
+  /// Phone Code screens (navy redesign)
+  ///
+  /// In en, this message translates to:
+  /// **'Aura wants to run {command} on your desktop.'**
+  String codeApprovalRunCommandDesktop(String command);
+
+  /// Phone Code screens (navy redesign)
+  ///
+  /// In en, this message translates to:
+  /// **'No projects match'**
+  String get codeNoProjectsMatch;
+
+  /// Phone Code screens (navy redesign)
+  ///
+  /// In en, this message translates to:
+  /// **'Updated {when}'**
+  String codeProjectUpdated(String when);
+
+  /// Phone Code screens (navy redesign)
+  ///
+  /// In en, this message translates to:
+  /// **'Search projects'**
+  String get codeSearchProjects;
+
+  /// Phone Code screens (navy redesign)
+  ///
+  /// In en, this message translates to:
+  /// **'Approvals'**
+  String get codeApprovalsSection;
+
+  /// Phone Code screens (navy redesign)
+  ///
+  /// In en, this message translates to:
+  /// **'Ask before running commands'**
+  String get codeAskBeforeCommands;
+
+  /// Phone Code screens (navy redesign)
+  ///
+  /// In en, this message translates to:
+  /// **'Pair a new desktop'**
+  String get codePairNewDesktop;
+
+  /// Phone Code screens (navy redesign)
+  ///
+  /// In en, this message translates to:
+  /// **'The server did not accept this pairing code. Start pairing again to get a new one.'**
+  String get codePairRefused;
+
+  /// Phone Code screens (navy redesign)
+  ///
+  /// In en, this message translates to:
+  /// **'Code sessions'**
+  String get codeNotifSessionsSection;
+
+  /// Phone Code screens (navy redesign)
+  ///
+  /// In en, this message translates to:
+  /// **'Mute alerts during these hours'**
+  String get codeQuietMute;
+
+  /// Phone Code screens (navy redesign)
+  ///
+  /// In en, this message translates to:
+  /// **'Schedule'**
+  String get codeQuietSchedule;
+
+  /// Phone Code screens (navy redesign)
+  ///
+  /// In en, this message translates to:
+  /// **'Your sign-in has run out. Sign in again, then pair this computer.'**
+  String get codePairSignInAgain;
+
+  /// Phone Code screens (navy redesign)
+  ///
+  /// In en, this message translates to:
+  /// **'The server could not approve this computer right now. Try again in a moment.'**
+  String get codePairServerProblem;
+
+  /// Phone Code screens (navy redesign)
+  ///
+  /// In en, this message translates to:
+  /// **'Aura edits files without asking.'**
+  String get codeAutoApproveBody;
+
+  /// Phone Code screens (navy redesign)
+  ///
+  /// In en, this message translates to:
+  /// **'Copy code'**
+  String get codeCopyPairCode;
+
+  /// Phone Code screens (navy redesign)
+  ///
+  /// In en, this message translates to:
+  /// **'Get a pairing code'**
+  String get codeGetPairCode;
+
+  /// Phone Code screens (navy redesign)
+  ///
+  /// In en, this message translates to:
+  /// **'Updated just now'**
+  String get codeProjectUpdatedJustNow;
+
+  /// Phone Code screens (navy redesign)
+  ///
+  /// In en, this message translates to:
+  /// **'Updated yesterday'**
+  String get codeProjectUpdatedYesterday;
+
+  /// Phone Code screens (navy redesign)
+  ///
+  /// In en, this message translates to:
+  /// **'Try another name, or clear the search.'**
+  String get codeNoProjectsMatchHint;
 }
 
 class _AppLocalizationsDelegate

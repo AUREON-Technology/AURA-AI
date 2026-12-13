@@ -1958,11 +1958,6 @@ class AppLocalizationsAr extends AppLocalizations {
       'سجّل دخولك في AURA الأول -- الربط محتاج جلسة شغّالة عشان يوافق بيها.';
 
   @override
-  String engineeringPairApprovalRejected(int status, String body) {
-    return 'الموافقة اترفضت: HTTP $status $body';
-  }
-
-  @override
   String get engineeringPaired => 'اتربط.';
 
   @override
@@ -9933,4 +9928,107 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String get skillsRemoved => 'اتشالت المهارة.';
+
+  @override
+  String get codeRunningOnDesktop => 'شغالة على الكمبيوتر بتاعك';
+
+  @override
+  String get codeToolRead => 'قرأ';
+
+  @override
+  String get codeToolEdited => 'عدّل';
+
+  @override
+  String get codeToolCreated => 'عمل';
+
+  @override
+  String get codeToolRan => 'شغّل';
+
+  @override
+  String get codeToolListed => 'عرض';
+
+  @override
+  String get codeToolSearched => 'دوّر في';
+
+  @override
+  String codeToolCountsLabel(int added, int removed) {
+    return '$added سطر اتضاف و$removed اتشال';
+  }
+
+  @override
+  String codeToolAddedLabel(int added) {
+    return '$added سطر اتضاف';
+  }
+
+  @override
+  String get codeNeedsApproval => 'محتاجة موافقتك';
+
+  @override
+  String codeApprovalRunCommand(String command) {
+    return 'Aura عايز يشغّل $command.';
+  }
+
+  @override
+  String codeApprovalRunCommandDesktop(String command) {
+    return 'Aura عايز يشغّل $command على الكمبيوتر بتاعك.';
+  }
+
+  @override
+  String get codeNoProjectsMatch => 'مفيش مشاريع مطابقة';
+
+  @override
+  String codeProjectUpdated(String when) {
+    return 'اتحدّث $when';
+  }
+
+  @override
+  String get codeSearchProjects => 'دوّر في المشاريع';
+
+  @override
+  String get codeApprovalsSection => 'الموافقات';
+
+  @override
+  String get codeAskBeforeCommands => 'اسأل قبل تشغيل الأوامر';
+
+  @override
+  String get codePairNewDesktop => 'اربط كمبيوتر جديد';
+
+  @override
+  String get codePairRefused =>
+      'السيرفر مقبلش كود الربط ده. ابدأ الربط من الأول علشان تاخد كود جديد.';
+
+  @override
+  String get codeNotifSessionsSection => 'جلسات الكود';
+
+  @override
+  String get codeQuietMute => 'اكتم التنبيهات في المواعيد دي';
+
+  @override
+  String get codeQuietSchedule => 'المواعيد';
+
+  @override
+  String get codePairSignInAgain =>
+      'انتهت صلاحية تسجيل الدخول. سجّل الدخول مرة أخرى، ثم اربط هذا الكمبيوتر.';
+
+  @override
+  String get codePairServerProblem =>
+      'تعذّر على الخادم الموافقة على هذا الكمبيوتر الآن. حاول مرة أخرى بعد قليل.';
+
+  @override
+  String get codeAutoApproveBody => 'يعدّل Aura الملفات دون أن يسألك.';
+
+  @override
+  String get codeCopyPairCode => 'انسخ الرمز';
+
+  @override
+  String get codeGetPairCode => 'احصل على رمز ربط';
+
+  @override
+  String get codeProjectUpdatedJustNow => 'تم التحديث الآن';
+
+  @override
+  String get codeProjectUpdatedYesterday => 'تم التحديث أمس';
+
+  @override
+  String get codeNoProjectsMatchHint => 'جرّب اسمًا آخر، أو امسح البحث.';
 }

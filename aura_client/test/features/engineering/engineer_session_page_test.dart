@@ -237,7 +237,7 @@ void main() {
   Future<void> type(WidgetTester tester, String text) async {
     await tester.enterText(find.byType(TextField).last, text);
     await tester.pump();
-    await tester.tap(find.byIcon(Icons.send));
+    await tester.tap(find.byIcon(Icons.arrow_upward));
     await settle(tester);
   }
 
@@ -267,7 +267,7 @@ void main() {
     expect(sse.requests, isEmpty);
     expect(find.widgetWithText(TextField, 'Run the tests'), findsOneWidget, reason: 'kept for later');
 
-    await tester.tap(find.byIcon(Icons.send));
+    await tester.tap(find.byIcon(Icons.arrow_upward));
     await settle(tester);
     await tester.tap(find.text(_en.engineerConsentAgree));
     await settle(tester);
@@ -369,7 +369,7 @@ void main() {
     await tester.tap(find.text(_en.engineerSessionContinueWithout));
     await settle(tester);
     expect(find.text(_en.engineerSessionChooseFolder), findsNothing);
-    await tester.tap(find.byIcon(Icons.send));
+    await tester.tap(find.byIcon(Icons.arrow_upward));
     await settle(tester);
     expect(sse.requests.single.workspaceRoot, isNull);
     expect(sse.requests.single.isolation, isFalse);

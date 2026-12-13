@@ -1964,11 +1964,6 @@ class AppLocalizationsEn extends AppLocalizations {
       'Sign in to AURA first -- pairing needs a valid session to approve with.';
 
   @override
-  String engineeringPairApprovalRejected(int status, String body) {
-    return 'Approval rejected: HTTP $status $body';
-  }
-
-  @override
   String get engineeringPaired => 'Paired.';
 
   @override
@@ -9937,4 +9932,108 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get skillsRemoved => 'Skill removed.';
+
+  @override
+  String get codeRunningOnDesktop => 'Running on your desktop';
+
+  @override
+  String get codeToolRead => 'Read';
+
+  @override
+  String get codeToolEdited => 'Edited';
+
+  @override
+  String get codeToolCreated => 'Created';
+
+  @override
+  String get codeToolRan => 'Ran';
+
+  @override
+  String get codeToolListed => 'Listed';
+
+  @override
+  String get codeToolSearched => 'Searched';
+
+  @override
+  String codeToolCountsLabel(int added, int removed) {
+    return '$added lines added, $removed removed';
+  }
+
+  @override
+  String codeToolAddedLabel(int added) {
+    return '$added lines added';
+  }
+
+  @override
+  String get codeNeedsApproval => 'Needs your approval';
+
+  @override
+  String codeApprovalRunCommand(String command) {
+    return 'Aura wants to run $command.';
+  }
+
+  @override
+  String codeApprovalRunCommandDesktop(String command) {
+    return 'Aura wants to run $command on your desktop.';
+  }
+
+  @override
+  String get codeNoProjectsMatch => 'No projects match';
+
+  @override
+  String codeProjectUpdated(String when) {
+    return 'Updated $when';
+  }
+
+  @override
+  String get codeSearchProjects => 'Search projects';
+
+  @override
+  String get codeApprovalsSection => 'Approvals';
+
+  @override
+  String get codeAskBeforeCommands => 'Ask before running commands';
+
+  @override
+  String get codePairNewDesktop => 'Pair a new desktop';
+
+  @override
+  String get codePairRefused =>
+      'The server did not accept this pairing code. Start pairing again to get a new one.';
+
+  @override
+  String get codeNotifSessionsSection => 'Code sessions';
+
+  @override
+  String get codeQuietMute => 'Mute alerts during these hours';
+
+  @override
+  String get codeQuietSchedule => 'Schedule';
+
+  @override
+  String get codePairSignInAgain =>
+      'Your sign-in has run out. Sign in again, then pair this computer.';
+
+  @override
+  String get codePairServerProblem =>
+      'The server could not approve this computer right now. Try again in a moment.';
+
+  @override
+  String get codeAutoApproveBody => 'Aura edits files without asking.';
+
+  @override
+  String get codeCopyPairCode => 'Copy code';
+
+  @override
+  String get codeGetPairCode => 'Get a pairing code';
+
+  @override
+  String get codeProjectUpdatedJustNow => 'Updated just now';
+
+  @override
+  String get codeProjectUpdatedYesterday => 'Updated yesterday';
+
+  @override
+  String get codeNoProjectsMatchHint =>
+      'Try another name, or clear the search.';
 }
