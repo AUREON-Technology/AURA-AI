@@ -8,6 +8,7 @@ library;
 import 'package:aura_client/core/database/database.dart';
 import 'package:aura_client/core/routing/router.dart';
 import 'package:aura_client/core/routing/side_menu.dart';
+import 'package:aura_client/core/routing/side_menu_scope.dart';
 import 'package:aura_client/features/tasks/presentation/tasks_page.dart';
 import 'package:aura_client/l10n/l10n.dart';
 import 'package:flutter/material.dart';
