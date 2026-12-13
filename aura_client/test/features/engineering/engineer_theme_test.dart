@@ -1,6 +1,6 @@
-// Phone Engineer tab, phase 1, Task 3: the Engineer screens are grey with #3170DC; the shell
-// around them, Copilot and You keep the app's own theme. The palette's values themselves are
-// pinned by test/desktop/engineer_theme_test.dart.
+// The phone and web app's Code screens are built in their own theme: the app's navy palette set
+// in Inter (navy redesign plan). The desktop IDE keeps its grey Engineer palette, pinned by
+// test/desktop/engineer_theme_test.dart.
 
 import 'package:aura_client/core/design_system/design_system.dart';
 import 'package:aura_client/core/routing/router.dart';
@@ -14,7 +14,6 @@ import 'package:go_router/go_router.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 const _engineerBlue = Color(0xFF3170DC);
-const _indigo = Color(0xFF6366F1);
 
 final AppLocalizations _en = lookupAppLocalizations(const Locale('en'));
 
@@ -62,8 +61,9 @@ void _phone(WidgetTester tester) {
 
 void main() {
   for (final mode in [ThemeMode.light, ThemeMode.dark]) {
-    testWidgets('an Engineer screen reads the engineer palette in ${mode.name}', (tester) async {
-      final engineer = mode == ThemeMode.light ? AuraPalette.engineerLight : AuraPalette.engineerDark;
+    testWidgets('a Code screen reads the app palette in Inter in ${mode.name}', (tester) async {
+      final app = mode == ThemeMode.light ? AuraPalette.light : AuraPalette.dark;
+      final code = mode == ThemeMode.light ? AuraThemeV2.codeLight : AuraThemeV2.codeDark;
       await tester.pumpWidget(MaterialApp(
         theme: AuraThemeV2.light,
         darkTheme: AuraThemeV2.dark,
@@ -73,8 +73,10 @@ void main() {
       await tester.pumpAndSettle();
 
       final palette = _paletteAt(tester, find.text('page'));
-      expect(palette.brand, _engineerBlue);
-      expect(palette.background, engineer.background);
+      expect(palette, same(app));
+      expect(palette.brand, isNot(_engineerBlue));
+      expect(Theme.of(tester.element(find.text('page'))).textTheme.bodyMedium?.fontFamily,
+          code.textTheme.bodyMedium?.fontFamily);
     });
   }
 
@@ -119,21 +121,21 @@ void main() {
     );
   });
 
-  testWidgets('the bottom bar keeps the app theme on the Engineer tab', (tester) async {
+  testWidgets('the shell and the Code tab share the navy palette', (tester) async {
     _phone(tester);
     await tester.pumpWidget(_shell('/engineer-history'));
     await tester.pumpAndSettle();
 
-    expect(_paletteAt(tester, find.text('Engineer body')).brand, _engineerBlue);
-    expect(_paletteAt(tester, find.byType(NavigationBar)).brand, _indigo);
+    expect(_paletteAt(tester, find.text('Engineer body')), same(AuraPalette.light));
+    expect(_paletteAt(tester, find.byType(NavigationBar)), same(AuraPalette.light));
   });
 
-  testWidgets('Copilot and You keep the indigo palette', (tester) async {
+  testWidgets('Copilot and You use the navy palette', (tester) async {
     _phone(tester);
     for (final (path, body) in [('/you', 'You body'), ('/chat', 'Chat body')]) {
       await tester.pumpWidget(_shell(path));
       await tester.pumpAndSettle();
-      expect(_paletteAt(tester, find.text(body)).brand, _indigo, reason: path);
+      expect(_paletteAt(tester, find.text(body)), same(AuraPalette.light), reason: path);
       await tester.pumpWidget(const SizedBox());
     }
   });

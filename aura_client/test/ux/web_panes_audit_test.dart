@@ -108,14 +108,14 @@ int _railIndex(WidgetTester tester) => tester.widget<NavigationRail>(find.byType
 
 void main() {
   group('W-15: the gutters beside an Engineer page', () {
-    testWidgets('are painted in the Engineer background, edge to edge', (tester) async {
+    testWidgets('are painted in the page background, edge to edge', (tester) async {
       await _size(tester, 1280);
       await tester.pumpWidget(_app(_router(start: '/engineer-preferences', isWeb: true)));
       await tester.pumpAndSettle();
       expect(find.text('Prefs body'), findsOneWidget);
 
       final band = find.byWidgetPredicate(
-        (w) => w is ColoredBox && w.color == AuraPalette.engineerLight.background,
+        (w) => w is ColoredBox && w.color == AuraPalette.light.background,
       );
       expect(band, findsWidgets);
       // The widest one spans the whole content area (1280 minus the 232 px rail and its divider),
@@ -129,7 +129,7 @@ void main() {
       await tester.pumpWidget(_app(_router(start: '/profile', isWeb: true)));
       await tester.pumpAndSettle();
       expect(
-        find.byWidgetPredicate((w) => w is ColoredBox && w.color == AuraPalette.engineerLight.background),
+        find.byWidgetPredicate((w) => w is ColoredBox && w.color == AuraPalette.light.background),
         findsNothing,
       );
     });
@@ -279,7 +279,7 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.byKey(const ValueKey('web-back-to-you')), findsNothing);
       expect(
-        find.byWidgetPredicate((w) => w is ColoredBox && w.color == AuraPalette.engineerLight.background),
+        find.byWidgetPredicate((w) => w is ColoredBox && w.color == AuraPalette.light.background),
         findsNothing,
       );
     });
