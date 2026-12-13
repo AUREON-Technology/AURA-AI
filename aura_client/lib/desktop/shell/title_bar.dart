@@ -2,9 +2,9 @@
 /// screen of the desktop app gets while the system title bar is hidden.
 ///
 /// In order: logo, menus, "`<file>` — `<folder>` — AURA AI IDE" (the part that moves the window),
-/// command search, toggles for the primary sidebar, the panel and the chat, then the window
-/// buttons, which are drawn only when the app draws its own frame. They stay on the physical
-/// right in Arabic, where the system puts them.
+/// command search, toggles for the primary sidebar, the panel and the chat, the inbox bell, then
+/// the window buttons, which are drawn only when the app draws its own frame. They stay on the
+/// physical right in Arabic, where the system puts them.
 library;
 
 import 'package:flutter/material.dart';
@@ -13,6 +13,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:aura_client/core/design_system/design_system.dart';
 import 'package:aura_client/desktop/events/ide_event.dart';
 import 'package:aura_client/desktop/events/ide_event_bus.dart';
+import 'package:aura_client/desktop/inbox/inbox_button.dart';
 import 'package:aura_client/desktop/shell/desktop_actions.dart';
 import 'package:aura_client/desktop/shell/desktop_breakpoint.dart';
 import 'package:aura_client/desktop/shell/desktop_commands.dart';
@@ -125,6 +126,9 @@ class IdeTitleBar extends ConsumerWidget {
                     onPressed: layoutNotifier.toggleSecondarySidebar,
                   ),
                 ],
+                // Kept in a narrow window too: it is the one way to see what waits for the person.
+                InboxButton(agentPanelFloating: agentPanelFloating),
+                const SizedBox(width: AuraSpacing.xs),
               ],
             );
           },
