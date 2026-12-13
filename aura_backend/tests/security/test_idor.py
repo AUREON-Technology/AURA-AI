@@ -321,6 +321,12 @@ COVERED = {
         "TestCloudSessions::test_bob_cannot_start_or_read_alices_clone",
     ("GET", "/api/v3/cloud/sessions/{session_id}/clone"):
         "TestCloudSessions::test_bob_cannot_start_or_read_alices_clone",
+    ("POST", "/api/v3/skills/proposals/{proposal_id}/approve"):
+        "TestSkills::test_bob_cannot_approve_alices_proposal",
+    ("POST", "/api/v3/skills/proposals/{proposal_id}/dismiss"):
+        "TestSkills::test_bob_cannot_dismiss_alices_proposal",
+    ("DELETE", "/api/v3/skills/{skill_id}"):
+        "TestSkills::test_bob_cannot_remove_alices_skill",
     ("POST", "/api/v3/insights/{insight_id}/dismiss"):
         "Postgres-only route (api/v2/insights.py): `row.user_id != user.id` -> 404; exercised "
         "against a real database by test_insights_integration.py in the legacy suite",
@@ -1203,6 +1209,58 @@ class TestCustomAgents:
             assert theirs.status_code == missing.status_code == 404, path
             assert "ALICE-PRIVATE-NOTES" not in theirs.text
         assert len(echo.calls) == before, "a model was called for a turn that should have been refused"
+
+
+class TestSkills:
+    """ADR-076: a skill found online waits as the owner's proposal, and an approved one becomes the
+    owner's skill. Another person naming either id gets what a missing id gets (404), sees none of
+    its text, and changes nothing."""
+
+    MISSING = "00000000-0000-4000-8000-000000000000"
+    SECRET = "ALICE-PRIVATE-SKILL-TEXT"
+
+    def _proposal(self, container) -> str:
+        from datetime import datetime, timezone
+
+        from aura_core.domain.skills import SkillProposal, new_skill_id
+
+        proposal = SkillProposal(
+            id=new_skill_id(), owner_id=UserId(ALICE), name="Alice's PDF forms", description="Fill PDF forms",
+            body=self.SECRET, source="acme/skills/pdf/SKILL.md", status="pending",
+            created_at=datetime.now(timezone.utc),
+        )
+        return asyncio.run(container.skills_store.add_proposal(proposal)).id
+
+    def _same_as_missing(self, client, method: str, path_for, theirs_id: str) -> None:
+        theirs = client.request(method, path_for(theirs_id), headers=AUTH_B)
+        missing = client.request(method, path_for(self.MISSING), headers=AUTH_B)
+        assert theirs.status_code == missing.status_code == 404, f"Bob reached Alice's skill: {theirs.status_code} {theirs.text}"
+        assert theirs.json()["error"] == missing.json()["error"]
+        assert self.SECRET not in theirs.text
+
+    def _alices_pending(self, client) -> list[str]:
+        return [p["id"] for p in client.get("/api/v3/skills/proposals", headers=AUTH_A).json()["proposals"]]
+
+    def test_bob_cannot_approve_alices_proposal(self, client, container) -> None:
+        proposal_id = self._proposal(container)
+        self._same_as_missing(client, "POST", lambda i: f"/api/v3/skills/proposals/{i}/approve", proposal_id)
+        assert self._alices_pending(client) == [proposal_id], "Bob's approve changed Alice's proposal"
+        bobs = client.get("/api/v3/skills", headers=AUTH_B).json()["approved"]
+        assert bobs == [], "Bob now holds Alice's skill"
+        assert client.get("/api/v3/skills/proposals", headers=AUTH_B).json()["proposals"] == []
+
+    def test_bob_cannot_dismiss_alices_proposal(self, client, container) -> None:
+        proposal_id = self._proposal(container)
+        self._same_as_missing(client, "POST", lambda i: f"/api/v3/skills/proposals/{i}/dismiss", proposal_id)
+        assert self._alices_pending(client) == [proposal_id], "Bob's dismiss removed Alice's proposal"
+
+    def test_bob_cannot_remove_alices_skill(self, client, container) -> None:
+        approved = client.post(f"/api/v3/skills/proposals/{self._proposal(container)}/approve", headers=AUTH_A)
+        assert approved.status_code == 200, approved.text
+        skill_id = approved.json()["skill"]["id"]
+        self._same_as_missing(client, "DELETE", lambda i: f"/api/v3/skills/{i}", skill_id)
+        alices = [s["id"] for s in client.get("/api/v3/skills", headers=AUTH_A).json()["approved"]]
+        assert alices == [skill_id], "Bob's delete removed Alice's skill"
 
 
 class TestWorkspaces:

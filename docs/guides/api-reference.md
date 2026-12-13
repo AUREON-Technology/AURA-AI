@@ -339,6 +339,14 @@ from `aura_core/execution/agentic_loop.py` and `token_monitor.py`.
 `history_compacted`; `null` with no loop), `plan_summary`, `plan_mode`, `pending_tool_calls` and
 `resolved_agent`.
 
+**Skill step** (ADR-076). With `AURA_SKILL_MATCH` on, a turn sends a `step` frame with `step_id: "skill"`,
+`kind: "skill"` before the context is gathered: `running`, then `succeeded` (a skill is used, or one was
+found online) or `skipped` (none). `detail` holds `method` (`model`, `words`, `words_fallback`), `searched`,
+and the skill's `id`, `name`, `origin` (`library`, `approved`, `project`) or a found skill's `proposal_id`
+and `name`. `done` (and `POST /chat`, when set) carries `skill` (`{id, name, origin, method}` or `null`)
+and `skill_proposal` (a skill found online, waiting for the person's approval, with its full `body`, or
+`null`). A found skill is not used in the turn that found it.
+
 > **A limitation stated in the contract, not hidden.** Guards that need the complete answer —
 > system-prompt leakage, groundedness — cannot run before the first token is emitted. They run at
 > the end, and `guards_complete` on the `done` frame reports whether they did. Guards over a
@@ -374,6 +382,20 @@ instead of hanging. Another person's run id answers `404 run_not_found`, exactly
 can contain code and command output) are encrypted in the cache when `AURA_DATA_ENCRYPTION_KEYS` is set and
 expire `AURA_SERVER_RUN_TURNS_LOG_TTL_S` (48 h) after the last activity. A shared cache (Redis) is needed for a
 run to be followed from another worker; with the in-memory cache one process serves it.
+
+## Skills (ADR-076)
+
+All owner-scoped (another person's id answers 404); a service key gets 403.
+
+| Route | What it does |
+| --- | --- |
+| `GET /api/v3/skills` | `library` (AURA's skills), `approved` (the person's), `settings` (`match`, `online_search`) |
+| `GET /api/v3/skills/proposals` | Skills found online, waiting: `id`, `name`, `description`, `source`, `preview`, full `body` |
+| `POST /api/v3/skills/proposals/{id}/approve` | Store that text as an approved skill, used from the next turn. 404 if not pending |
+| `POST /api/v3/skills/proposals/{id}/dismiss` | Drop it; the same source is not proposed again. 404 if not pending |
+| `DELETE /api/v3/skills/{id}` | Remove an approved skill |
+
+Writes are limited to 30 a minute per person and accept `Idempotency-Key`.
 
 ## Knowledge
 

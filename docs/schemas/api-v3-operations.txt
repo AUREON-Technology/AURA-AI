@@ -23,6 +23,7 @@ DELETE /api/v3/push/devices/{device_id}  query=-  body=-  ok=200=untyped
 DELETE /api/v3/remote/desktops/{link_id}  query=-  body=-  ok=200=object
 DELETE /api/v3/remote/phones/{link_id}  query=-  body=-  ok=200=object
 DELETE /api/v3/sessions/{session_id}  query=-  body=-  ok=200=untyped
+DELETE /api/v3/skills/{skill_id}  query=-  body=-  ok=200=object
 DELETE /api/v3/workspaces/{workspace_id}  query=-  body=-  ok=200=untyped
 DELETE /api/v3/workspaces/{workspace_id}/invites/{invite_id}  query=-  body=-  ok=200=untyped
 DELETE /api/v3/workspaces/{workspace_id}/members/{user_id}  query=-  body=-  ok=200=untyped
@@ -152,6 +153,8 @@ GET /api/v3/remote/sessions/{session_id}/files/content  query=path  body=-  ok=2
 GET /api/v3/runtime/status  query=-  body=-  ok=200=untyped
 GET /api/v3/sessions/{session_id}/checkpoint  query=-  body=-  ok=200=untyped
 GET /api/v3/sessions/{session_id}/export  query=format  body=-  ok=200=object
+GET /api/v3/skills  query=-  body=-  ok=200=object
+GET /api/v3/skills/proposals  query=-  body=-  ok=200=object
 GET /api/v3/tools  query=-  body=-  ok=200=untyped
 GET /api/v3/turns/{turn_id}/usage  query=-  body=-  ok=200=untyped
 GET /api/v3/usage/summary  query=group_by,period  body=-  ok=200=untyped
@@ -292,6 +295,8 @@ POST /api/v3/remote/pair/accept  query=-  body=aura_core__api__remote_control__r
 POST /api/v3/remote/pair/keys  query=-  body=CreateKeyRequest|null  ok=201=object
 POST /api/v3/remote/sessions/{session_id}/commands  query=-  body=CommandRequest  ok=201=object
 POST /api/v3/sessions/{session_id}/checkpoint  query=-  body=-  ok=200=untyped
+POST /api/v3/skills/proposals/{proposal_id}/approve  query=-  body=-  ok=200=object
+POST /api/v3/skills/proposals/{proposal_id}/dismiss  query=-  body=-  ok=200=object
 POST /api/v3/voice/speak  query=-  body=SpeakRequest  ok=200=untyped
 POST /api/v3/voice/task  query=-  body=Body_voice_to_task_api_v3_voice_task_post  ok=200=untyped
 POST /api/v3/voice/transcribe  query=-  body=Body_transcribe_audio_api_v3_voice_transcribe_post  ok=200=untyped

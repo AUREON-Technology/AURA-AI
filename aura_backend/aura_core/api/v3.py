@@ -1060,6 +1060,9 @@ def build_router(container: Any, *, authenticator: Any, rate_limiter: Any = None
                 "cached": result.telemetry.cache.hit,
                 "degraded": result.degraded,
                 **({"data": result.data} if payload.response_schema is not None else {}),
+                # ADR-076: present only when a skill was used or one found online awaits approval.
+                **({"skill": result.skill} if result.skill is not None else {}),
+                **({"skill_proposal": result.skill_proposal} if result.skill_proposal is not None else {}),
                 **({"vision": result.vision,
                     "images_used": [{k: v for k, v in i.describe().items() if k != "bytes"}
                                     for i in turn.images]} if turn.images else {}),
@@ -3126,6 +3129,13 @@ def build_router(container: Any, *, authenticator: Any, rate_limiter: Any = None
     from .agents import register_agent_ops
 
     register_agent_ops(
+        router, container, principal=principal, idempotent=idempotent, Depends=Depends,
+        JSONResponse=JSONResponse,
+    )
+
+    from .skills import register_skill_routes
+
+    register_skill_routes(
         router, container, principal=principal, idempotent=idempotent, Depends=Depends,
         JSONResponse=JSONResponse,
     )

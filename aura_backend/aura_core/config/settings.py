@@ -2342,6 +2342,31 @@ class PushSettings:
 
 
 @dataclass(frozen=True, slots=True)
+class SkillSettings:
+    """Prompt-to-skill matching (ADR-076).
+
+    ``match`` is how a turn picks a skill: ``model`` (a short model call over a word-match
+    shortlist, the default), ``words`` (word overlap only, no call) or ``off``. ``sources`` are the
+    GitHub folders searched when nothing matches, as ``owner/repo`` or ``owner/repo/path``; empty
+    (the default) means no online search. What is found there waits for the person's approval and is
+    stored as text only.
+    """
+
+    match: str = "model"
+    match_timeout_s: float = 6.0
+    sources: tuple[str, ...] = ()
+
+    @classmethod
+    def from_env(cls) -> "SkillSettings":
+        d = cls()
+        return cls(
+            match=_choice("SKILL_MATCH", d.match, ("model", "words", "off")),
+            match_timeout_s=_float("SKILL_MATCH_TIMEOUT_S", d.match_timeout_s, minimum=0.5, maximum=60.0),
+            sources=_list("SKILL_SOURCES"),
+        )
+
+
+@dataclass(frozen=True, slots=True)
 class CloudSessionSettings:
     """Cloud sessions (ADR-072): a server-side record bound to one GitHub repository. Off by default.
 
@@ -3584,6 +3609,7 @@ class AuraSettings:
     advisories: AdvisorySettings = field(default_factory=AdvisorySettings)
     push: PushSettings = field(default_factory=PushSettings)
     cloud_sessions: CloudSessionSettings = field(default_factory=CloudSessionSettings)
+    skills: SkillSettings = field(default_factory=SkillSettings)
     cloud_clone: CloudCloneSettings = field(default_factory=CloudCloneSettings)
     cloud_retention: CloudRetentionSettings = field(default_factory=CloudRetentionSettings)
     ops: OpsSettings = field(default_factory=OpsSettings)
@@ -3638,6 +3664,7 @@ class AuraSettings:
             advisories=AdvisorySettings.from_env(),
             push=PushSettings.from_env(),
             cloud_sessions=CloudSessionSettings.from_env(),
+            skills=SkillSettings.from_env(),
             cloud_clone=CloudCloneSettings.from_env(),
             cloud_retention=CloudRetentionSettings.from_env(),
             ops=OpsSettings.from_env(),
