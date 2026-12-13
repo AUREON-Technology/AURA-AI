@@ -58,7 +58,7 @@ class ToolContext:
         "user_id", "correlation_id", "deadline_s", "tainted", "credentials", "metadata",
         "agent_id", "allowed_tools", "allowed_tool_prefixes", "max_sensitivity", "memory_scope",
         "capabilities", "delegation_depth", "knowledge_owner", "session_id", "autonomy", "cancel_event",
-        "withheld_capabilities", "journal",
+        "withheld_capabilities", "journal", "search_result_urls",
     )
 
     def __init__(
@@ -123,6 +123,12 @@ class ToolContext:
         #: has one: the registry buffers per-call audit rows and events there instead of awaiting
         #: a write for each (KAN-14, problem 7). ``None`` for every other caller.
         self.journal: Any = None
+        #: Every URL ``web_search`` returned in this turn (``tools/websearch.py``). When
+        #: ``fetch_url`` may read any public host (``AURA_TOOLS_HTTP_ALLOWED_HOSTS=*``), a turn that
+        #: has read outside content may only open these, so injected text cannot steer a fetch to an
+        #: address of its own choosing (ADR-042, amendment 1). Shared by nested calls, which run
+        #: on this same object (``research_topic``).
+        self.search_result_urls: set[str] = set()
 
     def permits_tool(self, name: str) -> bool:
         """Whether this turn's agent-level grant (names and prefixes) permits ``name``."""
