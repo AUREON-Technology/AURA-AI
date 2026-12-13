@@ -157,7 +157,7 @@ WP-TL-05, 06, 07, 12, 13 are independent
 
 ### WP-TL-08: Per-plan daily caps on `web_search` and `fetch_url`
 
-**Status (2026-12-13): mechanism built and tested; per-plan figures NOT set.** `AURA_TOOLS_DAILY_CAPS` (operator-wide, `tool=N`), enforced in `ToolRegistry.execute` for every caller path incl. `research_topic`; Postgres counter (`aura_tool_usage`, migration 0055) with one atomic admit statement, in-memory counter, error kind `daily_cap_reached`, fail-open on a counter outage. Verified on a real Postgres 16 (40 concurrent callers, cap 10, exactly 10 admitted). **Not done:** the per-plan catalogue fields (the owner has not chosen the numbers, a stated dependency), team-workspace keying (needs R13a team agents), fail-closed for unattended runs (none exist), client chip wording, the migration round-trip suite (not run here).
+**Status (2026-12-13): mechanism built and tested; per-plan figures NOT set.** `AURA_TOOLS_DAILY_CAPS` (operator-wide, `tool=N`), enforced in `ToolRegistry.execute` for every caller path incl. `research_topic`; Postgres counter (`aura_tool_usage`, migration 0055) with one atomic admit statement, in-memory counter, error kind `daily_cap_reached`, fail-open on a counter outage. Verified on a real Postgres 16 (40 concurrent callers, cap 10, exactly 10 admitted). **Not done:** the per-plan catalogue fields (the owner has not chosen the numbers, a stated dependency), team-workspace keying (needs R13a team agents), fail-closed for unattended runs (none exist), client chip wording, (the migration round-trip passed on a real Postgres 16).
 
 | Field | Content |
 |---|---|
