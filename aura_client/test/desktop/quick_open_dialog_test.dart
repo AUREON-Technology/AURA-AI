@@ -66,7 +66,8 @@ void main() {
 
   Future<void> submit(WidgetTester tester) async {
     await tester.testTextInput.receiveAction(TextInputAction.done);
-    await tester.pump(const Duration(milliseconds: 300));
+    // Let the dialog's closing transition finish.
+    await tester.pumpAndSettle();
   }
 
   bool isHighlighted(WidgetTester tester, String file) => find
