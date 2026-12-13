@@ -10313,7 +10313,8 @@ class AppLocalizationsAr extends AppLocalizations {
   String get inboxKindBuild => 'بناء';
 
   @override
-  String get inboxDecideWhereAsked => 'وافق أو ارفض كل واحدة من الكارت بتاعها، في المكان اللي اتطلبت فيه.';
+  String get inboxDecideWhereAsked =>
+      'وافق أو ارفض كل واحدة من الكارت بتاعها، في المكان اللي اتطلبت فيه.';
 
   @override
   String get inboxOpen => 'افتح';
@@ -10322,7 +10323,8 @@ class AppLocalizationsAr extends AppLocalizations {
   String get inboxApprovalHistory => 'سجل الموافقات';
 
   @override
-  String get inboxApprovalHistorySubtitle => 'اللي AURA طلبت تعمله واللي اتقرر فيه';
+  String get inboxApprovalHistorySubtitle =>
+      'اللي AURA طلبت تعمله واللي اتقرر فيه';
 
   @override
   String get inboxMarkAllRead => 'علّم الكل كمقروء';
@@ -10373,19 +10375,22 @@ class AppLocalizationsAr extends AppLocalizations {
   String get codeActivityBackground => 'في الخلفية';
 
   @override
-  String get settingsAccountSubtitle => 'الملف الشخصي، تسجيل الدخول، حذف الحساب';
+  String get settingsAccountSubtitle =>
+      'الملف الشخصي، تسجيل الدخول، حذف الحساب';
 
   @override
   String get settingsGroupWorkspace => 'مساحة العمل والباقة';
 
   @override
-  String get settingsGroupWorkspaceSubtitle => 'الفريق، محادثات الفريق، الباقة، الاستهلاك';
+  String get settingsGroupWorkspaceSubtitle =>
+      'الفريق، محادثات الفريق، الباقة، الاستهلاك';
 
   @override
   String get settingsGroupConnections => 'الاتصالات';
 
   @override
-  String get settingsGroupConnectionsSubtitle => 'الكمبيوترات، GitHub، Gmail، Drive، السيرفر';
+  String get settingsGroupConnectionsSubtitle =>
+      'الكمبيوترات، GitHub، Gmail، Drive، السيرفر';
 
   @override
   String get settingsGroupCodeSubtitle => 'إعدادات المهندس، مواعيد الإشعارات';

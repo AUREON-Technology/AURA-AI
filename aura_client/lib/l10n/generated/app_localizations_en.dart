@@ -10318,7 +10318,8 @@ class AppLocalizationsEn extends AppLocalizations {
   String get inboxKindBuild => 'Build';
 
   @override
-  String get inboxDecideWhereAsked => 'Approve or deny each one on its card, where it was asked.';
+  String get inboxDecideWhereAsked =>
+      'Approve or deny each one on its card, where it was asked.';
 
   @override
   String get inboxOpen => 'Open';
@@ -10327,7 +10328,8 @@ class AppLocalizationsEn extends AppLocalizations {
   String get inboxApprovalHistory => 'Approval history';
 
   @override
-  String get inboxApprovalHistorySubtitle => 'What AURA asked to do and what was decided';
+  String get inboxApprovalHistorySubtitle =>
+      'What AURA asked to do and what was decided';
 
   @override
   String get inboxMarkAllRead => 'Mark all as read';
@@ -10390,10 +10392,12 @@ class AppLocalizationsEn extends AppLocalizations {
   String get settingsGroupConnections => 'Connections';
 
   @override
-  String get settingsGroupConnectionsSubtitle => 'Computers, GitHub, Gmail, Drive, server';
+  String get settingsGroupConnectionsSubtitle =>
+      'Computers, GitHub, Gmail, Drive, server';
 
   @override
-  String get settingsGroupCodeSubtitle => 'Engineer preferences, notification hours';
+  String get settingsGroupCodeSubtitle =>
+      'Engineer preferences, notification hours';
 
   @override
   String get settingsGroupAppearanceSubtitle => 'Theme and language';
@@ -10402,7 +10406,8 @@ class AppLocalizationsEn extends AppLocalizations {
   String get settingsGroupHelp => 'Help and legal';
 
   @override
-  String get settingsGroupHelpSubtitle => 'Feedback, AURA status, terms, privacy';
+  String get settingsGroupHelpSubtitle =>
+      'Feedback, AURA status, terms, privacy';
 
   @override
   String get settingsCodeNotifications => 'Notifications and quiet hours';
