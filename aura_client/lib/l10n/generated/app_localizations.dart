@@ -16605,6 +16605,132 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Checking…'**
   String get coreUnreachableChecking;
+
+  /// No description provided for @skillProposalTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Found a skill for this: {name}'**
+  String skillProposalTitle(String name);
+
+  /// No description provided for @skillProposalSource.
+  ///
+  /// In en, this message translates to:
+  /// **'From {source}'**
+  String skillProposalSource(String source);
+
+  /// No description provided for @skillProposalSafety.
+  ///
+  /// In en, this message translates to:
+  /// **'It\'s kept as text only, nothing in it is ever run, and AURA uses it only after you approve it.'**
+  String get skillProposalSafety;
+
+  /// No description provided for @skillProposalApproveAndRun.
+  ///
+  /// In en, this message translates to:
+  /// **'Approve and run again'**
+  String get skillProposalApproveAndRun;
+
+  /// No description provided for @skillProposalApprove.
+  ///
+  /// In en, this message translates to:
+  /// **'Approve'**
+  String get skillProposalApprove;
+
+  /// No description provided for @skillProposalShow.
+  ///
+  /// In en, this message translates to:
+  /// **'Show skill'**
+  String get skillProposalShow;
+
+  /// No description provided for @skillProposalDismiss.
+  ///
+  /// In en, this message translates to:
+  /// **'Dismiss'**
+  String get skillProposalDismiss;
+
+  /// No description provided for @skillApprovedForNextTime.
+  ///
+  /// In en, this message translates to:
+  /// **'Approved. AURA will use it the next time a request fits.'**
+  String get skillApprovedForNextTime;
+
+  /// No description provided for @skillsTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Skills'**
+  String get skillsTitle;
+
+  /// No description provided for @settingsSkillsSubtitle.
+  ///
+  /// In en, this message translates to:
+  /// **'How AURA handles each kind of request'**
+  String get settingsSkillsSubtitle;
+
+  /// No description provided for @skillsExplainer.
+  ///
+  /// In en, this message translates to:
+  /// **'AURA matches each request to a skill and shows the one it used as a step. AURA\'s own skills are always there. A skill found online is added only after you approve it.'**
+  String get skillsExplainer;
+
+  /// No description provided for @skillsOnlineSearchOn.
+  ///
+  /// In en, this message translates to:
+  /// **'When no skill fits, AURA looks in the sources your server\'s owner listed.'**
+  String get skillsOnlineSearchOn;
+
+  /// No description provided for @skillsMatchingOff.
+  ///
+  /// In en, this message translates to:
+  /// **'Skill matching is turned off on this server.'**
+  String get skillsMatchingOff;
+
+  /// No description provided for @skillsPendingHeading.
+  ///
+  /// In en, this message translates to:
+  /// **'Waiting for your approval'**
+  String get skillsPendingHeading;
+
+  /// No description provided for @skillsApprovedHeading.
+  ///
+  /// In en, this message translates to:
+  /// **'Skills you approved'**
+  String get skillsApprovedHeading;
+
+  /// No description provided for @skillsApprovedEmpty.
+  ///
+  /// In en, this message translates to:
+  /// **'You haven\'t approved any skills yet.'**
+  String get skillsApprovedEmpty;
+
+  /// No description provided for @skillsLibraryHeading.
+  ///
+  /// In en, this message translates to:
+  /// **'AURA\'s skills'**
+  String get skillsLibraryHeading;
+
+  /// No description provided for @skillsRemove.
+  ///
+  /// In en, this message translates to:
+  /// **'Remove'**
+  String get skillsRemove;
+
+  /// No description provided for @skillsRemoveTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Remove {name}?'**
+  String skillsRemoveTitle(String name);
+
+  /// No description provided for @skillsRemoveBody.
+  ///
+  /// In en, this message translates to:
+  /// **'AURA stops using it. If it\'s found again, you\'ll be asked again.'**
+  String get skillsRemoveBody;
+
+  /// No description provided for @skillsRemoved.
+  ///
+  /// In en, this message translates to:
+  /// **'Skill removed.'**
+  String get skillsRemoved;
 }
 
 class _AppLocalizationsDelegate

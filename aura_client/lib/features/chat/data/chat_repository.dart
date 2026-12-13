@@ -1502,6 +1502,16 @@ class ChatRepository {
   // (so a chip appears while the turn is still streaming) and once more on `done` to flip
   // every call's `settled` flag -- there is no per-tool completion signal to key off of, so
   // "settled" means "the turn finished", not "this specific call finished".
+  /// Persists that the person answered [messageId]'s found skill (approved or dismissed), so the
+  /// reply no longer offers it, here or after a restart (ADR-076).
+  Future<void> markSkillProposalResolved(String messageId) async {
+    final row = await (_db.select(_db.messages)..where((m) => m.id.equals(messageId))).getSingleOrNull();
+    if (row == null) return;
+    final meta = TurnMeta.decode(row.turnMetaJson);
+    if (meta.skillProposal == null || meta.skillProposalResolved) return;
+    await _updateMessageTurnMeta(messageId, meta.copyWith(skillProposalResolved: true));
+  }
+
   Future<void> _updateMessageTurnMeta(String messageId, TurnMeta meta) async {
     await (_db.update(_db.messages)..where((m) => m.id.equals(messageId))).write(
       MessagesCompanion(

@@ -29,6 +29,7 @@ import 'empty_answer_retry_card.dart';
 import 'engineer_confirmation_card.dart';
 import 'feedback_sheet.dart';
 import 'persona_badge.dart';
+import 'skill_proposal_card.dart';
 import 'incomplete_plan_notice.dart';
 import 'loop_notes_row.dart';
 import 'step_log_panel.dart';
@@ -414,6 +415,20 @@ class MessageBubble extends ConsumerWidget {
                     if (!isStreaming) ...[
                       const SizedBox(height: AuraSpacing.sm),
                       _engineerApprovalCard(context, ref, turnMeta),
+                    ],
+                    // A skill found online for this request, waiting for the person's approval
+                    // (ADR-076). Approve on the newest reply runs the request again with it.
+                    if (!isStreaming && turnMeta.offersSkillProposal) ...[
+                      const SizedBox(height: AuraSpacing.sm),
+                      SkillProposalCard(
+                        proposal: turnMeta.skillProposal!,
+                        onResolved: () =>
+                            ref.read(chatRepositoryProvider).markSkillProposalResolved(message.id),
+                        onRunAgain: _isLatestTurn(ref) &&
+                                ref.watch(streamingMessageIdProvider(message.conversationId)) == null
+                            ? () => _retry(ref)
+                            : null,
+                      ),
                     ],
                     if (citations.isNotEmpty) ...[
                       const SizedBox(height: AuraSpacing.sm),
