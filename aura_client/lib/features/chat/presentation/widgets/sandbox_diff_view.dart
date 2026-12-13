@@ -11,10 +11,24 @@ import 'package:aura_client/l10n/l10n.dart';
 /// old/new text is available (e.g. `edit_file`'s `find`/`replace` arguments), synthesizing a
 /// minimal two-hunk diff rather than a real line-by-line one.
 class SandboxDiffView extends StatelessWidget {
-  const SandboxDiffView({super.key, required this.diffText, this.maxLines = 300});
+  const SandboxDiffView({super.key, required this.diffText, this.maxLines = 300, this.lineNumbers = false});
 
   final String diffText;
   final int maxLines;
+
+  /// The file view's look: a line-number gutter, added and removed rows tinted, and the file
+  /// header lines (`diff --git`, `index`, `---`, `+++`) left out.
+  final bool lineNumbers;
+
+  static final _hunk = RegExp(r'^@@ -(\d+)(?:,\d+)? \+(\d+)(?:,\d+)? @@');
+
+  static bool _isFileHeader(String line) =>
+      line.startsWith('diff --git') ||
+      line.startsWith('index ') ||
+      line.startsWith('--- ') ||
+      line.startsWith('+++ ') ||
+      line == '---' ||
+      line == '+++';
 
   factory SandboxDiffView.fromBeforeAfter({
     Key? key,
@@ -45,6 +59,17 @@ class SandboxDiffView extends StatelessWidget {
     final lines = diffText.split('\n').where((l) => l.isNotEmpty).toList();
     final truncated = lines.length > maxLines;
     final visible = truncated ? lines.take(maxLines).toList() : lines;
+    final more = truncated
+        ? Padding(
+            padding: const EdgeInsets.only(top: AuraSpacing.xs),
+            child: Text(
+              context.l10n.chatMoreLines(lines.length - maxLines),
+              style: TextStyle(fontSize: 11, color: palette.textSecondary),
+            ),
+          )
+        : null;
+
+    if (lineNumbers && visible.isNotEmpty) return _numbered(context, palette, visible, more);
 
     return LtrContent(child: Container(
       margin: const EdgeInsets.only(top: AuraSpacing.xs),
@@ -71,18 +96,112 @@ class SandboxDiffView extends StatelessWidget {
                     line,
                     style: AuraTypography.code(palette, fontSize: 12, color: _lineColor(line, palette)).copyWith(height: 1.4),
                   ),
-              if (truncated)
-                Padding(
-                  padding: const EdgeInsets.only(top: AuraSpacing.xs),
-                  child: Text(
-                    context.l10n.chatMoreLines(lines.length - maxLines),
-                    style: TextStyle(fontSize: 11, color: palette.textSecondary),
-                  ),
-                ),
+              ?more,
             ],
           ),
         ),
       ),
     ));
+  }
+
+  /// The file view's diff: a gutter of line numbers (the old file's for a removed line, the new
+  /// file's otherwise), the `+`/`-` sign in its colour, then the line; an added row is tinted green
+  /// and a removed one red, edge to edge. Scrolls sideways as one block, so every row's tint is as
+  /// wide as the longest line or the view, whichever is wider.
+  Widget _numbered(BuildContext context, AuraPalette palette, List<String> visible, Widget? more) {
+    final hasHunks = visible.any((l) => l.startsWith('@@'));
+    // A diff made from before and after text has no hunk headers: count both sides from 1.
+    int? oldNo = hasHunks ? null : 1;
+    int? newNo = hasHunks ? null : 1;
+    final rows = <Widget>[];
+    TextStyle code(Color color) => AuraTypography.code(palette, fontSize: 12, color: color).copyWith(height: 1.5);
+    final numberStyle = code(palette.textDisabled);
+    for (final line in visible) {
+      if (_isFileHeader(line)) continue;
+      final hunk = _hunk.firstMatch(line);
+      if (hunk != null) {
+        oldNo = int.parse(hunk.group(1)!);
+        newNo = int.parse(hunk.group(2)!);
+      }
+      int? number;
+      Color? tint;
+      var sign = ' ';
+      var body = line;
+      var kind = 'context';
+      if (hunk != null) {
+        kind = 'hunk';
+      } else if (line.startsWith(r'\')) {
+        kind = 'note';
+      } else if (line.startsWith('-')) {
+        number = oldNo;
+        oldNo = oldNo == null ? null : oldNo + 1;
+        tint = palette.danger.withValues(alpha: 0.14);
+        sign = '-';
+        body = line.substring(1);
+        kind = 'removed';
+      } else if (line.startsWith('+')) {
+        number = newNo;
+        newNo = newNo == null ? null : newNo + 1;
+        tint = palette.success.withValues(alpha: 0.14);
+        sign = '+';
+        body = line.substring(1);
+        kind = 'added';
+      } else {
+        number = newNo;
+        oldNo = oldNo == null ? null : oldNo + 1;
+        newNo = newNo == null ? null : newNo + 1;
+        if (line.startsWith(' ')) body = line.substring(1);
+      }
+      final isMeta = kind == 'hunk' || kind == 'note';
+      rows.add(Container(
+        key: ValueKey('diff-row-${rows.length}-$kind'),
+        color: tint,
+        padding: const EdgeInsets.only(right: AuraSpacing.lg),
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            SizedBox(
+              width: 44,
+              child: Text(number?.toString() ?? '', textAlign: TextAlign.right, style: numberStyle),
+            ),
+            SizedBox(
+              width: 24,
+              child: Text(
+                sign,
+                textAlign: TextAlign.center,
+                style: code(sign == '+' ? palette.success : sign == '-' ? palette.danger : palette.textDisabled),
+              ),
+            ),
+            Text(
+              body,
+              style: code(isMeta ? palette.brandOnSurfaceText : palette.textPrimary),
+            ),
+          ],
+        ),
+      ));
+    }
+    return LtrContent(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          LayoutBuilder(
+            builder: (context, constraints) => SingleChildScrollView(
+              scrollDirection: Axis.horizontal,
+              child: ConstrainedBox(
+                constraints: BoxConstraints(minWidth: constraints.maxWidth),
+                child: IntrinsicWidth(
+                  child: Column(
+                    key: const Key('diff-numbered'),
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: rows,
+                  ),
+                ),
+              ),
+            ),
+          ),
+          if (more != null) Padding(padding: const EdgeInsets.symmetric(horizontal: AuraSpacing.lg), child: more),
+        ],
+      ),
+    );
   }
 }
