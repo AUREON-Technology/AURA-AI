@@ -30,12 +30,12 @@ reading code only.
 |---|---|---|---|---|
 | TL-001 | **P1** (P0 if live-configured) | Ops read tools have no capability gate and are offered to every user | FIXED IN CODE, tested locally, not deployed (2026-12-13) | D-2 |
 | TL-002 | P2 | Tool metrics double counted; held calls counted as errors | FIXED IN CODE, tested locally (2026-12-13) | none needed |
-| TL-003 | P2 | Chips show model intent, not executed calls, and no outcome | BACKEND FIXED, client open (2026-12-13) | R16 |
+| TL-003 | P2 | Chips show model intent, not executed calls, and no outcome | FIXED in code, tested locally; device screen-reader check open (2026-12-13) | R16 |
 | TL-004 | P2 | Third-party knowledge output does not taint the turn | FIXED IN CODE (`4225959e`), tested | D-8 |
 | TL-005 | P2 (P1 if live-configured) | One shared files directory across users by default | FIXED IN CODE, isolation proven locally (2026-12-13) | R14 |
 | TL-006 | P2 | No evidence of the live tool set or live behaviour | VERIFICATION GAP | none (owner step) |
 | TL-007 | P3 | Tool suites not portable to Windows hosts or `.claude/` worktrees | OPEN | none needed |
-| TL-008 | P2 (was P3) | No list of enabled tools for users or operators | BACKEND + readiness block done, Settings screen and console page open (2026-12-13) | R16 |
+| TL-008 | P2 (was P3) | No list of enabled tools for users or operators | BACKEND, readiness block and Settings screen done (tested locally); console page open (2026-12-13) | R16 |
 | TL-009 | P2 (was P3) | Per-user tool concurrency is off | FIXED IN CODE (production default 2), tested | R15 |
 | TL-010 | P3 | Minor hardening items | OPEN | none needed |
 | TL-011 | **P1** (new) | No per-agent tool pre-approval and no ADR for the R9c-taint exception | OPEN, CORRECTION APPROVED | R9, R9c, R9c-taint |
