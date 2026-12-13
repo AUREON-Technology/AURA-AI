@@ -17031,6 +17031,12 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Theme'**
   String get settingsSectionAppearanceTheme;
+
+  /// Memory page: tooltip and screen-reader name of the add (+) button
+  ///
+  /// In en, this message translates to:
+  /// **'Add a memory'**
+  String get memoryAddTooltip;
 }
 
 class _AppLocalizationsDelegate

@@ -2822,5 +2822,6 @@
   "sideMenuOpenSettings": "افتح الإعدادات",
   "settingsPageTitle": "الإعدادات",
   "settingsEditProfile": "عدّل الملف الشخصي",
-  "settingsSectionAppearanceTheme": "الألوان"
+  "settingsSectionAppearanceTheme": "الألوان",
+  "memoryAddTooltip": "ضيف ذكرى"
 }

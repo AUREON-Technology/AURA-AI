@@ -40,8 +40,12 @@ class MemoryPage extends ConsumerWidget {
           ),
         ],
       ),
+      // The tooltip is also the button's accessible name: without it a screen reader said only
+      // "button" (MOB-3).
       floatingActionButton: FloatingActionButton(
+        key: const Key('memory-add'),
         heroTag: 'add_memory',
+        tooltip: context.l10n.memoryAddTooltip,
         onPressed: () => _showAdd(context, ref),
         child: const Icon(Icons.add),
       ),

@@ -10097,4 +10097,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get settingsSectionAppearanceTheme => 'Theme';
+
+  @override
+  String get memoryAddTooltip => 'Add a memory';
 }

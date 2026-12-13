@@ -10091,4 +10091,7 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String get settingsSectionAppearanceTheme => 'الألوان';
+
+  @override
+  String get memoryAddTooltip => 'ضيف ذكرى';
 }
