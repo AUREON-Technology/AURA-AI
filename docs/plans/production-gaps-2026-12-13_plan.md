@@ -8,11 +8,12 @@ Fix every launch gap that is pure engineering, so what is left for launch is own
 (accounts, keys, Railway services, money and legal decisions), listed at the end.
 
 ## Decisions
-- (pending) Tasks: follow the recorded owner decision F-8 (2026-12-10, Tasks back this release) by giving the
+User decisions (2026-12-13, owner said "Build it" to all three picks; do not re-ask):
+- Tasks: follow the recorded owner decision F-8 (2026-12-10, Tasks back this release) by giving the
   existing Tasks screen a route and menu entry, so tasks Copilot saves are visible.
-- (pending) Legal links: default the app's terms/privacy/refund links to the live policy page
+- Legal links: default the app's terms/privacy/refund links to the live policy page
   https://web.aureon-ai.tech/us (#terms, #privacy, #refund) and show them in Settings too.
-- (pending) Replies: add an output guard that makes active HTML (`<script>`, `on*=` handlers, `javascript:` links)
+- Replies: add an output guard that makes active HTML (`<script>`, `on*=` handlers, `javascript:` links)
   inert outside code blocks, and widen the jailbreak patterns (still flag only, no new blocking).
 
 ## PR 1 - Server: privacy and security (aura_backend)
