@@ -165,16 +165,67 @@ String bucketLabel(AppLocalizations l10n, ActivityBucket bucket) => switch (buck
       ActivityBucket.failed => l10n.agentActivityFailed,
     };
 
-class AgentActivityCenterPage extends ConsumerStatefulWidget {
+/// Reads the three lists the activity shows again.
+void refreshAgentActivity(WidgetRef ref) {
+  ref.invalidate(agentTasksProvider);
+  ref.invalidate(agentActivityRunsProvider);
+  ref.invalidate(backgroundSubtasksProvider);
+}
+
+/// The activity page (`/engineer-agent-activity`): [AgentActivityBody] under its own app bar.
+class AgentActivityCenterPage extends ConsumerWidget {
   const AgentActivityCenterPage({super.key, this.pollEvery = kAgentActivityPollEvery});
 
   final Duration pollEvery;
 
   @override
-  ConsumerState<AgentActivityCenterPage> createState() => _AgentActivityCenterPageState();
+  Widget build(BuildContext context, WidgetRef ref) {
+    final l10n = context.l10n;
+    return Scaffold(
+      appBar: AppBar(
+        title: Text(l10n.agentActivityTitle),
+        actions: [
+          IconButton(
+            key: const Key('activity-refresh'),
+            tooltip: l10n.retry,
+            icon: const Icon(Icons.refresh),
+            onPressed: () => refreshAgentActivity(ref),
+          ),
+        ],
+      ),
+      body: AgentActivityBody(pollEvery: pollEvery),
+    );
+  }
 }
 
-class _AgentActivityCenterPageState extends ConsumerState<AgentActivityCenterPage> {
+/// The joined list of tasks, runs and background subtasks, grouped by bucket, with pull to refresh
+/// and polling while something is working or waiting. The activity page shows all of it with its
+/// bucket filter; Code's Activity tab narrows it to some [kinds] or to what is [runningOnly].
+class AgentActivityBody extends ConsumerStatefulWidget {
+  const AgentActivityBody({
+    super.key,
+    this.pollEvery = kAgentActivityPollEvery,
+    this.kinds,
+    this.runningOnly = false,
+    this.showFilter = true,
+  });
+
+  final Duration pollEvery;
+
+  /// The kinds of record shown; null shows every kind.
+  final Set<ActivityKind>? kinds;
+
+  /// Only what is working or waiting on the person.
+  final bool runningOnly;
+
+  /// Whether the intro and the bucket chips are shown (the activity page's own filter).
+  final bool showFilter;
+
+  @override
+  ConsumerState<AgentActivityBody> createState() => _AgentActivityBodyState();
+}
+
+class _AgentActivityBodyState extends ConsumerState<AgentActivityBody> {
   /// Null shows every group.
   ActivityBucket? _filter;
   Timer? _poll;
@@ -185,11 +236,7 @@ class _AgentActivityCenterPageState extends ConsumerState<AgentActivityCenterPag
     super.dispose();
   }
 
-  void _refresh() {
-    ref.invalidate(agentTasksProvider);
-    ref.invalidate(agentActivityRunsProvider);
-    ref.invalidate(backgroundSubtasksProvider);
-  }
+  void _refresh() => refreshAgentActivity(ref);
 
   /// Poll only while something is working or waiting; stop once nothing is.
   void _keepFresh(bool live) {
@@ -214,11 +261,15 @@ class _AgentActivityCenterPageState extends ConsumerState<AgentActivityCenterPag
     final loading = !tasks.hasValue && !tasks.hasError ||
         !runs.hasValue && !runs.hasError ||
         !subtasks.hasValue && !subtasks.hasError;
+    final kinds = widget.kinds;
     final items = joinActivity(
       tasks: tasks.value ?? const [],
       runs: runs.value?.runs ?? const [],
       subtasks: subtasks.value?.tasks ?? const [],
-    );
+    )
+        .where((i) => kinds == null || kinds.contains(i.kind))
+        .where((i) => !widget.runningOnly || i.bucket == ActivityBucket.working || i.bucket == ActivityBucket.needsYou)
+        .toList();
     final live = items.any((i) => i.bucket == ActivityBucket.working || i.bucket == ActivityBucket.needsYou);
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) _keepFresh(live);
@@ -232,7 +283,7 @@ class _AgentActivityCenterPageState extends ConsumerState<AgentActivityCenterPag
     ];
 
     final children = <Widget>[
-      Text(l10n.agentActivityIntro, style: TextStyle(color: palette.textSecondary)),
+      if (widget.showFilter) Text(l10n.agentActivityIntro, style: TextStyle(color: palette.textSecondary)),
       if (live)
         Padding(
           padding: const EdgeInsets.only(top: AuraSpacing.xs),
@@ -256,25 +307,26 @@ class _AgentActivityCenterPageState extends ConsumerState<AgentActivityCenterPag
             ],
           ),
         ),
-      Wrap(
-        spacing: AuraSpacing.xs,
-        runSpacing: AuraSpacing.xs,
-        children: [
-          ChoiceChip(
-            key: const Key('activity-filter-all'),
-            label: Text(l10n.agentActivityChip(l10n.agentActivityAll, items.length)),
-            selected: _filter == null,
-            onSelected: (_) => setState(() => _filter = null),
-          ),
-          for (final b in ActivityBucket.values)
+      if (widget.showFilter)
+        Wrap(
+          spacing: AuraSpacing.xs,
+          runSpacing: AuraSpacing.xs,
+          children: [
             ChoiceChip(
-              key: Key('activity-filter-${b.name}'),
-              label: Text(l10n.agentActivityChip(bucketLabel(l10n, b), counts[b]!)),
-              selected: _filter == b,
-              onSelected: (_) => setState(() => _filter = _filter == b ? null : b),
+              key: const Key('activity-filter-all'),
+              label: Text(l10n.agentActivityChip(l10n.agentActivityAll, items.length)),
+              selected: _filter == null,
+              onSelected: (_) => setState(() => _filter = null),
             ),
-        ],
-      ),
+            for (final b in ActivityBucket.values)
+              ChoiceChip(
+                key: Key('activity-filter-${b.name}'),
+                label: Text(l10n.agentActivityChip(bucketLabel(l10n, b), counts[b]!)),
+                selected: _filter == b,
+                onSelected: (_) => setState(() => _filter = _filter == b ? null : b),
+              ),
+          ],
+        ),
       const SizedBox(height: AuraSpacing.sm),
     ];
 
@@ -325,25 +377,13 @@ class _AgentActivityCenterPageState extends ConsumerState<AgentActivityCenterPag
       }
     }
 
-    return Scaffold(
-      appBar: AppBar(
-        title: Text(l10n.agentActivityTitle),
-        actions: [
-          IconButton(
-            key: const Key('activity-refresh'),
-            tooltip: l10n.retry,
-            icon: const Icon(Icons.refresh),
-            onPressed: _refresh,
-          ),
-        ],
-      ),
-      body: RefreshIndicator(
-        onRefresh: () async => _refresh(),
-        child: ListView(
-          key: const Key('agent-activity'),
-          padding: const EdgeInsets.all(AuraSpacing.md),
-          children: children,
-        ),
+    return RefreshIndicator(
+      onRefresh: () async => _refresh(),
+      child: ListView(
+        key: const Key('agent-activity'),
+        physics: const AlwaysScrollableScrollPhysics(),
+        padding: const EdgeInsets.all(AuraSpacing.md),
+        children: children,
       ),
     );
   }
