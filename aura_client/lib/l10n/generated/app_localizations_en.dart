@@ -9858,4 +9858,79 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get coreUnreachableChecking => 'Checking…';
+
+  @override
+  String skillProposalTitle(String name) {
+    return 'Found a skill for this: $name';
+  }
+
+  @override
+  String skillProposalSource(String source) {
+    return 'From $source';
+  }
+
+  @override
+  String get skillProposalSafety =>
+      'It\'s kept as text only, nothing in it is ever run, and AURA uses it only after you approve it.';
+
+  @override
+  String get skillProposalApproveAndRun => 'Approve and run again';
+
+  @override
+  String get skillProposalApprove => 'Approve';
+
+  @override
+  String get skillProposalShow => 'Show skill';
+
+  @override
+  String get skillProposalDismiss => 'Dismiss';
+
+  @override
+  String get skillApprovedForNextTime =>
+      'Approved. AURA will use it the next time a request fits.';
+
+  @override
+  String get skillsTitle => 'Skills';
+
+  @override
+  String get settingsSkillsSubtitle => 'How AURA handles each kind of request';
+
+  @override
+  String get skillsExplainer =>
+      'AURA matches each request to a skill and shows the one it used as a step. AURA\'s own skills are always there. A skill found online is added only after you approve it.';
+
+  @override
+  String get skillsOnlineSearchOn =>
+      'When no skill fits, AURA looks in the sources your server\'s owner listed.';
+
+  @override
+  String get skillsMatchingOff =>
+      'Skill matching is turned off on this server.';
+
+  @override
+  String get skillsPendingHeading => 'Waiting for your approval';
+
+  @override
+  String get skillsApprovedHeading => 'Skills you approved';
+
+  @override
+  String get skillsApprovedEmpty => 'You haven\'t approved any skills yet.';
+
+  @override
+  String get skillsLibraryHeading => 'AURA\'s skills';
+
+  @override
+  String get skillsRemove => 'Remove';
+
+  @override
+  String skillsRemoveTitle(String name) {
+    return 'Remove $name?';
+  }
+
+  @override
+  String get skillsRemoveBody =>
+      'AURA stops using it. If it\'s found again, you\'ll be asked again.';
+
+  @override
+  String get skillsRemoved => 'Skill removed.';
 }

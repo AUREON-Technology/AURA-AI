@@ -9855,4 +9855,78 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String get coreUnreachableChecking => 'بنشوف…';
+
+  @override
+  String skillProposalTitle(String name) {
+    return 'لقينا مهارة للطلب ده: $name';
+  }
+
+  @override
+  String skillProposalSource(String source) {
+    return 'من $source';
+  }
+
+  @override
+  String get skillProposalSafety =>
+      'بتتحفظ كنص بس، ومفيش حاجة فيها بتتشغّل أبدًا، وAURA مش هتستخدمها غير بعد ما توافق عليها.';
+
+  @override
+  String get skillProposalApproveAndRun => 'وافق وشغّل تاني';
+
+  @override
+  String get skillProposalApprove => 'وافق';
+
+  @override
+  String get skillProposalShow => 'اعرض المهارة';
+
+  @override
+  String get skillProposalDismiss => 'تجاهل';
+
+  @override
+  String get skillApprovedForNextTime =>
+      'تمت الموافقة. AURA هتستخدمها أول ما يجي طلب يناسبها.';
+
+  @override
+  String get skillsTitle => 'المهارات';
+
+  @override
+  String get settingsSkillsSubtitle => 'إزاي AURA بتتعامل مع كل نوع طلب';
+
+  @override
+  String get skillsExplainer =>
+      'AURA بتطابق كل طلب مع مهارة وبتوريك المهارة اللي استخدمتها كخطوة. مهارات AURA نفسها موجودة دايمًا. أي مهارة تتلاقى أونلاين مش بتتضاف غير بعد ما توافق عليها.';
+
+  @override
+  String get skillsOnlineSearchOn =>
+      'لما مفيش مهارة تناسب، AURA بتدوّر في المصادر اللي صاحب السيرفر حددها.';
+
+  @override
+  String get skillsMatchingOff => 'مطابقة المهارات مقفولة على السيرفر ده.';
+
+  @override
+  String get skillsPendingHeading => 'مستنية موافقتك';
+
+  @override
+  String get skillsApprovedHeading => 'المهارات اللي وافقت عليها';
+
+  @override
+  String get skillsApprovedEmpty => 'لسه موافقتش على أي مهارة.';
+
+  @override
+  String get skillsLibraryHeading => 'مهارات AURA';
+
+  @override
+  String get skillsRemove => 'شيل';
+
+  @override
+  String skillsRemoveTitle(String name) {
+    return 'تشيل $name؟';
+  }
+
+  @override
+  String get skillsRemoveBody =>
+      'AURA هتبطل تستخدمها. ولو اتلقت تاني، هنسألك تاني.';
+
+  @override
+  String get skillsRemoved => 'اتشالت المهارة.';
 }
