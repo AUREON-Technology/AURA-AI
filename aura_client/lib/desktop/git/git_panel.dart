@@ -1,4 +1,5 @@
-/// Source Control (Git) panel for Desktop IDE (D5), with the Engineer's "Agent tasks" at its foot.
+/// Source Control (Git) panel for Desktop IDE (D5). Git only: the Engineer's task branches are in the
+/// Agent panel's Tasks tab.
 ///
 /// Sidebar panel shown in the primary sidebar when `ActivityBar`'s "Source Control" item is
 /// selected (`desktop_shell.dart`'s switch on `LayoutState.primarySidebarPanel`). Reads/writes
@@ -16,7 +17,6 @@ import 'package:aura_client/desktop/git/git_graph_view.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'package:aura_client/core/design_system/design_system.dart';
-import 'package:aura_client/desktop/control_center/agent_tasks_section.dart';
 import 'package:aura_client/desktop/git/git_diff_page.dart';
 import 'package:aura_client/desktop/state/desktop_application_state.dart';
 import 'package:aura_client/desktop/state/state_notifiers.dart';
@@ -163,24 +163,10 @@ class _GitPanelState extends ConsumerState<GitPanel> {
   static const _conflictHeaderHeight = 56.0;
   static const _conflictRowHeight = 44.0;
 
+  // The Engineer's isolated task branches, once listed at the foot of this panel as "Agent tasks",
+  // are in the Agent panel's Tasks tab as "Task branches" (2026-12-13): this panel is git only.
   @override
-  Widget build(BuildContext context) {
-    // Built here rather than inside the LayoutBuilder: it watches providers.
-    final gitView = _buildGitView(context);
-    return LayoutBuilder(
-      builder: (context, constraints) => Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Expanded(child: gitView),
-          // Never more than half, so the git view above stays usable however many tasks there are.
-          ConstrainedBox(
-            constraints: BoxConstraints(maxHeight: constraints.maxHeight / 2),
-            child: const AgentTasksSection(),
-          ),
-        ],
-      ),
-    );
-  }
+  Widget build(BuildContext context) => _buildGitView(context);
 
   /// The git view, or the state that stands in for it. None of those states hides Agent tasks,
   /// which do not depend on the open workspace.

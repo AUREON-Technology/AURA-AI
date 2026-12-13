@@ -1,17 +1,18 @@
 /// Activity bar (the rail) for the Desktop IDE (docs/design/aura-ide/main-window.jpg).
 ///
-/// Explorer, Source Control and Tasks, then what the design draws but is not built yet (greyed), and
-/// Settings at the foot. Go to File and the bottom panel are in the menus, on the keyboard and in
-/// the command palette; the chat and the panel also have title bar toggles.
+/// Explorer, Source Control and Agent (chats, tasks and approvals in one panel), and Settings at the
+/// foot (2026-12-13, docs/plans/simpler-ide-layout_plan.md). The greyed items the design drew but
+/// nothing was built behind (Connectors, Test & Debug, Search, Remote Explorer, Extensions) are
+/// gone from the bar. Go to File and the bottom panel are in the menus, on the keyboard and in the
+/// command palette; the chat and the panel also have title bar toggles.
 library;
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:aura_client/core/design_system/design_system.dart';
-import 'package:aura_client/desktop/control_center/control_center_notifier.dart';
 import 'package:aura_client/desktop/events/ide_event.dart';
 import 'package:aura_client/desktop/events/ide_event_bus.dart';
-import 'package:aura_client/desktop/shell/unavailable.dart';
+import 'package:aura_client/desktop/inbox/ide_inbox.dart';
 import 'package:aura_client/desktop/tasks/tasks_panel.dart' show waitingTaskCountProvider;
 import 'package:aura_client/desktop/state/desktop_application_state.dart';
 import 'package:aura_client/desktop/state/state_notifiers.dart';
@@ -61,22 +62,10 @@ class ActivityBar extends ConsumerWidget {
     final changedFiles = ref.watch(
       gitNotifierProvider.select((g) => folder != null && g.workspaceId == folder ? g.files.length : 0),
     );
-    // Agent tasks belong to no particular folder.
-    final tasks = ref.watch(controlCenterNotifierProvider.select((s) => s.tasks.length));
-    final waitingTasks = ref.watch(waitingTaskCountProvider);
+    // What waits for the person behind the Agent item: approvals, and tasks with a plan to review
+    // or a call to approve.
+    final needsYou = ref.watch(ideApprovalCountProvider) + ref.watch(waitingTaskCountProvider);
     final gap = SizedBox(height: ideDensity.spacingScale * AuraSpacing.md);
-
-    // Spaced as the live items are (see _ActivityItem).
-    Widget unavailable(String label, IconData icon) => Padding(
-          padding: EdgeInsets.symmetric(vertical: ideDensity.spacingScale * AuraSpacing.xs),
-          child: AuraUnavailable(
-            label: label,
-            child: SizedBox.square(
-              dimension: ideDensity.activityBarWidth,
-              child: Icon(icon, size: 20, color: palette.textSecondary),
-            ),
-          ),
-        );
 
     return Material(
       color: palette.background,
@@ -111,7 +100,7 @@ class ActivityBar extends ConsumerWidget {
                         selectedIcon: Icons.source,
                         label: l10n.ideActivitySourceControl,
                         tooltip: l10n.ideActivitySourceControl,
-                        badgeCount: changedFiles + tasks,
+                        badgeCount: changedFiles,
                         badgeSemanticLabel: l10n.ideActivitySourceControlBadge,
                         isSelected: layoutState.showPrimarySidebar &&
                             layoutState.primarySidebarPanel == PrimarySidebarPanel.sourceControl,
@@ -127,27 +116,21 @@ class ActivityBar extends ConsumerWidget {
                         density: ideDensity,
                       ),
                       _ActivityItem(
-                        icon: Icons.task_alt_outlined,
-                        selectedIcon: Icons.task_alt,
-                        label: l10n.ideActivityTasks,
-                        tooltip: l10n.ideActivityTasks,
-                        // Only what waits for the person: a plan to review or a call to approve.
-                        badgeCount: waitingTasks,
-                        badgeSemanticLabel: l10n.ideActivityTasksBadge,
+                        icon: Icons.auto_awesome_outlined,
+                        selectedIcon: Icons.auto_awesome,
+                        label: l10n.ideActivityAgent,
+                        tooltip: l10n.ideActivityAgent,
+                        // Only what waits for the person, so the badge means "something needs you".
+                        badgeCount: needsYou,
+                        badgeSemanticLabel: l10n.ideActivityAgentBadge,
                         isSelected: layoutState.showPrimarySidebar &&
-                            layoutState.primarySidebarPanel == PrimarySidebarPanel.tasks,
+                            layoutState.primarySidebarPanel == PrimarySidebarPanel.agent,
                         onTap: () {
                           final notifier = ref.read(layoutNotifierProvider.notifier);
-                          _openPrimary(notifier, layoutState, PrimarySidebarPanel.tasks, notifier.showTasksPanel);
+                          _openPrimary(notifier, layoutState, PrimarySidebarPanel.agent, notifier.showAgentPanel);
                         },
                         density: ideDensity,
                       ),
-                      unavailable(l10n.ideActivityConnectors, Icons.power_outlined),
-                      unavailable(l10n.ideActivityTestAndDebug, Icons.science_outlined),
-                      gap,
-                      unavailable(l10n.ideActivitySearch, Icons.search),
-                      unavailable(l10n.ideActivityRemoteExplorer, Icons.desktop_windows_outlined),
-                      unavailable(l10n.ideActivityExtensions, Icons.extension_outlined),
                     ],
                   ),
                 ),
