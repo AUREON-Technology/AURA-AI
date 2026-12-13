@@ -165,7 +165,7 @@ class SettingsPage extends ConsumerWidget {
         ),
       ),
       const SizedBox(height: AuraSpacing.xl),
-      ..._section(l10n.settingsSectionYourAura, [
+      ...settingsSection(l10n.settingsSectionYourAura, [
         if (settingsRouted('/knowledge'))
           AuraListTile(
             icon: Icons.folder_shared_outlined,
@@ -258,7 +258,7 @@ class SettingsPage extends ConsumerWidget {
       ]),
       // Code on the phone and web app (Engineer before the navy redesign); the desktop
       // app keeps the old name.
-      ..._section(isDesktopIde ? l10n.settingsSectionEngineer : l10n.sideMenuCode, [
+      ...settingsSection(isDesktopIde ? l10n.settingsSectionEngineer : l10n.sideMenuCode, [
         if (settingsRouted('/engineer-history'))
           AuraListTile(
             icon: Icons.code_outlined,
@@ -296,7 +296,7 @@ class SettingsPage extends ConsumerWidget {
           ),
         const EngineerConsentTile(),
       ]),
-      ..._section(l10n.settingsSectionSystem, [
+      ...settingsSection(l10n.settingsSectionSystem, [
         if (settingsRouted('/models'))
           AuraListTile(
             icon: Icons.cloud_outlined,
@@ -318,7 +318,7 @@ class SettingsPage extends ConsumerWidget {
       ]),
       // The terms, privacy and refund policies, there to read again after sign-up (the
       // stores and Fawry ask for them in the app). Each opens in the browser.
-      ..._section(l10n.settingsSectionLegal, settingsLegalRows(context, ref)),
+      ...settingsSection(l10n.settingsSectionLegal, settingsLegalRows(context, ref)),
       AuraSectionLabel(l10n.settingsSectionAbout),
       const AuraCard(child: SettingsAboutCard()),
       // The design ends Settings with Sign out, in the danger colour. The profile page
