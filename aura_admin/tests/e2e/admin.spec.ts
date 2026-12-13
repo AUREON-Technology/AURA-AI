@@ -27,6 +27,7 @@ test("admin can reset a circuit, pin a prompt, and decide an approval", async ({
   await page.getByRole("button", { name: "Approve" }).click();
   await page.locator("input").last().fill("approve");
   await page.getByRole("button", { name: "Confirm" }).click();
-  // In the table: the status filter (audit A5) offers "approved" too.
-  await expect(page.getByRole("table").getByText("approved")).toBeVisible();
+  // On this item's row: the status filter (audit A5) offers "approved" too, and approvals.spec.ts
+  // may approve its own row in another worker at the same time.
+  await expect(page.getByRole("row").filter({ hasText: "Promote llama canary" })).toContainText("approved");
 });
