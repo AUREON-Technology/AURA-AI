@@ -57,6 +57,7 @@ import '../../features/settings/presentation/backend_environment_page.dart';
 import '../../features/settings/presentation/appearance_page.dart';
 import '../../features/settings/presentation/desktop_devices_page.dart';
 import '../../features/settings/presentation/settings_page.dart';
+import '../../features/settings/presentation/tools_page.dart';
 import '../../features/workspaces/presentation/invite_accept_page.dart';
 import '../../features/workspaces/presentation/pending_invite.dart';
 import '../../features/approvals/presentation/approvals_page.dart';
@@ -885,6 +886,8 @@ Widget desktopIdeShellBuilder(BuildContext context, GoRouterState state, Widget 
 /// settings and the local daemon, nothing else.
 const _desktopScreens = [
   '/settings', '/you', '/profile', '/appearance', '/server-environment',
+  // What AURA can use for this person, the desktop app's Engineer tools included.
+  '/tools',
   // How much the Engineer asks before acting on this computer, and its lessons (audit C7).
   '/engineer-preferences',
   // This computer's daemon, which the IDE's Host panel opens as "Full settings": its executable
@@ -1071,6 +1074,10 @@ final routerProvider = Provider<GoRouter>((ref) {
           GoRoute(
             path: '/feedback',
             builder: (context, state) => const FeedbackPage(),
+          ),
+          GoRoute(
+            path: '/tools',
+            builder: (context, state) => const ToolsPage(),
           ),
           GoRoute(
             path: '/appearance',
