@@ -6,6 +6,7 @@ the defect behind SEC-02, where documents and memories are concatenated into the
 """
 
 from .guards import (
+    ActiveContentGuard,
     EncodingGuard,
     GroundednessGuard,
     Guard,
@@ -33,6 +34,7 @@ __all__ = [
     "SecretGuard",
     "SystemPromptLeakGuard",
     "GroundednessGuard",
+    "ActiveContentGuard",
     "default_input_guards",
     "default_context_guards",
     "default_output_guards",
