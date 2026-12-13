@@ -4,7 +4,7 @@
 (Next 15.5.27). On Railway it moves to its own host, `https://console.aureon-ai.tech/`, served
 from the root; the VPS stacks keep `/console` (see "Domain move" below). The Flutter client's web
 target (`aura_client/web/`) is a different thing: it is built locally but deployed nowhere.
-Evidence scale and refresh steps: [README.md](README.md).
+Evidence scale and refresh steps: [README.md](README.md). **Last updated 2026-12-13** (launch-gap fixes; see the 2026-12-13 update in Summary).
 
 ## Domain move to `console.aureon-ai.tech` (2026-11-18)
 
@@ -52,6 +52,17 @@ were clean and Playwright gave 91 passed, 28 of them in `control-center.spec.ts`
 same checks were clean and Playwright gave 95 passed, 32 of them in `control-center.spec.ts`.
 
 ## Summary
+
+**Update 2026-12-13 (launch-gap fixes for the console and the public site `aura_web`, branch
+`claude/console-site-launch-gaps`; written for the docs PR that merges after it; evidence is in that
+PR, nothing re-run for this note, not seen live).** DS-1 a darker brand gradient so white text
+reaches at least 6.29:1, in the console and the site; ADM-2 sign-in returns to `?next=` with
+open-redirect checks; ADM-1 the approval dialog names the item and takes an optional reason (note);
+ADM-4 local dates with zone names, sale windows labelled with their zone; ADM-14 a console
+not-found page; ADM-22 sign-in pending/error states and step-up callback states. Site: WEB-2 a plan
+CTA button; WEB-3 the header wraps; WEB-6 the download button is honest off Windows and when there is
+no build; WEB-7 a generic 404 and a plain app-missing page. **Still open:** WEB-4 (Arabic public
+pages, out of scope).
 
 The console is built: 10 pages (11 with the Customers page, merged with PR #246 on 2026-11-18; 27 `page.tsx` routes counting each Settings tab, the Customers sub-pages, `/login` and `/step-up/callback`, as of 2026-12-11), Google sign-in for Developer+ roles, and a same-origin proxy that
 turns a cookie into a Bearer token against `/api/v3/admin/*`. It is wired into both compose files
@@ -129,12 +140,15 @@ and both nginx server blocks. None of it is proven:
    - A postcss advisory whose fix needs Next 16.
    - SEC-14: the secret-scan test does not cover `aura_admin/`.
    - CLAUDE.md still calls the console "lightly used".
+8. **WEB-4 (public site):** Arabic public pages, left out of the 2026-12-13 launch-gap work.
 
 ## Changed since 2026-10-01
 
 - `1732618` (2026-10-11): `npm audit fix`, Next 15.5.23 → 15.5.27. Self-approvals are now
   recorded in the audit log.
 - `feb32d6` (2026-10-12): the Dockerfile installs with `npm ci` from the lockfile.
+- 2026-12-13, `claude/console-site-launch-gaps`: DS-1, ADM-1/2/4/14/22, WEB-2/3/6/7 (see the
+  2026-12-13 update in Summary).
 
 ## Next steps
 

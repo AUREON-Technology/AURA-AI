@@ -62,6 +62,35 @@ flutter analyze + flutter test (client), dart test (hostd if touched), pytest fu
 tests/architecture (server), npm run lint/build + e2e (console), qa/tests (harness). Then one combined
 branch with all PRs, the same suites on it, and CI on every draft.
 
+## Delivered (2026-12-13)
+Five code PRs, then this docs PR (`claude/production-gaps`) merges last.
+- `claude/server-launch-gaps` (PR 1): erasure also deletes skills, skill proposals and tool-usage counts;
+  strict CSP on the GitHub callback pages; `Cross-Origin-Resource-Policy: same-site` on the header floor and
+  nginx templates; concurrent background/replica reads in /health/ready; reranker stemming and question-word
+  stopwords (rag-meals passes the 0.35 gate; docs MRR 0.50 to 0.59); more role-play jailbreak phrasings,
+  flag only (recall 0.60 to 0.73, precision 1.0); new `ActiveContentGuard` output guard (streaming cleaned via
+  the `output_guard_redaction` revision frame).
+- `claude/assurance-harness-fixes` (PR 2): k6 runs as the invoking user; setup-uv for logic-audit-self in
+  nightly and release; dummy GitHub OAuth settings on the QA gateway-open stack; optional per-suite memory cap,
+  api-conformance at 6g.
+- `claude/app-launch-gaps` (PR 3): Tasks routed (F-8) with menu, rail, Settings row and palette; calendar
+  palette results removed; legal links to https://web.aureon-ai.tech/us and a Legal section in Settings;
+  Firebase start-up failure on login; Android release fails without signing secrets
+  (`AURA_REQUIRE_RELEASE_SIGNING`, AAB step only); Firebase user deleted and Apple tokens revoked after account
+  deletion; MOB-3/4/6/7/8/9/11/12; Ask Aura pill on the Engineer file view; "Connected desktops" title.
+- `claude/ide-launch-gaps` (PR 4): IDE-3, IDE-4, IDE-6, IDE-7, IDE-8, IDE-15.
+- `claude/console-site-launch-gaps` (PR 5): DS-1, ADM-1, ADM-2, ADM-4, ADM-14, ADM-22, WEB-2, WEB-3, WEB-6, WEB-7.
+
+Still open after these: the four never-run required Assurance suites (mobile-journeys, desktop-journeys,
+deployment-staging, engineer-workspaces-vps); ai-golden recall@5 and rag-leave beyond the reranker change;
+the out-of-scope items below.
+
+### Not verified here
+- This docs branch re-ran no suite; each fix's evidence is in its own PR.
+- The status files describe the five PRs as merged; until they are, they describe branches, not `main`.
+- Nothing was deployed or seen live, on a device, on Windows or in CI from this branch.
+- api-conformance may still error under the 6g cap if Schemathesis needs more memory.
+
 ## Owner actions that code cannot close (not in these PRs)
 Sensitive-content model provider live (hfspace 503); Railway worker/cron services (outbox, retention purge,
 billing cycle); database backups + restore drill; metrics token, Grafana scrape, alert contact; rotate the

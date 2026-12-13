@@ -3,11 +3,20 @@
 **As of 2026-10-28 (evening), `main` at `2337577`.** Covers the Flutter client `aura_client/` on
 Windows, Linux and macOS, plus `aura_hostd/` (the local daemon that lets the Engineer agent work
 on the user's real files and terminal, ADR-011). Evidence scale and refresh steps:
-[README.md](README.md).
+[README.md](README.md). **Last updated 2026-12-13** (launch-gap fixes; see the 2026-12-13 update below).
 
 **Re-read against commit:** `b2e14c4` (2026-11-08) for every row dated 2026-11-07 or later (their live checks came first; the re-read confirmed that tree holds what they describe); older rows carry the commit they were checked at. Refresh this line whenever a row is re-verified (audit FSA-120).
 
 ## Summary
+
+**Update 2026-12-13 (launch-gap fixes, branch `claude/ide-launch-gaps`; written for the docs PR
+that merges after it; evidence is in that PR, nothing re-run for this note, not run on Windows or
+seen live).** IDE-6 a monospace font family instead of `'Courier'`; IDE-7 the chat draft is kept per
+conversation; IDE-8 the bottom panel is clamped to keep a 120 px editor; IDE-4 Ctrl/Cmd+P completes
+by keyboard; IDE-3 the IDE chat shows the full Engineer approval card; IDE-15 distinct Remote
+Control errors and an Unlink confirmation. **Still open:** the required Assurance suite
+`desktop-journeys` has never run; macOS and Linux packages, IDE-5 (explorer keyboard tree) and
+IDE-12 (terminal screen-reader output) are out of scope.
 
 **Update 2026-11-08 (`main` at `772f9ef`):** production-readiness assessment in
 [`docs/reports/desktop-ide-production-readiness-2026-11-08.md`](../reports/desktop-ide-production-readiness-2026-11-08.md).
@@ -197,6 +206,8 @@ Known gaps noted while building (not fixed):
    - CB-26: no signed bundle, no installer. Restart-on-crash is built (see the capability table).
 7. **Stale PRs #78 and #88.** Open drafts last touched in 2026-09, with no merge base with `main`.
    Their features already landed by other routes. Close them as superseded.
+8. **Still open after 2026-12-13:** the `desktop-journeys` Assurance suite has never run; macOS and
+   Linux packages, IDE-5 and IDE-12 were left out of the launch-gap work.
 
 ## Fixed on PR #185 (merged; not CI-run)
 
@@ -213,6 +224,8 @@ Known gaps noted while building (not fixed):
 - `627a03d`: hostd untrusted tier hardening (allowlist, path containment, config files written
   `0600`).
 - `5153394`: sign-out revokes the refresh token and wipes local data.
+- 2026-12-13, `claude/ide-launch-gaps`: IDE-3, IDE-4, IDE-6, IDE-7, IDE-8, IDE-15 (see the
+  2026-12-13 update in Summary).
 
 ## Next steps
 
