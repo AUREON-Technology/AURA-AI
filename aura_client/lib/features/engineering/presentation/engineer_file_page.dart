@@ -25,6 +25,9 @@ String _baseName(String path) {
   return parts.isEmpty ? path : parts.last;
 }
 
+/// Between the folder and the counts under the file name: punctuation, not words.
+const _separator = ' · ';
+
 /// The folder the file is in, with a trailing slash (`src/api/`), or empty at the top level.
 String _folderOf(String path) {
   final parts = path.split(RegExp(r'[\\/]+')).where((p) => p.isNotEmpty).toList();
@@ -127,7 +130,7 @@ class EngineerFilePage extends ConsumerWidget {
                           ),
                         ),
                       ),
-                    if (folder.isNotEmpty && counts.isNotEmpty) Text(' · ', style: subtitleStyle),
+                    if (folder.isNotEmpty && counts.isNotEmpty) Text(_separator, style: subtitleStyle),
                     if (counts.isNotEmpty)
                       Flexible(
                         child: Text(
@@ -226,7 +229,7 @@ class EngineerFilePage extends ConsumerWidget {
               if (file.truncated)
                 Padding(
                   padding: const EdgeInsets.only(top: AuraSpacing.xs),
-                  child: Text(l10n.engineerFileFullCut, key: const Key('full-cut'), style: TextStyle(fontSize: 12, color: palette.warning)),
+                  child: Text(l10n.engineerFileFullCut, key: const Key('full-cut'), style: Theme.of(context).textTheme.bodySmall?.copyWith(color: palette.warning)),
                 ),
             ],
           );

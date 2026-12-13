@@ -156,13 +156,13 @@ class SandboxDiffView extends StatelessWidget {
       rows.add(Container(
         key: ValueKey('diff-row-${rows.length}-$kind'),
         color: tint,
-        padding: const EdgeInsets.only(right: AuraSpacing.lg),
+        padding: const EdgeInsetsDirectional.only(end: AuraSpacing.lg),
         child: Row(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             SizedBox(
               width: 44,
-              child: Text(number?.toString() ?? '', textAlign: TextAlign.right, style: numberStyle),
+              child: Text(number?.toString() ?? '', textAlign: TextAlign.end, style: numberStyle),
             ),
             SizedBox(
               width: 24,

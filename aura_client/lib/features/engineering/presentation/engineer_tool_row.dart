@@ -126,6 +126,8 @@ class EngineerToolRow extends StatelessWidget {
       decorationColor: palette.brandOnSurfaceText,
     );
     final counts = AuraTypography.code(palette, fontSize: 13);
+    final addedText = '+$added';
+    final removedText = '−$removed';
 
     final row = Container(
       constraints: const BoxConstraints(minHeight: 48),
@@ -172,7 +174,7 @@ class EngineerToolRow extends StatelessWidget {
             const SizedBox(width: AuraSpacing.sm),
             ExcludeSemantics(
               child: Text(
-                '+$added',
+                addedText,
                 key: const Key('engineer-tool-added'),
                 style: counts.copyWith(color: palette.success),
               ),
@@ -181,7 +183,7 @@ class EngineerToolRow extends StatelessWidget {
               const SizedBox(width: AuraSpacing.sm),
               ExcludeSemantics(
                 child: Text(
-                  '−$removed',
+                  removedText,
                   key: const Key('engineer-tool-removed'),
                   style: counts.copyWith(color: palette.danger),
                 ),

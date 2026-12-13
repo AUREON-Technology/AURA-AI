@@ -481,7 +481,7 @@ class _PairKeyState extends ConsumerState<_PairKey> {
                   key: const Key('pair-key-ltr'),
                   child: FittedBox(
                     fit: BoxFit.scaleDown,
-                    alignment: Alignment.centerLeft,
+                    alignment: AlignmentDirectional.centerStart,
                     child: SelectableText(
                       shown,
                       key: const Key('pair-key'),

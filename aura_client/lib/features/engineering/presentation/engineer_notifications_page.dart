@@ -131,6 +131,7 @@ class _EngineerNotificationsPageState extends ConsumerState<EngineerNotification
         data: (loaded) {
           final settings = _local ?? loaded;
           final quiet = settings.quietHours;
+          final window = '${_clock(context, quiet.startMinute)} – ${_clock(context, quiet.endMinute)}';
           return ListView(
             key: const Key('engineer-notifications'),
             padding: const EdgeInsets.all(AuraSpacing.lg),
@@ -187,7 +188,7 @@ class _EngineerNotificationsPageState extends ConsumerState<EngineerNotification
                             mainAxisSize: MainAxisSize.min,
                             children: [
                               Text(
-                                '${_clock(context, quiet.startMinute)} – ${_clock(context, quiet.endMinute)}',
+                                window,
                                 key: const Key('quiet-range'),
                                 style: text.bodyMedium?.copyWith(color: palette.textSecondary),
                               ),
