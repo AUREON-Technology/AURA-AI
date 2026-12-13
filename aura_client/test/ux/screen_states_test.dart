@@ -445,6 +445,34 @@ void main() {
       expect(find.text(l10n.onboardingGetStarted), findsOneWidget);
     });
 
+    // MOB-6: the tour names what the app actually has, says "this device" (the web and desktop
+    // read it too), and the page dots tell a screen reader where you are.
+    testWidgets('the copy matches the side menu, and the dots read "Page N of 3"', (tester) async {
+      final semantics = tester.ensureSemantics();
+      await pump(tester, _Gate(failures: 0));
+      final l10n = AppLocalizationsEn();
+      final dots = find.byKey(const Key('onboarding-page-dots'));
+      expect(tester.getSemantics(dots), containsSemantics(label: 'Page 1 of 3'));
+
+      await tester.tap(find.text(l10n.onboardingNext));
+      await tester.pumpAndSettle();
+      expect(tester.getSemantics(dots), containsSemantics(label: 'Page 2 of 3'));
+      expect(l10n.onboardingPrivacyBody, contains('this device'));
+      expect(l10n.onboardingPrivacyBody, isNot(contains('this phone')));
+
+      await tester.tap(find.text(l10n.onboardingNext));
+      await tester.pumpAndSettle();
+      expect(tester.getSemantics(dots), containsSemantics(label: 'Page 3 of 3'));
+      for (final label in [l10n.sideMenuChats, l10n.sideMenuCode, l10n.sideMenuTasks, l10n.settingsPageTitle]) {
+        expect(l10n.onboardingTourTitle, contains(label));
+      }
+      for (final gone in ['Today', 'Life Hub', 'You']) {
+        expect(l10n.onboardingTourTitle, isNot(contains(gone)));
+        expect(l10n.onboardingTourBody, isNot(contains(gone)));
+      }
+      semantics.dispose();
+    });
+
     testWidgets(
       'a failed finish says so, keeps the page, and Retry completes it',
       (tester) async {

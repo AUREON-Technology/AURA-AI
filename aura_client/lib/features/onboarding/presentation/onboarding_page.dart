@@ -166,26 +166,35 @@ class _OnboardingPageState extends ConsumerState<OnboardingPage> {
                   },
                 ),
               ),
-              Row(
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: [
-                  for (var i = 0; i < _pageCount; i++)
-                    AnimatedContainer(
-                      duration: AuraMotion.respecting(
-                        context,
-                        AuraMotion.standard,
-                      ),
-                      curve: AuraMotion.standardCurve,
-                      width: i == _index ? 24 : 8,
-                      height: 8,
-                      margin: const EdgeInsets.symmetric(horizontal: 4),
-                      decoration: BoxDecoration(
-                        borderRadius: BorderRadius.circular(AuraRadius.pill),
-                        gradient: i == _index ? palette.brandGradient : null,
-                        color: i == _index ? null : palette.border,
-                      ),
-                    ),
-                ],
+              // The dots say where you are to a screen reader as one label, "Page 2 of 3", rather
+              // than as unlabeled shapes (MOB-6).
+              Semantics(
+                key: const Key('onboarding-page-dots'),
+                container: true,
+                label: context.l10n.onboardingPageOf(_index + 1, _pageCount),
+                child: ExcludeSemantics(
+                  child: Row(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      for (var i = 0; i < _pageCount; i++)
+                        AnimatedContainer(
+                          duration: AuraMotion.respecting(
+                            context,
+                            AuraMotion.standard,
+                          ),
+                          curve: AuraMotion.standardCurve,
+                          width: i == _index ? 24 : 8,
+                          height: 8,
+                          margin: const EdgeInsets.symmetric(horizontal: 4),
+                          decoration: BoxDecoration(
+                            borderRadius: BorderRadius.circular(AuraRadius.pill),
+                            gradient: i == _index ? palette.brandGradient : null,
+                            color: i == _index ? null : palette.border,
+                          ),
+                        ),
+                    ],
+                  ),
+                ),
               ),
               const SizedBox(height: AuraSpacing.xl),
               AuraButton(

@@ -425,19 +425,19 @@ abstract class AppLocalizations {
   /// Onboarding page 2 body. Must match the backend's routing: sensitive content stays on self-hosted models (ADR-030), except Engineer turns, which go to Claude (Anthropic) only after the user's in-app consent (ADR-033 amendment, D-02/D-03); hosted open-weight providers are opt-in and see only internal-classified requests
   ///
   /// In en, this message translates to:
-  /// **'Nothing is processed on this phone. Your documents, memories and files are only read by AI models AURA runs itself. The exception is the Engineer: once you agree in the app, the messages you send it, the files it opens and the output of the commands it runs go to Claude, an AI model run by Anthropic. Other messages may be answered by an approved hosted AI provider, if the server’s operator allows it.'**
+  /// **'Nothing is processed on this device. Your documents, memories and files are only read by AI models AURA runs itself. The exception is the Engineer: once you agree in the app, the messages you send it, the files it opens and the output of the commands it runs go to Claude, an AI model run by Anthropic. Other messages may be answered by an approved hosted AI provider, if the server’s operator allows it.'**
   String get onboardingPrivacyBody;
 
-  /// Onboarding page 3 title: the four main tabs
+  /// Onboarding page 3 title: the side menu's destinations (Chats, Code, Tasks) and Settings
   ///
   /// In en, this message translates to:
-  /// **'Today, Copilot, Life Hub, You'**
+  /// **'Chats, Code, Tasks and Settings'**
   String get onboardingTourTitle;
 
   /// Onboarding page 3 body
   ///
   /// In en, this message translates to:
-  /// **'Capture from anywhere. Browse tasks, calendar, finance, and health in Life Hub. Account tools live under You.'**
+  /// **'Find your chats, Code projects and tasks in the side menu. Ask Copilot is a tap away on most screens, and your account, memory and documents are under Settings.'**
   String get onboardingTourBody;
 
   /// Onboarding button that skips the remaining intro pages
@@ -17073,6 +17073,12 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Enter your password.'**
   String get passwordRequired;
+
+  /// Screen-reader label for the onboarding page dots
+  ///
+  /// In en, this message translates to:
+  /// **'Page {current} of {total}'**
+  String onboardingPageOf(int current, int total);
 }
 
 class _AppLocalizationsDelegate
