@@ -6,6 +6,7 @@ import 'package:aura_client/core/config/backend_url_settings.dart';
 import 'package:aura_client/core/design_system/design_system.dart';
 import 'package:aura_client/features/auth/presentation/auth_provider.dart';
 import 'package:aura_client/features/auth/presentation/delete_account_confirmation.dart';
+import 'package:aura_client/features/auth/presentation/legal_links_text.dart';
 import 'package:aura_client/features/engineering/presentation/engineer_consent_tile.dart';
 import 'package:aura_client/features/notifications/notification_center.dart';
 import 'package:aura_client/features/settings/presentation/settings_page.dart';
@@ -13,6 +14,7 @@ import 'package:aura_client/features/workspaces/presentation/workspace_tile.dart
 import 'package:aura_client/l10n/l10n.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_riverpod/misc.dart' show Override;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 
@@ -63,7 +65,12 @@ GoRouter _router(Iterable<String> pages) => GoRouter(
       ],
     );
 
-Future<void> _pump(WidgetTester tester, GoRouter router, {Locale locale = const Locale('en')}) async {
+Future<void> _pump(
+  WidgetTester tester,
+  GoRouter router, {
+  Locale locale = const Locale('en'),
+  List<Override> overrides = const [],
+}) async {
   await tester.binding.setSurfaceSize(const Size(420, 3200));
   addTearDown(() => tester.binding.setSurfaceSize(null));
   await tester.pumpWidget(
@@ -71,6 +78,7 @@ Future<void> _pump(WidgetTester tester, GoRouter router, {Locale locale = const 
       overrides: [
         unreadNotificationCountProvider.overrideWithValue(0),
         authProvider.overrideWith(_SignedIn.new),
+        ...overrides,
       ],
       child: MaterialApp.router(
         theme: AuraThemeV2.dark,
@@ -117,6 +125,7 @@ void main() {
       _en.settingsSectionYourAura,
       _en.sideMenuCode,
       _en.settingsSectionSystem,
+      _en.settingsSectionLegal,
       _en.settingsSectionAbout,
     ]) {
       expect(find.text(heading.toUpperCase()), findsOneWidget, reason: heading);
@@ -198,5 +207,40 @@ void main() {
     final name = tester.getCenter(find.descendant(of: header, matching: find.text('Sam')));
     expect(avatar.dx, greaterThan(name.dx));
     expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('Legal lists the terms, privacy and refund policies, each opening the live page', (tester) async {
+    final opened = <Uri>[];
+    await _pump(tester, _router(const []), overrides: [
+      legalPageLauncherProvider.overrideWithValue((uri) async {
+        opened.add(uri);
+        return true;
+      }),
+    ]);
+
+    expect(find.text(_en.settingsSectionLegal.toUpperCase()), findsOneWidget);
+    for (final key in ['terms', 'privacy', 'refund']) {
+      await tester.tap(find.byKey(Key('settings-legal-$key')));
+      await tester.pumpAndSettle();
+    }
+    expect(opened, [
+      Uri.parse('https://web.aureon-ai.tech/us#terms'),
+      Uri.parse('https://web.aureon-ai.tech/us#privacy'),
+      Uri.parse('https://web.aureon-ai.tech/us#refund'),
+    ]);
+    expect(find.widgetWithText(AuraListTile, _en.legalTerms), findsOneWidget);
+    expect(find.widgetWithText(AuraListTile, _en.legalPrivacy), findsOneWidget);
+    expect(find.widgetWithText(AuraListTile, _en.legalRefund), findsOneWidget);
+    expect(find.text(_en.legalLinkOpenFailed), findsNothing);
+  });
+
+  testWidgets('a legal page the browser cannot open says so', (tester) async {
+    await _pump(tester, _router(const []), overrides: [
+      legalPageLauncherProvider.overrideWithValue((uri) async => false),
+    ]);
+    await tester.tap(find.byKey(const Key('settings-legal-privacy')));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 750));
+    expect(find.text(_en.legalLinkOpenFailed), findsOneWidget);
   });
 }

@@ -2825,5 +2825,7 @@
   "settingsSectionAppearanceTheme": "الألوان",
   "sideMenuTasks": "المهام",
   "tasksViewTasks": "اعرض المهام",
-  "settingsTasksSubtitle": "الحاجات اللي عليك تعملها، ومعاها اللي Copilot بيحفظه"
+  "settingsTasksSubtitle": "الحاجات اللي عليك تعملها، ومعاها اللي Copilot بيحفظه",
+  "settingsSectionLegal": "الشروط والسياسات",
+  "legalLinkOpenFailed": "مقدرناش نفتح الصفحة. راجع المتصفح وجرب تاني."
 }

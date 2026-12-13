@@ -10101,4 +10101,11 @@ class AppLocalizationsAr extends AppLocalizations {
   @override
   String get settingsTasksSubtitle =>
       'الحاجات اللي عليك تعملها، ومعاها اللي Copilot بيحفظه';
+
+  @override
+  String get settingsSectionLegal => 'الشروط والسياسات';
+
+  @override
+  String get legalLinkOpenFailed =>
+      'مقدرناش نفتح الصفحة. راجع المتصفح وجرب تاني.';
 }

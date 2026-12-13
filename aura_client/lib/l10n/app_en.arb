@@ -10737,5 +10737,9 @@
   "tasksViewTasks": "View tasks",
   "@tasksViewTasks": {"description": "Snackbar action after a task was saved (a Copilot suggestion or a GitHub import): opens the Tasks page"},
   "settingsTasksSubtitle": "Your to-dos, including the ones Copilot saves",
-  "@settingsTasksSubtitle": {"description": "Settings: subtitle of the Tasks row"}
+  "@settingsTasksSubtitle": {"description": "Settings: subtitle of the Tasks row"},
+  "settingsSectionLegal": "Legal",
+  "@settingsSectionLegal": {"description": "Settings section heading for the terms of service, privacy policy and refund policy links"},
+  "legalLinkOpenFailed": "The page could not be opened. Check your browser and try again.",
+  "@legalLinkOpenFailed": {"description": "Shown when the browser could not open a legal page (terms, privacy or refund policy)"}
 }

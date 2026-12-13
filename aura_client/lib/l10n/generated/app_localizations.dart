@@ -17049,6 +17049,18 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Your to-dos, including the ones Copilot saves'**
   String get settingsTasksSubtitle;
+
+  /// Settings section heading for the terms of service, privacy policy and refund policy links
+  ///
+  /// In en, this message translates to:
+  /// **'Legal'**
+  String get settingsSectionLegal;
+
+  /// Shown when the browser could not open a legal page (terms, privacy or refund policy)
+  ///
+  /// In en, this message translates to:
+  /// **'The page could not be opened. Check your browser and try again.'**
+  String get legalLinkOpenFailed;
 }
 
 class _AppLocalizationsDelegate

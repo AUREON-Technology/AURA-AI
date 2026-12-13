@@ -10107,4 +10107,11 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get settingsTasksSubtitle =>
       'Your to-dos, including the ones Copilot saves';
+
+  @override
+  String get settingsSectionLegal => 'Legal';
+
+  @override
+  String get legalLinkOpenFailed =>
+      'The page could not be opened. Check your browser and try again.';
 }
