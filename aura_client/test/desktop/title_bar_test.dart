@@ -56,7 +56,7 @@ void main() {
 
   testWidgets('with the system title bar the menus show and the window buttons do not', (tester) async {
     await harness.withApp(tester, TargetPlatform.windows, (router, container) async {
-      for (final menu in const ['File', 'Edit', 'Selection', 'View', 'Go', 'Run', 'Terminal', 'Help']) {
+      for (final menu in const ['File', 'Edit', 'View', 'Go', 'Run', 'Terminal', 'Help']) {
         expect(find.widgetWithText(SubmenuButton, menu), findsOneWidget, reason: menu);
       }
       expect(find.byType(IdeTitleBar), findsOneWidget);
@@ -130,7 +130,7 @@ void main() {
         await tester.tap(menu);
         await tester.pumpAndSettle();
         // Every menu is inside it.
-        for (final title in const ['File', 'Edit', 'Selection', 'View', 'Go', 'Run', 'Help']) {
+        for (final title in const ['File', 'Edit', 'View', 'Go', 'Run', 'Terminal', 'Help']) {
           expect(find.text(title), findsOneWidget, reason: title);
         }
         expect(tester.takeException(), isNull);
