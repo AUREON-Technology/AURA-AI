@@ -78,11 +78,15 @@ void main() {
   });
 
   testWidgets('wide window: the rail shortcut and the Settings row both open Tasks', (tester) async {
-    await app.withApp(tester, TargetPlatform.android, (router, container) async {
+    // Tall enough that the Settings list shows the Tasks row without scrolling.
+    await app.withApp(tester, TargetPlatform.android, size: const Size(1400, 1600), (router, container) async {
       router.go('/settings');
       await settle(tester);
       final rail = find.byType(NavigationRail);
-      await tester.tap(find.descendant(of: rail, matching: find.text(_en.sideMenuTasks)));
+      final shortcut = find.descendant(of: rail, matching: find.text(_en.sideMenuTasks));
+      await tester.ensureVisible(shortcut);
+      await settle(tester);
+      await tester.tap(shortcut);
       await settle(tester);
       expect(location(router), '/tasks');
       expect(find.byType(TasksPage), findsOneWidget);
@@ -144,7 +148,8 @@ void main() {
       final field = find.descendant(of: find.byType(Dialog), matching: find.byType(TextField));
       await tester.enterText(field, _en.sideMenuTasks);
       await settle(tester);
-      final entry = find.descendant(of: find.byType(Dialog), matching: find.text(_en.sideMenuTasks));
+      // The typed query is text too, so find the destination by its icon.
+      final entry = find.descendant(of: find.byType(Dialog), matching: find.byIcon(Icons.task_alt));
       expect(entry, findsOneWidget);
 
       await tester.tap(entry);
