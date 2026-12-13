@@ -20,8 +20,14 @@ final _en = lookupAppLocalizations(const Locale('en'));
 final _ar = lookupAppLocalizations(const Locale('ar'));
 
 class _SignedIn extends AuthNotifier {
+  /// How many times Sign out went through. The real one wipes this device's data.
+  static int signOuts = 0;
+
   @override
   Future<UserProfile?> build() async => UserProfile(id: 'u1', email: 'sam@example.com', displayName: 'Sam');
+
+  @override
+  Future<void> signOut() async => signOuts++;
 }
 
 /// Every page the You screen opened before the redesign, by route, with the row that opens it.
@@ -118,16 +124,69 @@ void main() {
     expect(find.byType(NotificationBellIcon), findsOneWidget);
   });
 
-  testWidgets('the title is Settings', (tester) async {
-    await _pump(tester, _router(const []));
+  testWidgets('the title is Settings, and the profile header shows the name and opens the profile', (tester) async {
+    final router = _router(['/profile']);
+    await _pump(tester, router);
+
     expect(find.text(_en.settingsPageTitle), findsOneWidget);
     expect(find.text(_en.youTitle), findsNothing);
+    final header = find.byKey(const ValueKey('settings-profile-header'));
+    expect(find.descendant(of: header, matching: find.text('Sam')), findsOneWidget);
+    expect(find.descendant(of: header, matching: find.text('S')), findsOneWidget);
+    expect(find.descendant(of: header, matching: find.text(_en.settingsEditProfile)), findsOneWidget);
+
+    await tester.tap(header);
+    await tester.pumpAndSettle();
+    expect(_path(router), '/profile');
+  });
+
+  testWidgets('rows draw a bare accent icon, in rounded cards', (tester) async {
+    await _pump(tester, _router(const []));
+    final appearance = find.widgetWithText(AuraListTile, _en.appearanceTitle);
+    expect(find.descendant(of: appearance, matching: find.byType(CircleAvatar)), findsNothing);
+    expect(find.descendant(of: appearance, matching: find.byIcon(Icons.chevron_right)), findsOneWidget);
+    expect(find.ancestor(of: appearance, matching: find.byType(AuraCard)), findsOneWidget);
+  });
+
+  testWidgets('Sign out sits at the foot in the danger colour, and asks before it signs out', (tester) async {
+    _SignedIn.signOuts = 0;
+    final router = _router(['/login']);
+    await _pump(tester, router);
+
+    final button = find.byKey(const ValueKey('settings-sign-out'));
+    final label = find.descendant(of: button, matching: find.text(_en.signOut));
+    expect(label, findsOneWidget);
+    final palette = AuraPalette.of(tester.element(button));
+    expect(DefaultTextStyle.of(tester.element(label)).style.color, palette.danger);
+
+    // Cancel leaves the person signed in, on Settings.
+    await tester.tap(button);
+    await tester.pumpAndSettle();
+    expect(find.text(_en.signOutConfirmTitle), findsOneWidget);
+    await tester.tap(find.text(_en.cancel));
+    await tester.pumpAndSettle();
+    expect(_SignedIn.signOuts, 0);
+    expect(_path(router), '/settings');
+
+    // Confirming signs out and opens the login page.
+    await tester.tap(button);
+    await tester.pumpAndSettle();
+    await tester.tap(find.descendant(of: find.byType(Dialog), matching: find.text(_en.signOut)));
+    await tester.pumpAndSettle();
+    expect(_SignedIn.signOuts, 1);
+    expect(_path(router), '/login');
   });
 
   testWidgets('Arabic: Settings reads right to left, in Arabic', (tester) async {
     await _pump(tester, _router(const []), locale: const Locale('ar'));
     expect(find.text(_ar.settingsPageTitle), findsOneWidget);
+    expect(find.text(_ar.settingsEditProfile), findsOneWidget);
     expect(Directionality.of(tester.element(find.byType(SettingsPage))), TextDirection.rtl);
+    // The avatar sits on the right of the name.
+    final header = find.byKey(const ValueKey('settings-profile-header'));
+    final avatar = tester.getCenter(find.descendant(of: header, matching: find.byType(CircleAvatar)));
+    final name = tester.getCenter(find.descendant(of: header, matching: find.text('Sam')));
+    expect(avatar.dx, greaterThan(name.dx));
     expect(tester.takeException(), isNull);
   });
 }

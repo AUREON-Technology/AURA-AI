@@ -57,3 +57,36 @@ class AuraSectionHeader extends StatelessWidget {
     );
   }
 }
+
+/// The small uppercase heading over a grouped card of rows (the navy Settings and Appearance
+/// pages, as the design draws them). Uppercasing does nothing to Arabic, which reads as written.
+class AuraSectionLabel extends StatelessWidget {
+  final String text;
+
+  const AuraSectionLabel(this.text, {super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = AuraPalette.of(context);
+    return Padding(
+      padding: const EdgeInsetsDirectional.fromSTEB(
+        AuraSpacing.sm,
+        0,
+        AuraSpacing.sm,
+        AuraSpacing.sm,
+      ),
+      child: Semantics(
+        header: true,
+        child: Text(
+          text.toUpperCase(),
+          style: TextStyle(
+            color: palette.textSecondary,
+            fontSize: 11,
+            fontWeight: FontWeight.w700,
+            letterSpacing: 1.2,
+          ),
+        ),
+      ),
+    );
+  }
+}

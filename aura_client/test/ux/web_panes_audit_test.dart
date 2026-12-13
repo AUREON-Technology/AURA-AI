@@ -99,6 +99,9 @@ String _location(GoRouter router) => router.routerDelegate.currentConfiguration.
 /// Scrolls the You menu until [target] is built and on screen.
 Future<void> _reveal(WidgetTester tester, Finder target) async {
   await tester.scrollUntilVisible(target, 200, scrollable: _menuScrollable);
+  // Lay out the last drag first: until then the row's position is stale, and ensureVisible can
+  // leave it under the top edge of the list.
+  await tester.pumpAndSettle();
   await tester.ensureVisible(target);
   await tester.pumpAndSettle();
 }
