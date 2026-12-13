@@ -7,36 +7,21 @@ import '../../features/chat/data/chat_repository.dart';
 import '../../features/chat/presentation/chat_view_model.dart';
 import '../../features/chat/presentation/widgets/chat_sidebar.dart' show shortSessionId;
 import '../../features/command_palette/command_palette.dart';
+import '../../features/inbox/data/inbox_items.dart';
 import '../../l10n/l10n.dart';
 import '../database/database.dart' show ChatConversation;
 import '../design_system/design_system.dart';
 import '../security/encryption_service.dart';
-import 'router.dart' show ShellLayout;
-
-/// Where the phone side menu can take the person. Settings is reached from the profile row.
-enum SideMenuDestination { chats, projects, code, tasks, settings }
-
-/// The side menu's entry for [uri], or null for a page none of them stands for.
-///
-/// A Code page opened from Settings (`?from=settings`) belongs to Settings, as it does on the rail.
-SideMenuDestination sideMenuDestinationFor(Uri uri) {
-  final path = uri.path;
-  if (path.startsWith('/chat')) return SideMenuDestination.chats;
-  if (path == '/tasks' || path.startsWith('/tasks/')) return SideMenuDestination.tasks;
-  if (ShellLayout.isEngineerPath(path) && !ShellLayout.isOpenedFromSettings(uri)) {
-    return path.startsWith('/engineer-projects') ? SideMenuDestination.projects : SideMenuDestination.code;
-  }
-  return SideMenuDestination.settings;
-}
+import 'app_destinations.dart';
 
 /// How many recent conversations the side menu lists. The full list, with search, pins and the
 /// archive, stays on the Chats page.
 const kSideMenuRecentsLimit = 8;
 
-/// The phone side menu (navy redesign, PR 4): New chat, the Chats, Projects, Code and Tasks
-/// destinations, the most recent conversations, and the person's profile row, which opens
-/// Settings. It replaces the bottom navigation bar on phones (width under 768). The [Drawer] it
-/// sits in opens from the start side, so on the right in Arabic.
+/// The phone side menu (navy redesign, PR 4; simpler app layout, 2026-12-13): New chat, the
+/// Inbox, Chats, Code, Plan and Library destinations, the most recent conversations, and the
+/// person's profile row, which opens Settings. It replaces the bottom navigation bar on phones
+/// (width under 768). The [Drawer] it sits in opens from the start side, so on the right in Arabic.
 class AuraSideMenu extends ConsumerWidget {
   const AuraSideMenu({super.key, required this.uri});
 
@@ -53,7 +38,8 @@ class AuraSideMenu extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final palette = AuraPalette.of(context);
     final l10n = context.l10n;
-    final selected = sideMenuDestinationFor(uri);
+    final selected = appDestinationFor(uri);
+    final waiting = ref.watch(inboxBadgeCountProvider);
 
     return Drawer(
       key: const ValueKey('side-menu'),
@@ -75,42 +61,52 @@ class AuraSideMenu extends ConsumerWidget {
                 _go(context, '/chat');
               }),
               const SizedBox(height: AuraSpacing.md),
+              // What waits on the person: held approvals and updates (the Inbox).
+              SideMenuItem(
+                key: const ValueKey('side-menu-inbox'),
+                icon: Icons.inbox_outlined,
+                label: l10n.sideMenuInbox,
+                badge: waiting,
+                selected: selected == AppDestination.inbox,
+                onTap: () => _go(context, AppDestination.inbox.location),
+              ),
               SideMenuItem(
                 key: const ValueKey('side-menu-chats'),
                 icon: Icons.chat_bubble_outline,
                 label: l10n.sideMenuChats,
-                selected: selected == SideMenuDestination.chats,
-                onTap: () => _go(context, '/chat'),
-              ),
-              SideMenuItem(
-                key: const ValueKey('side-menu-projects'),
-                icon: Icons.folder_outlined,
-                label: l10n.sideMenuProjects,
-                selected: selected == SideMenuDestination.projects,
-                onTap: () => _go(context, '/engineer-projects'),
+                selected: selected == AppDestination.chats,
+                onTap: () => _go(context, AppDestination.chats.location),
               ),
               SideMenuItem(
                 key: const ValueKey('side-menu-code'),
                 icon: Icons.code,
                 label: l10n.sideMenuCode,
-                selected: selected == SideMenuDestination.code,
-                onTap: () => _go(context, '/engineer-history'),
+                selected: selected == AppDestination.code,
+                onTap: () => _go(context, AppDestination.code.location),
               ),
-              // The tasks Copilot saves (owner decision F-8). Not in the desktop app, which has no
-              // Copilot and does not route the page.
+              // Tasks, goals and life projects (the tasks Copilot saves, owner decision F-8).
               SideMenuItem(
-                key: const ValueKey('side-menu-tasks'),
-                icon: Icons.task_alt,
-                label: l10n.sideMenuTasks,
-                selected: selected == SideMenuDestination.tasks,
-                onTap: () => _go(context, '/tasks'),
+                key: const ValueKey('side-menu-plan'),
+                icon: Icons.event_note_outlined,
+                label: l10n.sideMenuPlan,
+                hint: l10n.sideMenuPlanHint,
+                selected: selected == AppDestination.plan,
+                onTap: () => _go(context, AppDestination.plan.location),
+              ),
+              SideMenuItem(
+                key: const ValueKey('side-menu-library'),
+                icon: Icons.local_library_outlined,
+                label: l10n.sideMenuLibrary,
+                hint: l10n.sideMenuLibraryHint,
+                selected: selected == AppDestination.library,
+                onTap: () => _go(context, AppDestination.library.location),
               ),
               const SizedBox(height: AuraSpacing.lg),
               _SectionHeading(l10n.sideMenuRecents),
-              Expanded(child: _Recents(onChatsPage: selected == SideMenuDestination.chats)),
+              Expanded(child: _Recents(onChatsPage: selected == AppDestination.chats)),
               Divider(height: 1, color: palette.border),
               _ProfileRow(
-                selected: selected == SideMenuDestination.settings,
+                selected: selected == AppDestination.settings,
                 onTap: () => _go(context, '/settings'),
               ),
             ],
@@ -190,7 +186,8 @@ class _NewChatButton extends StatelessWidget {
   }
 }
 
-/// One of the side menu's destinations; [selected] when its page is open.
+/// One of the side menu's destinations; [selected] when its page is open. A [hint] names what it
+/// holds in quiet text after the label; a [badge] above zero shows how many things wait there.
 class SideMenuItem extends StatelessWidget {
   const SideMenuItem({
     super.key,
@@ -198,17 +195,22 @@ class SideMenuItem extends StatelessWidget {
     required this.label,
     required this.selected,
     required this.onTap,
+    this.hint,
+    this.badge = 0,
   });
 
   final IconData icon;
   final String label;
   final bool selected;
   final VoidCallback onTap;
+  final String? hint;
+  final int badge;
 
   @override
   Widget build(BuildContext context) {
     final palette = AuraPalette.of(context);
     final radius = BorderRadius.circular(AuraRadius.md);
+    final hint = this.hint;
     return Padding(
       padding: const EdgeInsets.only(top: AuraSpacing.xs),
       child: Semantics(
@@ -229,16 +231,62 @@ class SideMenuItem extends StatelessWidget {
                   Expanded(
                     child: Text(
                       label,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
                       style: Theme.of(context).textTheme.titleSmall?.copyWith(
                             color: selected ? palette.brandOnSurfaceText : palette.textPrimary,
                             fontWeight: selected ? FontWeight.w600 : FontWeight.w500,
                           ),
                     ),
                   ),
+                  if (hint != null)
+                    Flexible(
+                      child: Padding(
+                        padding: const EdgeInsetsDirectional.only(start: AuraSpacing.sm),
+                        child: Text(
+                          hint,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(color: palette.textDisabled, fontSize: 12),
+                        ),
+                      ),
+                    ),
+                  if (badge > 0) ...[
+                    const SizedBox(width: AuraSpacing.sm),
+                    _CountPill(count: badge),
+                  ],
                 ],
               ),
             ),
           ),
+        ),
+      ),
+    );
+  }
+}
+
+/// How many things wait on a menu item, read out in words.
+class _CountPill extends StatelessWidget {
+  const _CountPill({required this.count});
+
+  final int count;
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = AuraPalette.of(context);
+    return Semantics(
+      label: context.l10n.inboxBadgeLabel(count),
+      excludeSemantics: true,
+      child: Container(
+        key: const ValueKey('side-menu-inbox-count'),
+        padding: const EdgeInsets.symmetric(horizontal: AuraSpacing.sm, vertical: 2),
+        decoration: BoxDecoration(
+          color: palette.brandFill,
+          borderRadius: BorderRadius.circular(AuraRadius.pill),
+        ),
+        child: Text(
+          count > 99 ? '99+' : '$count',
+          style: TextStyle(color: palette.onBrand, fontSize: 12, fontWeight: FontWeight.w700),
         ),
       ),
     );
