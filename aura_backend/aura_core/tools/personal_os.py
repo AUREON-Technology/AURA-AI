@@ -12,7 +12,7 @@ import json
 import math
 import re
 from datetime import datetime
-from typing import Any, Mapping, Sequence
+from typing import Any, Iterable, Mapping, Sequence
 
 from ..domain.errors import ToolExecutionError
 from ..domain.text import fold_arabic
@@ -26,6 +26,8 @@ __all__ = [
     "actions_from_tool_results",
     "matching_personal_os_tool",
     "matching_record_tool",
+    "CREATION_TOOLS_BY_KIND",
+    "creation_tools_for",
 ]
 
 PERSONAL_OS_TOOL_NAMES = frozenset({
@@ -35,6 +37,35 @@ PERSONAL_OS_TOOL_NAMES = frozenset({
     "propose_income",
     "propose_health_log",
 })
+
+#: The tools that create a *new* record of each kind: the client-applied ``propose_*`` and the
+#: stored ``create_*`` (``tools/records.py``). ``ToolSettings.personal_os_hidden_kinds`` withholds
+#: these for kinds whose screen the app hides (Life Hub was hidden on 2026-11-17), so Copilot never
+#: saves something the person cannot see. Listing, updating and deleting stay, so records already
+#: saved remain reachable through Copilot; nothing is deleted.
+CREATION_TOOLS_BY_KIND: Mapping[str, tuple[str, ...]] = {
+    "task": ("propose_task", "create_task"),
+    "calendar_event": ("propose_event", "create_calendar_event"),
+    "finance_record": ("propose_expense", "propose_income", "create_finance_record"),
+    "health_record": ("propose_health_log", "create_health_record"),
+}
+
+
+def creation_tools_for(kinds: Iterable[str]) -> frozenset[str]:
+    """The names of the tools that create records of ``kinds``.
+
+    Raises ``ValueError`` on a kind that is not a personal-OS record kind, so a typo in
+    ``AURA_PERSONAL_OS_HIDDEN_KINDS`` stops start-up instead of silently hiding nothing.
+    """
+    names: set[str] = set()
+    for kind in kinds:
+        tools = CREATION_TOOLS_BY_KIND.get(kind)
+        if tools is None:
+            known = ", ".join(sorted(CREATION_TOOLS_BY_KIND))
+            raise ValueError(f"unknown personal-OS record kind {kind!r} (known: {known})")
+        names.update(tools)
+    return frozenset(names)
+
 
 _ACTION_TYPES = frozenset({
     "add_task",

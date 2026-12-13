@@ -243,7 +243,10 @@ class TestKernelAgentWiring:
     """The registry actually reaches the kernel: different agents see different tools and
     different prompts for the same turn."""
 
-    async def test_declared_tools_are_scoped_to_the_resolved_agent(self, container, user) -> None:
+    async def test_declared_tools_are_scoped_to_the_resolved_agent(
+        self, container_with_every_record_kind, user
+    ) -> None:
+        container = container_with_every_record_kind
         await container.startup()
         orchestrator_tools = {
             d["name"] for d in await container.kernel._tool_declarations(

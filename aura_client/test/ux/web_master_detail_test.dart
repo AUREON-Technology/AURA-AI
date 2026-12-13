@@ -2,6 +2,7 @@ import 'package:aura_client/features/notifications/notification_center.dart' sho
 import 'package:aura_client/core/ai/engineer/engineer_workspaces.dart';
 import 'package:aura_client/core/design_system/design_system.dart';
 import 'package:aura_client/core/routing/router.dart';
+import 'package:aura_client/core/routing/side_menu_scope.dart';
 import 'package:aura_client/core/sync/sync_client.dart';
 import 'package:aura_client/features/engineering/data/engineer_run_repository.dart';
 import 'package:aura_client/features/engineering/presentation/engineer_activity_page.dart';
@@ -49,14 +50,14 @@ Widget _host(Widget home, {Locale locale = const Locale('en'), List<Override> ov
       ),
     );
 
-GoRouter _shell({required bool isWeb, String start = '/you'}) => GoRouter(
+GoRouter _shell({required bool isWeb, String start = '/settings'}) => GoRouter(
       initialLocation: start,
       routes: [
         ShellRoute(
           builder: (context, state, child) => ShellLayout(isWeb: isWeb, child: child),
           routes: [
             GoRoute(path: '/chat', builder: (_, _) => const Text('Chat body')),
-            GoRoute(path: '/you', builder: (_, _) => const SettingsPage()),
+            GoRoute(path: '/settings', builder: (_, _) => const SettingsPage()),
             GoRoute(path: '/profile', builder: (_, _) => const Text('Profile body')),
             GoRoute(path: '/appearance', builder: (_, _) => const Text('Appearance body')),
             GoRoute(path: '/github-connect', builder: (_, _) => const Text('GitHub body')),
@@ -187,7 +188,9 @@ void main() {
       await _size(tester, 390, 800);
       await tester.pumpWidget(_shellApp(_shell(isWeb: true, start: '/profile')));
       await tester.pumpAndSettle();
-      expect(find.byType(NavigationBar), findsOneWidget);
+      // The phone shell: the side menu's button, no rail.
+      expect(find.byKey(SideMenuButton.buttonKey), findsOneWidget);
+      expect(find.byType(NavigationRail), findsNothing);
       expect(find.text('Profile body'), findsOneWidget);
       expect(find.text(_en.settingsProfileTitle), findsNothing);
     });

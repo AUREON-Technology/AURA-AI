@@ -77,12 +77,14 @@ void main() {
       expect(await redirect('/ide', desktop: false), '/chat');
     });
 
-    test('mobile: Copilot, Engineer, You and the other screens stay reachable', () async {
+    test('mobile: Chats, Code, Settings and the other screens stay reachable', () async {
       for (final location in [
         '/chat',
         '/engineer-history',
+        '/engineer-projects',
         '/github-connect',
         '/engineer-daemon',
+        '/settings',
         '/you',
         '/knowledge',
       ]) {
@@ -91,7 +93,7 @@ void main() {
     });
 
     test('desktop: the IDE, You and its own settings are reachable', () async {
-      for (final location in ['/ide', '/ide/workspace', '/you', '/appearance']) {
+      for (final location in ['/ide', '/ide/workspace', '/settings', '/you', '/appearance']) {
         expect(await redirect(location, desktop: true), isNull, reason: location);
       }
     });
@@ -184,7 +186,7 @@ void main() {
     await tester.tap(find.byType(BackButton));
     await tester.pumpAndSettle();
     expect(find.text('Appearance page'), findsNothing);
-    expect(find.text('You'), findsWidgets);
+    expect(find.text('Settings'), findsWidgets);
   });
 
   group('sign-out asks first', () {

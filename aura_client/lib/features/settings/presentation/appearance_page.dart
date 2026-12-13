@@ -6,6 +6,9 @@ import 'package:aura_client/core/locale/app_language.dart';
 import 'package:aura_client/core/theme/theme_mode_controller.dart';
 import 'package:aura_client/l10n/l10n.dart';
 
+/// Appearance (navy redesign, plan decision 7): the theme and the language, each a grouped card
+/// of radio rows under a small uppercase heading, in the same look as Settings. There is no
+/// screenshot for it, and no accent picker: the accent is the palette's.
 class AppearancePage extends ConsumerWidget {
   const AppearancePage({super.key});
 
@@ -14,77 +17,93 @@ class AppearancePage extends ConsumerWidget {
     final mode = ref.watch(themeModeProvider);
     final language = ref.watch(appLanguageProvider);
     final palette = AuraPalette.of(context);
+    final l10n = context.l10n;
+    final divider = Divider(height: 1, indent: 56, color: palette.border);
 
-    return Scaffold(
-      backgroundColor: palette.background,
-      appBar: AppBar(
-        backgroundColor: Colors.transparent,
-        elevation: 0,
-        title: Text(context.l10n.appearanceTitle, style: Theme.of(context).textTheme.headlineMedium),
-      ),
-      body: ListView(
-        padding: const EdgeInsets.all(AuraSpacing.lg),
-        children: [
-          AuraCard(
-            padding: EdgeInsets.zero,
-            // ListTile paints its ink on the nearest Material; AuraCard's own fill would hide it.
-            child: Material(
-              type: MaterialType.transparency,
-              child: Column(
-                children: [
-                  for (final option in ThemeMode.values) ...[
-                    if (option != ThemeMode.values.first) const Divider(height: 1),
-                    ListTile(
-                      title: Text(_label(context, option)),
-                      subtitle: Text(_subtitle(context, option)),
-                      trailing: Icon(
-                        mode == option ? Icons.check_circle : Icons.circle_outlined,
-                        color: mode == option ? palette.brand : palette.textDisabled,
-                      ),
-                      onTap: () => ref.read(themeModeProvider.notifier).setMode(option),
+    void setMode(ThemeMode? option) {
+      if (option != null) ref.read(themeModeProvider.notifier).setMode(option);
+    }
+
+    void setLanguage(AppLanguage? option) {
+      if (option != null) ref.read(appLanguageProvider.notifier).setLanguage(option);
+    }
+
+    // The rows draw a bare accent icon, as Settings' do.
+    return AuraListTileStyle(
+      child: Scaffold(
+        backgroundColor: palette.background,
+        appBar: AppBar(
+          backgroundColor: Colors.transparent,
+          elevation: 0,
+          title: Text(l10n.appearanceTitle, style: Theme.of(context).textTheme.headlineMedium),
+        ),
+        body: Align(
+          alignment: Alignment.topCenter,
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 720),
+            child: ListView(
+              padding: const EdgeInsets.all(AuraSpacing.lg),
+              children: [
+                AuraSectionLabel(l10n.settingsSectionAppearanceTheme),
+                AuraCard(
+                  padding: EdgeInsets.zero,
+                  child: RadioGroup<ThemeMode>(
+                    groupValue: mode,
+                    onChanged: setMode,
+                    child: Column(
+                      children: [
+                        for (final option in ThemeMode.values) ...[
+                          if (option != ThemeMode.values.first) divider,
+                          AuraListTile(
+                            key: ValueKey('theme-${option.name}'),
+                            icon: _icon(option),
+                            title: _label(context, option),
+                            subtitle: _subtitle(context, option),
+                            trailing: Radio<ThemeMode>(value: option),
+                            onTap: () => setMode(option),
+                          ),
+                        ],
+                      ],
                     ),
-                  ],
-                ],
-              ),
-            ),
-          ),
-          const SizedBox(height: AuraSpacing.lg),
-          Padding(
-            padding: const EdgeInsetsDirectional.only(start: AuraSpacing.xs, bottom: AuraSpacing.sm),
-            child: Text(
-              context.l10n.languageSectionTitle,
-              style: Theme.of(context).textTheme.titleSmall?.copyWith(color: palette.textSecondary),
-            ),
-          ),
-          AuraCard(
-            padding: EdgeInsets.zero,
-            child: Material(
-              type: MaterialType.transparency,
-              child: Column(
-                children: [
-                  for (final option in AppLanguage.values) ...[
-                    if (option != AppLanguage.values.first) const Divider(height: 1),
-                    ListTile(
-                      key: ValueKey('language-${option.name}'),
-                      title: Text(_languageLabel(context, option)),
-                      subtitle: option == AppLanguage.system
-                          ? Text(context.l10n.languageSystemSubtitle)
-                          : null,
-                      trailing: Icon(
-                        language == option ? Icons.check_circle : Icons.circle_outlined,
-                        color: language == option ? palette.brand : palette.textDisabled,
-                      ),
-                      onTap: () => ref.read(appLanguageProvider.notifier).setLanguage(option),
+                  ),
+                ),
+                const SizedBox(height: AuraSpacing.xl),
+                AuraSectionLabel(l10n.languageSectionTitle),
+                AuraCard(
+                  padding: EdgeInsets.zero,
+                  child: RadioGroup<AppLanguage>(
+                    groupValue: language,
+                    onChanged: setLanguage,
+                    child: Column(
+                      children: [
+                        for (final option in AppLanguage.values) ...[
+                          if (option != AppLanguage.values.first) divider,
+                          AuraListTile(
+                            key: ValueKey('language-${option.name}'),
+                            icon: option == AppLanguage.system ? Icons.phone_android_outlined : Icons.translate,
+                            title: _languageLabel(context, option),
+                            subtitle: option == AppLanguage.system ? l10n.languageSystemSubtitle : null,
+                            trailing: Radio<AppLanguage>(value: option),
+                            onTap: () => setLanguage(option),
+                          ),
+                        ],
+                      ],
                     ),
-                  ],
-                ],
-              ),
+                  ),
+                ),
+              ],
             ),
           ),
-        ],
+        ),
       ),
     );
   }
+
+  static IconData _icon(ThemeMode mode) => switch (mode) {
+        ThemeMode.system => Icons.brightness_auto_outlined,
+        ThemeMode.light => Icons.light_mode_outlined,
+        ThemeMode.dark => Icons.dark_mode_outlined,
+      };
 
   /// Each language is named in its own script, never translated, so someone who cannot read
   /// the current language can still find theirs.

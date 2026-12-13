@@ -25,7 +25,8 @@ def _client(container) -> TestClient:
     return TestClient(build_app(container, authenticator=authenticator))
 
 
-def test_chat_returns_the_proposed_actions(container) -> None:
+def test_chat_returns_the_proposed_actions(container_with_every_record_kind) -> None:
+    container = container_with_every_record_kind
     container.kernel._deps.planner = _FixedPlanner(
         _tool_plan("propose_event", {"title": "Dentist", "start_time": "2026-12-01T09:00:00"}))
     with _client(container) as client:

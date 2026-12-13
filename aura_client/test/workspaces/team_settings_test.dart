@@ -184,7 +184,7 @@ void main() {
         uid: role == 'owner' ? 'own' : 'amy',
         active: team(role: role),
         setup: (f) => _as(f, role),
-        routes: [GoRoute(path: '/you', builder: (_, _) => const Scaffold(body: Text('YOU PAGE')))],
+        routes: [GoRoute(path: '/settings', builder: (_, _) => const Scaffold(body: Text('YOU PAGE')))],
       );
       await tester.tap(find.byKey(Key(button)));
       await tester.pumpAndSettle();

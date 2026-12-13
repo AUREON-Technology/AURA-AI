@@ -1,5 +1,7 @@
 // Phone Engineer tab: notification settings (switches and quiet hours) and push registration.
 
+import 'dart:async';
+
 import 'package:aura_client/core/notifications/push_registrar.dart';
 import 'package:aura_client/core/notifications/push_registration.dart';
 import 'package:aura_client/core/notifications/push_token_source.dart';
@@ -148,10 +150,16 @@ void main() {
     testWidgets('quiet hours: off hides the times; on shows them in this phone\'s zone and saves', (tester) async {
       final repo = await pump(tester);
       expect(find.byKey(const Key('quiet-from')), findsNothing);
+      expect(find.byKey(const Key('quiet-schedule')), findsNothing);
       await tester.tap(find.byKey(const Key('quiet-hours-switch')));
       await tester.pumpAndSettle();
-      expect(find.byKey(const Key('quiet-from')), findsOneWidget);
+      expect(find.byKey(const Key('quiet-schedule')), findsOneWidget);
       expect(find.text(_en.engineerQuietZone('Africa/Cairo')), findsOneWidget);
+      // Each end of the window is edited from the Schedule row's sheet.
+      await tester.tap(find.byKey(const Key('quiet-schedule')));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('quiet-from')), findsOneWidget);
+      expect(find.byKey(const Key('quiet-to')), findsOneWidget);
       expect(repo.saves.single.quietHours.enabled, isTrue);
       expect(repo.saves.single.quietHours.timezone, 'Africa/Cairo');
     });
@@ -270,4 +278,89 @@ void main() {
       }
     });
   });
+
+  group('navy redesign', () {
+    Future<void> pumpPage(
+      WidgetTester tester,
+      NotificationSettingsRepository repo, {
+      String locale = 'en',
+      double width = 400,
+      bool settle = true,
+    }) async {
+      tester.view
+        ..physicalSize = Size(width, 900)
+        ..devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      await tester.pumpWidget(ProviderScope(
+        overrides: [
+          notificationSettingsRepositoryProvider.overrideWithValue(repo),
+          pushTokenSourceProvider.overrideWithValue(_FakeSource(state: PushPermission.granted)),
+        ],
+        child: MaterialApp(
+          locale: Locale(locale),
+          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          supportedLocales: AppLocalizations.supportedLocales,
+          home: const EngineerNotificationsPage(),
+        ),
+      ));
+      if (settle) await tester.pumpAndSettle();
+    }
+
+    const quiet = NotificationSettings(
+      quietHours: QuietHours(enabled: true, startMinute: 23 * 60, endMinute: 7 * 60, timezone: 'Africa/Cairo'),
+    );
+
+    testWidgets('quiet hours are one row: Schedule and the window from the saved values', (tester) async {
+      await pumpPage(tester, _FakeSettingsRepo(quiet));
+      final row = find.byKey(const Key('quiet-schedule'));
+      expect(find.descendant(of: row, matching: find.text(_en.codeQuietSchedule)), findsOneWidget);
+      expect(tester.widget<Text>(find.byKey(const Key('quiet-range'))).data, '11:00 PM – 7:00 AM');
+      expect(find.descendant(of: row, matching: find.byIcon(Icons.chevron_right)), findsOneWidget);
+      expect(find.byKey(const Key('quiet-from')), findsNothing, reason: 'the ends are in the sheet, not on the page');
+    });
+
+    testWidgets('sections have uppercase headers and rows are divided', (tester) async {
+      await pumpPage(tester, _FakeSettingsRepo(quiet));
+      expect(find.text(_en.codeNotifSessionsSection.toUpperCase()), findsOneWidget);
+      expect(find.text(_en.engineerQuietTitle.toUpperCase()), findsOneWidget);
+      expect(find.byType(Divider), findsNWidgets(3), reason: 'two between the three kinds, one above Schedule');
+    });
+
+    testWidgets('skeleton while the settings load', (tester) async {
+      final repo = _HeldRepo(quiet);
+      await pumpPage(tester, repo, settle: false);
+      await tester.pump();
+      expect(find.byKey(const Key('notifications-loading')), findsOneWidget);
+      expect(find.byType(CircularProgressIndicator), findsNothing);
+      repo.hold.complete();
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('quiet-schedule')), findsOneWidget);
+    });
+
+    testWidgets('renders in Arabic at 320 px, right to left', (tester) async {
+      await pumpPage(tester, _FakeSettingsRepo(quiet), locale: 'ar', width: 320);
+      expect(tester.takeException(), isNull);
+      final ar = lookupAppLocalizations(const Locale('ar'));
+      expect(find.text(ar.codeQuietSchedule), findsOneWidget);
+      final row = find.byKey(const Key('quiet-schedule'));
+      expect(Directionality.of(tester.element(row)), TextDirection.rtl);
+      expect(
+        tester.getCenter(find.text(ar.codeQuietSchedule)).dx,
+        greaterThan(tester.getCenter(find.byKey(const Key('quiet-range'))).dx),
+        reason: 'the label is on the right in Arabic, the window on the left',
+      );
+    });
+  });
+}
+
+class _HeldRepo extends _FakeSettingsRepo {
+  _HeldRepo(super.stored);
+
+  final hold = Completer<void>();
+
+  @override
+  Future<NotificationSettings> load() async {
+    await hold.future;
+    return stored;
+  }
 }

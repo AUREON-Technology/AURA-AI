@@ -458,7 +458,7 @@ class RunTile extends StatelessWidget {
                     run.tools.take(4).join(', '),
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
-                    style: TextStyle(fontFamily: 'Courier', fontSize: 11, color: palette.textSecondary),
+                    style: AuraTypography.code(palette, fontSize: 11, color: palette.textSecondary),
                   ),
                 Text(
                   DateFormat.yMMMd().add_jm().format(run.createdAt.toLocal()),

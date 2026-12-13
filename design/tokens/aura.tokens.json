@@ -14,6 +14,7 @@
         "brand": "#6366F1",
         "brandOnSurfaceText": "#818CF8",
         "onBrand": "#FFFFFF",
+        "onUserBubble": "#FFFFFF",
         "brandFill": "#4F46E5",
         "onSuccess": "#0F0C1B",
         "onDanger": "#0F0C1B",
@@ -35,6 +36,7 @@
         "brand": "#6366F1",
         "brandOnSurfaceText": "#4F46E5",
         "onBrand": "#FFFFFF",
+        "onUserBubble": "#FFFFFF",
         "brandFill": "#4F46E5",
         "onSuccess": "#FFFFFF",
         "onDanger": "#FFFFFF",
@@ -58,6 +60,7 @@
         "brand": "#3170DC",
         "brandOnSurfaceText": "#6BA1F5",
         "onBrand": "#FFFFFF",
+        "onUserBubble": "#FFFFFF",
         "brandFill": "#3170DC",
         "onSuccess": "#181818",
         "onDanger": "#181818",
@@ -79,12 +82,59 @@
         "brand": "#3170DC",
         "brandOnSurfaceText": "#1D58B8",
         "onBrand": "#FFFFFF",
+        "onUserBubble": "#FFFFFF",
         "brandFill": "#3170DC",
         "onSuccess": "#FFFFFF",
         "onDanger": "#FFFFFF",
         "success": "#047857",
         "warning": "#9A4A08",
         "danger": "#C42020",
+        "info": "#0369A1",
+        "pending": "#6D28D9"
+      }
+    },
+    "navy": {
+      "dark": {
+        "background": "#0B1320",
+        "panel": "#0E1525",
+        "surface": "#121A2D",
+        "surfaceVariant": "#1E2D4A",
+        "border": "#2A3A5C",
+        "textPrimary": "#E8EDF7",
+        "textSecondary": "#9FADC6",
+        "textDisabled": "#8796B2",
+        "brand": "#6FA8FF",
+        "brandOnSurfaceText": "#8DBBFF",
+        "onBrand": "#0B1320",
+        "onUserBubble": "#E8EDF7",
+        "brandFill": "#6FA8FF",
+        "onSuccess": "#0B1320",
+        "onDanger": "#0B1320",
+        "success": "#34D399",
+        "warning": "#F6B85C",
+        "danger": "#F87171",
+        "info": "#38BDF8",
+        "pending": "#C4B5FD"
+      },
+      "light": {
+        "background": "#F8FAFC",
+        "panel": "#FFFFFF",
+        "surface": "#FFFFFF",
+        "surfaceVariant": "#F1F5F9",
+        "border": "#00000014",
+        "textPrimary": "#0F172A",
+        "textSecondary": "#334155",
+        "textDisabled": "#5B6B82",
+        "brand": "#2563EB",
+        "brandOnSurfaceText": "#1D5FD0",
+        "onBrand": "#FFFFFF",
+        "onUserBubble": "#FFFFFF",
+        "brandFill": "#2563EB",
+        "onSuccess": "#FFFFFF",
+        "onDanger": "#FFFFFF",
+        "success": "#047857",
+        "warning": "#B45309",
+        "danger": "#DC2626",
         "info": "#0369A1",
         "pending": "#6D28D9"
       }
@@ -113,6 +163,18 @@
         "brand": ["#3170DC", "#3170DC"],
         "glass": ["#3170DC0F", "#3170DC05"],
         "userBubble": ["#3170DC", "#2A5FBA"]
+      }
+    },
+    "navy": {
+      "dark": {
+        "brand": ["#6FA8FF", "#4C8DF6"],
+        "glass": ["#6FA8FF1F", "#6FA8FF0A"],
+        "userBubble": ["#1E2D4A", "#1E2D4A"]
+      },
+      "light": {
+        "brand": ["#2563EB", "#1D4ED8"],
+        "glass": ["#2563EB0F", "#2563EB05"],
+        "userBubble": ["#2563EB", "#1D5FD0"]
       }
     }
   },

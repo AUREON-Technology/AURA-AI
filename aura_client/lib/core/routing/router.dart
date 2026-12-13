@@ -35,6 +35,7 @@ import '../../features/engineering/presentation/new_session_sheet.dart';
 import '../../features/engineering/presentation/engineer_workspaces_page.dart';
 import '../../features/engineering/presentation/engineer_preferences_page.dart';
 import '../../features/agents/presentation/custom_agents_page.dart';
+import '../../features/skills/presentation/skills_page.dart';
 import '../../features/engineering/presentation/run_history_page.dart';
 import '../../features/engineering/presentation/background_subtasks_page.dart';
 import '../../features/engineering/presentation/agent_activity_center_page.dart';
@@ -72,11 +73,13 @@ import '../../desktop/shell/desktop_ide_unavailable_page.dart';
 import '../../desktop/shell/desktop_shell.dart';
 import '../../desktop/workspace/workspace_welcome_page.dart';
 import '../../desktop/workspace/workspace_manager_page.dart';
+import 'side_menu.dart';
+import 'side_menu_scope.dart';
 
 class ShellLayout extends ConsumerWidget {
   final Widget child;
 
-  /// Whether this is the web build, which lays You out as a menu beside its open page on a wide
+  /// Whether this is the web build, which lays Settings out as a menu beside its open page on a wide
   /// window. A parameter only so a test can ask the web's answer on the test host.
   @visibleForTesting
   final bool isWeb;
@@ -84,7 +87,8 @@ class ShellLayout extends ConsumerWidget {
   const ShellLayout({super.key, required this.child, this.isWeb = kIsWeb});
 
   /// The shell's tabs. The Windows desktop app is the IDE and You; every other
-  /// build is the one AURA app: Copilot, Engineer and You.
+  /// build is the one AURA app: Chats, Code and Settings (named Copilot, Engineer and You before
+  /// the navy redesign). On a phone they are the side menu's; on a wider window, the rail's.
   static List<({IconData icon, IconData selected, String label})> _tabs(
     AppLocalizations? l10n,
   ) {
@@ -104,19 +108,19 @@ class ShellLayout extends ConsumerWidget {
     }
     return [
       (
-        icon: Icons.auto_awesome_outlined,
-        selected: Icons.auto_awesome,
-        label: l10n?.navCopilot ?? 'Copilot',
+        icon: Icons.chat_bubble_outline,
+        selected: Icons.chat_bubble,
+        label: l10n?.sideMenuChats ?? 'Chats',
       ),
       (
         icon: Icons.code_outlined,
         selected: Icons.code,
-        label: l10n?.settingsEngineerTitle ?? 'Engineer',
+        label: l10n?.sideMenuCode ?? 'Code',
       ),
       (
-        icon: Icons.person_outline,
-        selected: Icons.person,
-        label: l10n?.navYou ?? 'You',
+        icon: Icons.settings_outlined,
+        selected: Icons.settings,
+        label: l10n?.sideMenuSettings ?? 'Settings',
       ),
     ];
   }
@@ -143,15 +147,42 @@ class ShellLayout extends ConsumerWidget {
       path.startsWith('/github-connect') ||
       path.startsWith('/engineer-daemon');
 
-  /// The query flag the You menu adds when it opens one of Engineer's pages (remote control,
-  /// GitHub, preferences) in its own detail pane. It keeps the menu on screen and the rail on You
-  /// for that page, where the same page reached from the Engineer menu is an Engineer one.
-  static const fromYouParam = 'from';
-  static const fromYouValue = 'you';
+  /// The query flag the Settings menu adds when it opens one of Code's pages (remote control,
+  /// GitHub, preferences) in its own detail pane. It keeps the menu on screen and the rail on
+  /// Settings for that page, where the same page reached from Code is a Code one.
+  static const fromSettingsParam = 'from';
+  static const fromSettingsValue = 'settings';
 
-  /// Whether [uri] is an Engineer page opened from the You menu.
-  static bool isOpenedFromYou(Uri uri) =>
-      isEngineerPath(uri.path) && uri.queryParameters[fromYouParam] == fromYouValue;
+  /// The flag's value from before Settings was called You. A link or a page restored by the
+  /// browser may still carry it, and it means the same.
+  static const _legacyFromYouValue = 'you';
+
+  /// Whether [uri] is a Code page opened from the Settings menu.
+  static bool isOpenedFromSettings(Uri uri) {
+    if (!isEngineerPath(uri.path)) return false;
+    final from = uri.queryParameters[fromSettingsParam];
+    return from == fromSettingsValue || from == _legacyFromYouValue;
+  }
+
+  /// Whether [path] is the Settings menu itself. `/you` is its old address, which the app
+  /// redirects; a shell built without that redirect (a test) still routes it.
+  static bool isSettingsRoot(String path) => path == '/settings' || path == '/you';
+
+  /// Pages with a floating button of their own, which the Ask Copilot button would cover
+  /// (plan decision 12): Memory's Add, Custom agents' New agent, Life hub's add.
+  static const ownFloatingButtonPaths = ['/memory', '/custom-agents', '/life'];
+
+  /// Whether the page at [path] has its own floating button.
+  static bool hasOwnFloatingButton(String path) =>
+      ownFloatingButtonPaths.any((root) => path == root || path.startsWith('$root/'));
+
+  /// Pages that draw the side menu button in their own AppBar (or header), so the phone shell adds
+  /// none: the side menu's destinations.
+  static bool drawsOwnSideMenuButton(String path) =>
+      path.startsWith('/chat') ||
+      path == '/engineer-history' ||
+      path == '/engineer-projects' ||
+      isSettingsRoot(path);
 
   int _calculateSelectedIndex(BuildContext context) {
     final uri = GoRouterState.of(context).uri;
@@ -159,13 +190,13 @@ class ShellLayout extends ConsumerWidget {
     // The desktop shell only ever shows the IDE and You; You is index 1 there.
     if (isDesktopIde) return 1;
     if (path.startsWith('/chat')) return 0;
-    if (isEngineerPath(path) && !isOpenedFromYou(uri)) return 1;
+    if (isEngineerPath(path) && !isOpenedFromSettings(uri)) return 1;
     return 2;
   }
 
   void _onDestinationSelected(BuildContext context, int index) {
     if (isDesktopIde) {
-      context.go(index == 0 ? '/ide' : '/you');
+      context.go(index == 0 ? '/ide' : '/settings');
       return;
     }
     switch (index) {
@@ -174,15 +205,19 @@ class ShellLayout extends ConsumerWidget {
       case 1:
         context.go('/engineer-history');
       case 2:
-        context.go('/you');
+        context.go('/settings');
     }
   }
 
   bool _showCaptureFab(BuildContext context) {
     final path = GoRouterState.of(context).uri.path;
     // It asks Copilot, so a build without Copilot (the desktop app) has no button. On the
-    // Engineer screens it would cover the composer.
-    return !path.startsWith('/chat') && !isEngineerPath(path) && isReachableRoute('/chat', desktop: isDesktopIde);
+    // Engineer screens it would cover the composer, and on a page with its own floating button it
+    // would cover that one.
+    return !path.startsWith('/chat') &&
+        !isEngineerPath(path) &&
+        !hasOwnFloatingButton(path) &&
+        isReachableRoute('/chat', desktop: isDesktopIde);
   }
 
   @override
@@ -213,6 +248,39 @@ class ShellLayout extends ConsumerWidget {
             child: const Icon(Icons.auto_awesome),
           )
         : null;
+
+    // A phone: the side menu in place of a bottom bar (navy redesign, plan decision 2). The desktop
+    // app keeps its two tabs at every width.
+    if (isMobile && !isDesktopIde) {
+      final uri = GoRouterState.of(context).uri;
+      return CallbackShortcuts(
+        bindings: shortcuts,
+        child: Focus(
+          autofocus: true,
+          child: Scaffold(
+            floatingActionButton: fab,
+            drawer: AuraSideMenu(uri: uri),
+            body: Builder(
+              builder: (scaffoldContext) => SideMenuScope(
+                open: () => Scaffold.of(scaffoldContext).openDrawer(),
+                // The banner sits above the routed screen rather than inside any one of them, so
+                // an unsaved change is visible wherever the user happens to be. It renders
+                // nothing when there is nothing to say.
+                child: SafeArea(
+                  child: Column(
+                    children: [
+                      const BackendReachabilityBanner(),
+                      const SyncAlertBanner(),
+                      Expanded(child: _PhoneMenuFallback(uri: uri, child: child)),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+    }
 
     if (isMobile) {
       return CallbackShortcuts(
@@ -264,7 +332,7 @@ class ShellLayout extends ConsumerWidget {
                 onDestinationSelected: (index) =>
                     _onDestinationSelected(context, index),
                 // Wide windows get a labelled sidebar plus direct links into
-                // the pages that otherwise sit two taps deep under You; a
+                // the pages that otherwise sit two taps deep under Settings; a
                 // narrower window keeps the compact rail.
                 extended: isWide,
                 minExtendedWidth: 232,
@@ -310,11 +378,11 @@ class ShellLayout extends ConsumerWidget {
 
 /// How the web build frames the routed screen on a wide window.
 ///
-/// - Copilot (`/chat`) and the Engineer run list lay themselves out (list and detail panes).
-/// - Every other screen is, to the navigation, part of **You** (`_calculateSelectedIndex`): with
-///   room for two panes it opens beside the You menu, and the menu stays put while the page
-///   changes. `/you` itself shows a prompt in the detail pane. An Engineer page the You menu opened
-///   (`?from=you`) is one of these too.
+/// - Chats (`/chat`) and the Code run list lay themselves out (list and detail panes).
+/// - Every other screen is, to the navigation, part of **Settings** (`_calculateSelectedIndex`): with
+///   room for two panes it opens beside the Settings menu, and the menu stays put while the page
+///   changes. `/settings` itself shows a prompt in the detail pane. An Engineer page the Settings
+///   menu opened (`?from=settings`) is one of these too.
 /// - Engineer's other pages, and any screen too narrow to split, stay one column, centered at a
 ///   readable width. The gutters beside an Engineer page are painted in the Engineer background
 ///   (the theme only wraps the page itself, so the shell's colour would otherwise show as bands).
@@ -338,7 +406,7 @@ class _WebContentFrame extends StatefulWidget {
 class _WebContentFrameState extends State<_WebContentFrame> {
   final _pageKey = GlobalKey(debugLabel: 'web-content-page');
 
-  /// Whether the open page was reached from the You menu itself (the location just left `/you`).
+  /// Whether the open page was reached from the Settings menu itself (the location just left `/settings`).
   /// Only then can a stack under it be nothing but the menu.
   bool _leftYou = false;
 
@@ -346,7 +414,7 @@ class _WebContentFrameState extends State<_WebContentFrame> {
   void didUpdateWidget(_WebContentFrame old) {
     super.didUpdateWidget(old);
     // Rebuilds for a resize carry the same location and must not forget where the page came from.
-    if (old.uri.path != widget.uri.path) _leftYou = old.uri.path == '/you';
+    if (old.uri.path != widget.uri.path) _leftYou = ShellLayout.isSettingsRoot(old.uri.path);
   }
 
   @override
@@ -364,13 +432,13 @@ class _WebContentFrameState extends State<_WebContentFrame> {
     final page = KeyedSubtree(key: _pageKey, child: widget.child);
     return LayoutBuilder(
       builder: (context, box) {
-        final engineerPage = ShellLayout.isEngineerPath(path) && !ShellLayout.isOpenedFromYou(widget.uri);
+        final engineerPage = ShellLayout.isEngineerPath(path) && !ShellLayout.isOpenedFromSettings(widget.uri);
         final youPage = !engineerPage;
         if (youPage && masterDetailSplits(box.maxWidth, isWeb: widget.isWeb)) {
           final l10n = context.l10n;
           return AuraMasterDetail(
             master: AuraPaneScope(selectedPath: path, child: const SettingsPage()),
-            detail: path == '/you'
+            detail: ShellLayout.isSettingsRoot(path)
                 ? AuraDetailPlaceholder(
                     icon: Icons.tune_outlined,
                     title: l10n.webYouPaneTitle,
@@ -388,7 +456,7 @@ class _WebContentFrameState extends State<_WebContentFrame> {
         if (engineerPage) {
           final dark = Theme.of(context).brightness == Brightness.dark;
           return ColoredBox(
-            color: (dark ? AuraPalette.engineerDark : AuraPalette.engineerLight).background,
+            color: (dark ? AuraPalette.dark : AuraPalette.light).background,
             child: column,
           );
         }
@@ -400,8 +468,57 @@ class _WebContentFrameState extends State<_WebContentFrame> {
   }
 }
 
-/// A You page opened with `go` while the window was wide has a stack of one. Narrowed, it would
-/// show no back arrow, so this adds a slim bar that leads back to the You menu. A page that was
+/// On a phone, every page at the bottom of the shell's stack needs a way to the side menu. The
+/// side menu's own destinations draw the button in their AppBar ([sideMenuLeading]); any other
+/// page reached with `go` (the command palette, a notification, Chats' Memory button) gets a slim
+/// bar with the button above it. A page stacked on top (`push`) keeps its back arrow and gets
+/// nothing extra.
+///
+/// Whether something is stacked is only known once the navigator below has been updated, which is
+/// after this widget builds, so it is read after the frame.
+class _PhoneMenuFallback extends StatefulWidget {
+  const _PhoneMenuFallback({required this.uri, required this.child});
+
+  final Uri uri;
+  final Widget child;
+
+  @override
+  State<_PhoneMenuFallback> createState() => _PhoneMenuFallbackState();
+}
+
+class _PhoneMenuFallbackState extends State<_PhoneMenuFallback> {
+  bool _stacked = false;
+
+  void _readStack() {
+    if (!mounted) return;
+    final stacked = GoRouter.of(context).canPop();
+    if (stacked != _stacked) setState(() => _stacked = stacked);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    WidgetsBinding.instance.addPostFrameCallback((_) => _readStack());
+    final bare = ShellLayout.drawsOwnSideMenuButton(widget.uri.path) || _stacked;
+    return Column(
+      children: [
+        if (!bare)
+          Material(
+            key: const ValueKey('side-menu-fallback-bar'),
+            color: AuraPalette.of(context).background,
+            child: const Align(
+              alignment: AlignmentDirectional.centerStart,
+              child: SideMenuButton(),
+            ),
+          ),
+        // Keyed so the page keeps its state when the bar comes or goes.
+        Expanded(key: const ValueKey('side-menu-page'), child: widget.child),
+      ],
+    );
+  }
+}
+
+/// A Settings page opened with `go` while the window was wide has a stack of one. Narrowed, it would
+/// show no back arrow, so this adds a slim bar that leads back to the Settings menu. A page that was
 /// stacked on top (`push`) already has its own arrow and gets nothing extra.
 ///
 /// Whether something is stacked is only known once the navigator below has been updated, which is
@@ -428,7 +545,7 @@ class _NarrowYouPageState extends State<_NarrowYouPage> {
   @override
   Widget build(BuildContext context) {
     WidgetsBinding.instance.addPostFrameCallback((_) => _readStack());
-    if (widget.uri.path == '/you' || _stacked) return widget.child;
+    if (ShellLayout.isSettingsRoot(widget.uri.path) || _stacked) return widget.child;
     final l10n = context.l10n;
     final palette = AuraPalette.of(context);
     return Column(
@@ -439,9 +556,9 @@ class _NarrowYouPageState extends State<_NarrowYouPage> {
             alignment: AlignmentDirectional.centerStart,
             child: TextButton.icon(
               key: const ValueKey('web-back-to-you'),
-              onPressed: () => context.go('/you'),
+              onPressed: () => context.go('/settings'),
               icon: const BackButtonIcon(),
-              label: Text(l10n.navYou),
+              label: Text(l10n.sideMenuSettings),
             ),
           ),
         ),
@@ -561,8 +678,8 @@ class _RailBrand extends StatelessWidget {
 }
 
 /// Direct links, under the extended rail, to the most-used pages that live
-/// under You. On a wide screen there is room for them, and they save the trip
-/// through the You list for the pages people open every day.
+/// under Settings. On a wide screen there is room for them, and they save the trip
+/// through the Settings list for the pages people open every day.
 class _RailShortcuts extends StatelessWidget {
   const _RailShortcuts();
 
@@ -767,7 +884,7 @@ Widget desktopIdeShellBuilder(BuildContext context, GoRouterState state, Widget 
 /// Screens the desktop app (Windows, Linux) shows besides the IDE: account,
 /// settings and the local daemon, nothing else.
 const _desktopScreens = [
-  '/you', '/profile', '/appearance', '/server-environment',
+  '/settings', '/you', '/profile', '/appearance', '/server-environment',
   // How much the Engineer asks before acting on this computer, and its lessons (audit C7).
   '/engineer-preferences',
   // This computer's daemon, which the IDE's Host panel opens as "Full settings": its executable
@@ -839,6 +956,10 @@ class EngineerRoute extends GoRoute {
       : super(builder: (context, state) => EngineerTheme(child: page(context, state)));
 }
 
+/// Where `/you`, Settings' old address, goes: `/settings`, with the same query.
+String youRedirect(Uri uri) =>
+    Uri(path: '/settings', queryParameters: uri.queryParameters.isEmpty ? null : uri.queryParameters).toString();
+
 /// Where `/engineer-daemon/browse` goes when it was opened without the folder it browses
 /// (typed URL, refresh): back to the daemon page, instead of a cast error. Null means proceed.
 String? engineerDaemonBrowseRedirect(Object? extra) => extra is String ? null : '/engineer-daemon';
@@ -891,7 +1012,9 @@ final routerProvider = Provider<GoRouter>((ref) {
         path: '/health',
         redirect: (context, state) => '/life?type=health',
       ),
-      GoRoute(path: '/settings', redirect: (context, state) => '/you'),
+      // Settings was called You until the navy redesign; old links keep working, and so does a
+      // query on them (`?from=you` is read like `?from=settings`).
+      GoRoute(path: '/you', redirect: (context, state) => youRedirect(state.uri)),
       GoRoute(path: '/learning', redirect: (context, state) => '/feedback'),
       GoRoute(
         path: '/voice',
@@ -912,7 +1035,7 @@ final routerProvider = Provider<GoRouter>((ref) {
                 ChatPage(initialQuery: chatInitialQueryFromExtra(state.extra)),
           ),
           GoRoute(
-            path: '/you',
+            path: '/settings',
             builder: (context, state) => const SettingsPage(),
           ),
           GoRoute(path: '/plan', builder: (context, state) => const PlanPage()),
@@ -976,6 +1099,10 @@ final routerProvider = Provider<GoRouter>((ref) {
           GoRoute(
             path: '/custom-agents',
             builder: (context, state) => const CustomAgentsPage(),
+          ),
+          GoRoute(
+            path: '/skills',
+            builder: (context, state) => const SkillsPage(),
           ),
           EngineerRoute(
             path: '/engineer-history',

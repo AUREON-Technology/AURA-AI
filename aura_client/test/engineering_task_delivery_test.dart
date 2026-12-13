@@ -112,6 +112,13 @@ class _Gateway {
           task = _task(status: 'queued');
           return http.Response(jsonEncode({'task': task, 'queue': {'position': 1}}), 202);
         }
+        if (request.method == 'POST' && path.startsWith('/api/v3/approvals/') && path.endsWith('/reject')) {
+          task = {
+            ..._task(status: 'cancelled'),
+            'error': {'kind': 'approval_rejected', 'retryable': false, 'message': 'declined'},
+          };
+          return http.Response(jsonEncode({'status': 'rejected'}), 200);
+        }
         if (path == '/api/v3/agents/tasks/e1/cancel') {
           task = _task(status: 'cancelled');
           return http.Response(jsonEncode({'task': task, 'cancel': {'accepted': true}}), 200);
@@ -210,6 +217,17 @@ void main() {
     final sent = jsonDecode(gateway.posts('/approve').single.body) as Map<String, dynamic>;
     expect(sent['approval_ids'], ['apr.1'], reason: 'each call is confirmed on its own (D-7)');
     expect(find.text('Approved. The Engineer continues.'), findsOneWidget);
+  });
+
+  testWidgets('a held call can be denied on its own, which refuses it on the server (AP-06)', (tester) async {
+    final gateway = _Gateway(_task(status: 'awaiting_approval', pending: [_commitCall]));
+    await tester.pumpWidget(_app(gateway.client(), _Spy()));
+    await tester.pumpAndSettle();
+
+    await _tapKey(tester, 'agent-task-deny-apr.1');
+    expect(gateway.requests.where((r) => r.method == 'POST').map((r) => r.url.path).toList(),
+        ['/api/v3/approvals/apr.1/reject'], reason: 'a refusal, never an approval or a blanket stop');
+    expect(find.text('Declined. The task was stopped.'), findsOneWidget);
   });
 
   testWidgets('a held call shows its risk flags and its diff, not just a tool name (G-14)', (tester) async {

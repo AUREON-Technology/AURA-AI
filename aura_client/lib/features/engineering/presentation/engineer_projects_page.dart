@@ -9,6 +9,7 @@ import 'package:aura_client/core/design_system/components/aura_refresh_action.da
 import 'package:aura_client/core/design_system/design_system.dart';
 import 'package:aura_client/core/network/aura_failure.dart';
 import 'package:aura_client/core/network/aura_failure_view.dart';
+import 'package:aura_client/core/routing/side_menu_scope.dart';
 import 'package:aura_client/features/engineering/data/remote_sessions_repository.dart';
 import 'package:aura_client/l10n/l10n.dart';
 
@@ -37,37 +38,26 @@ class _EngineerProjectsPageState extends ConsumerState<EngineerProjectsPage> {
       backgroundColor: palette.background,
       appBar: AppBar(
         backgroundColor: palette.background,
+        leading: sideMenuLeading(context),
+        centerTitle: true,
         title: Text(l10n.engineerProjectsTitle),
         actions: [AuraRefreshAction(onRefresh: () => ref.refresh(remoteProjectsProvider.future))],
       ),
       body: async.when(
-        loading: () => const Center(child: CircularProgressIndicator()),
+        loading: () => ListView(
+          padding: const EdgeInsets.all(AuraSpacing.lg),
+          physics: const NeverScrollableScrollPhysics(),
+          children: const [_ProjectsSkeleton()],
+        ),
         error: (e, _) => AuraFailureView(failure: AuraFailure.from(e), onRetry: () => ref.invalidate(remoteProjectsProvider)),
         data: (projects) {
-          if (projects == null) return Center(child: Text(l10n.engineerProjectsOldServer, key: const Key('projects-old-server')));
-          final query = _search.text.trim().toLowerCase();
-          final shown = projects.where((p) => query.isEmpty || p.name.toLowerCase().contains(query)).toList();
+          if (projects == null) return Center(child: _OldServer(l10n: l10n));
           return RefreshIndicator(
             onRefresh: () async => ref.refresh(remoteProjectsProvider.future),
             child: ListView(
               key: const Key('engineer-projects'),
               padding: const EdgeInsets.all(AuraSpacing.lg),
-              children: [
-                TextField(
-                  key: const Key('projects-search'),
-                  controller: _search,
-                  onChanged: (_) => setState(() {}),
-                  decoration: const InputDecoration(prefixIcon: Icon(Icons.search)),
-                ),
-                const SizedBox(height: AuraSpacing.md),
-                if (projects.isEmpty) ...[
-                  Text(l10n.engineerProjectsNone, key: const Key('projects-none'), style: Theme.of(context).textTheme.titleSmall),
-                  Text(l10n.engineerProjectsNoneMessage, style: TextStyle(color: palette.textSecondary)),
-                ] else if (shown.isEmpty)
-                  Text(l10n.engineerNoSessionsMatch)
-                else
-                  for (final p in shown) ...[_ProjectCard(project: p), const SizedBox(height: AuraSpacing.sm)],
-              ],
+              children: _projectsChildren(context, projects, _search, () => setState(() {})),
             ),
           );
         },
@@ -98,46 +88,121 @@ class _EngineerProjectsListState extends ConsumerState<EngineerProjectsList> {
   @override
   Widget build(BuildContext context) {
     final l10n = context.l10n;
-    final palette = AuraPalette.of(context);
     final async = ref.watch(remoteProjectsProvider);
     return async.when(
-      loading: () => const Padding(padding: EdgeInsets.all(AuraSpacing.xl), child: Center(child: CircularProgressIndicator())),
+      loading: () => const _ProjectsSkeleton(),
       error: (e, _) => AuraFailureView(
         failure: AuraFailure.from(e),
         onRetry: () => ref.invalidate(remoteProjectsProvider),
       ),
       data: (projects) {
         if (projects == null) {
-          return Padding(
-            padding: const EdgeInsets.all(AuraSpacing.xl),
-            child: Center(child: Text(l10n.engineerProjectsOldServer, key: const Key('projects-old-server'))),
-          );
+          return Padding(padding: const EdgeInsets.all(AuraSpacing.xl), child: Center(child: _OldServer(l10n: l10n)));
         }
-        final query = _search.text.trim().toLowerCase();
-        final shown = projects.where((p) => query.isEmpty || p.name.toLowerCase().contains(query)).toList();
         return Column(
           key: const Key('engineer-projects-list'),
           crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            TextField(
-              key: const Key('projects-search'),
-              controller: _search,
-              onChanged: (_) => setState(() {}),
-              decoration: const InputDecoration(prefixIcon: Icon(Icons.search), isDense: true),
-            ),
-            const SizedBox(height: AuraSpacing.md),
-            if (projects.isEmpty) ...[
-              Text(l10n.engineerProjectsNone, key: const Key('projects-none'), style: Theme.of(context).textTheme.titleSmall),
-              Text(l10n.engineerProjectsNoneMessage, style: TextStyle(color: palette.textSecondary)),
-            ] else if (shown.isEmpty)
-              Text(l10n.engineerNoSessionsMatch)
-            else
-              for (final p in shown) ...[_ProjectCard(project: p), const SizedBox(height: AuraSpacing.sm)],
-          ],
+          children: _projectsChildren(context, projects, _search, () => setState(() {})),
         );
       },
     );
   }
+}
+
+/// The search box, then the cards, or why there are none: no projects at all, or none whose name
+/// matches the search (said differently, since one needs the IDE and the other a different word).
+List<Widget> _projectsChildren(
+  BuildContext context,
+  List<RemoteProject> projects,
+  TextEditingController search,
+  VoidCallback onSearch,
+) {
+  final l10n = context.l10n;
+  final query = search.text.trim().toLowerCase();
+  final shown = projects.where((p) => query.isEmpty || p.name.toLowerCase().contains(query)).toList();
+  return [
+    TextField(
+      key: const Key('projects-search'),
+      controller: search,
+      onChanged: (_) => onSearch(),
+      textInputAction: TextInputAction.search,
+      decoration: InputDecoration(
+        prefixIcon: const Icon(Icons.search),
+        hintText: l10n.codeSearchProjects,
+        isDense: true,
+      ),
+    ),
+    const SizedBox(height: AuraSpacing.md),
+    if (projects.isEmpty)
+      AuraEmptyState(
+        key: const Key('projects-none'),
+        icon: Icons.folder_open_outlined,
+        title: l10n.engineerProjectsNone,
+        message: l10n.engineerProjectsNoneMessage,
+      )
+    else if (shown.isEmpty)
+      AuraEmptyState(
+        key: const Key('projects-no-match'),
+        icon: Icons.search_off,
+        title: l10n.codeNoProjectsMatch,
+        message: l10n.codeNoProjectsMatchHint,
+      )
+    else
+      for (final p in shown) ...[_ProjectCard(project: p), const SizedBox(height: AuraSpacing.sm)],
+  ];
+}
+
+class _OldServer extends StatelessWidget {
+  const _OldServer({required this.l10n});
+
+  final AppLocalizations l10n;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+        padding: const EdgeInsets.all(AuraSpacing.lg),
+        child: Text(
+          l10n.engineerProjectsOldServer,
+          key: const Key('projects-old-server'),
+          textAlign: TextAlign.center,
+          style: Theme.of(context).textTheme.bodyMedium?.copyWith(color: AuraPalette.of(context).textSecondary),
+        ),
+      );
+}
+
+/// Cards shaped like the projects while they load.
+class _ProjectsSkeleton extends StatelessWidget {
+  const _ProjectsSkeleton();
+
+  @override
+  Widget build(BuildContext context) => Column(
+        key: const Key('projects-loading'),
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          const AuraSkeleton(height: 44, borderRadius: BorderRadius.all(Radius.circular(AuraRadius.md))),
+          const SizedBox(height: AuraSpacing.md),
+          for (var i = 0; i < 3; i++) ...[
+            const AuraSkeleton(height: 92, borderRadius: BorderRadius.all(Radius.circular(AuraRadius.lg))),
+            const SizedBox(height: AuraSpacing.sm),
+          ],
+        ],
+      );
+}
+
+/// "Updated just now", "Updated 4 min ago", "Updated 3:05 PM", "Updated yesterday", or the date.
+/// [now] is for tests.
+@visibleForTesting
+String projectUpdated(BuildContext context, DateTime at, {DateTime? now}) {
+  final l10n = context.l10n;
+  final locale = Localizations.localeOf(context).toString();
+  final today = now ?? DateTime.now();
+  final local = at.toLocal();
+  final ago = today.difference(local);
+  if (ago.inMinutes < 1) return l10n.codeProjectUpdatedJustNow;
+  if (ago.inMinutes < 60) return l10n.codeProjectUpdated(l10n.engineerMinutesAgo(ago.inMinutes));
+  final days = DateTime(today.year, today.month, today.day).difference(DateTime(local.year, local.month, local.day)).inDays;
+  if (days <= 0) return l10n.codeProjectUpdated(DateFormat.jm(locale).format(local));
+  if (days == 1) return l10n.codeProjectUpdatedYesterday;
+  return l10n.codeProjectUpdated(DateFormat.MMMd(locale).format(local));
 }
 
 class _ProjectCard extends StatelessWidget {
@@ -149,26 +214,55 @@ class _ProjectCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final l10n = context.l10n;
     final palette = AuraPalette.of(context);
+    final text = Theme.of(context).textTheme;
+    final last = project.lastActivity;
     final facts = [
       if (project.fileCount != null) l10n.engineerProjectFiles(project.fileCount!),
       l10n.engineerProjectSessions(project.sessionCount),
       if (project.branch != null) project.branch!,
+      if (last != null) projectUpdated(context, last),
     ].join(' · ');
-    return InkWell(
+    final where = [
+      if (project.desktopName != null) project.desktopName!,
+      if (!project.online) l10n.engineerProjectOffline,
+    ].join(' · ');
+    return AuraCard(
       key: Key('project-${project.linkId}-${project.projectId}'),
+      padding: const EdgeInsets.all(AuraSpacing.md),
       onTap: () => context.push(
         '/engineer-projects/${Uri.encodeComponent(project.linkId)}/${Uri.encodeComponent(project.projectId)}',
         extra: project.name,
       ),
-      child: AuraCard(
-        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Text(project.name, style: Theme.of(context).textTheme.titleSmall),
-          Text(
-            [if (project.desktopName != null) project.desktopName!, if (!project.online) l10n.engineerProjectOffline].join(' · '),
-            style: TextStyle(color: project.online ? palette.textSecondary : palette.warning),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Container(
+            key: Key('project-tile-${project.projectId}'),
+            width: 40,
+            height: 40,
+            decoration: BoxDecoration(
+              color: palette.surfaceVariant,
+              borderRadius: BorderRadius.circular(AuraRadius.md),
+            ),
+            child: Icon(Icons.folder_outlined, size: 20, color: palette.brandOnSurfaceText),
           ),
-          Text(facts, key: Key('facts-${project.projectId}'), style: TextStyle(color: palette.textSecondary)),
-        ]),
+          const SizedBox(width: AuraSpacing.md),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(project.name, style: text.titleMedium, maxLines: 2, overflow: TextOverflow.ellipsis),
+                if (where.isNotEmpty)
+                  Text(
+                    where,
+                    style: text.bodyMedium?.copyWith(color: project.online ? palette.textSecondary : palette.warning),
+                  ),
+                const SizedBox(height: AuraSpacing.xs),
+                Text(facts, key: Key('facts-${project.projectId}'), style: text.bodySmall?.copyWith(color: palette.textSecondary)),
+              ],
+            ),
+          ),
+        ],
       ),
     );
   }

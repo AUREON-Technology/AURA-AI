@@ -1,17 +1,22 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 
 import 'package:aura_client/core/config/backend_url_settings.dart';
 import 'package:aura_client/core/design_system/design_system.dart';
 import 'package:aura_client/core/platform/aura_platform.dart';
 import 'package:aura_client/core/routing/router.dart' show ShellLayout, isReachableRoute;
+import 'package:aura_client/core/routing/side_menu.dart' show ProfileInitialAvatar, profileDisplayName;
+import 'package:aura_client/core/routing/side_menu_scope.dart';
+import 'package:aura_client/features/auth/presentation/auth_provider.dart';
 import 'package:aura_client/features/auth/presentation/delete_account_confirmation.dart';
+import 'package:aura_client/features/auth/presentation/sign_out_confirmation.dart';
 import 'package:aura_client/features/engineering/presentation/engineer_consent_tile.dart';
 import 'package:aura_client/features/notifications/notification_center.dart' show NotificationBellIcon;
 import 'package:aura_client/features/workspaces/presentation/workspace_tile.dart';
 import 'package:aura_client/l10n/l10n.dart';
 
-/// Opens one of You's pages. Beside a detail pane (the web layout) it replaces what the pane
+/// Opens one of Settings' pages. Beside a detail pane (the web layout) it replaces what the pane
 /// shows; everywhere else it stacks the page on top, as the mobile app always did.
 ///
 /// [inPane] marks an Engineer page (remote control, GitHub, preferences): it opens in the pane
@@ -20,7 +25,7 @@ import 'package:aura_client/l10n/l10n.dart';
 void _open(BuildContext context, String path, {bool inPane = false}) => openFromList(
       context,
       path,
-      paneQuery: inPane ? const {ShellLayout.fromYouParam: ShellLayout.fromYouValue} : null,
+      paneQuery: inPane ? const {ShellLayout.fromSettingsParam: ShellLayout.fromSettingsValue} : null,
     );
 
 bool _isOpen(BuildContext context, String path) =>
@@ -33,7 +38,7 @@ bool _routed(String path) => isReachableRoute(path, desktop: isDesktopIde);
 /// A heading and its card of rows, or nothing when this build shows none of them.
 List<Widget> _section(String title, List<Widget> rows) => [
   if (rows.isNotEmpty) ...[
-    _SectionLabel(title),
+    AuraSectionLabel(title),
     AuraCard(
       padding: EdgeInsets.zero,
       child: Column(
@@ -49,9 +54,10 @@ List<Widget> _section(String title, List<Widget> rows) => [
   ],
 ];
 
-/// "You" — grouped as Account, (Desktop,) Your AURA, Engineer, System and
-/// About, so each of its pages is found under the heading it belongs to rather
-/// than in one long mixed list.
+/// Settings (called "You" before the navy redesign, and still on the desktop app's tab): the
+/// person's profile at the top, then grouped as Account, Your AURA, Code, System and About, so
+/// each of its pages is found under the heading it belongs to rather than in one long mixed list.
+/// Every page You had is still here (`test/ux/settings_page_test.dart` checks by route).
 class SettingsPage extends ConsumerWidget {
   const SettingsPage({super.key});
 
@@ -60,13 +66,17 @@ class SettingsPage extends ConsumerWidget {
     final palette = AuraPalette.of(context);
     final l10n = context.l10n;
 
-    return Scaffold(
+    // The tiles draw a bare accent icon here, as the navy design does. The desktop app's You keeps
+    // its own look (plan decision 10), so its rows keep the tinted circle.
+    return AuraListTileStyle(bareIcon: !isDesktopIde, child: Scaffold(
       backgroundColor: palette.background,
       appBar: AppBar(
         backgroundColor: Colors.transparent,
         elevation: 0,
+        leading: sideMenuLeading(context),
         title: Text(
-          l10n.youTitle,
+          // The desktop app's tab still says You, so its page keeps that name there.
+          isDesktopIde ? l10n.youTitle : l10n.settingsPageTitle,
           style: Theme.of(context).textTheme.headlineMedium,
         ),
         // The notification bell had lived only on the old home page, which no route shows
@@ -87,7 +97,15 @@ class SettingsPage extends ConsumerWidget {
             // Each heading and its card arrive in turn, top to bottom.
             children: [
               for (final (i, item) in <Widget>[
-                _SectionLabel(l10n.settingsSectionAccount),
+                // The navy design's profile header; the desktop app's You has the Profile row only.
+                if (!isDesktopIde) ...[
+                  _ProfileHeader(
+                    selected: _isOpen(context, '/profile'),
+                    onTap: () => _open(context, '/profile'),
+                  ),
+                  const SizedBox(height: AuraSpacing.lg),
+                ],
+                AuraSectionLabel(l10n.settingsSectionAccount),
                 AuraCard(
                   padding: EdgeInsets.zero,
                   child: Column(
@@ -218,6 +236,15 @@ class SettingsPage extends ConsumerWidget {
                       selected: _isOpen(context, '/custom-agents'),
                       onTap: () => _open(context, '/custom-agents'),
                     ),
+                  if (_routed('/skills'))
+                    AuraListTile(
+                      key: const Key('skills-tile'),
+                      icon: Icons.auto_awesome_outlined,
+                      title: l10n.skillsTitle,
+                      subtitle: l10n.settingsSkillsSubtitle,
+                      selected: _isOpen(context, '/skills'),
+                      onTap: () => _open(context, '/skills'),
+                    ),
                   if (_routed('/feedback'))
                     AuraListTile(
                       icon: Icons.rate_review_outlined,
@@ -227,11 +254,13 @@ class SettingsPage extends ConsumerWidget {
                       onTap: () => _open(context, '/feedback'),
                     ),
                 ]),
-                ..._section(l10n.settingsSectionEngineer, [
+                // Code on the phone and web app (Engineer before the navy redesign); the desktop
+                // app keeps the old name.
+                ..._section(isDesktopIde ? l10n.settingsSectionEngineer : l10n.sideMenuCode, [
                   if (_routed('/engineer-history'))
                     AuraListTile(
                       icon: Icons.code_outlined,
-                      title: l10n.settingsEngineerTitle,
+                      title: l10n.sideMenuCode,
                       subtitle: l10n.settingsEngineerSubtitle,
                       selected: _isOpen(context, '/engineer-history'),
                       onTap: () => _open(context, '/engineer-history'),
@@ -285,8 +314,15 @@ class SettingsPage extends ConsumerWidget {
                       onTap: () => _open(context, '/analytics'),
                     ),
                 ]),
-                _SectionLabel(l10n.settingsSectionAbout),
+                AuraSectionLabel(l10n.settingsSectionAbout),
                 const AuraCard(child: _AboutCard()),
+                // The design ends Settings with Sign out, in the danger colour. The profile page
+                // keeps its own; the desktop app signs out from its sign-in screen and keeps You
+                // as it was.
+                if (!isDesktopIde) ...[
+                  const SizedBox(height: AuraSpacing.xl),
+                  const _SignOutButton(),
+                ],
               ].indexed)
                 AuraEntrance(
                   delay: AuraEntrance.stagger(
@@ -299,32 +335,102 @@ class SettingsPage extends ConsumerWidget {
           ),
         ),
       ),
+    ));
+  }
+}
+
+/// The person's initial, name and "Edit profile" at the top of Settings; opens the profile page
+/// (where Sign out lives).
+class _ProfileHeader extends ConsumerWidget {
+  const _ProfileHeader({required this.selected, required this.onTap});
+
+  final bool selected;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final palette = AuraPalette.of(context);
+    final l10n = context.l10n;
+    // With no name to show (still loading, or a profile without one) the header reads just
+    // "Edit profile", so the Account section's Profile row is not named twice.
+    final name = profileDisplayName(ref.watch(authProvider).value, fallback: '');
+    final radius = BorderRadius.circular(AuraRadius.lg);
+    return Semantics(
+      button: true,
+      selected: selected,
+      label: name.isEmpty ? l10n.settingsEditProfile : '$name. ${l10n.settingsEditProfile}',
+      excludeSemantics: true,
+      child: Material(
+        color: selected ? palette.brand.withValues(alpha: 0.10) : Colors.transparent,
+        borderRadius: radius,
+        child: InkWell(
+          key: const ValueKey('settings-profile-header'),
+          borderRadius: radius,
+          onTap: onTap,
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: AuraSpacing.md, vertical: AuraSpacing.md),
+            child: Row(
+              children: [
+                ProfileInitialAvatar(name: name, radius: 28),
+                const SizedBox(width: AuraSpacing.lg),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        name.isEmpty ? l10n.settingsEditProfile : name,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                              color: palette.textPrimary,
+                              fontWeight: FontWeight.w600,
+                            ),
+                      ),
+                      if (name.isNotEmpty) ...[
+                        const SizedBox(height: 2),
+                        Text(
+                          l10n.settingsEditProfile,
+                          style: Theme.of(context).textTheme.bodySmall?.copyWith(color: palette.textSecondary),
+                        ),
+                      ],
+                    ],
+                  ),
+                ),
+                Icon(Icons.chevron_right, color: palette.textDisabled),
+              ],
+            ),
+          ),
+        ),
+      ),
     );
   }
 }
 
-class _SectionLabel extends StatelessWidget {
-  final String text;
-  const _SectionLabel(this.text);
+/// Sign out, at the foot of Settings: an outlined button in the danger colour. It asks first,
+/// as every sign-out does ([confirmAndSignOut]: it wipes this device's AURA data), then opens the
+/// login page.
+class _SignOutButton extends ConsumerWidget {
+  const _SignOutButton();
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final palette = AuraPalette.of(context);
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(
-        AuraSpacing.xs,
-        0,
-        AuraSpacing.xs,
-        AuraSpacing.sm,
-      ),
-      child: Text(
-        text.toUpperCase(),
-        style: TextStyle(
-          color: palette.textDisabled,
-          fontSize: 11,
-          fontWeight: FontWeight.w700,
-          letterSpacing: 0.6,
+    return SizedBox(
+      height: 52,
+      child: OutlinedButton.icon(
+        key: const ValueKey('settings-sign-out'),
+        style: OutlinedButton.styleFrom(
+          foregroundColor: palette.danger,
+          side: BorderSide(color: palette.border),
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(AuraRadius.lg)),
+          textStyle: Theme.of(context).textTheme.titleSmall?.copyWith(fontWeight: FontWeight.w600),
         ),
+        onPressed: () async {
+          final signedOut = await confirmAndSignOut(context, ref);
+          if (signedOut && context.mounted) context.go('/login');
+        },
+        icon: const Icon(Icons.logout, size: 20),
+        label: Text(context.l10n.signOut),
       ),
     );
   }

@@ -5,7 +5,6 @@ import 'package:extension_google_sign_in_as_googleapis_auth/extension_google_sig
 
 import 'package:aura_client/l10n/l10n.dart';
 
-import '../../calendar/data/calendar_repository.dart';
 import '../../tasks/data/task_repository.dart';
 import '../data/automation_repository.dart';
 
@@ -81,14 +80,6 @@ class GmailViewModel extends Notifier<GmailUiState> {
           priority: urgent ? 'high' : 'medium',
           category: category.toLowerCase(),
           dueDate: item.dueDate,
-        );
-  }
-
-  Future<void> importSuggestedEvent(EmailAnalysisResult analysis) {
-    return ref.read(calendarRepositoryProvider).addEvent(
-          title: analysis.eventTitle!,
-          startTime: analysis.eventStart!,
-          endTime: analysis.eventEnd ?? analysis.eventStart!.add(const Duration(hours: 1)),
         );
   }
 }

@@ -426,7 +426,7 @@ class _AccountSettings extends StatelessWidget {
           subtitle: l10n.settingsEngineerPrefsSubtitle,
         ),
         const _DaemonRow(),
-        _RouteRow(route: '/you', icon: Icons.manage_accounts_outlined, title: l10n.ideSettingsAllAccount),
+        _RouteRow(route: '/settings', icon: Icons.manage_accounts_outlined, title: l10n.ideSettingsAllAccount),
       ],
     );
   }

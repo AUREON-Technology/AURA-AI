@@ -200,6 +200,7 @@ ROUTER_CALLERS: dict[str, str] = {
     "planning/engine.py": "the planner the kernel calls (CLAUDE.md's worked example of token sizing)",
     "rag/expansion.py": "query expansion before retrieval",
     "reasoning/engine.py": "the reasoning strategies (CoT, ToT, reflect, verify) the kernel selects",
+    "skills/matcher.py": "ADR-076: picks a skill for the turn the kernel is running, one number from names and descriptions",
     "vision/engine.py": "ADR-031: describes an attached image in the vision pool",
     "voice/task_extractor.py": "ADR-043: turns a voice note into a task, asking instead of guessing",
 }

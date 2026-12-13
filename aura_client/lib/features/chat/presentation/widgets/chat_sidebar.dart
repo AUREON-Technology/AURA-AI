@@ -11,7 +11,9 @@ import 'package:aura_client/core/undo/undoable_deletes.dart';
 
 import '../../data/chat_repository.dart';
 import '../../data/chat_session_status.dart';
+import '../../data/chats_list_activity.dart';
 import '../chat_view_model.dart';
+import '../chats_list_grouping.dart';
 import 'conversation_session_sheets.dart';
 import 'persona_picker.dart';
 import 'package:aura_client/core/network/aura_failure.dart';
@@ -26,9 +28,11 @@ String shortSessionId(String session) {
   return tail.length <= 5 ? tail : tail.substring(0, 5);
 }
 
-/// The conversation list: New chat, a search over titles, pinned chats first, then the chats that
-/// need the person, are working, or failed or stopped (each with its status), then the rest, and
-/// on every conversation a menu to rename, pin or delete it (audit F2). Titles and pins are synced to the
+/// The conversation list (the Chats list): a search over titles, pinned chats first, then the chats
+/// that need the person, are working, or failed or stopped (each with its status), then the rest
+/// under Today, Yesterday and Earlier by the local date of their newest message, and on every
+/// conversation a menu to rename, pin or delete it (audit F2). Each row shows its title, the time
+/// of its newest message and a line of it; a New chat pill floats at the bottom. Titles and pins are synced to the
 /// person's other devices (`conversations`, migration 0035). Built lazily as slivers, with all titles from one query (F7), so a long
 /// history costs only the rows on screen.
 class ChatSidebar extends ConsumerStatefulWidget {
@@ -199,18 +203,27 @@ class _ChatSidebarState extends ConsumerState<ChatSidebar> {
     String label,
     ChatConversation? setting,
     ChatSessionStatus? status,
+    ChatActivity? activity,
+    DateTime now,
   ) {
     final vm = ref.read(chatViewModelProvider.notifier);
+    final l10n = context.l10n;
+    final time = activity == null
+        ? null
+        : chatsListTimeLabel(
+            activity.at,
+            now,
+            l10n.localeName,
+            use24Hour: MediaQuery.alwaysUse24HourFormatOf(context),
+          );
     return Padding(
-      padding: const EdgeInsets.only(bottom: 6.0),
-      child: AuraSelectTile(
-        icon: (setting?.archived ?? false)
-            ? Icons.archive_outlined
-            : (setting?.pinned ?? false)
-                ? Icons.push_pin_outlined
-                : Icons.chat_bubble_outline,
+      padding: const EdgeInsetsDirectional.only(bottom: AuraSpacing.xs),
+      child: ChatsListRow(
+        key: ValueKey('chat-row-$session'),
         title: label,
-        status: statusBadge(context.l10n, status),
+        time: time,
+        preview: previewUnlessTitle(label, activity?.preview),
+        status: statusBadge(l10n, status),
         selected: session == widget.activeSessionId,
         trailing: _actions(context, session, label, setting),
         onTap: () {
@@ -219,6 +232,15 @@ class _ChatSidebarState extends ConsumerState<ChatSidebar> {
         },
       ),
     );
+  }
+
+  /// [preview], unless it only repeats [title]: a chat whose newest message is its first one is
+  /// titled by that message, so the line under the title would say the same thing again.
+  static String? previewUnlessTitle(String title, String? preview) {
+    if (preview == null) return null;
+    if (preview == title) return null;
+    if (title.endsWith('…') && preview.startsWith(title.substring(0, title.length - 1))) return null;
+    return preview;
   }
 
   void _delete(BuildContext context, String session) {
@@ -246,227 +268,408 @@ class _ChatSidebarState extends ConsumerState<ChatSidebar> {
     final titles = ref.watch(conversationTitlesProvider).value ?? const <String, String?>{};
     final settings = ref.watch(conversationSettingsProvider).value ?? const <String, ChatConversation>{};
     final statuses = ref.watch(chatSessionStatusesProvider);
+    final activity = ref.watch(chatsListActivityProvider).value ?? const <String, ChatActivity>{};
+    final now = ref.watch(chatsListClockProvider)();
     final offline = ref.watch(aiRouterStatusProvider).isOffline;
     final headerStyle = TextStyle(
       color: palette.textSecondary,
       fontSize: 11,
-      fontWeight: FontWeight.bold,
+      fontWeight: FontWeight.w600,
       letterSpacing: 1.2,
     );
 
-    return Container(
-      width: 260,
-      color: palette.background,
-      padding: const EdgeInsets.symmetric(
-        horizontal: AuraSpacing.lg,
-        vertical: AuraSpacing.xl,
-      ),
-      child: CustomScrollView(
-        slivers: [
+    final list = CustomScrollView(
+      slivers: [
+        SliverToBoxAdapter(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Semantics(
+                header: true,
+                child: Text(
+                  l10n.chatsListTitle,
+                  key: const ValueKey('chats-list-title'),
+                  style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                        color: palette.textPrimary,
+                        fontWeight: FontWeight.w700,
+                      ),
+                ),
+              ),
+              const SizedBox(height: AuraSpacing.md),
+              AuraTextField(
+                key: const ValueKey('chat-sidebar-search'),
+                controller: _search,
+                hintText: l10n.chatSearchConversations,
+                prefixIcon: Icons.search,
+                textInputAction: TextInputAction.search,
+                onChanged: (value) => setState(() => _query = value.trim().toLowerCase()),
+              ),
+              const SizedBox(height: AuraSpacing.xl),
+            ],
+          ),
+        ),
+        ...widget.sessionsAsync.when(
+          data: (sessions) {
+            final all = sessions.contains('default_session') ? sessions : ['default_session', ...sessions];
+            final labels = {for (final s in all) s: _label(context, s, titles, settings)};
+            final shown = _query.isEmpty
+                ? all
+                : all.where((s) => labels[s]!.toLowerCase().contains(_query)).toList();
+            if (shown.isEmpty) {
+              return [
+                SliverToBoxAdapter(
+                  child: Text(
+                    l10n.chatNoConversationMatches,
+                    style: TextStyle(fontSize: 12, color: palette.textSecondary),
+                  ),
+                ),
+              ];
+            }
+            // Pinned chats first; then those that need the person, those working, and those that
+            // failed or stopped; then the rest under Today, Yesterday and Earlier; then the archived
+            // ones in their own collapsed section. Each group newest first (the order [sessions]
+            // arrives in). A pinned chat stays with the pins and shows its status there.
+            bool isArchived(String s) => settings[s]?.archived ?? false;
+            ChatSessionGroup groupOf(String s) => (statuses[s] ?? ChatSessionStatus.completed).group;
+            final archived = [for (final s in shown) if (isArchived(s)) s];
+            final listed = [for (final s in shown) if (!isArchived(s)) s];
+            final pinned = [for (final s in listed) if (settings[s]?.pinned ?? false) s];
+            final unpinned = [for (final s in listed) if (!(settings[s]?.pinned ?? false)) s];
+            List<String> inGroup(ChatSessionGroup g) => [for (final s in unpinned) if (groupOf(s) == g) s];
+            final attention = inGroup(ChatSessionGroup.needsAttention);
+            final working = inGroup(ChatSessionGroup.working);
+            final failed = inGroup(ChatSessionGroup.failedOrStopped);
+            final rest = inGroup(ChatSessionGroup.completed);
+            // A search looks in the archive too, so its matches are shown without a click.
+            final archiveOpen = _showArchived || _query.isNotEmpty;
+            SliverList group(List<String> ids) => SliverList.builder(
+                  itemCount: ids.length,
+                  itemBuilder: (context, index) => _row(
+                    context,
+                    ids[index],
+                    labels[ids[index]]!,
+                    settings[ids[index]],
+                    statuses[ids[index]],
+                    activity[ids[index]],
+                    now,
+                  ),
+                );
+            final statusGroups = [
+              (key: 'chat-group-needs-attention', title: l10n.chatNeedsAttentionHeader, ids: attention),
+              (key: 'chat-group-working', title: l10n.chatWorkingHeader, ids: working),
+              (key: 'chat-group-failed', title: l10n.chatFailedOrStoppedHeader, ids: failed),
+            ].where((g) => g.ids.isNotEmpty).toList();
+            final dayGroups = [
+              for (final g in groupChatsByDay(rest, {for (final s in rest) if (activity[s] != null) s: activity[s]!.at}, now))
+                (
+                  key: 'chat-group-${g.day.name}',
+                  title: switch (g.day) {
+                    ChatsListDay.today => l10n.chatsListToday,
+                    ChatsListDay.yesterday => l10n.chatsListYesterday,
+                    ChatsListDay.earlier => l10n.chatsListEarlier,
+                  },
+                  ids: g.ids,
+                ),
+            ];
+            Widget header(String title, {Key? key, required bool first}) => SliverToBoxAdapter(
+                  child: Padding(
+                    padding: EdgeInsetsDirectional.only(
+                      top: first ? 0 : AuraSpacing.lg,
+                      bottom: AuraSpacing.sm,
+                      start: AuraSpacing.sm,
+                    ),
+                    child: Semantics(header: true, child: Text(title, key: key, style: headerStyle)),
+                  ),
+                );
+            final sections = [
+              if (pinned.isNotEmpty) (key: 'chat-group-pinned', title: l10n.chatPinnedHeader, ids: pinned),
+              ...statusGroups,
+              ...dayGroups,
+            ];
+            return [
+              for (final (i, g) in sections.indexed) ...[
+                header(g.title, key: ValueKey(g.key), first: i == 0),
+                group(g.ids),
+              ],
+              if (archived.isNotEmpty) ...[
+                SliverToBoxAdapter(
+                  child: Padding(
+                    padding: const EdgeInsetsDirectional.only(top: AuraSpacing.lg),
+                    child: InkWell(
+                      key: const ValueKey('chat-archived-toggle'),
+                      borderRadius: BorderRadius.circular(AuraRadius.sm),
+                      onTap: () => setState(() => _showArchived = !_showArchived),
+                      child: Padding(
+                        padding: const EdgeInsetsDirectional.symmetric(
+                          vertical: AuraSpacing.sm,
+                          horizontal: AuraSpacing.sm,
+                        ),
+                        child: Row(
+                          children: [
+                            Expanded(
+                              child: Text(l10n.chatArchivedHeader(archived.length), style: headerStyle),
+                            ),
+                            Icon(
+                              archiveOpen ? Icons.expand_less : Icons.expand_more,
+                              size: 18,
+                              color: palette.textSecondary,
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+                if (archiveOpen) group(archived),
+              ],
+            ];
+          },
+          loading: () => [
+            SliverToBoxAdapter(
+              child: Center(
+                child: Padding(
+                  padding: const EdgeInsets.all(AuraSpacing.sm),
+                  child: CircularProgressIndicator(strokeWidth: 2, color: palette.brand),
+                ),
+              ),
+            ),
+          ],
+          error: (err, _) => [
+            SliverToBoxAdapter(
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: AuraSpacing.sm),
+                child: AuraFailureView(failure: AuraFailure.from(err), compact: true),
+              ),
+            ),
+          ],
+        ),
+        if (widget.isMobile)
           SliverToBoxAdapter(
             child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
+              crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                AuraButton(
-                  label: l10n.chatNewSession,
-                  icon: Icons.add,
-                  expand: true,
-                  onPressed: () {
-                    vm.startNewSession();
-                    if (widget.isMobile) Navigator.pop(context);
-                  },
+                Divider(color: palette.border, height: 32),
+                Text(l10n.chatActivePersonaHeader, style: headerStyle),
+                const SizedBox(height: AuraSpacing.md),
+                const PersonaChip(),
+                const SizedBox(height: AuraSpacing.md),
+                Row(
+                  children: [
+                    Expanded(
+                      child: Text(
+                        l10n.chatUseKnowledge,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(fontSize: 12, color: palette.textSecondary),
+                      ),
+                    ),
+                    Switch(
+                      value: chat.useRag,
+                      activeTrackColor: palette.brand,
+                      onChanged: vm.setUseRag,
+                    ),
+                  ],
                 ),
-                const SizedBox(height: AuraSpacing.lg),
-                AuraTextField(
-                  key: const ValueKey('chat-sidebar-search'),
-                  controller: _search,
-                  hintText: l10n.chatSearchConversations,
-                  prefixIcon: Icons.search,
-                  textInputAction: TextInputAction.search,
-                  onChanged: (value) => setState(() => _query = value.trim().toLowerCase()),
-                ),
-                const SizedBox(height: AuraSpacing.xl),
               ],
             ),
           ),
-          ...widget.sessionsAsync.when(
-            data: (sessions) {
-              final all = sessions.contains('default_session') ? sessions : ['default_session', ...sessions];
-              final labels = {for (final s in all) s: _label(context, s, titles, settings)};
-              final shown = _query.isEmpty
-                  ? all
-                  : all.where((s) => labels[s]!.toLowerCase().contains(_query)).toList();
-              if (shown.isEmpty) {
-                return [
-                  SliverToBoxAdapter(
-                    child: Text(
-                      l10n.chatNoConversationMatches,
-                      style: TextStyle(fontSize: 12, color: palette.textSecondary),
-                    ),
-                  ),
-                ];
-              }
-              // Pinned chats first; then those that need the person, those working, and those that
-              // failed or stopped; then the rest; then the archived ones in their own collapsed
-              // section. Each group newest first (the order [sessions] arrives in). A pinned chat
-              // stays with the pins and shows its status there.
-              bool isArchived(String s) => settings[s]?.archived ?? false;
-              ChatSessionGroup groupOf(String s) => (statuses[s] ?? ChatSessionStatus.completed).group;
-              final archived = [for (final s in shown) if (isArchived(s)) s];
-              final listed = [for (final s in shown) if (!isArchived(s)) s];
-              final pinned = [for (final s in listed) if (settings[s]?.pinned ?? false) s];
-              final unpinned = [for (final s in listed) if (!(settings[s]?.pinned ?? false)) s];
-              List<String> inGroup(ChatSessionGroup g) => [for (final s in unpinned) if (groupOf(s) == g) s];
-              final attention = inGroup(ChatSessionGroup.needsAttention);
-              final working = inGroup(ChatSessionGroup.working);
-              final failed = inGroup(ChatSessionGroup.failedOrStopped);
-              final rest = inGroup(ChatSessionGroup.completed);
-              // A search looks in the archive too, so its matches are shown without a click.
-              final archiveOpen = _showArchived || _query.isNotEmpty;
-              SliverList group(List<String> ids) => SliverList.builder(
-                    itemCount: ids.length,
-                    itemBuilder: (context, index) => _row(
-                      context,
-                      ids[index],
-                      labels[ids[index]]!,
-                      settings[ids[index]],
-                      statuses[ids[index]],
-                    ),
-                  );
-              final statusGroups = [
-                (key: 'chat-group-needs-attention', title: l10n.chatNeedsAttentionHeader, ids: attention),
-                (key: 'chat-group-working', title: l10n.chatWorkingHeader, ids: working),
-                (key: 'chat-group-failed', title: l10n.chatFailedOrStoppedHeader, ids: failed),
-              ].where((g) => g.ids.isNotEmpty).toList();
-              Widget header(String title, {Key? key, required bool first}) => SliverToBoxAdapter(
-                    child: Padding(
-                      padding: EdgeInsets.only(top: first ? 0 : AuraSpacing.lg, bottom: AuraSpacing.md),
-                      child: Text(title, key: key, style: headerStyle),
-                    ),
-                  );
-              // The ordinary list keeps its header even when it is the only group, as before.
-              final anyAbove = pinned.isNotEmpty || statusGroups.isNotEmpty;
-              return [
-                if (pinned.isNotEmpty) ...[
-                  header(l10n.chatPinnedHeader, first: true),
-                  group(pinned),
-                ],
-                for (final (i, g) in statusGroups.indexed) ...[
-                  header(g.title, key: ValueKey(g.key), first: i == 0 && pinned.isEmpty),
-                  group(g.ids),
-                ],
-                if (rest.isNotEmpty || !anyAbove) ...[
-                  header(l10n.chatSessionsHeader, first: !anyAbove),
-                  group(rest),
-                ],
-                if (archived.isNotEmpty) ...[
-                  SliverToBoxAdapter(
-                    child: Padding(
-                      padding: const EdgeInsets.only(top: AuraSpacing.lg),
-                      child: InkWell(
-                        key: const ValueKey('chat-archived-toggle'),
-                        borderRadius: BorderRadius.circular(AuraRadius.sm),
-                        onTap: () => setState(() => _showArchived = !_showArchived),
-                        child: Padding(
-                          padding: const EdgeInsets.symmetric(vertical: AuraSpacing.sm),
-                          child: Row(
-                            children: [
-                              Expanded(
-                                child: Text(l10n.chatArchivedHeader(archived.length), style: headerStyle),
-                              ),
-                              Icon(
-                                archiveOpen ? Icons.expand_less : Icons.expand_more,
-                                size: 18,
-                                color: palette.textSecondary,
-                              ),
-                            ],
-                          ),
-                        ),
+        // Routing is an internal detail while it works; it earns a place only when the server
+        // cannot be reached, which is when the user needs to know (audit F5).
+        if (offline)
+          SliverToBoxAdapter(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Divider(color: palette.border, height: 32),
+                Text(l10n.chatRoutingHeader, style: headerStyle),
+                const SizedBox(height: AuraSpacing.md),
+                Row(
+                  children: [
+                    Text(l10n.chatAiEngine, style: TextStyle(fontSize: 12, color: palette.textSecondary)),
+                    const SizedBox(width: AuraSpacing.sm),
+                    Expanded(
+                      child: Text(
+                        l10n.chatEngineUnreachable,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        textAlign: TextAlign.end,
+                        style: TextStyle(fontSize: 12, color: palette.danger),
                       ),
                     ),
-                  ),
-                  if (archiveOpen) group(archived),
-                ],
-              ];
-            },
-            loading: () => const [
-              SliverToBoxAdapter(
-                child: Center(
-                  child: Padding(
-                    padding: EdgeInsets.all(8.0),
-                    child: CircularProgressIndicator(strokeWidth: 2),
-                  ),
+                  ],
                 ),
-              ),
-            ],
-            error: (err, _) => [
-              SliverToBoxAdapter(
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 8.0),
-                  child: AuraFailureView(failure: AuraFailure.from(err), compact: true),
-                ),
-              ),
-            ],
+              ],
+            ),
           ),
-          if (widget.isMobile)
-            SliverToBoxAdapter(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Divider(color: palette.border, height: 32),
-                  Text(l10n.chatActivePersonaHeader, style: headerStyle),
-                  const SizedBox(height: AuraSpacing.md),
-                  const PersonaChip(),
-                  const SizedBox(height: AuraSpacing.md),
-                  Row(
-                    children: [
-                      Expanded(
-                        child: Text(
-                          l10n.chatUseKnowledge,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: TextStyle(fontSize: 12, color: palette.textSecondary),
-                        ),
-                      ),
-                      Switch(
-                        value: chat.useRag,
-                        activeTrackColor: palette.brand,
-                        onChanged: vm.setUseRag,
-                      ),
-                    ],
-                  ),
-                ],
+        // Room under the last row, so the New chat pill never covers it.
+        const SliverToBoxAdapter(child: SizedBox(height: ChatsListNewChatButton.reservedHeight)),
+      ],
+    );
+
+    return Container(
+      // In the phone's drawer the list takes the drawer's width; beside the chat, a fixed column.
+      width: widget.isMobile ? null : 260,
+      color: palette.background,
+      child: SafeArea(
+        child: Stack(
+          children: [
+            Padding(
+              padding: const EdgeInsetsDirectional.fromSTEB(
+                AuraSpacing.lg,
+                AuraSpacing.xl,
+                AuraSpacing.lg,
+                0,
+              ),
+              child: list,
+            ),
+            PositionedDirectional(
+              end: AuraSpacing.lg,
+              bottom: AuraSpacing.lg,
+              child: ChatsListNewChatButton(
+                onPressed: () {
+                  vm.startNewSession();
+                  if (widget.isMobile) Navigator.pop(context);
+                },
               ),
             ),
-          // Routing is an internal detail while it works; it earns a place only when the server
-          // cannot be reached, which is when the user needs to know (audit F5).
-          if (offline)
-            SliverToBoxAdapter(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Divider(color: palette.border, height: 32),
-                  Text(l10n.chatRoutingHeader, style: headerStyle),
-                  const SizedBox(height: AuraSpacing.md),
-                  Row(
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// One chat in the Chats list: its title and the time of its newest message on the first line, and
+/// under them its status, or else a line of that message, in secondary text. The whole row opens
+/// the chat; [trailing] (its menu) sits at the end.
+class ChatsListRow extends StatelessWidget {
+  const ChatsListRow({
+    super.key,
+    required this.title,
+    required this.selected,
+    required this.onTap,
+    this.time,
+    this.preview,
+    this.status,
+    this.trailing,
+  });
+
+  final String title;
+  final String? time;
+  final String? preview;
+  final AuraStatusBadge? status;
+  final bool selected;
+  final VoidCallback onTap;
+  final Widget? trailing;
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = AuraPalette.of(context);
+    final second = status ??
+        (preview == null
+            ? null
+            : Text(
+                preview!,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(color: palette.textSecondary, fontSize: 13),
+              ));
+    return Material(
+      color: selected ? palette.surfaceVariant : Colors.transparent,
+      borderRadius: BorderRadius.circular(AuraRadius.md),
+      child: Row(
+        children: [
+          Expanded(
+            // One node for the reader: the title, then the status or the line, then the time.
+            child: Semantics(
+              button: true,
+              selected: selected,
+              label: [title, ?status?.label, ?preview, ?time].join('. '),
+              excludeSemantics: true,
+              onTap: onTap,
+              child: InkWell(
+                borderRadius: BorderRadius.circular(AuraRadius.md),
+                onTap: onTap,
+                child: Padding(
+                  padding: const EdgeInsetsDirectional.fromSTEB(
+                    AuraSpacing.sm,
+                    AuraSpacing.sm,
+                    AuraSpacing.xs,
+                    AuraSpacing.sm,
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Text(l10n.chatAiEngine, style: TextStyle(fontSize: 12, color: palette.textSecondary)),
-                      const SizedBox(width: AuraSpacing.sm),
-                      Expanded(
-                        child: Text(
-                          l10n.chatEngineUnreachable,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          textAlign: TextAlign.end,
-                          style: TextStyle(fontSize: 12, color: palette.danger),
-                        ),
+                      Row(
+                        children: [
+                          Expanded(
+                            child: Text(
+                              title,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(
+                                color: palette.textPrimary,
+                                fontSize: 15,
+                                fontWeight: FontWeight.w600,
+                              ),
+                            ),
+                          ),
+                          if (time != null) ...[
+                            const SizedBox(width: AuraSpacing.sm),
+                            Text(time!, style: TextStyle(color: palette.textSecondary, fontSize: 12)),
+                          ],
+                        ],
                       ),
+                      if (second != null) ...[
+                        const SizedBox(height: 2),
+                        second,
+                      ],
                     ],
                   ),
-                ],
+                ),
               ),
             ),
+          ),
+          ?trailing,
         ],
+      ),
+    );
+  }
+}
+
+/// The Chats list's New chat button: a filled pill in the accent colour with dark text (Material's
+/// primary on primary, which the contrast test holds to AA), floating at the list's bottom end.
+class ChatsListNewChatButton extends StatelessWidget {
+  const ChatsListNewChatButton({super.key, required this.onPressed});
+
+  final VoidCallback onPressed;
+
+  /// The space the list leaves under its last row for this button.
+  static const double reservedHeight = 88;
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = AuraPalette.of(context);
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(AuraRadius.pill),
+        boxShadow: [
+          BoxShadow(color: palette.brand.withValues(alpha: 0.35), blurRadius: 24, offset: const Offset(0, 6)),
+        ],
+      ),
+      child: FilledButton.icon(
+        key: const ValueKey('chats-list-new-chat'),
+        onPressed: onPressed,
+        icon: const Icon(Icons.add, size: 20),
+        label: Text(context.l10n.chatsListNewChat),
+        style: FilledButton.styleFrom(
+          backgroundColor: palette.brand,
+          foregroundColor: palette.onBrand,
+          shape: const StadiumBorder(),
+          minimumSize: const Size(0, 52),
+          padding: const EdgeInsetsDirectional.symmetric(horizontal: AuraSpacing.xl),
+          textStyle: const TextStyle(fontSize: 15, fontWeight: FontWeight.w600),
+        ),
       ),
     );
   }

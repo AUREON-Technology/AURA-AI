@@ -62,7 +62,7 @@ class _TodayScaffold extends ConsumerWidget {
           IconButton(
             tooltip: AppLocalizations.of(context)!.settingsTooltip,
             icon: Icon(Icons.settings_outlined, color: palette.textSecondary),
-            onPressed: () => context.go('/you'),
+            onPressed: () => context.go('/settings'),
           ),
           const SizedBox(width: AuraSpacing.sm),
         ],

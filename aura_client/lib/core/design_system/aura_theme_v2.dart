@@ -22,6 +22,10 @@ class AuraThemeV2 {
   static final ThemeData light = _build(AuraPalette.light, Brightness.light);
   static final ThemeData dark = _build(AuraPalette.dark, Brightness.dark);
 
+  /// The phone and web app's Code screens: the navy palettes, set in Inter like the IDE.
+  static final ThemeData codeLight = _build(AuraPalette.light, Brightness.light, inter: true);
+  static final ThemeData codeDark = _build(AuraPalette.dark, Brightness.dark, inter: true);
+
   /// The desktop IDE's themes: the Engineer palettes, set in Inter.
   static final ThemeData engineerLight =
       _build(AuraPalette.engineerLight, Brightness.light, inter: true);
@@ -31,7 +35,7 @@ class AuraThemeV2 {
   /// The surface containers in Material's order, lowest to highest: away from the page in dark
   /// (darker to lighter), towards it in light (white, then greyer). Menus sit on
   /// `surfaceContainer`, so in dark they are the editor grey over the darker title bar.
-  static ColorScheme _engineerGreys(ColorScheme scheme, AuraPalette palette, Brightness brightness) {
+  static ColorScheme _paletteGreys(ColorScheme scheme, AuraPalette palette, Brightness brightness) {
     final dark = brightness == Brightness.dark;
     return scheme.copyWith(
       surfaceContainerLowest: dark ? palette.background : palette.surface,
@@ -57,9 +61,10 @@ class AuraThemeV2 {
       onSurface: palette.textPrimary,
       error: palette.danger,
     );
-    // The Engineer themes take every grey Material draws on its own (menus, menu bars, outlined
-    // fields) from the palette, not from the blue seed (spec 4.1). Phone and web keep the seed's.
-    final colorScheme = inter ? _engineerGreys(seeded, palette, brightness) : seeded;
+    // Every theme takes the greys Material draws on its own (menus, menu bars, outlined fields)
+    // from the palette, not from the blue seed: the IDE's greys (spec 4.1) and the phone and web
+    // app's navy steps (docs/plans/client-navy-redesign_plan.md) are exact design values.
+    final colorScheme = _paletteGreys(seeded, palette, brightness);
 
     // Component label styles below derive from this so they carry the brand
     // font: a bare `TextStyle` in a component theme replaces, rather than

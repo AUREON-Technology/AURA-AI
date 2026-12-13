@@ -98,10 +98,11 @@ class _HostdRemoteControlToggleState extends ConsumerState<HostdRemoteControlTog
     final palette = AuraPalette.of(context);
     final l10n = context.l10n;
     final value = _answered ?? widget.enabled;
+    final text = Theme.of(context).textTheme;
     final titleStyle = widget.compact
-        ? TextStyle(fontSize: 12, color: palette.textPrimary, fontWeight: FontWeight.w600)
-        : Theme.of(context).textTheme.titleSmall;
-    final bodyStyle = TextStyle(fontSize: widget.compact ? 10 : 12, color: palette.textSecondary);
+        ? text.bodySmall?.copyWith(color: palette.textPrimary, fontWeight: FontWeight.w600)
+        : text.titleSmall;
+    final bodyStyle = (widget.compact ? text.labelSmall : text.bodySmall)?.copyWith(color: palette.textSecondary);
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
