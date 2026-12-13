@@ -20,6 +20,7 @@ import 'active_agent.dart';
 import 'chat_connection_error.dart';
 import 'pending_action_types.dart';
 import 'server_approvals.dart';
+import 'tool_chips.dart';
 import 'turn_meta.dart';
 import '../../../core/ai/chat_model_choice.dart';
 import '../../../core/ai/chat_plan_choice.dart';
@@ -934,6 +935,26 @@ class ChatRepository {
       assistant.id,
       meta.copyWith(pendingToolCalls: left, confirmationResolved: left.isEmpty),
     );
+    await _withdrawAwaitingChips(assistant.id, [
+      for (final call in meta.pendingToolCalls)
+        if (answered.contains(call.approvalId)) call.tool,
+    ]);
+  }
+
+  /// Takes "Awaiting approval" off [messageId]'s chips for the calls that are no longer waiting.
+  Future<void> _withdrawAwaitingChips(String messageId, List<String> tools) async {
+    if (tools.isEmpty) return;
+    final row = await (_db.select(_db.messages)..where((m) => m.id.equals(messageId))).getSingleOrNull();
+    final raw = row?.toolCallsJson;
+    if (raw == null || raw.isEmpty) return;
+    final List<Map<String, dynamic>> calls;
+    try {
+      calls = [for (final call in jsonDecode(raw) as List) Map<String, dynamic>.from(call as Map)];
+    } catch (e) {
+      debugPrint("[ChatRepository] unreadable tool calls on $messageId: $e");
+      return;
+    }
+    if (withdrawAwaiting(calls, tools)) await _updateMessageToolCalls(messageId, calls);
   }
 
   /// The assistant bubble of [turnId] (its `turn_id`, or the message id standing in for one)
@@ -1047,6 +1068,11 @@ class ChatRepository {
           confirmationResolved: fresh.isEmpty,
         ),
       );
+      final dropped = [for (final call in meta.pendingToolCalls) call.tool];
+      for (final call in fresh) {
+        dropped.remove(call.tool);
+      }
+      await _withdrawAwaitingChips(held.assistant.id, dropped);
     }
     return PlanFeedbackOutcome(PlanFeedbackStatus.revised, note: note, calls: fresh);
   }
@@ -1179,12 +1205,8 @@ class ChatRepository {
             }
             break;
           case SseEventKind.toolCalls:
-            for (final call in event.actions ?? []) {
-              if (call is Map<String, dynamic>) {
-                toolCalls.add({...call, 'settled': false});
-              }
-            }
-            await _updateMessageToolCalls(assistantMsgId, toolCalls);
+            // What the model said it would call. Nothing runs it (ADR-006), so it never makes a
+            // chip: only a `step` frame says a call was dispatched or held (UX-TL-02).
             break;
           case SseEventKind.step:
             if (event.step != null) {
@@ -1192,6 +1214,9 @@ class ChatRepository {
               upsertStep(steps, event.step!);
               meta = meta.copyWith(steps: List.of(steps));
               await _updateMessageTurnMeta(assistantMsgId, meta);
+              if (applyStepToToolCalls(toolCalls, event.step!)) {
+                await _updateMessageToolCalls(assistantMsgId, toolCalls);
+              }
             }
             break;
           case SseEventKind.actions:
@@ -1246,7 +1271,7 @@ class ChatRepository {
               return _SseResult(engineerRefusal, null, event.details);
             }
             if (displayText.isNotEmpty) {
-              return keepPartial("stream_error", error: event.message);
+              return await keepPartial("stream_error", error: event.message);
             }
             if (event.errorKind == 'capability_unavailable') {
               await _logTelemetry(
@@ -1271,12 +1296,6 @@ class ChatRepository {
             if (citations.isEmpty && (event.citations ?? []).isNotEmpty) {
               citations.addAll(event.citations!.map((c) => c.toString()));
               await _updateMessageCitations(assistantMsgId, citations);
-            }
-            for (final call in toolCalls) {
-              call['settled'] = true;
-            }
-            if (toolCalls.isNotEmpty) {
-              await _updateMessageToolCalls(assistantMsgId, toolCalls);
             }
             final done = event.turnMeta ?? const TurnMeta();
             // G-14d: the turn is over, so nothing it reported as running still is.
@@ -1332,9 +1351,9 @@ class ChatRepository {
         }
       }
 
-      if (_stoppedMessageIds.contains(assistantMsgId)) return keepPartial("stopped_by_user");
+      if (_stoppedMessageIds.contains(assistantMsgId)) return await keepPartial("stopped_by_user");
       if (!sawDone) {
-        if (displayText.isNotEmpty) return keepPartial("ended_without_done");
+        if (displayText.isNotEmpty) return await keepPartial("ended_without_done");
         await _logTelemetry(
           eventType: "failover",
           isOffline: false,
@@ -1362,7 +1381,7 @@ class ChatRepository {
         return _SseResult(engineerRefusal, null, e.details);
       }
       if (displayText.isNotEmpty || _stoppedMessageIds.contains(assistantMsgId)) {
-        return keepPartial("stream_failed", error: e.message);
+        return await keepPartial("stream_failed", error: e.message);
       }
       if (e.statusCode == 402 && e.error == 'plan_limit') {
         // Refused before generating: not a connection problem, and retrying cannot help.
@@ -1380,7 +1399,7 @@ class ChatRepository {
       debugPrint("[ChatRepository] SSE path failed: $e");
       // Includes the idle timeout (`ChatStreamIdleTimeoutException`) after a partial answer.
       if (displayText.isNotEmpty || _stoppedMessageIds.contains(assistantMsgId)) {
-        return keepPartial("stream_failed", error: e.toString());
+        return await keepPartial("stream_failed", error: e.toString());
       }
       await _logTelemetry(
         eventType: "failover",
@@ -1391,6 +1410,8 @@ class ChatRepository {
       );
       return const _SseResult(_SseSendOutcome.failed);
     } finally {
+      // Every `return keepPartial` above is awaited, so this runs after its writes, not beside them.
+      await _settleToolCalls(assistantMsgId, toolCalls);
       unhookPageHide?.call();
       if (identical(_activeStreams[sessionId], events)) _activeStreams.remove(sessionId);
       // Ends the generator (and its connection) on every early return above; a no-op once the
@@ -1526,10 +1547,6 @@ class ChatRepository {
     await _enqueueUpsert(messageId);
   }
 
-  // Persists the in-flight tool-call list for a message. Called on every `tool_calls` frame
-  // (so a chip appears while the turn is still streaming) and once more on `done` to flip
-  // every call's `settled` flag -- there is no per-tool completion signal to key off of, so
-  // "settled" means "the turn finished", not "this specific call finished".
   /// Persists that the person answered [messageId]'s found skill (approved or dismissed), so the
   /// reply no longer offers it, here or after a restart (ADR-076).
   Future<void> markSkillProposalResolved(String messageId) async {
@@ -1551,6 +1568,21 @@ class ChatRepository {
     await _enqueueUpsert(messageId);
   }
 
+  /// Once a turn's stream is over nothing in it is still running. `outcome` keeps what the server
+  /// last said; `settled` is what stops the pulse in older app versions.
+  Future<void> _settleToolCalls(String messageId, List<Map<String, dynamic>> toolCalls) async {
+    if (toolCalls.every((c) => c['settled'] == true)) return;
+    for (final call in toolCalls) {
+      call['settled'] = true;
+    }
+    try {
+      await _updateMessageToolCalls(messageId, toolCalls);
+    } catch (e) {
+      debugPrint("[ChatRepository] could not settle tool calls: $e");
+    }
+  }
+
+  // Persists a reply's tool calls, written as each `step` frame changes them.
   Future<void> _updateMessageToolCalls(String messageId, List<Map<String, dynamic>> toolCalls) async {
     await (_db.update(_db.messages)..where((m) => m.id.equals(messageId))).write(
       MessagesCompanion(

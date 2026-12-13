@@ -26,6 +26,14 @@ class ToolInfo {
   /// `{argument: description}` taken from the tool's JSON schema, for labelling a call's arguments.
   final Map<String, String> parameterDescriptions;
 
+  /// When the person is asked before it runs: `always`, `untrusted_content` (only when the chat
+  /// read content from outside) or `never`.
+  final String approval;
+
+  /// False for a tool this deployment cannot run for this person now (no runner, no paired
+  /// desktop). The Settings list leaves it out; chips still name it.
+  final bool available;
+
   const ToolInfo({
     required this.name,
     this.description = '',
@@ -33,6 +41,8 @@ class ToolInfo {
     this.sideEffecting = false,
     this.requiresConfirmation = false,
     this.parameterDescriptions = const {},
+    this.approval = 'never',
+    this.available = true,
   });
 
   factory ToolInfo.fromJson(Map<String, dynamic> json) {
@@ -52,6 +62,9 @@ class ToolInfo {
       sideEffecting: json['side_effecting'] == true,
       requiresConfirmation: json['requires_confirmation'] == true,
       parameterDescriptions: params,
+      // An older server sends neither: the tool counts as available, and asks only if it says so.
+      approval: json['approval']?.toString() ?? (json['requires_confirmation'] == true ? 'always' : 'never'),
+      available: json['available'] != false,
     );
   }
 
@@ -112,9 +125,21 @@ class ToolCatalog {
 
   ToolInfo? operator [](String name) => _byName[name];
 
+  Iterable<ToolInfo> get tools => _byName.values;
+
   bool get isEmpty => _byName.isEmpty;
   int get length => _byName.length;
 }
+
+Future<ToolCatalog> _fetchToolCatalog(Ref ref) async =>
+    ToolCatalog.fromJson(await ref.read(auraApiClientProvider).json(method: 'GET', path: '/api/v3/tools'));
+
+/// The same list for the Settings Tools page, where a failure must be seen and retried rather than
+/// pass for "no tools". Fetched each time the page is opened.
+final toolListProvider = FutureProvider.autoDispose<List<ToolInfo>>((ref) async {
+  ref.watch(activeWorkspaceProvider.select((w) => w?.id));
+  return (await _fetchToolCatalog(ref)).tools.toList();
+}, retry: (_, _) => null);
 
 /// `GET /api/v3/tools`, fetched again when the active workspace changes (the list is filtered by
 /// the caller's capabilities, and the Engineer's tools depend on the workspace's plan).
@@ -124,11 +149,7 @@ class ToolCatalog {
 final toolCatalogProvider = FutureProvider<ToolCatalog>((ref) async {
   ref.watch(activeWorkspaceProvider.select((w) => w?.id));
   try {
-    final decoded = await ref.read(auraApiClientProvider).json(
-          method: 'GET',
-          path: '/api/v3/tools',
-        );
-    return ToolCatalog.fromJson(decoded);
+    return await _fetchToolCatalog(ref);
   } on Object {
     return ToolCatalog.empty;
   }

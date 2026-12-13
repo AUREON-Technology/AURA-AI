@@ -187,7 +187,7 @@ WP-TL-05, 06, 07, 12, 13 are independent
 
 ### WP-TL-10: Chips from executed calls, with outcome
 
-**Status (2026-12-13): backend done, client NOT done.** Step frames for tool steps now carry `tool` and `outcome` (`running`, then `done`, `failed`, `refused` or `awaiting_approval`) from the registry's own report, plus `error_kind` for failures and refusals; the non-stream response carries `tool_outcomes`. Additive. `tests/unit/test_tool_outcome_frames.py`. **Not done:** the Flutter chips (4 states, semantic labels, stop using `tool_calls` frames) and the screen-reader check: no Flutter SDK was set up in this pass.
+**Status (2026-12-13): backend and client built, TESTED locally, not deployed; device check pending.** Step frames for tool steps carry `tool` and `outcome` (`running`, then `done`, `failed`, `refused` or `awaiting_approval`) from the registry's own report, plus `error_kind` for failures and refusals; the non-stream response carries `tool_outcomes`. Additive (`tests/unit/test_tool_outcome_frames.py`). The Flutter client builds chips and Code rows from step frames only, with the state in icon, words and semantic label (`aura_client/test/tools/`). Plan: `docs/plans/tool-chips-and-tools-screen_plan.md`. **Not done:** the screen-reader check on a device (UX-TL-01 criterion 3).
 
 | Field | Content |
 |---|---|
@@ -202,7 +202,7 @@ WP-TL-05, 06, 07, 12, 13 are independent
 
 ### WP-TL-11: Settings lists the user's enabled tools
 
-**Status (2026-12-13): backend done, Settings screen NOT done.** `GET /tools` entries now carry `approval` (`always`, `untrusted_content`, `never`) and `available` (false for tools this deployment cannot run for the caller). The list was already built from the caller's grants, so a plain user's list omits ops and Engineer tools (tested). **Not done:** the Flutter Settings screen and widget test.
+**Status (2026-12-13): backend and Settings screen built, TESTED locally, not deployed; device check pending.** `GET /tools` entries carry `approval` (`always`, `untrusted_content`, `never`) and `available` (false for tools this deployment cannot run for the caller); the list is built from the caller's grants, so a plain user's list omits ops and Engineer tools. Settings has a Tools page grouped by category with the approval markers (`aura_client/test/tools/tools_page_test.dart`). **Not done:** a check on a device. Tool names and descriptions are English only, from the server.
 
 | Field | Content |
 |---|---|

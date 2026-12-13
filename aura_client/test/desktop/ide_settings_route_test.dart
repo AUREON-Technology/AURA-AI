@@ -173,9 +173,11 @@ void main() {
       for (final title in mobileOnlyRows()) {
         expect(find.text(title), findsNothing, reason: title);
       }
-      // The two sections that would now be empty are gone with their headings.
-      expect(find.text(l10n.settingsSectionYourAura.toUpperCase()), findsNothing);
+      // A section that would now be empty is gone with its heading.
       expect(find.text(l10n.settingsSectionSystem.toUpperCase()), findsNothing);
+      // "Your AURA" keeps the one page the desktop build routes there: the Tools list (UX-TL-03).
+      expect(find.text(l10n.settingsSectionYourAura.toUpperCase()), findsOneWidget);
+      expect(find.text(l10n.toolsTitle), findsOneWidget);
       // "Ask Copilot" goes to /chat, which the desktop build does not show.
       expect(find.byType(FloatingActionButton), findsNothing);
       // What stays.

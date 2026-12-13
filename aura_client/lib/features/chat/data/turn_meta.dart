@@ -392,6 +392,19 @@ class TurnStep {
   final String? detail;
   final double? elapsedMs;
 
+  /// For a tool step only (UX-TL-01): the tool, what became of the call (`running`, `done`,
+  /// `failed`, `refused`, `awaiting_approval`) and, for a failure or refusal, why.
+  final String? tool;
+  final String? outcome;
+  final String? errorKind;
+
+  /// What a successful Engineer tool step says about its work: the file, the command (never its
+  /// output) and the line counts.
+  final String? path;
+  final String? command;
+  final int? added;
+  final int? removed;
+
   const TurnStep({
     this.stepId,
     this.kind,
@@ -399,6 +412,13 @@ class TurnStep {
     this.label,
     this.detail,
     this.elapsedMs,
+    this.tool,
+    this.outcome,
+    this.errorKind,
+    this.path,
+    this.command,
+    this.added,
+    this.removed,
   });
 
   /// The same step with another status.
@@ -409,6 +429,13 @@ class TurnStep {
         label: label,
         detail: detail,
         elapsedMs: elapsedMs,
+        tool: tool,
+        outcome: outcome,
+        errorKind: errorKind,
+        path: path,
+        command: command,
+        added: added,
+        removed: removed,
       );
 
   Map<String, dynamic> toJson() => {
@@ -418,7 +445,25 @@ class TurnStep {
         'label': label,
         'detail': detail,
         'elapsed_ms': elapsedMs,
+        'tool': ?tool,
+        'outcome': ?outcome,
+        'error_kind': ?errorKind,
+        'path': ?path,
+        'command': ?command,
+        'added': ?added,
+        'removed': ?removed,
       };
+
+  /// The command of a live frame's `command` block; a stored step keeps it under `command`.
+  static String? _commandOf(Map<String, dynamic> json) {
+    final blocks = json['blocks'];
+    if (blocks is List) {
+      for (final block in blocks) {
+        if (block is Map && block['type'] == 'command') return block['command']?.toString();
+      }
+    }
+    return json['command']?.toString();
+  }
 
   factory TurnStep.fromJson(Map<String, dynamic> json) {
     return TurnStep(
@@ -432,6 +477,13 @@ class TurnStep {
       label: (json['description'] ?? json['label'] ?? json['name'] ?? json['kind'])?.toString(),
       detail: json['detail']?.toString(),
       elapsedMs: (json['elapsed_ms'] as num?)?.toDouble(),
+      tool: json['tool']?.toString(),
+      outcome: json['outcome']?.toString(),
+      errorKind: json['error_kind']?.toString(),
+      path: json['path']?.toString(),
+      command: _commandOf(json),
+      added: (json['added'] as num?)?.toInt(),
+      removed: (json['removed'] as num?)?.toInt(),
     );
   }
 }
