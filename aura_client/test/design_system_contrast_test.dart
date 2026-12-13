@@ -1,6 +1,7 @@
 import 'dart:ui' show Brightness;
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:google_fonts/google_fonts.dart';
 import 'package:aura_client/core/design_system/aura_palette.dart';
 import 'package:aura_client/core/design_system/aura_theme_v2.dart';
 import 'package:aura_client/core/design_system/contrast.dart';
@@ -10,6 +11,9 @@ import 'package:aura_client/desktop/editor/providers/flutter_code_editor_provide
 // the V2 design system regresses below WCAG AA (4.5:1). Run as part of the
 // normal `flutter test` suite, so no separate tooling/CI step is needed.
 void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+  // The theme names its fonts; a test must not fetch them over the network.
+  GoogleFonts.config.allowRuntimeFetching = false;
   group('AuraPalette WCAG AA contrast', () {
     for (final entry in {
       'light': AuraPalette.light,
@@ -38,16 +42,18 @@ void main() {
   // palettes. The hint is text (4.5:1); the edge is what shows where the field is (3:1, WCAG
   // 1.4.11). Measured on the fill the theme gives every filled field.
   group('Phone and web input fields', () {
-    for (final entry in {'light': AuraThemeV2.light, 'dark': AuraThemeV2.dark}.entries) {
-      final input = entry.value.inputDecorationTheme;
-      final fill = input.fillColor!;
-
-      test('${entry.key}: the hint meets 4.5:1 on the field fill', () {
+    // Built inside each test: a theme loads its fonts, which needs the test binding.
+    for (final entry in {'light': () => AuraThemeV2.light, 'dark': () => AuraThemeV2.dark}.entries) {
+      testWidgets('${entry.key}: the hint meets 4.5:1 on the field fill', (tester) async {
+        final input = entry.value().inputDecorationTheme;
+        final fill = input.fillColor!;
         final ratio = contrastRatio(input.hintStyle!.color!, fill);
         expect(ratio, greaterThanOrEqualTo(4.5), reason: 'hint is ${ratio.toStringAsFixed(2)}:1');
       });
 
-      test('${entry.key}: the enabled border meets 3:1 on the field fill', () {
+      testWidgets('${entry.key}: the enabled border meets 3:1 on the field fill', (tester) async {
+        final input = entry.value().inputDecorationTheme;
+        final fill = input.fillColor!;
         final ratio = contrastRatio(input.enabledBorder!.borderSide.color, fill);
         expect(ratio, greaterThanOrEqualTo(3.0), reason: 'border is ${ratio.toStringAsFixed(2)}:1');
       });

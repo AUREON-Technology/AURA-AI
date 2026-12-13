@@ -464,17 +464,17 @@ void main() {
       await pump(tester, _Gate(failures: 0));
       final l10n = AppLocalizationsEn();
       final dots = find.byKey(const Key('onboarding-page-dots'));
-      expect(tester.getSemantics(dots), containsSemantics(label: 'Page 1 of 3'));
+      expect(tester.getSemantics(dots), isSemantics(label: 'Page 1 of 3'));
 
       await tester.tap(find.text(l10n.onboardingNext));
       await tester.pumpAndSettle();
-      expect(tester.getSemantics(dots), containsSemantics(label: 'Page 2 of 3'));
+      expect(tester.getSemantics(dots), isSemantics(label: 'Page 2 of 3'));
       expect(l10n.onboardingPrivacyBody, contains('this device'));
       expect(l10n.onboardingPrivacyBody, isNot(contains('this phone')));
 
       await tester.tap(find.text(l10n.onboardingNext));
       await tester.pumpAndSettle();
-      expect(tester.getSemantics(dots), containsSemantics(label: 'Page 3 of 3'));
+      expect(tester.getSemantics(dots), isSemantics(label: 'Page 3 of 3'));
       for (final label in [l10n.sideMenuChats, l10n.sideMenuCode, l10n.sideMenuTasks, l10n.settingsPageTitle]) {
         expect(l10n.onboardingTourTitle, contains(label));
       }

@@ -56,9 +56,9 @@ Future<void> _pump(
 }
 
 void main() {
-  for (final (name, theme) in [('light', AuraThemeV2.light), ('dark', AuraThemeV2.dark)]) {
+  for (final (name, makeTheme) in [('light', () => AuraThemeV2.light), ('dark', () => AuraThemeV2.dark)]) {
     testWidgets('in $name the text is readable on the page and the charts lay out at phone width', (tester) async {
-      await _pump(tester, read: () async => _logs, theme: theme);
+      await _pump(tester, read: () async => _logs, theme: makeTheme());
       expect(tester.takeException(), isNull);
       final context = tester.element(find.byType(AnalyticsPage));
       final palette = AuraPalette.of(context);
@@ -70,7 +70,7 @@ void main() {
     });
 
     testWidgets('in $name the empty state is in the theme\'s colours, not white on navy', (tester) async {
-      await _pump(tester, read: () async => const <TelemetryLog>[], theme: theme);
+      await _pump(tester, read: () async => const <TelemetryLog>[], theme: makeTheme());
       expect(find.byKey(const Key('analytics-empty')), findsOneWidget);
       final palette = AuraPalette.of(tester.element(find.byType(AnalyticsPage)));
       final message = tester.widget<Text>(find.text(_en.analyticsEmptyMessage));
