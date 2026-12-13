@@ -85,7 +85,7 @@ export function loginPathFor(here: string | null | undefined): string {
   return `/login?${NEXT_PARAM}=${encodeURIComponent(next)}`;
 }
 
-/** `pathname` with the console's base path taken off the front ("/console/users" -> "/users"). */
+/** `pathname` with the console's base path taken off the front ("/console/people" -> "/people"). */
 export function withoutBasePath(pathname: string, basePath: string): string {
   if (!basePath) {
     return pathname;

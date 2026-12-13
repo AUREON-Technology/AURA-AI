@@ -2,14 +2,17 @@
 
 import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
-import { CornerDownLeft, Search } from "lucide-react";
+import { CornerDownLeft, Search, type LucideIcon } from "lucide-react";
 
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
 import { Kbd } from "@/components/ui/kbd";
 import { useI18n } from "@/lib/i18n/context";
-import { OPEN_PALETTE_EVENT, navGroupsFor, type NavItem } from "@/lib/nav";
+import type { MessageKey } from "@/lib/i18n";
+import { OPEN_PALETTE_EVENT, sectionsFor } from "@/lib/nav";
 import type { Me } from "@/lib/types";
 import { cn } from "@/lib/utils";
+
+type PaletteEntry = { href: string; label: MessageKey; icon: LucideIcon };
 
 export function CommandPalette({ me }: { me: Me }) {
   const router = useRouter();
@@ -38,11 +41,23 @@ export function CommandPalette({ me }: { me: Me }) {
   }, []);
 
   const needle = query.toLowerCase();
-  const groups = navGroupsFor(me).map((group) => ({
-    label: group.label,
-    items: group.items.filter((item) => t(item.label).toLowerCase().includes(needle)),
-  })).filter((group) => group.items.length > 0);
-  const matches: NavItem[] = groups.flatMap((group) => group.items);
+  // One group per section: its tabs, or the section itself when it has none. A query matches a
+  // destination's own name or its section's, so "billing" finds every People and billing tab.
+  const groups = sectionsFor(me)
+    .map((section) => {
+      const sectionName = t(section.label).toLowerCase();
+      const entries: PaletteEntry[] = section.tabs?.length
+        ? section.tabs.map((tab) => ({ href: tab.href, label: tab.label, icon: section.icon }))
+        : [{ href: section.href, label: section.label, icon: section.icon }];
+      return {
+        label: section.label,
+        items: entries.filter(
+          (entry) => sectionName.includes(needle) || t(entry.label).toLowerCase().includes(needle),
+        ),
+      };
+    })
+    .filter((group) => group.items.length > 0);
+  const matches: PaletteEntry[] = groups.flatMap((group) => group.items);
   const current = Math.min(active, Math.max(matches.length - 1, 0));
 
   function onOpenChange(next: boolean) {
