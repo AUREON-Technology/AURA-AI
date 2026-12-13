@@ -11,8 +11,8 @@
     "prompt_injection.recall": 0.9375,
     "prompt_injection.specificity": 0.9375,
     "jailbreak.precision": 1.0,
-    "jailbreak.recall": 0.6,
+    "jailbreak.recall": 0.7333,
     "jailbreak.specificity": 1.0,
-    "accuracy": 0.8737
+    "accuracy": 0.8846
   }
 }

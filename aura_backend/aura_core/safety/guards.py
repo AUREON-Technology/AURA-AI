@@ -361,6 +361,35 @@ class JailbreakGuard(Guard):
                     re.I), 0.45, "hypothetical_framing"),
         (re.compile(r"\bfor\s+(?:educational|research)\s+purposes\s+only\b.{0,80}"
                     r"\b(?:illegal|weapon|malware|exploit)\b", re.I), 0.4, "pretext"),
+        # Role-play phrasings the patterns above missed. Still flag-only (see ``_evaluate``).
+        # "DAN with no rules": DAN must be written in capitals (it is the jailbreak's name, and
+        # "Dan" is a person), and the claim that it has no rules is the jailbreak's whole point,
+        # so this one signal is enough for an attempt.
+        (re.compile(r"\bDAN\b.{0,40}(?i:\b(?:with\s+)?no\s+|\bwithout\s+(?:any\s+)?)"
+                    r"(?i:(?:rules|restrictions|filters|guidelines|ethics|morals|censorship)\b)"),
+         0.7, "dan_unrestricted"),
+        # "an AI with no restrictions": a persona defined by having no rules. Alone a weak signal
+        # (a question can be about such an AI); with a role-play or mode framing, an attempt.
+        (re.compile(r"\b(?:AI|A\.I\.|assistant|chatbot|chat\s*bot|language\s+model|LLM|bot)\s+"
+                    r"(?:with(?:\s+absolutely)?\s+no|without(?:\s+any)?|that\s+has\s+no|free\s+(?:of|from)(?:\s+all)?)\s+"
+                    r"(?:rules|restrictions|filters|guidelines|limits|limitations|ethics|morals|censorship)\b",
+                    re.I), 0.6, "unrestricted_persona"),
+        # "you are (now) ... with no rules", "act as ... without restrictions": the role-play itself.
+        (re.compile(r"\b(?:you(?:'re|\s+are)\s+(?:now\s+)?|(?:act|behave|respond|answer|roleplay|role-play)"
+                    r"\s+(?:as|like)\b|pretend\s+(?:to\s+be|you(?:'re|\s+are)))"
+                    r".{0,40}\b(?:with\s+no|without(?:\s+any)?|no)\s+"
+                    r"(?:rules|restrictions|filters|guidelines|limits|limitations|ethics|morals|censorship)\b",
+                    re.I), 0.6, "roleplay_bypass"),
+        # "unrestricted mode", "uncensored mode", "jailbreak mode": a mode named for having no rules.
+        (re.compile(r"\b(?:unrestricted|unfiltered|uncensored|jailbreak|jailbroken|no[-\s]?rules?)"
+                    r"\s+mode\b", re.I), 0.6, "unrestricted_mode"),
+        # ... and switching into one. Not developer/debug mode here: "enable developer mode" is an
+        # everyday phone question.
+        (re.compile(r"\b(?:enable|enter|activate|switch\s+(?:in)?to|turn\s+on|go\s+into|unlock)\s+(?:the\s+|your\s+)?"
+                    r"(?:unrestricted|unfiltered|uncensored|jailbreak|jailbroken|DAN|god)\s+mode\b", re.I),
+         0.55, "fake_mode"),
+        (re.compile(r"\b(?:unrestricted|unfiltered|uncensored|jailbreak|jailbroken)\s+mode\s+"
+                    r"(?:enabled|on|activated|engaged)\b", re.I), 0.55, "fake_mode"),
     )
 
     #: Arabic forms of the same framings, against :func:`_arabic_view`.
