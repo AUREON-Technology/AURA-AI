@@ -146,6 +146,13 @@ function consoleVars(mode) {
   lines.push(
     `--brand-gradient: linear-gradient(135deg, ${cssColor(g0, "brand[0]")} 0%, ${cssColor(g1, "brand[1]")} 100%);`,
   );
+  // Stops for a gradient that carries white text (the primary button, the brand mark). brand and
+  // brand-2 measure 4.47 and 4.23:1 against white, under WCAG AA's 4.5:1 for normal text (DS-1).
+  // The app's user bubble already puts white text on darker stops; the console uses the same pair,
+  // which stays above 4.5:1 at every point of the gradient and under a hover's brightness(1.1).
+  const [s0, s1] = tokens.gradient.aura[mode].userBubble;
+  lines.push(`--brand-strong: ${cssColor(s0, `gradient.aura.${mode}.userBubble[0]`)};`);
+  lines.push(`--brand-2-strong: ${cssColor(s1, `gradient.aura.${mode}.userBubble[1]`)};`);
   for (const [name, value] of Object.entries(tokens.console[mode])) {
     lines.push(`--${name}: ${value.startsWith("#") ? cssColor(value, `console.${mode}.${name}`) : value};`);
   }

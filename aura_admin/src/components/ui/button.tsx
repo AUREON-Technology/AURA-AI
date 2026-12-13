@@ -15,7 +15,7 @@ export const buttonVariants = cva(
       variant: {
         default: "border-line-strong bg-surface-variant text-fg hover:bg-hover",
         primary:
-          "border-transparent bg-linear-135 from-brand to-brand-2 text-white shadow-glow hover:brightness-110",
+          "border-transparent bg-linear-135 from-brand-strong to-brand-2-strong text-white shadow-glow hover:brightness-110",
         danger:
           "border-bad/45 bg-bad-soft text-bad hover:bg-bad/20",
         ghost: "border-transparent bg-transparent text-muted hover:bg-surface-variant hover:text-fg",
