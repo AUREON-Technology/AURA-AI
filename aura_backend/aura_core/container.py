@@ -1726,9 +1726,16 @@ class Container:
                 def project_root_for(user_id: str) -> Any:
                     return root
 
+        # The echo provider is a test stand-in that answers from a script or by repeating its input:
+        # asking it which skill fits decides nothing, and in a scripted run (the evaluation gate,
+        # the test suite) the question would take a turn written for the planner. With no other
+        # provider enabled there is no model to ask, so the word match decides.
+        mode = cfg.match
+        if mode == "model" and all(p.kind == "echo" for p in self.settings.llm.enabled_providers):
+            mode = "words"
         return SkillService(
             library=load_library(), store=self.skills_store,
-            matcher=SkillMatcher(self.router, mode=cfg.match, timeout_s=cfg.match_timeout_s),
+            matcher=SkillMatcher(self.router, mode=mode, timeout_s=cfg.match_timeout_s),
             source=source, project_root_for=project_root_for, clock=self.clock.now,
         )
 

@@ -79,5 +79,8 @@ shows as its own step.
   they are still untrusted DATA.
 - Account erasure does not yet remove skills (`SkillStore.delete_for_owner` exists, as it does for
   custom agents, but the erasure path calls neither). Follow-up.
+- When the only enabled provider is the `echo` test provider, `model` falls back to `words`: echo
+  has no model to ask, and in a scripted run (the evaluation gate) the question would take a turn
+  written for the planner. `GET /api/v3/skills` reports the mode in effect.
 - The test suite runs with `AURA_SKILL_MATCH=off`, because the matcher's call would take scripted
   echo turns meant for the answer; `tests/unit/test_skill_matching.py` turns it on.

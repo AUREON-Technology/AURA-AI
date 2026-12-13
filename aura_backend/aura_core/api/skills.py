@@ -52,7 +52,9 @@ def register_skill_routes(
 
     def settings_view() -> dict[str, Any]:
         cfg = container.settings.skills
-        return {"match": cfg.match, "online_search": bool(cfg.sources)}
+        service = getattr(container, "skills", None)
+        match = service.match_mode if service is not None else "off"
+        return {"match": match, "online_search": bool(cfg.sources)}
 
     @router.get("/skills")
     async def list_skills(caller: Any = Depends(principal)) -> Any:

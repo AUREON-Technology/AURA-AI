@@ -68,6 +68,12 @@ class SkillService:
         return self._matcher.mode != "off"
 
     @property
+    def match_mode(self) -> str:
+        """How turns are matched: ``model`` or ``words`` (``words`` too when only the echo test
+        provider is enabled, since it has no model to ask)."""
+        return self._matcher.mode
+
+    @property
     def store(self) -> SkillStore:
         return self._store
 

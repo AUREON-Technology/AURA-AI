@@ -453,3 +453,40 @@ class TestSkillsApi:
     def test_every_route_needs_a_signed_in_caller(self, skill_client) -> None:
         assert skill_client.get("/api/v3/skills").status_code == 401
         assert skill_client.get("/api/v3/skills/proposals", headers={"Authorization": "Bearer mallory"}).status_code == 401
+
+
+class TestMatchModeInEffect:
+    """``model`` asks a model; the echo test provider is not one (it answers from a script or repeats
+    its input), so with only echo enabled the container matches by words. This keeps a scripted run,
+    such as the evaluation gate, from losing a planner turn to the skill question."""
+
+    def _container(self, monkeypatch, **env):
+        from aura_core.config import load_settings
+        from aura_core.container import Container
+
+        monkeypatch.setenv("AURA_SKILL_MATCH", "model")
+        # No AURA_LLM_PROVIDERS is the echo-only default, as in the evaluation gate's CI job.
+        monkeypatch.delenv("AURA_LLM_PROVIDERS", raising=False)
+        for key, value in env.items():
+            monkeypatch.setenv(key, value)
+        return Container(load_settings(refresh=True, validate=False))
+
+    def test_only_echo_enabled_means_words(self, monkeypatch) -> None:
+        container = self._container(monkeypatch)
+        assert container.skills.match_mode == "words"
+
+    def test_a_real_provider_keeps_the_model_call(self, monkeypatch) -> None:
+        container = self._container(
+            monkeypatch,
+            AURA_LLM_PROVIDERS="local",
+            AURA_PROVIDER_LOCAL_KIND="openai_compatible",
+            AURA_PROVIDER_LOCAL_BASE_URL="http://127.0.0.1:9/v1",
+            AURA_PROVIDER_LOCAL_MODEL="test-model",
+        )
+        assert container.skills.match_mode == "model"
+
+    def test_the_api_reports_the_mode_in_effect(self, monkeypatch) -> None:
+        container = self._container(monkeypatch)
+        with TestClient(_app(container)) as client:
+            settings = client.get("/api/v3/skills", headers=AS_ALICE).json()["settings"]
+        assert settings["match"] == "words"
