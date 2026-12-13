@@ -67,6 +67,8 @@ WP-TL-05, 06, 07, 12, 13 are independent
 
 ### WP-TL-02: ADR amending ADR-006 for pre-approved tools on tainted unattended runs
 
+**Status (2026-12-13): written, awaiting the product owner.** `docs/architecture/076-pre-approved-tools-on-tainted-unattended-runs.md` (Proposed; 076 is the next unused number) and a link from ADR-006 section 4. It is **not Accepted**, so WP-TL-03 may not start. Open for the owner: accept it, and say yes or no to the proposed section 5 list of tools that cannot be pre-approved on a tainted run (it narrows R9c-taint, so it was not applied silently).
+
 | Field | Content |
 |---|---|
 | Requirements / findings | SEC-TL-07 / TL-011, TL-014; decision R9c-taint |
