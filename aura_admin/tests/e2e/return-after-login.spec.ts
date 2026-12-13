@@ -88,7 +88,8 @@ test("a refused sign-in ends the pending state and says why", async ({ page }) =
     route.fulfill({ status: 403, contentType: "application/json", body: JSON.stringify({ message: "Not an operator" }) }),
   );
   await page.getByRole("button", { name: "Developer mock login" }).click();
-  await expect(page.getByRole("alert")).toContainText("Not an operator");
+  // Next.js adds its own empty role="alert" route announcer, so find the login error by its text.
+  await expect(page.getByRole("alert").filter({ hasText: "Not an operator" })).toBeVisible();
   await expect(page.getByRole("button", { name: "Developer mock login" })).toBeEnabled();
   await expect(page.getByTestId("login-status")).toHaveText("");
 });
