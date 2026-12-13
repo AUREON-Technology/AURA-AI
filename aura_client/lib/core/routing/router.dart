@@ -389,7 +389,7 @@ class _WebContentFrameState extends State<_WebContentFrame> {
         if (engineerPage) {
           final dark = Theme.of(context).brightness == Brightness.dark;
           return ColoredBox(
-            color: (dark ? AuraPalette.engineerDark : AuraPalette.engineerLight).background,
+            color: (dark ? AuraPalette.dark : AuraPalette.light).background,
             child: column,
           );
         }

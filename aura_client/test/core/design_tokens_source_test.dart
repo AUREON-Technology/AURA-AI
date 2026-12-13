@@ -23,8 +23,10 @@ void main() {
   final gradients = source['gradient'] as Map<String, dynamic>;
 
   final palettes = <String, AuraPalette>{
-    'aura.dark': AuraPalette.dark,
-    'aura.light': AuraPalette.light,
+    // The phone and web app's palettes are the navy tokens; the indigo `color.aura` set is the
+    // operator console's only and has no Dart palette.
+    'navy.dark': AuraPalette.dark,
+    'navy.light': AuraPalette.light,
     'engineer.dark': AuraPalette.engineerDark,
     'engineer.light': AuraPalette.engineerLight,
   };
@@ -46,6 +48,7 @@ void main() {
         'brand': p.brand,
         'brandOnSurfaceText': p.brandOnSurfaceText,
         'onBrand': p.onBrand,
+        'onUserBubble': p.onUserBubble,
         'brandFill': p.brandFill,
         'onSuccess': p.onSuccess,
         'onDanger': p.onDanger,

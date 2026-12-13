@@ -76,9 +76,10 @@ void main() {
     }
   });
 
-  test('panel is the surface in the existing palettes, and is carried by copyWith and lerp', () {
+  test('panel is the surface in light, and is carried by copyWith and lerp', () {
     expect(AuraPalette.light.panel, AuraPalette.light.surface);
-    expect(AuraPalette.dark.panel, AuraPalette.dark.surface);
+    // Navy dark keeps its own, darker panel for the side menu (navy redesign plan).
+    expect(AuraPalette.dark.panel, isNot(AuraPalette.dark.surface));
     const marker = Color(0xFF123456);
     expect(AuraPalette.engineerDark.copyWith(panel: marker).panel, marker);
     expect(AuraPalette.engineerDark.copyWith().panel, AuraPalette.engineerDark.panel);
@@ -90,7 +91,7 @@ void main() {
   testWidgets('the desktop app uses the engineer theme and name; others do not', (tester) async {
     expect(appThemes(desktopIde: true).dark.extension<AuraPalette>()!.brand, const Color(0xFF3170DC));
     expect(appThemes(desktopIde: true).title, 'AURA AI IDE');
-    expect(appThemes(desktopIde: false).dark.extension<AuraPalette>()!.brand, const Color(0xFF6366F1));
+    expect(appThemes(desktopIde: false).dark.extension<AuraPalette>()!.brand, const Color(0xFF6FA8FF));
     expect(appThemes(desktopIde: false).title, 'AURA AI');
   });
 
@@ -102,7 +103,7 @@ void main() {
     expect(desktop.dark.extension<AuraPalette>(), same(AuraPalette.engineerDark));
   });
 
-  testWidgets('engineer menus and outlines take the palette greys; phone and web keep the seed',
+  testWidgets('menus and outlines take the palette greys, in the IDE and on phone and web',
       (tester) async {
     final dark = AuraThemeV2.engineerDark.colorScheme;
     const d = AuraPalette.engineerDark;
@@ -118,23 +119,15 @@ void main() {
         [l.surface, l.panel, l.background, l.surfaceVariant]);
     expect([light.outline, light.outlineVariant], [l.textDisabled, l.border]);
 
-    // Phone and web: what the seed gives, untouched.
-    for (final (theme, palette, brightness) in [
-      (AuraThemeV2.dark, AuraPalette.dark, Brightness.dark),
-      (AuraThemeV2.light, AuraPalette.light, Brightness.light),
+    // Phone and web: the navy steps, not the seed's (navy redesign plan).
+    for (final (theme, palette) in [
+      (AuraThemeV2.dark, AuraPalette.dark),
+      (AuraThemeV2.light, AuraPalette.light),
     ]) {
-      final seeded = ColorScheme.fromSeed(
-        seedColor: palette.brand,
-        brightness: brightness,
-        primary: palette.brand,
-        onPrimary: palette.onBrand,
-        surface: palette.surface,
-        onSurface: palette.textPrimary,
-        error: palette.danger,
-      );
-      expect(theme.colorScheme.surfaceContainer, seeded.surfaceContainer);
-      expect(theme.colorScheme.outline, seeded.outline);
-      expect(theme.colorScheme.outlineVariant, seeded.outlineVariant);
+      expect(theme.colorScheme.surfaceContainerLow, palette.panel);
+      expect(theme.colorScheme.surfaceContainerHigh, palette.surfaceVariant);
+      expect(theme.colorScheme.outline, palette.textDisabled);
+      expect(theme.colorScheme.outlineVariant, palette.border);
     }
   });
 

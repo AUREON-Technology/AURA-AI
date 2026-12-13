@@ -6,7 +6,7 @@
 
 import 'dart:ui' show Color;
 
-/// Colour roles of the four palettes, named `<palette><Mode><Role>`.
+/// Colour roles of the six palettes, named `<palette><Mode><Role>`.
 abstract final class AuraTokenColors {
   static const Color auraDarkBackground = Color(0xFF0F0C1B);
   static const Color auraDarkPanel = Color(0xFF17162B);
@@ -19,6 +19,7 @@ abstract final class AuraTokenColors {
   static const Color auraDarkBrand = Color(0xFF6366F1);
   static const Color auraDarkBrandOnSurfaceText = Color(0xFF818CF8);
   static const Color auraDarkOnBrand = Color(0xFFFFFFFF);
+  static const Color auraDarkOnUserBubble = Color(0xFFFFFFFF);
   static const Color auraDarkBrandFill = Color(0xFF4F46E5);
   static const Color auraDarkOnSuccess = Color(0xFF0F0C1B);
   static const Color auraDarkOnDanger = Color(0xFF0F0C1B);
@@ -39,6 +40,7 @@ abstract final class AuraTokenColors {
   static const Color auraLightBrand = Color(0xFF6366F1);
   static const Color auraLightBrandOnSurfaceText = Color(0xFF4F46E5);
   static const Color auraLightOnBrand = Color(0xFFFFFFFF);
+  static const Color auraLightOnUserBubble = Color(0xFFFFFFFF);
   static const Color auraLightBrandFill = Color(0xFF4F46E5);
   static const Color auraLightOnSuccess = Color(0xFFFFFFFF);
   static const Color auraLightOnDanger = Color(0xFFFFFFFF);
@@ -59,6 +61,7 @@ abstract final class AuraTokenColors {
   static const Color engineerDarkBrand = Color(0xFF3170DC);
   static const Color engineerDarkBrandOnSurfaceText = Color(0xFF6BA1F5);
   static const Color engineerDarkOnBrand = Color(0xFFFFFFFF);
+  static const Color engineerDarkOnUserBubble = Color(0xFFFFFFFF);
   static const Color engineerDarkBrandFill = Color(0xFF3170DC);
   static const Color engineerDarkOnSuccess = Color(0xFF181818);
   static const Color engineerDarkOnDanger = Color(0xFF181818);
@@ -79,6 +82,7 @@ abstract final class AuraTokenColors {
   static const Color engineerLightBrand = Color(0xFF3170DC);
   static const Color engineerLightBrandOnSurfaceText = Color(0xFF1D58B8);
   static const Color engineerLightOnBrand = Color(0xFFFFFFFF);
+  static const Color engineerLightOnUserBubble = Color(0xFFFFFFFF);
   static const Color engineerLightBrandFill = Color(0xFF3170DC);
   static const Color engineerLightOnSuccess = Color(0xFFFFFFFF);
   static const Color engineerLightOnDanger = Color(0xFFFFFFFF);
@@ -87,6 +91,48 @@ abstract final class AuraTokenColors {
   static const Color engineerLightDanger = Color(0xFFC42020);
   static const Color engineerLightInfo = Color(0xFF0369A1);
   static const Color engineerLightPending = Color(0xFF6D28D9);
+
+  static const Color navyDarkBackground = Color(0xFF0B1320);
+  static const Color navyDarkPanel = Color(0xFF0E1525);
+  static const Color navyDarkSurface = Color(0xFF121A2D);
+  static const Color navyDarkSurfaceVariant = Color(0xFF1E2D4A);
+  static const Color navyDarkBorder = Color(0xFF2A3A5C);
+  static const Color navyDarkTextPrimary = Color(0xFFE8EDF7);
+  static const Color navyDarkTextSecondary = Color(0xFF9FADC6);
+  static const Color navyDarkTextDisabled = Color(0xFF8796B2);
+  static const Color navyDarkBrand = Color(0xFF6FA8FF);
+  static const Color navyDarkBrandOnSurfaceText = Color(0xFF8DBBFF);
+  static const Color navyDarkOnBrand = Color(0xFF0B1320);
+  static const Color navyDarkOnUserBubble = Color(0xFFE8EDF7);
+  static const Color navyDarkBrandFill = Color(0xFF6FA8FF);
+  static const Color navyDarkOnSuccess = Color(0xFF0B1320);
+  static const Color navyDarkOnDanger = Color(0xFF0B1320);
+  static const Color navyDarkSuccess = Color(0xFF34D399);
+  static const Color navyDarkWarning = Color(0xFFF6B85C);
+  static const Color navyDarkDanger = Color(0xFFF87171);
+  static const Color navyDarkInfo = Color(0xFF38BDF8);
+  static const Color navyDarkPending = Color(0xFFC4B5FD);
+
+  static const Color navyLightBackground = Color(0xFFF8FAFC);
+  static const Color navyLightPanel = Color(0xFFFFFFFF);
+  static const Color navyLightSurface = Color(0xFFFFFFFF);
+  static const Color navyLightSurfaceVariant = Color(0xFFF1F5F9);
+  static const Color navyLightBorder = Color(0x14000000);
+  static const Color navyLightTextPrimary = Color(0xFF0F172A);
+  static const Color navyLightTextSecondary = Color(0xFF334155);
+  static const Color navyLightTextDisabled = Color(0xFF5B6B82);
+  static const Color navyLightBrand = Color(0xFF2563EB);
+  static const Color navyLightBrandOnSurfaceText = Color(0xFF1D5FD0);
+  static const Color navyLightOnBrand = Color(0xFFFFFFFF);
+  static const Color navyLightOnUserBubble = Color(0xFFFFFFFF);
+  static const Color navyLightBrandFill = Color(0xFF2563EB);
+  static const Color navyLightOnSuccess = Color(0xFFFFFFFF);
+  static const Color navyLightOnDanger = Color(0xFFFFFFFF);
+  static const Color navyLightSuccess = Color(0xFF047857);
+  static const Color navyLightWarning = Color(0xFFB45309);
+  static const Color navyLightDanger = Color(0xFFDC2626);
+  static const Color navyLightInfo = Color(0xFF0369A1);
+  static const Color navyLightPending = Color(0xFF6D28D9);
 }
 
 /// Gradient stops, top-left to bottom-right, named `<palette><Mode><Gradient>`.
@@ -103,6 +149,12 @@ abstract final class AuraTokenGradients {
   static const List<Color> engineerLightBrand = [Color(0xFF3170DC), Color(0xFF3170DC)];
   static const List<Color> engineerLightGlass = [Color(0x0F3170DC), Color(0x053170DC)];
   static const List<Color> engineerLightUserBubble = [Color(0xFF3170DC), Color(0xFF2A5FBA)];
+  static const List<Color> navyDarkBrand = [Color(0xFF6FA8FF), Color(0xFF4C8DF6)];
+  static const List<Color> navyDarkGlass = [Color(0x1F6FA8FF), Color(0x0A6FA8FF)];
+  static const List<Color> navyDarkUserBubble = [Color(0xFF1E2D4A), Color(0xFF1E2D4A)];
+  static const List<Color> navyLightBrand = [Color(0xFF2563EB), Color(0xFF1D4ED8)];
+  static const List<Color> navyLightGlass = [Color(0x0F2563EB), Color(0x052563EB)];
+  static const List<Color> navyLightUserBubble = [Color(0xFF2563EB), Color(0xFF1D5FD0)];
 }
 
 /// Spacing scale in logical pixels.

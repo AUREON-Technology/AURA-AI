@@ -305,14 +305,14 @@ class MessageBubble extends ConsumerWidget {
                       SentImagesView(
                         messageId: message.id,
                         imageCount: userImages.imageCount,
-                        foreground: palette.onBrand,
+                        foreground: palette.onUserBubble,
                       ),
                       const SizedBox(height: AuraSpacing.sm),
                     ],
                     Text(
                       userImages.text,
                       style: TextStyle(
-                        color: palette.onBrand,
+                        color: palette.onUserBubble,
                         fontSize: 15,
                         height: 1.4,
                       ),
@@ -324,7 +324,7 @@ class MessageBubble extends ConsumerWidget {
                         formattedTime,
                         style: TextStyle(
                           fontSize: 10,
-                          color: palette.onBrand.withValues(alpha: 0.85),
+                          color: palette.onUserBubble.withValues(alpha: 0.85),
                         ),
                       ),
                     ),

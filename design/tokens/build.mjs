@@ -21,7 +21,7 @@ const cssPath = join(root, "aura_admin/app/globals.css");
 
 const tokens = JSON.parse(readFileSync(sourcePath, "utf8"));
 const MODES = ["dark", "light"];
-const PALETTES = ["aura", "engineer"];
+const PALETTES = ["aura", "engineer", "navy"];
 
 // ---------------------------------------------------------------------------------------------
 // Colour parsing
@@ -66,7 +66,7 @@ function buildDart() {
   out.push("import 'dart:ui' show Color;");
   out.push("");
 
-  out.push("/// Colour roles of the four palettes, named `<palette><Mode><Role>`.");
+  out.push("/// Colour roles of the six palettes, named `<palette><Mode><Role>`.");
   out.push("abstract final class AuraTokenColors {");
   for (const palette of PALETTES) {
     for (const mode of MODES) {
