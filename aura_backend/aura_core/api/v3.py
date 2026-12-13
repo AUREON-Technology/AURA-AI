@@ -3371,6 +3371,11 @@ def build_app(
         start = getattr(container, "start_control_reconciler", None)
         if start is not None:
             start()
+        # Readiness reads a provider report this keeps fresh; its first probe also opens each
+        # provider's connection now, before traffic, rather than inside the first check.
+        refresh = getattr(container, "start_provider_health_refresh", None)
+        if refresh is not None:
+            refresh()
 
     @app.on_event("shutdown")
     async def on_shutdown() -> None:

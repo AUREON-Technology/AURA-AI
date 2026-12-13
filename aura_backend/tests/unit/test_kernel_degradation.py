@@ -772,7 +772,8 @@ class TestStreamToolExecution:
 
 
 def _returning(value):
-    async def health():
+    # Readiness passes ``max_age_s`` (it reads the router's cached report); a stand-in ignores it.
+    async def health(**_kwargs):
         return value
 
     return health

@@ -3276,6 +3276,21 @@ class Container:
         )
         return True
 
+    def start_provider_health_refresh(self) -> bool:
+        """Probe the model providers now and then on an interval, in the background (the gateway's
+        startup). Readiness then reads that report instead of calling every provider itself.
+
+        Gateway only: a Celery worker never answers readiness, so it would only add provider
+        calls. Never blocks startup; the first readiness check joins the first probe if it is
+        still running."""
+        return self.router.start_health_refresh(self.settings.observability.readiness_provider_refresh_s)
+
+    def _provider_health_max_age_s(self) -> float | None:
+        """How old a provider report readiness accepts: three refresh intervals, so a refresher
+        that stalls costs at most a live probe. ``None`` (probe live) when the refresh is off."""
+        interval = self.settings.observability.readiness_provider_refresh_s
+        return interval * 3 if interval > 0 else None
+
     async def _stop_control_reconciler(self) -> None:
         task, self._reconciler_task = self._reconciler_task, None
         if task is not None:
@@ -3314,6 +3329,7 @@ class Container:
             # first, before the cache they report to (and the providers they call) are closed.
             await self._close_quietly("agent tasks", self.agent_tasks.shutdown)
         await self._stop_control_reconciler()
+        await self._close_quietly("provider health refresh", self.router.stop_health_refresh)
         if getattr(self, "cloud_sandbox_runner", None) is not None:
             # Before the closers: a boot or save still in progress records its result in
             # Postgres, so the pool must still be open while it finishes.
@@ -3507,7 +3523,7 @@ class Container:
 
     async def health(self) -> dict[str, Any]:
         """Dependency health, for the readiness probe."""
-        providers = await self.router.health()
+        providers = await self.router.health(max_age_s=self._provider_health_max_age_s())
         knowledge_index = await self.index_manager.status()
         # Informational, never gates readiness: chat works without knowledge, and only an admin
         # rebuild repairs this, so evicting the gateway from the load balancer would not help.
