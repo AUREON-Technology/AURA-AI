@@ -335,6 +335,18 @@ void main() {
         );
       },
     );
+
+    testWidgets('the add button has a name for screen readers and a tooltip (MOB-3)', (tester) async {
+      final semantics = tester.ensureSemantics();
+      await pump(tester, script: [const <MemoryItem>[]]);
+      await tester.pumpAndSettle();
+      final label = AppLocalizationsEn().memoryAddTooltip;
+      expect(find.byTooltip(label), findsOneWidget);
+      final node = tester.getSemantics(find.byTooltip(label)).getSemanticsData();
+      expect(node.tooltip, label);
+      expect(node.flagsCollection.isButton, isTrue);
+      semantics.dispose();
+    });
   });
 
   group('Copilot chat', () {

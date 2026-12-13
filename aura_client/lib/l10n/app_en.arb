@@ -10757,5 +10757,17 @@
         "type": "int"
       }
     }
-  }
+  },
+  "memoryAddTooltip": "Add a memory",
+  "@memoryAddTooltip": {"description": "Memory page: tooltip and screen-reader name of the add (+) button"},
+  "voiceLiveMicDenied": "Live voice needs the microphone. Allow it for AURA in your phone's settings, then tap Retry.",
+  "@voiceLiveMicDenied": {"description": "Live voice: the session ended because the microphone permission was refused (MOB-8)"},
+  "voiceLiveStartFailed": "Live voice couldn't start. Check your connection and try again.",
+  "@voiceLiveStartFailed": {"description": "Live voice: the session could not be opened, for a reason with no wording of its own (MOB-8)"},
+  "automationsErrorGithubToken": "GitHub didn't accept the token. Check it and try again.",
+  "@automationsErrorGithubToken": {"description": "Automations: the reason after 'GitHub fetch failed:' when GitHub answered 401 or 403 (MOB-9)"},
+  "automationsErrorGithubNotFound": "GitHub couldn't find that repository, or the token can't see it.",
+  "@automationsErrorGithubNotFound": {"description": "Automations: the reason after 'GitHub fetch failed:' when GitHub answered 404 (MOB-9)"},
+  "automationsErrorTryAgain": "Check your connection and try again.",
+  "@automationsErrorTryAgain": {"description": "Automations: the reason after a Gmail or GitHub failure message when there is nothing more specific to say (MOB-9)"}
 }

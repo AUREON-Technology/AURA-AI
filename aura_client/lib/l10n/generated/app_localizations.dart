@@ -17079,6 +17079,42 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Page {current} of {total}'**
   String onboardingPageOf(int current, int total);
+
+  /// Memory page: tooltip and screen-reader name of the add (+) button
+  ///
+  /// In en, this message translates to:
+  /// **'Add a memory'**
+  String get memoryAddTooltip;
+
+  /// Live voice: the session ended because the microphone permission was refused (MOB-8)
+  ///
+  /// In en, this message translates to:
+  /// **'Live voice needs the microphone. Allow it for AURA in your phone\'s settings, then tap Retry.'**
+  String get voiceLiveMicDenied;
+
+  /// Live voice: the session could not be opened, for a reason with no wording of its own (MOB-8)
+  ///
+  /// In en, this message translates to:
+  /// **'Live voice couldn\'t start. Check your connection and try again.'**
+  String get voiceLiveStartFailed;
+
+  /// Automations: the reason after 'GitHub fetch failed:' when GitHub answered 401 or 403 (MOB-9)
+  ///
+  /// In en, this message translates to:
+  /// **'GitHub didn\'t accept the token. Check it and try again.'**
+  String get automationsErrorGithubToken;
+
+  /// Automations: the reason after 'GitHub fetch failed:' when GitHub answered 404 (MOB-9)
+  ///
+  /// In en, this message translates to:
+  /// **'GitHub couldn\'t find that repository, or the token can\'t see it.'**
+  String get automationsErrorGithubNotFound;
+
+  /// Automations: the reason after a Gmail or GitHub failure message when there is nothing more specific to say (MOB-9)
+  ///
+  /// In en, this message translates to:
+  /// **'Check your connection and try again.'**
+  String get automationsErrorTryAgain;
 }
 
 class _AppLocalizationsDelegate

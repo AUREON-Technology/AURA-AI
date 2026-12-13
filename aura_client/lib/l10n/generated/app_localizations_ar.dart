@@ -10120,4 +10120,26 @@ class AppLocalizationsAr extends AppLocalizations {
   String onboardingPageOf(int current, int total) {
     return 'صفحة $current من $total';
   }
+
+  @override
+  String get memoryAddTooltip => 'ضيف ذكرى';
+
+  @override
+  String get voiceLiveMicDenied =>
+      'الصوت المباشر محتاج المايك. اسمح لـ AURA بيه من إعدادات الموبايل، وبعدين دوس «جرّب تاني».';
+
+  @override
+  String get voiceLiveStartFailed =>
+      'الصوت المباشر مقدرش يبدأ. اتأكد من الاتصال وجرّب تاني.';
+
+  @override
+  String get automationsErrorGithubToken =>
+      'GitHub مقبلش الـ token. راجعه وجرّب تاني.';
+
+  @override
+  String get automationsErrorGithubNotFound =>
+      'GitHub ملقاش الريبو ده، أو الـ token مالوش صلاحية يشوفه.';
+
+  @override
+  String get automationsErrorTryAgain => 'اتأكد من الاتصال وجرّب تاني.';
 }

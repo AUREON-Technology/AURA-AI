@@ -10126,4 +10126,26 @@ class AppLocalizationsEn extends AppLocalizations {
   String onboardingPageOf(int current, int total) {
     return 'Page $current of $total';
   }
+
+  @override
+  String get memoryAddTooltip => 'Add a memory';
+
+  @override
+  String get voiceLiveMicDenied =>
+      'Live voice needs the microphone. Allow it for AURA in your phone\'s settings, then tap Retry.';
+
+  @override
+  String get voiceLiveStartFailed =>
+      'Live voice couldn\'t start. Check your connection and try again.';
+
+  @override
+  String get automationsErrorGithubToken =>
+      'GitHub didn\'t accept the token. Check it and try again.';
+
+  @override
+  String get automationsErrorGithubNotFound =>
+      'GitHub couldn\'t find that repository, or the token can\'t see it.';
+
+  @override
+  String get automationsErrorTryAgain => 'Check your connection and try again.';
 }

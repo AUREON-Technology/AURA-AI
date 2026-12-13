@@ -1159,10 +1159,14 @@ final routerProvider = Provider<GoRouter>((ref) {
           ),
           EngineerRoute(
             path: '/engineer-remote-session/:id',
-            page: (context, state) => EngineerRemoteSessionPage(
-              sessionId: state.pathParameters['id']!,
-              initialMessage: state.extra is String ? state.extra! as String : null,
-            ),
+            page: (context, state) {
+              final extra = state.extra;
+              return EngineerRemoteSessionPage(
+                sessionId: state.pathParameters['id']!,
+                initialMessage: extra is RemoteSessionStart ? extra.message : (extra is String ? extra : null),
+                sendInitial: extra is RemoteSessionStart && extra.send,
+              );
+            },
           ),
           EngineerRoute(
             path: '/engineer-notifications',
