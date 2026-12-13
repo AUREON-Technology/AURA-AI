@@ -625,7 +625,18 @@ async def _erase_core(
         # they go with the account; the table keys on a plain text owner with no FK to users, so
         # the account-row cascade never reaches it.
         await step("generated_documents", lambda: documents.delete_all_for_owner(owner))
-    feedback = getattr(container, "feedback", None)
+    skills_store = getattr(container, "skills_store", None)
+    if skills_store is not None:
+        # ADR-076 (migration 0055): the skills a person approved and the proposals waiting for them.
+        # Both tables key on a plain text owner with no FK to users, so the account-row cascade
+        # never reaches them.
+        await step("skills", lambda: skills_store.delete_for_owner(owner_id))
+    tool_usage = getattr(container, "tool_usage", None)
+    if tool_usage is not None:
+        # FR-TL-02 (migration 0056): the person's per-tool daily call counts, keyed on the plain user
+        # id. ``None`` when no daily cap is configured, since no counter is built then.
+        await step("tool_usage", lambda: tool_usage.delete_all_for_owner(owner))
+    feedback =getattr(container, "feedback", None)
     if feedback is not None and hasattr(feedback, "deidentify_owner"):
         # D-3 / ST-003: keep the rating and its date, drop the person's words and every link to them.
         await step("feedback_deidentified", lambda: feedback.deidentify_owner(owner_id))

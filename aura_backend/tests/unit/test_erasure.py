@@ -320,3 +320,79 @@ def test_idempotency_keys_are_no_longer_listed_as_not_erased() -> None:
     from api.admin_platform import NOT_ERASED
 
     assert not any("idempotency" in item for item in NOT_ERASED)
+
+
+# -- skills and proposals (migration 0055) and tool usage counts (migration 0056) --------------------
+
+async def test_skills_and_proposals_go_with_the_account_and_only_that_account(container) -> None:
+    """ADR-076: approved skills and pending proposals key on a plain text owner, so nothing but this
+    step removes them."""
+    from aura_core.domain.skills import SkillProposal, new_skill_id
+
+    store = container.skills_store
+    created = datetime(2026, 12, 12, tzinfo=timezone.utc)
+    for owner in (ALICE, BOB):
+        for n in range(2):
+            proposal = await store.add_proposal(SkillProposal(
+                id=new_skill_id(), owner_id=owner, name=f"Skill {n}", description="Fill PDF forms",
+                body="Open the form and fill each field.", source=f"acme/skills/s{n}/SKILL.md",
+                status="pending", created_at=created,
+            ))
+        await store.approve(owner, proposal.id)
+    assert len(await store.list_skills(ALICE)) == 1
+    assert len(await store.list_proposals(ALICE)) == 1
+
+    counts, failed = await _erase_core(container, ALICE.value, set())
+
+    assert failed == []
+    assert counts["skills"] == 3, "one approved skill and both proposals (pending and approved)"
+    assert await store.list_skills(ALICE) == []
+    for status in ("pending", "approved", "dismissed"):
+        assert await store.list_proposals(ALICE, status=status) == []
+    assert len(await store.list_skills(BOB)) == 1
+    assert len(await store.list_proposals(BOB)) == 1
+
+
+async def test_tool_usage_counts_go_with_the_account_and_only_that_account(container, monkeypatch) -> None:
+    """FR-TL-02: the per-person daily call counts. The default container builds no counter (no cap
+    is configured), so one is put in its place as a deployment with caps would have."""
+    from aura_core.adapters.tool_usage import InMemoryToolUsageCounter
+
+    usage = InMemoryToolUsageCounter()
+    monkeypatch.setattr(container, "tool_usage", usage, raising=False)
+    for owner in (ALICE, BOB):
+        await usage.admit(owner.value, "web_search", "2026-12-12", 50)
+        await usage.admit(owner.value, "fetch_url", "2026-12-12", 50)
+
+    counts, failed = await _erase_core(container, ALICE.value, set())
+
+    assert failed == []
+    assert counts["tool_usage"] == 2
+    assert await usage.used(ALICE.value, "web_search", "2026-12-12") == 0
+    assert await usage.used(ALICE.value, "fetch_url", "2026-12-12") == 0
+    assert await usage.used(BOB.value, "web_search", "2026-12-12") == 1
+
+
+async def test_no_tool_usage_step_runs_without_a_counter(container) -> None:
+    assert container.tool_usage is None
+
+    counts, failed = await _erase_core(container, ALICE.value, set())
+
+    assert failed == [] and "tool_usage" not in counts
+
+
+async def test_a_failing_skill_store_is_reported_so_the_account_row_is_kept(container, monkeypatch) -> None:
+    async def broken(owner_id):
+        raise RuntimeError("store down")
+
+    monkeypatch.setattr(container.skills_store, "delete_for_owner", broken)
+
+    _counts, failed = await _erase_core(container, ALICE.value, set())
+
+    assert failed == ["skills"]
+
+
+def test_skills_and_tool_usage_are_not_listed_as_not_erased() -> None:
+    from api.admin_platform import NOT_ERASED
+
+    assert not any("skill" in item or "tool usage" in item for item in NOT_ERASED)
