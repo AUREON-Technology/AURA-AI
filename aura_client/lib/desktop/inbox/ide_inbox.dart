@@ -28,5 +28,7 @@ final ideApprovalCountProvider = Provider.autoDispose<int>((ref) {
 final ideInboxCountProvider = Provider.autoDispose<int>((ref) {
   final updateCheck = ref.watch(desktopUpdateProvider);
   final update = updateCheck.hasError ? null : updateCheck.value;
-  return ref.watch(ideApprovalCountProvider) + ref.watch(waitingTaskCountProvider) + (update == null ? 0 : 1);
+  final int approvals = ref.watch(ideApprovalCountProvider);
+  final int waitingTasks = ref.watch(waitingTaskCountProvider);
+  return approvals + waitingTasks + (update == null ? 0 : 1);
 });

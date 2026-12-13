@@ -64,7 +64,9 @@ class ActivityBar extends ConsumerWidget {
     );
     // What waits for the person behind the Agent item: approvals, and tasks with a plan to review
     // or a call to approve.
-    final needsYou = ref.watch(ideApprovalCountProvider) + ref.watch(waitingTaskCountProvider);
+    final int approvals = ref.watch(ideApprovalCountProvider);
+    final int waitingTasks = ref.watch(waitingTaskCountProvider);
+    final needsYou = approvals + waitingTasks;
     final gap = SizedBox(height: ideDensity.spacingScale * AuraSpacing.md);
 
     return Material(
