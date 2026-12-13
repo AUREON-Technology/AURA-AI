@@ -34,6 +34,7 @@ from ..domain.generated_documents import (
 )
 from ..domain.knowledge import DEFAULT_ALLOWED_LICENSES
 from ..domain.llm import DataClassification, Modality, ModelPool, RoutingPolicy, WorkloadClass
+from ..domain.tool_usage import parse_daily_caps
 from .external_inference import (
     CLAUDE_PROVIDER_KIND,
     is_claude_model,
@@ -161,6 +162,14 @@ def _default_user_max_parallel() -> int:
     except ValueError:
         production_like = False
     return PRODUCTION_USER_MAX_PARALLEL if production_like else 0
+
+
+def _parse_daily_caps_setting(raw: str) -> tuple[tuple[str, int], ...]:
+    """``AURA_TOOLS_DAILY_CAPS`` as pairs; a malformed list stops startup naming the variable."""
+    try:
+        return parse_daily_caps(raw)
+    except ValueError as exc:
+        raise ConfigurationError(f"AURA_TOOLS_DAILY_CAPS: {exc}") from exc
 
 
 def _embedding_prefix(kind: str) -> str:
@@ -1300,6 +1309,12 @@ class ToolSettings:
     #: ``AURA_TOOLS_USER_MAX_PARALLEL`` always wins (docs/architecture/061-per-user-tool-concurrency.md).
     #: Must be <= max_parallel.
     user_max_parallel: int = 0
+    #: Calls per person per UTC day for a costly tool, ``(("web_search", 50), ("fetch_url", 100))``, from
+    #: ``AURA_TOOLS_DAILY_CAPS="web_search=50,fetch_url=100"`` (FR-TL-02, owner decision R15). Empty (the
+    #: default) means no cap, so nothing changes until an operator sets one. Counted in the registry for
+    #: every caller (interactive, delegated, ``research_topic``), and kept in Postgres when there is one.
+    #: The per-plan figures R15 asks for are the owner's to choose and are not set here.
+    daily_caps: tuple[tuple[str, int], ...] = ()
     require_confirmation_for_side_effects: bool = True
     #: Directory ``list_files`` / ``read_file`` are confined to (``tools/builtin.py::build_file_tools``).
     #: Empty (the default) registers neither tool: a file tool with no root would be advertised and
@@ -1359,6 +1374,7 @@ class ToolSettings:
             max_parallel=_int("TOOLS_MAX_PARALLEL", 4, minimum=1, maximum=32),
             user_max_parallel=_int("TOOLS_USER_MAX_PARALLEL", _default_user_max_parallel(),
                                    minimum=0, maximum=32),
+            daily_caps=_parse_daily_caps_setting(_env("TOOLS_DAILY_CAPS", "") or ""),
             require_confirmation_for_side_effects=_bool("TOOLS_REQUIRE_CONFIRMATION", True),
             files_root=(_env("TOOLS_FILES_ROOT", "") or "").strip(),
             files_per_user=_bool("TOOLS_FILES_PER_USER", False),

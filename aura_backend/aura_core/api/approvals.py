@@ -120,7 +120,7 @@ def register_approval_ops(
     @router.post("/approvals/{approval_id}/reject", dependencies=idempotent)
     async def reject_approval(request: Request, approval_id: str, caller: Any = Depends(principal)) -> Any:
         """Refuse a held call. Discards the whole held turn (see the module notes)."""
-        await enforce_rate_limit(request, caller, "read")
+        await enforce_rate_limit(request, caller, "write")  # a state change, not a read (TL-010)
         owner = person(caller, approval_id)
         row = await ledger().get(owner, approval_id)
         if row is None:

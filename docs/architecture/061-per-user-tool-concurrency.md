@@ -124,3 +124,16 @@ settle it; it was not run.
    not built yet (WP-TL-08).
 2. Whether a per-user call-count quota (per hour or per day) is wanted at all. If yes: the unit,
    the window and what happens at the limit (refuse, or wait).
+
+## Related: the daily cap (2026-12-13, FR-TL-02 / TL-012)
+
+Concurrency limits how many calls one person runs *at once*; `AURA_TOOLS_DAILY_CAPS` limits how many a person
+may make *per UTC day* of the costly tools (`web_search`, `fetch_url`), because those spend the operator's
+search quota and outbound bandwidth. It lives in the same place, `ToolRegistry.execute`, so every caller path
+(a turn, delegation, `research_topic`'s own nested calls, a future unattended run) draws on one allowance.
+Counted in Postgres (`aura_tool_usage`, migration 0055) when the deployment has one, because a cache entry can be
+evicted and hand back a spent allowance; in memory otherwise. Deciding and counting are one atomic statement. A
+refused call returns the error kind `daily_cap_reached` with the reset time, is never counted, never retried,
+and shows as "refused" on the chip. **Counter outage: fail open, with a warning** (the recommendation was to fail
+closed only for unattended runs, which do not exist yet and which the tool context cannot yet identify).
+**Not decided and not set: the per-plan figures.** Off until an operator sets `AURA_TOOLS_DAILY_CAPS`.

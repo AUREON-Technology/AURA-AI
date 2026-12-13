@@ -40,6 +40,7 @@ from ..domain.llm import DataClassification
 from ..domain.messages import ToolCall, ToolResult
 from ..domain.output_schema import output_errors
 from ..domain.side_effects import mark_side_effect, settle_side_effect
+from ..domain.tool_usage import DAILY_CAP_KIND, next_reset, usage_day
 from ..domain.tools import (
     NESTED_DISPATCH_TAG,
     ToolPolicyDecision,
@@ -195,8 +196,19 @@ class ToolRegistry:
         record_sink: Callable[[ToolCallsRecorded], Awaitable[None]] | None = None,
         host_routed: Callable[[ToolContext], Awaitable[bool]] | None = None,
         result_guard: Callable[[str, str, ToolContext], Awaitable[Any]] | None = None,
+        usage: Any = None,
+        daily_caps: Mapping[str, int] | None = None,
+        clock: Callable[[], datetime] | None = None,
     ) -> None:
         self._tools: dict[str, Tool] = {}
+        # FR-TL-02: a daily per-person allowance for the tools named in ``daily_caps`` (name -> calls),
+        # counted in ``usage`` (a ``ToolUsageCounter``) on the UTC day ``clock`` gives. Both must be
+        # given for a cap to apply; with neither, nothing is counted and nothing changes. The check is
+        # here, not in a tool, so every caller path (a turn, delegation, ``research_topic``'s own
+        # calls, an unattended run) draws on the one allowance.
+        self._usage = usage
+        self._daily_caps = {k: int(v) for k, v in (daily_caps or {}).items() if int(v) >= 1}
+        self._clock = clock or (lambda: datetime.now(timezone.utc))
         # ``await result_guard(content, tool_name, context)`` -> a ``SafetyDecision`` (the container
         # passes ``SafetyPipeline.guard_tool_result``). Every successful tool result goes through it
         # before the model, a UI or the transcript sees it: credentials are redacted, and output
@@ -512,6 +524,38 @@ class ToolRegistry:
                 arguments=arguments,
                 diff_preview=diff_preview,
             )
+
+        # 3b. The day's allowance (FR-TL-02). After the policy and the confirmation (a call that is
+        # refused or held used nothing) and before the tool runs. Counting and deciding are one step
+        # in the counter, so two racing calls cannot both take the last unit.
+        cap = self._daily_caps.get(name)
+        if cap is not None and self._usage is not None:
+            now = self._clock()
+            try:
+                admitted, _used = await self._usage.admit(
+                    context.user_id.value, name, usage_day(now), cap)
+            except Exception:  # noqa: BLE001
+                # A counter outage must not take a tool away from everyone. Fail open, loudly: the
+                # call runs uncounted. (Unattended runs are meant to fail closed; none exist yet, and
+                # the ToolContext carries no such flag to branch on.)
+                logger.warning("tool usage counter unavailable; admitting the call uncounted",
+                               extra={"tool": name}, exc_info=True)
+                admitted = True
+            if not admitted:
+                self._observe(name, outcome="daily_cap")
+                await self._audit_call(name, context, "denied", arguments_digest, DAILY_CAP_KIND)
+                await self._publish(name, context, allowed=False, ok=False, duration_ms=0.0,
+                                    error_kind=DAILY_CAP_KIND)
+                reset = next_reset(now)
+                return finish(
+                    ok=False,
+                    content=(f"The daily limit for '{name}' ({cap} calls per person per day) has been "
+                             f"reached. It resets at {reset.strftime('%H:%M')} UTC. Tell the person "
+                             "plainly that the limit is reached and answer without this tool."),
+                    error_kind=DAILY_CAP_KIND,
+                    allowed=False,
+                    policy_reason=DAILY_CAP_KIND,
+                )
 
         # 4. Sandboxed execution
         timeout = self.call_timeout(spec, context, host_routed=on_desktop)

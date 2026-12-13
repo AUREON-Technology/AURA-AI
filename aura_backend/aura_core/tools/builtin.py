@@ -941,7 +941,10 @@ def build_weather_tool(*, timeout_s: float = 10.0) -> list[Tool]:
         category=ToolCategory.UTILITY,
         sensitivity=ToolSensitivity.PUBLIC,
         timeout_s=timeout_s,
-        tags=(NETWORK_TAG,),
+        # The forecast text is built from a third party's reply (Open-Meteo), including the place name
+        # its geocoder returns, so it reaches the model as untrusted content (TL-010, ADR-006, D-8): a
+        # write later in the same turn is held for confirmation, like after `fetch_url`.
+        tags=(NETWORK_TAG, "untrusted_content"),
     )
     async def get_weather(location: str) -> str:
         try:

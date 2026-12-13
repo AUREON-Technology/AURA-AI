@@ -888,6 +888,7 @@ class AIKernel:
                             name=report.tool, ok=report.ok,
                             duration_ms=report.duration_ms,
                             error_kind=report.error_kind, allowed=report.allowed,
+                            needs_confirmation=bool(report.needs_confirmation),
                             side_effecting=self._tool_is_side_effecting(report.tool),
                         )
                     )
@@ -1302,6 +1303,7 @@ class AIKernel:
                                 name=report.tool, ok=report.ok,
                                 duration_ms=report.duration_ms,
                                 error_kind=report.error_kind, allowed=report.allowed,
+                            needs_confirmation=bool(report.needs_confirmation),
                                 side_effecting=self._tool_is_side_effecting(report.tool),
                             )
                         )

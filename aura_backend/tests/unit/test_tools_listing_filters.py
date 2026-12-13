@@ -124,3 +124,61 @@ class TestUnknownToolReplyFollowsTheCallersGrants:
             with pytest.raises(ToolNotFoundError) as caught:
                 container.tools.get("no_such_tool", capabilities=caps)
             assert (gated in caught.value.details["available"]) is expected
+
+
+# --- UX-TL-03 / WP-TL-11: what Settings lists ---------------------------------------------------
+
+
+def _catalog(client, user: str) -> dict[str, dict]:
+    response = client.get("/api/v3/tools", headers={"authorization": f"Bearer {user}"})
+    assert response.status_code == 200
+    return {t["name"]: t for t in response.json()["tools"]}
+
+
+def test_a_plain_users_list_omits_ops_tools_and_a_developers_includes_them() -> None:
+    """The listing is built from the caller's grants, so the ops gate (SEC-TL-01) decides it."""
+    from fastapi.testclient import TestClient
+
+    from aura_core.config.settings import load_settings
+    from aura_core.container import Container
+    from aura_core.security.role_capabilities import capabilities_for_role
+
+    base = load_settings(refresh=True, validate=False)
+    settings = replace(base, ops=replace(base.ops, loki_url="https://loki.example.com",
+                                         platform_origins=("https://aura.example.com",)))
+    container = Container(settings)
+    ops = {"query_telemetry", "check_platform_health"}
+    assert ops <= set(container.tools.names()), "the fixture must register the tools it then hides"
+    with TestClient(_app(container, capabilities=capabilities_for_role(settings.security, "User"))) as client:
+        listed = set(_catalog(client, "plain"))
+        assert not ops & listed
+        assert not {n for n, t in _catalog(client, "plain").items() if n in ("run_command", "git_push")}
+    with TestClient(_app(container, capabilities=capabilities_for_role(settings.security, "Developer"))) as client:
+        assert ops <= set(_catalog(client, "dev"))
+
+
+def test_each_entry_carries_its_group_approval_marker_and_availability(container) -> None:
+    from fastapi.testclient import TestClient
+
+    with TestClient(_app(container)) as client:
+        catalog = _catalog(client, "u")
+    assert catalog, "the default container lists tools"
+    for name, entry in catalog.items():
+        assert entry["category"] and entry["approval"] in ("always", "untrusted_content", "never"), name
+        assert isinstance(entry["available"], bool), name
+    assert catalog["calculator"]["approval"] == "never"          # a read
+    assert catalog["create_task"]["approval"] == "untrusted_content"  # a side effect
+    assert all(e["approval"] == "always" for e in catalog.values() if e["requires_confirmation"])
+
+
+async def test_a_tool_the_turn_would_hide_is_listed_but_marked_unavailable(container) -> None:
+    """The chip catalog still lists it (INT-002); Settings can filter on `available`."""
+    from fastapi.testclient import TestClient
+
+    hidden = await container.kernel.hidden_tool_names(UserId("anyone"))
+    with TestClient(_app(container, capabilities=("engineer_agent",))) as client:
+        catalog = _catalog(client, "anyone")
+    present = [n for n in hidden if n in catalog]
+    assert present, "the default container hides sandbox tools for want of a runner"
+    assert all(catalog[n]["available"] is False for n in present)
+    assert catalog["calculator"]["available"] is True

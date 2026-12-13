@@ -225,7 +225,9 @@ def _manifests() -> list[Path]:
     found: list[Path] = []
     for pattern in _MANIFEST_GLOBS:
         for path in REPO.rglob(pattern):
-            if _MANIFEST_SKIP & set(path.parts) or not path.is_file():
+            # Parts *below the repository root* only: a checkout that itself sits under a skipped
+            # directory name (a `.claude/worktrees/<name>` worktree) must not skip every file in it.
+            if _MANIFEST_SKIP & set(path.relative_to(REPO).parts) or not path.is_file():
                 continue
             found.append(path)
     return sorted(set(found))
@@ -243,7 +245,7 @@ class TestClientDeclaresNoInferencePackage:
     """
 
     def _pubspecs(self) -> list[Path]:
-        return [p for p in REPO.rglob("pubspec.yaml") if not _MANIFEST_SKIP & set(p.parts)]
+        return [p for p in REPO.rglob("pubspec.yaml") if not _MANIFEST_SKIP & set(p.relative_to(REPO).parts)]
 
     def test_a_pubspec_exists_to_scan(self) -> None:
         # Without this, the layer below passes vacuously the day someone moves the client.

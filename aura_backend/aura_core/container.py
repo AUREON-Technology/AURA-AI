@@ -247,6 +247,8 @@ class Container:
         self.tenancy.plan_of = self.plans.plan_id
         self.sharing = self._build_sharing()
         self.generated_documents = self._build_generated_documents()
+        # FR-TL-02: per-person daily tool counts (None when no cap is configured -- nothing to count).
+        self.tool_usage = self._build_tool_usage()
         self.email, self.notifier = self._build_email()
         self.tenancy.notifier = self.notifier
         self.billing = self._build_billing()
@@ -2170,6 +2172,20 @@ class Container:
             store = InMemorySharedConversationStore()
         return SharingService(store=store, tenancy=self.tenancy, clock=self.clock, audit=self.audit)
 
+    def _build_tool_usage(self) -> Any:
+        """The counter behind ``AURA_TOOLS_DAILY_CAPS`` (FR-TL-02): Postgres where the deployment has
+        one, so the count is shared by every worker and survives a restart (a cache entry could be
+        evicted and hand back a spent allowance), else in memory. ``None`` with no cap configured."""
+        if not self.settings.tools.daily_caps:
+            return None
+        if self.settings.infrastructure.document_backend == "postgres":
+            from .adapters.postgres_tool_usage import PostgresToolUsageCounter
+
+            return PostgresToolUsageCounter(self.settings.infrastructure.database_url, pool=self._postgres_pool())
+        from .adapters.tool_usage import InMemoryToolUsageCounter
+
+        return InMemoryToolUsageCounter()
+
     def _build_generated_documents(self) -> Any:
         """The durable library of documents the agent wrote (ADR-074). Sealed at rest with the
         shared field cipher; nothing connects until a document is first stored or read."""
@@ -2463,6 +2479,9 @@ class Container:
             record_sink=self.events.publish,
             host_routed=self._host_routed,
             result_guard=self._guard_tool_result,
+            usage=self.tool_usage,
+            daily_caps=dict(self.settings.tools.daily_caps),
+            clock=self.clock.now,
         )
         github_default_repo = ""
         if self.settings.github.default_owner and self.settings.github.default_repo:
@@ -3455,6 +3474,27 @@ class Container:
         if detail:
             status["skipped"] = [dict(c) for c in self.mcp_tool_collisions]
         return status
+
+    def tool_group_status(self) -> list[dict[str, Any]]:
+        """Which opt-in tool groups this deployment registered, and why the others are not (NFR-TL-03,
+        finding TL-006). One entry per condition in ``CONDITIONAL_TOOLS`` (a flag off or a dependency
+        missing), with the tool names on each side. Names and the *setting names* the condition cites,
+        never a setting's value, so it holds nothing secret; it is still only served to staff
+        (``/admin/status``). Without it, which tools a live target really has can only be learnt by
+        calling ``GET /tools`` with a token."""
+        from .agents.registry import CONDITIONAL_TOOLS
+
+        registered = set(self.tools.names())
+        groups: dict[str, dict[str, list[str]]] = {}
+        for name, condition in CONDITIONAL_TOOLS.items():
+            bucket = groups.setdefault(condition, {"registered": [], "unregistered": []})
+            bucket["registered" if name in registered else "unregistered"].append(name)
+        return [
+            {"condition": condition, "registered": sorted(parts["registered"]),
+             "unregistered": sorted(parts["unregistered"]),
+             "enabled": not parts["unregistered"]}
+            for condition, parts in sorted(groups.items())
+        ]
 
     def persona_grant_status(self, *, detail: bool) -> dict[str, Any]:
         """Which persona grants name a tool this deployment did not register.

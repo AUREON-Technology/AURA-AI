@@ -32,6 +32,7 @@ from ..domain.failure_kinds import FailureKind
 from ..domain.identifiers import ToolCallId
 from ..domain.messages import ToolCall
 from ..domain.planning import Plan, PlanStep, StepKind, StepStatus
+from ..domain.telemetry import tool_outcome
 from ..domain.tools import may_taint
 from ..llm.deadline import paused_generation_budget
 from ..observability.logging import get_logger
@@ -128,14 +129,34 @@ def _step_output(step: Any, report: Any, text: str) -> dict[str, Any] | None:
     return out or None
 
 
+def _tool_frame(step: Any, report: Any = None, *, running: bool = False) -> dict[str, Any]:
+    """The ``tool``/``outcome``/``error_kind`` keys of a tool step's frame, or ``{}`` for any other step
+    (UX-TL-01). The outcome is read from the registry's own report of the call, never guessed."""
+    tool = getattr(step, "tool", None)
+    if not tool:
+        return {}
+    if running or report is None:
+        return {"tool": tool, "outcome": "running"}
+    ok = bool(getattr(report, "ok", False))
+    kind = getattr(report, "error_kind", None)
+    outcome = tool_outcome(
+        ok=ok, allowed=bool(getattr(report, "allowed", True)),
+        needs_confirmation=bool(getattr(report, "needs_confirmation", False)), error_kind=kind)
+    # A held call is waiting for the person, not broken: it carries no error kind.
+    return {"tool": tool, "outcome": outcome,
+            "error_kind": kind if outcome in ("failed", "refused") else None}
+
+
 class StepEvent:
     """A plan-progress notification, streamed to the caller."""
 
-    __slots__ = ("step_id", "kind", "status", "description", "detail", "elapsed_ms", "output")
+    __slots__ = ("step_id", "kind", "status", "description", "detail", "elapsed_ms", "output",
+                 "tool", "outcome", "error_kind")
 
     def __init__(
         self, *, step_id: str, kind: str, status: str, description: str,
         detail: str = "", elapsed_ms: float = 0.0, output: Mapping[str, Any] | None = None,
+        tool: str | None = None, outcome: str | None = None, error_kind: str | None = None,
     ) -> None:
         self.step_id = step_id
         self.kind = kind
@@ -147,6 +168,12 @@ class StepEvent:
         #: (command / test / diff output) and, for edit tools, ``path``, ``added`` and ``removed``.
         #: ``None`` for every other step, so their frames are unchanged.
         self.output = output
+        #: For a tool step only (UX-TL-01): which tool, and what became of the call as one of
+        #: ``domain.telemetry.TOOL_OUTCOMES`` (``running`` while in flight). Additive: a frame
+        #: for any other step is unchanged, and a client that does not know the keys ignores them.
+        self.tool = tool
+        self.outcome = outcome
+        self.error_kind = error_kind
 
     def as_dict(self) -> dict[str, Any]:
         frame = {
@@ -159,6 +186,11 @@ class StepEvent:
         }
         if self.output:
             frame.update(self.output)
+        if self.tool:
+            frame["tool"] = self.tool
+            frame["outcome"] = self.outcome or "running"
+            if self.error_kind:
+                frame["error_kind"] = self.error_kind
         return frame
 
 
@@ -396,6 +428,7 @@ class ExecutionEngine:
                     StepEvent(
                         step_id=step.id.value, kind=str(step.kind), status="blocked",
                         description=step.description, detail=text[:200], elapsed_ms=elapsed,
+                        **_tool_frame(step, report),
                     ),
                 )
                 return updated
@@ -408,6 +441,7 @@ class ExecutionEngine:
                         step_id=step.id.value, kind=str(step.kind), status="succeeded",
                         description=step.description, elapsed_ms=elapsed,
                         output=_step_output(step, report, text),
+                        **_tool_frame(step, report),
                     ),
                 )
             else:
@@ -450,6 +484,7 @@ class ExecutionEngine:
                     StepEvent(
                         step_id=step.id.value, kind=str(step.kind), status="failed",
                         description=step.description, detail=text[:200], elapsed_ms=elapsed,
+                        **_tool_frame(step, report),
                     ),
                 )
 
@@ -532,6 +567,7 @@ class ExecutionEngine:
                                 StepEvent(
                                     step_id=step.id.value, kind=str(step.kind),
                                     status="running", description=step.description,
+                                    **_tool_frame(step, running=True),
                                 ),
                             )
                             task = asyncio.ensure_future(
