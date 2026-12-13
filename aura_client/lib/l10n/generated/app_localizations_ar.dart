@@ -10112,4 +10112,7 @@ class AppLocalizationsAr extends AppLocalizations {
   @override
   String get loginFirebaseUnavailable =>
       'تسجيل الدخول مش متاح في النسخة دي. حدّث التطبيق أو جرّب نسخة الويب.';
+
+  @override
+  String get passwordRequired => 'اكتب الباسورد.';
 }

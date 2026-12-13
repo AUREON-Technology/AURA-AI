@@ -336,138 +336,155 @@ class _LoginPageState extends ConsumerState<LoginPage> {
                                 ),
                               ],
                               const SizedBox(height: AuraSpacing.xxl),
-                              if (authState.isLoading)
+                              // MOB-4: the sign-in options stay mounted while a sign-in runs, dimmed and
+                              // not tappable, so the email form keeps what was typed and the mode it is
+                              // in instead of being torn down and rebuilt empty.
+                              if (authState.isLoading) ...[
                                 Center(
+                                  key: const Key('login-progress'),
                                   child: CircularProgressIndicator(
                                     color: palette.brand,
                                   ),
-                                )
-                              else ...[
-                                if (supportsNativeGoogleSignIn()) ...[
-                                  if (!firebaseDown)
-                                    _GoogleSignInButton(
-                                      onPressed: () => ref
-                                          .read(authProvider.notifier)
-                                          .signInWithGoogle(),
-                                    ),
-                                ] else
-                                  AuraButton(
-                                    label: l10n.loginGoogleBrowser,
-                                    icon: Icons.open_in_browser,
-                                    expand: true,
-                                    onPressed: () => ref
-                                        .read(authProvider.notifier)
-                                        .signInWithDesktopOAuth(),
-                                  ),
-                                if (desktopBrowserSignInOffered(
-                                  nativeSignIn: supportsNativeGoogleSignIn(),
-                                  appBaseUrl: ref.watch(appBaseUrlProvider),
-                                )) ...[
-                                  const SizedBox(height: AuraSpacing.md),
-                                  AuraButton(
-                                    key: const Key('login-desktop-browser'),
-                                    label: l10n.loginBrowserHandoff,
-                                    icon: Icons.language,
-                                    expand: true,
-                                    variant: AuraButtonVariant.secondary,
-                                    onPressed: () => ref
-                                        .read(authProvider.notifier)
-                                        .signInWithDesktopBrowser(),
-                                  ),
-                                ],
-                                if (supportsNativeGoogleSignIn() && !firebaseDown) ...[
-                                  if (appleSignInOffered(
-                                    platform: defaultTargetPlatform,
-                                    isWeb: kIsWeb,
-                                  )) ...[
-                                    const SizedBox(height: AuraSpacing.md),
-                                    AuraButton(
-                                      label: l10n.loginApple,
-                                      icon: Icons.apple,
-                                      expand: true,
-                                      variant: AuraButtonVariant.secondary,
-                                      onPressed: () => ref
-                                          .read(authProvider.notifier)
-                                          .signInWithApple(),
-                                    ),
-                                  ],
-                                  const SizedBox(height: AuraSpacing.md),
-                                  if (_showEmailForm)
-                                    const EmailSignInForm()
-                                  else
-                                    AuraButton(
-                                      label: l10n.loginEmail,
-                                      icon: Icons.mail_outline,
-                                      expand: true,
-                                      variant: AuraButtonVariant.secondary,
-                                      onPressed: () =>
-                                          setState(() => _showEmailForm = true),
-                                    ),
-                                ],
-                                const SizedBox(height: AuraSpacing.md),
-                                // The owner's terms and privacy policy, where this build has them (spec 5.5).
-                                const LegalLinksText(),
-                                const SizedBox(height: AuraSpacing.md),
-                                if (_canCheckBiometrics &&
-                                    _hasCachedCredentials) ...[
-                                  AuraButton(
-                                    label: l10n.loginUnlockBiometrics,
-                                    icon: Icons.fingerprint,
-                                    onPressed: _authenticateBiometrically,
-                                    expand: true,
-                                  ),
-                                  const SizedBox(height: AuraSpacing.md),
-                                ],
-                                if (kDebugMode) ...[
-                                  TextButton(
-                                    onPressed: () => setState(
-                                      () => _showDeveloperPanel =
-                                          !_showDeveloperPanel,
-                                    ),
-                                    child: Text(
-                                      _showDeveloperPanel
-                                          ? l10n.loginHideDeveloperPanel
-                                          : l10n.loginShowDeveloperPanel,
-                                      style: TextStyle(
-                                        color: palette.textSecondary,
-                                        fontSize: 13,
-                                      ),
-                                    ),
-                                  ),
-                                  if (_showDeveloperPanel) ...[
-                                    Divider(
-                                      color: palette.border,
-                                      height: AuraSpacing.xxl,
-                                    ),
-                                    TextField(
-                                      controller: _nameController,
-                                      decoration: InputDecoration(
-                                        labelText: l10n.loginDeveloperName,
-                                        hintText: l10n.loginDeveloperNameHint,
-                                      ),
-                                    ),
-                                    const SizedBox(height: AuraSpacing.md),
-                                    TextField(
-                                      controller: _emailController,
-                                      decoration: InputDecoration(
-                                        labelText: l10n.loginDeveloperEmail,
-                                        hintText: l10n.loginDeveloperEmailHint,
-                                      ),
-                                    ),
-                                    const SizedBox(height: AuraSpacing.lg),
-                                    AuraButton(
-                                      label: l10n.loginDeveloperAccess,
-                                      expand: true,
-                                      onPressed: () => ref
-                                          .read(authProvider.notifier)
-                                          .signInMock(
-                                            _nameController.text.trim(),
-                                            _emailController.text.trim(),
-                                          ),
-                                    ),
-                                  ],
-                                ],
+                                ),
+                                const SizedBox(height: AuraSpacing.lg),
                               ],
+                              IgnorePointer(
+                                key: const Key('login-sign-in-options'),
+                                ignoring: authState.isLoading,
+                                child: AnimatedOpacity(
+                                  duration: const Duration(milliseconds: 150),
+                                  opacity: authState.isLoading ? 0.5 : 1,
+                                  child: Column(
+                                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                                    children: [
+                                      if (supportsNativeGoogleSignIn()) ...[
+                                        if (!firebaseDown)
+                                          _GoogleSignInButton(
+                                            onPressed: () => ref
+                                                .read(authProvider.notifier)
+                                                .signInWithGoogle(),
+                                          ),
+                                      ] else
+                                        AuraButton(
+                                          label: l10n.loginGoogleBrowser,
+                                          icon: Icons.open_in_browser,
+                                          expand: true,
+                                          onPressed: () => ref
+                                              .read(authProvider.notifier)
+                                              .signInWithDesktopOAuth(),
+                                        ),
+                                      if (desktopBrowserSignInOffered(
+                                        nativeSignIn: supportsNativeGoogleSignIn(),
+                                        appBaseUrl: ref.watch(appBaseUrlProvider),
+                                      )) ...[
+                                        const SizedBox(height: AuraSpacing.md),
+                                        AuraButton(
+                                          key: const Key('login-desktop-browser'),
+                                          label: l10n.loginBrowserHandoff,
+                                          icon: Icons.language,
+                                          expand: true,
+                                          variant: AuraButtonVariant.secondary,
+                                          onPressed: () => ref
+                                              .read(authProvider.notifier)
+                                              .signInWithDesktopBrowser(),
+                                        ),
+                                      ],
+                                      if (supportsNativeGoogleSignIn() && !firebaseDown) ...[
+                                        if (appleSignInOffered(
+                                          platform: defaultTargetPlatform,
+                                          isWeb: kIsWeb,
+                                        )) ...[
+                                          const SizedBox(height: AuraSpacing.md),
+                                          AuraButton(
+                                            label: l10n.loginApple,
+                                            icon: Icons.apple,
+                                            expand: true,
+                                            variant: AuraButtonVariant.secondary,
+                                            onPressed: () => ref
+                                                .read(authProvider.notifier)
+                                                .signInWithApple(),
+                                          ),
+                                        ],
+                                        const SizedBox(height: AuraSpacing.md),
+                                        if (_showEmailForm)
+                                          const EmailSignInForm()
+                                        else
+                                          AuraButton(
+                                            label: l10n.loginEmail,
+                                            icon: Icons.mail_outline,
+                                            expand: true,
+                                            variant: AuraButtonVariant.secondary,
+                                            onPressed: () =>
+                                                setState(() => _showEmailForm = true),
+                                          ),
+                                      ],
+                                      const SizedBox(height: AuraSpacing.md),
+                                      // The owner's terms and privacy policy, where this build has them (spec 5.5).
+                                      const LegalLinksText(),
+                                      const SizedBox(height: AuraSpacing.md),
+                                      if (_canCheckBiometrics &&
+                                          _hasCachedCredentials) ...[
+                                        AuraButton(
+                                          label: l10n.loginUnlockBiometrics,
+                                          icon: Icons.fingerprint,
+                                          onPressed: _authenticateBiometrically,
+                                          expand: true,
+                                        ),
+                                        const SizedBox(height: AuraSpacing.md),
+                                      ],
+                                      if (kDebugMode) ...[
+                                        TextButton(
+                                          onPressed: () => setState(
+                                            () => _showDeveloperPanel =
+                                                !_showDeveloperPanel,
+                                          ),
+                                          child: Text(
+                                            _showDeveloperPanel
+                                                ? l10n.loginHideDeveloperPanel
+                                                : l10n.loginShowDeveloperPanel,
+                                            style: TextStyle(
+                                              color: palette.textSecondary,
+                                              fontSize: 13,
+                                            ),
+                                          ),
+                                        ),
+                                        if (_showDeveloperPanel) ...[
+                                          Divider(
+                                            color: palette.border,
+                                            height: AuraSpacing.xxl,
+                                          ),
+                                          TextField(
+                                            controller: _nameController,
+                                            decoration: InputDecoration(
+                                              labelText: l10n.loginDeveloperName,
+                                              hintText: l10n.loginDeveloperNameHint,
+                                            ),
+                                          ),
+                                          const SizedBox(height: AuraSpacing.md),
+                                          TextField(
+                                            controller: _emailController,
+                                            decoration: InputDecoration(
+                                              labelText: l10n.loginDeveloperEmail,
+                                              hintText: l10n.loginDeveloperEmailHint,
+                                            ),
+                                          ),
+                                          const SizedBox(height: AuraSpacing.lg),
+                                          AuraButton(
+                                            label: l10n.loginDeveloperAccess,
+                                            expand: true,
+                                            onPressed: () => ref
+                                                .read(authProvider.notifier)
+                                                .signInMock(
+                                                  _nameController.text.trim(),
+                                                  _emailController.text.trim(),
+                                                ),
+                                          ),
+                                        ],
+                                      ],
+                                    ],
+                                  ),
+                                ),
+                              ),
                               // The second sign-in step is a dialog, not an error (SaaS P1-I).
                               if (authState.hasError && authState.error is! SecondFactorRequired) ...[
                                 const SizedBox(height: AuraSpacing.md),

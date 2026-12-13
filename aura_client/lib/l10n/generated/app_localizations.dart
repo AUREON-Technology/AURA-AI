@@ -17067,6 +17067,12 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Sign-in isn\'t available on this build. Please update the app or try the web app.'**
   String get loginFirebaseUnavailable;
+
+  /// Shown under the password field when it was left empty
+  ///
+  /// In en, this message translates to:
+  /// **'Enter your password.'**
+  String get passwordRequired;
 }
 
 class _AppLocalizationsDelegate

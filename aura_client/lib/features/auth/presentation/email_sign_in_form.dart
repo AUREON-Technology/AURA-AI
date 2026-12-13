@@ -42,6 +42,11 @@ class _EmailSignInFormState extends ConsumerState<EmailSignInForm> {
   String? _confirmError;
   bool _resetSent = false;
 
+  /// A request is on its way: the button shows a spinner and a second submit is ignored. The
+  /// login page also dims and locks the form while the sign-in runs, but keeps it mounted, so
+  /// what was typed is still here if the sign-in fails (MOB-4).
+  bool _busy = false;
+
   @override
   void dispose() {
     _name.dispose();
@@ -64,18 +69,30 @@ class _EmailSignInFormState extends ConsumerState<EmailSignInForm> {
       _emailError = _email.hasMatch(email) ? null : l10n.emailInvalid;
       _passwordError = null;
       _confirmError = null;
-      if (_mode == EmailFormMode.register) {
-        if (_password.text.length < minPasswordLength) _passwordError = l10n.passwordTooShort;
-        if (_confirm.text != _password.text) _confirmError = l10n.passwordsDontMatch;
-      } else if (_mode == EmailFormMode.signIn && _password.text.isEmpty) {
+      if (_mode != EmailFormMode.reset && _password.text.isEmpty) {
+        // Nothing typed is a missing password, not a short one.
+        _passwordError = l10n.passwordRequired;
+      } else if (_mode == EmailFormMode.register && _password.text.length < minPasswordLength) {
         _passwordError = l10n.passwordTooShort;
+      }
+      if (_mode == EmailFormMode.register && _confirm.text != _password.text) {
+        _confirmError = l10n.passwordsDontMatch;
       }
     });
     return _emailError == null && _passwordError == null && _confirmError == null;
   }
 
   Future<void> _submit() async {
-    if (!_validate()) return;
+    if (_busy || !_validate()) return;
+    setState(() => _busy = true);
+    try {
+      await _send();
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  Future<void> _send() async {
     final email = _emailController.text.trim();
     switch (_mode) {
       case EmailFormMode.signIn:
@@ -168,6 +185,7 @@ class _EmailSignInFormState extends ConsumerState<EmailSignInForm> {
               EmailFormMode.reset => l10n.emailSendReset,
             },
             expand: true,
+            loading: _busy,
             onPressed: _submit,
           ),
           const SizedBox(height: AuraSpacing.sm),

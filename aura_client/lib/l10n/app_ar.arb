@@ -2828,5 +2828,6 @@
   "settingsTasksSubtitle": "الحاجات اللي عليك تعملها، ومعاها اللي Copilot بيحفظه",
   "settingsSectionLegal": "الشروط والسياسات",
   "legalLinkOpenFailed": "مقدرناش نفتح الصفحة. راجع المتصفح وجرب تاني.",
-  "loginFirebaseUnavailable": "تسجيل الدخول مش متاح في النسخة دي. حدّث التطبيق أو جرّب نسخة الويب."
+  "loginFirebaseUnavailable": "تسجيل الدخول مش متاح في النسخة دي. حدّث التطبيق أو جرّب نسخة الويب.",
+  "passwordRequired": "اكتب الباسورد."
 }

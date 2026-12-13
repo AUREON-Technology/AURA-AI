@@ -10118,4 +10118,7 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get loginFirebaseUnavailable =>
       'Sign-in isn\'t available on this build. Please update the app or try the web app.';
+
+  @override
+  String get passwordRequired => 'Enter your password.';
 }
