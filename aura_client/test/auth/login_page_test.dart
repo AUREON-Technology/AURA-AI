@@ -6,8 +6,10 @@ import 'dart:async';
 
 import 'package:aura_client/core/auth/identity_service.dart';
 import 'package:aura_client/core/config/config.dart';
+import 'package:aura_client/core/config/firebase_startup.dart';
 import 'package:aura_client/core/design_system/design_system.dart';
 import 'package:aura_client/features/auth/presentation/auth_provider.dart';
+import 'package:aura_client/features/auth/presentation/email_sign_in_form.dart';
 import 'package:aura_client/features/auth/presentation/login_page.dart';
 import 'package:aura_client/l10n/l10n.dart';
 import 'package:flutter/foundation.dart';
@@ -55,9 +57,17 @@ class _RecordingAuth extends AuthNotifier {
     _finish();
   }
 
+  /// When set, an email sign-in stays loading until it completes (MOB-4).
+  Completer<void>? hold;
+
   @override
   Future<void> signInWithEmail(String email, String password) async {
     calls.add('email:$email:$password');
+    final wait = hold;
+    if (wait != null) {
+      state = const AsyncValue.loading();
+      await wait.future;
+    }
     _finish();
   }
 
@@ -91,13 +101,14 @@ SecondFactorRequired _challenge() => SecondFactorRequired(
           code == '123456' ? _ann : throw const IdentityError(IdentityErrorKind.wrongCode, 'no'),
     );
 
-Future<_RecordingAuth> _open(WidgetTester tester) async {
+Future<_RecordingAuth> _open(WidgetTester tester, {FirebaseStartup firebase = FirebaseStartup.ready}) async {
   final auth = _RecordingAuth();
   await tester.pumpWidget(
     ProviderScope(
       overrides: [
         authProvider.overrideWith(() => auth),
         localAuthenticationProvider.overrideWithValue(_NoBiometrics()),
+        firebaseStartupProvider.overrideWithValue(firebase),
       ],
       child: MaterialApp(
         theme: AuraThemeV2.light,
@@ -302,6 +313,84 @@ void main() {
       await tester.pumpAndSettle();
       expect(auth.calls.last, 'cancel-second-factor');
       expect(auth.calls.where((c) => c.startsWith('complete:')), isEmpty);
+    });
+  });
+
+  group('Firebase did not start', () {
+    test('only builds that sign in through Firebase are blocked', () {
+      expect(firebaseSignInUnavailable(FirebaseStartup.ready, nativeSignIn: true), isFalse);
+      expect(firebaseSignInUnavailable(FirebaseStartup.failed, nativeSignIn: true), isTrue);
+      expect(firebaseSignInUnavailable(FirebaseStartup.notConfigured, nativeSignIn: true), isTrue);
+      // Linux and Windows sign in through the browser and skip Firebase on purpose.
+      expect(firebaseSignInUnavailable(FirebaseStartup.failed, nativeSignIn: false), isFalse);
+    });
+
+    testWidgets('the page says sign-in is unavailable instead of offering buttons that fail', (tester) async {
+      final auth = await _open(tester, firebase: FirebaseStartup.failed);
+      expect(find.byKey(const Key('login-firebase-unavailable')), findsOneWidget);
+      expect(
+        find.text("Sign-in isn't available on this build. Please update the app or try the web app."),
+        findsOneWidget,
+      );
+      expect(find.text('Sign in with Google'), findsNothing);
+      expect(find.text('Continue with email'), findsNothing);
+      expect(find.text('Continue with Apple'), findsNothing);
+      expect(auth.calls, isEmpty);
+    }, variant: const TargetPlatformVariant({TargetPlatform.android, TargetPlatform.iOS}));
+
+    testWidgets('a desktop app that skipped Firebase still signs in through the browser', (tester) async {
+      await _open(tester, firebase: FirebaseStartup.failed);
+      expect(find.byKey(const Key('login-firebase-unavailable')), findsNothing);
+      expect(find.text('Sign in with Google (browser)'), findsOneWidget);
+    }, variant: const TargetPlatformVariant({TargetPlatform.windows, TargetPlatform.linux}));
+  });
+
+  group('the email form while signing in (MOB-4)', () {
+    testWidgets('an empty password is called missing, not short, and nothing is sent', (tester) async {
+      final auth = await _open(tester);
+      await _openEmailForm(tester);
+      await _enter(tester, 'Email', 'ann@example.com');
+      await _press(tester, 'Sign in');
+      expect(auth.calls, isEmpty);
+      expect(find.text('Enter your password.'), findsOneWidget);
+      expect(find.text('Use at least 8 characters.'), findsNothing);
+    });
+
+    testWidgets('the form stays on screen, locked, while the sign-in runs, and keeps what was typed',
+        (tester) async {
+      final auth = await _open(tester);
+      final hold = auth.hold = Completer<void>();
+      auth.failWith = const IdentityError(IdentityErrorKind.wrongCredentials, 'INVALID_LOGIN_CREDENTIALS');
+      await _openEmailForm(tester);
+      await _enter(tester, 'Email', 'ann@example.com');
+      await _enter(tester, 'Password', 'nope nope');
+      final signIn = find.widgetWithText(AuraButton, 'Sign in');
+      await tester.ensureVisible(signIn);
+      await tester.tap(signIn);
+      // A spinner never settles: pump frames by hand.
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 200));
+
+      expect(find.byKey(const Key('login-progress')), findsOneWidget);
+      expect(find.byType(EmailSignInForm), findsOneWidget);
+      expect(
+        tester.widget<IgnorePointer>(find.byKey(const Key('login-sign-in-options'))).ignoring,
+        isTrue,
+      );
+      expect(find.text('ann@example.com'), findsOneWidget);
+
+      hold.complete();
+      await tester.pumpAndSettle();
+
+      expect(auth.calls, ['email:ann@example.com:nope nope']);
+      expect(find.byKey(const Key('login-progress')), findsNothing);
+      expect(find.byType(EmailSignInForm), findsOneWidget);
+      expect(find.text('ann@example.com'), findsOneWidget, reason: 'the address survives the failed try');
+      expect(find.text("That email and password don't match an account."), findsOneWidget);
+      expect(
+        tester.widget<IgnorePointer>(find.byKey(const Key('login-sign-in-options'))).ignoring,
+        isFalse,
+      );
     });
   });
 }

@@ -310,40 +310,59 @@ class _ShellBody extends ConsumerWidget {
               ],
               // Main workspace area
               Expanded(
-                child: Column(
-                  children: [
-                    Expanded(
-                      child: _EditorArea(
-                        showSettings: layoutState.showSettings,
-                        shows: (file: hasActiveTab, folder: hasFolder),
-                        child: hasActiveTab
-                            ? Column(
-                                children: [
-                                  const EditorTabBar(),
-                                  const Expanded(child: CodeEditorView()),
-                                ],
-                              )
-                            : hasFolder
-                                ? const EditorEmptyState()
-                                // The routed page's barrier blocks the semantics painted before
-                                // it (title bar, rail, panels) up to the nearest container.
-                                : Semantics(container: true, child: child),
-                      ),
-                    ),
-                    if (layoutState.showBottomPanel)
-                      ResizeHandle(
-                        axis: ResizeHandleAxis.vertical,
-                        // The handle sits above the bottom panel, so dragging it up
-                        // (negative dy) should grow the panel -- hence the negation.
-                        onDelta: (dy) =>
-                            ref.read(layoutNotifierProvider.notifier).adjustBottomPanelHeight(-dy),
-                      ),
-                    if (layoutState.showBottomPanel)
-                      SizedBox(
-                        height: layoutState.bottomPanelHeight,
-                        child: const BottomPanel(),
-                      ),
-                  ],
+                child: LayoutBuilder(
+                  builder: (context, constraints) {
+                    // IDE-8: the bottom panel may not take the editor's last [kMinEditorHeight]
+                    // pixels. The height shown is clamped to the room this window has now, and the
+                    // notifier is told that room so drags stop there and a shorter window shrinks it.
+                    final room = constraints.maxHeight - (layoutState.showBottomPanel ? kResizeHandleExtent : 0);
+                    final bottomPanelHeight = clampBottomPanelHeight(
+                      layoutState.bottomPanelHeight,
+                      availableHeight: room,
+                    );
+                    final layoutNotifier = ref.read(layoutNotifierProvider.notifier);
+                    if (room.isFinite && layoutNotifier.bottomPanelAvailableHeight != room) {
+                      // Not during build: a provider may not change while the tree is being built.
+                      WidgetsBinding.instance.addPostFrameCallback((_) {
+                        if (context.mounted) layoutNotifier.setBottomPanelAvailableHeight(room);
+                      });
+                    }
+                    return Column(
+                      children: [
+                        Expanded(
+                          child: _EditorArea(
+                            showSettings: layoutState.showSettings,
+                            shows: (file: hasActiveTab, folder: hasFolder),
+                            child: hasActiveTab
+                                ? Column(
+                                    children: [
+                                      const EditorTabBar(),
+                                      const Expanded(child: CodeEditorView()),
+                                    ],
+                                  )
+                                : hasFolder
+                                    ? const EditorEmptyState()
+                                    // The routed page's barrier blocks the semantics painted before
+                                    // it (title bar, rail, panels) up to the nearest container.
+                                    : Semantics(container: true, child: child),
+                          ),
+                        ),
+                        if (layoutState.showBottomPanel)
+                          ResizeHandle(
+                            axis: ResizeHandleAxis.vertical,
+                            // The handle sits above the bottom panel, so dragging it up
+                            // (negative dy) should grow the panel -- hence the negation.
+                            onDelta: (dy) =>
+                                ref.read(layoutNotifierProvider.notifier).adjustBottomPanelHeight(-dy),
+                          ),
+                        if (layoutState.showBottomPanel)
+                          SizedBox(
+                            height: bottomPanelHeight,
+                            child: const BottomPanel(),
+                          ),
+                      ],
+                    );
+                  },
                 ),
               ),
               if (regions.secondaryDocked) ...[

@@ -218,10 +218,11 @@ void main() {
       expect(tester.widget(find.byKey(const Key('disconnect-a'))), isA<OutlinedButton>());
     });
 
-    testWidgets('one heading: the app bar, not a second title over the list', (tester) async {
+    testWidgets('one heading: the app bar says "Connected desktops", not a second title over the list', (tester) async {
       await pump(tester, const PairedComputers(computers: [PairedComputer(linkId: 'a', name: 'Desk', online: true)]));
-      expect(find.text(_en.engineerRcTitle), findsOneWidget);
-      expect(find.text(_en.engineerRcDesktops), findsNothing);
+      expect(find.descendant(of: find.byType(AppBar), matching: find.text(_en.engineerRcDesktops)), findsOneWidget);
+      expect(find.text(_en.engineerRcDesktops), findsOneWidget);
+      expect(find.text(_en.engineerRcTitle), findsNothing);
     });
 
     testWidgets('pairing is a card on the page, with Copy and the key laid out left to right', (tester) async {

@@ -324,6 +324,10 @@ command = ["python", "qa/contracts/run_schemathesis.py", "conformance", "User", 
 parser = "junit"
 requires = ["docker"]
 timeout_s = 3600
+# `--checks all` was OOMKilled at ~10.9 GiB on the 16 GiB nightly runner, starving the stack under
+# test. Capped, a blow-up kills only this container and is reported as OOMKilled (exit 137 and
+# container-diagnostics.json); it does not make the suite pass.
+memory = "6g"
 targets = ["AURA_QA_GATEWAY_URL"]
 env = { AURA_QA_GATEWAY_URL = "http://gateway-open:8000", AURA_QA_JWT_SECRET = "{jwt_secret}" }
 

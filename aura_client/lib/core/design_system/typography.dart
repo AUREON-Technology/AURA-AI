@@ -49,15 +49,22 @@ class AuraTypography {
   /// where a misread diff costs the most.
   static const String monoFamily = 'monospace';
 
-  /// Tried in order when [monoFamily] does not resolve: macOS/iOS, Windows,
-  /// most Linux distributions, then the two Courier spellings as a last
+  /// Tried in order when [monoFamily] does not resolve: macOS/iOS, Windows
+  /// (Cascadia Mono since Windows 11, Consolas before it), the common Linux
+  /// faces, then Courier New and the generic alias once more as a last
   /// resort before the proportional default.
+  ///
+  /// IDE-6: every monospace call site, `lib/desktop` included, goes through
+  /// [monoFamily] and this list; `test/desktop/monospace_font_test.dart`
+  /// fails on a bare Courier family anywhere under `lib/`.
   static const List<String> monoFallback = <String>[
     'Menlo',
+    'Cascadia Mono',
     'Consolas',
     'DejaVu Sans Mono',
+    'Liberation Mono',
     'Courier New',
-    'Courier',
+    'monospace',
   ];
 
   /// Inline code, file paths, commands, diff bodies — anything where the

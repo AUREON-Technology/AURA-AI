@@ -620,6 +620,17 @@ class AuthNotifier extends AsyncNotifier<UserProfile?> {
     final result = await ref.read(accountClientProvider).deleteAccount();
     // From here the account is gone on the server: whatever fails locally, this ends signed
     // out, and the result is still returned, so the screen does not say "not deleted".
+    // First the sign-in account behind it: the Firebase user, and Apple's tokens where the
+    // person signed in with Apple. Best effort -- when Firebase wants a recent sign-in, or
+    // anything else goes wrong, this device still signs out cleanly below.
+    try {
+      final removal = await _identity.deleteCurrentUser();
+      if (removal != IdentityDeletion.deleted && removal != IdentityDeletion.noUser) {
+        debugPrint("[Auth] the sign-in account was not deleted (${removal.name}); signing out");
+      }
+    } catch (e) {
+      debugPrint("[Auth] deleting the sign-in account failed, signing out: $e");
+    }
     state = const AsyncValue.loading();
     try {
       ref.read(undoableDeletesProvider.notifier).discardAll();

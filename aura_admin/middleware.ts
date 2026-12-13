@@ -1,6 +1,7 @@
 import { type NextRequest, NextResponse } from "next/server";
 
 import { accessExpired } from "@/lib/access-expiry";
+import { CONSOLE_PATH_HEADER, consolePathOf, loginPathFor } from "@/lib/next-path";
 import { type RotatedTokens, refreshAtGateway, singleFlightRefresh } from "@/lib/refresh";
 import { frameAncestorsFor, pageContentSecurityPolicy } from "@/lib/security-headers";
 import { ACCESS_COOKIE, REFRESH_COOKIE, clearSessionCookies, setSessionCookies } from "@/lib/session";
@@ -76,11 +77,14 @@ export async function middleware(request: NextRequest) {
     frameAncestors: frameAncestorsFor(request.nextUrl.basePath),
   });
 
+  // The page being asked for, relative to the base path: where a sign-in returns to (ADM-2).
+  const here = consolePathOf(request.nextUrl);
   const gate = await sessionGate(request);
   if (gate.kind === "signed-out") {
     const login = request.nextUrl.clone();
-    login.pathname = "/login";
-    login.search = "";
+    const [pathname, search = ""] = loginPathFor(here).split("?");
+    login.pathname = pathname;
+    login.search = search ? `?${search}` : "";
     const response = NextResponse.redirect(login);
     clearSessionCookies(response.cookies);
     return response;
@@ -106,6 +110,9 @@ export async function middleware(request: NextRequest) {
     headers.set("cookie", request.cookies.toString());
   }
   headers.set("x-nonce", nonce);
+  // For the console layout's own redirect to /login (no session at all), which cannot read the URL.
+  // Set here, never taken from the browser: the layout still checks it with safeNextPath.
+  headers.set(CONSOLE_PATH_HEADER, here);
   headers.set("content-security-policy", csp);
   const response = NextResponse.next({ request: { headers } });
   response.headers.set("content-security-policy", csp);

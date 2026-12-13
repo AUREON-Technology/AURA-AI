@@ -141,12 +141,13 @@ void main() {
       List<ServerApproval> approvals = const [],
       PairedComputers? paired,
       _Files? files,
+      Widget? page,
     }) async {
       final fake = repo ?? _FakeRepo();
       final router = GoRouter(routes: [
         GoRoute(
           path: '/',
-          builder: (_, _) => const EngineerRemoteSessionPage(
+          builder: (_, _) => page ?? const EngineerRemoteSessionPage(
               sessionId: 's1', waitSeconds: 0, retryDelay: Duration(milliseconds: 20)),
         ),
         GoRoute(
@@ -291,6 +292,23 @@ void main() {
       await t.tap(find.byKey(const Key('remote-stop')));
       await t.pump();
       expect(repo.stops, 1);
+    });
+
+    testWidgets('a question from the file view is sent as the page opens, through the same send', (t) async {
+      final repo = await pump(t, page: const EngineerRemoteSessionPage(
+          sessionId: 's1', waitSeconds: 0, retryDelay: Duration(milliseconds: 20),
+          initialMessage: 'About the change to a.py: why?', sendInitial: true));
+      await t.pump();
+      expect(repo.sent, ['About the change to a.py: why?']);
+      expect(tester(t, 'remote-input'), isNull, reason: 'a sent message leaves the box');
+    });
+
+    testWidgets('a plain initial message only fills the box', (t) async {
+      final repo = await pump(t, page: const EngineerRemoteSessionPage(
+          sessionId: 's1', waitSeconds: 0, retryDelay: Duration(milliseconds: 20), initialMessage: 'draft'));
+      await t.pump();
+      expect(repo.sent, isEmpty);
+      expect(t.widget<TextField>(find.byKey(const Key('remote-input'))).controller!.text, 'draft');
     });
 
     testWidgets('an idle link says so, keeps the text, and Reconnect asks the link to reopen', (t) async {

@@ -3383,12 +3383,16 @@ def build_app(
         # Carried on the readiness payload too, so an operator reading a 503 can tell which
         # build produced it without a second request.
         health["release"] = container.settings.release.to_public_dict()
+        # The two reads below are independent and each bounded by SCRAPE_REFRESH_TIMEOUT_S, so they
+        # run at the same time: with the cache slow, a probe waits for the slower one, not both.
+        background, replicas = await asyncio.gather(
+            background_readiness(container), replica_readiness(container),
+        )
         # Informational only: a stopped background plane is an alert (ADR-074), not a reason to take
         # this gateway out of rotation, so it never touches ``healthy``.
-        health["background"] = await background_readiness(container)
+        health["background"] = background
         # ADR-075, informational like the block above. The replica ids stay out of this public
         # payload; the gauge and the alert carry the fact.
-        replicas = await replica_readiness(container)
         health["replicas"] = {k: v for k, v in replicas.items() if k in ("single", "other_age_s", "error")}
         return JSONResponse(
             status_code=200 if health["healthy"] else 503, content=health

@@ -70,6 +70,74 @@ def tokenize(text: str, *, keep_stopwords: bool = False) -> list[str]:
     return result
 
 
+# -- reranker-only English normalisation ----------------------------------------------------------
+#
+# Applied inside ``HeuristicReranker`` scoring only. The lexical index keeps ``tokenize``'s terms as
+# they are, so nothing indexed needs rebuilding; Arabic tokens arrive already light-stemmed and pass
+# through unchanged.
+
+#: Question words: a question says "what" where its answer never does, so counting them as query
+#: terms only lowers every passage's coverage. Not added to ``_STOPWORDS``: BM25 would then drop them
+#: from the index too, and the IDF term already discounts them there.
+_INTERROGATIVES = frozenset("what which who whom whose when where why how".split())
+
+_ASCII_WORD = re.compile(r"[a-z]+")
+_VOWELS = frozenset("aeiouy")
+
+
+def _has_vowel(stem: str) -> bool:
+    return any(c in _VOWELS for c in stem)
+
+
+def english_light_stem(token: str) -> str:
+    """A deliberately conservative English suffix stripper for reranking (not Porter).
+
+    It only has to make a query's word and a passage's word meet ("meal"/"meals",
+    "cap"/"capped", "reimbursement"/"reimburses", "daily"/"day"), and both sides go through it, so
+    an odd stem ("family" -> "famy") is harmless; what it must not do is fold unrelated words
+    together, so each rule keeps a stem of at least three or four letters. Only plain lowercase
+    ASCII words of four or more letters are touched: identifiers (``AURA-4419``, ``v2.1``), numbers
+    and Arabic pass through.
+    """
+    if len(token) < 4 or not _ASCII_WORD.fullmatch(token):
+        return token
+    word = token
+    # 1. plurals and third person
+    if word.endswith("sses"):
+        word = word[:-2]
+    elif word.endswith("ies") and len(word) > 4:
+        word = word[:-3] + "y"
+    elif word.endswith(("ches", "shes", "xes", "zes")):
+        word = word[:-2]
+    elif word.endswith("s") and not word.endswith(("ss", "us", "is")):
+        word = word[:-1]                            # meals -> meal, days -> day; "status" stays
+    # 2. one derivational or inflectional suffix
+    verb_suffix = False
+    if word.endswith("ily") and len(word) >= 5:
+        word = word[:-3] + "y"                      # daily -> day, easily -> easy
+    elif word.endswith("ly") and len(word) - 2 >= 4:
+        word = word[:-2]                            # monthly -> month; "only", "early" stay
+    elif word.endswith("ment") and len(word) - 4 >= 4 and _has_vowel(word[:-4]):
+        word = word[:-4]                            # reimbursement -> reimburse; "comment" stays
+    elif word.endswith("ing") and len(word) - 3 >= 3 and _has_vowel(word[:-3]):
+        word, verb_suffix = word[:-3], True         # booking -> book; "thing", "king" stay
+    elif word.endswith("ed") and not word.endswith("eed") and len(word) - 2 >= 3 and _has_vowel(word[:-2]):
+        word, verb_suffix = word[:-2], True         # approved -> approv; "need", "bed" stay
+    # 3. undouble the consonant -ed/-ing doubled (capped -> cap), except l, s, z ("called", "passed")
+    if (verb_suffix and len(word) >= 3 and word[-1] == word[-2]
+            and word[-1] not in _VOWELS and word[-1] not in "lsz"):
+        word = word[:-1]
+    # 4. a final silent e, so "reimburse", "reimbursed" and "reimbursing" meet
+    if word.endswith("e") and not word.endswith("ee") and len(word) - 1 >= 4:
+        word = word[:-1]
+    return word
+
+
+def _rerank_terms(text: str) -> list[str]:
+    """``tokenize``'s terms without question words, with English words light-stemmed."""
+    return [english_light_stem(t) for t in tokenize(text) if t not in _INTERROGATIVES]
+
+
 class BM25Index:
     """Okapi BM25 over an in-process corpus, as an inverted index sharded by group.
 
@@ -302,13 +370,15 @@ class HeuristicReranker:
     async def rerank(
         self, query: str, documents: Sequence[str], *, top_k: int | None = None
     ) -> list[tuple[int, float]]:
-        query_terms = set(tokenize(query))
+        # Question words dropped and English words light-stemmed on both sides (``_rerank_terms``);
+        # the lexical index is untouched by this, so changing it needs no reindex.
+        query_terms = set(_rerank_terms(query))
         if not query_terms:
             return [(i, 0.0) for i in range(len(documents))][: top_k or len(documents)]
 
         scored: list[tuple[int, float]] = []
         for index, document in enumerate(documents):
-            tokens = tokenize(document)
+            tokens = _rerank_terms(document)
             if not tokens:
                 scored.append((index, 0.0))
                 continue

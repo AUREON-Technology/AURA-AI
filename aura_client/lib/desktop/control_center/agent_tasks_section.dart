@@ -268,7 +268,7 @@ class _TaskCard extends StatelessWidget {
               padding: const EdgeInsets.only(top: AuraSpacing.xs),
               child: Text(
                 task.diffStat!.trim().isEmpty ? context.l10n.controlCenterNoChanges : task.diffStat!.trim(),
-                style: TextStyle(color: palette.textSecondary, fontSize: 11, fontFamily: 'Courier'),
+                style: TextStyle(color: palette.textSecondary, fontSize: 11, fontFamily: AuraTypography.monoFamily, fontFamilyFallback: AuraTypography.monoFallback),
               ),
             ),
           if (hasConflict)
@@ -287,7 +287,7 @@ class _TaskCard extends StatelessWidget {
                     style: TextStyle(color: palette.warning, fontSize: 11, fontWeight: FontWeight.w600),
                   ),
                   for (final file in conflictedFiles)
-                    Text('  $file', style: TextStyle(color: palette.warning, fontSize: 11, fontFamily: 'Courier')),
+                    Text('  $file', style: TextStyle(color: palette.warning, fontSize: 11, fontFamily: AuraTypography.monoFamily, fontFamilyFallback: AuraTypography.monoFallback)),
                 ],
               ),
             ),

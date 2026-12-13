@@ -182,14 +182,14 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get onboardingPrivacyBody =>
-      'Nothing is processed on this phone. Your documents, memories and files are only read by AI models AURA runs itself. The exception is the Engineer: once you agree in the app, the messages you send it, the files it opens and the output of the commands it runs go to Claude, an AI model run by Anthropic. Other messages may be answered by an approved hosted AI provider, if the server’s operator allows it.';
+      'Nothing is processed on this device. Your documents, memories and files are only read by AI models AURA runs itself. The exception is the Engineer: once you agree in the app, the messages you send it, the files it opens and the output of the commands it runs go to Claude, an AI model run by Anthropic. Other messages may be answered by an approved hosted AI provider, if the server’s operator allows it.';
 
   @override
-  String get onboardingTourTitle => 'Today, Copilot, Life Hub, You';
+  String get onboardingTourTitle => 'Chats, Code, Tasks and Settings';
 
   @override
   String get onboardingTourBody =>
-      'Capture from anywhere. Browse tasks, calendar, finance, and health in Life Hub. Account tools live under You.';
+      'Find your chats, Code projects and tasks in the side menu. Ask Copilot is a tap away on most screens, and your account, memory and documents are under Settings.';
 
   @override
   String get onboardingSkip => 'Skip';
@@ -10097,6 +10097,95 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get settingsSectionAppearanceTheme => 'Theme';
+
+  @override
+  String get sideMenuTasks => 'Tasks';
+
+  @override
+  String get tasksViewTasks => 'View tasks';
+
+  @override
+  String get settingsTasksSubtitle =>
+      'Your to-dos, including the ones Copilot saves';
+
+  @override
+  String get settingsSectionLegal => 'Legal';
+
+  @override
+  String get legalLinkOpenFailed =>
+      'The page could not be opened. Check your browser and try again.';
+
+  @override
+  String get loginFirebaseUnavailable =>
+      'Sign-in isn\'t available on this build. Please update the app or try the web app.';
+
+  @override
+  String get passwordRequired => 'Enter your password.';
+
+  @override
+  String onboardingPageOf(int current, int total) {
+    return 'Page $current of $total';
+  }
+
+  @override
+  String get memoryAddTooltip => 'Add a memory';
+
+  @override
+  String get voiceLiveMicDenied =>
+      'Live voice needs the microphone. Allow it for AURA in your phone\'s settings, then tap Retry.';
+
+  @override
+  String get voiceLiveStartFailed =>
+      'Live voice couldn\'t start. Check your connection and try again.';
+
+  @override
+  String get automationsErrorGithubToken =>
+      'GitHub didn\'t accept the token. Check it and try again.';
+
+  @override
+  String get automationsErrorGithubNotFound =>
+      'GitHub couldn\'t find that repository, or the token can\'t see it.';
+
+  @override
+  String get automationsErrorTryAgain => 'Check your connection and try again.';
+
+  @override
+  String editorQuickOpenShortcut(String shortcut) {
+    return 'Quick open ($shortcut)';
+  }
+
+  @override
+  String get ideRemoteSignedOut =>
+      'You are signed out of AURA. Sign in again, then try once more.';
+
+  @override
+  String get ideRemoteForbidden =>
+      'This account is not allowed to use Remote Control.';
+
+  @override
+  String get ideRemoteLinkGone =>
+      'That phone is no longer linked. The list has been refreshed.';
+
+  @override
+  String get ideRemoteUnavailable =>
+      'Remote Control is not available on this AURA server.';
+
+  @override
+  String get ideRemoteTooManyLinks =>
+      'This account already has as many linked devices as it can. Unlink one, then try again.';
+
+  @override
+  String get ideRemoteError => 'Remote Control could not do that. Try again.';
+
+  @override
+  String ideRemoteUnlinkTitle(String phone) {
+    return 'Unlink $phone?';
+  }
+
+  @override
+  String ideRemoteUnlinkBody(String phone) {
+    return '$phone will no longer reach this computer, and what this IDE shared with it is removed. To link it again, pair with a new key from the phone.';
+  }
 
   @override
   String get toolStateRunning => 'Running';

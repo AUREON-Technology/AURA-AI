@@ -347,6 +347,9 @@ class Runner:
                    "-w", f"/work/{suite.cwd}".rstrip("/.")]
             if suite.network:
                 cmd += ["--network", suite.network]
+            if suite.memory:
+                # Swap capped to the same figure: the limit is the limit, not a slower path to it.
+                cmd += ["--memory", suite.memory, "--memory-swap", suite.memory]
             # Values travel in this process's environment, never on the recorded command line.
             values = {key: self._expand(value, "/out", "/work")
                       for key, value in {**passthrough, **suite.env}.items()}

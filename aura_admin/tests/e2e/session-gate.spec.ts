@@ -88,10 +88,17 @@ test("an invalid refresh token sends the page render to /login and clears both c
   await expireAccess(page);
   await page.context().addCookies([{ name: "aura_refresh", value: "not-a-live-token", url: app }]);
 
-  await page.goto("/providers");
-  await expect(page).toHaveURL(/\/login$/);
+  await page.goto("/providers?tab=circuits");
+  // ADM-2: the login page knows where the operator was, and a new sign-in goes back there.
+  await expect(page).toHaveURL(/\/login\?next=%2Fproviders%3Ftab%3Dcircuits$/);
   expect(await cookie(page, "aura_access")).toBeFalsy();
   expect(await cookie(page, "aura_refresh")).toBeFalsy();
+
+  await page.getByRole("button", { name: "Developer mock login" }).click();
+  await expect(page.getByRole("heading", { name: "Providers", level: 1 })).toBeVisible();
+  const back = new URL(page.url());
+  expect(back.pathname).toBe("/providers");
+  expect(back.search).toBe("?tab=circuits");
 });
 
 // middleware.ts and the /api/v3 proxy are bundled separately; they must still share one

@@ -124,8 +124,36 @@ void main() {
     expect(find.text('Privacy Policy'), findsNothing);
   });
 
-  test('LegalLinks refuses anything but https', () {
-    expect(LegalLinks.fromEnvironment().isEmpty, isTrue); // no --dart-define in tests
+  test('with no --dart-define, every build links the live policy page', () {
+    final links = LegalLinks.fromEnvironment();
+    expect(links.terms, Uri.parse('https://web.aureon-ai.tech/us#terms'));
+    expect(links.privacy, Uri.parse('https://web.aureon-ai.tech/us#privacy'));
+    expect(links.refund, Uri.parse('https://web.aureon-ai.tech/us#refund'));
+  });
+
+  test('LegalLinks refuses anything but https, and an empty address leaves the link out', () {
+    final links = LegalLinks.fromStrings(
+      terms: 'http://web.aureon-ai.tech/us#terms',
+      privacy: '',
+      refund: 'https:///no-host',
+    );
+    expect(links.isEmpty, isTrue);
+    expect(LegalLinks.fromStrings(terms: ' https://example.com/terms ').terms, Uri.parse('https://example.com/terms'));
+  });
+
+  testWidgets('a legal link at sign-up opens the page in the browser', (tester) async {
+    final opened = <Uri>[];
+    await tester.pumpWidget(_app(const Scaffold(body: LegalLinksText()), [
+      legalLinksProvider.overrideWithValue(LegalLinks.fromEnvironment()),
+      legalPageLauncherProvider.overrideWithValue((uri) async {
+        opened.add(uri);
+        return true;
+      }),
+    ]));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Refund Policy'));
+    await tester.pumpAndSettle();
+    expect(opened, [Uri.parse('https://web.aureon-ai.tech/us#refund')]);
   });
 
   test('a 409 owns_team_workspaces is AccountDeletionBlocked naming the teams', () async {

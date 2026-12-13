@@ -139,10 +139,10 @@ class AuraThemeV2 {
         filled: true,
         fillColor: palette.surfaceVariant,
         labelStyle: TextStyle(color: palette.textSecondary),
-        // Engineer hints take textDisabled (spec 4.1): a faded textSecondary is below AA there.
-        hintStyle: TextStyle(
-          color: inter ? palette.textDisabled : palette.textSecondary.withValues(alpha: 0.6),
-        ),
+        // Hints take textDisabled everywhere: Engineer's by its spec (4.1), phone and web's since
+        // MOB-11, where the faded textSecondary they had was about 3.2:1 on the field fill. On the
+        // navy fill textDisabled is 4.60:1 (dark) and 4.95:1 (light).
+        hintStyle: TextStyle(color: palette.textDisabled),
         contentPadding: const EdgeInsets.symmetric(
           horizontal: AuraSpacing.lg,
           vertical: AuraSpacing.lg,
@@ -151,9 +151,12 @@ class AuraThemeV2 {
           borderRadius: BorderRadius.circular(AuraRadius.md),
           borderSide: BorderSide.none,
         ),
+        // A field's edge has to be seen to be found (WCAG 1.4.11, 3:1). The navy border token is
+        // about 1.2:1 on the field fill; phone and web outline it in textDisabled instead, which
+        // is also the colour scheme's `outline` (MOB-11). The IDE keeps its own spec's border.
         enabledBorder: OutlineInputBorder(
           borderRadius: BorderRadius.circular(AuraRadius.md),
-          borderSide: BorderSide(color: palette.border, width: 1),
+          borderSide: BorderSide(color: inter ? palette.border : palette.textDisabled, width: 1),
         ),
         focusedBorder: OutlineInputBorder(
           borderRadius: BorderRadius.circular(AuraRadius.md),

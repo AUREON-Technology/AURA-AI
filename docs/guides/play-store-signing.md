@@ -33,6 +33,8 @@ Or env: `AURA_RELEASE_STORE_FILE`, `AURA_RELEASE_STORE_PASSWORD`, `AURA_RELEASE_
 
 If the store file is absent, `flutter run --release` still signs with the debug key so local smoke works. That APK cannot satisfy production Play Integrity.
 
+A store build sets `AURA_REQUIRE_RELEASE_SIGNING=true` (environment, or `-PAURA_REQUIRE_RELEASE_SIGNING=true`). Gradle then fails, naming what is missing, instead of signing with the debug key. Set it yourself for a local store build: `AURA_REQUIRE_RELEASE_SIGNING=true flutter build appbundle --release ...`.
+
 ## Play Console
 
 1. Create the app with package name `com.auraai.aura_client`.
@@ -45,7 +47,7 @@ If the store file is absent, `flutter run --release` still signs with the debug 
 Workflow `.github/workflows/release-apk.yml`:
 
 - `build-release-apk` — unsigned/debug-signed smoke APK (always).
-- `build-signed-aab` — store AAB only when all four secrets exist. `AURA_RELEASE_STORE_FILE` is the keystore **base64**. Missing secrets skip the AAB steps; the workflow still succeeds.
+- `build-signed-aab` — store AAB only when all four secrets exist. `AURA_RELEASE_STORE_FILE` is the keystore **base64**. Missing secrets skip the AAB steps; the workflow still succeeds. The AAB step sets `AURA_REQUIRE_RELEASE_SIGNING=true`, so a keystore that cannot be used fails the build rather than producing a debug-signed bundle. `client-ci.yml`'s `build-android` gate does not set it.
 
 ```bash
 base64 -w0 aura-upload.jks   # paste into the GitHub secret

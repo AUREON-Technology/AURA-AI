@@ -47,6 +47,9 @@ class ResizeHandle extends StatefulWidget {
   State<ResizeHandle> createState() => _ResizeHandleState();
 }
 
+/// How thick the handle is across its axis: the room it takes between the two panels.
+const double kResizeHandleExtent = 5;
+
 /// Pixels a key press or a screen reader's increase/decrease moves the divider; Shift moves
 /// [_bigStep].
 const double _keyStep = 16;
@@ -139,8 +142,8 @@ class _ResizeHandleState extends State<ResizeHandle> {
         onVerticalDragEnd: _isHorizontal ? null : (_) => _endDrag(),
         onVerticalDragCancel: _isHorizontal ? null : _endDrag,
         child: SizedBox(
-          width: _isHorizontal ? 5 : null,
-          height: _isHorizontal ? null : 5,
+          width: _isHorizontal ? kResizeHandleExtent : null,
+          height: _isHorizontal ? null : kResizeHandleExtent,
           child: Center(child: line),
         ),
       ),

@@ -121,6 +121,15 @@ async def connect(request: Request, user_info: dict = Depends(verify_access_toke
     return {"authorize_url": f"https://github.com/login/oauth/authorize?{query}"}
 
 
+#: The pages below are the one HTML this API serves to a browser. They load nothing, run no script,
+#: carry one inline ``style`` attribute and post one form to this same origin, so the policy allows
+#: exactly that. ``SecurityHeadersMiddleware`` never overwrites a header a route set.
+PAGE_CSP = (
+    "default-src 'none'; style-src 'unsafe-inline'; form-action 'self'; "
+    "frame-ancestors 'none'; base-uri 'none'"
+)
+
+
 def _page(title: str, body: str, *, status_code: int = 200) -> HTMLResponse:
     # no-store: the confirmation page carries the OAuth code in its form.
     return HTMLResponse(
@@ -128,7 +137,10 @@ def _page(title: str, body: str, *, status_code: int = 200) -> HTMLResponse:
         "<body style=\"font-family: sans-serif; text-align: center; padding-top: 4rem;\">"
         f"<h2>{html.escape(title)}</h2>{body}</body></html>",
         status_code=status_code,
-        headers={"Cache-Control": "no-store", "Referrer-Policy": "no-referrer"},
+        headers={
+            "Cache-Control": "no-store", "Referrer-Policy": "no-referrer",
+            "Content-Security-Policy": PAGE_CSP,
+        },
     )
 
 

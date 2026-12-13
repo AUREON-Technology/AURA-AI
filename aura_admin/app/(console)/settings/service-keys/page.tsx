@@ -12,6 +12,7 @@ import { Field, Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Table, TableBody, TableCell, TableEmpty, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { api } from "@/lib/api";
+import { formatMoment } from "@/lib/dates";
 import { useI18n } from "@/lib/i18n/context";
 import type { MessageKey } from "@/lib/i18n";
 import type { IssuedServiceKey, ServiceKey } from "@/lib/types";
@@ -33,10 +34,6 @@ const ROUTES: { route: string; label: MessageKey }[] = [
 const DEFAULT_ROUTES = ["POST /api/v3/chat"];
 /** ServiceKey's name rule (aura_core/domain/service_keys.py): a lower-case slug, 2 to 48 characters. */
 const NAME = /^[a-z][a-z0-9-]{1,47}$/;
-
-function day(iso: string | null): string {
-  return iso ? iso.slice(0, 10) : "—";
-}
 
 /** The one-time token, kept in this component's memory only: never storage, a URL or a log. */
 function TokenPanel({ issued, onDismiss }: { issued: IssuedServiceKey; onDismiss: () => void }) {
@@ -86,7 +83,7 @@ function TokenPanel({ issued, onDismiss }: { issued: IssuedServiceKey; onDismiss
 }
 
 export default function ServiceKeysPage() {
-  const { t, errorText } = useI18n();
+  const { t, errorText, lang } = useI18n();
   const [keys, setKeys] = useState<ServiceKey[] | null>(null);
   const [error, setError] = useState<unknown>(null);
   const [issued, setIssued] = useState<IssuedServiceKey | null>(null);
@@ -227,7 +224,7 @@ export default function ServiceKeysPage() {
               </TableCell>
               <TableCell className="align-top">{t("serviceKeys.perMinute", { n: key.rate_per_minute })}</TableCell>
               <TableCell className="align-top">
-                <div>{day(key.created_at)}</div>
+                <div>{formatMoment(key.created_at, lang)}</div>
                 <div className="text-[12px] text-muted">{key.created_by}</div>
               </TableCell>
               <TableCell className="align-top">
@@ -235,7 +232,7 @@ export default function ServiceKeysPage() {
                   <>
                     <Badge tone="bad" dot>{t("serviceKeys.revoked")}</Badge>
                     <div className="mt-1 text-[12px] text-muted">
-                      {t("serviceKeys.revokedOn", { date: day(key.revoked_at), by: key.revoked_by ?? "—" })}
+                      {t("serviceKeys.revokedOn", { date: formatMoment(key.revoked_at, lang), by: key.revoked_by ?? "—" })}
                     </div>
                   </>
                 ) : (

@@ -57,6 +57,17 @@ List<Object> remoteDisplayItems(List<RemoteEvent> events) {
   return items;
 }
 
+/// What opening a remote session can carry as the route's `extra` besides a plain message: the file
+/// view's "Ask Aura about this change" question, sent as the page opens.
+class RemoteSessionStart {
+  const RemoteSessionStart({required this.message, required this.send});
+
+  final String message;
+
+  /// True sends [message] as the page opens; false only puts it in the message box.
+  final bool send;
+}
+
 class EngineerRemoteSessionPage extends ConsumerStatefulWidget {
   const EngineerRemoteSessionPage({
     super.key,
@@ -64,12 +75,15 @@ class EngineerRemoteSessionPage extends ConsumerStatefulWidget {
     this.waitSeconds = 20,
     this.retryDelay = const Duration(seconds: 2),
     this.initialMessage,
+    this.sendInitial = false,
   });
 
   final String sessionId;
 
-  /// Put in the message box on opening (not sent): "Ask Aura about this change" from the file view.
+  /// Put in the message box on opening, and sent at once when [sendInitial] (the file view's
+  /// "Ask Aura about this change"). A send the session refuses leaves it in the box.
   final String? initialMessage;
+  final bool sendInitial;
 
   /// How long the server may hold a request open waiting for news (0 to 25).
   final int waitSeconds;
@@ -105,6 +119,9 @@ class _EngineerRemoteSessionPageState extends ConsumerState<EngineerRemoteSessio
     WidgetsBinding.instance.addObserver(this);
     _controller.text = widget.initialMessage ?? '';
     unawaited(_load());
+    // Through the page's own send path, so a refusal (offline computer, Remote Control off) is shown
+    // the same way and the question stays in the box to send again.
+    if (widget.sendInitial && _controller.text.trim().isNotEmpty) unawaited(Future.microtask(_send));
   }
 
   @override

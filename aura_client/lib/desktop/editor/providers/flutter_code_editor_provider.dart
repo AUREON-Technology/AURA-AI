@@ -383,7 +383,8 @@ class _FlutterCodeEditorWidgetState extends State<FlutterCodeEditorWidget> {
     return CodeThemeData(
       styles: {
         'root': TextStyle(
-          fontFamily: 'Courier',
+          fontFamily: AuraTypography.monoFamily,
+          fontFamilyFallback: AuraTypography.monoFallback,
           fontSize: 13,
           color: palette.textPrimary,
         ),
@@ -414,7 +415,7 @@ class _FlutterCodeEditorWidgetState extends State<FlutterCodeEditorWidget> {
         // `fullText`, the whole document, rather than what the field shows, as a second guard.
         gutterStyle: const GutterStyle(showFoldingHandles: false),
         onChanged: (_) => widget.onTextChange(documentTextOf(_codeController)),
-        textStyle: const TextStyle(fontFamily: 'Courier', fontSize: 13),
+        textStyle: const TextStyle(fontFamily: AuraTypography.monoFamily, fontFamilyFallback: AuraTypography.monoFallback, fontSize: 13),
         expands: true,
       ),
     );

@@ -79,8 +79,8 @@ export const ar: Dictionary = {
   "pricing.saleTitle": "بدء عرض",
   "pricing.saleWord": "بدء",
   "pricing.percent": "نسبة الخصم (من 1 إلى 90)",
-  "pricing.starts": "يبدأ",
-  "pricing.ends": "ينتهي",
+  "pricing.startsIn": "يبدأ ({zone})",
+  "pricing.endsIn": "ينتهي ({zone})",
   "pricing.percentInvalid": "أدخل نسبة صحيحة من 1 إلى 90. لأكثر من ذلك، حدّد الخطة يدويًا.",
   "pricing.windowInvalid": "اختر بداية ونهاية، على أن تكون النهاية بعد البداية.",
   "pricing.cancelSale": "إلغاء العرض",
@@ -135,6 +135,14 @@ export const ar: Dictionary = {
   "route.errorRef": "رقم للبلاغ: {digest}",
   "route.retry": "جرّب تاني",
   "route.home": "روح للنظرة العامة",
+  "notFound.title": "الصفحة دي مش موجودة",
+  "notFound.body": "ممكن العنوان مكتوب غلط، أو الصفحة اتنقلت. كل حاجة في الكونسول توصلها من النظرة العامة.",
+  "stepUp.title": "تسجيل دخول جديد",
+  "stepUp.working": "بنكمّل تسجيل الدخول…",
+  "stepUp.done": "تم تسجيل الدخول. الشباك ده هيقفل لوحده؛ لو فضل مفتوح اقفله وارجع للكونسول.",
+  "stepUp.failed": "Google ما رجّعش تسجيل دخول. اقفل الشباك ده وجرّب التغيير تاني من الكونسول.",
+  "stepUp.noOpener":
+    "الشباك ده مش الكونسول اللي فتحه، فمفيش حد نسلّمه تسجيل الدخول. اقفله وابدأ التغيير من الكونسول.",
   "confirm.mismatch": "اكتب {text} علشان تأكد. ده هيتسجّل في سجل المراجعة.",
   "confirm.auditNote": "ده هيتسجّل في سجل المراجعة.",
   "confirm.typeLabel": "اكتب {text}",
@@ -168,6 +176,12 @@ export const ar: Dictionary = {
   "login.devMock": "دخول تجريبي (Developer)",
   "login.superMock": "دخول تجريبي (SuperAdmin)",
   "login.fine": "أي تغيير بتأكده هنا بيتسجّل في سجل المراجعة.",
+  "login.signingIn": "بنسجّل دخولك…",
+  "login.googleLoading": "بنحمّل تسجيل الدخول بـ Google…",
+  "login.googleFailed":
+    "تسجيل الدخول بـ Google ما اتحمّلش. اتأكد من الاتصال، أو إن مفيش حاجة بتمنع accounts.google.com، وبعدين اعمل reload للصفحة.",
+  "login.googleMissing":
+    "تسجيل الدخول بـ Google مش متظبط في الكونسول ده (مفيش Google client ID في الـ build)، فمحدش يقدر يدخل هنا لسه. اللي بيعمل deploy للكونسول يقدر يضيفه.",
   "login.roleRequired":
     "كونسول المشغّلين محتاج دور Admin، وحسابك دوره أقل. اطلب من SuperAdmin يديك Admin من صفحة الصلاحيات، وبعدين سجّل دخول تاني.",
 
@@ -318,6 +332,11 @@ export const ar: Dictionary = {
   "approvals.rejectLabel": "ارفض {id}",
   "approvals.rejectWord": "رفض",
   "approvals.superAdminDecides": "القرار للـ SuperAdmin",
+  "approvals.approveTitle": "موافقة على «{summary}»",
+  "approvals.rejectTitle": "رفض «{summary}»",
+  "approvals.noteLabel": "السبب (اختياري)",
+  "approvals.notePlaceholderApprove": "إيه اللي راجعته، علشان اللي يقرا سجل المراجعة",
+  "approvals.notePlaceholderReject": "ليه، علشان اللي طلبها يعرف يغيّر إيه",
 
   // Audit
   "audit.sub": "بيتضاف عليه بس (append-only). الـ arguments بتتسجّل digests، عمرها ما بتبقى محتوى المستخدم بالنص.",

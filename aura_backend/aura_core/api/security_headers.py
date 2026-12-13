@@ -46,6 +46,10 @@ DEFAULT_HEADERS: dict[str, str] = {
     "X-Frame-Options": "DENY",
     "Referrer-Policy": "strict-origin-when-cross-origin",
     "Permissions-Policy": "geolocation=(), microphone=(), camera=()",
+    # Another site may not load these responses no-cors (<img>, <script>, a no-cors fetch). The
+    # web app (web.aureon-ai.tech) and the console (console.aureon-ai.tech) are the same site as
+    # the API, so they still can; a CORS request is governed by CORS, not by this header.
+    "Cross-Origin-Resource-Policy": "same-site",
 }
 
 #: HSTS is conditional: it is meaningless over plaintext and actively harmful to a local

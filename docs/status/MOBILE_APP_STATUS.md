@@ -8,7 +8,29 @@ iOS:
 
 **Re-read against commit:** `b2e14c4` (2026-11-08) for every row dated 2026-11-07 or later (their live checks came first; the re-read confirmed that tree holds what they describe); older rows carry the commit they were checked at. Refresh this line whenever a row is re-verified (audit FSA-120).
 
-Evidence scale and refresh steps: [README.md](README.md).
+Evidence scale and refresh steps: [README.md](README.md). **Last updated 2026-12-13** (launch-gap fixes; see the 2026-12-13 update below).
+
+## Update 2026-12-13 (launch-gap fixes, branch `claude/app-launch-gaps`)
+
+Written for the docs PR that merges after the code PR; evidence is in that PR, nothing was re-run
+for this note, nothing seen on a device or live. Plan:
+[`production-gaps-2026-12-13_plan.md`](../plans/production-gaps-2026-12-13_plan.md).
+
+- **Tasks** has a route again (owner decision F-8), with side-menu, rail, Settings row and command
+  palette entries; the palette's calendar results are removed.
+- **Legal links** default to `https://web.aureon-ai.tech/us` (`#terms`, `#privacy`, `#refund`), and
+  Settings has a Legal section.
+- A **Firebase start-up failure** is shown on the login screen instead of a silent app.
+- **Android store release** fails without the signing secrets (`AURA_REQUIRE_RELEASE_SIGNING`, AAB
+  step only) instead of falling back to the debug key.
+- After **account deletion**, the Firebase user is deleted, and Apple tokens are revoked on iOS/macOS.
+- MOB-4 the sign-in form keeps typed text; MOB-6 onboarding copy; MOB-3 Add-memory tooltip; MOB-7
+  Usage page restyled with Retry; MOB-8/9 plain localized errors and a live-voice Retry; MOB-11
+  input hint/border contrast (dark 4.60:1, light 4.95:1); MOB-12 Goals/Projects app bars.
+- An **Ask Aura** pill on the Engineer file view; the Remote Control page is titled **Connected
+  desktops**.
+
+**Still open:** the required Assurance suite `mobile-journeys` has never run (owner devices/infra).
 
 ## Update 2026-12-13 (tool chips with outcomes, Settings Tools page; branch `Anas/tool-chips-ui-changes-b78491`)
 
@@ -295,8 +317,10 @@ Still open, needs the owner (cannot be done from the repo):
 - **Sign in with Apple** (Apple 4.8: Google is the only sign-in). Needs an Apple Services ID and a
   backend token-exchange route; not started.
 - **A privacy policy URL** (both stores; none exists in the repo), the Play Data Safety form, a
-  web account-deletion URL for Play, App Privacy answers.
-- **Android signing:** the `AURA_RELEASE_*` secrets (without them the AAB job skips) and the Play
+  web account-deletion URL for Play, App Privacy answers. *2026-12-13:* the app's legal links now
+  default to `https://web.aureon-ai.tech/us`; the store forms and a lawyer's review stay the owner's.
+- **Android signing:** the `AURA_RELEASE_*` secrets (without them the AAB job skips; *2026-12-13:*
+  with `AURA_REQUIRE_RELEASE_SIGNING` the AAB step fails instead) and the Play
   app-signing SHA-1 registered for Google sign-in.
 - **Crash reporting:** none is wired; choosing a service is a privacy decision.
 
@@ -405,6 +429,8 @@ capability rows below that cite those findings as open describe `dc87beb`; treat
      (2026-11-16), but the values are empty until the owner creates the iOS OAuth client. Until
      then Google sign-in on iOS fails.
    - ~~`NSFaceIDUsageDescription` is missing~~: added on 2026-11-14.
+10. **`mobile-journeys` Assurance suite never run** (2026-12-13): it is a required suite and needs
+    owner devices or infrastructure.
 
 **Fixed on PR #185 (TESTED locally: analyze clean, 430 passed / 3 skipped; not merged):**
 F-11 (pull runs even when push fails; outbox records attempts and last error, Drift schema 13),
@@ -425,6 +451,9 @@ cleanly, but its CI runs died during the old runner outage, and it has not been 
   the cursor. It is the only `aura_client` commit in that window.
 - Backend changes that matter to mobile: `2d42388` (role re-resolved on refresh) and `19244e6`
   (memory decay).
+- 2026-12-13, `claude/app-launch-gaps`: Tasks route, legal links, Firebase start-up error, release
+  signing gate, Firebase/Apple clean-up after deletion, MOB-3/4/6/7/8/9/11/12 (see the 2026-12-13
+  update at the top).
 
 ## Next steps
 

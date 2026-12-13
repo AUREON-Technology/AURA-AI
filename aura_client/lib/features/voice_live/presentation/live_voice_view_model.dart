@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:uuid/uuid.dart';
 
@@ -16,6 +17,20 @@ import 'package:aura_client/features/chat/data/turn_meta.dart';
 import 'package:aura_client/features/voice_live/data/live_voice_history.dart';
 import 'package:aura_client/features/voice_live/presentation/live_voice_state.dart';
 import 'package:aura_client/l10n/l10n.dart';
+
+/// What the live voice screen says when a session cannot start or its socket breaks (MOB-8): plain
+/// words in the language on screen. The exception's own text goes to the debug log only.
+String liveVoiceFailureMessage(Object error) {
+  if (kDebugMode) debugPrint('[LiveVoice] $error');
+  final l10n = currentL10n;
+  return switch (error) {
+    MicPermissionDenied() => l10n.voiceLiveMicDenied,
+    UnsupportedError() => l10n.voiceLiveUnsupported,
+    LiveVoiceSignedOut() => l10n.voiceSocketSessionExpired,
+    AuraApiError() => AuraFailure.from(error).message,
+    _ => l10n.voiceLiveStartFailed,
+  };
+}
 
 /// Calls the live-voice session is holding for confirmation. Separate from chat's
 /// [pendingConfirmationProvider] (UX-05): voice must neither show nor clear chat's pending calls,
@@ -131,7 +146,7 @@ class LiveVoiceViewModel extends Notifier<LiveVoiceState> {
       state = state.copyWith(sessionId: sessionId);
     } catch (e) {
       if (!identical(_socket, socket)) return;
-      await _fail(e.toString());
+      await _fail(liveVoiceFailureMessage(e));
     }
   }
 
@@ -162,7 +177,7 @@ class LiveVoiceViewModel extends Notifier<LiveVoiceState> {
       await mic.start(sampleRate: sampleRate);
     } catch (e) {
       _socket?.stop();
-      await _fail(e.toString());
+      await _fail(liveVoiceFailureMessage(e));
       return;
     }
     if (!identical(_mic, mic)) return;
@@ -349,6 +364,10 @@ class LiveVoiceViewModel extends Notifier<LiveVoiceState> {
             details: details,
           )).message,
         );
+      case LiveErrorFrame(:final error, :final message) when error == 'socket':
+        // The socket's own stream error: `message` is the exception's text, never shown (MOB-8).
+        if (kDebugMode) debugPrint('[LiveVoice] socket error: $message');
+        state = state.copyWith(error: currentL10n.voiceSocketDisconnected);
       case LiveErrorFrame(:final message):
         state = state.copyWith(error: message);
       case LivePlaybackHintFrame(:final sampleRate):

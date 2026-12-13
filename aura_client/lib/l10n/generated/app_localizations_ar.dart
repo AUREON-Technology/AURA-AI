@@ -182,14 +182,14 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String get onboardingPrivacyBody =>
-      'مفيش حاجة بتتعالج على الموبايل ده. مستنداتك وذكرياتك وملفاتك مبيقراهاش غير نماذج ذكاء اصطناعي AURA مشغّلها بنفسه. الاستثناء هو المهندس: بعد ما توافق في التطبيق، الرسايل اللي بتبعتها له، والملفات اللي بيفتحها، ونتيجة الأوامر اللي بيشغّلها بتروح لـ Claude، وده نموذج ذكاء اصطناعي بتشغّله Anthropic. الرسايل التانية ممكن يرد عليها مزوّد ذكاء اصطناعي خارجي معتمد، لو مشغّل السيرفر سامح بكده.';
+      'مفيش حاجة بتتعالج على الجهاز ده. مستنداتك وذكرياتك وملفاتك مبيقراهاش غير نماذج ذكاء اصطناعي AURA مشغّلها بنفسه. الاستثناء هو المهندس: بعد ما توافق في التطبيق، الرسايل اللي بتبعتها له، والملفات اللي بيفتحها، ونتيجة الأوامر اللي بيشغّلها بتروح لـ Claude، وده نموذج ذكاء اصطناعي بتشغّله Anthropic. الرسايل التانية ممكن يرد عليها مزوّد ذكاء اصطناعي خارجي معتمد، لو مشغّل السيرفر سامح بكده.';
 
   @override
-  String get onboardingTourTitle => 'النهارده، Copilot، حياتي، أنا';
+  String get onboardingTourTitle => 'المحادثات والكود والمهام والإعدادات';
 
   @override
   String get onboardingTourBody =>
-      'سجّل من أي مكان. تصفّح المهام والتقويم والماليات والصحة في «حياتي». أدوات الحساب موجودة تحت «أنا».';
+      'محادثاتك ومشاريع الكود ومهامك في القايمة الجانبية. «اسأل Copilot» على بُعد لمسة في أغلب الشاشات، وحسابك وذاكرتك ومستنداتك تحت «الإعدادات».';
 
   @override
   String get onboardingSkip => 'تخطّي';
@@ -10091,6 +10091,96 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String get settingsSectionAppearanceTheme => 'الألوان';
+
+  @override
+  String get sideMenuTasks => 'المهام';
+
+  @override
+  String get tasksViewTasks => 'اعرض المهام';
+
+  @override
+  String get settingsTasksSubtitle =>
+      'الحاجات اللي عليك تعملها، ومعاها اللي Copilot بيحفظه';
+
+  @override
+  String get settingsSectionLegal => 'الشروط والسياسات';
+
+  @override
+  String get legalLinkOpenFailed =>
+      'مقدرناش نفتح الصفحة. راجع المتصفح وجرب تاني.';
+
+  @override
+  String get loginFirebaseUnavailable =>
+      'تسجيل الدخول مش متاح في النسخة دي. حدّث التطبيق أو جرّب نسخة الويب.';
+
+  @override
+  String get passwordRequired => 'اكتب الباسورد.';
+
+  @override
+  String onboardingPageOf(int current, int total) {
+    return 'صفحة $current من $total';
+  }
+
+  @override
+  String get memoryAddTooltip => 'ضيف ذكرى';
+
+  @override
+  String get voiceLiveMicDenied =>
+      'الصوت المباشر محتاج المايك. اسمح لـ AURA بيه من إعدادات الموبايل، وبعدين دوس «جرّب تاني».';
+
+  @override
+  String get voiceLiveStartFailed =>
+      'الصوت المباشر مقدرش يبدأ. اتأكد من الاتصال وجرّب تاني.';
+
+  @override
+  String get automationsErrorGithubToken =>
+      'GitHub مقبلش الـ token. راجعه وجرّب تاني.';
+
+  @override
+  String get automationsErrorGithubNotFound =>
+      'GitHub ملقاش الريبو ده، أو الـ token مالوش صلاحية يشوفه.';
+
+  @override
+  String get automationsErrorTryAgain => 'اتأكد من الاتصال وجرّب تاني.';
+
+  @override
+  String editorQuickOpenShortcut(String shortcut) {
+    return 'فتح سريع ($shortcut)';
+  }
+
+  @override
+  String get ideRemoteSignedOut =>
+      'تم تسجيل خروجك من AURA. سجّل الدخول مرة أخرى ثم حاول مجددًا.';
+
+  @override
+  String get ideRemoteForbidden =>
+      'هذا الحساب غير مسموح له باستخدام التحكم عن بُعد.';
+
+  @override
+  String get ideRemoteLinkGone =>
+      'هذا الهاتف لم يعد مرتبطًا. تم تحديث القائمة.';
+
+  @override
+  String get ideRemoteUnavailable =>
+      'التحكم عن بُعد غير متاح على خادم AURA هذا.';
+
+  @override
+  String get ideRemoteTooManyLinks =>
+      'هذا الحساب مرتبط بأقصى عدد مسموح من الأجهزة. ألغِ ربط واحد منها ثم حاول مجددًا.';
+
+  @override
+  String get ideRemoteError =>
+      'تعذّر على التحكم عن بُعد تنفيذ ذلك. حاول مجددًا.';
+
+  @override
+  String ideRemoteUnlinkTitle(String phone) {
+    return 'إلغاء ربط $phone؟';
+  }
+
+  @override
+  String ideRemoteUnlinkBody(String phone) {
+    return 'لن يتمكن $phone من الوصول إلى هذا الكمبيوتر بعد الآن، وسيُحذف ما شاركه هذا الـ IDE معه. لربطه مرة أخرى، استخدم مفتاحًا جديدًا من الهاتف.';
+  }
 
   @override
   String get toolStateRunning => 'شغّالة';

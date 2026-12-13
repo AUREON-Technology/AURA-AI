@@ -26,7 +26,8 @@
 }
 
 .plan-limits { margin: 0; padding-left: 20px; display: grid; gap: 6px; color: var(--muted); }
-.plan-card .tag { align-self: flex-start; margin-top: auto; }
+/* The plan's call to action, at the foot of the card: the site's .btn, sized for a card. */
+.plan-card .plan-cta { margin-top: auto; justify-content: center; padding: 12px 20px; font-size: 16px; }
 
 .visually-hidden {
   position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px;

@@ -61,6 +61,41 @@ def sample(containers: dict[str, str], peaks: dict[str, float], stop: threading.
                     peak(f"queue_{queue}_depth_peak", float(depth))
 
 
+def container_user() -> str:
+    """Who k6 runs as inside its container.
+
+    On a POSIX host it is the invoking user, so ``/out/result.json`` belongs to this process and
+    can be rewritten below; the output directory is this user's own, so k6 can write into it. As
+    root (the old ``--user 0``) k6 left a root-owned 0644 file, the rewrite raised PermissionError,
+    and every k6 suite ended "exit 1 with no failing test reported" with its thresholds passing.
+    Docker Desktop on Windows maps bind-mount ownership itself and has no ``getuid``: keep root.
+    """
+    if os.name == "posix":
+        return f"{os.getuid()}:{os.getgid()}"
+    return "0"
+
+
+def k6_command(out: Path) -> list[str]:
+    """The ``docker run`` argv. Values travel in the environment (``-e NAME``), never on it."""
+    command = ["docker", "run", "--rm", "--network", NETWORK, "--user", container_user(),
+               "-v", f"{QA / 'performance'}:/scripts:ro", "-v", f"{out}:/out"]
+    for name in ("TARGET", "MODE", "LIMITS", "AURA_QA_JWT_SECRET", "SOAK_DURATION"):
+        command += ["-e", name]
+    return [*command, K6, "run", "/scripts/scenarios.js"]
+
+
+def replace_text(path: Path, text: str) -> None:
+    """Write ``text`` to ``path`` through a new file renamed over it.
+
+    A rename needs write access to the directory, not to the old file, so a result left by a
+    container user other than this one (root on Windows hosts, or an older image) is still
+    replaced rather than failing the suite after k6 itself passed.
+    """
+    staging = path.with_name(f".{path.name}.tmp")
+    staging.write_text(text, encoding="utf-8")
+    os.replace(staging, path)
+
+
 def main(mode: str, out: Path) -> int:
     target = check_target(os.environ.get("AURA_QA_PERF_TARGET", "http://gateway-open:8000"))
     limits = tomllib.loads((QA / "config" / "thresholds.toml").read_text(encoding="utf-8"))["performance"][mode]
@@ -71,12 +106,8 @@ def main(mode: str, out: Path) -> int:
     sampler = threading.Thread(target=sample, args=(containers, peaks, stop), daemon=True)
     sampler.start()
     environment = {**os.environ, "TARGET": target, "MODE": mode, "LIMITS": json.dumps(limits)}
-    command = ["docker", "run", "--rm", "--network", NETWORK, "--user", "0",
-               "-v", f"{QA / 'performance'}:/scripts:ro", "-v", f"{out}:/out"]
-    for name in ("TARGET", "MODE", "LIMITS", "AURA_QA_JWT_SECRET", "SOAK_DURATION"):
-        command += ["-e", name]
     try:
-        code = subprocess.run([*command, K6, "run", "/scripts/scenarios.js"], env=environment).returncode
+        code = subprocess.run(k6_command(out), env=environment).returncode
     finally:
         stop.set()
         sampler.join(timeout=70)
@@ -85,7 +116,7 @@ def main(mode: str, out: Path) -> int:
         data = json.loads(result.read_text(encoding="utf-8"))
         data["metrics"]["resources"] = peaks
         data["metrics"]["limits"] = limits
-        result.write_text(json.dumps(data, indent=2), encoding="utf-8")
+        replace_text(result, json.dumps(data, indent=2))
     return code
 
 

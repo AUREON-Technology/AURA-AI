@@ -14,6 +14,7 @@ import { PageHeader } from "@/components/ui/page-header";
 import { Table, TableBody, TableCell, TableEmpty, TableHead, TableHeader, TableRow, TableSkeleton } from "@/components/ui/table";
 import { api, fetchMe } from "@/lib/api";
 import { StepUp } from "@/lib/control";
+import { formatDay, formatMoment } from "@/lib/dates";
 import { paymentsHref } from "@/lib/payments";
 import { useI18n } from "@/lib/i18n/context";
 import type { MessageKey } from "@/lib/i18n";
@@ -32,10 +33,6 @@ function statusTone(status: string) {
   if (status === "past_due" || status === "grace") return "warn" as const;
   if (status === "expired" || status === "canceled") return "bad" as const;
   return "neutral" as const;
-}
-
-function day(iso: string | null | undefined): string {
-  return iso ? iso.slice(0, 10) : "—";
 }
 
 function GraceAction({ row, onDone }: { row: Customer; onDone: (graceUntil: string) => void }) {
@@ -117,7 +114,7 @@ function VoidAction({ row, stepUp, onDone }: { row: Customer; stepUp: StepUp; on
 }
 
 export default function CustomersPage() {
-  const { t, errorText } = useI18n();
+  const { t, errorText, lang } = useI18n();
   const [allowed, setAllowed] = useState<boolean | null>(null);
   const [rows, setRows] = useState<Customer[]>([]);
   const [next, setNext] = useState<string | null>(null);
@@ -282,10 +279,10 @@ export default function CustomersPage() {
                     {row.provider === "manual" ? t("customers.providerManual") : row.provider}
                   </TableCell>
                   <TableCell>
-                    <div>{day(row.period_end)}</div>
+                    <div>{formatDay(row.period_end, lang)}</div>
                     {row.grace_until ? (
                       <div className="text-[12px] text-muted">
-                        {t("customers.graceUntil", { date: day(row.grace_until) })}
+                        {t("customers.graceUntil", { date: formatDay(row.grace_until, lang) })}
                       </div>
                     ) : null}
                   </TableCell>
@@ -294,7 +291,7 @@ export default function CustomersPage() {
                       <>
                         <div>{egp(row.last_payment.amount_piastres)}</div>
                         <div className="text-[12px] text-muted">
-                          {row.last_payment.status} · {day(row.last_payment.at)}
+                          {row.last_payment.status} · {formatMoment(row.last_payment.at, lang)}
                         </div>
                         {row.last_payment.method?.startsWith("OFFLINE:") ? (
                           <div className="text-[12px] text-muted">

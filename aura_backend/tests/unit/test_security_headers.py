@@ -34,7 +34,9 @@ _HIDDEN = (
     "Referrer-Policy",
     "Permissions-Policy",
     "Strict-Transport-Security",
+    "Cross-Origin-Resource-Policy",
 )
+_HOST_PROXY = _REPO_ROOT / "deploy" / "nginx" / "host-proxy.conf.example"
 
 
 def _client(container, **kw):
@@ -112,6 +114,54 @@ class TestHeaderFloor:
         await container.startup()
         with TestClient(build_app(container, authenticator=authenticator)) as client:
             assert "X-Frame-Options" not in client.get("/health/live").headers
+
+
+class TestCrossOriginResourcePolicy:
+    """Another site may not load an API response no-cors (an ``<img>``, a ``<script>``). Every AURA
+    browser front end is a subdomain of the API's own site, so ``same-site`` keeps them working."""
+
+    def test_the_floor_sends_same_site(self) -> None:
+        assert DEFAULT_HEADERS["Cross-Origin-Resource-Policy"] == "same-site"
+
+    async def test_the_web_app_origin_still_gets_a_cors_answer(self, container) -> None:
+        """web.aureon-ai.tech -> aureon-ai.tech is cross-origin but same-site. Its calls are CORS
+        requests, which CORP does not govern; the CORS answer and the new header arrive together."""
+        from fastapi.middleware.cors import CORSMiddleware
+        from fastapi.testclient import TestClient
+
+        from aura_core.api import Principal, build_app
+
+        async def authenticator(request):
+            return Principal(user_id=UserId("headers-caller"), role="Admin")
+
+        web = "https://web.aureon-ai.tech"
+        app = CORSMiddleware(build_app(container, authenticator=authenticator),
+                             allow_origins=[web], allow_credentials=True, allow_methods=["*"],
+                             allow_headers=["*"])
+        await container.startup()
+        with TestClient(app, base_url="https://aureon-ai.tech") as client:
+            preflight = client.options("/health/live", headers={
+                "Origin": web, "Access-Control-Request-Method": "GET",
+                "Access-Control-Request-Headers": "authorization"})
+            response = client.get("/health/live", headers={"Origin": web})
+
+        assert preflight.status_code == 200
+        assert preflight.headers["access-control-allow-origin"] == web
+        assert response.status_code == 200
+        assert response.headers["access-control-allow-origin"] == web
+        assert response.headers["cross-origin-resource-policy"] == "same-site"
+
+    @pytest.mark.parametrize("path", (_NGINX, _HOST_PROXY), ids=lambda p: p.name)
+    def test_nginx_sends_the_same_value_wherever_it_sends_the_floor(self, path: Path) -> None:
+        """Parity with the app: every server block that adds the floor adds this too, with the
+        app's value, so a response through nginx still carries exactly one."""
+        text = path.read_text(encoding="utf-8")
+        floor = len(re.findall(r"^    add_header Permissions-Policy ", text, re.M))
+        assert floor >= 1
+        corp = re.findall(r'^    add_header Cross-Origin-Resource-Policy "([^"]*)" always;', text, re.M)
+        assert corp == [DEFAULT_HEADERS["Cross-Origin-Resource-Policy"]] * floor
+        hidden = len(re.findall(r"^    proxy_hide_header Cross-Origin-Resource-Policy;", text, re.M))
+        assert hidden == floor
 
 
 class TestMetricsGate:

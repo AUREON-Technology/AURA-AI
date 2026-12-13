@@ -92,7 +92,7 @@ class _OutputPanelState extends ConsumerState<OutputPanel> {
                         padding: const EdgeInsets.symmetric(vertical: 1),
                         child: RichText(
                           text: TextSpan(
-                            style: const TextStyle(fontFamily: 'Courier', fontSize: 12),
+                            style: const TextStyle(fontFamily: AuraTypography.monoFamily, fontFamilyFallback: AuraTypography.monoFallback, fontSize: 12),
                             children: [
                               TextSpan(text: '$time  ', style: TextStyle(color: palette.textDisabled)),
                               TextSpan(

@@ -1,3 +1,4 @@
+import { loginPathFor, withoutBasePath } from "./next-path";
 import type { Me } from "./types";
 
 export class AuraApiError extends Error {
@@ -120,7 +121,9 @@ export async function api<T>(path: string, init: RequestInit = {}): Promise<T> {
     credentials: "same-origin",
   });
   if (response.status === 401) {
-    window.location.assign(`${basePath()}/login`);
+    // Back to this page after signing in again (ADM-2).
+    const here = `${withoutBasePath(window.location.pathname, basePath())}${window.location.search}`;
+    window.location.assign(`${basePath()}${loginPathFor(here)}`);
     throw new AuraApiError(401, "unauthenticated", "Session expired");
   }
   if (!response.ok) {

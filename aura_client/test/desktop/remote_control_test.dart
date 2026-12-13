@@ -1,3 +1,4 @@
+import 'package:aura_client/core/design_system/design_system.dart';
 import 'package:aura_client/core/network/aura_api_error.dart';
 import 'package:aura_client/desktop/remote/remote_control_client.dart';
 import 'package:aura_client/desktop/remote/remote_control_dialog.dart';
@@ -7,8 +8,9 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 class _FakeClient implements RemoteControlClient {
-  _FakeClient({this.failWith});
+  _FakeClient({this.failWith, this.unlinkFailWith});
   final AuraApiError? failWith;
+  final AuraApiError? unlinkFailWith;
   final List<String> accepted = [];
   final List<String> unlinked = [];
   final List<String> idleSet = [];
@@ -34,6 +36,7 @@ class _FakeClient implements RemoteControlClient {
 
   @override
   Future<void> unlink(String linkId) async {
+    if (unlinkFailWith != null) throw unlinkFailWith!;
     unlinked.add(linkId);
     list = const [];
   }
@@ -55,6 +58,47 @@ Future<void> _open(WidgetTester tester, _FakeClient client) async {
 }
 
 void main() {
+  group('remoteControlFailureText (IDE-15)', () {
+    final l10n = lookupAppLocalizations(const Locale('en'));
+    AuraApiError err(int? status, {String error = 'x', Map<String, dynamic> details = const {}}) =>
+        AuraApiError(error: error, message: 'raw server text', retryable: false, statusCode: status, details: details);
+
+    test('each failure has its own words', () {
+      final texts = {
+        'network': remoteControlFailureText(AuraApiError.unreachable(), l10n),
+        '401': remoteControlFailureText(err(401), l10n),
+        '403': remoteControlFailureText(err(403), l10n),
+        '404 link': remoteControlFailureText(err(404, details: {'link_id': 'l1'}), l10n),
+        '404 feature': remoteControlFailureText(err(404), l10n),
+        '409 switch': remoteControlFailureText(err(409, error: 'remote_control_disabled'), l10n),
+        '409 limit': remoteControlFailureText(err(409, details: {'reason': 'too_many_links'}), l10n),
+        'other': remoteControlFailureText(err(500), l10n),
+      };
+      expect(texts['network'], l10n.ideRemoteFailed);
+      expect(texts['401'], l10n.ideRemoteSignedOut);
+      expect(texts['403'], l10n.ideRemoteForbidden);
+      expect(texts['404 link'], l10n.ideRemoteLinkGone);
+      expect(texts['404 feature'], l10n.ideRemoteUnavailable);
+      expect(texts['409 switch'], l10n.hostdCodeRemoteControlDisabled);
+      expect(texts['409 limit'], l10n.ideRemoteTooManyLinks);
+      expect(texts['other'], l10n.ideRemoteError);
+      expect(texts.values.toSet(), hasLength(texts.length), reason: 'no two failures read the same');
+      expect(texts.values.where((t) => t.contains('raw server text')), isEmpty);
+    });
+
+    test('400 and 429 are about the key only when pairing', () {
+      expect(remoteControlFailureText(err(400), l10n, pairing: true), l10n.ideRemoteKeyInvalid);
+      expect(remoteControlFailureText(err(400), l10n), l10n.ideRemoteError);
+      expect(remoteControlFailureText(err(429), l10n, pairing: true), l10n.ideRemoteTooMany);
+      expect(remoteControlFailureText(err(429), l10n), l10n.coreApiErrorRateLimited);
+    });
+
+    test('a failure that is not an API error is "other", never "could not reach"', () {
+      expect(remoteControlFailureText(const FormatException('bad body'), l10n), l10n.ideRemoteError);
+      expect(remoteControlFailureText(err(null, error: 'client_error'), l10n), l10n.ideRemoteError);
+    });
+  });
+
   group('pairing key helpers', () {
     test('format as the person types', () {
       expect(formatPairingKey('a7'), 'A7');
@@ -130,15 +174,73 @@ void main() {
       expect(find.text('Phone paired.'), findsNothing);
     });
 
-    testWidgets('unlink removes the phone from the list', (tester) async {
+    testWidgets('unlink asks first, then removes the phone from the list', (tester) async {
       final client = _FakeClient()..list = const [LinkedPhone(linkId: 'l1', phoneName: 'Pixel')];
       await _open(tester, client);
       expect(find.text('Pixel'), findsOneWidget);
-      await tester.tap(find.text('Unlink'));
+      await tester.tap(find.byKey(const Key('unlink-l1')));
+      await tester.pumpAndSettle();
+      // IDE-15: one click no longer unlinks.
+      expect(client.unlinked, isEmpty);
+      expect(find.text('Unlink Pixel?'), findsOneWidget);
+
+      await tester.tap(find.widgetWithText(AuraButton, 'Unlink'));
       await tester.pumpAndSettle();
       expect(client.unlinked, ['l1']);
       expect(find.text('No phone is paired.'), findsOneWidget);
     });
+
+    testWidgets('cancelling the unlink keeps the phone', (tester) async {
+      final client = _FakeClient()..list = const [LinkedPhone(linkId: 'l1', phoneName: 'Pixel')];
+      await _open(tester, client);
+      await tester.tap(find.byKey(const Key('unlink-l1')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.widgetWithText(AuraButton, 'Cancel'));
+      await tester.pumpAndSettle();
+      expect(client.unlinked, isEmpty);
+      expect(find.text('Unlink Pixel?'), findsNothing);
+      expect(find.text('Pixel'), findsOneWidget);
+    });
+
+    testWidgets('an unlink that finds the link gone says so, not "Could not reach AURA"', (tester) async {
+      final client = _FakeClient(
+        unlinkFailWith: const AuraApiError(
+          error: 'not_found', message: 'link not found', retryable: false, statusCode: 404,
+          details: {'link_id': 'l1'},
+        ),
+      )..list = const [LinkedPhone(linkId: 'l1', phoneName: 'Pixel')];
+      await _open(tester, client);
+      await tester.tap(find.byKey(const Key('unlink-l1')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.widgetWithText(AuraButton, 'Unlink'));
+      await tester.pumpAndSettle();
+      expect(find.text('That phone is no longer linked. The list has been refreshed.'), findsOneWidget);
+      expect(find.textContaining('Could not reach AURA'), findsNothing);
+    });
+
+    for (final (name, error, text) in const [
+      ('signed out', AuraApiError(error: 'unauthorized', message: 'x', retryable: false, statusCode: 401),
+          'You are signed out of AURA. Sign in again, then try once more.'),
+      ('no answer', AuraApiError(error: 'unreachable', message: 'x', retryable: true),
+          'Could not reach AURA. Check your connection and try again.'),
+      ('too many devices',
+          AuraApiError(
+            error: 'conflict', message: 'x', retryable: false, statusCode: 409,
+            details: {'reason': 'too_many_links'},
+          ),
+          'This account already has as many linked devices as it can. Unlink one, then try again.'),
+    ]) {
+      testWidgets('pairing that fails as $name says so', (tester) async {
+        final client = _FakeClient(failWith: error);
+        await _open(tester, client);
+        await tester.enterText(find.byType(TextField), 'ZZZ9-99ZZ-Z999');
+        await tester.pump();
+        await tester.tap(find.widgetWithText(FilledButton, 'Pair phone'));
+        await tester.pumpAndSettle();
+        expect(find.byKey(const Key('remote-error')), findsOneWidget);
+        expect(find.text(text), findsOneWidget);
+      });
+    }
 
     testWidgets('an idle link says the phone reconnects with no new key, and the timeout can be changed', (tester) async {
       final client = _FakeClient()

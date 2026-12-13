@@ -10,6 +10,7 @@ import 'package:aura_client/core/routing/side_menu.dart' show ProfileInitialAvat
 import 'package:aura_client/core/routing/side_menu_scope.dart';
 import 'package:aura_client/features/auth/presentation/auth_provider.dart';
 import 'package:aura_client/features/auth/presentation/delete_account_confirmation.dart';
+import 'package:aura_client/features/auth/presentation/legal_links_text.dart';
 import 'package:aura_client/features/auth/presentation/sign_out_confirmation.dart';
 import 'package:aura_client/features/engineering/presentation/engineer_consent_tile.dart';
 import 'package:aura_client/features/notifications/notification_center.dart' show NotificationBellIcon;
@@ -208,6 +209,17 @@ class SettingsPage extends ConsumerWidget {
                       selected: _isOpen(context, '/automations'),
                       onTap: () => _open(context, '/automations'),
                     ),
+                  // The tasks Copilot saves (owner decision F-8). On the wide layout this row is
+                  // the page's way in beside the rail's shortcut; on a phone the side menu has one.
+                  if (_routed('/tasks'))
+                    AuraListTile(
+                      key: const Key('tasks-tile'),
+                      icon: Icons.task_alt,
+                      title: l10n.sideMenuTasks,
+                      subtitle: l10n.settingsTasksSubtitle,
+                      selected: _isOpen(context, '/tasks'),
+                      onTap: () => _open(context, '/tasks'),
+                    ),
                   // Projects and Goals had no way in once the Life tab left the app (UX-15).
                   if (_routed('/projects'))
                     AuraListTile(
@@ -322,6 +334,9 @@ class SettingsPage extends ConsumerWidget {
                       onTap: () => _open(context, '/analytics'),
                     ),
                 ]),
+                // The terms, privacy and refund policies, there to read again after sign-up (the
+                // stores and Fawry ask for them in the app). Each opens in the browser.
+                ..._section(l10n.settingsSectionLegal, _legalRows(context, ref)),
                 AuraSectionLabel(l10n.settingsSectionAbout),
                 const AuraCard(child: _AboutCard()),
                 // The design ends Settings with Sign out, in the danger colour. The profile page
@@ -345,6 +360,25 @@ class SettingsPage extends ConsumerWidget {
       ),
     ));
   }
+}
+
+/// A row for each legal page this build links (all three by default: the live policy page).
+List<Widget> _legalRows(BuildContext context, WidgetRef ref) {
+  final l10n = context.l10n;
+  final links = ref.watch(legalLinksProvider);
+  final palette = AuraPalette.of(context);
+  Widget row(String key, IconData icon, String title, Uri uri) => AuraListTile(
+        key: Key('settings-legal-$key'),
+        icon: icon,
+        title: title,
+        trailing: Icon(Icons.open_in_new, size: 18, color: palette.textDisabled),
+        onTap: () => openLegalPage(context, ref.read(legalPageLauncherProvider), uri),
+      );
+  return [
+    if (links.terms != null) row('terms', Icons.description_outlined, l10n.legalTerms, links.terms!),
+    if (links.privacy != null) row('privacy', Icons.privacy_tip_outlined, l10n.legalPrivacy, links.privacy!),
+    if (links.refund != null) row('refund', Icons.receipt_long_outlined, l10n.legalRefund, links.refund!),
+  ];
 }
 
 /// The person's initial, name and "Edit profile" at the top of Settings; opens the profile page

@@ -32,6 +32,8 @@
   --super: #c4b5fd;
   --brand-2: #8b5cf6;
   --brand-gradient: linear-gradient(135deg, #6366f1 0%, #8b5cf6 100%);
+  --brand-strong: #4f46e5;
+  --brand-2-strong: #6d28d9;
   --bg-hover: #2a2748;
   --line-strong: rgba(148, 163, 184, 0.26);
   --ok-text: #10b981;
@@ -67,6 +69,8 @@
     --super: #6d28d9;
     --brand-2: #8b5cf6;
     --brand-gradient: linear-gradient(135deg, #6366f1 0%, #8b5cf6 100%);
+    --brand-strong: #4f46e5;
+    --brand-2-strong: #6d28d9;
     --bg-hover: #e8edf5;
     --line-strong: rgba(15, 23, 42, 0.16);
     --ok-text: #065f46;
@@ -97,6 +101,9 @@
   --color-faint: var(--faint);
   --color-brand: var(--brand);
   --color-brand-2: var(--brand-2);
+  /* For white text on a gradient (DS-1): >= 4.5:1 at every stop, see button-contrast.spec.ts. */
+  --color-brand-strong: var(--brand-strong);
+  --color-brand-2-strong: var(--brand-2-strong);
   --color-accent: var(--accent);
   --color-ok: var(--ok);
   --color-warn: var(--warn);
@@ -257,6 +264,8 @@
   --super: #c4b5fd;
   --brand-2: #8b5cf6;
   --brand-gradient: linear-gradient(135deg, #6366f1 0%, #8b5cf6 100%);
+  --brand-strong: #4f46e5;
+  --brand-2-strong: #6d28d9;
   --bg-hover: #2a2748;
   --line-strong: rgba(148, 163, 184, 0.26);
   --ok-text: #10b981;
@@ -290,6 +299,8 @@
   --super: #6d28d9;
   --brand-2: #8b5cf6;
   --brand-gradient: linear-gradient(135deg, #6366f1 0%, #8b5cf6 100%);
+  --brand-strong: #4f46e5;
+  --brand-2-strong: #6d28d9;
   --bg-hover: #e8edf5;
   --line-strong: rgba(15, 23, 42, 0.16);
   --ok-text: #065f46;

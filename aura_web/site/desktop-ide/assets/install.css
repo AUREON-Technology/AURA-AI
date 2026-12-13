@@ -9,6 +9,10 @@
   --brand: #6366f1;
   --accent: #a5b4fc;
   --brand-gradient: linear-gradient(135deg, #6366f1 0%, #8b5cf6 100%);
+  /* Behind white text (.btn, the step numbers): #6366f1 -> #8b5cf6 is 4.47 -> 4.23:1 against white,
+     under WCAG AA. These stops (the console's --brand-strong pair) stay >= 6.29:1 along the whole
+     gradient and >= 5.5:1 under the hover's brightness(1.08) (DS-1). */
+  --brand-strong-gradient: linear-gradient(135deg, #4f46e5 0%, #6d28d9 100%);
   --warn-soft: rgba(245, 158, 11, 0.12);
   --warn-line: rgba(245, 158, 11, 0.45);
   --glow: 0 8px 24px rgba(99, 102, 241, 0.45);
@@ -39,9 +43,11 @@ body {
 .wrap { width: 100%; max-width: 760px; margin: 0 auto; padding: 0 16px; }
 
 .top { border-bottom: 1px solid var(--line); }
-.top-row { display: flex; align-items: center; justify-content: space-between; height: 60px; }
+/* At least 60px tall, and the links wrap under the brand on a narrow phone instead of running off
+   the edge (WEB-3). */
+.top-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 16px; min-height: 60px; padding: 10px 0; }
 .brand { display: inline-flex; align-items: center; gap: 10px; color: var(--text); text-decoration: none; font-weight: 700; letter-spacing: 0.04em; }
-.top-links { display: inline-flex; gap: 8px; align-items: center; }
+.top-links { display: inline-flex; flex-wrap: wrap; gap: 8px; align-items: center; }
 a.tag { text-decoration: none; }
 a.tag:hover, a.tag:focus-visible { color: inherit; border-color: currentColor; }
 .tag { font-size: 13px; color: var(--muted); border: 1px solid var(--line); border-radius: 999px; padding: 2px 12px; }
@@ -54,13 +60,20 @@ h1 { margin: 0 0 16px; font-size: clamp(32px, 6vw, 46px); line-height: 1.12; let
 .btn {
   display: inline-flex; align-items: center; gap: 10px;
   padding: 14px 24px; border-radius: 12px;
-  background: var(--brand-gradient); color: #fff; text-decoration: none;
+  background: var(--brand-strong-gradient); color: #fff; text-decoration: none;
   font-weight: 650; font-size: 17px; box-shadow: var(--glow);
 }
 .btn:hover { filter: brightness(1.08); }
+/* The download when it is not the right one for this visitor (not on Windows) or there is nothing
+   to download yet (WEB-6): a quiet outline instead of the gradient. install.js sets it. */
+.btn.btn-secondary { background: var(--bg-soft); color: var(--text); border: 1px solid var(--line); box-shadow: none; }
+.btn.btn-secondary:hover { filter: none; border-color: var(--accent); }
+.btn[aria-disabled="true"] { color: var(--muted); cursor: not-allowed; }
+.btn[aria-disabled="true"]:hover { border-color: var(--line); }
 .btn:focus-visible, .copy:focus-visible, a:focus-visible { outline: 3px solid var(--accent); outline-offset: 3px; }
 .file { color: var(--muted); font-family: ui-monospace, SFMono-Regular, Consolas, monospace; font-size: 14px; }
-.platform-note { margin: 20px 0 0; padding: 12px 16px; border-radius: 10px; background: var(--warn-soft); border: 1px solid var(--warn-line); }
+.platform-note { margin: 0 0 20px; padding: 12px 16px; border-radius: 10px; background: var(--warn-soft); border: 1px solid var(--warn-line); }
+.platform-note[hidden] { display: none; }
 
 section { padding: 28px 0; border-top: 1px solid var(--line); }
 .hero { border-top: 0; }
@@ -80,7 +93,7 @@ a { color: var(--accent); }
   content: counter(s); position: absolute; left: 18px; top: 18px;
   width: 32px; height: 32px; border-radius: 50%;
   display: grid; place-items: center; color: #fff; font-weight: 700;
-  background: var(--brand-gradient);
+  background: var(--brand-strong-gradient);
 }
 .steps p { margin: 0; }
 
@@ -117,3 +130,6 @@ td:first-child { white-space: nowrap; }
 
 .build { margin: 18px 0 0; color: var(--muted); font-size: 15px; }
 .direct { margin: 6px 0 0; font-size: 15px; }
+
+/* The site's 404 page (site/404.html): the other pages, under the button. */
+.not-found-links { margin-top: 28px; }
