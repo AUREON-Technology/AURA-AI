@@ -125,7 +125,8 @@ class WorkspaceManagerPage extends ConsumerWidget {
                                       style: TextStyle(
                                         fontSize: 12,
                                         color: palette.textSecondary,
-                                        fontFamily: 'Courier',
+                                        fontFamily: AuraTypography.monoFamily,
+                                        fontFamilyFallback: AuraTypography.monoFallback,
                                       ),
                                       overflow: TextOverflow.ellipsis,
                                     ),

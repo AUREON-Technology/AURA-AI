@@ -256,7 +256,7 @@ class _HostPanelState extends ConsumerState<HostPanel> {
               Expanded(
                 child: Text(
                   root.path,
-                  style: TextStyle(fontSize: 11, color: palette.textPrimary, fontFamily: 'Courier'),
+                  style: TextStyle(fontSize: 11, color: palette.textPrimary, fontFamily: AuraTypography.monoFamily, fontFamilyFallback: AuraTypography.monoFallback),
                   overflow: TextOverflow.ellipsis,
                 ),
               ),

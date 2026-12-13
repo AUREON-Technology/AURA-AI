@@ -118,7 +118,9 @@ class _FileTile extends ConsumerWidget {
                   style: TextStyle(
                     fontSize: 12,
                     color: palette.textPrimary,
-                    fontFamily: entry.extension == 'dart' || entry.extension == 'py' ? 'Courier' : null,
+                    fontFamily: entry.extension == 'dart' || entry.extension == 'py' ? AuraTypography.monoFamily : null,
+                    fontFamilyFallback:
+                        entry.extension == 'dart' || entry.extension == 'py' ? AuraTypography.monoFallback : null,
                   ),
                   overflow: TextOverflow.ellipsis,
                 ),

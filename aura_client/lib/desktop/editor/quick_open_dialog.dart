@@ -240,10 +240,11 @@ class _FileItem extends StatelessWidget {
                 _highlightMatch(
                   file,
                   query,
-                  baseStyle: TextStyle(color: palette.textPrimary, fontFamily: 'Courier', fontSize: 13),
+                  baseStyle: TextStyle(color: palette.textPrimary, fontFamily: AuraTypography.monoFamily, fontFamilyFallback: AuraTypography.monoFallback, fontSize: 13),
                   matchStyle: TextStyle(
                     color: palette.brand,
-                    fontFamily: 'Courier',
+                    fontFamily: AuraTypography.monoFamily,
+                    fontFamilyFallback: AuraTypography.monoFallback,
                     fontSize: 13,
                     fontWeight: FontWeight.w700,
                   ),

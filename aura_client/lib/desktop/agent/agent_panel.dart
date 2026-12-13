@@ -217,7 +217,7 @@ class _AgentPanelState extends ConsumerState<AgentPanel> {
                 color: palette.surfaceVariant,
                 child: Text(
                   context.l10n.agentWorkspaceLabel(workspaceRoot),
-                  style: TextStyle(fontSize: 10.5, color: palette.textSecondary, fontFamily: 'Courier'),
+                  style: TextStyle(fontSize: 10.5, color: palette.textSecondary, fontFamily: AuraTypography.monoFamily, fontFamilyFallback: AuraTypography.monoFallback),
                   overflow: TextOverflow.ellipsis,
                 ),
               ),

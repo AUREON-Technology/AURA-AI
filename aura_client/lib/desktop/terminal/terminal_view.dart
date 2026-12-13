@@ -126,7 +126,7 @@ class _TerminalViewState extends ConsumerState<TerminalView> {
           workspaceRoot: rootPath,
           grantMessage: context.l10n.terminalGrantWorkspace,
           background: _bg,
-          textStyle: const TextStyle(color: Color(0xFF808080), fontFamily: 'Courier', fontSize: 13),
+          textStyle: const TextStyle(color: Color(0xFF808080), fontFamily: AuraTypography.monoFamily, fontFamilyFallback: AuraTypography.monoFallback, fontSize: 13),
         );
       }
       if (!trusted) {
@@ -187,7 +187,7 @@ class _TerminalViewState extends ConsumerState<TerminalView> {
                         child: xterm.TerminalView(
                           terminal,
                           theme: _theme,
-                          textStyle: const xterm.TerminalStyle(fontFamily: 'Courier', fontSize: 12, height: 1.4),
+                          textStyle: const xterm.TerminalStyle(fontFamily: AuraTypography.monoFamily, fontFamilyFallback: AuraTypography.monoFallback, fontSize: 12, height: 1.4),
                           autofocus: true,
                           padding: const EdgeInsets.all(AuraSpacing.sm),
                         ),
@@ -346,7 +346,7 @@ class _CenteredMessage extends StatelessWidget {
               Text(
                 text,
                 textAlign: TextAlign.center,
-                style: const TextStyle(color: Color(0xFF808080), fontFamily: 'Courier', fontSize: 13),
+                style: const TextStyle(color: Color(0xFF808080), fontFamily: AuraTypography.monoFamily, fontFamilyFallback: AuraTypography.monoFallback, fontSize: 13),
               ),
               ?action,
             ],
