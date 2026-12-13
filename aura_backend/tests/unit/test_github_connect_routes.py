@@ -113,6 +113,7 @@ def _is_html(response) -> None:
     assert response.headers["content-type"].startswith("text/html"), response.text
     assert response.headers["cache-control"] == "no-store"
     assert response.headers["referrer-policy"] == "no-referrer"
+    assert response.headers["content-security-policy"] == gh.PAGE_CSP
     assert not response.text.lstrip().startswith("{")
 
 
@@ -196,6 +197,40 @@ def test_the_code_is_still_escaped_and_the_callback_still_links_nothing(client, 
     assert r.status_code == 200
     assert '"><b>' not in r.text and "owner@example.com" in r.text
     assert world.identities == {} and world.exchanges == 0
+
+
+# -- the pages' own Content-Security-Policy ---------------------------------------------------------
+
+_CSP = ("default-src 'none'; style-src 'unsafe-inline'; form-action 'self'; "
+        "frame-ancestors 'none'; base-uri 'none'")
+
+
+def test_the_confirmation_page_sends_a_policy_that_still_lets_its_form_work(client, world) -> None:
+    r = client.get(f"{_BASE}/callback?code=c&state={_pending_state()}")
+    assert r.status_code == 200
+    _is_html(r)
+    assert gh.PAGE_CSP == _CSP
+    # The policy allows what the page uses and nothing more: one inline style attribute, a form
+    # posted to this same origin (a relative action), and no script anywhere.
+    form = re.search(r'<form method="post" action="([^"]+)"', r.text)
+    assert form and form.group(1).startswith("/") and not form.group(1).startswith("//")
+    assert form.group(1) == f"{_BASE}/callback/confirm"
+    assert "<script" not in r.text.lower() and not re.search(r"\son\w+\s*=", r.text)
+    assert 'style="' in r.text and "<link" not in r.text and "<img" not in r.text
+
+
+def test_the_security_headers_middleware_keeps_the_pages_policy(world, monkeypatch) -> None:
+    """``build_app`` can add an app-wide CSP (``csp=``); a route that set its own keeps it."""
+    from aura_core.api.security_headers import SecurityHeadersMiddleware
+
+    app = FastAPI()
+    app.include_router(gh.router)
+    app.dependency_overrides[get_db] = lambda: _Db()
+    wrapped = SecurityHeadersMiddleware(app, csp="default-src 'none'; frame-ancestors 'none'")
+    r = TestClient(wrapped).get(f"{_BASE}/callback?code=c&state={_pending_state()}")
+    assert r.status_code == 200
+    assert r.headers.get_list("content-security-policy") == [_CSP]
+    assert r.headers["x-frame-options"] == "DENY"  # the rest of the floor still arrives
 
 
 # -- G-07: double submit ------------------------------------------------------------------------
