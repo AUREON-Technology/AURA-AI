@@ -131,16 +131,11 @@ void main() {
     }
   });
 
-  testWidgets('engineer input hints take textDisabled; phone and web keep their faded hint',
+  testWidgets('input hints take textDisabled in every theme (Engineer spec 4.1, MOB-11)',
       (tester) async {
-    for (final theme in [AuraThemeV2.engineerLight, AuraThemeV2.engineerDark]) {
+    for (final theme in [AuraThemeV2.engineerLight, AuraThemeV2.engineerDark, AuraThemeV2.light, AuraThemeV2.dark]) {
       final palette = theme.extension<AuraPalette>()!;
       expect(theme.inputDecorationTheme.hintStyle!.color, palette.textDisabled);
-    }
-    for (final theme in [AuraThemeV2.light, AuraThemeV2.dark]) {
-      final palette = theme.extension<AuraPalette>()!;
-      expect(theme.inputDecorationTheme.hintStyle!.color,
-          palette.textSecondary.withValues(alpha: 0.6));
     }
   });
 
