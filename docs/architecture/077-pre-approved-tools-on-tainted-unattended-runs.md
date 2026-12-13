@@ -1,4 +1,4 @@
-# ADR-076: pre-approved tools may run on tainted unattended runs (amends ADR-006 section 4)
+# ADR-077: pre-approved tools may run on tainted unattended runs (amends ADR-006 section 4)
 
 **Status:** Proposed. The decision itself (R9c-taint) was taken by the owner on 2026-12-10; this text records it and
 its guardrails and **has not yet been read and accepted by the accepted-risk owner (the product owner)**. No code may
@@ -9,7 +9,7 @@ policy, autonomy profiles), ADR-041, ADR-034 (team scopes), ADR-074 (background 
 **Readiness record:** `docs/module-readiness/tools/full-audit/2026-12-10/` (TL-011, SEC-TL-06, SEC-TL-07, WP-TL-02,
 WP-TL-03) and `docs/module-readiness/four-module-audit/2026-12-10/02-business-interview-and-decisions.md` (R9, R9b,
 R9c, R9c-taint).
-**Numbering:** 076 is the next unused number. 073 and 074 are each already used twice (TL-014); this ADR does not add to that.
+**Numbering:** written as 076, renumbered to 077 on 2026-12-13 because ADR-076 (prompt-to-skill matching) reached main first. 073 and 074 are each already used twice (TL-014); this ADR does not add to that.
 
 ## Context
 

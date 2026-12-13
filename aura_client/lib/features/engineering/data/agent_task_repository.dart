@@ -463,6 +463,22 @@ class AgentTaskRepository {
     return AgentTask.fromJson(_asMap(decoded['task']), queue: _asMap(decoded['queue']));
   }
 
+  /// `POST /approvals/{id}/reject`: refuses the held turn (all of its calls) and, on the next read,
+  /// the task it belongs to reads as declined (AP-06). A 404 or 409 means the server no longer
+  /// holds it, which is the state wanted.
+  Future<void> rejectHeldCall(String approvalId) async {
+    try {
+      await _api.json(
+        method: 'POST',
+        path: '/api/v3/approvals/${Uri.encodeComponent(approvalId)}/reject',
+        body: const {},
+      );
+    } on AuraApiError catch (e) {
+      if (e.statusCode == 404 || e.statusCode == 409) return;
+      rethrow;
+    }
+  }
+
   /// `POST /agents/tasks/{id}/cancel`: stops the task; nothing held runs.
   Future<AgentTask> cancel(String id) async => (await cancelTask(id)).task;
 
@@ -582,6 +598,7 @@ String? agentTaskErrorText(AppLocalizations l10n, AgentTask task) {
     return l10n.agentTaskPrivateContentUnavailable;
   }
   if (kind == 'user_quota_exhausted') return l10n.agentTaskAllowanceSpent;
+  if (kind == 'approval_rejected') return l10n.agentTaskDeclinedByYou;
   if (kind == 'all_providers_failed' || kind == 'capability_unavailable') return l10n.agentTaskModelUnavailable;
   return task.errorMessage;
 }

@@ -1,15 +1,18 @@
 // Remote Control: "Connected desktops" with whether each is online (phone spec 6.6).
 //
-// Not built here, said plainly on the page: pairing by a key shown on the phone (the computer's own
-// daemon has to redeem it), and auto-approve of file edits, which stays greyed.
+// Each desktop is a card with a monitor tile and an outlined Disconnect. Pairing is a card on the page:
+// it makes a one-time key on request and shows it left to right with Copy. Under APPROVALS, commands
+// always ask (a fixed switch) and auto-approve of file edits is shown off and "Not available yet".
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
 
 import 'package:aura_client/core/design_system/components/aura_refresh_action.dart';
 import 'package:aura_client/core/design_system/design_system.dart';
+import 'package:aura_client/core/locale/text_direction.dart';
 import 'package:aura_client/core/network/aura_failure.dart';
 import 'package:aura_client/core/network/aura_failure_view.dart';
 import 'package:aura_client/core/ai/engineer/host_status_client.dart';
@@ -65,11 +68,14 @@ class _EngineerRemoteControlPageState extends ConsumerState<EngineerRemoteContro
     }
   }
 
-  Future<void> _pair() async {
-    await showDialog<void>(
-      context: context,
-      builder: (_) => _PairKeyDialog(pollInterval: widget.pairPollInterval),
-    );
+  /// Whether the pairing card is showing a key: off until the person asks for one, since each key
+  /// is a one-time grant the server counts.
+  bool _pairing = false;
+
+  void _pair() => setState(() => _pairing = true);
+
+  void _closePairing() {
+    setState(() => _pairing = false);
     ref.invalidate(pairedComputersProvider);
   }
 
@@ -77,6 +83,7 @@ class _EngineerRemoteControlPageState extends ConsumerState<EngineerRemoteContro
   Widget build(BuildContext context) {
     final l10n = context.l10n;
     final palette = AuraPalette.of(context);
+    final text = Theme.of(context).textTheme;
     final async = ref.watch(pairedComputersProvider);
     return Scaffold(
       backgroundColor: palette.background,
@@ -88,7 +95,7 @@ class _EngineerRemoteControlPageState extends ConsumerState<EngineerRemoteContro
       body: RefreshIndicator(
         onRefresh: () async => ref.refresh(pairedComputersProvider.future),
         child: async.when(
-          loading: () => const Center(child: CircularProgressIndicator()),
+          loading: () => const AuraSkeletonList(key: Key('rc-loading'), rows: 3),
           error: (e, _) => AuraFailureView(
             failure: AuraFailure.from(e),
             onRetry: () => ref.invalidate(pairedComputersProvider),
@@ -97,15 +104,16 @@ class _EngineerRemoteControlPageState extends ConsumerState<EngineerRemoteContro
             key: const Key('engineer-remote-control'),
             padding: const EdgeInsets.all(AuraSpacing.lg),
             children: [
-              Text(l10n.engineerRcDesktops, style: Theme.of(context).textTheme.titleMedium),
-              const SizedBox(height: AuraSpacing.sm),
               if (!result.supported)
-                Text(l10n.engineerRcOldServer, key: const Key('rc-old-server'))
-              else if (result.computers.isEmpty) ...[
-                Text(l10n.engineerRcNone, key: const Key('rc-none'), style: Theme.of(context).textTheme.titleSmall),
-                const SizedBox(height: AuraSpacing.xs),
-                Text(l10n.engineerRcNoneMessage, style: TextStyle(color: palette.textSecondary)),
-              ] else
+                Text(l10n.engineerRcOldServer, key: const Key('rc-old-server'), style: text.bodyMedium)
+              else if (result.computers.isEmpty)
+                AuraEmptyState(
+                  key: const Key('rc-none'),
+                  icon: Icons.desktop_windows_outlined,
+                  title: l10n.engineerRcNone,
+                  message: l10n.engineerRcNoneMessage,
+                )
+              else
                 for (final computer in result.computers) ...[
                   _ComputerCard(
                     computer: computer,
@@ -122,29 +130,94 @@ class _EngineerRemoteControlPageState extends ConsumerState<EngineerRemoteContro
                   child: Text(
                     l10n.engineerRcSilent,
                     key: const Key('rc-silent'),
-                    style: TextStyle(color: palette.warning),
+                    style: text.bodyMedium?.copyWith(color: palette.warning),
                   ),
                 ),
               if (result.supported) ...[
-                const SizedBox(height: AuraSpacing.md),
-                OutlinedButton.icon(
-                  key: const Key('pair-desktop'),
-                  onPressed: _pair,
-                  icon: const Icon(Icons.add_link),
-                  label: Text(l10n.engineerRcPair),
+                const SizedBox(height: AuraSpacing.sm),
+                _PairCard(
+                  showing: _pairing,
+                  pollInterval: widget.pairPollInterval,
+                  onStart: _pair,
+                  onClose: _closePairing,
                 ),
               ],
               const SizedBox(height: AuraSpacing.md),
-              Text(l10n.engineerRcCommandsAlwaysAsk, style: TextStyle(color: palette.textSecondary)),
-              const SizedBox(height: AuraSpacing.sm),
-              // Designed, not built: shown, and plainly not usable.
-              AuraUnavailable(
-                label: l10n.engineerRcAutoApprove,
-                child: Text(l10n.engineerRcAutoApprove, style: TextStyle(color: palette.textPrimary)),
+              AuraSectionHeader(title: l10n.codeApprovalsSection, overline: true),
+              AuraCard(
+                key: const Key('rc-approvals'),
+                padding: EdgeInsets.zero,
+                child: Column(
+                  children: [
+                    // Commands always ask: the server holds every command for a yes. Shown on and fixed.
+                    _SwitchRow(
+                      key: const Key('rc-commands-ask'),
+                      title: l10n.codeAskBeforeCommands,
+                      subtitle: l10n.engineerRcCommandsAlwaysAsk,
+                      value: true,
+                    ),
+                    Divider(height: 1, color: palette.border),
+                    // Designed, not built: shown, plainly not usable, and saying so in words.
+                    AuraUnavailable(
+                      label: l10n.engineerRcAutoApprove,
+                      child: _SwitchRow(
+                        key: const Key('rc-auto-approve'),
+                        title: l10n.engineerRcAutoApprove,
+                        subtitle: l10n.codeAutoApproveBody,
+                        value: false,
+                      ),
+                    ),
+                    Padding(
+                      padding: const EdgeInsetsDirectional.fromSTEB(AuraSpacing.lg, 0, AuraSpacing.lg, AuraSpacing.md),
+                      child: Align(
+                        alignment: AlignmentDirectional.centerStart,
+                        child: Text(
+                          l10n.ideNotAvailableYet,
+                          key: const Key('rc-auto-approve-unavailable'),
+                          style: text.bodySmall?.copyWith(color: palette.textSecondary),
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
               ),
             ],
           ),
         ),
+      ),
+    );
+  }
+}
+
+/// A title, a line under it and a switch that cannot be changed here.
+class _SwitchRow extends StatelessWidget {
+  const _SwitchRow({super.key, required this.title, required this.subtitle, required this.value});
+
+  final String title;
+  final String subtitle;
+  final bool value;
+
+  @override
+  Widget build(BuildContext context) {
+    final text = Theme.of(context).textTheme;
+    final palette = AuraPalette.of(context);
+    return Padding(
+      padding: const EdgeInsetsDirectional.fromSTEB(AuraSpacing.lg, AuraSpacing.md, AuraSpacing.sm, AuraSpacing.md),
+      child: Row(
+        children: [
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(title, style: text.titleSmall),
+                const SizedBox(height: 2),
+                Text(subtitle, style: text.bodySmall?.copyWith(color: palette.textSecondary)),
+              ],
+            ),
+          ),
+          const SizedBox(width: AuraSpacing.sm),
+          Switch(value: value, onChanged: null),
+        ],
       ),
     );
   }
@@ -161,6 +234,7 @@ class _ComputerCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final l10n = context.l10n;
     final palette = AuraPalette.of(context);
+    final text = Theme.of(context).textTheme;
     final seen = computer.lastSeen;
     final status = computer.online
         ? l10n.engineerRcOnline
@@ -168,35 +242,74 @@ class _ComputerCard extends StatelessWidget {
             ? l10n.engineerRcOffline
             : '${l10n.engineerRcOffline} · ${l10n.engineerRcLastSeen(DateFormat.MMMd().add_jm().format(seen))}';
     final remote = computer.remoteControl;
+    final small = text.bodySmall;
     return AuraCard(
       key: Key('computer-${computer.linkId}'),
+      padding: const EdgeInsets.all(AuraSpacing.md),
       child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          // The word carries the state; the dot only repeats it.
-          Icon(Icons.circle, size: 10, color: computer.online ? palette.success : palette.textDisabled),
-          const SizedBox(width: AuraSpacing.sm),
+          Container(
+            key: Key('computer-tile-${computer.linkId}'),
+            width: 40,
+            height: 40,
+            decoration: BoxDecoration(
+              color: palette.surfaceVariant,
+              borderRadius: BorderRadius.circular(AuraRadius.md),
+            ),
+            child: Icon(Icons.desktop_windows_outlined, size: 20, color: palette.brandOnSurfaceText),
+          ),
+          const SizedBox(width: AuraSpacing.md),
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(computer.name ?? l10n.engineerRcUnnamed, style: Theme.of(context).textTheme.titleSmall),
-                Text(computer.idle ? l10n.engineerRcIdle : status, key: Key('status-${computer.linkId}'), style: TextStyle(color: palette.textSecondary)),
+                Text(computer.name ?? l10n.engineerRcUnnamed, style: text.titleSmall),
+                const SizedBox(height: 2),
+                Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    // The word carries the state; the dot only repeats it.
+                    Padding(
+                      padding: const EdgeInsetsDirectional.only(top: 5, end: AuraSpacing.xs),
+                      child: Icon(Icons.circle, size: 7, color: computer.online && !computer.idle ? palette.success : palette.textDisabled),
+                    ),
+                    Expanded(
+                      child: Text(
+                        computer.idle ? l10n.engineerRcIdle : status,
+                        key: Key('status-${computer.linkId}'),
+                        style: small?.copyWith(color: computer.online && !computer.idle ? palette.success : palette.textSecondary),
+                      ),
+                    ),
+                  ],
+                ),
                 if (computer.online && remote != null)
                   Text(
                     remote ? l10n.engineerRcRemoteOn : l10n.engineerRcRemoteOff,
-                    style: TextStyle(fontSize: 12, color: remote ? palette.success : palette.warning),
+                    style: small?.copyWith(color: remote ? palette.textSecondary : palette.warning),
+                  ),
+                if (computer.idle)
+                  Align(
+                    alignment: AlignmentDirectional.centerStart,
+                    child: TextButton(
+                      key: Key('reconnect-${computer.linkId}'),
+                      style: TextButton.styleFrom(padding: EdgeInsets.zero, visualDensity: VisualDensity.compact),
+                      onPressed: onReconnect,
+                      child: Text(l10n.engineerRcReconnect),
+                    ),
                   ),
               ],
             ),
           ),
-          if (computer.idle)
-            TextButton(
-              key: Key('reconnect-${computer.linkId}'),
-              onPressed: onReconnect,
-              child: Text(l10n.engineerRcReconnect),
-            ),
-          TextButton(
+          const SizedBox(width: AuraSpacing.sm),
+          OutlinedButton(
             key: Key('disconnect-${computer.linkId}'),
+            style: OutlinedButton.styleFrom(
+              foregroundColor: palette.textPrimary,
+              side: BorderSide(color: palette.border),
+              shape: const StadiumBorder(),
+              visualDensity: VisualDensity.compact,
+            ),
             onPressed: onDisconnect,
             child: Text(l10n.engineerRcDisconnect),
           ),
@@ -206,18 +319,61 @@ class _ComputerCard extends StatelessWidget {
   }
 }
 
-/// Shows a one-time key, asks the server every few seconds whether a computer has typed it, and
-/// says so in words when it has or the key ran out.
-class _PairKeyDialog extends ConsumerStatefulWidget {
-  const _PairKeyDialog({required this.pollInterval});
+/// "Pair a new desktop": a card on the page, not a dialog. Asks for a one-time key only when the
+/// person taps, shows it left to right (it is typed at a computer, whatever the app language) with a
+/// Copy button, asks the server every few seconds whether a computer has typed it, and says so in
+/// words when it has or the key ran out.
+class _PairCard extends StatelessWidget {
+  const _PairCard({required this.showing, required this.pollInterval, required this.onStart, required this.onClose});
 
+  final bool showing;
   final Duration pollInterval;
+  final VoidCallback onStart;
+  final VoidCallback onClose;
 
   @override
-  ConsumerState<_PairKeyDialog> createState() => _PairKeyDialogState();
+  Widget build(BuildContext context) {
+    final l10n = context.l10n;
+    final text = Theme.of(context).textTheme;
+    final palette = AuraPalette.of(context);
+    return AuraCard(
+      key: const Key('pair-card'),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Text(l10n.codePairNewDesktop, style: text.titleSmall),
+          const SizedBox(height: AuraSpacing.xs),
+          if (!showing) ...[
+            Text(l10n.engineerRcKeyHelp, style: text.bodySmall?.copyWith(color: palette.textSecondary)),
+            const SizedBox(height: AuraSpacing.md),
+            Align(
+              alignment: AlignmentDirectional.centerStart,
+              child: OutlinedButton.icon(
+                key: const Key('pair-desktop'),
+                onPressed: onStart,
+                icon: const Icon(Icons.add_link),
+                label: Text(l10n.codeGetPairCode),
+              ),
+            ),
+          ] else
+            _PairKey(pollInterval: pollInterval, onClose: onClose),
+        ],
+      ),
+    );
+  }
 }
 
-class _PairKeyDialogState extends ConsumerState<_PairKeyDialog> {
+class _PairKey extends ConsumerStatefulWidget {
+  const _PairKey({required this.pollInterval, required this.onClose});
+
+  final Duration pollInterval;
+  final VoidCallback onClose;
+
+  @override
+  ConsumerState<_PairKey> createState() => _PairKeyState();
+}
+
+class _PairKeyState extends ConsumerState<_PairKey> {
   PairingKey? _key;
   PairingProgress? _progress;
   bool _failed = false;
@@ -258,6 +414,7 @@ class _PairKeyDialogState extends ConsumerState<_PairKeyDialog> {
       if (!mounted) return;
       if (progress.state != PairingState.pending) _timer?.cancel();
       setState(() => _progress = progress);
+      if (progress.state == PairingState.linked) ref.invalidate(pairedComputersProvider);
     } catch (_) {
       // A missed poll is retried on the next tick.
     }
@@ -275,46 +432,81 @@ class _PairKeyDialogState extends ConsumerState<_PairKeyDialog> {
   Widget build(BuildContext context) {
     final l10n = context.l10n;
     final palette = AuraPalette.of(context);
+    final text = Theme.of(context).textTheme;
     final key = _key;
     final state = _progress?.state;
-    return AlertDialog(
-      title: Text(l10n.engineerRcPair),
-      content: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          if (_failed)
-            Text(l10n.engineerRcKeyFailed, key: const Key('pair-failed'))
-          else if (key == null)
-            const Center(child: CircularProgressIndicator())
-          else if (state == PairingState.linked)
-            Text(
-              l10n.engineerRcKeyLinked(_progress?.desktopName ?? l10n.engineerRcUnnamed),
-              key: const Key('pair-linked'),
-              style: TextStyle(color: palette.success, fontWeight: FontWeight.w600),
-            )
-          else if (state == PairingState.expired)
-            Text(l10n.engineerRcKeyExpired, key: const Key('pair-expired'), style: TextStyle(color: palette.warning))
-          else ...[
-            Text(l10n.engineerRcKeyHelp),
-            const SizedBox(height: AuraSpacing.md),
-            Center(
-              child: SelectableText(
-                _shown(key.key),
-                key: const Key('pair-key'),
-                style: AuraTypography.code(palette, fontSize: 32),
+    final secondary = text.bodySmall?.copyWith(color: palette.textSecondary);
+    final close = TextButton(key: const Key('pair-close'), onPressed: widget.onClose, child: Text(l10n.cancel));
+    final List<Widget> children;
+    if (_failed) {
+      children = [
+        Text(l10n.engineerRcKeyFailed, key: const Key('pair-failed'), style: text.bodyMedium),
+        Wrap(children: [TextButton(key: const Key('pair-new-key'), onPressed: _make, child: Text(l10n.engineerRcKeyNew)), close]),
+      ];
+    } else if (key == null) {
+      children = const [
+        Padding(padding: EdgeInsets.symmetric(vertical: AuraSpacing.sm), child: AuraSkeleton(key: Key('pair-loading'), height: 56)),
+      ];
+    } else if (state == PairingState.linked) {
+      children = [
+        Text(
+          l10n.engineerRcKeyLinked(_progress?.desktopName ?? l10n.engineerRcUnnamed),
+          key: const Key('pair-linked'),
+          style: text.bodyMedium?.copyWith(color: palette.success, fontWeight: FontWeight.w600),
+        ),
+        Align(alignment: AlignmentDirectional.centerEnd, child: TextButton(key: const Key('pair-done'), onPressed: widget.onClose, child: Text(l10n.commonDone))),
+      ];
+    } else if (state == PairingState.expired) {
+      children = [
+        Text(l10n.engineerRcKeyExpired, key: const Key('pair-expired'), style: text.bodyMedium?.copyWith(color: palette.warning)),
+        Wrap(children: [TextButton(key: const Key('pair-new-key'), onPressed: _make, child: Text(l10n.engineerRcKeyNew)), close]),
+      ];
+    } else {
+      final shown = _shown(key.key);
+      children = [
+        Text(l10n.engineerRcKeyHelp, style: secondary),
+        const SizedBox(height: AuraSpacing.md),
+        Container(
+          padding: const EdgeInsetsDirectional.fromSTEB(AuraSpacing.lg, AuraSpacing.sm, AuraSpacing.xs, AuraSpacing.sm),
+          decoration: BoxDecoration(
+            color: palette.background,
+            borderRadius: BorderRadius.circular(AuraRadius.md),
+            border: Border.all(color: palette.border),
+          ),
+          child: Row(
+            children: [
+              Expanded(
+                // A key is typed at a computer, character by character: always left to right.
+                child: LtrContent(
+                  key: const Key('pair-key-ltr'),
+                  child: FittedBox(
+                    fit: BoxFit.scaleDown,
+                    alignment: AlignmentDirectional.centerStart,
+                    child: SelectableText(
+                      shown,
+                      key: const Key('pair-key'),
+                      style: AuraTypography.code(palette, fontSize: 26).copyWith(fontWeight: FontWeight.w600, letterSpacing: 2),
+                    ),
+                  ),
+                ),
               ),
-            ),
-            const SizedBox(height: AuraSpacing.sm),
-            Text(l10n.engineerRcKeyExpires, style: TextStyle(color: palette.textSecondary)),
-          ],
-        ],
-      ),
-      actions: [
-        if (_failed || state == PairingState.expired)
-          TextButton(key: const Key('pair-new-key'), onPressed: _make, child: Text(l10n.engineerRcKeyNew)),
-        TextButton(onPressed: () => Navigator.of(context).pop(), child: Text(l10n.cancel)),
-      ],
-    );
+              IconButton(
+                key: const Key('pair-copy'),
+                tooltip: l10n.codeCopyPairCode,
+                icon: Icon(Icons.copy_outlined, size: 20, color: palette.textSecondary),
+                onPressed: () {
+                  unawaited(Clipboard.setData(ClipboardData(text: shown)));
+                  AuraSnackbar.show(context, message: l10n.commonCopied, kind: AuraSnackbarKind.success);
+                },
+              ),
+            ],
+          ),
+        ),
+        const SizedBox(height: AuraSpacing.sm),
+        Text(l10n.engineerRcKeyExpires, style: secondary),
+        Align(alignment: AlignmentDirectional.centerEnd, child: close),
+      ];
+    }
+    return Column(crossAxisAlignment: CrossAxisAlignment.stretch, mainAxisSize: MainAxisSize.min, children: children);
   }
 }

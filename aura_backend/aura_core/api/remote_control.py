@@ -31,6 +31,7 @@ No ``from __future__ import annotations``, like the other API modules (FastAPI r
 
 import asyncio
 import json
+import re
 import uuid
 from datetime import timedelta
 from typing import Any, Callable
@@ -41,10 +42,13 @@ from ..domain.identifiers import UserId
 from ..domain.notifications import NotificationKind
 from ..domain.remote import (
     COMMAND_KINDS, EVENT_KINDS, KEY_TTL_S, LINK_IDLE, MAX_CONTENT_CHARS, MAX_DIFF_CHARS, MAX_TEXT_CHARS,
-    SESSION_STATUSES, DeviceLink, FileChange, PairingKey, RemoteProject, RemoteSession, clip,
+    SESSION_STATUSES, STEP_STATE_BLOCK, STEP_STATUSES, DeviceLink, FileChange, PairingKey, RemoteProject, RemoteSession, clip,
     format_key, generate_key, normalize_key, valid_client_id,
 )
 from ..domain.remote import KEY_ALPHABET  # noqa: E402  (re-exported)
+
+#: A ``step`` event's id: the chat stream's step ids (``vision``, ``s1``, a uuid) fit it.
+_STEP_ID = re.compile(r"^[A-Za-z0-9._:-]{1,64}$")
 
 __all__ = ["register_remote_ops", "normalize_key", "KEY_ALPHABET"]
 
@@ -67,6 +71,12 @@ class LinkIdleError(ConflictError):
 
 class DesktopOfflineError(ConflictError):
     kind = "desktop_offline"
+
+
+class RemoteControlDisabledError(ConflictError):
+    """That computer's "allow control from my phone and the web" switch is off, or could not be read."""
+
+    kind = "remote_control_disabled"
 
 
 def register_remote_ops(
@@ -115,6 +125,10 @@ def register_remote_ops(
         text: str = Field(default="", max_length=MAX_TEXT_CHARS * 4)
         blocks: list[dict[str, Any]] = Field(default_factory=list, max_length=MAX_BLOCKS_PER_EVENT * 4)
         file: dict[str, Any] | None = None
+        #: ``step`` events only: which step this is (a later event with the same id updates it) and
+        #: its status. Both optional, so an IDE that sends neither keeps working.
+        step_id: str | None = Field(default=None, max_length=64)
+        status: str | None = Field(default=None, max_length=16)
 
     class EventsRequest(BaseModel):
         events: list[EventIn] = Field(min_length=1, max_length=MAX_EVENTS_PER_CALL)
@@ -166,16 +180,22 @@ def register_remote_ops(
         except Exception:  # noqa: BLE001 -- "unknown" must read as "not connected", never as a 500
             return None
 
+    async def remote_control_of(session: Any) -> bool | None:
+        """The daemon's own "allow control from my phone and the web" switch: ``None`` when it can't be read."""
+        try:
+            result = await session.call("list_roots", {}, timeout_s=3.0)
+        except Exception:  # noqa: BLE001 -- an older daemon, or one that went away mid-call
+            return None
+        if not isinstance(result, dict):
+            return None
+        value = result.get("remote_control", False)
+        # Only a real boolean counts: "yes" or 1 is a switch we can't read, so it fails closed.
+        return value if isinstance(value, bool) else None
+
     async def link_view(link: DeviceLink, *, probe_daemon: bool = True) -> dict[str, Any]:
         at = now()
         session = await daemon_session(link)
-        remote_control = None
-        if session is not None and probe_daemon:
-            try:
-                result = await session.call("list_roots", {}, timeout_s=3.0)
-                remote_control = bool(result.get("remote_control", False)) if isinstance(result, dict) else None
-            except Exception:  # noqa: BLE001 -- an older daemon, or one that went away mid-call
-                remote_control = None
+        remote_control = await remote_control_of(session) if session is not None and probe_daemon else None
         return {
             "link_id": link.link_id,
             "device_name": link.device_name,
@@ -459,6 +479,15 @@ def register_remote_ops(
                 block = {"type": str(block.get("type") or "output"), "truncated": True,
                          "text": encoded[: MAX_BLOCK_BYTES // 2]}
             blocks.append(block)
+        if raw.kind == "step":
+            # The state replaces any blocks the IDE sent with the step: a step has no output of its own.
+            blocks = []
+            if raw.status is not None and raw.status not in STEP_STATUSES:
+                raise ValidationError(f"status must be one of {', '.join(STEP_STATUSES)}", details={"field": "events.status"})
+            if raw.step_id is not None and not _STEP_ID.fullmatch(raw.step_id):
+                raise ValidationError("step_id must be 1-64 letters, digits, '.', '_', ':' or '-'", details={"field": "events.step_id"})
+            if raw.step_id is not None or raw.status is not None:
+                blocks.append({"type": STEP_STATE_BLOCK, "step_id": raw.step_id, "status": raw.status})
         file_change: FileChange | None = None
         file_ref = None
         if raw.kind == "file_change":
@@ -591,8 +620,9 @@ def register_remote_ops(
     async def send_command(
         request: Request, session_id: str, payload: CommandRequest, caller: Any = Depends(principal),
     ) -> Any:
-        """The phone's message or stop request, queued for the IDE. Refused when the link is idle or the
-        desktop is offline. Approving is not a command: use ``/approvals`` and ``POST /chat``."""
+        """The phone's message or stop request, queued for the IDE. Refused when the link is idle, the
+        desktop is offline, or (for a message) that computer's Remote Control switch is not on. Approving
+        is not a command: use ``/approvals`` and ``POST /chat``."""
         await enforce_rate_limit(request, caller, "read")
         owner = owner_of(caller)
         if payload.kind not in COMMAND_KINDS:
@@ -605,6 +635,15 @@ def register_remote_ops(
         await require_phone_active(link)
         if not await desktop_is_online(link):
             raise DesktopOfflineError("the desktop is not online", details={"link_id": link.link_id})
+        if payload.kind == "message":
+            # A message makes that computer act, so it needs the computer's own Remote Control switch
+            # on. Fail closed: a switch that is off, or that can't be read, refuses it. A stop only ends
+            # work and is always allowed.
+            session_live = await daemon_session(link)
+            if session_live is None or await remote_control_of(session_live) is not True:
+                raise RemoteControlDisabledError(
+                    "remote control is off on that computer", details={"link_id": link.link_id},
+                )
         await touch(link, side="phone", force=True)
         command = await store().add_command(owner, session_id, uuid.uuid4().hex, payload.kind, text, now())
         return JSONResponse(status_code=201, content={"command_id": command.command_id, "seq": command.seq})

@@ -1,5 +1,7 @@
 import 'dart:convert';
 
+import 'package:aura_client/core/ai/skills_client.dart' show SkillProposal;
+
 /// Persisted extras from a streamed v3 turn (`done` + `step` + `revision`).
 class TurnMeta {
   final String? turnId;
@@ -52,6 +54,16 @@ class TurnMeta {
   // How the run fared against the definition of done the person set (`done.agent_loop.acceptance`,
   // ADR-047). Null when none was sent.
   final AcceptanceResult? acceptance;
+  // The skill this turn used (`done.skill`, ADR-076): its name, and where it came from (`library`,
+  // `project` or `approved`). Null when none matched, or from an older backend.
+  final String? skillName;
+  final String? skillOrigin;
+  // A skill found online for this request that waits for the person's approval
+  // (`done.skill_proposal`). The reply shows a card for it until they answer.
+  final SkillProposal? skillProposal;
+  // Client-side only: the person approved or dismissed [skillProposal], so its card is not
+  // offered again.
+  final bool skillProposalResolved;
 
   const TurnMeta({
     this.turnId,
@@ -79,7 +91,14 @@ class TurnMeta {
     this.desktopTaskIsolation = false,
     this.planMode,
     this.acceptance,
+    this.skillName,
+    this.skillOrigin,
+    this.skillProposal,
+    this.skillProposalResolved = false,
   });
+
+  /// Whether the reply should still offer the found skill for approval.
+  bool get offersSkillProposal => skillProposal != null && !skillProposalResolved;
 
   bool get showLowConfidence => confidence != null && confidence! < 0.45;
 
@@ -109,6 +128,10 @@ class TurnMeta {
     bool? desktopTaskIsolation,
     PlanModeDecision? planMode,
     AcceptanceResult? acceptance,
+    String? skillName,
+    String? skillOrigin,
+    SkillProposal? skillProposal,
+    bool? skillProposalResolved,
   }) {
     return TurnMeta(
       turnId: turnId ?? this.turnId,
@@ -136,6 +159,10 @@ class TurnMeta {
       desktopTaskIsolation: desktopTaskIsolation ?? this.desktopTaskIsolation,
       planMode: planMode ?? this.planMode,
       acceptance: acceptance ?? this.acceptance,
+      skillName: skillName ?? this.skillName,
+      skillOrigin: skillOrigin ?? this.skillOrigin,
+      skillProposal: skillProposal ?? this.skillProposal,
+      skillProposalResolved: skillProposalResolved ?? this.skillProposalResolved,
     );
   }
 
@@ -165,6 +192,9 @@ class TurnMeta {
         if (desktopTaskIsolation) 'desktop_task_isolation': true,
         if (planMode != null) 'plan_mode': planMode!.toJson(),
         if (acceptance != null) 'acceptance': acceptance!.toJson(),
+        if (skillName != null) 'skill': {'name': skillName, 'origin': ?skillOrigin},
+        if (skillProposal != null) 'skill_proposal': skillProposal!.toJson(),
+        if (skillProposalResolved) 'skill_proposal_resolved': true,
       };
 
   String encode() => jsonEncode(toJson());
@@ -229,6 +259,12 @@ class TurnMeta {
           : null,
       // The done frame nests it under `agent_loop`; what this app stores is the result alone.
       acceptance: _readAcceptance(json),
+      skillName: json['skill'] is Map ? (json['skill'] as Map)['name']?.toString() : null,
+      skillOrigin: json['skill'] is Map ? (json['skill'] as Map)['origin']?.toString() : null,
+      skillProposal: json['skill_proposal'] is Map
+          ? SkillProposal.fromJson(Map<String, dynamic>.from(json['skill_proposal'] as Map))
+          : null,
+      skillProposalResolved: json['skill_proposal_resolved'] == true,
     );
   }
 

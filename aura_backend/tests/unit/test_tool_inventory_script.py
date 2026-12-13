@@ -57,6 +57,7 @@ def test_every_persona_grant_names_a_real_tool_when_everything_is_switched_on(mo
         "AURA_OPS_PLATFORM_ORIGINS": "https://a.example.test",
         "AURA_OPS_DEPLOY_WORKFLOWS": "deploy.yml",
         "AURA_OPEN_EXEC_TOOLS_ENABLED": "true",
+        "AURA_PERSONAL_OS_HIDDEN_KINDS": "none",
     }.items():
         monkeypatch.setenv(key, value)
     # The open-exec tools register only with a server-side sandbox (KAN-201); stand one in.

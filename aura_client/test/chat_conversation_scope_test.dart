@@ -74,6 +74,9 @@ void main() {
         sseAgentClientProvider.overrideWith((ref) => ControlledSseClient(ref)),
         toolCatalogProvider.overrideWith((ref) async => ToolCatalog.empty),
         serverApprovalsClientProvider.overrideWithValue(_HeldOnServer()),
+        serverApprovalPreviewProvider('apr.server.1').overrideWith(
+          (ref) async => const [HeldCallPreview(approvalId: 'apr.server.1', tool: 'run_command', headline: 'Run: ls')],
+        ),
       ],
     );
     sse = container.read(sseAgentClientProvider) as ControlledSseClient;
@@ -223,7 +226,8 @@ void main() {
   // answers: without it the Engineer session's reply was asked for and labelled as Copilot.
   testWidgets("approving a server-held call sends as the screen's persona", (tester) async {
     await tester.pumpWidget(app(const ServerApprovalsBanner(conversationId: 'eng', agentId: 'engineer')));
-    await pumpUntil(tester, () => find.byKey(const ValueKey('server-approvals-approve')).evaluate().isNotEmpty);
+    // Approve is offered only once the held call has been described (AP-03).
+    await pumpUntil(tester, () => find.text('Run: ls').evaluate().isNotEmpty);
 
     await tester.tap(find.byKey(const ValueKey('server-approvals-approve')));
     await pumpUntil(tester, () => sse.requests.isNotEmpty);

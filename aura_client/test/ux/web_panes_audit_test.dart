@@ -6,6 +6,7 @@ import 'package:aura_client/core/database/database_provider.dart';
 import 'package:aura_client/core/design_system/components/aura_refresh_action.dart';
 import 'package:aura_client/core/design_system/design_system.dart';
 import 'package:aura_client/core/routing/router.dart';
+import 'package:aura_client/core/routing/side_menu_scope.dart';
 import 'package:aura_client/core/security/encryption_service.dart';
 import 'package:aura_client/core/sync/sync_client.dart';
 import 'package:aura_client/features/chat/presentation/widgets/chat_composer.dart';
@@ -59,14 +60,14 @@ class _FormState extends State<_Form> {
       );
 }
 
-GoRouter _router({String start = '/you', required bool isWeb}) => GoRouter(
+GoRouter _router({String start = '/settings', required bool isWeb}) => GoRouter(
       initialLocation: start,
       routes: [
         ShellRoute(
           builder: (context, state, child) => ShellLayout(isWeb: isWeb, child: child),
           routes: [
             GoRoute(path: '/chat', builder: (_, _) => const Text('Chat body')),
-            GoRoute(path: '/you', builder: (_, _) => const SettingsPage()),
+            GoRoute(path: '/settings', builder: (_, _) => const SettingsPage()),
             GoRoute(path: '/profile', builder: (_, _) => const _Form()),
             EngineerRoute(path: '/engineer-history', page: (_, _) => const Text('Engineer list body')),
             EngineerRoute(path: '/engineer-preferences', page: (_, _) => const Text('Prefs body')),
@@ -98,6 +99,9 @@ String _location(GoRouter router) => router.routerDelegate.currentConfiguration.
 /// Scrolls the You menu until [target] is built and on screen.
 Future<void> _reveal(WidgetTester tester, Finder target) async {
   await tester.scrollUntilVisible(target, 200, scrollable: _menuScrollable);
+  // Lay out the last drag first: until then the row's position is stale, and ensureVisible can
+  // leave it under the top edge of the list.
+  await tester.pumpAndSettle();
   await tester.ensureVisible(target);
   await tester.pumpAndSettle();
 }
@@ -108,14 +112,14 @@ int _railIndex(WidgetTester tester) => tester.widget<NavigationRail>(find.byType
 
 void main() {
   group('W-15: the gutters beside an Engineer page', () {
-    testWidgets('are painted in the Engineer background, edge to edge', (tester) async {
+    testWidgets('are painted in the page background, edge to edge', (tester) async {
       await _size(tester, 1280);
       await tester.pumpWidget(_app(_router(start: '/engineer-preferences', isWeb: true)));
       await tester.pumpAndSettle();
       expect(find.text('Prefs body'), findsOneWidget);
 
       final band = find.byWidgetPredicate(
-        (w) => w is ColoredBox && w.color == AuraPalette.engineerLight.background,
+        (w) => w is ColoredBox && w.color == AuraPalette.light.background,
       );
       expect(band, findsWidgets);
       // The widest one spans the whole content area (1280 minus the 232 px rail and its divider),
@@ -129,7 +133,7 @@ void main() {
       await tester.pumpWidget(_app(_router(start: '/profile', isWeb: true)));
       await tester.pumpAndSettle();
       expect(
-        find.byWidgetPredicate((w) => w is ColoredBox && w.color == AuraPalette.engineerLight.background),
+        find.byWidgetPredicate((w) => w is ColoredBox && w.color == AuraPalette.light.background),
         findsNothing,
       );
     });
@@ -154,7 +158,7 @@ void main() {
 
           expect(find.text(row.body), findsOneWidget);
           expect(find.byType(SettingsPage), findsOneWidget, reason: 'the menu stayed');
-          expect(_location(router), '${row.path}?from=you');
+          expect(_location(router), '${row.path}?from=settings');
           expect(_railIndex(tester), 2, reason: 'You, not Engineer');
           expect(router.canPop(), isFalse, reason: 'replaced, not stacked');
           expect(tester.takeException(), isNull);
@@ -179,8 +183,8 @@ void main() {
         final router = _router(isWeb: true);
         await tester.pumpWidget(_app(router, locale: locale));
         await tester.pumpAndSettle();
-        await _reveal(tester, find.text(l10n.settingsEngineerTitle).first);
-        await tester.tap(find.text(l10n.settingsEngineerTitle).first);
+        await _reveal(tester, find.text(l10n.sideMenuCode).first);
+        await tester.tap(find.text(l10n.sideMenuCode).first);
         await tester.pumpAndSettle();
         expect(_location(router), '/engineer-history');
         expect(_railIndex(tester), 1);
@@ -199,10 +203,14 @@ void main() {
       expect(_railIndex(tester), 1);
     });
 
-    test('only an Engineer path with from=you counts as opened from You', () {
-      expect(ShellLayout.isOpenedFromYou(Uri.parse('/engineer-preferences?from=you')), isTrue);
-      expect(ShellLayout.isOpenedFromYou(Uri.parse('/engineer-preferences')), isFalse);
-      expect(ShellLayout.isOpenedFromYou(Uri.parse('/profile?from=you')), isFalse);
+    test('only an Engineer path with from=settings counts as opened from Settings', () {
+      expect(ShellLayout.isOpenedFromSettings(Uri.parse('/engineer-preferences?from=settings')), isTrue);
+      // The value from before Settings was called You still means the same.
+      expect(ShellLayout.isOpenedFromSettings(Uri.parse('/engineer-preferences?from=you')), isTrue);
+      expect(ShellLayout.isOpenedFromSettings(Uri.parse('/engineer-preferences')), isFalse);
+      expect(ShellLayout.isOpenedFromSettings(Uri.parse('/engineer-preferences?from=chat')), isFalse);
+      expect(ShellLayout.isOpenedFromSettings(Uri.parse('/profile?from=settings')), isFalse);
+      expect(ShellLayout.isOpenedFromSettings(Uri.parse('/profile?from=you')), isFalse);
     });
   });
 
@@ -234,7 +242,7 @@ void main() {
       expect(router.canPop(), isFalse);
       await tester.tap(find.byKey(const ValueKey('web-back-to-you')));
       await tester.pumpAndSettle();
-      expect(_location(router), '/you');
+      expect(_location(router), '/settings');
     });
 
     testWidgets('a page stacked with push already has its own arrow and gets no second one', (tester) async {
@@ -269,7 +277,9 @@ void main() {
       await _size(tester, 390, 800);
       await tester.pumpWidget(_app(_router(start: '/profile', isWeb: true)));
       await tester.pumpAndSettle();
-      expect(find.byType(NavigationBar), findsOneWidget);
+      // The phone shell: the side menu's button, no rail.
+      expect(find.byKey(SideMenuButton.buttonKey), findsOneWidget);
+      expect(find.byType(NavigationRail), findsNothing);
       expect(find.byKey(const ValueKey('web-back-to-you')), findsNothing);
     });
 
@@ -279,7 +289,7 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.byKey(const ValueKey('web-back-to-you')), findsNothing);
       expect(
-        find.byWidgetPredicate((w) => w is ColoredBox && w.color == AuraPalette.engineerLight.background),
+        find.byWidgetPredicate((w) => w is ColoredBox && w.color == AuraPalette.light.background),
         findsNothing,
       );
     });

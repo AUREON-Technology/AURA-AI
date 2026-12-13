@@ -39,6 +39,7 @@ OPT_INS = {
     "AURA_WEB_SEARCH_URL": "http://localhost:8080",
     "AURA_OPEN_EXEC_TOOLS_ENABLED": "true",
     "AURA_OPS_PLATFORM_ORIGINS": "https://example.com",
+    "AURA_PERSONAL_OS_HIDDEN_KINDS": "none",
 }
 
 
@@ -96,6 +97,10 @@ class TestEveryGrantedToolIsRegisteredOrClassified:
             "search_repository": "FILES_ROOT", "read_notebook": "FILES_ROOT",
             "check_platform_health": "OPS_PLATFORM_ORIGINS",
             "verify_release_health": "HTTP hosts + analysis",
+            "propose_event": "PERSONAL_OS_HIDDEN_KINDS", "create_calendar_event": "PERSONAL_OS_HIDDEN_KINDS",
+            "propose_expense": "PERSONAL_OS_HIDDEN_KINDS", "propose_income": "PERSONAL_OS_HIDDEN_KINDS",
+            "create_finance_record": "PERSONAL_OS_HIDDEN_KINDS",
+            "propose_health_log": "PERSONAL_OS_HIDDEN_KINDS", "create_health_record": "PERSONAL_OS_HIDDEN_KINDS",
         }
         missing = sorted(t for t in by_condition if t not in registered)
         assert not missing, f"documented opt-in did not register: {missing}"

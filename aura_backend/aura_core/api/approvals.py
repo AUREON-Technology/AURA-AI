@@ -9,6 +9,7 @@ leave nothing to run it.
 
     GET  /approvals                 pending and past, newest first (cursor-paged; status, tool, time)
     GET  /approvals/{approval_id}   one
+    GET  /approvals/{approval_id}/preview  what the held calls of that turn would do, in one line each
     POST /approvals/{approval_id}/reject   refuse it; the held turn is discarded
 
 **A row has no content**: the tool, the call id and a digest, never the arguments
@@ -33,6 +34,7 @@ from typing import Any, Callable
 from ..domain.approvals import ApprovalStatus
 from ..domain.errors import ConfirmationInvalidError, ConflictError, NotFoundError, ValidationError
 from ..domain.identifiers import UserId
+from ..tools.confirmation_summary import describe_pending_call
 from .agent_runs import decode_run_cursor, encode_run_cursor
 
 DEFAULT_LIMIT = 50
@@ -116,6 +118,37 @@ def register_approval_ops(
         if row is None:
             raise NotFoundError("approval not found", details={"approval_id": approval_id})
         return JSONResponse(content=row.as_dict(now()))
+
+    @router.get("/approvals/{approval_id}/preview")
+    async def preview_approval(request: Request, approval_id: str, caller: Any = Depends(principal)) -> Any:
+        """What each held call of this approval's turn would do (``headline`` and ``risk_flags``, never the
+        arguments), so a device that did not receive the turn does not have to approve it blind (AP-03)."""
+        await enforce_rate_limit(request, caller, "read")
+        owner = person(caller, approval_id)
+        row = await ledger().get(owner, approval_id)
+        if row is None:
+            raise NotFoundError("approval not found", details={"approval_id": approval_id})
+        effective = row.effective_status(now())
+        if effective is not ApprovalStatus.PENDING:
+            raise ConflictError(
+                f"this approval is {effective.value}", details={"reason": "not_pending", "status": effective.value},
+            )
+        confirmations = getattr(container, "tool_confirmations", None)
+        if confirmations is None:
+            raise ConflictError("approvals cannot be previewed on this deployment", details={"reason": "unavailable"})
+        # Every pending call of the same turn: the server resumes a turn as a whole.
+        siblings = [r.id for r in await ledger().list(owner, now=now(), status=ApprovalStatus.PENDING, limit=200)
+                    if r.turn_id == row.turn_id and r.session_id == row.session_id]
+        try:
+            calls = await confirmations.describe(
+                siblings or [approval_id], user_id=owner.value, session_id=row.session_id,
+                summarize=describe_pending_call,
+            )
+        except ConfirmationInvalidError:
+            raise ConflictError(
+                "this approval is no longer pending", details={"reason": "no_longer_pending"},
+            ) from None
+        return JSONResponse(content={"approval_id": approval_id, "calls": calls})
 
     @router.post("/approvals/{approval_id}/reject", dependencies=idempotent)
     async def reject_approval(request: Request, approval_id: str, caller: Any = Depends(principal)) -> Any:

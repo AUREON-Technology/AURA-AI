@@ -11,6 +11,7 @@ import 'package:aura_client/features/chat/data/chat_connection_error.dart';
 import 'package:aura_client/features/chat/data/chat_repository.dart';
 import 'package:aura_client/features/chat/data/server_approvals.dart';
 import 'package:aura_client/features/chat/data/turn_meta.dart';
+import 'package:aura_client/features/chat/presentation/chats_list_grouping.dart';
 import 'package:aura_client/features/chat/presentation/widgets/chat_sidebar.dart';
 import 'package:aura_client/l10n/generated/app_localizations.dart';
 import 'package:drift/drift.dart' show Value;
@@ -42,6 +43,8 @@ void main() {
     container = ProviderContainer(overrides: [
       databaseProvider.overrideWith((ref) => db),
       serverApprovalsClientProvider.overrideWithValue(approvals),
+      // A fixed "now": the two chats below (1 December) are Earlier whenever the suite runs.
+      chatsListClockProvider.overrideWithValue(() => DateTime(2026, 12, 12, 9)),
     ]);
     for (final (i, (conv, text)) in [
       ('chat_release', 'Plan the release'),
@@ -156,7 +159,7 @@ void main() {
     expect(find.text(en.chatPinnedHeader), findsOneWidget);
     final pinnedHeader = tester.getTopLeft(find.text(en.chatPinnedHeader)).dy;
     final release = tester.getTopLeft(find.text('Plan the release')).dy;
-    final sessionsHeader = tester.getTopLeft(find.text(en.chatSessionsHeader)).dy;
+    final sessionsHeader = tester.getTopLeft(find.text(en.chatsListEarlier)).dy;
     final logs = tester.getTopLeft(find.text('Summarise the logs')).dy;
     expect(pinnedHeader < release && release < sessionsHeader && sessionsHeader < logs, isTrue);
     await tearDownTree(tester);
@@ -178,7 +181,13 @@ void main() {
     }
 
     expect(find.text('Incident review'), findsOneWidget);
-    expect(find.text('Summarise the logs'), findsNothing);
+    // The first message no longer names the chat; it is now the line under the new title.
+    final row = find.byKey(const ValueKey('chat-row-chat_logs'));
+    expect(find.descendant(of: row, matching: find.text('Summarise the logs')), findsOneWidget);
+    expect(
+      tester.getTopLeft(find.text('Incident review')).dy < tester.getTopLeft(find.text('Summarise the logs')).dy,
+      isTrue,
+    );
 
     await tester.enterText(find.byKey(const ValueKey('chat-sidebar-search')).hitTestable().first, 'incident');
     await tester.pump();
@@ -280,7 +289,8 @@ void main() {
     final failedHeader = top(find.byKey(const ValueKey('chat-group-failed')));
     final deploy = top(find.text('Deploy the site'));
     final logs = top(find.text('Summarise the logs'));
-    final sessions = top(find.text(en.chatSessionsHeader));
+    // The finished chat replied just now, so it is under Today, below the status sections.
+    final sessions = top(find.byKey(const ValueKey('chat-group-today')));
     final release = top(find.text('Plan the release'));
     expect(attention < tests && tests < failedHeader, isTrue);
     expect(failedHeader < deploy && failedHeader < logs, isTrue);
@@ -303,7 +313,7 @@ void main() {
     expect(find.byKey(const ValueKey('chat-group-working')), findsOneWidget);
     expect(find.byKey(const ValueKey('chat-status-working')), findsOneWidget);
     expect(
-      tester.getTopLeft(find.text('Summarise the logs')).dy < tester.getTopLeft(find.text(en.chatSessionsHeader)).dy,
+      tester.getTopLeft(find.text('Summarise the logs')).dy < tester.getTopLeft(find.text(en.chatsListEarlier)).dy,
       isTrue,
     );
     container.read(streamingMessagesProvider.notifier).finish('chat_logs', 'a-chat_logs');

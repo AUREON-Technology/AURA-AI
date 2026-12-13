@@ -28,8 +28,14 @@ class _Repo extends Fake implements ChatRepository {
   }
 }
 
-Future<void> _pump(WidgetTester tester, _Repo repo) async {
+Future<void> _pump(WidgetTester tester, _Repo repo, {bool previewFails = false}) async {
   final List<Override> overrides = [
+    // AP-03: Approve exists only once the server has said what the held turn would do.
+    serverApprovalPreviewProvider('apr.1').overrideWith(
+      (ref) async => previewFails
+          ? throw StateError('no preview')
+          : const [HeldCallPreview(approvalId: 'apr.1', tool: 'run_command', headline: 'Run: npm test')],
+    ),
     chatRepositoryProvider.overrideWithValue(repo),
     serverPendingApprovalsProvider('c1').overrideWith(
       (ref) async => const [
@@ -74,5 +80,25 @@ void main() {
 
     expect(repo.approveCalls, 1);
     expect(find.text(l10n.chatServerApprovalsNotSent), findsNothing);
+  });
+
+  testWidgets('it says what the held call would do before Approve is offered (AP-03)', (tester) async {
+    await _pump(tester, _Repo(approves: true));
+
+    expect(find.text('Run: npm test'), findsOneWidget);
+    final approve = tester.widget<AuraButton>(find.byKey(const ValueKey('server-approvals-approve')));
+    expect(approve.onPressed, isNotNull);
+  });
+
+  testWidgets('without a preview Approve stays off and Reject still works (AP-03)', (tester) async {
+    final repo = _Repo(approves: true);
+    await _pump(tester, repo, previewFails: true);
+
+    expect(find.byKey(const ValueKey('server-approvals-preview-failed')), findsOneWidget);
+    final approve = tester.widget<AuraButton>(find.byKey(const ValueKey('server-approvals-approve')));
+    expect(approve.onPressed, isNull);
+    final reject = tester.widget<AuraButton>(find.byKey(const ValueKey('server-approvals-reject')));
+    expect(reject.onPressed, isNotNull);
+    expect(repo.approveCalls, 0);
   });
 }

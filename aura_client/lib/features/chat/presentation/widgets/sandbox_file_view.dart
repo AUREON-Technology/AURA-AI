@@ -46,12 +46,7 @@ class SandboxFileView extends StatelessWidget {
               Expanded(
                 child: Text(
                   path,
-                  style: TextStyle(
-                    fontFamily: 'Courier',
-                    fontSize: 12,
-                    fontWeight: FontWeight.w600,
-                    color: palette.textSecondary,
-                  ),
+                  style: AuraTypography.code(palette, fontSize: 12, color: palette.textSecondary).copyWith(fontWeight: FontWeight.w600),
                   overflow: TextOverflow.ellipsis,
                 ),
               ),
@@ -67,12 +62,7 @@ class SandboxFileView extends StatelessWidget {
                 for (final line in visible)
                   Text(
                     line.isEmpty ? ' ' : line,
-                    style: TextStyle(
-                      fontFamily: 'Courier',
-                      fontSize: 12,
-                      color: palette.textPrimary,
-                      height: 1.4,
-                    ),
+                    style: AuraTypography.code(palette, fontSize: 12, color: palette.textPrimary).copyWith(height: 1.4),
                   ),
               ],
             ),

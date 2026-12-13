@@ -11,6 +11,7 @@ import 'package:aura_client/core/design_system/components/aura_refresh_action.da
 import 'package:aura_client/core/design_system/design_system.dart';
 import 'package:aura_client/core/network/aura_failure.dart';
 import 'package:aura_client/core/network/aura_failure_view.dart';
+import 'package:aura_client/core/routing/side_menu_scope.dart';
 import 'package:aura_client/core/notifications/push_registrar.dart';
 import 'package:aura_client/features/chat/data/agents_repository.dart' show AgentInfo, agentsProvider;
 import 'package:aura_client/l10n/l10n.dart';
@@ -135,7 +136,11 @@ class _EngineerHomePageState extends ConsumerState<EngineerHomePage> {
     if (locked || unservable) {
       return Scaffold(
         backgroundColor: palette.background,
-        appBar: AppBar(backgroundColor: palette.background, title: Text(l10n.settingsEngineerTitle)),
+        appBar: AppBar(
+          backgroundColor: palette.background,
+          leading: sideMenuLeading(context),
+          title: Text(l10n.sideMenuCode),
+        ),
         body: Center(
           key: const ValueKey('engineer-unavailable'),
           child: Padding(
@@ -166,7 +171,8 @@ class _EngineerHomePageState extends ConsumerState<EngineerHomePage> {
     // second one stacking under a full-width one.
     PreferredSizeWidget bar() => AppBar(
           backgroundColor: palette.background,
-          title: Text(l10n.settingsEngineerTitle),
+          leading: sideMenuLeading(context),
+          title: Text(l10n.sideMenuCode),
           actions: [
             AuraRefreshAction(isWeb: widget.isWeb, onRefresh: _refresh),
             _menu(l10n, palette),
@@ -331,9 +337,9 @@ class _EngineerHomePageState extends ConsumerState<EngineerHomePage> {
                 child: Text(l10n.engineerNoSessionsMatch, style: TextStyle(color: palette.textSecondary)),
               ),
             ),
-          if (active.isNotEmpty) ...[AuraSectionHeader(title: l10n.engineerSectionActive), ...active],
+          if (active.isNotEmpty) ...[AuraSectionHeader(title: l10n.engineerSectionActive, overline: true), ...active],
           if (earlier.isNotEmpty) ...[
-            AuraSectionHeader(title: l10n.engineerSectionEarlier),
+            AuraSectionHeader(title: l10n.engineerSectionEarlier, overline: true),
             for (final s in earlier) _sessionCard(s),
           ],
           if (all.any((s) => s.archived)) ...[
@@ -446,6 +452,7 @@ class _EngineerHomePageState extends ConsumerState<EngineerHomePage> {
     final l10n = context.l10n;
     final text = Theme.of(context).textTheme;
     final folder = session.workspaceRoot;
+    final meta = [session.project, session.branch, session.computerName].whereType<String>().where((p) => p.isNotEmpty).join(' · ');
     return Padding(
       key: ValueKey('engineer-session-card-${session.id}'),
       padding: const EdgeInsets.only(bottom: AuraSpacing.sm),
@@ -474,25 +481,31 @@ class _EngineerHomePageState extends ConsumerState<EngineerHomePage> {
                 session.title ?? l10n.engineerUntitledSession,
                 maxLines: 2,
                 overflow: TextOverflow.ellipsis,
-                style: text.bodyMedium?.copyWith(fontWeight: FontWeight.w600),
+                style: text.titleMedium,
               ),
-              if (session.origin != EngineerSessionOrigin.local) ...[
-                Row(children: [
-                  _OriginBadge(session.origin),
-                  if ([session.project, session.branch, session.computerName].whereType<String>().isNotEmpty) ...[
-                    const SizedBox(width: AuraSpacing.sm),
-                    Expanded(
-                      child: Text(
-                        [session.project, session.branch, session.computerName].whereType<String>().join(' · '),
-                        key: ValueKey('engineer-session-meta-${session.id}'),
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: text.bodySmall?.copyWith(color: palette.textSecondary),
+              // "project · branch" (and the computer, for an IDE session) under the title for
+              // every session that has them; the Cloud / IDE badge only where it is not a chat
+              // on this device.
+              if (session.origin != EngineerSessionOrigin.local || meta.isNotEmpty)
+                Padding(
+                  padding: const EdgeInsets.only(top: 2),
+                  child: Row(children: [
+                    if (session.origin != EngineerSessionOrigin.local) ...[
+                      _OriginBadge(session.origin),
+                      if (meta.isNotEmpty) const SizedBox(width: AuraSpacing.sm),
+                    ],
+                    if (meta.isNotEmpty)
+                      Expanded(
+                        child: Text(
+                          meta,
+                          key: ValueKey('engineer-session-meta-${session.id}'),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: text.bodyMedium?.copyWith(color: palette.textSecondary),
+                        ),
                       ),
-                    ),
-                  ],
-                ]),
-              ],
+                  ]),
+                ),
               if (folder != null)
                 Text(
                   l10n.engineerOnComputer(_folderName(folder)),

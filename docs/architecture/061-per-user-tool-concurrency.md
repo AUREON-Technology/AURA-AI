@@ -131,7 +131,7 @@ Concurrency limits how many calls one person runs *at once*; `AURA_TOOLS_DAILY_C
 may make *per UTC day* of the costly tools (`web_search`, `fetch_url`), because those spend the operator's
 search quota and outbound bandwidth. It lives in the same place, `ToolRegistry.execute`, so every caller path
 (a turn, delegation, `research_topic`'s own nested calls, a future unattended run) draws on one allowance.
-Counted in Postgres (`aura_tool_usage`, migration 0055) when the deployment has one, because a cache entry can be
+Counted in Postgres (`aura_tool_usage`, migration 0056) when the deployment has one, because a cache entry can be
 evicted and hand back a spent allowance; in memory otherwise. Deciding and counting are one atomic statement. A
 refused call returns the error kind `daily_cap_reached` with the reset time, is never counted, never retried,
 and shows as "refused" on the chip. **Counter outage: fail open, with a warning** (the recommendation was to fail

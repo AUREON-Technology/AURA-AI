@@ -109,11 +109,29 @@ void main() {
         'seq': 4, 'kind': 'file_change', 'file': {'path': 'a.py', 'added': 3, 'removed': 1},
       })!;
       expect((e.filePath, e.added, e.removed), ('a.py', 3, 1));
+      final step = RemoteEvent.tryParse({'seq': 5, 'kind': 'step', 'step_id': 'r:s1', 'status': 'running', 'text': 'Reading'})!;
+      expect((step.stepId, step.status), ('r:s1', 'running'));
+      expect(RemoteEvent.tryParse({'seq': 6, 'kind': 'message', 'step_id': 'x'})!.stepId, isNull);
       expect(RemoteSession.tryParse({'session_id': ''}), isNull);
       expect(RemoteSession.tryParse({'session_id': 's', 'status': 'waiting_approval'})!.status, RemoteSessionStatus.waitingApproval);
       expect(RemoteProject.tryParse({'project_id': 'p'}), isNull);
       expect(RemoteProject.tryParse({'project_id': 'p', 'link_id': 'l', 'file_count': 9})!.fileCount, 9);
     });
+  });
+
+  test('display items: steps group between other events and update in place', () {
+    const events = [
+      RemoteEvent(seq: 1, kind: RemoteEventKind.step, stepId: 'a', status: 'running', text: 'A'),
+      RemoteEvent(seq: 2, kind: RemoteEventKind.step, stepId: 'b', status: 'running', text: 'B'),
+      RemoteEvent(seq: 3, kind: RemoteEventKind.message, role: 'assistant', text: 'Done'),
+      RemoteEvent(seq: 4, kind: RemoteEventKind.step, stepId: 'a', status: 'succeeded', text: 'A'),
+      RemoteEvent(seq: 5, kind: RemoteEventKind.step, text: 'An older IDE\'s line'),
+    ];
+    final items = remoteDisplayItems(events);
+    expect(items, hasLength(3));
+    final steps = items.first as List;
+    expect(steps.map((s) => (s.stepId, s.status)), [('a', 'succeeded'), ('b', 'running')]);
+    expect((items[2] as RemoteEvent).text, 'An older IDE\'s line');
   });
 
   group('joined session page', () {
@@ -168,7 +186,25 @@ void main() {
       expect(find.text('Add pagination'), findsWidgets);
       expect(tester(t, 'remote-status'), _en.engineerRemoteStatusRunning);
       expect(find.text('Reading server.js'), findsOneWidget);
-      expect(find.textContaining('+9 −2'), findsOneWidget);
+      // The file row: verb, file chip, and the counts at its end.
+      expect(find.byKey(const Key('engineer-tool-added')), findsOneWidget);
+      expect(find.text('+9'), findsOneWidget);
+      expect(find.text('−2'), findsOneWidget);
+    });
+
+    testWidgets('a step\'s later event updates its row in place, and a run of steps is one list', (t) async {
+      final repo = _FakeRepo()
+        ..batches.add(RemoteEvents(events: [
+          _msg(1, 'user', 'Add pagination'),
+          const RemoteEvent(seq: 2, kind: RemoteEventKind.step, stepId: 'r:s1', status: 'running', text: 'Reading server.js'),
+          const RemoteEvent(seq: 3, kind: RemoteEventKind.step, stepId: 'r:s2', status: 'running', text: 'Running the tests'),
+          const RemoteEvent(seq: 4, kind: RemoteEventKind.step, stepId: 'r:s1', status: 'succeeded', text: 'Reading server.js'),
+        ], lastSeq: 4));
+      await pump(t, repo: repo);
+      await t.pump(const Duration(milliseconds: 30));
+      expect(find.byKey(const Key('step-log-panel')), findsOneWidget);
+      expect(find.text('Reading server.js'), findsOneWidget, reason: 'one row per step');
+      expect(find.text('Running the tests'), findsOneWidget);
     });
 
     // The server's `last_seq` is the session's newest seq and pages hold 100 events, so a cursor
@@ -224,7 +260,7 @@ void main() {
       await t.tap(find.byKey(const Key('file-1')));
       await t.pumpAndSettle();
       expect(find.byKey(const Key('engineer-file-name')), findsOneWidget);
-      expect(find.textContaining('+new'), findsOneWidget);
+      expect(find.text('new'), findsOneWidget, reason: 'the file view puts the sign in its own column');
 
       await t.tap(find.text(_en.engineerFileTabFull));
       await t.pumpAndSettle();
@@ -278,6 +314,17 @@ void main() {
       await t.tap(find.byKey(const Key('remote-send')));
       await t.pump();
       expect(find.text(_en.engineerRemoteOffline), findsOneWidget);
+      expect(find.byKey(const Key('remote-reconnect')), findsNothing);
+    });
+
+    testWidgets("a computer whose Remote Control switch is off says so and offers no Reconnect", (t) async {
+      final repo = _FakeRepo()..commandError = const RemoteCommandRefused(RemoteCommandRefusal.remoteControlOff);
+      await pump(t, repo: repo);
+      await t.enterText(find.byKey(const Key('remote-input')), 'hi');
+      await t.tap(find.byKey(const Key('remote-send')));
+      await t.pump();
+      expect(find.text(_en.engineerRemoteControlOff), findsOneWidget);
+      expect(t.widget<TextField>(find.byKey(const Key('remote-input'))).controller!.text, 'hi');
       expect(find.byKey(const Key('remote-reconnect')), findsNothing);
     });
 
@@ -428,6 +475,85 @@ void main() {
       await t.pumpAndSettle();
       expect(find.byKey(const Key('projects-old-server')), findsOneWidget);
       expect(find.byKey(const Key('projects-none')), findsNothing);
+    });
+
+    testWidgets('a search that matches nothing says so in its own words, not "No sessions match"', (t) async {
+      final repo = _FakeRepo()
+        ..projectRows = const [RemoteProject(projectId: 'p1', linkId: 'L1', name: 'aura-ai', desktopName: 'PC', online: true)];
+      await pumpProjects(t, repo, const EngineerProjectsPage());
+      await t.pumpAndSettle();
+      final field = t.widget<TextField>(find.byKey(const Key('projects-search')));
+      expect(field.decoration?.hintText, _en.codeSearchProjects);
+      await t.enterText(find.byKey(const Key('projects-search')), 'zzz');
+      await t.pump();
+      expect(find.byKey(const Key('projects-no-match')), findsOneWidget);
+      expect(find.text(_en.codeNoProjectsMatch), findsOneWidget);
+      expect(find.text(_en.engineerNoSessionsMatch), findsNothing);
+      expect(find.byKey(const Key('projects-none')), findsNothing);
+    });
+
+    testWidgets('a project card has a folder tile, its name in titleMedium and when it was last updated', (t) async {
+      final repo = _FakeRepo()
+        ..projectRows = [
+          RemoteProject(
+            projectId: 'p1', linkId: 'L1', name: 'aura-ai', desktopName: 'PC', online: true, sessionCount: 2,
+            lastActivity: DateTime.now().subtract(const Duration(minutes: 5)),
+          ),
+        ];
+      await pumpProjects(t, repo, const EngineerProjectsPage());
+      await t.pumpAndSettle();
+      expect(
+        find.descendant(of: find.byKey(const Key('project-tile-p1')), matching: find.byIcon(Icons.folder_outlined)),
+        findsOneWidget,
+      );
+      final name = t.widget<Text>(find.text('aura-ai'));
+      expect(name.style?.fontSize, Theme.of(t.element(find.text('aura-ai'))).textTheme.titleMedium?.fontSize);
+      expect(t.widget<Text>(find.byKey(const Key('facts-p1'))).data, endsWith(_en.codeProjectUpdated(_en.engineerMinutesAgo(5))));
+      expect(find.textContaining('New project'), findsNothing, reason: 'read only: the IDE owns its projects');
+    });
+
+    testWidgets('Updated reads just now, minutes, yesterday or a date', (t) async {
+      await pumpProjects(t, _FakeRepo(), const EngineerProjectsPage());
+      await t.pumpAndSettle();
+      final context = t.element(find.byType(EngineerProjectsPage));
+      final now = DateTime(2026, 12, 13, 15);
+      expect(projectUpdated(context, now.subtract(const Duration(seconds: 20)), now: now), _en.codeProjectUpdatedJustNow);
+      expect(projectUpdated(context, DateTime(2026, 12, 12, 9), now: now), _en.codeProjectUpdatedYesterday);
+      expect(projectUpdated(context, DateTime(2026, 11, 16, 9), now: now), _en.codeProjectUpdated('Nov 16'));
+    });
+
+    testWidgets('renders in Arabic at 320 px with a long name and every fact', (t) async {
+      t.view
+        ..physicalSize = const Size(320, 800)
+        ..devicePixelRatio = 1;
+      addTearDown(t.view.reset);
+      final repo = _FakeRepo()
+        ..projectRows = [
+          RemoteProject(
+            projectId: 'p1', linkId: 'L1', name: 'a-project-with-a-rather-long-name-indeed', desktopName: 'ANAS-PC',
+            online: false, fileCount: 1423, branch: 'feature/long-branch-name', sessionCount: 12,
+            lastActivity: DateTime(2026, 11, 16, 9),
+          ),
+        ];
+      await t.pumpWidget(ProviderScope(
+        retry: (_, _) => null,
+        overrides: [remoteSessionsRepositoryProvider.overrideWithValue(repo)],
+        child: MaterialApp(
+          locale: const Locale('ar'),
+          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          supportedLocales: AppLocalizations.supportedLocales,
+          home: const EngineerProjectsPage(),
+        ),
+      ));
+      await t.pumpAndSettle();
+      expect(t.takeException(), isNull);
+      final ar = lookupAppLocalizations(const Locale('ar'));
+      expect(t.widget<TextField>(find.byKey(const Key('projects-search'))).decoration?.hintText, ar.codeSearchProjects);
+      // The folder tile sits at the start, which is the right in Arabic.
+      expect(
+        t.getCenter(find.byKey(const Key('project-tile-p1'))).dx,
+        greaterThan(t.getCenter(find.byKey(const Key('facts-p1'))).dx),
+      );
     });
 
     testWidgets("a project's page lists its sessions with status and counts", (t) async {

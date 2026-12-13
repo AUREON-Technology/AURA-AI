@@ -67,7 +67,7 @@ WP-TL-05, 06, 07, 12, 13 are independent
 
 ### WP-TL-02: ADR amending ADR-006 for pre-approved tools on tainted unattended runs
 
-**Status (2026-12-13): written, awaiting the product owner.** `docs/architecture/076-pre-approved-tools-on-tainted-unattended-runs.md` (Proposed; 076 is the next unused number) and a link from ADR-006 section 4. It is **not Accepted**, so WP-TL-03 may not start. Open for the owner: accept it, and say yes or no to the proposed section 5 list of tools that cannot be pre-approved on a tainted run (it narrows R9c-taint, so it was not applied silently).
+**Status (2026-12-13): written, awaiting the product owner.** `docs/architecture/077-pre-approved-tools-on-tainted-unattended-runs.md` (Proposed; renumbered from 076 on 2026-12-13 because ADR-076 is prompt-to-skill matching, merged to main first) and a link from ADR-006 section 4. It is **not Accepted**, so WP-TL-03 may not start. Open for the owner: accept it, and say yes or no to the proposed section 5 list of tools that cannot be pre-approved on a tainted run (it narrows R9c-taint, so it was not applied silently).
 
 | Field | Content |
 |---|---|
@@ -82,7 +82,7 @@ WP-TL-05, 06, 07, 12, 13 are independent
 
 ### WP-TL-03: Per-agent tool pre-approval with tainted-run guardrails
 
-**Status (2026-12-13): NOT STARTED, blocked by design.** ADR-076 (WP-TL-02) is Proposed, not Accepted, and SEC-TL-07 forbids any code honouring a pre-approval on a tainted run before it is. The unattended-run runner it needs (R9) also does not exist yet. The plan's own dependency line says so.
+**Status (2026-12-13): NOT STARTED, blocked by design.** ADR-077 (WP-TL-02) is Proposed, not Accepted, and SEC-TL-07 forbids any code honouring a pre-approval on a tainted run before it is. The unattended-run runner it needs (R9) also does not exist yet. The plan's own dependency line says so.
 
 | Field | Content |
 |---|---|
@@ -157,7 +157,7 @@ WP-TL-05, 06, 07, 12, 13 are independent
 
 ### WP-TL-08: Per-plan daily caps on `web_search` and `fetch_url`
 
-**Status (2026-12-13): mechanism built and tested; per-plan figures NOT set.** `AURA_TOOLS_DAILY_CAPS` (operator-wide, `tool=N`), enforced in `ToolRegistry.execute` for every caller path incl. `research_topic`; Postgres counter (`aura_tool_usage`, migration 0055) with one atomic admit statement, in-memory counter, error kind `daily_cap_reached`, fail-open on a counter outage. Verified on a real Postgres 16 (40 concurrent callers, cap 10, exactly 10 admitted). **Not done:** the per-plan catalogue fields (the owner has not chosen the numbers, a stated dependency), team-workspace keying (needs R13a team agents), fail-closed for unattended runs (none exist), client chip wording, (the migration round-trip passed on a real Postgres 16).
+**Status (2026-12-13): mechanism built and tested; per-plan figures NOT set.** `AURA_TOOLS_DAILY_CAPS` (operator-wide, `tool=N`), enforced in `ToolRegistry.execute` for every caller path incl. `research_topic`; Postgres counter (`aura_tool_usage`, migration 0056; written as 0055 and renumbered on 2026-12-13 because 0055 on main is the skills table) with one atomic admit statement, in-memory counter, error kind `daily_cap_reached`, fail-open on a counter outage. Verified on a real Postgres 16 (40 concurrent callers, cap 10, exactly 10 admitted). **Not done:** the per-plan catalogue fields (the owner has not chosen the numbers, a stated dependency), team-workspace keying (needs R13a team agents), fail-closed for unattended runs (none exist), client chip wording, (the migration round-trip passed on a real Postgres 16).
 
 | Field | Content |
 |---|---|

@@ -14,6 +14,7 @@ import 'package:aura_client/core/network/aura_failure.dart';
 import 'package:aura_client/core/network/aura_failure_view.dart';
 import 'package:aura_client/l10n/l10n.dart';
 
+import 'package:aura_client/features/chat/data/server_approvals.dart' show serverApprovalExpiriesProvider;
 import 'package:aura_client/features/chat/data/turn_meta.dart' show PendingToolCall;
 import 'package:aura_client/features/chat/presentation/widgets/engineer_confirmation_card.dart' show HeadlinedCall;
 
@@ -342,6 +343,17 @@ class _AgentTaskDetailPageState extends ConsumerState<AgentTaskDetailPage> {
         }
       });
 
+  /// AP-06: refuse a held call without stopping the task by hand. The server discards the whole
+  /// held turn, so the task ends as declined rather than waiting on calls nobody can approve.
+  Future<void> _denyCall(String approvalId) => _run(() async {
+        await ref.read(agentTaskRepositoryProvider).rejectHeldCall(approvalId);
+        ref.invalidate(agentTaskProvider(widget.taskId));
+        ref.invalidate(agentTasksProvider);
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(context.l10n.agentTaskDeniedSnack)));
+        }
+      });
+
   Future<void> _retry() => _run(() async {
         await ref.read(agentTaskRepositoryProvider).retry(widget.taskId);
         ref.invalidate(agentTaskProvider(widget.taskId));
@@ -365,6 +377,9 @@ class _AgentTaskDetailPageState extends ConsumerState<AgentTaskDetailPage> {
   List<Widget> _waiting(BuildContext context, AgentTask task) {
     final l10n = context.l10n;
     final palette = AuraPalette.of(context);
+    // When each held call stops being approvable; unknown (null) until the server's list loads.
+    final expiries = ref.watch(serverApprovalExpiriesProvider).value ?? const <String, DateTime>{};
+    final material = MaterialLocalizations.of(context);
     return [
       const SizedBox(height: AuraSpacing.lg),
       AuraSectionHeader(title: l10n.agentTaskWaitingHeading),
@@ -387,13 +402,46 @@ class _AgentTaskDetailPageState extends ConsumerState<AgentTaskDetailPage> {
                   for (final line in _callFacts(context.l10n, call))
                     Text(line, style: Theme.of(context).textTheme.bodySmall?.copyWith(color: palette.textSecondary)),
                 ],
+                if (expiries[call.approvalId] case final at?) ...[
+                  const SizedBox(height: AuraSpacing.xs),
+                  Text(
+                    at.isAfter(DateTime.now())
+                        ? l10n.engineerApprovalExpires(
+                            '${material.formatMediumDate(at.toLocal())}, ${material.formatTimeOfDay(TimeOfDay.fromDateTime(at.toLocal()))}')
+                        : l10n.engineerApprovalExpired,
+                    key: ValueKey('agent-task-expiry-${call.approvalId}'),
+                    style: Theme.of(context).textTheme.labelMedium?.copyWith(color: palette.textSecondary),
+                  ),
+                ],
                 const SizedBox(height: AuraSpacing.xs),
-                AuraButton(
-                  key: ValueKey('agent-task-approve-${call.approvalId}'),
-                  label: l10n.agentTaskApproveCall,
-                  icon: Icons.check,
-                  // A call the server gave no approval id cannot be confirmed (F-04).
-                  onPressed: _busy || call.approvalId == null ? null : () => _approveCall(call.approvalId!),
+                Row(
+                  children: [
+                    Expanded(
+                      child: AuraButton(
+                        key: ValueKey('agent-task-deny-${call.approvalId}'),
+                        label: l10n.engineerDeny,
+                        variant: AuraButtonVariant.secondary,
+                        expand: true,
+                        onPressed: _busy || call.approvalId == null ? null : () => _denyCall(call.approvalId!),
+                      ),
+                    ),
+                    const SizedBox(width: AuraSpacing.md),
+                    Expanded(
+                      child: AuraButton(
+                        key: ValueKey('agent-task-approve-${call.approvalId}'),
+                        label: l10n.agentTaskApproveCall,
+                        icon: Icons.check,
+                        expand: true,
+                        // A call the server gave no approval id cannot be confirmed (F-04); one past
+                        // its window would only be refused.
+                        onPressed: _busy ||
+                                call.approvalId == null ||
+                                (expiries[call.approvalId] != null && !expiries[call.approvalId]!.isAfter(DateTime.now()))
+                            ? null
+                            : () => _approveCall(call.approvalId!),
+                      ),
+                    ),
+                  ],
                 ),
               ],
             ),

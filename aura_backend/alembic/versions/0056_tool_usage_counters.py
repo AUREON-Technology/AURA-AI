@@ -1,7 +1,7 @@
 """per-person daily tool usage counters (FR-TL-02, owner decision R15)
 
-Revision ID: 0055
-Revises: 0054
+Revision ID: 0056
+Revises: 0055
 Create Date: 2026-12-13
 
 ``aura_tool_usage``: one row per (person, tool, UTC day) holding how many calls the registry admitted.
@@ -13,15 +13,15 @@ allowance. Written and read only by ``aura_core/adapters/postgres_tool_usage.py`
 ``owner_key`` is the person's id (no foreign key: people are not rows in this database). Old days are
 never read again; the adapter deletes rows older than seven days as it writes.
 
-Downgrade drops the table, which restores 0054's schema exactly. It deletes the counts, so the
+Downgrade drops the table, which restores 0055's schema exactly. It deletes the counts, so the
 destructive-downgrade guard applies.
 """
 from typing import Sequence, Union
 
 from alembic import op
 
-revision: str = "0055"
-down_revision: Union[str, None] = "0054"
+revision: str = "0056"
+down_revision: Union[str, None] = "0055"
 branch_labels: Union[str, Sequence[str], None] = None
 depends_on: Union[str, Sequence[str], None] = None
 

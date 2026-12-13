@@ -1,10 +1,14 @@
 // Phone Engineer tab: Remote Control lists the paired computers and whether each is online.
 
+import 'dart:async';
+
 import 'package:aura_client/desktop/shell/unavailable.dart';
+import 'package:aura_client/features/engineering/presentation/hostd_pairing_flow.dart';
 import 'package:aura_client/features/engineering/data/host_devices_repository.dart';
 import 'package:aura_client/features/engineering/presentation/engineer_remote_control_page.dart';
 import 'package:aura_client/l10n/generated/app_localizations.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -16,8 +20,14 @@ class _Repo implements HostDevicesRepository {
   PairedComputers result;
   final disconnected = <String>[];
 
+  /// When set, the list waits on it: the page stays loading.
+  Completer<void>? hold;
+
   @override
-  Future<PairedComputers> list() async => result;
+  Future<PairedComputers> list() async {
+    await hold?.future;
+    return result;
+  }
 
   final reconnected = <String>[];
 
@@ -57,17 +67,30 @@ void main() {
     expect(PairedComputer.tryParse({'link_id': 'd', 'device_name': ' '})!.name, isNull);
   });
 
-  Future<_Repo> pump(WidgetTester tester, PairedComputers result) async {
-    final repo = _Repo(result);
+  Future<_Repo> pump(
+    WidgetTester tester,
+    PairedComputers result, {
+    String locale = 'en',
+    double? width,
+    Completer<void>? hold,
+  }) async {
+    if (width != null) {
+      tester.view
+        ..physicalSize = Size(width, 900)
+        ..devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+    }
+    final repo = _Repo(result)..hold = hold;
     await tester.pumpWidget(ProviderScope(
       overrides: [hostDevicesRepositoryProvider.overrideWithValue(repo)],
-      child: const MaterialApp(
+      child: MaterialApp(
+        locale: Locale(locale),
         localizationsDelegates: AppLocalizations.localizationsDelegates,
         supportedLocales: AppLocalizations.supportedLocales,
-        home: EngineerRemoteControlPage(pairPollInterval: Duration(milliseconds: 50)),
+        home: const EngineerRemoteControlPage(pairPollInterval: Duration(milliseconds: 50)),
       ),
     ));
-    await tester.pumpAndSettle();
+    if (hold == null) await tester.pumpAndSettle();
     return repo;
   }
 
@@ -183,5 +206,104 @@ void main() {
   testWidgets('an active link offers no Reconnect', (tester) async {
     await pump(tester, const PairedComputers(computers: [PairedComputer(linkId: 'a', name: 'Desk', online: true)]));
     expect(find.byKey(const Key('reconnect-a')), findsNothing);
+  });
+
+  group('navy redesign', () {
+    testWidgets('each desktop has a monitor tile and an outlined Disconnect', (tester) async {
+      await pump(tester, const PairedComputers(computers: [PairedComputer(linkId: 'a', name: 'Desk', online: true)]));
+      expect(
+        find.descendant(of: find.byKey(const Key('computer-tile-a')), matching: find.byIcon(Icons.desktop_windows_outlined)),
+        findsOneWidget,
+      );
+      expect(tester.widget(find.byKey(const Key('disconnect-a'))), isA<OutlinedButton>());
+    });
+
+    testWidgets('one heading: the app bar, not a second title over the list', (tester) async {
+      await pump(tester, const PairedComputers(computers: [PairedComputer(linkId: 'a', name: 'Desk', online: true)]));
+      expect(find.text(_en.engineerRcTitle), findsOneWidget);
+      expect(find.text(_en.engineerRcDesktops), findsNothing);
+    });
+
+    testWidgets('pairing is a card on the page, with Copy and the key laid out left to right', (tester) async {
+      final copied = <String>[];
+      tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(SystemChannels.platform, (call) async {
+        if (call.method == 'Clipboard.setData') copied.add((call.arguments as Map)['text'] as String);
+        return null;
+      });
+      addTearDown(() => tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(SystemChannels.platform, null));
+
+      final repo = await pump(tester, const PairedComputers(computers: []), locale: 'ar');
+      expect(find.byKey(const Key('pair-card')), findsOneWidget);
+      expect(repo.keysMade, 0, reason: 'no key until the person asks for one');
+      await tester.tap(find.byKey(const Key('pair-desktop')));
+      await tester.pump();
+      await tester.pump();
+      expect(find.byType(AlertDialog), findsNothing);
+      expect(find.descendant(of: find.byKey(const Key('pair-card')), matching: find.byKey(const Key('pair-key'))), findsOneWidget);
+      expect(Directionality.of(tester.element(find.byKey(const Key('pair-card')))), TextDirection.rtl);
+      expect(Directionality.of(tester.element(find.byKey(const Key('pair-key')))), TextDirection.ltr);
+
+      await tester.tap(find.byKey(const Key('pair-copy')));
+      await tester.pump();
+      expect(copied, ['A7K9-2XMN-PQR3']);
+
+      await tester.tap(find.byKey(const Key('pair-close')));
+      await tester.pump();
+      expect(find.byKey(const Key('pair-key')), findsNothing);
+      expect(find.byKey(const Key('pair-desktop')), findsOneWidget);
+      await tester.pump(const Duration(seconds: 5));
+    });
+
+    testWidgets('auto-approve is a disabled switch with "Not available yet" in words', (tester) async {
+      await pump(tester, const PairedComputers(computers: []));
+      expect(find.text(_en.codeApprovalsSection.toUpperCase()), findsOneWidget);
+      final autoSwitch = tester.widget<Switch>(
+        find.descendant(of: find.byKey(const Key('rc-auto-approve')), matching: find.byType(Switch)),
+      );
+      expect(autoSwitch.value, isFalse);
+      expect(autoSwitch.onChanged, isNull);
+      expect(tester.widget<Text>(find.byKey(const Key('rc-auto-approve-unavailable'))).data, _en.ideNotAvailableYet);
+    });
+
+    testWidgets('skeleton rows while the list loads', (tester) async {
+      final hold = Completer<void>();
+      await pump(tester, const PairedComputers(computers: []), hold: hold);
+      await tester.pump();
+      expect(find.byKey(const Key('rc-loading')), findsOneWidget);
+      expect(find.byType(CircularProgressIndicator), findsNothing);
+      hold.complete();
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('rc-none')), findsOneWidget);
+    });
+
+    testWidgets('renders in Arabic at 320 px with an idle desktop and the key showing', (tester) async {
+      await pump(
+        tester,
+        const PairedComputers(computers: [
+          PairedComputer(linkId: 'a', name: 'A computer with a fairly long name', online: true, idle: true, remoteControl: false),
+        ]),
+        locale: 'ar',
+        width: 320,
+      );
+      expect(tester.takeException(), isNull);
+      await tester.tap(find.byKey(const Key('pair-desktop')));
+      await tester.pump();
+      await tester.pump();
+      expect(tester.takeException(), isNull);
+      expect(find.byKey(const Key('pair-key')), findsOneWidget);
+      await tester.tap(find.byKey(const Key('pair-close')));
+      await tester.pump(const Duration(seconds: 5));
+    });
+  });
+
+  test('a refused pairing approval is said in words, never as the raw response', () {
+    for (final status in [400, 401, 403, 404, 409, 410, 429, 500, 503]) {
+      final message = pairApprovalRefusedMessage(status);
+      expect(message, isNot(contains('HTTP')), reason: '$status');
+      expect(message, isNot(contains('$status')), reason: '$status');
+    }
+    expect(pairApprovalRefusedMessage(401), _en.codePairSignInAgain);
+    expect(pairApprovalRefusedMessage(503), _en.codePairServerProblem);
+    expect(pairApprovalRefusedMessage(410), _en.codePairRefused);
   });
 }

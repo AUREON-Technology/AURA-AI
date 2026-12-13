@@ -14,6 +14,7 @@ from enum import Enum
 from typing import Any, AsyncIterator, Awaitable, Callable, Mapping, Protocol, Sequence
 
 from ..domain.identifiers import CorrelationId, SessionId, UserId
+from ..observability.logging import get_logger
 from ..kernel.kernel import TurnRequest
 from ..nlp import NlpEngine, normalize_for_turn
 from .sentences import SentenceAccumulator
@@ -111,6 +112,8 @@ class PcmFrameError(ValueError):
     4400 rather than let an oversized frame reach the VAD or the utterance buffer.
     """
 
+logger = get_logger("voice.session")
+
 
 @dataclass
 class LiveVoiceSession:
@@ -141,6 +144,9 @@ class LiveVoiceSession:
     #: turn fails, is cancelled or is refused before its first token (F7, the /chat/stream rule).
     admit: TurnAdmission | None = None
     release: Callable[[Any], Awaitable[None]] | None = None
+    #: AP-01: ``async refuse(approval_ids)`` revokes the server-side hold behind a spoken "no", the
+    #: way the chat card's Deny does (``POST /approvals/{id}/reject``). ``None``: nothing to revoke.
+    refuse: Callable[[Sequence[str]], Awaitable[None]] | None = None
 
     def __post_init__(self) -> None:
         vad_cfg = VadConfig(
@@ -286,7 +292,15 @@ class LiveVoiceSession:
     async def reject(self) -> None:
         if self.state is not SessionState.AWAITING_CONFIRMATION:
             return
+        held = self._pending_approval_ids
         self._pending_approval_ids = ()
+        if held and self.refuse is not None:
+            # A refusal that only clears this session leaves the call approvable from another
+            # device until it expires (AP-01). Best effort: a failure must not wedge the session.
+            try:
+                await self.refuse(held)
+            except Exception:  # noqa: BLE001
+                logger.warning("voice live: could not revoke a refused hold", exc_info=True)
         self.state = SessionState.LISTENING
         await self._emit_state()
 

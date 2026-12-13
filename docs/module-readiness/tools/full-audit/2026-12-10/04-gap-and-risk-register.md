@@ -237,7 +237,7 @@ Counts: P0 0 confirmed, **P1 2**, P2 9, P3 3.
   - No `pre_approv`/`preapprov` match exists anywhere in `aura_core`.
   - No recurring or scheduled user-agent run exists in `aura_core/tasks`, `aura_core/agents` or
     `api/agent_tasks.py`. `aura_core/triggers/engine.py` is an outbox reaction loop.
-  - No ADR under `docs/architecture/` amends ADR-006. ADR numbers run to 073. (2026-12-13: ADR-076 is written, Proposed, awaiting the owner.)
+  - No ADR under `docs/architecture/` amends ADR-006. ADR numbers run to 073. (2026-12-13: ADR-077 is written, Proposed, awaiting the owner.)
   - Today's policy always holds a tainted side effect (`tools/policy.py:265-268`), so an unattended run that read
     any third-party content could not act at all.
 - **Impact.** R9 puts unattended runs in this release. Without pre-approvals, those runs cannot take any

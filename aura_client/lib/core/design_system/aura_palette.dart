@@ -32,10 +32,15 @@ class AuraPalette extends ThemeExtension<AuraPalette> {
   final Color brandOnSurfaceText;
   final Color onBrand;
 
+  /// Text and icons on the user's own chat message ([userBubbleGradient]). The same as [onBrand]
+  /// where the bubble is a brand fill; the navy dark palette draws the bubble in a quiet navy
+  /// step instead, so its text is light while [onBrand] is a dark ink on the light-blue accent.
+  final Color onUserBubble;
+
   /// Solid fill for primary buttons and info snackbars, i.e. anything that paints [onBrand] text
   /// on a brand-coloured block. [brand] itself stays the identity colour (icons, gradients,
-  /// focus rings); on the indigo palettes it is 4.47:1 under white, just short of AA, so the fill
-  /// is the next step darker (indigo-600). WP-04 / UI-005.
+  /// focus rings); on the console's indigo it is 4.47:1 under white, just short of AA, so the
+  /// fill there is the next step darker (indigo-600). WP-04 / UI-005.
   final Color brandFill;
 
   /// Text and icons drawn ON a [success] / [danger] fill (snackbars, destructive buttons). White
@@ -61,10 +66,8 @@ class AuraPalette extends ThemeExtension<AuraPalette> {
   final LinearGradient brandGradient;
   final LinearGradient glassGradient;
 
-  /// Fill behind the user's own chat messages, which carry body text in [onBrand]. The
-  /// decorative [brandGradient] measures only 4.2-4.5:1 against white, below AA for 15px text,
-  /// so the bubble uses the indigo-600 -> violet-700 steps of the same hues instead (6.3:1 and
-  /// 7.1:1). Both stops are in [aaTextPairs].
+  /// Fill behind the user's own chat messages, which carry body text in [onUserBubble]. Both
+  /// stops are in [aaTextPairs].
   final LinearGradient userBubbleGradient;
 
   const AuraPalette({
@@ -79,6 +82,7 @@ class AuraPalette extends ThemeExtension<AuraPalette> {
     required this.brand,
     required this.brandOnSurfaceText,
     required this.onBrand,
+    required this.onUserBubble,
     required this.brandFill,
     required this.onSuccess,
     required this.onDanger,
@@ -96,81 +100,80 @@ class AuraPalette extends ThemeExtension<AuraPalette> {
     return Theme.of(context).extension<AuraPalette>() ?? dark;
   }
 
+  /// The phone and web app's pair (navy redesign, docs/plans/client-navy-redesign_plan.md): navy
+  /// with a light-blue accent in dark mode, and the light greys with a blue accent in light mode.
+  /// The operator console keeps the indigo `color.aura` tokens.
   static const AuraPalette dark = AuraPalette(
-    background: AuraTokenColors.auraDarkBackground,
-    panel: AuraTokenColors.auraDarkPanel,
-    surface: AuraTokenColors.auraDarkSurface,
-    surfaceVariant: AuraTokenColors.auraDarkSurfaceVariant,
-    border: AuraTokenColors.auraDarkBorder,
-    textPrimary: AuraTokenColors.auraDarkTextPrimary,
-    textSecondary: AuraTokenColors.auraDarkTextSecondary,
-    // slate-400 on dark: 5.1:1 on surface, 4.6:1 on surfaceVariant. The old slate-500 measured
-    // 3.7:1, below AA for the small hint/section text this token is used for.
-    textDisabled: AuraTokenColors.auraDarkTextDisabled,
-    brand: AuraTokenColors.auraDarkBrand,
-    brandOnSurfaceText: AuraTokenColors.auraDarkBrandOnSurfaceText, // indigo-400: brighter for AA on dark surfaces
-    onBrand: AuraTokenColors.auraDarkOnBrand,
-    brandFill: AuraTokenColors.auraDarkBrandFill,
-    onSuccess: AuraTokenColors.auraDarkOnSuccess,
-    onDanger: AuraTokenColors.auraDarkOnDanger,
-    success: AuraTokenColors.auraDarkSuccess,
-    warning: AuraTokenColors.auraDarkWarning,
-    danger: AuraTokenColors.auraDarkDanger,
-    info: AuraTokenColors.auraDarkInfo,
-    pending: AuraTokenColors.auraDarkPending, // violet-300: 9.59:1 on surface, clear of the indigo brand
+    background: AuraTokenColors.navyDarkBackground,
+    panel: AuraTokenColors.navyDarkPanel,
+    surface: AuraTokenColors.navyDarkSurface,
+    surfaceVariant: AuraTokenColors.navyDarkSurfaceVariant,
+    border: AuraTokenColors.navyDarkBorder,
+    textPrimary: AuraTokenColors.navyDarkTextPrimary,
+    textSecondary: AuraTokenColors.navyDarkTextSecondary,
+    textDisabled: AuraTokenColors.navyDarkTextDisabled,
+    brand: AuraTokenColors.navyDarkBrand,
+    brandOnSurfaceText: AuraTokenColors.navyDarkBrandOnSurfaceText,
+    onBrand: AuraTokenColors.navyDarkOnBrand,
+    onUserBubble: AuraTokenColors.navyDarkOnUserBubble,
+    brandFill: AuraTokenColors.navyDarkBrandFill,
+    onSuccess: AuraTokenColors.navyDarkOnSuccess,
+    onDanger: AuraTokenColors.navyDarkOnDanger,
+    success: AuraTokenColors.navyDarkSuccess,
+    warning: AuraTokenColors.navyDarkWarning,
+    danger: AuraTokenColors.navyDarkDanger,
+    info: AuraTokenColors.navyDarkInfo,
+    pending: AuraTokenColors.navyDarkPending,
     brandGradient: LinearGradient(
-      colors: AuraTokenGradients.auraDarkBrand,
+      colors: AuraTokenGradients.navyDarkBrand,
       begin: Alignment.topLeft,
       end: Alignment.bottomRight,
     ),
     glassGradient: LinearGradient(
-      colors: AuraTokenGradients.auraDarkGlass,
+      colors: AuraTokenGradients.navyDarkGlass,
       begin: Alignment.topLeft,
       end: Alignment.bottomRight,
     ),
     userBubbleGradient: LinearGradient(
-      colors: AuraTokenGradients.auraDarkUserBubble,
+      colors: AuraTokenGradients.navyDarkUserBubble,
       begin: Alignment.topLeft,
       end: Alignment.bottomRight,
     ),
   );
 
   static const AuraPalette light = AuraPalette(
-    background: AuraTokenColors.auraLightBackground,
-    panel: AuraTokenColors.auraLightPanel,
-    surface: AuraTokenColors.auraLightSurface,
-    surfaceVariant: AuraTokenColors.auraLightSurfaceVariant,
-    border: AuraTokenColors.auraLightBorder,
-    textPrimary: AuraTokenColors.auraLightTextPrimary,
-    textSecondary: AuraTokenColors.auraLightTextSecondary, // slate-700: safe AA margin on white
-    // 5.4:1 on white, 5.2:1 on the page background. The old slate-400 measured 2.6:1.
-    textDisabled: AuraTokenColors.auraLightTextDisabled,
-    brand: AuraTokenColors.auraLightBrand,
-    brandOnSurfaceText: AuraTokenColors.auraLightBrandOnSurfaceText, // indigo-600: AA-safe as text/links on light
-    onBrand: AuraTokenColors.auraLightOnBrand,
-    brandFill: AuraTokenColors.auraLightBrandFill,
-    onSuccess: AuraTokenColors.auraLightOnSuccess,
-    onDanger: AuraTokenColors.auraLightOnDanger,
-    success: AuraTokenColors.auraLightSuccess,
-    warning: AuraTokenColors.auraLightWarning,
-    danger: AuraTokenColors.auraLightDanger,
-    // sky-700, not sky-600 (0xFF0284C7): the lighter value measures 4.10:1 on white,
-    // below AA for text, and was the only one of the four status colours never
-    // darkened for the light theme the way success/warning/danger already were.
-    info: AuraTokenColors.auraLightInfo,
-    pending: AuraTokenColors.auraLightPending, // violet-700: 7.10:1 on white
+    background: AuraTokenColors.navyLightBackground,
+    panel: AuraTokenColors.navyLightPanel,
+    surface: AuraTokenColors.navyLightSurface,
+    surfaceVariant: AuraTokenColors.navyLightSurfaceVariant,
+    border: AuraTokenColors.navyLightBorder,
+    textPrimary: AuraTokenColors.navyLightTextPrimary,
+    textSecondary: AuraTokenColors.navyLightTextSecondary,
+    textDisabled: AuraTokenColors.navyLightTextDisabled,
+    brand: AuraTokenColors.navyLightBrand,
+    brandOnSurfaceText: AuraTokenColors.navyLightBrandOnSurfaceText,
+    onBrand: AuraTokenColors.navyLightOnBrand,
+    onUserBubble: AuraTokenColors.navyLightOnUserBubble,
+    brandFill: AuraTokenColors.navyLightBrandFill,
+    onSuccess: AuraTokenColors.navyLightOnSuccess,
+    onDanger: AuraTokenColors.navyLightOnDanger,
+    success: AuraTokenColors.navyLightSuccess,
+    warning: AuraTokenColors.navyLightWarning,
+    danger: AuraTokenColors.navyLightDanger,
+    info: AuraTokenColors.navyLightInfo,
+    pending: AuraTokenColors.navyLightPending,
     brandGradient: LinearGradient(
-      colors: AuraTokenGradients.auraLightBrand,
+      colors: AuraTokenGradients.navyLightBrand,
       begin: Alignment.topLeft,
       end: Alignment.bottomRight,
     ),
     glassGradient: LinearGradient(
-      colors: AuraTokenGradients.auraLightGlass,
+      colors: AuraTokenGradients.navyLightGlass,
       begin: Alignment.topLeft,
       end: Alignment.bottomRight,
     ),
     userBubbleGradient: LinearGradient(
-      colors: AuraTokenGradients.auraLightUserBubble,
+      colors: AuraTokenGradients.navyLightUserBubble,
       begin: Alignment.topLeft,
       end: Alignment.bottomRight,
     ),
@@ -190,6 +193,7 @@ class AuraPalette extends ThemeExtension<AuraPalette> {
     brand: AuraTokenColors.engineerDarkBrand,
     brandOnSurfaceText: AuraTokenColors.engineerDarkBrandOnSurfaceText,
     onBrand: AuraTokenColors.engineerDarkOnBrand,
+    onUserBubble: AuraTokenColors.engineerDarkOnUserBubble,
     brandFill: AuraTokenColors.engineerDarkBrandFill,
     onSuccess: AuraTokenColors.engineerDarkOnSuccess,
     onDanger: AuraTokenColors.engineerDarkOnDanger,
@@ -227,6 +231,7 @@ class AuraPalette extends ThemeExtension<AuraPalette> {
     brand: AuraTokenColors.engineerLightBrand,
     brandOnSurfaceText: AuraTokenColors.engineerLightBrandOnSurfaceText,
     onBrand: AuraTokenColors.engineerLightOnBrand,
+    onUserBubble: AuraTokenColors.engineerLightOnUserBubble,
     brandFill: AuraTokenColors.engineerLightBrandFill,
     onSuccess: AuraTokenColors.engineerLightOnSuccess,
     onDanger: AuraTokenColors.engineerLightOnDanger,
@@ -265,6 +270,7 @@ class AuraPalette extends ThemeExtension<AuraPalette> {
     Color? brand,
     Color? brandOnSurfaceText,
     Color? onBrand,
+    Color? onUserBubble,
     Color? brandFill,
     Color? onSuccess,
     Color? onDanger,
@@ -289,6 +295,7 @@ class AuraPalette extends ThemeExtension<AuraPalette> {
       brand: brand ?? this.brand,
       brandOnSurfaceText: brandOnSurfaceText ?? this.brandOnSurfaceText,
       onBrand: onBrand ?? this.onBrand,
+      onUserBubble: onUserBubble ?? this.onUserBubble,
       brandFill: brandFill ?? this.brandFill,
       onSuccess: onSuccess ?? this.onSuccess,
       onDanger: onDanger ?? this.onDanger,
@@ -318,6 +325,7 @@ class AuraPalette extends ThemeExtension<AuraPalette> {
       brand: Color.lerp(brand, other.brand, t)!,
       brandOnSurfaceText: Color.lerp(brandOnSurfaceText, other.brandOnSurfaceText, t)!,
       onBrand: Color.lerp(onBrand, other.onBrand, t)!,
+      onUserBubble: Color.lerp(onUserBubble, other.onUserBubble, t)!,
       brandFill: Color.lerp(brandFill, other.brandFill, t)!,
       onSuccess: Color.lerp(onSuccess, other.onSuccess, t)!,
       onDanger: Color.lerp(onDanger, other.onDanger, t)!,
@@ -355,10 +363,13 @@ class AuraPalette extends ThemeExtension<AuraPalette> {
         (textDisabled, surfaceVariant, 'textDisabled/surfaceVariant'),
         // Text drawn ON a status or brand fill: AuraButton primary/destructive and AuraSnackbar.
         (onBrand, brandFill, 'onBrand/brandFill'),
+        // Material's own buttons (FilledButton, ElevatedButton, the floating button) paint onBrand
+        // on brand, not on brandFill. White on the old phone indigo measured 4.47:1.
+        (onBrand, brand, 'onBrand/brand'),
         (onDanger, danger, 'onDanger/danger'),
         (onSuccess, success, 'onSuccess/success'),
         // The user's own chat message: body text on both ends of the bubble's gradient.
         for (var i = 0; i < userBubbleGradient.colors.length; i++)
-          (onBrand, userBubbleGradient.colors[i], 'onBrand/userBubbleGradient[$i]'),
+          (onUserBubble, userBubbleGradient.colors[i], 'onUserBubble/userBubbleGradient[$i]'),
       ];
 }

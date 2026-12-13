@@ -133,7 +133,8 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
-    expect(find.text('Language'), findsOneWidget);
+    // The heading over the languages is uppercase, as Settings' are.
+    expect(find.text('LANGUAGE'), findsOneWidget);
 
     await tester.scrollUntilVisible(find.byKey(const ValueKey('language-arabic')), 100);
     await tester.tap(find.byKey(const ValueKey('language-arabic')));

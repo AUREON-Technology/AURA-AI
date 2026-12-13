@@ -351,9 +351,10 @@ class TestPersonalOsUpdateAndDeleteTools:
 
 
 class TestKernelWiring:
-    async def test_default_agent_registry_grants_name_real_tools(self, container) -> None:
+    async def test_default_agent_registry_grants_name_real_tools(self, container_with_every_record_kind) -> None:
         """The registry's ``allowed_tools`` are just strings -- this fails if a persona's grant
         and ``records.py``'s actual tool names ever drift apart."""
+        container = container_with_every_record_kind
         await container.startup()
         registered = {s.name for s in container.tools.available()}
         # fetch_url is deliberately named in research_agent's grant even when not registered --
@@ -426,8 +427,9 @@ class TestKernelWiring:
         assert "create_finance_record" in registered
 
     async def test_finance_advisor_can_create_a_real_record_through_the_kernels_own_context(
-        self, container, user
+        self, container_with_every_record_kind, user
     ) -> None:
+        container = container_with_every_record_kind
         await container.startup()
         context = container.kernel._tool_context(
             _request(agent="finance_advisor", user_id=user), tainted=False

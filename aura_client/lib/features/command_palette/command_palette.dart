@@ -22,10 +22,11 @@ class _Destination {
 }
 
 List<_Destination> _destinations(AppLocalizations l10n) => [
-  _Destination(l10n.navCopilot, Icons.auto_awesome_outlined, '/chat'),
-  _Destination(l10n.settingsEngineerTitle, Icons.code_outlined, '/engineer-history'),
+  _Destination(l10n.sideMenuChats, Icons.chat_bubble_outline, '/chat'),
+  _Destination(l10n.sideMenuCode, Icons.code_outlined, '/engineer-history'),
   _Destination(l10n.newProjectTitle, Icons.add_box_outlined, '/engineer-tasks/new'),
-  _Destination(l10n.navYou, Icons.person_outline, '/you'),
+  // The desktop app keeps the name You for it, as on its own tab.
+  _Destination(canRunDesktopIde ? l10n.navYou : l10n.sideMenuSettings, Icons.settings_outlined, '/settings'),
   _Destination(l10n.knowledgeTitle, Icons.folder_shared_outlined, '/knowledge'),
   _Destination(l10n.memoryTitle, Icons.psychology_outlined, '/memory'),
   _Destination(l10n.feedbackTitle, Icons.rate_review_outlined, '/feedback'),
@@ -98,7 +99,7 @@ class _CommandPaletteDialogState extends ConsumerState<_CommandPaletteDialog> {
   /// On the desktop app (Windows, Linux) it is the IDE and You, so Copilot and Engineer are not
   /// offered there. "Open Desktop IDE" is the way back to the IDE from You.
   List<_Destination> get _allDestinations => [
-        ..._destinations(context.l10n).where((d) => !canRunDesktopIde || d.route == '/you'),
+        ..._destinations(context.l10n).where((d) => !canRunDesktopIde || d.route == '/settings'),
         if (canRunDesktopIde)
           _Destination(context.l10n.paletteOpenDesktopIde, Icons.dashboard_customize_outlined, '/ide'),
         _Destination(context.l10n.shortcutsTitle, Icons.keyboard_outlined, _shortcutReference),

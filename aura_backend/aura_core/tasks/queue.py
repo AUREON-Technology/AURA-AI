@@ -1122,7 +1122,8 @@ class AgentTaskQueue:
         if pending is not None or task.status in (
             TaskStatus.QUEUED, TaskStatus.AWAITING_APPROVAL, TaskStatus.PLAN_READY,
         ):
-            if task.status == TaskStatus.AWAITING_APPROVAL:
+            # A queued task may be an approved one whose holds nothing has claimed yet (AP-04).
+            if task.status in (TaskStatus.AWAITING_APPROVAL, TaskStatus.QUEUED):
                 await self._revoke(task)
             cancelled = await self._store.update(
                 task.owner, task.id,

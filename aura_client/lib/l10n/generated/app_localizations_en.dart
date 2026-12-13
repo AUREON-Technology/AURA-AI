@@ -648,25 +648,25 @@ class AppLocalizationsEn extends AppLocalizations {
       'Explain how dependency injection works';
 
   @override
-  String get chatSuggestHealthTitle => 'Log Health';
+  String get chatSuggestTaskTitle => 'Add a Task';
 
   @override
-  String get chatSuggestHealthSubtitle =>
-      'Log water intake and exercise duration for today';
+  String get chatSuggestTaskSubtitle =>
+      'Note something to do and when it is due';
 
   @override
-  String get chatSuggestHealthPrompt =>
-      'Log 500ml of water and 30 minutes of exercise';
+  String get chatSuggestTaskPrompt => 'Remind me to call the bank on Thursday';
 
   @override
-  String get chatSuggestFinanceTitle => 'Financial Health';
+  String get chatSuggestWriteTitle => 'Draft a Message';
 
   @override
-  String get chatSuggestFinanceSubtitle =>
-      'Show my current balance and expense distribution';
+  String get chatSuggestWriteSubtitle =>
+      'Get a short, polite email or reply written for you';
 
   @override
-  String get chatSuggestFinancePrompt => 'How are my expenses this month?';
+  String get chatSuggestWritePrompt =>
+      'Help me write a short email asking to move tomorrow\'s meeting';
 
   @override
   String get chatSuggestMemoryTitle => 'Agent Memory';
@@ -1964,11 +1964,6 @@ class AppLocalizationsEn extends AppLocalizations {
       'Sign in to AURA first -- pairing needs a valid session to approve with.';
 
   @override
-  String engineeringPairApprovalRejected(int status, String body) {
-    return 'Approval rejected: HTTP $status $body';
-  }
-
-  @override
   String get engineeringPaired => 'Paired.';
 
   @override
@@ -2279,17 +2274,6 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String automationsGmailImportedTask(String title) {
     return 'Imported task: $title';
-  }
-
-  @override
-  String get automationsGmailSuggestedEvent => 'Suggested Calendar Event';
-
-  @override
-  String get automationsGmailScheduleEvent => 'Schedule Event';
-
-  @override
-  String automationsGmailScheduledEvent(String title) {
-    return 'Scheduled event: $title';
   }
 
   @override
@@ -4958,7 +4942,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get hostdRemoteControlExplanation =>
-      'When on, the Engineer can work on this computer\'s granted folders from your phone or the web. Every change and command is approved on that device first. Turn it off here any time.';
+      'When on, the Engineer can work on this computer\'s granted folders from your phone or the web. Every change and command waits for your approval first, on that device or here. Turn it off here any time.';
 
   @override
   String get hostdRemoteControlConfirmTitle =>
@@ -4966,7 +4950,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get hostdRemoteControlConfirmBody =>
-      'Anyone signed in to your AURA account on a phone or in a browser will be able to ask the Engineer to read, change and run commands in this computer\'s granted folders. Each change and command still waits for approval on that device. You can turn this off here at any time.';
+      'Anyone signed in to your AURA account on a phone or in a browser will be able to ask the Engineer to read, change and run commands in this computer\'s granted folders. Each change and command still waits for your approval, on that device or here. You can turn this off here at any time.';
 
   @override
   String get hostdRemoteControlConfirmAllow => 'Allow';
@@ -7850,7 +7834,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get ideRemoteTerminalExplanation =>
-      'Off by default. When on, a command you approve on a paired phone can run in this computer\'s terminal. File edits are separate, and every command is still approved on the phone first.';
+      'Off by default. When on, a command a paired phone asks for can run in this computer\'s terminal once you approve it. File edits are separate, and every command is still approved first, on the phone or here.';
 
   @override
   String get ideRemoteTerminalConfirmTitle =>
@@ -7858,7 +7842,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get ideRemoteTerminalConfirmBody =>
-      'A paired phone will be able to ask the Engineer to run commands in this computer\'s granted folders. Each command is still approved on the phone first. You can turn this off here at any time.';
+      'A paired phone will be able to ask the Engineer to run commands in this computer\'s granted folders. Each command still waits for your approval, on the phone or here. You can turn this off here at any time.';
 
   @override
   String ideRemoteTerminalFailed(String error) {
@@ -7870,7 +7854,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get ideRemoteApprovalEachExplanation =>
-      'Off by default. In a folder you have not trusted, every command or file change from a paired phone always waits for your approval here too. When this is on, the same applies in trusted folders, on top of the approval on the phone. Denying it sends the phone a refusal.';
+      'Off by default. In a folder you have not trusted, every command or file change from a paired phone always waits for your approval here too. When this is on, the same applies in trusted folders, on top of the first approval on the phone or here. Denying it sends the phone a refusal.';
 
   @override
   String get ideRemoteKeyLabel => 'Pairing key';
@@ -7910,7 +7894,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get ideRemoteApprovalNote =>
-      'Every command or file change started from the phone is approved on the phone first. This computer\'s own \"allow control from other devices\" switch still applies.';
+      'Every command or file change started from the phone waits for your approval first, on the phone or here at the computer. This computer\'s own \"allow control from other devices\" switch still applies.';
 
   @override
   String get engineerNotifTitle => 'Notifications';
@@ -8184,6 +8168,10 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get engineerRemoteOffline =>
       'That computer is offline. Nothing was sent.';
+
+  @override
+  String get engineerRemoteControlOff =>
+      'Remote control is off on that computer. Nothing was sent. Turn on \"Allow control from my phone and the web\" on the computer.';
 
   @override
   String get engineerRemoteGone => 'This session is no longer available.';
@@ -9858,4 +9846,255 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get coreUnreachableChecking => 'Checking…';
+
+  @override
+  String get chatServerApprovalsPreviewFailed =>
+      'AURA can\'t show what this would do right now, so it can\'t be approved from here. You can still decline it.';
+
+  @override
+  String get agentTaskDeclinedByYou =>
+      'You declined the held actions, so the task was stopped.';
+
+  @override
+  String get agentTaskDeniedSnack => 'Declined. The task was stopped.';
+
+  @override
+  String skillProposalTitle(String name) {
+    return 'Found a skill for this: $name';
+  }
+
+  @override
+  String skillProposalSource(String source) {
+    return 'From $source';
+  }
+
+  @override
+  String get skillProposalSafety =>
+      'It\'s kept as text only, nothing in it is ever run, and AURA uses it only after you approve it.';
+
+  @override
+  String get skillProposalApproveAndRun => 'Approve and run again';
+
+  @override
+  String get skillProposalApprove => 'Approve';
+
+  @override
+  String get skillProposalShow => 'Show skill';
+
+  @override
+  String get skillProposalDismiss => 'Dismiss';
+
+  @override
+  String get skillApprovedForNextTime =>
+      'Approved. AURA will use it the next time a request fits.';
+
+  @override
+  String get skillsTitle => 'Skills';
+
+  @override
+  String get settingsSkillsSubtitle => 'How AURA handles each kind of request';
+
+  @override
+  String get skillsExplainer =>
+      'AURA matches each request to a skill and shows the one it used as a step. AURA\'s own skills are always there. A skill found online is added only after you approve it.';
+
+  @override
+  String get skillsOnlineSearchOn =>
+      'When no skill fits, AURA looks in the sources your server\'s owner listed.';
+
+  @override
+  String get skillsMatchingOff =>
+      'Skill matching is turned off on this server.';
+
+  @override
+  String get skillsPendingHeading => 'Waiting for your approval';
+
+  @override
+  String get skillsApprovedHeading => 'Skills you approved';
+
+  @override
+  String get skillsApprovedEmpty => 'You haven\'t approved any skills yet.';
+
+  @override
+  String get skillsLibraryHeading => 'AURA\'s skills';
+
+  @override
+  String get skillsRemove => 'Remove';
+
+  @override
+  String skillsRemoveTitle(String name) {
+    return 'Remove $name?';
+  }
+
+  @override
+  String get skillsRemoveBody =>
+      'AURA stops using it. If it\'s found again, you\'ll be asked again.';
+
+  @override
+  String get skillsRemoved => 'Skill removed.';
+
+  @override
+  String get codeRunningOnDesktop => 'Running on your desktop';
+
+  @override
+  String get codeToolRead => 'Read';
+
+  @override
+  String get codeToolEdited => 'Edited';
+
+  @override
+  String get codeToolCreated => 'Created';
+
+  @override
+  String get codeToolRan => 'Ran';
+
+  @override
+  String get codeToolListed => 'Listed';
+
+  @override
+  String get codeToolSearched => 'Searched';
+
+  @override
+  String codeToolCountsLabel(int added, int removed) {
+    return '$added lines added, $removed removed';
+  }
+
+  @override
+  String codeToolAddedLabel(int added) {
+    return '$added lines added';
+  }
+
+  @override
+  String get codeNeedsApproval => 'Needs your approval';
+
+  @override
+  String codeApprovalRunCommand(String command) {
+    return 'Aura wants to run $command.';
+  }
+
+  @override
+  String codeApprovalRunCommandDesktop(String command) {
+    return 'Aura wants to run $command on your desktop.';
+  }
+
+  @override
+  String get codeNoProjectsMatch => 'No projects match';
+
+  @override
+  String codeProjectUpdated(String when) {
+    return 'Updated $when';
+  }
+
+  @override
+  String get codeSearchProjects => 'Search projects';
+
+  @override
+  String get codeApprovalsSection => 'Approvals';
+
+  @override
+  String get codeAskBeforeCommands => 'Ask before running commands';
+
+  @override
+  String get codePairNewDesktop => 'Pair a new desktop';
+
+  @override
+  String get codePairRefused =>
+      'The server did not accept this pairing code. Start pairing again to get a new one.';
+
+  @override
+  String get codeNotifSessionsSection => 'Code sessions';
+
+  @override
+  String get codeQuietMute => 'Mute alerts during these hours';
+
+  @override
+  String get codeQuietSchedule => 'Schedule';
+
+  @override
+  String get codePairSignInAgain =>
+      'Your sign-in has run out. Sign in again, then pair this computer.';
+
+  @override
+  String get codePairServerProblem =>
+      'The server could not approve this computer right now. Try again in a moment.';
+
+  @override
+  String get codeAutoApproveBody => 'Aura edits files without asking.';
+
+  @override
+  String get codeCopyPairCode => 'Copy code';
+
+  @override
+  String get codeGetPairCode => 'Get a pairing code';
+
+  @override
+  String get codeProjectUpdatedJustNow => 'Updated just now';
+
+  @override
+  String get codeProjectUpdatedYesterday => 'Updated yesterday';
+
+  @override
+  String get codeNoProjectsMatchHint =>
+      'Try another name, or clear the search.';
+
+  @override
+  String get chatsListTitle => 'Chats';
+
+  @override
+  String get chatsListToday => 'TODAY';
+
+  @override
+  String get chatsListYesterday => 'YESTERDAY';
+
+  @override
+  String get chatsListEarlier => 'EARLIER';
+
+  @override
+  String get chatsListNewChat => 'New chat';
+
+  @override
+  String get homeDisclaimer =>
+      'AURA can make mistakes. Check important answers.';
+
+  @override
+  String get sideMenuChats => 'Chats';
+
+  @override
+  String get sideMenuProjects => 'Projects';
+
+  @override
+  String get sideMenuCode => 'Code';
+
+  @override
+  String get sideMenuSettings => 'Settings';
+
+  @override
+  String get sideMenuNewChat => 'New chat';
+
+  @override
+  String get sideMenuRecents => 'Recents';
+
+  @override
+  String get sideMenuNoRecents => 'No chats yet';
+
+  @override
+  String get sideMenuRecentsUnavailable => 'Recent chats could not be loaded';
+
+  @override
+  String get sideMenuOpen => 'Open menu';
+
+  @override
+  String get sideMenuSearch => 'Search';
+
+  @override
+  String get sideMenuOpenSettings => 'Open settings';
+
+  @override
+  String get settingsPageTitle => 'Settings';
+
+  @override
+  String get settingsEditProfile => 'Edit profile';
+
+  @override
+  String get settingsSectionAppearanceTheme => 'Theme';
 }

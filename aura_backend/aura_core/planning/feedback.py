@@ -166,6 +166,7 @@ class PlanFeedbackService:
             plan=revised, tainted=held.tainted, calls=calls, turn_id=turn_id,
             workspace_root=held.workspace_root,
             host_device_id=held.host_device_id,
+            origin=getattr(held, "origin", None),
         )
         await self._confirmations.claim(approval_ids, user_id=user_id, session_id=session_id)
         pending = tuple(

@@ -3,6 +3,7 @@
 import 'package:flutter/material.dart';
 
 import 'package:aura_client/core/design_system/design_system.dart';
+import 'package:aura_client/core/locale/text_direction.dart';
 import 'package:aura_client/features/chat/presentation/widgets/sandbox_diff_view.dart';
 import 'package:aura_client/features/chat/presentation/widgets/sandbox_terminal_view.dart';
 import 'package:aura_client/features/engineering/data/engineer_run_repository.dart';
@@ -42,23 +43,99 @@ class _CommandBlockView extends StatelessWidget {
   final CommandBlock block;
 
   @override
+  Widget build(BuildContext context) => CommandOutputBlock(
+        command: block.command,
+        exitCode: block.exitCode,
+        output: [block.stdout, block.stderr].where((t) => t.trim().isNotEmpty).join('\n'),
+        truncated: block.truncated,
+      );
+}
+
+/// One command and what it printed, as a single bordered box (the navy design's command block):
+/// a header with `>_ command` and "Passed" or "Failed, exit code N" in the success or danger
+/// colour, and the output below it in the code face. The word carries the result, never colour
+/// alone; a command still running (no exit code) shows no result.
+class CommandOutputBlock extends StatelessWidget {
+  const CommandOutputBlock({
+    super.key,
+    required this.command,
+    this.exitCode,
+    this.output = '',
+    this.truncated = false,
+  });
+
+  /// The terminal prompt mark before the command; not a word, so not translated.
+  static const _prompt = '>_';
+
+  final String command;
+  final int? exitCode;
+  final String output;
+  final bool truncated;
+
+  @override
   Widget build(BuildContext context) {
     final palette = AuraPalette.of(context);
-    final ok = block.exitCode == null || block.exitCode == 0;
-    final body = [block.stdout, block.stderr].where((t) => t.trim().isNotEmpty).join('\n');
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Row(children: [
-          Icon(ok ? Icons.check_circle_outline : Icons.error_outline, size: 16, color: ok ? palette.success : palette.danger),
-          const SizedBox(width: AuraSpacing.xs),
-          Expanded(child: Text(block.command, style: AuraTypography.code(palette, fontSize: 12), overflow: TextOverflow.ellipsis)),
-          Text(_exit(context, block.exitCode), key: const Key('block-exit'), style: TextStyle(color: ok ? palette.success : palette.danger)),
-        ]),
-        if (body.isNotEmpty) SandboxTerminalView(body: body),
-        if (block.truncated)
-          Text(context.l10n.engineerBlockCut, key: const Key('block-cut'), style: TextStyle(fontSize: 12, color: palette.warning)),
-      ],
+    final ok = exitCode == null || exitCode == 0;
+    final resultColor = ok ? palette.success : palette.danger;
+    return Container(
+      key: const Key('command-block'),
+      clipBehavior: Clip.antiAlias,
+      decoration: BoxDecoration(
+        color: palette.surface,
+        borderRadius: BorderRadius.circular(AuraRadius.md),
+        border: Border.all(color: palette.border),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: AuraSpacing.md, vertical: AuraSpacing.sm + 2),
+            child: Row(children: [
+              // The prompt mark and the command read left to right whatever the app language.
+              Expanded(
+                child: LtrContent(
+                  child: Row(children: [
+                    ExcludeSemantics(
+                      child: Text(_prompt, style: AuraTypography.code(palette, color: palette.textSecondary, fontSize: 13)),
+                    ),
+                    const SizedBox(width: AuraSpacing.sm),
+                    Expanded(
+                      child: Text(
+                        command,
+                        key: const Key('block-command'),
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        style: AuraTypography.code(palette, fontSize: 13),
+                      ),
+                    ),
+                  ]),
+                ),
+              ),
+              if (exitCode != null) ...[
+                const SizedBox(width: AuraSpacing.sm),
+                Text(
+                  _exit(context, exitCode),
+                  key: const Key('block-exit'),
+                  style: Theme.of(context).textTheme.labelLarge?.copyWith(color: resultColor),
+                ),
+              ],
+            ]),
+          ),
+          if (output.isNotEmpty) ...[
+            Divider(height: 1, thickness: 1, color: palette.border),
+            SandboxTerminalView(body: output, bare: true),
+          ],
+          if (truncated)
+            Padding(
+              padding: const EdgeInsetsDirectional.fromSTEB(AuraSpacing.md, AuraSpacing.xs, AuraSpacing.md, AuraSpacing.sm),
+              child: Text(
+                context.l10n.engineerBlockCut,
+                key: const Key('block-cut'),
+                style: Theme.of(context).textTheme.bodySmall?.copyWith(color: palette.warning),
+              ),
+            ),
+        ],
+      ),
     );
   }
 }
