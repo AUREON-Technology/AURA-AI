@@ -6,6 +6,9 @@ import { expect, test, type APIRequestContext, type Page } from "@playwright/tes
 
 const gateway = process.env.AURA_API_URL || "http://127.0.0.1:8010";
 
+// Dates show in the browser's time zone, with its name (ADM-4); pin it so they read the same anywhere.
+test.use({ timezoneId: "UTC" });
+
 async function calls(request: APIRequestContext) {
   return (await (await request.get(`${gateway}/__test/customer-lists`)).json()) as { calls: number; grace_calls: number };
 }
@@ -44,7 +47,7 @@ test("a SuperAdmin pages through customers and extends a past-due Fawry subscrip
   await extend(page, "Ali", "5");
   await expect(page.getByLabel("Type extend")).toHaveCount(0);
   await expect(ali.getByText("grace", { exact: true })).toBeVisible();
-  await expect(ali).toContainText("2026-11-23");
+  await expect(ali).toContainText("Nov 23, 2026, UTC");
 });
 
 test("store and active subscriptions offer no grace action", async ({ page }) => {

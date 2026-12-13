@@ -12,6 +12,7 @@ import { Input } from "@/components/ui/input";
 import { PageHeader } from "@/components/ui/page-header";
 import { Table, TableBody, TableCell, TableEmpty, TableHead, TableHeader, TableRow, TableSkeleton } from "@/components/ui/table";
 import { api, fetchMe } from "@/lib/api";
+import { formatDay, formatMoment, localZoneLabel } from "@/lib/dates";
 import { useI18n } from "@/lib/i18n/context";
 import type { MessageKey } from "@/lib/i18n";
 import type { PricingPlan, PricingSale, PricingView } from "@/lib/types";
@@ -21,10 +22,6 @@ import type { PricingPlan, PricingSale, PricingView } from "@/lib/types";
 // they are told now. Sales and workspace discounts (1-90%, the larger wins) reduce web and desktop
 // payments only: App Store and Google Play prices are set in the stores' own consoles.
 // Every route is Super Admin only (aura_core/api/admin_pricing.py).
-
-function day(iso: string | null | undefined): string {
-  return iso ? iso.slice(0, 10) : "—";
-}
 
 function percentOf(bp: number): string {
   return `${(bp / 100).toFixed(bp % 100 === 0 ? 0 : 2)}%`;
@@ -103,12 +100,18 @@ function VatAction({ rateBp, onDone }: { rateBp: number; onDone: (view: PricingV
 }
 
 function SaleAction({ plans, onDone }: { plans: PricingPlan[]; onDone: (view: PricingView) => void }) {
-  const { t } = useI18n();
+  const { t, lang } = useI18n();
   const [plan, setPlan] = useState("");
   const [percent, setPercent] = useState("");
   const [starts, setStarts] = useState("");
   const [ends, setEnds] = useState("");
   const ids = { plan: useId(), percent: useId(), starts: useId(), ends: useId() };
+  // A datetime-local value has no zone: the browser reads it in its own, and toISOString() below
+  // sends UTC as before (ADM-4). The labels say which zone, at the moment entered (summer time).
+  const zoneAt = (value: string) => {
+    const at = new Date(value);
+    return localZoneLabel(lang, Number.isNaN(at.getTime()) ? new Date() : at);
+  };
   return (
     <ConfirmDialog
       title={t("pricing.saleTitle")}
@@ -136,11 +139,11 @@ function SaleAction({ plans, onDone }: { plans: PricingPlan[]; onDone: (view: Pr
           </label>
           <Input id={ids.percent} inputMode="numeric" value={percent} onChange={(e) => setPercent(e.target.value)} />
           <label htmlFor={ids.starts} className="text-[12.5px] font-medium text-muted">
-            {t("pricing.starts")}
+            {t("pricing.startsIn", { zone: zoneAt(starts) })}
           </label>
           <Input id={ids.starts} type="datetime-local" value={starts} onChange={(e) => setStarts(e.target.value)} />
           <label htmlFor={ids.ends} className="text-[12.5px] font-medium text-muted">
-            {t("pricing.ends")}
+            {t("pricing.endsIn", { zone: zoneAt(ends) })}
           </label>
           <Input id={ids.ends} type="datetime-local" value={ends} onChange={(e) => setEnds(e.target.value)} />
           <p className="text-[12px] text-muted">{t("pricing.saleStoreWarning")}</p>
@@ -204,7 +207,8 @@ function RemoveDiscountAction({ workspaceId, onDone }: { workspaceId: string; on
 }
 
 export default function PricingPage() {
-  const { t, errorText } = useI18n();
+  const { t, errorText, lang } = useI18n();
+  const day = (iso: string | null | undefined) => formatDay(iso, lang);
   const [allowed, setAllowed] = useState<boolean | null>(null);
   const [view, setView] = useState<PricingView | null>(null);
   const [error, setError] = useState<unknown>(null);
@@ -325,7 +329,7 @@ export default function PricingPage() {
                   <TableCell>{sale.plan ?? t("pricing.allPlans")}</TableCell>
                   <TableCell>{sale.percent}%</TableCell>
                   <TableCell>
-                    {day(sale.starts_at)} → {day(sale.ends_at)}
+                    {formatMoment(sale.starts_at, lang)} → {formatMoment(sale.ends_at, lang)}
                   </TableCell>
                   <TableCell>
                     <Badge tone={sale.state === "running" ? "ok" : sale.state === "scheduled" ? "warn" : "neutral"} dot>

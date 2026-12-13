@@ -7,6 +7,9 @@ import { expect, test, type Page } from "@playwright/test";
 
 const gateway = process.env.AURA_API_URL || "http://127.0.0.1:8010";
 
+// Dates show in the browser's time zone, with its name (ADM-4); pin it so they read the same anywhere.
+test.use({ timezoneId: "UTC" });
+
 test.beforeEach(async ({ request }) => {
   await request.post(`${gateway}/__test/reset-payments`);
 });
@@ -34,7 +37,9 @@ test("a SuperAdmin opens a customer's payment history, newest first, and pages b
   await expect(held.getByText("held", { exact: true })).toBeVisible();
   await expect(held).toContainText("Renewal");
   await expect(held).toContainText("REF-pay-ali-3");
-  await expect(held).toContainText("paid 2026-11-11");
+  // paid_at is 2026-11-11T08:00Z: shown with its time and zone, not cut to the UTC date (ADM-4).
+  await expect(held).toContainText("paid Nov 11, 2026");
+  await expect(held).toContainText("UTC");
   // The WP-17 pricing snapshot: net, VAT and the discount that made the amount.
   await expect(held).toContainText("EGP 200.00 net + VAT EGP 28.00 (14%)");
   await expect(held).toContainText("20% off EGP 250.00");
