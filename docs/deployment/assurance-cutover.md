@@ -24,7 +24,11 @@ Do them in order. Step 6 before steps 1-5 would leave production with no deploy 
 6. **Cut over.** Require the `assurance-gate` check (and the existing CI checks) on `main`.
    Disconnect the git source of each production backend service
    (`railway service source disconnect --service <name> --environment production`), then set
-   `AURA_PROMOTION_ENABLED=true`.
+   `AURA_PROMOTION_ENABLED=true`. Add `push: branches: [main]` back to the `on:` block of
+   `.github/workflows/assurance-release.yml`, so every `main` push runs the gate again.
+
+Until step 6, *Assurance (release)* runs only by hand. On every push it held Railway's
+"Wait for CI" for about two hours and then failed, so no production deploy went out.
 
 ## What this does not cover yet
 
