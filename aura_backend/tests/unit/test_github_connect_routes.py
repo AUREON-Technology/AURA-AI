@@ -150,7 +150,7 @@ def test_missing_parameters_are_a_page_not_a_validation_array(client) -> None:
     _is_html(r)
 
 
-def test_an_expired_state_is_a_page(client) -> None:
+def test_an_expired_state_is_a_page(client, world) -> None:
     r = client.get(f"{_BASE}/callback?code=c&state=never-issued")
     assert r.status_code == 400
     _is_html(r)
@@ -158,6 +158,9 @@ def test_an_expired_state_is_a_page(client) -> None:
     r = client.post(f"{_BASE}/callback/confirm", data={"state": "never-issued", "code": "c"})
     assert r.status_code == 400
     _is_html(r)
+    # The QA stack's dummy OAuth settings (qa/stack/docker-compose.qa.yml) rely on this: a state
+    # that /connect never stored never reaches GitHub.
+    assert world.exchanges == 0
 
 
 def test_an_unknown_user_is_a_page(client, world) -> None:

@@ -121,6 +121,17 @@ services:
       # (50 messages a month), so a load run past 50 turns each got HTTP 402 and k6 counted the
       # refusal as a failed request. Same intent as the rate limit above: measure the API, not the
       # plan meter (which tests/integration covers). Never set outside this disposable stack.
+      # Dummy, non-secret GitHub OAuth settings, so ZAP reaches the GitHub callback's real 400
+      # validation instead of the designed 503 "not configured" page on every request. Nothing in a
+      # scan can reach github.com: only /callback/confirm exchanges a code, and only for a state
+      # that /connect stored. /connect needs the Engineer, which no account has on this stack
+      # (AURA_ENGINEER_AGENT_ROLES and AURA_ENGINEER_FOR_CUSTOMERS are unset), so it answers 403
+      # and no state exists; a forged or missing one is answered 400 before any exchange
+      # (api/v2/github_integration.py). With no stored identity, disconnect revokes nothing. No
+      # client secret is set; there is no GitHub App. Never copy these values to a deployment.
+      AURA_GITHUB_OAUTH_ENABLED: "true"
+      AURA_GITHUB_OAUTH_CLIENT_ID: qa-dummy-not-a-github-app
+      AURA_GITHUB_OAUTH_CALLBACK_URL: http://gateway-open:8000/api/v3/integrations/github/callback
       AURA_PLAN_CATALOGUE: '{"free":{"messages_per_month":100000000,"engineer":false,"storage_bytes":1073741824,"min_seats":1,"max_seats":3,"workspace_kinds":["personal","team"]},"pro":{"messages_per_month":100000000,"engineer":true,"storage_bytes":1073741824,"min_seats":1,"max_seats":1,"workspace_kinds":["personal"]},"team":{"messages_per_month":100000000,"messages_pooled_per_seat":true,"engineer":true,"storage_bytes":1073741824,"min_seats":2,"max_seats":50,"workspace_kinds":["team"]}}'
     depends_on:
       migrate: {condition: service_completed_successfully}
