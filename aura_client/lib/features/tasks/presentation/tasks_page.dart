@@ -2,8 +2,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'package:aura_client/core/design_system/design_system.dart';
-import '../../auth/presentation/auth_provider.dart';
-import '../../auth/presentation/sign_out_confirmation.dart';
 import '../data/task_repository.dart';
 import 'tasks_view_model.dart';
 import 'widgets/add_task_dialog.dart';
@@ -14,17 +12,17 @@ import 'package:aura_client/core/network/aura_failure.dart';
 import 'package:aura_client/core/network/aura_failure_view.dart';
 import 'package:aura_client/l10n/l10n.dart';
 
+/// The person's tasks. Shown as the Plan page's first tab; signing out and the greeting that
+/// once headed this page live in Settings › Account.
 class TasksPage extends ConsumerWidget {
   const TasksPage({super.key});
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final authState = ref.watch(authProvider);
     final tasksAsync = ref.watch(tasksStreamProvider);
     final currentFilter = ref.watch(taskCategoryFilterProvider);
     final ui = ref.watch(tasksViewModelProvider);
     final vm = ref.read(tasksViewModelProvider.notifier);
-    final user = authState.value;
     final palette = AuraPalette.of(context);
 
     return Scaffold(
@@ -46,47 +44,6 @@ class TasksPage extends ConsumerWidget {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Row(
-                  children: [
-                    if (user?.photoUrl != null)
-                      CircleAvatar(
-                        radius: 24,
-                        backgroundImage: NetworkImage(user!.photoUrl!),
-                      )
-                    else
-                      CircleAvatar(
-                        radius: 24,
-                        backgroundColor: palette.brand.withValues(alpha: 0.2),
-                        child: Icon(Icons.person, color: palette.brandOnSurfaceText),
-                      ),
-                    const SizedBox(width: 16),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            context.l10n.tasksWelcomeBack,
-                            style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                                  color: palette.textSecondary,
-                                ),
-                          ),
-                          Text(
-                            user?.displayName ?? context.l10n.tasksDefaultUserName,
-                            style: Theme.of(context).textTheme.titleLarge?.copyWith(
-                                  fontWeight: FontWeight.bold,
-                                ),
-                          ),
-                        ],
-                      ),
-                    ),
-                    IconButton(
-                      icon: Icon(Icons.logout, color: palette.danger),
-                      tooltip: context.l10n.signOut,
-                      onPressed: () => confirmAndSignOut(context, ref),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 32),
                 Wrap(
                   spacing: 12,
                   runSpacing: 12,

@@ -12,7 +12,10 @@ import 'package:aura_client/features/chat/presentation/widgets/skill_proposal_ca
 import 'package:aura_client/l10n/l10n.dart';
 
 class SkillsPage extends ConsumerStatefulWidget {
-  const SkillsPage({super.key});
+  const SkillsPage({super.key, this.embedded = false});
+
+  /// True inside a hub's tab (Plan or Library), whose own app bar names the page: no app bar here.
+  final bool embedded;
 
   @override
   ConsumerState<SkillsPage> createState() => _SkillsPageState();
@@ -96,7 +99,7 @@ class _SkillsPageState extends ConsumerState<SkillsPage> {
     final proposals = ref.watch(skillProposalsProvider).value ?? const <SkillProposal>[];
     return Scaffold(
       backgroundColor: palette.background,
-      appBar: AppBar(
+      appBar: widget.embedded ? null : AppBar(
         backgroundColor: Colors.transparent,
         elevation: 0,
         title: Text(l10n.skillsTitle, style: Theme.of(context).textTheme.headlineMedium),

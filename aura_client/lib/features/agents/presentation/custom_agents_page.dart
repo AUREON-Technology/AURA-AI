@@ -32,7 +32,10 @@ String customAgentErrorMessage(BuildContext context, Object error) {
 }
 
 class CustomAgentsPage extends ConsumerStatefulWidget {
-  const CustomAgentsPage({super.key});
+  const CustomAgentsPage({super.key, this.embedded = false});
+
+  /// True inside a hub's tab (Plan or Library), whose own app bar names the page: no app bar here.
+  final bool embedded;
 
   @override
   ConsumerState<CustomAgentsPage> createState() => _CustomAgentsPageState();
@@ -97,7 +100,7 @@ class _CustomAgentsPageState extends ConsumerState<CustomAgentsPage> {
     final atLimit = (agents.value?.length ?? 0) >= maxCustomAgents;
     return Scaffold(
       backgroundColor: palette.background,
-      appBar: AppBar(
+      appBar: widget.embedded ? null : AppBar(
         backgroundColor: Colors.transparent,
         elevation: 0,
         title: Text(l10n.customAgentsTitle, style: Theme.of(context).textTheme.headlineMedium),

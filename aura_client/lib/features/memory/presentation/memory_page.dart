@@ -11,7 +11,10 @@ import 'memory_save_feedback.dart';
 import 'memory_view_model.dart';
 
 class MemoryPage extends ConsumerWidget {
-  const MemoryPage({super.key});
+  const MemoryPage({super.key, this.embedded = false});
+
+  /// True inside a hub's tab (Plan or Library), whose own app bar names the page: no app bar here.
+  final bool embedded;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -28,7 +31,7 @@ class MemoryPage extends ConsumerWidget {
 
     return Scaffold(
       backgroundColor: palette.background,
-      appBar: AppBar(
+      appBar: embedded ? null : AppBar(
         backgroundColor: Colors.transparent,
         elevation: 0,
         title: Text(context.l10n.memoryTitle, style: Theme.of(context).textTheme.headlineMedium),
