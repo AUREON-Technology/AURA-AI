@@ -10096,4 +10096,38 @@ class AppLocalizationsAr extends AppLocalizations {
   String editorQuickOpenShortcut(String shortcut) {
     return 'فتح سريع ($shortcut)';
   }
+
+  @override
+  String get ideRemoteSignedOut =>
+      'تم تسجيل خروجك من AURA. سجّل الدخول مرة أخرى ثم حاول مجددًا.';
+
+  @override
+  String get ideRemoteForbidden =>
+      'هذا الحساب غير مسموح له باستخدام التحكم عن بُعد.';
+
+  @override
+  String get ideRemoteLinkGone =>
+      'هذا الهاتف لم يعد مرتبطًا. تم تحديث القائمة.';
+
+  @override
+  String get ideRemoteUnavailable =>
+      'التحكم عن بُعد غير متاح على خادم AURA هذا.';
+
+  @override
+  String get ideRemoteTooManyLinks =>
+      'هذا الحساب مرتبط بأقصى عدد مسموح من الأجهزة. ألغِ ربط واحد منها ثم حاول مجددًا.';
+
+  @override
+  String get ideRemoteError =>
+      'تعذّر على التحكم عن بُعد تنفيذ ذلك. حاول مجددًا.';
+
+  @override
+  String ideRemoteUnlinkTitle(String phone) {
+    return 'إلغاء ربط $phone؟';
+  }
+
+  @override
+  String ideRemoteUnlinkBody(String phone) {
+    return 'لن يتمكن $phone من الوصول إلى هذا الكمبيوتر بعد الآن، وسيُحذف ما شاركه هذا الـ IDE معه. لربطه مرة أخرى، استخدم مفتاحًا جديدًا من الهاتف.';
+  }
 }
