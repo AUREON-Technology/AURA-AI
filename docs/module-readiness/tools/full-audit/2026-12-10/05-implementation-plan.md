@@ -52,6 +52,8 @@ WP-TL-05, 06, 07, 12, 13 are independent
 
 ### WP-TL-01: Capability gate on ops read tools
 
+**Status (2026-12-13): built, TESTED locally, not deployed.** The capability, the tool gates and the role list landed in `4225959e`. This pass added the SEC-TL-02 boot refusals (non-staff role; empty list with a source), `tests/security/test_ops_tools_capability.py` (every persona, direct execute with audit row, mutation-checked) and the docs. Open: O-3 (is `Developer` staff-only on every target?) and the WP-TL-00 live capture, which only the owner can do.
+
 | Field | Content |
 |---|---|
 | Requirements / findings | SEC-TL-01, SEC-TL-02 / TL-001; decision D-2 (and O-3) |

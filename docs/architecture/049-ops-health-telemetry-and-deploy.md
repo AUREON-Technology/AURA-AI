@@ -39,7 +39,7 @@ gains nothing.
 `AURA_OPS_READ_ROLES` (default `SuperAdmin,Developer`) hold it, and that list is independent of
 `AURA_ENGINEER_AGENT_ROLES`, so opening the Engineer to a role never opens the operator's telemetry to it.
 Before this, the three read tools declared no capability and were offered to every signed-in user wherever an
-`AURA_OPS_*` source was set. Startup refuses `User` in the list. The deploy tools keep `engineer_agent`.
+`AURA_OPS_*` source was set. Startup refuses any role in the list that is not a staff role (`Developer`, `Admin`, `SuperAdmin`), and refuses an empty list while an `AURA_OPS_*` source is configured (SEC-TL-02, 2026-12-13). `tests/security/test_ops_tools_capability.py` proves a non-staff caller is neither offered nor allowed the tools on every persona, and that a crafted plan step is denied and audited. The deploy tools keep `engineer_agent`.
 
 ## Limits
 

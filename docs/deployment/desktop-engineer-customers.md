@@ -16,7 +16,7 @@ Startup refuses `AURA_ENGINEER_FOR_CUSTOMERS=true` together with any of these:
 | `AURA_MCP_ENABLED` | `false` | MCP servers are the operator's. |
 | `AURA_TOOLS_REQUIRE_CONFIRMATION` | `true` (default) | Per-call confirmation stays mandatory. |
 | `AURA_ENGINEER_AGENT_ROLES` | must not contain `User` | That grant would give every account the Engineer, plan or not. |
-| `AURA_OPS_LOKI_URL`, `AURA_OPS_PROMETHEUS_URL`, `AURA_OPS_TEMPO_URL`, `AURA_OPS_RAILWAY_*` | not set | They register `query_telemetry`, which reads the operator's logs and metrics with the operator's token. Those hold every other customer's data, and a customer's plan is all the Engineer persona needs to be offered it. |
+| `AURA_OPS_LOKI_URL`, `AURA_OPS_PROMETHEUS_URL`, `AURA_OPS_TEMPO_URL`, `AURA_OPS_RAILWAY_*` | not set | They register `query_telemetry`, which reads the operator's logs and metrics with the operator's token. Those hold every other customer's data. Since TL-001 these tools need the separate `ops_read` capability (`AURA_OPS_READ_ROLES`, default SuperAdmin and Developer, never the Engineer's roles), so a customer is no longer offered them on any persona. The refusal stays as a second lock: a build that serves customers should not hold the operator's telemetry at all. |
 | `AURA_OPEN_EXEC_TOOLS_ENABLED` | `false` (default) | `generate_and_run_tests` runs code in a child of the gateway process, as the gateway's user, with its environment in reach. |
 | `AURA_TOOLS_FILES_ROOT` | not set (default) | `list_files`, `read_file` and the workspace readers would show every customer the one operator directory. |
 

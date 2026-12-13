@@ -2353,6 +2353,11 @@ class CloudRetentionSettings:
         )
 
 
+#: Roles that may be named in AURA_OPS_READ_ROLES: the people who run AURA (owner decision D-2).
+#: Mirrors ``services.rbac`` from Developer up, which aura_core may not import.
+OPS_READ_STAFF_ROLES = frozenset({"Developer", "Admin", "SuperAdmin"})
+
+
 @dataclass(frozen=True, slots=True)
 class OpsSettings:
     """What the operations tools (ADR-049) may reach. Everything is empty by default, and an empty
@@ -3544,12 +3549,23 @@ class AuraSettings:
         if self.reasoning.default_plan_mode not in ("", "auto", "plan", "fast", "review"):
             problems.append("AURA_REASONING_DEFAULT_PLAN_MODE must be empty, auto, plan, fast or review")
 
-        if "User" in self.security.ops_read_roles:
-            # TL-001: the ops read tools see the operator's logs, metrics and CI, which hold every
-            # tenant's data. Granting them to the ordinary user role hands that to every account.
-            problems.append("AURA_OPS_READ_ROLES cannot contain User: query_telemetry, check_platform_health "
-                            "and list_workflow_runs read the operator's own telemetry, which holds every "
-                            "tenant's data; they are for staff roles only")
+        # TL-001 / SEC-TL-02: the ops read tools see the operator's logs, metrics and CI, which hold
+        # every tenant's data. They are for staff only, so the list may name staff roles and nothing
+        # else (User and Premium are customers; Moderator is not an operator role either), and a
+        # configured source with nobody able to use it is a mistake worth stopping at boot.
+        outside_staff = [r for r in self.security.ops_read_roles if r not in OPS_READ_STAFF_ROLES]
+        if outside_staff:
+            problems.append(
+                f"AURA_OPS_READ_ROLES cannot contain {', '.join(sorted(outside_staff))}: query_telemetry, "
+                "check_platform_health and list_workflow_runs read the operator's own telemetry, which "
+                f"holds every tenant's data; they are for staff roles only ({', '.join(sorted(OPS_READ_STAFF_ROLES))})")
+        ops = self.ops
+        if not self.security.ops_read_roles and (
+            ops.reads_operator_telemetry or ops.platform_origins or ops.deploy_workflows
+        ):
+            problems.append(
+                "AURA_OPS_READ_ROLES is empty but an AURA_OPS_* source is configured: the operator tools "
+                "would be registered and no role could use them. Name a staff role or unset the source")
 
         if self.security.engineer_for_customers:
             # SaaS P1-E: a customer's Engineer runs on their own computer only. Each of these

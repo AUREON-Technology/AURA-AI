@@ -28,7 +28,7 @@ reading code only.
 
 | ID | Sev | Title | Status | Decision |
 |---|---|---|---|---|
-| TL-001 | **P1** (P0 if live-configured) | Ops read tools have no capability gate and are offered to every user | OPEN, CORRECTION APPROVED | D-2 |
+| TL-001 | **P1** (P0 if live-configured) | Ops read tools have no capability gate and are offered to every user | FIXED IN CODE, tested locally, not deployed (2026-12-13) | D-2 |
 | TL-002 | P2 | Tool metrics double counted; held calls counted as errors | OPEN | none needed |
 | TL-003 | P2 | Chips show model intent, not executed calls, and no outcome | OPEN, CORRECTION APPROVED | R16 |
 | TL-004 | P2 | Third-party knowledge output does not taint the turn | OPEN, CORRECTION APPROVED | D-8 |
