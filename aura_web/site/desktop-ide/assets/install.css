@@ -9,6 +9,10 @@
   --brand: #6366f1;
   --accent: #a5b4fc;
   --brand-gradient: linear-gradient(135deg, #6366f1 0%, #8b5cf6 100%);
+  /* Behind white text (.btn, the step numbers): #6366f1 -> #8b5cf6 is 4.47 -> 4.23:1 against white,
+     under WCAG AA. These stops (the console's --brand-strong pair) stay >= 6.29:1 along the whole
+     gradient and >= 5.5:1 under the hover's brightness(1.08) (DS-1). */
+  --brand-strong-gradient: linear-gradient(135deg, #4f46e5 0%, #6d28d9 100%);
   --warn-soft: rgba(245, 158, 11, 0.12);
   --warn-line: rgba(245, 158, 11, 0.45);
   --glow: 0 8px 24px rgba(99, 102, 241, 0.45);
@@ -54,7 +58,7 @@ h1 { margin: 0 0 16px; font-size: clamp(32px, 6vw, 46px); line-height: 1.12; let
 .btn {
   display: inline-flex; align-items: center; gap: 10px;
   padding: 14px 24px; border-radius: 12px;
-  background: var(--brand-gradient); color: #fff; text-decoration: none;
+  background: var(--brand-strong-gradient); color: #fff; text-decoration: none;
   font-weight: 650; font-size: 17px; box-shadow: var(--glow);
 }
 .btn:hover { filter: brightness(1.08); }
@@ -80,7 +84,7 @@ a { color: var(--accent); }
   content: counter(s); position: absolute; left: 18px; top: 18px;
   width: 32px; height: 32px; border-radius: 50%;
   display: grid; place-items: center; color: #fff; font-weight: 700;
-  background: var(--brand-gradient);
+  background: var(--brand-strong-gradient);
 }
 .steps p { margin: 0; }
 
