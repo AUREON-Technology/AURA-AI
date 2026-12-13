@@ -10,6 +10,7 @@ import 'package:aura_client/features/chat/data/chat_repository.dart';
 import 'package:aura_client/core/sync/sync_client.dart';
 import 'package:aura_client/features/auth/presentation/auth_provider.dart';
 import 'package:aura_client/l10n/generated/app_localizations.dart';
+import 'package:aura_client/features/inbox/data/inbox_items.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -45,6 +46,7 @@ Widget _shell(String start) {
   return ProviderScope(
     overrides: [
       parkedOutboxCountProvider.overrideWith((ref) => Stream.value(0)),
+      inboxBadgeCountProvider.overrideWithValue(0),
       // What the phone side menu reads.
       conversationsStreamProvider.overrideWith((ref) => Stream.value(const <String>[])),
       conversationTitlesProvider.overrideWith((ref) => Stream.value(const <String, String?>{})),

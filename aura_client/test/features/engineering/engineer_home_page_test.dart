@@ -1,5 +1,7 @@
 // Phone Engineer tab, phase 1, Task 6: the Engineer home lists code sessions and builds in
-// progress, says what the person's computer allows, and keeps what the tab did one menu away.
+// progress and says what the person's computer allows. Since the simpler app layout (2026-12-13)
+// it has three tabs -- Sessions, Projects and Activity -- and a New button for a session, a build
+// or a task described by voice; what its overflow menu held is in those tabs or in Settings.
 
 import 'package:aura_client/core/ai/engineer/host_folders_client.dart';
 import 'package:aura_client/core/database/database.dart';
@@ -11,10 +13,13 @@ import 'package:aura_client/features/chat/data/agents_repository.dart';
 import 'package:aura_client/features/chat/data/engineer_remote_folder.dart';
 import 'package:aura_client/features/chat/data/server_approvals.dart';
 import 'package:aura_client/features/engineering/data/agent_task_repository.dart';
+import 'package:aura_client/features/engineering/data/background_subtasks_repository.dart';
 import 'package:aura_client/features/engineering/data/cloud_sessions_repository.dart';
 import 'package:aura_client/features/engineering/data/engineer_sessions.dart';
 import 'package:aura_client/features/engineering/data/host_devices_repository.dart';
 import 'package:aura_client/features/engineering/data/remote_sessions_repository.dart';
+import 'package:aura_client/features/engineering/data/run_history_repository.dart';
+import 'package:aura_client/features/engineering/presentation/agent_activity_center_page.dart';
 import 'package:aura_client/features/engineering/presentation/engineer_home_page.dart';
 import 'package:aura_client/features/engineering/presentation/engineer_session_page.dart';
 import 'package:aura_client/features/engineering/presentation/new_session_sheet.dart';
@@ -91,16 +96,21 @@ void main() {
     // A server without the paired-computers route: the status line is the computer check alone.
     PairedComputers paired = const PairedComputers(computers: [], supported: false),
     Object? sessionsError,
+    String? initialTab,
   }) {
     final router = GoRouter(
       initialLocation: '/engineer-history',
       routes: [
-        GoRoute(path: '/engineer-history', builder: (_, _) => EngineerHomePage(isWeb: isWeb)),
+        GoRoute(
+          path: '/engineer-history',
+          builder: (_, _) => EngineerHomePage(isWeb: isWeb, initialTab: initialTab),
+        ),
         for (final path in [
           '/engineer-session/:id',
           '/engineer-cloud-session/:id',
           '/engineer-remote-session/:id',
           '/engineer-tasks/new',
+          '/engineer-tasks/describe',
           '/engineer-tasks',
           '/engineer-tasks/:id',
           '/engineer-agent-activity',
@@ -152,6 +162,10 @@ void main() {
         remoteSessionsProvider.overrideWith((ref) async => ide),
         remoteProjectsProvider.overrideWith((ref) async => projects),
         pairedComputersProvider.overrideWith((ref) async => paired),
+        // The Activity tab's other lists.
+        agentActivityRunsProvider.overrideWith((ref) async =>
+            const RunSearchResult(query: '', totalMatches: 0, runs: [], goalTextSearchable: false)),
+        backgroundSubtasksProvider.overrideWith((ref) async => BackgroundSubtasks.unavailable),
       ],
       child: MaterialApp.router(
         theme: AuraThemeV2.light,
@@ -225,43 +239,87 @@ void main() {
     expect(find.text('at /engineer-tasks/todo'), findsOneWidget);
   });
 
-  testWidgets('every menu entry opens its route, Remote Control and Notifications included', (tester) async {
-    const routes = {
-      'remote-control': '/engineer-remote-control',
-      'projects': '/engineer-projects',
-      'new-build': '/engineer-tasks/new',
-      'builds': '/engineer-tasks',
-      'agent-activity': '/engineer-agent-activity',
-      'activity': '/engineer-activity',
-      'run-history': '/engineer-runs',
-      'workspaces': '/engineer-workspaces',
-      'usage': '/usage',
-      'github': '/github-connect',
-      'preferences': '/engineer-preferences',
-      'daemon': '/engineer-daemon',
-      'notifications': '/engineer-notifications',
-    };
+  testWidgets('New offers a session, a build or a task by voice, each opening its page', (tester) async {
     await pump(tester, app());
-    await tester.tap(find.byTooltip(_en.engineerMore));
-    await tester.pumpAndSettle();
+    // The fifteen-entry menu is gone: what it held is in the tabs, the New sheet and Settings.
+    expect(find.byTooltip(_en.engineerMore), findsNothing);
+    expect(find.byKey(const ValueKey('engineer-menu-remote-control')), findsNothing);
 
-    // In the order of the plan.
-    final order = routes.keys
-        .map((name) => tester.getTopLeft(find.byKey(ValueKey('engineer-menu-$name'))).dy)
-        .toList();
-    expect(order, [...order]..sort());
-    await tester.tapAt(const Offset(5, 5));
-    await tester.pumpAndSettle();
-
-    for (final MapEntry(key: name, value: path) in routes.entries) {
-      await tester.tap(find.byTooltip(_en.engineerMore));
+    for (final (choice, path) in [
+      ('build', '/engineer-tasks/new'),
+      ('voice', '/engineer-tasks/describe'),
+    ]) {
+      await tester.tap(find.byKey(const ValueKey('engineer-new-session')));
       await tester.pumpAndSettle();
-      await tester.tap(find.byKey(ValueKey('engineer-menu-$name')));
+      expect(find.text(_en.codeNewSheetTitle), findsOneWidget);
+      for (final name in ['session', 'build', 'voice']) {
+        expect(find.byKey(ValueKey('code-new-$name')), findsOneWidget, reason: name);
+      }
+      await tester.tap(find.byKey(ValueKey('code-new-$choice')));
       await tester.pumpAndSettle();
-      expect(find.text('at $path'), findsOneWidget, reason: name);
+      expect(find.text('at $path'), findsOneWidget, reason: choice);
       await tester.pageBack();
       await tester.pumpAndSettle();
     }
+  });
+
+  testWidgets('the New sheet closed with nothing chosen opens nothing, and New works again', (tester) async {
+    await pump(tester, app());
+    await tester.tap(find.byKey(const ValueKey('engineer-new-session')));
+    await tester.pumpAndSettle();
+    await tester.tapAt(const Offset(10, 10));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('code-new-session')), findsNothing);
+    expect(find.byKey(const ValueKey('new-session-message')), findsNothing);
+
+    await tester.tap(find.byKey(const ValueKey('engineer-new-session')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('code-new-session')), findsOneWidget);
+  });
+
+  testWidgets('Projects keeps the cloud workspaces one tap away', (tester) async {
+    await pump(tester, app());
+    await tester.tap(find.text(_en.engineerTabProjects));
+    await settle(tester);
+    await tester.tap(find.byKey(const ValueKey('engineer-cloud-workspaces')));
+    await tester.pumpAndSettle();
+    expect(find.text('at /engineer-workspaces'), findsOneWidget);
+  });
+
+  testWidgets('Activity lists the builds and narrows by kind', (tester) async {
+    await pump(tester, app(builds: [_build('todo', 'running'), _build('done', 'succeeded')]));
+    await tester.tap(find.text(_en.codeTabActivity));
+    await settle(tester);
+
+    for (final filter in ['all', 'running', 'builds', 'changes', 'background']) {
+      expect(find.byKey(ValueKey('code-activity-$filter')), findsOneWidget, reason: filter);
+    }
+    expect(find.byKey(const Key('activity-task-todo')), findsOneWidget);
+    expect(find.byKey(const Key('activity-task-done')), findsOneWidget);
+
+    await tester.tap(find.byKey(const ValueKey('code-activity-running')));
+    await settle(tester);
+    expect(find.byKey(const Key('activity-task-todo')), findsOneWidget);
+    expect(find.byKey(const Key('activity-task-done')), findsNothing);
+
+    await tester.tap(find.byKey(const ValueKey('code-activity-background')));
+    await settle(tester);
+    expect(find.byKey(const Key('activity-task-todo')), findsNothing);
+  });
+
+  testWidgets('an address naming a tab opens it', (tester) async {
+    await pump(tester, app(initialTab: 'projects'));
+    expect(find.byKey(const ValueKey('engineer-cloud-workspaces')), findsOneWidget);
+    expect(find.byKey(const ValueKey('engineer-search')), findsNothing);
+    await tester.pumpWidget(const SizedBox());
+
+    await pump(tester, app(initialTab: 'activity'));
+    expect(find.byKey(const ValueKey('code-activity-all')), findsOneWidget);
+    await tester.pumpWidget(const SizedBox());
+
+    // A name no tab has opens Sessions.
+    await pump(tester, app(initialTab: 'nonsense'));
+    expect(find.byKey(const ValueKey('engineer-search')), findsOneWidget);
   });
 
   testWidgets('the status line says connected, remote control off, or not connected', (tester) async {
@@ -282,7 +340,7 @@ void main() {
 
     expect(find.text(_en.engineerDesktopCheckFailed), findsOneWidget);
     expect(find.text('Session ok'), findsOneWidget);
-    final add = tester.widget<IconButton>(find.byKey(const ValueKey('engineer-new-session')));
+    final add = tester.widget<TextButton>(find.byKey(const ValueKey('engineer-new-session')));
     expect(add.onPressed, isNull);
   });
 
@@ -334,7 +392,7 @@ void main() {
     expect(find.byKey(const ValueKey('new-session-message')), findsOneWidget);
   });
 
-  testWidgets('a double tap on + opens one sheet', (tester) async {
+  testWidgets('a double tap on New opens one sheet', (tester) async {
     await pump(tester, app());
     final add = find.byKey(const ValueKey('engineer-new-session'));
 
@@ -342,15 +400,17 @@ void main() {
     await tester.tap(add, warnIfMissed: false);
     await tester.pumpAndSettle();
 
-    expect(find.byKey(const ValueKey('new-session-message')), findsOneWidget);
+    expect(find.byKey(const ValueKey('code-new-session')), findsOneWidget);
     await tester.tapAt(const Offset(10, 10));
     await tester.pumpAndSettle();
-    expect(find.byKey(const ValueKey('new-session-message')), findsNothing, reason: 'only one to close');
+    expect(find.byKey(const ValueKey('code-new-session')), findsNothing, reason: 'only one to close');
   });
 
   testWidgets('starting from the sheet opens a new session with the message and folder', (tester) async {
     await pump(tester, app());
     await tester.tap(find.byKey(const ValueKey('engineer-new-session')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('code-new-session')));
     await tester.pumpAndSettle();
     await tester.enterText(find.byKey(const ValueKey('new-session-message')), 'Fix the login test');
     await tester.pump();

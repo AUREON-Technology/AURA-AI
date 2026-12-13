@@ -15,6 +15,7 @@ import 'package:aura_client/features/engineering/data/engineer_run_repository.da
 import 'package:aura_client/features/engineering/presentation/engineer_activity_page.dart';
 import 'package:aura_client/features/engineering/presentation/engineer_workspaces_page.dart';
 import 'package:aura_client/l10n/generated/app_localizations.dart';
+import 'package:aura_client/features/inbox/data/inbox_items.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_riverpod/misc.dart' show Override;
@@ -67,6 +68,7 @@ List<Override> _overrides(
 }) =>
     [
       parkedOutboxCountProvider.overrideWith((ref) => Stream.value(0)),
+      inboxBadgeCountProvider.overrideWithValue(0),
       engineerRunsProvider.overrideWith((ref) async => runs),
       engineerWorkspacesProvider.overrideWith(
         (ref) async => workspacesFail ? throw StateError('offline') : workspaces,
@@ -221,6 +223,7 @@ void main() {
       await tester.pumpWidget(ProviderScope(
         overrides: [
           parkedOutboxCountProvider.overrideWith((ref) => Stream.value(0)),
+          inboxBadgeCountProvider.overrideWithValue(0),
           // What the phone side menu reads.
           conversationsStreamProvider.overrideWith((ref) => Stream.value(const <String>[])),
           conversationTitlesProvider.overrideWith((ref) => Stream.value(const <String, String?>{})),

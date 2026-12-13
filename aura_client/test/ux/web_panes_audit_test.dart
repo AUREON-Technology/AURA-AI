@@ -13,6 +13,10 @@ import 'package:aura_client/features/chat/presentation/widgets/chat_composer.dar
 import 'package:aura_client/features/chat/presentation/widgets/enter_to_send.dart';
 import 'package:aura_client/features/settings/presentation/settings_page.dart';
 import 'package:aura_client/l10n/generated/app_localizations.dart';
+import 'package:aura_client/features/inbox/data/inbox_items.dart';
+import 'package:aura_client/core/routing/app_destinations.dart';
+import 'package:aura_client/features/settings/presentation/settings_group_page.dart';
+import 'package:aura_client/features/settings/presentation/settings_groups.dart';
 import 'package:drift/native.dart';
 import 'package:flutter/gestures.dart' show PointerDeviceKind;
 import 'package:flutter/material.dart';
@@ -68,6 +72,10 @@ GoRouter _router({String start = '/settings', required bool isWeb}) => GoRouter(
           routes: [
             GoRoute(path: '/chat', builder: (_, _) => const Text('Chat body')),
             GoRoute(path: '/settings', builder: (_, _) => const SettingsPage()),
+            GoRoute(
+              path: '/settings/:group',
+              builder: (_, state) => SettingsGroupPage(group: SettingsGroup.named(state.pathParameters['group'])!),
+            ),
             GoRoute(path: '/profile', builder: (_, _) => const _Form()),
             EngineerRoute(path: '/engineer-history', page: (_, _) => const Text('Engineer list body')),
             EngineerRoute(path: '/engineer-preferences', page: (_, _) => const Text('Prefs body')),
@@ -79,7 +87,11 @@ GoRouter _router({String start = '/settings', required bool isWeb}) => GoRouter(
     );
 
 Widget _app(GoRouter router, {Locale locale = const Locale('en')}) => ProviderScope(
-      overrides: [parkedOutboxCountProvider.overrideWith((ref) => Stream.value(0)), unreadNotificationCountProvider.overrideWithValue(0)],
+      overrides: [
+        parkedOutboxCountProvider.overrideWith((ref) => Stream.value(0)),
+        inboxBadgeCountProvider.overrideWithValue(0),
+        unreadNotificationCountProvider.overrideWithValue(0),
+      ],
       child: MaterialApp.router(
         theme: AuraThemeV2.light,
         locale: locale,
@@ -109,6 +121,10 @@ Future<void> _reveal(WidgetTester tester, Finder target) async {
 final _menuScrollable = find.descendant(of: find.byType(SettingsPage), matching: find.byType(Scrollable)).first;
 
 int _railIndex(WidgetTester tester) => tester.widget<NavigationRail>(find.byType(NavigationRail)).selectedIndex!;
+
+/// The rail's Code and Settings, by their place in the menu.
+final _codeIndex = AppDestination.values.indexOf(AppDestination.code);
+final _settingsIndex = AppDestination.values.indexOf(AppDestination.settings);
 
 void main() {
   group('W-15: the gutters beside an Engineer page', () {
@@ -141,53 +157,60 @@ void main() {
 
   for (final locale in _locales) {
     final l10n = lookupAppLocalizations(locale);
-    group('W-16 (${locale.languageCode}): the You menu keeps its place', () {
+    group('W-16 (${locale.languageCode}): the Settings menu keeps its place', () {
       for (final row in [
-        (key: const Key('engineer-preferences-tile'), body: 'Prefs body', path: '/engineer-preferences'),
-        (key: const Key('remote-control-tile'), body: 'Remote body', path: '/engineer-remote-control'),
+        (group: 'code', key: const Key('engineer-preferences-tile'), body: 'Prefs body', path: '/engineer-preferences'),
+        (group: 'connections', key: const Key('remote-control-tile'), body: 'Remote body', path: '/engineer-remote-control'),
+        (group: 'connections', key: const Key('github-tile'), body: 'GitHub body', path: '/github-connect'),
       ]) {
-        testWidgets('${row.path} opens in the pane, menu still there, rail on You', (tester) async {
+        testWidgets('${row.path} opens from its group in the pane, menu still there, rail on Settings',
+            (tester) async {
           await _size(tester, 1280);
           final router = _router(isWeb: true);
           await tester.pumpWidget(_app(router, locale: locale));
           await tester.pumpAndSettle();
 
-          await _reveal(tester, find.byKey(row.key));
+          // The group replaces the pane's placeholder.
+          await _reveal(tester, find.byKey(ValueKey('settings-group-${row.group}')));
+          await tester.tap(find.byKey(ValueKey('settings-group-${row.group}')));
+          await tester.pumpAndSettle();
+          expect(_location(router), '/settings/${row.group}');
+          expect(router.canPop(), isFalse, reason: 'replaced, not stacked');
+
+          // Its row opens over the group, in the same pane.
           await tester.tap(find.byKey(row.key));
           await tester.pumpAndSettle();
-
           expect(find.text(row.body), findsOneWidget);
           expect(find.byType(SettingsPage), findsOneWidget, reason: 'the menu stayed');
           expect(_location(router), '${row.path}?from=settings');
-          expect(_railIndex(tester), 2, reason: 'You, not Engineer');
-          expect(router.canPop(), isFalse, reason: 'replaced, not stacked');
+          expect(_railIndex(tester), _settingsIndex, reason: 'Settings, not Code');
+          // The group's row stays marked in the menu while its page is open.
+          final groupRow = tester.widget<AuraListTile>(find.byKey(ValueKey('settings-group-${row.group}')));
+          expect(groupRow.selected, isTrue);
+
+          // Back returns to the group.
+          router.pop();
+          await tester.pumpAndSettle();
+          expect(_location(router), '/settings/${row.group}');
           expect(tester.takeException(), isNull);
         });
       }
 
-      testWidgets('GitHub opens in the pane too', (tester) async {
+      testWidgets('the Code group stays in Settings; Code itself is the rail\'s', (tester) async {
         await _size(tester, 1280);
         final router = _router(isWeb: true);
         await tester.pumpWidget(_app(router, locale: locale));
         await tester.pumpAndSettle();
-        await _reveal(tester, find.text(l10n.settingsGithubTitle));
-        await tester.tap(find.text(l10n.settingsGithubTitle));
+        await tester.tap(find.byKey(const ValueKey('settings-group-code')));
         await tester.pumpAndSettle();
-        expect(find.text('GitHub body'), findsOneWidget);
+        expect(_location(router), '/settings/code');
+        expect(_railIndex(tester), _settingsIndex);
         expect(find.byType(SettingsPage), findsOneWidget);
-        expect(_railIndex(tester), 2);
-      });
 
-      testWidgets('the Engineer row is the tab: it leaves You on purpose', (tester) async {
-        await _size(tester, 1280);
-        final router = _router(isWeb: true);
-        await tester.pumpWidget(_app(router, locale: locale));
-        await tester.pumpAndSettle();
-        await _reveal(tester, find.text(l10n.sideMenuCode).first);
-        await tester.tap(find.text(l10n.sideMenuCode).first);
+        await tester.tap(find.descendant(of: find.byType(NavigationRail), matching: find.text(l10n.sideMenuCode)));
         await tester.pumpAndSettle();
         expect(_location(router), '/engineer-history');
-        expect(_railIndex(tester), 1);
+        expect(_railIndex(tester), _codeIndex);
         expect(find.byType(SettingsPage), findsNothing);
       });
     });
@@ -200,7 +223,7 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('Prefs body'), findsOneWidget);
       expect(find.byType(SettingsPage), findsNothing);
-      expect(_railIndex(tester), 1);
+      expect(_railIndex(tester), _codeIndex);
     });
 
     test('only an Engineer path with from=settings counts as opened from Settings', () {

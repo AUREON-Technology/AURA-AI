@@ -401,9 +401,13 @@ class _EngineerHomePageState extends ConsumerState<EngineerHomePage> {
         key: const ValueKey('engineer-home-tabs'),
         showSelectedIcon: false,
         segments: [
-          ButtonSegment(value: _HomeTab.sessions, label: Text(context.l10n.engineerTabSessions)),
-          ButtonSegment(value: _HomeTab.projects, label: Text(context.l10n.engineerTabProjects)),
-          ButtonSegment(value: _HomeTab.activity, label: Text(context.l10n.codeTabActivity)),
+          // Three labels share a 320 px phone, so a long one (a large text size) shortens.
+          for (final (tab, label) in [
+            (_HomeTab.sessions, context.l10n.engineerTabSessions),
+            (_HomeTab.projects, context.l10n.engineerTabProjects),
+            (_HomeTab.activity, context.l10n.codeTabActivity),
+          ])
+            ButtonSegment(value: tab, label: Text(label, maxLines: 1, overflow: TextOverflow.ellipsis)),
         ],
         selected: {_tab},
         onSelectionChanged: (picked) => setState(() => _tab = picked.first),

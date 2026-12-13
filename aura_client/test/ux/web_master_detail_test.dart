@@ -8,6 +8,9 @@ import 'package:aura_client/features/engineering/data/engineer_run_repository.da
 import 'package:aura_client/features/engineering/presentation/engineer_activity_page.dart';
 import 'package:aura_client/features/settings/presentation/settings_page.dart';
 import 'package:aura_client/l10n/generated/app_localizations.dart';
+import 'package:aura_client/features/inbox/data/inbox_items.dart';
+import 'package:aura_client/features/settings/presentation/settings_group_page.dart';
+import 'package:aura_client/features/settings/presentation/settings_groups.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -22,6 +25,9 @@ import 'package:go_router/go_router.dart';
 final AppLocalizations _en = lookupAppLocalizations(const Locale('en'));
 final AppLocalizations _ar = lookupAppLocalizations(const Locale('ar'));
 
+/// The Settings menu, by its Workspace row: on screen only where the menu is.
+final _menu = find.text(_en.settingsGroupWorkspace);
+
 Future<void> _size(WidgetTester tester, double w, [double h = 900]) async {
   tester.view.physicalSize = Size(w, h);
   tester.view.devicePixelRatio = 1;
@@ -33,6 +39,7 @@ Widget _host(Widget home, {Locale locale = const Locale('en'), List<Override> ov
     ProviderScope(
       overrides: [
         parkedOutboxCountProvider.overrideWith((ref) => Stream.value(0)),
+        inboxBadgeCountProvider.overrideWithValue(0),
         unreadNotificationCountProvider.overrideWithValue(0),
         ...overrides,
       ],
@@ -58,6 +65,10 @@ GoRouter _shell({required bool isWeb, String start = '/settings'}) => GoRouter(
           routes: [
             GoRoute(path: '/chat', builder: (_, _) => const Text('Chat body')),
             GoRoute(path: '/settings', builder: (_, _) => const SettingsPage()),
+            GoRoute(
+              path: '/settings/:group',
+              builder: (_, state) => SettingsGroupPage(group: SettingsGroup.named(state.pathParameters['group'])!),
+            ),
             GoRoute(path: '/profile', builder: (_, _) => const Text('Profile body')),
             GoRoute(path: '/appearance', builder: (_, _) => const Text('Appearance body')),
             GoRoute(path: '/github-connect', builder: (_, _) => const Text('GitHub body')),
@@ -67,7 +78,11 @@ GoRouter _shell({required bool isWeb, String start = '/settings'}) => GoRouter(
     );
 
 Widget _shellApp(GoRouter router, {Locale locale = const Locale('en')}) => ProviderScope(
-      overrides: [parkedOutboxCountProvider.overrideWith((ref) => Stream.value(0)), unreadNotificationCountProvider.overrideWithValue(0)],
+      overrides: [
+        parkedOutboxCountProvider.overrideWith((ref) => Stream.value(0)),
+        inboxBadgeCountProvider.overrideWithValue(0),
+        unreadNotificationCountProvider.overrideWithValue(0),
+      ],
       child: MaterialApp.router(
         theme: AuraThemeV2.light,
         locale: locale,
@@ -117,34 +132,46 @@ void main() {
       await tester.pumpWidget(_shellApp(router));
       await tester.pumpAndSettle();
 
-      expect(find.text(_en.settingsProfileTitle), findsOneWidget);
+      expect(_menu, findsOneWidget);
       expect(find.text(_en.webYouPaneTitle), findsOneWidget);
 
-      await tester.tap(find.text(_en.settingsProfileTitle));
+      await tester.tap(find.byKey(const ValueKey('settings-group-appearance')));
       await tester.pumpAndSettle();
 
       // The menu is still there, the page opened beside it, and nothing was stacked on top.
-      expect(find.text(_en.settingsProfileTitle), findsOneWidget);
-      expect(find.text('Profile body'), findsOneWidget);
+      expect(_menu, findsOneWidget);
+      expect(find.text('Appearance body'), findsOneWidget);
       expect(find.text(_en.webYouPaneTitle), findsNothing);
       expect(router.canPop(), isFalse);
 
-      await tester.tap(find.text(_en.appearanceTitle));
+      // A group opens beside the menu too, and its rows open in the same pane.
+      await tester.tap(find.byKey(const ValueKey('settings-profile-header')));
       await tester.pumpAndSettle();
-      expect(find.text('Appearance body'), findsOneWidget);
-      expect(find.text('Profile body'), findsNothing);
-      expect(find.text(_en.settingsProfileTitle), findsOneWidget);
+      expect(find.text('Appearance body'), findsNothing);
+      expect(find.byKey(const ValueKey('settings-group-page-account')), findsOneWidget);
+      expect(router.canPop(), isFalse);
+      await tester.tap(find.text(_en.settingsProfileTitle));
+      await tester.pumpAndSettle();
+      expect(find.text('Profile body'), findsOneWidget);
+      expect(_menu, findsOneWidget);
     });
 
-    testWidgets('the open row is marked selected', (tester) async {
-      await _size(tester, 1280);
-      await tester.pumpWidget(_shellApp(_shell(isWeb: true, start: '/profile')));
-      await tester.pumpAndSettle();
+    testWidgets('the open row is marked selected, a group\'s row for the pages it holds', (tester) async {
+      for (final (start, title) in [
+        ('/appearance', _en.appearanceTitle),
+        ('/settings/connections', _en.settingsGroupConnections),
+        ('/github-connect?from=settings', _en.settingsGroupConnections),
+      ]) {
+        await _size(tester, 1280);
+        await tester.pumpWidget(_shellApp(_shell(isWeb: true, start: start)));
+        await tester.pumpAndSettle();
 
-      final selected = find.byWidgetPredicate(
-        (w) => w is Semantics && w.properties.selected == true && (w.properties.label ?? '').startsWith(_en.settingsProfileTitle),
-      );
-      expect(selected, findsOneWidget);
+        final selected = find.byWidgetPredicate(
+          (w) => w is Semantics && w.properties.selected == true && (w.properties.label ?? '').startsWith(title),
+        );
+        expect(selected, findsOneWidget, reason: start);
+        await tester.pumpWidget(const SizedBox());
+      }
     });
 
     testWidgets('Arabic mirrors it: the menu is on the right of the page', (tester) async {
@@ -153,7 +180,7 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(tester.takeException(), isNull);
-      final menuX = tester.getCenter(find.text(_ar.settingsProfileTitle)).dx;
+      final menuX = tester.getCenter(find.text(_ar.settingsGroupWorkspace)).dx;
       final pageX = tester.getCenter(find.text('Profile body')).dx;
       expect(menuX, greaterThan(pageX));
     });
@@ -163,7 +190,7 @@ void main() {
       await tester.pumpWidget(_shellApp(_shell(isWeb: true, start: '/github-connect')));
       await tester.pumpAndSettle();
       expect(find.text('GitHub body'), findsOneWidget);
-      expect(find.text(_en.settingsProfileTitle), findsNothing);
+      expect(_menu, findsNothing);
     });
 
     testWidgets('Copilot is left to lay itself out', (tester) async {
@@ -171,7 +198,7 @@ void main() {
       await tester.pumpWidget(_shellApp(_shell(isWeb: true, start: '/chat')));
       await tester.pumpAndSettle();
       expect(find.text('Chat body'), findsOneWidget);
-      expect(find.text(_en.settingsProfileTitle), findsNothing);
+      expect(_menu, findsNothing);
     });
   });
 
@@ -181,7 +208,7 @@ void main() {
       await tester.pumpWidget(_shellApp(_shell(isWeb: true, start: '/profile')));
       await tester.pumpAndSettle();
       expect(find.text('Profile body'), findsOneWidget);
-      expect(find.text(_en.settingsProfileTitle), findsNothing);
+      expect(_menu, findsNothing);
     });
 
     testWidgets('a phone-width window is the mobile shell', (tester) async {
@@ -192,7 +219,7 @@ void main() {
       expect(find.byKey(SideMenuButton.buttonKey), findsOneWidget);
       expect(find.byType(NavigationRail), findsNothing);
       expect(find.text('Profile body'), findsOneWidget);
-      expect(find.text(_en.settingsProfileTitle), findsNothing);
+      expect(_menu, findsNothing);
     });
 
     testWidgets('a wide native window never splits', (tester) async {
@@ -200,18 +227,18 @@ void main() {
       await tester.pumpWidget(_shellApp(_shell(isWeb: false, start: '/profile')));
       await tester.pumpAndSettle();
       expect(find.text('Profile body'), findsOneWidget);
-      expect(find.text(_en.settingsProfileTitle), findsNothing);
+      expect(_menu, findsNothing);
     });
 
     testWidgets('You on its own pushes pages as the mobile app does', (tester) async {
       await _size(tester, 390, 800);
       final router = _shell(isWeb: false);
-      // /profile is a plain Text here, so the push is visible as a stack entry.
+      // /appearance is a plain Text here, so the push is visible as a stack entry.
       await tester.pumpWidget(_shellApp(router));
       await tester.pumpAndSettle();
-      await tester.tap(find.text(_en.settingsProfileTitle));
+      await tester.tap(find.byKey(const ValueKey('settings-group-appearance')));
       await tester.pumpAndSettle();
-      expect(find.text('Profile body'), findsOneWidget);
+      expect(find.text('Appearance body'), findsOneWidget);
       expect(router.canPop(), isTrue);
     });
   });
