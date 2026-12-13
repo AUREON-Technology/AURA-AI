@@ -311,8 +311,8 @@ def _domain(
         # a record this user owns (`_owned`) and is audited (`audit_target`). Gating it means
         # changing that persona rule first, which is a product decision, not a tool flag.
         @tool(
-            f"delete_{noun}", f"Permanently delete an existing {noun.replace('_', ' ')} "
-            f"this user owns.",
+            f"delete_{noun}", f"Delete an existing {noun.replace('_', ' ')} this user owns. Its contents are "
+            f"erased and cannot be restored (only an empty marker stays, so their other devices drop it).",
             record_id_param,
             category=ToolCategory.PRODUCTIVITY,
             sensitivity=ToolSensitivity.PERSONAL,

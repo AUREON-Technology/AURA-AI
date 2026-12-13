@@ -28,18 +28,18 @@ reading code only.
 
 | ID | Sev | Title | Status | Decision |
 |---|---|---|---|---|
-| TL-001 | **P1** (P0 if live-configured) | Ops read tools have no capability gate and are offered to every user | OPEN, CORRECTION APPROVED | D-2 |
-| TL-002 | P2 | Tool metrics double counted; held calls counted as errors | OPEN | none needed |
-| TL-003 | P2 | Chips show model intent, not executed calls, and no outcome | OPEN, CORRECTION APPROVED | R16 |
-| TL-004 | P2 | Third-party knowledge output does not taint the turn | OPEN, CORRECTION APPROVED | D-8 |
-| TL-005 | P2 (P1 if live-configured) | One shared files directory across users by default | OPEN, CORRECTION APPROVED | R14 |
+| TL-001 | **P1** (P0 if live-configured) | Ops read tools have no capability gate and are offered to every user | FIXED IN CODE, tested locally, not deployed (2026-12-13) | D-2 |
+| TL-002 | P2 | Tool metrics double counted; held calls counted as errors | FIXED IN CODE, tested locally (2026-12-13) | none needed |
+| TL-003 | P2 | Chips show model intent, not executed calls, and no outcome | BACKEND FIXED, client open (2026-12-13) | R16 |
+| TL-004 | P2 | Third-party knowledge output does not taint the turn | FIXED IN CODE (`4225959e`), tested | D-8 |
+| TL-005 | P2 (P1 if live-configured) | One shared files directory across users by default | FIXED IN CODE, isolation proven locally (2026-12-13) | R14 |
 | TL-006 | P2 | No evidence of the live tool set or live behaviour | VERIFICATION GAP | none (owner step) |
 | TL-007 | P3 | Tool suites not portable to Windows hosts or `.claude/` worktrees | OPEN | none needed |
-| TL-008 | P2 (was P3) | No list of enabled tools for users or operators | OPEN, CORRECTION APPROVED | R16 |
-| TL-009 | P2 (was P3) | Per-user tool concurrency is off | OPEN, CORRECTION APPROVED | R15 |
+| TL-008 | P2 (was P3) | No list of enabled tools for users or operators | BACKEND + readiness block done, Settings screen and console page open (2026-12-13) | R16 |
+| TL-009 | P2 (was P3) | Per-user tool concurrency is off | FIXED IN CODE (production default 2), tested | R15 |
 | TL-010 | P3 | Minor hardening items | OPEN | none needed |
 | TL-011 | **P1** (new) | No per-agent tool pre-approval and no ADR for the R9c-taint exception | OPEN, CORRECTION APPROVED | R9, R9c, R9c-taint |
-| TL-012 | P2 (new) | No per-plan daily caps on `web_search` / `fetch_url` | OPEN, CORRECTION APPROVED | R15 |
+| TL-012 | P2 (new) | No per-plan daily caps on `web_search` / `fetch_url` | MECHANISM BUILT, per-plan figures not set (2026-12-13) | R15 |
 | TL-013 | P2 (new) | No tool scoping for team-owned agents and their unattended runs | OPEN, CORRECTION APPROVED | R13a, D-4 |
 | TL-014 | P3 (new) | ADR number 061 is used by two different ADRs | OPEN | none needed |
 
@@ -237,7 +237,7 @@ Counts: P0 0 confirmed, **P1 2**, P2 9, P3 3.
   - No `pre_approv`/`preapprov` match exists anywhere in `aura_core`.
   - No recurring or scheduled user-agent run exists in `aura_core/tasks`, `aura_core/agents` or
     `api/agent_tasks.py`. `aura_core/triggers/engine.py` is an outbox reaction loop.
-  - No ADR under `docs/architecture/` amends ADR-006. ADR numbers run to 073.
+  - No ADR under `docs/architecture/` amends ADR-006. ADR numbers run to 073. (2026-12-13: ADR-077 is written, Proposed, awaiting the owner.)
   - Today's policy always holds a tainted side effect (`tools/policy.py:265-268`), so an unattended run that read
     any third-party content could not act at all.
 - **Impact.** R9 puts unattended runs in this release. Without pre-approvals, those runs cannot take any

@@ -62,7 +62,7 @@ def _call_sites(attr_names: set[str]) -> dict[str, list[str]]:
                 name = fn.attr if isinstance(fn, ast.Attribute) else getattr(fn, "id", "")
                 if name in attr_names:
                     owner = ast.unparse(fn.value) if isinstance(fn, ast.Attribute) else ""
-                    found.setdefault(str(path.relative_to(CORE)), []).append(f"{owner}.{name}")
+                    found.setdefault(path.relative_to(CORE).as_posix(), []).append(f"{owner}.{name}")
     return found
 
 

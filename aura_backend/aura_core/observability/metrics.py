@@ -950,12 +950,11 @@ class Metrics:
         if telemetry.tainted:
             self.turns_tainted_total.inc()
 
-        for tool in telemetry.tools:
-            outcome = "ok" if tool.ok else "error"
-            if not tool.allowed:
-                outcome = "denied"
-            self.tool_calls_total.labels(tool=tool.name, outcome=outcome).inc()
-            self.tool_duration.labels(tool=tool.name).observe(tool.duration_ms / 1000.0)
+        # Tool calls are NOT counted here (TL-002 / NFR-TL-01). ``ToolRegistry._observe`` is the one
+        # place a call is counted, once, with its real outcome (ok, denied, needs_confirmation,
+        # timeout, ...). This used to count them again from the turn's telemetry, which doubled every
+        # series and filed a call held for confirmation under "error", inflating the error ratio on
+        # every approval prompt. ``telemetry.tools`` still feeds the turn record and the run summary.
 
         if telemetry.plan_steps:
             self.plan_steps.observe(telemetry.plan_steps)

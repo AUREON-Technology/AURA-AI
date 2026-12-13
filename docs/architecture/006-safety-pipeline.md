@@ -74,6 +74,13 @@ tool (tagged `may_taint`). Detection alone left a gap: a Drive or web document w
 the heuristics could steer an unconfirmed personal write or delete. The user's own uploads keep the
 no-prompt flow for personal writes (TB-01, 2026-12-03), which this narrows rather than reverses.
 
+**Exception for pre-approved tools on unattended runs (amended 2026-12-13; owner decision R9c-taint;
+[ADR-077](077-pre-approved-tools-on-tainted-unattended-runs.md), Proposed).** A scheduled or triggered run has no
+person to confirm. ADR-077 records that a side-effecting tool the agent's owner pre-approved *by name for that agent*
+may run on such a run even when it is tainted, with its guardrails (audit row per call, run-summary flag, revocation,
+everything else in the policy still applied). Interactive turns are unaffected. Until ADR-077 is Accepted, nothing in
+the code honours it and this section's rule holds without exception.
+
 A confirmation is bound to the exact call the user saw (audit F-04, CB-04;
 `execution/confirmations.py`). When a turn stops on a held call, the server stores that turn -- its
 plan as executed so far, its taint, owner, session and message -- and issues one opaque

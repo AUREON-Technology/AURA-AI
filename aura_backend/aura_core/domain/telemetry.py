@@ -131,6 +131,26 @@ class RetrievalTelemetry:
         return self.candidates > 0 and self.returned == 0
 
 
+#: What a chat chip may say about a tool call (UX-TL-01, owner decision R16). Exactly four, each with a
+#: text label in the client, so a screen reader announces the state and colour is never the only cue.
+TOOL_OUTCOMES = ("done", "failed", "refused", "awaiting_approval")
+
+#: Failures that mean the call was turned away before anything ran, not that the tool broke.
+_REFUSED_KINDS = frozenset({"policy_denied", "tool_not_found", "invalid_arguments", "validation_error",
+                            "capability_denied", "not_granted", "daily_cap_reached"})
+
+
+def tool_outcome(*, ok: bool, allowed: bool = True, needs_confirmation: bool = False,
+                 error_kind: str | None = None) -> str:
+    """One of :data:`TOOL_OUTCOMES` for a dispatched or held call. Held wins over everything (the
+    call did not run), then a policy refusal, then success, and anything else is a failure."""
+    if needs_confirmation or error_kind == "confirmation_required":
+        return "awaiting_approval"
+    if not allowed or (not ok and error_kind in _REFUSED_KINDS):
+        return "refused"
+    return "done" if ok else "failed"
+
+
 @dataclass(frozen=True, slots=True)
 class ToolTelemetry:
     name: str
@@ -142,6 +162,14 @@ class ToolTelemetry:
     #: successful *side-effecting* step: a read that succeeded says nothing about a write. Unknown
     #: counts as side-effecting, so a tool whose spec cannot be read never causes a false hit.
     side_effecting: bool = True
+    #: The call was held for the person's confirmation (it did not run). Set by the kernel from the
+    #: execution report; ``ok=False, allowed=True`` alone cannot tell a held call from a failure.
+    needs_confirmation: bool = False
+
+    @property
+    def outcome(self) -> str:
+        return tool_outcome(ok=self.ok, allowed=self.allowed, needs_confirmation=self.needs_confirmation,
+                            error_kind=self.error_kind)
 
 
 @dataclass(frozen=True, slots=True)

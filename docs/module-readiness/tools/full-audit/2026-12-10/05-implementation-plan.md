@@ -52,6 +52,8 @@ WP-TL-05, 06, 07, 12, 13 are independent
 
 ### WP-TL-01: Capability gate on ops read tools
 
+**Status (2026-12-13): built, TESTED locally, not deployed.** The capability, the tool gates and the role list landed in `4225959e`. This pass added the SEC-TL-02 boot refusals (non-staff role; empty list with a source), `tests/security/test_ops_tools_capability.py` (every persona, direct execute with audit row, mutation-checked) and the docs. Open: O-3 (is `Developer` staff-only on every target?) and the WP-TL-00 live capture, which only the owner can do.
+
 | Field | Content |
 |---|---|
 | Requirements / findings | SEC-TL-01, SEC-TL-02 / TL-001; decision D-2 (and O-3) |
@@ -65,6 +67,8 @@ WP-TL-05, 06, 07, 12, 13 are independent
 
 ### WP-TL-02: ADR amending ADR-006 for pre-approved tools on tainted unattended runs
 
+**Status (2026-12-13): written, awaiting the product owner.** `docs/architecture/077-pre-approved-tools-on-tainted-unattended-runs.md` (Proposed; renumbered from 076 on 2026-12-13 because ADR-076 is prompt-to-skill matching, merged to main first) and a link from ADR-006 section 4. It is **not Accepted**, so WP-TL-03 may not start. Open for the owner: accept it, and say yes or no to the proposed section 5 list of tools that cannot be pre-approved on a tainted run (it narrows R9c-taint, so it was not applied silently).
+
 | Field | Content |
 |---|---|
 | Requirements / findings | SEC-TL-07 / TL-011, TL-014; decision R9c-taint |
@@ -77,6 +81,8 @@ WP-TL-05, 06, 07, 12, 13 are independent
 | Blocks production | **Yes**, because unattended runs are in this release (R9) |
 
 ### WP-TL-03: Per-agent tool pre-approval with tainted-run guardrails
+
+**Status (2026-12-13): NOT STARTED, blocked by design.** ADR-077 (WP-TL-02) is Proposed, not Accepted, and SEC-TL-07 forbids any code honouring a pre-approval on a tainted run before it is. The unattended-run runner it needs (R9) also does not exist yet. The plan's own dependency line says so.
 
 | Field | Content |
 |---|---|
@@ -106,6 +112,8 @@ WP-TL-05, 06, 07, 12, 13 are independent
 
 ### WP-TL-05: Third-party knowledge results taint the turn
 
+**Status (2026-12-13): done before this pass** (`4225959e`: `search_knowledge` is `may_taint`, third-party sources taint, unknown provenance fails safe; `tests/security/test_third_party_knowledge_taints.py`). Verified green again today.
+
 | Field | Content |
 |---|---|
 | Requirements / findings | SEC-TL-03, SEC-TL-04 / TL-004; decision D-8 (and O-1, O-2) |
@@ -118,6 +126,8 @@ WP-TL-05, 06, 07, 12, 13 are independent
 | Blocks production | No (P2). Recommended to land with WP-TL-03, because R9a "document added" triggers bring third-party documents into runs |
 
 ### WP-TL-06: Per-user files root; refuse a shared root in production
+
+**Status (2026-12-13): done.** The production refusal and `AURA_TOOLS_FILES_SHARED_ACKNOWLEDGED` were already in with settings tests. Added `tests/security/test_files_per_user_isolation.py` (63 tests): user B attacks A's file through 12 path tools by `..`, absolute path and symlink; no leak, control passes. POSIX only.
 
 | Field | Content |
 |---|---|
@@ -132,6 +142,8 @@ WP-TL-05, 06, 07, 12, 13 are independent
 
 ### WP-TL-07: Per-user tool concurrency 2 of 4
 
+**Status (2026-12-13): done before this pass** (production default 2 of 4 in `settings.py`, recorded in ADR-061, settings and concurrency tests). Verified green again today.
+
 | Field | Content |
 |---|---|
 | Requirements / findings | FR-TL-01 / TL-009; decision R15; ADR-061 (tool concurrency) |
@@ -144,6 +156,8 @@ WP-TL-05, 06, 07, 12, 13 are independent
 | Blocks production | No |
 
 ### WP-TL-08: Per-plan daily caps on `web_search` and `fetch_url`
+
+**Status (2026-12-13): mechanism built and tested; per-plan figures NOT set.** `AURA_TOOLS_DAILY_CAPS` (operator-wide, `tool=N`), enforced in `ToolRegistry.execute` for every caller path incl. `research_topic`; Postgres counter (`aura_tool_usage`, migration 0056) with one atomic admit statement, in-memory counter, error kind `daily_cap_reached`, fail-open on a counter outage. Verified on a real Postgres 16 (40 concurrent callers, cap 10, exactly 10 admitted). **Not done:** the per-plan catalogue fields (the owner has not chosen the numbers, a stated dependency), team-workspace keying (needs R13a team agents), fail-closed for unattended runs (none exist), client chip wording, (the migration round-trip passed on a real Postgres 16).
 
 | Field | Content |
 |---|---|
@@ -158,6 +172,8 @@ WP-TL-05, 06, 07, 12, 13 are independent
 
 ### WP-TL-09: Tool scoping for team-owned agents
 
+**Status (2026-12-13): NOT STARTED, blocked.** It depends on WP-TL-03 (the pre-approval store) and on team agents' unattended runs (R13a), neither of which exists. The plan says it must ship in the same change that enables team-agent unattended runs.
+
 | Field | Content |
 |---|---|
 | Requirements / findings | SEC-TL-08, DATA-TL-03 / TL-013; decisions R13a, D-4 |
@@ -170,6 +186,8 @@ WP-TL-05, 06, 07, 12, 13 are independent
 | Blocks production | No (P2). It **must ship in the same change that enables team-agent unattended runs** |
 
 ### WP-TL-10: Chips from executed calls, with outcome
+
+**Status (2026-12-13): backend done, client NOT done.** Step frames for tool steps now carry `tool` and `outcome` (`running`, then `done`, `failed`, `refused` or `awaiting_approval`) from the registry's own report, plus `error_kind` for failures and refusals; the non-stream response carries `tool_outcomes`. Additive. `tests/unit/test_tool_outcome_frames.py`. **Not done:** the Flutter chips (4 states, semantic labels, stop using `tool_calls` frames) and the screen-reader check: no Flutter SDK was set up in this pass.
 
 | Field | Content |
 |---|---|
@@ -184,6 +202,8 @@ WP-TL-05, 06, 07, 12, 13 are independent
 
 ### WP-TL-11: Settings lists the user's enabled tools
 
+**Status (2026-12-13): backend done, Settings screen NOT done.** `GET /tools` entries now carry `approval` (`always`, `untrusted_content`, `never`) and `available` (false for tools this deployment cannot run for the caller). The list was already built from the caller's grants, so a plain user's list omits ops and Engineer tools (tested). **Not done:** the Flutter Settings screen and widget test.
+
 | Field | Content |
 |---|---|
 | Requirements / findings | UX-TL-03 / TL-008; decision R16 |
@@ -197,6 +217,8 @@ WP-TL-05, 06, 07, 12, 13 are independent
 
 ### WP-TL-12: Count tool metrics once
 
+**Status (2026-12-13): done.** `Metrics.observe_turn` no longer re-counts tools; the registry is the one counting site and `needs_confirmation` is its own outcome. `tests/unit/test_tool_metrics_counted_once.py` fails on the old code with the audit's numbers (2.0; an error for a held call). The Grafana panel sums by outcome, so it now shows the new `needs_confirmation` and `daily_cap` outcomes.
+
 | Field | Content |
 |---|---|
 | Requirements / findings | NFR-TL-01 / TL-002 |
@@ -209,6 +231,8 @@ WP-TL-05, 06, 07, 12, 13 are independent
 | Blocks production | No |
 
 ### WP-TL-13: Live tool evidence and a readiness block
+
+**Status (2026-12-13): readiness block built; live evidence NOT captured.** `/admin/status` (staff only) now has `tool_groups`: each opt-in group's registered and unregistered tools with the setting names behind them, never values (`tests/unit/test_tool_group_readiness.py`). **Not done:** the dated live evidence under `docs/status/` (needs a deploy and the WP-TL-00 owner capture).
 
 | Field | Content |
 |---|---|
@@ -224,6 +248,8 @@ WP-TL-05, 06, 07, 12, 13 are independent
 ## After launch
 
 ### WP-TL-14: Portability, hardening, documentation
+
+**Status (2026-12-13): mostly done, three items deliberately not.** Done: `get_weather` now taints (`untrusted_content`); refusing a held call uses a new `write` rate-limit class; `delete_*` description now states what the server does (contents erased, only an empty marker kept for sync: the audit's "soft delete" worry was about that marker, and "permanently" was true of the content, so the wording was made exact, not weaker); celery test uses POSIX paths; the manifest scan no longer skips a checkout that lives under `.claude/worktrees`. **Not done:** (1) renumbering ADR-061: the architecture evaluation (R10) decided both files keep their number, `00-overview.md` disambiguates and a test blocks new pairs; renumbering would touch ~20 citations. (2) The console tools/policy page (`aura_admin`). (3) Marking every POSIX-only test: only the two named in TL-007 were fixed, and no Windows run was possible here.
 
 | Field | Content |
 |---|---|

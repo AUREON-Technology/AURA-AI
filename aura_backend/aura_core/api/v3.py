@@ -1035,6 +1035,13 @@ def build_router(container: Any, *, authenticator: Any, rate_limiter: Any = None
                 "citations": list(result.citations),
                 "confidence": result.confidence,
                 "tools_used": list(result.tool_calls),
+                # UX-TL-01: what became of each call, in order -- one of done, failed, refused or
+                # awaiting_approval. `tools_used` stays names only, for clients that predate this.
+                "tool_outcomes": [
+                    {"tool": t.name, "outcome": t.outcome,
+                     **({"error_kind": t.error_kind} if t.error_kind and t.outcome in ("failed", "refused") else {})}
+                    for t in result.telemetry.tools
+                ],
                 "needs_confirmation": list(result.needs_confirmation),
                 "pending_tool_calls": list(result.pending_tool_calls),
                 # Personal-OS proposals the client applies after approval (same entries as the stream's
@@ -1766,6 +1773,14 @@ def build_router(container: Any, *, authenticator: Any, rate_limiter: Any = None
             except HTTPException:
                 logger.warning("could not read the caller's plan for the tool catalog", exc_info=True)
         specs = container.tools.available(capabilities=tuple(caps))
+        # UX-TL-03: what the Settings screen groups and marks. `available` is false for a tool this
+        # deployment cannot run for this caller right now (no runner, no paired desktop): the chip
+        # catalog keeps listing those (INT-002), the Settings list shows only the available ones.
+        try:
+            hidden = await container.kernel.hidden_tool_names(caller.user_id)
+        except Exception:  # noqa: BLE001 -- the catalog must not fail because a runner probe did
+            hidden = frozenset()
+            logger.warning("could not tell which tools are unavailable for the tool catalog", exc_info=True)
         return JSONResponse(
             content={
                 "tools": [
@@ -1775,6 +1790,12 @@ def build_router(container: Any, *, authenticator: Any, rate_limiter: Any = None
                         "category": str(s.category),
                         "side_effecting": s.side_effecting,
                         "requires_confirmation": s.requires_confirmation,
+                        # When the person is asked before it runs: `always` (the tool is declared
+                        # confirm-gated), `untrusted_content` (a side effect, held only when the turn
+                        # read third-party or quarantined content, ADR-006) or `never` (a read).
+                        "approval": ("always" if s.requires_confirmation
+                                     else "untrusted_content" if s.side_effecting else "never"),
+                        "available": s.name not in hidden,
                         "parameters": s.json_schema(),
                     }
                     for s in specs
@@ -2871,6 +2892,8 @@ def build_router(container: Any, *, authenticator: Any, rate_limiter: Any = None
                 "worker_pid": os.getpid(),
                 "prompts": await _shared_prompt_inventory(),
                 "tools": container.tools.describe(),
+                # NFR-TL-03: which opt-in tool groups are registered here, and why the rest are not.
+                "tool_groups": container.tool_group_status(),
                 "mcp": container.mcp_status(detail=True),
                 "persona_grants": container.persona_grant_status(detail=True),
                 "settings": container.settings.as_dict(),

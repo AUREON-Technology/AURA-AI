@@ -34,6 +34,7 @@ from ..domain.generated_documents import (
 )
 from ..domain.knowledge import DEFAULT_ALLOWED_LICENSES
 from ..domain.llm import DataClassification, Modality, ModelPool, RoutingPolicy, WorkloadClass
+from ..domain.tool_usage import parse_daily_caps
 from .external_inference import (
     CLAUDE_PROVIDER_KIND,
     is_claude_model,
@@ -161,6 +162,14 @@ def _default_user_max_parallel() -> int:
     except ValueError:
         production_like = False
     return PRODUCTION_USER_MAX_PARALLEL if production_like else 0
+
+
+def _parse_daily_caps_setting(raw: str) -> tuple[tuple[str, int], ...]:
+    """``AURA_TOOLS_DAILY_CAPS`` as pairs; a malformed list stops startup naming the variable."""
+    try:
+        return parse_daily_caps(raw)
+    except ValueError as exc:
+        raise ConfigurationError(f"AURA_TOOLS_DAILY_CAPS: {exc}") from exc
 
 
 def _embedding_prefix(kind: str) -> str:
@@ -1323,6 +1332,12 @@ class ToolSettings:
     #: ``AURA_TOOLS_USER_MAX_PARALLEL`` always wins (docs/architecture/061-per-user-tool-concurrency.md).
     #: Must be <= max_parallel.
     user_max_parallel: int = 0
+    #: Calls per person per UTC day for a costly tool, ``(("web_search", 50), ("fetch_url", 100))``, from
+    #: ``AURA_TOOLS_DAILY_CAPS="web_search=50,fetch_url=100"`` (FR-TL-02, owner decision R15). Empty (the
+    #: default) means no cap, so nothing changes until an operator sets one. Counted in the registry for
+    #: every caller (interactive, delegated, ``research_topic``), and kept in Postgres when there is one.
+    #: The per-plan figures R15 asks for are the owner's to choose and are not set here.
+    daily_caps: tuple[tuple[str, int], ...] = ()
     require_confirmation_for_side_effects: bool = True
     #: Directory ``list_files`` / ``read_file`` are confined to (``tools/builtin.py::build_file_tools``).
     #: Empty (the default) registers neither tool: a file tool with no root would be advertised and
@@ -1389,6 +1404,7 @@ class ToolSettings:
             max_parallel=_int("TOOLS_MAX_PARALLEL", 4, minimum=1, maximum=32),
             user_max_parallel=_int("TOOLS_USER_MAX_PARALLEL", _default_user_max_parallel(),
                                    minimum=0, maximum=32),
+            daily_caps=_parse_daily_caps_setting(_env("TOOLS_DAILY_CAPS", "") or ""),
             require_confirmation_for_side_effects=_bool("TOOLS_REQUIRE_CONFIRMATION", True),
             files_root=(_env("TOOLS_FILES_ROOT", "") or "").strip(),
             files_per_user=_bool("TOOLS_FILES_PER_USER", False),
@@ -2434,6 +2450,11 @@ class CloudRetentionSettings:
             retention_days=_int("CLOUD_RETENTION_DAYS", 30, minimum=1, maximum=365),
             batch_limit=_int("CLOUD_RETENTION_BATCH_LIMIT", 200, minimum=1, maximum=5000),
         )
+
+
+#: Roles that may be named in AURA_OPS_READ_ROLES: the people who run AURA (owner decision D-2).
+#: Mirrors ``services.rbac`` from Developer up, which aura_core may not import.
+OPS_READ_STAFF_ROLES = frozenset({"Developer", "Admin", "SuperAdmin"})
 
 
 @dataclass(frozen=True, slots=True)
@@ -3697,12 +3718,23 @@ class AuraSettings:
         if self.reasoning.default_plan_mode not in ("", "auto", "plan", "fast", "review"):
             problems.append("AURA_REASONING_DEFAULT_PLAN_MODE must be empty, auto, plan, fast or review")
 
-        if "User" in self.security.ops_read_roles:
-            # TL-001: the ops read tools see the operator's logs, metrics and CI, which hold every
-            # tenant's data. Granting them to the ordinary user role hands that to every account.
-            problems.append("AURA_OPS_READ_ROLES cannot contain User: query_telemetry, check_platform_health "
-                            "and list_workflow_runs read the operator's own telemetry, which holds every "
-                            "tenant's data; they are for staff roles only")
+        # TL-001 / SEC-TL-02: the ops read tools see the operator's logs, metrics and CI, which hold
+        # every tenant's data. They are for staff only, so the list may name staff roles and nothing
+        # else (User and Premium are customers; Moderator is not an operator role either), and a
+        # configured source with nobody able to use it is a mistake worth stopping at boot.
+        outside_staff = [r for r in self.security.ops_read_roles if r not in OPS_READ_STAFF_ROLES]
+        if outside_staff:
+            problems.append(
+                f"AURA_OPS_READ_ROLES cannot contain {', '.join(sorted(outside_staff))}: query_telemetry, "
+                "check_platform_health and list_workflow_runs read the operator's own telemetry, which "
+                f"holds every tenant's data; they are for staff roles only ({', '.join(sorted(OPS_READ_STAFF_ROLES))})")
+        ops = self.ops
+        if not self.security.ops_read_roles and (
+            ops.reads_operator_telemetry or ops.platform_origins or ops.deploy_workflows
+        ):
+            problems.append(
+                "AURA_OPS_READ_ROLES is empty but an AURA_OPS_* source is configured: the operator tools "
+                "would be registered and no role could use them. Name a staff role or unset the source")
 
         if self.security.engineer_for_customers:
             # SaaS P1-E: a customer's Engineer runs on their own computer only. Each of these
