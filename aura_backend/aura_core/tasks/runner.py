@@ -77,6 +77,8 @@ REBUILT_FIELDS: dict[str, str] = {
                  "against the plan's monthly allowance (KAN-197)",
     "admit_child": "rebuilt from plan_charge like on_tokens: a background child started by a queued "
                    "task is charged a message, as one started by a live turn is (KAN-193)",
+    "skill": "set by the kernel alone, from the skill match it makes when the task's turn runs "
+             "(ADR-076); a stored task matches again rather than keep an old choice",
 }
 
 #: Dropped on purpose, whatever their value: per-request objects that must not be stored.
