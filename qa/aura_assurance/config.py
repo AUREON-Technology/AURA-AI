@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 import tomllib
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -14,6 +15,8 @@ REPO_ROOT = QA_ROOT.parent
 
 RUNNERS = ("host", "container")
 PARSERS = ("exit", "junit", "unittest", "dart-json", "assurance")
+#: ``docker run --memory`` sizes: a whole number and a unit (b, k, m or g).
+MEMORY = re.compile(r"[1-9][0-9]*[bkmg]")
 
 
 class ConfigError(ValueError):
@@ -45,6 +48,10 @@ class Suite:
     targets: tuple[str, ...] = ()
     #: Commands run first, same place; a failing one makes the suite an error, not a test failure.
     setup: tuple[tuple[str, ...], ...] = ()
+    #: Container runner only: a hard memory cap (``docker run --memory``, swap included), so a
+    #: suite that blows up is OOMKilled on its own and reported as such, instead of starving the
+    #: stack under test and the host. Empty: no cap.
+    memory: str = ""
 
 
 @dataclass(frozen=True)
@@ -109,6 +116,8 @@ def load_registry(path: Path = QA_ROOT / "config" / "suites.toml") -> Registry:
             raise ConfigError(f"{suite.id}: unknown severity {suite.severity}")
         if suite.runner == "container" and suite.image not in images and ":" not in suite.image:
             raise ConfigError(f"{suite.id}: unknown image {suite.image!r}")
+        if suite.memory and (suite.runner != "container" or not MEMORY.fullmatch(suite.memory)):
+            raise ConfigError(f"{suite.id}: memory {suite.memory!r} needs the container runner and a size like 6g")
         suites[suite.id] = suite
     profiles = {name: tuple(cats) for name, cats in data.get("profiles", {}).items()}
     known = {s.category for s in suites.values()} | set(suites)
