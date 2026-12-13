@@ -17331,6 +17331,186 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Other'**
   String get toolCategoryOther;
+
+  /// Desktop IDE activity bar: the Agent item, which opens the Agent panel (chats, tasks and approvals)
+  ///
+  /// In en, this message translates to:
+  /// **'Agent'**
+  String get ideActivityAgent;
+
+  /// Desktop IDE activity bar: screen-reader label of Agent when its badge counts the approvals and tasks waiting for the person
+  ///
+  /// In en, this message translates to:
+  /// **'Agent, {count, plural, =1{1 needs you} other{{count} need you}}'**
+  String ideActivityAgentBadge(int count);
+
+  /// Desktop IDE Agent panel: the tab listing the agent chats
+  ///
+  /// In en, this message translates to:
+  /// **'Chats'**
+  String get ideAgentTabChats;
+
+  /// Desktop IDE Agent panel: the tab listing tasks, runs and background work
+  ///
+  /// In en, this message translates to:
+  /// **'Tasks'**
+  String get ideAgentTabTasks;
+
+  /// Desktop IDE Agent panel: the tab listing what waits for the person's approval
+  ///
+  /// In en, this message translates to:
+  /// **'Approvals'**
+  String get ideAgentTabApprovals;
+
+  /// Desktop IDE Agent panel: the Approvals tab while some approvals wait, with how many
+  ///
+  /// In en, this message translates to:
+  /// **'Approvals · {count}'**
+  String ideAgentTabApprovalsCount(int count);
+
+  /// Desktop IDE Agent panel, Tasks tab: heading of the tasks and runs that wait for the person
+  ///
+  /// In en, this message translates to:
+  /// **'Waiting on you'**
+  String get ideAgentTasksWaiting;
+
+  /// Desktop IDE Agent panel, Tasks tab: heading of the tasks, runs and background work still running
+  ///
+  /// In en, this message translates to:
+  /// **'Running'**
+  String get ideAgentTasksRunning;
+
+  /// Desktop IDE Agent panel, Tasks tab: heading of the latest finished, failed or stopped work
+  ///
+  /// In en, this message translates to:
+  /// **'Done recently'**
+  String get ideAgentTasksDone;
+
+  /// Desktop IDE Agent panel, Tasks tab: shown when the server lists nothing
+  ///
+  /// In en, this message translates to:
+  /// **'No tasks, runs or background work yet.'**
+  String get ideAgentTasksEmpty;
+
+  /// Desktop IDE Agent panel, Tasks tab: link that opens the New project page
+  ///
+  /// In en, this message translates to:
+  /// **'New task'**
+  String get ideAgentTasksNew;
+
+  /// Desktop IDE Agent panel, Tasks tab: heading of the daemon's isolated git worktrees, one per agent task (formerly Agent tasks in Source Control)
+  ///
+  /// In en, this message translates to:
+  /// **'Task branches'**
+  String get ideAgentTaskBranches;
+
+  /// Desktop IDE Agent panel, Approvals tab: heading of the commands and file changes the daemon on this computer waits to run
+  ///
+  /// In en, this message translates to:
+  /// **'On this computer'**
+  String get ideApprovalsOnThisComputer;
+
+  /// Desktop IDE Agent panel, Approvals tab: heading of the calls held in chats, approved on their card in the chat
+  ///
+  /// In en, this message translates to:
+  /// **'In chats'**
+  String get ideApprovalsInChats;
+
+  /// Desktop IDE Agent panel, Approvals tab: shown when nothing waits
+  ///
+  /// In en, this message translates to:
+  /// **'Nothing is waiting for your approval.'**
+  String get ideApprovalsEmpty;
+
+  /// Desktop IDE Agent panel, Approvals tab: link to the page of past approvals
+  ///
+  /// In en, this message translates to:
+  /// **'Approval history'**
+  String get ideApprovalsHistory;
+
+  /// Desktop IDE title bar: the bell, and the title of the list it opens of what needs the person
+  ///
+  /// In en, this message translates to:
+  /// **'Inbox'**
+  String get ideInboxTitle;
+
+  /// Desktop IDE title bar: tooltip and screen-reader label of the bell while something needs the person
+  ///
+  /// In en, this message translates to:
+  /// **'Inbox, {count, plural, =1{1 needs you} other{{count} need you}}'**
+  String ideInboxBadge(int count);
+
+  /// Desktop IDE inbox: shown when nothing needs the person
+  ///
+  /// In en, this message translates to:
+  /// **'Nothing needs you right now.'**
+  String get ideInboxEmpty;
+
+  /// Desktop IDE inbox: a command the daemon waits to run, and the folder it would run in
+  ///
+  /// In en, this message translates to:
+  /// **'Run {command} in {project}'**
+  String ideInboxRunCommand(String command, String project);
+
+  /// Desktop IDE inbox: a command the daemon waits to run, when it names no folder
+  ///
+  /// In en, this message translates to:
+  /// **'Run {command}'**
+  String ideInboxRun(String command);
+
+  /// Desktop IDE inbox: a call held in a chat, approved on its card there
+  ///
+  /// In en, this message translates to:
+  /// **'From a chat'**
+  String get ideInboxFromChat;
+
+  /// Desktop IDE inbox: how many agent tasks wait for a plan review or an approval
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{1 task asks for you} other{{count} tasks ask for you}}'**
+  String ideInboxTasksWaiting(int count);
+
+  /// Desktop IDE inbox: button that opens the Agent panel on its Approvals tab
+  ///
+  /// In en, this message translates to:
+  /// **'Open approvals'**
+  String get ideInboxOpenApprovals;
+
+  /// Desktop IDE inbox: heading of the update offer
+  ///
+  /// In en, this message translates to:
+  /// **'Updates'**
+  String get ideInboxUpdates;
+
+  /// Desktop IDE View menu: opens the Agent panel (chats, tasks and approvals)
+  ///
+  /// In en, this message translates to:
+  /// **'Agent'**
+  String get ideMenuAgent;
+
+  /// Desktop IDE command palette: opens the Agent panel
+  ///
+  /// In en, this message translates to:
+  /// **'Show Agent Panel'**
+  String get ideCmdShowAgentPanel;
+
+  /// Desktop IDE command palette: opens the Agent panel on its Approvals tab
+  ///
+  /// In en, this message translates to:
+  /// **'Show Approvals'**
+  String get ideCmdShowApprovals;
+
+  /// Desktop IDE Settings: link under the categories to every account setting
+  ///
+  /// In en, this message translates to:
+  /// **'More in account settings'**
+  String get ideSettingsMoreInAccount;
+
+  /// Desktop IDE Settings, Account: heading of the GitHub, remote control and daemon rows
+  ///
+  /// In en, this message translates to:
+  /// **'Connections'**
+  String get ideSettingsConnections;
 }
 
 class _AppLocalizationsDelegate
