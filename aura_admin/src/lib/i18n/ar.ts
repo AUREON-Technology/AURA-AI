@@ -332,6 +332,11 @@ export const ar: Dictionary = {
   "approvals.rejectLabel": "ارفض {id}",
   "approvals.rejectWord": "رفض",
   "approvals.superAdminDecides": "القرار للـ SuperAdmin",
+  "approvals.approveTitle": "موافقة على «{summary}»",
+  "approvals.rejectTitle": "رفض «{summary}»",
+  "approvals.noteLabel": "السبب (اختياري)",
+  "approvals.notePlaceholderApprove": "إيه اللي راجعته، علشان اللي يقرا سجل المراجعة",
+  "approvals.notePlaceholderReject": "ليه، علشان اللي طلبها يعرف يغيّر إيه",
 
   // Audit
   "audit.sub": "بيتضاف عليه بس (append-only). الـ arguments بتتسجّل digests، عمرها ما بتبقى محتوى المستخدم بالنص.",

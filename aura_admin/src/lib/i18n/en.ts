@@ -331,6 +331,11 @@ export const en = {
   "approvals.rejectLabel": "Reject {id}",
   "approvals.rejectWord": "reject",
   "approvals.superAdminDecides": "SuperAdmin decides",
+  "approvals.approveTitle": "Approve “{summary}”",
+  "approvals.rejectTitle": "Reject “{summary}”",
+  "approvals.noteLabel": "Reason (optional)",
+  "approvals.notePlaceholderApprove": "What you checked, for whoever reads the audit log",
+  "approvals.notePlaceholderReject": "Why, so whoever asked knows what to change",
 
   // Audit
   "audit.sub": "Append-only. Arguments are digests, never verbatim user content.",
