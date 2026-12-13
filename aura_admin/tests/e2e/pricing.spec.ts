@@ -1,6 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 
-// WP-17 (owner decisions D-BILL-18..25): the Pricing page. Prices are net per month; customers pay
+// WP-17 (owner decisions D-BILL-18..25): the Pricing page (People and billing > Pricing since 2026-12-13). Prices are net per month; customers pay
 // net + VAT. An increase reaches existing subscribers after 30 days (they are told). Sales and
 // customer discounts are 1-90% and reduce web and desktop payments only. SuperAdmin-only.
 
@@ -17,7 +17,8 @@ async function openAsSuper(page: Page) {
   await page.goto("/login");
   await page.getByRole("button", { name: "SuperAdmin mock login" }).click();
   await expect(page.getByText("SuperAdmin").first()).toBeVisible();
-  await page.getByRole("link", { name: "Pricing" }).click();
+  await page.getByRole("link", { name: "People and billing" }).click();
+  await page.getByRole("link", { name: "Pricing", exact: true }).click();
   await expect(page.getByRole("heading", { name: "Pricing", level: 1 })).toBeVisible();
 }
 

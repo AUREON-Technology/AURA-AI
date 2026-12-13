@@ -128,7 +128,7 @@ export function Shell({ me, children }: { me: Me; children: React.ReactNode }) {
                 {count > 0 ? (
                   <span data-testid="pending-approvals" className="ms-1 inline-flex min-w-5.5 items-center justify-center rounded-full bg-warn-soft px-1.5 text-[11px] leading-5.5 font-bold text-warn-text">
                     <span aria-hidden="true">{count}</span>
-                    <span className="sr-only">{t("nav.pendingCount", { count })}</span>
+                    <span className="sr-only">{" "}{t("nav.pendingCount", { count })}</span>
                   </span>
                 ) : null}
               </Link>
