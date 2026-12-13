@@ -4,6 +4,8 @@
 import 'package:flutter/material.dart';
 
 import 'package:aura_client/core/design_system/design_system.dart';
+import 'package:aura_client/features/chat/data/tool_chips.dart';
+import 'package:aura_client/features/chat/presentation/widgets/tool_call_state.dart';
 import 'package:aura_client/l10n/l10n.dart';
 
 /// What kind of step a row shows: picks its icon and verb.
@@ -19,6 +21,8 @@ class EngineerToolRow extends StatelessWidget {
     this.removed,
     this.onTap,
     this.active = false,
+    this.state,
+    this.errorKind,
   });
 
   /// A chat tool call (`{name, arguments?, settled?}`) as a row: its verb from the tool's name, and
@@ -29,6 +33,7 @@ class EngineerToolRow extends StatelessWidget {
     Key? key,
     required String label,
     VoidCallback? onTap,
+    bool live = false,
   }) {
     final name = (call['name'] as String?) ?? '';
     final args = call['arguments'];
@@ -43,6 +48,7 @@ class EngineerToolRow extends StatelessWidget {
       }
     }
     int? count(Object? v) => v is int ? v : (v is num ? v.toInt() : null);
+    final state = toolCallState(call, live: live);
     return EngineerToolRow(
       key: key,
       kind: kindFor(name),
@@ -50,7 +56,9 @@ class EngineerToolRow extends StatelessWidget {
       path: path,
       added: count(call['added']),
       removed: count(call['removed']),
-      active: call['settled'] == false,
+      active: state == ToolCallState.running,
+      state: state,
+      errorKind: call['error_kind'],
       onTap: onTap,
     );
   }
@@ -84,6 +92,11 @@ class EngineerToolRow extends StatelessWidget {
   /// Still running: the row's border takes the accent.
   final bool active;
 
+  /// What became of the call (UX-TL-01), and why if it was refused. Null where the row stands for
+  /// something done, with no outcome to tell.
+  final ToolCallState? state;
+  final Object? errorKind;
+
   static String _baseName(String path) {
     final parts = path.split(RegExp(r'[\\/]+')).where((p) => p.isNotEmpty).toList();
     return parts.isEmpty ? path : parts.last;
@@ -114,7 +127,13 @@ class EngineerToolRow extends StatelessWidget {
     final palette = AuraPalette.of(context);
     final l10n = context.l10n;
     final text = Theme.of(context).textTheme;
-    final verb = _verb(l10n);
+    final state = this.state;
+    // Only a finished call is told in the past tense ("Ran"): a running, refused or failed one
+    // names the tool, so it never reads as one that happened.
+    final told = state == null || state == ToolCallState.done;
+    final verb = told ? _verb(l10n) : (label ?? _verb(l10n));
+    final word = state == null ? null : toolStateWord(l10n, state);
+    final reason = toolRefusalReason(context, state, errorKind);
     final file = path == null ? null : _baseName(path!);
     final countsLabel = added == null
         ? null
@@ -135,14 +154,16 @@ class EngineerToolRow extends StatelessWidget {
       decoration: BoxDecoration(
         color: palette.surface,
         borderRadius: BorderRadius.circular(AuraRadius.md),
-        border: Border.all(color: active ? palette.brand : palette.border),
+        border: Border.all(color: active ? palette.brand : toolStateBorder(palette, state)),
       ),
       child: Row(
         children: [
           Icon(_icon, size: 18, color: palette.textSecondary),
           const SizedBox(width: AuraSpacing.md),
-          Text(verb, style: text.bodyMedium?.copyWith(color: palette.textPrimary)),
-          if (file != null) ...[
+          if (file == null)
+            Expanded(child: Text(verb, style: text.bodyMedium?.copyWith(color: palette.textPrimary)))
+          else ...[
+            Text(verb, style: text.bodyMedium?.copyWith(color: palette.textPrimary)),
             const SizedBox(width: AuraSpacing.sm),
             Expanded(
               child: Align(
@@ -168,8 +189,7 @@ class EngineerToolRow extends StatelessWidget {
                 ),
               ),
             ),
-          ] else
-            const Spacer(),
+          ],
           if (added != null) ...[
             const SizedBox(width: AuraSpacing.sm),
             ExcludeSemantics(
@@ -190,23 +210,29 @@ class EngineerToolRow extends StatelessWidget {
               ),
             ],
           ],
+          if (state != null) ...[
+            const SizedBox(width: AuraSpacing.sm),
+            ToolStateMark(state: state, size: 16),
+            const SizedBox(width: AuraSpacing.xs),
+            Text(word!, style: text.bodySmall?.copyWith(color: palette.textSecondary)),
+          ],
         ],
       ),
     );
 
-    return Padding(
-      padding: const EdgeInsets.symmetric(vertical: AuraSpacing.xs),
-      child: Semantics(
-        button: onTap != null,
-        label: [verb, ?file, ?countsLabel].join(', '),
-        excludeSemantics: true,
-        child: onTap == null
-            ? row
-            : Material(
-                type: MaterialType.transparency,
-                child: InkWell(borderRadius: BorderRadius.circular(AuraRadius.md), onTap: onTap, child: row),
-              ),
-      ),
+    Widget body = Semantics(
+      button: onTap != null,
+      label: [verb, ?file, ?countsLabel, ?word?.toLowerCase()].join(', '),
+      excludeSemantics: true,
+      child: onTap == null
+          ? row
+          : Material(
+              type: MaterialType.transparency,
+              child: InkWell(borderRadius: BorderRadius.circular(AuraRadius.md), onTap: onTap, child: row),
+            ),
     );
+    if (reason != null) body = Tooltip(message: reason, child: body);
+
+    return Padding(padding: const EdgeInsets.symmetric(vertical: AuraSpacing.xs), child: body);
   }
 }

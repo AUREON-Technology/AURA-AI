@@ -48,6 +48,7 @@ Map<String, String> _formerYouRows(AppLocalizations l10n) => {
       '/projects': l10n.projectsTitle,
       '/goals': l10n.goalsPageTitle,
       '/custom-agents': l10n.customAgentsTitle,
+      '/tools': l10n.toolsTitle,
       '/feedback': l10n.feedbackTitle,
       '/engineer-history': l10n.sideMenuCode,
       '/engineer-preferences': l10n.engineerPrefsTitle,

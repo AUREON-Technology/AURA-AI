@@ -32,6 +32,15 @@ for this note, nothing seen on a device or live. Plan:
 
 **Still open:** the required Assurance suite `mobile-journeys` has never run (owner devices/infra).
 
+## Update 2026-12-13 (tool chips with outcomes, Settings Tools page; branch `Anas/tool-chips-ui-changes-b78491`)
+
+- A chat chip or Code row now appears only for a call the server dispatched or held, and says Running,
+  Done, Failed, Refused, Awaiting approval or Not finished. `tool_calls` frames no longer make chips.
+- Settings (phone, web and desktop) has a Tools page: what AURA can use here, and where it asks first.
+- TESTED locally on Windows: `flutter analyze` clean; `flutter test` 3,349 passed, 9 skipped, 1 failed,
+  and that one (a desktop settings assertion that predated the Tools row) passes after the fix.
+- Not done: no device run, no screen-reader check, not deployed, no CI run yet.
+
 ## Update 2026-12-05 (phone Engineer tab, later phases: blocks, reconnect, joined IDE sessions, projects; branch `anas/aura-ide-phone`)
 
 **BUILT and TESTED locally, client only, not CI-run, not live, not run against a real gateway or IDE.**

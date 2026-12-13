@@ -10181,4 +10181,91 @@ class AppLocalizationsAr extends AppLocalizations {
   String ideRemoteUnlinkBody(String phone) {
     return 'لن يتمكن $phone من الوصول إلى هذا الكمبيوتر بعد الآن، وسيُحذف ما شاركه هذا الـ IDE معه. لربطه مرة أخرى، استخدم مفتاحًا جديدًا من الهاتف.';
   }
+
+  @override
+  String get toolStateRunning => 'شغّالة';
+
+  @override
+  String get toolStateNotFinished => 'ماخلصتش';
+
+  @override
+  String get toolStateDone => 'خلصت';
+
+  @override
+  String get toolStateFailed => 'فشلت';
+
+  @override
+  String get toolStateRefused => 'اترفضت';
+
+  @override
+  String get toolStateAwaitingApproval => 'مستنية موافقتك';
+
+  @override
+  String toolStateSemantics(String tool, String state) {
+    return '$tool، $state';
+  }
+
+  @override
+  String get toolRefusedPolicy => 'مش مسموح لحسابك';
+
+  @override
+  String toolRefusedDailyCap(String localTime) {
+    return 'وصلت للحد اليومي. بيتصفّر الساعة 00:00 UTC ($localTime بتوقيتك)';
+  }
+
+  @override
+  String get toolsTitle => 'الأدوات';
+
+  @override
+  String get settingsToolsSubtitle => 'إيه اللي AURA تقدر تستخدمه عشانك هنا';
+
+  @override
+  String get toolsEmptyTitle => 'مفيش أدوات هنا لسه';
+
+  @override
+  String get toolsEmptyMessage =>
+      'مفيش دلوقتي أدوات AURA تقدر تستخدمها عشانك هنا.';
+
+  @override
+  String get toolsLoadFailed => 'مقدرناش نحمّل الأدوات';
+
+  @override
+  String get toolsRetry => 'جرّب تاني';
+
+  @override
+  String get toolsAsksBeforeRunning => 'بتسألك قبل ما تتنفّذ';
+
+  @override
+  String get toolsAsksOnOutsideContent =>
+      'بتسألك لما المحادثة تستخدم محتوى من برّه';
+
+  @override
+  String get toolCategoryUtility => 'أدوات مساعدة';
+
+  @override
+  String get toolCategoryKnowledge => 'المعرفة';
+
+  @override
+  String get toolCategoryMemory => 'الذاكرة';
+
+  @override
+  String get toolCategoryProductivity => 'الإنتاجية';
+
+  @override
+  String get toolCategoryCommunication => 'التواصل';
+
+  @override
+  String get toolCategoryDevelopment => 'البرمجة';
+
+  @override
+  String get toolCategoryData => 'البيانات';
+
+  @override
+  String get toolCategoryMedia => 'الوسائط';
+
+  @override
+  String get toolCategorySystem => 'النظام';
+
+  @override
+  String get toolCategoryOther => 'أدوات تانية';
 }
