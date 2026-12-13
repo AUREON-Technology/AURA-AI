@@ -18,6 +18,7 @@ import 'package:aura_client/core/ai/engineer/engineer_consent_repository.dart';
 import 'package:aura_client/core/platform/page_lifecycle.dart';
 import 'active_agent.dart';
 import 'chat_connection_error.dart';
+import 'pending_action_types.dart';
 import 'server_approvals.dart';
 import 'turn_meta.dart';
 import '../../../core/ai/chat_model_choice.dart';
@@ -116,7 +117,10 @@ class PendingActions extends Notifier<List<dynamic>> {
   @override
   List<dynamic> build() => [];
   
-  void setActions(List<dynamic> actions) => state = actions;
+  /// Keeps only the actions the app has a screen for ([actionsWithScreen]): an older server, the
+  /// live voice session or a stored turn can still suggest a calendar, finance or health entry,
+  /// which would be saved where nobody can see it.
+  void setActions(List<dynamic> actions) => state = actionsWithScreen(actions);
   void clear() => state = [];
 }
 

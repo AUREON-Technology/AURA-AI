@@ -251,46 +251,8 @@ class EmailAnalysisPanel extends ConsumerWidget {
             );
           }),
         ],
-        if (analysis.shouldCreateEvent && analysis.eventTitle != null && analysis.eventStart != null) ...[
-          const SizedBox(height: 12),
-          Text(context.l10n.automationsGmailSuggestedEvent, style: TextStyle(fontWeight: FontWeight.bold, fontSize: 12, color: palette.textPrimary)),
-          const SizedBox(height: 8),
-          Container(
-            padding: const EdgeInsets.all(8),
-            decoration: BoxDecoration(
-              color: palette.brand.withValues(alpha: 0.1),
-              borderRadius: BorderRadius.circular(8),
-              border: Border.all(color: palette.brand.withValues(alpha: 0.3)),
-            ),
-            child: Row(
-              children: [
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(analysis.eventTitle!, style: const TextStyle(fontSize: 13, fontWeight: FontWeight.bold)),
-                      const SizedBox(height: 2),
-                      Text(
-                        '${DateFormat('yyyy-MM-dd HH:mm').format(analysis.eventStart!)} - ${DateFormat('HH:mm').format(analysis.eventEnd ?? analysis.eventStart!.add(const Duration(hours: 1)))}',
-                        style: TextStyle(color: palette.textSecondary, fontSize: 11),
-                      ),
-                    ],
-                  ),
-                ),
-                IconButton(
-                  icon: Icon(Icons.event, color: palette.brandOnSurfaceText),
-                  tooltip: context.l10n.automationsGmailScheduleEvent,
-                  onPressed: () async {
-                    final messenger = ScaffoldMessenger.of(context);
-                    final l10n = context.l10n;
-                    await vm.importSuggestedEvent(analysis);
-                    messenger.showSnackBar(SnackBar(content: Text(l10n.automationsGmailScheduledEvent(analysis.eventTitle!))));
-                  },
-                ),
-              ],
-            ),
-          ),
-        ],
+        // No "Suggested event" import: the app has no calendar screen (Life Hub is hidden), so a
+        // scheduled event would be saved where nobody can see it (design review MOB-1).
       ],
     );
   }

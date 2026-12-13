@@ -1271,38 +1271,38 @@ abstract class AppLocalizations {
   /// Empty chat suggestion title
   ///
   /// In en, this message translates to:
-  /// **'Log Health'**
-  String get chatSuggestHealthTitle;
+  /// **'Add a Task'**
+  String get chatSuggestTaskTitle;
 
   /// Empty chat suggestion subtitle
   ///
   /// In en, this message translates to:
-  /// **'Log water intake and exercise duration for today'**
-  String get chatSuggestHealthSubtitle;
+  /// **'Note something to do and when it is due'**
+  String get chatSuggestTaskSubtitle;
 
   /// Prompt sent when the suggestion is tapped
   ///
   /// In en, this message translates to:
-  /// **'Log 500ml of water and 30 minutes of exercise'**
-  String get chatSuggestHealthPrompt;
+  /// **'Remind me to call the bank on Thursday'**
+  String get chatSuggestTaskPrompt;
 
   /// Empty chat suggestion title
   ///
   /// In en, this message translates to:
-  /// **'Financial Health'**
-  String get chatSuggestFinanceTitle;
+  /// **'Draft a Message'**
+  String get chatSuggestWriteTitle;
 
   /// Empty chat suggestion subtitle
   ///
   /// In en, this message translates to:
-  /// **'Show my current balance and expense distribution'**
-  String get chatSuggestFinanceSubtitle;
+  /// **'Get a short, polite email or reply written for you'**
+  String get chatSuggestWriteSubtitle;
 
   /// Prompt sent when the suggestion is tapped
   ///
   /// In en, this message translates to:
-  /// **'How are my expenses this month?'**
-  String get chatSuggestFinancePrompt;
+  /// **'Help me write a short email asking to move tomorrow\'s meeting'**
+  String get chatSuggestWritePrompt;
 
   /// Empty chat suggestion title
   ///
@@ -4093,24 +4093,6 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Imported task: {title}'**
   String automationsGmailImportedTask(String title);
-
-  /// Automations Gmail tab: heading over a suggested calendar event
-  ///
-  /// In en, this message translates to:
-  /// **'Suggested Calendar Event'**
-  String get automationsGmailSuggestedEvent;
-
-  /// Automations Gmail tab: tooltip to add the suggested event to the calendar
-  ///
-  /// In en, this message translates to:
-  /// **'Schedule Event'**
-  String get automationsGmailScheduleEvent;
-
-  /// Automations Gmail tab: snackbar after adding the event
-  ///
-  /// In en, this message translates to:
-  /// **'Scheduled event: {title}'**
-  String automationsGmailScheduledEvent(String title);
 
   /// Automations Gmail tab: snackbar when fetching emails failed
   ///

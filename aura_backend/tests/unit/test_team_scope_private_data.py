@@ -80,7 +80,8 @@ class TestWhichToolsAreTagged:
         }
         assert tagged == PRIVATE_READERS
 
-    def test_writes_are_not_tagged(self, container) -> None:
+    def test_writes_are_not_tagged(self, container_with_every_record_kind) -> None:
+        container = container_with_every_record_kind
         for name in ("create_task", "update_task", "delete_task", "create_health_record",
                      "remember_fact", "save_session_checkpoint"):
             assert PERSONAL_DATA_TAG not in container.tools.spec(name).tags, name

@@ -87,6 +87,15 @@ CONDITIONAL_TOOLS: dict[str, str] = {
     "rollback_release": "AURA_OPS_* deploy workflows are configured and a code host is configured",
     "list_workflow_runs": "AURA_OPS_* deploy workflows are configured and a code host is configured",
     "verify_release_health": "AURA_TOOLS_HTTP_ALLOWED_HOSTS is non-empty and analysis tools are on",
+    # Records the app has no screen for (Life Hub hidden 2026-11-17): the creating tools are
+    # withheld while their kind is in AURA_PERSONAL_OS_HIDDEN_KINDS, which lists all three by default.
+    "propose_event": "AURA_PERSONAL_OS_HIDDEN_KINDS does not list calendar_event",
+    "create_calendar_event": "AURA_PERSONAL_OS_HIDDEN_KINDS does not list calendar_event",
+    "propose_expense": "AURA_PERSONAL_OS_HIDDEN_KINDS does not list finance_record",
+    "propose_income": "AURA_PERSONAL_OS_HIDDEN_KINDS does not list finance_record",
+    "create_finance_record": "AURA_PERSONAL_OS_HIDDEN_KINDS does not list finance_record",
+    "propose_health_log": "AURA_PERSONAL_OS_HIDDEN_KINDS does not list health_record",
+    "create_health_record": "AURA_PERSONAL_OS_HIDDEN_KINDS does not list health_record",
 }
 
 #: A persona whose ``risk_ceiling`` is not simply the highest sensitivity among the tools it is

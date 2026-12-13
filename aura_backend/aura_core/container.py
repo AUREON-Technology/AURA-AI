@@ -2515,6 +2515,9 @@ class Container:
             engineer_runs=self.engineer_runs,
             agent_runs=self.agent_runs,
             read_ledger=files_ledger,
+            # Calendar, money and health have no screen in the app: Copilot gets no tool that
+            # creates them (it can still list, change or delete what is already saved).
+            hidden_record_kinds=self.settings.tools.personal_os_hidden_kinds,
         )
         files_root = self.settings.tools.files_root or None
         built_tools = default_tools(workspace=files_root, **tool_kwargs)

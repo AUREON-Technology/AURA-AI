@@ -646,23 +646,23 @@ class AppLocalizationsAr extends AppLocalizations {
       'اشرحلي الـ dependency injection بيشتغل إزاي';
 
   @override
-  String get chatSuggestHealthTitle => 'سجّل صحتك';
+  String get chatSuggestTaskTitle => 'ضيف مهمة';
 
   @override
-  String get chatSuggestHealthSubtitle =>
-      'سجّل المية اللي شربتها ومدة التمرين النهارده';
+  String get chatSuggestTaskSubtitle => 'دوّن حاجة محتاج تعملها وميعادها';
 
   @override
-  String get chatSuggestHealthPrompt => 'سجّل 500ml مية و30 دقيقة تمرين';
+  String get chatSuggestTaskPrompt => 'ذكّرني أكلم البنك يوم الخميس';
 
   @override
-  String get chatSuggestFinanceTitle => 'وضعك المالي';
+  String get chatSuggestWriteTitle => 'اكتب رسالة';
 
   @override
-  String get chatSuggestFinanceSubtitle => 'اعرض رصيدي الحالي وتوزيع مصاريفي';
+  String get chatSuggestWriteSubtitle => 'خلّيني أكتبلك إيميل أو رد قصير ومؤدب';
 
   @override
-  String get chatSuggestFinancePrompt => 'مصاريفي عاملة إيه الشهر ده؟';
+  String get chatSuggestWritePrompt =>
+      'ساعدني أكتب إيميل قصير أطلب فيه تأجيل اجتماع بكرة';
 
   @override
   String get chatSuggestMemoryTitle => 'ذاكرة الـ Agent';
@@ -2272,17 +2272,6 @@ class AppLocalizationsAr extends AppLocalizations {
   @override
   String automationsGmailImportedTask(String title) {
     return 'اتضافت المهمة: $title';
-  }
-
-  @override
-  String get automationsGmailSuggestedEvent => 'ميعاد مقترح للتقويم';
-
-  @override
-  String get automationsGmailScheduleEvent => 'ضيف الميعاد';
-
-  @override
-  String automationsGmailScheduledEvent(String title) {
-    return 'اتضاف الميعاد: $title';
   }
 
   @override
