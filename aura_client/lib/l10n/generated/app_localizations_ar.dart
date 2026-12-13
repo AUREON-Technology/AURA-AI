@@ -10049,4 +10049,46 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String get homeDisclaimer => 'AURA ممكن يغلط، فراجع الإجابات المهمة.';
+
+  @override
+  String get sideMenuChats => 'المحادثات';
+
+  @override
+  String get sideMenuProjects => 'المشاريع';
+
+  @override
+  String get sideMenuCode => 'الكود';
+
+  @override
+  String get sideMenuSettings => 'الإعدادات';
+
+  @override
+  String get sideMenuNewChat => 'محادثة جديدة';
+
+  @override
+  String get sideMenuRecents => 'الأخيرة';
+
+  @override
+  String get sideMenuNoRecents => 'مفيش محادثات لسه';
+
+  @override
+  String get sideMenuRecentsUnavailable => 'مقدرناش نحمّل المحادثات الأخيرة';
+
+  @override
+  String get sideMenuOpen => 'افتح القايمة';
+
+  @override
+  String get sideMenuSearch => 'ابحث';
+
+  @override
+  String get sideMenuOpenSettings => 'افتح الإعدادات';
+
+  @override
+  String get settingsPageTitle => 'الإعدادات';
+
+  @override
+  String get settingsEditProfile => 'عدّل الملف الشخصي';
+
+  @override
+  String get settingsSectionAppearanceTheme => 'الألوان';
 }

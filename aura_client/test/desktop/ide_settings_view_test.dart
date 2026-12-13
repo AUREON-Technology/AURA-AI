@@ -125,7 +125,7 @@ void main() {
         l10n.approvalsTitle: '/approvals',
         l10n.engineerPrefsTitle: '/engineer-preferences',
         l10n.engineeringDaemonTitle: '/engineer-daemon',
-        l10n.ideSettingsAllAccount: '/you',
+        l10n.ideSettingsAllAccount: '/settings',
       };
       // Only where each tap lands matters here, not how the page it opens renders on a test host
       // with no server and no network images. A tap that lands on something else proves nothing.

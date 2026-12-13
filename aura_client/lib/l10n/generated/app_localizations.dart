@@ -16947,6 +16947,90 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'AURA can make mistakes. Check important answers.'**
   String get homeDisclaimer;
+
+  /// Side menu and wide-window rail: the chats destination (was Copilot)
+  ///
+  /// In en, this message translates to:
+  /// **'Chats'**
+  String get sideMenuChats;
+
+  /// Side menu: the read-only Code projects page
+  ///
+  /// In en, this message translates to:
+  /// **'Projects'**
+  String get sideMenuProjects;
+
+  /// Side menu and wide-window rail: the Code destination (was Engineer)
+  ///
+  /// In en, this message translates to:
+  /// **'Code'**
+  String get sideMenuCode;
+
+  /// Side menu and wide-window rail: the Settings destination (was You)
+  ///
+  /// In en, this message translates to:
+  /// **'Settings'**
+  String get sideMenuSettings;
+
+  /// Side menu: button that starts a new chat
+  ///
+  /// In en, this message translates to:
+  /// **'New chat'**
+  String get sideMenuNewChat;
+
+  /// Side menu: heading over the most recent conversations
+  ///
+  /// In en, this message translates to:
+  /// **'Recents'**
+  String get sideMenuRecents;
+
+  /// Side menu: shown under Recents when there are no conversations
+  ///
+  /// In en, this message translates to:
+  /// **'No chats yet'**
+  String get sideMenuNoRecents;
+
+  /// Side menu: shown under Recents when the conversation list failed to load
+  ///
+  /// In en, this message translates to:
+  /// **'Recent chats could not be loaded'**
+  String get sideMenuRecentsUnavailable;
+
+  /// Tooltip of the button that opens the phone side menu
+  ///
+  /// In en, this message translates to:
+  /// **'Open menu'**
+  String get sideMenuOpen;
+
+  /// Tooltip of the side menu's search button, which opens the command palette
+  ///
+  /// In en, this message translates to:
+  /// **'Search'**
+  String get sideMenuSearch;
+
+  /// Accessibility hint of the profile row at the bottom of the side menu
+  ///
+  /// In en, this message translates to:
+  /// **'Open settings'**
+  String get sideMenuOpenSettings;
+
+  /// Title of the Settings page (formerly You)
+  ///
+  /// In en, this message translates to:
+  /// **'Settings'**
+  String get settingsPageTitle;
+
+  /// Settings: line under the name in the profile header
+  ///
+  /// In en, this message translates to:
+  /// **'Edit profile'**
+  String get settingsEditProfile;
+
+  /// Appearance page: heading over the light, dark and system choices
+  ///
+  /// In en, this message translates to:
+  /// **'Theme'**
+  String get settingsSectionAppearanceTheme;
 }
 
 class _AppLocalizationsDelegate

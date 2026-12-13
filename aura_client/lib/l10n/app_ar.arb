@@ -2808,5 +2808,19 @@
   "chatsListYesterday": "إمبارح",
   "chatsListEarlier": "قبل كده",
   "chatsListNewChat": "محادثة جديدة",
-  "homeDisclaimer": "AURA ممكن يغلط، فراجع الإجابات المهمة."
+  "homeDisclaimer": "AURA ممكن يغلط، فراجع الإجابات المهمة.",
+  "sideMenuChats": "المحادثات",
+  "sideMenuProjects": "المشاريع",
+  "sideMenuCode": "الكود",
+  "sideMenuSettings": "الإعدادات",
+  "sideMenuNewChat": "محادثة جديدة",
+  "sideMenuRecents": "الأخيرة",
+  "sideMenuNoRecents": "مفيش محادثات لسه",
+  "sideMenuRecentsUnavailable": "مقدرناش نحمّل المحادثات الأخيرة",
+  "sideMenuOpen": "افتح القايمة",
+  "sideMenuSearch": "ابحث",
+  "sideMenuOpenSettings": "افتح الإعدادات",
+  "settingsPageTitle": "الإعدادات",
+  "settingsEditProfile": "عدّل الملف الشخصي",
+  "settingsSectionAppearanceTheme": "الألوان"
 }

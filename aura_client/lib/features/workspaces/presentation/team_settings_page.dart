@@ -86,7 +86,7 @@ class _TeamBody extends ConsumerWidget {
         return;
       }
       await container.read(activeWorkspaceProvider.notifier).clear();
-      router.canPop() ? router.pop() : router.go('/you');
+      router.canPop() ? router.pop() : router.go('/settings');
       container.invalidate(workspacesListProvider);
       container.invalidate(membersProvider(id));
       container.invalidate(invitesProvider(id));

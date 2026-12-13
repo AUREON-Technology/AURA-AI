@@ -11,6 +11,7 @@ import 'package:aura_client/core/design_system/components/aura_refresh_action.da
 import 'package:aura_client/core/design_system/design_system.dart';
 import 'package:aura_client/core/network/aura_failure.dart';
 import 'package:aura_client/core/network/aura_failure_view.dart';
+import 'package:aura_client/core/routing/side_menu_scope.dart';
 import 'package:aura_client/core/notifications/push_registrar.dart';
 import 'package:aura_client/features/chat/data/agents_repository.dart' show AgentInfo, agentsProvider;
 import 'package:aura_client/l10n/l10n.dart';
@@ -135,7 +136,11 @@ class _EngineerHomePageState extends ConsumerState<EngineerHomePage> {
     if (locked || unservable) {
       return Scaffold(
         backgroundColor: palette.background,
-        appBar: AppBar(backgroundColor: palette.background, title: Text(l10n.settingsEngineerTitle)),
+        appBar: AppBar(
+          backgroundColor: palette.background,
+          leading: sideMenuLeading(context),
+          title: Text(l10n.sideMenuCode),
+        ),
         body: Center(
           key: const ValueKey('engineer-unavailable'),
           child: Padding(
@@ -166,7 +171,8 @@ class _EngineerHomePageState extends ConsumerState<EngineerHomePage> {
     // second one stacking under a full-width one.
     PreferredSizeWidget bar() => AppBar(
           backgroundColor: palette.background,
-          title: Text(l10n.settingsEngineerTitle),
+          leading: sideMenuLeading(context),
+          title: Text(l10n.sideMenuCode),
           actions: [
             AuraRefreshAction(isWeb: widget.isWeb, onRefresh: _refresh),
             _menu(l10n, palette),
