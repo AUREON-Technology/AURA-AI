@@ -192,7 +192,7 @@ Build flags for the customer builds:
 | `--dart-define` | Value |
 |---|---|
 | `APP_BASE_URL` | where the web app is served: `https://web.aureon-ai.tech/app` (path included; the web build derives it from its `<base href>` when unset). Invite links point at `{APP_BASE_URL}/invite?token=…`, and the backend's `AURA_APP_BASE_URL` must be the same. |
-| `TERMS_URL`, `PRIVACY_URL`, `REFUND_URL` | the owner's legal pages, `https://` only. A page that is not set is not linked. |
+| `TERMS_URL`, `PRIVACY_URL`, `REFUND_URL` | the owner's legal pages, `https://` only. Unset, they default to the live policy page: `https://web.aureon-ai.tech/us#terms`, `#privacy` and `#refund`. Set one to an empty string to leave that link out. |
 | `DIRECT_DISTRIBUTION` | `true` only for a macOS build distributed outside the Mac App Store. It allows Fawry checkout there. Never set it for a Mac App Store build: Apple rejects outside payment. |
 
 The web build must serve `index.html` for `/invite` (and `/desktop-sign-in`), so a link opened in a

@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 
 import 'package:aura_client/core/design_system/design_system.dart';
 
@@ -95,11 +96,20 @@ class PendingActionsCard extends ConsumerWidget {
                   loading: approving,
                   onPressed: () async {
                     final messenger = ScaffoldMessenger.of(context);
+                    // Read before the actions run: the card is cleared once they have.
+                    final savesTask = actions.any((a) => a is Map && a['type'] == 'add_task');
+                    final router = GoRouter.maybeOf(context);
                     final outcome = await ref
                         .read(chatViewModelProvider.notifier)
                         .approvePendingActions(conversationId: conversationId);
                     if (outcome == null || !context.mounted) return;
-                    messenger.showSnackBar(_snackBarFor(outcome, palette, context.l10n));
+                    messenger.showSnackBar(_snackBarFor(
+                      outcome,
+                      palette,
+                      context.l10n,
+                      // A saved task is on the Tasks page (owner decision F-8): say where it went.
+                      viewTasks: savesTask && router != null ? () => router.go('/tasks') : null,
+                    ));
                   },
                 ),
               ],
@@ -110,11 +120,24 @@ class PendingActionsCard extends ConsumerWidget {
     );
   }
 
-  SnackBar _snackBarFor(PendingActionsOutcome outcome, AuraPalette palette, AppLocalizations l10n) {
+  SnackBar _snackBarFor(
+    PendingActionsOutcome outcome,
+    AuraPalette palette,
+    AppLocalizations l10n, {
+    VoidCallback? viewTasks,
+  }) {
     if (outcome.allSucceeded) {
       return SnackBar(
         content: Text(l10n.pendingActionsAllSucceeded),
         backgroundColor: palette.success,
+        action: viewTasks == null
+            ? null
+            : SnackBarAction(
+                key: const Key('pending-actions-view-tasks'),
+                label: l10n.tasksViewTasks,
+                textColor: palette.onSuccess,
+                onPressed: viewTasks,
+              ),
       );
     }
     if (outcome.allFailed) {

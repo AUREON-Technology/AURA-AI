@@ -89,7 +89,9 @@ class _EngineerRemoteControlPageState extends ConsumerState<EngineerRemoteContro
       backgroundColor: palette.background,
       appBar: AppBar(
         backgroundColor: palette.background,
-        title: Text(l10n.engineerRcTitle),
+        // The design's title (connected-desktops.jpg); "Remote Control" stays the name of the
+        // feature and of the Settings row that opens this page, with this as its subtitle.
+        title: Text(l10n.engineerRcDesktops),
         actions: [AuraRefreshAction(onRefresh: () => ref.refresh(pairedComputersProvider.future))],
       ),
       body: RefreshIndicator(

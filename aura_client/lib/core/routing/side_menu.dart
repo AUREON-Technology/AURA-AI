@@ -14,7 +14,7 @@ import '../security/encryption_service.dart';
 import 'router.dart' show ShellLayout;
 
 /// Where the phone side menu can take the person. Settings is reached from the profile row.
-enum SideMenuDestination { chats, projects, code, settings }
+enum SideMenuDestination { chats, projects, code, tasks, settings }
 
 /// The side menu's entry for [uri], or null for a page none of them stands for.
 ///
@@ -22,6 +22,7 @@ enum SideMenuDestination { chats, projects, code, settings }
 SideMenuDestination sideMenuDestinationFor(Uri uri) {
   final path = uri.path;
   if (path.startsWith('/chat')) return SideMenuDestination.chats;
+  if (path == '/tasks' || path.startsWith('/tasks/')) return SideMenuDestination.tasks;
   if (ShellLayout.isEngineerPath(path) && !ShellLayout.isOpenedFromSettings(uri)) {
     return path.startsWith('/engineer-projects') ? SideMenuDestination.projects : SideMenuDestination.code;
   }
@@ -32,7 +33,7 @@ SideMenuDestination sideMenuDestinationFor(Uri uri) {
 /// archive, stays on the Chats page.
 const kSideMenuRecentsLimit = 8;
 
-/// The phone side menu (navy redesign, PR 4): New chat, the Chats, Projects and Code
+/// The phone side menu (navy redesign, PR 4): New chat, the Chats, Projects, Code and Tasks
 /// destinations, the most recent conversations, and the person's profile row, which opens
 /// Settings. It replaces the bottom navigation bar on phones (width under 768). The [Drawer] it
 /// sits in opens from the start side, so on the right in Arabic.
@@ -94,6 +95,15 @@ class AuraSideMenu extends ConsumerWidget {
                 label: l10n.sideMenuCode,
                 selected: selected == SideMenuDestination.code,
                 onTap: () => _go(context, '/engineer-history'),
+              ),
+              // The tasks Copilot saves (owner decision F-8). Not in the desktop app, which has no
+              // Copilot and does not route the page.
+              SideMenuItem(
+                key: const ValueKey('side-menu-tasks'),
+                icon: Icons.task_alt,
+                label: l10n.sideMenuTasks,
+                selected: selected == SideMenuDestination.tasks,
+                onTap: () => _go(context, '/tasks'),
               ),
               const SizedBox(height: AuraSpacing.lg),
               _SectionHeading(l10n.sideMenuRecents),

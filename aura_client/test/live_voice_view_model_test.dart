@@ -87,12 +87,18 @@ class _FakeMic implements LiveMicSource {
   final _amp = StreamController<double>.broadcast();
   bool stopped = false;
 
+  /// Thrown by [start], as the real source does when the microphone is refused.
+  Object? startError;
+
   @override
   bool get isSupported => true;
   @override
   Future<bool> ensurePermission() async => true;
   @override
-  Future<void> start({int sampleRate = 16000}) async => starts.add(sampleRate);
+  Future<void> start({int sampleRate = 16000}) async {
+    if (startError != null) throw startError!;
+    starts.add(sampleRate);
+  }
   @override
   Future<void> stop() async => stopped = true;
   @override
@@ -305,6 +311,73 @@ void main() {
     expect(channel.startFrames.single['session_id'], 'conv-1');
     expect(container.read(liveVoiceViewModelProvider).error,
         currentL10n.voiceLiveArabicUnavailable);
+  });
+
+  group('a failure is said in plain words, never the exception text (MOB-8)', () {
+    test('a refused microphone ends the session and asks for the permission', () async {
+      mic.startError = const MicPermissionDenied();
+      final vm = container.read(liveVoiceViewModelProvider.notifier);
+      container.listen(liveVoiceViewModelProvider, (_, _) {});
+      await vm.startSession(conversationId: 'conv-1');
+      channel.incoming.add(jsonEncode({
+        'type': 'ready',
+        'capture': {'sample_rate': 16000, 'channels': 1, 'format': 'pcm_s16le'},
+        'playback': {'sample_rate': 22050, 'channels': 1, 'format': 'pcm_s16le'},
+      }));
+      await _settle();
+
+      final state = container.read(liveVoiceViewModelProvider);
+      expect(state.phase, 'error');
+      expect(state.error, currentL10n.voiceLiveMicDenied);
+      expect(state.error, isNot(contains('permission denied')));
+    });
+
+    test('a connection that fails to open says live voice could not start', () async {
+      final container2 = ProviderContainer(overrides: [
+        appLanguageCodeProvider.overrideWithValue('en'),
+        tokenManagerProvider.overrideWith((ref) => _Tokens(ref)),
+        liveVoiceSocketFactoryProvider.overrideWithValue(
+          (ref) => LiveVoiceSocket(
+            ref,
+            connect: (_) => throw Exception('SocketException: Connection refused (OS Error: 111), address = 10.0.0.7'),
+            attestation: (_) async => const {'X-Device-Platform': 'test'},
+            reauthInterval: const Duration(hours: 1),
+          ),
+        ),
+        liveMicSourceFactoryProvider.overrideWithValue(() => mic),
+        liveAudioSinkFactoryProvider.overrideWithValue(() async => sink),
+      ]);
+      addTearDown(container2.dispose);
+      container2.listen(liveVoiceViewModelProvider, (_, _) {});
+      await container2.read(liveVoiceViewModelProvider.notifier).startSession(conversationId: 'conv-1');
+      await _settle();
+
+      final state = container2.read(liveVoiceViewModelProvider);
+      expect(state.phase, 'error');
+      expect(state.error, currentL10n.voiceLiveStartFailed);
+      expect(state.error, isNot(contains('10.0.0.7')));
+    });
+
+    test("the socket's own stream error is said as a disconnect", () async {
+      final vm = container.read(liveVoiceViewModelProvider.notifier);
+      container.listen(liveVoiceViewModelProvider, (_, _) {});
+      await vm.startSession(conversationId: 'conv-1');
+      await _settle();
+      channel.incoming.addError(Exception('WebSocketChannelException: HandshakeException'));
+      await _settle();
+      final error = container.read(liveVoiceViewModelProvider).error;
+      expect(error, currentL10n.voiceSocketDisconnected);
+      expect(error, isNot(contains('HandshakeException')));
+    });
+
+    test('the mapping', () {
+      expect(liveVoiceFailureMessage(const MicPermissionDenied()), currentL10n.voiceLiveMicDenied);
+      expect(liveVoiceFailureMessage(UnsupportedError('live mic is mobile-only')), currentL10n.voiceLiveUnsupported);
+      expect(liveVoiceFailureMessage(const LiveVoiceSignedOut()), currentL10n.voiceSocketSessionExpired);
+      const refusal = AuraApiError(error: 'rate_limited', message: 'slow down', retryable: true);
+      expect(liveVoiceFailureMessage(refusal), AuraFailure.from(refusal).message);
+      expect(liveVoiceFailureMessage(StateError('Bad state: boom')), currentL10n.voiceLiveStartFailed);
+    });
   });
 
   group('a refused turn reads like the HTTP refusal (F7)', () {

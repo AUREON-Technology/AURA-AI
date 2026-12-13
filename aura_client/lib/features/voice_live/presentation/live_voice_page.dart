@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -97,10 +99,30 @@ class _LiveVoicePageState extends ConsumerState<LiveVoicePage>
             if (voice.error != null)
               Padding(
                 padding: const EdgeInsets.all(AuraSpacing.md),
-                child: Text(
-                  voice.error!,
-                  style: TextStyle(color: palette.danger),
-                  textAlign: TextAlign.center,
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text(
+                      voice.error!,
+                      key: const Key('live-voice-error'),
+                      style: TextStyle(color: palette.danger),
+                      textAlign: TextAlign.center,
+                    ),
+                    // A session that ended on a failure can be started again from here (MOB-8),
+                    // in the same conversation, instead of leaving the screen and coming back.
+                    if (voice.phase == 'error') ...[
+                      const SizedBox(height: AuraSpacing.sm),
+                      AuraButton(
+                        key: const Key('live-voice-retry'),
+                        label: context.l10n.retry,
+                        icon: Icons.refresh,
+                        variant: AuraButtonVariant.secondary,
+                        onPressed: () => unawaited(ref
+                            .read(liveVoiceViewModelProvider.notifier)
+                            .startSession(conversationId: voice.sessionId)),
+                      ),
+                    ],
+                  ],
                 ),
               ),
             if (voice.audioUnavailable)

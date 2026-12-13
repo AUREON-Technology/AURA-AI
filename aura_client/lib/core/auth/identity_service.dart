@@ -182,6 +182,15 @@ abstract class IdentityService {
   Future<String?> idToken({bool forceRefresh = false});
   Future<void> signOut();
 
+  /// Deletes the signed-in identity account (Firebase), once the server has deleted the AURA
+  /// account. Where it signed in with Apple and the platform can (iOS, macOS), Apple's tokens are
+  /// revoked first, as Apple requires of apps that offer Sign in with Apple.
+  ///
+  /// Never throws: the AURA account is already gone, and the caller signs out whatever this
+  /// says. [IdentityDeletion.needsRecentLogin] is Firebase refusing because the sign-in is old;
+  /// the account then stays with Firebase, holding no AURA data.
+  Future<IdentityDeletion> deleteCurrentUser();
+
   /// The sign-in methods on this account: `google.com`, `apple.com`, `password` (SaaS P1-F2).
   List<String> linkedProviders();
 
@@ -198,15 +207,32 @@ abstract class IdentityService {
   Future<void> removeSecondFactor(String uid);
 }
 
+/// What [IdentityService.deleteCurrentUser] did.
+enum IdentityDeletion {
+  deleted,
+
+  /// No one was signed in with the identity provider (the desktop app's browser sign-in, or the
+  /// session was already gone).
+  noUser,
+
+  /// Firebase asked for a recent sign-in (`requires-recent-login`).
+  needsRecentLogin,
+  failed,
+}
+
 const _googleWebClientId = '87789110323-5picq501c0834g6g0amjqqpk628jaoh2.apps.googleusercontent.com';
 
 class FirebaseIdentityService implements IdentityService {
-  FirebaseIdentityService({FirebaseAuth? auth, GoogleSignIn? google})
+  FirebaseIdentityService({FirebaseAuth? auth, GoogleSignIn? google, bool? appleRevocation})
       : _authOverride = auth,
-        _google = google ?? GoogleSignIn.instance;
+        _google = google ?? GoogleSignIn.instance,
+        _appleRevocationOverride = appleRevocation;
 
   final FirebaseAuth? _authOverride;
   final GoogleSignIn _google;
+
+  /// For tests: whether this platform can revoke Apple's tokens (see [_appleRevocation]).
+  final bool? _appleRevocationOverride;
   bool _googleReady = false;
 
   FirebaseAuth get _auth => _authOverride ?? FirebaseAuth.instance;
@@ -317,6 +343,48 @@ class FirebaseIdentityService implements IdentityService {
       if (!kIsWeb && _googleReady) await _google.signOut();
     } catch (_) {} // never signed in with Google on this device
     await _auth.signOut();
+  }
+
+  /// Revoking Apple's tokens needs an authorization code, which only a fresh native Sign in with
+  /// Apple prompt hands back: iOS and macOS. The web popup returns none.
+  bool get _appleRevocation =>
+      _appleRevocationOverride ??
+      (!kIsWeb &&
+          (defaultTargetPlatform == TargetPlatform.iOS || defaultTargetPlatform == TargetPlatform.macOS));
+
+  @override
+  Future<IdentityDeletion> deleteCurrentUser() async {
+    try {
+      final user = _auth.currentUser;
+      if (user == null) return IdentityDeletion.noUser;
+      if (_appleRevocation && user.providerData.any((p) => p.providerId == 'apple.com')) {
+        await _revokeApple(user);
+      }
+      await user.delete();
+      return IdentityDeletion.deleted;
+    } on FirebaseAuthException catch (e) {
+      if (e.code == 'requires-recent-login') return IdentityDeletion.needsRecentLogin;
+      debugPrint('[Identity] deleting the Firebase user failed: ${e.code}');
+      return IdentityDeletion.failed;
+    } catch (e) {
+      // No Firebase app on this build, or a platform error: the caller signs out regardless.
+      debugPrint('[Identity] deleting the Firebase user failed: $e');
+      return IdentityDeletion.failed;
+    }
+  }
+
+  /// Asks Apple for a fresh authorization code and has Firebase revoke the account's Apple
+  /// tokens with it. Best effort: a cancelled prompt or a failed call leaves deletion to go on.
+  /// The fresh sign-in also counts as the recent login Firebase wants before a delete.
+  Future<void> _revokeApple(User user) async {
+    try {
+      final credential = await user.reauthenticateWithProvider(AppleAuthProvider());
+      final code = credential.additionalUserInfo?.authorizationCode;
+      if (code == null || code.isEmpty) return;
+      await _auth.revokeTokenWithAuthorizationCode(code);
+    } catch (e) {
+      debugPrint('[Identity] revoking the Apple tokens was skipped: $e');
+    }
   }
 
   @override

@@ -5,6 +5,7 @@ import 'package:aura_client/l10n/l10n.dart';
 
 import '../../tasks/data/task_repository.dart';
 import '../data/automation_repository.dart';
+import 'automation_errors.dart';
 
 /// Returns a sanitized `owner/repo` path, or null if the input is invalid.
 String? sanitizeGitHubRepoPath(String raw) {
@@ -84,7 +85,7 @@ class GitHubViewModel extends Notifier<GitHubUiState> {
       return null;
     } catch (e) {
       state = state.copyWith(loading: false);
-      return currentL10n.automationsGithubFetchFailed('$e');
+      return currentL10n.automationsGithubFetchFailed(automationFailureReason(e));
     }
   }
 
@@ -99,7 +100,7 @@ class GitHubViewModel extends Notifier<GitHubUiState> {
     } catch (e) {
       final analyzing = Set<int>.from(state.analyzingIds)..remove(issue.number);
       state = state.copyWith(analyzingIds: analyzing);
-      return currentL10n.automationsGithubAnalysisFailed('$e');
+      return currentL10n.automationsGithubAnalysisFailed(automationFailureReason(e));
     }
   }
 

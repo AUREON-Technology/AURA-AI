@@ -3,6 +3,15 @@ import 'dart:async';
 import 'package:flutter/foundation.dart';
 import 'package:record/record.dart';
 
+/// The person has not allowed the microphone. Typed so the live voice screen can say so in its
+/// own words and ask them to allow it (MOB-8), rather than show this exception's text.
+class MicPermissionDenied implements Exception {
+  const MicPermissionDenied();
+
+  @override
+  String toString() => 'MicPermissionDenied: microphone permission denied';
+}
+
 /// Continuous PCM mic source for live voice (Phase H).
 ///
 /// Uses `record` 7.x `startStream` with the voice-communication path so platform
@@ -42,7 +51,7 @@ class LiveMicSource {
     }
     final permitted = await ensurePermission();
     if (!permitted) {
-      throw StateError('microphone permission denied');
+      throw const MicPermissionDenied();
     }
 
     final stream = await _recorder.startStream(

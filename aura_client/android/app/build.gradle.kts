@@ -15,7 +15,8 @@ plugins {
 // or a gitignored android/key.properties with storeFile, storePassword,
 // keyPassword, keyAlias. This script never generates a keystore.
 // When the store file is absent, release keeps debug signing so
-// `flutter run --release` still works locally.
+// `flutter run --release` still works locally -- unless AURA_REQUIRE_RELEASE_SIGNING is set
+// (see below), which store builds use.
 val keystoreProperties = Properties()
 val keystorePropertiesFile = rootProject.file("key.properties")
 if (keystorePropertiesFile.exists()) {
@@ -53,6 +54,32 @@ val hasAuraReleaseSigning =
         !auraReleaseStorePassword.isNullOrEmpty() &&
         !auraReleaseKeyPassword.isNullOrEmpty() &&
         !auraReleaseKeyAlias.isNullOrEmpty()
+
+// A store build must never fall back to the debug key below: Play refuses an upload signed with
+// it, and an app published under the wrong key cannot be updated with the right one later.
+// Setting AURA_REQUIRE_RELEASE_SIGNING=true (environment, or -PAURA_REQUIRE_RELEASE_SIGNING=true)
+// turns a missing or incomplete keystore into a build failure instead.
+// Only release-apk.yml's signed-AAB step sets it. client-ci.yml's build-android gate (no
+// secrets, placeholder backend) and local `flutter run --release` / `flutter build apk` do not,
+// so they keep the debug-signed fallback exactly as before.
+val auraRequireReleaseSigning =
+    (System.getenv("AURA_REQUIRE_RELEASE_SIGNING")?.trim()
+        ?: (findProperty("AURA_REQUIRE_RELEASE_SIGNING") as String?)?.trim())
+        .equals("true", ignoreCase = true)
+if (auraRequireReleaseSigning && !hasAuraReleaseSigning) {
+    val missing =
+        listOfNotNull(
+            if (auraReleaseStoreFile == null) "AURA_RELEASE_STORE_FILE (storeFile, an existing file)" else null,
+            if (auraReleaseStorePassword.isNullOrEmpty()) "AURA_RELEASE_STORE_PASSWORD (storePassword)" else null,
+            if (auraReleaseKeyPassword.isNullOrEmpty()) "AURA_RELEASE_KEY_PASSWORD (keyPassword)" else null,
+            if (auraReleaseKeyAlias.isNullOrEmpty()) "AURA_RELEASE_KEY_ALIAS (keyAlias)" else null,
+        )
+    throw GradleException(
+        "AURA_REQUIRE_RELEASE_SIGNING=true but the release keystore is not configured. Missing: " +
+            missing.joinToString(", ") +
+            ". Refusing to sign a store build with the debug key.",
+    )
+}
 
 android {
     namespace = "com.auraai.aura_client"

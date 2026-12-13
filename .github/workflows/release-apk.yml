@@ -9,6 +9,10 @@ name: Release APK
 # AURA_RELEASE_STORE_PASSWORD, AURA_RELEASE_KEY_PASSWORD, and
 # AURA_RELEASE_KEY_ALIAS. Missing secrets skip the AAB job steps; they do
 # not fail the workflow. Never generate a keystore in CI.
+# The AAB step sets AURA_REQUIRE_RELEASE_SIGNING=true, so if the keystore it
+# was given cannot be used, Gradle (android/app/build.gradle.kts) fails the
+# build instead of quietly signing the store bundle with the debug key. The
+# smoke APK job and client-ci.yml's build-android gate do not set it.
 
 on:
   workflow_dispatch:
@@ -126,6 +130,8 @@ jobs:
           AURA_RELEASE_STORE_PASSWORD: ${{ secrets.AURA_RELEASE_STORE_PASSWORD }}
           AURA_RELEASE_KEY_PASSWORD: ${{ secrets.AURA_RELEASE_KEY_PASSWORD }}
           AURA_RELEASE_KEY_ALIAS: ${{ secrets.AURA_RELEASE_KEY_ALIAS }}
+          # A store bundle must be signed with the upload key: fail rather than fall back to debug.
+          AURA_REQUIRE_RELEASE_SIGNING: "true"
           BACKEND_URL: ${{ github.event.inputs.backend_url || 'https://api.aureon-ai.tech' }}
           BUILD_NUMBER: ${{ github.run_number }}
         run: flutter build appbundle --release --build-number="$BUILD_NUMBER" --dart-define=BACKEND_URL="$BACKEND_URL"

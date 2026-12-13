@@ -425,19 +425,19 @@ abstract class AppLocalizations {
   /// Onboarding page 2 body. Must match the backend's routing: sensitive content stays on self-hosted models (ADR-030), except Engineer turns, which go to Claude (Anthropic) only after the user's in-app consent (ADR-033 amendment, D-02/D-03); hosted open-weight providers are opt-in and see only internal-classified requests
   ///
   /// In en, this message translates to:
-  /// **'Nothing is processed on this phone. Your documents, memories and files are only read by AI models AURA runs itself. The exception is the Engineer: once you agree in the app, the messages you send it, the files it opens and the output of the commands it runs go to Claude, an AI model run by Anthropic. Other messages may be answered by an approved hosted AI provider, if the server’s operator allows it.'**
+  /// **'Nothing is processed on this device. Your documents, memories and files are only read by AI models AURA runs itself. The exception is the Engineer: once you agree in the app, the messages you send it, the files it opens and the output of the commands it runs go to Claude, an AI model run by Anthropic. Other messages may be answered by an approved hosted AI provider, if the server’s operator allows it.'**
   String get onboardingPrivacyBody;
 
-  /// Onboarding page 3 title: the four main tabs
+  /// Onboarding page 3 title: the side menu's destinations (Chats, Code, Tasks) and Settings
   ///
   /// In en, this message translates to:
-  /// **'Today, Copilot, Life Hub, You'**
+  /// **'Chats, Code, Tasks and Settings'**
   String get onboardingTourTitle;
 
   /// Onboarding page 3 body
   ///
   /// In en, this message translates to:
-  /// **'Capture from anywhere. Browse tasks, calendar, finance, and health in Life Hub. Account tools live under You.'**
+  /// **'Find your chats, Code projects and tasks in the side menu. Ask Copilot is a tap away on most screens, and your account, memory and documents are under Settings.'**
   String get onboardingTourBody;
 
   /// Onboarding button that skips the remaining intro pages
@@ -17031,6 +17031,90 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Theme'**
   String get settingsSectionAppearanceTheme;
+
+  /// Side menu, the wide-window rail's shortcuts, Settings and the command palette: the Tasks page (tasks Copilot saved, owner decision F-8)
+  ///
+  /// In en, this message translates to:
+  /// **'Tasks'**
+  String get sideMenuTasks;
+
+  /// Snackbar action after a task was saved (a Copilot suggestion or a GitHub import): opens the Tasks page
+  ///
+  /// In en, this message translates to:
+  /// **'View tasks'**
+  String get tasksViewTasks;
+
+  /// Settings: subtitle of the Tasks row
+  ///
+  /// In en, this message translates to:
+  /// **'Your to-dos, including the ones Copilot saves'**
+  String get settingsTasksSubtitle;
+
+  /// Settings section heading for the terms of service, privacy policy and refund policy links
+  ///
+  /// In en, this message translates to:
+  /// **'Legal'**
+  String get settingsSectionLegal;
+
+  /// Shown when the browser could not open a legal page (terms, privacy or refund policy)
+  ///
+  /// In en, this message translates to:
+  /// **'The page could not be opened. Check your browser and try again.'**
+  String get legalLinkOpenFailed;
+
+  /// Login page banner shown when Firebase did not start, so Google, Apple and email sign-in cannot work
+  ///
+  /// In en, this message translates to:
+  /// **'Sign-in isn\'t available on this build. Please update the app or try the web app.'**
+  String get loginFirebaseUnavailable;
+
+  /// Shown under the password field when it was left empty
+  ///
+  /// In en, this message translates to:
+  /// **'Enter your password.'**
+  String get passwordRequired;
+
+  /// Screen-reader label for the onboarding page dots
+  ///
+  /// In en, this message translates to:
+  /// **'Page {current} of {total}'**
+  String onboardingPageOf(int current, int total);
+
+  /// Memory page: tooltip and screen-reader name of the add (+) button
+  ///
+  /// In en, this message translates to:
+  /// **'Add a memory'**
+  String get memoryAddTooltip;
+
+  /// Live voice: the session ended because the microphone permission was refused (MOB-8)
+  ///
+  /// In en, this message translates to:
+  /// **'Live voice needs the microphone. Allow it for AURA in your phone\'s settings, then tap Retry.'**
+  String get voiceLiveMicDenied;
+
+  /// Live voice: the session could not be opened, for a reason with no wording of its own (MOB-8)
+  ///
+  /// In en, this message translates to:
+  /// **'Live voice couldn\'t start. Check your connection and try again.'**
+  String get voiceLiveStartFailed;
+
+  /// Automations: the reason after 'GitHub fetch failed:' when GitHub answered 401 or 403 (MOB-9)
+  ///
+  /// In en, this message translates to:
+  /// **'GitHub didn\'t accept the token. Check it and try again.'**
+  String get automationsErrorGithubToken;
+
+  /// Automations: the reason after 'GitHub fetch failed:' when GitHub answered 404 (MOB-9)
+  ///
+  /// In en, this message translates to:
+  /// **'GitHub couldn\'t find that repository, or the token can\'t see it.'**
+  String get automationsErrorGithubNotFound;
+
+  /// Automations: the reason after a Gmail or GitHub failure message when there is nothing more specific to say (MOB-9)
+  ///
+  /// In en, this message translates to:
+  /// **'Check your connection and try again.'**
+  String get automationsErrorTryAgain;
 }
 
 class _AppLocalizationsDelegate
