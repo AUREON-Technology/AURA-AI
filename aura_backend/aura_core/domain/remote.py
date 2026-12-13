@@ -54,6 +54,10 @@ MAX_CONTENT_CHARS = 256 * 1024
 
 SESSION_STATUSES = ("running", "waiting_approval", "done", "failed")
 EVENT_KINDS = ("message", "step", "output", "file_change", "status")
+#: The statuses a ``step`` event may carry -- the chat stream's own step statuses (``execution/engine.py``).
+STEP_STATUSES = ("running", "succeeded", "failed", "skipped", "blocked")
+#: A ``step`` event's state rides in its ``blocks`` as one block of this type, so no column is needed.
+STEP_STATE_BLOCK = "step_state"
 COMMAND_KINDS = ("message", "stop")
 LINK_ACTIVE = "active"
 LINK_IDLE = "idle_disconnected"
@@ -195,6 +199,13 @@ class SessionEvent:
         out: dict[str, Any] = {"seq": self.seq, "at": self.at.isoformat(), "kind": self.kind,
                                "role": self.role, "text": self.text, "blocks": [dict(b) for b in self.blocks]}
         out["file"] = dict(self.file) if self.file is not None else None
+        if self.kind == "step":
+            # A step's id and status are stored as a ``step_state`` block; they are lifted to the
+            # top level so a phone reads ``step_id``/``status`` directly. A step sent without them
+            # (an older IDE) has neither, and a phone shows it as a plain line, as before.
+            state = next((b for b in self.blocks if b.get("type") == STEP_STATE_BLOCK), None)
+            out["step_id"] = state.get("step_id") if state else None
+            out["status"] = state.get("status") if state else None
         return out
 
 

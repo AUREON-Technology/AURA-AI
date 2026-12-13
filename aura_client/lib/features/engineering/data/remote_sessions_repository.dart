@@ -119,6 +119,8 @@ class RemoteEvent {
     this.filePath,
     this.added,
     this.removed,
+    this.stepId,
+    this.status,
   });
 
   final int seq;
@@ -129,6 +131,11 @@ class RemoteEvent {
   final String? filePath;
   final int? added;
   final int? removed;
+
+  /// A `step` event's id and status (`running`, `succeeded`, `failed`, `skipped`, `blocked`). A
+  /// later event with the same id is that step's new status. Null from an IDE that sends neither.
+  final String? stepId;
+  final String? status;
 
   /// Null for an event kind this app does not know, so a newer IDE cannot break the page.
   static RemoteEvent? tryParse(Object? raw) {
@@ -153,6 +160,8 @@ class RemoteEvent {
       filePath: file is Map ? file['path']?.toString() : null,
       added: file is Map ? _int(file['added']) : null,
       removed: file is Map ? _int(file['removed']) : null,
+      stepId: kind == RemoteEventKind.step ? raw['step_id']?.toString() : null,
+      status: kind == RemoteEventKind.step ? raw['status']?.toString() : null,
     );
   }
 }

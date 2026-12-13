@@ -31,6 +31,7 @@ No ``from __future__ import annotations``, like the other API modules (FastAPI r
 
 import asyncio
 import json
+import re
 import uuid
 from datetime import timedelta
 from typing import Any, Callable
@@ -41,10 +42,13 @@ from ..domain.identifiers import UserId
 from ..domain.notifications import NotificationKind
 from ..domain.remote import (
     COMMAND_KINDS, EVENT_KINDS, KEY_TTL_S, LINK_IDLE, MAX_CONTENT_CHARS, MAX_DIFF_CHARS, MAX_TEXT_CHARS,
-    SESSION_STATUSES, DeviceLink, FileChange, PairingKey, RemoteProject, RemoteSession, clip,
+    SESSION_STATUSES, STEP_STATE_BLOCK, STEP_STATUSES, DeviceLink, FileChange, PairingKey, RemoteProject, RemoteSession, clip,
     format_key, generate_key, normalize_key, valid_client_id,
 )
 from ..domain.remote import KEY_ALPHABET  # noqa: E402  (re-exported)
+
+#: A ``step`` event's id: the chat stream's step ids (``vision``, ``s1``, a uuid) fit it.
+_STEP_ID = re.compile(r"^[A-Za-z0-9._:-]{1,64}$")
 
 __all__ = ["register_remote_ops", "normalize_key", "KEY_ALPHABET"]
 
@@ -121,6 +125,10 @@ def register_remote_ops(
         text: str = Field(default="", max_length=MAX_TEXT_CHARS * 4)
         blocks: list[dict[str, Any]] = Field(default_factory=list, max_length=MAX_BLOCKS_PER_EVENT * 4)
         file: dict[str, Any] | None = None
+        #: ``step`` events only: which step this is (a later event with the same id updates it) and
+        #: its status. Both optional, so an IDE that sends neither keeps working.
+        step_id: str | None = Field(default=None, max_length=64)
+        status: str | None = Field(default=None, max_length=16)
 
     class EventsRequest(BaseModel):
         events: list[EventIn] = Field(min_length=1, max_length=MAX_EVENTS_PER_CALL)
@@ -471,6 +479,15 @@ def register_remote_ops(
                 block = {"type": str(block.get("type") or "output"), "truncated": True,
                          "text": encoded[: MAX_BLOCK_BYTES // 2]}
             blocks.append(block)
+        if raw.kind == "step":
+            # The state replaces any blocks the IDE sent with the step: a step has no output of its own.
+            blocks = []
+            if raw.status is not None and raw.status not in STEP_STATUSES:
+                raise ValidationError(f"status must be one of {', '.join(STEP_STATUSES)}", details={"field": "events.status"})
+            if raw.step_id is not None and not _STEP_ID.fullmatch(raw.step_id):
+                raise ValidationError("step_id must be 1-64 letters, digits, '.', '_', ':' or '-'", details={"field": "events.step_id"})
+            if raw.step_id is not None or raw.status is not None:
+                blocks.append({"type": STEP_STATE_BLOCK, "step_id": raw.step_id, "status": raw.status})
         file_change: FileChange | None = None
         file_ref = None
         if raw.kind == "file_change":

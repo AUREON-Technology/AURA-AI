@@ -19,6 +19,8 @@ import 'package:go_router/go_router.dart';
 import 'package:aura_client/core/design_system/design_system.dart';
 import 'package:aura_client/core/locale/text_direction.dart';
 import 'package:aura_client/core/network/aura_api_error.dart';
+import 'package:aura_client/features/chat/data/turn_meta.dart';
+import 'package:aura_client/features/chat/presentation/widgets/step_log_panel.dart';
 import 'package:aura_client/features/engineering/data/cloud_sessions_repository.dart';
 import 'package:aura_client/l10n/l10n.dart';
 
@@ -51,6 +53,10 @@ class _Line {
   /// What the server said went wrong with this reply, kept apart from [text]: an ordinary `error`
   /// frame is not part of the answer, so it is never written into it (audit UX-05).
   String? error;
+
+  /// The reply's steps as the run's `step` frames reported them, one per `step_id`, each with its
+  /// latest status -- the same rows a chat turn shows, so a cloud run's progress is live too.
+  final List<TurnStep> steps = [];
 }
 
 class CloudSessionPage extends ConsumerStatefulWidget {
@@ -260,8 +266,11 @@ class _CloudSessionPageState extends ConsumerState<CloudSessionPage> {
         }
         final message = frame.data['message'];
         if (message is String && message.isNotEmpty) reply.error = message;
-      // `step`, `actions`, `citations`, the loop's own frames and any type this app does not know
-      // are ignored rather than guessed at: nothing is shown that the server did not say in text.
+      // A step as it starts and ends: one row per `step_id`, updated in place, exactly as chat does.
+      case 'step':
+        if (reply != null) upsertStep(reply.steps, TurnStep.fromJson(frame.data));
+      // `actions`, `citations`, the loop's own frames and any type this app does not know are
+      // ignored rather than guessed at: nothing is shown that the server did not say in text.
       default:
         break;
     }
@@ -525,6 +534,13 @@ class _CloudSessionPageState extends ConsumerState<CloudSessionPage> {
                                     line.text,
                                     textDirection: directionOfText(line.text),
                                     style: TextStyle(color: line.mine ? palette.brand : palette.textPrimary),
+                                  ),
+                                if (line.steps.isNotEmpty)
+                                  StepLogPanel(
+                                    key: const ValueKey('cloud-reply-steps'),
+                                    steps: line.steps,
+                                    // Only the reply still being followed can have a running step.
+                                    live: _running && identical(line, _lines.last),
                                   ),
                                 if (line.error != null)
                                   Padding(
