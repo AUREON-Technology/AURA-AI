@@ -2640,18 +2640,6 @@
   "@engineeringPairSignInFirst": {
     "description": "Engineer daemon page: pairing error when the app has no valid session"
   },
-  "engineeringPairApprovalRejected": "Approval rejected: HTTP {status} {body}",
-  "@engineeringPairApprovalRejected": {
-    "description": "Engineer daemon page: pairing error when the server rejected the approval; status is the HTTP code, body the raw server response",
-    "placeholders": {
-      "status": {
-        "type": "int"
-      },
-      "body": {
-        "type": "String"
-      }
-    }
-  },
   "engineeringPaired": "Paired.",
   "@engineeringPaired": {
     "description": "Engineer daemon page: snackbar after a successful pairing (device name unknown)"
@@ -10672,5 +10660,15 @@
   "codeQuietMute": "Mute alerts during these hours",
   "@codeQuietMute": {"description": "Phone Code screens (navy redesign)"},
   "codeQuietSchedule": "Schedule",
-  "@codeQuietSchedule": {"description": "Phone Code screens (navy redesign)"}
+  "@codeQuietSchedule": {"description": "Phone Code screens (navy redesign)"},
+  "codePairSignInAgain": "Your sign-in has run out. Sign in again, then pair this computer.",
+  "@codePairSignInAgain": {"description": "Phone Code screens (navy redesign)"},
+  "codePairServerProblem": "The server could not approve this computer right now. Try again in a moment.",
+  "@codePairServerProblem": {"description": "Phone Code screens (navy redesign)"},
+  "codeAutoApproveBody": "Aura edits files without asking.",
+  "@codeAutoApproveBody": {"description": "Phone Code screens (navy redesign)"},
+  "codeCopyPairCode": "Copy code",
+  "@codeCopyPairCode": {"description": "Phone Code screens (navy redesign)"},
+  "codeGetPairCode": "Get a pairing code",
+  "@codeGetPairCode": {"description": "Phone Code screens (navy redesign)"}
 }

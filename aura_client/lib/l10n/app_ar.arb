@@ -577,7 +577,6 @@
   "engineeringPairApproving": "بنوافق باستخدام جلسة AURA اللي انت داخل بيها...",
   "engineeringPairWaiting": "مستنيين الموافقة...",
   "engineeringPairSignInFirst": "سجّل دخولك في AURA الأول -- الربط محتاج جلسة شغّالة عشان يوافق بيها.",
-  "engineeringPairApprovalRejected": "الموافقة اترفضت: HTTP {status} {body}",
   "engineeringPaired": "اتربط.",
   "engineeringPairedNamed": "اتربط {name}.",
   "engineeringPairingFailed": "الربط فشل: {reason}",
@@ -2773,5 +2772,10 @@
   "codePairRefused": "السيرفر مقبلش كود الربط ده. ابدأ الربط من الأول علشان تاخد كود جديد.",
   "codeNotifSessionsSection": "جلسات الكود",
   "codeQuietMute": "اكتم التنبيهات في المواعيد دي",
-  "codeQuietSchedule": "المواعيد"
+  "codeQuietSchedule": "المواعيد",
+  "codePairSignInAgain": "انتهت صلاحية تسجيل الدخول. سجّل الدخول مرة أخرى، ثم اربط هذا الكمبيوتر.",
+  "codePairServerProblem": "تعذّر على الخادم الموافقة على هذا الكمبيوتر الآن. حاول مرة أخرى بعد قليل.",
+  "codeAutoApproveBody": "يعدّل Aura الملفات دون أن يسألك.",
+  "codeCopyPairCode": "انسخ الرمز",
+  "codeGetPairCode": "احصل على رمز ربط"
 }

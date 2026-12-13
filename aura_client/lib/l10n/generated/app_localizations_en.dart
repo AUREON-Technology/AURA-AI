@@ -1964,11 +1964,6 @@ class AppLocalizationsEn extends AppLocalizations {
       'Sign in to AURA first -- pairing needs a valid session to approve with.';
 
   @override
-  String engineeringPairApprovalRejected(int status, String body) {
-    return 'Approval rejected: HTTP $status $body';
-  }
-
-  @override
   String get engineeringPaired => 'Paired.';
 
   @override
@@ -9935,4 +9930,21 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get codeQuietSchedule => 'Schedule';
+
+  @override
+  String get codePairSignInAgain =>
+      'Your sign-in has run out. Sign in again, then pair this computer.';
+
+  @override
+  String get codePairServerProblem =>
+      'The server could not approve this computer right now. Try again in a moment.';
+
+  @override
+  String get codeAutoApproveBody => 'Aura edits files without asking.';
+
+  @override
+  String get codeCopyPairCode => 'Copy code';
+
+  @override
+  String get codeGetPairCode => 'Get a pairing code';
 }

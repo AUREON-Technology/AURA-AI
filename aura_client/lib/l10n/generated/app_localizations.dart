@@ -3566,12 +3566,6 @@ abstract class AppLocalizations {
   /// **'Sign in to AURA first -- pairing needs a valid session to approve with.'**
   String get engineeringPairSignInFirst;
 
-  /// Engineer daemon page: pairing error when the server rejected the approval; status is the HTTP code, body the raw server response
-  ///
-  /// In en, this message translates to:
-  /// **'Approval rejected: HTTP {status} {body}'**
-  String engineeringPairApprovalRejected(int status, String body);
-
   /// Engineer daemon page: snackbar after a successful pairing (device name unknown)
   ///
   /// In en, this message translates to:
@@ -16737,6 +16731,36 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Schedule'**
   String get codeQuietSchedule;
+
+  /// Phone Code screens (navy redesign)
+  ///
+  /// In en, this message translates to:
+  /// **'Your sign-in has run out. Sign in again, then pair this computer.'**
+  String get codePairSignInAgain;
+
+  /// Phone Code screens (navy redesign)
+  ///
+  /// In en, this message translates to:
+  /// **'The server could not approve this computer right now. Try again in a moment.'**
+  String get codePairServerProblem;
+
+  /// Phone Code screens (navy redesign)
+  ///
+  /// In en, this message translates to:
+  /// **'Aura edits files without asking.'**
+  String get codeAutoApproveBody;
+
+  /// Phone Code screens (navy redesign)
+  ///
+  /// In en, this message translates to:
+  /// **'Copy code'**
+  String get codeCopyPairCode;
+
+  /// Phone Code screens (navy redesign)
+  ///
+  /// In en, this message translates to:
+  /// **'Get a pairing code'**
+  String get codeGetPairCode;
 }
 
 class _AppLocalizationsDelegate

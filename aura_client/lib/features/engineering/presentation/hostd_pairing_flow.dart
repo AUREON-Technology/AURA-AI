@@ -82,8 +82,8 @@ Future<void> pairHostDaemon(BuildContext context, WidgetRef ref, {http.Client? h
         ? await http.post(uri, headers: headers, body: body)
         : await httpClient.post(uri, headers: headers, body: body);
     if (approveResponse.statusCode != 200) {
-      throw StateError(
-          currentL10n.engineeringPairApprovalRejected(approveResponse.statusCode, approveResponse.body));
+      // The server's body is for logs, not for people: say what to do next in their language.
+      throw _PairRefused(pairApprovalRefusedMessage(approveResponse.statusCode));
     }
     // The daemon reports its hostname with the code (FSA-004); naming it here is what lets a
     // person notice a code that is not their machine's.
@@ -137,10 +137,30 @@ Future<void> pairHostDaemon(BuildContext context, WidgetRef ref, {http.Client? h
     if (context.mounted) {
       AuraSnackbar.show(
         context,
-        message: context.l10n.engineeringPairingStartFailed(
-            error is StateError ? error.message : describeHostdError(error)),
+        message: error is _PairRefused
+            ? error.message
+            : context.l10n.engineeringPairingStartFailed(
+                error is StateError ? error.message : describeHostdError(error)),
         kind: AuraSnackbarKind.error,
       );
     }
   }
+}
+
+/// The server turned the approval down; [message] is already in the person's words.
+class _PairRefused implements Exception {
+  const _PairRefused(this.message);
+
+  final String message;
+}
+
+/// What to tell the person when the server does not approve the pairing code, by its status: a
+/// lapsed sign-in, a code it will not take (start again), or a problem at its end (try again).
+/// Never the raw response, which can be HTML or JSON meant for logs.
+@visibleForTesting
+String pairApprovalRefusedMessage(int status) {
+  final l10n = currentL10n;
+  if (status == 401 || status == 403) return l10n.codePairSignInAgain;
+  if (status >= 500 || status == 429) return l10n.codePairServerProblem;
+  return l10n.codePairRefused;
 }

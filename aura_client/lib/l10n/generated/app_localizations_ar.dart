@@ -1958,11 +1958,6 @@ class AppLocalizationsAr extends AppLocalizations {
       'سجّل دخولك في AURA الأول -- الربط محتاج جلسة شغّالة عشان يوافق بيها.';
 
   @override
-  String engineeringPairApprovalRejected(int status, String body) {
-    return 'الموافقة اترفضت: HTTP $status $body';
-  }
-
-  @override
   String get engineeringPaired => 'اتربط.';
 
   @override
@@ -9932,4 +9927,21 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String get codeQuietSchedule => 'المواعيد';
+
+  @override
+  String get codePairSignInAgain =>
+      'انتهت صلاحية تسجيل الدخول. سجّل الدخول مرة أخرى، ثم اربط هذا الكمبيوتر.';
+
+  @override
+  String get codePairServerProblem =>
+      'تعذّر على الخادم الموافقة على هذا الكمبيوتر الآن. حاول مرة أخرى بعد قليل.';
+
+  @override
+  String get codeAutoApproveBody => 'يعدّل Aura الملفات دون أن يسألك.';
+
+  @override
+  String get codeCopyPairCode => 'انسخ الرمز';
+
+  @override
+  String get codeGetPairCode => 'احصل على رمز ربط';
 }
