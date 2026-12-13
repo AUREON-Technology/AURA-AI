@@ -105,6 +105,88 @@ class TestReadiness:
         assert await background_readiness(container) == {"expected": False, "error": "unavailable"}
 
 
+class TestTheTwoReadsRunTogether:
+    """The background block and the replica lease are independent cache reads, each bounded by
+    ``SCRAPE_REFRESH_TIMEOUT_S``. Run one after the other, a slow cache made a readiness probe wait
+    for both bounds (4 s); run together, it waits for one.
+
+    Only the two reads' own keys are slowed, so the provider-health refresh that also reads the cache
+    in the background neither hangs nor counts."""
+
+    @staticmethod
+    def _slow(cache, wrap):
+        from aura_core.observability.background_jobs import BEAT_LOCK_KEY
+        from aura_core.observability.replicas import REPLICA_LEASE_KEY
+
+        get, get_many = cache.get, cache.get_many
+
+        async def slow_get(key, *args, **kwargs):
+            if key == REPLICA_LEASE_KEY:
+                return await wrap(get, key, *args, **kwargs)
+            return await get(key, *args, **kwargs)
+
+        async def slow_get_many(keys, *args, **kwargs):
+            if BEAT_LOCK_KEY in keys:
+                return await wrap(get_many, keys, *args, **kwargs)
+            return await get_many(keys, *args, **kwargs)
+
+        cache.get, cache.get_many = slow_get, slow_get_many  # type: ignore[method-assign]
+        return lambda: setattr(cache, "get", get) or setattr(cache, "get_many", get_many)
+
+    async def test_a_hung_cache_costs_one_bound_not_two(self, container, monkeypatch) -> None:
+        import asyncio
+        import time
+
+        import aura_core.api.v3 as v3
+
+        async def hang(read, *args, **kwargs):
+            await asyncio.Event().wait()
+
+        await container.startup()
+        with _client(container) as client:
+            monkeypatch.setattr(v3, "SCRAPE_REFRESH_TIMEOUT_S", 0.5)
+            restore = self._slow(container.cache_backend, hang)
+            try:
+                started = time.monotonic()
+                body = client.get("/health/ready").json()
+                elapsed = time.monotonic() - started
+            finally:
+                restore()
+
+        assert body["background"] == {"expected": False, "error": "unavailable"}
+        assert body["replicas"] == {"error": "unavailable"}
+        assert elapsed < 0.9, f"the two bounded reads ran one after the other ({elapsed:.2f} s)"
+
+    async def test_both_reads_are_in_flight_at_once_and_the_shape_is_unchanged(self, container) -> None:
+        import asyncio
+
+        in_flight = {"now": 0, "most": 0}
+
+        async def overlapping(read, *args, **kwargs):
+            in_flight["now"] += 1
+            in_flight["most"] = max(in_flight["most"], in_flight["now"])
+            try:
+                await asyncio.sleep(0.05)
+                return await read(*args, **kwargs)
+            finally:
+                in_flight["now"] -= 1
+
+        await container.startup()
+        with _client(container) as client:
+            restore = self._slow(container.cache_backend, overlapping)
+            try:
+                body = client.get("/health/ready").json()
+            finally:
+                restore()
+
+        assert in_flight["most"] == 2
+        assert body["background"] == {
+            "expected": False, "beat": {"alive": False, "last_seen_age_s": None}, "jobs": [], "stale": [],
+        }
+        assert body["replicas"] == {"single": True}
+        assert {"healthy", "release", "background", "replicas"} <= set(body)
+
+
 class TestGauges:
     async def test_a_scrape_exports_the_plane(self, container) -> None:
         _expect_plane(container)
