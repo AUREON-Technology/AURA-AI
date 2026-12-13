@@ -13,6 +13,15 @@ import '../../../workspaces/active_workspace.dart';
 import 'live_voice_protocol.dart';
 
 /// Fetches the attestation headers sent inside `auth` / `reauth` frames.
+/// No access token to open live voice with: the sign-in needs renewing. Typed so the screen says
+/// that in its own words (MOB-8).
+class LiveVoiceSignedOut implements Exception {
+  const LiveVoiceSignedOut();
+
+  @override
+  String toString() => 'LiveVoiceSignedOut: no access token for live voice';
+}
+
 typedef LiveAttestationFetcher = Future<Map<String, String>> Function(String backendUrl);
 
 Future<Map<String, String>> _defaultAttestation(String backendUrl) =>
@@ -130,7 +139,7 @@ class LiveVoiceSocket {
     final tokens = _ref.read(tokenManagerProvider);
     final token = await tokens.getValidAccessToken();
     if (token == null || token.isEmpty) {
-      throw StateError('no access token for live voice');
+      throw const LiveVoiceSignedOut();
     }
     final attestation = await _authAttestation();
 

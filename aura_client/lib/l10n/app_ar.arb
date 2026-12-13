@@ -2823,5 +2823,10 @@
   "settingsPageTitle": "الإعدادات",
   "settingsEditProfile": "عدّل الملف الشخصي",
   "settingsSectionAppearanceTheme": "الألوان",
-  "memoryAddTooltip": "ضيف ذكرى"
+  "memoryAddTooltip": "ضيف ذكرى",
+  "voiceLiveMicDenied": "الصوت المباشر محتاج المايك. اسمح لـ AURA بيه من إعدادات الموبايل، وبعدين دوس «جرّب تاني».",
+  "voiceLiveStartFailed": "الصوت المباشر مقدرش يبدأ. اتأكد من الاتصال وجرّب تاني.",
+  "automationsErrorGithubToken": "GitHub مقبلش الـ token. راجعه وجرّب تاني.",
+  "automationsErrorGithubNotFound": "GitHub ملقاش الريبو ده، أو الـ token مالوش صلاحية يشوفه.",
+  "automationsErrorTryAgain": "اتأكد من الاتصال وجرّب تاني."
 }

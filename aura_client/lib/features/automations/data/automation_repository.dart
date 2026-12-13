@@ -175,6 +175,17 @@ class GitHubIssueItem {
 // Repository
 // ----------------------------------------------------
 
+/// GitHub answered with an error status. Only the status is kept: what is shown for it is the
+/// app's own wording (`automationFailureReason`), never GitHub's response body (MOB-9).
+class GitHubApiError implements Exception {
+  const GitHubApiError(this.statusCode);
+
+  final int statusCode;
+
+  @override
+  String toString() => 'GitHubApiError($statusCode)';
+}
+
 class AutomationRepository {
   final _storage = auraSecureStorage;
   final Ref _ref;
@@ -305,7 +316,8 @@ class AutomationRepository {
           .map((item) => GitHubIssueItem.fromMap(item as Map<String, dynamic>))
           .toList();
     } else {
-      throw Exception("GitHub API returned error ${response.statusCode}: ${response.body}");
+      // The status only: the body is GitHub's own text and never reaches the screen (MOB-9).
+      throw GitHubApiError(response.statusCode);
     }
   }
 
