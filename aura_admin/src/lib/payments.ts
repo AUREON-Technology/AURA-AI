@@ -2,9 +2,6 @@
 import type { MessageKey } from "@/lib/i18n";
 import type { PaymentRow } from "@/lib/types";
 
-export function day(iso: string | null | undefined): string {
-  return iso ? iso.slice(0, 10) : "—";
-}
 
 export function paymentTone(payment: Pick<PaymentRow, "status" | "held">) {
   if (payment.held) return "bad" as const;

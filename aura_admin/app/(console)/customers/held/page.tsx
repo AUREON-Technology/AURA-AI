@@ -12,7 +12,8 @@ import { Table, TableBody, TableCell, TableEmpty, TableHead, TableHeader, TableR
 import { api, fetchMe } from "@/lib/api";
 import { useI18n } from "@/lib/i18n/context";
 import type { MessageKey } from "@/lib/i18n";
-import { day, methodText, paymentTone, paymentsHref } from "@/lib/payments";
+import { formatMoment } from "@/lib/dates";
+import { methodText, paymentTone, paymentsHref } from "@/lib/payments";
 import type { HeldPayment, HeldPayments } from "@/lib/types";
 
 // WP-11 (FR-052): the payments a person must look at, across workspaces -- an amount that did not
@@ -44,7 +45,7 @@ function Why({ row }: { row: HeldPayment }) {
 }
 
 export default function HeldPaymentsPage() {
-  const { t, errorText } = useI18n();
+  const { t, errorText, lang } = useI18n();
   const [allowed, setAllowed] = useState<boolean | null>(null);
   const [rows, setRows] = useState<HeldPayment[]>([]);
   const [next, setNext] = useState<string | null>(null);
@@ -112,7 +113,7 @@ export default function HeldPaymentsPage() {
             <TableBody>
               {rows.map((row) => (
                 <TableRow key={rowKey(row)} data-testid="held-row">
-                  <TableCell>{day(row.at)}</TableCell>
+                  <TableCell>{formatMoment(row.at, lang)}</TableCell>
                   <TableCell>
                     <Badge tone={KIND_TONE[row.kind] ?? "neutral"} dot>
                       {t(`customers.held.kind.${row.kind}` as MessageKey)}

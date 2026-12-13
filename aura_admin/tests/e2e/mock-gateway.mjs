@@ -557,6 +557,20 @@ function sourceWithProvenance(id) {
   };
 }
 
+// ADM-1: a long digest, so the decide dialog's shortened form is visible.
+function connectorApproval() {
+  return {
+    id: "appr-conn",
+    kind: "connector_registration",
+    summary: "Register the CRM connector",
+    status: "pending",
+    artefact_digest: "sha256:9f2c4e1ab37d5e60c8f1aa02b4d7e9c3115f6a8d0e2b4c6d8f0a1b3c5d7e9f20",
+    expires_at: null,
+    decided_by: null,
+    note: "",
+  };
+}
+
 const state = {
   control: { platforms: {}, changes: [], nonces: {}, grants: {}, stepUps: 0, receivedTokens: [], vaultReady: true, railway: freshRailway(), space: freshSpace(), cf: freshCloudflare(), grafana: freshGrafana(), qdrant: freshQdrant() },
   operators: [
@@ -594,6 +608,9 @@ const state = {
       expires_at: null,
       decided_by: null,
     },
+    // Decided only by tests/e2e/approvals.spec.ts (ADM-1), as a SuperAdmin, so the Admin-level
+    // "Approve" in admin.spec.ts still matches one button. Reset by /__test/reset-approvals.
+    connectorApproval(),
   ],
   sources: [
     { id: "docs", type: "web", uri: "https://example.com/docs", enabled: true, trust_tier: 2, last_success_at: null },
@@ -608,6 +625,8 @@ const state = {
     ...["handbook", "legacy-feed", "stubborn-feed"].map((id) => sourceWithProvenance(id)),
   ],
   sourceDocumentCounts: { "old-wiki": 3 },
+  // What each approval decision sent (ADM-1: the optional note). Read by /__test/approval-decisions.
+  approvalDecisions: [],
   // Raw paths (with query) of every DELETE /admin/sources/..., for the specs to read.
   sourceDeletes: [],
   // access token -> status: GET /admin/me answers that status for that session only (an outage
@@ -1177,6 +1196,17 @@ const server = http.createServer(async (request, response) => {
   }
   // WP-17: pricing.spec.ts resets only its own state, so it never pulls customers out from under
   // customers.spec.ts or offline-payments.spec.ts running in another worker.
+  if (method === "POST" && path === "/__test/reset-approvals") {
+    const index = state.approvals.findIndex((row) => row.id === "appr-conn");
+    state.approvals[index] = connectorApproval();
+    state.approvalDecisions = [];
+    json(response, 200, { ok: true });
+    return;
+  }
+  if (method === "GET" && path === "/__test/approval-decisions") {
+    json(response, 200, { decisions: state.approvalDecisions });
+    return;
+  }
   if (method === "POST" && path === "/__test/reset-pricing") {
     state.pricing = undefined; // rebuilt with the starting prices on the next pricing call
     json(response, 200, { ok: true });
@@ -2163,6 +2193,9 @@ const server = http.createServer(async (request, response) => {
     }
     row.status = body.approved ? "approved" : "rejected";
     row.decided_by = who.email;
+    // admin.py's ApprovalDecideRequest: `note` is optional and defaults to "".
+    row.note = typeof body.note === "string" ? body.note : "";
+    state.approvalDecisions.push({ id: row.id, approved: Boolean(body.approved), note: body.note });
     json(response, 200, { approval: row });
     return;
   }

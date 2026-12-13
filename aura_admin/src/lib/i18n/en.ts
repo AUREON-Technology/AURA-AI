@@ -77,8 +77,8 @@ export const en = {
   "pricing.saleTitle": "Start a sale",
   "pricing.saleWord": "start",
   "pricing.percent": "Percentage off (1 to 90)",
-  "pricing.starts": "Starts",
-  "pricing.ends": "Ends",
+  "pricing.startsIn": "Starts ({zone})",
+  "pricing.endsIn": "Ends ({zone})",
   "pricing.percentInvalid": "Enter a whole percentage from 1 to 90. For more, set the plan by hand.",
   "pricing.windowInvalid": "Pick a start and an end, with the end after the start.",
   "pricing.cancelSale": "Cancel sale",
@@ -133,6 +133,14 @@ export const en = {
   "route.errorRef": "Reference for a report: {digest}",
   "route.retry": "Try again",
   "route.home": "Go to the overview",
+  "notFound.title": "This page does not exist",
+  "notFound.body": "The address may be mistyped, or the page has moved. Everything in the console is reachable from the overview.",
+  "stepUp.title": "Fresh sign-in",
+  "stepUp.working": "Finishing the sign-in…",
+  "stepUp.done": "Signed in. This window closes by itself; if it stays open, close it and go back to the console.",
+  "stepUp.failed": "Google did not return a sign-in. Close this window and try the change again in the console.",
+  "stepUp.noOpener":
+    "This window was not opened by the console, so there is nothing to hand the sign-in to. Close it and start the change from the console.",
   "confirm.mismatch": "Type {text} to confirm. This writes an audit event.",
   "confirm.auditNote": "This writes an audit event.",
   "confirm.typeLabel": "Type {text}",
@@ -166,6 +174,12 @@ export const en = {
   "login.devMock": "Developer mock login",
   "login.superMock": "SuperAdmin mock login",
   "login.fine": "Confirmed changes made here write an audit event.",
+  "login.signingIn": "Signing in…",
+  "login.googleLoading": "Loading Google sign-in…",
+  "login.googleFailed":
+    "Google sign-in did not load. Check your connection, or whether something blocks accounts.google.com, then reload this page.",
+  "login.googleMissing":
+    "Google sign-in is not set up for this console (no Google client ID in its build), so nobody can sign in here yet. Whoever deploys the console can add it.",
   // One text with the login route's 403 message (src/lib/session.ts).
   "login.roleRequired": CONSOLE_ROLE_MESSAGE,
 
@@ -317,6 +331,11 @@ export const en = {
   "approvals.rejectLabel": "Reject {id}",
   "approvals.rejectWord": "reject",
   "approvals.superAdminDecides": "SuperAdmin decides",
+  "approvals.approveTitle": "Approve “{summary}”",
+  "approvals.rejectTitle": "Reject “{summary}”",
+  "approvals.noteLabel": "Reason (optional)",
+  "approvals.notePlaceholderApprove": "What you checked, for whoever reads the audit log",
+  "approvals.notePlaceholderReject": "Why, so whoever asked knows what to change",
 
   // Audit
   "audit.sub": "Append-only. Arguments are digests, never verbatim user content.",

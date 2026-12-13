@@ -127,7 +127,7 @@ export function CommandPalette({ me }: { me: Me }) {
                       aria-hidden="true"
                       className={cn(
                         "grid size-7 place-items-center rounded-sm border border-line transition-colors",
-                        selected ? "border-transparent bg-linear-135 from-brand to-brand-2 text-white" : "bg-surface-variant",
+                        selected ? "border-transparent bg-linear-135 from-brand-strong to-brand-2-strong text-white" : "bg-surface-variant",
                       )}
                     >
                       <ItemIcon className="size-4" />

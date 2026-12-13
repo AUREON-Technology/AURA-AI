@@ -203,6 +203,8 @@ export type Approval = {
   artefact_digest: string;
   expires_at: string | null;
   decided_by: string | null;
+  /** The decider's reason (admin.py ApprovalDecideRequest.note); "" when none was given. */
+  note?: string;
   payload?: Record<string, unknown>;
 };
 

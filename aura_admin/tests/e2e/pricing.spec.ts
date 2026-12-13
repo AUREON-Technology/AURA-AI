@@ -71,6 +71,37 @@ test("a sale runs, warns about store prices, and can be canceled", async ({ page
   await expect(sale).toContainText("Canceled");
 });
 
+// ADM-4: a datetime-local value has no zone. The labels name the browser's, which is the zone the
+// value is read in; what goes to the gateway is still UTC, and the table shows it back in that zone.
+test.describe("in Cairo", () => {
+  test.use({ timezoneId: "Africa/Cairo" });
+
+  test("the sale window is labelled with the time zone it is read in, and sent as UTC", async ({ page }) => {
+    await openAsSuper(page);
+    await page.getByRole("button", { name: "New sale" }).click();
+    await page.getByLabel("Percentage off (1 to 90)").fill("15");
+    // The short name is the one in force at the entered moment (Egypt has summer time).
+    const starts = page.getByLabel(/^Starts \(Africa\/Cairo, GMT\+\d\)$/);
+    const ends = page.getByLabel(/^Ends \(Africa\/Cairo, GMT\+\d\)$/);
+    await starts.fill("2030-01-10T10:00");
+    await ends.fill("2030-01-20T18:30");
+    await expect(page.getByText("Starts (Africa/Cairo, GMT+2)", { exact: true })).toBeVisible();
+    await expect(page.getByText("Ends (Africa/Cairo, GMT+2)", { exact: true })).toBeVisible();
+
+    const sent = page.waitForRequest(
+      (request) => request.method() === "POST" && request.url().endsWith("/api/v3/admin/pricing/sales"),
+    );
+    await confirm(page, "start");
+    const body = (await sent).postDataJSON();
+    expect(body.starts_at).toBe("2030-01-10T08:00:00.000Z");
+    expect(body.ends_at).toBe("2030-01-20T16:30:00.000Z");
+
+    const sale = page.getByRole("row").filter({ hasText: "15%" });
+    await expect(sale).toContainText("Jan 10, 2030, 10:00 AM GMT+2");
+    await expect(sale).toContainText("Jan 20, 2030, 06:30 PM GMT+2");
+  });
+});
+
 test("a 95% discount is refused; a 20% one is set and removed", async ({ page }) => {
   await openAsSuper(page);
   await page.getByLabel("Workspace ID").fill("ws-nile");

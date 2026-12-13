@@ -117,7 +117,8 @@
     });
     article.appendChild(list);
 
-    var cta = el("a", "tag", paid ? "Get " + planName(plan.id) + " in the app" : "Start free in the app");
+    // The page's call to action: the site's button (.btn, install.css), not a small tag (WEB-2).
+    var cta = el("a", "btn plan-cta", paid ? "Get " + planName(plan.id) + " in the app" : "Start free in the app");
     cta.href = "/app/";
     article.appendChild(cta);
     return article;

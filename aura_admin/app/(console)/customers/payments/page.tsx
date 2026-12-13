@@ -13,7 +13,8 @@ import { Table, TableBody, TableCell, TableEmpty, TableHead, TableHeader, TableR
 import { api, fetchMe } from "@/lib/api";
 import { useI18n } from "@/lib/i18n/context";
 import type { MessageKey } from "@/lib/i18n";
-import { day, methodText, paymentTone } from "@/lib/payments";
+import { formatMoment } from "@/lib/dates";
+import { methodText, paymentTone } from "@/lib/payments";
 import type { PaymentHistory, PaymentRow } from "@/lib/types";
 
 // WP-11 (FR-052): one workspace's payment history, newest first. Read-only; the route
@@ -44,7 +45,7 @@ function PricingCell({ payment }: { payment: PaymentRow }) {
 }
 
 function History() {
-  const { t, errorText } = useI18n();
+  const { t, errorText, lang } = useI18n();
   const workspaceId = useSearchParams().get("workspace") ?? "";
   const [allowed, setAllowed] = useState<boolean | null>(null);
   const [rows, setRows] = useState<PaymentRow[]>([]);
@@ -126,7 +127,7 @@ function History() {
               {rows.map((row) => (
                 <TableRow key={row.id} data-testid="payment-row">
                   <TableCell>
-                    <div>{day(row.created_at)}</div>
+                    <div>{formatMoment(row.created_at, lang)}</div>
                     <code className="text-[11px] text-muted">{row.id}</code>
                   </TableCell>
                   <TableCell>
@@ -153,8 +154,8 @@ function History() {
                     <code className="text-xs">{row.reference ?? "—"}</code>
                   </TableCell>
                   <TableCell className="text-[12px] text-muted">
-                    {row.paid_at ? <div>{t("customers.pay.paidOn", { date: day(row.paid_at) })}</div> : null}
-                    {row.expires_at ? <div>{t("customers.pay.expiresOn", { date: day(row.expires_at) })}</div> : null}
+                    {row.paid_at ? <div>{t("customers.pay.paidOn", { date: formatMoment(row.paid_at, lang) })}</div> : null}
+                    {row.expires_at ? <div>{t("customers.pay.expiresOn", { date: formatMoment(row.expires_at, lang) })}</div> : null}
                     {!row.paid_at && !row.expires_at ? "—" : null}
                   </TableCell>
                   <TableCell>
