@@ -9855,4 +9855,15 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String get coreUnreachableChecking => 'بنشوف…';
+
+  @override
+  String get chatServerApprovalsPreviewFailed =>
+      'مش قادرين نعرض الإجراء ده هيعمل إيه دلوقتي، فمينفعش توافق عليه من هنا. تقدر ترفضه.';
+
+  @override
+  String get agentTaskDeclinedByYou =>
+      'انت رفضت الإجراءات الموقوفة، فالمهمة اتوقفت.';
+
+  @override
+  String get agentTaskDeniedSnack => 'اترفض. المهمة اتوقفت.';
 }

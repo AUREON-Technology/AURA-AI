@@ -9858,4 +9858,15 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get coreUnreachableChecking => 'Checking…';
+
+  @override
+  String get chatServerApprovalsPreviewFailed =>
+      'AURA can\'t show what this would do right now, so it can\'t be approved from here. You can still decline it.';
+
+  @override
+  String get agentTaskDeclinedByYou =>
+      'You declined the held actions, so the task was stopped.';
+
+  @override
+  String get agentTaskDeniedSnack => 'Declined. The task was stopped.';
 }

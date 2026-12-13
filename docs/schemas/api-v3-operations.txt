@@ -96,6 +96,7 @@ GET /api/v3/agents/tasks/{task_id}/artifact  query=-  body=-  ok=200=object
 GET /api/v3/agents/{agent_id}  query=-  body=-  ok=200=object
 GET /api/v3/approvals  query=cursor,limit,since,status,tool,until  body=-  ok=200=object
 GET /api/v3/approvals/{approval_id}  query=-  body=-  ok=200=object
+GET /api/v3/approvals/{approval_id}/preview  query=-  body=-  ok=200=object
 GET /api/v3/capabilities  query=-  body=-  ok=200=untyped
 GET /api/v3/chat/runs/{run_id}  query=-  body=-  ok=200=object
 GET /api/v3/chat/runs/{run_id}/events  query=after,limit,wait_s  body=-  ok=200=object

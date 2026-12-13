@@ -36,7 +36,7 @@ import json
 import secrets
 from dataclasses import dataclass, replace
 from datetime import datetime, timedelta, timezone
-from typing import Any, Mapping, Sequence
+from typing import Any, Callable, Mapping, Sequence
 
 from ..domain.approvals import ApprovalStatus, ToolApproval
 from ..domain.errors import ConfirmationInvalidError
@@ -350,6 +350,33 @@ class PendingConfirmationStore:
             host_device_id=record.get("host_device_id") or None,
             custom_agent_id=record.get("custom_agent_id") or None,
         )
+
+    async def describe(
+        self, approval_ids: Sequence[str], *, user_id: str, session_id: str | None,
+        summarize: Callable[[str, Mapping[str, Any]], Mapping[str, Any]],
+    ) -> list[dict[str, Any]]:
+        """What each named held call would do, for a device that never received the turn (AP-03).
+
+        Read-only, with :meth:`peek`'s owner and session checks. Returns one entry per id --
+        ``{approval_id, tool, **summarize(tool, arguments)}`` -- ``summarize`` is the caller's
+        one-line description (``tools.confirmation_summary.describe_pending_call``, passed in so this
+        engine does not depend on ``tools``), never the raw arguments. Nothing is consumed or
+        executable from here.
+        """
+        token, nonces, record, by_nonce = await self._load(
+            approval_ids, user_id=user_id, session_id=session_id
+        )
+        steps = {s.id.value: s for s in _plan_from_dict(record["plan"]).steps}
+        out: list[dict[str, Any]] = []
+        for nonce in nonces:
+            entry = by_nonce[nonce]
+            step = steps.get(str(entry.get("step_id")))
+            out.append({
+                "approval_id": f"{_ID_PREFIX}.{token}.{nonce}",
+                "tool": entry["tool"],
+                **summarize(entry["tool"], dict(step.arguments) if step else {}),
+            })
+        return out
 
     async def claim(
         self,

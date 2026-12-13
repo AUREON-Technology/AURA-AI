@@ -119,6 +119,45 @@ class TestCancelRevokesTheHeldApproval:
             still = client.get(f"/api/v3/approvals/{kept_approval}", headers=AUTH_A).json()
             assert still["status"] == "pending", still
 
+    def test_stopping_an_approved_task_still_in_the_queue_revokes_its_holds(self, container) -> None:
+        """AP-04: approving requeues the task with its approved ids in the stored request and no
+        ``pending_tool_calls``; stopping it before a worker claims them used to leave them live."""
+        ran = _Ran()
+        with TestClient(_app(container)) as client:
+            task = _held(client, container, ran, target="QUEUED")
+            approval = task["result"]["pending_tool_calls"][0]["approval_id"]
+            store = container.agent_task_store
+
+            async def approve_then_stop() -> None:
+                current = await store.get("alice", task["id"])
+                assert current is not None
+                spec = await store.spec(current.owner, current.id)
+                await store.set_spec(current.owner, current.id, {**spec, "approval_ids": [approval]})
+                queued = current.with_(status=TaskStatus.QUEUED, result=None)
+                await store.save(queued)
+                after = await container.task_queue.cancel(queued)
+                assert after.status == TaskStatus.CANCELLED
+
+            asyncio.run(approve_then_stop())
+
+            row = client.get(f"/api/v3/approvals/{approval}", headers=AUTH_A).json()
+            assert row["status"] == "rejected", row
+            late = client.post("/api/v3/chat", headers=AUTH_A, json={"message": "yes", "approval_ids": [approval]})
+            assert late.status_code == 409, late.text
+        assert "QUEUED" not in ran.targets
+
+    def test_declining_a_held_call_reads_as_declined_not_as_a_closed_window(self, container) -> None:
+        """AP-05: a refusal through ``/approvals/{id}/reject`` must not surface as a retryable timeout."""
+        ran = _Ran()
+        with TestClient(_app(container)) as client:
+            task = _held(client, container, ran, target="NO")
+            approval = task["result"]["pending_tool_calls"][0]["approval_id"]
+            assert client.post(f"/api/v3/approvals/{approval}/reject", headers=AUTH_A).status_code == 200
+            after = client.get(f"{TASKS}/{task['id']}", headers=AUTH_A).json()["task"]
+        assert after["status"] == "cancelled", after
+        assert after["error"]["kind"] == "approval_rejected" and after["error"]["retryable"] is False
+        assert ran.targets == []
+
     def test_stop_all_revokes_every_held_approval_too(self, container) -> None:
         ran = _Ran()
         with TestClient(_app(container)) as client:

@@ -16605,6 +16605,24 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Checking…'**
   String get coreUnreachableChecking;
+
+  /// Server-held approvals banner (AP-03): the preview of the held calls could not be loaded; Approve stays off.
+  ///
+  /// In en, this message translates to:
+  /// **'AURA can\'t show what this would do right now, so it can\'t be approved from here. You can still decline it.'**
+  String get chatServerApprovalsPreviewFailed;
+
+  /// Task detail (AP-05): reason shown on a task whose held call the person refused.
+  ///
+  /// In en, this message translates to:
+  /// **'You declined the held actions, so the task was stopped.'**
+  String get agentTaskDeclinedByYou;
+
+  /// Task detail (AP-06): snackbar after Deny on a held call.
+  ///
+  /// In en, this message translates to:
+  /// **'Declined. The task was stopped.'**
+  String get agentTaskDeniedSnack;
 }
 
 class _AppLocalizationsDelegate

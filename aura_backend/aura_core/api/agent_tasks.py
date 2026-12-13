@@ -246,6 +246,21 @@ def register_agent_task_ops(
             )
         return next(iter(keys), None)
 
+    async def _refused_by_person(task: AgentTask, ids: list[str]) -> bool:
+        """Whether the ledger records the hold behind ``ids`` as refused. Anything unknown is ``False``."""
+        ledger = getattr(container, "approval_ledger", None)
+        if ledger is None:
+            return False
+        try:
+            from ..domain.approvals import ApprovalStatus
+            from ..domain.identifiers import UserId
+
+            row = await ledger.get(UserId(task.owner), ids[0])
+            return row is not None and row.status is ApprovalStatus.REJECTED
+        except Exception:
+            logger.debug("could not read a task's approval record", exc_info=True)
+            return False
+
     async def _hold_expired(task: AgentTask) -> AgentTask:
         """AG-015: a task is ``awaiting_approval`` only while the hold behind it exists. The task
         record outlives the hold (7 days against ``AGENT_TASKS_APPROVAL_TTL_S``), so once the
@@ -273,6 +288,19 @@ def register_agent_task_ops(
             logger.debug("could not check a task's hold", exc_info=True)
             return task
         now = _now()
+        if await _refused_by_person(task, ids):
+            # AP-05: the person said no (``POST /approvals/{id}/reject``); that is not a closed
+            # window, and nothing is worth retrying.
+            refused = task.with_(
+                status=TaskStatus.CANCELLED, finished_at=now, updated_at=now,
+                error={"kind": "approval_rejected", "retryable": False, "details": {},
+                       "message": "you declined the held actions, so the task was stopped"},
+            )
+            try:
+                await store.save(refused)
+            except Exception:
+                logger.debug("could not persist a refused approval", exc_info=True)
+            return refused
         expired = task.with_(
             status=TaskStatus.FAILED, finished_at=now, updated_at=now,
             error={"kind": "approval_expired", "retryable": True, "details": {},
