@@ -201,8 +201,8 @@ Every route the production gateway (`aura_service.app`) mounts, and where the Fl
 | POST | `/api/v3/auth/revoke` | `aura_client/lib/core/auth/desktop_devices_client.dart:41`, `aura_client/lib/core/auth/desktop_devices_client.dart:82` (+1) | `aura_admin/app/api/auth/login/route.ts:10`, `aura_admin/app/api/auth/logout/route.ts:25` | — | called |  |
 | POST | `/api/v3/auth/token` | `aura_client/lib/core/auth/desktop_oauth_client_io.dart:91`, `aura_client/lib/core/auth/platform_login_support.dart:19` (+12) | — | — | called |  |
 | POST | `/api/v3/auth/web/token` | `aura_client/lib/core/auth/token_manager.dart:747`, `aura_client/lib/core/auth/token_manager.dart:753` | `aura_admin/app/api/auth/login/route.ts:38` | — | called |  |
-| POST | `/api/v3/automation/analyze-email` | `aura_client/lib/features/automations/data/automation_repository.dart:278` | — | — | called |  |
-| POST | `/api/v3/automation/analyze-issue` | `aura_client/lib/features/automations/data/automation_repository.dart:317` | — | — | called |  |
+| POST | `/api/v3/automation/analyze-email` | `aura_client/lib/features/automations/data/automation_repository.dart:289` | — | — | called |  |
+| POST | `/api/v3/automation/analyze-issue` | `aura_client/lib/features/automations/data/automation_repository.dart:329` | — | — | called |  |
 | POST | `/api/v3/billing/apple/notify` | — | — | — | none | server-only: App Store Server Notifications V2 (SaaS P1-D2) |
 | POST | `/api/v3/billing/fawry/notify` | — | — | — | none | server-only: Fawry's server notification (SaaS P1-D1) |
 | POST | `/api/v3/billing/google/notify` | — | — | — | none | server-only: Play RTDN via Pub/Sub push (SaaS P1-D2) |
@@ -356,7 +356,7 @@ Every route the production gateway (`aura_service.app`) mounts, and where the Fl
 | GET | `/api/v3/turns/{turn_id}/usage` | — | — | — | none | to wire: usage by turn id (read it later); the app already gets the same numbers inline on /chat and the stream's done frame |
 | GET | `/api/v3/usage/summary` | `aura_client/lib/features/engineering/data/usage_repository.dart:9`, `aura_client/lib/features/engineering/data/usage_repository.dart:137` | — | — | called |  |
 | GET | `/api/v3/usage/turns` | `aura_client/lib/features/engineering/data/usage_repository.dart:155` | — | — | called |  |
-| WS | `/api/v3/voice/live` | `aura_client/lib/core/ai/voice/live/live_voice_protocol.dart:1`, `aura_client/lib/core/ai/voice/live/live_voice_socket.dart:21` (+2) | — | — | called |  |
+| WS | `/api/v3/voice/live` | `aura_client/lib/core/ai/voice/live/live_voice_protocol.dart:1`, `aura_client/lib/core/ai/voice/live/live_voice_socket.dart:30` (+2) | — | — | called |  |
 | POST | `/api/v3/voice/speak` | `aura_client/lib/core/ai/voice/speech_text.dart:1`, `aura_client/lib/core/ai/voice/voice_client.dart:17` (+1) | — | — | called |  |
 | POST | `/api/v3/voice/task` | `aura_client/lib/core/ai/voice/voice_client.dart:116`, `aura_client/lib/core/ai/voice/voice_task.dart:1` | — | — | called |  |
 | POST | `/api/v3/voice/transcribe` | `aura_client/lib/core/ai/voice/voice_client.dart:80`, `aura_client/lib/features/chat/presentation/widgets/voice_recorder_button.dart:18` | — | — | called |  |
