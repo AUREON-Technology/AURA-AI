@@ -2777,5 +2777,8 @@
   "codePairServerProblem": "تعذّر على الخادم الموافقة على هذا الكمبيوتر الآن. حاول مرة أخرى بعد قليل.",
   "codeAutoApproveBody": "يعدّل Aura الملفات دون أن يسألك.",
   "codeCopyPairCode": "انسخ الرمز",
-  "codeGetPairCode": "احصل على رمز ربط"
+  "codeGetPairCode": "احصل على رمز ربط",
+  "codeProjectUpdatedJustNow": "تم التحديث الآن",
+  "codeProjectUpdatedYesterday": "تم التحديث أمس",
+  "codeNoProjectsMatchHint": "جرّب اسمًا آخر، أو امسح البحث."
 }

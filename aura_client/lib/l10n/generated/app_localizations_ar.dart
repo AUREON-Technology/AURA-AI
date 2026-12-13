@@ -9944,4 +9944,13 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String get codeGetPairCode => 'احصل على رمز ربط';
+
+  @override
+  String get codeProjectUpdatedJustNow => 'تم التحديث الآن';
+
+  @override
+  String get codeProjectUpdatedYesterday => 'تم التحديث أمس';
+
+  @override
+  String get codeNoProjectsMatchHint => 'جرّب اسمًا آخر، أو امسح البحث.';
 }

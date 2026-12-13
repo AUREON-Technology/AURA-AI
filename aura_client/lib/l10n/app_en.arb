@@ -10670,5 +10670,11 @@
   "codeCopyPairCode": "Copy code",
   "@codeCopyPairCode": {"description": "Phone Code screens (navy redesign)"},
   "codeGetPairCode": "Get a pairing code",
-  "@codeGetPairCode": {"description": "Phone Code screens (navy redesign)"}
+  "@codeGetPairCode": {"description": "Phone Code screens (navy redesign)"},
+  "codeProjectUpdatedJustNow": "Updated just now",
+  "@codeProjectUpdatedJustNow": {"description": "Phone Code screens (navy redesign)"},
+  "codeProjectUpdatedYesterday": "Updated yesterday",
+  "@codeProjectUpdatedYesterday": {"description": "Phone Code screens (navy redesign)"},
+  "codeNoProjectsMatchHint": "Try another name, or clear the search.",
+  "@codeNoProjectsMatchHint": {"description": "Phone Code screens (navy redesign)"}
 }

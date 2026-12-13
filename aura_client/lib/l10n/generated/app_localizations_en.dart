@@ -9947,4 +9947,14 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get codeGetPairCode => 'Get a pairing code';
+
+  @override
+  String get codeProjectUpdatedJustNow => 'Updated just now';
+
+  @override
+  String get codeProjectUpdatedYesterday => 'Updated yesterday';
+
+  @override
+  String get codeNoProjectsMatchHint =>
+      'Try another name, or clear the search.';
 }

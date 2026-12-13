@@ -16761,6 +16761,24 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Get a pairing code'**
   String get codeGetPairCode;
+
+  /// Phone Code screens (navy redesign)
+  ///
+  /// In en, this message translates to:
+  /// **'Updated just now'**
+  String get codeProjectUpdatedJustNow;
+
+  /// Phone Code screens (navy redesign)
+  ///
+  /// In en, this message translates to:
+  /// **'Updated yesterday'**
+  String get codeProjectUpdatedYesterday;
+
+  /// Phone Code screens (navy redesign)
+  ///
+  /// In en, this message translates to:
+  /// **'Try another name, or clear the search.'**
+  String get codeNoProjectsMatchHint;
 }
 
 class _AppLocalizationsDelegate
