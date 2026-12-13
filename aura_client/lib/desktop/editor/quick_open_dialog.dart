@@ -1,11 +1,14 @@
 /// Quick open dialog for Desktop IDE.
 ///
-/// Ctrl+P fuzzy file finder.
+/// Ctrl/Cmd+P fuzzy file finder. IDE-4: it is finished from the keyboard too -- Up and Down move
+/// the highlighted result, Enter opens it and Escape closes the dialog.
 library;
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:aura_client/core/design_system/design_system.dart';
+import 'package:aura_client/desktop/shell/desktop_commands.dart' show modifierLabel;
 import 'package:aura_client/desktop/workspace/workspace_file_service.dart';
 import 'package:aura_client/l10n/l10n.dart';
 
@@ -61,6 +64,11 @@ class _QuickOpenDialogState extends ConsumerState<QuickOpenDialog> {
   List<String> _filteredFiles = const [];
   bool _loading = true;
 
+  /// Index into [_filteredFiles] of the result Enter opens. Back to the best match whenever the
+  /// list changes.
+  int _highlighted = 0;
+  final _highlightedKey = GlobalKey();
+
   @override
   void initState() {
     super.initState();
@@ -80,9 +88,10 @@ class _QuickOpenDialogState extends ConsumerState<QuickOpenDialog> {
       if (!mounted) return;
       setState(() {
         _files = files;
-        _filteredFiles = files;
         _loading = false;
       });
+      // Typed while the walk ran: filter what arrived by it rather than showing everything.
+      _filterFiles(_query);
     } catch (_) {
       if (!mounted) return;
       setState(() {
@@ -106,7 +115,36 @@ class _QuickOpenDialogState extends ConsumerState<QuickOpenDialog> {
           ..sort((a, b) => b.score.compareTo(a.score));
         _filteredFiles = matches.map((m) => m.text).take(50).toList();
       }
+      _highlighted = 0;
     });
+  }
+
+  void _moveHighlight(int by) {
+    if (_filteredFiles.isEmpty) return;
+    final next = (_highlighted + by).clamp(0, _filteredFiles.length - 1);
+    if (next == _highlighted) return;
+    setState(() => _highlighted = next);
+    // Keep it on screen: the list shows a few rows of up to fifty.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      final target = _highlightedKey.currentContext;
+      if (target == null || !target.mounted) return;
+      Scrollable.ensureVisible(
+        target,
+        alignmentPolicy: by > 0
+            ? ScrollPositionAlignmentPolicy.keepVisibleAtEnd
+            : ScrollPositionAlignmentPolicy.keepVisibleAtStart,
+      );
+    });
+  }
+
+  void _open(String file) {
+    Navigator.of(context).pop();
+    widget.onOpenFile(file);
+  }
+
+  void _openHighlighted() {
+    if (_loading || _filteredFiles.isEmpty) return;
+    _open(_filteredFiles[_highlighted.clamp(0, _filteredFiles.length - 1)]);
   }
 
   @override
@@ -137,20 +175,34 @@ class _QuickOpenDialogState extends ConsumerState<QuickOpenDialog> {
                     Icon(Icons.search, color: palette.textSecondary, size: 20),
                     const SizedBox(width: AuraSpacing.md),
                     Expanded(
-                      child: TextField(
-                        controller: _controller,
-                        autofocus: true,
-                        onChanged: _filterFiles,
-                        style: Theme.of(context).textTheme.bodyLarge,
-                        decoration: InputDecoration(
-                          border: InputBorder.none,
-                          hintText: context.l10n.editorQuickOpenHint,
-                          isDense: true,
+                      // Closer to the field than the app's text-editing shortcuts, so Up and Down
+                      // move through the results instead of the caret.
+                      child: CallbackShortcuts(
+                        bindings: {
+                          const SingleActivator(LogicalKeyboardKey.arrowDown): () => _moveHighlight(1),
+                          const SingleActivator(LogicalKeyboardKey.arrowUp): () => _moveHighlight(-1),
+                          const SingleActivator(LogicalKeyboardKey.pageDown): () => _moveHighlight(10),
+                          const SingleActivator(LogicalKeyboardKey.pageUp): () => _moveHighlight(-10),
+                          const SingleActivator(LogicalKeyboardKey.escape): () => Navigator.of(context).maybePop(),
+                        },
+                        child: TextField(
+                          key: const Key('quick-open-field'),
+                          controller: _controller,
+                          autofocus: true,
+                          onChanged: _filterFiles,
+                          onSubmitted: (_) => _openHighlighted(),
+                          style: Theme.of(context).textTheme.bodyLarge,
+                          decoration: InputDecoration(
+                            border: InputBorder.none,
+                            hintText: context.l10n.editorQuickOpenHint,
+                            isDense: true,
+                          ),
                         ),
                       ),
                     ),
                     Text(
-                      'Ctrl+P',
+                      // The key it is bound to in desktop_shortcuts.dart: Cmd on macOS.
+                      context.l10n.editorQuickOpenShortcut('${modifierLabel(Theme.of(context).platform)}+P'),
                       style: TextStyle(
                         color: palette.textDisabled,
                         fontSize: 11,
@@ -172,13 +224,13 @@ class _QuickOpenDialogState extends ConsumerState<QuickOpenDialog> {
                     itemCount: _filteredFiles.length,
                     itemBuilder: (context, index) {
                       final file = _filteredFiles[index];
+                      final highlighted = index == _highlighted;
                       return _FileItem(
+                        key: highlighted ? _highlightedKey : null,
                         file: file,
                         query: _query,
-                        onTap: () {
-                          Navigator.of(context).pop();
-                          widget.onOpenFile(file);
-                        },
+                        highlighted: highlighted,
+                        onTap: () => _open(file),
                         palette: palette,
                         ideDensity: ideDensity,
                       );
@@ -205,8 +257,10 @@ class _QuickOpenDialogState extends ConsumerState<QuickOpenDialog> {
 
 class _FileItem extends StatelessWidget {
   const _FileItem({
+    super.key,
     required this.file,
     required this.query,
+    required this.highlighted,
     required this.onTap,
     required this.palette,
     required this.ideDensity,
@@ -214,45 +268,54 @@ class _FileItem extends StatelessWidget {
 
   final String file;
   final String query;
+
+  /// The result Enter would open.
+  final bool highlighted;
   final VoidCallback onTap;
   final AuraPalette palette;
   final AuraIdeDensity ideDensity;
 
   @override
   Widget build(BuildContext context) {
-    return InkWell(
-      onTap: onTap,
-      child: Padding(
-        padding: EdgeInsets.symmetric(
-          horizontal: ideDensity.spacingScale * AuraSpacing.lg,
-          vertical: ideDensity.spacingScale * AuraSpacing.sm,
-        ),
-        child: Row(
-          children: [
-            Icon(
-              _getFileIcon(file),
-              size: 16,
-              color: palette.textSecondary,
+    return Semantics(
+      selected: highlighted,
+      child: Material(
+        color: highlighted ? palette.surfaceVariant : Colors.transparent,
+        child: InkWell(
+          onTap: onTap,
+          child: Padding(
+            padding: EdgeInsets.symmetric(
+              horizontal: ideDensity.spacingScale * AuraSpacing.lg,
+              vertical: ideDensity.spacingScale * AuraSpacing.sm,
             ),
-            const SizedBox(width: AuraSpacing.md),
-            Expanded(
-              child: Text.rich(
-                _highlightMatch(
-                  file,
-                  query,
-                  baseStyle: TextStyle(color: palette.textPrimary, fontFamily: AuraTypography.monoFamily, fontFamilyFallback: AuraTypography.monoFallback, fontSize: 13),
-                  matchStyle: TextStyle(
-                    color: palette.brand,
-                    fontFamily: AuraTypography.monoFamily,
-                    fontFamilyFallback: AuraTypography.monoFallback,
-                    fontSize: 13,
-                    fontWeight: FontWeight.w700,
+            child: Row(
+              children: [
+                Icon(
+                  _getFileIcon(file),
+                  size: 16,
+                  color: palette.textSecondary,
+                ),
+                const SizedBox(width: AuraSpacing.md),
+                Expanded(
+                  child: Text.rich(
+                    _highlightMatch(
+                      file,
+                      query,
+                      baseStyle: TextStyle(color: palette.textPrimary, fontFamily: AuraTypography.monoFamily, fontFamilyFallback: AuraTypography.monoFallback, fontSize: 13),
+                      matchStyle: TextStyle(
+                        color: palette.brand,
+                        fontFamily: AuraTypography.monoFamily,
+                        fontFamilyFallback: AuraTypography.monoFallback,
+                        fontSize: 13,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                    overflow: TextOverflow.ellipsis,
                   ),
                 ),
-                overflow: TextOverflow.ellipsis,
-              ),
+              ],
             ),
-          ],
+          ),
         ),
       ),
     );

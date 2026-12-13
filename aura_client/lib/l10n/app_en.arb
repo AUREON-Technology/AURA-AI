@@ -10731,5 +10731,7 @@
   "settingsEditProfile": "Edit profile",
   "@settingsEditProfile": {"description": "Settings: line under the name in the profile header"},
   "settingsSectionAppearanceTheme": "Theme",
-  "@settingsSectionAppearanceTheme": {"description": "Appearance page: heading over the light, dark and system choices"}
+  "@settingsSectionAppearanceTheme": {"description": "Appearance page: heading over the light, dark and system choices"},
+  "editorQuickOpenShortcut": "Quick open ({shortcut})",
+  "@editorQuickOpenShortcut": {"description": "IDE quick open: label beside the search field naming the shortcut that opens it (Ctrl+P, or Cmd+P on macOS)", "placeholders": {"shortcut": {"type": "String", "example": "Ctrl+P"}}}
 }

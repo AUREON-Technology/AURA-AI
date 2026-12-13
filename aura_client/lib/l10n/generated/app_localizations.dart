@@ -17031,6 +17031,12 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Theme'**
   String get settingsSectionAppearanceTheme;
+
+  /// IDE quick open: label beside the search field naming the shortcut that opens it (Ctrl+P, or Cmd+P on macOS)
+  ///
+  /// In en, this message translates to:
+  /// **'Quick open ({shortcut})'**
+  String editorQuickOpenShortcut(String shortcut);
 }
 
 class _AppLocalizationsDelegate

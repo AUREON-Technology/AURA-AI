@@ -10091,4 +10091,9 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String get settingsSectionAppearanceTheme => 'الألوان';
+
+  @override
+  String editorQuickOpenShortcut(String shortcut) {
+    return 'فتح سريع ($shortcut)';
+  }
 }
