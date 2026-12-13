@@ -1,0 +1,158 @@
+{
+  "$description": "The one source of AURA's design tokens. design/tokens/build.mjs writes them into the Flutter app (aura_client/lib/core/design_system/generated/aura_design_tokens.dart) and the operator console (the generated regions of aura_admin/app/globals.css). Colours are #RRGGBB or #RRGGBBAA. Edit here, then run `node design/tokens/build.mjs`; `--check` fails when an output is out of date.",
+  "color": {
+    "aura": {
+      "dark": {
+        "background": "#0F0C1B",
+        "panel": "#17162B",
+        "surface": "#17162B",
+        "surfaceVariant": "#221F3B",
+        "border": "#94A3B81F",
+        "textPrimary": "#F8FAFC",
+        "textSecondary": "#94A3B8",
+        "textDisabled": "#7C8BA1",
+        "brand": "#6366F1",
+        "brandOnSurfaceText": "#818CF8",
+        "onBrand": "#FFFFFF",
+        "brandFill": "#4F46E5",
+        "onSuccess": "#0F0C1B",
+        "onDanger": "#0F0C1B",
+        "success": "#10B981",
+        "warning": "#F59E0B",
+        "danger": "#F87171",
+        "info": "#38BDF8",
+        "pending": "#C4B5FD"
+      },
+      "light": {
+        "background": "#F8FAFC",
+        "panel": "#FFFFFF",
+        "surface": "#FFFFFF",
+        "surfaceVariant": "#F1F5F9",
+        "border": "#00000014",
+        "textPrimary": "#0F172A",
+        "textSecondary": "#334155",
+        "textDisabled": "#5B6B82",
+        "brand": "#6366F1",
+        "brandOnSurfaceText": "#4F46E5",
+        "onBrand": "#FFFFFF",
+        "brandFill": "#4F46E5",
+        "onSuccess": "#FFFFFF",
+        "onDanger": "#FFFFFF",
+        "success": "#047857",
+        "warning": "#B45309",
+        "danger": "#DC2626",
+        "info": "#0369A1",
+        "pending": "#6D28D9"
+      }
+    },
+    "engineer": {
+      "dark": {
+        "background": "#181818",
+        "panel": "#1A1A1A",
+        "surface": "#1E1E1E",
+        "surfaceVariant": "#242424",
+        "border": "#FFFFFF14",
+        "textPrimary": "#E4E4E4",
+        "textSecondary": "#A8A8A8",
+        "textDisabled": "#8C8C8C",
+        "brand": "#3170DC",
+        "brandOnSurfaceText": "#6BA1F5",
+        "onBrand": "#FFFFFF",
+        "brandFill": "#3170DC",
+        "onSuccess": "#181818",
+        "onDanger": "#181818",
+        "success": "#10B981",
+        "warning": "#F59E0B",
+        "danger": "#F87171",
+        "info": "#38BDF8",
+        "pending": "#C4B5FD"
+      },
+      "light": {
+        "background": "#F3F3F3",
+        "panel": "#F8F8F8",
+        "surface": "#FFFFFF",
+        "surfaceVariant": "#ECECEC",
+        "border": "#0000001F",
+        "textPrimary": "#1F1F1F",
+        "textSecondary": "#454545",
+        "textDisabled": "#616161",
+        "brand": "#3170DC",
+        "brandOnSurfaceText": "#1D58B8",
+        "onBrand": "#FFFFFF",
+        "brandFill": "#3170DC",
+        "onSuccess": "#FFFFFF",
+        "onDanger": "#FFFFFF",
+        "success": "#047857",
+        "warning": "#9A4A08",
+        "danger": "#C42020",
+        "info": "#0369A1",
+        "pending": "#6D28D9"
+      }
+    }
+  },
+  "gradient": {
+    "aura": {
+      "dark": {
+        "brand": ["#6366F1", "#8B5CF6"],
+        "glass": ["#6366F11F", "#8B5CF60A"],
+        "userBubble": ["#4F46E5", "#6D28D9"]
+      },
+      "light": {
+        "brand": ["#6366F1", "#8B5CF6"],
+        "glass": ["#6366F10F", "#8B5CF605"],
+        "userBubble": ["#4F46E5", "#6D28D9"]
+      }
+    },
+    "engineer": {
+      "dark": {
+        "brand": ["#3170DC", "#3170DC"],
+        "glass": ["#3170DC1F", "#3170DC0A"],
+        "userBubble": ["#3170DC", "#2A5FBA"]
+      },
+      "light": {
+        "brand": ["#3170DC", "#3170DC"],
+        "glass": ["#3170DC0F", "#3170DC05"],
+        "userBubble": ["#3170DC", "#2A5FBA"]
+      }
+    }
+  },
+  "console": {
+    "$description": "Values only the console uses (row hover, pill tints, shadows). Shared roles come from color.aura and are not repeated here.",
+    "dark": {
+      "bg-hover": "#2A2748",
+      "line-strong": "rgba(148, 163, 184, 0.26)",
+      "ok-text": "#10B981",
+      "warn-text": "#F59E0B",
+      "bad-text": "#FCA5A5",
+      "ok-soft": "rgba(16, 185, 129, 0.14)",
+      "warn-soft": "rgba(245, 158, 11, 0.14)",
+      "bad-soft": "rgba(248, 113, 113, 0.14)",
+      "brand-soft": "rgba(99, 102, 241, 0.16)",
+      "overlay": "rgba(8, 6, 18, 0.55)",
+      "shadow": "0 1px 2px rgba(0, 0, 0, 0.3), 0 8px 24px rgba(0, 0, 0, 0.18)",
+      "shadow-lg": "0 24px 64px rgba(0, 0, 0, 0.5)",
+      "glow": "0 6px 18px rgba(99, 102, 241, 0.45)",
+      "shimmer": "rgba(255, 255, 255, 0.06)"
+    },
+    "light": {
+      "bg-hover": "#E8EDF5",
+      "line-strong": "rgba(15, 23, 42, 0.16)",
+      "ok-text": "#065F46",
+      "warn-text": "#92400E",
+      "bad-text": "#B91C1C",
+      "ok-soft": "rgba(4, 120, 87, 0.1)",
+      "warn-soft": "rgba(180, 83, 9, 0.1)",
+      "bad-soft": "rgba(220, 38, 38, 0.08)",
+      "brand-soft": "rgba(99, 102, 241, 0.1)",
+      "overlay": "rgba(15, 23, 42, 0.32)",
+      "shadow": "0 1px 2px rgba(15, 23, 42, 0.05), 0 8px 24px rgba(15, 23, 42, 0.05)",
+      "shadow-lg": "0 24px 64px rgba(15, 23, 42, 0.18)",
+      "glow": "0 6px 18px rgba(99, 102, 241, 0.3)",
+      "shimmer": "rgba(15, 23, 42, 0.05)"
+    }
+  },
+  "spacing": { "xs": 4, "sm": 8, "md": 12, "lg": 16, "xl": 24, "xxl": 32, "xxxl": 48, "xxxxl": 64 },
+  "radius": { "sm": 8, "md": 12, "lg": 16, "xl": 24, "pill": 999 },
+  "elevation": { "none": 0, "low": 2, "medium": 6, "high": 12 },
+  "motion": { "fastMs": 120, "standardMs": 200, "emphasizedMs": 400 }
+}

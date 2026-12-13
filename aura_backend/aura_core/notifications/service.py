@@ -24,6 +24,14 @@ logger = logging.getLogger("aura.notifications")
 #: An email is sent from inside billing locks: a slow or silent SMTP host must not hold them
 #: (review F1#3). The thread finishes on its own; nobody waits for it.
 SEND_TIMEOUT_S = 10.0
+#: Where a store subscription is cancelled (D-BILL-3): the store, never AURA, stops its renewals.
+STORE_NAMES = {"apple": "the App Store", "google": "Google Play"}
+STORE_CANCEL_STEPS = {
+    "apple": "on your iPhone or iPad open Settings, tap your name, then Subscriptions, choose AURA "
+             "and tap Cancel Subscription.",
+    "google": "open the Google Play app, tap your profile picture, then Payments & subscriptions, "
+              "Subscriptions, choose AURA and tap Cancel subscription.",
+}
 
 
 def _egp(piastres: int) -> str:
@@ -67,12 +75,37 @@ class Notifier:
         ))
 
     async def receipt(self, to: str, workspace_name: str, plan_id: str, amount_piastres: int,
-                      paid_at: datetime | None, period_end: datetime | None, payment_id: str) -> None:
+                      paid_at: datetime | None, period_end: datetime | None, payment_id: str,
+                      *, credit_days: int | None = None, vat_rate_bp: int | None = None,
+                      discount_percent: int = 0) -> None:
+        """``credit_days``: the payment was for a reference a newer one replaced, so it did not
+        change the plan; it was applied as that many extra days (owner decision D-BILL-2).
+        ``vat_rate_bp``: the VAT the amount includes (WP-17, BR-040). The split is worked out from the
+        amount paid, so net + VAT is always exactly that amount."""
         name = _one_line(workspace_name, 60)
+        applied = (f"Applied as: {credit_days} extra day{'s' if credit_days != 1 else ''} on your current plan "
+                   "(this reference had been replaced by a newer one)\n") if credit_days is not None else ""
+        tax = ""
+        if vat_rate_bp:
+            net = (amount_piastres * 10_000 * 2 + (10_000 + vat_rate_bp)) // (2 * (10_000 + vat_rate_bp))
+            rate = f"{vat_rate_bp / 100:g}%"
+            tax = f"Net: {_egp(net)}\nVAT {rate}: {_egp(amount_piastres - net)}\n"
+        discount = f"Discount: {discount_percent}%\n" if discount_percent else ""
         await self._send(to, f"Your AURA receipt: {_egp(amount_piastres)}", "receipt", (
             f"Thank you. We received your payment for {name}.\n\n"
-            f"Plan: {_one_line(plan_id, 20)}\nAmount: {_egp(amount_piastres)}\n"
+            f"Plan: {_one_line(plan_id, 20)}\n{discount}{tax}Amount: {_egp(amount_piastres)}\n{applied}"
             f"Paid: {_date(paid_at)}\nPaid through: {_date(period_end)}\nReference: {payment_id}\n"
+        ))
+
+    async def price_change(self, to: str, workspace_name: str, plan_id: str, new_amount_piastres: int,
+                           effective_from: datetime) -> None:
+        """An increase existing subscribers pay from ``effective_from``, at least 30 days away (D-BILL-21)."""
+        name = _one_line(workspace_name, 60)
+        await self._send(to, f"A price change for {name} on AURA", "price_change", (
+            f"The price of your AURA {_one_line(plan_id, 20)} plan for {name} is changing.\n\n"
+            f"From your first renewal on or after {_date(effective_from)}, it will be "
+            f"{_egp(new_amount_piastres)} a month, VAT included. Until then nothing changes.\n"
+            "You can cancel at any time before that renewal and keep access to the end of your paid period.\n"
         ))
 
     async def renewal_due(self, to: str, workspace_name: str, amount_piastres: int,
@@ -82,6 +115,16 @@ class Notifier:
             f"Your AURA plan for {name} renews soon.\n\n"
             f"Pay {_egp(amount_piastres)} with Fawry reference {reference_number or '-'} at any Fawry "
             f"outlet, from a wallet, or in myFawry before {_date(expires_at)}.\n"
+        ))
+
+    async def renewal_due_link(self, to: str, workspace_name: str, amount_piastres: int,
+                               checkout_url: str | None, expires_at: datetime | None) -> None:
+        """A renewal paid on Paymob's hosted checkout: the link to pay it."""
+        name = _one_line(workspace_name, 60)
+        await self._send(to, f"Renew {name} on AURA", "renewal_due", (
+            f"Your AURA plan for {name} renews soon.\n\n"
+            f"Pay {_egp(amount_piastres)} by card or wallet before {_date(expires_at)}:\n"
+            f"{checkout_url or '-'}\n"
         ))
 
     async def past_due(self, to: str, workspace_name: str, grace_until: datetime | None) -> None:
@@ -100,6 +143,20 @@ class Notifier:
             f"{_date(grace_until)}; after that the workspace returns to the Free plan. Nothing is "
             "deleted.\n\nTo keep your plan, pay the way you did before and send the receipt to AURA "
             "support, who will record it.\n"
+        ))
+
+    async def store_subscription_on_delete(self, to: str, workspace_name: str, store: str) -> None:
+        """The workspace is being deleted while an App Store / Google Play subscription still runs
+        (owner decision D-BILL-3, FR-031): the store keeps charging until it is cancelled there."""
+        name = _one_line(workspace_name, 60)
+        store_name = STORE_NAMES.get(store, "your app store")
+        where = STORE_CANCEL_STEPS.get(store, "cancel it in the store where you bought it.")
+        await self._send(to, f"Cancel your subscription for {name} in {store_name}", "store_sub_on_delete", (
+            f"The team \"{name}\" is being deleted on AURA, but its subscription was bought through "
+            f"{store_name}. Deleting the team does not cancel it: the store keeps charging you until "
+            "you cancel it there.\n\n"
+            f"To cancel: {where}\n\n"
+            "Refunds for charges made by the store go through the store's own process.\n"
         ))
 
     async def sign_in_invite(self, to: str, inviter_email: str | None) -> None:

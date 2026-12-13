@@ -20,7 +20,8 @@ class AttachImageButton extends ConsumerWidget {
 
   const AttachImageButton({super.key, required this.conversationId, required this.enabled, this.pickFiles});
 
-  static Future<List<PlatformFile>> _platformPick() async {
+  /// The platform file picker for chat images. Also what the composer's slash menu uses.
+  static Future<List<PlatformFile>> platformPick() async {
     final picked = await FilePicker.platform.pickFiles(
       type: FileType.custom,
       allowedExtensions: kChatImageExtensions,
@@ -50,38 +51,48 @@ class AttachImageButton extends ConsumerWidget {
     return IconButton(
       tooltip: full ? context.l10n.chatImageLimitReached : context.l10n.chatAttachImage,
       icon: const Icon(Icons.image_outlined),
-      onPressed: !enabled || full ? null : () => _attach(context, ref, capabilities),
+      onPressed: !enabled || full
+          ? null
+          : () => attachChatImages(context, ref, conversationId, capabilities, pickFiles: pickFiles ?? platformPick),
     );
   }
+}
 
-  Future<void> _attach(BuildContext context, WidgetRef ref, VisionCapabilities limits) async {
-    final files = await (pickFiles ?? _platformPick)();
-    if (files.isEmpty || !context.mounted) return;
-    final pending = ref.read(pendingChatImagesProvider(conversationId).notifier);
-    String? problem;
-    for (final file in files) {
-      final bytes = file.bytes;
-      if (bytes == null) {
-        problem = context.l10n.chatImageReadFailed(file.name);
-        continue;
-      }
-      final rejection = pending.add(ChatImageAttachment(bytes: bytes, name: file.name), limits);
-      if (rejection == AttachRejection.tooMany) {
-        problem = context.l10n.chatImageTooMany(limits.maxImages);
-        break;
-      }
-      if (rejection == AttachRejection.tooLarge) {
-        final mb = (limits.maxImageBytes / (1024 * 1024)).toStringAsFixed(0);
-        problem = context.l10n.chatImageTooLarge(file.name, mb);
-      }
-      if (rejection == AttachRejection.totalTooLarge) {
-        final mb = (limits.maxRequestImageBytes / (1024 * 1024)).toStringAsFixed(0);
-        problem = context.l10n.chatImageTotalTooLarge(file.name, mb);
-      }
+/// Picks images for [conversationId]'s next message and adds the ones within [limits], with one
+/// message for the first problem. What the attach button and the composer's slash menu both run.
+Future<void> attachChatImages(
+  BuildContext context,
+  WidgetRef ref,
+  String conversationId,
+  VisionCapabilities limits, {
+  required Future<List<PlatformFile>> Function() pickFiles,
+}) async {
+  final files = await pickFiles();
+  if (files.isEmpty || !context.mounted) return;
+  final pending = ref.read(pendingChatImagesProvider(conversationId).notifier);
+  String? problem;
+  for (final file in files) {
+    final bytes = file.bytes;
+    if (bytes == null) {
+      problem = context.l10n.chatImageReadFailed(file.name);
+      continue;
     }
-    if (problem != null && context.mounted) {
-      AuraSnackbar.show(context, message: problem, kind: AuraSnackbarKind.error);
+    final rejection = pending.add(ChatImageAttachment(bytes: bytes, name: file.name), limits);
+    if (rejection == AttachRejection.tooMany) {
+      problem = context.l10n.chatImageTooMany(limits.maxImages);
+      break;
     }
+    if (rejection == AttachRejection.tooLarge) {
+      final mb = (limits.maxImageBytes / (1024 * 1024)).toStringAsFixed(0);
+      problem = context.l10n.chatImageTooLarge(file.name, mb);
+    }
+    if (rejection == AttachRejection.totalTooLarge) {
+      final mb = (limits.maxRequestImageBytes / (1024 * 1024)).toStringAsFixed(0);
+      problem = context.l10n.chatImageTotalTooLarge(file.name, mb);
+    }
+  }
+  if (problem != null && context.mounted) {
+    AuraSnackbar.show(context, message: problem, kind: AuraSnackbarKind.error);
   }
 }
 

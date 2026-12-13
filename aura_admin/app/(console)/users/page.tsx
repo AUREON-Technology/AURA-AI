@@ -10,7 +10,8 @@ import { Card } from "@/components/ui/card";
 import { InviteToSignIn } from "@/components/invite-to-sign-in";
 import { Input } from "@/components/ui/input";
 import { PageHeader } from "@/components/ui/page-header";
-import { Table, TableBody, TableCell, TableEmpty, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { Skeleton } from "@/components/ui/skeleton";
+import { Table, TableBody, TableCell, TableEmpty, TableHead, TableHeader, TableRow, TableSkeleton } from "@/components/ui/table";
 import { api, AuraApiError, fetchMe } from "@/lib/api";
 import { useI18n } from "@/lib/i18n/context";
 import type { OperatorRole, PlanSummary, UserLookup, UserPlans, UsersPage, UserWorkspacePlan } from "@/lib/types";
@@ -269,7 +270,17 @@ export default function UsersPage() {
       {allowed === false ? (
         <Alert>{t("users.superAdminOnly")}</Alert>
       ) : allowed === null ? (
-        error ? <Alert>{errorText(error)}</Alert> : null
+        // Until we know who is signed in, a placeholder in the page's shape rather than a blank
+        // page (UX-17: /users was the one console page with no loading state).
+        error ? (
+          <Alert>{errorText(error)}</Alert>
+        ) : (
+          <div data-testid="users-loading" role="status" aria-label={t("common.loading")} className="flex flex-col gap-3">
+            <Skeleton className="h-5 w-40" />
+            <Skeleton className="h-9 w-full max-w-md" />
+            <Skeleton className="h-32 w-full" />
+          </div>
+        )
       ) : (
         <>
           <section aria-labelledby="user-directory" className="mb-6">
@@ -321,6 +332,7 @@ export default function UsersPage() {
                     </TableCell>
                   </TableRow>
                 ))}
+                {dirLoading && directory.length === 0 ? <TableSkeleton cols={3} /> : null}
                 {!dirLoading && !dirError && directory.length === 0 ? <TableEmpty colSpan={3}>{t("users.dirEmpty")}</TableEmpty> : null}
               </TableBody>
             </Table>

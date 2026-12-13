@@ -63,6 +63,9 @@ class PlayPush:
     notification_type: int | None
     #: A refund or chargeback voided the purchase (``voidedPurchaseNotification``).
     voided: bool = False
+    #: The voided order (``voidedPurchaseNotification.orderId``): one renewal of the purchase,
+    #: which need not be the one that pays for the current period (INT-050).
+    order_id: str | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -73,6 +76,9 @@ class PlaySubscription:
     external_account_id: str | None
     linked_purchase_token: str | None
     acknowledged: bool
+    #: The purchase's latest successful order(s) (``lineItems[].latestSuccessfulOrderId``, and the
+    #: older top-level ``latestOrderId``): the order(s) paying for the current period (INT-050).
+    latest_order_ids: tuple[str, ...] = ()
 
 
 def parse_push(body: bytes) -> PlayPush | None:
@@ -110,7 +116,9 @@ def parse_push(body: bytes) -> PlayPush | None:
         token = voided.get("purchaseToken")
         if not isinstance(token, str) or not token:
             raise ValidationError("voided purchase notification has no purchaseToken")
-        return PlayPush(message_id, token, package, None, voided=True)
+        order = voided.get("orderId")
+        return PlayPush(message_id, token, package, None, voided=True,
+                        order_id=order if isinstance(order, str) and order else None)
     return None  # test notification, one-time product, voided one-time purchase
 
 
@@ -228,6 +236,8 @@ class GooglePlayClient:
         ids = data.get("externalAccountIdentifiers") if isinstance(data.get("externalAccountIdentifiers"), dict) else {}
         external = ids.get("obfuscatedExternalAccountId")
         linked = data.get("linkedPurchaseToken")
+        orders = [o for o in (*(i.get("latestSuccessfulOrderId") for i in items), data.get("latestOrderId"))
+                  if isinstance(o, str) and o]
         return PlaySubscription(
             state=_STATES.get(str(data.get("subscriptionState")), "pending"),
             product_id=str(items[0]["productId"]) if items and items[0].get("productId") else None,
@@ -235,6 +245,7 @@ class GooglePlayClient:
             external_account_id=str(external).lower() if isinstance(external, str) and external else None,
             linked_purchase_token=linked if isinstance(linked, str) and linked else None,
             acknowledged=data.get("acknowledgementState") == "ACKNOWLEDGEMENT_STATE_ACKNOWLEDGED",
+            latest_order_ids=tuple(dict.fromkeys(orders)),
         )
 
     async def acknowledge(self, product_id: str, purchase_token: str) -> None:

@@ -1,6 +1,5 @@
 import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import '../../features/analytics/presentation/analytics_page.dart';
@@ -15,8 +14,10 @@ import '../../features/chat/presentation/chat_page.dart';
 import '../../features/chat/presentation/chat_route_extra.dart';
 import '../../features/chat/presentation/widgets/capture_sheet.dart';
 import '../../features/command_palette/command_palette.dart';
+import '../shortcuts/shortcut_reference.dart';
 import '../platform/browser_address.dart';
 import '../sync/sync_alert_banner.dart';
+import '../network/backend_reachability_banner.dart';
 import '../../features/engineering/presentation/agent_task_detail_page.dart';
 import '../../features/engineering/presentation/agent_tasks_page.dart';
 import '../../features/engineering/presentation/new_project_page.dart';
@@ -36,6 +37,7 @@ import '../../features/engineering/presentation/engineer_preferences_page.dart';
 import '../../features/agents/presentation/custom_agents_page.dart';
 import '../../features/engineering/presentation/run_history_page.dart';
 import '../../features/engineering/presentation/background_subtasks_page.dart';
+import '../../features/engineering/presentation/agent_activity_center_page.dart';
 import '../../features/engineering/presentation/describe_task_page.dart';
 import '../../features/engineering/presentation/usage_page.dart';
 import '../../features/engineering/presentation/github_connection_page.dart';
@@ -136,6 +138,7 @@ class ShellLayout extends ConsumerWidget {
       path.startsWith('/engineer-tasks') ||
       path.startsWith('/engineer-runs') ||
       path.startsWith('/engineer-subtasks') ||
+      path.startsWith(kAgentActivityPath) ||
       path.startsWith('/usage') ||
       path.startsWith('/github-connect') ||
       path.startsWith('/engineer-daemon');
@@ -191,11 +194,15 @@ class ShellLayout extends ConsumerWidget {
     final palette = AuraPalette.of(context);
     final l10n = context.l10n;
 
+    // Each bound for Control and Command, from the list the shortcut reference shows.
+    final tabCount = _tabs(l10n).length;
     final shortcuts = <ShortcutActivator, VoidCallback>{
-      const SingleActivator(LogicalKeyboardKey.keyK, control: true): () =>
-          showCommandPalette(context, ref),
-      const SingleActivator(LogicalKeyboardKey.keyK, meta: true): () =>
-          showCommandPalette(context, ref),
+      for (final key in bothModifiers(AppShortcutKeys.palette)) key: () => showCommandPalette(context, ref),
+      for (final key in bothModifiers(AppShortcutKeys.reference))
+        key: () => showShortcutReference(context, tabCount: tabCount, web: isWeb),
+      if (!isWeb)
+        for (final (index, tabKey) in appTabKeys.take(tabCount).indexed)
+          for (final key in bothModifiers(tabKey)) key: () => _onDestinationSelected(context, index),
     };
 
     final fab = _showCaptureFab(context)
@@ -220,6 +227,7 @@ class ShellLayout extends ConsumerWidget {
             body: SafeArea(
               child: Column(
                 children: [
+                  const BackendReachabilityBanner(),
                   const SyncAlertBanner(),
                   Expanded(child: child),
                 ],
@@ -280,6 +288,7 @@ class ShellLayout extends ConsumerWidget {
               Expanded(
                 child: Column(
                   children: [
+                    const BackendReachabilityBanner(),
                     const SyncAlertBanner(),
                     Expanded(
                       child: _WebContentFrame(
@@ -770,6 +779,8 @@ const _desktopScreens = [
   // a "plan ready" or "approval needed" alert -- without this a task the server holds for the
   // person had no way to be seen or approved on Windows or Linux.
   '/engineer-tasks',
+  // Tasks, runs and background work in one list (UX-09); the IDE's Tasks panel opens it.
+  kAgentActivityPath,
 ];
 
 /// Whether a signed-in build shows this screen. The mobile app has Chat and
@@ -1061,6 +1072,10 @@ final routerProvider = Provider<GoRouter>((ref) {
           EngineerRoute(
             path: '/engineer-subtasks',
             page: (context, state) => const BackgroundSubtasksPage(),
+          ),
+          EngineerRoute(
+            path: kAgentActivityPath,
+            page: (context, state) => const AgentActivityCenterPage(),
           ),
           EngineerRoute(
             path: '/usage',

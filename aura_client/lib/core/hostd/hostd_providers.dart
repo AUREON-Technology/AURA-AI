@@ -12,6 +12,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../security/aura_secure_storage.dart';
 import 'hostd_bundled_path.dart';
 import 'hostd_control_client.dart';
+import 'hostd_error_messages.dart';
 import 'hostd_supervisor.dart';
 
 class HostdRoot {
@@ -276,19 +277,40 @@ class PendingApprovalSnapshot {
 /// polling is the right fit -- see D5's plan design decision 7.
 final pendingApprovalsProvider = StreamProvider.autoDispose<List<PendingApprovalSnapshot>>((ref) async* {
   final client = ref.watch(hostdControlClientProvider);
+  final failure = ref.read(approvalsFetchErrorProvider.notifier);
   while (true) {
-    yield await _fetchApprovals(client);
+    try {
+      yield await _fetchApprovals(client);
+      if (ref.mounted) failure.set(null);
+    } on HostdControlError catch (error) {
+      // The daemon is up but refused to list (401/403, an outdated daemon). That is not "nothing
+      // is pending": emitting an empty list would wipe the approvals already shown, and saying
+      // nothing left the agent blocked with no explanation (audit C3). Keep the last list and
+      // say why; the approvals dialog shows it.
+      if (ref.mounted) failure.set(describeHostdError(error));
+    }
     await Future<void>.delayed(const Duration(seconds: 2));
   }
 });
+
+/// Why the daemon could not list its pending approvals (already in the language on screen), or
+/// null when the last poll worked.
+class ApprovalsFetchError extends Notifier<String?> {
+  @override
+  String? build() => null;
+
+  void set(String? message) {
+    if (state != message) state = message;
+  }
+}
+
+final approvalsFetchErrorProvider = NotifierProvider<ApprovalsFetchError, String?>(ApprovalsFetchError.new);
 
 Future<List<PendingApprovalSnapshot>> _fetchApprovals(HostdControlClient client) async {
   try {
     final raw = await client.listApprovals();
     return raw.map(PendingApprovalSnapshot.fromJson).toList();
   } on HostdControlUnavailable {
-    return const [];
-  } on HostdControlError {
     return const [];
   }
 }

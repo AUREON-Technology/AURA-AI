@@ -43,19 +43,36 @@ final storePurchaseListenerProvider = Provider<void>((ref) {
   ref.onDispose(subscription.cancel);
 });
 
-/// The store's product that sells Pro on this platform, or null: no store here, the store is
-/// unavailable, AURA lists no product for it, or the store does not know the product.
-final storeProProductProvider = FutureProvider.autoDispose.family<StoreProduct?, String>((ref, workspaceId) async {
+/// Why there is no store product to sell (F-19): each reads differently, and none points elsewhere.
+enum StoreOfferGap {
+  /// No store on this platform, or AURA lists no product for it (`AURA_STORE_PRODUCTS`).
+  notConfigured,
+
+  /// StoreKit or Play Billing says it is unavailable (signed out of the store, restricted device).
+  storeUnavailable,
+
+  /// The store does not know the product AURA lists.
+  productMissing,
+}
+
+/// The store's product that sells Pro on this platform, or why there is none.
+typedef StoreOffer = ({StoreProduct? product, StoreOfferGap? gap});
+
+final storeProProductProvider = FutureProvider.autoDispose.family<StoreOffer, String>((ref, workspaceId) async {
   final gateway = ref.watch(storeGatewayProvider);
   final kind = gateway.kind;
-  if (kind == null) return null;
+  if (kind == null) return (product: null, gap: StoreOfferGap.notConfigured);
   final status = await ref.watch(billingStatusProvider(workspaceId).future);
   final ids = status?.storeProducts[kind.key] ?? const <String>[];
-  if (ids.isEmpty || !await gateway.available()) return null;
-  return gateway.product(ids.first);
+  if (ids.isEmpty) return (product: null, gap: StoreOfferGap.notConfigured);
+  if (!await gateway.available()) return (product: null, gap: StoreOfferGap.storeUnavailable);
+  final product = await gateway.product(ids.first);
+  return product == null ? (product: null, gap: StoreOfferGap.productMissing) : (product: product, gap: null);
 });
 
-enum StorePhase { idle, buying, waiting, pending, failed }
+/// [restoring]: the store is redelivering purchases and AURA is being asked whether one is linked.
+/// [restoreNone]: it looked, and found no live subscription for this workspace.
+enum StorePhase { idle, buying, waiting, pending, failed, restoring, restoreNone }
 
 @immutable
 class StorePurchaseState {
@@ -63,7 +80,7 @@ class StorePurchaseState {
   final StorePhase phase;
   final Object? error;
 
-  bool get busy => phase == StorePhase.buying || phase == StorePhase.waiting;
+  bool get busy => phase == StorePhase.buying || phase == StorePhase.waiting || phase == StorePhase.restoring;
 }
 
 class StorePurchaseController extends Notifier<StorePurchaseState> {
@@ -125,10 +142,31 @@ class StorePurchaseController extends Notifier<StorePurchaseState> {
     }
   }
 
+  /// "Restore purchases" (UX-031, App Store review): the store redelivers this account's purchases,
+  /// which still carry the binding token AURA issued, so AURA re-links the subscription. The app
+  /// then looks at `…/billing` the same way a purchase does.
+  Future<void> restore() async {
+    if (state.busy) return;
+    state = const StorePurchaseState(StorePhase.restoring);
+    try {
+      await ref.read(storeGatewayProvider).restore();
+    } catch (error) {
+      if (!_disposed) state = StorePurchaseState(StorePhase.failed, error);
+      return;
+    }
+    if (!_disposed) await _awaitActivation(during: StorePhase.restoring, otherwise: StorePhase.restoreNone);
+  }
+
+  /// A purchase still pending after the wait (F-20): look again now rather than only on reopening.
+  Future<void> checkAgain() async {
+    if (state.busy) return;
+    await _awaitActivation();
+  }
+
   /// Waits for AURA to have the store's subscription. A late notification is not an error: the
   /// store has the money, and the plan follows when the notification arrives.
-  Future<void> _awaitActivation() async {
-    state = const StorePurchaseState(StorePhase.waiting);
+  Future<void> _awaitActivation({StorePhase during = StorePhase.waiting, StorePhase otherwise = StorePhase.pending}) async {
+    state = StorePurchaseState(during);
     final store = ref.read(storeGatewayProvider).kind?.key;
     final poll = ref.read(storePollProvider);
     final client = ref.read(workspacesClientProvider);
@@ -148,7 +186,7 @@ class StorePurchaseController extends Notifier<StorePurchaseState> {
         // Keep waiting: a dropped connection says nothing about the purchase.
       }
     }
-    if (!_disposed) state = const StorePurchaseState(StorePhase.pending);
+    if (!_disposed) state = StorePurchaseState(otherwise);
   }
 }
 
@@ -167,36 +205,83 @@ class StoreUpgrade extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final l10n = context.l10n;
     final purchase = ref.watch(storePurchaseProvider(workspace.id));
-    final product = ref.watch(storeProProductProvider(workspace.id));
+    final offer = ref.watch(storeProProductProvider(workspace.id));
+    final controller = ref.read(storePurchaseProvider(workspace.id).notifier);
     switch (purchase.phase) {
       case StorePhase.waiting:
         return Text(l10n.planStoreWaiting, key: const Key('plan-store-waiting'));
+      case StorePhase.restoring:
+        return Text(l10n.planStoreRestoring, key: const Key('plan-store-restoring'));
       case StorePhase.pending:
-        return Text(l10n.planStorePending, key: const Key('plan-store-pending'));
+        return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+          Text(l10n.planStorePending, key: const Key('plan-store-pending')),
+          const SizedBox(height: AuraSpacing.sm),
+          AuraButton(
+            key: const Key('plan-store-check'),
+            label: l10n.planStoreCheckAgain,
+            variant: AuraButtonVariant.ghost,
+            onPressed: controller.checkAgain,
+          ),
+        ]);
       case StorePhase.idle:
       case StorePhase.buying:
       case StorePhase.failed:
+      case StorePhase.restoreNone:
         break;
     }
-    return product.when(
+    final restore = AuraButton(
+      key: const Key('plan-store-restore'),
+      label: l10n.planStoreRestore,
+      variant: AuraButtonVariant.ghost,
+      onPressed: purchase.busy ? null : controller.restore,
+    );
+    return offer.when(
       loading: () => const Center(child: CircularProgressIndicator()),
-      error: (_, _) => Text(l10n.planBillingOff, key: const Key('plan-billing-off')),
-      data: (p) {
-        if (p == null) return Text(l10n.planBillingOff, key: const Key('plan-billing-off'));
-        return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-          if (purchase.phase == StorePhase.failed) ...[
-            Text(
-              _failureText(context, purchase.error),
-              key: const Key('plan-store-failed'),
-            ),
+      error: (_, _) => Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        Text(l10n.planStoreLoadFailed, key: const Key('plan-store-load-failed')),
+        const SizedBox(height: AuraSpacing.sm),
+        AuraButton(
+          key: const Key('plan-store-retry'),
+          label: l10n.retry,
+          variant: AuraButtonVariant.ghost,
+          onPressed: () => ref.invalidate(storeProProductProvider(workspace.id)),
+        ),
+      ]),
+      data: (o) {
+        final p = o.product;
+        final notes = <Widget>[
+          if (purchase.phase == StorePhase.restoreNone) ...[
+            Text(l10n.planStoreRestoreNone, key: const Key('plan-store-restore-none')),
             const SizedBox(height: AuraSpacing.sm),
           ],
+          if (purchase.phase == StorePhase.failed) ...[
+            Text(_failureText(context, purchase.error), key: const Key('plan-store-failed')),
+            const SizedBox(height: AuraSpacing.sm),
+          ],
+        ];
+        if (p == null) {
+          final (text, key) = switch (o.gap) {
+            StoreOfferGap.storeUnavailable => (l10n.planStoreUnavailable, 'plan-store-unavailable'),
+            StoreOfferGap.productMissing => (l10n.planStoreProductMissing, 'plan-store-product-missing'),
+            _ => (l10n.planStoreNotConfigured, 'plan-store-not-configured'),
+          };
+          return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+            ...notes,
+            Text(text, key: Key(key)),
+            // A store that can be reached can still restore what this account bought earlier.
+            if (o.gap == StoreOfferGap.productMissing) ...[const SizedBox(height: AuraSpacing.sm), restore],
+          ]);
+        }
+        return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+          ...notes,
           AuraButton(
             key: const Key('plan-store-buy'),
             label: l10n.planStoreBuy(p.price),
             loading: purchase.phase == StorePhase.buying,
-            onPressed: () => ref.read(storePurchaseProvider(workspace.id).notifier).buy(p),
+            onPressed: () => controller.buy(p),
           ),
+          const SizedBox(height: AuraSpacing.sm),
+          restore,
         ]);
       },
     );

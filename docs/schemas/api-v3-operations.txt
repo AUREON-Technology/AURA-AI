@@ -7,6 +7,7 @@ DELETE /api/v3/admin/knowledge/documents/{document_id}/cag-pin  query=-  body=- 
 DELETE /api/v3/admin/local-models/{name}  query=-  body=-  ok=200=untyped
 DELETE /api/v3/admin/prompts/{template_id}/pin  query=-  body=-  ok=200=untyped
 DELETE /api/v3/admin/sources/{source_id}  query=documents  body=-  ok=200=untyped
+DELETE /api/v3/admin/workspaces/{workspace_id}/discount  query=-  body=-  ok=200=PricingView
 DELETE /api/v3/agents/{agent_id}  query=-  body=-  ok=200=object
 DELETE /api/v3/cloud/sessions/{session_id}  query=-  body=-  ok=200=object
 DELETE /api/v3/engineering/cloud-consent  query=-  body=-  ok=200=untyped
@@ -28,6 +29,7 @@ DELETE /api/v3/workspaces/{workspace_id}/members/{user_id}  query=-  body=-  ok=
 DELETE /api/v3/workspaces/{workspace_id}/shared-conversations/{conversation_id}  query=-  body=-  ok=200=object
 GET /api/v3/admin/approvals  query=kind,status  body=-  ok=200=untyped
 GET /api/v3/admin/audit  query=action,actor,before,limit  body=-  ok=200=untyped
+GET /api/v3/admin/billing/held  query=before,limit  body=-  ok=200=HeldPayments
 GET /api/v3/admin/blueprints  query=limit  body=-  ok=200=untyped
 GET /api/v3/admin/blueprints/active  query=-  body=-  ok=200=untyped
 GET /api/v3/admin/blueprints/{version}  query=-  body=-  ok=200=untyped
@@ -56,6 +58,7 @@ GET /api/v3/admin/control/space/variables  query=-  body=-  ok=200=object
 GET /api/v3/admin/control/vector  query=-  body=-  ok=200=object
 GET /api/v3/admin/control/vector/collections/{collection}/snapshots  query=-  body=-  ok=200=object
 GET /api/v3/admin/customers  query=after,limit  body=-  ok=200=untyped
+GET /api/v3/admin/customers/{workspace_id}/payments  query=before,limit  body=-  ok=200=PaymentHistory
 GET /api/v3/admin/engineer/activity  query=hours,limit  body=-  ok=200=untyped
 GET /api/v3/admin/indexes  query=-  body=-  ok=200=untyped
 GET /api/v3/admin/learning/datasets/{digest}  query=format  body=-  ok=200=untyped
@@ -66,6 +69,7 @@ GET /api/v3/admin/local-models  query=-  body=-  ok=200=untyped
 GET /api/v3/admin/model-monitor  query=-  body=-  ok=200=untyped
 GET /api/v3/admin/models  query=-  body=-  ok=200=untyped
 GET /api/v3/admin/operations/{operation_id}  query=-  body=-  ok=200=untyped
+GET /api/v3/admin/pricing  query=-  body=-  ok=200=PricingView
 GET /api/v3/admin/refresh/latest  query=-  body=-  ok=200=untyped
 GET /api/v3/admin/scorecard  query=hours  body=-  ok=200=untyped
 GET /api/v3/admin/service-keys  query=-  body=-  ok=200=untyped
@@ -132,6 +136,7 @@ GET /api/v3/models/{model_id}  query=-  body=-  ok=200=object
 GET /api/v3/notifications  query=cursor,kind,limit,unread  body=-  ok=200=object
 GET /api/v3/notifications/unread-count  query=-  body=-  ok=200=object
 GET /api/v3/plans  query=-  body=-  ok=200=object
+GET /api/v3/public/plans  query=-  body=-  ok=200=object
 GET /api/v3/remote/desktops  query=-  body=-  ok=200=object
 GET /api/v3/remote/links/{link_id}/sessions/{session_id}/commands  query=after,limit,wait_s  body=-  ok=200=object
 GET /api/v3/remote/pair/keys/{pairing_id}  query=-  body=-  ok=200=object
@@ -152,6 +157,7 @@ GET /api/v3/usage/summary  query=group_by,period  body=-  ok=200=untyped
 GET /api/v3/usage/turns  query=limit  body=-  ok=200=untyped
 GET /api/v3/workspaces  query=-  body=-  ok=200=untyped
 GET /api/v3/workspaces/{workspace_id}/billing  query=-  body=-  ok=200=untyped
+GET /api/v3/workspaces/{workspace_id}/deletion-check  query=-  body=-  ok=200=DeletionCheck
 GET /api/v3/workspaces/{workspace_id}/invites  query=-  body=-  ok=200=untyped
 GET /api/v3/workspaces/{workspace_id}/members  query=-  body=-  ok=200=untyped
 GET /api/v3/workspaces/{workspace_id}/plan  query=-  body=-  ok=200=untyped
@@ -219,6 +225,8 @@ POST /api/v3/admin/models/import  query=-  body=ModelImportRequest  ok=200=untyp
 POST /api/v3/admin/models/{model_id}/request-promotion  query=version  body=PromotionApprovalRequest  ok=200=untyped
 POST /api/v3/admin/models/{model_id}/rollback  query=-  body=ModelRollbackRequest  ok=200=untyped
 POST /api/v3/admin/models/{model_id}/transition  query=version  body=ModelTransitionRequest  ok=200=untyped
+POST /api/v3/admin/pricing/sales  query=-  body=SaleRequest  ok=200=PricingView
+POST /api/v3/admin/pricing/sales/{sale_id}/cancel  query=-  body=-  ok=200=PricingView
 POST /api/v3/admin/prompts/{template_id}/pin  query=-  body=Body_pin_prompt_api_v3_admin_prompts__template_id__pin_post  ok=200=untyped
 POST /api/v3/admin/providers/{name}/reset-circuit  query=-  body=-  ok=200=untyped
 POST /api/v3/admin/refresh  query=-  body=RefreshTriggerRequest  ok=202=untyped
@@ -248,6 +256,7 @@ POST /api/v3/approvals/{approval_id}/reject  query=-  body=-  ok=200=object
 POST /api/v3/billing/apple/notify  query=-  body=-  ok=200=untyped
 POST /api/v3/billing/fawry/notify  query=-  body=-  ok=200=untyped
 POST /api/v3/billing/google/notify  query=-  body=-  ok=200=untyped
+POST /api/v3/billing/paymob/notify  query=-  body=-  ok=200=NotificationAck
 POST /api/v3/chat  query=-  body=ChatRequest  ok=200=untyped
 POST /api/v3/chat/plan-feedback  query=-  body=aura_core__api__v3__build_router___locals___PlanFeedbackRequest  ok=200=untyped
 POST /api/v3/chat/runs/{run_id}/stop  query=-  body=-  ok=200=object
@@ -289,12 +298,16 @@ POST /api/v3/workspaces  query=-  body=aura_core__api__workspaces__register_work
 POST /api/v3/workspaces/invites/accept  query=-  body=aura_core__api__workspaces__register_workspace_ops___locals___AcceptRequest  ok=200=untyped
 POST /api/v3/workspaces/{workspace_id}/billing/cancel  query=-  body=-  ok=200=untyped
 POST /api/v3/workspaces/{workspace_id}/billing/checkout  query=-  body=CheckoutRequest  ok=200=untyped
+POST /api/v3/workspaces/{workspace_id}/billing/resume  query=-  body=-  ok=204=empty
 POST /api/v3/workspaces/{workspace_id}/billing/store-token  query=-  body=-  ok=200=untyped
 POST /api/v3/workspaces/{workspace_id}/invites  query=-  body=InviteRequest  ok=200=untyped
 POST /api/v3/workspaces/{workspace_id}/shared-conversations  query=-  body=ShareRequest  ok=200=untyped
 POST /api/v3/workspaces/{workspace_id}/transfer  query=-  body=TransferRequest  ok=200=untyped
+PUT /api/v3/admin/pricing/plans/{plan_id}  query=-  body=PriceRequest  ok=200=PricingView
+PUT /api/v3/admin/pricing/vat  query=-  body=VatRequest  ok=200=PricingView
 PUT /api/v3/admin/sources/{source_id}/provenance  query=-  body=SourceProvenanceRequest  ok=200=untyped
 PUT /api/v3/admin/users/{user_id}/token-limit  query=-  body=TokenLimitRequest  ok=200=untyped
+PUT /api/v3/admin/workspaces/{workspace_id}/discount  query=-  body=DiscountRequest  ok=200=PricingView
 PUT /api/v3/admin/workspaces/{workspace_id}/plan  query=-  body=SetPlanRequest  ok=200=untyped
 PUT /api/v3/agents/{agent_id}/config  query=-  body=ConfigureAgent  ok=200=object
 PUT /api/v3/engineering/policy  query=-  body=AutonomyRequest  ok=200=untyped

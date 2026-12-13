@@ -144,4 +144,5 @@ final notificationSettingsRepositoryProvider = Provider<NotificationSettingsRepo
 
 final notificationSettingsProvider = FutureProvider.autoDispose<NotificationSettings>(
   (ref) => ref.read(notificationSettingsRepositoryProvider).load(),
+  retry: (_, _) => null,
 );

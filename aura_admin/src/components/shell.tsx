@@ -8,6 +8,7 @@ import { ChevronRight, LogOut, Search } from "lucide-react";
 import { Brand } from "@/components/brand";
 import { CommandPalette } from "@/components/command-palette";
 import { LanguageToggle } from "@/components/language-toggle";
+import { ThemeToggle } from "@/components/theme-toggle";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Kbd } from "@/components/ui/kbd";
@@ -180,6 +181,7 @@ export function Shell({ me, children }: { me: Me; children: React.ReactNode }) {
             <span className="hidden flex-1 text-start desk:inline">{t("shell.jumpTo")}</span>
             <Kbd>⌘K</Kbd>
           </button>
+          <ThemeToggle />
           <LanguageToggle />
           </div>
         </header>

@@ -332,6 +332,31 @@ class ChatRepository {
     });
   }
 
+  /// One message as stored now, or null when there is no such row. What a queued message reads to
+  /// see how the reply it waited for ended before it is sent.
+  Future<Message?> messageById(String id) =>
+      (_db.select(_db.messages)..where((m) => m.id.equals(id))).getSingleOrNull();
+
+  /// The person's own prompts in [conversationId], newest first, with a prompt repeated straight
+  /// after itself kept once: what Up recalls in the composer. Only this device's rows.
+  Future<List<String>> recentUserPrompts(String conversationId, {int limit = 50}) async {
+    final rows = await (_db.select(_db.messages)
+          ..where((m) => m.conversationId.equals(conversationId) & m.role.equals('user'))
+          ..orderBy([
+            (m) => OrderingTerm(expression: m.createdAt, mode: OrderingMode.desc),
+            (m) => OrderingTerm(expression: m.rowId, mode: OrderingMode.desc),
+          ])
+          ..limit(limit))
+        .get();
+    final prompts = <String>[];
+    for (final row in rows) {
+      final text = row.content.trim();
+      if (text.isEmpty || (prompts.isNotEmpty && prompts.last == text)) continue;
+      prompts.add(text);
+    }
+    return prompts;
+  }
+
   /// What the person set on each chat (its title, pin and archive flag), by conversation id. Only chats that
   /// have something set are present.
   Stream<Map<String, ChatConversation>> watchConversationSettings() {

@@ -65,6 +65,15 @@ class FakeWorkspaces extends WorkspacesClient {
   Future<WorkspaceSummary> createTeam(String name) => _answer('create:$name', WorkspaceSummary(id: 'ws-new', kind: 'team', name: name, role: 'owner'));
   @override
   Future<void> deleteTeam(String id) => _answer('delete:$id', null);
+  DeletionCheck deletion = const DeletionCheck();
+  Object? deletionFailure;
+  @override
+  Future<DeletionCheck> deletionCheck(String id) async {
+    calls.add('deletion-check:$id');
+    final error = deletionFailure;
+    if (error != null) throw error;
+    return deletion;
+  }
   @override
   Future<List<Member>> members(String id) async => memberList;
   @override
@@ -87,9 +96,24 @@ class FakeWorkspaces extends WorkspacesClient {
     if (billingFailure != null) throw billingFailure!;
     return _answer('billing:$id', billingStatus);
   }
+  /// `GET /plans`: Pro for a personal workspace, Team per seat for a team, VAT included.
+  List<PlanOffer> planOffers = const [
+    PlanOffer(id: 'free', pricePiastres: null, workspaceKinds: ['personal']),
+    PlanOffer(id: 'pro', pricePiastres: 17100, workspaceKinds: ['personal']),
+    PlanOffer(id: 'team', pricePiastres: 11400, pricePerSeat: true, minSeats: 2, workspaceKinds: ['team']),
+  ];
+  Object? plansFailure;
   @override
-  Future<Checkout> checkout(String id, String plan, int seats) => _answer('checkout:$plan:$seats',
-      Checkout(paymentId: 'p1', amountPiastres: 15000, referenceNumber: '912345678', expiresAt: DateTime.utc(2026, 11, 21)));
+  Future<List<PlanOffer>> plans() async {
+    calls.add('plans');
+    if (plansFailure != null) throw plansFailure!;
+    return planOffers;
+  }
+
+  Checkout checkoutAnswer =
+      Checkout(paymentId: 'p1', amountPiastres: 15000, referenceNumber: '912345678', expiresAt: DateTime.utc(2026, 11, 21));
+  @override
+  Future<Checkout> checkout(String id, String plan, int seats) => _answer('checkout:$plan:$seats', checkoutAnswer);
   @override
   Future<void> cancel(String id) => _answer('cancel:$id', null);
   @override
@@ -113,12 +137,18 @@ late FakeWorkspaces fake;
 
 /// A store whose purchase sheet the test answers by calling [emit].
 class FakeStore implements StoreGateway {
-  FakeStore({this.kind = StoreKind.apple, this.price = 'EGP 149.99', this.known = true, this.opens = true});
+  FakeStore({this.kind = StoreKind.apple, this.price = 'EGP 149.99', this.known = true, this.opens = true,
+      this.isAvailable = true, this.onRestore});
 
   @override
   final StoreKind? kind;
   final String price;
   final bool known;
+  final bool isAvailable;
+
+  /// Runs when the app asks to restore: a test changes what `…/billing` answers here, as AURA would
+  /// once the redelivered purchase re-links.
+  final void Function()? onRestore;
 
   /// False: the store refuses to open its sheet, as Play's `launchBillingFlow` can.
   final bool opens;
@@ -130,7 +160,12 @@ class FakeStore implements StoreGateway {
       _updates.add([StoreUpdate(kind: status, productId: product, needsCompletion: needsCompletion)]);
 
   @override
-  Future<bool> available() async => true;
+  Future<bool> available() async => isAvailable;
+  @override
+  Future<void> restore() async {
+    calls.add('restore');
+    onRestore?.call();
+  }
   @override
   Future<StoreProduct?> product(String id) async => known ? StoreProduct(id: id, price: price) : null;
   @override
@@ -198,3 +233,7 @@ extension WorkspaceSummaryCopy on WorkspaceSummary {
   static WorkspaceSummary personalAs(String role) =>
       WorkspaceSummary(id: personal.id, kind: 'personal', name: personal.name, role: role);
 }
+
+/// Any Fawry checkout button (`plan-buy-<plan>`), for asserting that none is offered.
+final anyBuyButton = find.byWidgetPredicate(
+    (w) => w.key is ValueKey<String> && (w.key! as ValueKey<String>).value.startsWith('plan-buy'));

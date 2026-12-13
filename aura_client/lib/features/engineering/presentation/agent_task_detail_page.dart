@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_markdown/flutter_markdown.dart';
 import 'package:aura_client/core/markdown/gated_markdown_image.dart';
+import 'package:aura_client/core/markdown/gated_markdown_link.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
@@ -229,6 +230,13 @@ class _AgentTaskDetailPageState extends ConsumerState<AgentTaskDetailPage> {
         title: Text(l10n.agentTaskDetailTitle),
       ),
       body: taskAsync.when(
+        // The poll re-reads the task: keep the page (an awaiting-approval task's held-call cards
+        // included) on screen while it loads, and when a tick fails for a passing reason. A
+        // definite answer (the task is gone, or no longer yours) still replaces it; so does a
+        // first load that fails, which is the one the error and Retry below are for.
+        skipLoadingOnReload: true,
+        skipError: !(taskAsync.error is AuraApiError &&
+            const {403, 404}.contains((taskAsync.error as AuraApiError).statusCode)),
         data: (task) => _body(context, task),
         loading: () => const Center(child: CircularProgressIndicator()),
         error: (error, _) => error is AuraApiError && error.statusCode == 404
@@ -296,6 +304,7 @@ class _AgentTaskDetailPageState extends ConsumerState<AgentTaskDetailPage> {
                 data: task.resultMessage!,
                 selectable: true,
                 sizedImageBuilder: gatedMarkdownImage,
+                onTapLink: (text, href, _) => openGatedMarkdownLink(context, text, href),
               ),
             ),
           ],

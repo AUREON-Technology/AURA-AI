@@ -10,10 +10,12 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'package:aura_client/core/design_system/design_system.dart';
 import 'package:aura_client/core/network/aura_failure.dart';
+import 'package:aura_client/features/chat/presentation/chat_scroll.dart';
 import 'package:aura_client/features/chat/data/server_approvals.dart';
 import 'package:aura_client/features/chat/presentation/widgets/server_approvals_banner.dart';
 import 'package:aura_client/features/engineering/data/engineer_file_repository.dart'
     show EngineerFileTarget, ideChangedFilesProvider;
+import 'package:aura_client/features/engineering/presentation/changed_file_tree.dart';
 import 'package:aura_client/features/engineering/data/host_devices_repository.dart';
 import 'package:aura_client/features/engineering/data/remote_sessions_repository.dart';
 import 'package:aura_client/features/engineering/data/engineer_session_notice.dart';
@@ -49,6 +51,8 @@ class EngineerRemoteSessionPage extends ConsumerStatefulWidget {
 class _EngineerRemoteSessionPageState extends ConsumerState<EngineerRemoteSessionPage>
     with WidgetsBindingObserver {
   final _controller = TextEditingController();
+  // Follows the newest event while the reader is at the bottom; stops once they scroll up.
+  final _scroll = StickyBottomController();
   final _events = <RemoteEvent>[];
   RemoteSession? _session;
   int _last = 0;
@@ -76,6 +80,7 @@ class _EngineerRemoteSessionPageState extends ConsumerState<EngineerRemoteSessio
     _sleeper?.cancel();
     WidgetsBinding.instance.removeObserver(this);
     _controller.dispose();
+    _scroll.dispose();
     super.dispose();
   }
 
@@ -122,9 +127,16 @@ class _EngineerRemoteSessionPageState extends ConsumerState<EngineerRemoteSessio
             final sawStatus = batch.events.any((e) => e.kind == RemoteEventKind.status);
             setState(() {
               _events.addAll(batch.events);
-              _last = batch.lastSeq > _last ? batch.lastSeq : batch.events.last.seq;
+              // The cursor moves to the last event actually received, never to the session's
+              // newest seq (`batch.lastSeq`): pages are capped, and jumping ahead would skip every
+              // event between this page and the newest, or one stored between the two queries. The
+              // next request, with events still waiting, is answered at once, so a long backlog
+              // drains without pausing.
+              final newest = batch.events.last.seq;
+              if (newest > _last) _last = newest;
               _lost = false;
             });
+            _scroll.followIfPinned();
             if (sawStatus) unawaited(_refreshSession());
           } else {
             if (widget.waitSeconds == 0) await _sleep(widget.retryDelay);
@@ -219,7 +231,6 @@ class _EngineerRemoteSessionPageState extends ConsumerState<EngineerRemoteSessio
       isScrollControlled: true,
       builder: (sheetContext) => Consumer(builder: (ctx, ref, _) {
         final l10n = ctx.l10n;
-        final palette = AuraPalette.of(ctx);
         final async = ref.watch(ideChangedFilesProvider(widget.sessionId));
         return SafeArea(
           child: ConstrainedBox(
@@ -241,32 +252,20 @@ class _EngineerRemoteSessionPageState extends ConsumerState<EngineerRemoteSessio
                       padding: const EdgeInsets.all(AuraSpacing.xl),
                       child: Text(l10n.engineerChangedFilesNone, key: const Key('remote-files-none')),
                     )
-                  : ListView(
+                  : SingleChildScrollView(
                       key: const Key('remote-files-list'),
-                      shrinkWrap: true,
-                      children: [
-                        for (final f in list.files)
-                          ListTile(
-                            key: Key('remote-file-${f.path}'),
-                            leading: const Icon(Icons.edit_note),
-                            title: Directionality(
-                              textDirection: TextDirection.ltr,
-                              child: Text(f.path, style: AuraTypography.code(palette, fontSize: 13)),
-                            ),
-                            trailing: f.added == null
-                                ? null
-                                : Text(f.removed == null
-                                    ? l10n.engineerChangeCountsUnknown(f.added!)
-                                    : l10n.engineerChangeCounts(f.added!, f.removed!)),
-                            onTap: () {
-                              Navigator.of(sheetContext).pop();
-                              unawaited(context.push(
-                                '/engineer-file',
-                                extra: EngineerFileTarget.ide(widget.sessionId, path: f.path, added: f.added, removed: f.removed),
-                              ));
-                            },
-                          ),
-                      ],
+                      child: ChangedFileTree(
+                        files: list.files,
+                        truncated: list.truncated,
+                        fileKey: (f) => Key('remote-file-${f.path}'),
+                        onOpen: (f) {
+                          Navigator.of(sheetContext).pop();
+                          unawaited(context.push(
+                            '/engineer-file',
+                            extra: EngineerFileTarget.ide(widget.sessionId, path: f.path, added: f.added, removed: f.removed),
+                          ));
+                        },
+                      ),
                     ),
             ),
           ),
@@ -348,6 +347,7 @@ class _EngineerRemoteSessionPageState extends ConsumerState<EngineerRemoteSessio
                       ? Center(child: Text(l10n.engineerRemoteNoEvents, style: TextStyle(color: palette.textSecondary)))
                       : ListView.builder(
                           key: const Key('remote-events'),
+                          controller: _scroll,
                           padding: const EdgeInsets.all(AuraSpacing.md),
                           itemCount: _events.length,
                           itemBuilder: (context, i) => _eventTile(_events[i], palette),

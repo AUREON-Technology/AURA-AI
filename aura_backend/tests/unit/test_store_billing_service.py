@@ -397,3 +397,80 @@ async def test_failed_acknowledgement_is_retried_on_redelivery(env) -> None:
         await env.stores.handle_google("Bearer google", _push("p1"))
     assert await env.stores.handle_google("Bearer google", _push("p1")) == "duplicate"
     assert calls == ["p1", "p1"] and await _plan(env, ws) == "pro"
+
+
+# -- INT-050: only the Google purchase that holds the period can end it ---------------------
+
+def _voided(token: str, message_id: str, order_id: str) -> bytes:
+    data = {"packageName": PKG,
+            "voidedPurchaseNotification": {"purchaseToken": token, "productType": 1, "orderId": order_id}}
+    return json.dumps({"message": {"messageId": message_id,
+                                   "data": base64.b64encode(json.dumps(data).encode()).decode()}}).encode()
+
+
+def _held(env, binding, state="active", *, days=30, linked=None, orders=()):
+    return PlaySubscription(state, "aura_pro", env.clock.now() + timedelta(days=days), binding, linked, True,
+                            latest_order_ids=tuple(orders))
+
+
+async def test_google_void_of_a_replaced_purchase_keeps_the_current_period(env) -> None:
+    """A newer purchase (``linkedPurchaseToken`` = the old one) holds the period, even when it reaches
+    less far; a void or expiry of the purchase it replaced is stale, its own void is not."""
+    ws, token = await _bound(env)
+    env.play.states["old"] = _held(env, token, days=30, orders=["GPA.1"])
+    assert await env.stores.handle_google("Bearer google", _push("old", "m-1")) == "applied"
+    env.play.states["new"] = _held(env, token, days=20, linked="old", orders=["GPA.2"])
+    assert await env.stores.handle_google("Bearer google", _push("new", "m-2")) == "applied"
+
+    env.play.states["old"] = _held(env, token, "expired", days=0, orders=["GPA.1"])
+    assert await env.stores.handle_google("Bearer google", _voided("old", "m-3", "GPA.1")) == "stale"
+    assert await env.stores.handle_google("Bearer google", _push("old", "m-4")) == "stale"
+    sub = await env.billing.subscriptions.get(ws)
+    assert await _plan(env, ws) == "pro" and sub.status is SubscriptionStatus.ACTIVE
+
+    assert await env.stores.handle_google("Bearer google", _voided("new", "m-5", "GPA.2")) == "applied"
+    assert await _plan(env, ws) == "free"
+
+
+async def test_google_void_of_an_older_renewal_keeps_the_current_period(env) -> None:
+    """The same purchase, an older order: as for Apple (D2 review #6)."""
+    ws, token = await _bound(env)
+    env.play.states["p1"] = _held(env, token, orders=["GPA.1..1"])
+    await env.stores.handle_google("Bearer google", _push("p1", "m-1"))
+    assert await env.stores.handle_google("Bearer google", _voided("p1", "m-2", "GPA.1..0")) == "stale"
+    assert await _plan(env, ws) == "pro"
+    assert await env.stores.handle_google("Bearer google", _voided("p1", "m-3", "GPA.1..1")) == "applied"
+    assert await _plan(env, ws) == "free"
+
+
+async def test_google_unrelated_shorter_purchase_does_not_take_the_period(env) -> None:
+    """A second purchase that neither replaces the holder nor reaches as far leaves the holder in
+    place: its cancellation is stale, the holder's still applies."""
+    ws, token = await _bound(env)
+    env.play.states["long"] = _held(env, token, days=60)
+    await env.stores.handle_google("Bearer google", _push("long", "m-1"))
+    env.play.states["short"] = _held(env, token, days=10)
+    await env.stores.handle_google("Bearer google", _push("short", "m-2"))
+    env.play.states["short"] = _held(env, token, "canceled", days=10)
+    assert await env.stores.handle_google("Bearer google", _push("short", "m-3")) == "stale"
+    assert (await env.billing.subscriptions.get(ws)).status is SubscriptionStatus.ACTIVE
+    env.play.states["long"] = _held(env, token, "canceled", days=60)
+    assert await env.stores.handle_google("Bearer google", _push("long", "m-4")) == "applied"
+    assert (await env.billing.subscriptions.get(ws)).status is SubscriptionStatus.CANCELED
+
+
+async def test_google_subscription_from_before_the_holder_was_kept_still_ends(env) -> None:
+    """A row with no ``store_purchase_ref`` (before revision 0054) keeps the old behaviour."""
+    ws, token = await _bound(env)
+    env.play.states["p1"] = _held(env, token)
+    await env.stores.handle_google("Bearer google", _push("p1", "m-1"))
+    sub = await env.billing.subscriptions.get(ws)
+    assert sub.store_purchase_ref is not None and "p1" not in sub.store_purchase_ref  # a hash, not the token
+    await env.billing.subscriptions.put(replace(sub, store_purchase_ref=None))
+    assert await env.stores.handle_google("Bearer google", _push("p1", "m-2", voided=True)) == "applied"
+    assert await _plan(env, ws) == "free"
+
+
+def test_play_push_and_state_carry_the_orders() -> None:
+    push = parse_push(_voided("p1", "m-1", "GPA.7"))
+    assert push.voided and push.order_id == "GPA.7"

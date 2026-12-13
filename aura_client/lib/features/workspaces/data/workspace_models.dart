@@ -66,7 +66,12 @@ class PlanUsage {
     this.resetsAt,
     this.seatLimit,
     this.tokens,
+    this.overLimits = const {},
   });
+
+  /// The plan's standing limits this workspace is over right now (D-BILL-5/6), by `seats` or
+  /// `storage`. While any is set the workspace is read-only. Empty from a server too old to report it.
+  final Map<String, LimitExcess> overLimits;
 
   /// Each member's tokens this month against the plan's per-member allowance. Null from a server
   /// too old to report it.
@@ -93,6 +98,67 @@ class PlanUsage {
         resetsAt: _time(json['resets_at']),
         seatLimit: json['seat_limit'] == null ? null : _int(json['seat_limit']),
         tokens: json['tokens'] is Map ? PlanTokens.fromJson((json['tokens'] as Map).cast<String, dynamic>()) : null,
+        overLimits: {
+          if (json['over_limits'] is Map)
+            for (final entry in (json['over_limits'] as Map).entries)
+              if (entry.value is Map)
+                '${entry.key}': LimitExcess(
+                  used: _int((entry.value as Map)['used']),
+                  allowed: _int((entry.value as Map)['allowed']),
+                ),
+        },
+      );
+}
+
+/// How far over one limit a workspace is: members or bytes.
+@immutable
+class LimitExcess {
+  const LimitExcess({required this.used, required this.allowed});
+  final int used;
+  final int allowed;
+  int get over => used > allowed ? used - allowed : 0;
+}
+
+/// One plan from `GET /api/v3/plans` (FR-040).
+@immutable
+class PlanOffer {
+  const PlanOffer({
+    required this.id,
+    this.pricePiastres,
+    this.pricePerSeat = false,
+    this.salePercent,
+    this.minSeats = 1,
+    this.maxSeats,
+    this.workspaceKinds = const [],
+  });
+
+  final String id;
+
+  /// VAT-inclusive, per seat when [pricePerSeat]. Null while billing is off or the plan is not sold.
+  final int? pricePiastres;
+  final bool pricePerSeat;
+
+  /// A running sale. It lowers web and desktop (Fawry) payments only: a store build must never show
+  /// it (D-BILL-24, E-6).
+  final int? salePercent;
+  final int minSeats;
+  final int? maxSeats;
+
+  /// `personal`, `team`: the workspaces this plan can be bought for.
+  final List<String> workspaceKinds;
+
+  bool get forSale => pricePiastres != null && pricePiastres! > 0;
+
+  factory PlanOffer.fromJson(Map<String, dynamic> json) => PlanOffer(
+        id: '${json['id']}',
+        pricePiastres: json['price_piastres'] == null ? null : _int(json['price_piastres']),
+        pricePerSeat: json['price_per_seat'] == true,
+        salePercent: json['sale_percent'] == null ? null : _int(json['sale_percent']),
+        minSeats: json['min_seats'] == null ? 1 : _int(json['min_seats']),
+        maxSeats: json['max_seats'] == null ? null : _int(json['max_seats']),
+        workspaceKinds: [
+          for (final k in json['workspace_kinds'] is List ? json['workspace_kinds'] as List : const []) '$k',
+        ],
       );
 }
 
@@ -149,7 +215,7 @@ class SubscriptionView {
       this.provider = 'fawry'});
   final String plan;
 
-  /// Who bills it: `fawry`, `apple` or `google`. Only the store can cancel its own.
+  /// Who bills it: `fawry`, `paymob`, `apple`, `google` or `manual`. Only the store can cancel its own.
   final String provider;
   final int seats;
 
@@ -180,6 +246,7 @@ class PaymentView {
     required this.amountPiastres,
     required this.status,
     this.referenceNumber,
+    this.checkoutUrl,
     this.createdAt,
     this.expiresAt,
     this.paidAt,
@@ -189,6 +256,9 @@ class PaymentView {
   final int amountPiastres;
   final String status;
   final String? referenceNumber;
+
+  /// Paymob's hosted checkout, while the payment can still be completed there.
+  final String? checkoutUrl;
   final DateTime? createdAt;
   final DateTime? expiresAt;
   final DateTime? paidAt;
@@ -199,6 +269,7 @@ class PaymentView {
         amountPiastres: _int(json['amount_piastres']),
         status: '${json['status']}',
         referenceNumber: json['reference_number'] as String?,
+        checkoutUrl: _httpsUrl(json['checkout_url']),
         createdAt: _time(json['created_at']),
         expiresAt: _time(json['expires_at']),
         paidAt: _time(json['paid_at']),
@@ -230,20 +301,102 @@ class BillingStatus {
       );
 }
 
+/// What the delete confirmation must say (FR-030, D-BILL-3): an App Store / Google Play
+/// subscription the store keeps charging after the team is gone, and which store cancels it.
+@immutable
+class DeletionCheck {
+  const DeletionCheck({this.storeSubscriptionLive = false, this.store});
+  final bool storeSubscriptionLive;
+
+  /// `apple` or `google` while [storeSubscriptionLive].
+  final String? store;
+
+  factory DeletionCheck.fromJson(Map<String, dynamic> json) => DeletionCheck(
+        storeSubscriptionLive: json['store_subscription_live'] == true,
+        store: json['store'] as String?,
+      );
+}
+
 @immutable
 class Checkout {
-  const Checkout({required this.paymentId, required this.amountPiastres, this.referenceNumber, this.expiresAt});
+  const Checkout({
+    required this.paymentId,
+    required this.amountPiastres,
+    this.referenceNumber,
+    this.checkoutUrl,
+    this.provider = 'fawry',
+    this.expiresAt,
+    this.prorationPiastres = 0,
+    this.pricing,
+  });
   final String paymentId;
+
+  /// What to pay: a month of the plan plus [prorationPiastres].
   final int amountPiastres;
+
+  /// Fawry: the reference code to pay at an outlet, a wallet or myFawry.
   final String? referenceNumber;
+
+  /// Paymob: the hosted checkout page to open, where the payer pays by card or wallet.
+  final String? checkoutUrl;
+
+  /// `fawry` or `paymob` (the server's `AURA_PAYMENT_PROVIDER`).
+  final String provider;
   final DateTime? expiresAt;
+
+  /// The rest of the current period at the higher price, owed now on an upgrade (F42). 0 otherwise.
+  final int prorationPiastres;
+
+  /// The month's price as charged: list, discount, VAT. Null from a server without editable prices.
+  final PriceBreakdown? pricing;
 
   factory Checkout.fromJson(Map<String, dynamic> json) => Checkout(
         paymentId: '${json['payment_id']}',
         amountPiastres: _int(json['amount_piastres']),
         referenceNumber: json['reference_number'] as String?,
+        checkoutUrl: _httpsUrl(json['checkout_url']),
+        provider: (json['provider'] as String?) ?? 'fawry',
         expiresAt: _time(json['expires_at']),
+        prorationPiastres: _int(json['proration_piastres']),
+        pricing: json['pricing'] is Map ? PriceBreakdown.fromJson((json['pricing'] as Map).cast<String, dynamic>()) : null,
       );
+}
+
+/// A checkout's `pricing` snapshot (`domain/pricing.py` `PriceQuote.as_dict`).
+@immutable
+class PriceBreakdown {
+  const PriceBreakdown({
+    required this.listNetPiastres,
+    required this.discountPercent,
+    required this.netPiastres,
+    required this.vatRateBp,
+    required this.vatPiastres,
+    required this.grossPiastres,
+  });
+  final int listNetPiastres;
+  final int discountPercent;
+  final int netPiastres;
+
+  /// Basis points: 1400 is 14%.
+  final int vatRateBp;
+  final int vatPiastres;
+  final int grossPiastres;
+
+  factory PriceBreakdown.fromJson(Map<String, dynamic> json) => PriceBreakdown(
+        listNetPiastres: _int(json['list_net_piastres']),
+        discountPercent: _int(json['discount_percent']),
+        netPiastres: _int(json['net_piastres']),
+        vatRateBp: _int(json['vat_rate_bp']),
+        vatPiastres: _int(json['vat_piastres']),
+        grossPiastres: _int(json['gross_piastres']),
+      );
+}
+
+/// Only an https link is ever opened: anything else from the server is dropped.
+String? _httpsUrl(Object? value) {
+  if (value is! String) return null;
+  final uri = Uri.tryParse(value);
+  return uri != null && uri.scheme == 'https' && uri.host.isNotEmpty ? value : null;
 }
 
 @immutable

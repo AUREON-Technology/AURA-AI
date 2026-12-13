@@ -66,6 +66,8 @@ class RemoteSessionPublisher {
   final Map<String, Set<String>> _sentMessages =
       {}; // "$link|$session" -> message ids
   final Map<String, int> _commandCursor = {}; // "$link|$session" -> last seq
+  // "$link|$session" pairs whose cursor was seeded past the server's backlog (see pollCommands).
+  final Set<String> _cursorSeeded = {};
   final StreamController<RemoteCommand> _commands =
       StreamController.broadcast();
   final StreamController<void> _changed = StreamController.broadcast();
@@ -83,6 +85,7 @@ class RemoteSessionPublisher {
     if (_links.remove(linkId) != null) {
       _sentMessages.removeWhere((k, _) => k.startsWith('$linkId|'));
       _commandCursor.removeWhere((k, _) => k.startsWith('$linkId|'));
+      _cursorSeeded.removeWhere((k) => k.startsWith('$linkId|'));
       _changed.add(null);
     }
   }
@@ -240,10 +243,25 @@ class RemoteSessionPublisher {
 
   /// Reads new `message` and `stop` commands for [sessionId] and emits them. Unknown kinds are
   /// dropped. The cursor only advances past what was read, so nothing is read twice.
+  ///
+  /// The first poll of a (link, session) pair in this publisher emits nothing: it only moves the
+  /// cursor to the newest command the server still holds. The server keeps up to 200 commands per
+  /// session and acknowledges none, and the cursor lives only in memory, so after an IDE restart
+  /// `after: 0` would return every old command and the bridge would run each as a new Engineer
+  /// turn (and a stale `stop` would kill a live stream). Skipping the backlog loses nothing real:
+  /// a phone can only send a command to a session that already exists on the server, and this
+  /// publisher is what upserts it ([publishSession] runs before the poll), so a command that
+  /// predates this publisher's first poll was sent to an earlier IDE run, not to this one. The
+  /// only commands that could fall in the gap are ones sent in the milliseconds between the
+  /// session upsert and this first read.
   Future<void> pollCommands(String sessionId) async {
     for (final id in _activeLinkIds.toList()) {
       final key = '$id|$sessionId';
       try {
+        if (!_cursorSeeded.contains(key)) {
+          await _seedCursor(id, sessionId, key);
+          continue;
+        }
         final list = await _client.commands(
           id,
           sessionId,
@@ -259,9 +277,27 @@ class RemoteSessionPublisher {
           }
         }
       } on Object {
-        // Try again on the next poll.
+        // Try again on the next poll (an unseeded pair is seeded again, never emitted).
       }
     }
+  }
+
+  /// Pages through the server's retained commands without emitting them and leaves the cursor at
+  /// the newest seq. The pair counts as seeded only once the end was reached, so a failure part-way
+  /// retries on the next poll instead of emitting the rest of the backlog.
+  Future<void> _seedCursor(String linkId, String sessionId, String key) async {
+    var cursor = _commandCursor[key] ?? 0;
+    // At most 200 commands are retained and a page holds at least 50: a safety bound only.
+    for (var page = 0; page < 20; page++) {
+      final list = await _client.commands(linkId, sessionId, after: cursor);
+      if (list.isEmpty) break;
+      for (final c in list) {
+        if (c.seq > cursor) cursor = c.seq;
+      }
+      _commandCursor[key] = cursor;
+    }
+    _commandCursor[key] = cursor;
+    _cursorSeeded.add(key);
   }
 
   Future<void> dispose() async {

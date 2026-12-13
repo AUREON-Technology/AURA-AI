@@ -33,6 +33,7 @@ COPY aura_web/app-build/ /usr/share/nginx/html/app/
 COPY aura_web/site/app-missing.html /tmp/app-missing.html
 COPY aura_web/nginx/security-headers.conf /etc/nginx/snippets/security-headers.conf
 COPY aura_web/nginx/security-headers-app.conf /etc/nginx/snippets/security-headers-app.conf
+COPY aura_web/nginx/security-headers-plans.conf /etc/nginx/snippets/security-headers-plans.conf
 COPY aura_web/nginx/default.conf.template /etc/nginx/templates/default.conf.template
 
 # Put the served file's SHA-256 on the page, so the number can never disagree with the download.

@@ -258,7 +258,10 @@ final remoteSessionsRepositoryProvider =
 
 /// `null` data means the gateway has no `/remote/*` routes.
 final remoteProjectsProvider =
-    FutureProvider.autoDispose<List<RemoteProject>?>((ref) => ref.read(remoteSessionsRepositoryProvider).projects());
+    FutureProvider.autoDispose<List<RemoteProject>?>(
+      (ref) => ref.read(remoteSessionsRepositoryProvider).projects(),
+      retry: (_, _) => null,
+    );
 
 /// `null` data means the gateway has no `/remote/*` routes.
 final remoteSessionsProvider = FutureProvider.autoDispose<List<RemoteSession>?>(
@@ -268,4 +271,5 @@ final remoteSessionsProvider = FutureProvider.autoDispose<List<RemoteSession>?>(
 
 final remoteProjectSessionsProvider = FutureProvider.autoDispose.family<List<RemoteSession>, (String, String)>(
   (ref, key) => ref.read(remoteSessionsRepositoryProvider).projectSessions(key.$1, key.$2),
+  retry: (_, _) => null,
 );

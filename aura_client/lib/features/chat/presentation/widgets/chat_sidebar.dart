@@ -10,6 +10,7 @@ import 'package:aura_client/core/security/encryption_service.dart';
 import 'package:aura_client/core/undo/undoable_deletes.dart';
 
 import '../../data/chat_repository.dart';
+import '../../data/chat_session_status.dart';
 import '../chat_view_model.dart';
 import 'conversation_session_sheets.dart';
 import 'persona_picker.dart';
@@ -25,8 +26,9 @@ String shortSessionId(String session) {
   return tail.length <= 5 ? tail : tail.substring(0, 5);
 }
 
-/// The conversation list: New chat, a search over titles, pinned chats first, and on every
-/// conversation a menu to rename, pin or delete it (audit F2). Titles and pins are synced to the
+/// The conversation list: New chat, a search over titles, pinned chats first, then the chats that
+/// need the person, are working, or failed or stopped (each with its status), then the rest, and
+/// on every conversation a menu to rename, pin or delete it (audit F2). Titles and pins are synced to the
 /// person's other devices (`conversations`, migration 0035). Built lazily as slivers, with all titles from one query (F7), so a long
 /// history costs only the rows on screen.
 class ChatSidebar extends ConsumerStatefulWidget {
@@ -164,7 +166,40 @@ class _ChatSidebarState extends ConsumerState<ChatSidebar> {
     );
   }
 
-  Widget _row(BuildContext context, String session, String label, ChatConversation? setting) {
+  /// The badge a row carries: none for a finished or archived chat, since that is what the list
+  /// shows anyway; the others say what the chat is doing or waiting on.
+  static AuraStatusBadge? statusBadge(AppLocalizations l10n, ChatSessionStatus? status) => switch (status) {
+        ChatSessionStatus.working => AuraStatusBadge(
+            key: const ValueKey('chat-status-working'),
+            label: l10n.chatStatusWorking,
+            tone: AuraStatusTone.working,
+            pulse: true,
+          ),
+        ChatSessionStatus.needsAttention => AuraStatusBadge(
+            key: const ValueKey('chat-status-needs-attention'),
+            label: l10n.chatStatusNeedsApproval,
+            tone: AuraStatusTone.attention,
+          ),
+        ChatSessionStatus.failed => AuraStatusBadge(
+            key: const ValueKey('chat-status-failed'),
+            label: l10n.chatStatusFailed,
+            tone: AuraStatusTone.danger,
+          ),
+        ChatSessionStatus.stopped => AuraStatusBadge(
+            key: const ValueKey('chat-status-stopped'),
+            label: l10n.chatStatusStopped,
+            tone: AuraStatusTone.neutral,
+          ),
+        ChatSessionStatus.completed || ChatSessionStatus.archived || null => null,
+      };
+
+  Widget _row(
+    BuildContext context,
+    String session,
+    String label,
+    ChatConversation? setting,
+    ChatSessionStatus? status,
+  ) {
     final vm = ref.read(chatViewModelProvider.notifier);
     return Padding(
       padding: const EdgeInsets.only(bottom: 6.0),
@@ -175,6 +210,7 @@ class _ChatSidebarState extends ConsumerState<ChatSidebar> {
                 ? Icons.push_pin_outlined
                 : Icons.chat_bubble_outline,
         title: label,
+        status: statusBadge(context.l10n, status),
         selected: session == widget.activeSessionId,
         trailing: _actions(context, session, label, setting),
         onTap: () {
@@ -209,6 +245,7 @@ class _ChatSidebarState extends ConsumerState<ChatSidebar> {
     final vm = ref.read(chatViewModelProvider.notifier);
     final titles = ref.watch(conversationTitlesProvider).value ?? const <String, String?>{};
     final settings = ref.watch(conversationSettingsProvider).value ?? const <String, ChatConversation>{};
+    final statuses = ref.watch(chatSessionStatusesProvider);
     final offline = ref.watch(aiRouterStatusProvider).isOffline;
     final headerStyle = TextStyle(
       color: palette.textSecondary,
@@ -269,43 +306,59 @@ class _ChatSidebarState extends ConsumerState<ChatSidebar> {
                   ),
                 ];
               }
-              // Pinned chats first, then the rest, then the archived ones in their own collapsed
-              // section; each group newest first (the order [sessions] arrives in).
+              // Pinned chats first; then those that need the person, those working, and those that
+              // failed or stopped; then the rest; then the archived ones in their own collapsed
+              // section. Each group newest first (the order [sessions] arrives in). A pinned chat
+              // stays with the pins and shows its status there.
               bool isArchived(String s) => settings[s]?.archived ?? false;
+              ChatSessionGroup groupOf(String s) => (statuses[s] ?? ChatSessionStatus.completed).group;
               final archived = [for (final s in shown) if (isArchived(s)) s];
               final listed = [for (final s in shown) if (!isArchived(s)) s];
               final pinned = [for (final s in listed) if (settings[s]?.pinned ?? false) s];
-              final rest = [for (final s in listed) if (!(settings[s]?.pinned ?? false)) s];
+              final unpinned = [for (final s in listed) if (!(settings[s]?.pinned ?? false)) s];
+              List<String> inGroup(ChatSessionGroup g) => [for (final s in unpinned) if (groupOf(s) == g) s];
+              final attention = inGroup(ChatSessionGroup.needsAttention);
+              final working = inGroup(ChatSessionGroup.working);
+              final failed = inGroup(ChatSessionGroup.failedOrStopped);
+              final rest = inGroup(ChatSessionGroup.completed);
               // A search looks in the archive too, so its matches are shown without a click.
               final archiveOpen = _showArchived || _query.isNotEmpty;
               SliverList group(List<String> ids) => SliverList.builder(
                     itemCount: ids.length,
-                    itemBuilder: (context, index) => _row(context, ids[index], labels[ids[index]]!, settings[ids[index]]),
+                    itemBuilder: (context, index) => _row(
+                      context,
+                      ids[index],
+                      labels[ids[index]]!,
+                      settings[ids[index]],
+                      statuses[ids[index]],
+                    ),
                   );
+              final statusGroups = [
+                (key: 'chat-group-needs-attention', title: l10n.chatNeedsAttentionHeader, ids: attention),
+                (key: 'chat-group-working', title: l10n.chatWorkingHeader, ids: working),
+                (key: 'chat-group-failed', title: l10n.chatFailedOrStoppedHeader, ids: failed),
+              ].where((g) => g.ids.isNotEmpty).toList();
+              Widget header(String title, {Key? key, required bool first}) => SliverToBoxAdapter(
+                    child: Padding(
+                      padding: EdgeInsets.only(top: first ? 0 : AuraSpacing.lg, bottom: AuraSpacing.md),
+                      child: Text(title, key: key, style: headerStyle),
+                    ),
+                  );
+              // The ordinary list keeps its header even when it is the only group, as before.
+              final anyAbove = pinned.isNotEmpty || statusGroups.isNotEmpty;
               return [
                 if (pinned.isNotEmpty) ...[
-                  SliverToBoxAdapter(
-                    child: Padding(
-                      padding: const EdgeInsets.only(bottom: AuraSpacing.md),
-                      child: Text(l10n.chatPinnedHeader, style: headerStyle),
-                    ),
-                  ),
+                  header(l10n.chatPinnedHeader, first: true),
                   group(pinned),
-                  if (rest.isNotEmpty)
-                    SliverToBoxAdapter(
-                      child: Padding(
-                        padding: const EdgeInsets.only(top: AuraSpacing.lg, bottom: AuraSpacing.md),
-                        child: Text(l10n.chatSessionsHeader, style: headerStyle),
-                      ),
-                    ),
-                ] else
-                  SliverToBoxAdapter(
-                    child: Padding(
-                      padding: const EdgeInsets.only(bottom: AuraSpacing.md),
-                      child: Text(l10n.chatSessionsHeader, style: headerStyle),
-                    ),
-                  ),
-                group(rest),
+                ],
+                for (final (i, g) in statusGroups.indexed) ...[
+                  header(g.title, key: ValueKey(g.key), first: i == 0 && pinned.isEmpty),
+                  group(g.ids),
+                ],
+                if (rest.isNotEmpty || !anyAbove) ...[
+                  header(l10n.chatSessionsHeader, first: !anyAbove),
+                  group(rest),
+                ],
                 if (archived.isNotEmpty) ...[
                   SliverToBoxAdapter(
                     child: Padding(

@@ -16,6 +16,7 @@ import 'package:xterm/xterm.dart' as xterm;
 import 'package:aura_client/core/database/database.dart';
 import 'package:aura_client/core/database/database_provider.dart';
 import 'package:aura_client/core/hostd/hostd_control_client.dart';
+import 'package:aura_client/core/hostd/hostd_error_messages.dart';
 import 'package:aura_client/core/hostd/hostd_providers.dart' hide HostdRoot;
 import 'package:aura_client/core/hostd/hostd_terminal_client.dart';
 import 'package:aura_client/core/security/encryption_service.dart';
@@ -1432,7 +1433,7 @@ class ApprovalNotifier extends StateNotifier<ApprovalState> {
     List<PendingApprovalSnapshot> snapshots, {
     required String Function(String root) workspaceIdForRoot,
   }) {
-    final knownIds = state.pendingApprovals.map((a) => a.id).toSet();
+    final knownIds = {...state.pendingApprovals.map((a) => a.id), ..._responding};
     for (final snapshot in snapshots) {
       if (knownIds.contains(snapshot.id)) continue;
       // D6: a write-kind snapshot carries a diff instead of a command string -- `tool` and
@@ -1457,24 +1458,50 @@ class ApprovalNotifier extends StateNotifier<ApprovalState> {
     final snapshotIds = snapshots.map((s) => s.id).toSet();
     final stillPending = state.pendingApprovals.where((a) => snapshotIds.contains(a.id)).toList();
     if (stillPending.length != state.pendingApprovals.length) {
-      state = state.copyWith(pendingApprovals: stillPending);
+      state = state.copyWith(
+        pendingApprovals: stillPending,
+        errors: {...state.errors}..removeWhere((id, _) => !snapshotIds.contains(id)),
+      );
     }
   }
 
-  /// Removes [approvalId] from local state immediately (optimistic -- the UI shouldn't wait on
-  /// the round-trip) and tells the daemon. A failed daemon call is tolerated silently: the next
-  /// poll re-adds the approval if the daemon never actually saw this response, giving the human
-  /// another chance to answer it rather than losing the request.
-  Future<void> respond(String approvalId, bool approved) async {
+  /// Approvals whose answer is on its way to the daemon. The poll must not re-add them while the
+  /// request is in flight, and a failure must be able to put them back.
+  final Set<String> _responding = {};
+
+  /// Answers [approvalId] and says whether the daemon accepted it. The row leaves the list at
+  /// once (the UI shouldn't wait on the round-trip) but comes back, with the daemon's reason in
+  /// [ApprovalState.errors], when the daemon refuses or cannot be reached: swallowing that left
+  /// the agent blocked while the approval flickered back with no explanation (audit C3, e.g. a
+  /// 403 `operator_secret_required`). [ApprovalResponded] is published only for an answer the
+  /// daemon accepted.
+  Future<bool> respond(String approvalId, bool approved) async {
+    final before = state.pendingApprovals;
+    final index = before.indexWhere((a) => a.id == approvalId);
+    final removed = index < 0 ? null : before[index];
+    _responding.add(approvalId);
     state = state.copyWith(
-      pendingApprovals: state.pendingApprovals.where((a) => a.id != approvalId).toList(),
+      pendingApprovals: before.where((a) => a.id != approvalId).toList(),
+      errors: {...state.errors}..remove(approvalId),
     );
     try {
       await _hostdClient.respondToApproval(approvalId, approved);
-    } catch (_) {
-      // Best-effort; see doc comment above.
+    } catch (error) {
+      _responding.remove(approvalId);
+      if (!mounted) return false;
+      final restored = [...state.pendingApprovals];
+      if (removed != null && !restored.any((a) => a.id == approvalId)) {
+        restored.insert(index.clamp(0, restored.length), removed);
+      }
+      state = state.copyWith(
+        pendingApprovals: restored,
+        errors: {...state.errors, approvalId: describeHostdError(error)},
+      );
+      return false;
     }
+    _responding.remove(approvalId);
     _eventBus.publish(ApprovalResponded(approvalId, approved));
+    return true;
   }
 
   @override

@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:aura_client/features/notifications/notification_center.dart' show unreadNotificationCountProvider;
 import 'package:aura_client/core/database/database.dart';
 import 'package:aura_client/core/database/database_provider.dart';
 import 'package:aura_client/core/design_system/components/aura_refresh_action.dart';
@@ -77,7 +78,7 @@ GoRouter _router({String start = '/you', required bool isWeb}) => GoRouter(
     );
 
 Widget _app(GoRouter router, {Locale locale = const Locale('en')}) => ProviderScope(
-      overrides: [parkedOutboxCountProvider.overrideWith((ref) => Stream.value(0))],
+      overrides: [parkedOutboxCountProvider.overrideWith((ref) => Stream.value(0)), unreadNotificationCountProvider.overrideWithValue(0)],
       child: MaterialApp.router(
         theme: AuraThemeV2.light,
         locale: locale,

@@ -323,7 +323,116 @@ export type SellablePlan = {
 
 export type CustomersPage = { customers: Customer[]; next: string | null; plans: SellablePlan[] };
 
-export const OFFLINE_METHODS = ["cash", "bank_transfer", "instapay", "vodafone_cash", "other"] as const;
+/** How a payment's amount was made (WP-17 PriceQuote.as_dict, plus the proration of a mid-period change). */
+export type PaymentPricing = {
+  plan: string;
+  seats: number;
+  list_net_piastres: number;
+  discount_percent: number;
+  /** `sale:<id>`, `workspace` or empty. */
+  discount_source: string;
+  net_piastres: number;
+  vat_rate_bp: number;
+  vat_piastres: number;
+  gross_piastres: number;
+  proration_piastres?: number | null;
+};
+
+/** One payment (aura_core/billing/service.py BillingService._payment_view). */
+export type PaymentRow = {
+  id: string;
+  workspace_id: string | null;
+  plan: string;
+  seats: number;
+  amount_piastres: number;
+  /** `PAYATFAWRY`, `CARD`, a store, or `OFFLINE:<kind>` for a payment recorded by hand. */
+  method: string;
+  /** `initial` or `renewal`. */
+  purpose: string;
+  status: string;
+  /** Status `mismatch`: the money is held, activating nothing, until a person acts. */
+  held: boolean;
+  /** Fawry's reference code, or the receipt / transfer number of an offline payment. */
+  reference: string | null;
+  created_at: string;
+  expires_at: string | null;
+  paid_at: string | null;
+  pricing: PaymentPricing | null;
+};
+
+/** GET /admin/customers/{workspace_id}/payments (WP-11): newest first; `next` is the `before` cursor. */
+export type PaymentHistory = {
+  workspace_id: string;
+  workspace_name: string | null;
+  payments: PaymentRow[];
+  next: string | null;
+};
+
+/** One entry of GET /admin/billing/held (WP-11), from the audit event that held or credited it. */
+export type HeldPayment = {
+  kind: "mismatch" | "needs_review" | "credited";
+  at: string;
+  workspace_id: string | null;
+  workspace_name: string | null;
+  payment_id: string | null;
+  detail: {
+    reason?: string;
+    expected?: number;
+    paid?: number;
+    amount_piastres?: number;
+    days?: number;
+    bought_plan?: string;
+    bought_seats?: number;
+    plan?: string;
+    seats?: number;
+    period_end?: string;
+  };
+  payment: PaymentRow | null;
+};
+
+export type HeldPayments = { held: HeldPayment[]; next: string | null };
+
+// WP-17 (owner decisions D-BILL-18..25): GET /admin/pricing and every pricing write answer this.
+export type PricingPlan = {
+  plan: string;
+  per_seat: boolean;
+  /** Net (before VAT) per month that new checkouts pay, per seat for per-seat plans. */
+  net_piastres: number | null;
+  /** What existing subscribers pay now: an increase reaches them only after 30 days. */
+  existing_net_piastres: number | null;
+  existing_from: string | null;
+  source: "console" | "setting";
+};
+export type PricingSale = {
+  id: string;
+  plan: string | null;
+  percent: number;
+  starts_at: string;
+  ends_at: string;
+  state: "scheduled" | "running" | "ended" | "canceled";
+  created_by: string;
+  canceled_at: string | null;
+};
+export type PricingDiscount = { workspace_id: string; percent: number; set_at: string; set_by: string; note: string };
+export type PricingVersion = {
+  kind: "plan" | "vat";
+  plan: string | null;
+  value: number;
+  created_at: string;
+  created_by: string;
+  existing_from: string;
+};
+export type PricingView = {
+  plans: PricingPlan[];
+  vat: { rate_bp: number; existing_rate_bp: number; existing_from: string | null };
+  sales: PricingSale[];
+  discounts: PricingDiscount[];
+  history: PricingVersion[];
+  store_reminder: string;
+  change?: { existing_from: string; subscribers_told: number } | null;
+};
+
+export const OFFLINE_METHODS =["cash", "bank_transfer", "instapay", "vodafone_cash", "other"] as const;
 export type OfflineMethod = (typeof OFFLINE_METHODS)[number];
 
 /** POST /admin/customers/{workspace_id}/record-payment */

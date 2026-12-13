@@ -10,12 +10,14 @@ on:
   pull_request:
     paths:
       - "aura_client/**"
+      - "design/tokens/**"
       - "scripts/build-web-app.sh"
       - ".github/workflows/client-ci.yml"
   push:
     branches: [main]
     paths:
       - "aura_client/**"
+      - "design/tokens/**"
       - "scripts/build-web-app.sh"
       - ".github/workflows/client-ci.yml"
 

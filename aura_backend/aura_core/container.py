@@ -252,6 +252,9 @@ class Container:
         self.billing = self._build_billing()
         # F41: an owner transfer forgets the old owner's saved card before ownership moves.
         self.tenancy.owner_changing = self.billing.forget_card
+        # D-BILL-3: deleting a team with a live store subscription warns first and emails the contact.
+        self.tenancy.store_subscription = self.billing.live_store_subscription
+        self.tenancy.deleting = self.billing.workspace_deleting
         self.store_billing = self._build_store_billing()
 
         self.providers = build_providers(
@@ -843,9 +846,14 @@ class Container:
                 self.cache_backend, clock=self.clock.now, cipher=self._field_cipher(),
                 max_frames=srt.max_frames, log_ttl_s=srt.log_ttl_s,
             )
+            session_status = None
+            if self.settings.cloud_sessions.enabled:  # audit S3: a finished turn moves the session off "running"
+                from .tools.cloud_session_turns import CloudSessionTurnStatus
+
+                session_status = CloudSessionTurnStatus(self.cloud_sessions, self.clock.now)
             self.turn_runner = TurnRunner(
                 lambda turn: self.kernel.stream(turn), self.turn_run_log, self.kernel.active_turns, self.run_cancellation, srt,
-                clock=self.clock.now, telemetry=self.cloud_telemetry,
+                clock=self.clock.now, telemetry=self.cloud_telemetry, session_status=session_status,
             )
         # ADR-072 WP-07: retention, deletion-with-records and erasure of cloud sessions.
         self.cloud_retention = self._build_cloud_retention()
@@ -2086,12 +2094,16 @@ class Container:
             )
 
             url = self.settings.infrastructure.database_url
-            subscriptions: Any = PostgresSubscriptionStore(url, pool=self._postgres_pool())
+            # The card on file is sealed at rest with the shared field cipher (SEC-002, 0053).
+            subscriptions: Any = PostgresSubscriptionStore(url, pool=self._postgres_pool(), cipher=self._field_cipher())
             payments: Any = PostgresPaymentStore(url, pool=self._postgres_pool())
             # Advisory locks: one settle per workspace and one cycle at a time across every
             # gateway worker and the cron process (review D1#2/#6).
             locks: Any = PostgresBillingLocks(url, pool=self._postgres_pool())
             contacts: Any = PostgresBillingContactStore(url, pool=self._postgres_pool())
+            from .adapters.postgres_pricing import PostgresPricingStore
+
+            pricing_store: Any = PostgresPricingStore(url, pool=self._postgres_pool())
         else:
             from .adapters.billing import (
                 InMemoryBillingContactStore,
@@ -2099,13 +2111,28 @@ class Container:
                 InMemoryPaymentStore,
                 InMemorySubscriptionStore,
             )
+            from .adapters.pricing import InMemoryPricingStore
 
             subscriptions, payments, locks = InMemorySubscriptionStore(), InMemoryPaymentStore(), InMemoryBillingLocks()
-            contacts = InMemoryBillingContactStore()
-        if billing.fawry_configured:
+            # Mirrors 0027's ON DELETE CASCADE: a deleted workspace has no billing contact.
+            contacts = InMemoryBillingContactStore(workspace_exists=self.tenancy.store.get_workspace)
+            pricing_store = InMemoryPricingStore()
+        if billing.payment_provider == "paymob" and billing.paymob_configured:
+            from .adapters.paymob import PaymobPaymentProvider
+
+            provider: Any = PaymobPaymentProvider(
+                secret_key=billing.paymob_secret_key, public_key=billing.paymob_public_key,
+                api_key=billing.paymob_api_key, hmac_secret=billing.paymob_hmac_secret,
+                integration_ids=billing.paymob_integration_ids,
+                moto_integration_id=billing.paymob_moto_integration_id,
+                base_url=billing.paymob_base_url, checkout_url=billing.paymob_checkout_url,
+                notification_url=billing.paymob_notification_url,
+                redirection_url=billing.paymob_redirection_url, clock=self.clock,
+            )
+        elif billing.payment_provider != "paymob" and billing.fawry_configured:
             from .adapters.fawry import FawryPaymentProvider
 
-            provider: Any = FawryPaymentProvider(billing.fawry_base_url, billing.fawry_merchant_code, billing.fawry_secure_key)
+            provider = FawryPaymentProvider(billing.fawry_base_url, billing.fawry_merchant_code, billing.fawry_secure_key)
         else:
             from .adapters.billing import FakePaymentProvider
             from .config.settings import Environment
@@ -2114,13 +2141,18 @@ class Container:
             if billing.enabled and self.settings.environment is not Environment.LOCAL:
                 # The fake settles anything signed with its own key: never a payment path outside a
                 # developer's machine (review D1, minor).
-                raise ConfigurationError("billing is enabled with no Fawry credentials outside a local run")
+                raise ConfigurationError("billing is enabled with no payment provider credentials outside a local run")
             provider = FakePaymentProvider()
+        from .billing.pricing import PricingService
+
+        prices = load_prices(billing.prices_json)
+        # Editable prices, VAT and discounts (WP-17). AURA_PLAN_PRICES is the net fallback.
+        pricing = PricingService(store=pricing_store, clock=self.clock, audit=self.audit, fallback_prices=prices)
         return BillingService(
             subscriptions=subscriptions, payments=payments, provider=provider, plans=self.plans,
             tenancy=self.tenancy, clock=self.clock, audit=self.audit, settings=billing,
-            prices=load_prices(billing.prices_json), locks=locks, contacts=contacts, notifier=self.notifier,
-            heartbeat=self.cache_backend, inbox=self.inbox,
+            prices=prices, locks=locks, contacts=contacts, notifier=self.notifier,
+            heartbeat=self.cache_backend, inbox=self.inbox, pricing=pricing,
         )
 
     def _build_sharing(self) -> Any:

@@ -159,9 +159,11 @@ final backgroundSubtasksRepositoryProvider = Provider<BackgroundSubtasksReposito
 /// while something is running and the page is on screen.
 final backgroundSubtasksProvider = FutureProvider.autoDispose<BackgroundSubtasks>(
   (ref) => ref.read(backgroundSubtasksRepositoryProvider).list(),
+  retry: (_, _) => null,
 );
 
 /// One task by id, for its detail sheet.
 final backgroundSubtaskProvider = FutureProvider.autoDispose.family<BackgroundSubtask?, String>(
   (ref, id) => ref.read(backgroundSubtasksRepositoryProvider).get(id),
+  retry: (_, _) => null,
 );

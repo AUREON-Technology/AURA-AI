@@ -476,8 +476,12 @@ class AdmissionController:
         while True:
             waiting = any(not w.future.done() for g in self._groups.values() for w in g.waiters)
             timeout = self._pump_poll_s if waiting else self._shared.refresh_every_s
-            with suppress(asyncio.TimeoutError):
-                await asyncio.wait_for(self._wake_event.wait(), timeout=timeout)
+            # ``asyncio.timeout``, not ``wait_for``: on Python 3.11 ``wait_for`` returns the inner
+            # result instead of raising when a cancel lands in the same tick the event is set
+            # (``release()`` sets it). The pump then looped on and ``close()`` waited on it forever.
+            with suppress(TimeoutError):
+                async with asyncio.timeout(timeout):
+                    await self._wake_event.wait()
             self._wake_event.clear()
             try:
                 await self.sync_shared()

@@ -32,7 +32,7 @@ from ..domain.control import PROTECTED_VARIABLES, is_secret_variable
 __all__ = ["CatalogEntry", "build_catalog", "variable_map"]
 
 #: The readers ``settings.py`` uses; their first argument is the variable name without ``AURA_``.
-_READERS = frozenset({"_env", "_bool", "_int", "_float", "_list", "_bool_aliased", "_choice"})
+_READERS = frozenset({"_env", "_bool", "_int", "_float", "_list", "_int_list", "_bool_aliased", "_choice"})
 
 #: Settings read in ways the walk does not follow (a helper that builds the name). Keyed by
 #: ``section.field``; the test that requires every setting to be mapped keeps this honest.

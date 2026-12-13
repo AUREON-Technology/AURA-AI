@@ -7,25 +7,42 @@ import 'package:aura_client/core/database/database_provider.dart';
 import 'package:aura_client/core/design_system/design_system.dart';
 import 'package:aura_client/core/security/encryption_service.dart';
 import 'package:aura_client/core/undo/undoable_deletes.dart';
+import 'package:aura_client/features/chat/data/chat_connection_error.dart';
 import 'package:aura_client/features/chat/data/chat_repository.dart';
+import 'package:aura_client/features/chat/data/server_approvals.dart';
+import 'package:aura_client/features/chat/data/turn_meta.dart';
 import 'package:aura_client/features/chat/presentation/widgets/chat_sidebar.dart';
 import 'package:aura_client/l10n/generated/app_localizations.dart';
+import 'package:drift/drift.dart' show Value;
 import 'package:drift/native.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+/// The server's held approvals, as a test sets them; none unless a test adds one.
+class _Approvals implements ServerApprovalsClient {
+  final rows = <ServerApproval>[];
+
+  @override
+  Future<List<ServerApproval>> pending() async => rows;
+}
+
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   final en = lookupAppLocalizations(const Locale('en'));
   late AppDatabase db;
   late ProviderContainer container;
+  late _Approvals approvals;
 
   setUp(() async {
     await EncryptionService.init();
     db = AppDatabase.forTesting(NativeDatabase.memory());
-    container = ProviderContainer(overrides: [databaseProvider.overrideWith((ref) => db)]);
+    approvals = _Approvals();
+    container = ProviderContainer(overrides: [
+      databaseProvider.overrideWith((ref) => db),
+      serverApprovalsClientProvider.overrideWithValue(approvals),
+    ]);
     for (final (i, (conv, text)) in [
       ('chat_release', 'Plan the release'),
       ('chat_logs', 'Summarise the logs'),
@@ -219,6 +236,77 @@ void main() {
   testWidgets('the routing row stays hidden while the server is reachable', (tester) async {
     await pump(tester);
     expect(find.text(en.chatRoutingHeader), findsNothing);
+    await tearDownTree(tester);
+  });
+
+  /// An assistant reply in [conversation], written just now.
+  Future<void> reply(String conversation, String content, {TurnMeta? meta}) => db.into(db.messages).insert(
+        MessagesCompanion.insert(
+          id: 'a-$conversation',
+          conversationId: conversation,
+          role: 'assistant',
+          content: content,
+          turnMetaJson: Value(meta?.encode()),
+          createdAt: DateTime.now(),
+        ),
+      );
+
+  testWidgets('chats that need the person, or failed or stopped, get their own sections with a status',
+      (tester) async {
+    for (final (i, (conv, text)) in [('chat_deploy', 'Deploy the site'), ('chat_tests', 'Run the tests')].indexed) {
+      await db.into(db.messages).insert(MessagesCompanion.insert(
+            id: 'v$i',
+            conversationId: conv,
+            role: 'user',
+            content: text,
+            createdAt: DateTime(2026, 12, 1, 13, i),
+          ));
+    }
+    await reply('chat_release', 'Here is the plan.');
+    await reply('chat_logs', 'Summary so', meta: const TurnMeta(interrupted: true));
+    await reply('chat_deploy', '$kChatConnectionErrorPrefix: timed out');
+    approvals.rows.add(const ServerApproval(
+      approvalId: 'apr.1',
+      tool: 'run_command',
+      sessionId: 'chat_tests',
+      turnId: 't1',
+      expiresAt: null,
+    ));
+    await pump(tester);
+
+    double top(Finder f) => tester.getTopLeft(f).dy;
+    final attention = top(find.byKey(const ValueKey('chat-group-needs-attention')));
+    final tests = top(find.text('Run the tests'));
+    final failedHeader = top(find.byKey(const ValueKey('chat-group-failed')));
+    final deploy = top(find.text('Deploy the site'));
+    final logs = top(find.text('Summarise the logs'));
+    final sessions = top(find.text(en.chatSessionsHeader));
+    final release = top(find.text('Plan the release'));
+    expect(attention < tests && tests < failedHeader, isTrue);
+    expect(failedHeader < deploy && failedHeader < logs, isTrue);
+    expect(deploy < sessions && logs < sessions && sessions < release, isTrue);
+    // Nothing is replying, so there is no Working section.
+    expect(find.byKey(const ValueKey('chat-group-working')), findsNothing);
+
+    // The status is said in words on each row; a finished chat carries none.
+    expect(find.byKey(const ValueKey('chat-status-needs-attention')), findsOneWidget);
+    expect(find.byKey(const ValueKey('chat-status-failed')), findsOneWidget);
+    expect(find.byKey(const ValueKey('chat-status-stopped')), findsOneWidget);
+    expect(find.text(en.chatStatusCompleted), findsNothing);
+    await tearDownTree(tester);
+  });
+
+  testWidgets('a reply in progress puts its chat under Working', (tester) async {
+    await reply('chat_logs', '');
+    container.read(streamingMessagesProvider.notifier).start('chat_logs', 'a-chat_logs');
+    await pump(tester);
+    expect(find.byKey(const ValueKey('chat-group-working')), findsOneWidget);
+    expect(find.byKey(const ValueKey('chat-status-working')), findsOneWidget);
+    expect(
+      tester.getTopLeft(find.text('Summarise the logs')).dy < tester.getTopLeft(find.text(en.chatSessionsHeader)).dy,
+      isTrue,
+    );
+    container.read(streamingMessagesProvider.notifier).finish('chat_logs', 'a-chat_logs');
     await tearDownTree(tester);
   });
 }

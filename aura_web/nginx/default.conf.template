@@ -115,6 +115,39 @@ server {
         try_files $uri =404;
     }
 
+    # ---- Policies and contact (/us): terms, privacy, billing, refunds, acceptable use, cookies, and
+    # the company's address, phone and email, on one static page. Each policy is an anchored
+    # section (/us#terms, /us#privacy, /us#refund ...), so the app's TERMS_URL, PRIVACY_URL and
+    # REFUND_URL can point into it. Same strict policy as the install page: no script at all.
+    location = /us/ { return 301 /us; }
+    location = /us {
+        default_type text/html;
+        include /etc/nginx/snippets/security-headers.conf;
+        add_header Cache-Control "no-cache" always;
+        try_files /us/index.html =404;
+    }
+    location /us/assets/ {
+        include /etc/nginx/snippets/security-headers.conf;
+        add_header Cache-Control "public, max-age=3600" always;
+        try_files $uri =404;
+    }
+
+    # ---- Plans and prices (/plans): each plan, its monthly price (VAT included) and its limits. The
+    # numbers are not in the page: plans.js reads the API's public plan list, the same prices a
+    # checkout charges, so the page needs a connection to the API (security-headers-plans.conf).
+    location = /plans/ { return 301 /plans; }
+    location = /plans {
+        default_type text/html;
+        include /etc/nginx/snippets/security-headers-plans.conf;
+        add_header Cache-Control "no-cache" always;
+        try_files /plans/index.html =404;
+    }
+    location /plans/assets/ {
+        include /etc/nginx/snippets/security-headers-plans.conf;
+        add_header Cache-Control "no-cache" always;
+        try_files $uri =404;
+    }
+
     # ---- Downloads. Exactly three names are served; everything else under /download/ is a 404. ----
     # The installer and its manifest are copied into the image at build time (aura_web/build-assets,
     # filled by .github/workflows/desktop-main-channel.yml), so they always belong together: one

@@ -18,11 +18,13 @@ on:
   pull_request:
     paths:
       - "aura_admin/**"
+      - "design/tokens/**"
       - ".github/workflows/admin-ci.yml"
   push:
     branches: [main]
     paths:
       - "aura_admin/**"
+      - "design/tokens/**"
       - ".github/workflows/admin-ci.yml"
   workflow_dispatch:
     inputs:

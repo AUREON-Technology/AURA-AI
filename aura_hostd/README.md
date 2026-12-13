@@ -9,24 +9,30 @@ implemented yet.
 
 ## Status
 
-This is the headless daemon core: the WebSocket client, workspace-root grants, path containment,
-a hard command denylist, a trust-based command policy, and streamed `run_command` output. It does
-**not** yet have:
+Checked against the source on 2026-12-11 (UX-20). This is the daemon core: the WebSocket client,
+workspace-root grants, path containment, a hard command denylist, a trust-based command policy and
+streamed `run_command` output, plus the pieces an earlier version of this section listed as
+missing:
 
-- **A real PTY** — `run_command` wraps commands with `stdbuf -oL -eL` when that GNU-coreutils
-  binary is on `PATH` (Linux; generally absent on a stock macOS, skipped on Windows) to force line
-  buffering for common C-based CLI tools, but this is an approximation, not a real PTY: no raw
-  terminal mode, no resize, no job control, and no effect on an interpreted runtime (Python's `io`
-  layer, notably) that decides its own stdout buffering independent of libc.
-- **Interactive tiered consent** — there is no UI yet to prompt a human per call. Until one
-  exists, a workspace is either untrusted (only a small read-only command allowlist runs) or
-  explicitly marked `trusted` (`aura_hostd trust <path>`), which allows any command that is not on
-  the hard denylist. See `lib/src/command_policy.dart`'s module doc for the reasoning.
-- **Desktop pairing auth** — the backend has no pairing-token flow yet either
-  (`docs/AURA_UPGRADE_ROADMAP.md` J4), so this daemon expects a bearer token supplied out of band.
-- **Anything that renders the streamed output** — it now genuinely flows from this daemon to the
-  backend (a `run` call sends `stream` frames as output arrives, then a terminal `result`), but no
-  client exists yet to show it to anyone.
+- **Pairing.** `aura_hostd auth pair` and the control server's `/pair/start` and `/pair/status`
+  trade a short code for a device token through `/api/v3/auth/desktop/pair/*`
+  (`lib/src/pairing_client.dart`); approval happens on a signed-in device. `auth set-token`
+  remains for supplying a token out of band.
+- **Interactive consent.** Operations the command policy marks as needing approval wait in
+  `lib/src/approval_queue.dart` until someone answers through the Desktop IDE (the control
+  server's `GET /approvals` and `POST /approvals/<id>/respond`) or the request times out. Each
+  answer is checked against the operation as it stands when it runs.
+- **A real terminal.** The control server's `/terminal` WebSocket runs an interactive shell in a
+  real pseudo-terminal: ConPTY on Windows (`pty_session.dart`), a POSIX PTY on Linux
+  (`posix_pty_session.dart`, run in Host Daemon CI). The POSIX one has not run on macOS yet.
+
+Still true:
+
+- **`run_command` is not a PTY.** The backend's `run` RPC still wraps a command in
+  `stdbuf -oL -eL` where that binary exists (Linux; usually absent on macOS, skipped on Windows)
+  to get line-buffered output. That is an approximation: no raw mode, no resize, no job control,
+  and no effect on a runtime that sets its own buffering, such as Python.
+- **macOS is unverified** for the PTY and for the daemon as a whole; no CI job runs on it.
 
 ## Usage
 

@@ -81,6 +81,13 @@ class TenancyService:
     #: change has already happened, so a failure here is logged, never raised: the dispatch-time
     #: recheck in the task runner still refuses those tasks. Unset: no task queue.
     member_removed: Any = None
+    #: ``async (workspace_id) -> str | None``: ``"apple"``/``"google"`` while a store subscription the
+    #: store keeps renewing exists (``BillingService.live_store_subscription``, D-BILL-3). Unset: no billing.
+    store_subscription: Any = None
+    #: ``async (workspace_id) -> dict``: told just before a team is deleted, while its billing contact
+    #: still exists, so a live store subscription's warning can be emailed (FR-031). Returns detail for
+    #: the delete's audit record. A failure stops the delete. Unset: no billing.
+    deleting: Any = None
 
     async def _tell_member_removed(self, workspace_id: str, user_id: str) -> None:
         if self.member_removed is None:
@@ -285,6 +292,15 @@ class TenancyService:
         await self.store.transfer_ownership(workspace_id, actor, to_user)
         await self._audit("transfer", actor, mine.role, workspace_id, {"to": to_user})
 
+    async def deletion_check(self, actor: str, workspace_id: str) -> dict:
+        """What the delete confirmation must say before the Owner confirms (FR-030): whether an
+        App Store / Google Play subscription will keep charging after the team is gone, and which
+        store it is cancelled in. Only someone who may delete the team may ask."""
+        _ws, mine = await self._team(actor, workspace_id)
+        self._require(mine.role, "delete")
+        store = await self.store_subscription(workspace_id) if self.store_subscription is not None else None
+        return {"store_subscription_live": store is not None, "store": store}
+
     async def delete_team(self, actor: str, workspace_id: str) -> None:
         _ws, mine = await self._team(actor, workspace_id)
         self._require(mine.role, "delete")
@@ -293,8 +309,11 @@ class TenancyService:
             # shared under its scope. A failure stops the delete, so a retry can finish (F10).
             await self.erase_knowledge(UserId(workspace_scope(workspace_id)))
         members = [m.user_id for m in await self.store.list_members(workspace_id)]
+        # Before the row goes: deleting it cascades the billing contact away, and the warning
+        # about a store subscription that keeps charging must still reach it (D-BILL-3).
+        detail = await self.deleting(workspace_id) if self.deleting is not None else {}
         await self.store.delete_workspace(workspace_id)
-        await self._audit("delete", actor, mine.role, workspace_id)
+        await self._audit("delete", actor, mine.role, workspace_id, detail)
         for member in members:
             await self._tell_member_removed(workspace_id, member)
 

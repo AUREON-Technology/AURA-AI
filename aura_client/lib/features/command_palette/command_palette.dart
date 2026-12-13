@@ -5,6 +5,7 @@ import '../../core/database/database.dart';
 import '../../core/database/database_provider.dart';
 import '../../core/design_system/design_system.dart';
 import '../../core/platform/aura_platform.dart';
+import '../../core/shortcuts/shortcut_reference.dart';
 import '../../l10n/l10n.dart';
 
 /// Global command palette (Doc/V2_BLUEPRINT.md §3) — reachable from any
@@ -100,7 +101,11 @@ class _CommandPaletteDialogState extends ConsumerState<_CommandPaletteDialog> {
         ..._destinations(context.l10n).where((d) => !canRunDesktopIde || d.route == '/you'),
         if (canRunDesktopIde)
           _Destination(context.l10n.paletteOpenDesktopIde, Icons.dashboard_customize_outlined, '/ide'),
+        _Destination(context.l10n.shortcutsTitle, Icons.keyboard_outlined, _shortcutReference),
       ];
+
+  /// Not a route: the entry that opens the keyboard shortcut reference.
+  static const _shortcutReference = '#shortcuts';
 
   List<_Destination> get _matchingDestinations {
     if (_query.trim().isEmpty) return _allDestinations;
@@ -111,7 +116,12 @@ class _CommandPaletteDialogState extends ConsumerState<_CommandPaletteDialog> {
   }
 
   void _go(String route) {
-    Navigator.of(context).pop();
+    final navigator = Navigator.of(context);
+    navigator.pop();
+    if (route == _shortcutReference) {
+      showShortcutReference(navigator.context);
+      return;
+    }
     context.go(route);
   }
 

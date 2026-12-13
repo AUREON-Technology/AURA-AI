@@ -115,10 +115,12 @@ void main() {
   });
 
   test('the shell colours match the painted dark/light backgrounds (no flash, matching browser chrome)', () {
-    final palette = File('lib/core/design_system/aura_palette.dart').readAsStringSync();
-    final dark = RegExp(r'static const AuraPalette dark = AuraPalette\(\s*background: Color\(0xFF([0-9A-Fa-f]{6})\)')
-        .firstMatch(palette)!
-        .group(1)!
+    // The app's dark background comes from the shared token source (design/tokens), which the
+    // palette is generated from.
+    final tokens = jsonDecode(File('../design/tokens/aura.tokens.json').readAsStringSync()) as Map<String, dynamic>;
+    final dark = (((tokens['color'] as Map)['aura'] as Map)['dark'] as Map)['background']
+        .toString()
+        .replaceFirst('#', '')
         .toLowerCase();
     final shell = {
       'index.html': File('${web.path}/index.html').readAsStringSync(),

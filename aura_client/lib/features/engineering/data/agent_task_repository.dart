@@ -606,11 +606,17 @@ String agentActionErrorText(AppLocalizations l10n, Object? error) {
 }
 
 /// Recent tasks the server holds for this person; `autoDispose` so the screen always reads fresh.
+///
+/// No automatic retry, like every provider here that feeds a screen: Riverpod's default re-runs a
+/// failed load up to ten times over ~38 s and shows loading throughout, so an error (or a 404 for a
+/// deleted task) would only surface after that long. The screens have their own Retry.
 final agentTasksProvider = FutureProvider.autoDispose<List<AgentTask>>(
   (ref) => ref.read(agentTaskRepositoryProvider).list(),
+  retry: (_, _) => null,
 );
 
 /// One task by id, with its full result (the plan, for an analyst task).
 final agentTaskProvider = FutureProvider.autoDispose.family<AgentTask, String>(
   (ref, id) => ref.read(agentTaskRepositoryProvider).get(id),
+  retry: (_, _) => null,
 );

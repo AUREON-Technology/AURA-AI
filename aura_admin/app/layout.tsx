@@ -4,6 +4,7 @@ import { cookies } from "next/headers";
 
 import { I18nProvider } from "@/lib/i18n/context";
 import { LANG_COOKIE, dirFor, parseLang } from "@/lib/i18n";
+import { THEME_COOKIE, parseTheme } from "@/lib/theme";
 
 import "./globals.css";
 
@@ -74,9 +75,17 @@ export const metadata: Metadata = {
 
 export default async function RootLayout({ children }: { children: React.ReactNode }) {
   // Read on the server so the first paint already has the right direction (no LTR flash).
-  const lang = parseLang((await cookies()).get(LANG_COOKIE)?.value);
+  const jar = await cookies();
+  const lang = parseLang(jar.get(LANG_COOKIE)?.value);
+  // Same for the theme (UX-17): no attribute means follow the device, as before.
+  const theme = parseTheme(jar.get(THEME_COOKIE)?.value);
   return (
-    <html lang={lang} dir={dirFor(lang)} className={cairo.variable}>
+    <html
+      lang={lang}
+      dir={dirFor(lang)}
+      className={cairo.variable}
+      data-theme={theme === "system" ? undefined : theme}
+    >
       <body>
         <I18nProvider lang={lang}>{children}</I18nProvider>
       </body>

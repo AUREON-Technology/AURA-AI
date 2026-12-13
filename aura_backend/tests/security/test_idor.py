@@ -235,6 +235,8 @@ COVERED = {
         "TestApprovals::test_bob_cannot_reject_alices_approval",
     ("DELETE", "/api/v3/workspaces/{workspace_id}"):
         "TestWorkspaces::test_bob_cannot_delete_alices_team",
+    ("GET", "/api/v3/workspaces/{workspace_id}/deletion-check"):
+        "TestWorkspaces::test_bob_cannot_read_alices_deletion_check",
     ("GET", "/api/v3/workspaces/{workspace_id}/members"):
         "TestWorkspaces::test_bob_cannot_list_alices_members",
     ("PATCH", "/api/v3/workspaces/{workspace_id}/members/{user_id}"):
@@ -257,6 +259,8 @@ COVERED = {
         "TestWorkspaces::test_bob_cannot_buy_for_alices_team",
     ("POST", "/api/v3/workspaces/{workspace_id}/billing/cancel"):
         "TestWorkspaces::test_bob_cannot_cancel_alices_billing",
+    ("POST", "/api/v3/workspaces/{workspace_id}/billing/resume"):
+        "TestWorkspaces::test_bob_cannot_resume_alices_billing",
     ("POST", "/api/v3/workspaces/{workspace_id}/shared-conversations"):
         "TestWorkspaces::test_bob_cannot_share_into_alices_team",
     ("GET", "/api/v3/workspaces/{workspace_id}/shared-conversations"):
@@ -1214,6 +1218,11 @@ class TestWorkspaces:
         self._refused(client.delete(f"/api/v3/workspaces/{team[0]}", headers=AUTH_B))
         assert self._unchanged(client, team[0])
 
+    def test_bob_cannot_read_alices_deletion_check(self, client, team) -> None:
+        response = client.get(f"/api/v3/workspaces/{team[0]}/deletion-check", headers=AUTH_B)
+        self._refused(response)
+        assert "store_subscription_live" not in response.text
+
     def test_bob_cannot_list_alices_members(self, client, team) -> None:
         response = client.get(f"/api/v3/workspaces/{team[0]}/members", headers=AUTH_B)
         self._refused(response)
@@ -1260,6 +1269,9 @@ class TestWorkspaces:
 
     def test_bob_cannot_cancel_alices_billing(self, client, team, billing_on) -> None:
         self._refused(client.post(f"/api/v3/workspaces/{team[0]}/billing/cancel", headers=AUTH_B))
+
+    def test_bob_cannot_resume_alices_billing(self, client, team, billing_on) -> None:
+        self._refused(client.post(f"/api/v3/workspaces/{team[0]}/billing/resume", headers=AUTH_B))
 
     def _shared(self, client, team) -> str:
         created = client.post(f"/api/v3/workspaces/{team[0]}/shared-conversations", headers=AUTH_A,

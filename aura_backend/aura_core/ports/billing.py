@@ -34,8 +34,14 @@ class PaymentStore(Protocol):
     async def pending(self, *, before: datetime | None) -> list[Payment]:
         """Pending payments, oldest first; only those created before ``before`` when given."""
 
-    async def for_workspace(self, workspace_id: str, *, limit: int) -> list[Payment]:
-        """Newest first."""
+    async def for_workspace(self, workspace_id: str, *, limit: int, before: Payment | None = None) -> list[Payment]:
+        """Newest first (``created_at``, then ``id``). ``before`` pages back: only payments older
+        than that one (the console's payment history, WP-11)."""
+
+    async def payable(self, workspace_id: str, *, now: datetime) -> list[Payment]:
+        """Every payment of the workspace that can still become money: ``received``, or ``pending``
+        with no expiry or one after ``now``. Not capped: the store-token check must see them all
+        (WP-12, F-21)."""
 
     async def mark(
         self, payment_id: str, status: PaymentStatus, *, provider_ref: str | None, paid_at: datetime | None,

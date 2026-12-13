@@ -144,6 +144,10 @@ class _AgentTasksPageState extends ConsumerState<AgentTasksPage> {
             const SizedBox(height: AuraSpacing.lg),
             AuraSectionHeader(title: l10n.agentTasksSentTitle),
             tasksAsync.when(
+              // The five-second poll re-reads the list: keep the rows on screen while it loads, and
+              // when one tick fails. Only a first load that fails shows the error and Retry.
+              skipLoadingOnReload: true,
+              skipError: true,
               data: (tasks) => tasks.isEmpty
                   ? AuraEmptyState(
                       icon: Icons.task_alt_outlined,

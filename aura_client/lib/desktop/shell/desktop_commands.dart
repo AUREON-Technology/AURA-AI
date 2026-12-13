@@ -26,6 +26,7 @@ import 'package:flutter_code_editor/src/code_field/actions/search.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'package:aura_client/core/design_system/components/aura_command_palette.dart';
+import 'package:aura_client/core/shortcuts/shortcut_reference.dart';
 import 'package:aura_client/desktop/debug/debug_notifier.dart';
 import 'package:aura_client/desktop/editor/editor_tab.dart';
 import 'package:aura_client/desktop/events/ide_event.dart';
@@ -301,6 +302,14 @@ List<AuraCommandItem> buildDesktopCommands(
       icon: Icons.settings_outlined,
       trailing: '$mod+,',
       onInvoke: () => eventBus.publish(const ShowSettingsRequested()),
+    ),
+    AuraCommandItem(
+      id: 'view.shortcuts',
+      group: groupView,
+      title: l10n.shortcutsTitle,
+      icon: Icons.keyboard_outlined,
+      disabledReason: context == null ? l10n.ideCmdNeedsWindow : null,
+      onInvoke: context == null ? null : () => showShortcutReference(context),
     ),
     AuraCommandItem(
       id: 'aura.toggleAgentPanel',

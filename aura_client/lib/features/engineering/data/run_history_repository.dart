@@ -484,4 +484,5 @@ final runHistoryRepositoryProvider = Provider<RunHistoryRepository>(
 /// The run timeline for one run id.
 final agentRunTimelineProvider = FutureProvider.autoDispose.family<AgentRunTimeline, String>(
   (ref, runId) => ref.read(runHistoryRepositoryProvider).timeline(runId),
+  retry: (_, _) => null,
 );

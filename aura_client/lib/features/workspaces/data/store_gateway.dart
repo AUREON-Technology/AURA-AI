@@ -76,6 +76,10 @@ abstract class StoreGateway {
 
   /// The store's own subscription management (cancel, change payment).
   Future<void> manage(String productId);
+
+  /// Asks the store to redeliver this account's purchases (UX-031). They arrive on [updates] as
+  /// `restored`; AURA re-links the subscription from the binding token the purchase still carries.
+  Future<void> restore();
 }
 
 /// The web and the desktop builds: no store.
@@ -95,6 +99,8 @@ class NoStoreGateway implements StoreGateway {
   Future<void> complete(StoreUpdate update) async {}
   @override
   Future<void> manage(String productId) async {}
+  @override
+  Future<void> restore() async {}
 }
 
 class InAppPurchaseGateway implements StoreGateway {
@@ -172,6 +178,9 @@ class InAppPurchaseGateway implements StoreGateway {
     }
     await launchUrl(Uri.parse('https://play.google.com/store/account/subscriptions'), mode: LaunchMode.externalApplication);
   }
+
+  @override
+  Future<void> restore() => _iap.restorePurchases();
 }
 
 /// The store this build sells through: the App Store on iOS, Google Play on Android, none elsewhere.

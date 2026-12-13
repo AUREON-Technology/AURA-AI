@@ -16,10 +16,19 @@ class ChatHeader extends ConsumerWidget {
   final bool isMobile;
   final VoidCallback onOpenDrawer;
 
+  /// Whether the session details panel is open; only read when [onToggleInspector] is set.
+  final bool inspectorOpen;
+
+  /// Opens or closes the session details panel. Null where the window has no room for it, and
+  /// then no button is shown.
+  final VoidCallback? onToggleInspector;
+
   const ChatHeader({
     super.key,
     required this.isMobile,
     required this.onOpenDrawer,
+    this.inspectorOpen = false,
+    this.onToggleInspector,
   });
 
   @override
@@ -82,6 +91,16 @@ class ChatHeader extends ConsumerWidget {
             ],
             const SizedBox(width: AuraSpacing.xs),
             const PersonaChip(),
+            if (onToggleInspector case final toggle?) ...[
+              const SizedBox(width: AuraSpacing.xs),
+              ChatHeaderActionButton(
+                key: const ValueKey('chat-inspector-toggle'),
+                icon: inspectorOpen ? Icons.view_sidebar : Icons.view_sidebar_outlined,
+                color: inspectorOpen ? palette.brand : palette.textSecondary,
+                tooltip: inspectorOpen ? context.l10n.chatInspectorHide : context.l10n.chatInspectorShow,
+                onPressed: toggle,
+              ),
+            ],
           ],
           const SizedBox(width: AuraSpacing.xs),
           ChatSyncIndicator(isMobile: isMobile),

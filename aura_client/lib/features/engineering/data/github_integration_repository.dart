@@ -145,7 +145,7 @@ final githubRepositoriesProvider = FutureProvider.autoDispose<List<GithubReposit
     if (e.statusCode == 409 && e.error == 'github_not_connected') return null;
     rethrow;
   }
-});
+}, retry: (_, _) => null);
 
 /// One branch of a repository, from `GET /api/v3/integrations/github/repos/{owner}/{repo}/branches`.
 class GithubBranch {
@@ -189,4 +189,4 @@ Future<List<GithubBranch>?> fetchGithubBranches(AuraApiClient api, String fullNa
 final githubBranchesProvider =
     FutureProvider.autoDispose.family<List<GithubBranch>?, String>((ref, fullName) {
   return fetchGithubBranches(ref.read(auraApiClientProvider), fullName);
-});
+}, retry: (_, _) => null);

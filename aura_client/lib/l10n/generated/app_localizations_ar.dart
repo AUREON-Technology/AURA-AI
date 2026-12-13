@@ -4025,6 +4025,10 @@ class AppLocalizationsAr extends AppLocalizations {
   String get chatServerApprovalsReject => 'ارفض';
 
   @override
+  String get chatServerApprovalsNotSent =>
+      'الموافقة ما اتبعتتش. استنى لحد ما الرد الحالي يخلص أو اتأكد إنك متصل، وبعدين جرب تاني.';
+
+  @override
   String get chatTurnPrivateContextSkipped =>
       'الإجابة دي مستخدمتش مستنداتك ولا ذكرياتك: السيرفر ده لسه مش بيقدر يبعتهم للنموذج بتاعه.';
 
@@ -5346,6 +5350,14 @@ class AppLocalizationsAr extends AppLocalizations {
   }
 
   @override
+  String get teamDeleteStoreWarningApple =>
+      'اشتراك الفريق ده اتعمل من App Store. مسح الفريق مش هيلغي الاشتراك: Apple هتفضل تخصم منك لحد ما تلغيه من هناك. على الآيفون أو الآيباد افتح الإعدادات، دوس على اسمك، وبعدين الاشتراكات، والغي AURA. هنبعت الكلام ده كمان على إيميل الفواتير بتاع الفريق.';
+
+  @override
+  String get teamDeleteStoreWarningGoogle =>
+      'اشتراك الفريق ده اتعمل من Google Play. مسح الفريق مش هيلغي الاشتراك: Google هتفضل تخصم منك لحد ما تلغيه من هناك. في تطبيق Google Play دوس على صورة حسابك، وبعدين المدفوعات والاشتراكات، وبعدين الاشتراكات، والغي AURA. هنبعت الكلام ده كمان على إيميل الفواتير بتاع الفريق.';
+
+  @override
   String get teamReadOnlyNote =>
       'المالك والأدمن بس يقدروا يدعوا أو يغيّروا الأعضاء.';
 
@@ -5508,6 +5520,25 @@ class AppLocalizationsAr extends AppLocalizations {
   @override
   String get checkoutHowTo =>
       'ادفع من أي منفذ فوري، أو من محفظة الموبايل، أو من تطبيق myFawry بالرقم المرجعي ده. باقتك هتبدأ أول ما الفلوس توصل.';
+
+  @override
+  String get checkoutCardTitle => 'ادفع بالكارت أو المحفظة';
+
+  @override
+  String get checkoutCardHowTo =>
+      'افتح صفحة الدفع الآمنة من Paymob وادفع بكارت البنك أو محفظة الموبايل. باقتك هتبدأ أول ما الفلوس توصل.';
+
+  @override
+  String get checkoutOpenPage => 'افتح صفحة الدفع';
+
+  @override
+  String get checkoutOpenFailed =>
+      'مقدرناش نفتح صفحة الدفع. راجع المتصفح وجرب تاني.';
+
+  @override
+  String planPaymentWaiting(String amount) {
+    return 'فيه دفعة بقيمة $amount مستنية تكملها.';
+  }
 
   @override
   String get seePlans => 'شوف الباقات';
@@ -8396,10 +8427,6 @@ class AppLocalizationsAr extends AppLocalizations {
       'الجلسة دي مستنية موافقة. الموافقة من السحابة لسه مش متاحة، فمش هتكمل.';
 
   @override
-  String get engineerCloudFilesNotYet =>
-      'الملفات المتغيرة والتراجع لسه مش متاحين لجلسات السحابة.';
-
-  @override
   String get engineerCloudMessageHint => 'ابعت رسالة للجلسة دي…';
 
   @override
@@ -8407,6 +8434,10 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String get engineerCloudStop => 'وقّف';
+
+  @override
+  String get engineerCloudStopFailed =>
+      'معرفناش نوقّف الدور. ممكن يكون لسه شغّال — راجع تاني.';
 
   @override
   String get engineerCloudBusy =>
@@ -9209,4 +9240,619 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String get cloudCloneStartFailed => 'تعذّر بدء نسخ المستودع.';
+
+  @override
+  String get chatNeedsAttentionHeader => 'محتاجة انتباهك';
+
+  @override
+  String get chatWorkingHeader => 'شغالة دلوقتي';
+
+  @override
+  String get chatFailedOrStoppedHeader => 'فشلت أو اتوقفت';
+
+  @override
+  String get chatStatusWorking => 'شغالة';
+
+  @override
+  String get chatStatusNeedsApproval => 'محتاجة موافقتك';
+
+  @override
+  String get chatStatusFailed => 'فشلت';
+
+  @override
+  String get chatStatusStopped => 'اتوقفت';
+
+  @override
+  String get chatStatusCompleted => 'خلصت';
+
+  @override
+  String get chatInspectorShow => 'اعرض تفاصيل الجلسة';
+
+  @override
+  String get chatInspectorHide => 'اخفي تفاصيل الجلسة';
+
+  @override
+  String get chatInspectorOverview => 'نظرة عامة';
+
+  @override
+  String get chatInspectorStatus => 'الحالة';
+
+  @override
+  String get chatInspectorPersona => 'رد عليك';
+
+  @override
+  String get chatInspectorLastReply => 'آخر رد';
+
+  @override
+  String get chatInspectorUsage => 'استخدام آخر رد';
+
+  @override
+  String get chatInspectorPromptTokens => 'توكنز الطلب';
+
+  @override
+  String get chatInspectorCompletionTokens => 'توكنز الرد';
+
+  @override
+  String get chatInspectorTotalTokens => 'إجمالي التوكنز';
+
+  @override
+  String get chatInspectorCost => 'التكلفة';
+
+  @override
+  String get chatInspectorEstimated => 'السيرفر قدّر الأرقام دي تقدير.';
+
+  @override
+  String get chatInspectorNoUsage => 'السيرفر ما بعتش استخدام لآخر رد.';
+
+  @override
+  String get chatInspectorSteps => 'خطوات آخر رد';
+
+  @override
+  String get chatInspectorNoSteps => 'آخر رد ما شغّلش أدوات ولا خطوات.';
+
+  @override
+  String get chatInspectorNoReply => 'الشات ده لسه ما فيهوش رد.';
+
+  @override
+  String get chatInspectorDeviceNote =>
+      'مقروءة من نسخة الجهاز ده لآخر رد. الرد اللي اتكتب على جهاز تاني بيظهر نصه بس، فتفاصيله مش هنا.';
+
+  @override
+  String get chatStatusArchived => 'متأرشفة';
+
+  @override
+  String get failurePlanLimitTitle => 'ده مش ضمن باقتك';
+
+  @override
+  String get failurePlanLimitUpgrade => 'رقّي الباقة علشان تزوّد الحد.';
+
+  @override
+  String get failurePlanLimitNextMonth => 'الشهر الجاي';
+
+  @override
+  String failurePlanLimitOnDate(String date) {
+    return 'يوم $date';
+  }
+
+  @override
+  String get failureMessagesTitle => 'خلّصت رسايل الشهر ده';
+
+  @override
+  String failureMessagesMessage(String when) {
+    return 'مساحة الشغل دي بعتت كل الرسايل اللي في باقتها. هترجع $when. رقّي الباقة علشان تزوّد الحد.';
+  }
+
+  @override
+  String get failureTokensTitle => 'خلّصت توكنز الشهر ده';
+
+  @override
+  String failureTokensMessage(String when) {
+    return 'استخدمت كل التوكنز اللي الباقة بتديها لكل عضو في الشهر. هترجع $when. رقّي الباقة علشان تزوّد الحد.';
+  }
+
+  @override
+  String get failureEngineerTitle => 'وكيل Engineer موجود في باقتي Pro وTeam';
+
+  @override
+  String get failureEngineerMessage =>
+      'باقة مساحة الشغل دي مش فيها الوكيل ده. كل حاجة تانية شغّالة عادي. رقّي الباقة علشان تزوّد الحد.';
+
+  @override
+  String get failureStorageTitle => 'مساحة تخزين المعرفة اتملت';
+
+  @override
+  String get failureStorageMessage =>
+      'امسح المستندات اللي مش محتاجها علشان تفضّي مكان، أو رقّي الباقة علشان مساحة أكبر.';
+
+  @override
+  String get failureSeatsTitle => 'التيم ده مفيهوش مقاعد فاضية';
+
+  @override
+  String get failureSeatsMessage =>
+      'شيل عضو أو دعوة لسه مستنية، أو زوّد المقاعد في الباقة.';
+
+  @override
+  String get failureOverSeatsTitle =>
+      'مساحة الشغل دي فيها أعضاء أكتر من اللي باقتها بتسمح بيه';
+
+  @override
+  String failureOverSeatsMessage(int used, int allowed, int over) {
+    String _temp0 = intl.Intl.pluralLogic(
+      over,
+      locale: localeName,
+      other: '$over عضو',
+      few: '$over أعضاء',
+      two: 'عضوين',
+      one: 'عضو واحد',
+    );
+    return 'فيها $used عضو وباقتها بتسمح بـ $allowed، فبقت للقراءة بس. المالك يقدر يرقّي الباقة أو يشيل $_temp0.';
+  }
+
+  @override
+  String get failureOverStorageTitle =>
+      'مساحة الشغل دي مخزّنة أكتر من اللي باقتها بتسمح بيه';
+
+  @override
+  String failureOverStorageMessage(String used, String allowed, String over) {
+    return 'مخزّن فيها $used وباقتها بتسمح بـ $allowed، فبقت للقراءة بس. المالك يقدر يرقّي الباقة أو يمسح $over من المستندات.';
+  }
+
+  @override
+  String get overLimitTitle => 'مساحة الشغل دي للقراءة بس';
+
+  @override
+  String overLimitSeats(int used, int allowed, int over) {
+    return 'فيها $used عضو وباقتها بتسمح بـ $allowed (زيادة $over).';
+  }
+
+  @override
+  String overLimitStorage(String used, String allowed, String over) {
+    return 'مخزّن فيها $used وباقتها بتسمح بـ $allowed (زيادة $over).';
+  }
+
+  @override
+  String overLimitOwnerSeats(int over) {
+    String _temp0 = intl.Intl.pluralLogic(
+      over,
+      locale: localeName,
+      other: '$over عضو',
+      few: '$over أعضاء',
+      two: 'عضوين',
+      one: 'عضو واحد',
+    );
+    return 'رقّي الباقة أو شيل $_temp0 علشان ترجع تستخدمها.';
+  }
+
+  @override
+  String overLimitOwnerStorage(String over) {
+    return 'رقّي الباقة أو امسح $over من المستندات علشان ترجع تستخدمها.';
+  }
+
+  @override
+  String get overLimitMember =>
+      'مالك مساحة الشغل بس يقدر يصلّح ده. لحد ما يحصل، تقدر تقرا بس مش هتقدر تبعت رسايل أو ترفع ملفات.';
+
+  @override
+  String get overLimitManageMembers => 'إدارة الأعضاء';
+
+  @override
+  String planPriceMonthly(String price) {
+    return '$price في الشهر، شامل الضريبة';
+  }
+
+  @override
+  String planPricePerSeat(String price) {
+    return '$price للمقعد في الشهر، شامل الضريبة';
+  }
+
+  @override
+  String planPriceTotal(String total, int seats) {
+    String _temp0 = intl.Intl.pluralLogic(
+      seats,
+      locale: localeName,
+      other: '$seats مقعد',
+      few: '$seats مقاعد',
+      two: 'مقعدين',
+      one: 'مقعد واحد',
+    );
+    return '$total في الشهر لـ $_temp0';
+  }
+
+  @override
+  String planSaleBadge(int percent) {
+    return 'خصم $percent% عند الدفع';
+  }
+
+  @override
+  String planBuyNamed(String plan) {
+    return 'اشترك في $plan';
+  }
+
+  @override
+  String get planNothingToBuy => 'مفيش باقة تترقّى لها من هنا.';
+
+  @override
+  String get planUnavailableHere =>
+      'الباقات مش متاحة للشرا في النسخة دي من التطبيق.';
+
+  @override
+  String get planPendingSection => 'مستني الدفع';
+
+  @override
+  String checkoutMonthPrice(String amount) {
+    return 'شهر واحد: $amount';
+  }
+
+  @override
+  String checkoutProration(String amount) {
+    return 'باقي المدة الحالية: $amount';
+  }
+
+  @override
+  String checkoutDiscount(int percent) {
+    return 'الخصم: $percent%';
+  }
+
+  @override
+  String checkoutVat(String rate, String amount) {
+    return 'شامل ضريبة القيمة المضافة ($rate%): $amount';
+  }
+
+  @override
+  String get planStoreRestore => 'استرجاع المشتريات';
+
+  @override
+  String get planStoreRestoring => 'بندوّر على مشترياتك…';
+
+  @override
+  String get planStoreRestoreNone =>
+      'ملقيناش مشتريات نسترجعها. لو لسه شاري Pro، ممكن ياخد كام دقيقة لحد ما يظهر.';
+
+  @override
+  String get planStoreCheckAgain => 'اتأكد تاني';
+
+  @override
+  String get planStoreNotConfigured => 'Pro لسه مش متاح للشرا في التطبيق ده.';
+
+  @override
+  String get planStoreProductMissing => 'Pro لسه مش متاح في المتجر.';
+
+  @override
+  String get planStoreUnavailable =>
+      'المتجر مش متاح على الجهاز ده دلوقتي. اتأكد إنك داخل بحسابك فيه، وبعدين جرّب تاني.';
+
+  @override
+  String get planStoreLoadFailed => 'مقدرناش نوصل للمتجر.';
+
+  @override
+  String get notifPriceChangeTitle => 'سعر باقتك هيتغيّر';
+
+  @override
+  String notifPriceChangeMessage(String date, String amount) {
+    return 'من $date، كل تجديد هيكلّف $amount شامل الضريبة.';
+  }
+
+  @override
+  String get notifPriceChangeMessageNoDetails =>
+      'فيه سعر جديد هيتطبّق على التجديدات الجاية. شوف صفحة الباقة للتفاصيل.';
+
+  @override
+  String get approvalCenterHeader => 'مستنية ردّك';
+
+  @override
+  String get approvalCenterNote =>
+      'ولا واحدة من دول اتنفّذت. افتح المحادثة عشان توافق أو ترفض كل واحدة هناك.';
+
+  @override
+  String get approvalCenterOtherDevice => 'اتطلبت من جهاز تاني';
+
+  @override
+  String get approvalCenterUnknownChat => 'محادثة لسه مش على الجهاز ده';
+
+  @override
+  String get approvalCenterOpen => 'افتح المحادثة';
+
+  @override
+  String approvalCenterUntil(String time) {
+    return 'ممكن توافق عليها لحد $time';
+  }
+
+  @override
+  String get chatStepViewTooltip => 'قد إيه من الخطوات يظهر';
+
+  @override
+  String get chatStepViewSummary => 'ملخّص';
+
+  @override
+  String get chatStepViewNormal => 'عادي';
+
+  @override
+  String get chatStepViewDetailed => 'بالتفصيل';
+
+  @override
+  String chatStepsDoneCount(int done, int total) {
+    return '$done من $total خطوات خلصت';
+  }
+
+  @override
+  String chatStepsFailedCount(int count) {
+    return '$count فشلت';
+  }
+
+  @override
+  String chatStepsTotalTime(String seconds) {
+    return '$seconds ث في المجموع';
+  }
+
+  @override
+  String chatStepElapsed(String seconds) {
+    return '$seconds ث';
+  }
+
+  @override
+  String get chatStepStatusRunning => 'شغّالة';
+
+  @override
+  String get chatStepStatusNotFinished => 'ماخلصتش';
+
+  @override
+  String get chatStepStatusDone => 'خلصت';
+
+  @override
+  String get chatStepStatusPartly => 'خلصت جزئيًا';
+
+  @override
+  String get chatStepStatusFailed => 'فشلت';
+
+  @override
+  String get chatStepStatusSkipped => 'اتعدّت';
+
+  @override
+  String get chatStepStatusBlocked => 'متوقفة';
+
+  @override
+  String get chatStepStatusWaiting => 'مستنية';
+
+  @override
+  String engineeringReadFileFailed(String error) {
+    return 'مش قادر أفتح الملف ده: $error';
+  }
+
+  @override
+  String get engineeringFolderUp => 'فولدر لفوق';
+
+  @override
+  String get modelsChecking => 'بنشوف لو AURA متاحة';
+
+  @override
+  String get modelsReachable => 'AURA متاحة';
+
+  @override
+  String get modelsUnreachable => 'مش قادرين نوصل لـ AURA دلوقتي';
+
+  @override
+  String get modelsUnreachableHelp => 'اتأكد من الاتصال، وبعدين جرّب تاني.';
+
+  @override
+  String get markdownLinkTitle => 'تفتح اللينك ده؟';
+
+  @override
+  String get markdownLinkBody =>
+      'اللينك ده جاي من رد. اتأكد هو رايح فين قبل ما تفتحه.';
+
+  @override
+  String get markdownLinkOpen => 'افتح';
+
+  @override
+  String get markdownLinkCopy => 'انسخ اللينك';
+
+  @override
+  String get markdownLinkOpenFailed => 'مش قادر أفتح اللينك ده على الجهاز ده.';
+
+  @override
+  String get markdownLinkNotOpenable => 'اللينكات اللي زي دي مش بتتفتح من رد.';
+
+  @override
+  String get shortcutsTitle => 'اختصارات الكيبورد';
+
+  @override
+  String get shortcutsSectionApp => 'في أي مكان في التطبيق';
+
+  @override
+  String get shortcutsSectionChat => 'وأنت بتكتب رسالة';
+
+  @override
+  String get shortcutsSectionIde => 'الـ IDE على الكمبيوتر';
+
+  @override
+  String get shortcutsCommandPalette => 'ابحث وروح لأي مكان';
+
+  @override
+  String get shortcutsReference => 'اعرض الاختصارات دي';
+
+  @override
+  String shortcutsTab(int index) {
+    return 'افتح التاب رقم $index';
+  }
+
+  @override
+  String get shortcutsSend => 'ابعت';
+
+  @override
+  String get shortcutsNewLine => 'سطر جديد';
+
+  @override
+  String get shortcutsIdeCommandPalette => 'لوحة الأوامر';
+
+  @override
+  String get shortcutsIdeQuickOpen => 'روح لملف';
+
+  @override
+  String get shortcutsIdeSave => 'احفظ الملف';
+
+  @override
+  String get shortcutsIdeCloseTab => 'اقفل الملف';
+
+  @override
+  String get shortcutsIdeNextTab => 'الملف المفتوح اللي بعده';
+
+  @override
+  String get shortcutsIdePreviousTab => 'الملف المفتوح اللي قبله';
+
+  @override
+  String get shortcutsIdeSidebar => 'اظهر أو اخفي الشريط الجانبي';
+
+  @override
+  String get shortcutsIdeChat => 'افتح الشات';
+
+  @override
+  String get shortcutsIdeAgentPanel => 'اظهر أو اخفي لوحة الـ agent';
+
+  @override
+  String get shortcutsIdeBottomPanel => 'اظهر أو اخفي اللوحة اللي تحت';
+
+  @override
+  String get shortcutsIdeTerminal => 'افتح الـ terminal';
+
+  @override
+  String get shortcutsIdeSettings => 'الإعدادات';
+
+  @override
+  String get shortcutsIdeSuggest => 'اقترح كود هنا';
+
+  @override
+  String chatComposerQueueHint(String persona) {
+    return 'اكتب رسالتك الجاية. هتتبعت بعد ما $persona يخلّص';
+  }
+
+  @override
+  String get chatQueueButton => 'حط الرسالة دي في الدور';
+
+  @override
+  String get chatQueuedFieldHint => 'رسالتك الجاية في الدور';
+
+  @override
+  String get chatQueuedWaiting => 'في الدور. هتتبعت لما الرد ده يخلص.';
+
+  @override
+  String get chatQueuedHeld => 'متبعتتش. الرد اللي فات مخلصش، فهي مستنياك.';
+
+  @override
+  String get chatQueuedNotSent => 'في الدور ولسه متبعتتش.';
+
+  @override
+  String get chatQueuedSendNow => 'ابعتها دلوقتي';
+
+  @override
+  String get chatQueuedEdit => 'عدّلها';
+
+  @override
+  String get chatQueuedRemove => 'شيلها';
+
+  @override
+  String get chatSlashMenuLabel => 'الأوامر';
+
+  @override
+  String engineerChangedFilesCount(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count ملف',
+      many: '$count ملف',
+      few: '$count ملفات',
+      two: 'ملفين',
+      one: 'ملف واحد',
+      zero: 'مفيش ملفات',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get engineerChangedFilesCut =>
+      'القايمة اتقطعت. في ملفات اتغيرت مش ظاهرة.';
+
+  @override
+  String get diffLayoutUnified => 'موحّد';
+
+  @override
+  String get diffLayoutSideBySide => 'جنب بعض';
+
+  @override
+  String get agentActivityTitle => 'نشاط الوكلا';
+
+  @override
+  String get agentActivityIntro =>
+      'المهام والتشغيلات والشغل اللي في الخلفية في قايمة واحدة، زي ما السيرفر سجلها.';
+
+  @override
+  String get agentActivityLive =>
+      'بتتحدث كل كام ثانية طول ما فيه حاجة شغالة أو مستنياك.';
+
+  @override
+  String get agentActivityAll => 'الكل';
+
+  @override
+  String get agentActivityWorking => 'شغال';
+
+  @override
+  String get agentActivityNeedsYou => 'مستنيك';
+
+  @override
+  String get agentActivityDone => 'خلص';
+
+  @override
+  String get agentActivityFailed => 'فشل أو اتوقف';
+
+  @override
+  String agentActivityChip(String label, int count) {
+    return '$label $count';
+  }
+
+  @override
+  String get agentActivityKindTask => 'مهمة';
+
+  @override
+  String get agentActivityKindRun => 'تشغيلة';
+
+  @override
+  String get agentActivityKindSubtask => 'شغل في الخلفية';
+
+  @override
+  String get agentActivityEmpty =>
+      'لسه مفيش حاجة. المهام اللي بتبدأها والتشغيلات اللي الوكلا بيسجلوها هتظهر هنا.';
+
+  @override
+  String get agentActivityEmptyGroup => 'مفيش حاجة في المجموعة دي دلوقتي.';
+
+  @override
+  String get agentActivityTasksFailed => 'معرفتش أحمّل المهام.';
+
+  @override
+  String get agentActivityRunsFailed => 'معرفتش أحمّل التشغيلات.';
+
+  @override
+  String get agentActivitySubtasksFailed =>
+      'معرفتش أحمّل الشغل اللي في الخلفية.';
+
+  @override
+  String agentActivityRanFor(String duration) {
+    return 'خد $duration';
+  }
+
+  @override
+  String get ideTasksActivity => 'كل نشاط الوكلا';
+
+  @override
+  String get coreUnreachableBanner =>
+      'مش قادرين نوصل لـ AURA دلوقتي. تعديلاتك محفوظة على الجهاز وهتتبعت أول ما يرجع.';
+
+  @override
+  String get coreUnreachableBannerSemantic =>
+      'تنبيه اتصال. مش قادرين نوصل لـ AURA دلوقتي. التعديلات محفوظة على الجهاز.';
+
+  @override
+  String get coreUnreachableRetry => 'جرّب تاني';
+
+  @override
+  String get coreUnreachableChecking => 'بنشوف…';
 }

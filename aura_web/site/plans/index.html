@@ -1,0 +1,70 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>AURA AI: plans and prices</title>
+  <meta name="description" content="Every AURA AI plan, what it costs each month in Egyptian pounds with VAT included, and what it includes.">
+  <meta name="color-scheme" content="dark light">
+  <link rel="canonical" href="https://web.aureon-ai.tech/plans">
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="AURA AI">
+  <meta property="og:title" content="AURA AI: plans and prices">
+  <meta property="og:description" content="Every AURA AI plan, its monthly price and what it includes.">
+  <meta property="og:url" content="https://web.aureon-ai.tech/plans">
+  <link rel="icon" href="/desktop-ide/assets/favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/desktop-ide/assets/install.css">
+  <link rel="stylesheet" href="/us/assets/us.css">
+  <link rel="stylesheet" href="/plans/assets/plans.css">
+  <script src="/plans/assets/plans.js" defer></script>
+</head>
+<body>
+  <header class="top">
+    <div class="wrap top-row">
+      <a class="brand" href="/plans" aria-label="AURA AI plans and prices">
+        <img src="/desktop-ide/assets/favicon.svg" width="28" height="28" alt="">
+        <span>AURA</span>
+      </a>
+      <span class="top-links">
+        <a class="tag" href="/app/">Open the web app</a>
+        <a class="tag" href="/us">Policies and contact</a>
+      </span>
+    </div>
+  </header>
+
+  <!-- The plans and prices are not written here: plans.js reads them from the API's public plan
+       list, which is the same pricing billing charges a new checkout, so this page cannot show a
+       price that differs from what someone pays. -->
+  <main class="wrap" id="plans-page" data-api="https://api.aureon-ai.tech">
+    <section class="us-hero hero">
+      <p class="eyebrow">Plans</p>
+      <h1>Plans and prices</h1>
+      <p class="lede">Every AURA plan, what it costs and what it includes.</p>
+      <p class="updated">Prices are per month in Egyptian pounds and include VAT.</p>
+    </section>
+
+    <section aria-labelledby="plans-title">
+      <h2 id="plans-title" class="visually-hidden">Plans</h2>
+      <p id="plans-status" class="plans-status" role="status">Loading the current plans and prices…</p>
+      <noscript>
+        <p class="plans-status">This page needs JavaScript to show the current prices. You can also see every plan and its price in the <a href="/app/">AURA app</a>, on the Plan and usage page, before you pay.</p>
+      </noscript>
+      <div id="plans" class="plans" hidden></div>
+    </section>
+
+    <section class="policy" aria-labelledby="notes-title">
+      <h2 id="notes-title">Good to know</h2>
+      <ul>
+        <li>A plan belongs to a workspace. Free and Pro are for your personal workspace; Team is for a team workspace and is priced per seat.</li>
+        <li>On the web and in the desktop app you pay through Fawry or Paymob. In the iOS and Android apps you buy through the App Store or Google Play, which show their own price.</li>
+        <li>Paid plans renew every month until you cancel. How billing, renewals and refunds work is in <a href="/us#billing">Subscriptions and billing</a> and <a href="/us#refund">Refunds and cancellation</a>.</li>
+        <li>The app shows the exact amount, VAT included, before you pay.</li>
+      </ul>
+    </section>
+  </main>
+
+  <footer class="wrap foot">
+    <span>AURA AI &middot; AUREON Technology &middot; <a href="/us#contact">Contact us</a></span>
+  </footer>
+</body>
+</html>

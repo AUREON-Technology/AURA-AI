@@ -104,6 +104,18 @@ def test_cancel_and_run_cycle(client, container, enabled) -> None:
     assert ran.status_code == 200 and set(ran.json()) >= {"renewals", "advanced", "expired", "reconciled", "errors"}
 
 
+def test_resume_after_cancel(client, container, enabled) -> None:
+    """D-BILL-4 / FR-003: the Owner undoes a cancel before the period ends; nothing to resume is 409."""
+    ws = _personal(client, "rae")
+    assert client.post(f"/api/v3/workspaces/{ws}/billing/resume", headers=_as("rae")).status_code == 409
+    payment_id = client.post(f"/api/v3/workspaces/{ws}/billing/checkout", headers=_as("rae"),
+                             json={"plan": "pro", "seats": 1}).json()["payment_id"]
+    client.post("/api/v3/billing/fawry/notify", content=enabled.provider.notification(payment_id, "paid", 15000))
+    assert client.post(f"/api/v3/workspaces/{ws}/billing/cancel", headers=_as("rae")).status_code == 204
+    assert client.post(f"/api/v3/workspaces/{ws}/billing/resume", headers=_as("rae")).status_code == 204
+    assert client.get(f"/api/v3/workspaces/{ws}/billing", headers=_as("rae")).json()["subscription"]["status"] == "active"
+
+
 def test_the_fawry_secure_key_never_appears_in_settings_output(monkeypatch) -> None:
     """/admin/status serves settings.as_dict(): the secret must not be a field it can walk into."""
     import json as _json

@@ -4,6 +4,7 @@ import 'package:go_router/go_router.dart';
 
 import '../../../core/auth/identity_service.dart';
 import '../../../core/design_system/design_system.dart';
+import '../../../core/network/aura_failure.dart';
 import '../../../l10n/l10n.dart';
 import 'login_page.dart' show identityErrorText;
 
@@ -33,6 +34,10 @@ class _LinkedAccountsPageState extends ConsumerState<LinkedAccountsPage> {
         message: identityErrorText(e.kind, l10n),
         kind: AuraSnackbarKind.error,
       );
+    } catch (e) {
+      // Anything else (no network, a platform plugin failing) is said too, never swallowed with
+      // the button simply going back to its idle state (audit UX-08).
+      if (mounted) AuraSnackbar.show(context, message: AuraFailure.from(e).message, kind: AuraSnackbarKind.error);
     } finally {
       if (mounted) setState(() => _busy = null);
     }

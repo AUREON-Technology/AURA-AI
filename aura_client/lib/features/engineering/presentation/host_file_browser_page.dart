@@ -53,41 +53,56 @@ class _HostFileBrowserPageState extends ConsumerState<HostFileBrowserPage> {
       _error = null;
       _selectedFileContent = null;
     });
-    final hostdClient = ref.read(hostdControlClientProvider);
-    final service = ExplorerService(hostdClient, widget.root);
-    final result = await service.listDirectory(
-      relativePath: _relativePath,
-      grantedRoots: [widget.root],
-      hostConnected: true,
-      allowLocalFallback: false,
-    );
-    setState(() {
-      _entries = result.entries;
-      _error = result.error;
-      _loading = false;
-    });
+    try {
+      final hostdClient = ref.read(hostdControlClientProvider);
+      final service = ExplorerService(hostdClient, widget.root);
+      final result = await service.listDirectory(
+        relativePath: _relativePath,
+        grantedRoots: [widget.root],
+        hostConnected: true,
+        allowLocalFallback: false,
+      );
+      if (!mounted) return;
+      setState(() {
+        _entries = result.entries;
+        _error = result.error;
+        _loading = false;
+      });
+    } catch (error) {
+      // A throw used to leave the page loading for good (audit UX-08).
+      if (!mounted) return;
+      setState(() {
+        _entries = null;
+        _error = error is HostdControlError ? error.message : error.toString();
+        _loading = false;
+      });
+    }
   }
 
+  /// A file that cannot be opened is said in a snackbar and the folder stays listed, so the person
+  /// can pick another; it used to replace the listing with "Could not read this directory".
   Future<void> _openFile(String name) async {
     final relative = _relativePath.isEmpty ? name : '$_relativePath/$name';
-    setState(() {
-      _loading = true;
-      _error = null;
-    });
+    setState(() => _loading = true);
+    String? failure;
     try {
       final client = ref.read(hostdControlClientProvider);
       final result = await client.readFile(root: widget.root, path: relative);
+      if (!mounted) return;
       setState(() {
         _selectedFileName = relative;
         _selectedFileContent = result['content'] as String;
         _truncated = result['truncated'] as bool? ?? false;
       });
     } on HostdControlError catch (error) {
-      setState(() => _error = error.message);
+      failure = error.message;
     } catch (error) {
-      setState(() => _error = error.toString());
+      failure = error.toString();
     } finally {
-      setState(() => _loading = false);
+      if (mounted) setState(() => _loading = false);
+    }
+    if (failure != null && mounted) {
+      AuraSnackbar.show(context, message: context.l10n.engineeringReadFileFailed(failure), kind: AuraSnackbarKind.error);
     }
   }
 
@@ -157,12 +172,46 @@ class _HostFileBrowserPageState extends ConsumerState<HostFileBrowserPage> {
   }
 
   Widget _buildDirectoryListing(AuraPalette palette) {
-    if (_loading) return const Center(child: CircularProgressIndicator());
+    if (_loading) return const AuraSkeletonList(key: Key('host-files-loading'));
     if (_error != null) {
+      final l10n = context.l10n;
       return Center(
         child: Padding(
           padding: const EdgeInsets.all(AuraSpacing.lg),
-          child: Text(context.l10n.engineeringReadDirFailed(_error!), style: TextStyle(color: palette.danger)),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(Icons.folder_off_outlined, size: 36, color: palette.danger),
+              const SizedBox(height: AuraSpacing.md),
+              Text(
+                l10n.engineeringReadDirFailed(_error!),
+                key: const Key('host-files-error'),
+                textAlign: TextAlign.center,
+                style: TextStyle(color: palette.danger),
+              ),
+              const SizedBox(height: AuraSpacing.md),
+              Wrap(
+                spacing: AuraSpacing.sm,
+                alignment: WrapAlignment.center,
+                children: [
+                  AuraButton(
+                    key: const Key('host-files-retry'),
+                    label: l10n.retry,
+                    variant: AuraButtonVariant.secondary,
+                    onPressed: _loadDirectory,
+                  ),
+                  if (_relativePath.isNotEmpty)
+                    AuraButton(
+                      key: const Key('host-files-up'),
+                      label: l10n.engineeringFolderUp,
+                      icon: Icons.arrow_upward,
+                      variant: AuraButtonVariant.ghost,
+                      onPressed: _goUp,
+                    ),
+                ],
+              ),
+            ],
+          ),
         ),
       );
     }

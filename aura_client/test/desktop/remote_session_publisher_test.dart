@@ -10,6 +10,7 @@ class _Fake implements RemoteControlClient {
   String heartbeatStatus = 'active';
   Object? heartbeatError;
   bool failEvents = false;
+  bool failCommands = false;
   final beats = <String>[];
   final projects = <String>[];
   final sessions = <String>[];
@@ -41,6 +42,7 @@ class _Fake implements RemoteControlClient {
 
   @override
   Future<List<RemoteCommand>> commands(String linkId, String sessionId, {required int after}) async {
+    if (failCommands) throw Exception('down');
     cursorsAsked.add(after);
     return pending.where((c) => c.seq > after).toList();
   }
@@ -161,20 +163,59 @@ void main() {
 
   test('commands: message and stop are emitted, unknown kinds dropped, the cursor advances', () async {
     await pub.refreshLinks();
+    final got = <RemoteCommand>[];
+    final sub = pub.commands.listen(got.add);
+    await pub.pollCommands('s'); // the first poll only seeds the cursor (nothing pending yet)
     fake.pending = const [
       RemoteCommand(seq: 1, kind: 'message', text: 'run the tests'),
       RemoteCommand(seq: 2, kind: 'approve', text: 'x'),
       RemoteCommand(seq: 3, kind: 'stop'),
       RemoteCommand(seq: 4, kind: 'message', text: '  '),
     ];
-    final got = <RemoteCommand>[];
-    final sub = pub.commands.listen(got.add);
+    fake.cursorsAsked.clear();
     await pub.pollCommands('s');
     await pub.pollCommands('s');
     await Future<void>.delayed(Duration.zero);
     await sub.cancel();
     expect(got.map((c) => c.kind), ['message', 'stop']);
     expect(fake.cursorsAsked, [0, 4]);
+  });
+
+  test('a fresh publisher does not replay the commands the server already holds (audit C2)', () async {
+    fake.pending = const [
+      RemoteCommand(seq: 1, kind: 'message', text: 'old task'),
+      RemoteCommand(seq: 2, kind: 'stop'),
+      RemoteCommand(seq: 3, kind: 'message', text: 'another old task'),
+    ];
+    await pub.refreshLinks();
+    final got = <RemoteCommand>[];
+    final sub = pub.commands.listen(got.add);
+    await pub.pollCommands('s');
+    await pub.pollCommands('s');
+    await Future<void>.delayed(Duration.zero);
+    expect(got, isEmpty);
+
+    fake.pending = [...fake.pending, const RemoteCommand(seq: 4, kind: 'message', text: 'new task')];
+    await pub.pollCommands('s');
+    await pub.pollCommands('s');
+    await Future<void>.delayed(Duration.zero);
+    await sub.cancel();
+    expect(got.map((c) => c.seq), [4]);
+    expect(got.single.text, 'new task');
+  });
+
+  test('a failed seeding poll never emits the backlog on the retry', () async {
+    fake.pending = const [RemoteCommand(seq: 1, kind: 'message', text: 'old')];
+    await pub.refreshLinks();
+    final got = <RemoteCommand>[];
+    final sub = pub.commands.listen(got.add);
+    fake.failCommands = true;
+    await pub.pollCommands('s');
+    fake.failCommands = false;
+    await pub.pollCommands('s');
+    await Future<void>.delayed(Duration.zero);
+    await sub.cancel();
+    expect(got, isEmpty);
   });
 
   test('output blocks go out as one output event', () async {

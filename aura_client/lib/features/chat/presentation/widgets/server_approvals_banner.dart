@@ -29,20 +29,36 @@ class _ServerApprovalsBannerState extends ConsumerState<ServerApprovalsBanner> {
   Future<void> _decide(List<ServerApproval> approvals, {required bool approve}) async {
     setState(() => _busy = true);
     final repo = ref.read(chatRepositoryProvider);
+    // Read before the first await: the banner may be gone by the time the request settles.
+    final messenger = ScaffoldMessenger.maybeOf(context);
+    final palette = AuraPalette.of(context);
+    final l10n = context.l10n;
     try {
       if (approve) {
-        await repo.approveServerHeld(
+        final sent = await repo.approveServerHeld(
           conversationId: widget.conversationId,
           approvals: approvals,
           agentId: widget.agentId,
         );
+        // C12: false means nothing was sent (a reply is streaming, or the request failed); a
+        // tap that does nothing and says nothing looks like a dead button.
+        if (!sent && messenger != null) {
+          AuraSnackbar.showOn(
+            messenger,
+            palette: palette,
+            message: l10n.chatServerApprovalsNotSent,
+            kind: AuraSnackbarKind.error,
+          );
+        }
       } else {
-        final messenger = ScaffoldMessenger.maybeOf(context);
-        final palette = AuraPalette.of(context);
-        final message = context.l10n.engineerRejectNotDelivered;
         if (!await repo.rejectServerHeld(approvals) && messenger != null) {
           // ENG-C05: the "no" did not reach the server; say so rather than look settled.
-          AuraSnackbar.showOn(messenger, palette: palette, message: message, kind: AuraSnackbarKind.error);
+          AuraSnackbar.showOn(
+            messenger,
+            palette: palette,
+            message: l10n.engineerRejectNotDelivered,
+            kind: AuraSnackbarKind.error,
+          );
         }
       }
     } finally {

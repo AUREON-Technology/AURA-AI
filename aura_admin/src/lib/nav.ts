@@ -56,6 +56,8 @@ export const NAV_GROUPS: NavGroup[] = [
       // A person's role, plans and token limit; every route behind it needs Super Admin.
       { href: "/users", label: "nav.users", icon: UserCog, superAdminOnly: true },
       { href: "/customers", label: "nav.customers", icon: CreditCard, superAdminOnly: true },
+      // WP-17: prices, VAT, sales and discounts; every route behind it needs Super Admin.
+      { href: "/pricing", label: "nav.pricing", icon: CreditCard, superAdminOnly: true },
       { href: "/settings", label: "nav.settings", icon: Settings, superAdminOnly: true },
     ],
   },

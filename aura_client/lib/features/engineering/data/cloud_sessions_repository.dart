@@ -377,12 +377,13 @@ class CloudRunsClient {
       }
       if (response.statusCode != 200) {
         final text = await response.stream.bytesToString();
-        throw AuraApiError.fromResponse(
+        final error = AuraApiError.fromResponse(
           statusCode: response.statusCode,
           body: text,
           retryAfterHeader: response.headers['retry-after'],
           correlationId: response.headers['x-correlation-id'],
         );
+        throw _withBusyRunId(error, text);
       }
       final runId = response.headers['x-run-id'];
       if (runId == null || runId.isEmpty) {
@@ -398,6 +399,28 @@ class CloudRunsClient {
       return CloudRun(runId);
     } finally {
       if (ownsClient) client.close();
+    }
+  }
+
+  /// The gateway answers 409 `turn_in_progress` with `run_id` at the top level of the body, where
+  /// [AuraApiError] keeps nothing; a caller needs it in `details` to follow the run that is busy.
+  static AuraApiError _withBusyRunId(AuraApiError error, String body) {
+    if (error.error != 'turn_in_progress' || error.details['run_id'] != null) return error;
+    try {
+      final decoded = jsonDecode(body);
+      final runId = decoded is Map ? decoded['run_id']?.toString() : null;
+      if (runId == null || runId.isEmpty) return error;
+      return AuraApiError(
+        error: error.error,
+        message: error.message,
+        retryable: error.retryable,
+        statusCode: error.statusCode,
+        retryAfter: error.retryAfter,
+        correlationId: error.correlationId,
+        details: {...error.details, 'run_id': runId},
+      );
+    } catch (_) {
+      return error;
     }
   }
 
